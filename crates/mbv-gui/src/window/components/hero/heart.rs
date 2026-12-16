@@ -34,10 +34,14 @@ pub fn HeroHeart(props: HeroHeartProps) -> Element {
     // names the glyph's colour: rose when favourited, muted when not, accent
     // green under the pointer.
     let mut hovered = use_signal(|| false);
-    let (label, fill) = if favourite {
-        ("Remove from Favourites", "currentColor".to_owned())
+    let (label, tooltip, fill) = if favourite {
+        (
+            "Remove from Favourites",
+            "Unfavourite",
+            "currentColor".to_owned(),
+        )
     } else {
-        ("Add to Favourites", "none".to_owned())
+        ("Add to Favourites", "Favourite", "none".to_owned())
     };
     let color = if hovered() {
         "#a7c080"
@@ -54,7 +58,11 @@ pub fn HeroHeart(props: HeroHeartProps) -> Element {
             style: "width: 32px; height: 32px; padding: 0; --hover-veil: transparent; background: none; border: none; color: {color}; cursor: pointer;",
             "aria-label": label,
             "aria-pressed": if favourite { "true" } else { "false" },
-            title: label,
+            // The heart is an icon-only control, so it names its short action
+            // label for the shared tooltip framework (design D5 of
+            // `gui-tooltips`) while its accessible name says what the press
+            // does to the item.
+            "data-tooltip": tooltip,
             "data-hero-heart": "",
             onpointerenter: move |_| hovered.set(true),
             onpointerleave: move |_| hovered.set(false),

@@ -25,8 +25,10 @@ use crate::window::pin::host::{
 use crate::window::pin::start::PinStart;
 use crate::window::pointer_target::{PointerList, PointerTarget, PointerTargetStore, PointerZone};
 use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
+use crate::window::tooltip::DismissKind;
 
 use super::document::{focus_within, restore_root_focus};
+use super::shell_events::{PointerHold, Showing, TooltipEventKind, tooltip_step};
 use super::{RedockGuard, focus_lost, redock_attributes, startup_attributes};
 
 /// The window's root, as `window::app` paints it: the element that carries the
@@ -338,4 +340,132 @@ fn a_pointer_target_writes_only_when_it_changes() {
         settled + 1,
         "an unchanged target writes nothing"
     );
+}
+
+/// Contract (design D2 of `gui-tooltips`, PR 1142 review): a hover read that
+/// arrives while the primary button is held would arm a tooltip during a drag
+/// that captures no pointer — a scrollbar thumb, a text selection — so the hold
+/// stops the read and outlasts the event.
+#[test]
+fn a_held_primary_button_reads_no_hover() {
+    let step = tooltip_step(TooltipEventKind::Other, PointerHold::Held, Showing::Hidden);
+    assert!(
+        !step.read_hover,
+        "an event during a held drag still read the hover"
+    );
+    assert_eq!(step.hold, PointerHold::Held, "the hold did not outlast it");
+}
+
+/// Contract (design D2, PR 1142 review): the hold stops a reveal, not a tooltip
+/// the pointer is already reading, so a drag keeps the visible tooltip and the
+/// item leaving the pointer still hides it.
+#[test]
+fn a_held_primary_button_reads_the_hover_of_a_visible_tooltip() {
+    let step = tooltip_step(TooltipEventKind::Other, PointerHold::Held, Showing::Shown);
+    assert!(
+        step.read_hover,
+        "the hold froze a visible tooltip for the rest of the drag"
+    );
+}
+
+/// Contract (design D2): the release reads the hover again, so a tooltip appears
+/// after a drag ends.
+#[test]
+fn the_primary_release_reads_the_hover_again() {
+    let step = tooltip_step(
+        TooltipEventKind::PrimaryRelease,
+        PointerHold::Held,
+        Showing::Hidden,
+    );
+    assert!(
+        step.read_hover,
+        "the release left the window reading no hover"
+    );
+    assert_eq!(step.hold, PointerHold::Released);
+}
+
+/// Contract (design D2, PR 1142 review): the primary press dismisses a pending
+/// reveal and holds the button, so a press a control swallows still cancels the
+/// tooltip that had not shown yet.
+#[test]
+fn the_primary_press_holds_the_button_and_dismisses() {
+    let step = tooltip_step(
+        TooltipEventKind::PrimaryPress,
+        PointerHold::Released,
+        Showing::Hidden,
+    );
+    assert_eq!(step.dismiss, Some(DismissKind::Interaction));
+    assert_eq!(step.hold, PointerHold::Held);
+    assert!(!step.read_hover, "the press kept reading the hover");
+}
+
+/// Contract (design D2, "Clicking an icon leaves its tooltip standing",
+/// regression of the `gui-tooltips` user test): a press reads the hover while a
+/// tooltip is painted, which is what keeps the bubble up and lets the label the
+/// press changes — Play becoming Pause — update in place.
+#[test]
+fn a_press_reads_the_hover_of_a_visible_tooltip() {
+    let step = tooltip_step(
+        TooltipEventKind::PrimaryPress,
+        PointerHold::Released,
+        Showing::Shown,
+    );
+    assert!(step.read_hover, "the press left a visible tooltip unread");
+    assert_eq!(step.dismiss, Some(DismissKind::Interaction));
+}
+
+/// Contract (design D2, "The wheel leaves a visible tooltip standing"): the
+/// wheel asks for [`DismissKind::Scroll`], which cancels a pending reveal without
+/// suppressing anything and leaves a painted tooltip to the pointer, so a list
+/// scrolling under a still pointer keeps the label unless the item moves out from
+/// under the pointer.
+#[rstest]
+#[case::pending(Showing::Hidden, false)]
+#[case::visible(Showing::Shown, true)]
+fn the_wheel_reads_the_hover_of_a_visible_tooltip(#[case] showing: Showing, #[case] reads: bool) {
+    let step = tooltip_step(TooltipEventKind::Wheel, PointerHold::Released, showing);
+    assert_eq!(step.dismiss, Some(DismissKind::Scroll));
+    assert_eq!(step.read_hover, reads);
+}
+
+/// Contract (design D2): a lost release — a focus loss, the pointer leaving the
+/// window — drops the hold, so a window that never saw the release keeps reading
+/// its hover.
+#[test]
+fn a_lost_release_drops_the_hold() {
+    let focus_lost = tooltip_step(
+        TooltipEventKind::FocusLost,
+        PointerHold::Held,
+        Showing::Hidden,
+    );
+    assert_eq!(
+        focus_lost.hold,
+        PointerHold::Released,
+        "a focus loss kept the hold"
+    );
+
+    let pointer_left = tooltip_step(
+        TooltipEventKind::PointerLeft,
+        PointerHold::Held,
+        Showing::Hidden,
+    );
+    assert_eq!(
+        pointer_left.hold,
+        PointerHold::Released,
+        "the pointer leaving kept the hold"
+    );
+}
+
+/// Contract (design D2, "The pointer leaving the window hides the tooltip"):
+/// the pointer leaving asks for [`DismissKind::Clear`] whatever is painted, and
+/// reads nothing back, because Blitz cleared the hovered node with the pointer.
+#[test]
+fn the_pointer_leaving_clears_the_tooltip() {
+    let step = tooltip_step(
+        TooltipEventKind::PointerLeft,
+        PointerHold::Released,
+        Showing::Shown,
+    );
+    assert_eq!(step.dismiss, Some(DismissKind::Clear));
+    assert!(!step.read_hover, "the read could re-arm the tooltip");
 }

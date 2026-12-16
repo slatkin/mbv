@@ -57,16 +57,24 @@ pub struct RowHoverActionsProps {
     pub row_name: Option<String>,
 }
 
-/// One control: CONTROL BASE's hover action, at the control's label and hook,
-/// whose press stops at the control before it runs `onpress`.
+/// One control: CONTROL BASE's hover action, at the control's label, its short
+/// tooltip, and its hook, whose press stops at the control before it runs
+/// `onpress`.
 fn action_button(
     action: &'static str,
     label: &str,
+    tooltip: &str,
     onpress: Callback<()>,
     glyph: ControlGlyph,
 ) -> Element {
     rsx! {
-        HoverAction { action, label: label.to_owned(), glyph, onpress }
+        HoverAction {
+            action,
+            label: label.to_owned(),
+            tooltip: tooltip.to_owned(),
+            glyph,
+            onpress,
+        }
     }
 }
 
@@ -92,13 +100,13 @@ pub fn RowHoverActions(props: RowHoverActionsProps) -> Element {
             "aria-label": "Row actions",
             "data-row-hover-actions": "",
             if let Some(on_play) = on_play {
-                { action_button("play", &play_label, on_play, ControlGlyph::Play) }
+                { action_button("play", &play_label, "Play", on_play, ControlGlyph::Play) }
             }
             if let Some(on_queue) = on_queue {
-                { action_button("queue", "Enqueue", on_queue, ControlGlyph::Plus) }
+                { action_button("queue", "Enqueue", "Enqueue", on_queue, ControlGlyph::Plus) }
             }
             if let Some(on_shuffle) = on_shuffle {
-                { action_button("shuffle", "Shuffle", on_shuffle, ControlGlyph::Shuffle) }
+                { action_button("shuffle", "Shuffle", "Shuffle", on_shuffle, ControlGlyph::Shuffle) }
             }
             if let Some(on_toggle) = on_toggle {
                 {
@@ -108,7 +116,7 @@ pub fn RowHoverActions(props: RowHoverActionsProps) -> Element {
                     } else {
                         ControlGlyph::ChevronDown
                     };
-                    action_button("toggle", label, on_toggle, glyph)
+                    action_button("toggle", label, label, on_toggle, glyph)
                 }
             }
         }

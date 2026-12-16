@@ -14,6 +14,17 @@
 //! clears the DOM focus on a click that matches no text input, and a blurred
 //! filter closes. Such a control leaves the tab order and stops the click's
 //! default action, so the field keeps the caret it had.
+//!
+//! Every icon button names its tooltip: the required `tooltip` is the short
+//! action label the window's hover tooltip paints (design D1 of
+//! `gui-tooltips`), so a call site cannot leave the field out. The compiler
+//! cannot tell a label from an empty string, which the tooltip reads as an
+//! opt-out, so passing real words is the call site's part.
+//!
+//! A control may also take a secondary (right-button) press of its own. That
+//! press stops at the control whether the control is enabled or disabled, so the
+//! surface behind it never resolves the same right-click as its own context
+//! gesture. A disabled control keeps the stop and takes no press.
 
 use dioxus_native::prelude::*;
 
@@ -165,9 +176,9 @@ pub struct IconButtonProps {
     pub glyph: ControlGlyph,
     /// The control's accessible name.
     pub label: String,
-    /// The control's tooltip, where the control paints one.
-    #[props(default)]
-    pub title: Option<String>,
+    /// The control's tooltip: the short action label the pointer's hover paints
+    /// (design D1 of `gui-tooltips`). Never a keybind hint.
+    pub tooltip: String,
     /// The control's look; the header look is the default.
     #[props(default)]
     pub look: IconButtonLook,
@@ -193,6 +204,12 @@ pub struct IconButtonProps {
     /// A press on the control.
     #[props(default)]
     pub onpress: Option<Callback<()>>,
+    /// A secondary (right-button) press on the control: the press stops at the
+    /// control, so the surface behind it resolves no context gesture of its own
+    /// (design D1 of `gui-tooltips`). A disabled control stops the press too,
+    /// and runs no callback.
+    #[props(default)]
+    pub onsecondary: Option<Callback<()>>,
     /// The consumer's own attributes: its hooks.
     #[props(default)]
     pub attrs: Vec<Attribute>,
@@ -216,24 +233,35 @@ pub fn IconButton(props: IconButtonProps) -> Element {
     // nothing. The act fires on the press itself and stops at the control, so
     // the window's root press forward never reads the same press as an outside
     // press on an overlay the control opens or sits in. Only a primary press
-    // acts: a secondary press sends no act and bubbles, so the surface behind
-    // the control resolves its context gesture.
+    // acts: a secondary press sends no act, and stops here only when the
+    // control has a secondary press of its own, so the surface behind a control
+    // without one resolves its context gesture.
     let act = target.zip(try_consume_context::<CoreLink>());
     let keeps_focus = props.keeps_focus;
     let disabled = props.disabled;
+    let onsecondary = props.onsecondary;
     let glyph_class = if props.spin { "animate-spin" } else { "" };
     let glyph = glyph_box(props.glyph.paint(props.look.glyph(), glyph_class));
-    let title = props.title.clone();
     rsx! {
         button {
             "type": "button",
             style: control_style(),
             "aria-label": "{props.label}",
-            title: title,
+            "data-tooltip": "{props.tooltip}",
             disabled: disabled,
             "aria-disabled": disabled.then_some("true"),
             tabindex: keeps_focus.then_some(-1),
             onpointerdown: move |event: PointerEvent| {
+                // The control's own secondary press (design D1 of
+                // `gui-tooltips`): it stops here, so the surface behind the
+                // control resolves no context gesture of its own.
+                if matches!(
+                    event.data.trigger_button(),
+                    Some(dioxus_html::input_data::MouseButton::Secondary)
+                ) {
+                    secondary_press(&event, onsecondary, disabled);
+                    return;
+                }
                 if disabled {
                     return;
                 }
@@ -265,3 +293,20 @@ pub fn IconButton(props: IconButtonProps) -> Element {
         }
     }
 }
+
+/// The control's own secondary (right-button) press (design D1 of
+/// `gui-tooltips`): the press stops at the control, so the surface behind it
+/// resolves no context gesture of its own, and an enabled control runs the press
+/// it was given. A disabled control stops the press too — the surface behind it
+/// must not take a press the control swallowed — and runs nothing.
+fn secondary_press(event: &PointerEvent, onsecondary: Option<Callback<()>>, disabled: bool) {
+    if let Some(press) = onsecondary {
+        event.stop_propagation();
+        if !disabled {
+            press.call(());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

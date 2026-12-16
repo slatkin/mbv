@@ -194,7 +194,10 @@ impl Fixture {
             .borrow_mut()
             .take()
             .expect("the root handed the section stores over");
-        sections.speaker.set(GuiSpeakerControl { availability });
+        sections.speaker.set(GuiSpeakerControl {
+            availability,
+            muted: false,
+        });
         let mut fixture = Self {
             doc,
             receiver,
@@ -403,44 +406,22 @@ fn the_queue_header_paints_one_speaker_control() {
     );
 }
 
-/// Spec "The tooltip names the device": the control's tooltip names the current
-/// output device while mbv's audio is local, and the place where it plays
-/// otherwise, with a plain statement while `PipeWire` is unreachable.
+/// Contract (design D5 of `gui-tooltips`, `local-audio-output` "The Queue header
+/// carries the Speaker control and dropdown"): the control's tooltip is the one
+/// short action label — the tooltip names the control, never the device the card
+/// names — and no dead HTML `title` remains.
 #[test]
-fn the_tooltip_names_the_device_or_where_the_audio_plays() {
-    let cases = [
-        (
-            AudioOutputAvailability::Local {
-                current_device: Some("FiiO K7".to_owned()),
-            },
-            "FiiO K7",
-        ),
-        (
-            AudioOutputAvailability::Local {
-                current_device: None,
-            },
-            "Audio output",
-        ),
-        (
-            AudioOutputAvailability::Remote {
-                where_label: "Living Room".to_owned(),
-            },
-            "Living Room",
-        ),
-        (
-            AudioOutputAvailability::Unavailable,
-            "Audio output unavailable",
-        ),
-    ];
-    for (availability, expected) in cases {
-        let fixture = Fixture::new(availability);
-        assert_eq!(
-            fixture
-                .attr_of("[data-speaker-control]", "title")
-                .as_deref(),
-            Some(expected)
-        );
-    }
+fn the_control_carries_the_short_audio_output_tooltip() {
+    let fixture = Fixture::new(AudioOutputAvailability::Remote {
+        where_label: "Living Room".to_owned(),
+    });
+    assert_eq!(
+        fixture
+            .attr_of("[data-speaker-control]", "data-tooltip")
+            .as_deref(),
+        Some("Audio output")
+    );
+    assert_eq!(fixture.attr_of("[data-speaker-control]", "title"), None);
 }
 
 /// Spec "The dropdown lists the output devices of this machine" and "The
@@ -458,6 +439,7 @@ fn the_local_dropdown_paints_its_heading_volume_mute_and_device_rows() {
             availability: AudioOutputAvailability::Local {
                 current_device: Some("FiiO K7".to_owned()),
             },
+            muted: false,
         },
         Some(GuiOverlayFrame::SpeakerDropdown(local_speaker(3))),
     );
@@ -525,6 +507,7 @@ fn the_local_dropdown_marks_the_checked_device_the_default_and_the_cursor() {
             availability: AudioOutputAvailability::Local {
                 current_device: Some("FiiO K7".to_owned()),
             },
+            muted: false,
         },
         Some(GuiOverlayFrame::SpeakerDropdown(local_speaker(3))),
     );
@@ -567,6 +550,7 @@ fn the_remote_dropdown_paints_disabled_device_rows_under_the_place_it_plays() {
     fixture.show(
         GuiSpeakerControl {
             availability: availability.clone(),
+            muted: false,
         },
         Some(GuiOverlayFrame::SpeakerDropdown(remote_speaker())),
     );
@@ -618,7 +602,10 @@ fn the_card_opens_below_the_control_within_the_window() {
     };
     let mut fixture = Fixture::new(availability.clone());
     fixture.show(
-        GuiSpeakerControl { availability },
+        GuiSpeakerControl {
+            availability,
+            muted: false,
+        },
         Some(GuiOverlayFrame::SpeakerDropdown(local_speaker(3))),
     );
 
@@ -645,7 +632,10 @@ fn the_volume_row_takes_no_typed_value() {
     };
     let mut fixture = Fixture::new(availability.clone());
     fixture.show(
-        GuiSpeakerControl { availability },
+        GuiSpeakerControl {
+            availability,
+            muted: false,
+        },
         Some(GuiOverlayFrame::SpeakerDropdown(local_speaker(3))),
     );
 
@@ -670,7 +660,10 @@ fn the_volume_slider_fills_the_row() {
     };
     let mut fixture = Fixture::new(availability.clone());
     fixture.show(
-        GuiSpeakerControl { availability },
+        GuiSpeakerControl {
+            availability,
+            muted: false,
+        },
         Some(GuiOverlayFrame::SpeakerDropdown(local_speaker(3))),
     );
 
@@ -696,7 +689,10 @@ fn a_press_on_the_value_label_does_not_dismiss_the_dropdown() {
     };
     let mut fixture = Fixture::new(availability.clone());
     fixture.show(
-        GuiSpeakerControl { availability },
+        GuiSpeakerControl {
+            availability,
+            muted: false,
+        },
         Some(GuiOverlayFrame::SpeakerDropdown(local_speaker(3))),
     );
 
@@ -736,7 +732,10 @@ fn the_pinned_dropdown_stays_within_the_window_with_long_device_names() {
         APP_CSS,
     );
     fixture.show(
-        GuiSpeakerControl { availability },
+        GuiSpeakerControl {
+            availability,
+            muted: false,
+        },
         Some(GuiOverlayFrame::SpeakerDropdown(speaker)),
     );
 

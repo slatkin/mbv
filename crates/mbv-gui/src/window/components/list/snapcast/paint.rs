@@ -487,6 +487,10 @@ fn mute_control(
             style: "display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: {tone}; cursor: pointer;",
             "aria-pressed": muted.to_string(),
             "aria-label": "{name}",
+            // The control is an icon-only toggle, so its tooltip is the short
+            // action label a press performs now (design D5 of `gui-tooltips`),
+            // while its accessible name names the row it acts on.
+            "data-tooltip": "{action}",
             "data-snapcast-mute": "",
             onclick: move |event: MouseEvent| {
                 event.stop_propagation();
@@ -701,6 +705,7 @@ fn stream_control_button(
     let pressed_controls = controls.clone();
     let target = SnapcastTarget::Stream(stream_id.to_owned());
     let label = stream_control_label(command);
+    let tooltip = stream_control_tooltip(command);
     let glyph = stream_control_glyph(command);
     let (fill, radius, ink) = if matches!(
         command,
@@ -716,6 +721,7 @@ fn stream_control_button(
             class: "row-hover-face flex-none",
             style: "display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: {radius}; background: {fill}; color: {ink}; cursor: pointer;",
             "aria-label": "{label}",
+            "data-tooltip": "{tooltip}",
             "data-snapcast-stream-control": "{label}",
             onclick: move |event: MouseEvent| {
                 event.stop_propagation();
@@ -737,5 +743,17 @@ fn stream_control_glyph(command: StreamControlCommand) -> ControlGlyph {
         StreamControlCommand::Pause => ControlGlyph::Pause,
         StreamControlCommand::Next => ControlGlyph::SkipForward,
         StreamControlCommand::Previous => ControlGlyph::SkipBack,
+    }
+}
+
+/// The stream control's short tooltip (design D5 of `gui-tooltips`): the action
+/// the press performs, in the tooltip's capitalised form. The menu's entries
+/// keep [`stream_control_label`]'s lower-case run.
+fn stream_control_tooltip(command: StreamControlCommand) -> &'static str {
+    match command {
+        StreamControlCommand::Play => "Play",
+        StreamControlCommand::Pause => "Pause",
+        StreamControlCommand::Next => "Next",
+        StreamControlCommand::Previous => "Previous",
     }
 }

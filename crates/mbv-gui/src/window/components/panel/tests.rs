@@ -18,11 +18,13 @@ use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 
 use dioxus_native::{DioxusDocument, DocumentConfig};
+use mbv_client_core::AudioOutputAvailability;
 use mbv_config::GuiPanelWidths;
 
 use super::rail::CollapsedRail;
 use super::{DividerName, DividerSide, PanelDivider, painted_toggles};
 use crate::bridge::frame::GuiPanelToggles;
+use crate::bridge::frame::speaker::GuiSpeakerControl;
 use crate::bridge::layout::LayoutSize;
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
@@ -249,9 +251,9 @@ fn rail_app(props: RailProps) -> Element {
     }
 }
 
-/// One mounted collapsed rail, with the store the test reads nothing from —
-/// the rail paints its own frame.
-fn built_rail(pinned: bool) -> DioxusDocument {
+/// One mounted collapsed rail whose speaker section reports `muted`, as the
+/// core thread's collect writes it.
+fn built_rail(pinned: bool, muted: bool) -> DioxusDocument {
     let handle = Rc::new(RefCell::new(None));
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
@@ -267,6 +269,18 @@ fn built_rail(pinned: bool) -> DioxusDocument {
         },
     );
     doc.initial_build();
+    let sections = handle
+        .borrow_mut()
+        .take()
+        .expect("the root handed its section store over");
+    let mut speaker = sections.speaker;
+    doc.vdom.in_runtime(move || {
+        speaker.set(GuiSpeakerControl {
+            availability: AudioOutputAvailability::Unavailable,
+            muted,
+        });
+    });
+    poll_until_idle(&mut doc);
     doc
 }
 
@@ -277,7 +291,7 @@ fn built_rail(pinned: bool) -> DioxusDocument {
 /// states.
 #[test]
 fn the_rail_expand_control_paints_at_the_footer_control_location() {
-    let doc = built_rail(false);
+    let doc = built_rail(false, false);
 
     assert_eq!(
         marked_values(&doc, "data-panel-expand-band", "style"),
@@ -305,7 +319,7 @@ fn the_rail_expand_control_paints_at_the_footer_control_location() {
 #[case::pinned(true, &["Mute", "Connect to Snapserver", "Unpin", "Close"])]
 #[case::unpinned(false, &[])]
 fn a_pinned_rail_paints_the_quick_toggles(#[case] pinned: bool, #[case] expected: &[&str]) {
-    let doc = built_rail(pinned);
+    let doc = built_rail(pinned, false);
     let dom = doc.inner();
     let toggles = dom
         .query_selector_all("[data-panel-quick-toggles] [data-control-kind='rail-toggle']")
@@ -316,6 +330,29 @@ fn a_pinned_rail_paints_the_quick_toggles(#[case] pinned: bool, #[case] expected
         .collect();
 
     assert_eq!(labels, expected);
+}
+
+/// Contract (`gui-tooltips` spec, "Stateful icon updates its tooltip with
+/// state"): the pinned rail's Mute control is the Speaker dropdown's mute row,
+/// so it names the action its press takes — `Unmute` while the shown owner is
+/// muted.
+#[rstest::rstest]
+#[case::muted(true, "Unmute")]
+#[case::unmuted(false, "Mute")]
+fn the_rail_mute_control_names_the_action_its_press_takes(
+    #[case] muted: bool,
+    #[case] expected: &str,
+) {
+    let doc = built_rail(true, muted);
+
+    assert_eq!(
+        marked_values(&doc, "data-rail-mute", "aria-label"),
+        [expected]
+    );
+    assert_eq!(
+        marked_values(&doc, "data-rail-mute", "data-tooltip"),
+        [expected]
+    );
 }
 
 /// Contract (task 2.3, the spec's "A divider drag leaves the window"): the

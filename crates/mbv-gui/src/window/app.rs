@@ -51,6 +51,7 @@ use crate::window::sections::Sections;
 use crate::window::settings::pin::PinnedSettings;
 use crate::window::settings::state::SettingsState;
 use crate::window::theme::{ThemeStyle, canvas_var};
+use crate::window::tooltip::{TooltipLayer, TooltipStore, VisibleTooltip};
 use crate::window::video_route::VideoStage;
 use crate::window::{input, resize};
 use drain::{Drain, use_window_drain};
@@ -304,6 +305,16 @@ pub fn App() -> Element {
     provide_context(pointer_target);
     let pointer_target_store = consume_context::<PointerTargetStore>();
     use_hook(move || pointer_target_store.provide(pointer_target));
+    // The window's hover tooltip (`gui-tooltips` design D3): the root's one
+    // signal, painted by the `TooltipLayer` below and written by the store the
+    // launch provides. Only the layer reads it, so a hover that shows nothing
+    // re-renders nothing, and the store hands the clock over with it.
+    let visible_tooltip: Signal<Option<VisibleTooltip>> = use_signal(|| None);
+    provide_context(visible_tooltip);
+    let tooltip_store = consume_context::<TooltipStore>();
+    let provided_store = tooltip_store.clone();
+    let tooltip_clock = Arc::clone(&clock);
+    use_hook(move || provided_store.provide(visible_tooltip, tooltip_clock));
 
     // The sync on mount (D6): the window asks for the full snapshot once its
     // section listener is subscribed. The drain above is that listener; both
@@ -374,6 +385,7 @@ pub fn App() -> Element {
             link: link.clone(),
             pin_host: pin_host.clone(),
             widths: widths_store.clone(),
+            tooltip: tooltip_store,
         },
         slot,
     );
@@ -712,6 +724,11 @@ pub fn App() -> Element {
                 // reads the `attach` section itself.
                 AttachScreen {}
             }
+            // The window's hover tooltip (`gui-tooltips` design D4): mounted
+            // last and outside the screen switch, so it floats over every
+            // panel, scroll container, popup, and toast, and works on every
+            // screen including the pre-attach ones.
+            TooltipLayer {}
         }
     }
 }

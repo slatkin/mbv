@@ -143,7 +143,7 @@ pub(super) fn CompactStrip(props: CompactStripProps) -> Element {
                     ControlGlyph::Pause
                 },
                 label: (if paused { "Play" } else { "Pause" }).to_owned(),
-                title: Some((if paused { "Play" } else { "Pause" }).to_owned()),
+                tooltip: (if paused { "Play" } else { "Pause" }).to_owned(),
                 look: IconButtonLook::Rail,
                 tone: play_tone,
                 onpress: press_act(
@@ -155,7 +155,7 @@ pub(super) fn CompactStrip(props: CompactStripProps) -> Element {
             IconButton {
                 glyph: ControlGlyph::SkipForward,
                 label: "Next".to_owned(),
-                title: Some("Next".to_owned()),
+                tooltip: "Next".to_owned(),
                 look: IconButtonLook::RailNext,
                 tone: next_tone,
                 onpress: press_act(

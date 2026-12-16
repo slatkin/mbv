@@ -4,7 +4,7 @@
 //! make — a text that fits its lines, a text that overruns them, and a box that
 //! has not reported its width.
 
-use super::{MEASURE, TextStyle, cut_lines, text_width};
+use super::{MEASURE, TextStyle, cut_lines, measure_text_box, text_width};
 
 /// The width the cut tests wrap at, in CSS pixels: about thirty characters of
 /// the body face, so a two-line box holds a sentence and a paragraph overruns
@@ -88,4 +88,18 @@ fn a_long_text_ends_in_the_ellipsis_within_its_lines() {
 fn an_unmeasured_box_keeps_the_whole_text() {
     let style = TextStyle::sans(12.0, 400.0);
     assert_eq!(cut_lines(OVERRUNS, &style, 0.0, LINES), None);
+}
+
+/// Contract (design D4 of `gui-tooltips`): the box measure wraps a text within a
+/// `max_width` — the box grows taller and never wider — and lays it out on one
+/// line without one.
+#[test]
+fn a_constrained_width_wraps_the_text_taller() {
+    let style = TextStyle::sans(12.0, 500.0);
+    let (free_width, free_height) = measure_text_box("Expand panel", style, None);
+    let (wrapped_width, wrapped_height) = measure_text_box("Expand panel", style, Some(46.0));
+
+    assert!(wrapped_width <= 46.0);
+    assert!(free_width > 46.0);
+    assert!(wrapped_height > free_height);
 }

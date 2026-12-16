@@ -63,7 +63,7 @@ use crate::bridge::settings::GuiSettingsCommand;
 use crate::gui_core::GuiSnapcastCommand;
 use crate::window::app::SnapcastToggleFacts;
 use crate::window::components::bar::{
-    Bar, BarIcon, BarLook, BarMenu, BarMenuKind, BarSlot, BarTab, BarTabsProps, BarTipped,
+    Bar, BarIcon, BarLook, BarMenu, BarMenuKind, BarSlot, BarTab, BarTabsProps,
 };
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
@@ -340,7 +340,7 @@ fn route_icon(
     BarSlot::Icon(BarIcon {
         glyph,
         label: label.to_owned(),
-        title: Some(label.to_owned()),
+        tooltip: label.to_owned(),
         look,
         tone: if current {
             IconButtonTone::Selected
@@ -350,27 +350,28 @@ fn route_icon(
         disabled: false,
         spin: false,
         onpress: Some(onpress),
+        onsecondary: None,
         attrs,
     })
 }
-
-/// The Snapcast icon's hover tooltip: its two functions.
-const SNAPCAST_ICON_TIP: &str = "Left-click: connect to Snapserver · Right-click: Snapcast list";
 
 /// The top bar's Connect-to-Snapserver toggle icon (user decision
 /// 2026-12-02): the same glyph the route icons paint, marked selected while
 /// this machine's Snapclient runs (the toggle's on state), and disabled while
 /// Snapcast has no saved setup or its Service is disabled (change
-/// `per-source-settings-pages`, design D8).
+/// `per-source-settings-pages`, design D8). Its two presses stay its own: the
+/// primary flips the toggle, and the secondary opens the Snapcast screen — both
+/// on the icon itself, so the surface behind it resolves neither (design D1 of
+/// `gui-tooltips`).
 fn snapcast_toggle_icon(
     facts: SnapcastToggleFacts,
     onpress: Callback<()>,
     onsecondary: Callback<()>,
 ) -> BarSlot {
-    let icon = BarIcon {
+    BarSlot::Icon(BarIcon {
         glyph: ControlGlyph::Snapcast,
         label: CONNECT_TO_SNAPSERVER_LABEL.to_owned(),
-        title: None,
+        tooltip: "Snapcast".to_owned(),
         look: IconButtonLook::TopBarTrail,
         tone: if facts.play_here {
             IconButtonTone::Selected
@@ -380,12 +381,11 @@ fn snapcast_toggle_icon(
         disabled: !facts.acts(),
         spin: false,
         onpress: facts.acts().then_some(onpress),
+        // The right press stops at the icon whether the shortcut acts or not,
+        // so the surface behind it never resolves the same press as its own
+        // context gesture; the disabled control runs no callback (`IconButton`).
+        onsecondary: Some(onsecondary),
         attrs: vec![Attribute::new("data-library-snapcast", "", None, false)],
-    };
-    BarSlot::Tipped(BarTipped {
-        icon,
-        tip: SNAPCAST_ICON_TIP.to_owned(),
-        onsecondary: facts.acts().then_some(onsecondary),
     })
 }
 
@@ -437,7 +437,7 @@ fn pin_slot(state: PinState, shell: Option<BlitzShellProxy>, inputs: Option<PinI
     BarSlot::Icon(BarIcon {
         glyph,
         label: label.to_owned(),
-        title: Some(label.to_owned()),
+        tooltip: label.to_owned(),
         look: IconButtonLook::TopBarTrail,
         tone: IconButtonTone::Look,
         disabled: false,
@@ -445,6 +445,7 @@ fn pin_slot(state: PinState, shell: Option<BlitzShellProxy>, inputs: Option<PinI
         onpress: Some(Callback::new(move |()| {
             request_redock(shell.as_ref(), inputs.as_ref(), state);
         })),
+        onsecondary: None,
         attrs: vec![Attribute::new("data-library-pin", "", None, false)],
     })
 }
@@ -456,7 +457,7 @@ fn close_slot(shell: Option<BlitzShellProxy>) -> BarSlot {
     BarSlot::Icon(BarIcon {
         glyph: ControlGlyph::Close,
         label: "Close".to_owned(),
-        title: Some("Close".to_owned()),
+        tooltip: "Close".to_owned(),
         look: IconButtonLook::TopBarTrail,
         tone: IconButtonTone::Look,
         disabled: false,
@@ -466,6 +467,7 @@ fn close_slot(shell: Option<BlitzShellProxy>) -> BarSlot {
                 shell.send_event(BlitzShellEvent::embedder_event(ShellCommand::CloseCurrent));
             }
         })),
+        onsecondary: None,
         attrs: vec![Attribute::new("data-library-close", "", None, false)],
     })
 }
@@ -600,7 +602,7 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
     let settings = BarSlot::Icon(BarIcon {
         glyph: ControlGlyph::Settings,
         label: "Settings".to_owned(),
-        title: None,
+        tooltip: "Settings".to_owned(),
         look: IconButtonLook::TopBarTrail,
         tone: if settings_active {
             IconButtonTone::Selected
@@ -612,6 +614,7 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
         onpress: Some(Callback::new(move |()| {
             open_settings(&settings_library, settings_active);
         })),
+        onsecondary: None,
         attrs: settings_attrs(settings_active),
     });
 

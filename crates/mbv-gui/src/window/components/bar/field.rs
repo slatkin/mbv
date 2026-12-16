@@ -144,8 +144,10 @@ fn BarFieldSlot(field: BarField) -> Element {
             if collapsed {
                 IconButton {
                     glyph: ControlGlyph::Search,
-                    label: label.clone(),
-                    title: Some(label),
+                    label,
+                    // The collapsed form is an icon-only control, so its short
+                    // action label is its tooltip (design D5 of `gui-tooltips`).
+                    tooltip: "Filter".to_owned(),
                     look: IconButtonLook::Header,
                     tone,
                     disabled: false,

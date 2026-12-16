@@ -30,6 +30,7 @@ use crate::window::pin::visibility::PanelVisibility;
 use crate::window::playhead::Playhead;
 use crate::window::resize::PanelWidthsStore;
 use crate::window::sections::Sections;
+use crate::window::tooltip::TooltipStore;
 
 /// Apply one batch the drain task received (D6): the sections write in one
 /// pass and the playhead stamps the batch's anchor. The batch's rows and panel
@@ -67,6 +68,10 @@ pub(super) struct Drain {
     /// The dragged widths a Pin or Unpin request reads for its re-dock options,
     /// as a header press reads them (design D13).
     pub(super) widths: PanelWidthsStore,
+    /// The window's hover tooltip (`gui-tooltips` design D3): its reveal and
+    /// cool-down timers pass through here, and a consumed id never reaches
+    /// `FiredTimers`.
+    pub(super) tooltip: TooltipStore,
 }
 
 impl Drain {
@@ -221,9 +226,10 @@ impl Drain {
             // own ids here, so only an id neither one owns waits in
             // `FiredTimers`; a consumed id left there would never be taken.
             WindowEvent::Timer(timer) => {
+                let tooltip_timer = self.tooltip.on_timer(timer);
                 let playhead_timer = self.playhead.on_timer(timer);
                 let search_timer = self.library.on_search_timer(timer);
-                if !playhead_timer && !search_timer {
+                if !tooltip_timer && !playhead_timer && !search_timer {
                     self.fired.push(timer);
                 }
             }

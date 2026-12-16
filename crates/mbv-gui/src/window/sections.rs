@@ -412,10 +412,11 @@ fn fresh_status() -> GuiStatusBar {
 
 /// The fresh Speaker control: `PipeWire`'s state is unknown before the first
 /// batch, so the control paints as unavailable until the core names one. No
-/// device name is claimed that the core has not read.
+/// device name is claimed that the core has not read, and nothing starts muted.
 fn fresh_speaker() -> GuiSpeakerControl {
     GuiSpeakerControl {
         availability: AudioOutputAvailability::Unavailable,
+        muted: false,
     }
 }
 

@@ -156,6 +156,7 @@ pub fn LibrarySearchControl() -> Element {
                     IconButton {
                         glyph: ControlGlyph::Search,
                         label: "Search".to_owned(),
+                        tooltip: "Search".to_owned(),
                         look: IconButtonLook::TopBarTrail,
                         attrs: vec![Attribute::new("data-library-search-control", "", None, false)],
                         onpress: move |()| {

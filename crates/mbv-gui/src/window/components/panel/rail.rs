@@ -121,6 +121,12 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
     } else {
         IconButtonTone::Muted
     };
+    // The rail's Mute control is the Speaker dropdown's mute row: it names the
+    // action its press takes, so a muted owner's control says `Unmute`
+    // (`gui-tooltips` spec: a stateful toggle follows the state). The fact is
+    // the one the dropdown's mute row toggles.
+    let muted = sections.speaker.cloned().muted;
+    let mute_label = if muted { "Unmute" } else { "Mute" };
     // The shell the Pin and Close presses leave through (the header's own
     // path): a press outside a window sends nothing.
     let shell = use_hook(try_consume_context::<BlitzShellProxy>);
@@ -180,7 +186,7 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
                     ControlGlyph::Pause
                 },
                 label: (if paused { "Play" } else { "Pause" }).to_owned(),
-                title: Some((if paused { "Play" } else { "Pause" }).to_owned()),
+                tooltip: (if paused { "Play" } else { "Pause" }).to_owned(),
                 look: IconButtonLook::Rail,
                 tone: play_tone,
                 onpress: press_act(
@@ -192,7 +198,7 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
             IconButton {
                 glyph: ControlGlyph::SkipForward,
                 label: "Next".to_owned(),
-                title: Some("Next".to_owned()),
+                tooltip: "Next".to_owned(),
                 look: IconButtonLook::RailNext,
                 tone: next_tone,
                 onpress: press_act(
@@ -224,8 +230,8 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
                     "data-panel-quick-toggles": "",
                     IconButton {
                         glyph: ControlGlyph::Mute,
-                        label: "Mute".to_owned(),
-                        title: Some("Mute".to_owned()),
+                        label: mute_label.to_owned(),
+                        tooltip: mute_label.to_owned(),
                         look: IconButtonLook::RailToggle,
                         tone: IconButtonTone::Muted,
                         onpress: press_act(
@@ -237,7 +243,7 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
                     IconButton {
                         glyph: ControlGlyph::Snapcast,
                         label: CONNECT_TO_SNAPSERVER_LABEL.to_owned(),
-                        title: Some(CONNECT_TO_SNAPSERVER_LABEL.to_owned()),
+                        tooltip: "Snapcast".to_owned(),
                         look: IconButtonLook::RailToggle,
                         tone: snapcast_tone,
                         disabled: !snapcast.acts(),
@@ -247,7 +253,7 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
                     IconButton {
                         glyph: ControlGlyph::PinOff,
                         label: "Unpin".to_owned(),
-                        title: Some("Unpin".to_owned()),
+                        tooltip: "Unpin".to_owned(),
                         look: IconButtonLook::RailToggle,
                         tone: IconButtonTone::Muted,
                         onpress: unpin_press,
@@ -256,7 +262,7 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
                     IconButton {
                         glyph: ControlGlyph::Close,
                         label: "Close".to_owned(),
-                        title: Some("Close".to_owned()),
+                        tooltip: "Close".to_owned(),
                         look: IconButtonLook::RailToggle,
                         tone: IconButtonTone::Muted,
                         onpress: close_press,
@@ -280,7 +286,7 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
                 IconButton {
                     glyph: ControlGlyph::ChevronsRight,
                     label: "Expand panel".to_owned(),
-                    title: Some("Expand panel (z)".to_owned()),
+                    tooltip: "Expand panel".to_owned(),
                     look: IconButtonLook::Chevron,
                     tone: IconButtonTone::Muted,
                     onpress: press_act(

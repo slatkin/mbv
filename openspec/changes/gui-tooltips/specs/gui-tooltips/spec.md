@@ -60,27 +60,80 @@ While a tooltip is visible, moving onto another tooltipped element SHALL switch 
 - **WHEN** the pointer enters another tooltipped icon
 - **THEN** the new tooltip does not appear until the pointer rests on it for 500 ms
 
-### Requirement: Tooltips dismiss immediately on leave or interaction
+### Requirement: A visible tooltip stays until the pointer leaves its item
 
-A visible or pending tooltip SHALL dismiss immediately when the pointer leaves the hovered target or window, when the user presses a pointer button or key, scrolls, starts a drag, when the window loses focus, or when the hovered target unmounts or moves from under the pointer. After dismissal by click or key press, the same element SHALL NOT re-trigger a tooltip until hover moves off it.
+A visible tooltip SHALL stay while the pointer rests on its element. A press of any pointer button, a key press, a wheel event, and the window losing focus SHALL NOT hide it, and a label that changes under the still pointer SHALL update the visible tooltip in place, with no further delay. The tooltip SHALL hide when the pointer moves off its element, when the pointer leaves the window, and when the element is no longer under the pointer — scrolled away or unmounted — and it SHALL hide in those cases with a pointer button held as well.
 
-#### Scenario: Clicking an icon dismisses its tooltip
+#### Scenario: Clicking an icon leaves its tooltip standing
 
 - **GIVEN** a tooltip is visible on a clickable icon
-- **WHEN** the user clicks the icon
-- **THEN** the tooltip hides immediately and does not reappear while the pointer remains stationary on that icon
+- **WHEN** the user clicks the icon and keeps the pointer on it
+- **THEN** the tooltip stays visible, and the pointer coming to rest on that icon arms no new delay
 
-#### Scenario: Pressing a key dismisses a tooltip
+#### Scenario: A label that changes under the still pointer updates in place
 
-- **GIVEN** a tooltip is visible or pending
-- **WHEN** the user presses a key
-- **THEN** the tooltip hides immediately and any pending reveal timer is cancelled
+- **GIVEN** a visible tooltip reads `Play` on the player's play/pause control
+- **WHEN** the user clicks that control and playback starts
+- **THEN** the tooltip stays visible and now reads `Pause`
 
-#### Scenario: Scrolling a list under a still pointer updates or dismisses the tooltip
+#### Scenario: A key press and a focus loss leave a visible tooltip standing
 
-- **GIVEN** a tooltip is visible on a hovered row action inside a scrolling list
-- **WHEN** the list scrolls so the action moves out from under the pointer
-- **THEN** the tooltip hides immediately
+- **GIVEN** a tooltip is visible on an icon
+- **WHEN** the user presses a key, or the window loses focus
+- **THEN** the tooltip stays visible
+
+#### Scenario: The wheel leaves a visible tooltip standing
+
+- **GIVEN** a tooltip is visible on a row action inside a scrolling list
+- **WHEN** the wheel scrolls the list under the still pointer
+- **THEN** the tooltip stays visible
+- **AND** it hides as soon as the action moves out from under the pointer
+
+#### Scenario: Moving off the item hides the tooltip
+
+- **GIVEN** a tooltip is visible on an icon
+- **WHEN** the pointer moves off the icon onto nothing tooltipped
+- **THEN** the tooltip hides
+
+#### Scenario: Dragging off the item hides the tooltip with the button held
+
+- **GIVEN** a tooltip is visible on an icon
+- **WHEN** the user presses a button on it and drags the pointer off the icon
+- **THEN** the tooltip hides while the button is still held
+
+#### Scenario: The pointer leaving the window hides the tooltip
+
+- **GIVEN** a tooltip is visible on an icon
+- **WHEN** the pointer leaves the window
+- **THEN** the tooltip hides
+
+#### Scenario: An unmounted element takes its tooltip away
+
+- **GIVEN** a tooltip is visible on a row action
+- **WHEN** the row unmounts under the still pointer
+- **THEN** the tooltip hides
+
+### Requirement: An interaction cancels a pending reveal
+
+A tooltip that has not appeared yet SHALL be cancelled by a press of any pointer button, a key press, a focus loss, or a wheel event. After a press or a key press, the element under the pointer SHALL NOT re-trigger a tooltip until hover moves off it, and a wheel SHALL leave nothing suppressed. While a pointer button is held, no tooltip SHALL appear.
+
+#### Scenario: Clicking an icon before the delay shows no tooltip
+
+- **GIVEN** no tooltip is visible and the tooltip session is cold
+- **WHEN** the user clicks a tooltipped icon before the hover delay elapses and keeps the pointer on it
+- **THEN** no tooltip appears then or while the pointer stays on that icon
+
+#### Scenario: A held button arms no tooltip
+
+- **GIVEN** no tooltip is visible
+- **WHEN** the user presses a button and drags across tooltipped controls without releasing it
+- **THEN** no tooltip appears during the drag
+
+#### Scenario: The release reads the pointer again
+
+- **GIVEN** the primary button is held over a tooltipped icon and no tooltip is visible
+- **WHEN** the user releases the button and rests on the icon
+- **THEN** the icon's tooltip appears after the hover delay
 
 ### Requirement: Tooltips float above all surfaces without taking input
 

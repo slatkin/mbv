@@ -86,6 +86,7 @@ fn more_actions(
                 style: "width: 44px; height: 44px; background: none; border: 0; color: var(--canvas-muted); cursor: pointer;",
                 "aria-label": "More actions",
                 "aria-expanded": "{open}",
+                "data-tooltip": "More actions",
                 "data-hero-more": "",
                 onclick: move |_| on_toggle.call(()),
                 Ellipsis { size: 16 }

@@ -217,7 +217,7 @@ fn the_header_paints_no_pin_control_without_a_panel_host() {
 #[test]
 fn the_snapcast_route_sits_immediately_left_of_settings() {
     let (doc, _receiver) = built(false);
-    let snapcast = trail_position(&doc, "data-tip-host");
+    let snapcast = trail_position(&doc, "data-library-snapcast");
     let settings = trail_position(&doc, "data-library-settings");
     assert_eq!(
         snapcast.map(|position| position + 1),
@@ -257,10 +257,10 @@ fn the_snapcast_shortcut_paints_disabled_without_an_enabled_configured_service(
     assert_eq!(presents(&doc, "[data-library-snapcast]:disabled"), disabled);
 }
 
-/// Whether the shortcut answers a right-click over `facts`. The shortcut builds
-/// its callbacks, so the test asks from a component of its own inside a running
-/// Dioxus runtime and sends the answer back.
-fn shortcut_answers_right_click(facts: (bool, bool)) -> bool {
+/// Whether the shortcut's icon takes a right press of its own. The shortcut
+/// builds its callbacks, so the test asks from a component of its own inside a
+/// running Dioxus runtime and sends the answer back.
+fn shortcut_takes_right_click(facts: (bool, bool)) -> bool {
     let (tx, rx) = mpsc::channel::<bool>();
     let mut vdom = VirtualDom::new_with_props(
         |(facts, tx): ((bool, bool), mpsc::Sender<bool>)| {
@@ -274,7 +274,7 @@ fn shortcut_answers_right_click(facts: (bool, bool)) -> bool {
                 Callback::new(|()| {}),
                 Callback::new(|()| {}),
             );
-            let answers = matches!(slot, BarSlot::Tipped(tipped) if tipped.onsecondary.is_some());
+            let answers = matches!(slot, BarSlot::Icon(icon) if icon.onsecondary.is_some());
             let _ = tx.send(answers);
             rsx! {}
         },
@@ -284,18 +284,17 @@ fn shortcut_answers_right_click(facts: (bool, bool)) -> bool {
     rx.try_recv().unwrap_or(false)
 }
 
-/// Contract (change `per-source-settings-pages`, design D8): the shortcut's
-/// right-click opens the Snapcast list only while the shortcut acts, the same
-/// fact its disabled paint and its left-click read.
-#[rstest]
-#[case::not_configured((true, false), false)]
-#[case::disabled_with_a_setup((false, true), false)]
-#[case::enabled_with_a_setup((true, true), true)]
-fn the_snapcast_shortcut_takes_no_right_click_while_disabled(
-    #[case] facts: (bool, bool),
-    #[case] right_click: bool,
-) {
-    assert_eq!(shortcut_answers_right_click(facts), right_click);
+/// Contract (design D1 of `gui-tooltips`, PR 1142 review): the shortcut's icon
+/// takes its right press even while the shortcut does not act. The press then
+/// stops at the icon, so it never reaches the window root's handler, which
+/// closes an open popup. `IconButton` runs no callback for the disabled control;
+/// its own test holds that half.
+#[test]
+fn a_disabled_snapcast_shortcut_stops_its_right_click() {
+    assert!(
+        shortcut_takes_right_click((true, false)),
+        "the disabled shortcut let its right press reach the window root"
+    );
 }
 
 /// Contract (the spec's *The header offers Pin and Unpin*, the host half): with
@@ -389,4 +388,46 @@ fn mini_view_moves_playlists_into_dropdown_and_omits_search() {
     assert_eq!(rows[0].label, "Playlists");
     assert_eq!(rows[0].key.as_deref(), Some(PLAYLISTS_DROPDOWN_KEY));
     assert_eq!(rows[0].mark, Some(super::MenuMark::Radio(true)));
+}
+
+/// The `attribute` an element matching `selector` paints, if it paints one.
+fn attribute_of(doc: &DioxusDocument, selector: &str, attribute: &str) -> Option<String> {
+    let dom = doc.inner();
+    let id = dom
+        .query_selector(selector)
+        .expect("the selector is valid")?;
+    dom.get_node(id)?
+        .attr(blitz_dom::LocalName::from(attribute))
+        .map(str::to_owned)
+}
+
+/// Contract (design D5 of `gui-tooltips`): every clickable icon the header
+/// paints carries its short one-to-two-word action label, and none of them
+/// carries a keybind hint.
+#[rstest]
+#[case::home("[data-library-home]", "Home")]
+#[case::playlists("[data-library-playlists]", "Playlists")]
+#[case::snapcast("[data-library-snapcast]", "Snapcast")]
+#[case::search("[data-library-search-control]", "Search")]
+#[case::settings("[data-library-settings]", "Settings")]
+#[case::pin("[data-library-pin]", "Pin")]
+fn a_header_icon_carries_its_short_action_tooltip(#[case] selector: &str, #[case] tooltip: &str) {
+    let (doc, _receiver) = built(true);
+    assert_eq!(
+        attribute_of(&doc, selector, "data-tooltip").as_deref(),
+        Some(tooltip)
+    );
+}
+
+/// Contract (design D5 of `gui-tooltips`): the retired bespoke tooltip leaves
+/// no `data-tip` bubble and no dead HTML `title` behind in the header.
+#[test]
+fn the_header_retires_the_bespoke_tooltip_and_the_dead_title() {
+    let (doc, _receiver) = built(true);
+    let bubble = doc
+        .inner()
+        .query_selector("[data-tip]")
+        .expect("the selector is valid");
+    assert!(bubble.is_none(), "the bespoke tooltip bubble still paints");
+    assert_eq!(attribute_of(&doc, "[data-library-settings]", "title"), None);
 }

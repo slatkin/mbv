@@ -40,9 +40,6 @@ pub struct TextButtonProps {
     /// The button's kind; the plain kind is the default.
     #[props(default)]
     pub kind: TextButtonKind,
-    /// The button's tooltip, where the button paints one.
-    #[props(default)]
-    pub title: Option<String>,
     /// Whether the action is currently unavailable.
     #[props(default)]
     pub disabled: bool,
@@ -85,13 +82,11 @@ pub fn TextButton(props: TextButtonProps) -> Element {
     // the button resolves its context gesture.
     let act = target.zip(try_consume_context::<CoreLink>());
     let disabled = props.disabled;
-    let title = props.title.clone();
     let mut reveal = cursor_reveal(props.cursor);
     rsx! {
         button {
             "type": "button",
             style: control_style(),
-            title: title,
             disabled: props.disabled,
             onmounted: move |event| {
                 reveal.set(Some(event));

@@ -17,8 +17,10 @@ use crate::window::components::field::input::SecretReveal;
 use crate::window::components::field::style::field_reveal_style;
 
 /// The show/hide control, in its slot: the glyph the shown fact names, the name
-/// and tooltip that say what a press does to `aria_label`'s text, and the press
-/// that flips the fact.
+/// and the short tooltip that say what a press does, and the press that flips
+/// the fact. The accessible name carries `aria_label`'s text; the tooltip is the
+/// one short action label the shared framework paints (design D5 of
+/// `gui-tooltips`).
 pub(super) fn paint_reveal(reveal: SecretReveal, aria_label: &str) -> Element {
     let SecretReveal {
         shown,
@@ -31,7 +33,6 @@ pub(super) fn paint_reveal(reveal: SecretReveal, aria_label: &str) -> Element {
         (ControlGlyph::Eye, "Show")
     };
     let label = format!("{action} {aria_label}");
-    let title = label.clone();
     rsx! {
         div {
             style: field_reveal_style(),
@@ -39,7 +40,7 @@ pub(super) fn paint_reveal(reveal: SecretReveal, aria_label: &str) -> Element {
             IconButton {
                 glyph,
                 label,
-                title: Some(title),
+                tooltip: action.to_owned(),
                 look: IconButtonLook::Field,
                 keeps_focus: true,
                 attrs,

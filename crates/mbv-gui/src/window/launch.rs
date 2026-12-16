@@ -27,11 +27,12 @@ use crate::window::channel::{CoreLink, EventSlot, WindowEvent, WindowEventSender
 use crate::window::clock::Clock;
 use crate::window::layout::{ViewportSize, apply_viewport_size, viewport_layout_size};
 use crate::window::net::{MbvNetProvider, NetLoads};
-use crate::window::pin::host::{PanelOptions, PinAvailability};
+use crate::window::pin::host::PinAvailability;
 use crate::window::pin::request::apply_pin_request;
 use crate::window::pin::start::PinStart;
 use crate::window::pin::visibility::{PanelVisibility, apply_frame_gate};
 use crate::window::pointer_target::{PointerTargetStore, hover_chain, pointer_target};
+use crate::window::tooltip::{DismissKind, TooltipStore};
 use crate::window::video_route::{Dock, VideoRoute, VideoStage};
 use crate::{startup_mark, startup_marks};
 use attributes::{redock_attributes, startup_attributes};
@@ -55,12 +56,15 @@ use document::{placeholder_document, restore_root_focus};
 use mbv_client_core::WindowVideoCoreRequest;
 use redock_guard::{RedockGuard, focus_lost};
 use renderer::{NO_VIDEO_ROUTE_REASON, device_handle, provide_window_contexts};
+use shell_events::{PointerHold, Showing};
 
+pub use embedder::{RedockEvent, ShellCommand};
 #[doc(inline)]
 pub use window_video::{StartVideoRoute, StopVideoRouteEvent};
 
 mod attributes;
 mod document;
+mod embedder;
 mod redock_guard;
 mod renderer;
 mod shell_events;
@@ -76,37 +80,21 @@ struct PendingWindow {
     start: PinStart,
 }
 
-/// The embedder event a Pin or Unpin press sends (`gui-pin-window` design D5).
-/// The handler runs the panel host's request first and re-creates the window
-/// only after the host accepts it. A Pin carries the options the document
-/// computed at the press (design D5 step 1).
-#[derive(Debug)]
-pub enum RedockEvent {
-    /// Pin: open the panel with these options.
-    Pin(PanelOptions),
-    /// Unpin: release the panel.
-    Unpin,
-}
-
-impl RedockEvent {
-    /// The pinned state the press asks for.
-    #[must_use]
-    pub fn pinned(&self) -> bool {
-        matches!(self, Self::Pin(_))
-    }
-}
-
-/// An embedder command the drain sends the shell (design D5). `CloseCurrent`
-/// names no window: `proxy_wake_up` closes the current one, so a quit after a
-/// re-dock still ends the event loop.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ShellCommand {
-    /// Close the window the application currently holds.
-    CloseCurrent,
-    /// The panel host accepted a toggle (design D12): the frame gate follows it.
-    /// Only a pinned window toggles (`toggle_pinned_window`), so the gate is
-    /// always pinned.
-    PanelToggled,
+/// The root's signal handles the launch hands the window (`This crate:`): each
+/// one carries a signal the root provided while its tree built, and the window
+/// writes it from outside that tree. They travel as one value so the
+/// application's constructor names the window's own facts, not every handle.
+struct RootHandles {
+    /// The root's layout-size signal, written at every resize before the frame
+    /// that resolves at it (D9).
+    viewport_size: ViewportSize,
+    /// The net answers the document has fetched since the last presented frame
+    /// (D7, D12).
+    loads: NetLoads,
+    /// The root's pointer-target signal (`gui-pointer-target-interaction` D1).
+    pointer_target: PointerTargetStore,
+    /// The root's tooltip signal and clock (`gui-tooltips` design D3).
+    tooltip: TooltipStore,
 }
 
 /// The dioxus-native application, owned by this crate (D5): the copy of
@@ -152,6 +140,17 @@ struct MbvApplication {
     /// (`gui-pointer-target-interaction` D1), written after each window event
     /// from the node Blitz resolved as hovered, and only when it changed.
     pointer_target: PointerTargetStore,
+    /// `This crate:` the window's hover tooltips (`gui-tooltips` design D2): the
+    /// store the root hands its tooltip signal and clock to, fed with the
+    /// tooltip the pointer rests on after each window event.
+    tooltip: TooltipStore,
+    /// `This crate:` the primary pointer button's hold (`gui-tooltips` design
+    /// D2). A held button is a drag under way, and a drag that captures no
+    /// pointer — a scrollbar thumb, a text selection — must not arm a tooltip,
+    /// so the hover is read again only once the button is released, and a lost
+    /// release drops the hold. A tooltip that is already visible still reads its
+    /// hover through the hold, so the item leaving the pointer hides it.
+    tooltip_hold: PointerHold,
     /// The window the application currently holds (design D5): the one the
     /// last re-dock inserted, or the first window. The re-dock replaces it, and
     /// `ShellCommand::CloseCurrent` closes it.
@@ -192,17 +191,15 @@ struct MbvApplication {
 }
 
 impl MbvApplication {
-    /// `This crate:` the source's `new`, over the event slot, viewport size,
-    /// net loads, and pointer target the window half adds.
+    /// `This crate:` the source's `new`, over the event slot and the root's
+    /// signal handles (`root`) the window half adds.
     fn new(
         proxy: BlitzShellProxy,
         event_queue: Receiver<BlitzShellEvent>,
         pending: PendingWindow,
         doc_id: usize,
         events: WindowEventSender,
-        viewport_size: ViewportSize,
-        loads: NetLoads,
-        pointer_target: PointerTargetStore,
+        root: RootHandles,
         pin: Rc<PinAvailability>,
         core: CoreLink,
     ) -> Self {
@@ -211,10 +208,12 @@ impl MbvApplication {
             inner: BlitzApplication::new(proxy, event_queue),
             doc_id,
             events,
-            viewport_size,
-            loads,
+            viewport_size: root.viewport_size,
+            loads: root.loads,
             load_framed: false,
-            pointer_target,
+            pointer_target: root.pointer_target,
+            tooltip: root.tooltip,
+            tooltip_hold: PointerHold::default(),
             current_window: None,
             dock: Dock::default(),
             redock_guard: RedockGuard::default(),
@@ -325,6 +324,13 @@ impl MbvApplication {
         // old ones, which drops the last `Arc` of the old toplevel here. No
         // `initial_build`: the tree is already built.
         provide_window_contexts(doc, renderer, winit_window);
+        // The new window has no hover yet (`gui-tooltips` design D2), so the
+        // tooltip the old window showed does not re-arm from the stale one. The
+        // press that re-docked is over for the new window, which sees no release
+        // of it: a hold carried over would stop every later hover read.
+        doc.inner_mut().clear_hover();
+        self.tooltip.dismiss(&doc.vdom, DismissKind::Clear, None);
+        self.tooltip_hold = PointerHold::Released;
         view.request_redraw();
         self.inner.windows.insert(window_id, view);
         self.current_window = Some(window_id);
@@ -528,6 +534,9 @@ impl ApplicationHandler for MbvApplication {
         );
         let redraw = matches!(event, WinitWindowEvent::RedrawRequested);
         let focused_out = matches!(event, WinitWindowEvent::Focused(false));
+        // `This crate:` the hover tooltip's dismissal (`gui-tooltips` design
+        // D2), read before the shell takes the event.
+        let tooltip_kind = shell_events::tooltip_kind(&event);
         // The frame takes the pending net answer before the shell resolves
         // (D12): that resolve applies the answer and lays out again, and the
         // take lets the next answer request its own frame.
@@ -575,6 +584,29 @@ impl ApplicationHandler for MbvApplication {
         // and written into the root's signal while the window still paints the
         // node it names.
         self.apply_pointer_target(window_id);
+        // `This crate:` `gui-tooltips` design D2. The step says what the event
+        // asks of the tooltip: a tooltip that is painted stays until the pointer
+        // leaves its item, so its own dismissal only cancels a reveal that has
+        // not shown yet (the machine holds that rule) and the event still reads
+        // the hover for it, so a label that changes under a still pointer — a
+        // press on Play — updates in place. A tooltip that is not painted reads
+        // its hover only from an event that dismisses nothing, and not while the
+        // primary button is held: a held button is a drag under way, and the
+        // surfaces that drag without capturing the pointer — a scrollbar thumb,
+        // a text selection — must not arm a tooltip mid-drag. The reveal comes
+        // back with the release.
+        let showing = if self.tooltip.showing() {
+            Showing::Shown
+        } else {
+            Showing::Hidden
+        };
+        let tooltip = shell_events::tooltip_step(tooltip_kind, self.tooltip_hold, showing);
+        self.tooltip_hold = tooltip.hold;
+        match tooltip.dismiss {
+            Some(kind) => self.dismiss_tooltip(window_id, kind),
+            None if tooltip.read_hover => self.apply_tooltip_hover(window_id),
+            None => {}
+        }
         if viewport {
             self.apply_viewport(window_id);
         }
@@ -671,6 +703,11 @@ pub fn launch(
     // (`gui-pointer-target-interaction` D1).
     let pointer_target_store = PointerTargetStore::new();
     vdom.provide_root_context(pointer_target_store.clone());
+    // The root hands its tooltip signal and clock to this store while its tree
+    // builds, and the window feeds it the tooltip the pointer rests on after
+    // each event (`gui-tooltips` design D2, D3).
+    let tooltip_store = TooltipStore::new();
+    vdom.provide_root_context(tooltip_store.clone());
     // The stage's video fact (`add-gui-inline-video` design D11) is handed back
     // the same way: the root provides its signal, and the window writes it when
     // the route's worker reports a display size or the run's end.
@@ -741,9 +778,12 @@ pub fn launch(
         pending,
         doc_id,
         events,
-        viewport_size,
-        loads,
-        pointer_target_store,
+        RootHandles {
+            viewport_size,
+            loads,
+            pointer_target: pointer_target_store,
+            tooltip: tooltip_store,
+        },
         pin,
         link,
     );

@@ -370,6 +370,7 @@ pub fn ControlRow(props: ControlRowProps) -> Element {
             IconButton {
                 glyph: ControlGlyph::SkipBack,
                 label: "Previous".to_owned(),
+                tooltip: "Previous".to_owned(),
                 look: IconButtonLook::Toolbar,
                 tone: previous_tone,
                 onpress: props.rows.previous,
@@ -378,7 +379,6 @@ pub fn ControlRow(props: ControlRowProps) -> Element {
             TextButton {
                 label: "−10".to_owned(),
                 kind: TextButtonKind::Toolbar,
-                title: Some("Back 10 s".to_owned()),
                 onpress: props.rows.seek_back,
                 attrs: vec![
                     Attribute::new("data-target", "seekBack", None, false),
@@ -388,7 +388,6 @@ pub fn ControlRow(props: ControlRowProps) -> Element {
             TextButton {
                 label: "+30".to_owned(),
                 kind: TextButtonKind::Toolbar,
-                title: Some("Forward 30 s".to_owned()),
                 onpress: props.rows.seek_forward,
                 attrs: vec![
                     Attribute::new("data-target", "seekForward", None, false),
@@ -398,6 +397,7 @@ pub fn ControlRow(props: ControlRowProps) -> Element {
             IconButton {
                 glyph: ControlGlyph::SkipForward,
                 label: "Next".to_owned(),
+                tooltip: "Next".to_owned(),
                 look: IconButtonLook::Toolbar,
                 tone: next_tone,
                 onpress: props.rows.next,
@@ -416,6 +416,7 @@ pub fn ControlRow(props: ControlRowProps) -> Element {
                 IconButton {
                     glyph: ControlGlyph::Stop,
                     label: "Stop".to_owned(),
+                    tooltip: "Stop".to_owned(),
                     look: IconButtonLook::Toolbar,
                     tone: stop_tone,
                     onpress: props.rows.stop,
@@ -428,6 +429,10 @@ pub fn ControlRow(props: ControlRowProps) -> Element {
                         ControlGlyph::Pause
                     },
                     label: (if props.paused { "Play" } else { "Pause" }).to_owned(),
+                    // The toggle names what a press does now, so its tooltip
+                    // follows the state the icon paints (design D5 of
+                    // `gui-tooltips`).
+                    tooltip: (if props.paused { "Play" } else { "Pause" }).to_owned(),
                     look: IconButtonLook::Play,
                     tone: IconButtonTone::OnAccent,
                     onpress: props.rows.play_pause,

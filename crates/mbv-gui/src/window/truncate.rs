@@ -25,7 +25,7 @@ use std::sync::{LazyLock, Mutex};
 
 use blitz_dom::decode_font_bytes;
 use dioxus_native::prelude::*;
-use parley::style::{FontFamily, FontWeight, StyleProperty};
+use parley::style::{FontFamily, FontWeight, LineHeight, StyleProperty};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::window::input::f32_from_f64;
@@ -162,7 +162,33 @@ impl Measure {
         layout.break_all_lines(Some(width));
         layout.lines().count()
     }
+
+    /// The size of the box `text` lays out at `style`: on one line when
+    /// `max_width` is `None`, else wrapped within `max_width` CSS pixels.
+    /// `line_height` is the multiple of the font size the box paints its lines
+    /// at, so the height is the painted height and not the face's own metrics.
+    fn text_box(
+        &mut self,
+        text: &str,
+        style: &TextStyle,
+        max_width: Option<f32>,
+        line_height: f32,
+    ) -> (f32, f32) {
+        let mut builder = self.builder(text, style);
+        builder.push_default(StyleProperty::LineHeight(LineHeight::FontSizeRelative(
+            line_height,
+        )));
+        let mut layout = builder.build(text);
+        layout.break_all_lines(max_width);
+        (layout.width(), layout.height())
+    }
 }
+
+/// The line height the tooltip bubble paints its text at: the stylesheet's
+/// `[data-tooltip-bubble] { line-height: 1.35 }` (`assets/app.css`), as a
+/// multiple of the font size. The face's own metrics are shorter, so a measure
+/// on them would size the bubble short of the line it paints.
+const TOOLTIP_LINE_HEIGHT: f32 = 1.35;
 
 /// The seven bundled face files (D11), as `net.rs` serves them.
 const FACE_FILES: &[&str] = &[
@@ -187,6 +213,27 @@ pub fn text_width(text: &str, style: &TextStyle) -> f32 {
         .lock()
         .expect("the measure is not poisoned")
         .width(text, style)
+}
+
+/// The size of the box `text` lays out at `style`, in CSS pixels: `(width,
+/// height)`. A `max_width` of `None` lays the text out on one line; `Some` wraps
+/// it within that many CSS pixels, so the box grows taller and never wider. This
+/// is the measure a caller that sizes its own box takes before the first layout
+/// runs — the tooltip bubble (design D4 of `gui-tooltips`).
+///
+/// The height is counted at [`TOOLTIP_LINE_HEIGHT`], the line height the bubble
+/// paints, so a flipped bubble sits the distance from its anchor that the paint
+/// puts it. The other measures keep the face's own line metrics.
+///
+/// # Panics
+/// Panics when the process measure is poisoned — only possible if a caller
+/// panicked while holding it.
+#[must_use]
+pub(crate) fn measure_text_box(text: &str, style: TextStyle, max_width: Option<f32>) -> (f32, f32) {
+    MEASURE
+        .lock()
+        .expect("the measure is not poisoned")
+        .text_box(text, &style, max_width, TOOLTIP_LINE_HEIGHT)
 }
 
 /// The byte index of the longest grapheme-cluster prefix of `text` that `fits`

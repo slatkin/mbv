@@ -162,6 +162,7 @@ pub fn BarTabs(props: BarTabsProps) -> Element {
                 IconButton {
                     glyph: ControlGlyph::ChevronStepLeft,
                     label: "Previous tabs".to_owned(),
+                    tooltip: "Previous tabs".to_owned(),
                     look: IconButtonLook::TabsChevron,
                     attrs: vec![Attribute::new("data-library-tabs-left", "", None, false)],
                     onpress: Some(Callback::new(move |()| {
@@ -192,6 +193,7 @@ pub fn BarTabs(props: BarTabsProps) -> Element {
                 IconButton {
                     glyph: ControlGlyph::ChevronStepRight,
                     label: "Next tabs".to_owned(),
+                    tooltip: "Next tabs".to_owned(),
                     look: IconButtonLook::TabsChevron,
                     attrs: vec![Attribute::new("data-library-tabs-right", "", None, false)],
                     onpress: Some(Callback::new(move |()| {

@@ -828,6 +828,152 @@ text. The autosave and dirty pills map to their Lucide icons in the
 component (`SaveCheck` and `SaveOff`); the queue's source text paints plain
 label text with no leading icon, as the canvas draws it.
 
+## Hover tooltips
+
+Blitz paints no browser tooltip for the HTML `title` attribute, so the window
+paints its own, for the pointer only: `src/window/tooltip.rs` and
+`src/window/tooltip/`. One mechanism serves every screen, and the attribute is
+the whole registration step.
+
+- **The attribute.** An element opts in with `data-tooltip="<text>"`
+  (`TOOLTIP_ATTRIBUTE`). An empty value is an opt-out, so a descendant can
+  silence a container it sits in. A tooltipped control paints no `title`: the
+  attribute and the bubble are its only tooltip.
+  The menu entry's three trail marks keep a `title` — they are decoration that
+  takes no press, and Blitz paints no tooltip for it anyway.
+- **The icon contract.** A control that paints a glyph alone names its tooltip
+  in its props: `IconButtonProps::tooltip`, `BarIcon::tooltip`, and
+  `HoverActionProps::tooltip` are required `String` fields, painted as
+  `data-tooltip`, so a call site cannot leave the field out. The compiler cannot
+  tell a label from an empty string, which the tooltip reads as an opt-out, so
+  the words are the call site's part. `BarIcon` is the BAR BASE data, so every
+  band icon passes one. A `Tab` whose label is replaced by a glyph emits its
+  label as its tooltip itself, and a tab that paints its label emits none. The
+  field clear and reveal controls are `IconButton` call sites, so they pass a
+  `tooltip:` like every other icon. The controls that paint no `IconButton` at
+  all — the Hero heart, the Hero `more_actions` button, and the Snapcast mute
+  and stream controls — set `data-tooltip` in their own markup.
+- **The words.** A tooltip is the short action label (`Play`, `Filter queue`,
+  `Collapse panel`), never a keybind hint and never a row's name:
+  `HoverActionProps` carries `label` for the accessible name separately, so a
+  row action's `aria-label` may name the row and its tooltip stays `Play`. A
+  stateful toggle names the action its press takes in the state it paints, so
+  the collapsed rail's Mute control reads `Unmute` while the shown owner is
+  muted, from the same mute fact the Speaker dropdown's mute row toggles.
+
+`hovered_tooltip` (`src/window/tooltip/hover.rs`) resolves the target: it climbs
+from Blitz's own hovered node (`BaseDocument::get_hover_node_id`) through the
+parent chain and the first `data-tooltip` ancestor decides, so resting on a
+button's glyph reads the button's tooltip. The node's id is the target's
+identity, so two icons that paint the same words are two tooltips, while a move
+inside one control is the same target. The anchor is the node's
+`get_client_bounding_rect`, in window coordinates and already inside any
+ancestor scroll offset. The document is the source of the hover fact rather
+than an `onpointerenter` handler, because Blitz re-resolves the hovered node
+after every layout and scroll, under a still pointer included.
+
+`TooltipMachine` (`src/window/tooltip/machine.rs`) times the reveal over the
+window `Clock`:
+
+| State | Hover on a new target | Timer |
+| --- | --- | --- |
+| `Idle { suppressed }` | arms `Pending` | `SHOW_DELAY` (500 ms) |
+| `Pending` | another node restarts the delay | `SHOW_DELAY` |
+| `Visible` | switches immediately — the warm session | none |
+| `Warm` | shows immediately | `WARM_GRACE` (300 ms) |
+
+A tooltip that just went away keeps the session warm for `WARM_GRACE`, so
+sliding across a toolbar shows each label without the delay; when the cool-down
+expires the next hover is cold again.
+
+A visible tooltip stays until the pointer leaves its item. A press of any
+button, a key press, a wheel event, and a focus loss leave it standing, and the
+hover read that follows them is what keeps it honest: the words a press changes
+— Play becoming Pause — update in place, and the bubble hides the moment the
+pointer, the scroll, or an unmount takes the item out from under it. The pointer
+leaving the window and a re-dock are the only events that take a painted
+tooltip away. That is the rule the live window asked for (PR 1142: "the tooltips
+should not go away once they appear until I move off the item"), so only these
+three `DismissKind`s exist, and the machine answers each one:
+
+| Kind | Sent by | Pending reveal | Visible tooltip |
+| --- | --- | --- | --- |
+| `Interaction` | a press of any button, a key press, a focus loss | cancelled, and the hovered carrier stays suppressed | stays |
+| `Scroll` | the wheel | cancelled, nothing suppressed | stays |
+| `Clear` | `PointerLeft`, a re-dock | cancelled | hides |
+
+`DismissKind::Interaction` records the tooltip carrier under the pointer in
+`Idle { suppressed }`: the `data-tooltip` element Blitz's hovered node sits in,
+so a press on a button's glyph suppresses the button and not the glyph. No hover
+re-arms the suppressed carrier until the pointer moves off it, so a control
+pressed before its tooltip appeared shows no tooltip while the pointer rests
+anywhere on it. `hovered_carrier` reads the same ancestor walk `hovered_tooltip`
+does, so the node the machine times and the node an interaction suppresses are
+one element.
+
+`TooltipStore` (`src/window/tooltip.rs`) owns the machine and the root's
+signal. It is a root context the launch copy creates
+(`src/window/launch.rs`), and the root hands it the signal and the window clock
+in a `use_hook` from `src/window/app.rs`. Only the visible tooltip is written,
+and only when it changed, so hovering something with no tooltip — or moving
+within one anchor — costs one comparison and re-renders nothing. The window
+feeds it from `src/window/launch/shell_events.rs` after every window event:
+`apply_tooltip_hover` reads the hovered target, and `tooltip_step(kind, hold,
+showing)` says what the event asks of the tooltip. `showing` is whether the
+layer paints one (`TooltipStore::showing`), and it decides the read: a visible
+tooltip follows the pointer, so every event but `PointerLeft` reads the hover for
+it, a press and the wheel included. With no tooltip painted, an event that
+dismisses reads nothing, so its dismissal stands until the next pointer move or
+frame. The raw winit events are the site rather than the `mbv-root` handlers, so
+a press a button stops propagating and a key a text field consumes still reach
+the tooltip. The same step tracks the primary button (`PointerHold`): a press
+holds it, so with no tooltip painted the hover is not read while it is held — a
+drag that captures no pointer, a scrollbar thumb or a text selection, would
+otherwise arm a tooltip mid-drag — and the release reads the hover again. A
+visible tooltip reads through the hold, so pressing and dragging off the item
+hides it with the button down. A lost release drops the hold too: a focus loss,
+the pointer leaving the window, and the re-dock that hands the pointer to a new
+window all release it, so the hold never sticks and the window keeps reading its
+hover. A re-dock (`redock`) clears the hover and dismisses outright, so the
+closed window's tooltip does not re-arm on the new window's first frame.
+
+The machine's timer arrives as `WindowEvent::Timer`. `Drain::dispatch`
+(`src/window/app/drain.rs`) offers each id to the tooltip store before
+`FiredTimers`, so an id the machine armed never waits in the queue it would
+never be taken from.
+
+`TooltipLayer` (`src/window/tooltip/layer.rs`) is the one bubble. The root
+mounts it last and outside the screen switch in `src/window/app.rs`, so it
+floats over every panel, scroll container, popup, and toast, and it works on
+the pre-attach screens too. It is the signal's only reader. It paints nothing
+while no tooltip is visible or while the window size is unknown, and otherwise
+one `div` with `role="tooltip"`, `data-tooltip-bubble`, and a fixed `style`:
+`position: fixed`, `pointer-events: none`, so a press or a hover on the bubble
+reaches the surface beneath. The stylesheet's `[data-tooltip-bubble]` rule
+(`assets/app.css`) paints the chrome: menu fill, menu border, menu shadow,
+heading ink, 12 px at weight 500, `box-sizing: border-box`.
+
+`place_tooltip` (`src/window/tooltip/place.rs`) computes the fixed
+coordinates on the bubble's first frame. It measures the text rather than
+reading a paint back, through the same process Parley measure the ellipsis
+uses (`measure_text_box` in `src/window/truncate.rs`), so the first frame shows
+the bubble in place instead of moving it after a report. The bubble prefers
+the space below its anchor, flips above it when the space below cannot hold it
+and the space above is the better of the two, then centres on the anchor and
+clamps inside the window's 6 px margin. A window at or below 80 px wide — the
+72 px pinned collapsed rail — keeps a 4 px margin and wraps a two-word label
+inside the rail, which is what the bubble's `max-width` carries.
+
+The contracts are unit tests: `src/window/tooltip/tests.rs` drives the machine
+over `RecordingClock` (cold delay, cancel before the delay, the instant sibling
+switch, the warm grace and its cool-down, a press and a wheel leaving a visible
+tooltip standing, the Play/Pause label changing in place, cancellation and
+suppression of a reveal that had not shown, and `Clear` taking a visible one
+away) and over a `DioxusDocument` for the hover resolution and the layer's
+painted structure; `src/window/launch/tests.rs` drives `tooltip_step` for the
+hover read and the hold. No test sleeps, and live behaviour in the real window
+is the user's manual check.
+
 ## The panel's four states
 
 `src/window/panel.rs` picks one of four states (design D10):
@@ -853,7 +999,8 @@ artwork, play/pause, next, the
 remaining time, and a control that expands the panel again. A pinned
 window's rail also paints the quick toggle bar (user request 2026-12-14): a
 vertical row of Mute, Connect-to-Snapserver, Unpin, and Close, centred in the
-rail's free space. Those are the global header's controls, which a pinned
+rail's free space, where the Mute control names `Unmute` while the shown owner
+is muted. Those are the global header's controls, which a pinned
 window hides at the rail width; the mute press is the Speaker dropdown's mute
 row, the Snapcast press is the header's Connect-to-Snapserver toggle, and the
 Unpin and Close presses are the header's own once the row is used. A measured
@@ -2217,8 +2364,10 @@ Snapserver toggle, the Services card, and the top bar's shortcut agree;
 `openSetup` opens the Settings screen at the Snapcast page under the Services
 heading; `toggle` opens the Snapcast screen in the Library panel's slot, with
 the Queue visible, and closes it while it shows. The top bar's Snapcast icon
-sends it on a right-click, and a left-click on the icon keeps `playHere`. A CSS
-tooltip names both after 300 ms. The frame's `screen_open` fact tells the
+sends it on a right-click, and a left-click on the icon keeps `playHere`. Both
+presses are the control's own: the right-click stops at the icon, so the
+surface behind it resolves no context gesture. Its tooltip is the short
+`Snapcast`. The frame's `screen_open` fact tells the
 window to mount the screen; opening Playlists or a destination closes it.
 
 The rows' keys are window-local and not rebindable
