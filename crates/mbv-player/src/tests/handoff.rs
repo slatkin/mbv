@@ -52,7 +52,7 @@ fn a_handed_off_run_starts_muted() {
     let (mpv, mut peer) = socket_pair_mpv();
     let status = Arc::new(Mutex::new(PlayerStatus::default()));
 
-    init_volume(&mpv, &status, 70, true);
+    init_volume(&mpv, &status, 70, true, true);
 
     assert_eq!(
         captured_property_writes(&mut peer, &["mute"]),
@@ -69,7 +69,7 @@ fn a_run_without_an_override_clears_the_previous_mute() {
     let (mpv, mut peer) = socket_pair_mpv();
     let status = Arc::new(Mutex::new(PlayerStatus::default()));
 
-    init_volume(&mpv, &status, 70, false);
+    init_volume(&mpv, &status, 70, false, true);
 
     assert_eq!(
         captured_property_writes(&mut peer, &["mute"]),
@@ -77,6 +77,27 @@ fn a_run_without_an_override_clears_the_previous_mute() {
         "the run clears the inherited mute"
     );
     assert!(!status.lock().unwrap().muted, "the status reports no mute");
+}
+
+/// Contract: a run on the Owner's own fresh `mpv` child writes no mute, so a
+/// `mute=yes` in the user's `mpv.conf` (`use_mpv_config`) stands, and the
+/// observed property decides the status (change `toggle-video-in-window`,
+/// review finding 5).
+#[test]
+fn a_run_on_its_own_child_leaves_the_configured_mute_alone() {
+    let (mpv, mut peer) = socket_pair_mpv();
+    let status = Arc::new(Mutex::new(PlayerStatus::default()));
+
+    init_volume(&mpv, &status, 70, false, false);
+
+    assert_eq!(
+        captured_property_writes(&mut peer, &["volume", "mute"])
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect::<Vec<_>>(),
+        vec!["volume"],
+        "the run writes its volume only, so a configured mute stands"
+    );
 }
 
 /// Contract: the handed-off track selection replaces `auto_select_tracks` on

@@ -100,14 +100,14 @@ pub(super) fn run_player_thread(mut start: PlayerThreadStart) {
             }
         },
     };
-    init_volume(
-        &mpv,
-        &start.status,
-        start.initial_volume,
-        start
-            .handoff_overrides
-            .is_some_and(|overrides| overrides.muted),
-    );
+    // The window's mpv outlives the run it hosts, and a hand-off carries the
+    // outgoing run's mute; every other run starts its own fresh child, whose
+    // mute belongs to the user's `mpv.conf` (review finding 5).
+    let muted = start
+        .handoff_overrides
+        .is_some_and(|overrides| overrides.muted);
+    let write_mute = start.route.is_some() || start.handoff_overrides.is_some();
+    init_volume(&mpv, &start.status, start.initial_volume, muted, write_mute);
 
     let active_file_projection = active_file_projection(&start.items);
     let Some(active_prepared_source) = load_queue_sources(&mpv, &start, active_file_projection)
