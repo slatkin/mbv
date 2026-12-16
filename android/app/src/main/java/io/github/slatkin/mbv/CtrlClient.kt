@@ -8,6 +8,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStreamReader
 import java.io.OutputStream
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -184,6 +185,43 @@ data object UnifiedQueueClearCmd : CtrlCmd {
     override fun toWire(): String = "UnifiedQueueClear"
 }
 
+/** A `PlaybackIntent` transport action the Player owner resolves. */
+sealed interface PlaybackAction {
+    fun toWire(): Any
+
+    data class SetPaused(val paused: Boolean) : PlaybackAction {
+        override fun toWire(): JSONObject = tagged("SetPaused", JSONObject().put("paused", paused))
+    }
+
+    data object Stop : PlaybackAction {
+        override fun toWire(): String = "Stop"
+    }
+
+    data object Next : PlaybackAction {
+        override fun toWire(): String = "Next"
+    }
+
+    data object Previous : PlaybackAction {
+        override fun toWire(): String = "Previous"
+    }
+}
+
+/** `CtrlCmd::PlaybackIntent`: correlated transport control. */
+data class PlaybackIntentCmd(val requestId: Long, val action: PlaybackAction) : CtrlCmd {
+    override fun toWire(): JSONObject = tagged(
+        "PlaybackIntent",
+        JSONObject()
+            .put("request_id", requestId)
+            .put("generation", requestId)
+            .put("action", action.toWire()),
+    )
+}
+
+/** Seek the active item to [positionSeconds]. */
+data class SeekAbsoluteCmd(val positionSeconds: Double) : CtrlCmd {
+    override fun toWire(): JSONObject = tagged("PlayerCmd", tagged("SeekAbsolute", positionSeconds))
+}
+
 private fun parseQueueStateData(obj: JSONObject): QueueStateData {
     val slots = buildList {
         val arr = obj.optJSONArray("slots") ?: return@buildList
@@ -244,6 +282,7 @@ class CtrlClient(
 ) : AutoCloseable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineName("mbv-ctrl"))
     private val sendMutex = Mutex()
+    private val nextRequestId = AtomicLong(1)
     private var socket: LocalSocket? = null
     private var output: OutputStream? = null
 
@@ -292,6 +331,11 @@ class CtrlClient(
                 Log.w(TAG, "ctrl send failed", error)
             }
         }
+    }
+
+    /** Sends one transport action with a fresh request identity. */
+    fun sendIntent(action: PlaybackAction) {
+        sendAsync(PlaybackIntentCmd(nextRequestId.getAndIncrement(), action))
     }
 
     override fun close() {

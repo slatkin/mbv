@@ -36,6 +36,7 @@ import kotlin.math.abs
 class MpvService : Service() {
     private var mpv: MPVLib? = null
     private var mediaSession: MediaSession? = null
+    private var ctrlClient: CtrlClient? = null
     private var caBundlePath: String? = null
     private val daemonExecutor: ExecutorService = Executors.newSingleThreadExecutor()
 
@@ -95,6 +96,8 @@ class MpvService : Service() {
         super.onCreate()
         caBundlePath = CaBundleExporter.export(this)
         createMpv()
+        // The client retries until the daemon's socket is up.
+        ctrlClient = CtrlClient(CtrlClient.socketFileFor(filesDir), appVersion()).also { it.start() }
         createMediaSession()
     }
 
@@ -120,6 +123,8 @@ class MpvService : Service() {
             Log.i(TAG, "daemon stopped: $status")
         }
         daemonExecutor.shutdown()
+        ctrlClient?.close()
+        ctrlClient = null
         mediaSession?.release()
         mediaSession = null
         mpv?.destroy()
@@ -168,26 +173,23 @@ class MpvService : Service() {
     private fun createMediaSession() {
         val session = MediaSession(this, SESSION_TAG)
         session.setCallback(object : MediaSession.Callback() {
-            override fun onPlay() = forwardMediaKey("play")
-            override fun onPause() = forwardMediaKey("pause")
-            override fun onStop() = forwardMediaKey("stop")
-            override fun onSkipToNext() = forwardMediaKey("next")
-            override fun onSkipToPrevious() = forwardMediaKey("previous")
-            override fun onSeekTo(pos: Long) = forwardMediaKey("seek ${pos / 1000.0}")
+            override fun onPlay() = sendIntent(PlaybackAction.SetPaused(false))
+            override fun onPause() = sendIntent(PlaybackAction.SetPaused(true))
+            override fun onStop() = sendIntent(PlaybackAction.Stop)
+            override fun onSkipToNext() = sendIntent(PlaybackAction.Next)
+            override fun onSkipToPrevious() = sendIntent(PlaybackAction.Previous)
+            override fun onSeekTo(pos: Long) {
+                ctrlClient?.sendAsync(SeekAbsoluteCmd(pos / 1000.0))
+            }
         })
         session.isActive = true
         mediaSession = session
         publishPlaybackState()
     }
 
-    /**
-     * Sends one remote transport command to the Player owner. `mbvd` is the
-     * queue and playback authority, so media keys never mutate `libmpv`
-     * directly; the ctrl transport that carries the command is `CtrlClient`
-     * and lands with it.
-     */
-    private fun forwardMediaKey(command: String) {
-        Log.d(TAG, "media key for the Player owner: $command")
+    /** Media keys go to the Player owner, which holds playback authority. */
+    private fun sendIntent(action: PlaybackAction) {
+        ctrlClient?.sendIntent(action)
     }
 
     private fun startDaemon() {

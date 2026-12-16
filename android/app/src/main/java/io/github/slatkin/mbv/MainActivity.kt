@@ -114,13 +114,14 @@ class MainActivity : ComponentActivity() {
         mpvBinder?.detachSurface()
     }
 
-    private fun appVersion(): String =
-        packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown"
-
     private companion object {
         const val TAG = "mbv"
     }
 }
+
+/** The installed app's version name, as the ctrl `Hello` reports it. */
+internal fun Context.appVersion(): String =
+    packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown"
 
 /** One top-level `NavigationDrawer` destination (design D7). */
 private enum class Destination(val label: String, val icon: ImageVector) {
