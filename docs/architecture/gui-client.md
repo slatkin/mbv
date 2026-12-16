@@ -1349,6 +1349,26 @@ touches no other playback: a stopped local output, an audio-only run
 (`show_audio_window` included), and a Cast receiver or Emby Session run go on
 untouched, and the route changes for the next local video run only.
 
+Two switches inside one second reach a run that has not loaded its file yet, so
+the capture tells that state apart from a run's own report: before the run
+initializes its tracks, the switch carries the overrides and the pause the
+hand-off that started the run asked for, and takes the position from the slot's
+own recorded progress ([invariant 44](../invariants/44-a-submitted-run-reports-nothing-yet.md)).
+Mute is the one value a switch brings into the GUI from outside it: a mute set
+in mpv's own window, or by an Emby remote that reached the Owner directly, is
+adopted as the Client's mute at the switch, so the Client's next reconcile does
+not undo the mute the replacement run starts with
+([invariant 42](../invariants/42-the-gui-mute-is-applied-to-the-owner-that-plays.md)).
+A live stream starts from the beginning: it has no position to return to, so the
+switch passes no start position for one.
+
+The Owner asks the route holder for one core per video run and waits for its
+answer. A route withdrawn before that answer — a toggle off, a window close
+racing the start, another window's offer — sends
+`CtrlEvent::WindowVideoCoreStop` for that run, and the Client stops the window's
+video route, so no core and no render thread are left with no run to serve
+([invariant 22](../invariants/22-mpv-child-never-outlives-the-owner.md)).
+
 The window offers the route once per launch, at the first redraw that finds
 the renderer's device (`offer_video_route_when_ready` in
 `src/window/launch/window_video.rs`), because the alpha fact needs that

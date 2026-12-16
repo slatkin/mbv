@@ -138,6 +138,7 @@ impl App {
         // route position the link now holds: the next tick sends nothing.
         let in_window = cfg.video_in_window;
         self.adopt_handoff_mute();
+        // The adoption borrows the App mutably, so the link is read again.
         let Some(owner) = self.local_owner_link() else {
             return;
         };
@@ -223,8 +224,9 @@ impl App {
         crate::app::dispatch::session::player_event::PlayerEventFlow::Proceed
     }
 
-    /// Take the one-shot stop flag the daemon-lost edge set, so the Client
-    /// stops the window's video route and returns the stage to the still.
+    /// Take the one-shot stop flag, so the Client stops the window's video route
+    /// and returns the stage to the still. The daemon-lost edge and the Owner's
+    /// withdrawal of a core request both raise it.
     pub fn take_stop_video_route(&mut self) -> bool {
         mem::take(&mut self.window_video.stop_video_route)
     }

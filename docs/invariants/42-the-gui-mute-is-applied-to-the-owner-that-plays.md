@@ -43,6 +43,12 @@ sound".
 - The mute is pushed at the owner rather than seeded into the run, because a remote owner's
   submission does not carry the Client's audio state (`mbv-remote-player` drops the volume seed
   today), so only the ctrl command reaches a packaged `mbvd`.
+- `App::adopt_handoff_mute` (`crates/mbv-client-core/src/app/state/window_video.rs`) is the one
+  place the Client takes a mute it did not ask for. A window video route switch carries the
+  outgoing run's mute to the replacement run, and that mute may come from an external `mpv`
+  window or from an Emby remote that reached the Owner directly — neither passes through
+  `mute_on`. Adopting it at the switch keeps this invariant's push from undoing the mute the
+  switch has to preserve. Nothing plays means nothing is handed off, so nothing is adopted.
 
 ## Where it still fails
 

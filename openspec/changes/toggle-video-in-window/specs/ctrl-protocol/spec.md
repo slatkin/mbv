@@ -27,3 +27,9 @@ The local Player owner SHALL advertise `window-video-handoff` in its ctrl hello 
 - **GIVEN** a connection that did not advertise `window-video-route` or is not a local Controller
 - **WHEN** that connection sends the window-video-route switch command
 - **THEN** the Owner does not change its window video route or active playback
+
+#### Scenario: The Owner withdraws a core request additively
+
+- **GIVEN** the route holder has not answered the Owner's core request for a run
+- **WHEN** the Owner withdraws that request
+- **THEN** it sends `window_video_core_stop` for that run, inside protocol version 10, to the route holder only

@@ -45,6 +45,9 @@ Because the two hosts are distinct mpv instances in different processes (ADR 005
   2. Stop the current local run (`daemon.player.stop()` and wait briefly for teardown ack if needed so the old `libmpv` core or external `mpv` window exits cleanly before the new host starts).
   3. Record `position_ticks` on the slot and call `submit_queue_slots_for_replace` with `start_position_secs = Some(position_ticks as f64 / 10_000_000.0)`, the one-shot `HandoffOverrides { audio_id, sub_id, muted }`, and `initial_volume = volume`. `submit_queue_slots_for_replace` passes a fixed `100` to `Player::submit_queue_slots` today (`core.rs`), and `init_volume` writes that value to mpv on cold start, so give it an `initial_volume` parameter (existing callers keep `100`).
   4. If `paused`, call `daemon.player.set_paused(true)` (matching `continue_slot_on_local`).
+  5. Pass no start position for an item that always starts from the beginning (a Twitch stream, an audio track, a Subsonic track): a live stream cannot seek to an elapsed time (PR 1139 review finding 3). Everything else keeps the captured position, which is what bypasses the resume-threshold gate.
+  6. Record the submission in `DaemonPlayerOwner::pending_window_handoff` (`generation`, `overrides`, `paused`), and use it in the capture while the run reports nothing of its own (PR 1139 review finding 1). A switch before the run's first frame then carries the tracks and pause the previous switch asked for, and takes the position from the slot's stored progress rather than the seed.
+  7. When a withdrawal drops a core request the holder has not answered (`WindowVideoRoute::withdraw`), send `CtrlEvent::WindowVideoCoreStop { run }` to that holder, so the window ends the core it is making instead of holding it with no owner (PR 1139 review finding 4).
 - **Alternatives considered**: Putting handoff logic in `control.rs` — rejected because `CtrlContext` does not hold `DaemonLoop` (`owner.output`, `owner.core`, `shared_queue`, `client`), which is the same reason output switches live in `event_loop/control_events.rs`.
 
 ### D3: Host tracking and one-shot handoff overrides in `mbv-player`
@@ -52,7 +55,8 @@ Because the two hosts are distinct mpv instances in different processes (ADR 005
 - **Choice**:
   - Track `current_is_window_host: Arc<AtomicBool>` on `Player` (mirroring `current_is_headless`), set on cold start from `route.is_some()` and exposed via `Player::current_run_is_window_host(&self) -> bool`.
   - Add a small `HandoffTrackOverrides` struct (`audio_id: Option<i64>`, `sub_id: Option<i64>`, `muted: bool`) passed optionally into `Player::submit_queue_slots_with_handoff` (or stored on `RunInit` / `PlaybackRun`).
-  - On cold start: `init_volume` applies `mute = yes` when `overrides.muted` is true.
+  - On cold start: `init_volume` writes `mute` only for a run on the window host or a hand-off, and writes the outgoing run's mute there, in both directions (the window's `mpv` outlives a run, so an override-free run must clear a mute an earlier one set). A run on the Owner's own fresh child writes no mute: a write there replaces a `mute=yes` the user's `mpv.conf` sets under `use_mpv_config` (PR 1139 review finding 5). Its observed `mute` property decides the status instead.
+  - Track `run_observed: Arc<AtomicBool>` on `Player`, cleared by every submission and set by the run's first file load. The Owner reads it before it hands the run's tracks and pause over: a submission seeds the status with the previous run's track ids and `paused = false`, so a switch inside that window carries the hand-off it was submitted with instead (PR 1139 review finding 1).
   - On the first file load (`FileLoaded` / `PlaybackRestart` where `auto_select_tracks` runs): if `HandoffTrackOverrides` is present, take it (`Option::take`) and apply `aid` (when `Some(id)`) and `sid` (`"no"` when `Some(0)`, `id` when `Some(id)`) instead of running `auto_select_tracks`. Subsequent slots in the queue use normal `auto_select_tracks`.
 - **Rationale**: Keeps `PlayerCommand` and normal playback paths untouched while ensuring mid-run track overrides and mute state survive the host swap without leaking to later queue items.
 
@@ -99,3 +103,4 @@ This is the list `openspec/specs/window-video-route/spec.md` carries in its `## 
 - [22 The mpv child never outlives the Owner process and never serves two runs](../../../docs/invariants/22-mpv-child-never-outlives-the-owner.md)
 - [25 The observed active slot is the slot the output plays](../../../docs/invariants/25-observed-active-slot-follows-the-output.md)
 - [36 Start slot follows the run](../../../docs/invariants/36-start-slot-follows-the-run.md)
+- [44 A submitted run reports nothing until it loads its file](../../../docs/invariants/44-a-submitted-run-reports-nothing-yet.md)

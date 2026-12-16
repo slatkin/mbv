@@ -50,6 +50,34 @@ When the user toggles video-in-window during an active local video run (`Playbac
 - **WHEN** the user toggles video-in-window
 - **THEN** playback resumes on the other host at 0:02 rather than restarting from 0:00
 
+#### Scenario: Switch again before the replacement run reaches its first frame
+
+- **GIVEN** a switch has resumed the same slot on the other host, and that run has not yet loaded its file
+- **WHEN** the user toggles video-in-window again
+- **THEN** the second switch carries the track selection and pause the first switch asked for, and the slot's own recorded position, rather than the track ids and position of the run before it
+
+#### Scenario: Mute the GUI never asked for survives the switch
+
+- **GIVEN** a local video plays muted, muted in the `mpv` window or by an Emby remote rather than by the GUI
+- **WHEN** the user toggles video-in-window
+- **THEN** the replacement run starts muted and the Client adopts that mute instead of sending the owner an unmute
+
+### Requirement: A withdrawn core request ends the window's core
+
+When the Owner withdraws a run's core request before the route holder answers it, it SHALL tell the holder to end the core it is making, so no core and no render thread stay alive with no run to serve. A withdrawal naming another run SHALL NOT stop the window's route.
+
+#### Scenario: The route is withdrawn while the window makes the core
+
+- **GIVEN** the Owner asked the window to host a run's mpv core and the window is still making it
+- **WHEN** the route is withdrawn before the window answers
+- **THEN** the Owner tells the window to end that core, and the run that asked for it starts no playback
+
+#### Scenario: A stop naming another run changes nothing
+
+- **GIVEN** the window was asked to host run 7's core
+- **WHEN** the Owner's withdrawal names run 8
+- **THEN** the window keeps the core it is making for run 7
+
 ### Requirement: Toggling does not interrupt non-video, stopped, or remote playback
 
 When the user activates the Queue header toggle while playback is stopped, while a local audio-only item is playing (including when `show_audio_window` is on), or while a remote playback output (Cast receiver or Emby Session) is active, the Owner SHALL update the window video route for future local video runs and SHALL NOT stop or restart current playback.
