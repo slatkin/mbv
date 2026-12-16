@@ -27,6 +27,7 @@ fn season_key(season: usize) -> GuiRowKey {
 fn season_row(season: usize) -> GuiListRowFrame {
     GuiListRowFrame {
         expandable: true,
+        switch: None,
         ..plain_row(season_key(season), GuiRowRole::Heading, SEASONS[season])
     }
 }
@@ -35,6 +36,7 @@ fn season_row(season: usize) -> GuiListRowFrame {
 fn episode_row(season: usize, playing: bool) -> GuiListRowFrame {
     GuiListRowFrame {
         playing,
+        switch: None,
         ..plain_row(
             GuiRowKey::new(format!("episode:{}:1", SEASONS[season])),
             GuiRowRole::Leaf,
