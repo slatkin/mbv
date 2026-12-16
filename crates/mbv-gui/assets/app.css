@@ -2092,13 +2092,14 @@ button[data-control] {
 	--popup-max-width: calc(100vw - 48px);
 }
 
-/* A chooser card in the Queue column's `--ef-*` chrome: the Queue chooser and
-   the playback-target chooser, dropped under their switcher. */
+/* A chooser card in the Queue column's `--ef-*` chrome: the Queue chooser,
+   the playback-target chooser, and the Speaker dropdown, capped to the
+   window's own width so a pinned Queue view never clips the card off-screen. */
 [data-popup='chooser'] {
 	--popup-top: calc(100% + 4px);
 	--popup-left: 0;
-	--popup-min-width: 260px;
-	--popup-max-width: 28rem;
+	--popup-min-width: min(260px, calc(100vw - 16px));
+	--popup-max-width: min(28rem, calc(100vw - 16px));
 	--popup-padding: 4px;
 	--popup-fill: var(--ef-bg2);
 	--popup-border: 1px solid var(--ef-bg4);

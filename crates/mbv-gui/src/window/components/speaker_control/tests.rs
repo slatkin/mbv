@@ -49,30 +49,41 @@ const FIIO: &str = "alsa_output.usb-fiio";
 const BUILT_IN: &str = "alsa_output.pci-built-in";
 const HEADSET: &str = "bluez_output.headset";
 
-/// The fixture root's props: the mock core pair's sender and the handle the
-/// contexts leave through.
+/// The fixture root's props: the mock core pair's sender, the container width,
+/// an optional author stylesheet mounted as a `<style>` element, and the handle
+/// the contexts leave through.
 #[derive(Clone)]
 struct FixtureProps {
     sender: Sender<CoreInput>,
     handle: Rc<RefCell<Option<Sections>>>,
+    width_px: u32,
+    author_css: Option<&'static str>,
 }
 
 /// The root: the section stores and the link, around the Queue header.
 fn header_app(props: FixtureProps) -> Element {
-    let FixtureProps { sender, handle } = props;
+    let FixtureProps {
+        sender,
+        handle,
+        width_px,
+        author_css,
+    } = props;
     let link = CoreLink::new(sender);
     provide_context(link.clone());
     let sections = use_hook(Sections::new);
     provide_context(sections.clone());
     handle.borrow_mut().replace(sections);
     rsx! {
+        if let Some(css) = author_css {
+            style { "{css}" }
+        }
         // The window root's press (`gui-component-architecture` design D9): a
         // press no control claimed sends the outside press that closes the open
         // overlay. The size gives the header, at the column's top, the free
         // space below it that the card needs, so the card that opens downward
         // lands inside the window.
         div {
-            style: "width: 900px; height: 700px;",
+            style: "width: {width_px}px; height: 700px;",
             onpointerdown: move |_event: PointerEvent| link.outside_press(),
             QueueHeader {
                 summary: summary(),
@@ -124,25 +135,56 @@ impl Fixture {
     /// The mounted Queue header, with no dropdown open and `PipeWire`
     /// reporting `availability`.
     fn new(availability: AudioOutputAvailability) -> Self {
+        Self::build(
+            availability,
+            900,
+            Viewport::new(900, 700, 1.0, ColorScheme::Light),
+            Some(FIXTURE_CSS),
+            None,
+        )
+    }
+
+    /// The mounted Queue header with the real author stylesheet at a given
+    /// logical width and viewport, so a layout test measures the real
+    /// `app.generated.css` rules at the pinned Queue width and `HiDPI` scale.
+    fn with_author_sheet(
+        availability: AudioOutputAvailability,
+        width_px: u32,
+        viewport: Viewport,
+        author_css: &'static str,
+    ) -> Self {
+        Self::build(availability, width_px, viewport, None, Some(author_css))
+    }
+
+    fn build(
+        availability: AudioOutputAvailability,
+        width_px: u32,
+        viewport: Viewport,
+        ua_css: Option<&str>,
+        author_css: Option<&'static str>,
+    ) -> Self {
         let (sender, receiver) = channel();
         let handle: Rc<RefCell<Option<Sections>>> = Rc::new(RefCell::new(None));
+        let mut ua_stylesheets = vec![blitz_dom::UserAgentStylesheet::default_sheet()];
+        if let Some(css) = ua_css {
+            ua_stylesheets.push(blitz_dom::UserAgentStylesheet::parse(css));
+        }
         let mut doc = DioxusDocument::new(
             VirtualDom::new_with_props(
                 header_app,
                 FixtureProps {
                     sender,
                     handle: Rc::clone(&handle),
+                    width_px,
+                    author_css,
                 },
             ),
             // A laid-out window: the card's placement and the press a test
             // dispatches both need a resolved document at a real size, and the
             // card's box comes from the popup tokens the fixture sets.
             DocumentConfig {
-                viewport: Some(Viewport::new(900, 700, 1.0, ColorScheme::Light)),
-                ua_stylesheets: vec![
-                    blitz_dom::UserAgentStylesheet::default_sheet(),
-                    blitz_dom::UserAgentStylesheet::parse(FIXTURE_CSS),
-                ],
+                viewport: Some(viewport),
+                ua_stylesheets,
                 ..DocumentConfig::default()
             },
         );
@@ -664,5 +706,54 @@ fn a_press_on_the_value_label_does_not_dismiss_the_dropdown() {
         fixture.outside_presses(),
         0,
         "the press on the value field bubbled past the card to the window root"
+    );
+}
+
+/// Regression: on a pinned Queue window (400 logical px, including at 2x `HiDPI`
+/// scale) with a long `PipeWire` device name, the Speaker dropdown must stay
+/// within the window's horizontal bounds instead of overflowing off the left
+/// edge.
+#[test]
+fn the_pinned_dropdown_stays_within_the_window_with_long_device_names() {
+    const APP_CSS: &str = include_str!("../../../../assets/app.generated.css");
+    let long_device = "Alder Lake PCH-P High Definition Audio Controller Speaker + Headphones";
+    let availability = AudioOutputAvailability::Local {
+        current_device: Some(long_device.to_owned()),
+    };
+    let mut speaker = local_speaker(3);
+    speaker.availability = availability.clone();
+    speaker.rows.push(GuiSpeakerRow {
+        row: GuiSpeakerRowKind::Device("alsa_output.pci-long".to_owned()),
+        label: Some(long_device.to_owned()),
+        checked: true,
+        system_default: true,
+        disabled: false,
+    });
+    let mut fixture = Fixture::with_author_sheet(
+        availability.clone(),
+        400,
+        Viewport::new(800, 1400, 2.0, ColorScheme::Light),
+        APP_CSS,
+    );
+    fixture.show(
+        GuiSpeakerControl { availability },
+        Some(GuiOverlayFrame::SpeakerDropdown(speaker)),
+    );
+
+    let (menu_x, _menu_y, menu_w, _) = fixture.rect_of("[data-speaker-menu]");
+    let (trail_x, _, trail_w, _) = fixture
+        .rect_of("[data-chooser-entry=\"alsa_output.pci-long\"] [data-menu-trail=\"default\"]");
+
+    assert!(
+        menu_x >= 0.0,
+        "the card's left edge ({menu_x}) must not overflow past the left edge of the 400 px pinned window (width {menu_w})"
+    );
+    assert!(
+        menu_x + menu_w <= 400.5,
+        "the card's right edge ({menu_x} + {menu_w}) must stay inside the 400 px pinned window"
+    );
+    assert!(
+        trail_x + trail_w <= menu_x + menu_w + 0.5,
+        "the long device row's trailing badge ({trail_x} + {trail_w}) must stay inside the card ({menu_x} + {menu_w})"
     );
 }
