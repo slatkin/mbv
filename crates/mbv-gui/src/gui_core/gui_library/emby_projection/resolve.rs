@@ -28,8 +28,8 @@ use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiR
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::GuiRowArtScope;
 use crate::gui_core::{
-    GuiCore, GuiDestinationKind, GuiEmbyFeedGroup, GuiEmbyProjection, GuiEmbyRow, GuiEmbyRowKind,
-    GuiLibraryMenuRow, GuiLibraryView, GuiRowDestination, GuiRowVerb,
+    GuiCore, GuiDestinationKind, GuiEmbyProjection, GuiEmbyRow, GuiEmbyRowKind, GuiLibraryMenuRow,
+    GuiLibraryView, GuiRowDestination, GuiRowVerb,
 };
 use mbv_ui_msg::QueueInsertAt;
 
@@ -60,6 +60,11 @@ pub(in crate::gui_core::gui_library) fn resolve(
             act,
         );
     }
+    // A feed-view library paints its own tree, so its acts are that tree's
+    // (change `homevideos-grouped-tree-view` design D1, D5).
+    if core.app.is_feed_home_video_library(lib_idx) {
+        return super::feed_tree::resolve::resolve(core, lib_idx, act);
+    }
     match act {
         GuiListAct::Press(key) => press(lib_idx, &projection, key),
         GuiListAct::Activate(key) => activate(lib_idx, &projection, key),
@@ -69,18 +74,6 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Layout(layout) => layout_command(GuiLayoutList::Library(lib_idx), *layout),
         GuiListAct::Choose(id, key) => choose(lib_idx, &projection, id, key),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(&projection, keys)),
-        // A feed-view library's open control opens its tree's category band
-        // (change `homevideos-grouped-tree-view` design D5): the open stores the
-        // group and starts its lazy load, and a closed band closes every group.
-        // The flat list paints no open control yet, so no other destination's
-        // list reaches this arm (group 4 owns the tree projection, group 5 the
-        // drop of the flat one).
-        GuiListAct::OpenCollection(key) => {
-            open_feed_group(core, lib_idx, key.as_ref());
-            None
-        }
-        // The list is flat: no open parent paints, so the open-parent report
-        // names none.
         // The list is flat, so it carries no open control, no rename draft, and
         // no reorder, and no open parent paints for the open-parent report to
         // name.
@@ -90,22 +83,12 @@ pub(in crate::gui_core::gui_library) fn resolve(
         | GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Reorder(..)
+        | GuiListAct::OpenCollection(..)
         | GuiListAct::OpenRowsInView(_)
         | GuiListAct::RowChoice(..)
         // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
         | GuiListAct::Drop(..) => None,
     }
-}
-
-/// Open the tree group the open control named (change
-/// `homevideos-grouped-tree-view` design D5): the feed-view library's own write,
-/// while a plain Emby library's flat list carries no group to open.
-fn open_feed_group(core: &mut GuiCore, lib_idx: usize, key: Option<&GuiRowKey>) {
-    if !core.app.is_feed_home_video_library(lib_idx) {
-        return;
-    }
-    let group = key.and_then(|key| GuiEmbyFeedGroup::from_key(key.as_str()));
-    super::super::emby_feed::open_emby_feed_group(&mut core.app, &mut core.gui, lib_idx, group);
 }
 
 /// The rows in view the list paints (design D3): the Emby scope's report, with
@@ -258,6 +241,11 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
     let projection = core.gui_emby_projection(lib_idx);
     if projection.view.is_favourites_view() {
         return favourites::resolve_hero(projection.favourites.as_ref()?, act);
+    }
+    // A feed-view library's Hero describes the tree's picked row (change
+    // `homevideos-grouped-tree-view` design D1, D2).
+    if core.app.is_feed_home_video_library(lib_idx) {
+        return super::feed_tree::resolve::resolve_hero(core, lib_idx, act);
     }
     match act {
         GuiHeroAct::Action(id) => hero_action(lib_idx, &projection, id),

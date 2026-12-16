@@ -261,11 +261,12 @@ pub(in crate::gui_core::gui_library) fn open_emby(
     *app = core.into_app();
 }
 
-/// Select the row the Hero shows (row 8.1): the selection the core owns, so
+/// Select the row the Hero shows (row 8.1; change
+/// `homevideos-grouped-tree-view` design D2, D5): the selection the core owns, so
 /// the frame carries it back. A plain library's row must be one the root-list
 /// store holds — or one whose list is still landing, which the list is what
-/// would name stale — and a feed-view library's row must be one the merged
-/// checked-folder list holds. A stale frame's id changes nothing, as every
+/// would name stale — and a feed-view library's row is its tree's
+/// branch-scoped row key. A stale frame's id changes nothing, as every
 /// item-named command's stale arm does.
 pub(in crate::gui_core::gui_library) fn select_emby(
     app: &mut App,
@@ -286,6 +287,13 @@ pub(in crate::gui_core::gui_library) fn select_emby(
         if !super::favourites::select_favourites_row(app, gui, lib_idx, item_id) {
             super::log_stale_library_item("embySelect", item_id);
         }
+        return;
+    }
+    // A feed-view library paints a tree, and its pick is the row's key rather
+    // than the video's id (change `homevideos-grouped-tree-view` design D2): the
+    // same video listed in two bands keeps the row the user pressed.
+    if app.is_feed_home_video_library(lib_idx) {
+        super::emby_projection::select_feed_tree_row(app, gui, lib_idx, item_id);
         return;
     }
     if !emby_row_known(app, gui, lib_idx, item_id) {
@@ -311,21 +319,15 @@ pub(in crate::gui_core::gui_library) fn select_emby(
     app.stamp_navigation();
 }
 
-/// Whether the active list can still name `item_id` (row 8.1): a feed-view
-/// library's merged checked-folder list, else the root-list store's loaded
-/// list. A loading or not-yet-started list admits the pick, because the list is
-/// what would name it stale; a failed list names nothing. The feed-group arm
-/// reads the merged list without building its date-sorted order — the
-/// membership walk alone answers.
+/// Whether the active list can still name `item_id` (row 8.1): an aggregate
+/// destination's union list, else the root-list store's loaded list. A loading
+/// or not-yet-started list admits the pick, because the list is what would name
+/// it stale; a failed list names nothing. A feed-view library never reads it:
+/// its pick is a tree row key, which [`select_emby`] resolves through the tree's
+/// own rows.
 fn emby_row_known(app: &App, gui: &GuiClientState, lib_idx: usize, item_id: &str) -> bool {
     if super::emby_aggregate::is_member_aggregate(app, lib_idx) {
         return super::emby_aggregate::union_row_known(app, gui, lib_idx, item_id);
-    }
-    if app.is_feed_home_video_library(lib_idx) {
-        let set = emby_feed_effective_set(app, gui, lib_idx);
-        let (items, loading) =
-            super::emby_projection::feed_gathered(app, gui, lib_idx, set.as_ref());
-        return loading || items.iter().any(|item| item.id == item_id);
     }
     match gui.emby_roots.get(&lib_idx) {
         Some(GuiEmbyRootItems::Loaded(items)) => items.iter().any(|item| item.id == item_id),

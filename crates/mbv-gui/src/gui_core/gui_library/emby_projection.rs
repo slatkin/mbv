@@ -22,6 +22,8 @@ pub(super) mod neutral;
 pub(super) mod resolve;
 pub(super) mod rows;
 
+pub(in crate::gui_core::gui_library) use self::feed_tree::select_row as select_feed_tree_row;
+
 use std::collections::HashMap;
 use std::collections::HashSet;
 
@@ -530,13 +532,7 @@ pub(crate) fn emby_item_member(
             .map(|item| (lib_idx, item));
     }
     if app.is_feed_home_video_library(lib_idx) {
-        let set = super::emby::emby_feed_effective_set(app, gui, lib_idx);
-        let (items, _) = feed_gathered(app, gui, lib_idx, set.as_ref());
-        return items
-            .into_iter()
-            .find(|item| item.id == item_id)
-            .cloned()
-            .map(|item| (lib_idx, item));
+        return feed_tree_item(app, gui, lib_idx, item_id).map(|item| (lib_idx, item));
     }
     if super::emby_aggregate::is_member_aggregate(app, lib_idx) {
         return super::emby_aggregate::union_item(app, gui, lib_idx, item_id);
@@ -547,6 +543,30 @@ pub(crate) fn emby_item_member(
         .map(|item| (lib_idx, item))
 }
 
+/// The feed-view library's video a command names (change
+/// `homevideos-grouped-tree-view` row 4.2): the item any cached group list
+/// holds — the `All` list and every folder list — or a landed favourites row.
+/// The tree paints each video under its own band, so a video the user opened
+/// one group for resolves wherever its cache entry lives, and the group the
+/// tree has open names no fetch of its own here.
+fn feed_tree_item(
+    app: &App,
+    gui: &GuiClientState,
+    lib_idx: usize,
+    item_id: &str,
+) -> Option<EmbyItem> {
+    if let Some(item) = app
+        .emby_library_feed_home_video(lib_idx)
+        .into_iter()
+        .flat_map(|state| state.items.values())
+        .flatten()
+        .find(|item| item.id == item_id)
+    {
+        return Some(item.clone());
+    }
+    super::favourites::favourites_item(gui, app.emby_library_id(lib_idx)?, item_id)
+}
+
 /// Whether the selected row paints a Hero (row 8.1): the TUI's own gate
 /// (`hero_item`, `crates/mbv-components/src/emby_library_content.rs`). A folder
 /// paints none, because the Hero describes an item and a folder is a
@@ -554,7 +574,7 @@ pub(crate) fn emby_item_member(
 /// `BoxSet` row — a collection — paints no Hero either. It reads only the
 /// core's Emby library state, so it is a core function the Hero's neighbour
 /// warm reaches through the App it already has.
-fn hero_item(app: &App, lib_idx: usize, item: &EmbyItem) -> bool {
+pub(super) fn hero_item(app: &App, lib_idx: usize, item: &EmbyItem) -> bool {
     if item.is_folder {
         return false;
     }

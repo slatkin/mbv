@@ -385,7 +385,7 @@ fn the_feed_group_mode_projects_pills_and_the_date_ordered_rows() {
             ..FeedHomeVideoState::default()
         });
     });
-    gui_emby_select(&mut app, 0, "vid-2");
+    seed_gui_emby_pick(0, "vid-2");
 
     let projection = gui_emby_projection(&mut app, 0);
 
@@ -461,13 +461,7 @@ fn a_folder_or_a_boxset_row_paints_no_hero() {
     let mut boxset = make_item("Boxset", "BoxSet");
     boxset.id = "box-1".into();
     let mut app = plain_movies_app(vec![boxset]);
-    stub_gui_state(|gui| {
-        gui.emby_libs
-            .entry(0)
-            .or_default()
-            .picked_row
-            .set("box-1".into());
-    });
+    seed_gui_emby_pick(0, "box-1");
 
     let projection = gui_emby_projection(&mut app, 0);
 

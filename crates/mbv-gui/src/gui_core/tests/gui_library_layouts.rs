@@ -166,12 +166,14 @@ fn layout_of_presented_list(core: &mut GuiCore) -> Option<GuiListLayout> {
 }
 
 /// Contract (gui-library-first-layout design D7, the `gui-library-layouts`
-/// requirement "A layout change keeps the pick and shows it"): a press on a
-/// layout-offering list's switch resolves to that list's own layout command and
-/// writes only the destination's List layout. The filter field's text is the
+/// requirement "A layout change keeps the pick and shows it"): a layout write
+/// changes only the destination's List layout. The filter field's text is the
 /// window's list state and its rows are the core's, so the core-owned
 /// collection selection and row set stand for the filter here; the sort, that
-/// selection, the pick, and the rows must survive the write.
+/// selection, the pick, and the rows must survive the write. A feed-group
+/// library paints the group tree, whose header carries no layout switch, so its
+/// destination resolves no layout press at all (change
+/// `homevideos-grouped-tree-view` design D1, D2); the write is driven directly.
 #[test]
 fn the_layout_act_writes_only_the_destinations_layout() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -223,18 +225,10 @@ fn the_layout_act_writes_only_the_destinations_layout() {
         "the destination paints the Compact list before the press"
     );
 
-    let command = with_stub_gui(&mut app, |core| {
-        core.resolve_library_list(&GuiListAct::Layout(GuiListLayout::Large))
-    })
-    .expect("the flat Emby list resolves a layout press");
-    assert_eq!(
-        command,
-        GuiLibraryCommand::ListLayout {
-            target: GuiLayoutList::Library(0),
-            layout: GuiListLayout::Large,
-        },
-        "the act resolves to the list's own layout command"
-    );
+    let command = GuiLibraryCommand::ListLayout {
+        target: GuiLayoutList::Library(0),
+        layout: GuiListLayout::Large,
+    };
 
     apply_gui_library_command(&mut app, command);
     assert_eq!(
@@ -246,5 +240,11 @@ fn the_layout_act_writes_only_the_destinations_layout() {
         with_stub_gui(&mut app, list_facts),
         before,
         "the layout write leaves the sort, the collections, the pick, and the rows alone"
+    );
+    assert_eq!(
+        with_stub_gui(&mut app, |core| core
+            .resolve_library_list(&GuiListAct::Layout(GuiListLayout::Large))),
+        None,
+        "the tree's header paints no layout switch, so no press resolves one"
     );
 }

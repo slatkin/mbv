@@ -16,11 +16,18 @@
 //! list that is still coming: a target the tree no longer wants, and a target
 //! whose fetch failed, paint none, so no band shows a load line that never ends.
 //!
-//! Until row 4.2 stores a branch-scoped row key, the pick is the video's stable
-//! Service id: the tree resolves it onto the first row that carries that video,
-//! which is the row the Hero describes.
+//! The pick is the branch-scoped row key of the row the user pressed (design
+//! D2), so a video listed under both `Incoming` and its folder keeps the exact
+//! row that was pressed, and the Hero describes the video that key names. The
+//! tree resolves the stored pick against the rows it paints, so a row a band or
+//! a window no longer lists hides the Hero without clearing the pick.
+//!
+//! The resolver is [`resolve`]'s, one module down (design D4, D5): the band a
+//! user opens, the window a switch selects, and the row a press, a menu, a hover
+//! control, or the Hero names.
 
 mod keys;
+pub(super) mod resolve;
 mod rows;
 
 use std::cmp::Reverse;
@@ -47,6 +54,7 @@ use crate::gui_core::gui_library::emby::emby_feed_wants_target_in_set;
 use crate::gui_core::gui_library::emby_feed::{GuiEmbyFeedGroup, open_group};
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
+use crate::gui_core::gui_library::log_stale_library_item;
 use crate::gui_core::gui_library::neutral_common::heading_mark;
 use crate::gui_core::gui_library::request::GuiSectionRequest;
 
@@ -74,12 +82,17 @@ const TEXTS: NoticeTexts = NoticeTexts {
 struct GuiEmbyFeedTree {
     /// The rows in paint order: each band followed by its own video rows.
     rows: Vec<GuiListRowFrame>,
+    /// Every video row's branch-scoped key and the video it names, in paint
+    /// order: the rows the pick resolves against, and the order the Hero's
+    /// neighbour warm reads.
+    pub(super) videos: Vec<(String, String)>,
     /// Whether a list the tree still wants has not landed yet.
     loading: bool,
-    /// The picked video's row key.
-    selected: Option<String>,
+    /// The picked video's row key: the stored pick, while the tree still
+    /// paints the row it names.
+    pub(super) selected: Option<String>,
     /// The picked video's stable Service id, which the Hero describes.
-    picked: Option<String>,
+    pub(super) picked: Option<String>,
     /// The band the window opens one time: the user's open group.
     open_seed: Option<String>,
 }
@@ -92,8 +105,11 @@ pub(super) fn section(
     lib_idx: usize,
     label: Option<&str>,
 ) -> GuiLibrarySection {
-    let mut tree = tree(&core.app, &core.gui, lib_idx);
-    let picked = tree.picked.take();
+    let tree = tree(&core.app, &core.gui, lib_idx);
+    let picked = tree.picked.clone();
+    if let Some(picked) = picked.as_deref() {
+        warm_hero_neighbours(core, lib_idx, &tree.videos, picked);
+    }
     let hero = core.emby_hero_for(lib_idx, picked.as_deref());
     GuiLibrarySection {
         list: list_frame(lib_idx, tree, label),
@@ -102,6 +118,64 @@ pub(super) fn section(
         current_tab: None,
         home_active: false,
     }
+}
+
+/// Warm the Hero artwork of the videos neighbouring the picked one in the
+/// tree's paint order, through the shared navigation-idle gate (design D2): the
+/// flat feed list's own rule, read over the rows this tree paints instead of a
+/// separate list. The pick's own art is the Hero's fetch, so no warm repeats it.
+fn warm_hero_neighbours(
+    core: &mut GuiCore,
+    lib_idx: usize,
+    videos: &[(String, String)],
+    picked: &str,
+) {
+    let ids: Vec<&str> = videos.iter().map(|(_, item_id)| item_id.as_str()).collect();
+    let Some(picked_index) = ids.iter().position(|item_id| *item_id == picked) else {
+        return;
+    };
+    let gui = &core.gui;
+    super::super::artwork::warm_hero_neighbours(&mut core.app, &ids, picked_index, |app, id| {
+        super::emby_hero_source(app, gui, lib_idx, id)
+    });
+}
+
+/// Store the pick a press on the tree's video row names (design D2): the
+/// branch-scoped row key, which the tree maps back to the video it names, so a
+/// video listed under two bands keeps the row that was pressed. A key the tree
+/// paints no video row for — a category band, the spacer, a row a repaint
+/// dropped — is stale and changes nothing.
+pub(in crate::gui_core::gui_library) fn select_row(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    lib_idx: usize,
+    row: &str,
+) {
+    if !tree(app, gui, lib_idx)
+        .videos
+        .iter()
+        .any(|(key, _)| key == row)
+    {
+        log_stale_library_item("embySelect", row);
+        return;
+    }
+    let unchanged = gui.emby_libs.get(&lib_idx).is_some_and(|selection| {
+        selection
+            .picked_row
+            .resolve(|picked| picked == row)
+            .is_some()
+    });
+    if unchanged {
+        return;
+    }
+    gui.emby_libs
+        .entry(lib_idx)
+        .or_default()
+        .picked_row
+        .set(row.to_owned());
+    // A pick move is library navigation: it closes the image warm gate, so fast
+    // arrow traffic warms no neighbour art (the TUI's own rule).
+    app.stamp_navigation();
 }
 
 /// The tree's neutral list frame (design D2): the bands and their video rows,
@@ -181,21 +255,26 @@ fn tree(app: &App, gui: &GuiClientState, lib_idx: usize) -> GuiEmbyFeedTree {
     );
     built.push_folders(app, layout, state, &folders, &programmes);
     let Built { rows, videos } = built;
-    let picked = gui
+    // The stored pick is the row key the user pressed (design D2), so it
+    // resolves only while the tree still paints that row: a band it closed, a
+    // window that dropped the video, or a group it lost hides the Hero and
+    // keeps the pick.
+    let selected = gui
         .emby_libs
         .get(&lib_idx)
         .and_then(|selection| {
             selection
                 .picked_row
-                .resolve(|picked| videos.iter().any(|(_, item)| item == picked))
+                .resolve(|picked| videos.iter().any(|(key, _)| key == picked))
         })
         .cloned();
-    let selected = picked
-        .as_ref()
-        .and_then(|picked| videos.iter().find(|(_, item)| item == picked))
-        .map(|(key, _)| key.clone());
+    let picked = selected
+        .as_deref()
+        .and_then(keys::video_item)
+        .map(str::to_owned);
     GuiEmbyFeedTree {
         rows,
+        videos,
         loading: loading(app, gui, lib_idx),
         selected,
         picked,

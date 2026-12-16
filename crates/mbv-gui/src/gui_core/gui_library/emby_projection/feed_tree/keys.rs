@@ -61,3 +61,19 @@ pub(super) fn favourites_video(item_id: &str) -> String {
 pub(super) fn folder_video(folder_id: &str, item_id: &str) -> String {
     format!("{FOLDER_VIDEO}{folder_id}:{item_id}")
 }
+
+/// The video a branch-scoped row key names (design D2, D5): the stable Service
+/// id the branch minted the key with, and `None` for a category band, the
+/// spacer, and every key no branch mints. A folder band's video is the text
+/// after the folder id, which only the folder's own rows carry.
+#[must_use]
+pub(super) fn video_item(key: &str) -> Option<&str> {
+    let rest = key
+        .strip_prefix(INCOMING_VIDEO)
+        .or_else(|| key.strip_prefix(FAVOURITES_VIDEO))
+        .or_else(|| {
+            let folder_row = key.strip_prefix(FOLDER_VIDEO)?;
+            folder_row.split_once(':').map(|(_, item_id)| item_id)
+        })?;
+    (!rest.is_empty()).then_some(rest)
+}

@@ -336,6 +336,21 @@ pub(crate) fn gui_emby_select(app: &mut App, lib_idx: usize, id: &str) {
     with_stub_gui(app, |core| core.gui_emby_select(lib_idx, id));
 }
 
+/// Seed one Emby library's stored pick with the identity its own list resolves it
+/// by: the item id a flat list paints, and the branch-scoped row key a feed-view
+/// tree paints (change `homevideos-grouped-tree-view` design D2). A test of a
+/// list's rows reads the pick that list's select step would have stored.
+#[cfg(test)]
+pub(crate) fn seed_gui_emby_pick(lib_idx: usize, row: &str) {
+    stub_gui_state(|gui| {
+        gui.emby_libs
+            .entry(lib_idx)
+            .or_default()
+            .picked_row
+            .set(row.to_owned());
+    });
+}
+
 /// Open one Audiobooks library over a stub `App` a test holds.
 #[cfg(test)]
 pub(crate) fn gui_abs_open(app: &mut App, lib_idx: usize) {

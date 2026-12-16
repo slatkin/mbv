@@ -388,9 +388,12 @@ pub(crate) fn library_item(
         // The favourites store resolves an id only while that library's
         // active view is Favourites (emby-favourites design D6): a Music tree
         // artist row whose id equals a favourite artist's id therefore still
-        // resolves no item in All. A Shows tree always shows its favourites.
+        // resolves no item in All. A Shows tree always shows its favourites,
+        // and a feed-view library's tree paints one Favourites band beside its
+        // other bands (change `homevideos-grouped-tree-view` design D2).
         if (super::library_view::paints_favourites(gui, lib_idx)
-            || lib.library.collection_type == "tvshows")
+            || lib.library.collection_type == "tvshows"
+            || app.is_feed_home_video_library(lib_idx))
             && let Some(item) = super::favourites::favourites_item(gui, &lib.library.id, item_id)
         {
             return Some((lib_idx, item));

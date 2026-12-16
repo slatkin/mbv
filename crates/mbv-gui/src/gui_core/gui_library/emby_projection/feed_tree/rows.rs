@@ -133,6 +133,17 @@ pub(super) fn window_switch(window: IncomingWindow) -> GuiRowSwitchFrame {
     }
 }
 
+/// The window the `Incoming` band's switch option `key` selects (design D3,
+/// D4): the mirror of [`window_switch`], so the option a `RowChoice` act names
+/// and the option the band paints are one vocabulary. `None` for an option key
+/// the band paints none of.
+pub(super) fn window_choice(key: &str) -> Option<IncomingWindow> {
+    WINDOW_CHOICES
+        .iter()
+        .find(|(option, _, _)| *option == key)
+        .map(|(_, _, choice)| *choice)
+}
+
 /// One video row (design D2): a depth-1 `Root` row under its band, with its art
 /// thumb, its played or resume mark, its short `date_added` trail, and the play
 /// and enqueue hover actions it offers.

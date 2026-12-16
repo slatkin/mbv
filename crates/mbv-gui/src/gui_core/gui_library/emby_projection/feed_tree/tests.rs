@@ -10,9 +10,12 @@
 //! their order are the destination's own contract.
 
 use super::*;
-use crate::bridge::frame::list::GuiRowRole;
+use crate::bridge::frame::hero::{GuiHeroActionId, GuiHeroFactLabelFrame};
+use crate::bridge::frame::list::{GuiRowActionId, GuiRowRole};
+use crate::bridge::intent::{GuiHeroAct, GuiListAct};
 use crate::gui_core::gui_library::emby::GuiEmbyFeedClaim;
 use crate::gui_core::test_support::{date_added_secs_ago, stub_gui_state, with_stub_gui};
+use crate::gui_core::{GuiLibraryCommand, GuiRowDestination, GuiRowVerb};
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_client_core::make_app_stub;
 use mbv_emby_model::test_support::make_item;
@@ -21,6 +24,7 @@ use mbv_ui_model::browse::{BrowseLevel, BrowseResting, ServerRows};
 use mbv_ui_model::feed::FeedHomeVideoSelection;
 use mbv_ui_model::library_tab::LibraryTab;
 use mbv_ui_model::tab_selection::TabSelection;
+use mbv_ui_msg::QueueInsertAt;
 
 /// The stub library's id.
 const FEED_ID: &str = "lib-youtube";
@@ -407,5 +411,128 @@ fn a_failed_group_paints_no_load_line() {
     assert!(
         section.list.notice.is_none(),
         "a failed group's fetch is over, so its band paints no load line"
+    );
+}
+
+/// The command the active feed-view library resolves `act` to (design D4, D5):
+/// the acts the window sends, through the core's own library dispatch.
+fn resolved(app: &mut App, act: &GuiListAct) -> Option<GuiLibraryCommand> {
+    with_stub_gui(app, |core| core.resolve_library_list(act))
+}
+
+/// The text of the tree Hero's `Added` fact row, while the Hero paints one.
+fn added_fact(section: &GuiLibrarySection) -> Option<String> {
+    let row = section
+        .hero
+        .as_ref()?
+        .rows
+        .iter()
+        .find(|row| row.label == GuiHeroFactLabelFrame::Added)?;
+    Some(row.value.iter().map(|run| run.text.as_str()).collect())
+}
+
+/// A category band and the spacer name no video, so a press and a right press on
+/// them resolve nothing (design D2, D5): only a video row is a pick or a menu.
+#[test]
+fn a_band_takes_no_press_and_no_menu() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = feed_app(vec![folder("folder-1", "Channel 1")]);
+    seed_feed(&mut app, &[("folder-1", 1)], &[]);
+    let incoming = GuiRowKey::new("emby-feed-group:incoming");
+    let spacer = GuiRowKey::new("emby-feed-spacer:folders");
+
+    assert_eq!(
+        resolved(&mut app, &GuiListAct::Press(incoming.clone())),
+        None,
+        "the Incoming band picks no video"
+    );
+    assert_eq!(
+        resolved(&mut app, &GuiListAct::Menu(incoming)),
+        None,
+        "the Incoming band opens no row menu"
+    );
+    assert_eq!(
+        resolved(&mut app, &GuiListAct::Press(spacer.clone())),
+        None,
+        "the spacer picks no video"
+    );
+    assert_eq!(
+        resolved(&mut app, &GuiListAct::Menu(spacer)),
+        None,
+        "the spacer opens no row menu"
+    );
+}
+
+/// A video row selects its branch-scoped key, plays the video the key names, and
+/// gives the Hero that video's facts — `Added` among them (design D2, D5).
+#[test]
+fn a_video_row_selects_plays_and_paints_its_hero() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = feed_app(vec![folder("folder-1", "Channel 1")]);
+    seed_feed(
+        &mut app,
+        &[("folder-1", 1)],
+        &[(
+            FeedHomeVideoSelection::Folder("folder-1".to_owned()),
+            vec![video("vid-1", "folder-1", "2020-01-01T10:00:00.0000000Z")],
+        )],
+    );
+    let key = "emby-feed-folder:folder-1:vid-1";
+
+    assert_eq!(
+        resolved(&mut app, &GuiListAct::Press(GuiRowKey::new(key))),
+        Some(GuiLibraryCommand::Row {
+            dest: GuiRowDestination::Emby { lib_idx: 0 },
+            verb: GuiRowVerb::Select,
+            id: key.to_owned(),
+        }),
+        "a press picks the row by its branch-scoped key"
+    );
+    assert_eq!(
+        resolved(&mut app, &GuiListAct::Activate(GuiRowKey::new(key))),
+        Some(GuiLibraryCommand::Row {
+            dest: GuiRowDestination::Emby { lib_idx: 0 },
+            verb: GuiRowVerb::Play,
+            id: "vid-1".to_owned(),
+        }),
+        "a double-click plays the video the row names"
+    );
+
+    assert_eq!(
+        resolved(
+            &mut app,
+            &GuiListAct::RowAction(GuiRowKey::new(key), GuiRowActionId::Enqueue)
+        ),
+        Some(GuiLibraryCommand::Row {
+            dest: GuiRowDestination::Emby { lib_idx: 0 },
+            verb: GuiRowVerb::Queue(QueueInsertAt::Tail),
+            id: "vid-1".to_owned(),
+        }),
+        "the row's Enqueue control, which a Queue drop re-points, adds the video"
+    );
+
+    with_stub_gui(&mut app, |core| core.gui_emby_select(0, key));
+    let section = section_of(&mut app);
+
+    assert_eq!(
+        section.list.selected.as_ref().map(GuiRowKey::as_str),
+        Some(key),
+        "the pick is the row that was pressed"
+    );
+    assert_eq!(
+        added_fact(&section),
+        Some("1 Jan 2020".to_owned()),
+        "the Hero describes the picked video, its date added included"
+    );
+    assert_eq!(
+        with_stub_gui(&mut app, |core| core.resolve_library_hero(
+            &GuiHeroAct::Action(GuiHeroActionId::new("play"))
+        )),
+        Some(GuiLibraryCommand::Row {
+            dest: GuiRowDestination::Emby { lib_idx: 0 },
+            verb: GuiRowVerb::Play,
+            id: "vid-1".to_owned(),
+        }),
+        "the Hero's Play acts on the picked video"
     );
 }
