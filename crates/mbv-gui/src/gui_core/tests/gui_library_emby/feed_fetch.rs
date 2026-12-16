@@ -141,6 +141,60 @@ fn opening_a_folder_band_fetches_that_folders_list_alone() {
     );
 }
 
+/// A folder band whose folder the landed root listing does not name starts no
+/// fetch, and the band loads the folder once a listing names it (design D5,
+/// review of 3297a5a85): the shown pass starts only a list the result arm
+/// accepts, so a landing it would drop is never requested again, and the gate
+/// leaves no failure mark behind — the listing naming the folder at last is
+/// the one ask its band needs.
+#[test]
+fn a_folder_band_the_root_listing_does_not_name_fetches_nothing() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.respond_repeated(200, VIDEO_BODY, 6);
+    let mut app = closed_feed_app(&http);
+    open_and_land_root_listing(&mut app);
+    let opened = http.request_count();
+
+    open_feed_group(&mut app, &folder_key("folder-3"));
+    ensure_gui_destination(&mut app, GuiDestinationKind::Library { lib_idx: 0 });
+
+    assert_eq!(
+        http.request_count(),
+        opened,
+        "a folder the landed listing does not name is never fetched"
+    );
+    assert_eq!(
+        fetching_target(&app),
+        None,
+        "no list the tree would drop is in flight"
+    );
+    assert!(
+        !gui_emby_projection(&mut app, 0).loading,
+        "the band paints no load line its fetch would never end"
+    );
+
+    app.edit_library_for_test(0, |library| {
+        library.nav_stack = vec![level(
+            FEED_ID,
+            "YouTube",
+            vec![folder_item("folder-3", "Channel 3")],
+        )];
+    });
+    ensure_gui_destination(&mut app, GuiDestinationKind::Library { lib_idx: 0 });
+    assert_eq!(
+        fetching_target(&app),
+        Some(FeedHomeVideoSelection::Folder("folder-3".to_string())),
+        "the folder the listing names now loads"
+    );
+    land_until_fetched(&mut app);
+    assert_eq!(
+        checked_folder_ids(&app, "folder-3"),
+        vec!["vid-1"],
+        "the landing the gate allowed is the one the cache keeps"
+    );
+}
+
 /// A group whose fetch failed retries when the user opens it again, and never
 /// on a repaint (design D5): the open clears the group's terminal failure mark,
 /// while the painting pass keeps honouring it.

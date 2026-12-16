@@ -25,7 +25,7 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 
 use mbv_emby_model::EmbyItem;
-use mbv_ui_model::feed::FeedHomeVideoTarget;
+use mbv_ui_model::feed::{FeedHomeVideoSelection, FeedHomeVideoTarget};
 use mbv_ui_model::home_latest::emby_date_added_secs;
 use mbv_ui_model::library_hero::ArtworkSource;
 use mbv_ui_model::library_hero::producers::hero_content_emby;
@@ -392,7 +392,7 @@ impl GuiCore {
             GuiSortTarget::Library(lib_idx),
         );
         let sort = sort_frame.active;
-        let (items, loading) = feed_items(&self.app, lib_idx, set.as_ref(), sort);
+        let (items, loading) = feed_items(&self.app, &self.gui, lib_idx, set.as_ref(), sort);
         let app = &self.app;
         let layout = list_layout(app, &self.gui, GuiLayoutList::Library(lib_idx));
         let rows: Vec<GuiEmbyRow> = items
@@ -530,7 +530,7 @@ pub(crate) fn emby_item_member(
     }
     if app.is_feed_home_video_library(lib_idx) {
         let set = super::emby::emby_feed_effective_set(app, gui, lib_idx);
-        let (items, _) = feed_gathered(app, lib_idx, set.as_ref());
+        let (items, _) = feed_gathered(app, gui, lib_idx, set.as_ref());
         return items
             .into_iter()
             .find(|item| item.id == item_id)
@@ -607,18 +607,18 @@ pub(crate) fn root_folder_names(app: &App, lib_idx: usize) -> Vec<(&str, &str)> 
 /// article-stripped sort name under the Title sort, else the date added
 /// through the shared date order with undated items last in both orders.
 /// Every sort's last tie-break is the item id. The second value is whether the
-/// list is still landing: the root listing pending, or a target with no cache
-/// entry yet, which is the fetch the ensure step starts. The items are
-/// borrowed from the cache, so a frame clones no item. It reads only the
-/// core's Emby library state, so it is a core function the projection and the
-/// feed-group collection site share.
+/// list is still landing: the root listing pending, or a target the ensure step
+/// still owes a fetch for. The items are borrowed from the cache, so a frame
+/// clones no item. It reads only the core's Emby library state, so it is a core
+/// function the projection and the feed-group collection site share.
 pub(crate) fn feed_items<'a>(
     app: &'a App,
+    gui: &GuiClientState,
     lib_idx: usize,
     set: &GuiCollectionSet,
     sort: GuiListSort,
 ) -> (Vec<&'a EmbyItem>, bool) {
-    let (mut items, landing) = feed_gathered(app, lib_idx, set);
+    let (mut items, landing) = feed_gathered(app, gui, lib_idx, set);
     if sort.is_name_sort() {
         items.sort_by_cached_key(|item| {
             (
@@ -637,10 +637,12 @@ pub(crate) fn feed_items<'a>(
 
 /// The cached items of `set`'s targets, merged and de-duplicated by item id in
 /// the targets' own order, without the date sort — the membership walks read
-/// this form. The second value is whether a target has no cache entry yet,
-/// which is the fetch the ensure step starts, or the root listing is pending.
+/// this form. The second value is whether a target the tree still wants has no
+/// cache entry yet, which is the fetch the ensure step starts, or the root
+/// listing is pending.
 pub(crate) fn feed_gathered<'a>(
     app: &'a App,
+    gui: &GuiClientState,
     lib_idx: usize,
     set: &GuiCollectionSet,
 ) -> (Vec<&'a EmbyItem>, bool) {
@@ -648,11 +650,14 @@ pub(crate) fn feed_gathered<'a>(
     let mut items: Vec<&EmbyItem> = Vec::new();
     let mut seen: HashSet<&str> = HashSet::new();
     let mut landing = state.is_none();
-    if let Some(state) = state {
+    if state.is_some() {
         match set {
             GuiCollectionSet::All => {
                 landing |= gather_feed_target(
-                    state.items_for(FeedHomeVideoTarget::All),
+                    app,
+                    gui,
+                    lib_idx,
+                    FeedHomeVideoTarget::All,
                     &mut seen,
                     &mut items,
                 );
@@ -660,7 +665,10 @@ pub(crate) fn feed_gathered<'a>(
             GuiCollectionSet::Checked(keys) => {
                 for key in keys {
                     landing |= gather_feed_target(
-                        state.items_for(FeedHomeVideoTarget::Folder(key.as_str())),
+                        app,
+                        gui,
+                        lib_idx,
+                        FeedHomeVideoTarget::Folder(key.as_str()),
                         &mut seen,
                         &mut items,
                     );
@@ -680,15 +688,36 @@ fn emby_root_loading(app: &App, lib_idx: usize) -> bool {
 
 /// Merge one target's cached items into the de-duplicated gather: the first
 /// occurrence of each item id is the one the list keeps, as the owned merge
-/// did. `true` when the target has no cache entry yet — the fetch the ensure
-/// step starts is owed.
+/// did. `true` when the target has no cache entry yet and the ensure step still
+/// owes its fetch — the one load the frame paints, by the same rule the result
+/// arm accepts that target by. A target the tree no longer wants is never
+/// fetched, so its band paints no load line instead of one that never ends.
 fn gather_feed_target<'a>(
-    cached: Option<&'a Vec<EmbyItem>>,
+    app: &'a App,
+    gui: &GuiClientState,
+    lib_idx: usize,
+    target: FeedHomeVideoTarget<'_>,
     seen: &mut HashSet<&'a str>,
     items: &mut Vec<&'a EmbyItem>,
 ) -> bool {
-    let Some(cached) = cached else {
-        return true;
+    let Some(cached) = app
+        .emby_library_feed_home_video(lib_idx)
+        .and_then(|state| state.items_for(target))
+    else {
+        return match target {
+            FeedHomeVideoTarget::All => super::emby::emby_feed_wants_target_in_set(
+                app,
+                gui,
+                lib_idx,
+                &FeedHomeVideoSelection::All,
+            ),
+            FeedHomeVideoTarget::Folder(id) => super::emby::emby_feed_wants_target_in_set(
+                app,
+                gui,
+                lib_idx,
+                &FeedHomeVideoSelection::Folder(id.to_string()),
+            ),
+        };
     };
     for item in cached {
         if seen.insert(item.id.as_str()) {

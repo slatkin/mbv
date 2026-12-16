@@ -323,7 +323,8 @@ fn emby_row_known(app: &App, gui: &GuiClientState, lib_idx: usize, item_id: &str
     }
     if app.is_feed_home_video_library(lib_idx) {
         let set = emby_feed_effective_set(app, gui, lib_idx);
-        let (items, loading) = super::emby_projection::feed_gathered(app, lib_idx, set.as_ref());
+        let (items, loading) =
+            super::emby_projection::feed_gathered(app, gui, lib_idx, set.as_ref());
         return loading || items.iter().any(|item| item.id == item_id);
     }
     match gui.emby_roots.get(&lib_idx) {
@@ -350,7 +351,9 @@ fn emby_feed_reject_reason(app: &App, lib_idx: usize) -> Option<&'static str> {
 /// `homevideos-grouped-tree-view` design D5): the group's own target — the
 /// library's `All` list for `Incoming`, that folder's list for a folder band —
 /// when the cache holds no entry and no terminal failure mark blocks it, while
-/// no fetch is outstanding. `Incoming`'s band also owns the favourites store, so
+/// no fetch is outstanding and the tree still wants that list
+/// ([`emby_feed_wants_target_in_set`], the result arm's own rule). `Incoming`'s
+/// band also owns the favourites store, so
 /// a landed list is all it needs. Every group closed starts nothing: the library
 /// paints its root folder listing and its folder counts alone, which the closed
 /// folder bands read, and no group's videos load until the user opens one.
@@ -399,6 +402,15 @@ pub(in crate::gui_core::gui_library) fn ensure_emby_feed_fetch(
         super::emby_feed::ensure_favourites_loaded(app, gui, lib_idx);
         return;
     };
+    // A target the tree no longer keeps starts no fetch, by the result arm's
+    // own rule ([`emby_feed_wants_target_in_set`]): a landing it would drop is
+    // never cached, so fetching it would refetch the same list on every pass.
+    // The gate records no failure mark, so the walk re-arms itself the moment
+    // the landed root listing names the folder again — after a later listing
+    // page, a refresh, or the first landing.
+    if !emby_feed_wants_target_in_set(app, gui, lib_idx, &target) {
+        return;
+    }
     // A failed target waits for a user open: the open clears its mark, so an
     // automatic repaint never retries it and no retry storm starts.
     let failed = emby_feed_claim(gui, lib_idx)
@@ -504,9 +516,10 @@ pub(crate) fn emby_feed_effective_set<'a>(
 /// Whether `target` is a list the GUI's feed-group tree still wants (change
 /// `homevideos-grouped-tree-view` design D5): the result arm's second acceptance
 /// rule, once the Client's own state has decided the library is claimed (that
-/// read is the state's, not the `App`'s — design D4a (c)). The open group's own
-/// target and any target a refresh queued are wanted; every other list is a
-/// stale arrival, and All is one compare, so no target list is built.
+/// read is the state's, not the `App`'s — design D4a (c)), and the shown pass's
+/// own rule for the list it may start. The open group's own target and any
+/// target a refresh queued are wanted; every other list is a stale arrival, and
+/// All is one compare, so no target list is built.
 #[must_use]
 pub(crate) fn emby_feed_wants_target_in_set(
     app: &App,
