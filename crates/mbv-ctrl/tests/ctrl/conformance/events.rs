@@ -73,6 +73,7 @@ enum EventShape {
     TogglePinnedWindow,
     SetPinnedWindow,
     WindowVideoCoreRequest,
+    WindowVideoCoreStop,
     GuiWindowFocused,
     NoGuiWindow,
     FocusWindow,
@@ -126,6 +127,7 @@ impl EventShape {
                 | EventShape::TogglePinnedWindow
                 | EventShape::SetPinnedWindow
                 | EventShape::WindowVideoCoreRequest
+                | EventShape::WindowVideoCoreStop
                 | EventShape::GuiWindowFocused
                 | EventShape::NoGuiWindow
                 | EventShape::FocusWindow => shapes.push(shape),
@@ -167,6 +169,7 @@ impl EventShape {
             EventShape::TogglePinnedWindow => "TogglePinnedWindow".into(),
             EventShape::SetPinnedWindow => "SetPinnedWindow".into(),
             EventShape::WindowVideoCoreRequest => "WindowVideoCoreRequest".into(),
+            EventShape::WindowVideoCoreStop => "WindowVideoCoreStop".into(),
             EventShape::GuiWindowFocused => "GuiWindowFocused".into(),
             EventShape::NoGuiWindow => "NoGuiWindow".into(),
             EventShape::FocusWindow => "FocusWindow".into(),
@@ -238,6 +241,9 @@ impl EventShape {
                 socket_path: WINDOW_VIDEO_SOCKET_PATH.to_owned(),
                 options: vec!["--no-config".to_owned(), "--vo=gpu".to_owned()],
             },
+            EventShape::WindowVideoCoreStop => CtrlEvent::WindowVideoCoreStop {
+                run: WINDOW_VIDEO_RUN,
+            },
             EventShape::GuiWindowFocused => CtrlEvent::GuiWindowFocused,
             EventShape::NoGuiWindow => CtrlEvent::NoGuiWindow,
             EventShape::FocusWindow => CtrlEvent::FocusWindow {
@@ -289,6 +295,7 @@ fn shape_of(event: &CtrlEvent) -> EventShape {
         CtrlEvent::TogglePinnedWindow => EventShape::TogglePinnedWindow,
         CtrlEvent::SetPinnedWindow { .. } => EventShape::SetPinnedWindow,
         CtrlEvent::WindowVideoCoreRequest { .. } => EventShape::WindowVideoCoreRequest,
+        CtrlEvent::WindowVideoCoreStop { .. } => EventShape::WindowVideoCoreStop,
         CtrlEvent::GuiWindowFocused => EventShape::GuiWindowFocused,
         CtrlEvent::NoGuiWindow => EventShape::NoGuiWindow,
         CtrlEvent::FocusWindow { .. } => EventShape::FocusWindow,

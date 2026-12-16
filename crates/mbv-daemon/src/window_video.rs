@@ -69,9 +69,32 @@ impl WindowVideoRoute {
     /// holder's connection closed. A run start waiting on it fails as a
     /// withdrawal, and the Player's copy of the route reports itself ended, so
     /// the next run start spawns its own child instead of failing on it.
+    ///
+    /// A withdrawal the holder has not answered yet leaves it making a core no
+    /// run will connect, so the holder is told to end that core (change
+    /// `toggle-video-in-window`, review finding 4).
     pub(crate) fn withdraw(&self) {
         self.live.store(false, Ordering::Relaxed);
-        self.pending.lock().unwrap().take();
+        let dropped = self.pending.lock().unwrap().take();
+        if let Some(waiting) = dropped {
+            self.stop_core(waiting.run);
+        }
+    }
+
+    /// Tells the holder to stop the core it is making for `run` (review finding
+    /// 4): the Owner asked for that core and then withdrew the request, so no
+    /// run will connect it.
+    fn stop_core(&self, run: u64) {
+        let sent = serialize_ctrl_event(&CtrlEvent::WindowVideoCoreStop { run })
+            .is_some_and(|json| self.tx.send(CtrlOutbound::Event(json)).is_ok());
+        if !sent {
+            tracing::debug!(
+                name: "daemon.window_video.stop_unsent",
+                target: "daemon",
+                run,
+                "the holder could not be told to stop the core it is making"
+            );
+        }
     }
 
     /// Asks the holder to host the mpv core of the next run: `socket_path` is

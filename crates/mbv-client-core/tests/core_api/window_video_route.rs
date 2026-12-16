@@ -207,6 +207,55 @@ fn the_switch_keeps_the_mute_the_outgoing_run_plays_with() {
     assert_no_further_command(&cmd_rx);
 }
 
+/// Contract: change `toggle-video-in-window` review finding 4 — the Owner
+/// withdraws a core request before the window answers it, so the window stops the
+/// video route it is making instead of holding a core and a render thread no run
+/// will connect. A withdrawal for another run leaves this window's request
+/// alone.
+#[test]
+fn a_withdrawn_core_request_stops_the_window_route() {
+    let _guard = TestStateDirGuard::new();
+    let (mut app, _cmd_rx) = app_attached_to_owner(true, true);
+    let events = inject_local_events(&mut app);
+    request_core(&mut app, &events, 7);
+
+    events
+        .send(PlayerEvent::WindowVideoCoreStop { run: 8 })
+        .expect("the fixture's event channel is open");
+    app.drain_player_event();
+    assert!(
+        !app.take_stop_video_route(),
+        "another run's withdrawal stops nothing here"
+    );
+
+    events
+        .send(PlayerEvent::WindowVideoCoreStop { run: 7 })
+        .expect("the fixture's event channel is open");
+    app.drain_player_event();
+
+    assert!(
+        app.take_stop_video_route(),
+        "the window stops the core of the run the Owner withdrew"
+    );
+    assert!(
+        app.take_window_video_core_request().is_none(),
+        "the withdrawn request is never handed to the window"
+    );
+}
+
+/// Deliver the Owner's request that this window host run `run`'s core, and let
+/// the Client core store it.
+fn request_core(app: &mut App, events: &mpsc::Sender<PlayerEvent>, run: u64) {
+    events
+        .send(PlayerEvent::WindowVideoCoreRequest {
+            run,
+            socket_path: format!("/run/mbv/core-{run}.sock"),
+            options: vec!["--vo=libmpv".to_string()],
+        })
+        .expect("the fixture's event channel is open");
+    app.drain_player_event();
+}
+
 /// The Owner's core request is stored by the dispatch, handed out once, and the
 /// window's answer reaches the Owner for that run.
 #[test]

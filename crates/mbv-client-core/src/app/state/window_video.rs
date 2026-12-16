@@ -55,8 +55,12 @@ pub(in crate::app) struct WindowVideoState {
     /// The Owner's request that this Client's window host a playback run's mpv
     /// core.
     pub(in crate::app) core_request: Option<WindowVideoCoreRequest>,
-    /// A one-shot flag: the daemon-lost edge sets it so the Client stops the
-    /// window's video route and returns the stage to the still.
+    /// The run the Owner last asked this window to host, kept after the request
+    /// is taken so a withdrawal can name it (review finding 4).
+    pub(in crate::app) hosted_run: Option<u64>,
+    /// A one-shot flag: the daemon-lost edge and the Owner's withdrawal of a core
+    /// request set it, so the Client stops the window's video route and returns
+    /// the stage to the still.
     pub(in crate::app) stop_video_route: bool,
 }
 
@@ -192,12 +196,31 @@ impl App {
         run: u64,
         socket_path: String,
         options: Vec<String>,
-    ) {
+    ) -> crate::app::dispatch::session::player_event::PlayerEventFlow {
+        self.window_video.hosted_run = Some(run);
         self.window_video.core_request = Some(WindowVideoCoreRequest {
             run,
             socket_path,
             options,
         });
+        crate::app::dispatch::session::player_event::PlayerEventFlow::Proceed
+    }
+
+    /// Stop the window's video route for a core request the Owner withdrew
+    /// before the window answered it (review finding 4): no run will connect
+    /// that core, so the window ends it, with its render thread, instead of
+    /// holding both with no owner. A withdrawal for another run leaves this
+    /// window's request alone, so two requests cannot stop each other.
+    pub(in crate::app) fn withdraw_window_video_core_request(
+        &mut self,
+        run: u64,
+    ) -> crate::app::dispatch::session::player_event::PlayerEventFlow {
+        if self.window_video.hosted_run == Some(run) {
+            self.window_video.hosted_run = None;
+            self.window_video.core_request = None;
+            self.window_video.stop_video_route = true;
+        }
+        crate::app::dispatch::session::player_event::PlayerEventFlow::Proceed
     }
 
     /// Take the one-shot stop flag the daemon-lost edge set, so the Client

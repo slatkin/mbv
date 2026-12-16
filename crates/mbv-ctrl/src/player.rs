@@ -437,6 +437,15 @@ pub enum PlayerEvent {
         socket_path: String,
         options: Vec<String>,
     },
+    /// The Owner withdrew the core request for `run` before this Client answered
+    /// it, forwarded from `CtrlEvent::WindowVideoCoreStop` (`window-video-route`
+    /// capability; change `toggle-video-in-window`, review finding 4). No run
+    /// will connect the core the window is making, so the Client stops the
+    /// window's video route rather than leaving the core and its render thread
+    /// alive with no owner.
+    WindowVideoCoreStop {
+        run: u64,
+    },
     /// The Owner asks this Client's window to come forward, forwarded from
     /// `CtrlEvent::FocusWindow` (`single-gui-window` capability;
     /// add-gui-inline-video D18, D19). `activation_token` is the token the

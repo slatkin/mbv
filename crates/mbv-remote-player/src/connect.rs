@@ -98,6 +98,14 @@ fn apply_ctrl_event(
                 options,
             },
         ),
+        // The Owner withdrew the core request for `run` before this window
+        // answered it, so no run will connect that core: the Client core stops
+        // the window's video route instead of leaving the core and its render
+        // thread with no owner (change `toggle-video-in-window`, review
+        // finding 4).
+        CtrlEvent::WindowVideoCoreStop { run } => {
+            send_if_notifying(notify, event_tx, PlayerEvent::WindowVideoCoreStop { run });
+        }
         // Owner-service reconciliation events travel on a Client connection
         // but this read loop keeps no service-setup state, so the event is a
         // documented no-op here, grouped with the other reply-only no-ops.

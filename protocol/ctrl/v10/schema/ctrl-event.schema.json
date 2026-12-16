@@ -1541,6 +1541,29 @@
         },
         {
           "additionalProperties": false,
+          "description": "The Owner withdrew the core request for `run` before this Client answered\nit, forwarded from `CtrlEvent::WindowVideoCoreStop` (`window-video-route`\ncapability; change `toggle-video-in-window`, review finding 4). No run\nwill connect the core the window is making, so the Client stops the\nwindow's video route rather than leaving the core and its render thread\nalive with no owner.",
+          "properties": {
+            "WindowVideoCoreStop": {
+              "properties": {
+                "run": {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "run"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "WindowVideoCoreStop"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "The Owner asks this Client's window to come forward, forwarded from\n`CtrlEvent::FocusWindow` (`single-gui-window` capability;\nadd-gui-inline-video D18, D19). `activation_token` is the token the\nsecond launch read from `XDG_ACTIVATION_TOKEN`, when it had one: the\nwindow activates itself with it, and with none it only asks for\nattention. Sent only to the attached GUI window.",
           "properties": {
             "FocusWindow": {
@@ -2669,6 +2692,29 @@
       },
       "required": [
         "window_video_core_request"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "The Owner withdrew its core request for `run` before the Client answered\nit: no run will connect the core the window is making, so the window ends\nit instead of holding a core and a render thread with no owner. Sent only\nto the route holder, which is the Client the request went to (change\n`toggle-video-in-window`, review finding 4). Additive — no\nprotocol-version bump.",
+      "properties": {
+        "window_video_core_stop": {
+          "properties": {
+            "run": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "run"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "window_video_core_stop"
       ],
       "type": "object"
     },

@@ -149,11 +149,12 @@ impl App {
             }
             // The request is stored for the Client's window, which takes it
             // after the tick and answers it (design D7 of
-            // `add-gui-inline-video`).
+            // `add-gui-inline-video`); a withdrawal before the window answers
+            // ends the core it is making (review finding 4).
             PlayerEvent::WindowVideoCoreRequest { run, socket_path, options } => {
-                self.store_window_video_core_request(run, socket_path, options);
-                PlayerEventFlow::Proceed
+                self.store_window_video_core_request(run, socket_path, options)
             }
+            PlayerEvent::WindowVideoCoreStop { run } => self.withdraw_window_video_core_request(run),
             // The focus request is stored for the window to take; the Owner's
             // refusal of a second window ends the run showing nothing (design
             // D16, D18, D19 of `add-gui-inline-video`).

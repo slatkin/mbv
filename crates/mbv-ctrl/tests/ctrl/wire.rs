@@ -338,6 +338,24 @@ fn window_video_core_request_keeps_its_pinned_tag_and_round_trips() {
     );
 }
 
+// change `toggle-video-in-window` review finding 4: the Owner's withdrawal of a
+// core request keeps its pinned tag and round-trips; the run it withdrew is its
+// whole payload.
+#[test]
+fn window_video_core_stop_keeps_its_pinned_tag_and_round_trips() {
+    let stop = CtrlEvent::WindowVideoCoreStop { run: 6 };
+    assert_eq!(
+        serde_json::to_value(&stop).expect("the event encodes"),
+        serde_json::json!({ "window_video_core_stop": { "run": 6 } })
+    );
+    let wire = serde_json::to_string(&stop).expect("the event encodes");
+    let decoded: CtrlEvent = serde_json::from_str(&wire).expect("the event decodes");
+    assert_eq!(
+        serde_json::to_string(&decoded).expect("the decoded event encodes"),
+        wire
+    );
+}
+
 // add-gui-inline-video task 10.1: the launch's focus request keeps its pinned
 // tag and round-trips, with and without an activation token and with either
 // pin flag (design D17).

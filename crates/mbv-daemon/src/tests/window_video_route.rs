@@ -225,6 +225,45 @@ fn drop_registry(harness: &mut RouteHarness) {
     drop(registry);
 }
 
+/// Contract: change `toggle-video-in-window` review finding 4 — a withdrawal
+/// while the holder still makes a run's core tells the holder to end it, so the
+/// window holds no core and no render thread that no run will ever connect.
+#[test]
+fn a_withdrawn_core_request_tells_the_holder_to_stop_the_core() {
+    let mut harness = RouteHarness::new(crate::DaemonRole::Local);
+    harness.run(CtrlCmd::WindowVideoRouteOffer);
+    let route = harness
+        .registry
+        .lock()
+        .unwrap()
+        .window_video_route
+        .clone()
+        .expect("the offer holds the route");
+    let wait = route
+        .request_core("/run/mpv.sock".to_string(), Vec::new())
+        .expect("the holder receives the core request");
+    let run = wait.run();
+    let _request = harness
+        .holder_rx
+        .try_recv()
+        .expect("the holder receives the core request");
+
+    harness.run(CtrlCmd::WindowVideoRouteWithdraw);
+
+    let CtrlOutbound::Event(json) = harness
+        .holder_rx
+        .try_recv()
+        .expect("the holder is told to stop the core")
+    else {
+        panic!("expected a control event");
+    };
+    let stopped: CtrlEvent = serde_json::from_str(&json).unwrap();
+    assert!(
+        matches!(stopped, CtrlEvent::WindowVideoCoreStop { run: named } if named == run),
+        "the holder stops the core of run {run}, got {stopped:?}"
+    );
+}
+
 /// Contract: add-gui-inline-video design D5 — an offer installs the route on the
 /// Player, so the Owner's next video run starts on that window instead of an mpv
 /// child. The Player's copy of the route holds the holder's sender, so the still
