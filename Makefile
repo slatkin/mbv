@@ -5,7 +5,7 @@ PREFIX     ?= /usr
 MBVD_HOST  ?= music.local
 TAILWINDCSS ?= tailwindcss
 
-.PHONY: all build install install-mbvd uninstall clean clean-dev gui-css android-apk android-emu-apk android-emu-install check-code-file-lines test-check-code-file-lines dev dev-release checks format format-check editorconfig docs-links test run ast audit build-release test-release feature-matrix release release-preflight release-tag
+.PHONY: all build install install-mbvd uninstall clean clean-dev gui-css android-apk android-emu-apk android-emu-install android-emu-run check-code-file-lines test-check-code-file-lines dev dev-release checks format format-check editorconfig docs-links test run ast audit build-release test-release feature-matrix release release-preflight release-tag
 
 all: build
 
@@ -226,21 +226,25 @@ gui-css:
 # tree. The NDK env vars are set here so the build is reproducible without
 # hand-exported environment: clang (API 26, minSdk) drives both C and Rust
 # linking, llvm-ar archives C static libs.
-NDK     := /opt/android-sdk/ndk/27.0.12077973
-NDK_BIN := $(NDK)/toolchains/llvm/prebuilt/linux-x86_64/bin
+ANDROID_SDK ?= /opt/android-sdk
+ANDROID_AVD ?= mbv-tv
+NDK         := $(ANDROID_SDK)/ndk/27.0.12077973
+NDK_BIN     := $(NDK)/toolchains/llvm/prebuilt/linux-x86_64/bin
+ADB         := $(ANDROID_SDK)/platform-tools/adb
+EMULATOR    := $(ANDROID_SDK)/emulator/emulator
 
 android-apk:
 	CC_aarch64_linux_android=$(NDK_BIN)/aarch64-linux-android26-clang \
 	CXX_aarch64_linux_android=$(NDK_BIN)/aarch64-linux-android26-clang++ \
 	AR_aarch64_linux_android=$(NDK_BIN)/llvm-ar \
 	CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$(NDK_BIN)/aarch64-linux-android26-clang \
-	ANDROID_HOME=/opt/android-sdk \
+	ANDROID_HOME=$(ANDROID_SDK) \
 	$(CARGO) build -p mbv-android --target aarch64-linux-android --release
 	CC_armv7_linux_androideabi=$(NDK_BIN)/armv7a-linux-androideabi26-clang \
 	CXX_armv7_linux_androideabi=$(NDK_BIN)/armv7a-linux-androideabi26-clang++ \
 	AR_armv7_linux_androideabi=$(NDK_BIN)/llvm-ar \
 	CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER=$(NDK_BIN)/armv7a-linux-androideabi26-clang \
-	ANDROID_HOME=/opt/android-sdk \
+	ANDROID_HOME=$(ANDROID_SDK) \
 	$(CARGO) build -p mbv-android --target armv7-linux-androideabi --release
 	# Resolve target-dir through cargo metadata: worktree checkouts redirect it
 	# (a .cargo/config.toml above the worktree shares one target dir), so a
@@ -262,7 +266,7 @@ android-emu-apk:
 	CXX_x86_64_linux_android=$(NDK_BIN)/x86_64-linux-android26-clang++ \
 	AR_x86_64_linux_android=$(NDK_BIN)/llvm-ar \
 	CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER=$(NDK_BIN)/x86_64-linux-android26-clang \
-	ANDROID_HOME=/opt/android-sdk \
+	ANDROID_HOME=$(ANDROID_SDK) \
 	$(CARGO) build -p mbv-android --target x86_64-linux-android
 	@target_dir=$$($(CARGO) metadata --no-deps --format-version 1 2>/dev/null \
 		| grep -o '"target_directory":"[^"]*"' | head -1 | cut -d'"' -f4); \
@@ -273,7 +277,24 @@ android-emu-apk:
 
 # Builds the x86_64 debug APK and installs it onto a running emulator via ADB.
 android-emu-install: android-emu-apk
-	cd android && ./gradlew --console=plain :app:installDebug
+	$(ADB) -e install -r android/app/build/outputs/apk/debug/app-debug.apk
+
+# Builds the x86_64 debug APK, boots the Android TV AVD if not already running,
+# installs the APK, forwards the mbvd TCP ctrl port (9876), and launches the app.
+android-emu-run: android-emu-apk
+	@if ! $(ADB) devices | grep -q '^emulator-'; then \
+		echo "==> Starting Android TV emulator ($(ANDROID_AVD))..."; \
+		nohup $(EMULATOR) -avd $(ANDROID_AVD) >/dev/null 2>&1 & \
+	fi
+	@echo "==> Waiting for emulator to boot..."
+	@$(ADB) -e wait-for-device
+	@until [ "$$($(ADB) -e shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do \
+		sleep 1; \
+	done
+	$(ADB) -e install -r android/app/build/outputs/apk/debug/app-debug.apk
+	$(ADB) -e forward tcp:9876 tcp:9876
+	$(ADB) -e shell am force-stop io.github.slatkin.mbv
+	$(ADB) -e shell am start -n io.github.slatkin.mbv/.MainActivity
 
 check-code-file-lines:
 	./scripts/check-code-file-lines.sh
