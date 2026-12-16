@@ -77,3 +77,25 @@ Because the two hosts are distinct mpv instances in different processes (ADR 005
 - **[Rapid double-toggle teardown race]** → Stopping the old run before starting the new host prevents two `libmpv` cores or an overlapping `WindowVideoCoreRequest` from racing; `VideoRoute` also handles a new run cleanly once the prior core exits.
 - **[Brief rebuffer on remote streams]** → Because `RunHost::Window` and `RunHost::Child` are separate mpv instances, remote Emby/Feed/Twitch streams reopen and seek to `start_position_secs`. Acceptable trade-off of ADR 0050's two-host architecture.
 - **[Spurious Emby/ABS stop-then-start report]** → Stopping the old run and starting a new one produces a standard stop/start cycle at the exact captured position, matching existing local-to-remote output handoff behavior; consume-on-finish only fires on EOF, never on stop, so the item is not consumed.
+
+## Related
+
+This is the list `openspec/specs/window-video-route/spec.md` carries in its `## Related` section once this delta is synced. A delta spec carries no `## Related` section (`openspec validate` rejects one), so the list lives here until archive. The paths are relative to this file; at archive the four sibling spec links become `../<spec>/spec.md`.
+
+- [ADR 0032: mpv Runs in a Child Process](../../../docs/adr/0032-mpv-runs-in-a-child-process.md)
+- [ADR 0039: The GUI Client Renders With Dioxus Native on Blitz](../../../docs/adr/0039-gui-client-renders-with-dioxus-native-on-blitz.md)
+- [ADR 0042: The Client Core Names No Client](../../../docs/adr/0042-the-client-core-names-no-client.md)
+- [ADR 0050: The GUI Window Can Host a Video Playback Run](../../../docs/adr/0050-the-gui-window-can-host-a-video-playback-run.md)
+- [Window video route](../../../CONTEXT.md#window-video-route)
+- [Playback output](../../../CONTEXT.md#playback-output)
+- [Playback run](../../../CONTEXT.md#playback-run)
+- [Player owner](../../../CONTEXT.md#player-owner)
+- [GUI Client](../../../CONTEXT.md#gui-client)
+- [Client core](../../../CONTEXT.md#client-core)
+- [ctrl-protocol](specs/ctrl-protocol/spec.md)
+- [gui-queue-chooser](specs/gui-queue-chooser/spec.md)
+- [gui-settings-screen](specs/gui-settings-screen/spec.md)
+- [owner-playback-output](../../../openspec/specs/owner-playback-output/spec.md)
+- [22 The mpv child never outlives the Owner process and never serves two runs](../../../docs/invariants/22-mpv-child-never-outlives-the-owner.md)
+- [25 The observed active slot is the slot the output plays](../../../docs/invariants/25-observed-active-slot-follows-the-output.md)
+- [36 Start slot follows the run](../../../docs/invariants/36-start-slot-follows-the-run.md)
