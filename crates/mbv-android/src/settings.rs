@@ -120,15 +120,13 @@ fn save_emby(form: &EmbySaveForm) -> Result<(), BridgeError> {
         &form.password,
         mbv_emby::EmbyClient::AUTHENTICATE_HARD_BOUND,
     )?;
-    let setup = emby_setup(existing.as_ref(), &exchange)?;
-    let same_server = existing
-        .as_ref()
-        .is_some_and(|old| old.server_url == setup.server_url);
-    if existing.is_none() || same_server {
-        mbv_config::persist_emby_setup_and_secret(&setup, &exchange.token)?;
-    } else {
-        mbv_config::replace_emby_setup_and_secret(&setup, &exchange.token)?;
-    }
+    let setup = mbv_config::commit_emby_setup(
+        existing.as_ref(),
+        exchange.server_url,
+        exchange.user_id,
+        exchange.username,
+        &exchange.token,
+    )?;
     reconcile_running_daemon(ServiceKind::Emby, setup.revision);
     Ok(())
 }
@@ -232,25 +230,6 @@ fn wait_for_reconcile_ack(reader: impl BufRead) -> Result<(), String> {
         }
     }
     Err("ctrl socket closed before setup acknowledgement".to_string())
-}
-
-/// The setup a validated exchange commits: the committed revision plus one, and
-/// the account name the server itself reported.
-fn emby_setup(
-    existing: Option<&mbv_config::EmbySetup>,
-    exchange: &mbv_emby::EmbyCredentialExchange,
-) -> Result<mbv_config::EmbySetup, BridgeError> {
-    let mut setup =
-        mbv_config::EmbySetup::new(exchange.server_url.clone(), exchange.user_id.clone())
-            .with_username(exchange.username.clone());
-    setup.revision = match existing {
-        None => 1,
-        Some(old) => old
-            .revision
-            .checked_add(1)
-            .ok_or_else(|| BridgeError::service("emby", "the Emby setup revision is exhausted"))?,
-    };
-    Ok(setup)
 }
 
 /// The Settings state `config.toml` holds right now.

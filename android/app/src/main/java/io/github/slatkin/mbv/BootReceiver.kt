@@ -17,9 +17,7 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         try {
-            val service = Intent(context, MpvService::class.java)
-                .putExtra(MpvService.EXTRA_BOOT, true)
-            context.startForegroundService(service)
+            context.startForegroundService(Intent(context, MpvService::class.java))
         } catch (error: Exception) {
             Log.w(TAG, "boot start refused", error)
         }

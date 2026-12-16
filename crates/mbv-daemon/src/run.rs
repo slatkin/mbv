@@ -619,11 +619,9 @@ pub fn run_with_options(
     std::process::exit(0)
 }
 
-/// The embedded entry point: `mbvd` runs on the caller's thread and returns once
-/// it has stopped, instead of ending the process. A host that runs `mbvd` inside
-/// its own process (`add-android-tv-app` design D5) stops it through the
-/// startup's [`DaemonShutdown`] trigger; the process's shutdown signals and the
-/// Tray Quit item stop it just as they stop a standalone daemon.
+/// The embedded entry point: `mbvd` runs on the caller's thread and returns when
+/// stopped, by the startup's [`DaemonShutdown`] trigger (`add-android-tv-app`
+/// design D5) or by what stops a standalone daemon, without ending the process.
 pub fn run_embedded(
     startup: DaemonStartupContext,
     audio_only: bool,

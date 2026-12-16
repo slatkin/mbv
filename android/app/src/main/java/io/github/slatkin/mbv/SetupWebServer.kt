@@ -11,7 +11,6 @@ import java.nio.charset.StandardCharsets
 import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONObject
 
 /**
@@ -26,30 +25,21 @@ import org.json.JSONObject
 class SetupWebServer(
     private val configHandler: (String) -> String,
     private val onSnapshotUpdated: (String) -> Unit,
-    private val preferredPort: Int = DEFAULT_PORT,
 ) {
-    private val running = AtomicBoolean(false)
-
     @Volatile
     private var serverSocket: ServerSocket? = null
 
     @Volatile
     private var workerPool: ExecutorService? = null
 
-    @Volatile
-    private var boundPort: Int = -1
-
     /**
-     * Binds [preferredPort] (falling back to an ephemeral port if it is in use),
+     * Binds [DEFAULT_PORT] (falling back to an ephemeral port if it is in use),
      * starts the accept thread and worker pool, and returns the bound port.
+     * Call once per instance.
      */
-    @Synchronized
     fun start(): Int {
-        if (running.get() && boundPort > 0) {
-            return boundPort
-        }
         val socket = try {
-            ServerSocket(preferredPort)
+            ServerSocket(DEFAULT_PORT)
         } catch (_: IOException) {
             ServerSocket(0)
         }
@@ -58,8 +48,6 @@ class SetupWebServer(
         }
         serverSocket = socket
         workerPool = pool
-        boundPort = socket.localPort
-        running.set(true)
 
         val acceptThread = Thread(
             { acceptLoop(socket, pool) },
@@ -68,14 +56,11 @@ class SetupWebServer(
         acceptThread.isDaemon = true
         acceptThread.start()
 
-        return boundPort
+        return socket.localPort
     }
 
     /** Closes the listening socket and shuts down workers cleanly (idempotent). */
-    @Synchronized
     fun stop() {
-        running.set(false)
-        boundPort = -1
         runCatching { serverSocket?.close() }
         serverSocket = null
         runCatching { workerPool?.shutdownNow() }
@@ -83,13 +68,12 @@ class SetupWebServer(
     }
 
     private fun acceptLoop(socket: ServerSocket, pool: ExecutorService) {
-        while (running.get()) {
+        while (!socket.isClosed) {
             val client = try {
                 socket.accept()
             } catch (_: SocketException) {
                 break
             } catch (_: IOException) {
-                if (!running.get()) break
                 continue
             }
             try {
@@ -108,7 +92,6 @@ class SetupWebServer(
                 val output = socket.getOutputStream()
                 val headerBlock = readHeaders(input) ?: return
                 val lines = headerBlock.split("\r\n")
-                if (lines.isEmpty()) return
 
                 val requestParts = lines[0].split(' ')
                 if (requestParts.size < 2) {
@@ -140,7 +123,7 @@ class SetupWebServer(
                         writeResponse(output, 200, "OK", CONTENT_TYPE_HTML, INDEX_HTML)
                     }
                     method == "GET" && path == "/api/settings" -> {
-                        handleGetSettings(output)
+                        respondFromConfig(output, SNAPSHOT_REQUEST)
                     }
                     method == "POST" && path == "/api/settings" -> {
                         handlePostSettings(input, headers, output)
@@ -150,20 +133,6 @@ class SetupWebServer(
                     }
                 }
             }
-        }
-    }
-
-    private fun handleGetSettings(output: OutputStream) {
-        val response = try {
-            configHandler(SNAPSHOT_REQUEST)
-        } catch (error: Exception) {
-            writeJsonError(output, 500, "Internal Server Error", error.message ?: "snapshot failed")
-            return
-        }
-        if (hasErrorField(response)) {
-            writeResponse(output, 400, "Bad Request", CONTENT_TYPE_JSON, response)
-        } else {
-            writeResponse(output, 200, "OK", CONTENT_TYPE_JSON, response)
         }
     }
 
@@ -188,18 +157,24 @@ class SetupWebServer(
             return
         }
         val body = String(bodyBytes, StandardCharsets.UTF_8)
+        val saved = respondFromConfig(output, body)
+        if (saved != null) runCatching { onSnapshotUpdated(saved) }
+    }
+
+    /** Answers with [configHandler]'s reply; returns it only on success. */
+    private fun respondFromConfig(output: OutputStream, request: String): String? {
         val response = try {
-            configHandler(body)
+            configHandler(request)
         } catch (error: Exception) {
             writeJsonError(output, 500, "Internal Server Error", error.message ?: "request failed")
-            return
+            return null
         }
         if (hasErrorField(response)) {
             writeResponse(output, 400, "Bad Request", CONTENT_TYPE_JSON, response)
-        } else {
-            writeResponse(output, 200, "OK", CONTENT_TYPE_JSON, response)
-            runCatching { onSnapshotUpdated(response) }
+            return null
         }
+        writeResponse(output, 200, "OK", CONTENT_TYPE_JSON, response)
+        return response
     }
 
     private fun hasErrorField(json: String): Boolean =
@@ -273,7 +248,6 @@ class SetupWebServer(
         private const val CLIENT_TIMEOUT_MS = 10_000
         private const val MAX_HEADER_BYTES = 16 * 1024
         private const val MAX_BODY_BYTES = 64 * 1024
-        private const val SNAPSHOT_REQUEST = "{\"op\":\"snapshot\"}"
 
         private const val CONTENT_TYPE_HTML = "text/html; charset=utf-8"
         private const val CONTENT_TYPE_JSON = "application/json; charset=utf-8"

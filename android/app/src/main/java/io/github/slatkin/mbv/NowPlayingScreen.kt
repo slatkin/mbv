@@ -30,30 +30,10 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** Deep Everforest backdrop for audio-only playback without visible art. */
 private val PLAYER_BACKDROP_COLOR = Color(0xFF15191B)
-
-/**
- * The idle Now Playing destination: the `mbvd` receiver status, LAN `ctrl`
- * address, Emby configuration status, and the Settings / Web setup button.
- *
- * While playback is active the receiver shows [PlaybackScreen] instead, so the
- * idle navigation shell is not composed.
- */
-@Composable
-fun NowPlayingScreen(
-    onOpenSettings: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    IdleReceiverView(
-        onOpenSettings = onOpenSettings,
-        modifier = modifier.fillMaxSize(),
-    )
-}
 
 /**
  * The full-screen playback destination on a dumb receiver: only the video
@@ -76,37 +56,29 @@ fun PlaybackScreen(status: PlayerStatus?, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * The idle Now Playing destination: the `mbvd` receiver status, LAN `ctrl`
+ * address, Emby configuration status, and the Settings / Web setup button.
+ *
+ * While playback is active the receiver shows [PlaybackScreen] instead, so the
+ * idle navigation shell is not composed.
+ */
 @Composable
-private fun IdleReceiverView(
+fun NowPlayingScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var listen by remember { mutableStateOf("") }
     var emby by remember { mutableStateOf<EmbyStatusUi?>(null) }
-    val lanIp = remember { lanIpv4() }
+    val lanIp = rememberLanIp()
 
     LaunchedEffect(Unit) {
-        listen = runCatching {
-            withContext(Dispatchers.IO) { MbvBridge.daemonStatusJson() }
-        }.map { statusJson -> JSONObject(statusJson).optString("listen") }.getOrDefault("")
-        emby = runCatching {
-            withContext(Dispatchers.IO) {
-                val json = JSONObject(MbvBridge.configJson("{\"op\":\"snapshot\"}"))
-                if (json.optString("error").isNotEmpty()) {
-                    EmbyStatusUi(configured = false, serverUrl = "", account = "")
-                } else {
-                    parseEmbyStatus(json)
-                }
-            }
-        }.getOrElse { EmbyStatusUi(configured = false, serverUrl = "", account = "") }
+        listen = daemonListen()
+        emby = parseEmbyStatus(configRequest(SNAPSHOT_REQUEST).getOrElse { JSONObject() })
     }
 
-    val port = listen.substringAfterLast(':')
-    val ctrlAddress = when {
-        lanIp != null && port.isNotEmpty() -> "$lanIp:$port"
-        listen.isNotEmpty() -> listen
-        else -> "Address unavailable"
-    }
+    val ctrlAddress = lanCtrlAddress(lanIp, listen)
+        ?: listen.ifEmpty { "Address unavailable" }
     val embyStatusText = when (val current = emby) {
         null -> "Checking Emby status…"
         else -> if (current.configured) {
@@ -122,7 +94,7 @@ private fun IdleReceiverView(
 
     val cardShape = RoundedCornerShape(12.dp)
     Box(
-        modifier = modifier.background(MaterialTheme.colorScheme.background),
+        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.Center,
     ) {
         Column(

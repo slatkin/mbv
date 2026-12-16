@@ -700,6 +700,20 @@ impl std::fmt::Debug for LocalOutputHooks {
     }
 }
 
+impl DaemonRuntimeHooks {
+    /// Hooks for a host with no tray, desktop session, or notification
+    /// surface; `open_refusal` answers a request to open a window.
+    #[must_use]
+    pub fn headless(open_refusal: &'static str) -> Self {
+        Self {
+            on_player_ready: Box::new(|_| {}),
+            on_tray_ready: Box::new(|_| None),
+            open_command: Box::new(move |_| Err(open_refusal.to_string())),
+            notify: Box::new(|_| {}),
+        }
+    }
+}
+
 impl std::fmt::Debug for DaemonRuntimeHooks {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         // One-shot callbacks have no Debug form; presence is structural.

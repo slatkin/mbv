@@ -12,12 +12,14 @@ import android.media.session.PlaybackState
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import dev.jdtech.mpv.MPVLib
 import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import kotlin.math.abs
 
 /**
  * The `mediaPlayback` foreground service that owns the single in-process
@@ -40,6 +42,9 @@ class MpvService : Service() {
     private var paused: Boolean = true
     private var timePos: Double = 0.0
     private var duration: Double = 0.0
+    private var publishedPos: Double = 0.0
+    private var publishedAtMs: Long = 0L
+    private val mpvSocket: File by lazy { File(filesDir, MPV_SOCKET_NAME) }
 
     private val mpvObserver = object : MPVLib.EventObserver {
         override fun eventProperty(property: String, value: Boolean) {
@@ -62,7 +67,11 @@ class MpvService : Service() {
             when (property) {
                 "time-pos" -> {
                     timePos = value
-                    publishPlaybackState()
+                    // MediaSession extrapolates the position itself, so
+                    // publish only when it has drifted from that.
+                    if (abs(value - extrapolatedPos()) > POSITION_DRIFT_SECS) {
+                        publishPlaybackState()
+                    }
                 }
                 "duration" -> {
                     duration = value
@@ -141,8 +150,7 @@ class MpvService : Service() {
             return
         }
         val mpv = created
-        val socket = File(filesDir, MPV_SOCKET_NAME)
-        mpv.setOptionString("input-ipc-server", socket.absolutePath)
+        mpv.setOptionString("input-ipc-server", mpvSocket.absolutePath)
         caBundlePath?.let { mpv.setOptionString("tls-ca-file", it) }
         mpv.setOptionString("idle", "yes")
         mpv.setOptionString("vo", "gpu")
@@ -186,13 +194,13 @@ class MpvService : Service() {
         daemonExecutor.execute {
             val configDir = File(filesDir, CONFIG_DIR_NAME).apply { mkdirs() }
             val stateDir = File(filesDir, STATE_DIR_NAME).apply { mkdirs() }
-            val runtimeDir = File(filesDir, RUNTIME_DIR_NAME).apply { mkdirs() }
+            val runtimeDir = File(filesDir, CtrlClient.RUN_DIR).apply { mkdirs() }
             val status = MbvBridge.startDaemon(
                 configDir.absolutePath,
                 stateDir.absolutePath,
                 cacheDir.absolutePath,
                 runtimeDir.absolutePath,
-                File(filesDir, MPV_SOCKET_NAME).absolutePath,
+                mpvSocket.absolutePath,
                 caBundlePath ?: "",
             )
             Log.i(TAG, "daemon status: $status")
@@ -226,7 +234,14 @@ class MpvService : Service() {
             .build()
     }
 
+    private fun extrapolatedPos(): Double {
+        if (paused) return publishedPos
+        return publishedPos + (SystemClock.elapsedRealtime() - publishedAtMs) / 1000.0
+    }
+
     private fun publishPlaybackState() {
+        publishedPos = timePos
+        publishedAtMs = SystemClock.elapsedRealtime()
         val state =
             if (paused) PlaybackState.STATE_PAUSED else PlaybackState.STATE_PLAYING
         val actions = PlaybackState.ACTION_PLAY or
@@ -260,13 +275,10 @@ class MpvService : Service() {
         private const val CHANNEL_ID = "playback"
         private const val SESSION_TAG = "mbv"
         private const val NOTIFICATION_ID = 1
+        private const val POSITION_DRIFT_SECS = 1.0
         private const val MPV_SOCKET_NAME = "mpv.sock"
         private const val CONFIG_DIR_NAME = "config"
         private const val STATE_DIR_NAME = "state"
-        private const val RUNTIME_DIR_NAME = "run"
-
-        /** Marks a start command as coming from [BootReceiver]. */
-        const val EXTRA_BOOT = "io.github.slatkin.mbv.EXTRA_BOOT"
 
         /** The playback state `MediaSession` mirrors, as mpv properties. */
         val OBSERVED_PROPERTIES = mapOf(

@@ -17,6 +17,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -46,7 +47,7 @@ internal data class EmbyStatusUi(
     val account: String,
 )
 
-private const val SNAPSHOT_REQUEST = "{\"op\":\"snapshot\"}"
+internal const val SNAPSHOT_REQUEST = "{\"op\":\"snapshot\"}"
 private const val REMOVE_EMBY_REQUEST = "{\"op\":\"remove\"}"
 
 /**
@@ -126,17 +127,15 @@ fun SettingsScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
     }
 
     LaunchedEffect(Unit) {
-        listen = runCatching {
-            withContext(Dispatchers.IO) { MbvBridge.daemonStatusJson() }
-        }.map { statusJson -> JSONObject(statusJson).optString("listen") }.getOrDefault("")
+        listen = daemonListen()
         configRequest(SNAPSHOT_REQUEST).fold(
             onSuccess = { response -> emby = parseEmbyStatus(response) },
             onFailure = { failure -> errorMessage = failure.message ?: "the settings snapshot failed" },
         )
     }
 
-    val lanIp = remember { lanIpv4() }
-    val port = listen.substringAfterLast(':')
+    val lanIp = rememberLanIp()
+    val ctrlAddress = lanCtrlAddress(lanIp, listen)
 
     Column(
         modifier = modifier
@@ -211,8 +210,8 @@ fun SettingsScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
             )
             Text(
                 when {
-                    lanIp != null && port.isNotEmpty() -> "$lanIp:$port"
-                    port.isNotEmpty() -> "mbvd ctrl listen: $listen"
+                    ctrlAddress != null -> ctrlAddress
+                    listen.isNotEmpty() -> "mbvd ctrl listen: $listen"
                     else -> "mbvd ctrl address unavailable"
                 },
             )
@@ -288,7 +287,7 @@ fun SettingsScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
  * Runs one [MbvBridge.configJson] request off the UI thread; the
  * `{"error": ...}` envelope becomes a failure carrying the daemon's message.
  */
-private suspend fun configRequest(requestJson: String): Result<JSONObject> =
+internal suspend fun configRequest(requestJson: String): Result<JSONObject> =
     withContext(Dispatchers.IO) {
         runCatching {
             val response = JSONObject(MbvBridge.configJson(requestJson))
@@ -300,8 +299,28 @@ private suspend fun configRequest(requestJson: String): Result<JSONObject> =
         }
     }
 
+/** The embedded daemon's TCP `ctrl` listen address, or empty when unknown. */
+internal suspend fun daemonListen(): String = runCatching {
+    withContext(Dispatchers.IO) { JSONObject(MbvBridge.daemonStatusJson()).optString("listen") }
+}.getOrDefault("")
+
+/** `ip:port` for desktop Clients, when both halves are known. */
+internal fun lanCtrlAddress(lanIp: String?, listen: String): String? {
+    val port = listen.substringAfterLast(':')
+    return if (lanIp != null && port.isNotEmpty()) "$lanIp:$port" else null
+}
+
+/** [lanIpv4], read off the UI thread. */
+@Composable
+internal fun rememberLanIp(): String? {
+    val lanIp by produceState<String?>(null) {
+        value = withContext(Dispatchers.IO) { lanIpv4() }
+    }
+    return lanIp
+}
+
 /** The device's site-local IPv4 address, the one desktop Clients reach `mbvd` on. */
-internal fun lanIpv4(): String? = runCatching {
+private fun lanIpv4(): String? = runCatching {
     NetworkInterface.getNetworkInterfaces().asSequence()
         .filter { network -> network.isUp && !network.isLoopback }
         .flatMap { network -> Collections.list(network.inetAddresses).asSequence() }

@@ -267,7 +267,10 @@ fn spawn_embedded(spec: &StartSpec) -> Result<Launched, BridgeError> {
     let thread = std::thread::Builder::new()
         .name("mbvd".to_string())
         .spawn(move || {
-            if let Err(error) = mbv_daemon::run_embedded(startup, AUDIO_ONLY, hooks()) {
+            let hooks = DaemonRuntimeHooks::headless(
+                "the Android app has no desktop session to open a window in",
+            );
+            if let Err(error) = mbv_daemon::run_embedded(startup, AUDIO_ONLY, hooks) {
                 tracing::error!(
                     name: "android.daemon.start.failed",
                     target: "android",
@@ -282,19 +285,6 @@ fn spawn_embedded(spec: &StartSpec) -> Result<Launched, BridgeError> {
         shutdown,
         thread,
     })
-}
-
-/// The daemon's host hooks, as a headless server supplies them: the app has
-/// no tray, no desktop session, and no notification surface of its own.
-fn hooks() -> DaemonRuntimeHooks {
-    DaemonRuntimeHooks {
-        on_player_ready: Box::new(|_| {}),
-        on_tray_ready: Box::new(|_| None),
-        open_command: Box::new(|_| {
-            Err("the Android app has no desktop session to open a window in".to_string())
-        }),
-        notify: Box::new(|_| {}),
-    }
 }
 
 /// The Services the app has a setup for, in a stable order.

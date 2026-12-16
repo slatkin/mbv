@@ -236,29 +236,25 @@ NDK             := $(ANDROID_SDK)/ndk/27.0.12077973
 NDK_BIN         := $(NDK)/toolchains/llvm/prebuilt/linux-x86_64/bin
 ADB             := $(ANDROID_SDK)/platform-tools/adb
 EMULATOR        := $(ANDROID_SDK)/emulator/emulator
+# $(call ndk_env,<rust target, upper>,<rust target, lower>,<clang prefix>)
+ndk_env = CC_$(2)=$(NDK_BIN)/$(3)26-clang CXX_$(2)=$(NDK_BIN)/$(3)26-clang++ \
+	AR_$(2)=$(NDK_BIN)/llvm-ar CARGO_TARGET_$(1)_LINKER=$(NDK_BIN)/$(3)26-clang
+NDK_ENV_ARM64 := $(call ndk_env,AARCH64_LINUX_ANDROID,aarch64_linux_android,aarch64-linux-android)
+NDK_ENV_ARMV7 := $(call ndk_env,ARMV7_LINUX_ANDROIDEABI,armv7_linux_androideabi,armv7a-linux-androideabi)
+NDK_ENV_X86   := $(call ndk_env,X86_64_LINUX_ANDROID,x86_64_linux_android,x86_64-linux-android)
+# Stages one .so, making its directory; unprivileged, unlike INSTALL.
+INSTALL_JNI = install -D
+# Shell command that prints the first running emulator's serial.
+EMU_SERIAL = $(ADB) devices | awk '/^emulator-[0-9]+[[:space:]]+device$$/ { print $$1; exit }'
 
 android-apk:
-	CC_aarch64_linux_android=$(NDK_BIN)/aarch64-linux-android26-clang \
-	CXX_aarch64_linux_android=$(NDK_BIN)/aarch64-linux-android26-clang++ \
-	AR_aarch64_linux_android=$(NDK_BIN)/llvm-ar \
-	CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$(NDK_BIN)/aarch64-linux-android26-clang \
-	ANDROID_HOME=$(ANDROID_SDK) \
-	$(CARGO) build -p mbv-android --target aarch64-linux-android --release
-	CC_armv7_linux_androideabi=$(NDK_BIN)/armv7a-linux-androideabi26-clang \
-	CXX_armv7_linux_androideabi=$(NDK_BIN)/armv7a-linux-androideabi26-clang++ \
-	AR_armv7_linux_androideabi=$(NDK_BIN)/llvm-ar \
-	CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER=$(NDK_BIN)/armv7a-linux-androideabi26-clang \
-	ANDROID_HOME=$(ANDROID_SDK) \
-	$(CARGO) build -p mbv-android --target armv7-linux-androideabi --release
-	# Resolve target-dir through cargo metadata: worktree checkouts redirect it
-	# (a .cargo/config.toml above the worktree shares one target dir), so a
-	# literal target/ path would copy nothing.
-	@target_dir=$$($(CARGO) metadata --no-deps --format-version 1 2>/dev/null \
-		| grep -o '"target_directory":"[^"]*"' | head -1 | cut -d'"' -f4); \
-	mkdir -p android/app/src/main/jniLibs/arm64-v8a android/app/src/main/jniLibs/armeabi-v7a; \
-	cp "$$target_dir"/aarch64-linux-android/release/libmbv_android.so \
-		android/app/src/main/jniLibs/arm64-v8a/libmbv_android.so; \
-	cp "$$target_dir"/armv7-linux-androideabi/release/libmbv_android.so \
+	$(NDK_ENV_ARM64) $(NDK_ENV_ARMV7) ANDROID_HOME=$(ANDROID_SDK) \
+	$(CARGO) build -p mbv-android --release \
+		--target aarch64-linux-android --target armv7-linux-androideabi
+	rm -rf android/app/src/main/jniLibs
+	$(INSTALL_JNI) $(TARGET_DIR)/aarch64-linux-android/release/libmbv_android.so \
+		android/app/src/main/jniLibs/arm64-v8a/libmbv_android.so
+	$(INSTALL_JNI) $(TARGET_DIR)/armv7-linux-androideabi/release/libmbv_android.so \
 		android/app/src/main/jniLibs/armeabi-v7a/libmbv_android.so
 	cd android && ANDROID_HOME=$(ANDROID_SDK) ./gradlew --console=plain :app:assembleDebug
 
@@ -266,16 +262,10 @@ android-apk:
 # mode (single ABI, no --release), stages libmbv_android.so into jniLibs/x86_64,
 # and assembles the debug APK.
 android-emu-apk:
-	CC_x86_64_linux_android=$(NDK_BIN)/x86_64-linux-android26-clang \
-	CXX_x86_64_linux_android=$(NDK_BIN)/x86_64-linux-android26-clang++ \
-	AR_x86_64_linux_android=$(NDK_BIN)/llvm-ar \
-	CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER=$(NDK_BIN)/x86_64-linux-android26-clang \
-	ANDROID_HOME=$(ANDROID_SDK) \
+	$(NDK_ENV_X86) ANDROID_HOME=$(ANDROID_SDK) \
 	$(CARGO) build -p mbv-android --target x86_64-linux-android
-	@target_dir=$$($(CARGO) metadata --no-deps --format-version 1 2>/dev/null \
-		| grep -o '"target_directory":"[^"]*"' | head -1 | cut -d'"' -f4); \
-	mkdir -p android/app/src/main/jniLibs/x86_64; \
-	cp "$$target_dir"/x86_64-linux-android/debug/libmbv_android.so \
+	rm -rf android/app/src/main/jniLibs
+	$(INSTALL_JNI) $(TARGET_DIR)/x86_64-linux-android/debug/libmbv_android.so \
 		android/app/src/main/jniLibs/x86_64/libmbv_android.so
 	cd android && ANDROID_HOME=$(ANDROID_SDK) ./gradlew --console=plain :app:assembleDebug
 
@@ -283,14 +273,14 @@ android-emu-apk:
 # Targets the emulator-* serial explicitly: `adb -e` matches TCP-connected
 # hardware (e.g. Shield TV over Wi-Fi/LAN) as well as emulators.
 android-emu-install: android-emu-apk
-	@serial=$$($(ADB) devices | awk '/^emulator-[0-9]+[[:space:]]+device$$/ { print $$1; exit }'); \
+	@serial=$$($(EMU_SERIAL)); \
 	test -n "$$serial" || { echo "error: no running emulator found (start one with make android-emu-run)"; exit 1; }; \
 	$(ADB) -s "$$serial" install -r android/app/build/outputs/apk/debug/app-debug.apk
 
 # Builds the x86_64 debug APK, boots the Android TV AVD if not already running,
 # installs the APK, forwards the mbvd TCP ctrl port (9876), and launches the app.
 android-emu-run: android-emu-apk
-	@serial=$$($(ADB) devices | awk '/^emulator-[0-9]+[[:space:]]+device$$/ { print $$1; exit }'); \
+	@serial=$$($(EMU_SERIAL)); \
 	if [ -z "$$serial" ]; then \
 		if ! $(ADB) devices | grep -q '^emulator-'; then \
 			echo "==> Starting Android TV emulator ($(ANDROID_AVD))..."; \
@@ -299,7 +289,7 @@ android-emu-run: android-emu-apk
 		echo "==> Waiting for emulator to boot..."; \
 		until [ -n "$$serial" ]; do \
 			sleep 1; \
-			serial=$$($(ADB) devices | awk '/^emulator-[0-9]+[[:space:]]+device$$/ { print $$1; exit }'); \
+			serial=$$($(EMU_SERIAL)); \
 		done; \
 	fi; \
 	until [ "$$($(ADB) -s "$$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do \
@@ -319,30 +309,20 @@ android-tv-run:
 	case "$$abi" in \
 		arm64-v8a) \
 			echo "==> Building debug mbv-android for arm64-v8a (aarch64-linux-android)..."; \
-			CC_aarch64_linux_android=$(NDK_BIN)/aarch64-linux-android26-clang \
-			CXX_aarch64_linux_android=$(NDK_BIN)/aarch64-linux-android26-clang++ \
-			AR_aarch64_linux_android=$(NDK_BIN)/llvm-ar \
-			CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$(NDK_BIN)/aarch64-linux-android26-clang \
-			ANDROID_HOME=$(ANDROID_SDK) \
+			$(NDK_ENV_ARM64) ANDROID_HOME=$(ANDROID_SDK) \
 			$(CARGO) build -p mbv-android --target aarch64-linux-android || exit 1; \
 			rust_target=aarch64-linux-android ;; \
 		armeabi-v7a) \
 			echo "==> Building debug mbv-android for armeabi-v7a (armv7-linux-androideabi)..."; \
-			CC_armv7_linux_androideabi=$(NDK_BIN)/armv7a-linux-androideabi26-clang \
-			CXX_armv7_linux_androideabi=$(NDK_BIN)/armv7a-linux-androideabi26-clang++ \
-			AR_armv7_linux_androideabi=$(NDK_BIN)/llvm-ar \
-			CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER=$(NDK_BIN)/armv7a-linux-androideabi26-clang \
-			ANDROID_HOME=$(ANDROID_SDK) \
+			$(NDK_ENV_ARMV7) ANDROID_HOME=$(ANDROID_SDK) \
 			$(CARGO) build -p mbv-android --target armv7-linux-androideabi || exit 1; \
 			rust_target=armv7-linux-androideabi ;; \
 		*) \
 			echo "error: unsupported device ABI '$$abi' on $(ANDROID_TV_HOST)"; \
 			exit 1 ;; \
 	esac; \
-	target_dir=$$($(CARGO) metadata --no-deps --format-version 1 2>/dev/null \
-		| grep -o '"target_directory":"[^"]*"' | head -1 | cut -d'"' -f4); \
-	mkdir -p "android/app/src/main/jniLibs/$$abi"; \
-	cp "$$target_dir/$$rust_target/debug/libmbv_android.so" \
+	rm -rf android/app/src/main/jniLibs; \
+	$(INSTALL_JNI) "$(TARGET_DIR)/$$rust_target/debug/libmbv_android.so" \
 		"android/app/src/main/jniLibs/$$abi/libmbv_android.so"
 	cd android && ANDROID_HOME=$(ANDROID_SDK) ./gradlew --console=plain :app:assembleDebug
 	$(ADB) -s $(ANDROID_TV_HOST) install -r android/app/build/outputs/apk/debug/app-debug.apk

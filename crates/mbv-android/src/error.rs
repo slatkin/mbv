@@ -58,12 +58,6 @@ impl From<mbv_emby::EmbyError> for BridgeError {
     }
 }
 
-impl From<mbv_emby::EmbyFailure> for BridgeError {
-    fn from(error: mbv_emby::EmbyFailure) -> Self {
-        Self::service("emby", error)
-    }
-}
-
 impl BridgeError {
     /// A request that names no operation this bridge serves, or names one with
     /// arguments it cannot use.

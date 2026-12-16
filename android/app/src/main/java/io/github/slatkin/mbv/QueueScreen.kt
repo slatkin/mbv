@@ -123,10 +123,7 @@ private fun QueueRow(
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(8.dp)
-    val background = when {
-        focused -> MaterialTheme.colorScheme.surfaceVariant
-        else -> Color.Transparent
-    }
+    val background = if (focused) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -161,10 +158,9 @@ private fun QueueRow(
             }
             val subtitle = buildString {
                 if (slot.item.subtitle.isNotEmpty()) append(slot.item.subtitle)
-                val runtime = formatTicks(slot.item.runtimeTicks)
-                if (runtime != "0:00") {
+                if (slot.item.runtimeTicks >= TICKS_PER_SECOND) {
                     if (isNotEmpty()) append(" - ")
-                    append(runtime)
+                    append(formatTicks(slot.item.runtimeTicks))
                 }
             }
             if (subtitle.isNotEmpty()) {
