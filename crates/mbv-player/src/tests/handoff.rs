@@ -141,3 +141,32 @@ fn a_handoff_override_selects_the_tracks_once_on_the_first_file_load() {
     assert_eq!(status.lock().unwrap().audio_id, 2);
     assert_eq!(status.lock().unwrap().sub_id, 0);
 }
+
+/// Contract: spec `window-video-route` — a switch that could not read the
+/// outgoing run's track selection hands over none, so the replacement run
+/// applies the user's subtitle preference instead of keeping a selection nobody
+/// made. Guards the PR 1139 review finding: a switch inside the run's seed
+/// window dropped the preference and skipped the selection entirely.
+#[test]
+fn a_handoff_that_names_no_track_leaves_the_selection_to_the_preference() {
+    let (mut session, _status, _events, http) = make_queue_session_for_pos_tests_with_mock(0);
+    // The run's start and progress reports race for the mock's answers.
+    for _ in 0..6 {
+        http.respond(200, "");
+    }
+    session.handoff_overrides = Some(HandoffOverrides {
+        audio_id: None,
+        sub_id: None,
+        muted: true,
+    });
+    session.subtitle_prefs.lock().unwrap().mode = "None".to_string();
+    let (mpv, mut peer) = socket_pair_mpv();
+
+    session.on_playback_restart(&mpv);
+
+    assert_eq!(
+        captured_property_writes(&mut peer, &["aid", "sid"]),
+        vec![("sid".to_string(), serde_json::json!("no"))],
+        "the preference selects the tracks: subtitles off, no audio override"
+    );
+}

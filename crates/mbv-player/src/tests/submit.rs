@@ -706,3 +706,32 @@ fn queue_replacement_decision_follows_the_d1_order(#[case] case: ReplaceDecision
         }
     }
 }
+
+/// Contract: invariant 44 — a replacement submitted into the live run seeds the
+/// start item but reports nothing of its own until the run loads it, so the
+/// Controller's observation flag clears with the seed. Guards the PR 1139
+/// review finding: video A played, video B was submitted into the same live
+/// run, and a host switch while B loaded carried A's track ids to B's new run.
+#[test]
+fn a_replacement_submitted_into_the_live_run_reports_nothing_yet() {
+    let (player, _stop_rx, _cmd_rx) = submit_stub_player(StopState::Armed, Commands::Spy);
+    player.note_run_observed();
+
+    let accepted = player.submit_queue_slots(
+        vec![ExecSlot {
+            slot_id: QueueSlotId::from_raw(1),
+            item: QueueItem::Feed(make_feed_entry("replacement", "Replacement")),
+        }],
+        0,
+        None,
+        None,
+        false,
+        100,
+    );
+
+    assert!(accepted, "the live run takes the replacement");
+    assert!(
+        !player.run_observed(),
+        "the live run has not loaded the replacement yet"
+    );
+}

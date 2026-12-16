@@ -38,13 +38,28 @@ impl PlaybackRun {
         Some((slot_id, transition))
     }
 
+    /// Start the window in which the run's own track selection does not exist
+    /// yet: the next file load re-selects, so until it does, the ids the status
+    /// still holds belong to the item that is going away and no reader may take
+    /// them for this run's observation (invariant 44). Every path that starts a
+    /// different item clears both flags together, because only
+    /// `init_tracks_once` sets the observation back.
+    pub(crate) fn await_track_selection(&mut self) {
+        self.tracks_initialized = false;
+        self.run_observed.store(false, Ordering::Relaxed);
+    }
+
     fn init_tracks_once(&mut self, mpv: &Mpv) {
         for url in &self.ext_sub_urls {
             if let Err(e) = mpv.command("sub-add", &[url.as_str()]) {
                 tracing::warn!(name: "player.subtitle.add_failed", target: "player", { url.path = %mbv_core::applog::UrlPath(url), error = ?e }, "failed to add external subtitle");
             }
         }
-        if let Some(overrides) = self.handoff_overrides.take() {
+        if let Some(overrides) = self
+            .handoff_overrides
+            .take()
+            .filter(HandoffOverrides::names_tracks)
+        {
             apply_handoff_tracks(mpv, &self.status, &overrides);
         } else {
             let prefs = self.subtitle_prefs.lock().unwrap().clone();

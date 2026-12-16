@@ -430,6 +430,12 @@ impl Player {
         drop(stop_tx);
         if sent {
             tracing::info!(name: "player.submit.reused_run", target: "player", run_identity, "queue replacement submitted into the live run");
+            // The live run has not loaded the replacement's start item yet, so
+            // the track ids the status is about to hold are the outgoing
+            // item's, not this submission's: no reader may take them for the
+            // run's own observation until the run's next file load
+            // (invariant 44).
+            self.run_observed.store(false, Ordering::Relaxed);
             let mut st = self.status.lock().unwrap();
             st.seed_from_item(&start_item, start_idx, items_len);
             // The carried position seeds the status here too (queue-handoff-and-take

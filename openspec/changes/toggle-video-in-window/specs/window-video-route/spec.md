@@ -30,7 +30,7 @@ The GUI Client SHALL show a pointer-only video-in-window toggle on the trailing 
 
 ### Requirement: Toggling during an active local video hands off playback to the other host
 
-When the user toggles video-in-window during an active local video run (`PlaybackOutput::Local`) hosted on the opposite host, the Owner SHALL update its route, stop the current run, and resume the same slot on the new host. The resumed run SHALL start at the captured position regardless of any resume-threshold gate, and SHALL preserve paused state, audio and subtitle track selection (including subtitles off), volume, and mute.
+When the user toggles video-in-window during an active local video run (`PlaybackOutput::Local`) hosted on the opposite host, the Owner SHALL update its route, stop the current run, and resume the same slot on the new host. The resumed run SHALL start at the captured position regardless of any resume-threshold gate, and SHALL preserve paused state, audio and subtitle track selection (including subtitles off), volume, and mute. Where the outgoing run reports no track selection at all, the resumed run SHALL select its tracks the normal way instead of keeping a selection nobody made.
 
 #### Scenario: Switch from inline video to external mpv window while playing
 
@@ -56,11 +56,17 @@ When the user toggles video-in-window during an active local video run (`Playbac
 - **WHEN** the user toggles video-in-window again
 - **THEN** the second switch carries the track selection and pause the first switch asked for, and the slot's own recorded position, rather than the track ids and position of the run before it
 
+#### Scenario: Switch after another item was submitted into the same run
+
+- **GIVEN** a local video plays, a different item was just submitted into that same run, and the run has not loaded the new item yet
+- **WHEN** the user toggles video-in-window
+- **THEN** the switch carries no track ids, and the replacement run selects its tracks from the user's preferences rather than keeping the track selection of the item that played before
+
 #### Scenario: Mute the GUI never asked for survives the switch
 
 - **GIVEN** a local video plays muted, muted in the `mpv` window or by an Emby remote rather than by the GUI
 - **WHEN** the user toggles video-in-window
-- **THEN** the replacement run starts muted and the Client adopts that mute instead of sending the owner an unmute
+- **THEN** the replacement run starts muted, and the Client adopts the mute that run reports instead of sending the owner an unmute, even when its own last report of the outgoing run predates that mute
 
 ### Requirement: A withdrawn core request ends the window's core
 

@@ -178,19 +178,19 @@ fn a_window_without_the_route_is_sent_no_no_op_switch() {
 
 /// Contract: spec `window-video-route` — the switch preserves mute, so a mute
 /// this Client never asked for (set in the `mpv` window, or by an Emby remote
-/// that reached the Owner directly) survives it. The Client takes the outgoing
-/// run's mute as its own, and the replacement run's report is answered with no
-/// `SetMute`, which would undo the mute the new run starts with (review
-/// finding 2).
+/// that reached the Owner directly) survives it. The Client's own last report
+/// can predate that mute — the `mpv` window sends no event and a remote one
+/// arrives seconds late — so it takes the mute the replacement run reports and
+/// answers that report with no `SetMute`, which would undo the mute the new run
+/// starts with (review finding 2, PR 1139 review).
 #[test]
 fn the_switch_keeps_the_mute_the_outgoing_run_plays_with() {
     let _guard = TestStateDirGuard::new();
     let (mut app, cmd_rx) = app_attached_to_owner(true, true);
     app.set_window_video_route_offer(true);
     let events = inject_local_events(&mut app);
-    report_status(&mut app, &events, running_video(true, 3));
-    // The reconcile's push for the running video is setup noise: this test
-    // reads the toggle's own traffic.
+    // The Client's last report predates the mute the run plays with.
+    report_status(&mut app, &events, running_video(false, 3));
     while cmd_rx.try_recv().is_ok() {}
 
     app.toggle_video_in_window();

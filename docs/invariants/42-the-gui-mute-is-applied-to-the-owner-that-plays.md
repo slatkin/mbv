@@ -43,17 +43,31 @@ sound".
 - The mute is pushed at the owner rather than seeded into the run, because a remote owner's
   submission does not carry the Client's audio state (`mbv-remote-player` drops the volume seed
   today), so only the ctrl command reaches a packaged `mbvd`.
-- `App::adopt_handoff_mute` (`crates/mbv-client-core/src/app/state/window_video.rs`) is the one
-  place the Client takes a mute it did not ask for. A window video route switch carries the
-  outgoing run's mute to the replacement run, and that mute may come from an external `mpv`
-  window or from an Emby remote that reached the Owner directly — neither passes through
-  `mute_on`. Adopting it at the switch keeps this invariant's push from undoing the mute the
-  switch has to preserve. Nothing plays means nothing is handed off, so nothing is adopted.
+- `App::arm_handoff_mute_adoption` (`crates/mbv-client-core/src/app/state/window_video.rs`) is the
+  one place the Client takes a mute it did not ask for. A window video route switch carries the
+  outgoing run's mute to the replacement run, and that mute may come from an `mpv` window or from
+  an Emby remote that reached the Owner directly — neither passes through `mute_on`. The switch
+  arms the run generation it was sent from, and `App::reconcile_owner_mute` then answers the
+  replacement run's report by adopting its mute and pushing nothing, so this invariant's push never
+  undoes the mute the switch has to preserve. The adopted value is the run's own report rather than
+  the last status the Client held: that one predates a mute the Client was never told about (the
+  `mpv` window sends no event; a remote one arrives seconds late), and pushing it unmuted the run
+  the switch had just muted. Nothing plays means nothing is handed off, so nothing is armed.
 
 ## Where it still fails
 
 - An owner that reports no status at all gets no reconcile; the post-play command is all it has.
 - Two Clients attached to one owner with different mute states still fight, one push per generation
   each.
+- The armed adoption lives until a report of a later run generation arrives, and a switch that the
+  Owner does not hand off (an audio slot, a run already on the requested host) leaves it armed. The
+  next run the user starts is then adopted rather than corrected once, so a mute the user sets in
+  between reaches that run one generation late. The Client cannot tell those cases apart without
+  the Owner answering the switch.
+- The Owner carries the mute it read from the run's status, so a change the run has not reported
+  yet is carried as the older value; the Client's adoption makes the two agree rather than fixing
+  the value the run starts with. Reading the live `mpv` property at capture time needs a query the
+  Owner has no seam for: the `mpv` handle lives in the player thread
+  (`crates/mbv-player/src/submit/player_thread.rs`) and the Owner only sees `PlayerStatus`.
 - The memo lives in the Client process, so a Client restart repeats the push once per run — correct,
   but it means the log carries one extra `SetMute` after every restart with a muted GUI.

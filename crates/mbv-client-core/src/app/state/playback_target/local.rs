@@ -272,6 +272,23 @@ impl App {
         if link != self.active_queue_link() || !status.active {
             return false;
         }
+        // A window video route switch handed this Client's run to the other
+        // host, and the replacement carries the mute the outgoing run had. The
+        // Client takes that run's own report as its value and pushes nothing:
+        // `mute_on` can predate the mute the switch preserved, so pushing it
+        // would undo the mute the switch has to keep (spec `window-video-route`,
+        // invariant 42). The report of a later generation is the replacement's,
+        // so the adoption ends there.
+        if let Some(from) = self.window_video.mute_adoption {
+            if status.sequence_generation != from {
+                self.window_video.mute_adoption = None;
+            }
+            if status.muted != self.mute_on {
+                self.mute_on = status.muted;
+                self.save_prefs();
+            }
+            return false;
+        }
         let wanted = self.mute_on;
         if status.muted == wanted {
             self.mute_reconcile = None;

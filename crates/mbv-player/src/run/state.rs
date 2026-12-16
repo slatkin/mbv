@@ -138,7 +138,7 @@ impl PlaybackRun {
             StopAction::Deferred | StopAction::NothingPlaying => StopReport::NotSent,
         });
         self.accept_replacement();
-        self.tracks_initialized = false;
+        self.await_track_selection();
         self.run_lifecycle.disarm_jump();
         self.reset_next_up_state();
         self.mark_played_id = None;

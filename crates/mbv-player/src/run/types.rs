@@ -33,6 +33,18 @@ pub struct HandoffOverrides {
     pub muted: bool,
 }
 
+impl HandoffOverrides {
+    /// Whether the hand-off names any track at all. A switch that could not
+    /// read the outgoing run's selection carries none (the run had not reported
+    /// yet and no earlier hand-off recorded one), and the run that replaces it
+    /// then selects its tracks the normal way instead of keeping a selection
+    /// nobody made.
+    #[must_use]
+    pub fn names_tracks(&self) -> bool {
+        self.audio_id.is_some() || self.sub_id.is_some()
+    }
+}
+
 /// Arguments shared by the `PlaybackRun` constructors: everything except the
 /// queue itself (`Vec<ExecSlot>` vs `ExecutionSequence`) and the subtitle
 /// URLs only `init_from_queue` takes. One struct so same-type neighbours

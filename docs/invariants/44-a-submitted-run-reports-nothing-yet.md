@@ -27,15 +27,21 @@ Emby server had reported. Two toggles within the first second of playback reach 
 ## How the code upholds it today
 
 - `Player::run_observed` (`crates/mbv-player/src/controller.rs`) is `false` from every
-  `submit_queue_slots_with_handoff` (`crates/mbv-player/src/submit.rs`, where the seed is written)
-  and becomes `true` in `PlaybackRun::init_tracks_once`
-  (`crates/mbv-player/src/run/events/restart.rs`), which is the first file load and the moment
-  the run's own track selection exists.
+  `submit_queue_slots_with_handoff` (`crates/mbv-player/src/submit.rs`, where the seed is written),
+  including the in-place replacement that reuses a live run, and becomes `true` in
+  `PlaybackRun::init_tracks_once` (`crates/mbv-player/src/run/events/restart.rs`), which is the
+  first file load and the moment the run's own track selection exists. The run clears it again
+  through `await_track_selection` everywhere it clears `tracks_initialized` — a queue advance, a
+  jump, a parked load, a submitted queue — because that pair is one fact: the next file load
+  re-selects, so until then the ids in the status belong to the item that went away.
 - `local_video_handoff` (`crates/mbv-daemon/src/output/handoff.rs`) reads the run's status only
   while `run_observed`. Otherwise it carries `DaemonPlayerOwner::pending_window_handoff`, the
   record `continue_slot_on_fresh_run` wrote for the run the switch is replacing: its one-shot
   track overrides and its pause. The record carries the run generation it belongs to, so a later
-  submission makes it inapplicable (`pending_handoff` compares generations).
+  submission makes it inapplicable (`pending_handoff` compares generations). A switch with neither
+  an observation nor a pending record carries no track ids at all, and the replacement run then
+  selects its tracks from the user's preferences (`HandoffOverrides::names_tracks`,
+  `crates/mbv-player/src/run/events/restart.rs`) instead of skipping the selection.
 - `unplayed_playback` takes the position from the slot's stored progress while the run reports
   none. The status seed and that progress agree at the submission, and diverge only when newer
   progress arrives — the case the seed loses.
@@ -46,7 +52,11 @@ Emby server had reported. Two toggles within the first second of playback reach 
   (`crates/mbv-daemon/src/tests/window_video_route.rs`) drives a second switch inside the seed
   window with a stale `aid`/`sid` in the status and newer slot progress, and asserts the pending
   selection, the pause, and the stored position; `the_capture_carries_the_runs_position_pause_tracks_volume_and_mute`
-  in the same file pins the observed path.
+  in the same file pins the observed path; `a_replacement_submitted_into_the_live_run_reports_nothing_yet`
+  (`crates/mbv-player/src/tests/submit.rs`) pins the in-place replacement's seed; and
+  `a_handoff_that_names_no_track_leaves_the_selection_to_the_preference`
+  (`crates/mbv-player/src/tests/handoff.rs`) pins the preference selection a trackless hand-off
+  leaves behind.
 
 ## Where it currently fails
 
@@ -62,3 +72,9 @@ Emby server had reported. Two toggles within the first second of playback reach 
   hand-off (the track chips, the status indicator) shows the previous item's languages until the
   new run loads. That is presentation drift, not a playback decision, and it predates this
   invariant.
+- Two paths start a different item without re-selecting its tracks, so `run_observed` stays true
+  across them: an mpv playlist jump with the run playing (`cmd_jump_to_playlist`) and an active-file
+  neighbor replacement (`cmd_queue_remove` → `select_active_slot`). mpv keeps its own selection
+  there and the `aid` observation refreshes the status a moment later, so the ids a hand-off reads
+  in that gap are the outgoing item's. Closing it needs a flag that means "the item changed but the
+  run keeps mpv's selection", which no reader has today.

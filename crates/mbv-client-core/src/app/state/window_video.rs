@@ -62,6 +62,11 @@ pub(in crate::app) struct WindowVideoState {
     /// request set it, so the Client stops the window's video route and returns
     /// the stage to the still.
     pub(in crate::app) stop_video_route: bool,
+    /// The run generation a route switch was sent from, until the replacement
+    /// run reports. While it is `Some`, the Client adopts the mute that run
+    /// carries instead of pushing its own, which may predate the mute the
+    /// switch preserves (spec `window-video-route`, invariant 42).
+    pub(in crate::app) mute_adoption: Option<u64>,
 }
 
 impl App {
@@ -137,8 +142,8 @@ impl App {
         // The switch states the route the toggle just asked for, so it is the
         // route position the link now holds: the next tick sends nothing.
         let in_window = cfg.video_in_window;
-        self.adopt_handoff_mute();
-        // The adoption borrows the App mutably, so the link is read again.
+        self.arm_handoff_mute_adoption();
+        // Arming borrows the App mutably, so the link is read again.
         let Some(owner) = self.local_owner_link() else {
             return;
         };
@@ -148,23 +153,21 @@ impl App {
         }
     }
 
-    /// Adopt the mute the switch carries to the replacement run (spec
-    /// `window-video-route`: the switch preserves mute, review finding 2).
+    /// Mark the run this switch replaces, so the Client adopts the replacement
+    /// run's mute instead of pushing its own (spec `window-video-route`: the
+    /// switch preserves mute, invariant 42).
     ///
-    /// The replacement run starts with the outgoing run's mute, and that mute
-    /// can be one this Client never asked for: set in an external `mpv` window,
-    /// or by an Emby remote that reached the Owner directly. Taking it here
-    /// keeps `reconcile_owner_mute` agreeing with the value the new run carries,
-    /// where pushing `mute_on` would undo the mute the switch has to preserve
-    /// (invariant 42). Nothing plays means nothing is handed off, so nothing is
-    /// adopted.
-    fn adopt_handoff_mute(&mut self) {
+    /// The replacement run carries the outgoing run's mute, and that mute can
+    /// be one this Client never asked for: set in an `mpv` window, or by an
+    /// Emby remote that reached the Owner directly. The last status this Client
+    /// got can predate it — the window's own mute sends no event, and a remote
+    /// one arrives seconds late — so reading it here would carry a stale value
+    /// to the new run either way. The run the switch creates reports the mute
+    /// the Owner handed it, and that report is what the Client takes. Nothing
+    /// plays means nothing is handed off, so nothing is armed.
+    fn arm_handoff_mute_adoption(&mut self) {
         let status = self.local_queue_player().status_snapshot();
-        if !status.active || status.muted == self.mute_on {
-            return;
-        }
-        self.mute_on = status.muted;
-        self.save_prefs();
+        self.window_video.mute_adoption = status.active.then_some(status.sequence_generation);
     }
 
     /// Report whether this Client's window can host the mpv core of a video

@@ -204,7 +204,7 @@ impl PlaybackRun {
         if !self.run_lifecycle.is_active_file() {
             self.turn_playlist_lifecycle(completed_pos, end.end, &next_item);
         }
-        self.tracks_initialized = false;
+        self.await_track_selection();
         self.set_next_item_status(&next_item);
 
         let _ = self.reporter.report_stopped(end.completed_pos);
