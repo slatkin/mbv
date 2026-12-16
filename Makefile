@@ -157,7 +157,7 @@ docs-links:
 	lychee --config lychee.toml AGENTS.md CONTEXT.md docs/recipes.md 'docs/adr/*.md' 'docs/invariants/*.md' 'docs/architecture/*.md' 'openspec/specs/**/*.md'
 
 test:
-	$(CARGO) nextest run --profile local $(SCOPE)
+	$(CARGO) nextest run $(SCOPE)
 
 # (CI: Ast-grep tripwires)
 ast:
