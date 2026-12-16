@@ -13,6 +13,7 @@
 //! targets share.
 
 pub(super) mod destinations;
+mod feed;
 mod picks;
 
 use mbv_config::{
@@ -36,10 +37,12 @@ use crate::gui_core::GuiCore;
 
 impl GuiCore {
     /// The GUI's launch location (design D9, D10; gui-library-first-layout
-    /// design D7): the active destination, the selected collections of each
-    /// destination — the open collection and the kept album, for Music — each
-    /// destination's list sort, and each flat list's List layout. Read at
-    /// orderly exit only; nothing writes it while the window is open.
+    /// design D7; change `homevideos-grouped-tree-view` design D6): the active
+    /// destination, the selected collections of each destination — the open
+    /// collection and the kept album, for Music — each destination's list sort,
+    /// each flat list's List layout, and each feed-view library's open band and
+    /// `Incoming` window. Read at orderly exit, and after every input that
+    /// changed it; nothing writes it while the window is open.
     #[must_use]
     pub fn gui_launch_state(&self) -> GuiLaunchState {
         let mut collections = self.gui_launch_collections();
@@ -54,7 +57,7 @@ impl GuiCore {
             pinned: self.gui.pin.pinned,
             picks: self.gui_launch_picks(),
             playlists_pick: self.gui.playlists_pick.saved().cloned(),
-            feed_incoming_windows: Vec::new(),
+            feed_incoming_windows: self.gui_launch_incoming_windows(),
         }
     }
 
@@ -93,6 +96,7 @@ impl GuiCore {
         self.restore_gui_launch_sorts(state);
         self.restore_gui_launch_layouts(state);
         self.restore_immediate_launch_picks(state);
+        self.retain_launch_windows(state);
         if presented_destinations(&self.app).is_empty() {
             return GuiLaunchOpen::Retry;
         }
@@ -195,8 +199,10 @@ impl GuiCore {
     /// to All, as does a destination with no saved entry. The active
     /// destination must still be the one phase 1 recorded: a mid-restore tab
     /// switch abandons the restore, so no other destination's saved set lands
-    /// under the user. Returns `false` while a saved entry's destination
-    /// catalog can still land, so the caller retries.
+    /// under the user. A feed-view library's open band and `Incoming` window
+    /// (change `homevideos-grouped-tree-view` design D6) restore here too, and
+    /// the band's content loads from its open. Returns `false` while a saved
+    /// entry's destination catalog can still land, so the caller retries.
     pub fn restore_gui_launch_collections(
         &mut self,
         state: &GuiLaunchState,
@@ -210,6 +216,9 @@ impl GuiCore {
         let mut pending = false;
         for entry in &state.collections {
             pending |= !self.restore_gui_launch_entry(entry);
+        }
+        for window in &state.feed_incoming_windows {
+            pending |= !self.restore_gui_launch_window(window);
         }
         for pick in &state.picks {
             pending |= !self.restore_gui_launch_pick(pick);
@@ -248,6 +257,15 @@ impl GuiCore {
             // alone, and only while the entry names the Music dropdown's kind.
             if entry.target == GuiLaunchCollectionTarget::Music {
                 self.restore_music_entry(dest, entry);
+            }
+            return true;
+        }
+        if entry.target == GuiLaunchCollectionTarget::EmbyFeed {
+            // A feed-view library's tree saves its one open band under this
+            // target (change `homevideos-grouped-tree-view` design D6), and no
+            // dropdown paints it, so the entry restores through the tree.
+            if let GuiDestinationKind::Library { lib_idx } = kind {
+                self.restore_gui_launch_feed_entry(lib_idx, entry);
             }
             return true;
         }
@@ -402,6 +420,15 @@ impl GuiCore {
                     // album its Hero keeps (that change's design D9), in the
                     // launch file's own shape.
                     return self.gui_launch_music_entry(dest, destination);
+                }
+                if let GuiDestinationKind::Library { lib_idx } = kind
+                    && self.app.is_feed_home_video_library(lib_idx)
+                {
+                    // A feed-view library's tree replaces the collection
+                    // dropdown (change `homevideos-grouped-tree-view` design
+                    // D6, D7), so its one open band saves under the launch
+                    // file's `EmbyFeed` target.
+                    return self.gui_launch_feed_entry(lib_idx, destination);
                 }
                 let target = self.gui_collection_target(kind)?;
                 let launch_target = launch_collection_target(&target);

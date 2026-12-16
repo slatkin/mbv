@@ -277,6 +277,11 @@ pub struct GuiClientState {
     /// Launch-location list picks carried forward from startup for the same
     /// reason.
     pub(crate) retained_launch_picks: Vec<mbv_config::GuiLaunchListPick>,
+    /// Launch-location `Incoming` windows carried forward from startup for the
+    /// same reason (change `homevideos-grouped-tree-view` design D6): a
+    /// feed-view destination this session does not present keeps the window it
+    /// was left on.
+    pub(crate) retained_launch_incoming_windows: Vec<mbv_config::GuiLaunchIncomingWindow>,
     /// Whether the GUI's Playlists screen is open.
     pub(crate) playlists_screen_open: bool,
     /// Whether the GUI's Snapcast screen is open.
@@ -398,6 +403,7 @@ impl GuiClientState {
             playlists_pick: Pick::default(),
             retained_launch_collections: Vec::new(),
             retained_launch_picks: Vec::new(),
+            retained_launch_incoming_windows: Vec::new(),
             playlists_screen_open: false,
             snapcast_screen_open: false,
             pin: HeldPin::default(),

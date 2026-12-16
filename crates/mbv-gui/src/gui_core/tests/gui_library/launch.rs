@@ -1,12 +1,14 @@
 //! The GUI launch file's tests: one save and restart round trip per
 //! collection dropdown, each destination's list sort and List layout, and the
 //! stale-id fallback to All. The Music entry's own tests live in the `music`
-//! child module, because the destination paints no dropdown.
+//! child module, because the destination paints no dropdown, and a feed-view
+//! `homevideos` library's open band and `Incoming` window in the `feed` one.
 
 use super::*;
 use crate::gui_core::gui_library::list_layout;
 use rstest::rstest;
 
+mod feed;
 mod music;
 
 const FEED_A: &str = "https://example.test/a";

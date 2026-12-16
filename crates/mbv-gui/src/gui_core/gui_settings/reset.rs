@@ -42,6 +42,7 @@ impl GuiCore {
         self.gui.playlists_pick.clear();
         self.gui.retained_launch_collections.clear();
         self.gui.retained_launch_picks.clear();
+        self.gui.retained_launch_incoming_windows.clear();
         // Step 3's App half: the canvas panel's two toggles. The Queue
         // Surface state's cursor, marks, and viewport belong to the core.
         self.gui.panel_toggles.collapsed = false;
