@@ -67,9 +67,19 @@ Other emulator targets and shortcuts:
 The debug APK is sideloaded over ADB over the network. Live runs on the Shield
 TV need the user's approval first (`AGENTS.md`, Tests 5).
 
+For fast single-ABI debug iteration on the Shield TV (`192.168.0.106:5555` by
+default, override with `ANDROID_TV_HOST=<ip:port>`), detect the device ABI,
+build only that Rust target in debug mode, install, and launch in one command:
+
+```
+make android-tv-run
+```
+
+Or to manually install the release-Rust multi-ABI APK from `make android-apk`:
+
 ```
 adb connect 192.168.0.106:5555
-adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb -s 192.168.0.106:5555 install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
 ## Live test

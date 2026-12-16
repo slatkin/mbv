@@ -5,7 +5,7 @@ PREFIX     ?= /usr
 MBVD_HOST  ?= music.local
 TAILWINDCSS ?= tailwindcss
 
-.PHONY: all build install install-mbvd uninstall clean clean-dev gui-css android-apk android-emu-apk android-emu-install android-emu-run check-code-file-lines test-check-code-file-lines dev dev-release checks format format-check editorconfig docs-links test run ast audit build-release test-release feature-matrix release release-preflight release-tag
+.PHONY: all build install install-mbvd uninstall clean clean-dev gui-css android-apk android-emu-apk android-emu-install android-emu-run android-tv-run check-code-file-lines test-check-code-file-lines dev dev-release checks format format-check editorconfig docs-links test run ast audit build-release test-release feature-matrix release release-preflight release-tag
 
 all: build
 
@@ -226,12 +226,13 @@ gui-css:
 # tree. The NDK env vars are set here so the build is reproducible without
 # hand-exported environment: clang (API 26, minSdk) drives both C and Rust
 # linking, llvm-ar archives C static libs.
-ANDROID_SDK ?= /opt/android-sdk
-ANDROID_AVD ?= mbv-tv
-NDK         := $(ANDROID_SDK)/ndk/27.0.12077973
-NDK_BIN     := $(NDK)/toolchains/llvm/prebuilt/linux-x86_64/bin
-ADB         := $(ANDROID_SDK)/platform-tools/adb
-EMULATOR    := $(ANDROID_SDK)/emulator/emulator
+ANDROID_SDK     ?= /opt/android-sdk
+ANDROID_AVD     ?= mbv-tv
+ANDROID_TV_HOST ?= 192.168.0.106:5555
+NDK             := $(ANDROID_SDK)/ndk/27.0.12077973
+NDK_BIN         := $(NDK)/toolchains/llvm/prebuilt/linux-x86_64/bin
+ADB             := $(ANDROID_SDK)/platform-tools/adb
+EMULATOR        := $(ANDROID_SDK)/emulator/emulator
 
 android-apk:
 	CC_aarch64_linux_android=$(NDK_BIN)/aarch64-linux-android26-clang \
@@ -305,6 +306,45 @@ android-emu-run: android-emu-apk
 	$(ADB) -s "$$serial" forward tcp:9876 tcp:9876 && \
 	$(ADB) -s "$$serial" shell am force-stop io.github.slatkin.mbv && \
 	$(ADB) -s "$$serial" shell am start -n io.github.slatkin.mbv/.MainActivity
+
+# Fast single-ABI debug deploy to a networked Android TV (default Shield TV).
+# Detects the device ABI over ADB, compiles only that Rust target in debug mode,
+# assembles the debug APK, installs it, and launches MainActivity.
+android-tv-run:
+	@$(ADB) connect $(ANDROID_TV_HOST)
+	@abi=$$($(ADB) -s $(ANDROID_TV_HOST) shell getprop ro.product.cpu.abi | tr -d '\r'); \
+	case "$$abi" in \
+		arm64-v8a) \
+			echo "==> Building debug mbv-android for arm64-v8a (aarch64-linux-android)..."; \
+			CC_aarch64_linux_android=$(NDK_BIN)/aarch64-linux-android26-clang \
+			CXX_aarch64_linux_android=$(NDK_BIN)/aarch64-linux-android26-clang++ \
+			AR_aarch64_linux_android=$(NDK_BIN)/llvm-ar \
+			CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$(NDK_BIN)/aarch64-linux-android26-clang \
+			ANDROID_HOME=$(ANDROID_SDK) \
+			$(CARGO) build -p mbv-android --target aarch64-linux-android || exit 1; \
+			rust_target=aarch64-linux-android ;; \
+		armeabi-v7a) \
+			echo "==> Building debug mbv-android for armeabi-v7a (armv7-linux-androideabi)..."; \
+			CC_armv7_linux_androideabi=$(NDK_BIN)/armv7a-linux-androideabi26-clang \
+			CXX_armv7_linux_androideabi=$(NDK_BIN)/armv7a-linux-androideabi26-clang++ \
+			AR_armv7_linux_androideabi=$(NDK_BIN)/llvm-ar \
+			CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER=$(NDK_BIN)/armv7a-linux-androideabi26-clang \
+			ANDROID_HOME=$(ANDROID_SDK) \
+			$(CARGO) build -p mbv-android --target armv7-linux-androideabi || exit 1; \
+			rust_target=armv7-linux-androideabi ;; \
+		*) \
+			echo "error: unsupported device ABI '$$abi' on $(ANDROID_TV_HOST)"; \
+			exit 1 ;; \
+	esac; \
+	target_dir=$$($(CARGO) metadata --no-deps --format-version 1 2>/dev/null \
+		| grep -o '"target_directory":"[^"]*"' | head -1 | cut -d'"' -f4); \
+	mkdir -p "android/app/src/main/jniLibs/$$abi"; \
+	cp "$$target_dir/$$rust_target/debug/libmbv_android.so" \
+		"android/app/src/main/jniLibs/$$abi/libmbv_android.so"
+	cd android && ./gradlew --console=plain :app:assembleDebug
+	$(ADB) -s $(ANDROID_TV_HOST) install -r android/app/build/outputs/apk/debug/app-debug.apk
+	$(ADB) -s $(ANDROID_TV_HOST) shell am force-stop io.github.slatkin.mbv
+	$(ADB) -s $(ANDROID_TV_HOST) shell am start -n io.github.slatkin.mbv/.MainActivity
 
 check-code-file-lines:
 	./scripts/check-code-file-lines.sh
