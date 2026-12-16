@@ -3,6 +3,7 @@ use crate::run::StopAction;
 use mbv_ids::{EmbySessionId, ItemId, MediaSourceId};
 use rstest::rstest;
 use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
 
 // ── Feed playback plumbing (task 5.1) ─────────────────────────────────────
 
@@ -75,6 +76,7 @@ fn make_feed_session() -> (PlaybackRun, Arc<Mutex<PlayerStatus>>) {
             contexts: ServiceContexts::new(None, Arc::new(Mutex::new(None))),
             prepared_source: None,
             handoff_overrides: None,
+            run_observed: Arc::new(AtomicBool::new(false)),
         },
     );
     (session, status)

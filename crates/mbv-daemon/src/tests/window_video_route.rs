@@ -347,6 +347,10 @@ fn presenting(t: &mut TestLoop, position_ticks: i64, paused: bool) {
     status.sub_id = 0;
     status.muted = true;
     status.volume = 84;
+    drop(status);
+    // The run these fields describe has begun playing, so a switch reads them as
+    // its own report (review finding 1).
+    t.event_loop.player.note_run_observed();
 }
 
 /// Contract: change `toggle-video-in-window` design D2 — a switch to the window
@@ -460,6 +464,49 @@ fn captured_handoff(switch: &RouteSwitch) -> crate::output::handoff::HandoffPlay
         start_ticks: CAPTURED_TICKS,
         paused: false,
     }
+}
+
+/// Contract: change `toggle-video-in-window` review finding 1 — a switch while
+/// the fresh run still has not initialized its tracks carries the hand-off that
+/// started it: the pending track selection and pause, and the slot's own stored
+/// position. The submission's seed carries the previous run's track ids and no
+/// pause, so reading it would force another item's tracks on the switch, skip
+/// the auto-selection, unpause a paused video, and push a stale position back
+/// over newer progress.
+#[test]
+fn a_switch_before_the_run_reports_carries_the_pending_handoff() {
+    let newer_ticks = 90 * mbv_emby_model::TICKS_PER_SECOND;
+    let mut switch = RouteSwitch::playing(vec![video_feed_qi("a")], true);
+    let slot = switch.t.event_loop.owner.core.queue.slots()[0].slot_id;
+    switch.switch(true);
+    // The fresh run has reported nothing, and newer progress arrived from the
+    // server meanwhile; the seeded status still names the other run's tracks.
+    let _ = switch
+        .t
+        .event_loop
+        .owner
+        .core
+        .queue
+        .apply_progress(slot, newer_ticks, false);
+    {
+        let mut status = switch.t.event_loop.player.status.lock().unwrap();
+        status.audio_id = 9;
+        status.sub_id = 7;
+    };
+
+    let captured = crate::output::handoff::local_video_handoff(&switch.t.event_loop, true)
+        .expect("the run still hands off before its first frame");
+
+    assert_eq!(
+        (captured.overrides.audio_id, captured.overrides.sub_id),
+        (Some(2), Some(0)),
+        "the switch keeps the selection the hand-off carried"
+    );
+    assert!(captured.playback.paused, "the handed-off pause survives");
+    assert_eq!(
+        captured.playback.start_ticks, newer_ticks,
+        "the slot's stored progress, not the stale seed, is the position"
+    );
 }
 
 /// The ways a route switch changes no host.

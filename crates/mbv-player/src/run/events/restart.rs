@@ -51,6 +51,7 @@ impl PlaybackRun {
             auto_select_tracks(mpv, &self.status, &prefs);
         }
         self.tracks_initialized = true;
+        self.run_observed.store(true, Ordering::Relaxed);
         self.apply_forced_resume(mpv);
         if let Some(item) = self.active_item().cloned()
             && let Some(emby) = item.as_emby()

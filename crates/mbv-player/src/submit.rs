@@ -51,6 +51,25 @@ fn submit_queue_parts(cmd: PlayerCommand) -> (Vec<ExecSlot>, usize, Option<f64>)
     }
 }
 
+/// Seed `status` for a cold start of `items[start_idx]` (design D2): the item's
+/// own facts, its carried start position when the submission has one, and
+/// nothing the run observes later (queue-handoff-and-take review P2). The item's
+/// stored ticks would briefly report a stale position until the first playback
+/// observation.
+fn seed_cold_start_status(
+    status: &Arc<Mutex<PlayerStatus>>,
+    items: &[ExecSlot],
+    start_idx: usize,
+    start_position_secs: Option<f64>,
+) {
+    let mut st = status.lock().unwrap();
+    st.seed_from_item(&items[start_idx].item, start_idx, items.len());
+    if let Some(secs) = start_position_secs {
+        st.position_ticks = mbv_emby_model::seconds_to_ticks(secs);
+    }
+    st.active = true;
+}
+
 impl Player {
     /// Play a freshly fetched Emby sequence with no pre-existing canonical
     /// queue. Callers that already own a queue must use `submit_queue_slots`
@@ -228,21 +247,12 @@ impl Player {
         };
         *self.origin.lock().unwrap() = origin;
         self.current_is_headless.store(headless, Ordering::Relaxed);
+        // A new submission has observed nothing yet: its status seed carries the
+        // previous run's track ids, no pause, and the item's stored progress
+        // until the run's first file load (review finding 1).
+        self.run_observed.store(false, Ordering::Relaxed);
 
-        // Set initial status for the start item.
-        let start_item = &items[start_idx].item;
-        {
-            let mut st = status.lock().unwrap();
-            st.seed_from_item(start_item, start_idx, items.len());
-            // A replacement that carries a start position seeds its carried
-            // position (queue-handoff-and-take review P2): the item's stored
-            // ticks would briefly report a stale position until the first
-            // playback observation.
-            if let Some(secs) = start_position_secs {
-                st.position_ticks = mbv_emby_model::seconds_to_ticks(secs);
-            }
-            st.active = true;
-        };
+        seed_cold_start_status(&status, &items, start_idx, start_position_secs);
 
         let (stop_tx, stop_rx) = mpsc::channel::<()>();
         *self.stop_tx.lock().unwrap() = Some(stop_tx);
@@ -274,6 +284,7 @@ impl Player {
         // mark the new run.
         let run_exited = Arc::new(AtomicBool::new(false));
         *self.run_exited.lock().unwrap() = Arc::clone(&run_exited);
+        let run_observed = Arc::clone(&self.run_observed);
 
         let handle = thread::spawn(move || {
             run_player_thread(PlayerThreadStart {
@@ -301,6 +312,7 @@ impl Player {
                 wakeup_read_fd,
                 run_exited,
                 handoff_overrides,
+                run_observed,
             });
         });
         *self.thread_handle.lock().unwrap() = Some(handle);
@@ -504,4 +516,7 @@ struct PlayerThreadStart {
     /// replaces one on the other playback host (change
     /// `toggle-video-in-window`, design D3).
     handoff_overrides: Option<HandoffOverrides>,
+    /// This run's observation flag (review finding 1): the run sets it when it
+    /// initializes its track selection.
+    run_observed: Arc<AtomicBool>,
 }

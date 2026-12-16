@@ -521,6 +521,7 @@ impl PlaybackRun {
             contexts,
             prepared_source,
             handoff_overrides,
+            run_observed,
         } = init;
         let start_idx = start_idx.min(queue.slots().len().saturating_sub(1));
         let initial_item = queue
@@ -568,6 +569,7 @@ impl PlaybackRun {
             run_lifecycle,
             prepared_source,
             handoff_overrides,
+            run_observed,
             active_lifecycle,
             ext_sub_urls,
             current_idx: start_idx,

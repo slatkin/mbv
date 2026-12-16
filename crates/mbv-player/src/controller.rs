@@ -114,6 +114,13 @@ pub struct Player {
     /// at each cold start. The Owner compares it before it hands an active
     /// video to the other host (change `toggle-video-in-window`, design D3).
     pub(super) current_is_window_host: Arc<AtomicBool>,
+    /// Whether the live run has begun playing its item: it has initialized its
+    /// track selection, so its reported track ids, pause, and position are the
+    /// run's own rather than the submission's seed. Every submission clears it,
+    /// and the run's first file load sets it. The Owner reads it before it hands
+    /// the run's track selection to the other playback host (change
+    /// `toggle-video-in-window`, review finding 1).
+    pub(super) run_observed: Arc<AtomicBool>,
     /// The live run's exit flag (design D7): the run thread sets it when its
     /// loop returns, before the mpv teardown, and each cold start installs a
     /// fresh flag — so a dying run's exit can never mark the new run.
@@ -197,6 +204,7 @@ impl Player {
             origin: Mutex::new(PlaybackOrigin::Standalone),
             current_is_headless: Arc::new(AtomicBool::new(false)),
             current_is_window_host: Arc::new(AtomicBool::new(false)),
+            run_observed: Arc::new(AtomicBool::new(false)),
             run_exited: Mutex::new(Arc::new(AtomicBool::new(false))),
             event_tx,
             stop_tx: Arc::new(Mutex::new(None)),
@@ -328,6 +336,25 @@ impl Player {
     #[must_use]
     pub fn current_run_is_window_host(&self) -> bool {
         self.current_is_window_host.load(Ordering::Relaxed)
+    }
+
+    /// Whether the live run has begun playing its item (change
+    /// `toggle-video-in-window`, review finding 1): its first file load has
+    /// initialized the track selection, so its reported track ids, pause, and
+    /// position are the run's own. A run that has not reached that point still
+    /// reports the submission's seed, which carries the previous run's track ids
+    /// and no pause, so the Owner must not hand those over.
+    #[must_use]
+    pub fn run_observed(&self) -> bool {
+        self.run_observed.load(Ordering::Relaxed)
+    }
+
+    /// Mark the live run as having initialized its tracks, so a test's status is
+    /// the run's own report rather than a submission's seed (change
+    /// `toggle-video-in-window`, review finding 1).
+    #[cfg(any(test, feature = "test"))]
+    pub fn note_run_observed(&self) {
+        self.run_observed.store(true, Ordering::Relaxed);
     }
 
     /// Update the local Player owner's Emby access after late Service setup.

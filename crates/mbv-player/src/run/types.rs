@@ -4,6 +4,7 @@ use super::{
     QueueSlotId, RunLifecycle, SessionReporter, StartupPause, SubtitlePrefs, mpsc,
 };
 use crate::ServiceContexts;
+use std::sync::atomic::AtomicBool;
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub(crate) enum PlaybackOrigin {
@@ -55,6 +56,10 @@ pub(crate) struct RunInit {
     /// replaces one on the other playback host (change
     /// `toggle-video-in-window`, design D3).
     pub(crate) handoff_overrides: Option<HandoffOverrides>,
+    /// The Controller's observation flag for this run (review finding 1): the
+    /// run sets it when it initializes its track selection, so the Owner can
+    /// tell a run's own report from the submission's seed.
+    pub(crate) run_observed: Arc<AtomicBool>,
 }
 
 /// An in-flight forced `JumpTo`: the target slot, the request
@@ -110,6 +115,10 @@ pub(crate) struct PlaybackRun {
     /// file load (change `toggle-video-in-window`, design D3): taken there, so
     /// it is `None` for every later slot.
     pub(crate) handoff_overrides: Option<HandoffOverrides>,
+    /// This run's observation flag (review finding 1): set when the run
+    /// initializes its track selection, so the Controller can tell the run's own
+    /// report from the submission's seed.
+    pub(crate) run_observed: Arc<AtomicBool>,
     pub(crate) ext_sub_urls: Vec<String>,
     // loop state
     pub(crate) current_idx: usize,

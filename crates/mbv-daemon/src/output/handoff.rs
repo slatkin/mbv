@@ -364,7 +364,44 @@ fn continue_slot_on_fresh_run(
         // and the pause follows it.
         daemon.player.set_paused(true);
     }
+    daemon.owner.pending_window_handoff = Some(PendingWindowHandoff {
+        generation: daemon.player.status.lock().unwrap().sequence_generation,
+        overrides,
+        paused: handoff.paused,
+    });
     Ok(())
+}
+
+/// The hand-off a submitted run has not applied yet (change
+/// `toggle-video-in-window`, review finding 1): the one-shot track overrides and
+/// the pause the run was started with.
+///
+/// A submission seeds the playback status before its run reports anything, and
+/// that seed carries the previous run's track ids and `paused = false`. A second
+/// switch inside that window must therefore carry this record rather than the
+/// seed, so the tracks and the pause of a run that has not begun playing still
+/// survive the switch. The position needs no record: the submission already
+/// recorded it on the slot, which is what a run that has reported no position
+/// hands over.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PendingWindowHandoff {
+    /// The run generation the submission established: a later submission
+    /// replaces the run, and the record with it.
+    pub(crate) generation: u64,
+    /// The track overrides the run was started with.
+    pub(crate) overrides: Option<mbv_player::HandoffOverrides>,
+    /// Whether the run was told to pause once it starts.
+    pub(crate) paused: bool,
+}
+
+/// The pending hand-off that still belongs to the live run, or `None` when the
+/// status reports another run generation or a later run's own report.
+fn pending_handoff(daemon: &DaemonLoop) -> Option<PendingWindowHandoff> {
+    let generation = daemon.player.status.lock().unwrap().sequence_generation;
+    daemon
+        .owner
+        .pending_window_handoff
+        .filter(|handoff| handoff.generation == generation)
 }
 
 /// The active local video a route switch moves to the other playback host
@@ -500,18 +537,64 @@ pub(crate) fn local_video_handoff(
         let status = daemon.player.status.lock().unwrap();
         (status.audio_id, status.sub_id, status.muted, status.volume)
     };
+    // A run that has not begun playing reports the submission's seed, not its
+    // own tracks, pause, or position, so the switch carries what the hand-off
+    // that started the run asked for instead (review finding 1). Mute is the
+    // presented one either way: it is the `mpv` instance's own state.
+    let observed = daemon.player.run_observed();
+    let pending = pending_handoff(daemon);
+    let pending_tracks = pending.and_then(|handoff| handoff.overrides);
+    let (audio_id, sub_id) = if observed {
+        // `0` is no audio track and no subtitle track; subtitles explicitly off
+        // is `Some(0)` on the wire, so the audio id is the one that maps to
+        // `None`.
+        ((audio_id > 0).then_some(audio_id), Some(sub_id))
+    } else {
+        (
+            pending_tracks.and_then(|tracks| tracks.audio_id),
+            pending_tracks.and_then(|tracks| tracks.sub_id),
+        )
+    };
     Some(LocalVideoHandoff {
-        playback,
+        playback: if observed {
+            playback
+        } else {
+            unplayed_playback(
+                daemon,
+                playback,
+                pending.is_some_and(|handoff| handoff.paused),
+            )
+        },
         overrides: mbv_player::HandoffOverrides {
-            // `0` is no audio track and no subtitle track; subtitles
-            // explicitly off is `Some(0)` on the wire, so the audio id is the
-            // one that maps to `None`.
-            audio_id: (audio_id > 0).then_some(audio_id),
-            sub_id: Some(sub_id),
+            audio_id,
+            sub_id,
             muted,
         },
         volume: initial_volume(volume),
     })
+}
+
+/// The playback an unobserved run hands over (review finding 1): nothing has
+/// played yet, so the pause is the one the pending hand-off asked for and the
+/// position is the slot's own stored progress — the newest authority while the
+/// run has reported none.
+fn unplayed_playback(
+    daemon: &DaemonLoop,
+    playback: HandoffPlayback,
+    paused: bool,
+) -> HandoffPlayback {
+    HandoffPlayback {
+        slot: playback.slot,
+        start_ticks: daemon
+            .owner
+            .core
+            .queue
+            .slot(playback.slot)
+            .map_or(playback.start_ticks, |slot| {
+                slot.item.playback_position_ticks()
+            }),
+        paused,
+    }
 }
 
 /// The perceptual volume a fresh run's `init_volume` takes: the presented

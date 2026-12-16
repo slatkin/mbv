@@ -462,6 +462,11 @@ pub(super) struct DaemonPlayerOwner {
     /// loop runs it once those runtimes are installed, so the first play after
     /// a credential arrives uses that credential.
     pub(super) pending_replace_start: Option<PendingReplaceStart>,
+    /// The hand-off the live run was submitted with and has not applied yet
+    /// (change `toggle-video-in-window`, review finding 1): a switch before the
+    /// run initializes its tracks carries this record's overrides, pause, and
+    /// position instead of the submission's seeded status.
+    pub(super) pending_window_handoff: Option<crate::output::handoff::PendingWindowHandoff>,
 }
 
 impl Default for DaemonPlayerOwner {
@@ -479,6 +484,7 @@ impl Default for DaemonPlayerOwner {
             queue_credentials: crate::QueueCredentials::default(),
             service_runtimes: crate::ServiceRuntimes::default(),
             pending_replace_start: None,
+            pending_window_handoff: None,
         }
     }
 }

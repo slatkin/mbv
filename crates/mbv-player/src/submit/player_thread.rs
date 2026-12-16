@@ -148,6 +148,7 @@ pub(super) fn run_player_thread(mut start: PlayerThreadStart) {
         wakeup_read_fd,
         run_exited,
         handoff_overrides,
+        run_observed,
         ..
     } = start;
     let (reporter, progress) =
@@ -169,6 +170,7 @@ pub(super) fn run_player_thread(mut start: PlayerThreadStart) {
             contexts,
             prepared_source: Some(active_prepared_source),
             handoff_overrides,
+            run_observed,
         },
     );
     session.run(
