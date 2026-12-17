@@ -6,8 +6,10 @@
 //! the indent above the row and the well below it.
 //!
 //! It paints the parts of the base's flat row a tree root uses, and none of the
-//! ones it does not: the Fact columns and the Large layout's description belong
-//! to a list that lays its rows out by column, and a tree names no List layout.
+//! ones it does not: the Large layout's description belongs to a list that lays
+//! its rows out by column, and a tree names no List layout. The Fact columns
+//! paint only where the frame's header names them, so a tree that names none
+//! (Music, Shows, Playlists) paints none.
 //!
 //! The row's left padding is its own [`TreeExtra::Item`] inset (design D1): a
 //! root under a band starts at 30 px, one indent in from the band's text, and a
@@ -26,8 +28,8 @@ use dioxus_native::prelude::*;
 
 use crate::window::components::list::RowExtra;
 use crate::window::components::list::host::{
-    ROW_GAP_PX, cluster, face_class, flat_title_block, plain_trail, row_fill, row_host_style,
-    row_markers, title, toggle_hover_end, trail_class, trail_tone, tree_row_thumb,
+    ROW_GAP_PX, cluster, face_class, fact_cell, flat_title_block, plain_trail, row_fill,
+    row_host_style, row_markers, title, toggle_hover_end, trail_class, trail_tone, tree_row_thumb,
 };
 use crate::window::components::list::row::LevelRow;
 use crate::window::components::play_mark::{RowPlay, episode_progress};
@@ -75,8 +77,8 @@ pub(super) fn root(paint: &LevelRow<'_, TreeExtra>) -> Element {
         || canvas_var("muted"),
         |play| play.secondary_tone().to_owned(),
     );
-    // A tree offers no List layout (design D6): the title block paints no Fact
-    // column and no description line, and takes the row's remaining width.
+    // A tree offers no List layout (design D6): the title block paints no
+    // description line, and takes the row's remaining width.
     let title = flat_title_block(
         &row.cells,
         &title_css,
@@ -125,6 +127,11 @@ pub(super) fn root(paint: &LevelRow<'_, TreeExtra>) -> Element {
                 ..row_markers(row, state),
                 {thumb}
                 {title}
+                // The Fact columns the row's width holds, between the title and
+                // the trail (change `movies-grouped-tree-view` design D5).
+                for cell in row.fact_columns.iter() {
+                    {fact_cell(cell)}
+                }
                 if let Some(trail) = trail {
                     {trail}
                 }

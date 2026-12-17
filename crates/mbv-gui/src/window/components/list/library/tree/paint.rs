@@ -20,10 +20,11 @@
 use std::collections::HashMap;
 
 use crate::bridge::frame::list::{GuiListFrame, GuiListRowFrame, GuiRowKey, GuiRowRole};
-use crate::window::components::list::row::WellEdge;
+use crate::window::components::list::row::{FactColumnCell, WellEdge};
 use crate::window::components::list::{ListRow, RowMotion};
 use crate::window::list_states::ListState;
 
+use super::super::fact_columns::row_column;
 use super::super::rows::filter_match;
 use super::rows::sibling_positions;
 use super::{TreeExtra, WellInset, narrowing};
@@ -183,7 +184,7 @@ fn item_extra(
 /// open — or when the ancestor that closed it is a node this render shrinks
 /// out; a `Field` row paints under its parent while the draft names it, open
 /// parent or not.
-pub(super) fn painted(frame: &GuiListFrame, state: &ListState) -> TreePaint {
+pub(super) fn painted(frame: &GuiListFrame, state: &ListState, shown_columns: usize) -> TreePaint {
     let filter_narrowing = narrowing(&state.filter);
     // A field row carries no searchable text: its title is the input's
     // accessible name, so the filter keeps it whatever the user typed.
@@ -271,6 +272,9 @@ pub(super) fn painted(frame: &GuiListFrame, state: &ListState) -> TreePaint {
                 let slot = rows.len();
                 let mut painted = ListRow::from_frame(row.clone(), extra);
                 painted.motion = inherited;
+                if row.role == GuiRowRole::Root {
+                    painted.fact_columns = root_fact_columns(frame, row, shown_columns);
+                }
                 rows.push(painted);
                 if joins_well {
                     run.push(slot);
@@ -285,6 +289,28 @@ pub(super) fn painted(frame: &GuiListFrame, state: &ListState) -> TreePaint {
         rows,
         open: open_facts,
     }
+}
+
+/// The Fact columns a tree `Root` row paints (change
+/// `movies-grouped-tree-view` design D5): the first `shown` of the header's
+/// columns, each with the row's own value at that column's index, so an empty
+/// value keeps its cell and the columns align down the rows.
+fn root_fact_columns(
+    frame: &GuiListFrame,
+    row: &GuiListRowFrame,
+    shown: usize,
+) -> Vec<FactColumnCell> {
+    frame
+        .header
+        .columns
+        .iter()
+        .take(shown)
+        .enumerate()
+        .map(|(index, kind)| FactColumnCell {
+            column: row_column(*kind),
+            value: row.columns.get(index).cloned().flatten(),
+        })
+        .collect()
 }
 
 /// Paint the rename draft's `Field` row (design D6): it paints under its parent

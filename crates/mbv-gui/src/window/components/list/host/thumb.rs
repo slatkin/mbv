@@ -50,7 +50,7 @@ const LARGE_AUDIO_HEIGHT_PX: f32 = 96.0;
 /// A tree root row's art box, in logical pixels (change
 /// `tree-list-visual-hierarchy` design D2, D6): the tree's own landscape box,
 /// shorter than the Compact one so the root row's 44 px height holds it.
-const TREE_THUMB_WIDTH_PX: f32 = 58.0;
+pub(in crate::window::components::list) const TREE_THUMB_WIDTH_PX: f32 = 58.0;
 const TREE_THUMB_HEIGHT_PX: f32 = 32.0;
 
 /// The thumb box's corner radius (design D3).

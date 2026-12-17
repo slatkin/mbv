@@ -16,7 +16,7 @@ use rstest::rstest;
 use crate::bridge::frame::list::GuiFactColumn;
 use crate::gui_core::GuiListLayout;
 
-use super::fit_fact_columns;
+use super::{fit_fact_columns, fit_tree_fact_columns};
 
 /// The width a Compact row spends before its first Fact column, in logical
 /// pixels: the layout's 72 px art box.
@@ -90,4 +90,38 @@ fn the_measured_row_width_holds_the_first_columns_that_fit(
     #[case] shown: usize,
 ) {
     assert_eq!(fit_fact_columns(list_width, columns, layout), shown);
+}
+
+/// The width a tree `Root` row spends before its first Fact column, in logical
+/// pixels (change `movies-grouped-tree-view` design D5): the 30 px banded inset,
+/// the 14 px right inset, the 58 px tree thumb, the title's 200 px minimum, the
+/// 12 px mark place, and the two 12 px gaps.
+const TREE_BASE_ROW_PX: f32 = 30.0 + 14.0 + 58.0 + 200.0 + 12.0 + 2.0 * 12.0;
+
+/// Contract (change `movies-grouped-tree-view` design D5): a tree root's fit
+/// takes its columns from the front of the header's order, drops the ones the
+/// width cannot hold, and holds none when the header names none.
+#[rstest]
+#[case::no_columns(TREE_BASE_ROW_PX + 1000.0, &[], 0)]
+#[case::below_the_year(
+    TREE_BASE_ROW_PX + YEAR_PX - 1.0,
+    &[GuiFactColumn::Year, GuiFactColumn::Runtime, GuiFactColumn::Genre],
+    0
+)]
+#[case::year_and_runtime(
+    TREE_BASE_ROW_PX + YEAR_PX + RUNTIME_PX,
+    &[GuiFactColumn::Year, GuiFactColumn::Runtime, GuiFactColumn::Genre],
+    2
+)]
+#[case::all_fit(
+    TREE_BASE_ROW_PX + YEAR_PX + RUNTIME_PX + GENRE_PX,
+    &[GuiFactColumn::Year, GuiFactColumn::Runtime, GuiFactColumn::Genre],
+    3
+)]
+fn a_tree_root_holds_the_first_columns_its_width_fits(
+    #[case] list_width: f32,
+    #[case] columns: &[GuiFactColumn],
+    #[case] shown: usize,
+) {
+    assert_eq!(fit_tree_fact_columns(list_width, columns), shown);
 }

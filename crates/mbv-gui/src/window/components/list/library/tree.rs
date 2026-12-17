@@ -76,6 +76,9 @@ use motion::{moving, use_tree_motion};
 use paint::painted;
 use pinned::{BandWiring, pinned_band, pinned_band_height, rail_region};
 use rows::use_tree_rows;
+
+use super::fact_columns::fit_tree_fact_columns;
+use super::view::row_width;
 pub(super) use write::{intent_sink, key_activate, key_toggle, rename_cells, settle_anchor};
 
 #[cfg(test)]
@@ -401,7 +404,9 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     // record, so a scroll tick rebuilds none of them. The published facts are
     // what the window's movement keys and Enter measure against, so no key press
     // walks the frame.
-    let tree = use_tree_rows(&section, &state, heights, &link, &states);
+    let rows_width = row_width(states.scroll(&id).viewport_width);
+    let shown_columns = fit_tree_fact_columns(rows_width, &frame.header.columns);
+    let tree = use_tree_rows(&section, &state, heights, &link, &states, shown_columns);
     let cached = tree.cached.clone();
     let rows: Arc<[ListRow<GuiRowKey, TreeExtra>]> = Arc::clone(&cached.rows);
     let open = Arc::clone(&tree.open);

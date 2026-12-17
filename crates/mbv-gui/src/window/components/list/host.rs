@@ -71,9 +71,9 @@ use crate::window::theme::{EfToken, canvas_var, ef_var};
 
 // The shared parts a level's own painter reads: the cell layouts.
 pub(super) use cells::{
-    flat_title_block, leaf_title, plain_trail, title, trail_class, trail_width,
+    fact_cell, flat_title_block, leaf_title, plain_trail, title, trail_class, trail_width,
 };
-pub(super) use thumb::{media_of, thumb_width, tree_row_thumb};
+pub(super) use thumb::{TREE_THUMB_WIDTH_PX, media_of, thumb_width, tree_row_thumb};
 
 /// The row box's left and right padding, in logical pixels (design D3; change
 /// `tree-list-visual-hierarchy` design D2): the one inset a flat row, a tree's

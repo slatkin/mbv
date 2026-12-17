@@ -9,13 +9,16 @@ use blitz_dom::Document as _;
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
-use crate::bridge::frame::list::{GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowKey, GuiRowRole};
+use crate::bridge::frame::list::{
+    GuiFactColumn, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowKey, GuiRowRole,
+};
 use crate::bridge::intent::GuiListIntent;
 use crate::window::components::list::host::RowHost;
-use crate::window::components::list::row::WellEdge;
+use crate::window::components::list::row::{FactColumnCell, WellEdge};
 use crate::window::components::list::{ListRow, ListSink, RowState};
 use crate::window::test_fixture::{attribute_values, marked_values, poll_until_idle};
 
+use super::super::super::fact_columns::row_column;
 use super::super::geometry::{TREE_BRANCH_ROW_HEIGHT, TREE_LEAF_ROW_HEIGHT, TREE_ROOT_ROW_HEIGHT};
 use super::super::{TreeExtra, WellInset};
 use super::{list_id, role_row};
@@ -349,4 +352,56 @@ fn a_leaf_indents_under_a_branch_and_not_under_a_root() {
         "the leaf under a root painted no well inset: {}",
         styles[1]
     );
+}
+
+/// Contract (change `movies-grouped-tree-view` design D5): a root that carries
+/// Fact column cells paints each cell's box between its title and its trail,
+/// and a root that carries none paints none.
+#[test]
+fn a_root_paints_its_fact_columns_between_the_title_and_the_trail() {
+    let mut with_columns = root_row(WellInset::Banded, "show");
+    with_columns.fact_columns = vec![FactColumnCell {
+        column: row_column(GuiFactColumn::Year),
+        value: None,
+    }];
+    let doc = root_document(with_columns);
+
+    assert_eq!(
+        attribute_values(&doc, "data-list-fact-column"),
+        ["year"],
+        "the root did not paint its Fact column cell"
+    );
+    let bare = root_document(root_row(WellInset::Banded, "show"));
+    assert!(
+        attribute_values(&bare, "data-list-fact-column").is_empty(),
+        "a root with no cells painted a Fact column"
+    );
+}
+
+/// One root row through the shared row host, after its first build settled.
+fn root_document(row: ListRow<GuiRowKey, TreeExtra>) -> DioxusDocument {
+    let mut doc = DioxusDocument::new(
+        VirtualDom::new_with_props(
+            |row: ListRow<GuiRowKey, TreeExtra>| {
+                let sink = ListSink::new(
+                    list_id(),
+                    Callback::new(|_: GuiListIntent| {}),
+                    Callback::new(|key: GuiRowKey| key),
+                );
+                rsx! {
+                    RowHost::<TreeExtra> {
+                        row,
+                        state: RowState::default(),
+                        height: TREE_ROOT_ROW_HEIGHT,
+                        sender: sink.sender(),
+                    }
+                }
+            },
+            row,
+        ),
+        DocumentConfig::default(),
+    );
+    doc.initial_build();
+    poll_until_idle(&mut doc);
+    doc
 }

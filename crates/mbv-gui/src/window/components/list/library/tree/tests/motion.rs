@@ -267,7 +267,7 @@ fn only_the_rows_a_growing_node_revealed_are_marked_enter() {
         ..ListState::default()
     };
     assert_eq!(
-        painted_motions(&painted(&wells_frame(1), &state)),
+        painted_motions(&painted(&wells_frame(1), &state, 0)),
         vec![
             ("Show".to_owned(), RowMotion::None),
             ("show-leaf-0".to_owned(), RowMotion::None),
@@ -293,7 +293,7 @@ fn a_closed_nodes_children_paint_leave_and_carry_no_open_fact() {
         }),
         ..ListState::default()
     };
-    let paint = painted(&accordion_frame(), &state);
+    let paint = painted(&accordion_frame(), &state, 0);
     assert_eq!(
         painted_motions(&paint),
         vec![

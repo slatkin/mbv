@@ -420,7 +420,7 @@ fn a_branch_swatch_position_counts_the_frames_branch_rows_under_its_root_and_a_f
         ..ListState::default()
     };
     assert_eq!(
-        painted_siblings(&painted(&frame, &state)),
+        painted_siblings(&painted(&frame, &state, 0)),
         vec![
             ("First season".to_owned(), 0),
             ("Second season".to_owned(), 1),
@@ -433,7 +433,7 @@ fn a_branch_swatch_position_counts_the_frames_branch_rows_under_its_root_and_a_f
         ..state
     };
     assert_eq!(
-        painted_siblings(&painted(&frame, &filtered)),
+        painted_siblings(&painted(&frame, &filtered, 0)),
         vec![("Second season".to_owned(), 1)],
         "the filter re-counted the branch it kept"
     );
@@ -475,7 +475,7 @@ fn a_well_edge_follows_its_painted_run(#[case] len: usize, #[case] expected: Vec
         open: vec![key("Show"), key("Season"), key("Other")],
         ..ListState::default()
     };
-    let paint = painted(&wells_frame(len), &state);
+    let paint = painted(&wells_frame(len), &state, 0);
     assert_eq!(
         painted_wells(&paint),
         expected,
@@ -497,7 +497,7 @@ fn an_open_seasons_episodes_share_the_seasons_well_run() {
         open: vec![key("Show"), key("Season")],
         ..ListState::default()
     };
-    let paint = painted(&season_frame(), &state);
+    let paint = painted(&season_frame(), &state, 0);
     assert_eq!(
         painted_wells(&paint),
         vec![WellEdge::First, WellEdge::Middle, WellEdge::Last],
@@ -649,7 +649,7 @@ fn a_second_playlist_open_leaves_one_open_key() {
 
 /// The painted rows and layout the tree builds for `frame` at `state`.
 fn painted_list(frame: &GuiListFrame, state: &ListState) -> ListRows<GuiRowKey, TreeExtra> {
-    ListRows::new(painted(frame, state).rows, library_heights(frame), None)
+    ListRows::new(painted(frame, state, 0).rows, library_heights(frame), None)
 }
 
 /// Publish `list` as the tree's painted facts (design D2, D3): the layout and

@@ -15,8 +15,8 @@ use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
 use crate::bridge::frame::list::{
-    GuiChoiceKey, GuiListFrame, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionsFrame,
-    GuiRowKey, GuiRowRole, GuiRowSwitchFrame, GuiRowSwitchOptionFrame,
+    GuiChoiceKey, GuiFactColumn, GuiListFrame, GuiMetaKindFrame, GuiMetaSegmentFrame,
+    GuiRowActionsFrame, GuiRowKey, GuiRowRole, GuiRowSwitchFrame, GuiRowSwitchOptionFrame,
 };
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::core_thread::CoreInput;
@@ -85,7 +85,7 @@ fn a_collections_artist_roots_get_the_root_group_and_tray() {
         open: vec![key("Jazz"), key("Alice"), key("Blue")],
         ..ListState::default()
     };
-    let paint = painted(&collection_frame(), &state);
+    let paint = painted(&collection_frame(), &state, 0);
     assert_eq!(
         painted_siblings(&paint),
         vec![("Blue".to_owned(), 0)],
@@ -103,6 +103,68 @@ fn a_collections_artist_roots_get_the_root_group_and_tray() {
     );
 }
 
+/// Contract (change `movies-grouped-tree-view` design D5): the walk gives a
+/// `Root` row the first `shown` of the header's Fact columns with the row's own
+/// values, and gives a band or any other role none.
+#[test]
+fn a_root_row_takes_the_shown_fact_columns_and_a_band_takes_none() {
+    let mut frame = tree_frame(vec![
+        role_row("Recent", GuiRowRole::Collection, 0, true),
+        role_row("Heat", GuiRowRole::Root, 1, false),
+    ]);
+    frame.header.columns = vec![GuiFactColumn::Year, GuiFactColumn::Runtime];
+    frame.rows = Arc::from(
+        frame
+            .rows
+            .iter()
+            .cloned()
+            .map(|mut row| {
+                row.columns = vec![Some(year("1995")), None];
+                row
+            })
+            .collect::<Vec<_>>(),
+    );
+    let state = ListState {
+        open: vec![key("Recent")],
+        ..ListState::default()
+    };
+
+    let paint = painted(&frame, &state, 1);
+
+    let cells = |name: &str| -> Vec<(GuiFactColumn, Option<String>)> {
+        paint
+            .rows
+            .iter()
+            .find(|row| row.key == key(name))
+            .map(|row| {
+                row.fact_columns
+                    .iter()
+                    .map(|cell| {
+                        (
+                            cell.column.kind,
+                            cell.value.as_ref().map(|value| value.text.clone()),
+                        )
+                    })
+                    .collect()
+            })
+            .expect("the tree paints the row")
+    };
+    assert_eq!(
+        cells("Heat"),
+        vec![(GuiFactColumn::Year, Some("1995".to_owned()))],
+        "the root did not take the one shown column with its value"
+    );
+    assert_eq!(cells("Recent"), Vec::new(), "a band took a Fact column");
+}
+
+/// A Year meta segment.
+fn year(text: &str) -> GuiMetaSegmentFrame {
+    GuiMetaSegmentFrame {
+        text: text.to_owned(),
+        kind: GuiMetaKindFrame::Plain,
+    }
+}
+
 /// Contract (design D5, spec "A filter match under a closed collection opens
 /// it"): the filter keeps every collection it matches through, so a match under
 /// a collection the user never opened still paints.
@@ -112,7 +174,7 @@ fn a_filter_match_under_a_closed_collection_opens_it() {
         filter: "Blue 2".to_owned(),
         ..ListState::default()
     };
-    let paint = painted(&collection_frame(), &state);
+    let paint = painted(&collection_frame(), &state, 0);
     assert_eq!(
         paint.open.get(&key("Jazz")),
         Some(&true),
@@ -129,7 +191,7 @@ fn a_filter_match_under_a_closed_collection_opens_it() {
 /// row.
 #[test]
 fn closed_collections_paint_no_letter_heading() {
-    let paint = painted(&collection_frame(), &ListState::default());
+    let paint = painted(&collection_frame(), &ListState::default(), 0);
     assert_eq!(
         painted_titles(&paint),
         vec!["Jazz".to_owned(), "Soul".to_owned()],
@@ -152,7 +214,7 @@ fn sent_acts(rx: &mpsc::Receiver<CoreInput>) -> Vec<GuiListAct> {
 /// layout, the painted keys, the painted open facts, and the parent index of
 /// `frame` at `state`.
 fn publish_key_facts(states: &ListStates, frame: &GuiListFrame, state: &ListState) {
-    let paint = painted(frame, state);
+    let paint = painted(frame, state, 0);
     let cached = ListRows::new(paint.rows, library_heights(frame), None);
     states.publish_painted(
         &frame.id,

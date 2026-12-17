@@ -79,6 +79,10 @@ struct Deps {
     filter_closed: Vec<GuiRowKey>,
     rename: Option<RenameDraft>,
     motion: Option<TreeMotion>,
+    /// How many of the header's Fact columns the root rows hold at the
+    /// measured width: the fit's count, never the raw width, so a tree with no
+    /// columns rebuilds on no resize.
+    shown_columns: usize,
 }
 
 /// The hook's cache: the dependencies the artifact was built from and the
@@ -99,6 +103,7 @@ pub(super) fn use_tree_rows(
     heights: RowHeights,
     link: &CoreLink,
     states: &ListStates,
+    shown_columns: usize,
 ) -> TreeRows {
     let deps = Deps {
         section: SectionRef::clone(section),
@@ -107,6 +112,7 @@ pub(super) fn use_tree_rows(
         filter_closed: state.filter_closed.clone(),
         rename: state.rename.clone(),
         motion: state.motion.clone(),
+        shown_columns,
     };
     let mut cache: Cache = use_hook(|| CopyValue::new(None));
     let dirty = cache.peek().as_ref().is_none_or(|(held, _)| held != &deps);
@@ -229,7 +235,7 @@ fn build(
 ) -> TreeRows {
     let frame = &*deps.section;
     let id = frame.id.clone();
-    let paint = painted(frame, state);
+    let paint = painted(frame, state, deps.shown_columns);
     let open = Arc::new(paint.open);
     let mut rows = paint.rows;
     // The rows this render shrinks out are no published fact of the list's

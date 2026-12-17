@@ -46,10 +46,11 @@
 //! [`TITLE_MINIMUM_PX`] are the host's, and [`PLAY_MARK_SLOT_PX`] is the play
 //! mark's.
 
+use super::tree::geometry::{TREE_BANDED_INSET_PX, TREE_INSET_PX};
 use crate::bridge::frame::list::GuiFactColumn;
 use crate::gui_core::GuiListLayout;
 use crate::window::components::list::host::{
-    ROW_GAP_PX, ROW_PADDING_PX, TITLE_MINIMUM_PX, thumb_width,
+    ROW_GAP_PX, ROW_PADDING_PX, TITLE_MINIMUM_PX, TREE_THUMB_WIDTH_PX, thumb_width,
 };
 use crate::window::components::list::row::RowFactColumn;
 use crate::window::components::play_mark::PLAY_MARK_SLOT_PX;
@@ -144,6 +145,31 @@ pub(super) fn fit_fact_columns(
         if layout == GuiListLayout::Large && *column == GuiFactColumn::Description {
             break;
         }
+        let needed = column_width(*column) + ROW_GAP_PX;
+        if used + needed > list_width {
+            break;
+        }
+        used += needed;
+        shown += 1;
+    }
+    shown
+}
+
+/// How many of `columns` a tree `Root` row `list_width` pixels wide holds
+/// (change `movies-grouped-tree-view` design D5): the fit of
+/// [`fit_fact_columns`] over the root row's own spend before its first column —
+/// the banded inset, the row's right inset, the tree thumb, the title's minimum,
+/// the mark place, and the two flex gaps. A tree with no columns holds none.
+#[must_use]
+pub(super) fn fit_tree_fact_columns(list_width: f32, columns: &[GuiFactColumn]) -> usize {
+    let mut used = TREE_BANDED_INSET_PX
+        + TREE_INSET_PX
+        + TREE_THUMB_WIDTH_PX
+        + TITLE_MINIMUM_PX
+        + PLAY_MARK_SLOT_PX
+        + 2.0 * ROW_GAP_PX;
+    let mut shown = 0;
+    for column in columns {
         let needed = column_width(*column) + ROW_GAP_PX;
         if used + needed > list_width {
             break;
