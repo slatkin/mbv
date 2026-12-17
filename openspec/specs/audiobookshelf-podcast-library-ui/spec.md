@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Provides an Audiobookshelf podcast browsing experience: a grouped accordion tree (Incoming plus one band per subscribed show), with a Wide-only episode hero over the parent show's cover and ordinary episode rows in every other geometry.
+Provides an Audiobookshelf podcast browsing experience: a grouped accordion tree of one band per subscribed show under a Library summary panel whose Recent tab holds the newest downloaded episodes, with a Wide-only episode hero over the parent show's cover and ordinary episode rows in every other geometry.
 
 ## Related
 
@@ -17,7 +17,9 @@ Provides an Audiobookshelf podcast browsing experience: a grouped accordion tree
 - [Library panel](../../../CONTEXT.md#library-panel)
 - [Collection row](../../../CONTEXT.md#collection-row)
 - [Tree list](../../../CONTEXT.md#tree-list)
+- [Library summary panel](../../../CONTEXT.md#library-summary-panel)
 - [gui-tree-navigation](../gui-tree-navigation/spec.md)
+- [gui-library-summary-panel](../gui-library-summary-panel/spec.md)
 - [library-panel](../library-panel/spec.md)
 - [library-list-hero](../library-list-hero/spec.md)
 - [pill-selector-presentation](../pill-selector-presentation/spec.md)
@@ -79,17 +81,22 @@ without moving the image or changing the shared hero's structural rules.
 
 ### Requirement: Podcast libraries render a grouped accordion tree browser
 
-An Audiobookshelf podcast library SHALL render through the GUI Library panel as a grouped accordion tree list. Its top-level category bands SHALL be Incoming (with an inline 7, 14, or 30 day window switch) followed by a spacer and one band per subscribed show holding downloaded episodes, ordered alphabetically by show title. Open bands SHALL list episodes newest-first by publish date with no age-group or letter headings. Selecting an episode SHALL show its Hero; activating it SHALL play it.
+An Audiobookshelf podcast library SHALL render through the GUI Library panel as a grouped accordion tree list. Its top-level category bands SHALL be one band per subscribed show holding downloaded episodes, ordered alphabetically by show title, with no Incoming band, no Favourites band, and no spacer. Open bands SHALL list episodes newest-first by publish date with no age-group or letter headings. Selecting an episode SHALL show its Hero; activating it SHALL play it. The library's downloaded episodes inside the active 7, 14, or 30 day window SHALL appear in the Recent tab of its Library summary panel above the tree.
 
 #### Scenario: Podcast library paints its grouped tree
 
 - **WHEN** an Audiobookshelf podcast library paints with subscribed shows available
-- **THEN** the list shows Incoming (with its 7 / 14 / 30 day window switch), a spacer, and one band per non-empty subscribed show
-- **AND** no pill row, collection dropdown, sort control, List layout switch, or letter rail renders
+- **THEN** the list shows one band per non-empty subscribed show
+- **AND** no Incoming band, no spacer, no pill row, collection dropdown, sort control, List layout switch, or letter rail renders
+
+#### Scenario: The Recent tab holds the newest downloaded episodes
+
+- **WHEN** an Audiobookshelf podcast library paints its Library summary panel
+- **THEN** the Recent tab lists the downloaded episodes inside the active rolling window, newest first by publish date, with its 7 / 14 / 30 day window switch
 
 #### Scenario: Selecting an episode updates the Hero
 
-- **WHEN** the user selects a downloaded episode row under Incoming or a show band
+- **WHEN** the user selects a downloaded episode row in the Recent tab or under a show band
 - **THEN** the Hero updates to that episode's title, parent show name, duration, publish date, description, and parent show cover
 
 #### Scenario: Activating an episode plays it

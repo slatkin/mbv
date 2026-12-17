@@ -24,7 +24,9 @@ Defines how a flat GUI Library list uses the width of the Library column: the Li
 - [Favourite](../../../CONTEXT.md#favourite)
 - [Podcast](../../../CONTEXT.md#podcast)
 - [GUI Client](../../../CONTEXT.md#gui-client)
+- [Library summary panel](../../../CONTEXT.md#library-summary-panel)
 - [gui-client](../gui-client/spec.md)
+- [gui-library-summary-panel](../gui-library-summary-panel/spec.md)
 - [gui-tree-navigation](../gui-tree-navigation/spec.md)
 - [library-row-artwork](../library-row-artwork/spec.md)
 - [shared-list-components](../shared-list-components/spec.md)
@@ -35,7 +37,7 @@ Defines how a flat GUI Library list uses the width of the Library column: the Li
 
 ### Requirement: A flat Library list offers three List layouts
 
-Each flat Library list of a destination SHALL offer three List layouts: Compact list, Large list, and Thumbnails. Compact list SHALL be the default. Home, a plain non-movie Emby library, a Movies library in Flat mode, Audiobooks, Feeds, and every Favourites view SHALL offer them. The Music, Shows, Movies Grouped, Emby homevideos feed-view, and Podcasts tree lists, Search results, a Hero list band, and the Playlists screen SHALL offer no List layout.
+Each flat Library list of a destination SHALL offer Compact list (default), Large list, and Thumbnails: Home, plain non-movie Emby, Movies Flat, Podcasts (while flat), Audiobooks, and Feeds. Tree lists (Music, Shows, Movies Grouped, homevideos feed-view), the Library summary panel, Search results, Hero list bands, and Playlists SHALL offer no List layout.
 
 #### Scenario: A Movies library opens for the first time
 
@@ -50,7 +52,7 @@ Each flat Library list of a destination SHALL offer three List layouts: Compact 
 
 #### Scenario: A tree list has no switch
 
-- **WHEN** the Music destination, a Shows destination, an Emby homevideos feed-view destination, or a Podcasts destination paints its list
+- **WHEN** the Music destination, a Shows destination, or an Emby homevideos feed-view destination paints its list
 - **THEN** no List layout switch shows and the tree paints as before
 
 ### Requirement: The List layout switch sits on the title line
@@ -214,7 +216,7 @@ In the Compact and Large list layouts, and in a tree list whose rows carry Fact 
 
 ### Requirement: Each destination names its Fact columns
 
-The Fact columns SHALL be, in priority order after the title: a plain Emby library (including a Movies library in both Grouped and Flat modes): year, runtime, genre. Audiobooks: duration, narrator, genre. Feeds: date, duration. Home: its trailing text. A Favourites view SHALL use its library's columns. An item with no value SHALL leave its cell empty.
+The Fact columns SHALL be, in priority order after the title: a plain Emby library (including a Movies library in both Grouped and Flat modes): year, runtime, genre. Audiobooks: duration, narrator, genre. Feeds: date, duration. Home: its trailing text. An item with no value SHALL leave its cell empty.
 
 #### Scenario: A Podcasts row at full width
 
