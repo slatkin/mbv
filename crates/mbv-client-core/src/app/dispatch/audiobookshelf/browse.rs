@@ -19,6 +19,28 @@ mod books;
 /// many shows fills in progressively).
 pub(in crate::app) const MAX_PODCAST_DETAILS_IN_FLIGHT: usize = 4;
 
+/// The shows the committed detail scope requires a per-show episode fetch for
+/// (design D2 of `podcasts-grouped-tree-view`): none while every tree group is
+/// closed, one show while that show's group is open, and every listed show
+/// while the `Incoming` group is open — a show the catalog reports as empty
+/// (`num_episodes == Some(0)`) has nothing to fetch. One resolution serves the
+/// fan-out, the tab-activation refresh, and F5, so the closed-tree rule holds
+/// on every path.
+pub(in crate::app) fn podcast_scope_required_shows(
+    state: &mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseState,
+) -> Vec<String> {
+    match &state.detail_scope {
+        PodcastDetailScope::None => Vec::new(),
+        PodcastDetailScope::Show(id) => vec![id.clone()],
+        PodcastDetailScope::AllShows => state
+            .shows
+            .iter()
+            .filter(|show| show.num_episodes != Some(0))
+            .map(|show| show.library_item_id.clone())
+            .collect(),
+    }
+}
+
 impl App {
     /// Resolve the browse kind for Audiobookshelf library `index` from its
     /// `media_type`, once. This is the single resolution point the
@@ -95,9 +117,14 @@ impl App {
         let Some(state) = self.audiobookshelf_browse.get_mut(index) else {
             return;
         };
+        // A show whose fetch failed is not re-requested on the ordinary lazy
+        // path: the failure mark keeps a repaint from re-issuing it forever. A
+        // reopen or a refresh clears the mark (or forces the request) and
+        // retries.
         if !force
             && (state.detail_cache.contains_key(&library_item_id)
-                || state.detail_loading_ids.contains_key(&library_item_id))
+                || state.detail_loading_ids.contains_key(&library_item_id)
+                || state.detail_failed_ids.contains(&library_item_id))
         {
             return;
         }
@@ -192,32 +219,22 @@ impl App {
         });
     }
 
-    /// The lazy episode fan-out (design D5, task 3.3): the committed pill
-    /// decides the required shows — a show pill needs that show; a state
-    /// pill needs every listed show. Shows already cached or in flight are
-    /// skipped, so each show is fetched at most once per session and
-    /// re-arming after an arrival is idempotent; the in-flight cap bounds
-    /// the batch. Only the active tab's library fans out: an inactive tab
-    /// has no viewed pill to load for.
+    /// The lazy episode fan-out (design D5, task 3.3; design D2 of
+    /// `podcasts-grouped-tree-view`): the committed detail scope decides the
+    /// required shows — a closed tree needs none, a show group needs that
+    /// show, and the `Incoming` group needs every listed non-empty show.
+    /// Shows already cached, in flight, or failed are skipped, so each show is
+    /// fetched at most once per session and re-arming after an arrival is
+    /// idempotent; the in-flight cap bounds the batch. Only the active tab's
+    /// library fans out: an inactive tab has no viewed group to load for.
     pub fn start_audiobookshelf_podcast_fan_out(&mut self, index: usize) {
         if self.tab.library_index(ServiceKind::Audiobookshelf) != Some(index) {
             return;
         }
-        let required: Vec<String> = {
-            let Some(state) = self.audiobookshelf_browse.get(index) else {
-                return;
-            };
-            match &state.detail_scope {
-                PodcastDetailScope::Show(id) => vec![id.clone()],
-                // A closed scope still fans out to every listed show: the
-                // zero-fetch rule lands with the scope setter (design D2).
-                PodcastDetailScope::None | PodcastDetailScope::AllShows => state
-                    .shows
-                    .iter()
-                    .map(|show| show.library_item_id.clone())
-                    .collect(),
-            }
+        let Some(state) = self.audiobookshelf_browse.get(index) else {
+            return;
         };
+        let required = podcast_scope_required_shows(state);
         for id in required {
             let in_flight = self.audiobookshelf_browse[index].detail_loading_ids.len();
             if in_flight >= MAX_PODCAST_DETAILS_IN_FLIGHT {
@@ -272,19 +289,11 @@ impl App {
             };
             state.error = None;
             let request = state.begin_catalog_replacement();
-            // The active pill scopes the episode refetch (design D2/D5): one
-            // show for a show pill, every published show for a state pill.
-            // Their old episodes stay published until each fresh result lands.
-            let required = match &state.detail_scope {
-                PodcastDetailScope::Show(id) => vec![id.clone()],
-                // A closed scope still fans out to every published show: the
-                // zero-fetch rule lands with the scope setter (design D2).
-                PodcastDetailScope::None | PodcastDetailScope::AllShows => state
-                    .shows
-                    .iter()
-                    .map(|show| show.library_item_id.clone())
-                    .collect(),
-            };
+            // The committed scope bounds the episode refetch (design D2/D5):
+            // a closed tree re-requests nothing, a show group refetches that
+            // show, and the `Incoming` group the non-empty listed shows. Their
+            // old episodes stay published until each fresh result lands.
+            let required = podcast_scope_required_shows(state);
             state.begin_detail_refresh(required);
             (
                 state.library.id.clone(),

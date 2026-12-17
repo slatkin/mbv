@@ -74,18 +74,46 @@ impl App {
         }
     }
 
-    /// Hold the scope of the podcast library's bounded fan-out, when it
-    /// changes: `Some(id)` scopes it to that show, `None` to every listed
-    /// show. A closed scope is not reachable from this seam.
-    pub fn set_audiobookshelf_show_pill(&mut self, index: usize, show: Option<String>) {
-        let scope = match show {
-            Some(id) => PodcastDetailScope::Show(id),
-            None => PodcastDetailScope::AllShows,
-        };
+    /// Commit the podcast tree's open-group scope for the browse state at
+    /// `index` (design D2 of `podcasts-grouped-tree-view`): `None` while every
+    /// group is closed (zero per-show episode fetches), `AllShows` while the
+    /// `Incoming` group is open, and `Show(id)` while that show's group is the
+    /// only open one. The scope is a value the fan-out reads; committing it
+    /// fetches nothing by itself.
+    pub fn set_audiobookshelf_podcast_scope(&mut self, index: usize, scope: PodcastDetailScope) {
         if let Some(state) = self.audiobookshelf_browse.get_mut(index)
             && state.detail_scope != scope
         {
             state.detail_scope = scope;
         }
+    }
+
+    /// Clear the per-show episode fetch failures held for the browse state at
+    /// `index` — one show's mark when `show_id` is `Some`, or every mark when
+    /// it is `None` — so reopening the group retries the failed shows instead
+    /// of keeping them empty for the session.
+    pub fn clear_audiobookshelf_detail_failed(&mut self, index: usize, show_id: Option<&str>) {
+        let Some(state) = self.audiobookshelf_browse.get_mut(index) else {
+            return;
+        };
+        match show_id {
+            Some(id) => {
+                state.detail_failed_ids.remove(id);
+            }
+            None => state.detail_failed_ids.clear(),
+        }
+    }
+
+    /// The retired pill seam: the podcast tree commits its open-group scope
+    /// through [`App::set_audiobookshelf_podcast_scope`] instead. Kept for the
+    /// mounted component's pill resolution until the tree replaces it: a show
+    /// pill scopes the fan-out to that show, no pill to every listed show (a
+    /// closed tree is unreachable from here).
+    pub fn set_audiobookshelf_show_pill(&mut self, index: usize, show: Option<String>) {
+        let scope = match show {
+            Some(id) => PodcastDetailScope::Show(id),
+            None => PodcastDetailScope::AllShows,
+        };
+        self.set_audiobookshelf_podcast_scope(index, scope);
     }
 }

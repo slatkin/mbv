@@ -247,14 +247,19 @@ impl App {
         // the bounded cap. A rejected payload is still never cached.
         if self.audiobookshelf_runtime.accepts(generation) {
             match result {
-                Ok(episodes) => state.cache_detail(library_item_id, episodes),
+                Ok(episodes) => {
+                    state.detail_failed_ids.remove(&library_item_id);
+                    state.cache_detail(library_item_id, episodes);
+                }
                 Err(_error) => {
                     // A failed refresh keeps the show's prior episodes
-                    // (design D2). A show with no prior content caches an
-                    // empty result so the bounded fan-out does not re-issue
-                    // it forever (design D5).
+                    // (design D2). A show with no prior content records the
+                    // failure instead of caching an empty result (design D2 of
+                    // `podcasts-grouped-tree-view`): the fan-out neither
+                    // re-issues it forever nor mistakes it for an empty show,
+                    // and a reopen or refresh clears the mark and retries.
                     if !state.detail_cache.contains_key(&library_item_id) {
-                        state.cache_detail(library_item_id, Vec::new());
+                        state.detail_failed_ids.insert(library_item_id);
                     }
                 }
             }

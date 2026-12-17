@@ -1,6 +1,5 @@
 use crate::app::App;
 use mbv_queue::ServiceKind;
-use mbv_ui_model::audiobookshelf_browse::PodcastDetailScope;
 use mbv_ui_model::browse::BrowseLevel;
 use mbv_ui_model::browse::{BrowseResting, ServerRows};
 use mbv_ui_model::feed::FeedHomeVideoState;
@@ -333,27 +332,20 @@ impl App {
     }
 
     /// Tab-activation refresh for the podcast tab (design D5): drop the
-    /// committed pill's required shows' landed episode caches, then re-arm
+    /// committed scope's required shows' landed episode caches, then re-arm
     /// the bounded fan-out. A show with a fetch still in flight keeps its
     /// single request: stripping its mark here would re-request it and let
     /// the orphaned response clear the new request's mark, multiplying
     /// requests across tab ping-pong — the in-flight response lands into the
-    /// cache instead. A show pill re-requests that show only; a state pill
-    /// re-requests every listed show.
+    /// cache instead. A closed tree re-requests nothing, a show group
+    /// re-requests that show only, and the `Incoming` group every listed
+    /// non-empty show.
     fn refresh_audiobookshelf_podcast_pill_shows(&mut self, index: usize) {
         let Some(state) = self.audiobookshelf_browse.get_mut(index) else {
             return;
         };
-        let required: Vec<String> = match &state.detail_scope {
-            PodcastDetailScope::Show(id) => vec![id.clone()],
-            // A closed scope still re-requests every listed show: the
-            // zero-fetch rule lands with the scope setter (design D2).
-            PodcastDetailScope::None | PodcastDetailScope::AllShows => state
-                .shows
-                .iter()
-                .map(|show| show.library_item_id.clone())
-                .collect(),
-        };
+        let required =
+            crate::app::dispatch::audiobookshelf::browse::podcast_scope_required_shows(state);
         for id in &required {
             if !state.detail_loading_ids.contains_key(id) {
                 state.detail_cache.remove(id);
