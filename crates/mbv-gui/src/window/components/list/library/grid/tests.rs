@@ -208,6 +208,7 @@ fn tile_frame() -> GuiListFrame {
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,
+            view_switch: None,
         }),
         rows: Arc::from([
             tile_item(

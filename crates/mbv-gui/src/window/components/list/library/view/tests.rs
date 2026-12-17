@@ -94,6 +94,7 @@ fn frame() -> GuiListFrame {
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,
+            view_switch: None,
         }),
         rows: Arc::from([
             item_row(

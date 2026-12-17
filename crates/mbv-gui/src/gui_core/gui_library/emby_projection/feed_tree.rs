@@ -202,6 +202,7 @@ fn list_header(label: Option<&str>) -> GuiListHeaderFrame {
             label: FILTER_TEXT.to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
+        view_switch: None,
     }
 }
 

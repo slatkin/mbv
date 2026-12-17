@@ -140,6 +140,7 @@ fn list_header(frame: &GuiPlaylistsProjection) -> GuiListHeaderFrame {
         choices: Vec::new(),
         filter: None,
         refresh: GuiListRefreshFrame::Idle.with_refreshing(frame.loading),
+        view_switch: None,
     }
 }
 

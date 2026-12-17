@@ -79,6 +79,7 @@ fn feed_location(
         picks: Vec::new(),
         playlists_pick: None,
         feed_incoming_windows: vec![mbv_config::GuiLaunchIncomingWindow { destination, days }],
+        movies_view_modes: Vec::new(),
     }
 }
 

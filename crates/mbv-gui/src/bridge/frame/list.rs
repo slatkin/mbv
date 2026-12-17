@@ -423,6 +423,35 @@ pub struct GuiListHeaderFrame {
     /// Whether the header paints its refresh control, and whether its glyph
     /// spins.
     pub refresh: GuiListRefreshFrame,
+    /// The segmented view switch the band paints after the refresh control,
+    /// `None` on every list but an Emby Movies library's. A press sends
+    /// [`GuiListAct::Choose`](crate::bridge::intent::GuiListAct::Choose) with the switch's id and
+    /// the option's key.
+    pub view_switch: Option<GuiHeaderSwitchFrame>,
+}
+
+/// One segmented view switch on a list header (change
+/// `movies-grouped-tree-view` design D3): its id, its accessible name, and its
+/// options in paint order, one of them active.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiHeaderSwitchFrame {
+    /// The choice id a press sends in `GuiListAct::Choose`.
+    pub id: GuiChoiceId,
+    /// The switch's accessible name.
+    pub label: String,
+    /// The options in paint order.
+    pub options: Vec<GuiHeaderSwitchOptionFrame>,
+}
+
+/// One option of a [`GuiHeaderSwitchFrame`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiHeaderSwitchOptionFrame {
+    /// The key a press sends in `GuiListAct::Choose`.
+    pub key: GuiChoiceKey,
+    /// The label the option paints.
+    pub label: String,
+    /// Whether the option is the active one.
+    pub active: bool,
 }
 
 /// What a list header's refresh control paints (design D6;

@@ -194,6 +194,7 @@ fn list_header(
             label: "Filter episodes".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
+        view_switch: None,
     }
 }
 

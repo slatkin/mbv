@@ -262,6 +262,7 @@ fn list_header(service: ServiceKind, label: Option<&str>) -> GuiListHeaderFrame 
             label: "Filter artists".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
+        view_switch: None,
     }
 }
 
@@ -493,6 +494,7 @@ fn workspace_header() -> GuiListHeaderFrame {
         choices: Vec::new(),
         filter: None,
         refresh: GuiListRefreshFrame::None,
+        view_switch: None,
     }
 }
 

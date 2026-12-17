@@ -91,6 +91,7 @@ fn list_header() -> GuiListHeaderFrame {
         choices: Vec::new(),
         filter: None,
         refresh: GuiListRefreshFrame::None,
+        view_switch: None,
     }
 }
 

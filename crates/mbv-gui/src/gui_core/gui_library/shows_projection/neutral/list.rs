@@ -59,6 +59,7 @@ fn list_header(projection: &GuiShowsProjection, label: Option<&str>) -> GuiListH
             label: "Filter series".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
+        view_switch: None,
     }
 }
 

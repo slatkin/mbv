@@ -22,8 +22,9 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{
-    GuiChoiceEntryFrame, GuiChoiceFrame, GuiChoiceKey, GuiChoiceMarkFrame, GuiListFilterFrame,
-    GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiServiceMarkFrame,
+    GuiChoiceEntryFrame, GuiChoiceFrame, GuiChoiceKey, GuiChoiceMarkFrame, GuiHeaderSwitchFrame,
+    GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
+    GuiServiceMarkFrame,
 };
 use crate::bridge::intent::{GuiListAct, GuiListHeaderAct};
 use crate::gui_core::{GuiListLayout, GuiListSortFrame};
@@ -100,6 +101,7 @@ fn paints_band(header: &GuiListHeaderFrame) -> bool {
     titled
         || header.sort.is_some()
         || header.layout.is_some()
+        || header.view_switch.is_some()
         || !header.choices.is_empty()
         || header.filter.is_some()
         || header.refresh.paints()
@@ -164,6 +166,9 @@ fn trail_slots(
             onsecondary: None,
             attrs: vec![Attribute::new("data-library-refresh", "", None, false)],
         }));
+    }
+    if let Some(switch) = header.view_switch.as_ref() {
+        trail.push(view_switch_control(switch, send));
     }
     if let Some(layout) = header.layout {
         trail.push(layout_control(layout, send));
@@ -320,6 +325,38 @@ fn layout_control(layout: GuiListLayout, send: Callback<GuiListAct>) -> BarSlot 
             None,
             false,
         )],
+    })
+}
+
+/// The view switch (change `movies-grouped-tree-view` design D3): one
+/// segmented control over the frame's own options, directly after the refresh
+/// control. A press sends the option's key as a `Choose` on the switch's id, so
+/// the control names no destination.
+fn view_switch_control(switch: &GuiHeaderSwitchFrame, send: Callback<GuiListAct>) -> BarSlot {
+    let choices = switch
+        .options
+        .iter()
+        .map(|option| {
+            let id = switch.id.clone();
+            let key = option.key.clone();
+            BarTab {
+                label: option.label.clone(),
+                current: option.active,
+                glyph: None,
+                attrs: vec![
+                    Attribute::new("data-library-view-choice", key.as_str(), None, false),
+                    Attribute::new("aria-label", option.label.clone(), None, false),
+                ],
+                onpress: Callback::new(move |()| {
+                    send.call(GuiListAct::Choose(id.clone(), key.clone()));
+                }),
+            }
+        })
+        .collect();
+    BarSlot::Segment(BarSegmentProps {
+        label: switch.label.clone(),
+        choices,
+        attrs: vec![Attribute::new("data-library-view-switch", "", None, false)],
     })
 }
 

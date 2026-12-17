@@ -50,6 +50,7 @@ fn list() -> GuiListFrame {
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,
+            view_switch: None,
         }),
         rows: Vec::new().into(),
         letters: None,

@@ -123,6 +123,7 @@ fn list_header(
             label: "Filter favourites".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
+        view_switch: None,
     }
 }
 

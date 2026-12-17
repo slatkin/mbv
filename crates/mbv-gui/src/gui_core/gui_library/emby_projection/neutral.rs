@@ -233,6 +233,7 @@ fn list_header(
             label: "Filter items".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
+        view_switch: None,
     }
 }
 
