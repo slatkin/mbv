@@ -1,6 +1,9 @@
 //! The Movies grouped tree's neutral frames (change `movies-grouped-tree-view`
-//! design D4): the tree list with its header switch, and the picked movie's
-//! Hero.
+//! design D4): the tree list with its header switch, the picked movie's Hero,
+//! and the summary panel above the tree (change `library-summary-panel` design
+//! D4).
+
+mod summary;
 
 use std::sync::Arc;
 
@@ -11,6 +14,7 @@ use crate::bridge::frame::list::{
     GuiListFrame, GuiListHeaderFrame, GuiListId, GuiListNoticeFrame, GuiListRefreshFrame,
     GuiListShape, GuiRowKey, GuiServiceMarkFrame,
 };
+use crate::bridge::frame::summary::GuiSummaryFrame;
 use crate::gui_core::gui_library::emby_projection::neutral::{
     COLLECTIONS_CHOICE_ID, PLAIN_COLUMNS, emby_hero_frame, filter_placeholder,
 };
@@ -28,15 +32,16 @@ const LOADING_TEXT: &str = "Loading…";
 const FAILED_TEXT: &str = "Couldn’t load this library.";
 
 /// The words the tree paints: loading and failure alone; an empty library
-/// still paints its Recent and Favourites bands.
+/// still paints its letter groups' absence, with the summary panel above it.
 const TEXTS: NoticeTexts = NoticeTexts {
     loading: LOADING_TEXT,
     failed: FAILED_TEXT,
     empty: "",
 };
 
-/// The Movies destination's section frames (design D4): the grouped tree and
-/// its picked movie's Hero, built with the grouped default poster layout.
+/// The Movies destination's section frames (design D4): the grouped tree, its
+/// picked movie's Hero, and the summary panel above the tree, built with the
+/// grouped default poster layout.
 pub(in crate::gui_core::gui_library) fn section(
     core: &mut GuiCore,
     lib_idx: usize,
@@ -54,8 +59,18 @@ pub(in crate::gui_core::gui_library) fn section(
         tabs: Vec::new(),
         current_tab: None,
         home_active: false,
-        summary: None,
+        summary: summary_frame(core, lib_idx),
     }
+}
+
+/// The Movies summary panel (design D4) one build paints: the Recent and
+/// non-empty Favourites tabs. The grouped tree and the flat list both attach
+/// this one frame, so the view switch keeps the panel.
+pub(in crate::gui_core::gui_library) fn summary_frame(
+    core: &GuiCore,
+    lib_idx: usize,
+) -> Option<GuiSummaryFrame> {
+    summary::frame(core, lib_idx)
 }
 
 /// The grouped tree's neutral frame (design D4): the tree shape, its header

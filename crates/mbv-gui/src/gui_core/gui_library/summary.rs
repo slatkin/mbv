@@ -148,3 +148,6 @@ pub(in crate::gui_core::gui_library) fn list_id(destination: &str, lib_idx: usiz
 fn is_played(row: &GuiListRowFrame) -> bool {
     row.play == Some(GuiHomeRowStateFrame::Played)
 }
+
+#[cfg(test)]
+mod tests;

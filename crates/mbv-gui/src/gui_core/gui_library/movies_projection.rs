@@ -1,7 +1,9 @@
 //! The GUI Library's Movies projection (change `movies-grouped-tree-view`
 //! design D2, D4): the catalog read, the grouped tree's rows and pick, the
 //! view-mode state, and the shared vocabulary the Emby projection and the
-//! launch layer read.
+//! launch layer read. The tree holds one row for each three-letter group, and
+//! the summary panel above it carries the Recent and Favourites categories
+//! (change `library-summary-panel` design D4).
 
 pub(crate) mod keys;
 pub(super) mod neutral;
@@ -13,10 +15,9 @@ use std::collections::BTreeMap;
 
 use mbv_client_core::App;
 use mbv_emby_model::EmbyItem;
-use mbv_ui_model::home_latest::emby_date_added_secs;
 use mbv_ui_model::sort_filter::effective_sort_str;
 
-use self::keys::{SPACER, favourite_row_id, letter_row_id, movies_item_id, recent_row_id};
+use self::keys::{letter_row_id, movies_item_id};
 use super::collection::{GuiCollectionTarget, GuiCollections};
 use super::emby::GuiEmbyRootItems;
 use super::emby_projection::neutral::{PLAIN_COLUMNS, item_row};
@@ -25,9 +26,9 @@ use super::launch::destinations::destination_identity;
 use super::letter_group::GuiLetterGroup;
 use super::library_presentation::LibraryPresentation;
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
-use super::list_sort::{GuiListSort, install_by_identity, stored_by_identity};
+use super::list_sort::{install_by_identity, stored_by_identity};
 use super::log_ignored_library_command;
-use super::neutral_common::{child_count, spacer_row};
+use super::neutral_common::child_count;
 use super::projection::sort_letter;
 use super::tabs::GuiDestinationKind;
 use crate::bridge::frame::list::{
@@ -53,9 +54,7 @@ pub(super) struct MoviesCatalog<'a> {
 /// paint order, the pick the
 /// list and Hero resolve, and the header's member-selector facts.
 pub(super) struct GuiMoviesTree {
-    /// The rows in paint order: Recent, its rows, Favourites when non-empty
-    /// with its rows, the spacer when any movie exists, and each non-empty
-    /// letter band with its rows.
+    /// The rows in paint order: each non-empty letter band with its rows.
     pub(super) rows: Vec<GuiListRowFrame>,
     /// Whether the catalog has not landed yet.
     pub(super) loading: bool,
@@ -79,37 +78,6 @@ pub(super) struct GuiMoviesTree {
 pub(super) fn tree(app: &App, gui: &GuiClientState, lib_idx: usize) -> GuiMoviesTree {
     let catalog = movie_catalog(app, gui, lib_idx);
     let mut rows: Vec<GuiListRowFrame> = Vec::new();
-
-    let recent = recent_items(&catalog.items);
-    push_band(
-        app,
-        &mut rows,
-        GuiMoviesSection::Recent,
-        "movie",
-        recent,
-        recent_row_id,
-    );
-
-    let favourites: Vec<&EmbyItem> = catalog
-        .items
-        .iter()
-        .copied()
-        .filter(|item| item.is_favorite)
-        .collect();
-    if !favourites.is_empty() {
-        push_band(
-            app,
-            &mut rows,
-            GuiMoviesSection::Favourites,
-            "favourite",
-            favourites,
-            favourite_row_id,
-        );
-    }
-
-    if !catalog.items.is_empty() {
-        rows.push(spacer_row(SPACER.to_owned()));
-    }
 
     for (group, items) in by_group(&catalog.items) {
         push_band(
@@ -174,22 +142,6 @@ fn movie_catalog<'a>(app: &App, gui: &'a GuiClientState, lib_idx: usize) -> Movi
             failed: true,
         },
     }
-}
-
-/// The Recent section's items (design D4): the six newest dated movies, newest
-/// first, with undated movies excluded and the item id as the tie-break.
-fn recent_items<'a>(items: &[&'a EmbyItem]) -> Vec<&'a EmbyItem> {
-    let mut dated: Vec<(u64, &EmbyItem)> = items
-        .iter()
-        .filter_map(|item| emby_date_added_secs(item).map(|added| (added, *item)))
-        .collect();
-    dated.sort_by(|(a, left), (b, right)| {
-        GuiListSort::Newest
-            .compare_date(Some(*a), Some(*b))
-            .then_with(|| left.id.cmp(&right.id))
-    });
-    dated.truncate(6);
-    dated.into_iter().map(|(_, item)| item).collect()
 }
 
 /// The catalog's movies in three-letter groups (design D4): `A-C` through

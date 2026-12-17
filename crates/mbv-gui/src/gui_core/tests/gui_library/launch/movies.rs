@@ -116,7 +116,7 @@ fn reset_ui_state_clears_the_movies_mode_and_open_section() {
     );
     stub_gui_state(|gui| {
         gui.movies_open_sections
-            .insert(0, Some(GuiMoviesSection::Recent));
+            .insert(0, GuiMoviesSection::from_key("group-a-c"));
     });
 
     crate::gui_core::test_support::with_stub_gui(

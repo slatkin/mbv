@@ -192,13 +192,23 @@ pub(in crate::gui_core::gui_library) fn section(
     }
     let projection = core.gui_emby_projection(lib_idx);
     let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Library(lib_idx));
+    // A Movies library paints its summary panel in this mode too, from the same
+    // projection the grouped tree hands it, so the Grouped <-> Flat switch keeps
+    // the panel, its active tab, and its pick (change `library-summary-panel`
+    // design D4).
+    let summary = match presentation {
+        LibraryPresentation::MoviesFlat => movies_projection::neutral::summary_frame(core, lib_idx),
+        LibraryPresentation::Flat
+        | LibraryPresentation::FeedTree
+        | LibraryPresentation::MoviesTree => None,
+    };
     Some(GuiLibrarySection {
         list: list_frame(lib_idx, &projection, layout, presentation, label),
         hero: projection.hero.as_ref().map(emby_hero_frame),
         tabs: Vec::new(),
         current_tab: None,
         home_active: false,
-        summary: None,
+        summary,
     })
 }
 
