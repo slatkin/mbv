@@ -212,14 +212,15 @@ fn row_source(
         // The panel's rows name the branch-scoped keys its destinations mint
         // (design D5 of `library-summary-panel`): the Shows Recent, Upcoming,
         // and Favourites keys, the Movies Recent and Favourites keys, the
-        // feed-view Recent and Favourites keys, and the plain library's Recent
-        // and Favourites keys resolve through the same readers their lists' rows
-        // use, and a destination that paints a panel adds its own keys here as
-        // its projection lands.
+        // feed-view Recent and Favourites keys, the plain library's Recent and
+        // Favourites keys, and the Podcasts Recent keys resolve through the same
+        // readers their lists' rows use, and a destination that paints a panel
+        // adds its own keys here as its projection lands.
         GuiRowArtScope::Shows | GuiRowArtScope::Summary => shows_row_source(app, gui, id)
             .or_else(|| movies_row_source(app, gui, id))
             .or_else(|| feed_summary_row_source(app, gui, id))
-            .or_else(|| emby_summary_row_source(app, gui, id)),
+            .or_else(|| emby_summary_row_source(app, gui, id))
+            .or_else(|| podcast_summary_row_source(app, id)),
         GuiRowArtScope::Podcasts => podcast_row_source(app, id),
         GuiRowArtScope::Audiobooks => {
             let lib_idx = super::audiobooks_projection::audiobooks_destination(app)?;
@@ -319,8 +320,26 @@ fn upcoming_row_source(app: &App, id: &str) -> Option<GuiRowSource> {
 /// The row art source of a Podcasts episode row: the show's cover.
 fn podcast_row_source(app: &App, id: &str) -> Option<GuiRowSource> {
     let lib_idx = active_podcast_library_index(app)?;
-    let episode = GuiPodcastEpisodeId::decode(id)?;
-    let item = super::podcasts_projection::podcast_hero_item(app, lib_idx, &episode)?;
+    podcast_episode_row_source(app, lib_idx, &GuiPodcastEpisodeId::decode(id)?)
+}
+
+/// The row art source of a Podcasts summary row (design D5 of
+/// `library-summary-panel`), by its branch-scoped `Recent` key: the parent
+/// show's cover, as the tree's episode rows read it.
+fn podcast_summary_row_source(app: &App, row: &str) -> Option<GuiRowSource> {
+    let lib_idx = active_podcast_library_index(app)?;
+    let episode = super::podcasts_projection::episode_of_row(row)?;
+    podcast_episode_row_source(app, lib_idx, &episode)
+}
+
+/// The row art source of the episode `episode` of the Podcasts library
+/// `lib_idx`: its parent show's cover through the episode row source.
+fn podcast_episode_row_source(
+    app: &App,
+    lib_idx: usize,
+    episode: &GuiPodcastEpisodeId,
+) -> Option<GuiRowSource> {
+    let item = super::podcasts_projection::podcast_hero_item(app, lib_idx, episode)?;
     let updated_at = audiobookshelf_updated_at_ms(app, &item.library_item_id);
     episode_row_source(&item, updated_at)
 }

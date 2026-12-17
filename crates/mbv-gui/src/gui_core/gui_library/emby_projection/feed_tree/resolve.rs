@@ -75,7 +75,6 @@ pub(in crate::gui_core::gui_library::emby_projection) fn resolve(
         | GuiListAct::Rename(..)
         | GuiListAct::Reorder(..)
         | GuiListAct::OpenRowsInView(_)
-        | GuiListAct::RowChoice(..)
         | GuiListAct::SetMarks(..)
         | GuiListAct::Drop(..) => None,
     }

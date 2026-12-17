@@ -95,7 +95,6 @@ pub(in crate::gui_core::gui_library) fn resolve(
         | GuiListAct::Layout(_)
         // Handled above.
         | GuiListAct::OpenCollection(..)
-        | GuiListAct::RowChoice(..)
         // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
         | GuiListAct::Drop(..) => None,
     }
@@ -452,7 +451,6 @@ fn body_act(
         // `resolve_hero` handles the two scroll reports.
         | GuiListAct::RowsInView(_)
         | GuiListAct::OpenRowsInView(_)
-        | GuiListAct::RowChoice(..)
         // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
         | GuiListAct::Drop(..) => None,
     }

@@ -130,7 +130,6 @@ pub(crate) use self::played::apply_played_change;
 
 pub(crate) use self::pick::Pick;
 
-pub(crate) use self::podcasts::GuiPodcastGroup;
 pub use self::podcasts::GuiPodcastsSelection;
 pub use self::podcasts_projection::{GuiPodcastEpisodeId, GuiPodcastsHero, GuiPodcastsProjection};
 #[cfg(test)]

@@ -3,7 +3,7 @@
 //! has open, saved under the launch file's `EmbyFeed` collection target. The
 //! rolling window its summary panel's `Recent` tab covers saves in the file's
 //! shared `incoming_windows` through the summary entries ([`super::summary`]),
-//! the one table a Podcasts tree's `Incoming` band writes too.
+//! the one table a Podcasts library's summary panel writes too.
 //!
 //! The tree replaced the library's folder dropdown, so the saved entry keeps the
 //! dropdown entry's shape: its one `group_ids` key names the open band

@@ -80,7 +80,6 @@ pub(in crate::gui_core::gui_library) fn resolve(
         | GuiListAct::Layout(_)
         | GuiListAct::Rename(..)
         | GuiListAct::Reorder(..)
-        | GuiListAct::RowChoice(..)
         // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
         | GuiListAct::Drop(..) => None,
     }
@@ -578,7 +577,6 @@ fn body_act(
         | GuiListAct::RowsInView(_)
         | GuiListAct::OpenRowsInView(_)
         | GuiListAct::OpenCollection(_)
-        | GuiListAct::RowChoice(..)
         // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
         | GuiListAct::Drop(..) => None,
     }

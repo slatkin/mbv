@@ -46,9 +46,9 @@ impl GuiCore {
     /// design D5): the active destination, the selected collections of each
     /// destination — the open collection and the kept album, for Music — each
     /// destination's list sort, each flat list's List layout, each feed-view
-    /// library's open band, each Podcasts library's open group, each
+    /// library's open band, each Podcasts library's open show band, each
     /// destination's summary-panel mode and Hide played choice, and each rolling
-    /// window its summary `Recent` or `Incoming` band covers. Read at orderly
+    /// window its summary `Recent` tab covers. Read at orderly
     /// exit, and after every input that changed it — including a summary mode,
     /// Hide played, or window change; nothing writes it while the window is open.
     #[must_use]

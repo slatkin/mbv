@@ -59,7 +59,6 @@ pub(in crate::gui_core::gui_library) fn resolve(
         | GuiListAct::Layout(_)
         | GuiListAct::OpenCollection(..)
         | GuiListAct::OpenRowsInView(_)
-        | GuiListAct::RowChoice(..)
         | GuiListAct::Drop(..) => None,
     }
 }

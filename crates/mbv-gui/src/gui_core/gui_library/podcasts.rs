@@ -1,13 +1,19 @@
 //! The GUI Library's Podcasts data path (add-gui-library-panel design D12,
-//! row 10.1; change `podcasts-grouped-tree-view` design D4): the open group
-//! and the picks the core owns for one podcast library, and the open and
-//! refresh writes that commit the group's detail scope.
+//! row 10.1; change `podcasts-grouped-tree-view` design D4; change
+//! `library-summary-panel` design D4): the open show band and the picks the
+//! core owns for one podcast library, and the open and refresh writes that
+//! commit the detail scope the bounded fan-out reads.
 //!
 //! The show catalog and the
 //! per-show episodes already land App-side: the shared startup's show-list
 //! chain pages into the browse state, and the bounded fan-out caches each
-//! show's episodes. So this module names the open group and triggers the
+//! show's episodes. So this module names the open band and triggers the
 //! loads the TUI's own loaders run. The TUI never reads any of it.
+//!
+//! The summary panel's `Recent` card always paints, so a Podcasts library
+//! needs every subscribed show's episodes whether or not a band is open: a
+//! closed tree commits the all-shows scope, and opening a band narrows it to
+//! that show ([`commit_podcast_group_scope`]).
 
 use mbv_ui_model::audiobookshelf_browse::{AudiobookshelfBrowseKind, PodcastDetailScope};
 use mbv_ui_model::feed::IncomingWindow;
@@ -23,39 +29,17 @@ use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
 
-/// One top-level group of a Podcasts library's tree (change
-/// `podcasts-grouped-tree-view` design D4): the library-wide `Incoming`
-/// stream, narrowed by its rolling window, or one show's episodes.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum GuiPodcastGroup {
-    /// The library-wide `Incoming` group, narrowed by the rolling window.
-    Incoming,
-    /// One show's episodes, by the show's provider-native
-    /// `library_item_id`.
-    Show(String),
-}
-
-impl GuiPodcastGroup {
-    /// The show whose failure mark the group's open or refresh clears: none for
-    /// `Incoming`, whose open retries every listed show.
-    fn failed_show_id(&self) -> Option<&str> {
-        match self {
-            Self::Incoming => None,
-            Self::Show(id) => Some(id),
-        }
-    }
-}
-
 /// The GUI Library's Podcasts selection (row 10.1): the branch-scoped row key
-/// the list paints as picked and the episode the Hero shows. The list's sort
-/// lives in the list-sort store, and the open group lives beside this store
-/// (`GuiClientState::podcast_open_groups`), so a closed tree and an open group
-/// are one fact.
+/// the painted surface shows as picked and the episode the Hero shows. The
+/// list's sort lives in the list-sort store, and the open show band lives
+/// beside this store (`GuiClientState::podcast_open_groups`), so a closed tree
+/// and an open band are one fact.
 ///
-/// The row key is the tree row's own key, so selecting an episode under a show
-/// band highlights that row and selecting it under `Incoming` highlights that
-/// one, and a picked row the painted list no longer holds stays stored while
-/// that list hides it, so it returns when its row does ([`Pick`]). The episode
+/// The row key is the row's own key, so selecting an episode under a show band
+/// highlights that row and selecting it on the summary panel's `Recent` card
+/// highlights that card, and a picked row the painted surface no longer holds
+/// stays stored while that surface hides it, so it returns when its row does
+/// ([`Pick`]). The episode
 /// is named by the provider's stable `(library_item_id, episode_id)` identity
 /// — the identity the progress map and the queue-item resolver use — because
 /// an episode id alone names no row across shows.
@@ -163,75 +147,75 @@ pub(in crate::gui_core::gui_library) fn open_podcast(
 }
 
 /// The one write the tree's open control takes (change
-/// `podcasts-grouped-tree-view` design D4): the user's own open of `group`, or
-/// every group closed. It is the one ask that clears the opened group's
-/// terminal failure mark, so a show whose episode fetch failed retries on
-/// reopening and never on a repaint, and it commits the group's detail scope
-/// before running the destination's load pass, so no pass fetches a closed
-/// tree's episodes.
+/// `podcasts-grouped-tree-view` design D4): the user's own open of the show
+/// band `show_id`, or every band closed (`None`). It is the one ask that clears
+/// the opened band's terminal failure mark, so a show whose episode fetch
+/// failed retries on reopening and never on a repaint, and it commits the
+/// band's detail scope before running the destination's load pass.
 pub(crate) fn open_podcast_group(
     app: &mut App,
     gui: &mut GuiClientState,
     lib_idx: usize,
-    group: Option<GuiPodcastGroup>,
+    show_id: Option<String>,
 ) {
-    commit_group(app, lib_idx, group.as_ref());
-    gui.podcast_open_groups.insert(lib_idx, group);
+    commit_group(app, lib_idx, show_id.as_deref());
+    gui.podcast_open_groups.insert(lib_idx, show_id);
     run_podcast_loads(app, gui, lib_idx);
 }
 
-/// Refetch `lib_idx`'s open group in place (change `podcasts-grouped-tree-view`
-/// design D4): the header's Refresh action for a Podcasts library. It clears
-/// the open group's failure marks — the one retry a failed show gets — and
-/// commits the group's scope, so the show catalog's replacement batch refetches
-/// that group's episodes alone and a closed tree refetches none.
+/// Refetch `lib_idx`'s episodes in place (change `podcasts-grouped-tree-view`
+/// design D4; change `library-summary-panel` design D4): the header's Refresh
+/// action for a Podcasts library. It clears the open band's failure mark — the
+/// one retry a failed show gets — and commits the band's scope, so the show
+/// catalog's replacement batch refetches the summary panel's `Recent` episodes
+/// and the open band's, while every closed band refetches none.
 pub(crate) fn refresh_podcast_group(app: &mut App, gui: &mut GuiClientState, lib_idx: usize) {
-    commit_group(app, lib_idx, open_group(gui, lib_idx));
+    commit_group(app, lib_idx, open_group(gui, lib_idx).map(String::as_str));
     app.audiobookshelf_refresh(false);
 }
 
-/// Clear `group`'s terminal failure mark and commit the detail scope it needs
-/// (change `podcasts-grouped-tree-view` design D4): the one write a user open
-/// and a Refresh share, so a show whose episode fetch failed retries on either.
-fn commit_group(app: &mut App, lib_idx: usize, group: Option<&GuiPodcastGroup>) {
-    if let Some(failed) = group.map(GuiPodcastGroup::failed_show_id) {
-        app.clear_audiobookshelf_detail_failed(lib_idx, failed);
+/// Clear `show_id`'s terminal failure mark and commit the destination's detail
+/// scope (change `podcasts-grouped-tree-view` design D4; change
+/// `library-summary-panel` design D4): the one write a user open and a Refresh
+/// share, so a show whose episode fetch failed retries on either.
+fn commit_group(app: &mut App, lib_idx: usize, show_id: Option<&str>) {
+    if let Some(failed) = show_id {
+        app.clear_audiobookshelf_detail_failed(lib_idx, Some(failed));
     }
-    app.set_audiobookshelf_podcast_scope(lib_idx, detail_scope(group));
+    app.set_audiobookshelf_podcast_scope(lib_idx, detail_scope());
 }
 
-/// The group `lib_idx`'s tree has open (change `podcasts-grouped-tree-view`
-/// design D4): `None` while every group is closed, which is how the tree
-/// opens.
-pub(crate) fn open_group(gui: &GuiClientState, lib_idx: usize) -> Option<&GuiPodcastGroup> {
+/// The show band `lib_idx`'s tree has open (change
+/// `podcasts-grouped-tree-view` design D4): `None` while every band is closed,
+/// which is how the tree opens.
+pub(crate) fn open_group(gui: &GuiClientState, lib_idx: usize) -> Option<&String> {
     gui.podcast_open_groups.get(&lib_idx)?.as_ref()
 }
 
-/// Commit the open group's detail scope the bounded fan-out reads (change
-/// `podcasts-grouped-tree-view` design D4): a closed tree needs no show's
-/// episodes, `Incoming` needs every listed show's, and an open show needs its
-/// own. The tree paints closed, so a library nobody has opened a group of yet
-/// reads as closed here. A show the landed catalog no longer lists closes its
-/// own group first (design D2): the core's catalog commit already reset the
-/// scope to `None`, so the open group, the frame's open seed, and the saved
-/// launch entry close with it instead of naming a show no row holds.
+/// Commit the destination's detail scope the bounded fan-out reads (change
+/// `podcasts-grouped-tree-view` design D4; change `library-summary-panel`
+/// design D4): the summary panel's `Recent` card paints every subscribed
+/// show's episodes, so the destination needs every listed show's whichever band
+/// is open. A show the landed catalog no longer lists closes its own band first
+/// (design D2): the core's catalog commit already reset the scope, so the open
+/// band, the frame's open seed, and the saved launch entry close with it instead
+/// of naming a show no row holds.
 pub(crate) fn commit_podcast_group_scope(app: &mut App, gui: &mut GuiClientState, lib_idx: usize) {
-    let vanished = match open_group(gui, lib_idx) {
-        Some(GuiPodcastGroup::Show(show_id)) => {
-            !show_listed(app, lib_idx, show_id) && !show_catalog_pending(app, lib_idx)
-        }
-        Some(GuiPodcastGroup::Incoming) | None => false,
-    };
+    let vanished = open_group(gui, lib_idx).is_some_and(|show_id| {
+        !show_listed(app, lib_idx, show_id) && !show_catalog_pending(app, lib_idx)
+    });
     if vanished {
         gui.podcast_open_groups.insert(lib_idx, None);
     }
-    app.set_audiobookshelf_podcast_scope(lib_idx, detail_scope(open_group(gui, lib_idx)));
+    app.set_audiobookshelf_podcast_scope(lib_idx, detail_scope());
 }
 
 /// Close every Podcasts tree as a UI reset leaves it (change
-/// `podcasts-grouped-tree-view` design D4): the open groups and the core's
+/// `podcasts-grouped-tree-view` design D4): the open bands and the core's
 /// committed scopes are one fact, so the reset clears both, and the failure
-/// marks go with the open they belong to, so the next open retries.
+/// marks go with the open they belong to, so the next open retries. The
+/// summary panel's `Recent` scope comes back on the next frame's load pass
+/// ([`commit_podcast_group_scope`]).
 pub(crate) fn close_podcast_groups(app: &mut App, gui: &mut GuiClientState) {
     gui.podcast_open_groups.clear();
     for lib_idx in 0..app.audiobookshelf_libraries().len() {
@@ -243,14 +227,13 @@ pub(crate) fn close_podcast_groups(app: &mut App, gui: &mut GuiClientState) {
     }
 }
 
-/// The detail scope the open group `group` needs (change
-/// `podcasts-grouped-tree-view` design D4): one value covers every tree shape.
-fn detail_scope(group: Option<&GuiPodcastGroup>) -> PodcastDetailScope {
-    match group {
-        None => PodcastDetailScope::None,
-        Some(GuiPodcastGroup::Incoming) => PodcastDetailScope::AllShows,
-        Some(GuiPodcastGroup::Show(id)) => PodcastDetailScope::Show(id.clone()),
-    }
+/// The detail scope a Podcasts destination needs (change
+/// `podcasts-grouped-tree-view` design D4; change `library-summary-panel`
+/// design D4): every listed show's episodes, because the summary panel's
+/// `Recent` card paints them whether or not a band is open, and an open band's
+/// episodes are part of that set. A closed band narrows nothing.
+const fn detail_scope() -> PodcastDetailScope {
+    PodcastDetailScope::AllShows
 }
 
 /// Run the Podcasts destination's one ordered load pass (gui-one-
@@ -283,32 +266,16 @@ fn select_podcast(app: &mut App, lib_idx: usize, target: &PodcastEpisodeTarget) 
     true
 }
 
-/// The rolling window `lib_idx`'s `Incoming` band covers (change
-/// `podcasts-grouped-tree-view` design D3, D4): the window its destination's
-/// stable identity stores in the one `incoming_windows` table a feed-view
-/// library's summary panel writes too, and the seven-day window for a
-/// destination with no entry.
+/// The rolling window `lib_idx`'s summary panel `Recent` card covers (change
+/// `podcasts-grouped-tree-view` design D3, D4; change `library-summary-panel`
+/// design D4): the window its destination's stable identity stores in the one
+/// `incoming_windows` table a feed-view library's panel writes too, and the
+/// seven-day window for a destination with no entry.
 pub(crate) fn podcast_window(app: &App, gui: &GuiClientState, lib_idx: usize) -> IncomingWindow {
     destination_identity(app, GuiDestinationKind::Podcasts { lib_idx })
         .map_or_else(IncomingWindow::default, |identity| {
             gui.incoming_window(&identity)
         })
-}
-
-/// Store the rolling window `lib_idx`'s `Incoming` band covers (change
-/// `podcasts-grouped-tree-view` design D3, D4): the window saves and restores by
-/// the destination's stable identity, as a feed-view library's does, so the
-/// launch file names the window across restarts.
-pub(crate) fn set_podcast_window(
-    app: &App,
-    gui: &mut GuiClientState,
-    lib_idx: usize,
-    window: IncomingWindow,
-) {
-    let Some(identity) = destination_identity(app, GuiDestinationKind::Podcasts { lib_idx }) else {
-        return;
-    };
-    gui.set_incoming_window(identity, window);
 }
 
 /// Whether `lib_idx`'s show catalog is unloaded in a shape a show-list load

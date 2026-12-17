@@ -1,84 +1,74 @@
-//! The Podcasts tree's list and Hero acts, resolved to the writes and the
+//! The Podcasts destination's list and Hero acts, resolved to the writes and the
 //! commands the destination runs (change `podcasts-grouped-tree-view` design D3,
-//! D4). The window sends a `GuiListAct` or a `GuiHeroAct` keyed by the list and
-//! the row's branch-scoped key, and this module maps it to the write or the
-//! command, so no destination behaviour moves into the window.
+//! D4; change `library-summary-panel` design D4). The window sends a
+//! `GuiListAct` or a `GuiHeroAct` keyed by the list and the row's branch-scoped
+//! key, and this module maps it to the write or the command, so no destination
+//! behaviour moves into the window.
 //!
-//! A band's open is the destination's own write: it stores the group, clears
-//! that group's terminal failure mark, commits the group's detail scope, and
-//! starts the group's lazy load, and the `Incoming` band's switch stores the
-//! rolling window. Both write the state the existing launch save reads after a
-//! user input, so neither needs a save call of its own.
+//! A band's open is the destination's own write: it stores the show, clears that
+//! show's terminal failure mark, commits the band's detail scope, and starts the
+//! load. The rolling window is the summary panel's own act
+//! (`GuiSummaryAct::SetWindow`), which the shared summary module resolves, so no
+//! list act writes it.
 //!
 //! An episode row's press, double-click, menu, and hover control name the
-//! episode the row's key carries. A category band and the spacer name no
-//! episode, so every one of those acts on them resolves to nothing. The acts the
-//! window or the core's own passes run — the tree's open state, the rename
-//! draft, a reorder, the multi-selection, the two in-view reports, and a
+//! episode the row's key carries — on the summary panel's `Recent` card or under
+//! its show's band, because both mint the same canonical identity. A category
+//! band names no episode, so every one of those acts on it resolves to nothing.
+//! The acts the window or the core's own passes run — the tree's open state, the
+//! rename draft, a reorder, the multi-selection, the two in-view reports, and a
 //! cross-list drop — resolve to nothing here as well.
 //!
 //! The rows-in-view report is LIST BASE's (design D3) — the base reports the
 //! painted rows' neutral keys, and this module turns each painted episode row's
 //! branch-scoped key into the canonical identity the core's row-art fetch
-//! matches. The Hero's acts are [`resolve_hero`]'s: Play and Enqueue name the
+//! matches. The panel's own report names its own art scope, ahead of this
+//! resolver. The Hero's acts are [`resolve_hero`]'s: Play and Enqueue name the
 //! picked episode.
 
 use super::super::GuiLibraryCommand;
 use super::keys;
 use super::neutral::{HERO_ENQUEUE, HERO_PLAY};
 use crate::bridge::frame::hero::GuiHeroActionId;
-use crate::bridge::frame::list::{GuiChoiceKey, GuiListRowFrame, GuiRowActionId, GuiRowKey};
+use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
-use crate::gui_core::gui_client_state::GuiClientState;
-use crate::gui_core::gui_library::neutral_common::window_choice;
-use crate::gui_core::gui_library::podcasts::{open_podcast_group, set_podcast_window};
+use crate::gui_core::gui_library::podcasts::open_podcast_group;
 use crate::gui_core::{
-    GuiCore, GuiLibraryMenuRow, GuiPodcastEpisodeId, GuiPodcastsHero, GuiPodcastsProjection,
-    GuiRowArtScope, GuiRowDestination, GuiRowVerb,
+    GuiCore, GuiLibraryMenuRow, GuiPodcastsHero, GuiPodcastsProjection, GuiRowArtScope,
+    GuiRowDestination, GuiRowVerb,
 };
-use mbv_client_core::App;
 use mbv_ui_msg::QueueInsertAt;
 
-/// The command a Podcasts tree list act runs (design D3, D4).
+/// The command a Podcasts list act runs (design D3, D4).
 ///
 /// A band act resolves to the write it makes and runs no further command: the
-/// open stores the group and the switch stores the window. An episode row's act
-/// names the episode its key carries; a category band, the spacer, and a key a
-/// repaint no longer holds name no episode.
+/// open stores the show. An episode row's act names the episode its key carries;
+/// a category band and a key a repaint no longer holds name no episode.
 pub(in crate::gui_core::gui_library) fn resolve(
     core: &mut GuiCore,
     lib_idx: usize,
     act: &GuiListAct,
 ) -> Option<GuiLibraryCommand> {
-    let painted = |core: &GuiCore| super::neutral::tree_rows(&core.app, &core.gui, lib_idx);
     match act {
-        // A band's open is the destination's own write (design D4): the group
-        // is stored, its failure mark cleared, its scope committed, and its
-        // lazy load started, and a closed control (`None`) closes every group.
-        // A `Some` key that names no band is a stale or malformed row, so it
+        // A band's open is the destination's own write (design D4): the show is
+        // stored, its failure mark cleared, its scope committed, and its lazy
+        // load started, and a closed control (`None`) closes every band. A
+        // `Some` key that names no band is a stale or malformed row, so it
         // changes nothing: only `None` means close-all.
         GuiListAct::OpenCollection(key) => {
-            let group = match key.as_ref().map(|key| keys::group_of(key.as_str())) {
-                Some(None) => return None,
-                key => key.flatten(),
+            let show_id = match key {
+                Some(key) => Some(keys::group_of(key.as_str())?.to_owned()),
+                None => None,
             };
-            open_podcast_group(&mut core.app, &mut core.gui, lib_idx, group);
+            open_podcast_group(&mut core.app, &mut core.gui, lib_idx, show_id);
             None
         }
-        // The `Incoming` band's switch stores the rolling window (design D3,
-        // D4): the band paints the active one, so the write re-narrows the rows
-        // the cached episodes paint with no fetch. No other band paints a
-        // switch, so an option on one names no window.
-        GuiListAct::RowChoice(key, choice) => {
-            choose_window(&core.app, &mut core.gui, lib_idx, key, choice);
-            None
-        }
-        GuiListAct::Press(key) => press(lib_idx, &painted(core), key),
-        GuiListAct::Activate(key) => episode_act(lib_idx, &painted(core), key, GuiRowVerb::Play),
-        GuiListAct::Menu(key) => menu(&painted(core), key),
-        GuiListAct::RowAction(key, action) => row_action(lib_idx, &painted(core), key, *action),
+        GuiListAct::Press(key) => press(lib_idx, key),
+        GuiListAct::Activate(key) => episode_act(lib_idx, key, GuiRowVerb::Play),
+        GuiListAct::Menu(key) => menu(key),
+        GuiListAct::RowAction(key, action) => row_action(lib_idx, key, *action),
         GuiListAct::Header(act) => header(*act),
-        GuiListAct::RowsInView(keys) => Some(rows_in_view(&painted(core), keys)),
+        GuiListAct::RowsInView(keys) => Some(rows_in_view(keys)),
         // These acts run no core command: the flat list's two retired header
         // controls — a List layout press, whose tree paints no switch, and a
         // dropdown choice, whose tree paints no control (change
@@ -99,33 +89,25 @@ pub(in crate::gui_core::gui_library) fn resolve(
     }
 }
 
-/// A press picks the row (design D3): the tree stores the pressed row's
-/// branch-scoped key, so the Hero describes that episode and the tree marks
-/// that row. A category band and the spacer pick nothing.
-fn press(
-    lib_idx: usize,
-    painted: &[GuiListRowFrame],
-    key: &GuiRowKey,
-) -> Option<GuiLibraryCommand> {
-    episode_of(painted, key).map(|_| row_act(lib_idx, GuiRowVerb::Select, key.as_str().to_owned()))
+/// A press picks the row (design D3): the destination stores the pressed row's
+/// branch-scoped key, so the Hero describes that episode and the pressed
+/// surface marks that row — the tree its band's row, the panel its card. A
+/// category band picks nothing.
+fn press(lib_idx: usize, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
+    episode_of(key).map(|_| row_act(lib_idx, GuiRowVerb::Select, key.as_str().to_owned()))
 }
 
 /// An episode row's play, add, or select (design D3, D12): the episode's own
 /// `(show, episode)` identity, which the destination's row command resolves.
-fn episode_act(
-    lib_idx: usize,
-    painted: &[GuiListRowFrame],
-    key: &GuiRowKey,
-    verb: GuiRowVerb,
-) -> Option<GuiLibraryCommand> {
-    episode_of(painted, key).map(|id| row_act(lib_idx, verb, id))
+fn episode_act(lib_idx: usize, key: &GuiRowKey, verb: GuiRowVerb) -> Option<GuiLibraryCommand> {
+    episode_of(key).map(|id| row_act(lib_idx, verb, id))
 }
 
 /// The context menu's press names the row's episode (design D8, D15): the core
 /// builds the row's entries, and the window keeps the position it paints the
-/// menu at. A category band and the spacer open no menu.
-fn menu(painted: &[GuiListRowFrame], key: &GuiRowKey) -> Option<GuiLibraryCommand> {
-    episode_of(painted, key).map(|id| GuiLibraryCommand::RowMenu {
+/// menu at. A category band opens no menu.
+fn menu(key: &GuiRowKey) -> Option<GuiLibraryCommand> {
+    episode_of(key).map(|id| GuiLibraryCommand::RowMenu {
         row: GuiLibraryMenuRow::Audiobookshelf(id),
     })
 }
@@ -135,7 +117,6 @@ fn menu(painted: &[GuiListRowFrame], key: &GuiRowKey) -> Option<GuiLibraryComman
 /// its hover offers no Shuffle and the act runs nothing.
 fn row_action(
     lib_idx: usize,
-    painted: &[GuiListRowFrame],
     key: &GuiRowKey,
     action: GuiRowActionId,
 ) -> Option<GuiLibraryCommand> {
@@ -144,7 +125,7 @@ fn row_action(
         GuiRowActionId::Enqueue => GuiRowVerb::Queue(QueueInsertAt::Tail),
         GuiRowActionId::Shuffle | GuiRowActionId::Delete => return None,
     };
-    episode_act(lib_idx, painted, key, verb)
+    episode_act(lib_idx, key, verb)
 }
 
 /// The row act the destination's own paths send (design D12): `id` is the row's
@@ -159,14 +140,13 @@ fn row_act(lib_idx: usize, verb: GuiRowVerb, id: String) -> GuiLibraryCommand {
 }
 
 /// The rows in view the tree paints (design D3, D4): each painted episode row's
-/// canonical identity, which the row-art fetch matches. A band and the spacer
-/// paint no thumb, so they carry no fetch.
-fn rows_in_view(painted: &[GuiListRowFrame], keys: &[GuiRowKey]) -> GuiLibraryCommand {
+/// canonical identity, which the row-art fetch matches. A band paints no thumb,
+/// so it carries no fetch.
+fn rows_in_view(keys: &[GuiRowKey]) -> GuiLibraryCommand {
     let ids = keys
         .iter()
-        .filter_map(|key| episode_of(painted, key))
-        .filter_map(|encoded| GuiPodcastEpisodeId::decode(&encoded))
-        .map(|episode| episode.encode())
+        .filter_map(|key| keys::episode_of(key.as_str()))
+        .map(str::to_owned)
         .collect();
     GuiLibraryCommand::RowsInView {
         scope: GuiRowArtScope::Podcasts,
@@ -174,42 +154,17 @@ fn rows_in_view(painted: &[GuiListRowFrame], keys: &[GuiRowKey]) -> GuiLibraryCo
     }
 }
 
-/// The episode identity a painted row key carries (design D3): the canonical
-/// [`GuiPodcastEpisodeId::encode`] string the row was keyed with. `None` while
-/// the key names no episode row the tree paints — a category band, the spacer,
-/// or a row a repaint no longer holds.
-fn episode_of(painted: &[GuiListRowFrame], key: &GuiRowKey) -> Option<String> {
-    painted
-        .iter()
-        .find(|row| row.key == *key)
-        .and_then(|row| keys::episode_of(row.key.as_str()))
-        .map(str::to_owned)
+/// The episode identity a row key carries (design D3): the canonical
+/// `GuiPodcastEpisodeId::encode` string the row was keyed with, on either
+/// surface. `None` while the key names no episode — a category band, or a key a
+/// repaint no longer holds.
+fn episode_of(key: &GuiRowKey) -> Option<String> {
+    keys::episode_of(key.as_str()).map(str::to_owned)
 }
 
-/// Store the rolling window the `Incoming` band's switch selected (design D3,
-/// D4): the band's window under the destination's stable identity, and the
-/// default for an option key no band paints.
-fn choose_window(
-    app: &App,
-    gui: &mut GuiClientState,
-    lib_idx: usize,
-    key: &GuiRowKey,
-    choice: &GuiChoiceKey,
-) {
-    if key.as_str() != keys::INCOMING_GROUP {
-        return;
-    }
-    set_podcast_window(
-        app,
-        gui,
-        lib_idx,
-        window_choice(choice.as_str()).unwrap_or_default(),
-    );
-}
-
-/// The header's presses (design D3): Refresh refetches the open group in place —
-/// the tree names no album id and paints no sort control, so a sort press names
-/// nothing.
+/// The header's presses (design D3): Refresh refetches the summary panel's
+/// `Recent` episodes and the open band's in place — the tree names no album id
+/// and paints no sort control, so a sort press names nothing.
 fn header(act: GuiListHeaderAct) -> Option<GuiLibraryCommand> {
     match act {
         GuiListHeaderAct::Refresh => Some(GuiLibraryCommand::Refresh {
@@ -220,11 +175,11 @@ fn header(act: GuiListHeaderAct) -> Option<GuiLibraryCommand> {
 }
 
 /// The command a Podcasts Hero act runs (design D3). `None` while the act runs
-/// no core command: no episode is picked, the picked row is no longer painted,
-/// the action names no control the Hero paints, the act is the linked title,
-/// which this Hero never sends, a More-actions entry, the favourite toggle the
-/// episode Hero paints no heart for, or a body act, which a Hero with no body
-/// band never sends.
+/// no core command: no episode is picked, the picked row is no episode key, the
+/// action names no control the Hero paints, the act is the linked title, which
+/// this Hero never sends, a More-actions entry, the favourite toggle the episode
+/// Hero paints no heart for, or a body act, which a Hero with no body band never
+/// sends.
 pub(in crate::gui_core::gui_library) fn resolve_hero(
     core: &mut GuiCore,
     lib_idx: usize,
@@ -263,12 +218,12 @@ fn hero_action(
 
 /// The picked row's episode the Hero's controls name (design D3): the episode
 /// the picked branch-scoped row key carries, only while the frame also carries a
-/// Hero.
+/// Hero. The pick is the one the Hero follows, so a card's pick drives the
+/// Hero's controls as a band row's does.
 fn selected_episode(
     list: &GuiPodcastsProjection,
     hero: Option<&GuiPodcastsHero>,
 ) -> Option<String> {
     hero?;
-    let selected = list.selected.as_deref()?;
-    keys::episode_of(selected).map(str::to_owned)
+    keys::episode_of(list.picked_row.as_deref()?).map(str::to_owned)
 }

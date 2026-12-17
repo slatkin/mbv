@@ -1,14 +1,14 @@
 //! A Podcasts library's launch entry (change `podcasts-grouped-tree-view` design
-//! D5): the tree's one open group saves under the launch file's `Podcasts`
-//! collection target and the `Incoming` band's rolling window in
-//! `incoming_windows`, an entry an older build wrote migrates to the show it
-//! checked, a saved show waits for the show catalog, and a legacy raw episode
-//! pick normalizes to the branch-scoped row it names. The fixtures hold no
+//! D5; change `library-summary-panel` design D6): the tree's one open show band
+//! saves under the launch file's `Podcasts` collection target and the summary
+//! panel's rolling window in `incoming_windows`, an entry an older build wrote
+//! migrates to the show it checked, the retired `incoming` band opens nothing, a
+//! saved show waits for the show catalog, and a legacy raw episode pick
+//! normalizes to the branch-scoped row it names. The fixtures hold no
 //! Audiobookshelf client, so a restore's lazy load starts no request: that load
 //! is the data path's contract, and the restore runs the tree's own open.
 
 use super::*;
-use crate::gui_core::gui_library::GuiPodcastGroup;
 use crate::gui_core::gui_library::podcasts::podcast_window;
 use mbv_ui_model::feed::IncomingWindow;
 
@@ -31,18 +31,18 @@ fn podcasts_launch_app() -> App {
     app
 }
 
-/// The open group the GUI holds for the stub's podcast library.
-fn open_podcast_group() -> Option<GuiPodcastGroup> {
+/// The open show band the GUI holds for the stub's podcast library.
+fn open_podcast_group() -> Option<String> {
     stub_gui_state(|gui| gui.podcast_open_groups.get(&1).cloned().flatten())
 }
 
-/// The `Incoming` window the GUI holds for the stub's podcast library.
+/// The `Recent` window the GUI holds for the stub's podcast library.
 fn held_podcast_window(app: &mut App) -> IncomingWindow {
     with_stub_gui(app, |core| podcast_window(&core.app, &core.gui, 1))
 }
 
-/// A saved location whose podcast destination holds `keys` as its open group and
-/// `days` as its `Incoming` window.
+/// A saved location whose podcast destination holds `keys` as its open band and
+/// `days` as its `Recent` window.
 fn podcasts_location(
     keys: &[&str],
     days: mbv_config::GuiLaunchIncomingDays,
@@ -83,7 +83,7 @@ fn restore_location(app: &mut App, state: &mbv_config::GuiLaunchState) -> bool {
     )
 }
 
-/// Contract (design D5): the group the tree has open survives a save and a
+/// Contract (design D5): the show band the tree has open survives a save and a
 /// restart under the launch file's `Podcasts` target.
 #[test]
 fn a_saved_podcast_open_group_restores() {
@@ -91,13 +91,12 @@ fn a_saved_podcast_open_group_restores() {
     let mut source = podcasts_launch_app();
     source.seed_active_tab_for_test(TabSelection::library(ServiceKind::Audiobookshelf, 1));
     stub_gui_state(|gui| {
-        gui.podcast_open_groups
-            .insert(1, Some(GuiPodcastGroup::Show("show-b".to_owned())));
+        gui.podcast_open_groups.insert(1, Some("show-b".to_owned()));
     });
 
     let saved =
         crate::gui_core::test_support::with_stub_gui(&mut source, |core| core.gui_launch_state());
-    let entry = saved.collections.first().expect("the open group saves");
+    let entry = saved.collections.first().expect("the open band saves");
     assert_eq!(entry.destination, podcasts_identity());
     assert_eq!(
         entry.target,
@@ -118,12 +117,12 @@ fn a_saved_podcast_open_group_restores() {
 
     assert_eq!(
         open_podcast_group(),
-        Some(GuiPodcastGroup::Show("show-b".to_owned())),
-        "the saved group reopens through the tree's own open"
+        Some("show-b".to_owned()),
+        "the saved band reopens through the tree's own open"
     );
 }
 
-/// Contract (design D5): the `Incoming` window survives a save and a restart in
+/// Contract (design D5): the `Recent` window survives a save and a restart in
 /// `incoming_windows`, the table a feed-view library's window shares.
 #[test]
 fn a_saved_podcast_incoming_window_restores() {
@@ -175,13 +174,34 @@ fn a_legacy_checked_show_restores_as_that_show_open() {
 
     assert_eq!(
         open_podcast_group(),
-        Some(GuiPodcastGroup::Show("show-b".to_owned())),
+        Some("show-b".to_owned()),
         "the legacy checked show opens as its own band"
     );
 }
 
+/// Contract (design D6): the retired `incoming` key names the library-wide band
+/// the summary panel paints now, so it opens no band and the tree restores
+/// all-closed — the panel paints that stream above the tree whatever the entry
+/// says.
+#[test]
+fn a_saved_incoming_band_restores_all_closed() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = podcasts_launch_app();
+
+    assert!(restore_location(
+        &mut app,
+        &podcasts_location(&["incoming"], mbv_config::GuiLaunchIncomingDays::Days7)
+    ));
+
+    assert_eq!(
+        open_podcast_group(),
+        None,
+        "the retired library-wide band opens no band"
+    );
+}
+
 /// Contract (design D5): the old `All` and an old several-show check restore
-/// every group closed, so a stale multi-show set never opens a show the user did
+/// every band closed, so a stale multi-show set never opens a show the user did
 /// not pick.
 #[test]
 fn an_old_all_or_multi_show_set_restores_all_closed() {
@@ -192,7 +212,7 @@ fn an_old_all_or_multi_show_set_restores_all_closed() {
         &mut all,
         &podcasts_location(&[], mbv_config::GuiLaunchIncomingDays::Days7)
     ));
-    assert_eq!(open_podcast_group(), None, "the old All opens no group");
+    assert_eq!(open_podcast_group(), None, "the old All opens no band");
 
     stub_gui_state(|state| {
         *state = crate::gui_core::GuiClientState::new(false);
@@ -208,7 +228,7 @@ fn an_old_all_or_multi_show_set_restores_all_closed() {
     assert_eq!(
         open_podcast_group(),
         None,
-        "several checked shows open no group"
+        "several checked shows open no band"
     );
 }
 
@@ -225,7 +245,7 @@ fn a_saved_show_waits_for_the_show_catalog() {
         !restore_location(&mut app, &state),
         "the entry retries while the show catalog has not landed"
     );
-    assert_eq!(open_podcast_group(), None, "a waiting entry opens no group");
+    assert_eq!(open_podcast_group(), None, "a waiting entry opens no band");
 
     app.seed_gui_podcast_shows_for_test(1, &[("show-b", "Show B")]);
     assert!(
@@ -234,7 +254,7 @@ fn a_saved_show_waits_for_the_show_catalog() {
     );
     assert_eq!(
         open_podcast_group(),
-        Some(GuiPodcastGroup::Show("show-b".to_owned())),
+        Some("show-b".to_owned()),
         "the saved show opens once the catalog lists it"
     );
 }

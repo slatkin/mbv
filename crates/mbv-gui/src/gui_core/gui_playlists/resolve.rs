@@ -74,7 +74,6 @@ pub(super) fn resolve(
         | GuiListAct::RowsInView(_)
         | GuiListAct::OpenCollection(..)
         | GuiListAct::OpenRowsInView(_)
-        | GuiListAct::RowChoice(..)
         // The screen is no source of a cross-list drop.
         | GuiListAct::Drop(..) => None,
     }
