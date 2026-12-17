@@ -18,26 +18,29 @@
 //! played mark, and resume run are the ones every other row paints, and its
 //! acts name the panel's own list identity.
 //!
-//! The strip reports the cards it paints, with [`ART_OVERSCAN`] cards beside
-//! them, as [`GuiListAct::RowsInView`] on the panel's list, so the core fetches
-//! the cards' art without touching the main list's scope. A card starts no
-//! drag, as a Thumbnails tile does (design D3).
+//! The strip reports the cards it paints, with a window either side, as
+//! [`GuiListAct::RowsInView`] on the panel's list, so the core fetches the
+//! cards' art without touching the main list's scope. A card starts no drag, as
+//! a Thumbnails tile does (design D3).
 
+use std::collections::hash_map::DefaultHasher;
 use std::fmt::Write as _;
+use std::hash::{Hash as _, Hasher as _};
 use std::sync::Arc;
 
 use dioxus_native::prelude::dioxus_html::geometry::WheelDelta;
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::{GuiListId, GuiListRowFrame, GuiRowKey, GuiRowThumbFrame};
-use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryTab};
-use crate::bridge::intent::{GuiListAct, GuiListIntent};
-use crate::window::channel::CoreLink;
+use crate::bridge::frame::list::{GuiListRowFrame, GuiRowKey, GuiRowThumbFrame};
+use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame};
+use crate::bridge::intent::GuiListAct;
 use crate::window::components::art_image::ArtImage;
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook};
+use crate::window::components::list::library::tree::geometry::TREE_GAP_PX;
 use crate::window::components::list::library::view::LIST_TOKENS;
-use crate::window::components::list::{ListRow, ListSink, RowFill, RowSender, RowState};
+use crate::window::components::list::viewport::{ListWindow, in_view_span};
+use crate::window::components::list::{ListSink, RowFill, RowSender, RowState};
 use crate::window::components::play_mark::{PlayMark, RowPlay, episode_progress};
 use crate::window::components::tree_row::TREE_ROW_FONT_PX;
 use crate::window::layout::width_resize;
@@ -47,6 +50,7 @@ use crate::window::theme::canvas_var;
 use crate::window::truncate::{TextStyle, Truncate};
 
 use super::super::host;
+use super::summary_sink;
 
 /// The cards a strip never falls below, in cards (design D3): a narrow Library
 /// paints three, and the count only grows with the track's width.
@@ -58,8 +62,9 @@ const MIN_CARDS: u16 = 3;
 /// geometry scales by.
 const MAX_CARDS: u16 = 64;
 
-/// The gap between two cards, in logical pixels (design D3).
-const CARD_GAP_PX: f32 = 10.0;
+/// The gap between two cards, in logical pixels (design D3): the tree's own row
+/// gap, so the panel's strip and the destination's rows keep one 10 px rhythm.
+const CARD_GAP_PX: f32 = TREE_GAP_PX;
 
 /// One card's height, in logical pixels (design D3): the art box and the title
 /// band, inside the body's `220 px` with its `8 px` padding above and below.
@@ -67,10 +72,6 @@ const CARD_HEIGHT_PX: f32 = 204.0;
 
 /// The card's art box height, in logical pixels (design D3).
 const CARD_ART_HEIGHT_PX: f32 = 148.0;
-
-/// The cards either side of the visible slice the art report names (design D3):
-/// a step shows the next card's art without a second report.
-const ART_OVERSCAN: usize = 2;
 
 /// The card art box's corner radius, in logical pixels: the row thumb's own.
 const CARD_RADIUS_PX: f32 = 3.0;
@@ -183,13 +184,14 @@ fn max_offset(len: usize, cols: usize) -> usize {
 }
 
 /// One step of the strip (design D3): the first card the step paints, and the
-/// card it selects — `None` on a display-only tab.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// index of the card it selects — `None` on a display-only tab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Step {
     /// The first painted card's index after the step.
     offset: usize,
-    /// The card the step selects into the Hero, `None` while it selects none.
-    select: Option<GuiRowKey>,
+    /// The index of the card the step selects into the Hero, `None` while it
+    /// selects none.
+    target: Option<usize>,
 }
 
 impl Step {
@@ -197,15 +199,18 @@ impl Step {
     /// strip moves its pick one card and moves the window only as far as it
     /// must to hold that card; a display-only strip shifts its window by one
     /// card and selects nothing, because its items take no selection.
+    ///
+    /// `selected` is the picked row's index, computed once per paint: the rules
+    /// compare indexes, so a step clones no key.
     fn of(
-        rows: &[GuiListRowFrame],
-        selected: Option<&GuiRowKey>,
+        len: usize,
+        selected: Option<usize>,
         offset: usize,
         cols: usize,
         playable: bool,
         forward: bool,
     ) -> Self {
-        let max = max_offset(rows.len(), cols);
+        let max = max_offset(len, cols);
         let offset = offset.min(max);
         if !playable {
             let offset = if forward {
@@ -215,12 +220,11 @@ impl Step {
             };
             return Self {
                 offset,
-                select: None,
+                target: None,
             };
         }
-        let last = rows.len().saturating_sub(1);
-        let current = selected.and_then(|key| rows.iter().position(|row| &row.key == key));
-        let next = match (current, forward) {
+        let last = len.saturating_sub(1);
+        let next = match (selected, forward) {
             (Some(index), true) => (index + 1).min(last),
             (Some(index), false) => index.saturating_sub(1),
             // Nothing is picked: a forward step takes the strip's first visible
@@ -236,19 +240,23 @@ impl Step {
         };
         Self {
             offset: window_after(offset, next, cols),
-            select: rows.get(next).map(|row| row.key.clone()),
+            target: Some(next),
         }
     }
 
     /// Whether the step moves the strip at all: a control at a still edge
     /// paints disabled and sends nothing (design D3).
-    fn moves(&self, offset: usize, selected: Option<&GuiRowKey>) -> bool {
-        self.offset != offset || self.select.as_ref() != selected
+    fn moves(self, offset: usize, selected: Option<usize>) -> bool {
+        self.offset != offset || self.target != selected
     }
 }
 
 /// The window that paints card `index` after a step (design D3): the offset
 /// moves only as far as the card it must hold needs.
+///
+/// The viewport's reveal helpers (`scroll_top_to_show_span` and the pick and
+/// cursor reveals over them) work in scroll pixels over a row layout, so an
+/// index-space window like this one has none to reuse.
 fn window_after(offset: usize, index: usize, cols: usize) -> usize {
     if index < offset {
         index
@@ -259,56 +267,47 @@ fn window_after(offset: usize, index: usize, cols: usize) -> usize {
     }
 }
 
-/// The frame facts a strip's offset belongs to (design D3): the panel's list,
-/// its active tab, that tab's Hide played state, and its rolling window. A
-/// frame that changes one of them starts the strip at its first card again.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct StripFrame {
-    /// The panel's own list instance.
-    list: GuiListId,
-    /// The active tab's category.
-    tab: Option<GuiSummaryTab>,
-    /// The active tab's Hide played state, `None` on a tab that offers none.
-    hide_played: Option<bool>,
-    /// The rolling-window option the tab current holds.
-    window: Option<String>,
+/// The frame facts a strip's offset belongs to (design D3), as one cheap key: the
+/// panel's list, its active tab, that tab's Hide played state, and its rolling
+/// window. A frame that changes one of them starts the strip at its first card
+/// again.
+fn strip_key(frame: &GuiSummaryFrame) -> u64 {
+    let mut key = DefaultHasher::new();
+    frame.id.hash(&mut key);
+    frame
+        .tabs
+        .iter()
+        .find(|tab| tab.active)
+        .map(|tab| tab.tab)
+        .hash(&mut key);
+    frame.hide_played.hash(&mut key);
+    frame
+        .window_switch
+        .as_ref()
+        .and_then(|switch| switch.options.iter().find(|option| option.active))
+        .map(|option| option.key.as_str())
+        .hash(&mut key);
+    key.finish()
 }
 
-impl StripFrame {
-    /// The identity of one frame.
-    fn of(frame: &GuiSummaryFrame) -> Self {
-        Self {
-            list: frame.id.clone(),
-            tab: frame.tabs.iter().find(|tab| tab.active).map(|tab| tab.tab),
-            hide_played: frame.hide_played,
-            window: frame.window_switch.as_ref().and_then(|switch| {
-                switch
-                    .options
-                    .iter()
-                    .find(|option| option.active)
-                    .map(|option| option.key.as_str().to_owned())
-            }),
-        }
-    }
-}
-
-/// The strip's offset and the frame it belongs to (design D3): a frame the held
-/// offset was not written in paints its first card, so a tab press, a Hide
+/// The strip's offset and the frame key it belongs to (design D3): a frame the
+/// held offset was not written in paints its first card, so a tab press, a Hide
 /// played toggle, or a rolling-window press resets the strip without anyone
 /// writing a second fact.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct StripOffset {
-    /// The frame the held offset belongs to, `None` before the first step.
-    frame: Option<StripFrame>,
+    /// The key of the frame the held offset belongs to, `None` before the first
+    /// step.
+    frame: Option<u64>,
     /// The first painted card's index.
     offset: usize,
 }
 
 impl StripOffset {
-    /// The offset the frame paints: the held one while it belongs to `frame`,
+    /// The offset the frame key names: the held one while it belongs to `key`,
     /// clamped into the strip, and the strip's first card otherwise.
-    fn of(&self, frame: &StripFrame, max_offset: usize) -> usize {
-        if self.frame.as_ref() == Some(frame) {
+    fn of(self, key: u64, max_offset: usize) -> usize {
+        if self.frame == Some(key) {
             self.offset.min(max_offset)
         } else {
             0
@@ -316,16 +315,16 @@ impl StripOffset {
     }
 }
 
-/// The facts one step reads, held off the frame's borrow so the strip's three
-/// controls can carry them into their callbacks (design D3).
-#[derive(Clone)]
+/// The facts one step reads, held off the frame's borrow so the strip's controls
+/// can carry them into their one callback (design D3).
 struct Stepping {
     /// The frame's rows, in paint order.
     rows: Arc<[GuiListRowFrame]>,
     /// The cards the track holds.
     cols: usize,
-    /// The item the destination's pick names, while it is one of the rows.
-    selected: Option<GuiRowKey>,
+    /// The index of the item the destination's pick names, while it is one of the
+    /// rows.
+    selected: Option<usize>,
     /// Whether the tab's items take a press at all.
     playable: bool,
     /// Where the step's `Press` goes.
@@ -334,25 +333,29 @@ struct Stepping {
 
 impl Stepping {
     /// One step in `forward`'s direction (design D3): it writes the offset the
-    /// step paints and sends the `Press` it selects, if it selects one.
-    fn step(&self, mut held: Signal<StripOffset>, frame: &StripFrame, forward: bool) -> Step {
-        let current = held.cloned();
+    /// step paints and sends the `Press` it selects, if it selects one. A step
+    /// that changes nothing writes nothing, so a wheel tick at a still edge marks
+    /// no reader.
+    fn step(&self, mut held: Signal<StripOffset>, frame: u64, forward: bool) {
+        let current = *held.peek();
         let step = self.at(current.of(frame, self.max_offset()), forward);
-        held.set(StripOffset {
-            frame: Some(frame.clone()),
+        let next = StripOffset {
+            frame: Some(frame),
             offset: step.offset,
-        });
-        if let Some(key) = step.select.as_ref() {
-            self.sink.send(GuiListAct::Press(key.clone()));
+        };
+        if next != current {
+            held.set(next);
         }
-        step
+        if let Some(row) = step.target.and_then(|index| self.rows.get(index)) {
+            self.sink.send(GuiListAct::Press(row.key.clone()));
+        }
     }
 
     /// The step from `offset` in `forward`'s direction.
     fn at(&self, offset: usize, forward: bool) -> Step {
         Step::of(
-            &self.rows,
-            self.selected.as_ref(),
+            self.rows.len(),
+            self.selected,
             offset,
             self.cols,
             self.playable,
@@ -385,13 +388,15 @@ pub(super) fn SummaryCarousel(props: SummaryCarouselProps) -> Element {
     let section = props.section;
     let frame = &*section;
     let rows: Arc<[GuiListRowFrame]> = Arc::clone(&frame.rows);
-    let selected = frame.selected.clone();
+    // The picked row's index, and whether any card takes a press (design D3,
+    // D4): both scans run once per paint, and a step compares indexes, not keys.
     // A premiere takes no selection, so a display-only tab offers no press and
-    // its stepping moves the strip alone (design D4).
+    // its stepping moves the strip alone.
+    let selected = frame.selected.as_ref();
+    let selected_index = selected.and_then(|key| rows.iter().position(|row| &row.key == key));
     let playable = rows
         .iter()
         .any(|row| row.play.is_some() || !row.hover_actions.actions.is_empty());
-    let identity = StripFrame::of(frame);
 
     // The track's own width (design D3): the border-box the `onresize` report
     // writes, deduped at half a pixel, and the cards follow that width.
@@ -402,57 +407,40 @@ pub(super) fn SummaryCarousel(props: SummaryCarouselProps) -> Element {
 
     // The strip's offset (design D3): the window's own, held here because the
     // panel's scroll state is not the strip's.
+    let frame_key = strip_key(frame);
     let held = use_signal(StripOffset::default);
-    let offset = held().of(&identity, max_offset(rows.len(), cols));
+    let offset = held().of(frame_key, max_offset(rows.len(), cols));
 
     // The panel's acts (design D3): every card act names the panel's own list,
     // so the core resolves it beside the main list's.
-    let link = consume_context::<CoreLink>();
-    let send = {
-        let link = CoreLink::clone(&link);
-        Callback::new(move |intent: GuiListIntent| link.list(intent))
-    };
-    let key_row = Callback::new(|key: GuiRowKey| key);
-    let sink = ListSink::new(frame.id.clone(), send, key_row);
+    let sink = summary_sink(frame);
     let sender = ListSink::sender(&sink);
 
+    // The step's facts, then the one step the three controls share (design D3):
+    // the chevrons and the wheel move the same strip, so they hold one callback
+    // and one copy of its facts.
     let stepping = Stepping {
         rows: Arc::clone(&rows),
         cols,
-        selected: selected.clone(),
+        selected: selected_index,
         playable,
         sink: sink.clone(),
     };
     let previous = stepping.at(offset, false);
     let next = stepping.at(offset, true);
-    let on_prev = {
-        let stepping = stepping.clone();
-        let identity = identity.clone();
-        Callback::new(move |()| {
-            stepping.step(held, &identity, false);
-        })
-    };
-    let on_next = {
-        let stepping = stepping.clone();
-        let identity = identity.clone();
-        Callback::new(move |()| {
-            stepping.step(held, &identity, true);
-        })
-    };
+    let step = use_callback(move |forward: bool| stepping.step(held, frame_key, forward));
+    let on_prev = use_callback(move |()| step.call(false));
+    let on_next = use_callback(move |()| step.call(true));
     // The wheel over the strip steps one card, as the controls do: down and
     // right move forward, up and left backward (design D3).
-    let on_wheel = {
-        let stepping = stepping.clone();
-        let identity = identity.clone();
-        move |event: WheelEvent| {
-            let delta = match event.data().delta() {
-                WheelDelta::Pixels(delta) => delta.y,
-                WheelDelta::Lines(delta) => delta.y,
-                WheelDelta::Pages(delta) => delta.y,
-            };
-            if delta != 0.0 {
-                stepping.step(held, &identity, delta > 0.0);
-            }
+    let on_wheel = move |event: WheelEvent| {
+        let delta = match event.data().delta() {
+            WheelDelta::Pixels(delta) => delta.y,
+            WheelDelta::Lines(delta) => delta.y,
+            WheelDelta::Pages(delta) => delta.y,
+        };
+        if delta != 0.0 {
+            step.call(delta > 0.0);
         }
     };
 
@@ -466,30 +454,43 @@ pub(super) fn SummaryCarousel(props: SummaryCarouselProps) -> Element {
                 row,
                 &CardFacts {
                     width: card_px,
-                    selected: selected.as_ref(),
+                    selected,
                     sender: &sender,
                 },
             )
         })
         .collect();
 
-    // The art report (design D3): the visible cards with the overscan beside
-    // them, so the core fetches the cards the strip paints and the next step
-    // shows, and never the whole tab.
-    let report = rows
-        .iter()
-        .any(|row| row.art.is_some())
-        .then(|| sink.clone());
-    let from = offset.saturating_sub(ART_OVERSCAN);
-    let to = (offset + cols + ART_OVERSCAN).min(rows.len());
-    let reported: Vec<GuiRowKey> = rows[from..to].iter().map(|row| row.key.clone()).collect();
-    use_effect(use_reactive(&reported, move |keys| {
-        if let Some(sink) = report.clone() {
+    // The art report (design D3): the cards the strip shows and one window
+    // either side, so a step shows the next card's art without a second report,
+    // and never the whole tab. The effect follows the window and the frame's
+    // handle — a tab press keeps the window but names other rows — builds the
+    // keys itself, and reports nothing on a strip that carries no art.
+    let reports_art = rows.iter().any(|row| row.art.is_some());
+    let span = in_view_span(
+        ListWindow {
+            start: offset,
+            end: offset + visible,
+        },
+        rows.len(),
+        cols,
+    );
+    let mut reported = use_hook(|| CopyValue::new(Vec::<GuiRowKey>::new()));
+    use_effect(use_reactive(
+        &(span.start, span.end, SectionRef::clone(&section)),
+        move |(from, to, _)| {
+            if !reports_art {
+                return;
+            }
+            let keys: Vec<GuiRowKey> = rows[from..to].iter().map(|row| row.key.clone()).collect();
+            if *reported.peek() == keys {
+                return;
+            }
+            reported.set(keys.clone());
             sink.send(GuiListAct::RowsInView(keys));
-        }
-    }));
+        },
+    ));
 
-    let list = frame.id.to_string();
     rsx! {
         div {
             // The row fills are the Library list's own, as List mode paints
@@ -503,7 +504,7 @@ pub(super) fn SummaryCarousel(props: SummaryCarouselProps) -> Element {
                     label: "Previous summary item".to_owned(),
                     tooltip: "Previous item".to_owned(),
                     look: IconButtonLook::TabsChevron,
-                    disabled: !previous.moves(offset, selected.as_ref()),
+                    disabled: !previous.moves(offset, selected_index),
                     attrs: vec![Attribute::new("data-summary-prev", "", None, false)],
                     onpress: Some(on_prev),
                 }
@@ -511,7 +512,7 @@ pub(super) fn SummaryCarousel(props: SummaryCarouselProps) -> Element {
             div {
                 style: TRACK_STYLE,
                 "data-summary-track": "",
-                "data-pointer-list": "{list}",
+                "data-pointer-list": "{frame.id}",
                 onresize: width_resize(width),
                 onwheel: on_wheel,
                 div {
@@ -528,7 +529,7 @@ pub(super) fn SummaryCarousel(props: SummaryCarouselProps) -> Element {
                     label: "Next summary item".to_owned(),
                     tooltip: "Next item".to_owned(),
                     look: IconButtonLook::TabsChevron,
-                    disabled: !next.moves(offset, selected.as_ref()),
+                    disabled: !next.moves(offset, selected_index),
                     attrs: vec![Attribute::new("data-summary-next", "", None, false)],
                     onpress: Some(on_next),
                 }
@@ -566,8 +567,15 @@ fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
         },
         ..RowState::default()
     };
-    let list_row = ListRow::from_frame(row.clone(), ());
-    let handlers = host::RowHandlers::new(&list_row, state, facts.sender);
+    // The card's acts and markers from the frame's own row (design D3): a card
+    // paints no `ListRow`, so its paint clones no row.
+    let handlers = host::RowHandlers::of_row(
+        row.key.clone(),
+        row.role,
+        row.expandable,
+        state,
+        facts.sender,
+    );
     let fill = host::row_fill(state, false);
     let press = handlers.press;
     let double = handlers.double;
@@ -620,7 +628,7 @@ fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
                     onclick: move |event: MouseEvent| press.call(event),
                     ondoubleclick: move |_| double.call(()),
                     oncontextmenu: move |event: MouseEvent| context.call(event),
-                    ..host::row_markers(&list_row, state),
+                    ..host::role_markers(row.role, state),
                     {art}
                     span {
                         style: BAND_STYLE,

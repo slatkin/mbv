@@ -23,7 +23,11 @@
 
 use dioxus_native::prelude::*;
 
+use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::frame::summary::{GuiSummaryFrame, GuiSummaryMode};
+use crate::bridge::intent::GuiListIntent;
+use crate::window::channel::CoreLink;
+use crate::window::components::list::ListSink;
 use crate::window::components::list::library::tree::geometry::{
     TREE_BAND_ROW_HEIGHT, TREE_ROOT_ROW_HEIGHT,
 };
@@ -74,6 +78,19 @@ fn mode_name(mode: GuiSummaryMode) -> &'static str {
     }
 }
 
+/// The panel's act sink (design D1, D7): one core link and the panel's own list
+/// identity, which the core mints beside the main list's. The List mode rows and
+/// the Carousel's cards both send through it, so neither builds its own, and a
+/// row's key is already the core's.
+fn summary_sink(frame: &GuiSummaryFrame) -> ListSink<GuiRowKey> {
+    let link = consume_context::<CoreLink>();
+    ListSink::new(
+        frame.id.clone(),
+        use_callback(move |intent: GuiListIntent| link.list(intent)),
+        use_callback(|key: GuiRowKey| key),
+    )
+}
+
 /// The Library summary panel (design D2, D3): the fixed header band over the
 /// fixed body, in the mode the frame carries.
 ///
@@ -93,14 +110,16 @@ pub fn LibrarySummaryPanel(props: LibrarySummaryPanelProps) -> Element {
         GuiSummaryMode::Carousel => {
             rsx! { carousel::SummaryCarousel { section: SectionRef::clone(&section) } }
         }
-        GuiSummaryMode::List => list_mode::summary_list(&section, drag),
+        GuiSummaryMode::List => rsx! {
+            list_mode::SummaryList { section: SectionRef::clone(&section), drag }
+        },
     };
     rsx! {
         div {
             class: "flex flex-none flex-col",
             "data-library-summary": "",
             "data-summary-mode": mode_name(mode),
-            {header::summary_header(&section)}
+            header::SummaryHeader { section }
             div {
                 "data-summary-body": "",
                 // The body carries the fixed height in both modes (design D3):

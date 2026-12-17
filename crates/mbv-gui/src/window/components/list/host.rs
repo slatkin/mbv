@@ -352,10 +352,21 @@ impl RowHandlers {
         state: RowState,
         sender: &RowSender,
     ) -> Self {
-        let key = row.key.clone();
+        Self::of_row(row.key.clone(), row.role, row.expandable, state, sender)
+    }
+
+    /// The row's three acts from the row's own facts (design D7): the constructor
+    /// a painter that holds the neutral row and no [`ListRow`] uses — the summary
+    /// panel's cards paint the frame's row directly.
+    pub fn of_row(
+        key: GuiRowKey,
+        role: GuiRowRole,
+        expandable: bool,
+        state: RowState,
+        sender: &RowSender,
+    ) -> Self {
         let open = state.open.unwrap_or(false);
-        let expandable = row.expandable;
-        let offers_menu = role_offers_actions(row.role);
+        let offers_menu = role_offers_actions(role);
         let double_key = key.clone();
         let double_sender = sender.clone();
         let context_sender = sender.clone();
@@ -430,9 +441,15 @@ pub(super) fn row_markers<Extra: RowExtra>(
     row: &ListRow<GuiRowKey, Extra>,
     state: RowState,
 ) -> Vec<Attribute> {
+    role_markers(row.role, state)
+}
+
+/// The markers of a row of `role` (design D3): a painter that holds the neutral
+/// row and no [`ListRow`] — the summary panel's cards — names its role here.
+pub(super) fn role_markers(role: GuiRowRole, state: RowState) -> Vec<Attribute> {
     let mut attrs = vec![Attribute::new(
         "data-list-row",
-        role_name(row.role),
+        role_name(role),
         None,
         false,
     )];

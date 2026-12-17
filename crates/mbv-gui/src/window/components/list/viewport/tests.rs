@@ -13,7 +13,7 @@ use crate::bridge::frame::list::{
 
 use super::RowHeights;
 use super::scroll::{ListScroll, layout_change_scroll_top, measure_scroll_top};
-use super::window::{ListWindow, RowLayout, in_view_span, remap_scroll_top};
+use super::window::{ListWindow, ROWS_IN_VIEW_OVERSCAN, RowLayout, in_view_span, remap_scroll_top};
 use crate::window::components::list::{ListRow, RowMotion, TileBox};
 
 /// The height every row of a fixture list paints at.
@@ -181,15 +181,15 @@ fn an_offset_past_the_last_row_paints_no_row() {
 #[test]
 fn the_reported_span_adds_its_overscan_and_stays_inside_the_list() {
     assert_eq!(
-        in_view_span(ListWindow { start: 30, end: 35 }, 40),
+        in_view_span(ListWindow { start: 30, end: 35 }, 40, ROWS_IN_VIEW_OVERSCAN),
         ListWindow { start: 14, end: 40 }
     );
     assert_eq!(
-        in_view_span(ListWindow { start: 2, end: 7 }, 40),
+        in_view_span(ListWindow { start: 2, end: 7 }, 40, ROWS_IN_VIEW_OVERSCAN),
         ListWindow { start: 0, end: 23 }
     );
     assert_eq!(
-        in_view_span(ListWindow { start: 0, end: 0 }, 40),
+        in_view_span(ListWindow { start: 0, end: 0 }, 40, ROWS_IN_VIEW_OVERSCAN),
         ListWindow { start: 0, end: 0 }
     );
 }

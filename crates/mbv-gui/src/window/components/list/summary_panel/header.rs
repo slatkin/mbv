@@ -36,10 +36,13 @@ use crate::window::theme::{EfToken, ef_var};
 use super::SUMMARY_HEADER_HEIGHT_PX;
 
 /// The band's horizontal padding, in logical pixels: the panel's content line,
-/// which the List mode rows keep too.
+/// which the List mode rows keep too. It is not the tree's row padding, which
+/// the tree band starts at: the panel's tabs line up with its own rows' right
+/// edge, so the band stays on the scroller's 8 px line.
 const BAND_INSET_PX: f32 = 8.0;
 
-/// The gap between the band's controls, in logical pixels.
+/// The gap between the band's controls, in logical pixels: the panel's own
+/// rhythm, which no tree geometry names, so it is no tree gap.
 const BAND_GAP_PX: f32 = 8.0;
 
 /// The band tab's height, in CSS pixels: short of the band's own, so the tab
@@ -78,22 +81,38 @@ fn tab_word(tab: GuiSummaryTab) -> (&'static str, &'static str) {
     }
 }
 
-/// The band: the tab strip, then the toolbar pushed to the band's far edge.
-pub(super) fn summary_header(section: &SectionRef<GuiSummaryFrame>) -> Element {
-    let frame = &**section;
+/// The props of the summary panel's header.
+#[derive(Props, Debug, Clone, PartialEq)]
+pub(super) struct SummaryHeaderProps {
+    /// The neutral summary frame whose band the header paints.
+    pub section: SectionRef<GuiSummaryFrame>,
+}
+
+/// The band (design D3): the tab strip, then the toolbar pushed to the band's
+/// far edge.
+///
+/// It is a component, so the frame's handle is its one prop and the band holds
+/// its own scope: one core link clone and one send serve every control, and a
+/// control's press carries only its act.
+#[component]
+pub(super) fn SummaryHeader(props: SummaryHeaderProps) -> Element {
+    let frame = &*props.section;
     let link = consume_context::<CoreLink>();
+    let send = use_callback(move |act: GuiSummaryAct| {
+        link.summary(GuiSummaryIntent { act });
+    });
 
     let tabs: Vec<Element> = frame
         .tabs
         .iter()
-        .map(|tab| tab_control(tab, &link))
+        .map(|tab| tab_control(tab, send))
         .collect();
     let window_switch = frame
         .window_switch
         .as_ref()
-        .map(|switch| window_control(switch, &link));
-    let hide_played = frame.hide_played.map(|on| hide_played_control(on, &link));
-    let mode = mode_control(frame.mode, &link);
+        .map(|switch| window_control(switch, send));
+    let hide_played = frame.hide_played.map(|on| hide_played_control(on, send));
+    let mode = mode_control(frame.mode, send);
 
     let band_style = format!(
         "height: {SUMMARY_HEADER_HEIGHT_PX}px; flex: none; display: flex; align-items: center; \
@@ -122,15 +141,10 @@ pub(super) fn summary_header(section: &SectionRef<GuiSummaryFrame>) -> Element {
 /// One summary tab (design D3): the category's word and the frame's count, on
 /// the band tab the top bar paints, with the frame's active tab current. A press
 /// asks the core to open the tab it names.
-fn tab_control(tab: &GuiSummaryTabFrame, link: &CoreLink) -> Element {
+fn tab_control(tab: &GuiSummaryTabFrame, send: Callback<GuiSummaryAct>) -> Element {
     let (label, hook) = tab_word(tab.tab);
     let category = tab.tab;
-    let press_link = CoreLink::clone(link);
-    let onpress = Callback::new(move |()| {
-        press_link.summary(GuiSummaryIntent {
-            act: GuiSummaryAct::SelectTab(category),
-        });
-    });
+    let onpress = Callback::new(move |()| send.call(GuiSummaryAct::SelectTab(category)));
     rsx! {
         Tab {
             label: format!("{label} {}", tab.count),
@@ -151,24 +165,19 @@ fn segment_control(
     segment_hook: &'static str,
     choice_hook: &'static str,
     choices: impl IntoIterator<Item = (String, String, bool, GuiSummaryAct)>,
-    link: &CoreLink,
+    send: Callback<GuiSummaryAct>,
 ) -> Element {
     let choices: Vec<BarTab> = choices
         .into_iter()
-        .map(|(choice_label, hook, current, act)| {
-            let press_link = CoreLink::clone(link);
-            BarTab {
-                label: choice_label.clone(),
-                current,
-                glyph: None,
-                attrs: vec![
-                    Attribute::new(choice_hook, hook, None, false),
-                    Attribute::new("aria-label", choice_label, None, false),
-                ],
-                onpress: Callback::new(move |()| {
-                    press_link.summary(GuiSummaryIntent { act: act.clone() });
-                }),
-            }
+        .map(|(choice_label, hook, current, act)| BarTab {
+            label: choice_label.clone(),
+            current,
+            glyph: None,
+            attrs: vec![
+                Attribute::new(choice_hook, hook, None, false),
+                Attribute::new("aria-label", choice_label, None, false),
+            ],
+            onpress: Callback::new(move |()| send.call(act.clone())),
         })
         .collect();
     rsx! {
@@ -183,7 +192,7 @@ fn segment_control(
 /// The rolling-window switch (design D3): the frame's own `7d` / `14d` / `30d`
 /// options as one segmented control, with the frame's active option current. A
 /// press names the option's key as `SetWindow`.
-fn window_control(switch: &GuiRowSwitchFrame, link: &CoreLink) -> Element {
+fn window_control(switch: &GuiRowSwitchFrame, send: Callback<GuiSummaryAct>) -> Element {
     let choices = switch.options.iter().map(|option| {
         (
             option.label.clone(),
@@ -197,20 +206,15 @@ fn window_control(switch: &GuiRowSwitchFrame, link: &CoreLink) -> Element {
         "data-summary-window-switch",
         "data-summary-window-option",
         choices,
-        link,
+        send,
     )
 }
 
 /// The Hide played toggle (design D3): painted only while the active tab
 /// carries a played state, so Shows Upcoming — whose premieres have none —
 /// offers none. A press asks for the state the toggle is not in.
-fn hide_played_control(on: bool, link: &CoreLink) -> Element {
-    let press_link = CoreLink::clone(link);
-    let onpress = Callback::new(move |()| {
-        press_link.summary(GuiSummaryIntent {
-            act: GuiSummaryAct::SetHidePlayed(!on),
-        });
-    });
+fn hide_played_control(on: bool, send: Callback<GuiSummaryAct>) -> Element {
+    let onpress = Callback::new(move |()| send.call(GuiSummaryAct::SetHidePlayed(!on)));
     rsx! {
         Switch {
             label: HIDE_PLAYED_LABEL.to_owned(),
@@ -224,7 +228,7 @@ fn hide_played_control(on: bool, link: &CoreLink) -> Element {
 /// The Carousel / List mode switch (design D3): one segmented control over the
 /// two modes, the frame's own mode current. A press asks the core to paint the
 /// panel in the mode it names.
-fn mode_control(mode: GuiSummaryMode, link: &CoreLink) -> Element {
+fn mode_control(mode: GuiSummaryMode, send: Callback<GuiSummaryAct>) -> Element {
     let choices = MODE_CHOICES.iter().map(|&(choice, label, hook)| {
         (
             label.to_owned(),
@@ -238,6 +242,6 @@ fn mode_control(mode: GuiSummaryMode, link: &CoreLink) -> Element {
         "data-summary-mode-switch",
         "data-summary-mode-option",
         choices,
-        link,
+        send,
     )
 }
