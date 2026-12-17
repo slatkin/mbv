@@ -13,6 +13,7 @@
 //! (`AudiobookshelfBrowseState::visible_episodes`, `visible_episodes_from`),
 //! so the two Clients cannot drift; the projection reads `App` data only.
 
+mod keys;
 pub(super) mod neutral;
 pub(super) mod resolve;
 
