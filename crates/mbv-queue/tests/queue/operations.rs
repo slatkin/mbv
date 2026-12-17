@@ -118,11 +118,11 @@ fn is_music_excludes_feeds_and_audiobookshelf_however_audio_they_are() {
 #[case::completed_below_floor(ProgressObservation::Completed { position_ticks: 29 * TICKS_PER_SECOND, played: false }, "Video", 7 * TICKS_PER_SECOND, 7 * TICKS_PER_SECOND, false)]
 #[case::completed_at_floor(ProgressObservation::Completed { position_ticks: 30 * TICKS_PER_SECOND, played: false }, "Video", 7 * TICKS_PER_SECOND, 30 * TICKS_PER_SECOND, false)]
 #[case::completed_audio(ProgressObservation::Completed { position_ticks: 40 * TICKS_PER_SECOND, played: false }, "Audio", 7 * TICKS_PER_SECOND, 7 * TICKS_PER_SECOND, false)]
-#[case::completed_played(ProgressObservation::Completed { position_ticks: 40 * TICKS_PER_SECOND, played: true }, "Video", 7 * TICKS_PER_SECOND, 40 * TICKS_PER_SECOND, true)]
+#[case::completed_played(ProgressObservation::Completed { position_ticks: 40 * TICKS_PER_SECOND, played: true }, "Video", 7 * TICKS_PER_SECOND, 0, true)]
 #[case::stopped_positive(ProgressObservation::Stopped { position_ticks: 12 * TICKS_PER_SECOND, played: false }, "Video", 7 * TICKS_PER_SECOND, 12 * TICKS_PER_SECOND, false)]
 #[case::stopped_zero(ProgressObservation::Stopped { position_ticks: 0, played: false }, "Video", 7 * TICKS_PER_SECOND, 7 * TICKS_PER_SECOND, false)]
 #[case::stopped_audio(ProgressObservation::Stopped { position_ticks: 12 * TICKS_PER_SECOND, played: false }, "Audio", 7 * TICKS_PER_SECOND, 7 * TICKS_PER_SECOND, false)]
-#[case::stopped_played(ProgressObservation::Stopped { position_ticks: 12 * TICKS_PER_SECOND, played: true }, "Video", 7 * TICKS_PER_SECOND, 12 * TICKS_PER_SECOND, true)]
+#[case::stopped_played(ProgressObservation::Stopped { position_ticks: 12 * TICKS_PER_SECOND, played: true }, "Video", 7 * TICKS_PER_SECOND, 0, true)]
 #[case::completed_played_audio(ProgressObservation::Completed { position_ticks: 40 * TICKS_PER_SECOND, played: true }, "Audio", 7 * TICKS_PER_SECOND, 0, true)]
 #[case::stopped_played_audio(ProgressObservation::Stopped { position_ticks: 12 * TICKS_PER_SECOND, played: true }, "Audio", 7 * TICKS_PER_SECOND, 0, true)]
 fn progress_observation_records_expected_position(

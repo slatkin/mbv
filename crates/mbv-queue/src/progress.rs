@@ -3,15 +3,6 @@ use mbv_emby_model::{EmbyItem, TICKS_PER_SECOND};
 
 const MEANINGFUL_TRACK_COMPLETED_PROGRESS_TICKS: i64 = 30 * TICKS_PER_SECOND;
 
-/// Whether a played occurrence records its observed position instead of zero:
-/// only Emby video, whose server keeps the stop report's position as a resume
-/// point. Feed played-state is local curation and resumes from the locally
-/// recorded position, audio never resumes from a recorded position, and a
-/// Twitch item keeps no playback state, so all of them keep zero.
-fn played_emby_video(item: &QueueItem) -> bool {
-    !matches!(item, QueueItem::Feed(_) | QueueItem::Twitch(_)) && !item.is_audio()
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProgressObservation {
     Completed { position_ticks: i64, played: bool },
@@ -19,40 +10,39 @@ pub enum ProgressObservation {
 }
 
 impl ProgressObservation {
+    /// Resolves the playback position to store in the canonical queue for this
+    /// observation. A played finish always records zero so the slot presents
+    /// as played (matching Emby's reset after completion + `mark_played`,
+    /// Feed's local completion reset, and Audiobookshelf's finished state).
     #[must_use]
     pub fn position_to_record(self, item: &QueueItem) -> i64 {
-        let (position_ticks, played) = match self {
+        match self {
             Self::Completed {
                 position_ticks,
                 played,
             } => {
                 if played {
-                    return if played_emby_video(item) {
-                        position_ticks
-                    } else {
-                        0
-                    };
+                    0
+                } else if position_ticks >= MEANINGFUL_TRACK_COMPLETED_PROGRESS_TICKS
+                    && !item.is_audio()
+                {
+                    position_ticks
+                } else {
+                    item.playback_position_ticks()
                 }
-                if position_ticks >= MEANINGFUL_TRACK_COMPLETED_PROGRESS_TICKS && !item.is_audio() {
-                    return position_ticks;
-                }
-                return item.playback_position_ticks();
             }
             Self::Stopped {
                 position_ticks,
                 played,
-            } => (position_ticks, played),
-        };
-        if played {
-            if played_emby_video(item) && position_ticks > 0 {
-                position_ticks
-            } else {
-                0
+            } => {
+                if played {
+                    0
+                } else if position_ticks > 0 && !item.is_audio() {
+                    position_ticks
+                } else {
+                    item.playback_position_ticks()
+                }
             }
-        } else if position_ticks > 0 && !item.is_audio() {
-            position_ticks
-        } else {
-            item.playback_position_ticks()
         }
     }
 

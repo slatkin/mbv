@@ -278,10 +278,10 @@ pub(crate) fn is_near_end(
     !natural && !is_audio && runtime_ticks > 0 && last_valid_pos * 20 / runtime_ticks >= 19
 }
 
-// Position the run outcome carries for a playlist track that ended. The
-// shared `ProgressObservation` record rule decides what the queue keeps; for
-// Emby video even a played finish carries the real position, mirroring the
-// resume point the stop report leaves on the server. was_next_up alone does
+// Position the run outcome carries for a playlist track that ended. Non-audio
+// finishes carry the real position so Emby's `/Sessions/Playing/Stopped` report
+// receives it; the shared `ProgressObservation` record rule zeroes the queue's
+// stored position whenever the finish counts as played. was_next_up alone does
 // NOT zero the position — the user may have dismissed or ignored the overlay,
 // and we must preserve where they actually were.
 pub(crate) fn queue_completed_pos(is_audio: bool, last_valid_pos: i64) -> i64 {
