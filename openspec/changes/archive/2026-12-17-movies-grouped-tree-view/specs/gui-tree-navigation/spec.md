@@ -4,7 +4,7 @@
 
 ### Requirement: A Movies grouped tree organizes movies into Recent, Favourites, and three-letter sections
 
-An Emby Movies library in Grouped mode SHALL paint one tree list with no letter rail. Its top-level rows SHALL be, in order: Recent, Favourites, a spacer when any movie exists, and one row per non-empty three-letter group (`A-C` through `Y-Z`, `#` last). Recent SHALL hold up to the six newest dated movies, newest first. Favourites SHALL hold favourited movies in Title order. Each letter group SHALL hold its movies in Title order. Recent and Favourites SHALL show even when empty.
+An Emby Movies library in Grouped mode SHALL paint one tree list with no letter rail. Its top-level rows SHALL be, in order: Recent, Favourites when non-empty, a spacer when any movie exists, and one row per non-empty three-letter group (`A-C` through `Y-Z`, `#` last). Recent SHALL hold up to the six newest dated movies, newest first. Favourites SHALL hold favourited movies in Title order and SHALL be omitted when empty. Each letter group SHALL hold its movies in Title order. Recent SHALL show even when empty.
 
 #### Scenario: Movies grouped tree opens for the first time
 

@@ -646,15 +646,6 @@ The Snapcast list — the Snapserver's groups, Snapclients, and streams with the
 - **WHEN** the user left-clicks the Snapcast icon in the top bar
 - **THEN** this machine's Snapclient connection toggles and the Snapcast screen does not open
 
-### Requirement: The Snapcast icon shows a tooltip
-
-The top bar's Snapcast icon SHALL show a tooltip 300 ms after the pointer rests on it, which names the two functions: left-click connects to the Snapserver and right-click opens the Snapcast screen. The tooltip SHALL hide when the pointer leaves the icon.
-
-#### Scenario: Hovering the icon
-
-- **WHEN** the pointer rests on the Snapcast icon for 300 ms
-- **THEN** the tooltip names both functions
-
 ### Requirement: The settings panes share one width
 
 Every Settings section's content SHALL paint in one column of the same width, centered in the content area, whatever the section's card count.

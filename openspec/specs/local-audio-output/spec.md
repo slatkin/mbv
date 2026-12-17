@@ -19,6 +19,7 @@ The local audio output capability gives the GUI Client one Speaker control on it
 - [Client core](../../../CONTEXT.md#client-core)
 - [Keyboard Router](../../../CONTEXT.md#keyboard-router)
 - [client-interaction-core](../client-interaction-core/spec.md)
+- [gui-tooltips](../gui-tooltips/spec.md)
 - [owner-playback-output](../owner-playback-output/spec.md)
 - [clocked-audio-output](../clocked-audio-output/spec.md)
 - [ctrl-protocol](../ctrl-protocol/spec.md)
@@ -26,9 +27,9 @@ The local audio output capability gives the GUI Client one Speaker control on it
 
 ## Requirements
 
-### Requirement: The Queue header carries the Speaker control
+### Requirement: The Queue header carries the Speaker control and dropdown
 
-The GUI Client SHALL paint a Speaker control (the Lucide `speaker` icon, with no text) at the trailing edge of the Queue header bar, after the filter, on every window. It SHALL paint it on no other bar. The control's tooltip SHALL name the current output device while mbv's audio is local, and the place where the audio plays otherwise. A press on the control SHALL open its dropdown below the icon, and a second press or Esc SHALL close it.
+The GUI Client SHALL paint a Speaker control (with no text) at the trailing edge of the Queue header bar, after the filter, on every window, and on no other bar. The control SHALL carry a concise short tooltip through the GUI Client's tooltip framework (`gui-tooltips`). A press on the control SHALL open its dropdown below the icon, and a second press or Esc SHALL close it.
 
 #### Scenario: Opening the dropdown
 
@@ -36,11 +37,11 @@ The GUI Client SHALL paint a Speaker control (the Lucide `speaker` icon, with no
 - **WHEN** the user presses the Speaker icon on the Queue header bar
 - **THEN** the dropdown opens below the icon with its volume part and its output-device part
 
-#### Scenario: The tooltip names the device
+#### Scenario: Hovering the Speaker icon
 
-- **GIVEN** mbv's audio plays on this machine through the device "FiiO K7"
-- **WHEN** the pointer rests on the Speaker icon
-- **THEN** the tooltip reads the device name "FiiO K7"
+- **GIVEN** the window shows
+- **WHEN** the pointer rests on the Speaker icon for the tooltip hover delay
+- **THEN** the GUI tooltip framework shows the control's short audio-output tooltip
 
 ### Requirement: The dropdown controls the player volume and mute
 
