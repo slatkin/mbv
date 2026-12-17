@@ -69,11 +69,13 @@ use crate::window::library::LIBRARY_ROW_TITLE_WEIGHT;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::theme::{EfToken, canvas_var, ef_var};
 
-// The shared parts a level's own painter reads: the cell layouts.
+// The shared parts a level's own painter reads: the cell layouts, the hover
+// controls, and the art box's icon.
 pub(super) use cells::{
     fact_cell, flat_title_block, leaf_title, plain_trail, title, trail_class, trail_width,
 };
-pub(super) use thumb::{TREE_THUMB_WIDTH_PX, media_of, thumb_width, tree_row_thumb};
+pub(super) use hover_actions::hover_actions;
+pub(super) use thumb::{TREE_THUMB_WIDTH_PX, media_of, thumb_icon, thumb_width, tree_row_thumb};
 
 /// The row box's left and right padding, in logical pixels (design D3; change
 /// `tree-list-visual-hierarchy` design D2): the one inset a flat row, a tree's

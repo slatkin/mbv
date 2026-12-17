@@ -59,6 +59,13 @@ const MODE_CHOICES: [(GuiSummaryMode, &str, &str); 2] = [
     (GuiSummaryMode::List, "List", "list"),
 ];
 
+/// The toolbar's box (design D3): its controls at the band's own gap, pushed to
+/// the band's far edge.
+const TRAIL_STYLE: &str = concat!(
+    "display: flex; align-items: center; justify-content: flex-end; flex: 1 1 0%; ",
+    "min-width: 0; gap: 8px;",
+);
+
 /// The category's word and its hook (design D3). The frame carries no label, so
 /// the window names each category once: Recent is the newest items, or the
 /// rolling window's; Upcoming is the premieres Shows holds next; Favourites is
@@ -94,10 +101,6 @@ pub(super) fn summary_header(section: &SectionRef<GuiSummaryFrame>) -> Element {
          background: {}; --top-bar-control-height: {TAB_HEIGHT_PX}px;",
         ef_var(EfToken::Bg1),
     );
-    let trail_style = format!(
-        "display: flex; align-items: center; justify-content: flex-end; flex: 1 1 0%; \
-         min-width: 0; gap: {BAND_GAP_PX}px;"
-    );
     rsx! {
         div {
             "data-summary-header": "",
@@ -107,7 +110,7 @@ pub(super) fn summary_header(section: &SectionRef<GuiSummaryFrame>) -> Element {
             }
             div {
                 "data-summary-toolbar": "",
-                style: "{trail_style}",
+                style: TRAIL_STYLE,
                 {window_switch}
                 {hide_played}
                 {mode}
@@ -139,44 +142,63 @@ fn tab_control(tab: &GuiSummaryTabFrame, link: &CoreLink) -> Element {
     }
 }
 
-/// The rolling-window switch (design D3): the frame's own `7d` / `14d` / `30d`
-/// options as one segmented control, with the frame's active option current. A
-/// press names the option's key as `SetWindow`.
-fn window_control(switch: &GuiRowSwitchFrame, link: &CoreLink) -> Element {
-    let choices = switch
-        .options
-        .iter()
-        .map(|option| {
-            let key = option.key.clone();
+/// One segmented control of the toolbar (design D3): the `label` names it, each
+/// choice carries its own label, hook, current mark, and act, and a press asks
+/// the core for the act its choice names. `segment_hook` names the control and
+/// `choice_hook` each choice, so the two controls differ only in their choices.
+fn segment_control(
+    label: &str,
+    segment_hook: &'static str,
+    choice_hook: &'static str,
+    choices: impl IntoIterator<Item = (String, String, bool, GuiSummaryAct)>,
+    link: &CoreLink,
+) -> Element {
+    let choices: Vec<BarTab> = choices
+        .into_iter()
+        .map(|(choice_label, hook, current, act)| {
             let press_link = CoreLink::clone(link);
             BarTab {
-                label: option.label.clone(),
-                current: option.active,
+                label: choice_label.clone(),
+                current,
                 glyph: None,
                 attrs: vec![
-                    Attribute::new(
-                        "data-summary-window-option",
-                        option.key.as_str(),
-                        None,
-                        false,
-                    ),
-                    Attribute::new("aria-label", option.label.clone(), None, false),
+                    Attribute::new(choice_hook, hook, None, false),
+                    Attribute::new("aria-label", choice_label, None, false),
                 ],
                 onpress: Callback::new(move |()| {
-                    press_link.summary(GuiSummaryIntent {
-                        act: GuiSummaryAct::SetWindow(key.clone()),
-                    });
+                    press_link.summary(GuiSummaryIntent { act: act.clone() });
                 }),
             }
         })
         .collect();
     rsx! {
         BarSegment {
-            label: switch.label.clone(),
+            label: label.to_owned(),
             choices,
-            attrs: vec![Attribute::new("data-summary-window-switch", "", None, false)],
+            attrs: vec![Attribute::new(segment_hook, "", None, false)],
         }
     }
+}
+
+/// The rolling-window switch (design D3): the frame's own `7d` / `14d` / `30d`
+/// options as one segmented control, with the frame's active option current. A
+/// press names the option's key as `SetWindow`.
+fn window_control(switch: &GuiRowSwitchFrame, link: &CoreLink) -> Element {
+    let choices = switch.options.iter().map(|option| {
+        (
+            option.label.clone(),
+            option.key.as_str().to_owned(),
+            option.active,
+            GuiSummaryAct::SetWindow(option.key.clone()),
+        )
+    });
+    segment_control(
+        &switch.label,
+        "data-summary-window-switch",
+        "data-summary-window-option",
+        choices,
+        link,
+    )
 }
 
 /// The Hide played toggle (design D3): painted only while the active tab
@@ -203,31 +225,19 @@ fn hide_played_control(on: bool, link: &CoreLink) -> Element {
 /// two modes, the frame's own mode current. A press asks the core to paint the
 /// panel in the mode it names.
 fn mode_control(mode: GuiSummaryMode, link: &CoreLink) -> Element {
-    let choices = MODE_CHOICES
-        .iter()
-        .map(|&(choice, label, hook)| {
-            let press_link = CoreLink::clone(link);
-            BarTab {
-                label: label.to_owned(),
-                current: choice == mode,
-                glyph: None,
-                attrs: vec![
-                    Attribute::new("data-summary-mode-option", hook, None, false),
-                    Attribute::new("aria-label", label.to_owned(), None, false),
-                ],
-                onpress: Callback::new(move |()| {
-                    press_link.summary(GuiSummaryIntent {
-                        act: GuiSummaryAct::SetMode(choice),
-                    });
-                }),
-            }
-        })
-        .collect();
-    rsx! {
-        BarSegment {
-            label: MODE_SWITCH_LABEL.to_owned(),
-            choices,
-            attrs: vec![Attribute::new("data-summary-mode-switch", "", None, false)],
-        }
-    }
+    let choices = MODE_CHOICES.iter().map(|&(choice, label, hook)| {
+        (
+            label.to_owned(),
+            hook.to_owned(),
+            choice == mode,
+            GuiSummaryAct::SetMode(choice),
+        )
+    });
+    segment_control(
+        MODE_SWITCH_LABEL,
+        "data-summary-mode-switch",
+        "data-summary-mode-option",
+        choices,
+        link,
+    )
 }
