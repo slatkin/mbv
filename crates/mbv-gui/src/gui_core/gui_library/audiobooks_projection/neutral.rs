@@ -181,6 +181,7 @@ pub(in crate::gui_core::gui_library) fn section(
         current_tab: None,
         home_active: false,
         summary: None,
+        reveal_panel: 0,
     }
 }
 
@@ -208,6 +209,7 @@ fn list_frame(
         letters,
         notice: list_notice(projection),
         open_seed: None,
+        reveal: None,
     }
 }
 
@@ -380,6 +382,7 @@ fn hero_body(projection: &GuiAudiobooksProjection, hero: &GuiAudiobooksHero) -> 
             text: CHAPTERS_LOADING_TEXT.to_owned(),
         }),
         open_seed: None,
+        reveal: None,
     })
 }
 

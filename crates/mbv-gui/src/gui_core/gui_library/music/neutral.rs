@@ -185,6 +185,7 @@ pub(in crate::gui_core::gui_library) fn section(
         current_tab: None,
         home_active: false,
         summary: None,
+        reveal_panel: 0,
     }
 }
 
@@ -209,6 +210,7 @@ fn list_frame(
             .open_collection
             .as_deref()
             .map(|collection| GuiRowKey::new(collection_row_id(collection))),
+        reveal: None,
     }
 }
 
@@ -463,7 +465,7 @@ fn hero_menu(hero: &GuiMusicHero, menu: &[GuiLibraryMenuItem]) -> Vec<GuiHeroMen
 /// The Hero's body band (design D5): the picked album's tracklist, or the
 /// artist page's tracks grouped by album. Both are one tracklist body, and
 /// `playing` names the track that plays at the playhead. `picked_track` is the
-/// track a "Go to Library" landing selected (change `add-subsonic-service`,
+/// track a "Find in Library" landing selected (change `add-subsonic-service`,
 /// design D13): the album body fills that row, and a track the body does not
 /// paint fills nothing.
 fn hero_body(
@@ -490,6 +492,7 @@ fn hero_body(
             letters: None,
             notice: None,
             open_seed: None,
+            reveal: None,
         },
         GuiMusicHeroSubject::Artist(page) => GuiListFrame {
             id: GuiListId::new(format!("music-hero:{}", artist_row_id(&page.artist_key))),
@@ -502,6 +505,7 @@ fn hero_body(
             letters: None,
             notice: None,
             open_seed: None,
+            reveal: None,
         },
     }
 }

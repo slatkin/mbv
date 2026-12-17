@@ -68,7 +68,7 @@ fn audiobookshelf_tab_never_opens_an_emby_context_menu() {
 }
 
 /// An Emby item in the queue panel still opens the queue panel menu (Remove
-/// from Queue / Go to Library), independent of the selected browse destination.
+/// from Queue / Find in Library), independent of the selected browse destination.
 #[test]
 fn emby_queue_item_still_opens_queue_panel_menu() {
     let mut app = make_app_stub();
@@ -89,8 +89,8 @@ fn emby_queue_item_still_opens_queue_panel_menu() {
         "queue item menu must include Remove from Queue, got {labels:?}"
     );
     assert!(
-        labels.contains(&"Go to Library"),
-        "queue item menu must include Go to Library, got {labels:?}"
+        labels.contains(&"Find in Library"),
+        "queue item menu must include Find in Library, got {labels:?}"
     );
 }
 

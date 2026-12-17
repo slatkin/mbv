@@ -77,6 +77,7 @@ pub(crate) fn list_frame(projection: &GuiSearchProjection) -> GuiListFrame {
         letters: None,
         notice: list_notice(projection),
         open_seed: None,
+        reveal: None,
     }
 }
 

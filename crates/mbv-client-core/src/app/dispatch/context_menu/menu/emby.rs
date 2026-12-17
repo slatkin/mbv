@@ -65,12 +65,15 @@ impl App {
                 );
             }
         } else if let Some(cursor) = queue_cursor
-            && let Some(QueueItem::Subsonic(track)) = self.displayed_queue().item_at(cursor)
+            && let Some(item) = self.displayed_queue().item_at(cursor)
+            && let Some(request) =
+                mbv_ui_model::context_menu::FindInLibraryRequest::from_queue_item(item)
         {
-            // A queued Subsonic track is no Emby item, so its menu carries the
-            // go-to entry alone (change `add-subsonic-service`, design D13);
-            // the queue's own Shuffle entry below joins it.
-            Self::push_subsonic_queue_context_actions(&mut entries, track);
+            Self::push_context_action(
+                &mut entries,
+                "Find in Library",
+                ContextAction::FindInLibrary(request),
+            );
         }
 
         // The Queue list Shuffle entry (queue-content-shuffle design D6):
@@ -367,8 +370,13 @@ impl App {
         ) {
             Self::push_context_action(
                 entries,
-                "Go to Library",
-                ContextAction::GoToLibrary(item.id.clone(), item.item_type.clone()),
+                "Find in Library",
+                ContextAction::FindInLibrary(
+                    mbv_ui_model::context_menu::FindInLibraryRequest::Emby {
+                        item_id: item.id.clone(),
+                        item_type: item.item_type.clone(),
+                    },
+                ),
             );
         }
     }

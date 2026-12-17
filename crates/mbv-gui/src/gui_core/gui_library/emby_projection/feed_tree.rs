@@ -28,7 +28,7 @@
 //! user opens, and the row a press, a menu, a hover control, or the Hero names
 //! — under a folder band or on the summary panel's cards.
 
-pub(super) mod keys;
+pub(in crate::gui_core::gui_library) mod keys;
 pub(super) mod resolve;
 mod rows;
 mod summary;
@@ -136,6 +136,7 @@ pub(super) fn section(
         current_tab: None,
         home_active: false,
         summary,
+        reveal_panel: 0,
     }
 }
 
@@ -191,6 +192,7 @@ fn list_frame(lib_idx: usize, tree: GuiEmbyFeedTree, label: Option<&str>) -> Gui
         letters: None,
         notice: list_notice(tree.loading),
         open_seed: tree.open_seed.as_deref().map(GuiRowKey::new),
+        reveal: None,
     }
 }
 

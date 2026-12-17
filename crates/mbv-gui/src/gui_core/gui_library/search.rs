@@ -106,13 +106,13 @@ impl GuiCore {
     /// Activate a result (row 12.1): Enter on the row, a press, or the
     /// double-click a window sends with this same command.
     ///
-    /// The navigation is the TUI's own (`App::spawn_navigate_to_item` over the
-    /// library tabs), and the results close as the TUI's sidebar dismiss
-    /// unmounts them. The GUI takes no overlay request: `pending_overlay`
-    /// stays as it was, because no Client-side overlay mounts from this
-    /// command (design D2, the GUI fronts its own results). An id and type
-    /// pair no stored row carries is a stale frame's row and navigates
-    /// nowhere.
+    /// The activation hands the row to `App::find_in_library`, so the row's own
+    /// destination settles the landing and paints it (Invariant 45), and the
+    /// results close as the TUI's sidebar dismiss unmounts them. The GUI takes
+    /// no overlay request: `pending_overlay` stays as it was, because no
+    /// Client-side overlay mounts from this command (design D2, the GUI fronts
+    /// its own results). An id and type pair no stored row carries is a stale
+    /// frame's row and navigates nowhere.
     pub fn gui_search_activate(&mut self, item_id: String, item_type: String) {
         search_activate(&mut self.app, &mut self.gui, item_id, item_type);
     }
@@ -209,9 +209,11 @@ pub(crate) fn search_activate(
         super::log_stale_library_item("searchActivate", &item_id);
         return;
     }
-    let libs = app.library_tabs_for_nav();
     gui.search = GuiSearchStore::default();
-    app.spawn_navigate_to_item(item_id, item_type, libs);
+    app.find_in_library(mbv_ui_model::context_menu::FindInLibraryRequest::Emby {
+        item_id,
+        item_type,
+    });
 }
 
 /// Apply the landed search results to the store over the `App` the GUI core

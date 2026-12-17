@@ -17,7 +17,7 @@
 //! `rows` holds one list row's shape: the plain and tree row builders with the
 //! item facts and art they read.
 
-mod feed_tree;
+pub(in crate::gui_core::gui_library) mod feed_tree;
 pub(super) mod neutral;
 pub(super) mod resolve;
 pub(super) mod rows;

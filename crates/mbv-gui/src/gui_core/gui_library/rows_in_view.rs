@@ -285,7 +285,7 @@ fn shows_row_source(app: &App, gui: &GuiClientState, row: &str) -> Option<GuiRow
     }
     let item_id = match row_pick(row)? {
         ShowsPick::Series(id) | ShowsPick::Recent(id) | ShowsPick::FavouriteEpisode(id) => id,
-        ShowsPick::Season { .. } => return None,
+        ShowsPick::Season { .. } | ShowsPick::TreeEpisode(_) => return None,
     };
     let lib_idx = active_shows_library_index(app)?;
     emby_row_source(&super::shows_projection::items::shows_item(

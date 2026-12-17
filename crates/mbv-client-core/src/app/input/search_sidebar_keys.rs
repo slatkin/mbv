@@ -8,8 +8,10 @@ impl App {
     /// component owns the cursor and results; the shell owns the library
     /// tabs and navigation spawn.
     pub fn activate_search_result(&mut self, item_id: String, item_type: String) {
-        let libs = self.library_tabs_for_nav();
-        self.spawn_navigate_to_item(item_id, item_type, libs);
+        self.find_in_library(mbv_ui_model::context_menu::FindInLibraryRequest::Emby {
+            item_id,
+            item_type,
+        });
         self.request_sidebar_dismiss(SidebarId::Search);
     }
 }

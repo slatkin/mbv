@@ -688,6 +688,23 @@ pub struct GuiListNoticeFrame {
     pub text: String,
 }
 
+/// One core-driven row reveal request (Find in Library, global search
+/// activation, or Home Hero title link).
+///
+/// The monotonic `id` lets the window apply each reveal request once — even
+/// after the list has already been visited — without fighting the user's later
+/// collapses or scrolls. While `key` is absent from `frame.rows`, the window
+/// waits without spending `id`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiListReveal {
+    /// Monotonic request identifier minted by the GUI core.
+    pub id: u64,
+    /// The target row key in `frame.rows` to expand ancestors for and reveal.
+    pub key: GuiRowKey,
+    /// Whether `key` itself (when expandable) should also open.
+    pub expand: bool,
+}
+
 /// One neutral list (design D6): the list instance's identity, its shape, its
 /// header, its pick, its rows, its letter rail, and its one notice. The rows
 /// ride one `Arc`, so a repaint copies no section content (the `gui-client`
@@ -721,4 +738,6 @@ pub struct GuiListFrame {
     /// tree's saved collection, so a destination opens with the collection the
     /// user left open. `None` on every other list.
     pub open_seed: Option<GuiRowKey>,
+    /// Core-initiated reveal request for a specific row (Find in Library).
+    pub reveal: Option<GuiListReveal>,
 }

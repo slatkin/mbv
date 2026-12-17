@@ -379,6 +379,16 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     let link = consume_context::<CoreLink>();
     let frame = &*section;
     let id = frame.id.clone();
+    // A core-driven Find in Library reveal opens the target row's expandable
+    // ancestors (and the target itself when requested), clears any hiding `/`
+    // filter, and scrolls it into view — once per monotonic reveal id.
+    if let Some(reveal) = frame.reveal.as_ref()
+        && states.peek_state(&id).last_reveal_id != Some(reveal.id)
+        && let Some((ancestors, target_expandable)) = rows::row_ancestors(frame, &reveal.key)
+    {
+        let parents = rows::parent_index(frame);
+        states.apply_list_reveal(&id, reveal, &ancestors, target_expandable, Some(&parents));
+    }
     // The frame's open seed (change `tree-accordion-library-roots` design D10):
     // the core's saved collection opens one time once its row is present, and
     // no frame after that can reopen a collection the user closed.

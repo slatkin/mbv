@@ -25,7 +25,7 @@ const FAVOURITES_VIDEO: &str = "emby-feed-favourites:";
 
 /// The row key of one video under the folder band `folder_id`.
 #[must_use]
-pub(super) fn folder_video(folder_id: &str, item_id: &str) -> String {
+pub(in crate::gui_core::gui_library) fn folder_video(folder_id: &str, item_id: &str) -> String {
     format!("{FOLDER_VIDEO}{folder_id}:{item_id}")
 }
 

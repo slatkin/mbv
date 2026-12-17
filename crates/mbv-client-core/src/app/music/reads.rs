@@ -55,6 +55,25 @@ impl App {
         }
     }
 
+    /// Whether the album a `MusicKey` addresses still owes its track listing:
+    /// the fetch is in flight, or it waits in the bounded fan-out's queue for a
+    /// slot (design D3), so a caller that must not settle early — Find in
+    /// Library's track landing — reads `true` from the first tick, while an
+    /// album page already holds every slot the fan-out allows. A Subsonic
+    /// album's own listing starts at once, so its in-flight mark is the whole
+    /// answer.
+    #[must_use]
+    pub fn music_album_tracks_loading(&self, key: &MusicKey) -> bool {
+        match key.service {
+            ServiceKind::Emby => {
+                self.album_tracks_loading(&key.id)
+                    || self.pending_album_track_fetches.contains(&key.id)
+            }
+            ServiceKind::Audiobookshelf => false,
+            ServiceKind::Subsonic => self.subsonic_music.is_loading(&key.id),
+        }
+    }
+
     /// The track count of an album whose row carries none: a Subsonic album's,
     /// once its level fill read the album folder.
     #[must_use]

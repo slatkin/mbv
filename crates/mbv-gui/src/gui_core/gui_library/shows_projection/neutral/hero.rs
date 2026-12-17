@@ -93,9 +93,7 @@ fn hero_body(hero: &GuiShowsHero, projection: &GuiShowsProjection) -> GuiHeroBod
         list: GuiListFrame {
             id: body_id(projection),
             shape: GuiListShape::Flat,
-            // A Hero body paints no pick: the rows it marks are the ones the
-            // playhead plays.
-            selected: None,
+            selected: projection.picked_episode.as_deref().map(GuiRowKey::new),
             header: Box::new(body_header()),
             rows: Arc::from(season_rows(
                 workspace,
@@ -104,6 +102,7 @@ fn hero_body(hero: &GuiShowsHero, projection: &GuiShowsProjection) -> GuiHeroBod
             letters: None,
             notice: None,
             open_seed: None,
+            reveal: None,
         },
         // Every section has landed its own list, even a season that landed
         // with no episode (design D8).

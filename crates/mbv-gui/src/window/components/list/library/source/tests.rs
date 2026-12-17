@@ -49,6 +49,7 @@ fn list(selected: Option<GuiRowKey>) -> GuiListFrame {
         letters: None,
         notice: None,
         open_seed: None,
+        reveal: None,
     }
 }
 

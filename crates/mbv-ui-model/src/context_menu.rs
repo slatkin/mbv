@@ -79,6 +79,67 @@ pub enum ContextMenuAnchor {
 
 /// The containing panel a context menu is clamped inside. The library panel
 /// and the queue panel are distinct surfaces with distinct geometry.
+/// A request to locate a media item in its library destination ("Find in
+/// Library", Global Search result activation, or Home Hero title link).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FindInLibraryRequest {
+    /// An Emby item identified by its Service id and type.
+    Emby { item_id: String, item_type: String },
+    /// A Subsonic track carrying its own folder, group, album, and track ids.
+    Subsonic {
+        library_id: String,
+        group_id: String,
+        album_id: String,
+        track_id: String,
+    },
+    /// An Audiobookshelf book identified by its `library_item_id`.
+    AudiobookshelfBook { library_item_id: String },
+    /// An Audiobookshelf podcast episode identified by its show and episode ids.
+    AudiobookshelfPodcast {
+        library_item_id: String,
+        episode_id: String,
+    },
+    /// A Feed entry identified by its subscription URL and entry guid.
+    Feed { feed_url: String, guid: String },
+}
+
+impl FindInLibraryRequest {
+    /// Derive the library lookup request for a queue item, or `None` for item
+    /// kinds that belong to no library (Twitch, or a legacy identity-less Feed
+    /// entry).
+    #[must_use]
+    pub fn from_queue_item(item: &QueueItem) -> Option<Self> {
+        match item {
+            QueueItem::Emby(emby) => Some(Self::Emby {
+                item_id: emby.id.clone(),
+                item_type: emby.item_type.clone(),
+            }),
+            QueueItem::Subsonic(track) => Some(Self::Subsonic {
+                library_id: track.library_id.clone(),
+                group_id: track.group_id.clone(),
+                album_id: track.album_id.clone(),
+                track_id: track.track_id.clone(),
+            }),
+            QueueItem::Audiobookshelf(mbv_queue::AudiobookshelfItem::Book(book)) => {
+                Some(Self::AudiobookshelfBook {
+                    library_item_id: book.library_item_id.clone(),
+                })
+            }
+            QueueItem::Audiobookshelf(mbv_queue::AudiobookshelfItem::Episode(episode)) => {
+                Some(Self::AudiobookshelfPodcast {
+                    library_item_id: episode.library_item_id.clone(),
+                    episode_id: episode.episode_id.clone(),
+                })
+            }
+            QueueItem::Feed(entry) => entry.feed_id.as_ref().map(|feed_url| Self::Feed {
+                feed_url: feed_url.clone(),
+                guid: entry.guid.clone(),
+            }),
+            QueueItem::Twitch(_) => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum ContextAction {
     Play,
@@ -116,18 +177,8 @@ pub enum ContextAction {
     /// raises (`App::request_clear_queue`). The GUI row menu's clear entry
     /// sends it; the TUI's row menu does not list it today.
     ClearQueue,
-    GoToLibrary(String, String), // (item_id, item_type)
-    /// "Go to Library" on a queued Subsonic track (change
-    /// `add-subsonic-service`, design D13): the item carries its own library,
-    /// group, album, and track ids, so the landing resolves with no request.
-    /// `group_id` is empty in the album-only shape. A folder the server no
-    /// longer lists flashes the library error and leaves the view unchanged.
-    SubsonicGoToLibrary {
-        library_id: String,
-        group_id: String,
-        album_id: String,
-        track_id: String,
-    },
+    /// Locate a media item in its library destination ("Find in Library").
+    FindInLibrary(FindInLibraryRequest),
     FeedsPlay(Vec<FeedEntry>),
     FeedsShuffle(Vec<FeedEntry>),
     FeedsEnqueue(Vec<FeedEntry>),
@@ -192,8 +243,7 @@ impl ContextAction {
             | Self::RemoveFromContinueWatching
             | Self::RemoveFromQueue(_)
             | Self::ClearQueue
-            | Self::GoToLibrary(..)
-            | Self::SubsonicGoToLibrary { .. }
+            | Self::FindInLibrary(_)
             | Self::FeedsPlay(_)
             | Self::FeedsEnqueue(_)
             | Self::FeedsMarkPlayed(_)

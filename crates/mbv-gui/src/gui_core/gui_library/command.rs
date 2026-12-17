@@ -136,6 +136,14 @@ pub enum GuiLibraryCommand {
         dest: MusicDestination,
         album_id: String,
     },
+    /// Select a Music track leaf in the tree of `dest`: shows its album in the
+    /// Hero and highlights that exact track row in both the tree and the Hero
+    /// tracklist.
+    ShowTrack {
+        dest: MusicDestination,
+        album_id: String,
+        track_id: String,
+    },
     /// Open an album node of `dest`: load its tracks when the cache does not
     /// hold them (design D5), through the Service that owns the album.
     OpenAlbum {
@@ -288,12 +296,9 @@ pub enum GuiLibraryCommand {
     SearchActivate { id: String, item_type: String },
     /// Close the Search results (design D12, row 12.1): Esc in the field.
     SearchClose,
-    /// Open an item at its place in its library (user request 2026-11-29): the
-    /// Home Hero's title link runs the item-navigation path the queue menu's
-    /// "Go to Library" entry runs. The landing follows the
-    /// `item-library-navigation` rules; an item that does not resolve flashes
-    /// the library error and leaves the active destination unchanged.
-    GoToLibrary { item_id: String, item_type: String },
+    /// Locate an item in its library destination ("Find in Library"), shared
+    /// by the Home Hero title link, Global Search, and the Queue menu.
+    FindInLibrary(mbv_ui_model::context_menu::FindInLibraryRequest),
     /// Report the stable ids of the rows `scope`'s list paints, plus its
     /// overscan (gui-delineated-rows design D7): the core stores the latest set
     /// per list and queues the row art fetches once navigation is idle. The

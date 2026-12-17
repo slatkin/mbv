@@ -172,9 +172,9 @@ fn open_collection(
 
 /// A press picks the row (gui-music-artist-page design D6): an artist row picks
 /// the artist page inside its own collection (change
-/// `tree-accordion-library-roots` design D5), and an album or track row picks
-/// its album — a track's pick is its album. A collection row picks nothing: it
-/// opens its artist tree and leaves the Hero alone.
+/// `tree-accordion-library-roots` design D5), an album row picks its album, and
+/// a track leaf picks that track inside its album. A collection row picks
+/// nothing: it opens its artist tree and leaves the Hero alone.
 fn press(
     dest: MusicDestination,
     projection: &GuiMusicProjection,
@@ -188,9 +188,12 @@ fn press(
                 artist_key: artist.artist_key.clone(),
             },
         }),
-        MusicListRow::Album(album) | MusicListRow::Track { album, .. } => {
-            Some(show_album(dest, &album.album_id))
-        }
+        MusicListRow::Album(album) => Some(show_album(dest, &album.album_id)),
+        MusicListRow::Track { album, track } => Some(GuiLibraryCommand::ShowTrack {
+            dest,
+            album_id: album.album_id.clone(),
+            track_id: track.track_id.clone(),
+        }),
     }
 }
 

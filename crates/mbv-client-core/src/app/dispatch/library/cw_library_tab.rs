@@ -131,6 +131,53 @@ impl App {
         self.apply_tab_position(idx);
     }
 
+    /// Switch to left-panel tab `idx` for a programmatic Find in Library
+    /// without resetting an already-loaded Emby library back to a stale saved
+    /// position. An Emby library whose browse stack is still empty still runs
+    /// its initial activation so its root catalog loads.
+    pub fn select_library_tab_without_restore(&mut self, idx: usize) {
+        if idx >= self.tab_count() {
+            return;
+        }
+        self.pending_navigate_tab_switch = None;
+        self.pending_series_landing = None;
+        self.pending_series_handoff = None;
+        self.tab = TabSelection::from_position_with_counts(
+            idx,
+            &self.tab_sections(),
+            self.has_feeds_subscriptions(),
+        );
+        if self.normalize_stale_browse_destination() {
+            return;
+        }
+        self.images.record_card_size(0, 0);
+        match self.tab {
+            TabSelection::Home => {}
+            TabSelection::Feeds => self.set_panel_focus(PanelFocus::Library),
+            TabSelection::Library { service, index } => match service {
+                ServiceKind::Emby => {
+                    self.set_panel_focus(PanelFocus::Library);
+                    if self
+                        .libs
+                        .get(index)
+                        .is_some_and(|lib| lib.nav_stack.is_empty())
+                    {
+                        self.activate_library_position(index);
+                    }
+                    self.maybe_spawn_tv_upcoming_snapshot(index);
+                }
+                ServiceKind::Audiobookshelf => {
+                    self.set_panel_focus(PanelFocus::Library);
+                    self.activate_audiobookshelf_position(index);
+                    self.activate_audiobookshelf_book_position(index);
+                }
+                ServiceKind::Subsonic => self.set_panel_focus(PanelFocus::Library),
+            },
+        }
+        self.tab_reveal_requested = true;
+        self.save_prefs();
+    }
+
     /// Advance the left-panel tab (wrapping); load the library if needed.
     pub(in crate::app) fn library_tab_next(&mut self) {
         let n = self.tab_count();

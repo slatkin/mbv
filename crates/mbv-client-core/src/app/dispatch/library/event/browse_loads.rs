@@ -69,6 +69,9 @@ impl App {
                 count,
             } => self
                 .handle_feed_home_video_folder_count_loaded(lib_idx, &parent_id, &folder_id, count),
+            BrowseEvent::FindResolved(target) => {
+                self.pending_library_find = Some(target);
+            }
             BrowseEvent::NavigateTo {
                 lib_idx,
                 landing,

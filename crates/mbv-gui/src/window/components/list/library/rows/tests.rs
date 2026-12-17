@@ -115,6 +115,7 @@ fn frame() -> GuiListFrame {
         }),
         notice: None,
         open_seed: None,
+        reveal: None,
     }
 }
 

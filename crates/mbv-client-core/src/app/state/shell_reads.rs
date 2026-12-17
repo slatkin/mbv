@@ -615,19 +615,11 @@ impl App {
         self.mouse_capture_pending.take()
     }
 
-    /// Take the library an item-targeted navigation landed on, clearing it.
-    /// The core raises it where a navigation switches the tab to the item's
-    /// own library, so a Client reads each landing exactly once.
-    pub fn take_navigated_library(&mut self) -> Option<usize> {
-        self.navigated_library.take()
-    }
-
-    /// Take the Subsonic Music landing a "Go to Library" resolved, clearing
-    /// it (change `add-subsonic-service`, design D13). The core raises it where
-    /// it settles the tab on the item's own folder, so a Client reads each
-    /// landing exactly once and presents the album and its track from it.
-    pub fn take_music_landing(&mut self) -> Option<crate::app::state::events::MusicLanding> {
-        self.music_landing.take()
+    /// Take the resolved "Find in Library" target, clearing it.
+    pub fn take_pending_library_find(
+        &mut self,
+    ) -> Option<crate::app::state::events::LibraryFindTarget> {
+        self.pending_library_find.take()
     }
 
     /// Take the pending tab-strip reveal request, clearing it: the core raises

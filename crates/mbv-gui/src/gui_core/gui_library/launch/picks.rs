@@ -308,7 +308,7 @@ impl GuiCore {
                     press: 1,
                 });
             }
-            ShowsPick::Recent(_) | ShowsPick::FavouriteEpisode(_) => {
+            ShowsPick::Recent(_) | ShowsPick::FavouriteEpisode(_) | ShowsPick::TreeEpisode(_) => {
                 entry.row.set(item_key.to_owned());
             }
         }

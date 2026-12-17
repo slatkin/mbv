@@ -122,99 +122,12 @@ impl GuiCore {
     pub fn ensure_gui_active_destination(&mut self) -> Option<GuiDestinationKind> {
         super::aggregate::sync_destination_members(&mut self.app, &mut self.gui);
         self.land_unpresented_active_library();
-        if let Some(landed) = self.app.take_navigated_library() {
-            super::aggregate::check_navigated_member(&mut self.app, &mut self.gui, landed);
-            reanchor_landed_item(&mut self.app, &mut self.gui, landed);
-        }
-        // A Subsonic item's "Go to Library" resolved from the item alone
-        // (change `add-subsonic-service`, design D13): the core settled the tab
-        // on the item's folder, and the landing names its album and track.
-        if let Some(landing) = self.app.take_music_landing() {
-            apply_music_landing(&mut self.app, &mut self.gui, landing);
-        }
+        self.adopt_pending_library_find();
         let kind = super::tabs::active_destination(&self.app)?;
         self.ensure_gui_destination(kind);
+        self.settle_pending_find(kind);
         Some(kind)
     }
-}
-
-/// Present a Subsonic Music landing (change `add-subsonic-service`, design
-/// D13; change `tree-accordion-library-roots` design D9): the item's album
-/// becomes the destination's kept album and its track the selected row of the
-/// album's tracklist, so the next frame paints the album the queue row named
-/// with that track filled.
-///
-/// The destination's collections are its member folders or its groups, and
-/// every one paints, so a landing selects no collection: the kept album alone
-/// puts the next frame on the album the queue row named. The album's tracklist
-/// loads through the destination's Service, so the selected row paints once the
-/// tracks are available.
-pub(crate) fn apply_music_landing(
-    app: &mut App,
-    gui: &mut GuiClientState,
-    landing: mbv_client_core::state::events::MusicLanding,
-) {
-    let member = MusicDestination::subsonic(landing.folder_index);
-    let dest = super::aggregate::music_destination_of(app, member);
-    install_navigated_album(gui, dest, landing.album_id.clone());
-    gui.music_track_picks
-        .insert((dest, landing.album_id.clone()), landing.track_id.clone());
-    super::item_actions::load_music_album_tracks(app, member, vec![landing.album_id]);
-}
-
-/// Re-anchor the destination's own selection to the item an item-targeted
-/// navigation landed on (the `item-library-navigation` "Retained destinations
-/// re-anchor to the navigation" rule, applied to the GUI's own selection
-/// stores). A landing moves the App's browse cursor, but the GUI paints its
-/// destinations from `GuiClientState`, so without this step a Go to Library or
-/// a Home Hero title link would land the right library on the wrong row.
-///
-/// The landed item is the target level's resting row: the series on a TV
-/// landing, the album on a grouped Music landing, and the item itself on a
-/// plain Emby landing. The pick installs under the destination's lead, because
-/// a member of an aggregate destination paints through the lead's selection.
-pub(crate) fn reanchor_landed_item(app: &mut App, gui: &mut GuiClientState, member: usize) {
-    let Some(item_id) = app.emby_library_resting_item_id(member) else {
-        return;
-    };
-    let lead = super::aggregate::destination_of(app, member).unwrap_or(member);
-    match super::launch::destinations::emby_destination_kind(app, lead) {
-        GuiDestinationKind::Shows { lib_idx } => {
-            let entry = gui.tv_shows.entry(lib_idx).or_default();
-            entry.row.set(super::shows_projection::keys::series_row_id(
-                super::shows_projection::keys::ShowsBranch::Letter,
-                &item_id,
-            ));
-            entry.series_id.set(item_id);
-        }
-        GuiDestinationKind::Music { dest } => {
-            install_navigated_album(gui, dest, item_id);
-        }
-        GuiDestinationKind::Library { lib_idx } => {
-            gui.emby_libs
-                .entry(lib_idx)
-                .or_default()
-                .picked_row
-                .set(item_id);
-        }
-        // A navigation lands only on an Emby library, so no other destination
-        // kind can occur here.
-        GuiDestinationKind::Home
-        | GuiDestinationKind::Audiobooks { .. }
-        | GuiDestinationKind::Podcasts { .. }
-        | GuiDestinationKind::Feeds => {}
-    }
-}
-
-/// Install the landed album as the Music destination's kept album (change
-/// `tree-accordion-library-roots` design D9). The artist page ends first, as it
-/// does on an album press, so the page cannot hide the album the navigation
-/// landed on, and the launch entry's picks stop naming the Hero's album: the
-/// session's own pick is what it shows.
-fn install_navigated_album(gui: &mut GuiClientState, dest: MusicDestination, album_id: String) {
-    gui.music_artist_pages.remove(&dest);
-    gui.music_launch_albums.remove(&dest);
-    gui.music_kept_albums.entry(dest).or_default().set(album_id);
 }
 
 /// Run one site's steps in the shared order (design D1): root, then selection,

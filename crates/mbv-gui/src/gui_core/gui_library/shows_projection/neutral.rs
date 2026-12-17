@@ -73,6 +73,7 @@ pub(in crate::gui_core::gui_library) fn section(
         current_tab: None,
         home_active: false,
         summary: summary::frame(core, lib_idx, &projection),
+        reveal_panel: 0,
     }
 }
 

@@ -151,7 +151,10 @@ pub(crate) fn favourite_row_id(episode_id: &str) -> String {
 pub(crate) fn is_favourite_series_card(row: &str) -> bool {
     row_pick(row).is_some_and(|pick| match pick {
         ShowsPick::Series(id) => series_row_id(ShowsBranch::Favourites, id) == row,
-        ShowsPick::Season { .. } | ShowsPick::Recent(_) | ShowsPick::FavouriteEpisode(_) => false,
+        ShowsPick::Season { .. }
+        | ShowsPick::TreeEpisode(_)
+        | ShowsPick::Recent(_)
+        | ShowsPick::FavouriteEpisode(_) => false,
     })
 }
 
@@ -165,14 +168,16 @@ pub(crate) enum ShowsPick<'a> {
         series_id: &'a str,
         season_id: &'a str,
     },
+    /// An episode leaf under a season in the tree (focused by Find in Library).
+    TreeEpisode(&'a str),
     /// A Recent row.
     Recent(&'a str),
     /// A favourite episode row.
     FavouriteEpisode(&'a str),
 }
 
-/// The pick a row key names. `None` for a section row, an episode leaf under a
-/// season, and an Upcoming premiere, which pick nothing.
+/// The pick a row key names. `None` for a section row and an Upcoming premiere,
+/// which pick nothing.
 #[must_use]
 pub(crate) fn row_pick(row: &str) -> Option<ShowsPick<'_>> {
     if let Some(id) = row.strip_prefix(RECENT_PREFIX) {
@@ -186,6 +191,9 @@ pub(crate) fn row_pick(row: &str) -> Option<ShowsPick<'_>> {
         .or_else(|| row.strip_prefix(ShowsBranch::Letter.prefix()))?;
     if let Some(id) = rest.strip_prefix("series:") {
         return Some(ShowsPick::Series(id));
+    }
+    if let Some(id) = rest.strip_prefix("episode:") {
+        return Some(ShowsPick::TreeEpisode(id));
     }
     let (series_id, season_id) = rest.strip_prefix("season:")?.split_once(':')?;
     Some(ShowsPick::Season {

@@ -22,7 +22,7 @@ use mbv_client_core::App;
 /// once. It reads only the core's library state and the destination's stored
 /// set, so it is a core function the projection, the default selection, and
 /// the destination's load site share.
-pub(super) fn shows_root_series<'a>(
+pub(in crate::gui_core::gui_library) fn shows_root_series<'a>(
     app: &'a App,
     gui: &GuiClientState,
     lib_idx: usize,
@@ -55,7 +55,11 @@ pub(super) fn shows_root_series<'a>(
 /// member whose root has not landed keeps the union list loading, so its rows
 /// are never fabricated from an absent level; an unchecked member's state
 /// never holds the list back.
-pub(super) fn shows_list_loading(app: &App, gui: &GuiClientState, lib_idx: usize) -> bool {
+pub(in crate::gui_core::gui_library) fn shows_list_loading(
+    app: &App,
+    gui: &GuiClientState,
+    lib_idx: usize,
+) -> bool {
     super::super::emby_aggregate::scope_members(app, gui, lib_idx)
         .into_iter()
         .any(|member| {
@@ -174,7 +178,8 @@ pub(crate) fn shows_subject(
         // listing test above matched, so the subject reads no item.
         let episode = match row_pick(row) {
             Some(ShowsPick::Recent(id) | ShowsPick::FavouriteEpisode(id)) => Some(id),
-            Some(ShowsPick::Series(_) | ShowsPick::Season { .. }) | None => None,
+            Some(ShowsPick::Series(_) | ShowsPick::Season { .. } | ShowsPick::TreeEpisode(_))
+            | None => None,
         };
         if let Some(id) = episode {
             return Some(GuiShowsSubject::Episode {
@@ -185,12 +190,12 @@ pub(crate) fn shows_subject(
     }
     let id = series?;
     let row = row
-        .filter(|row| {
-            matches!(
-                row_pick(row),
-                Some(ShowsPick::Series(series_id) | ShowsPick::Season { series_id, .. })
-                    if series_id == id
-            )
+        .filter(|row| match row_pick(row) {
+            Some(ShowsPick::Series(series_id) | ShowsPick::Season { series_id, .. }) => {
+                series_id == id
+            }
+            Some(ShowsPick::TreeEpisode(_)) => true,
+            Some(ShowsPick::Recent(_) | ShowsPick::FavouriteEpisode(_)) | None => false,
         })
         .map_or_else(|| series_row_id(ShowsBranch::Letter, id), String::clone);
     Some(GuiShowsSubject::Series {
@@ -217,6 +222,14 @@ fn shows_row_listed(
         Some(ShowsPick::Series(series_id) | ShowsPick::Season { series_id, .. }) => {
             series == Some(series_id)
         }
+        Some(ShowsPick::TreeEpisode(episode_id)) => series
+            .and_then(|series_id| app.series_detail(series_id))
+            .is_some_and(|detail| {
+                detail
+                    .episodes
+                    .values()
+                    .any(|episodes| episodes.iter().any(|episode| episode.id == episode_id))
+            }),
         None => false,
     }
 }

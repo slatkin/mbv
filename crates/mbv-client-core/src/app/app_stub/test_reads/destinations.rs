@@ -88,12 +88,13 @@ impl App {
         self.feed_tab.subscriptions.push(subscription);
     }
 
-    /// Land an item-targeted navigation on library `lib_idx`: the tab switch
-    /// and the one-time landing report the core raises when a navigation
-    /// completes.
+    /// Seed a resolved "Find in Library" target for a Client test.
     #[cfg(any(test, feature = "test"))]
-    pub fn land_navigation_for_test(&mut self, lib_idx: usize) {
-        self.land_navigation_tab(lib_idx);
+    pub fn seed_pending_library_find_for_test(
+        &mut self,
+        target: crate::app::state::events::LibraryFindTarget,
+    ) {
+        self.pending_library_find = Some(target);
     }
 
     /// Hold `tab` as the left-panel tab index a deferred navigation switch will

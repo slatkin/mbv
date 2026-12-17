@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use crate::bridge::frame::list::{GuiListId, GuiRowKey};
+use crate::bridge::frame::list::{GuiListId, GuiListReveal, GuiRowKey};
 use crate::window::components::list::ListRow;
 use crate::window::components::list::viewport::{ListScroll, RowLayout, clamp_scroll_top_to};
 
@@ -44,6 +44,44 @@ impl ListStates {
                 }
             }
             state.selection_seed = SelectionSeed::Reveal(selected.clone());
+        });
+    }
+
+    /// Apply a core-driven row reveal request ([`GuiListReveal`]) once per
+    /// monotonic `reveal.id`, once `reveal.key` has landed in the frame.
+    ///
+    /// Clears any active `/` filter so the target cannot stay hidden, cancels
+    /// any in-progress collapse motion, opens every expandable ancestor
+    /// respecting the accordion invariant (plus `reveal.key` itself when
+    /// `reveal.expand && target_expandable`), and arms a one-shot scroll
+    /// reveal for `reveal.key`.
+    pub fn apply_list_reveal(
+        &self,
+        id: &GuiListId,
+        reveal: &GuiListReveal,
+        ancestors: &[GuiRowKey],
+        target_expandable: bool,
+        parents: Option<&HashMap<GuiRowKey, Option<GuiRowKey>>>,
+    ) {
+        self.write(id, |state| {
+            if state.last_reveal_id == Some(reveal.id) {
+                return;
+            }
+            state.last_reveal_id = Some(reveal.id);
+            state.seed_spent = true;
+            state.motion = None;
+            if !state.filter.is_empty() {
+                state.filter.clear();
+                state.filter_open = false;
+                state.filter_closed.clear();
+            }
+            for ancestor in ancestors {
+                open_ancestor(&mut state.open, ancestor, parents);
+            }
+            if reveal.expand && target_expandable {
+                open_ancestor(&mut state.open, &reveal.key, parents);
+            }
+            state.selection_seed = SelectionSeed::Reveal(reveal.key.clone());
         });
     }
 

@@ -36,6 +36,7 @@ pub(super) fn list_frame(
         open_seed: projection
             .open_section
             .map(|section| GuiRowKey::new(section.row_id())),
+        reveal: None,
     }
 }
 

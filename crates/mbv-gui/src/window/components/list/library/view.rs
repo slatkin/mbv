@@ -126,6 +126,12 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     let link = consume_context::<CoreLink>();
     let frame = &*section;
     let id = frame.id.clone();
+    if let Some(reveal) = frame.reveal.as_ref()
+        && states.peek_state(&id).last_reveal_id != Some(reveal.id)
+        && frame.rows.iter().any(|row| row.key == reveal.key)
+    {
+        states.apply_list_reveal(&id, reveal, &[], false, None);
+    }
     if states.peek_state(&id).selection_seed == SelectionSeed::Pending
         && let Some(selected) = frame.selected.as_ref()
         && frame.rows.iter().any(|row| &row.key == selected)

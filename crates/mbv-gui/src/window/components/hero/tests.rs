@@ -101,6 +101,7 @@ fn body_with(heading: GuiListHeadingFrame) -> GuiListFrame {
         letters: None,
         notice: None,
         open_seed: None,
+        reveal: None,
     }
 }
 

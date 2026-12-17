@@ -202,7 +202,7 @@ pub struct GuiMusicProjection {
     /// window fills that row from it, so the filled row and the Hero's subject
     /// cannot disagree.
     pub selected: Option<String>,
-    /// The track a "Go to Library" landing selects in the picked album's
+    /// The track a "Find in Library" landing selects in the picked album's
     /// tracklist (change `add-subsonic-service`, design D13): the landing's
     /// own track id while the picked subject is the album it landed on, so the
     /// Hero's tracklist fills that row once its tracks are available. `None`
@@ -282,8 +282,8 @@ pub(in crate::gui_core::gui_library) fn music_projection(
 ) -> GuiMusicProjection {
     let lists = music_collection_artists(app, gui, dest);
     let hero = music_hero(app, gui, dest, &lists.collections);
-    let selected = music_picked_row(&lists.collections, hero.as_ref());
     let track = music_picked_track(gui, dest, hero.as_ref());
+    let selected = music_picked_row(&lists.collections, hero.as_ref(), track.as_deref());
     let projection = GuiMusicProjection {
         loading: lists.loading,
         failure: failure_line(&lists.failed),

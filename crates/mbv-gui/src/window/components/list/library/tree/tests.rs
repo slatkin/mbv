@@ -37,6 +37,7 @@ mod motion;
 mod painters;
 mod pinned;
 mod rail;
+mod reveal;
 
 /// The list the fixture paints.
 const LIST: &str = "library-list";
@@ -155,6 +156,7 @@ fn tree_frame(rows: Vec<GuiListRowFrame>) -> GuiListFrame {
         letters: None,
         notice: None,
         open_seed: None,
+        reveal: None,
     }
 }
 

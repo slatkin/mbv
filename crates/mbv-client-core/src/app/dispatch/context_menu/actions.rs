@@ -473,31 +473,8 @@ impl App {
 
     fn execute_context_navigation_action(&mut self, action: Option<ContextAction>) {
         match action {
-            Some(ContextAction::GoToLibrary(item_id, item_type)) => {
-                let libs: Vec<(usize, String, String)> = self
-                    .libs
-                    .iter()
-                    .enumerate()
-                    .map(|(i, lib)| {
-                        (
-                            i,
-                            lib.library.id.clone(),
-                            lib.library.collection_type.clone(),
-                        )
-                    })
-                    .collect();
-                self.spawn_navigate_to_item(item_id, item_type, libs);
-            }
-            // A Subsonic queue item names its own folder, album, and track, so
-            // its landing needs no request (change `add-subsonic-service`,
-            // design D13).
-            Some(ContextAction::SubsonicGoToLibrary {
-                library_id,
-                group_id,
-                album_id,
-                track_id,
-            }) => {
-                self.navigate_to_subsonic_music(&library_id, &group_id, &album_id, &track_id);
+            Some(ContextAction::FindInLibrary(request)) => {
+                self.find_in_library(request);
             }
             None
             | Some(

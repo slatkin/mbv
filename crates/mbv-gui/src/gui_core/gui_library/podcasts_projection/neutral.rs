@@ -137,6 +137,7 @@ pub(in crate::gui_core::gui_library) fn section(
         current_tab: None,
         home_active: false,
         summary: summary_frame(&core.app, &core.gui, lib_idx),
+        reveal_panel: 0,
     }
 }
 
@@ -162,6 +163,7 @@ fn list_frame(
         open_seed: open_group(gui, lib_idx)
             .map(|show_id| keys::group_row(show_id))
             .map(GuiRowKey::new),
+        reveal: None,
     }
 }
 

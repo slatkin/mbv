@@ -237,6 +237,9 @@ pub struct GuiShowsProjection {
     /// The Hero's item: a series id or an episode id. `None` while the
     /// destination holds neither.
     pub selected: Option<String>,
+    /// The episode highlighted inside the Series Hero's season workspace when
+    /// a "Find in Library" landed on a specific episode.
+    pub picked_episode: Option<String>,
     /// The selected item's Hero facts; `None` while nothing is selected.
     pub hero: Option<GuiShowsHero>,
     /// The Emby episode playing at the playhead (design D6), by its stable
@@ -268,6 +271,14 @@ impl GuiCore {
             return GuiShowsProjection::default();
         }
         let subject = shows_subject(&self.app, &self.gui, lib_idx);
+        let picked_episode = match &subject {
+            Some(GuiShowsSubject::Series { .. }) => self
+                .gui
+                .tv_shows
+                .get(&lib_idx)
+                .and_then(|sel| sel.episode_id.clone()),
+            _ => None,
+        };
         let (picked_row, selected, hero) = match subject {
             Some(GuiShowsSubject::Series { id, row }) => {
                 let hero = self.shows_hero(lib_idx, &id);
@@ -307,6 +318,7 @@ impl GuiCore {
                 .flatten(),
             picked_row,
             selected,
+            picked_episode,
             hero,
             playing_episode_id: crate::gui_core::gui_library::marks::playing_episode_id(&self.app),
             collections: self.shows_member_selector(lib_idx),

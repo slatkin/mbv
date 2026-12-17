@@ -40,25 +40,52 @@ pub enum NavigateLanding {
     },
 }
 
-/// A Subsonic Music landing a "Go to Library" resolved (change
-/// `add-subsonic-service`, design D13): the queue item's own ids name the
-/// folder, the album, and the track, so the resolution needs no request. The
-/// core settles the tab on the folder and holds this for the Client, which
-/// presents the destination and selects the album and its track.
+/// Resolved domain target of a "Find in Library" request (from the queue
+/// menu, global search activation, or Home Hero title link).
+///
+/// Carries pure Service/catalog identity — never GUI row keys, tree expansion
+/// state, or layout assumptions — so every destination derives its own UI
+/// landing from its live projection.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MusicLanding {
-    /// The listed folder's index: the index its destination and its cache keys
-    /// carry.
-    pub folder_index: usize,
-    /// The folder's own library id, the member key of an aggregate
-    /// destination's member selection.
-    pub library_id: String,
-    /// The group the level was listed under; empty in the album-only shape.
-    pub group_id: String,
-    /// The album folder the track sits in.
-    pub album_id: String,
-    /// The track to select in the album's tracklist.
-    pub track_id: String,
+pub enum LibraryFindTarget {
+    /// An Emby Movie or generic library item.
+    EmbyItem { lib_idx: usize, item_id: String },
+    /// An Emby feed-view homevideo item inside its owning folder (when known).
+    EmbyHomevideo {
+        lib_idx: usize,
+        folder_id: Option<String>,
+        item_id: String,
+    },
+    /// An Emby TV Series, Season, or Episode.
+    EmbyTv {
+        lib_idx: usize,
+        series_id: String,
+        season_id: Option<String>,
+        episode_id: Option<String>,
+    },
+    /// A Music artist, album, or track (Emby or Subsonic).
+    Music {
+        service: mbv_queue::ServiceKind,
+        lib_idx: usize,
+        group_id: Option<String>,
+        artist_id: Option<String>,
+        artist_name: Option<String>,
+        album_id: Option<String>,
+        track_id: Option<String>,
+    },
+    /// An Audiobookshelf book.
+    AudiobookshelfBook {
+        lib_idx: usize,
+        library_item_id: String,
+    },
+    /// An Audiobookshelf podcast episode.
+    AudiobookshelfPodcast {
+        lib_idx: usize,
+        show_id: String,
+        episode_id: String,
+    },
+    /// A Feed entry.
+    FeedEntry { feed_url: String, guid: String },
 }
 
 /// A `NavigateLanding::Series` the target library's corpus could not satisfy
@@ -154,6 +181,8 @@ pub enum BrowseEvent {
         folder_id: String,
         count: Option<usize>,
     },
+    /// A "Find in Library" worker resolved an item into its domain target.
+    FindResolved(LibraryFindTarget),
     /// `switch_tab`: true for user-initiated navigation (switch to the lib tab),
     /// false for startup restore (just populate `nav_stack`, stay on current tab).
     NavigateTo {

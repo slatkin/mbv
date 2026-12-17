@@ -1,4 +1,4 @@
-//! "Go to Library" on a queued Subsonic track (change `add-subsonic-service`,
+//! "Find in Library" on a queued Subsonic track (change `add-subsonic-service`,
 //! task 9.7, design D13): the landing presents the item's album with the track
 //! selected in its tracklist, an aggregate destination opens with the item's
 //! folder as its only checked member, and a folder the server no longer lists
@@ -88,13 +88,13 @@ fn seed_group_albums(gui: &mut GuiClientState, dest: MusicDestination, group_id:
 }
 
 /// The action one queued Subsonic track's menu entry carries, for `folder_id`.
-fn go_to_library(folder_id: &str) -> ContextAction {
-    ContextAction::SubsonicGoToLibrary {
+fn find_in_library(folder_id: &str) -> ContextAction {
+    ContextAction::FindInLibrary(mbv_ui_model::context_menu::FindInLibraryRequest::Subsonic {
         library_id: folder_id.to_string(),
         group_id: String::new(),
         album_id: ALBUM.to_string(),
         track_id: TRACK.to_string(),
-    }
+    })
 }
 
 /// The section the window paints for the active destination.
@@ -119,7 +119,7 @@ fn hero_body(section: &GuiLibrarySection) -> (Vec<GuiRowKey>, Option<GuiRowKey>)
 }
 
 /// Contract (spec `item-library-navigation`, *A Subsonic queue item navigates
-/// to its album*, scenario *Go to Library on a Subsonic track*): the folder's
+/// to its album*, scenario *Find in Library on a Subsonic track*): the folder's
 /// Music destination is active with the track's album picked and the track
 /// selected in the tracklist once its tracks are available.
 #[test]
@@ -131,7 +131,7 @@ fn a_landing_presents_the_album_with_the_track_selected() {
     let dest = MusicDestination::subsonic(0);
     crate::gui_core::test_support::stub_gui_state(|gui| seed_group_albums(gui, dest, FOLDER_A));
 
-    app.execute_context_action(Some(go_to_library(FOLDER_A)), None);
+    app.execute_context_action(Some(find_in_library(FOLDER_A)), None);
     painted_section(&mut app);
     assert!(
         app.drain_lib_event_blocking_for_test(std::time::Duration::from_secs(2)),
@@ -181,7 +181,7 @@ fn a_member_landing_keeps_its_own_folders_album() {
         seed_group_albums(gui, dest.with_library_index(1), FOLDER_B);
     });
 
-    app.execute_context_action(Some(go_to_library(FOLDER_B)), None);
+    app.execute_context_action(Some(find_in_library(FOLDER_B)), None);
     let section = painted_section(&mut app);
 
     assert_eq!(
@@ -212,7 +212,7 @@ fn a_missing_folder_leaves_the_view_unchanged() {
     crate::gui_core::test_support::stub_gui_state(|gui| seed_group_albums(gui, dest, FOLDER_A));
     let before = painted_section(&mut app);
 
-    app.execute_context_action(Some(go_to_library("folder-gone")), None);
+    app.execute_context_action(Some(find_in_library("folder-gone")), None);
     let after = painted_section(&mut app);
 
     assert_eq!(after.list, before.list, "the same list stays painted");

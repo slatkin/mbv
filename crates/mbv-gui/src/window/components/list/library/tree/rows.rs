@@ -197,10 +197,13 @@ pub(in crate::window::components::list::library) fn collections(
         .collect()
 }
 
-/// The expandable ancestors of `frame.selected` from shallowest to deepest, or
-/// `None` when `frame.selected` is unset or has not landed in `frame.rows` yet.
-pub(super) fn selected_ancestors(frame: &GuiListFrame) -> Option<(&GuiRowKey, Vec<GuiRowKey>)> {
-    let selected = frame.selected.as_ref()?;
+/// The expandable ancestors of `target` from shallowest to deepest, plus
+/// whether `target` itself is expandable, or `None` when `target` is absent
+/// from `frame.rows`.
+pub(super) fn row_ancestors(
+    frame: &GuiListFrame,
+    target: &GuiRowKey,
+) -> Option<(Vec<GuiRowKey>, bool)> {
     let mut ancestors: Vec<&GuiListRowFrame> = Vec::new();
     for row in frame.rows.iter() {
         while ancestors
@@ -209,17 +212,25 @@ pub(super) fn selected_ancestors(frame: &GuiListFrame) -> Option<(&GuiRowKey, Ve
         {
             ancestors.pop();
         }
-        if &row.key == selected {
+        if &row.key == target {
             let expandable = ancestors
                 .iter()
                 .filter(|above| above.expandable)
                 .map(|above| above.key.clone())
                 .collect();
-            return Some((selected, expandable));
+            return Some((expandable, row.expandable));
         }
         ancestors.push(row);
     }
     None
+}
+
+/// The expandable ancestors of `frame.selected` from shallowest to deepest, or
+/// `None` when `frame.selected` is unset or has not landed in `frame.rows` yet.
+pub(super) fn selected_ancestors(frame: &GuiListFrame) -> Option<(&GuiRowKey, Vec<GuiRowKey>)> {
+    let selected = frame.selected.as_ref()?;
+    let (ancestors, _) = row_ancestors(frame, selected)?;
+    Some((selected, ancestors))
 }
 
 /// One revision's artifact (design D4): the paint walk, the parent index and the

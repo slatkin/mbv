@@ -1335,7 +1335,7 @@ press on it plays that slot as the row's double-click does, and a right-click
 over the row opens the row menu. The `rowMenu` overlay
 opens on a right-click over the row and
 on the context-menu chord, and its
-entries — Play now, Mark played, Go to episode, Shuffle, Remove
+entries — Play now, Mark played, Find in Library, Shuffle, Remove
 from queue, and Clear queue — carry their key hints; the menu paints the
 canvas's return glyph `⏎` where the core's hint chord is `Enter`, at paint
 time only, so `direct_select` and the key routes keep matching the raw

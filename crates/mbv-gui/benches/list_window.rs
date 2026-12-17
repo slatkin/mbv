@@ -139,6 +139,7 @@ fn fixture() -> (GuiListFrame, Vec<GuiRowKey>) {
         letters: None,
         notice: None,
         open_seed: None,
+        reveal: None,
     };
     (frame, open)
 }
@@ -152,6 +153,7 @@ fn section(frame: GuiListFrame) -> GuiLibrarySection {
         current_tab: None,
         home_active: false,
         summary: None,
+        reveal_panel: 0,
     }
 }
 

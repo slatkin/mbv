@@ -159,18 +159,21 @@ fn rows_in_view(list: &GuiShowsProjection, keys: &[GuiRowKey]) -> GuiLibraryComm
     }
 }
 
-/// A press picks the row (design D12): a series or season row and a Recent or
-/// favourite episode row give the Hero their item. An episode leaf picks
-/// nothing — the series Hero owns its episode Workspace — and an Upcoming row
-/// takes no select at all.
+/// A press picks the row (design D12): a series, season, or tree episode leaf
+/// gives the Hero its series (opening the season and highlighting the episode
+/// for a tree leaf), and a Recent or favourite episode row gives it that
+/// episode. An Upcoming row takes no select at all.
 fn press(lib_idx: usize, list: &GuiShowsProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
     match list_row(list, key)? {
-        ShowsListRow::Series(_) | ShowsListRow::Season(_) | ShowsListRow::Item(_) => Some(row_act(
+        ShowsListRow::Series(_)
+        | ShowsListRow::Season(_)
+        | ShowsListRow::Episode(_)
+        | ShowsListRow::Item(_) => Some(row_act(
             lib_idx,
             GuiRowVerb::Select,
             key.as_str().to_owned(),
         )),
-        ShowsListRow::Episode(_) | ShowsListRow::Premiere => None,
+        ShowsListRow::Premiere => None,
     }
 }
 

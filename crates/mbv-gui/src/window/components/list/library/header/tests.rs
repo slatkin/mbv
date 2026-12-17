@@ -106,6 +106,7 @@ fn frame(header: GuiListHeaderFrame) -> GuiListFrame {
         letters: None,
         notice: None,
         open_seed: None,
+        reveal: None,
     }
 }
 

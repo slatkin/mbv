@@ -16,6 +16,7 @@ use mbv_music_model::MusicAlbum;
 use mbv_queue::{FeedEntry, ServiceKind};
 use mbv_ui_model::context_menu::AudiobookshelfMenuTarget;
 use mbv_ui_model::ui_util::is_playable;
+use mbv_ui_msg::QueueInsertAt;
 
 #[cfg(test)]
 pub(crate) use self::music::music_row_destination;
@@ -24,6 +25,7 @@ pub(in crate::gui_core::gui_library) use self::music::{
     enqueue_music_row, load_music_album_tracks, play_artist_track, play_music_row,
 };
 use super::GuiGroupAlbums;
+use super::dispatch::GuiQueueAnchor;
 use super::music::{GuiMusicArtistPagePick, MusicRowTarget};
 use super::podcasts_projection::GuiPodcastEpisodeId;
 use super::request::GuiSectionRequest;
@@ -99,6 +101,41 @@ impl GuiCore {
         pick_music_album(&mut self.app, &mut self.gui, dest, album_id.to_owned());
     }
 
+    /// Select a Music track leaf in the tree of `dest`: opens its album in the
+    /// Hero and highlights that exact track row in both the tree and the Hero
+    /// tracklist.
+    pub(super) fn show_gui_music_track(
+        &mut self,
+        dest: MusicDestination,
+        album_id: &str,
+        track_id: &str,
+    ) {
+        let resolved_dest = if dest.service == ServiceKind::Emby {
+            let resolved_lib = library_item(&self.app, &self.gui, album_id)
+                .map(|(lib_idx, _)| lib_idx)
+                .or_else(|| album_member_library(&self.app, &self.gui, album_id));
+            let Some(lib_idx) = resolved_lib else {
+                super::log_stale_library_item("showTrack", track_id);
+                return;
+            };
+            let lead = super::aggregate::destination_of(&self.app, lib_idx).unwrap_or(lib_idx);
+            MusicDestination::emby(lead)
+        } else {
+            if !music_row_known(&self.gui, dest, &MusicRowTarget::Album(album_id.to_owned())) {
+                super::log_stale_library_item("showTrack", track_id);
+                return;
+            }
+            dest
+        };
+        pick_music_track(
+            &mut self.app,
+            &mut self.gui,
+            resolved_dest,
+            album_id.to_owned(),
+            track_id.to_owned(),
+        );
+    }
+
     /// Play the artist whose albums are `album_ids` (design D8;
     /// gui-music-artist-page design D2): the albums the window content's union
     /// holds, in their given order, through the Music seam's album fan-out —
@@ -140,13 +177,17 @@ impl GuiCore {
 
     /// Add the artist whose albums are `album_ids` to the queue
     /// (gui-music-artist-page design D2): the Music seam's album append, which
-    /// concatenates each album's playable tracks in the caller's order.
+    /// concatenates each album's playable tracks in the caller's order, ahead
+    /// of the slot `at` names (`gui-native-drag-and-drop` design D12).
     pub(super) fn enqueue_gui_artist(
         &mut self,
         dest: MusicDestination,
         album_ids: &[String],
-        before: Option<u64>,
+        at: QueueInsertAt,
     ) {
+        let GuiQueueAnchor::Resolved(before) = self.gui_queue_insert_before(at) else {
+            return;
+        };
         enqueue_artist(&mut self.app, &self.gui, dest, album_ids, before);
     }
 
@@ -169,13 +210,17 @@ impl GuiCore {
     }
 
     /// Add the Music row `target` of `dest` to the queue (add-subsonic-service
-    /// design D2, D12), through `App::enqueue_music`.
+    /// design D2, D12), through `App::enqueue_music`, ahead of the slot `at`
+    /// names (`gui-native-drag-and-drop` design D12).
     pub(super) fn add_gui_music_row_to_queue(
         &mut self,
         dest: MusicDestination,
         target: &MusicRowTarget,
-        before: Option<u64>,
+        at: QueueInsertAt,
     ) {
+        let GuiQueueAnchor::Resolved(before) = self.gui_queue_insert_before(at) else {
+            return;
+        };
         enqueue_music_row(&mut self.app, &self.gui, dest, target, before);
     }
 
@@ -200,8 +245,12 @@ impl GuiCore {
     /// and only the selected track when it is off. Every other item — an
     /// album, a folder, an item the cache does not hold — takes the shared
     /// add path unchanged. The TUI's own add paths keep their per-item
-    /// appends; only the GUI Library's add applies the rule.
-    pub(super) fn add_gui_library_item_to_queue(&mut self, item_id: &str, before: Option<u64>) {
+    /// appends; only the GUI Library's add applies the rule. The add enters
+    /// ahead of the slot `at` names (`gui-native-drag-and-drop` design D12).
+    pub(super) fn add_gui_library_item_to_queue(&mut self, item_id: &str, at: QueueInsertAt) {
+        let GuiQueueAnchor::Resolved(before) = self.gui_queue_insert_before(at) else {
+            return;
+        };
         add_library_item(&mut self.app, &self.gui, item_id, before);
     }
 }
@@ -247,6 +296,7 @@ fn pick_music_album(
 ) {
     gui.music_artist_pages.remove(&dest);
     gui.music_launch_albums.remove(&dest);
+    gui.music_track_picks.remove(&(dest, item_id.clone()));
     let unchanged = gui
         .music_kept_albums
         .get(&dest)
@@ -258,6 +308,35 @@ fn pick_music_album(
     // A pick move is library navigation: it closes the image warm gate, so
     // fast arrow traffic warms no neighbour art (the TUI's own rule).
     app.stamp_navigation();
+}
+
+/// Make `album_id` the destination's kept album and highlight `track_id` in
+/// both the tree and the Hero tracklist.
+fn pick_music_track(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    dest: MusicDestination,
+    album_id: String,
+    track_id: String,
+) {
+    gui.music_artist_pages.remove(&dest);
+    gui.music_launch_albums.remove(&dest);
+    let album_unchanged = gui
+        .music_kept_albums
+        .get(&dest)
+        .is_some_and(|pick| pick.resolve(|kept| kept == &album_id).is_some());
+    let track_unchanged = gui
+        .music_track_picks
+        .get(&(dest, album_id.clone()))
+        .is_some_and(|picked| picked == &track_id);
+    gui.music_track_picks
+        .insert((dest, album_id.clone()), track_id);
+    if !album_unchanged {
+        gui.music_kept_albums.entry(dest).or_default().set(album_id);
+    }
+    if !album_unchanged || !track_unchanged {
+        app.stamp_navigation();
+    }
 }
 
 /// Play `item` as the GUI Library's explicit play (design D8): the row menu's

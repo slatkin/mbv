@@ -19,6 +19,9 @@ mod batch_tests;
 mod emby_tests;
 
 #[cfg(test)]
+mod queue_tests;
+
+#[cfg(test)]
 mod transport_tests;
 
 /// At most this many per-album track fetches run at once. A Music album page's

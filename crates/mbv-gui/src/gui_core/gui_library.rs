@@ -25,6 +25,7 @@ mod entry_list;
 mod favourites;
 mod feeds;
 mod feeds_projection;
+pub(crate) mod find;
 mod hero_facts;
 mod home;
 mod item_actions;

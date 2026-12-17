@@ -56,6 +56,7 @@ fn list() -> GuiListFrame {
         letters: None,
         notice: None,
         open_seed: None,
+        reveal: None,
     }
 }
 
@@ -88,6 +89,7 @@ fn section(hero: bool) -> GuiLibrarySection {
         current_tab: None,
         home_active: false,
         summary: None,
+        reveal_panel: 0,
     }
 }
 

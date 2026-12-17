@@ -325,7 +325,12 @@ fn a_union_row_resolves_in_its_own_member_library() {
 fn navigation_to_the_second_member_checks_only_that_member() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = app_with_movie_members();
-    app.land_navigation_for_test(1);
+    app.seed_pending_library_find_for_test(
+        mbv_client_core::state::events::LibraryFindTarget::EmbyItem {
+            lib_idx: 1,
+            item_id: "m-a".to_string(),
+        },
+    );
 
     with_stub_gui(&mut app, GuiCore::ensure_gui_active_destination);
 

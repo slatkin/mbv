@@ -184,15 +184,17 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
 
 /// The Hero title's press (user request 2026-11-29): open the selected item at
 /// its place in its library, through the same item-navigation path the queue
-/// menu's "Go to Library" entry runs. The target rides the projection the
+/// menu's "Find in Library" entry runs. The target rides the projection the
 /// frame painted, so the link and its act cannot disagree; a Hero with no
 /// library place resolves nothing.
 fn library_target(projection: &GuiHomeProjection) -> Option<GuiLibraryCommand> {
     let target = projection.hero.as_ref()?.library_target.as_ref()?;
-    Some(GuiLibraryCommand::GoToLibrary {
-        item_id: target.item_id.clone(),
-        item_type: target.item_type.clone(),
-    })
+    Some(GuiLibraryCommand::FindInLibrary(
+        mbv_ui_model::context_menu::FindInLibraryRequest::Emby {
+            item_id: target.item_id.clone(),
+            item_type: target.item_type.clone(),
+        },
+    ))
 }
 
 /// The Hero's action row (design D12): Play and Enqueue run the selected row's

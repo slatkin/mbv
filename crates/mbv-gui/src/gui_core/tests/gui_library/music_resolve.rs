@@ -40,8 +40,9 @@ fn resolved_across_collections(act: &GuiListAct) -> Option<GuiLibraryCommand> {
     with_stub_gui(&mut app, |core| core.resolve_library_list(act))
 }
 
-/// Contract (design D7; change `add-subsonic-service` design D3): a
-/// double-click on a track row plays that track; an open press on an album
+/// Contract (design D7; change `add-subsonic-service` design D3): a press on a
+/// track leaf selects that track of its album, a double-click on a track row
+/// plays that track; an open press on an album
 /// whose tracklist the projection does not hold loads the album's tracks; and a
 /// right press on an album row opens the menu keyed by the album's stable id.
 /// An artist row groups albums, so its menu, Play, Enqueue, and Shuffle all
@@ -49,6 +50,14 @@ fn resolved_across_collections(act: &GuiListAct) -> Option<GuiLibraryCommand> {
 /// read the row inside the collection its key carries, so a prefixed artist row
 /// reports its art id and a prefixed album row its album id.
 #[rstest]
+#[case::press_track(
+    GuiListAct::Press(GuiRowKey::new("collection:grp-hiphop/track:trk-2")),
+    Some(GuiLibraryCommand::ShowTrack {
+        dest: MusicDestination::emby(0),
+        album_id: "alb-paul".to_string(),
+        track_id: "trk-2".to_string(),
+    }),
+)]
 #[case::activate_track(
     GuiListAct::Activate(GuiRowKey::new("collection:grp-hiphop/track:trk-2")),
     Some(GuiLibraryCommand::PlayMusic {

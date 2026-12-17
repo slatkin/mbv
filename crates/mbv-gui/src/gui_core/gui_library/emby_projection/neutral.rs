@@ -185,6 +185,7 @@ pub(in crate::gui_core::gui_library) fn section(
         current_tab: None,
         home_active: false,
         summary,
+        reveal_panel: 0,
     }
 }
 
@@ -207,6 +208,7 @@ fn list_frame(
         letters,
         notice: list_notice(projection),
         open_seed: None,
+        reveal: None,
     }
 }
 

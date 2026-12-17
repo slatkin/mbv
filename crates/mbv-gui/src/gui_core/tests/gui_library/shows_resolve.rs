@@ -70,9 +70,11 @@ fn resolved(app: &mut App, act: &GuiListAct) -> Option<GuiLibraryCommand> {
 }
 
 /// Contract (design D7, D11): a double-click on an episode leaf plays that
-/// episode; a series press selects the series, whose detail load the select
-/// starts; and a series toggle resolves no command, because the open node is
-/// window list state and the press's select already starts the load.
+/// episode; a press on an episode leaf selects it, so the tree focuses the leaf
+/// and the Hero highlights it; a series press selects the series, whose detail
+/// load the select starts; and a series toggle resolves no command, because the
+/// open node is window list state and the press's select already starts the
+/// load.
 #[rstest]
 #[case::activate_episode(
     GuiListAct::Activate(GuiRowKey::new("shows-episode:ep-2")),
@@ -80,6 +82,14 @@ fn resolved(app: &mut App, act: &GuiListAct) -> Option<GuiLibraryCommand> {
         dest: GuiRowDestination::Shows { lib_idx: 0 },
         verb: GuiRowVerb::Play,
         id: "ep-2".to_string(),
+    }),
+)]
+#[case::press_episode_leaf(
+    GuiListAct::Press(GuiRowKey::new("shows-episode:ep-2")),
+    Some(GuiLibraryCommand::Row {
+        dest: GuiRowDestination::Shows { lib_idx: 0 },
+        verb: GuiRowVerb::Select,
+        id: "shows-episode:ep-2".to_string(),
     }),
 )]
 #[case::press_series(

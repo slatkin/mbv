@@ -150,6 +150,10 @@ pub struct ListState {
     /// Lifecycle of the initial restored selection's ancestor expansion and
     /// one-shot scroll reveal.
     pub selection_seed: SelectionSeed,
+    /// Last core-driven [`GuiListReveal`](crate::bridge::frame::list::GuiListReveal)
+    /// id applied to this list, so each Find in Library reveal runs once
+    /// without overriding the user's later collapses or scrolls.
+    pub last_reveal_id: Option<u64>,
     /// The album section a Tracklist body paints open (change
     /// `artist-page-album-sections` design D4): `None` while no frame has
     /// seeded the state, `Some(None)` once the seed is spent with every section

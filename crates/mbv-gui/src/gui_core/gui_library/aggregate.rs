@@ -146,35 +146,6 @@ pub(crate) fn member_scopes(app: &App, lead: usize) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Check the item's own member in the aggregate destination a core navigation
-/// landed in (design D6, task 4.2).
-///
-/// The core lands a navigation on the item's own library tab and reports the
-/// landing once (`App::take_navigated_library`), so the landing can name a
-/// non-lead member. A non-lead member has no destination frame of its own
-/// (design D1): the GUI presents the aggregate destination that member maps
-/// to and installs that member as the destination's only checked selection.
-/// The caller takes the landing once, so a user's later selection change is
-/// kept, and an aggregate opened normally (the lead's tab) never collapses its
-/// selection.
-///
-/// A Grouped Music destination checks nothing: every collection paints and
-/// loads (change `tree-accordion-library-roots` design D6), and the
-/// navigation's own album becomes the destination's kept album beside this
-/// step (that change's design D9).
-pub(crate) fn check_navigated_member(app: &mut App, gui: &mut GuiClientState, member: usize) {
-    let Some(lead) = destination_of(app, member).filter(|lead| *lead != member) else {
-        return;
-    };
-    if app.is_grouped_music_library(lead) {
-        return;
-    }
-    let Some(member_id) = app.emby_library_id(member).map(str::to_string) else {
-        return;
-    };
-    super::emby_aggregate::install_checked_member(app, gui, lead, member_id);
-}
-
 /// Reconcile the destinations the catalog maps now against the member sets
 /// the GUI last observed (design D2): a destination whose member set changed,
 /// or whose lead left the mapping, clears its per-destination state, and the

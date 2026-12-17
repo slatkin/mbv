@@ -32,6 +32,7 @@ mod artist_page;
 mod audiobooks_podcasts_feeds_resolve;
 mod branch_facts;
 mod destinations;
+mod find_in_library;
 mod home_emby_resolve;
 mod launch;
 mod movies_grouped;
@@ -44,7 +45,7 @@ mod search_hero_resolve;
 mod selection;
 mod shows_resolve;
 mod store;
-mod subsonic_go_to_library;
+mod subsonic_find_in_library;
 mod subsonic_music;
 
 const LIB_ID: &str = "lib-music";

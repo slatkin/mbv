@@ -107,7 +107,7 @@ fn resolved(site: Site, act: &GuiListAct) -> Option<GuiLibraryCommand> {
 
 /// Contract (user request 2026-11-29): the Home Hero's linked title opens the
 /// selected row's place in its library, through the same item-navigation
-/// command the queue menu's "Go to Library" entry runs.
+/// command the queue menu's "Find in Library" entry runs.
 #[test]
 fn the_home_hero_title_opens_the_selected_rows_library_place() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -120,10 +120,12 @@ fn the_home_hero_title_opens_the_selected_rows_library_place() {
     assert_eq!(
         with_stub_gui(&mut app, |core| core
             .resolve_library_hero(&GuiHeroAct::Title)),
-        Some(GuiLibraryCommand::GoToLibrary {
-            item_id: "cw-1".to_string(),
-            item_type: "Movie".to_string(),
-        }),
+        Some(GuiLibraryCommand::FindInLibrary(
+            mbv_ui_model::context_menu::FindInLibraryRequest::Emby {
+                item_id: "cw-1".to_string(),
+                item_type: "Movie".to_string(),
+            },
+        )),
         "the title act resolves the selected row's library navigation"
     );
 }

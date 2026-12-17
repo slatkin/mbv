@@ -111,6 +111,7 @@ pub(in crate::gui_core::gui_library) fn section(core: &mut GuiCore) -> GuiLibrar
         current_tab: None,
         home_active: true,
         summary: None,
+        reveal_panel: 0,
     }
 }
 
@@ -145,6 +146,7 @@ fn list_frame(projection: &GuiHomeProjection, layout: Option<GuiListLayout>) -> 
         letters: None,
         notice: list_notice(projection),
         open_seed: None,
+        reveal: None,
     }
 }
 

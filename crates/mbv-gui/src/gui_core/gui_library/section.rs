@@ -37,7 +37,8 @@ impl GuiCore {
             .iter()
             .find(|tab| Some(tab.position) == tabs.current)
             .map(|tab| tab.label.clone());
-        let frames = self.destination_section(destination, label.as_deref());
+        let mut frames = self.destination_section(destination, label.as_deref());
+        frames.list.reveal = self.active_list_reveal(destination);
         Some(GuiLibrarySection {
             tabs: tabs
                 .tabs
@@ -46,6 +47,7 @@ impl GuiCore {
                 .collect(),
             current_tab: tabs.current,
             home_active: destination == GuiDestinationKind::Home,
+            reveal_panel: self.gui.find_panel_reveal,
             list: frames.list,
             hero: frames.hero,
             summary: frames.summary,

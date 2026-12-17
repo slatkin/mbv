@@ -55,6 +55,7 @@ impl GuiLibraryCommand {
             | GuiLibraryCommand::SetFavourite { .. }
             | GuiLibraryCommand::ShowDetail { .. }
             | GuiLibraryCommand::ShowAlbum { .. }
+            | GuiLibraryCommand::ShowTrack { .. }
             | GuiLibraryCommand::OpenAlbum { .. }
             | GuiLibraryCommand::Play { .. }
             | GuiLibraryCommand::PlayMusic { .. }
@@ -73,7 +74,7 @@ impl GuiLibraryCommand {
             | GuiLibraryCommand::SearchQuery { .. }
             | GuiLibraryCommand::SearchActivate { .. }
             | GuiLibraryCommand::SearchClose
-            | GuiLibraryCommand::GoToLibrary { .. }
+            | GuiLibraryCommand::FindInLibrary(_)
             | GuiLibraryCommand::RowsInView { .. }
             | GuiLibraryCommand::OpenUrl { .. } => None,
         }

@@ -36,6 +36,8 @@ mod emby_layout;
 #[cfg(test)]
 mod feeds;
 #[cfg(test)]
+mod find_in_library;
+#[cfg(test)]
 mod library_navigate_reveal;
 #[cfg(test)]
 mod library_position;
@@ -77,7 +79,7 @@ mod snapcast_setup;
 #[cfg(test)]
 mod split_browse_state_browse_level_tests;
 #[cfg(test)]
-mod subsonic_go_to_library;
+mod subsonic_find_in_library;
 #[cfg(test)]
 mod subsonic_setup;
 #[cfg(test)]

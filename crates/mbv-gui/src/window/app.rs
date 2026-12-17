@@ -41,7 +41,7 @@ use crate::window::pin::edge_handle::PinEdgeHandle;
 use crate::window::pin::host::PinAvailability;
 use crate::window::pin::size_effect::use_pinned_size;
 use crate::window::pin::start::{PinStart, initial_pin_state};
-use crate::window::pin::state::{PinState, pinned_columns};
+use crate::window::pin::state::{PinState, PinnedView, pinned_columns};
 use crate::window::playhead::mark::{MarkPhase, use_step_rule};
 use crate::window::playhead::{Playhead, SystemTimes, Times};
 use crate::window::pointer_target::{PointerTarget, PointerTargetStore};
@@ -434,6 +434,38 @@ pub fn App() -> Element {
     // flips that pick while Mini holds; the Playlists screen is the Library
     // pick while it shows, whichever view is mounted.
     let mini_view = use_signal(MiniView::default);
+    // Surface the Library column whenever a Find in Library request bumps
+    // `reveal_panel` (expanding Pinned Queue -> Full or Mini Queue -> Library).
+    let mut last_reveal_panel = use_signal(|| 0u64);
+    let watched_library_reveal = sections.library;
+    let mut reveal_pin = pin_state;
+    let mut reveal_mini = mini_view;
+    use_effect(move || {
+        let Some(next) = watched_library_reveal
+            .read()
+            .as_deref()
+            .map(|section| section.reveal_panel)
+        else {
+            return;
+        };
+        if next <= *last_reveal_panel.peek() {
+            return;
+        }
+        last_reveal_panel.set(next);
+        if matches!(
+            *reveal_pin.peek(),
+            PinState::Pinned {
+                view: PinnedView::Queue
+            }
+        ) {
+            reveal_pin.set(PinState::Pinned {
+                view: PinnedView::Full,
+            });
+        }
+        if *reveal_mini.peek() == MiniView::Queue {
+            reveal_mini.set(MiniView::Library);
+        }
+    });
     let mini = painted_view(mini_view.cloned(), playlists_open || snapcast_open);
     // While pinned, the pinned view picks the columns in place of the Mini
     // pick (design D6). The Library column still needs its content.

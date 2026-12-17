@@ -97,6 +97,13 @@ impl GuiCore {
             GuiLibraryCommand::ShowAlbum { dest, album_id } => {
                 self.show_gui_music_album(dest, &album_id);
             }
+            GuiLibraryCommand::ShowTrack {
+                dest,
+                album_id,
+                track_id,
+            } => {
+                self.show_gui_music_track(dest, &album_id, &track_id);
+            }
             GuiLibraryCommand::OpenAlbum { dest, album_id } => {
                 self.open_gui_library_album(dest, album_id);
             }
@@ -107,17 +114,13 @@ impl GuiCore {
                 }
             }
             GuiLibraryCommand::AddToQueue { item_id, at } => {
-                if let GuiQueueAnchor::Resolved(before) = self.gui_queue_insert_before(at) {
-                    self.add_gui_library_item_to_queue(&item_id, before);
-                }
+                self.add_gui_library_item_to_queue(&item_id, at);
             }
             GuiLibraryCommand::PlayMusic { dest, target } => {
                 self.play_gui_music_row(dest, &target);
             }
             GuiLibraryCommand::EnqueueMusic { dest, target, at } => {
-                if let GuiQueueAnchor::Resolved(before) = self.gui_queue_insert_before(at) {
-                    self.add_gui_music_row_to_queue(dest, &target, before);
-                }
+                self.add_gui_music_row_to_queue(dest, &target, at);
             }
             GuiLibraryCommand::ShuffleArtist { dest, album_ids } => {
                 self.play_gui_artist(dest, &album_ids, true);
@@ -132,11 +135,7 @@ impl GuiCore {
                 dest,
                 album_ids,
                 at,
-            } => {
-                if let GuiQueueAnchor::Resolved(before) = self.gui_queue_insert_before(at) {
-                    self.enqueue_gui_artist(dest, &album_ids, before);
-                }
-            }
+            } => self.enqueue_gui_artist(dest, &album_ids, at),
             GuiLibraryCommand::PlayArtistTrack {
                 dest,
                 album_ids,
@@ -167,7 +166,7 @@ impl GuiCore {
             | GuiLibraryCommand::SearchQuery { .. }
             | GuiLibraryCommand::SearchActivate { .. }
             | GuiLibraryCommand::SearchClose
-            | GuiLibraryCommand::GoToLibrary { .. }
+            | GuiLibraryCommand::FindInLibrary(_)
             | GuiLibraryCommand::RowsInView { .. }
             | GuiLibraryCommand::OpenUrl { .. } => {
                 self.dispatch_gui_library_destination_command(command);
@@ -201,6 +200,7 @@ impl GuiCore {
     /// cannot see.
     pub(crate) fn open_gui_library_position(&mut self, position: usize) {
         if launch::destinations::presents_open_position(&self.app, position) {
+            self.gui.pending_find = None;
             self.close_gui_snapcast();
             self.close_gui_settings();
             self.app.set_library_tab(position);

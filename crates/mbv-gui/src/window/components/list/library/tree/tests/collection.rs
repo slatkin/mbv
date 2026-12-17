@@ -38,7 +38,7 @@ use crate::window::components::list::geometry::TREE_BAND_ROW_HEIGHT;
 /// A Music destination's tree (`tree-accordion-library-roots` design D5): two
 /// collections, each over one letter heading, one artist root, that artist's
 /// album, and the album's two tracks.
-fn collection_frame() -> GuiListFrame {
+pub(super) fn collection_frame() -> GuiListFrame {
     tree_frame(vec![
         role_row("Jazz", GuiRowRole::Collection, 0, true),
         role_row("A", GuiRowRole::Heading, 1, false),
@@ -212,7 +212,7 @@ fn sent_acts(rx: &mpsc::Receiver<CoreInput>) -> Vec<GuiListAct> {
 /// Publish the painted facts a tree's key writes read (design D1, D4): the row
 /// layout, the painted keys, the painted open facts, and the parent index of
 /// `frame` at `state`.
-fn publish_key_facts(states: &ListStates, frame: &GuiListFrame, state: &ListState) {
+pub(super) fn publish_key_facts(states: &ListStates, frame: &GuiListFrame, state: &ListState) {
     let paint = painted(frame, state, 0);
     let cached = ListRows::new(paint.rows, library_heights(frame), None);
     states.publish_painted(

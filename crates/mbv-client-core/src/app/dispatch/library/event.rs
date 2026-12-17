@@ -591,10 +591,8 @@ impl App {
         self.apply_tv_letter_mode(lib_idx, &mbv_queue::TvContentMode::All);
     }
 
-    /// Switch to the library tab an item-targeted navigation landed on and
-    /// record the landing for the Client (`App::take_navigated_library`).
+    /// Switch to the library tab an item-targeted navigation landed on.
     pub(in crate::app) fn land_navigation_tab(&mut self, lib_idx: usize) {
-        self.navigated_library = Some(lib_idx);
         self.set_library_tab(lib_idx + 1);
     }
 
@@ -616,7 +614,7 @@ impl App {
                     // without this the `switch_tab` activation below compares the
                     // navigated stack against the stale saved position, takes the
                     // restore branch, and clobbers the navigation the user asked
-                    // for (queue "Go to Library" / search-sidebar activation
+                    // for (queue "Find in Library" / search-sidebar activation
                     // degraded to a bare tab switch).
                     self.save_default_library_position(lib_idx);
                 }

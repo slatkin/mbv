@@ -146,6 +146,7 @@ fn kept_album_id(
 pub(super) fn music_picked_row(
     collections: &[GuiMusicCollection],
     hero: Option<&GuiMusicHero>,
+    picked_track: Option<&str>,
 ) -> Option<String> {
     let hero = hero?;
     let (collection, id) = match &hero.subject {
@@ -157,13 +158,25 @@ pub(super) fn music_picked_row(
             let found = collection_and_artist_holding(collections, &album.album_id);
             let collection =
                 found.map_or_else(String::new, |(collection, _)| collection.key.clone());
-            // A one-album artist is flattened in `music/neutral/tree.rs`: its
-            // painted row is the artist row, not a separate album row.
-            let id = match found {
-                Some((_, artist)) if artist.albums.len() == 1 => {
-                    super::super::music::artist_row_id(&artist.artist_key)
+            // When a Find in Library landed on a specific track and its track
+            // row is painted in the tree, highlight that exact track row.
+            let track_painted = picked_track.filter(|tid| {
+                album
+                    .tracks
+                    .as_ref()
+                    .is_some_and(|tracks| tracks.iter().any(|track| track.track_id == *tid))
+            });
+            let id = if let Some(tid) = track_painted {
+                super::super::music::track_row_id(tid)
+            } else {
+                // A one-album artist is flattened in `music/neutral/tree.rs`: its
+                // painted row is the artist row, not a separate album row.
+                match found {
+                    Some((_, artist)) if artist.albums.len() == 1 => {
+                        super::super::music::artist_row_id(&artist.artist_key)
+                    }
+                    _ => super::super::music::album_row_id(&album.album_id),
                 }
-                _ => super::super::music::album_row_id(&album.album_id),
             };
             (collection, id)
         }

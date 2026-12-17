@@ -129,7 +129,7 @@ pub struct GuiClientState {
     /// pick of the user's own clears the destination's entry from this map, so
     /// the fallback stays the launch file's.
     pub(crate) music_launch_albums: std::collections::HashMap<MusicDestination, Vec<String>>,
-    /// The track a "Go to Library" landing selects in an album's tracklist, by
+    /// The track a "Find in Library" landing selects in an album's tracklist, by
     /// Music destination and album id (change `add-subsonic-service`, design
     /// D13). The album id keys the pick, so a landing on one album never
     /// selects a track of another, and the album's own pick decides whether
@@ -314,6 +314,15 @@ pub struct GuiClientState {
     /// The UI-reset counter the GUI frame carries: the front end resets its
     /// interaction stores when the value changes.
     pub(crate) ui_reset_epoch: u64,
+    /// Monotonic counter minting ids for "Find in Library" reveal requests.
+    pub(crate) find_nonce: u64,
+    /// Monotonic counter bumped whenever a Find in Library request asks the
+    /// window to surface the Library panel (Pinned Queue -> Full, Mini Queue -> Library).
+    pub(crate) find_panel_reveal: u64,
+    /// Pending "Find in Library" target awaiting destination catalog/detail loads.
+    pub(crate) pending_find: Option<crate::gui_core::gui_library::find::PendingFind>,
+    /// Settled row reveal request carried on the matching destination's list frame.
+    pub(crate) active_list_reveal: Option<crate::gui_core::gui_library::find::ActiveListReveal>,
 }
 
 impl std::fmt::Debug for GuiClientState {
@@ -429,6 +438,10 @@ impl GuiClientState {
             snapcast_screen_open: false,
             pin: HeldPin::default(),
             ui_reset_epoch: 0,
+            find_nonce: 0,
+            find_panel_reveal: 0,
+            pending_find: None,
+            active_list_reveal: None,
         }
     }
 

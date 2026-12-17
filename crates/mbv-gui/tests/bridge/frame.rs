@@ -271,7 +271,7 @@ fn playing_queue_frame_carries_row_states_finish_clocks_and_the_open_menu() {
         [
             "Play now",
             "Mark played",
-            "Go to episode",
+            "Find in Library",
             "Remove from queue",
             "Clear queue"
         ]

@@ -60,6 +60,7 @@ pub(in crate::gui_core::gui_library) fn section(
         current_tab: None,
         home_active: false,
         summary: summary_frame(core, lib_idx),
+        reveal_panel: 0,
     }
 }
 
@@ -91,6 +92,7 @@ fn list_frame(lib_idx: usize, tree: GuiMoviesTree, label: Option<&str>) -> GuiLi
         letters: None,
         notice,
         open_seed,
+        reveal: None,
     }
 }
 

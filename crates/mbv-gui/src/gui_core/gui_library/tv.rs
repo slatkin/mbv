@@ -37,6 +37,9 @@ pub struct GuiTvShowsSelection {
     /// The section a tree season press asked the Hero's body to open, while it
     /// names a series: the body of that series alone carries it.
     pub section_seed: Option<GuiTvSectionSeed>,
+    /// The episode highlighted inside the Series Hero's season workspace after
+    /// a "Find in Library" landed on a specific episode.
+    pub(crate) episode_id: Option<String>,
 }
 
 /// One tree season press's section seed (change `shows-hero-season-sections`
@@ -146,6 +149,7 @@ pub(in crate::gui_core::gui_library) fn select_tv_series(
     }
     let entry = gui.tv_shows.entry(lib_idx).or_default();
     entry.series_id.set(series_id.to_string());
+    entry.episode_id = None;
     entry.row.set(super::shows_projection::keys::series_row_id(
         super::shows_projection::keys::ShowsBranch::Letter,
         series_id,
@@ -182,5 +186,40 @@ pub(in crate::gui_core::gui_library) fn select_tv_season(
         season_id: season_id.to_string(),
         press,
     });
+    true
+}
+
+/// Select an episode leaf in the Shows tree: selects its owning series and
+/// season in the Hero and records the exact episode so both the tree and the
+/// Hero workspace highlight that episode.
+pub(in crate::gui_core::gui_library) fn select_tv_episode(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    lib_idx: usize,
+    episode_id: &str,
+) -> bool {
+    let Some(episode) = app.series_detail_item(episode_id) else {
+        return false;
+    };
+    let series_id = episode.series_id.clone();
+    if series_id.is_empty() {
+        return false;
+    }
+    let season_id = app.series_detail(&series_id).and_then(|detail| {
+        detail
+            .episodes
+            .iter()
+            .find(|(_, eps)| eps.iter().any(|ep| ep.id == episode_id))
+            .map(|(sid, _)| sid.clone())
+    });
+    let selected = match season_id.as_deref() {
+        Some(sid) => select_tv_season(app, gui, lib_idx, &series_id, sid),
+        None => select_tv_series(app, gui, lib_idx, &series_id),
+    };
+    if !selected {
+        return false;
+    }
+    let entry = gui.tv_shows.entry(lib_idx).or_default();
+    entry.episode_id = Some(episode_id.to_owned());
     true
 }

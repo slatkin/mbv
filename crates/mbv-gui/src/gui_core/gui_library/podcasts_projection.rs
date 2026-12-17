@@ -11,7 +11,7 @@
 //! (`AudiobookshelfBrowseState::visible_episodes`, `visible_episodes_from`),
 //! so the two Clients cannot drift; the projection reads `App` data only.
 
-mod keys;
+pub(in crate::gui_core::gui_library) mod keys;
 pub(super) mod neutral;
 pub(super) mod resolve;
 use mbv_audiobookshelf::AudiobookshelfProgress;

@@ -227,7 +227,8 @@ pub(in crate::gui_core::gui_library) fn select_shows_row(
             .resolve(|picked| picked.as_str() == row)
             .is_none()
     });
-    let picked = match row_pick(row) {
+    let pick = row_pick(row);
+    let picked = match pick {
         Some(ShowsPick::Series(series_id)) => {
             super::tv::select_tv_series(app, gui, lib_idx, series_id)
         }
@@ -235,6 +236,9 @@ pub(in crate::gui_core::gui_library) fn select_shows_row(
             series_id,
             season_id,
         }) => super::tv::select_tv_season(app, gui, lib_idx, series_id, season_id),
+        Some(ShowsPick::TreeEpisode(episode_id)) => {
+            super::tv::select_tv_episode(app, gui, lib_idx, episode_id)
+        }
         Some(ShowsPick::Recent(id)) => shows_new_item(app, gui, lib_idx, id).is_some(),
         Some(ShowsPick::FavouriteEpisode(id)) => {
             super::shows_projection::items::shows_favourite(app, gui, lib_idx, id).is_some()
@@ -245,11 +249,11 @@ pub(in crate::gui_core::gui_library) fn select_shows_row(
         super::log_stale_library_item("showsSelect", row);
         return;
     }
-    gui.tv_shows
-        .entry(lib_idx)
-        .or_default()
-        .row
-        .set(row.to_owned());
+    let entry = gui.tv_shows.entry(lib_idx).or_default();
+    if !matches!(pick, Some(ShowsPick::TreeEpisode(_))) {
+        entry.episode_id = None;
+    }
+    entry.row.set(row.to_owned());
     if moved {
         // A pick move is library navigation: it closes the image warm gate, so
         // fast arrow traffic warms no neighbour art.

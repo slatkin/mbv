@@ -1,9 +1,12 @@
+mod find;
 mod loading;
 mod navigation;
 mod reset;
 mod search;
 mod tv;
 
+#[cfg(test)]
+pub(in crate::app) use find::{EmbyLibraryMeta, resolve_emby_find_target};
 pub(in crate::app) use loading::{retain_grouped_music_items, retain_grouped_music_level_items};
 #[cfg(test)]
 pub(in crate::app) use navigation::{RevealTarget, resolve_reveal_target};

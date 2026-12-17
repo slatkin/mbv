@@ -255,7 +255,7 @@ fn row_context_menu_request_opens_the_row_menu_with_hints() {
         vec![
             "Play now",
             "Mark played",
-            "Go to episode",
+            "Find in Library",
             "Remove from queue",
             "Clear queue"
         ]

@@ -1,10 +1,10 @@
 # item-library-navigation Specification
 
 ## Purpose
-Lets the user jump an Emby library straight to the surface state representing a
-chosen item from another surface — the queue context menu's "Go to Library" and
-Search sidebar activation — landing on what that destination actually renders
-instead of a generic ancestor chain.
+Lets the user locate a media item directly in its library context from another
+surface — the Queue row menu's "Find in Library", Global Search activation, and
+the Home Hero title link — expanding its owning collections and focusing the
+precise media item across every Service and destination shape.
 
 ## Related
 
@@ -24,56 +24,85 @@ instead of a generic ancestor chain.
 - [library-list-hero](../library-list-hero/spec.md)
 - [tui-launch-state](../tui-launch-state/spec.md)
 - [23 Viewport re-anchor](../../../docs/invariants/23-viewport-re-anchor.md)
+- [45 Find in Library resolves through painted frames](../../../docs/invariants/45-find-in-library-resolves-through-painted-frames.md)
 
 ## Requirements
 
-### Requirement: Item navigation routes per destination kind
+### Requirement: Find in Library routes every library-backed item through its destination
 
-When the shell navigates an Emby library to a chosen item (queue "Go to
-Library", Search sidebar activation), the landing state SHALL be derived per
-destination kind from the item's type, not by rebuilding every ancestor as a
-browse level. The target destination SHALL be the one that holds the item's own
-library: for a library that is a member of an aggregate destination, that
-aggregate destination, with the item's library selected as the only checked
-member. The target SHALL NOT be the first library of the item's collection
-type. A Movie or generic video item SHALL land on the library's root
-browse level with the cursor on the item. A Series SHALL land on the root
-browse level with the cursor on the series. An Episode or Season SHALL resolve
-its owning Series and land on that show; a Season or Episode SHALL never exist
-as the top browse level of the landed navigation. A Music track or album
-SHALL resolve to its album and land with that album selected in the Music
-surface, with the track list as the workspace content in the album-grouped
-view (in a flat music library the landed top level IS the track list). A
-MusicArtist SHALL NOT land: the navigation SHALL fail with a flash and leave
-the current view unchanged (an artist has no single owning album, and a plain
-artist browse chain does not render on a grouped Music surface - verified by
-a real-tick render check).
+When the user triggers "Find in Library" from the Queue row menu, activates a
+Global Search result, or follows the Home Hero title link, the Client SHALL
+resolve the item into a Service-level domain target and delegate settlement to
+the item's owning destination. Every library-backed Queue item kind (Emby
+movies, shows, homevideos, and music; Subsonic music; Audiobookshelf books and
+podcasts; and configured Feeds entries) SHALL offer "Find in Library"; Twitch
+items have no library and SHALL omit it. If the target library is a member of
+an aggregate destination whose filter excludes that member, settlement SHALL
+include that member. Any covering full-slot screen (Settings, Playlists,
+Snapcast) SHALL close, and a Pinned Queue view or Mini Queue view SHALL surface
+the Library panel. Each destination SHALL expand every enclosing collection or
+branch in its tree, clear any active list filter hiding the row, scroll the
+target row into view below any pinned band, and focus the precise media item:
+a Movie or generic Emby item focuses its movie row (expanding its letter band
+when grouped); a Homevideo focuses its video row inside its owning folder band;
+a TV Episode focuses its episode row inside its expanded letter band, show, and
+season (with the Hero showing the show, the owning season expanded, and the
+episode highlighted); a TV Season or Series focuses and expands that season or
+series; a Music Track focuses its track row inside its expanded collection,
+artist, and album (with the Hero showing the album and highlighting the track);
+a Music Album focuses and expands its album (or flattened single-album artist)
+row; a Music Artist focuses and expands its artist row with the Artist page in
+the Hero; an Audiobookshelf book focuses its book row; a Podcast episode
+focuses its episode row inside its expanded show band; and a Feed entry focuses
+its entry row. Repeated "Find in Library" actions on already-visited
+destinations SHALL re-expand and re-reveal every time without overriding manual
+user toggles or scrolling afterward. Unresolvable items or missing libraries
+SHALL surface the existing library-error feedback and leave the current view
+unchanged.
 
-#### Scenario: Episode in the queue navigates to its show
+#### Scenario: Episode in the queue finds its episode in Shows
 
-- **WHEN** the user chooses "Go to Library" on a queued Episode
-- **THEN** the TV library tab becomes the active tab selection with the show
-  selected in the series list
-- **AND** no browse level below the series list exists in the landed
-  navigation
+- **WHEN** the user chooses "Find in Library" on a queued Episode
+- **THEN** the Shows destination becomes active with the show's letter band,
+  show row, and owning season expanded
+- **AND** the episode row is focused and scrolled into view in the tree
+- **AND** the Hero shows the series with the owning season expanded and the
+  episode highlighted
 
-#### Scenario: Track in the queue navigates to its album
+#### Scenario: Track in the queue finds its track in Music
 
-- **WHEN** the user chooses "Go to Library" on a queued Music track
-- **THEN** the Music library tab becomes the active tab selection with the
-  track's album selected and its track list available as the workspace content
+- **WHEN** the user chooses "Find in Library" on a queued Emby or Subsonic Music track
+- **THEN** the Music destination becomes active with the track's collection,
+  artist, and album expanded
+- **AND** the track row is focused and scrolled into view in the tree
+- **AND** the Hero shows the album with the track selected in the tracklist
 
-#### Scenario: Movie in the queue navigates to its list row
+#### Scenario: Artist from Global Search opens its Artist page
 
-- **WHEN** the user chooses "Go to Library" on a queued Movie
-- **THEN** the movie's library tab becomes the active tab selection with the
-  cursor resting on the movie in the root browse level
+- **WHEN** the user activates a MusicArtist result in Global Search
+- **THEN** the Music destination becomes active with the artist's collection
+  expanded and the artist row focused and expanded
+- **AND** the Hero shows the Artist page
 
-#### Scenario: Track from the second of several music libraries
+#### Scenario: Movie in the queue finds its movie in Grouped or Flat mode
 
-- **WHEN** the user chooses "Go to Library" on a queued Music track whose library is the second member of an aggregate Music destination
-- **THEN** the aggregate Music destination becomes the active tab selection
-- **AND** only the track's own library is checked in its selector
+- **WHEN** the user chooses "Find in Library" on a queued Movie
+- **THEN** the Movies destination becomes active with the movie row focused and
+  scrolled into view (expanding its letter band in Grouped mode)
+
+#### Scenario: Audiobooks, Podcasts, Homevideos, and Feeds items find their rows
+
+- **WHEN** the user chooses "Find in Library" on a queued Audiobook, Podcast
+  episode, Homevideo, or Feed entry
+- **THEN** its owning destination becomes active with any enclosing show or
+  folder band expanded and the exact item row focused and scrolled into view
+
+#### Scenario: Repeated Find in Library re-expands a previously visited tree
+
+- **WHEN** the user already visited a tree destination, opened another section,
+  or typed a hiding filter, and then chooses "Find in Library"
+- **THEN** the filter clears, the target's owning ancestors open, and the target
+  row scrolls into view again
 
 ### Requirement: A navigated show opens its detail presentation
 
@@ -144,14 +173,14 @@ behavior is unchanged (the cursor already rests on the item).
 
 #### Scenario: Navigated workspace selects the episode
 
-- **WHEN** the user chooses "Go to Library" on a queued Episode and the
+- **WHEN** the user chooses "Find in Library" on a queued Episode and the
   library is in the Wide hero arrangement
 - **THEN** the show is selected with its Workspace open
 - **AND** the episode is selected in the workspace
 
 #### Scenario: Navigated track list selects the track
 
-- **WHEN** the user chooses "Go to Library" on a queued Music track
+- **WHEN** the user chooses "Find in Library" on a queued Music track
 - **THEN** the track's album is selected with its track list as the workspace
   content
 - **AND** the track is selected in the track list
@@ -162,7 +191,7 @@ A queue or Search sidebar navigation to a Music item in a Grouped Music library 
 
 #### Scenario: Navigated music track lands in the grouped tree
 
-- **WHEN** the user chooses "Go to Library" on a queued Music track in a library whose Grouped Music tree is active
+- **WHEN** the user chooses "Find in Library" on a queued Music track in a library whose Grouped Music tree is active
 - **THEN** the Music tab is active with the resolved album selected in the tree
 - **AND** the album-track Workspace is available with the navigated track selected once its tracks arrive
 
@@ -184,10 +213,10 @@ A queue or Search sidebar navigation to a Music item in a Grouped Music library 
 - **AND** the existing library-error feedback is shown
 
 ### Requirement: A Subsonic queue item navigates to its album
-"Go to Library" on a queued Subsonic track SHALL open the Music destination of the folder that the item names, with the item's album selected in the tree and the track selected in the album's tracklist once its tracks are available. The destination SHALL be the aggregate destination when the folder is a member of one. A folder that the server no longer lists SHALL surface the existing library-error feedback and leave the current view unchanged.
+"Find in Library" on a queued Subsonic track SHALL open the Music destination of the folder that the item names, with the item's album selected in the tree and the track selected in the album's tracklist once its tracks are available. The destination SHALL be the aggregate destination when the folder is a member of one. A folder that the server no longer lists SHALL surface the existing library-error feedback and leave the current view unchanged.
 
-#### Scenario: Go to Library on a Subsonic track
-- **WHEN** the user chooses "Go to Library" on a queued Subsonic track
+#### Scenario: Find in Library on a Subsonic track
+- **WHEN** the user chooses "Find in Library" on a queued Subsonic track
 - **THEN** the folder's Music destination is active with the track's album selected and the track selected in the tracklist
 
 #### Scenario: The folder is gone

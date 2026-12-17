@@ -16,10 +16,11 @@ impl GuiCore {
     /// selection). A multi-selection takes the shared selection menu the
     /// TUI's right-click builds (its bulk `Remove` names every marked
     /// slot); a single row takes the canvas's per-row entries: Play now,
-    /// the mark entry the row's own state picks, the go-to entry, Remove,
-    /// and Clear queue — the mark and go-to entries only for a non-music
-    /// Emby row, per the TUI queue menu's rules, and the go-to entry alone
-    /// for a queued Subsonic track (change `add-subsonic-service`).
+    /// the mark entry the row's own state picks, the `Find in Library` entry,
+    /// Shuffle, Remove, and Clear queue — the mark entry only for a non-music
+    /// Emby row, per the TUI queue menu's rules, and `Find in Library` for
+    /// every library-backed row, which omits it on a Twitch row
+    /// (change `item-library-navigation`).
     pub(crate) fn open_gui_row_menu(&mut self, targets: &[QueueSlotId]) {
         if targets.len() > 1 {
             let Some(menu) = self.app.build_queue_selection_menu(targets) else {
@@ -62,30 +63,16 @@ impl GuiCore {
                 action: Some(action),
                 key_hint: Some("w"),
             });
-            entries.push(ContextMenuEntry {
-                label: "Go to episode",
-                action: Some(ContextAction::GoToLibrary(
-                    item.id.clone(),
-                    item.item_type.clone(),
-                )),
-                key_hint: Some("g"),
-            });
         }
-        // A queued Subsonic track is no Emby row, so it takes its own go-to
-        // entry (change `add-subsonic-service`, design D13): the item names its
-        // own folder, album, and track, so the landing resolves with no
-        // request.
-        if let Some(mbv_queue::QueueItem::Subsonic(track)) =
-            self.app.displayed_queue().item_at(index)
+        // Every library-backed queue item (Emby including music, Subsonic,
+        // Audiobookshelf books/podcasts, and Feeds) offers "Find in Library".
+        if let Some(queue_item) = self.app.displayed_queue().item_at(index)
+            && let Some(request) =
+                mbv_ui_model::context_menu::FindInLibraryRequest::from_queue_item(queue_item)
         {
             entries.push(ContextMenuEntry {
-                label: "Go to Library",
-                action: Some(ContextAction::SubsonicGoToLibrary {
-                    library_id: track.library_id.clone(),
-                    group_id: track.group_id.clone(),
-                    album_id: track.album_id.clone(),
-                    track_id: track.track_id.clone(),
-                }),
+                label: "Find in Library",
+                action: Some(ContextAction::FindInLibrary(request)),
                 key_hint: Some("g"),
             });
         }

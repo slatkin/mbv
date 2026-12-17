@@ -48,6 +48,10 @@ pub struct GuiLibrarySection {
     /// the Mini view's toggle read it (Home is no tab, so `current_tab`
     /// cannot answer it).
     pub home_active: bool,
+    /// Monotonic counter bumped whenever a Find in Library request needs the
+    /// window to surface the Library panel (expanding a Pinned Queue view to
+    /// Full view, or switching Mini Queue view to Library view).
+    pub reveal_panel: u64,
 }
 
 /// One destination tab of the top bar (design D2).
