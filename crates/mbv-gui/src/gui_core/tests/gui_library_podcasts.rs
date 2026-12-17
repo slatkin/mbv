@@ -1,20 +1,18 @@
 //! Tests of the GUI Library's Podcasts data path (add-gui-library-panel
-//! design D12, row 10.1): an open of an unloaded show catalog starts the
-//! TUI's own show-list chain and the fetched page lands on the App through
-//! the GUI tick's drain, All lands every listed show's episodes through the
-//! TUI's bounded fan-out, a checked show lands that show's episodes only, two
-//! checked shows merge with no committed scope, an episode select stores the
-//! pick, the presented destination set names the podcast libraries and
-//! restores a saved podcast location, and the All shelf's shared one-shot
-//! guard requests once. The Audiobookshelf boundary is the lib event channel,
-//! so no request leaves the process beyond a mocked loopback port's refusal
-//! and no worker outlives the assertion. The data path's tests live in the
-//! `data_path` child module, so this file stays within its line ceiling.
+//! design D12, row 10.1; change `podcasts-grouped-tree-view` design D4): an
+//! open of an unloaded show catalog starts the TUI's own show-list chain, an
+//! episode select stores the pick, an episode row's identity round-trips
+//! through its one encoding, a play and a queue command reach the Owner under
+//! the Audiobookshelf admission, a stale id changes nothing, and a collection
+//! command naming another podcast library starts no load. The Audiobookshelf
+//! boundary is the lib event channel, so no request leaves the process beyond
+//! a mocked loopback port's refusal and no worker outlives the assertion. The
+//! data path's tests live in the `data_path` child module, so this file stays
+//! within its line ceiling.
 
 use super::*;
 use mbv_queue::ServiceKind;
 use mbv_ui_model::audiobookshelf_browse::{AudiobookshelfBrowseState, PodcastDetailScope};
-use mbv_ui_model::media_list::{ActiveProgress, MediaSemanticState};
 use mbv_ui_msg::QueueInsertAt;
 mod data_path;
 
@@ -27,16 +25,6 @@ fn toggle_show(app: &mut App, lib_idx: usize, show_id: &str) {
             key: show_id.to_string(),
         },
     );
-}
-
-/// The names of the Podcasts dropdown's checked shows.
-fn checked_names(projection: &GuiPodcastsProjection) -> Vec<&str> {
-    let collections = &projection.collections;
-    let entries = collections.entries.iter();
-    entries
-        .filter(|entry| entry.checked)
-        .map(|entry| entry.name.as_str())
-        .collect()
 }
 
 /// A stub `App` whose Audiobookshelf catalog holds one book library and one
@@ -100,150 +88,6 @@ fn projection_app() -> App {
     app
 }
 
-/// All merges every listed show's episodes in the date order (row 10.1,
-/// contract a): newest first with the undated episode last, each row's publish
-/// date as its Date fact, its total duration as its Duration fact and its
-/// cleaned description as the description line (design D8), the pill row All
-/// plus one pill per show by title with All checked, the first row as the
-/// selected episode, and the Hero carrying that episode's facts, its
-/// description, and the parent show's Square cover.
-#[test]
-fn all_merges_two_shows_in_date_order_with_the_picked_hero() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = projection_app();
-    gui_podcast_select(
-        &mut app,
-        1,
-        &mbv_ui_msg::PodcastEpisodeTarget::new("show-b".into(), "b-new".into()),
-    );
-
-    let projection = gui_podcasts_projection(&mut app, 1);
-
-    let titles: Vec<&str> = projection
-        .rows
-        .iter()
-        .map(|row| row.title.as_str())
-        .collect();
-    assert_eq!(
-        titles,
-        ["B New", "A Old", "A Undated"],
-        "Latest merges both shows newest first with the undated episode last"
-    );
-    assert_eq!(
-        projection.rows[0].subtitle.as_deref(),
-        Some("Show B"),
-        "the merged row names its own show under the title"
-    );
-    assert_eq!(
-        projection.rows[0].date.as_deref(),
-        Some(mbv_ui_model::ui_util::fmt_publish_date_short(1_800_000_000).as_str()),
-        "the Date fact carries the publish date"
-    );
-    assert_eq!(
-        projection.rows[2].date, None,
-        "an undated episode carries no Date fact"
-    );
-    assert_eq!(
-        (
-            projection.rows[0].duration.as_deref(),
-            projection.rows[1].duration.as_deref()
-        ),
-        (Some("20:00"), Some("10:00")),
-        "an unstarted episode's Duration fact is its total duration"
-    );
-    assert_eq!(
-        (
-            projection.rows[0].description.as_deref(),
-            projection.rows[2].description.as_deref()
-        ),
-        (Some("The B show's newest episode."), None),
-        "the episode's cleaned description is the row's description line, and \\
-         an episode with none fills none"
-    );
-
-    let collections = &projection.collections;
-    let rows: Vec<(&str, bool)> = collections
-        .entries
-        .iter()
-        .map(|entry| (entry.name.as_str(), entry.checked))
-        .collect();
-    assert_eq!(
-        rows,
-        [("Show A", false), ("Show B", false)],
-        "the dropdown offers every show, all unchecked under All"
-    );
-
-    let first = GuiPodcastEpisodeId::new("show-b".into(), "b-new".into()).encode();
-    assert_eq!(
-        projection.selected.as_deref(),
-        Some(first.as_str()),
-        "the picked row is the selected episode"
-    );
-
-    let hero = projection.hero.expect("the Hero paints");
-    assert_eq!(hero.title, "B New");
-    assert_eq!(
-        hero.parent.as_deref(),
-        Some("Show B"),
-        "the show is the largest unit, so it rides as the parent and not as a fact"
-    );
-    assert_eq!(
-        pill_texts(&hero.facts),
-        vec!["20:00"],
-        "the duration is the one pill"
-    );
-    assert_eq!(
-        row_texts(&hero.facts),
-        vec![(
-            GuiHeroFactLabel::Published,
-            mbv_ui_model::ui_util::fmt_publish_date(1_800_000_000)
-        )],
-        "the publish date is the one row"
-    );
-    assert_eq!(
-        hero.overview.as_deref(),
-        Some("The B show's newest episode."),
-        "the episode's description rides the overview"
-    );
-    assert_eq!(
-        hero.art_shape,
-        GuiArtShape::Square,
-        "podcast artwork is Square"
-    );
-    assert!(
-        hero.art.is_some(),
-        "the parent show's cover resolves through the Service-scoped chain"
-    );
-}
-
-/// A checked show scopes the list to that show (row 10.1, contract a): the
-/// show's pill is the one checked and only that show's episodes ride the
-/// rows.
-#[test]
-fn a_checked_show_scopes_the_rows_to_that_show() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = projection_app();
-
-    toggle_show(&mut app, 1, "show-a");
-    let projection = gui_podcasts_projection(&mut app, 1);
-
-    let titles: Vec<&str> = projection
-        .rows
-        .iter()
-        .map(|row| row.title.as_str())
-        .collect();
-    assert_eq!(
-        titles,
-        ["A Old", "A Undated"],
-        "a checked show holds that show's episodes only"
-    );
-    assert_eq!(
-        checked_names(&projection),
-        ["Show A"],
-        "the checked show's row is the one checked"
-    );
-}
-
 /// Add a second podcast library at index 2, so a stale frame's collection
 /// command can name a podcast library the tab is not on.
 fn add_second_podcast_library(app: &mut App) {
@@ -280,103 +124,6 @@ fn a_collection_command_on_another_podcast_library_starts_no_load() {
     assert!(
         !app.audiobookshelf_shelf_requested_for_test("lib-abs-podcasts-b"),
         "no shelf fetch started"
-    );
-}
-
-/// The Oldest sort puts the earliest episode first, with the undated
-/// episodes last (gui-flat-list-sort design D5, D6): the stored sort sorts
-/// the merged list without a refetch.
-#[test]
-fn the_oldest_sort_puts_the_earliest_episode_first_with_undated_last() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = projection_app();
-    set_gui_list_sort(&mut app, GuiSortTarget::Podcasts(1), GuiListSort::Oldest);
-
-    let projection = gui_podcasts_projection(&mut app, 1);
-
-    let titles: Vec<&str> = projection
-        .rows
-        .iter()
-        .map(|row| row.title.as_str())
-        .collect();
-    assert_eq!(
-        titles,
-        ["A Old", "B New", "A Undated"],
-        "Oldest sorts the earliest episode first and keeps the undated one last"
-    );
-}
-
-/// A checked show the published show list no longer carries drops from the
-/// set (row 10.1; gui-collection-dropdown design D1's vanish rule): the
-/// projection paints All's merged rows and marks All checked.
-#[test]
-fn a_vanished_checked_show_falls_back_to_all() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = projection_app();
-    toggle_show(&mut app, 1, "show-a");
-    app.edit_audiobookshelf_browse_state_for_test(1, |state| {
-        state.shows.retain(|show| show.library_item_id != "show-a");
-    });
-
-    let projection = gui_podcasts_projection(&mut app, 1);
-
-    let titles: Vec<&str> = projection
-        .rows
-        .iter()
-        .map(|row| row.title.as_str())
-        .collect();
-    assert_eq!(
-        titles,
-        ["B New"],
-        "the fallback view merges every listed show"
-    );
-    assert_eq!(
-        checked_names(&projection),
-        Vec::<&str>::new(),
-        "All checks no show"
-    );
-}
-
-/// The rows carry the shared row rule (row 10.1, spec `playback-resume`):
-/// the Audiobookshelf constructor's states — a finished episode is `Played`
-/// whatever its position, an unfinished one that Play would resume is
-/// `Active` with its percent, and every other episode is `Ordinary` — and the
-/// Duration fact follows it (design D8): a resuming row shows the time it has
-/// left, and a finished or unstarted row shows the total.
-#[test]
-fn the_rows_carry_the_played_and_resume_state() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = projection_app();
-    app.seed_gui_podcast_progress_for_test(1, "show-a", "a-old", 300.0, false);
-    app.seed_gui_podcast_progress_for_test(1, "show-a", "a-undated", 600.0, true);
-
-    let projection = gui_podcasts_projection(&mut app, 1);
-
-    let states: Vec<MediaSemanticState> = projection
-        .rows
-        .iter()
-        .map(|row| row.state.clone())
-        .collect();
-    assert_eq!(
-        states,
-        [
-            MediaSemanticState::Ordinary,
-            MediaSemanticState::Active {
-                progress: Some(ActiveProgress::new(50))
-            },
-            MediaSemanticState::Played,
-        ]
-    );
-    let durations: Vec<Option<&str>> = projection
-        .rows
-        .iter()
-        .map(|row| row.duration.as_deref())
-        .collect();
-    assert_eq!(
-        durations,
-        [Some("20:00"), Some("5:00"), Some("10:00")],
-        "the resuming row shows the time it has left, and the unstarted and \\
-         the finished rows show their total"
     );
 }
 
@@ -556,64 +303,4 @@ fn stale_podcast_ids_change_nothing() {
         Some(picked.clone()),
         "a stale select leaves the pick as it was"
     );
-}
-
-/// A podcast row shows its show's cover (gui-delineated-rows design D4, D5):
-/// the episode artwork policy names the parent show's cover, under the
-/// Service-scoped row key holding the show's last update time, and the row
-/// paints the audio media kind.
-#[test]
-fn a_podcast_row_shows_its_show_cover() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = projection_app();
-    let server = app
-        .audiobookshelf_server_url()
-        .expect("the app names its Audiobookshelf server");
-    let key = mbv_images::abs_row_cache_key(&server, "show-b", 0, mbv_images::RowSize::Compact);
-    let cover = image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
-        72,
-        72,
-        image::Rgba([20, 40, 60, 255]),
-    ));
-    app.seed_card_image_for_test(key.clone(), cover);
-
-    let projection = gui_podcasts_projection(&mut app, 1);
-
-    assert_eq!(
-        projection.rows[0].subtitle.as_deref(),
-        Some("Show B"),
-        "the newest row belongs to the show whose cover it shows"
-    );
-    assert_eq!(
-        projection.rows[0].art,
-        GuiRowArt::Image {
-            key: key.clone(),
-            square: true
-        },
-        "the episode row shows the cached show cover"
-    );
-    assert_eq!(projection.rows[0].media, GuiRowMediaKind::Audio);
-}
-
-/// One pill's text of `facts`, in paint order.
-fn pill_texts(facts: &GuiHeroFacts) -> Vec<String> {
-    facts
-        .pills
-        .iter()
-        .map(|pill| pill.segments.iter().map(|s| s.text.as_str()).collect())
-        .collect()
-}
-
-/// One row of `facts` as `(label, text)`, in paint order.
-fn row_texts(facts: &GuiHeroFacts) -> Vec<(GuiHeroFactLabel, String)> {
-    facts
-        .rows
-        .iter()
-        .map(|row| {
-            (
-                row.label,
-                row.value.iter().map(|s| s.text.as_str()).collect(),
-            )
-        })
-        .collect()
 }

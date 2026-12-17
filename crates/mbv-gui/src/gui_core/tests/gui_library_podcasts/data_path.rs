@@ -285,41 +285,32 @@ fn a_closed_podcasts_tree_fetches_no_shows_episodes() {
     );
 }
 
-/// A library nobody has opened a group of yet is not a closed tree: its load
-/// pass commits `AllShows`, so the flat projection the window still paints
-/// fans out every listed show's episodes (change `podcasts-grouped-tree-view`
-/// row 3.1, review BLOCK: a fresh launch fetched no episodes). The shortcut
-/// the missing entry takes is the one row 4.1 removes with the flat
-/// projection, so this test goes with it.
+/// A library nobody has opened a group of yet paints its tree closed, so its
+/// load pass fetches no show's episodes (change
+/// `podcasts-grouped-tree-view` design D4): a missing open-group entry reads as
+/// closed, and the show catalog's own load is the one the destination starts.
 #[test]
-fn a_never_opened_podcasts_library_starts_the_launch_fan_out() {
+fn a_never_opened_podcasts_library_fetches_no_shows_episodes() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = podcast_app();
+    let started = pass_catalog_request(&mut app);
     app.edit_audiobookshelf_browse_state_for_test(1, |state| {
         state.shows = vec![show("show-a", "Show A"), show("show-b", "Show B")];
         state.total = 2;
     });
 
-    crate::gui_core::test_support::ensure_gui_destination(
-        &mut app,
-        GuiDestinationKind::Podcasts { lib_idx: 1 },
-    );
+    pass_catalog_request(&mut app);
 
+    assert_eq!(started, 1, "the show catalog still loads");
     assert_eq!(
         podcast_state(&app).detail_scope,
-        PodcastDetailScope::AllShows,
-        "an unopened library keeps the launch fan-out"
+        PodcastDetailScope::None,
+        "an unopened tree needs no show's episodes"
     );
-    let marks = detail_marks(&app);
-    assert_eq!(
-        marks
-            .iter()
-            .map(|(show_id, _)| show_id.as_str())
-            .collect::<Vec<_>>(),
-        ["show-a", "show-b"],
-        "the fan-out requested both listed shows"
+    assert!(
+        detail_marks(&app).is_empty(),
+        "the fan-out requested no show's episodes"
     );
-    consume_detail_completions(&mut app, marks.len());
 }
 
 /// Opening `Incoming` lands every listed show's episodes through the core's
