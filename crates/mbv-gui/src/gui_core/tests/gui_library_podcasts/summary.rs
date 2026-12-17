@@ -212,8 +212,9 @@ fn section(app: &mut App) -> crate::bridge::frame::library::GuiLibrarySection {
 }
 
 /// Contract (design D7): a card's press stores the card's key, the panel marks
-/// that card, the tree marks no row, and the Hero shows the episode the card
-/// names — and its Play control plays that episode.
+/// that card, the tree's frame carries the same pick and paints no row of it, so
+/// the tree shows no mark, and the Hero shows the episode the card names — and
+/// its Play control plays that episode.
 #[test]
 fn a_card_press_shows_the_hero_and_leaves_the_tree_unmarked() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -234,8 +235,13 @@ fn a_card_press_shows_the_hero_and_leaves_the_tree_unmarked() {
         "the panel marks the card the user pressed"
     );
     assert_eq!(
-        painted.list.selected, None,
-        "the tree marks no row: only the pressed surface highlights"
+        painted.list.selected.as_ref().map(GuiRowKey::as_str),
+        Some(key.as_str()),
+        "the tree's frame carries the destination's one pick"
+    );
+    assert!(
+        painted.list.rows.iter().all(|row| row.key.as_str() != key),
+        "the tree paints no row of the card, so only the pressed surface highlights"
     );
     assert_eq!(hero.title, "B New", "the Hero shows the pressed episode");
     let play = with_stub_gui(&mut app, |core| {

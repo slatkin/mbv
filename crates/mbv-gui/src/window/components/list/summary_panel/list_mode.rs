@@ -21,6 +21,7 @@
 //! paints the compact row its destinations already paint, and its own scroller
 //! takes no vertical padding, so exactly five rows fill the body.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use dioxus_native::prelude::*;
@@ -28,7 +29,7 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::list::{GuiListId, GuiListNoticeFrame, GuiListRowFrame, GuiRowKey};
 use crate::bridge::frame::summary::GuiSummaryFrame;
 use crate::window::components::list::enqueue_source::use_enqueue_source;
-use crate::window::components::list::library::view::LIST_TOKENS;
+use crate::window::components::list::row::LIST_TOKENS;
 use crate::window::components::list::viewport::{
     Collapse, RowHeights, ViewportWiring, list_viewport, use_list_rows,
 };
@@ -213,7 +214,7 @@ pub(super) fn SummaryList(props: SummaryListProps) -> Element {
         scroll: states.scroll(&id),
         store: states.store(&id),
         viewport: use_signal(ListBox::default),
-        padding: SUMMARY_PADDING.to_owned(),
+        padding: Cow::Borrowed(SUMMARY_PADDING),
         on_measure,
         on_scroll,
         report_rows_in_view: reports_art,

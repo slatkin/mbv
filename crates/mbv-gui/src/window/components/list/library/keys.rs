@@ -37,9 +37,11 @@
 //! take the core link and the frame's collection rows.
 //!
 //! The destination's summary panel is a list of the panel's own
-//! (`library-summary-panel` design D7): its rows answer Enter and `a` on the
-//! item the pointer marks, through the panel's own list id, and the keys that
-//! would act on the main list behind it answer nothing.
+//! (`library-summary-panel` design D7), and this one map routes it too: its rows
+//! answer the row keys on the item the pointer marks, through the panel's own
+//! list id, and every list key its level turns no capability on for — the
+//! movement keys, `/`, and Left and Right — is the panel's, so nothing reaches
+//! the main list behind it.
 
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{
@@ -49,10 +51,12 @@ use crate::bridge::intent::{GuiHeroAct, GuiHeroIntent, GuiListAct, GuiListIntent
 use crate::bridge::keys::DomKey;
 use crate::gui_core::GuiListLayout;
 use crate::window::channel::CoreLink;
+use crate::window::components::list::{ListCap, ListCaps};
 use crate::window::input::{KeyOutcome, bare, list_move};
 use crate::window::list_states::ListStates;
 use crate::window::pointer_target::{PointerList, PointerTarget};
 
+use super::source::{LETTERED_CAPS, PLAIN_CAPS};
 use super::tree;
 
 #[cfg(test)]
@@ -65,17 +69,38 @@ fn pointer_list(pointer: &PointerTarget) -> Option<&GuiListId> {
     }
 }
 
+/// The mechanics the list `id` turns on (design D2, D7), `None` while the
+/// section paints no list with that identity: the shown list's own set, or the
+/// summary panel's body, whose level turns no list key on.
+fn painted_caps(section: &GuiLibrarySection, id: &GuiListId) -> Option<ListCaps> {
+    if &section.list.id == id {
+        let caps = if section.list.letters.is_some() {
+            LETTERED_CAPS
+        } else {
+            PLAIN_CAPS
+        };
+        return Some(ListCaps::new(caps));
+    }
+    section
+        .summary
+        .as_ref()
+        .is_some_and(|summary| &summary.id == id)
+        .then(ListCaps::default)
+}
+
 /// Route one key over a Library list (design D7): the act or the scroll the
 /// key raises, `None` while the key is not this map's.
 ///
-/// `section` is the neutral section the window paints: its list, which the
-/// movement keys measure, and its Hero's Workspace body. A frame that belongs
-/// to another list than the pointer's marks no Library list of this map's, so
-/// the key falls through.
+/// `section` is the neutral section the window paints: the lists it paints —
+/// the shown list and the destination's summary panel — and its Hero's
+/// Workspace body. A frame that belongs to another list than the pointer's marks
+/// no Library list of this map's, so the key falls through.
 ///
 /// The answer is [`KeyOutcome::Handled`] whenever the map acts on the key, even
 /// where no row answers it: a Library list consumes its own keys, so a playback
-/// chord never runs from the list.
+/// chord never runs from the list. A list key the marked list turns no
+/// capability on for is consumed and acts on nothing, so a key the summary panel
+/// has no use for never reaches the main list behind it.
 pub fn route_library_list_key(
     key: &DomKey,
     pointer: &PointerTarget,
@@ -96,21 +121,12 @@ pub fn route_library_list_key(
     {
         return Some(outcome);
     }
-    // The destination's summary panel (`library-summary-panel` design D7): its
-    // rows are the main list's rows, so a row key acts on them the same way, on
-    // the panel's own list identity.
-    if section
-        .summary
-        .as_ref()
-        .is_some_and(|summary| &summary.id == id)
-        && let Some(outcome) = route_summary_key(key, pointer, id, link)
-    {
-        return Some(outcome);
-    }
-    let frame = &section.list;
-    if &frame.id != id {
-        return None;
-    }
+    // The mechanics of the list the pointer marks, among the lists the section
+    // paints: the panel's body turns no list key on, so its keys stop here.
+    let caps = painted_caps(section, id)?;
+    // The shown list's frame, while the shown list is the marked one: the tree's
+    // own writes and the Thumbnails grid are its facts alone.
+    let frame = (&section.list.id == id).then_some(&section.list);
     let state = states.state(id);
     // The filter field takes the keyboard while it holds: its own DOM handlers
     // act on Enter and Esc, so the map leaves every key to it.
@@ -122,11 +138,15 @@ pub fn route_library_list_key(
         // (design D3, D5): the view publishes its layout once per revision, so
         // the key costs one store read and O(log n) geometry, and neither the
         // tree's walk nor a row build runs here.
-        states.step_painted(id, mv);
+        if caps.has(ListCap::Scroll) {
+            states.step_painted(id, mv);
+        }
         return Some(KeyOutcome::Handled);
     }
     if key.key == "/" {
-        states.open_filter(id);
+        if caps.has(ListCap::Filter) {
+            states.open_filter(id);
+        }
         return Some(KeyOutcome::Handled);
     }
     // A Thumbnails list's Left and Right do nothing (gui-library-first-layout
@@ -134,7 +154,7 @@ pub fn route_library_list_key(
     // nothing, so neither key is this map's. The key falls through to the core's
     // router unconsumed and sends no Toggle act, so nothing opens, closes, or
     // picks over the grid. A Compact, Large, or tree list keeps its acts.
-    if frame.header.layout == Some(GuiListLayout::Thumbnails)
+    if frame.is_some_and(|frame| frame.header.layout == Some(GuiListLayout::Thumbnails))
         && matches!(key.key.as_str(), "ArrowLeft" | "ArrowRight")
     {
         return None;
@@ -148,7 +168,9 @@ pub fn route_library_list_key(
         // plays, and a parent's resolve runs none where the flip is the whole
         // answer.
         "Enter" => row.map(|row| {
-            if frame.shape == GuiListShape::Tree {
+            if let Some(frame) = frame
+                && frame.shape == GuiListShape::Tree
+            {
                 tree::key_activate(states, id, &row, frame, link);
             }
             GuiListAct::Activate(row)
@@ -156,14 +178,22 @@ pub fn route_library_list_key(
         "a" => row.map(|row| GuiListAct::RowAction(row, GuiRowActionId::Enqueue)),
         // A tree's Right and Left open and close the node they name: the level
         // records the write (task 7.1), and the act goes to the core, whose
-        // resolve maps the open to the destination's child load.
-        "ArrowRight" | "ArrowLeft" => row.map(|row| {
-            let open = key.key == "ArrowRight";
-            if frame.shape == GuiListShape::Tree {
-                tree::key_toggle(states, id, &row, open, frame, link);
+        // resolve maps the open to the destination's child load. A list that
+        // turns no `Toggle` on has no node to open or close.
+        "ArrowRight" | "ArrowLeft" => {
+            if !caps.has(ListCap::Toggle) {
+                return Some(KeyOutcome::Handled);
             }
-            GuiListAct::Toggle(row, open)
-        }),
+            row.map(|row| {
+                let open = key.key == "ArrowRight";
+                if let Some(frame) = frame
+                    && frame.shape == GuiListShape::Tree
+                {
+                    tree::key_toggle(states, id, &row, open, frame, link);
+                }
+                GuiListAct::Toggle(row, open)
+            })
+        }
         _ => return None,
     };
     if let Some(act) = act {
@@ -171,40 +201,11 @@ pub fn route_library_list_key(
     }
     Some(KeyOutcome::Handled)
 }
+
 /// The Hero's body list (task 8.3): the shown Hero's body, or `None` while the
 /// Hero paints none.
 fn hero_body(section: &GuiLibrarySection) -> Option<&GuiListFrame> {
     section.hero.as_ref()?.body.list()
-}
-
-/// Route one key over the summary panel's list (design D7 of
-/// `library-summary-panel`): Enter and `a` act on the item the pointer marks
-/// through the panel's own identity, exactly as they act on a main-list row, and
-/// the keys that would act on the list behind the panel answer nothing — the
-/// panel keeps no cursor of its own, opens no filter, and has no node to open
-/// or close, so the movement, `/`, and Left and Right keys are consumed where
-/// they are and the main list never takes them. Every other key falls through to
-/// the core, as the body's route leaves it.
-fn route_summary_key(
-    key: &DomKey,
-    pointer: &PointerTarget,
-    id: &GuiListId,
-    link: &CoreLink,
-) -> Option<KeyOutcome> {
-    if list_move(&key.key).is_some() || matches!(key.key.as_str(), "/" | "ArrowLeft" | "ArrowRight")
-    {
-        return Some(KeyOutcome::Handled);
-    }
-    let row = pointer.row.as_deref().map(GuiRowKey::new);
-    let act = match key.key.as_str() {
-        "Enter" => row.map(GuiListAct::Activate),
-        "a" => row.map(|row| GuiListAct::RowAction(row, GuiRowActionId::Enqueue)),
-        _ => return None,
-    };
-    if let Some(act) = act {
-        link.list(GuiListIntent::new(id.clone(), act));
-    }
-    Some(KeyOutcome::Handled)
 }
 
 /// Route one key over the Hero's body (design D7, task 8.3): Enter

@@ -32,6 +32,7 @@
 //! body, whose send wraps every [`GuiListAct`] into the Hero's own
 //! `GuiHeroAct::Body` — the level never names its consumer.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use dioxus_native::prelude::*;
@@ -185,7 +186,7 @@ pub fn WorkspaceView(
         scroll: states.scroll(&id),
         store: states.store(&id),
         viewport: use_signal(ListBox::default),
-        padding: "2px 0 0".to_owned(),
+        padding: Cow::Borrowed("2px 0 0"),
         on_measure,
         on_scroll,
         report_rows_in_view: false,

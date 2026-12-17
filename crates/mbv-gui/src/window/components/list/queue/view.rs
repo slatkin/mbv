@@ -18,6 +18,7 @@
 //! instead of a list (design D15's missing-visual rule); a filter that keeps no row of a
 //! populated queue paints no row and no placeholder.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use dioxus_native::prelude::*;
@@ -242,7 +243,7 @@ pub fn QueueView(
         scroll: states.scroll(&id),
         store: states.store(&id),
         viewport,
-        padding: PADDING.to_owned(),
+        padding: Cow::Borrowed(PADDING),
         on_measure,
         on_scroll,
         report_rows_in_view: true,

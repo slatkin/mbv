@@ -28,6 +28,7 @@
 //! own; a list that turns `ActiveRow` on paints the row the playhead is on with
 //! the active fill.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use dioxus_native::prelude::*;
@@ -91,8 +92,9 @@ pub struct ViewportWiring<'a, S: ListSource> {
     /// writes on every measure and a drop target registers with the window's
     /// drag session (gui-native-drag-and-drop design D4).
     pub viewport: Signal<ListBox>,
-    /// The scroller's padding, as CSS spells it.
-    pub padding: String,
+    /// The scroller's padding, as CSS spells it: a level's own constant stays
+    /// its static string, so a repaint allocates none.
+    pub padding: Cow<'static, str>,
     /// The measured viewport, reported to the list's scroll store: the
     /// scroller's border box as its width and height in pixels, which the
     /// rows in view, a flat list's Fact columns, and its Large row all read.

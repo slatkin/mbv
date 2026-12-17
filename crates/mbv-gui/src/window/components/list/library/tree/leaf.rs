@@ -39,7 +39,9 @@ use crate::window::components::play_mark::RowPlay;
 use crate::window::components::tree_row::{LEAF_ROW_FONT_PX, LEAF_ROW_FONT_WEIGHT};
 use crate::window::theme::{EfToken, canvas_var, ef_var};
 
-use super::geometry::{SWATCH_PX, TREE_GAP_PX, TREE_INSET_PX, TREE_LEAF_ROW_HEIGHT};
+use crate::window::components::list::geometry::TREE_GAP_PX;
+
+use super::geometry::{SWATCH_PX, TREE_INSET_PX, TREE_LEAF_ROW_HEIGHT};
 use super::{TreeExtra, indent_px, well_edge, well_edge_mark, well_floor_pad};
 
 /// The indent a leaf under a branch adds to its left padding, in logical pixels

@@ -26,8 +26,9 @@ use crate::bridge::frame::list::{
     GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
     GuiServiceMarkFrame,
 };
-use crate::bridge::intent::{GuiListAct, GuiListHeaderAct};
+use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
 use crate::gui_core::{GuiListLayout, GuiListSortFrame};
+use crate::window::channel::CoreLink;
 use crate::window::components::bar::{
     Bar, BarField, BarIcon, BarInk, BarLook, BarMark, BarMenu, BarSegmentProps, BarSlot, BarTab,
     BarText,
@@ -36,9 +37,11 @@ use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
 use crate::window::components::field::look::FieldLook;
 use crate::window::components::library_dropdown::LibraryDropdownProps;
+use crate::window::components::list::viewport::reset_scroll_top;
 use crate::window::components::popup::menu::MenuFilter;
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuMark, chosen_flags};
 use crate::window::list_states::{ListState, ListStates};
+use crate::window::sections::SectionRef;
 use crate::window::service_mark::ServiceMark;
 
 use super::rows::filter_match;
@@ -53,16 +56,41 @@ fn filter_attrs() -> Vec<Attribute> {
     vec![Attribute::new("data-hover-frame", "", None, false)]
 }
 
+/// The props of the list's header band.
+#[derive(Props, Debug, Clone, PartialEq)]
+pub struct LibraryListHeaderProps {
+    /// The frame whose header facts the band paints.
+    pub section: SectionRef<GuiListFrame>,
+}
+
 /// The heading band and its filter field (design D4, D6): the frame's header
 /// facts, over the list's own state and acts. A frame that carries no filter
 /// fact paints no field, so the Search results and a Hero body list keep the
 /// band they paint today.
-pub(super) fn library_list_header(
-    frame: &GuiListFrame,
-    state: &ListState,
-    states: &ListStates,
-    send: Callback<GuiListAct>,
-) -> Element {
+///
+/// The band is its own component, so the panel that stacks it over the summary
+/// panel and the list re-renders for a new section alone while the band alone
+/// re-renders for the list state it reads (design D11).
+#[component]
+pub fn LibraryListHeader(props: LibraryListHeaderProps) -> Element {
+    let states = consume_context::<ListStates>();
+    let frame = &*props.section;
+    let id = frame.id.clone();
+    let state = states.state(&id);
+    // The band's acts (design D7): one act for this list, and a sort returns
+    // the list to its first row as the old painters did (gui-flat-list-sort
+    // design D7) — the offset is the window's own.
+    let sort_states = states.clone();
+    let send = use_callback({
+        let link = consume_context::<CoreLink>();
+        let id = id.clone();
+        move |act: GuiListAct| {
+            if matches!(act, GuiListAct::Header(GuiListHeaderAct::Sort(_))) {
+                reset_scroll_top(sort_states.store(&id));
+            }
+            link.list(GuiListIntent::new(id.clone(), act));
+        }
+    });
     let header = &frame.header;
     // A frame that carries no heading and no control paints no band at all: the
     // Search results' frame is the one such list, and the results dropdown it
@@ -70,15 +98,14 @@ pub(super) fn library_list_header(
     if !paints_band(header) {
         return rsx! {};
     }
-    let id = &frame.id;
     let heading = heading_slot(&header.heading);
-    let trail = trail_slots(header, state, id, states, send);
+    let trail = trail_slots(header, &state, &id, &states, send);
     // The filter rides the heading line (user request 2026-12-11): it takes the
     // line's middle, between the heading and the control group.
     let filter = header
         .filter
         .as_ref()
-        .map(|filter| filter_slot(filter, state, states, id));
+        .map(|filter| filter_slot(filter, &state, &states, &id));
     rsx! {
         div {
             class: "flex flex-none flex-col",

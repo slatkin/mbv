@@ -263,6 +263,21 @@ fn a_row_key_over_a_summary_item_acts_on_the_panel_list(
     );
 }
 
+/// Contract (design D7 of `library-summary-panel`): a list key the panel's level
+/// turns no mechanic on for is still the panel's — the map answers it, sends no
+/// act, and leaves the main list under it alone.
+#[test]
+fn a_list_key_over_the_panel_acts_on_nothing() {
+    let (outcome, sent) = routed_summary("/");
+
+    assert_eq!(
+        outcome,
+        Some(KeyOutcome::Handled),
+        "the map left the panel's key to the router"
+    );
+    assert_eq!(sent, None, "the panel's key sent an act");
+}
+
 /// Contract (design D4, D7): a bare row key sends its act for the row the
 /// pointer marks, and the map keeps the key.
 #[rstest]

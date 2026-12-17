@@ -15,14 +15,13 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use mbv_config::GuiPanelWidths;
 use rstest::rstest;
 
-use super::{LibraryPanel, hero_item};
+use super::LibraryPanel;
 use crate::bridge::frame::hero::{GuiHeroBodyFrame, GuiHeroFrame};
 use crate::bridge::frame::library::{GuiArtShapeFrame, GuiLibrarySection};
 use crate::bridge::frame::list::{
     GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListRefreshFrame,
-    GuiListShape, GuiRowKey,
+    GuiListShape,
 };
-use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryMode};
 use crate::core_thread::CoreInput;
 use crate::window::app::ROOT_STYLE;
 use crate::window::arrangement::GuiArrangement;
@@ -89,22 +88,6 @@ fn section(hero: bool) -> GuiLibrarySection {
         current_tab: None,
         home_active: false,
         summary: None,
-    }
-}
-
-/// The summary panel the fixture's section carries: the Shows panel in List
-/// mode, holding no row and the pick the case names.
-fn summary(selected: Option<GuiRowKey>) -> GuiSummaryFrame {
-    GuiSummaryFrame {
-        id: GuiListId::new("summary:shows:0"),
-        tabs: Vec::new(),
-        mode: GuiSummaryMode::List,
-        hide_played: None,
-        window_switch: None,
-        art_shape: GuiSummaryArtShape::Portrait,
-        selected,
-        rows: Vec::new().into(),
-        notice: None,
     }
 }
 
@@ -315,20 +298,5 @@ fn the_hero_footer_collapses_the_pane_to_its_rail() {
         marked_values(&fixture.doc, "data-hero-footer-collapse", "aria-label"),
         ["Collapse the Hero pane"],
         "the expanded control did not name the collapse again"
-    );
-}
-
-/// Contract (design D7 of `library-summary-panel`): the Hero's item key follows
-/// the summary panel's pick while the main list holds none, so the item a
-/// summary card picked still expands its overview.
-#[test]
-fn the_hero_item_follows_a_summary_pick() {
-    let mut section = section(true);
-    section.summary = Some(summary(Some(GuiRowKey::new("row-1"))));
-
-    assert_eq!(
-        hero_item(&section),
-        Some(GuiRowKey::new("row-1")),
-        "the Hero did not take the summary panel's pick"
     );
 }

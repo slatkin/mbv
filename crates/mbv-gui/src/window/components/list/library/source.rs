@@ -29,12 +29,24 @@ use crate::window::list_states::ListState;
 mod tests;
 
 /// The mechanics a Library list whose frame carries no rail turns on: the
-/// header band above its rows.
-pub(super) const PLAIN_CAPS: &[ListCap] = &[ListCap::Header];
+/// header band above its rows, and the three keys it takes (design D4, D7).
+pub(super) const PLAIN_CAPS: &[ListCap] = &[
+    ListCap::Header,
+    ListCap::Scroll,
+    ListCap::Filter,
+    ListCap::Toggle,
+];
 
-/// The mechanics a lettered list turns on: the header band, and the letter
-/// headings with the A to Z rail.
-pub(super) const LETTERED_CAPS: &[ListCap] = &[ListCap::Header, ListCap::Letters];
+/// The mechanics a lettered list turns on: the header band, the letter headings
+/// with the A to Z rail, and the three keys it takes. The summary panel's list
+/// turns none of them on, so the panel's own keys stop at the panel.
+pub(super) const LETTERED_CAPS: &[ListCap] = &[
+    ListCap::Header,
+    ListCap::Letters,
+    ListCap::Scroll,
+    ListCap::Filter,
+    ListCap::Toggle,
+];
 
 /// One Library list's data (design D2, D6).
 pub(super) struct LibraryListSource {
@@ -57,26 +69,18 @@ pub(super) struct LibraryListSource {
     drag: Option<DragSourceSpec>,
 }
 
-/// The row a list fills (design D6, D11): the core's pick on the frame, else
-/// the window's own pick. The core owns the selection of every Library
-/// destination, so its pick wins and the fill names the row the Hero shows;
-/// the window's pick fills the lists the core picks no row of — the Search
-/// results' highlight, the Playlists screen's pick, and the display-only
-/// Upcoming rows.
+/// The row a list fills (design D6, D11; design D7 of `library-summary-panel`):
+/// the core's pick on the frame, else the window's own pick.
 ///
-/// `summary_pick` is the destination's summary panel pick (design D7 of
-/// `library-summary-panel`): while the panel holds one, the main list fills no
-/// row, so the press the panel took leaves no ghost highlight in the list
-/// behind it.
+/// The core owns the pick of every Library destination, and it carries that one
+/// pick on the frame whether the row a press landed on is the list's or the
+/// summary panel's. A pick the list paints no row of — a panel card — fills no
+/// row here, and it still keeps the window's stale pick out: only the pressed
+/// surface highlights. The window's pick fills the lists the core picks no row
+/// of — the Search results' highlight, the Playlists screen's pick, and the
+/// display-only Upcoming rows.
 #[must_use]
-pub(super) fn painted_pick(
-    frame: &GuiListFrame,
-    state: &ListState,
-    summary_pick: Option<&GuiRowKey>,
-) -> Option<GuiRowKey> {
-    if summary_pick.is_some() {
-        return None;
-    }
+pub(super) fn painted_pick(frame: &GuiListFrame, state: &ListState) -> Option<GuiRowKey> {
     frame.selected.clone().or_else(|| state.selected.clone())
 }
 

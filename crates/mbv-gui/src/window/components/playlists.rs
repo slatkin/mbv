@@ -35,7 +35,7 @@ use crate::bridge::playlists::GuiPlaylistsCommand;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
 use crate::window::components::control::pill::{Pill, PillTone};
-use crate::window::components::list::LibraryTreeView;
+use crate::window::components::list::{LibraryListHeader, LibraryTreeView};
 use crate::window::components::panel::{DividerName, DividerSide, PanelDivider};
 use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuTone};
@@ -436,6 +436,10 @@ fn tree_pane(frame: &SectionRef<GuiListFrame>, wide: bool, list_width: f32) -> E
             "data-playlists-region": "tree",
             class,
             style,
+            // The screen's own heading and refresh band, above the tree: the
+            // list level paints the band as its own component, and this screen
+            // is the one mount that carries no summary panel under it.
+            LibraryListHeader { section: frame.clone() }
             LibraryTreeView { section: frame.clone() }
         }
     }

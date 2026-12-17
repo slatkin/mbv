@@ -28,9 +28,7 @@ use crate::bridge::frame::summary::{GuiSummaryFrame, GuiSummaryMode};
 use crate::bridge::intent::GuiListIntent;
 use crate::window::channel::CoreLink;
 use crate::window::components::list::ListSink;
-use crate::window::components::list::library::tree::geometry::{
-    TREE_BAND_ROW_HEIGHT, TREE_ROOT_ROW_HEIGHT,
-};
+use crate::window::components::list::geometry::{TREE_BAND_ROW_HEIGHT, TREE_ROOT_ROW_HEIGHT};
 use crate::window::sections::SectionRef;
 use crate::window::theme::{EfToken, ef_var};
 

@@ -1757,11 +1757,20 @@ summary panel between the list header and the list or tree
 `LibrarySummaryPanel`, which paints the frame's own tabs and toolbar as a fixed
 32 px header over a fixed 220 px body, so switching its Carousel and List modes
 moves nothing under it (the
-[*Library summary panel*](../../CONTEXT.md#library-summary-panel)). The core
+[*Library summary panel*](../../CONTEXT.md#library-summary-panel)).
+The composite mounts the three in that order and only there — the list level's
+`LibraryListHeader` band (`src/window/components/list/library/header.rs`), then
+the summary panel, then the FLAT or TREE view, which paints its rows alone — so
+neither list view carries the panel and no later mount can order them
+differently. The core
 mints the section's `GuiSummaryFrame` beside the list frame and keeps the
 panel's tab, mode, Hide played state, and rolling window per destination. Its
 rows send the same `GuiListIntent` acts from the frame's own list id, which the
-core admits beside the main list's. The list header paints its heading
+core admits beside the main list's. The destination holds one pick, and the
+core's section build places it on the list frame's `selected` — the panel's
+while the panel paints it, the list's own otherwise — so a key the list paints
+no row of (a card's) fills nothing there, the clicked surface is the one that
+highlights, and the Hero's item reads that one field. The list header paints its heading
 line — the destination's Service mark, or Home's text title alone, the `/`
 filter in the middle, and one
 trailing control group — on that line (gui-list-header-buttons design D1). A
@@ -2210,7 +2219,11 @@ With no Settings frame, the Library chain runs. The order is:
    Down, Home, and End keys scroll the list the pointer rests on. With no
    hovered row, the keys that act on one are consumed and do nothing. Space
    keeps its core effect: no collection dropdown control holds a keyboard
-   focus, so the dropdown answers a press only.
+   focus, so the dropdown answers a press only. Over the summary panel the
+   same one map reads the panel's list: Enter and `a` act on the card or row
+   the pointer marks, and the list keys that list turns no capability on for —
+   the movement keys, `/`, and Right and Left — are the panel's and act on
+   nothing, so none of them reaches the list behind it.
 7. Every other key goes to the core's keyboard router with the target the
    pointer resolved: a key over the Queue list box names the `Queue`
    target, and every other key names none. So `[` and `]` seek, and the
@@ -2848,8 +2861,9 @@ row's style (user request 2026-12-14): square corners, a 14 px inline padding
 (`host.rs`'s `ROW_PADDING_PX`, which the tree's `TREE_INSET_PX` reads), a
 12 px gap, no divider, and the trailing text in the mono 11 px `--ef-grey0`
 meta that a tree root and a tree leaf paint too (`plain_trail`, `trail_tone`).
-The flat list and the tree set the one `LIST_TOKENS` at their root, so a row of
-either rests on `--ef-bg0` and a selected row fills with `--ef-bg2`. The row's
+The flat list, the tree, and the summary panel whose rows are the same rows set
+the one `LIST_TOKENS` from the list base (`list/row.rs`) at their root, so a row
+of any of them rests on `--ef-bg0` and a selected row fills with `--ef-bg2`. The row's
 List layout keeps what is its own: the 56 px Compact row or the 112 px Large
 row, the art box, the Large description line, the Fact columns, and the
 Thumbnails grid. The viewport's shell (`list/viewport/shell.rs`) paints a rule
@@ -2858,7 +2872,10 @@ none. A tree paints its own rows instead
 (`tree/band.rs`, `tree/root.rs`, `tree/branch.rs`, `tree/leaf.rs`), at its own
 heights: a 32 px band, a 44 px root, a 30 px branch and a 30 px leaf, plus the
 well's 4 px above its first row and 8 px below its last, and a 12 px spacer
-between two groups of rows. A tree paints no divider under any of them.
+between two groups of rows. The band's height, the root's height, and the 10 px
+gap between a row's parts are the list level's (`list/geometry.rs`), because the
+summary panel paints its own header and rows at them. A tree paints no divider
+under any of them.
 
 A flat row's thumb is the 72 × 40 box of the Compact layout, on
 `--canvas-well` (`host/thumb.rs`'s `row_thumb`), or the item's own shape in the

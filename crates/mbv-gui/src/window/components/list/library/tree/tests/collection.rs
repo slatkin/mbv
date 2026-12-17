@@ -29,11 +29,11 @@ use crate::window::list_states::{ListState, ListStates, PaintedLayout};
 use crate::window::test_fixture::{MountedBoxes, marked_texts, marked_values};
 
 use super::super::super::heights::library_heights;
-use super::super::geometry::TREE_BAND_ROW_HEIGHT;
 use super::super::paint::{TreePaint, painted};
 use super::super::rows::{collections, parent_index, selected_ancestors};
 use super::super::{TreeExtra, intent_sink, key_activate};
 use super::{key, list_id, painted_siblings, painted_wells, role_row, tree_frame};
+use crate::window::components::list::geometry::TREE_BAND_ROW_HEIGHT;
 
 /// A Music destination's tree (`tree-accordion-library-roots` design D5): two
 /// collections, each over one letter heading, one artist root, that artist's

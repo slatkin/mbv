@@ -11,7 +11,8 @@
 //! LIBRARY LIST (`list/library/`), the summary panel (`list/summary_panel/`),
 //! QUEUE (`list/queue/`), and WORKSPACE (`list/workspace/`) — so the seal
 //! ([`private::Sealed`]) makes a list outside this level a compile error. A level supplies [`ListCaps`], which switches on
-//! the mechanics it paints (active row, letters, header), and a [`ListSink`],
+//! the mechanics it paints or takes (active row, letters, header, and the
+//! Library list's movement, filter, and node keys), and a [`ListSink`],
 //! which carries every act the level's rows and controls raise. A level is a
 //! drag source where its row boxes are built — its row build passes its sink to
 //! [`viewport::use_list_rows`], and the shell reads the level's `drag_source`
@@ -29,6 +30,7 @@
 
 mod caps;
 mod enqueue_source;
+mod geometry;
 mod host;
 pub mod library;
 mod notice;
@@ -64,7 +66,7 @@ mod private {
 }
 
 pub use caps::{ListCap, ListCaps};
-pub use library::{LibraryListView, LibraryTreeView};
+pub use library::{LibraryListHeader, LibraryListView, LibraryTreeView};
 pub use queue::QueueView;
 pub use row::{
     ListRow, RowExtra, RowFill, RowMotion, RowState, TileBox, marked_state, painted_state,
@@ -73,4 +75,5 @@ pub use row::{
 pub use sink::{ListSink, RowSender};
 pub(crate) use snapcast::{SnapcastView, menu_row_keys, rename_start, snapcast_list_id};
 pub use source::ListSource;
+pub use summary_panel::LibrarySummaryPanel;
 pub use workspace::WorkspaceView;

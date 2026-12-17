@@ -35,7 +35,9 @@ use crate::window::theme::{EfToken, ef_var};
 use crate::window::truncate::{TextStyle, Truncate};
 
 use super::TreeExtra;
-use super::geometry::{TREE_BAND_ROW_HEIGHT, TREE_GAP_PX, TREE_INSET_PX};
+use crate::window::components::list::geometry::{TREE_BAND_ROW_HEIGHT, TREE_GAP_PX};
+
+use super::geometry::TREE_INSET_PX;
 
 /// The gap the band keeps above its box, in logical pixels (design D4): the
 /// group gap, filled with the level's own `--ef-bg0`, which separates the band

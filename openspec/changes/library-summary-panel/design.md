@@ -9,7 +9,7 @@ Today in `crates/mbv-gui/`:
 - **Plain Emby libraries** (`emby_projection.rs`, `library_view.rs`, `favourites.rs`) offer a header `All` / `Favourites` dropdown (`GuiLibraryView`) that replaces the entire list column with a separate `GuiFavouritesProjection` list, and have no `Recent` category.
 - **Movies Flat mode** has neither `Recent` nor `Favourites`.
 - **Audiobookshelf Podcasts** currently renders a flat list (`podcasts_projection.rs`), while the in-progress change `openspec/changes/podcasts-grouped-tree-view/` introduces a grouped tree with an `Incoming` (`7d`/`14d`/`30d`) band above subscribed show bands.
-- **Window rendering** (`crates/mbv-gui/src/window/`): `LibraryPanel` (`components/library.rs`) renders one `GuiLibrarySection { list, hero, tabs, current_tab, home_active }`. `LibraryListView` (`list/library/view.rs`) and `LibraryTreeView` (`list/library/tree.rs`) each render `library_list_header` above their scroller. Blitz has no `ResizeObserver` and relies on explicit `onresize` border-box measurements and Rust-driven virtualized/slotted layouts.
+- **Window rendering** (`crates/mbv-gui/src/window/`): `LibraryPanel` (`components/library.rs`) renders one `GuiLibrarySection { list, hero, tabs, current_tab, home_active }`. `LibraryListView` (`list/library/view.rs`) and `LibraryTreeView` (`list/library/tree.rs`) each render `library_list_header` above their scroller; after this change the composite paints that band once, as `LibraryListHeader`, and both views paint their rows alone. Blitz has no `ResizeObserver` and relies on explicit `onresize` border-box measurements and Rust-driven virtualized/slotted layouts.
 - **Row artwork fetching** (`gui_core/gui_library/rows_in_view.rs`): `GuiCore` tracks one `rows_in_view` vector per `GuiRowArtScope` and queues fetches for the single active scope. Mounting two simultaneously visible item surfaces (the summary panel and the main list below) requires keeping their in-view sets and image fetch sizes separate.
 
 **Dependencies**: No new crates or dependency upgrades are introduced. All persistence, rendering, and image fetching reuse existing workspace crates (`mbv-config`, `mbv-client-core`, `mbv-ui-model`, `mbv-gui`, `dioxus-native`).
@@ -27,7 +27,7 @@ Today in `crates/mbv-gui/`:
 **Non-Goals:**
 - Adding a summary panel to Home, Music, Audiobooks, Feeds, Search results, or Playlists.
 - Making the summary panel collapsible or resizable in height.
-- Adding keyboard navigation or shortcut bindings dedicated to switching summary tabs or stepping carousel cards (navigation is mouse-driven; pointer-target `Enter` and `a` chords over a hovered playable row/card work through `data-pointer-list` / `data-pointer-row` markers and a `section.summary` branch in `window/components/list/library/keys.rs`).
+- Adding keyboard navigation or shortcut bindings dedicated to switching summary tabs or stepping carousel cards (navigation is mouse-driven; pointer-target `Enter` and `a` chords over a hovered playable row/card work through `data-pointer-list` / `data-pointer-row` markers and the one route in `window/components/list/library/keys.rs`, which reads the marked list's `ListCaps`).
 - Allowing expandable tree children (seasons/episodes) inside Shows `Favourites` in the summary panel (favourite series are flat items that select into the Series Hero).
 - Re-introducing a standalone Favourites view or header `All` / `Favourites` dropdown.
 
@@ -102,13 +102,13 @@ pub enum GuiSummaryTab {
 
 ### D2: Placement in the Library Column
 
-Mount `LibrarySummaryPanel` (`crates/mbv-gui/src/window/components/summary_panel.rs` + `summary_panel/`) inside the `data-library-region="list"` column directly between `library_list_header` and the main list scroller:
-- Pass `summary: Option<SectionRef<GuiSummaryFrame>>` as an optional prop on `LibraryListView` and `LibraryTreeView` (cached with `use_summary_frame` in `library.rs` just like `use_list_frame`, so unrelated panel repaints do not re-render it).
-- `LibraryListView` and `LibraryTreeView` render:
-  1. `library_list_header` (`flex-none`)
-  2. `if let Some(summary) = props.summary { LibrarySummaryPanel { section: summary, drag: props.drag } }` (`flex-none`)
-  3. Main list scroller + optional letter rail (`min-h-0 flex-1`)
-- Search results and Playlists pass `summary: None`.
+Mount `LibrarySummaryPanel` (`crates/mbv-gui/src/window/components/list/summary_panel.rs` + `summary_panel/`) inside the `data-library-region="list"` column directly between the list header and the main list scroller:
+- `LibraryPanel` (`components/library.rs`) mounts the three itself, in this order, and no list view carries the panel:
+  1. `LibraryListHeader` (`flex-none`) — the list level's band, its own component over the section handle, so it re-renders for the list state it reads while the composite re-renders for a new section alone
+  2. `if let Some(summary) = summary_frame { LibrarySummaryPanel { section: summary, drag: true } }` (`flex-none`)
+  3. the FLAT or TREE view, its rows and optional letter rail (`min-h-0 flex-1`)
+- One `use_frames` hook in `components/library.rs` caches the list frame's and the panel's handles against the section's own handle, so an unrelated panel repaint re-renders neither.
+- `LibraryListView` and `LibraryTreeView` take the frame and the drag flag alone: Search results and Playlists mount them without a panel.
 - **Why**: The Library header (Service mark, `Grouped|Flat`, Filter, Refresh, member selector, Sort, List layout) stays anchored at the very top of the column; the fixed-height summary panel sits directly beneath it; the main list/tree fills the remaining height below and scrolls/filters independently. In Narrow arrangement, the `heroOverlay` (`absolute inset-0`) still covers the entire list column cleanly.
 
 ### D3: Fixed Height, Carousel Geometry, and Single-Card Stepping
@@ -250,9 +250,9 @@ In `crates/mbv-gui/src/gui_core/gui_library/rows_in_view.rs`:
 ### D7: Pick Resolution Across Summary Panel and Main List
 
 Each eligible destination continues holding **one** Hero pick (`selected`), shared between the summary panel and the main list below:
-- Pressing an item in the summary panel stores its branch-scoped row key (e.g. `movies-recent:{id}`, `feed-recent:{id}`, `shows-fav-series:{id}`), highlights that item in the summary panel, sets `list.selected = None`, and drives the destination's Hero.
-- Because `painted_pick` in `window/components/list/library/source.rs` falls back to window-local `ListStates::selected` whenever `frame.selected` is `None`, clear `states.select(&main_list_id, None)` (or gate `painted_pick` against falling back) whenever `summary.selected.is_some()` so a previously clicked main-list row never stays highlighted alongside a summary pick.
-- In `window/components/library.rs` (`hero_painter`), pass `neutral.list.selected.clone().or_else(|| neutral.summary.as_ref().and_then(|s| s.selected.clone()))` as `HeroView::item` so per-item Hero overview expand state works for summary picks too.
+- Pressing an item in the summary panel stores its branch-scoped row key (e.g. `movies-recent:{id}`, `feed-recent:{id}`, `shows-fav-series:{id}`), highlights that item in the summary panel, and drives the destination's Hero.
+- The destination's one pick reaches the window on the main list frame's `selected`, whether the pressed row is the list's or the panel's card, so no window file reads a second frame to find it. `GuiCore::destination_section` (`gui_core/gui_library/section.rs`) places it there once for every destination, from the panel's pick while the panel paints it and the list's own otherwise. `painted_pick` in `window/components/list/library/source.rs` fills the frame's key, and a key no row paints fills nothing, so a card's key marks the panel alone; the window's own `ListStates::selected` fills only a list the core picks no row of (the Search results and the Playlists screen), and the window needs no ghost-highlight gate.
+- In `window/components/library.rs` (`hero_item`), the Hero's item is `neutral.list.selected.clone()` — that same one field — so per-item Hero overview expand state works for summary picks too.
 - Pressing an item in the main list below stores that row's key, clears highlight in the summary panel (keeping branch-scoped keys in the summary panel guarantees only the clicked surface highlights while the Hero shows the item), and drives the Hero.
 - Switching Movies `Grouped` <-> `Flat` keeps the Movie Hero pick intact.
 

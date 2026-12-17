@@ -6,7 +6,10 @@
 //! (task 6.3).
 //!
 //! The level takes one frame and paints it: a source over the frame's rows, the
-//! base's viewport, the rail beside it, and the header band above it. It owns no
+//! base's viewport, and the rail beside it. The header band is the level's too,
+//! as its own [`LibraryListHeader`] component, but the Library panel mounts it
+//! above the summary panel and this view, because one composite orders the three
+//! (`library-summary-panel` design D2). The level owns no
 //! row, no filter, and no scroll of its own: the rows are the frame's, the
 //! interaction state is the window's list map (design D11,
 //! [`ListStates`](crate::window::list_states::ListStates)), and the mechanics are
@@ -25,13 +28,10 @@ mod keys;
 mod rail;
 mod rows;
 mod source;
-// The summary panel paints the Library list's own rows through the base
-// (`library-summary-panel` design D3), so it reads the list's row fill tokens
-// and the tree's row heights: those two parts are visible to LIST, and to
-// nothing outside it.
-pub(in crate::window::components::list) mod tree;
-pub(in crate::window::components::list) mod view;
+mod tree;
+mod view;
 
+pub use header::LibraryListHeader;
 pub use keys::route_library_list_key;
 pub use tree::LibraryTreeView;
 pub use view::{LibraryListView, library_list_content_height};

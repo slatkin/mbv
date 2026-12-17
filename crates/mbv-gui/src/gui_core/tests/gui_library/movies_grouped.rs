@@ -362,10 +362,18 @@ fn a_flat_press_on_a_recent_card_keeps_the_hero_and_leaves_the_list_dark() {
     pick(&mut app, "movies-recent:m-2");
 
     let section = section_of(&mut app);
+    let pick = section
+        .list
+        .selected
+        .expect("the list's frame carries the destination's pick");
     assert_eq!(
-        section.list.selected.map(|key| key.as_str().to_owned()),
-        None,
-        "the flat list paints no highlight"
+        pick.as_str(),
+        "movies-recent:m-2",
+        "the list's frame carries the pressed card's key"
+    );
+    assert!(
+        section.list.rows.iter().all(|row| row.key != pick),
+        "no flat row names the card, so the list paints no highlight"
     );
     assert_eq!(
         section.hero.map(|hero| hero.title),
@@ -375,8 +383,8 @@ fn a_flat_press_on_a_recent_card_keeps_the_hero_and_leaves_the_list_dark() {
 }
 
 /// Contract (change `library-summary-panel` design D7): a Recent card's press in
-/// the Grouped mode highlights the card alone — the tree paints no highlight,
-/// because the stored band names no tree row.
+/// the Grouped mode highlights the card alone — the tree's frame carries the
+/// pick, and it paints no highlight, because no tree row names that key.
 #[test]
 fn a_grouped_press_on_a_recent_card_leaves_the_tree_unhighlighted() {
     let mut app = movies_app(january_movies(2));
@@ -388,7 +396,21 @@ fn a_grouped_press_on_a_recent_card_leaves_the_tree_unhighlighted() {
         Some(GuiRowKey::new("movies-recent:m-2")),
         "the pressed card holds the highlight"
     );
-    assert_eq!(selection(&mut app), (None, true));
+    let section = section_of(&mut app);
+    let pick = section
+        .list
+        .selected
+        .expect("the tree's frame carries the destination's pick");
+    assert_eq!(
+        pick.as_str(),
+        "movies-recent:m-2",
+        "the tree's frame carries the pressed card's key"
+    );
+    assert!(
+        section.list.rows.iter().all(|row| row.key != pick),
+        "no tree row names the card, so the tree highlights nothing"
+    );
+    assert!(section.hero.is_some(), "the card's press keeps the Hero");
 }
 
 /// Contract (design D6, change `library-summary-panel` design D7): a movie
@@ -429,7 +451,8 @@ fn an_unfavourited_panel_pick_keeps_its_hero_and_clears_the_highlight() {
             section.list.selected.map(|key| key.as_str().to_owned()),
             section.hero.is_some()
         ),
-        (None, true)
+        (None, true),
+        "no surface paints the vanished card, and the pick keeps its Hero"
     );
 }
 

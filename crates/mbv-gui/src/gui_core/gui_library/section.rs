@@ -53,13 +53,19 @@ impl GuiCore {
     }
 
     /// The active destination's frames (design D6): the destination's own
-    /// projection mints them, so no frame type names a destination.
+    /// projection mints them, so no frame type names a destination. The
+    /// destination's one pick is placed on the list frame here, so every entry
+    /// that mints a section hands the window the same fact (design D7 of
+    /// `library-summary-panel`): the summary panel's pick while the panel paints
+    /// it, and the list's own otherwise. The window fills that key and paints no
+    /// row of a panel card's, so the clicked surface is the one that highlights,
+    /// and the Hero's item reads this one field.
     fn destination_section(
         &mut self,
         destination: GuiDestinationKind,
         label: Option<&str>,
     ) -> GuiLibrarySection {
-        match destination {
+        let mut frames = match destination {
             GuiDestinationKind::Home => home::neutral::section(self),
             GuiDestinationKind::Music { dest } => music::neutral::section(self, dest, label),
             GuiDestinationKind::Shows { lib_idx } => {
@@ -75,7 +81,13 @@ impl GuiCore {
                 podcasts_projection::neutral::section(self, lib_idx, label)
             }
             GuiDestinationKind::Feeds => feeds_projection::neutral::section(self),
-        }
+        };
+        frames.list.selected = frames
+            .summary
+            .as_ref()
+            .and_then(|summary| summary.selected.clone())
+            .or(frames.list.selected);
+        frames
     }
 
     /// The command one neutral list act runs for the active destination

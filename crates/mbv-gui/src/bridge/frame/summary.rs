@@ -33,8 +33,9 @@ pub struct GuiSummaryFrame {
     pub window_switch: Option<GuiRowSwitchFrame>,
     /// The card art shape the panel's cards paint in Carousel mode.
     pub art_shape: GuiSummaryArtShape,
-    /// The selected item's key while the destination's current pick belongs to
-    /// the active tab.
+    /// The destination's one pick while the active tab paints that item's row:
+    /// the list frame's `selected` names the same key, so the panel and the list
+    /// under it mark one pressed surface.
     pub selected: Option<GuiRowKey>,
     /// The active tab's items in paint order, already filtered by `hide_played`
     /// on the core.

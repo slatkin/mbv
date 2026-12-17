@@ -20,6 +20,7 @@
 //! root captures the pointer and drives the row drag
 //! (`gui-native-drag-and-drop` design D2).
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use dioxus_native::prelude::*;
@@ -295,7 +296,7 @@ pub(crate) fn SnapcastView(
         scroll: states.scroll(&id),
         store: states.store(&id),
         viewport,
-        padding: "4px 20px 20px".to_owned(),
+        padding: Cow::Borrowed("4px 20px 20px"),
         on_measure,
         on_scroll,
         report_rows_in_view: false,
