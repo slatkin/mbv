@@ -342,6 +342,19 @@ pub(in crate::gui_core::gui_library) fn episode_of_row(row: &str) -> Option<GuiP
         .or_else(|| GuiPodcastEpisodeId::decode(row))
 }
 
+/// The branch-scoped row key a saved pick names (change
+/// `podcasts-grouped-tree-view` design D5): a key this tree paints reads back as
+/// itself, and a legacy raw [`GuiPodcastEpisodeId::encode`] string an older
+/// build saved normalizes to the row under its show's band, so a pick from
+/// before the tree still resolves. `None` while the string names no episode row.
+pub(in crate::gui_core::gui_library) fn saved_row(row: &str) -> Option<String> {
+    if keys::episode_of(row).is_some() {
+        return Some(row.to_owned());
+    }
+    let episode = GuiPodcastEpisodeId::decode(row)?;
+    Some(keys::show_episode(episode.library_item_id(), row))
+}
+
 /// The selected episode's Hero (row 10.1): the shared
 /// `hero_content_abs_episode` producer's facts and description, and the
 /// parent show's cover fetched through the Service-scoped cover chain —

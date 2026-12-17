@@ -12,11 +12,14 @@
 use std::borrow::Cow;
 
 use mbv_ui_model::audiobookshelf_browse::{AudiobookshelfBrowseKind, PodcastDetailScope};
+use mbv_ui_model::feed::IncomingWindow;
 use mbv_ui_msg::PodcastEpisodeTarget;
 
 use super::collection::{GuiCollectionNoun, GuiCollectionSet};
 use super::collection_command::{CollectionRejection, GuiCollectionSite};
 use super::ensure::catalog_unloaded;
+use super::launch::destinations::destination_identity;
+use super::list_sort::{install_by_identity, stored_by_identity};
 use super::pick::Pick;
 use super::tabs::GuiDestinationKind;
 
@@ -64,10 +67,6 @@ impl GuiPodcastGroup {
 pub struct GuiPodcastsSelection {
     /// The row the list paints as picked: the tree row's branch-scoped key.
     pub(crate) picked_row: Pick<String>,
-    /// The picked episode in the target form the queue and the progress map
-    /// name. It is written beside [`Self::picked_row`] until the launch save
-    /// reads the row key itself (row 5.2).
-    pub(crate) picked_episode: Pick<PodcastEpisodeTarget>,
 }
 
 /// The Podcasts destination's collection-command site
@@ -180,7 +179,7 @@ impl GuiCore {
             super::log_stale_library_item("podcastSelect", row);
             return;
         };
-        if !select_podcast(&mut self.app, &mut self.gui, lib_idx, &episode.target()) {
+        if !select_podcast(&mut self.app, lib_idx, &episode.target()) {
             return;
         }
         self.gui
@@ -350,13 +349,9 @@ fn run_podcast_loads(app: &mut App, gui: &mut GuiClientState, lib_idx: usize) {
 
 /// Select the episode the Hero shows (row 10.1): the episode's own fields and
 /// its show's facts are already cached, so no load starts. `false` when the
-/// destination holds no such episode, which stores no pick.
-fn select_podcast(
-    app: &mut App,
-    gui: &mut GuiClientState,
-    lib_idx: usize,
-    target: &PodcastEpisodeTarget,
-) -> bool {
+/// destination holds no such episode, which stores no pick; the caller stores
+/// the pressed row itself.
+fn select_podcast(app: &mut App, lib_idx: usize, target: &PodcastEpisodeTarget) -> bool {
     if !podcast_library(app, lib_idx) {
         super::log_ignored_library_command(
             "podcastSelect",
@@ -368,12 +363,33 @@ fn select_podcast(
         super::log_stale_library_item("podcastSelect", target.episode_id());
         return false;
     }
-    gui.podcast_libs
-        .entry(lib_idx)
-        .or_default()
-        .picked_episode
-        .set(target.clone());
     true
+}
+
+/// The rolling window `lib_idx`'s `Incoming` band covers (change
+/// `podcasts-grouped-tree-view` design D3, D4): the window its destination's
+/// stable identity stores, and the seven-day window for a destination with no
+/// entry.
+pub(crate) fn podcast_window(app: &App, gui: &GuiClientState, lib_idx: usize) -> IncomingWindow {
+    destination_identity(app, GuiDestinationKind::Podcasts { lib_idx })
+        .and_then(|identity| stored_by_identity(&gui.podcast_windows, &identity))
+        .unwrap_or_default()
+}
+
+/// Store the rolling window `lib_idx`'s `Incoming` band covers (change
+/// `podcasts-grouped-tree-view` design D3, D4): the window saves and restores by
+/// the destination's stable identity, as a feed-view library's does, so the
+/// launch file names the window across restarts.
+pub(crate) fn set_podcast_window(
+    app: &App,
+    gui: &mut GuiClientState,
+    lib_idx: usize,
+    window: IncomingWindow,
+) {
+    let Some(identity) = destination_identity(app, GuiDestinationKind::Podcasts { lib_idx }) else {
+        return;
+    };
+    install_by_identity(&mut gui.podcast_windows, identity, window);
 }
 
 /// Whether `lib_idx`'s show catalog is unloaded in a shape a show-list load

@@ -63,6 +63,7 @@ use crate::gui_core::gui_library::neutral_common::heading_mark;
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
 use crate::gui_core::gui_library::neutral_common::{child_count, spacer_row};
 use crate::gui_core::gui_library::neutral_common::{fact_rows, hero_meta};
+use crate::gui_core::gui_library::podcasts::podcast_window;
 
 use crate::bridge::frame::library::{
     GuiArtShapeFrame, GuiLibrarySection, GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame,
@@ -230,11 +231,7 @@ pub(in crate::gui_core::gui_library) fn tree_rows(
     let Some(state) = app.audiobookshelf_browse_state(lib_idx) else {
         return Vec::new();
     };
-    let window = gui
-        .podcast_windows
-        .get(&lib_idx)
-        .copied()
-        .unwrap_or_default();
+    let window = podcast_window(app, gui, lib_idx);
     let layout = list_layout(app, gui, GuiLayoutList::Podcasts(lib_idx));
     let incoming = incoming_episodes(state, window, current_time_secs());
     let mut rows = vec![band_row(

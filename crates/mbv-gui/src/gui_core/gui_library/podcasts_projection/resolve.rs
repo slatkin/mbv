@@ -33,11 +33,12 @@ use crate::bridge::frame::list::{
 };
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::gui_client_state::GuiClientState;
-use crate::gui_core::gui_library::podcasts::open_podcast_group;
+use crate::gui_core::gui_library::podcasts::{open_podcast_group, set_podcast_window};
 use crate::gui_core::{
     GuiCore, GuiLibraryMenuRow, GuiPodcastEpisodeId, GuiPodcastsHero, GuiPodcastsProjection,
     GuiRowArtScope, GuiRowDestination, GuiRowVerb,
 };
+use mbv_client_core::App;
 use mbv_ui_msg::QueueInsertAt;
 
 /// The command a Podcasts tree list act runs (design D3, D4).
@@ -68,7 +69,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
         // the cached episodes paint with no fetch. No other band paints a
         // switch, so an option on one names no window.
         GuiListAct::RowChoice(key, choice) => {
-            choose_window(&mut core.gui, lib_idx, key, choice);
+            choose_window(&core.app, &mut core.gui, lib_idx, key, choice);
             None
         }
         GuiListAct::Press(key) => press(lib_idx, &painted(core), key),
@@ -185,13 +186,24 @@ fn episode_of(painted: &[GuiListRowFrame], key: &GuiRowKey) -> Option<String> {
 }
 
 /// Store the rolling window the `Incoming` band's switch selected (design D3,
-/// D4): the band's window, and the default for an option key no band paints.
-fn choose_window(gui: &mut GuiClientState, lib_idx: usize, key: &GuiRowKey, choice: &GuiChoiceKey) {
+/// D4): the band's window under the destination's stable identity, and the
+/// default for an option key no band paints.
+fn choose_window(
+    app: &App,
+    gui: &mut GuiClientState,
+    lib_idx: usize,
+    key: &GuiRowKey,
+    choice: &GuiChoiceKey,
+) {
     if key.as_str() != keys::INCOMING_GROUP {
         return;
     }
-    gui.podcast_windows
-        .insert(lib_idx, window_of(choice.as_str()).unwrap_or_default());
+    set_podcast_window(
+        app,
+        gui,
+        lib_idx,
+        window_of(choice.as_str()).unwrap_or_default(),
+    );
 }
 
 /// The header's presses (design D3): Refresh refetches the open group in place —

@@ -245,9 +245,12 @@ pub struct GuiClientState {
     /// closed tree fetches no show's episodes.
     pub(crate) podcast_open_groups: std::collections::HashMap<usize, Option<GuiPodcastGroup>>,
     /// The rolling window a Podcasts library's `Incoming` group covers, by
-    /// library index (change `podcasts-grouped-tree-view` design D3, D4): the
-    /// seven-day window for a library with no entry.
-    pub(crate) podcast_windows: std::collections::HashMap<usize, IncomingWindow>,
+    /// destination identity (change `podcasts-grouped-tree-view` design D3, D4,
+    /// D5), as the sorts and a feed-view library's windows are stored: the
+    /// seven-day window for a destination with no entry, and the launch save
+    /// reads the store, so a destination this session does not present keeps its
+    /// saved window.
+    pub(crate) podcast_windows: Vec<(mbv_config::TabIdentity, IncomingWindow)>,
     /// The Feeds surface's selection.
     pub(crate) feeds_selection: GuiFeedsSelection,
     /// The Feeds platform's memo (issue #1042): the collection set the cached
@@ -401,7 +404,7 @@ impl GuiClientState {
             abs_libs: std::collections::HashMap::new(),
             podcast_libs: std::collections::HashMap::new(),
             podcast_open_groups: std::collections::HashMap::new(),
-            podcast_windows: std::collections::HashMap::new(),
+            podcast_windows: Vec::new(),
             feeds_selection: GuiFeedsSelection::default(),
             feeds_platform: None,
             list_sorts: Vec::new(),

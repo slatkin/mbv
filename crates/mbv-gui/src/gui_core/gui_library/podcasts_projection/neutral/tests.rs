@@ -10,6 +10,7 @@ use super::*;
 use crate::art::{art_url, card_path};
 use crate::bridge::frame::hero::GuiHeroMetaFrame;
 use crate::bridge::frame::list::{GuiRowMediaKind, GuiRowThumbFrame};
+use crate::gui_core::gui_library::podcasts::set_podcast_window;
 use crate::gui_core::test_support::{gui_podcast_select, stub_gui_state, with_stub_gui};
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_client_core::make_app_stub;
@@ -122,9 +123,9 @@ fn days_ago(days: u64) -> u64 {
 }
 
 /// Seed the library's `Incoming` window.
-fn seed_window(window: IncomingWindow) {
-    stub_gui_state(|gui| {
-        gui.podcast_windows.insert(1, window);
+fn seed_window(app: &mut App, window: IncomingWindow) {
+    with_stub_gui(app, |core| {
+        set_podcast_window(&core.app, &mut core.gui, 1, window);
     });
 }
 
@@ -291,9 +292,9 @@ fn the_incoming_band_keeps_only_the_episodes_inside_its_window() {
     let mut app = podcast_tree_app();
 
     let seven = tree_rows_of(&mut app);
-    seed_window(IncomingWindow::Days14);
+    seed_window(&mut app, IncomingWindow::Days14);
     let fourteen = tree_rows_of(&mut app);
-    seed_window(IncomingWindow::Days30);
+    seed_window(&mut app, IncomingWindow::Days30);
     let thirty = tree_rows_of(&mut app);
 
     assert_eq!(
@@ -371,7 +372,7 @@ fn the_incoming_band_keeps_a_finished_and_a_resuming_episode_and_drops_an_undate
 fn both_bands_order_their_episodes_newest_first() {
     let _guard = TestStateDirGuard::new();
     let mut app = podcast_tree_app();
-    seed_window(IncomingWindow::Days30);
+    seed_window(&mut app, IncomingWindow::Days30);
 
     let rows = tree_rows_of(&mut app);
 

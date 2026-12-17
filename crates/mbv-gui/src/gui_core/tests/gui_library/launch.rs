@@ -2,7 +2,8 @@
 //! collection dropdown, each destination's list sort and List layout, and the
 //! stale-id fallback to All. The Music entry's own tests live in the `music`
 //! child module, because the destination paints no dropdown, and a feed-view
-//! `homevideos` library's open band and `Incoming` window in the `feed` one.
+//! `homevideos` library's open band and `Incoming` window and a Podcasts
+//! library's open group and window in the `feed` and `podcasts` ones.
 
 use super::*;
 use crate::gui_core::gui_library::GuiPodcastGroup;
@@ -12,6 +13,7 @@ use rstest::rstest;
 mod feed;
 mod movies;
 mod music;
+mod podcasts;
 
 const FEED_A: &str = "https://example.test/a";
 const FEED_B: &str = "https://example.test/b";
@@ -557,6 +559,16 @@ fn all_lists_launch_app(http: &MockHttp) -> App {
     app
 }
 
+/// The branch-scoped row key the Podcasts tree paints one episode under, its
+/// show's band (change `podcasts-grouped-tree-view` design D3).
+fn podcast_row(target: &mbv_ui_msg::PodcastEpisodeTarget) -> String {
+    format!(
+        "podcast-show:{}:{}",
+        target.library_item_id(),
+        crate::gui_core::GuiPodcastEpisodeId::from(target).encode()
+    )
+}
+
 struct AllListsPicks {
     home_row: crate::gui_core::GuiHomeRowId,
     podcast_target: mbv_ui_msg::PodcastEpisodeTarget,
@@ -614,8 +626,8 @@ fn seed_all_list_picks(picks: &AllListsPicks) {
         gui.podcast_libs
             .entry(1)
             .or_default()
-            .picked_episode
-            .set(picks.podcast_target.clone());
+            .picked_row
+            .set(podcast_row(&picks.podcast_target));
         gui.playlists_pick.set("pl-roadtrip".to_owned());
     });
 }
@@ -663,8 +675,9 @@ fn assert_all_list_picks_restored(picks: &AllListsPicks) {
         assert_eq!(
             gui.podcast_libs
                 .get(&1)
-                .and_then(|sel| sel.picked_episode.saved()),
-            Some(&picks.podcast_target)
+                .and_then(|sel| sel.picked_row.saved()),
+            Some(&podcast_row(&picks.podcast_target)),
+            "the Podcasts pick restores as the branch-scoped row it was saved as"
         );
         assert_eq!(
             gui.playlists_pick.saved().map(String::as_str),

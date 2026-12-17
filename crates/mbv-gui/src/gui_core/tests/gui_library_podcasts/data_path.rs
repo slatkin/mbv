@@ -28,6 +28,21 @@ fn generation() -> mbv_core::service_runtime::SetupGeneration {
     mbv_core::service_runtime::SetupGeneration::default()
 }
 
+/// The canonical encoding of one episode target (design D3).
+fn encoded(target: &PodcastEpisodeTarget) -> String {
+    crate::gui_core::gui_library::GuiPodcastEpisodeId::from(target).encode()
+}
+
+/// The branch-scoped row key the stub `App`'s GUI holds as picked (design D3).
+fn podcast_picked_row() -> Option<String> {
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.podcast_libs
+            .get(&1)
+            .and_then(|selection| selection.picked_row.saved())
+            .cloned()
+    })
+}
+
 /// Open one group of library 1's Podcasts tree — or close every group — over a
 /// stub `App` a test holds: the tree's open control's one write (change
 /// `podcasts-grouped-tree-view` design D4).
@@ -556,13 +571,9 @@ fn selecting_an_episode_stores_the_pick_and_ignores_a_stale_one() {
     let target = PodcastEpisodeTarget::new("show-a".into(), "ep-1".into());
     gui_podcast_select(&mut app, 1, &target);
     assert_eq!(
-        crate::gui_core::test_support::stub_gui_state(|gui| {
-            gui.podcast_libs
-                .get(&1)
-                .and_then(|selection| selection.picked_episode.saved().cloned())
-        }),
-        Some(target.clone()),
-        "the picked episode is the select command's"
+        podcast_picked_row(),
+        Some(format!("podcast-show:show-a:{}", encoded(&target))),
+        "the picked row is the select command's, under its own show band"
     );
 
     gui_podcast_select(
@@ -571,12 +582,8 @@ fn selecting_an_episode_stores_the_pick_and_ignores_a_stale_one() {
         &PodcastEpisodeTarget::new("show-a".into(), "gone".into()),
     );
     assert_eq!(
-        crate::gui_core::test_support::stub_gui_state(|gui| {
-            gui.podcast_libs
-                .get(&1)
-                .and_then(|selection| selection.picked_episode.saved().cloned())
-        }),
-        Some(target),
+        podcast_picked_row(),
+        Some(format!("podcast-show:show-a:{}", encoded(&target))),
         "a stale episode id changes nothing"
     );
 }

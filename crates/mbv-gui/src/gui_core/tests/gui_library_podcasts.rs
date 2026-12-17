@@ -300,9 +300,8 @@ fn stale_podcast_ids_change_nothing() {
         crate::gui_core::test_support::stub_gui_state(|gui| {
             gui.podcast_libs
                 .get(&1)
-                .and_then(|selection| selection.picked_episode.saved())
-                .map(GuiPodcastEpisodeId::from)
-                .map(|episode| episode.encode())
+                .and_then(|selection| selection.picked_row.saved())
+                .cloned()
         }),
         Some(picked.clone()),
         "a stale select leaves the pick as it was"
@@ -352,6 +351,13 @@ fn the_open_act_stores_the_podcast_group_it_names() {
     );
 }
 
+/// The `Incoming` window the GUI holds for the stub's podcast library.
+fn podcast_window_held(app: &mut App) -> IncomingWindow {
+    with_stub_gui(app, |core| {
+        crate::gui_core::gui_library::podcasts::podcast_window(&core.app, &core.gui, 1)
+    })
+}
+
 /// Contract (design D4): the `Incoming` band's switch stores the rolling window
 /// the band paints, and an option on a band that paints no switch stores none.
 #[test]
@@ -371,8 +377,8 @@ fn the_incoming_switch_stores_the_rolling_window() {
         "the switch runs the destination's own write and no command"
     );
     assert_eq!(
-        crate::gui_core::test_support::stub_gui_state(|gui| gui.podcast_windows.get(&1).copied()),
-        Some(IncomingWindow::Days30),
+        podcast_window_held(&mut app),
+        IncomingWindow::Days30,
         "the pressed option's window is stored"
     );
 
@@ -384,8 +390,8 @@ fn the_incoming_switch_stores_the_rolling_window() {
         ),
     );
     assert_eq!(
-        crate::gui_core::test_support::stub_gui_state(|gui| gui.podcast_windows.get(&1).copied()),
-        Some(IncomingWindow::Days30),
+        podcast_window_held(&mut app),
+        IncomingWindow::Days30,
         "a show band paints no switch, so its option names no window"
     );
 }

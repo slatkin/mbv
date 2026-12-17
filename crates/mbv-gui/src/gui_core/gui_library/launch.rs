@@ -16,6 +16,8 @@ pub(super) mod destinations;
 mod feed;
 mod movies;
 mod picks;
+mod podcasts;
+mod windows;
 
 use mbv_config::{
     GUI_LAUNCH_STATE_VERSION, GuiDestinationCollections, GuiLaunchCollectionTarget,
@@ -38,12 +40,13 @@ use crate::gui_core::GuiCore;
 
 impl GuiCore {
     /// The GUI's launch location (design D9, D10; gui-library-first-layout
-    /// design D7; change `homevideos-grouped-tree-view` design D6): the active
-    /// destination, the selected collections of each destination — the open
-    /// collection and the kept album, for Music — each destination's list sort,
-    /// each flat list's List layout, and each feed-view library's open band and
-    /// `Incoming` window. Read at orderly exit, and after every input that
-    /// changed it; nothing writes it while the window is open.
+    /// design D7; change `homevideos-grouped-tree-view` design D6; change
+    /// `podcasts-grouped-tree-view` design D5): the active destination, the
+    /// selected collections of each destination — the open collection and the
+    /// kept album, for Music — each destination's list sort, each flat list's
+    /// List layout, and each tree library's open band or group and `Incoming`
+    /// window. Read at orderly exit, and after every input that changed it;
+    /// nothing writes it while the window is open.
     #[must_use]
     pub fn gui_launch_state(&self) -> GuiLaunchState {
         let mut collections = self.gui_launch_collections();
@@ -260,6 +263,15 @@ impl GuiCore {
             }
             return true;
         }
+        if entry.target == GuiLaunchCollectionTarget::Podcasts {
+            // A Podcasts tree's one open group saves under this target (change
+            // `podcasts-grouped-tree-view` design D5), and no dropdown paints
+            // it, so the entry restores through the tree.
+            if let GuiDestinationKind::Podcasts { lib_idx } = kind {
+                return self.restore_gui_launch_podcasts_entry(lib_idx, entry);
+            }
+            return true;
+        }
         if let GuiDestinationKind::Music { dest } = kind {
             // Music paints no dropdown (change `tree-accordion-library-roots`
             // design D8), so its saved entry restores through the Music path
@@ -290,7 +302,10 @@ impl GuiCore {
         true
     }
 
-    /// Apply one saved entry through `target`'s own site (design D13).
+    /// Apply one saved entry through `target`'s own site (design D13). A
+    /// Podcasts destination restores through its tree entry before this point
+    /// (change `podcasts-grouped-tree-view` design D5), so its dropdown site
+    /// here is what row 5.1 removes with the target.
     fn restore_collection_for_target(
         &mut self,
         target: &GuiCollectionTarget,
@@ -439,6 +454,12 @@ impl GuiCore {
                     // file's `EmbyFeed` target.
                     return self.gui_launch_feed_entry(lib_idx, destination);
                 }
+                if let GuiDestinationKind::Podcasts { lib_idx } = kind {
+                    // A Podcasts tree's open group replaces the collection
+                    // dropdown (change `podcasts-grouped-tree-view` design D5),
+                    // so it saves under the launch file's `Podcasts` target.
+                    return self.gui_launch_podcasts_entry(lib_idx, destination);
+                }
                 let target = self.gui_collection_target(kind)?;
                 let launch_target = launch_collection_target(&target);
                 match target {
@@ -512,28 +533,29 @@ impl GuiCore {
     }
 
     /// The collection dropdown a presented destination carries (design D4,
-    /// D5): Podcasts, Feeds, and a non-Music aggregate's member-library
-    /// dropdown. A Music destination, a feed-view Emby library — whose group
-    /// tree replaces the dropdown (change `homevideos-grouped-tree-view`
-    /// design D7) — and a single Shows, Audiobooks, or plain Emby destination
-    /// has no collection dropdown, so it names no target here.
+    /// D5): Feeds, and a non-Music aggregate's member-library dropdown. A
+    /// Podcasts destination, a Music destination, a feed-view Emby library —
+    /// whose group tree replaces the dropdown (change
+    /// `homevideos-grouped-tree-view` design D7; change
+    /// `podcasts-grouped-tree-view` design D5) — and a single Shows,
+    /// Audiobooks, or plain Emby destination has no collection dropdown, so it
+    /// names no target here.
     fn gui_collection_target(&self, kind: GuiDestinationKind) -> Option<GuiCollectionTarget> {
         match kind {
-            GuiDestinationKind::Podcasts { lib_idx } => {
-                Some(GuiCollectionTarget::Podcasts(lib_idx))
-            }
             GuiDestinationKind::Feeds => Some(GuiCollectionTarget::Feeds),
             GuiDestinationKind::Library { lib_idx } | GuiDestinationKind::Shows { lib_idx }
                 if is_member_aggregate(&self.app, lib_idx) =>
             {
                 Some(GuiCollectionTarget::EmbyLibraries(lib_idx))
             }
-            // Music paints no collection dropdown (change
-            // `tree-accordion-library-roots` design D8): its launch entry
-            // saves and restores the kept album through the Music store alone
-            // (that change's design D9). Home, and a single Shows,
-            // Audiobooks, or plain Emby destination, carry no dropdown either.
-            GuiDestinationKind::Music { .. }
+            // A Podcasts tree paints no dropdown (change
+            // `podcasts-grouped-tree-view` design D5): its open group saves and
+            // restores through the tree's own entry. Music paints no dropdown
+            // either (change `tree-accordion-library-roots` design D8). Home,
+            // and a single Shows, Audiobooks, or plain Emby destination, carry
+            // none.
+            GuiDestinationKind::Podcasts { .. }
+            | GuiDestinationKind::Music { .. }
             | GuiDestinationKind::Home
             | GuiDestinationKind::Shows { .. }
             | GuiDestinationKind::Library { .. }
