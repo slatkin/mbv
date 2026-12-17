@@ -552,7 +552,7 @@ The GUI Client's Library panel, beside its Queue panel. The design canvas specif
 _Avoid_: GUI library screen, Library panel (bare, for the GUI's)
 
 ### Collection row
-The expandable top-level row that names one collection of a Music destination in a *Tree list*. An open one shows that collection's artist rows one depth deeper under it. A press on it picks nothing and opens no menu: only the toggle opens and closes it.
+The expandable top-level row of a *Tree list*: it names one collection of a Music destination, or one group of an *Emby homevideos feed view* (Incoming, Favourites, or a folder). An open one shows that collection's artist rows or that group's video rows one depth deeper under it. A press on it picks nothing and opens no menu: only the toggle opens and closes it. The Incoming row also carries an inline single-choice control for its window.
 
 ### Shows section row
 An expandable top-level row of the Shows *Tree list*: Recent, Upcoming, Favourites, or one series letter. It behaves as a *Collection row* does. Recent shows open until the user opens or closes another.
@@ -575,7 +575,7 @@ One library in an *Aggregate destination*. The *Collection dropdown* lists the m
 _Avoid_: aggregated library, child library, sub-library, member (bare)
 
 ### Collection dropdown
-A *GUI Library panel* dropdown that narrows the list to one or more content sets that the Service holds: Podcast shows, Feeds subscriptions, or Emby feed-group folders. A Music destination paints no dropdown; its *Collection row*s narrow the tree. In an *Aggregate destination* the content sets are its *Member libraries*, which take the group role there. Its selection is All or a set of checked collections. The list is the de-duplicated union of them.
+A *GUI Library panel* dropdown that narrows the list to one or more content sets that the Service holds: Podcast shows or Feeds subscriptions. A Music destination and an Emby homevideos feed view paint no dropdown; their *Collection row*s narrow the tree. In an *Aggregate destination* the content sets are its *Member libraries*, which take the group role there. Its selection is All or a set of checked collections. The list is the de-duplicated union of them.
 _Avoid_: multi-pill, filter pill, collection pill
 
 ### Letter rail
@@ -846,7 +846,7 @@ The built-in Feeds Service of mbv and its Feeds tab. They manage RSS and Atom Fe
 _Avoid_: feed view, Emby feed, homevideos feed
 
 ### Emby homevideos feed view
-The grouped feed-like browse surface of an Emby homevideos library, for example a configured YouTube tab. It differs from the Feeds Service and tab. `restore-feed-group-inline-expansion` concerns this Emby homevideos feed view, not the Feeds Service tab.
+The grouped browse surface of an Emby homevideos library, for example a configured YouTube tab. It is a *Tree list* whose top-level *Collection row*s are Incoming (a rolling 7, 14, or 30 day window of the newest videos), Favourites, and one per non-empty root folder. It differs from the Feeds Service and tab. `restore-feed-group-inline-expansion` concerns this Emby homevideos feed view, not the Feeds Service tab.
 _Avoid_: Feeds tab, Feeds Service, RSS subscription
 
 ### FeedSubscription
