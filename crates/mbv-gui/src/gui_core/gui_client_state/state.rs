@@ -240,9 +240,11 @@ pub struct GuiClientState {
     /// membership change clears it without touching another destination's
     /// selection.
     pub(crate) emby_library_sets: std::collections::HashMap<usize, GuiCollectionSelection>,
-    /// The one target each library's Refresh asked for, until its fetch
-    /// starts, lands, or fails (gui-list-header-buttons design D7a).
-    pub(crate) emby_feed_refresh_targets: std::collections::HashMap<usize, FeedHomeVideoSelection>,
+    /// The targets each library's Refresh asked for, in the order it asked,
+    /// until their fetches start, land, or fail (gui-list-header-buttons design
+    /// D7a; change `library-summary-panel` design D4).
+    pub(crate) emby_feed_refresh_targets:
+        std::collections::HashMap<usize, Vec<FeedHomeVideoSelection>>,
     /// The Emby library's root items, by library index.
     pub(crate) emby_roots: std::collections::HashMap<usize, GuiEmbyRootItems>,
     /// The libraries whose root-list refetch is in flight (gui-list-header-
@@ -515,15 +517,20 @@ impl GuiClientState {
             .and_then(|stored| stored.feed_claim.as_mut())
     }
 
-    /// Drop `lib_idx`'s refresh target if it is `selection` (design D7a): the
-    /// target's landing, its failure, or the start of its fetch ends the
-    /// refresh's interest in it.
+    /// Drop `lib_idx`'s refresh target `selection` (design D7a): the target's
+    /// landing, its failure, or the start of its fetch ends the refresh's
+    /// interest in it, and the library leaves the queue once its last target
+    /// has gone.
     pub(crate) fn drop_feed_refresh_target(
         &mut self,
         lib_idx: usize,
         selection: &FeedHomeVideoSelection,
     ) {
-        if self.emby_feed_refresh_targets.get(&lib_idx) == Some(selection) {
+        let Some(queued) = self.emby_feed_refresh_targets.get_mut(&lib_idx) else {
+            return;
+        };
+        queued.retain(|target| target != selection);
+        if queued.is_empty() {
             self.emby_feed_refresh_targets.remove(&lib_idx);
         }
     }

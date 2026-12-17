@@ -1,17 +1,17 @@
 //! The GUI Library's feed-group tree state (change `homevideos-grouped-tree-view`
-//! design D5): the one category band a feed-view Emby library has open, the
-//! rolling window its `Incoming` group covers, and the lazy load a user's open
+//! design D5; change `library-summary-panel` design D4): the one root folder
+//! band a feed-view Emby library has open, and the lazy load a user's open
 //! starts.
 //!
-//! A feed-view library's list is a tree of category bands — `Incoming`,
-//! `Favourites`, a spacer, and one band per non-empty root folder — and every
+//! A feed-view library's tree is one band per non-empty root folder, and every
 //! band loads only when the user opens it (design D5). A pass that paints the
-//! destination therefore starts no group's fetch: it loads the library's root
-//! folder listing and its folder counts, which the closed folder bands read,
-//! and the open group's own target alone ([`super::emby::ensure_emby_feed_fetch`]).
-//! The user's open is the one ask that clears a group's terminal failure mark,
-//! so a group that failed last time retries on reopening while a repaint never
-//! retries it.
+//! destination therefore starts no folder's video fetch: it loads the library's
+//! `All` list and its favourites for the summary panel's `Recent` and
+//! `Favourites` tabs, the root folder listing and its folder counts, which the
+//! closed folder bands read, and the open group's own target alone
+//! ([`super::emby::ensure_emby_feed_fetch`]). The user's open is the one ask
+//! that clears a group's terminal failure mark, so a group that failed last time
+//! retries on reopening while a repaint never retries it.
 //!
 //! Every step is a free function over the `App` the GUI core owns and the GUI
 //! Client's own state beside it, with the `GuiCore` entry as a one-line call
@@ -26,51 +26,39 @@ use super::request::GuiSectionRequest;
 use super::tabs::GuiDestinationKind;
 use crate::gui_core::gui_client_state::GuiClientState;
 
-/// The `Incoming` band's row key (change `homevideos-grouped-tree-view`
-/// design D2).
-pub(in crate::gui_core::gui_library) const INCOMING_KEY: &str = "emby-feed-group:incoming";
-
-/// The `Favourites` band's row key.
-pub(in crate::gui_core::gui_library) const FAVOURITES_KEY: &str = "emby-feed-group:favourites";
-
 /// The prefix every folder band's row key carries.
 pub(in crate::gui_core::gui_library) const FOLDER_KEY_PREFIX: &str = "emby-feed-group:folder:";
 
-/// The `Incoming` band's key in the GUI launch file.
+/// The `Incoming` band's key in the GUI launch file: a band the summary panel
+/// paints now, which restores every band closed (change `library-summary-panel`
+/// design D6).
 const SAVED_INCOMING: &str = "incoming";
 
-/// The `Favourites` band's key in the GUI launch file.
+/// The `Favourites` band's key in the GUI launch file, which restores every
+/// band closed for the same reason.
 const SAVED_FAVOURITES: &str = "favourites";
 
 /// The prefix every saved folder band's key carries.
 const SAVED_FOLDER_PREFIX: &str = "folder:";
 
 /// One top-level category band of a feed-view library's tree (change
-/// `homevideos-grouped-tree-view` design D5): the library's whole recent
-/// stream, its favourites, or one root folder's videos.
+/// `homevideos-grouped-tree-view` design D5; change `library-summary-panel`
+/// design D4): one root folder's videos. The library's recent and favourite
+/// videos paint in the summary panel above the tree, not as bands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GuiEmbyFeedGroup {
-    /// The library-wide `Incoming` stream, narrowed by the rolling window.
-    Incoming,
-    /// The library's favourited videos.
-    Favourites,
     /// One root folder's videos, by the folder's stable Service id.
     Folder(String),
 }
 
 impl GuiEmbyFeedGroup {
     /// The group the tree row key `key` names: `None` for every key that is no
-    /// category band (the spacer, and a video row).
+    /// category band (a video row).
     #[must_use]
     pub fn from_key(key: &str) -> Option<Self> {
-        match key {
-            INCOMING_KEY => Some(Self::Incoming),
-            FAVOURITES_KEY => Some(Self::Favourites),
-            _ => key
-                .strip_prefix(FOLDER_KEY_PREFIX)
-                .filter(|id| !id.is_empty())
-                .map(|id| Self::Folder(id.to_string())),
-        }
+        key.strip_prefix(FOLDER_KEY_PREFIX)
+            .filter(|id| !id.is_empty())
+            .map(|id| Self::Folder(id.to_string()))
     }
 
     /// The band's tree row key (change `homevideos-grouped-tree-view` design
@@ -79,35 +67,27 @@ impl GuiEmbyFeedGroup {
     #[must_use]
     pub fn row_key(&self) -> String {
         match self {
-            Self::Incoming => INCOMING_KEY.to_owned(),
-            Self::Favourites => FAVOURITES_KEY.to_owned(),
             Self::Folder(id) => format!("{FOLDER_KEY_PREFIX}{id}"),
         }
     }
 
     /// The band's key in the GUI launch file (change
-    /// `homevideos-grouped-tree-view` design D6): `incoming`, `favourites`, or
-    /// `folder:{id}`, which a feed-view library's `EmbyFeed` entry holds as its
-    /// one `group_ids` key. The launch file's key is not the tree's row key, so
-    /// the saved file never depends on the tree's key grammar.
+    /// `homevideos-grouped-tree-view` design D6): `folder:{id}`, which a
+    /// feed-view library's `EmbyFeed` entry holds as its one `group_ids` key.
+    /// The launch file's key is not the tree's row key, so the saved file never
+    /// depends on the tree's key grammar.
     #[must_use]
     pub fn saved_key(&self) -> String {
         match self {
-            Self::Incoming => SAVED_INCOMING.to_owned(),
-            Self::Favourites => SAVED_FAVOURITES.to_owned(),
             Self::Folder(id) => format!("{SAVED_FOLDER_PREFIX}{id}"),
         }
     }
 
-    /// The feed cache target the band paints: the whole `All` list for
-    /// `Incoming`, that folder's list for a folder band. `Favourites` reads the
-    /// library's favourites store instead of a target, so it names none.
+    /// The feed cache target the band paints: that folder's list.
     #[must_use]
-    pub fn target(&self) -> Option<FeedHomeVideoSelection> {
+    pub fn target(&self) -> FeedHomeVideoSelection {
         match self {
-            Self::Incoming => Some(FeedHomeVideoSelection::All),
-            Self::Favourites => None,
-            Self::Folder(id) => Some(FeedHomeVideoSelection::Folder(id.clone())),
+            Self::Folder(id) => FeedHomeVideoSelection::Folder(id.clone()),
         }
     }
 }
@@ -124,7 +104,9 @@ pub(crate) fn open_group(gui: &GuiClientState, lib_idx: usize) -> Option<&GuiEmb
 /// replaced saved the library's checked root folders, `[raw_id]` when exactly
 /// one folder was checked and nothing when `All` or several were, so a single
 /// root folder this build still knows opens that folder and every other saved
-/// set opens every group closed.
+/// set opens every group closed. An entry naming `incoming` or `favourites`
+/// names a band the summary panel paints now, so it opens no band either
+/// (change `library-summary-panel` design D6).
 #[must_use]
 pub(crate) fn saved_group(app: &App, lib_idx: usize, keys: &[String]) -> Option<GuiEmbyFeedGroup> {
     let [key] = keys else {
@@ -133,9 +115,8 @@ pub(crate) fn saved_group(app: &App, lib_idx: usize, keys: &[String]) -> Option<
         return None;
     };
     match key.as_str() {
-        SAVED_INCOMING => Some(GuiEmbyFeedGroup::Incoming),
-        SAVED_FAVOURITES => Some(GuiEmbyFeedGroup::Favourites),
-        // An entry written before this change holds the raw root folder id.
+        SAVED_INCOMING | SAVED_FAVOURITES => None,
+        // An entry written before this tree holds the raw root folder id.
         saved => saved_folder(
             app,
             lib_idx,
@@ -168,43 +149,34 @@ pub(crate) fn open_emby_feed_group(
     // Closing every group ends the previous group's in-flight interest: the
     // queue names targets to refetch, and no band paints a closed group.
     gui.emby_feed_refresh_targets.remove(&lib_idx);
-    if let Some(target) = group.as_ref().and_then(GuiEmbyFeedGroup::target) {
+    if let Some(target) = group.as_ref().map(GuiEmbyFeedGroup::target) {
         clear_feed_claim_failure(gui, lib_idx, &target);
     }
-    let favourites_open = matches!(group, Some(GuiEmbyFeedGroup::Favourites));
     gui.emby_feed_open_groups.insert(lib_idx, group);
-    if favourites_open {
-        // The favourites store keeps no failure mark, so the user's open is
-        // what retries its list, as the Favourites view's own open does
-        // (`favourites::refetch_open_favourites`).
-        favourites::refetch_favourites(app, gui, lib_idx);
-        return;
-    }
     super::emby::ensure_emby_feed_fetch(app, gui, lib_idx);
 }
 
-/// Refetch `lib_idx`'s open group in place, keeping the rows it paints
-/// (change `homevideos-grouped-tree-view` design D5): the header's Refresh
-/// action for a feed-view library. `Incoming` and a folder band queue their own
-/// target — a refresh refetches a cached list, which a paint would skip — and a
-/// closed tree refreshes the library's root folder listing and its folder
-/// counts without fetching any group's videos.
+/// Refetch `lib_idx`'s lists (change `homevideos-grouped-tree-view` design D5;
+/// change `library-summary-panel` design D4): the header's Refresh action for a
+/// feed-view library. The summary panel's `Recent` and `Favourites` tabs always
+/// paint, so their lists are refetched whether or not a folder band is open, and
+/// so are the root folder listing and its counts the closed bands read — that
+/// reload empties the feed cache through the core's own rule, so the queued
+/// lists refetch promptly rather than waiting for a paint to find one missing.
+/// The open folder band's own list joins them (design D4), and a closed folder's
+/// list stays unloaded until its band opens. The load pass starts the queued
+/// targets one at a time.
 pub(crate) fn refresh_open_feed_group(app: &mut App, gui: &mut GuiClientState, lib_idx: usize) {
-    let Some(group) = open_group(gui, lib_idx).cloned() else {
-        // Every group is closed, so no group's videos paint: the refresh
-        // reloads the listing and counts the closed bands read, and refreshes
-        // favourites so the Favourites band shows or hides with them.
-        app.refresh_lib(lib_idx);
-        favourites::refetch_favourites(app, gui, lib_idx);
-        return;
-    };
-    let Some(target) = group.target() else {
-        favourites::refetch_favourites(app, gui, lib_idx);
-        return;
-    };
-    gui.emby_feed_refresh_targets
-        .insert(lib_idx, target.clone());
-    clear_feed_claim_failure(gui, lib_idx, &target);
+    app.refresh_lib(lib_idx);
+    favourites::refetch_favourites(app, gui, lib_idx);
+    let mut targets = vec![FeedHomeVideoSelection::All];
+    if let Some(target) = open_group(gui, lib_idx).map(GuiEmbyFeedGroup::target) {
+        targets.push(target);
+    }
+    for target in &targets {
+        clear_feed_claim_failure(gui, lib_idx, target);
+    }
+    gui.emby_feed_refresh_targets.insert(lib_idx, targets);
     super::emby::ensure_emby_feed_fetch(app, gui, lib_idx);
 }
 
@@ -221,8 +193,8 @@ fn clear_feed_claim_failure(
     }
 }
 
-/// The rolling window `lib_idx`'s `Incoming` band covers (design D3), read from
-/// the summary panel's shared per-destination window table (change
+/// The rolling window `lib_idx`'s summary `Recent` tab covers (design D3, D4),
+/// read from the summary panel's shared per-destination window table (change
 /// `library-summary-panel` design D6).
 pub(in crate::gui_core::gui_library) fn incoming_window(
     app: &App,
@@ -235,23 +207,11 @@ pub(in crate::gui_core::gui_library) fn incoming_window(
         })
 }
 
-/// Store `lib_idx`'s `Incoming` window by its destination identity, in the
-/// summary panel's shared per-destination window table.
-pub(in crate::gui_core::gui_library) fn set_incoming_window(
-    app: &App,
-    gui: &mut GuiClientState,
-    lib_idx: usize,
-    window: IncomingWindow,
-) {
-    if let Some(identity) = destination_identity(app, GuiDestinationKind::Library { lib_idx }) {
-        gui.set_incoming_window(identity, window);
-    }
-}
-
 /// Start `lib_idx`'s favourites fetch when the store holds no landed list
-/// (change `homevideos-grouped-tree-view` design D5): a pass that paints the
-/// destination loads the open group's list alone, and a landed list is what the
-/// Favourites band paints.
+/// (change `homevideos-grouped-tree-view` design D5; change
+/// `library-summary-panel` design D4): the summary panel's `Favourites` tab
+/// paints the library's favourites list, so an open loads it whether or not a
+/// band is open.
 pub(crate) fn ensure_favourites_loaded(app: &mut App, gui: &mut GuiClientState, lib_idx: usize) {
     let landed = app.emby_library_id(lib_idx).is_some_and(|library_id| {
         matches!(

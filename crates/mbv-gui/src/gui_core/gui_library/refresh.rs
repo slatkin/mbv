@@ -172,9 +172,11 @@ impl GuiCore {
                     // list (emby-favourites design D5, D6).
                     favourites::refetch_favourites(&mut self.app, &mut self.gui, lib_idx);
                 } else if self.app.is_feed_home_video_library(lib_idx) {
-                    // A feed-group library's rows come from the targets' own
-                    // lists, so the refresh refetches the targets and never
-                    // the hidden root listing (design D7a).
+                    // A feed-view library's rows come from the targets' own
+                    // lists, so the refresh refetches the summary panel's lists,
+                    // the open folder band's, and the root folder listing the
+                    // closed bands read (design D7a; change
+                    // `library-summary-panel` design D4).
                     self.refresh_gui_feed_group(lib_idx);
                 } else {
                     for member in emby_aggregate::scope_members(&self.app, &self.gui, lib_idx) {

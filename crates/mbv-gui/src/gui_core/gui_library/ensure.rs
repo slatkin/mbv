@@ -465,8 +465,10 @@ impl GuiDestinationLoads for ShowsLoads {
 
 /// The plain Emby library destination's site (design D3): a plain library's
 /// root step fetches its root list, and a feed-view library's selection step
-/// fetches the first target of its checked set. A library is one kind or the
-/// other, so the two steps never both have work.
+/// loads the summary panel's `Recent` and `Favourites` lists eagerly and the
+/// open folder band's own list, one fetch per pass (change
+/// `library-summary-panel` design D4). A library is one kind or the other, so
+/// the two steps never both have work.
 ///
 /// A non-Music aggregate destination takes the same two steps over its checked
 /// members instead (change `aggregate-libraries` design D4): the root step

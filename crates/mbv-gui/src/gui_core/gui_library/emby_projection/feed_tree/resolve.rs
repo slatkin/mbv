@@ -1,42 +1,38 @@
-//! The feed-view tree's list and Hero acts, resolved to the commands the
-//! destination runs (change `homevideos-grouped-tree-view` design D4, D5). The
-//! window sends a `GuiListAct` or a `GuiHeroAct` keyed by the list and the row's
-//! branch-scoped key, and this module maps it to the write or the command, so no
-//! destination behaviour moves into the window.
+//! The feed-view destination's list and Hero acts, resolved to the commands the
+//! destination runs (change `homevideos-grouped-tree-view` design D4, D5;
+//! change `library-summary-panel` design D4, D7). The window sends a
+//! `GuiListAct` or a `GuiHeroAct` keyed by the list and the row's branch-scoped
+//! key, and this module maps it to the write or the command, so no destination
+//! behaviour moves into the window.
 //!
-//! A band's open is the destination's own write: it stores the group, clears
-//! that group's terminal failure mark, and starts the group's lazy load, and the
-//! `Incoming` band's switch stores the rolling window. Both write the state the
-//! existing launch save reads after a user input, so neither needs a save call
-//! of its own.
+//! A folder band's open is the destination's own write: it stores the group,
+//! clears that group's terminal failure mark, and starts the group's lazy load.
+//! The write is the state the existing launch save reads after a user input, so
+//! it needs no save call of its own.
 //!
 //! A video row's press, double-click, menu, hover control, and Hero actions name
-//! the video the row's key carries. A category band and the spacer name no
-//! video, so every one of those acts on them resolves to nothing. The acts the
+//! the video the row's key carries — under a folder band or on one of the
+//! summary panel's cards, which the tree keys the same way. A folder band names
+//! no video, so every one of those acts on it resolves to nothing. The acts the
 //! window or the core's own passes run — the tree's open state, the rename
 //! draft, a reorder, the multi-selection, the two in-view reports, and a
-//! cross-list drop — resolve to nothing here as well.
+//! cross-list drop — resolve to nothing here as well, and the panel's own
+//! window switch is a `GuiSummaryAct`, which the summary path resolves.
 
 use super::super::super::GuiLibraryCommand;
 use super::super::resolve::{hero_action, row_act};
 use super::{GuiEmbyFeedTree, tree};
-use crate::bridge::frame::list::{GuiChoiceKey, GuiRowActionId, GuiRowKey};
+use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
-use crate::gui_core::gui_client_state::GuiClientState;
-use crate::gui_core::gui_library::emby_feed::{
-    GuiEmbyFeedGroup, INCOMING_KEY, open_emby_feed_group, set_incoming_window,
-};
-use crate::gui_core::gui_library::neutral_common::window_choice;
+use crate::gui_core::gui_library::emby_feed::{GuiEmbyFeedGroup, open_emby_feed_group};
 use crate::gui_core::{GuiCore, GuiLibraryMenuRow, GuiRowArtScope, GuiRowVerb};
-use mbv_client_core::App;
 use mbv_ui_msg::QueueInsertAt;
 
 /// The command a feed-view tree list act runs (design D4, D5).
 ///
 /// A band act resolves to the `App` write it makes and runs no further command:
-/// the open stores the group and the switch stores the window. A video row's act
-/// names the video its key carries; a category band, the spacer, and a key a
-/// repaint no longer holds name no video.
+/// the open stores the group. A video row's act names the video its key
+/// carries; a folder band, and a key a repaint no longer holds, name no video.
 pub(in crate::gui_core::gui_library::emby_projection) fn resolve(
     core: &mut GuiCore,
     lib_idx: usize,
@@ -55,16 +51,6 @@ pub(in crate::gui_core::gui_library::emby_projection) fn resolve(
             open_emby_feed_group(&mut core.app, &mut core.gui, lib_idx, group);
             None
         }
-        // The `Incoming` band's switch stores the rolling window (design D3,
-        // D4): the band paints the active one, so the write re-narrows the rows
-        // the cached `All` list paints with no fetch. No other band paints a
-        // switch, so an option on one names no window.
-        GuiListAct::RowChoice(key, choice) => {
-            if key.as_str() == INCOMING_KEY {
-                choose_window(&core.app, &mut core.gui, lib_idx, choice);
-            }
-            None
-        }
         GuiListAct::Header(act) => header(*act),
         GuiListAct::Press(key) => press(lib_idx, &painted(core), key),
         GuiListAct::Activate(key) => video(&painted(core), key, |item_id| {
@@ -75,35 +61,38 @@ pub(in crate::gui_core::gui_library::emby_projection) fn resolve(
         }),
         GuiListAct::RowAction(key, action) => row_action(lib_idx, &painted(core), key, *action),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(&painted(core), keys)),
-        // These acts run no core command: the tree's header paints no dropdown
-        // and no List layout switch, the open parent's children are the group's
-        // own list (which the open report already loads), the rename draft, a
-        // reorder, and the open control's own tree state are the window's
-        // (design D11), and the multi-selection and a cross-list drop resolve
-        // in `core_thread::intents`, ahead of every destination's resolver.
+        // These acts run no core command: the tree's header paints no dropdown,
+        // no List layout switch, and no row switch — the rolling window's own
+        // switch belongs to the summary panel, whose `GuiSummaryAct` the summary
+        // path resolves — the open parent's children are the group's own list
+        // (which the open report already loads), the rename draft, a reorder,
+        // and the open control's own tree state are the window's (design D11),
+        // and the multi-selection and a cross-list drop resolve in
+        // `core_thread::intents`, ahead of every destination's resolver.
         GuiListAct::Choose(..)
         | GuiListAct::Layout(_)
         | GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Reorder(..)
         | GuiListAct::OpenRowsInView(_)
+        | GuiListAct::RowChoice(..)
         | GuiListAct::SetMarks(..)
         | GuiListAct::Drop(..) => None,
     }
 }
 
-/// A press picks the row (design D2, D5): the tree stores the pressed row's
-/// branch-scoped key, so the Hero describes that video and the tree marks that
-/// row. A category band and the spacer pick nothing.
+/// A press picks the row (design D2, D5, D7): the destination stores the
+/// pressed row's key, so the Hero describes that video and the surface that
+/// paints the row marks it. A folder band picks nothing.
 fn press(lib_idx: usize, painted: &GuiEmbyFeedTree, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
     video(painted, key, |_| {
         row_act(lib_idx, GuiRowVerb::Select, key.as_str().to_owned())
     })
 }
 
-/// The command a video row's act runs (design D2): the video its branch-scoped
-/// key carries, and `None` while the key names no video row the tree paints — a
-/// category band, the spacer, or a row a repaint no longer holds.
+/// The command a video row's act runs (design D2): the video its key carries —
+/// a row under a folder band, or a summary panel card — and `None` while the
+/// key names no video row the destination paints, such as a folder band.
 fn video(
     painted: &GuiEmbyFeedTree,
     key: &GuiRowKey,
@@ -131,9 +120,9 @@ fn row_action(
     })
 }
 
-/// The header's presses (design D2, D5): Refresh refetches the open group in
-/// place — the tree names no album id and, like every tree list, paints no sort
-/// control and no List layout switch.
+/// The header's presses (design D2, D5): Refresh refetches the library's lists
+/// in place — the tree names no album id and, like every tree list, paints no
+/// sort control and no List layout switch.
 fn header(act: GuiListHeaderAct) -> Option<GuiLibraryCommand> {
     match act {
         GuiListHeaderAct::Refresh => Some(GuiLibraryCommand::Refresh {
@@ -144,8 +133,8 @@ fn header(act: GuiListHeaderAct) -> Option<GuiLibraryCommand> {
 }
 
 /// The rows in view the tree paints (design D3): every painted video row's
-/// stable Service id, which the row-art fetch matches. A band and the spacer
-/// paint no thumb, so they carry no fetch.
+/// stable Service id, which the row-art fetch matches. A folder band paints no
+/// thumb, so it carries no fetch.
 fn rows_in_view(painted: &GuiEmbyFeedTree, keys: &[GuiRowKey]) -> GuiLibraryCommand {
     let ids = keys
         .iter()
@@ -157,14 +146,7 @@ fn rows_in_view(painted: &GuiEmbyFeedTree, keys: &[GuiRowKey]) -> GuiLibraryComm
     }
 }
 
-/// Store the rolling window the `Incoming` band's switch selected (design D3):
-/// the band's window, and `7d` for an option key no band paints.
-fn choose_window(app: &App, gui: &mut GuiClientState, lib_idx: usize, choice: &GuiChoiceKey) {
-    let window = window_choice(choice.as_str()).unwrap_or_default();
-    set_incoming_window(app, gui, lib_idx, window);
-}
-
-/// The command a feed-view tree Hero act runs (design D2, D5).
+/// The command a feed-view destination Hero act runs (design D2, D5).
 ///
 /// `None` while the act runs no core command: no video is picked, the picked row
 /// is no longer listed, the action names no control the Hero paints, the video

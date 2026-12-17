@@ -1,13 +1,34 @@
-//! A feed-group tree's refresh (change `homevideos-grouped-tree-view` design
-//! D5): the header's press refetches the open group's list in place, never
-//! another group's videos and never the shared item map, so the rows stay until
-//! the new ones land — and a failed refetch keeps the rows the destination
-//! already paints. A tree with every group closed reloads the root folder
-//! listing and its counts instead. The Emby boundary is the in-memory mock
-//! transport, so no request leaves the process and no worker outlives the
-//! assertion.
+//! A feed-view library's refresh (change `homevideos-grouped-tree-view` design
+//! D5; change `library-summary-panel` design D4): the header's press refetches
+//! the summary panel's `All` and favourites lists and the open folder band's,
+//! never a closed folder's videos, and a list whose refetch failed waits for
+//! the user's next Refresh rather than retrying on a repaint. The Emby boundary
+//! is the in-memory mock transport, so no request leaves the process and no
+//! worker outlives the assertion.
 
 use super::*;
+
+/// The request that reads the library's whole list, which the summary panel's
+/// `Recent` tab paints: the `All` fetch alone sorts newest first.
+const ALL_NEEDLE: &str = "SortBy=DateCreated&SortOrder=Descending";
+
+/// The root folder listing: one folder the library's tree bands read.
+const ROOT_FOLDER_BODY: &str = r#"{"Items":[{"Id":"folder-1","Name":"Channel 1","Type":"Folder","IsFolder":true}],"TotalRecordCount":1}"#;
+
+/// The empty favourites answer.
+const EMPTY_FAVOURITES: &str = r#"{"Items":[],"TotalRecordCount":0}"#;
+
+/// The answer every request a library's refresh makes reads, so no worker
+/// waits on an unscripted request: the panel's list and the open folder answer
+/// with one video, the favourites store answers empty, and the root listing
+/// names `folder-1`, which the folder band's landing is accepted against.
+fn respond_feed_catalog(http: &MockHttp) {
+    http.respond_when(ALL_NEEDLE, 200, VIDEO_BODY);
+    http.respond_when("ParentId=folder-1", 200, VIDEO_BODY);
+    http.respond_when("Filters=IsFavorite", 200, EMPTY_FAVOURITES);
+    http.respond_when("SortBy=SortName", 200, ROOT_FOLDER_BODY);
+    http.respond_when("Items/Latest", 200, VIDEO_BODY);
+}
 
 /// A root folder band's row key.
 fn folder_key(id: &str) -> String {
@@ -51,10 +72,13 @@ fn fetching_target(app: &App) -> Option<FeedHomeVideoSelection> {
         .and_then(|state| state.fetching.clone())
 }
 
-/// The target the library's refresh queued.
-fn queued_target() -> Option<FeedHomeVideoSelection> {
+/// The targets the library's refresh still has queued.
+fn queued_targets() -> Vec<FeedHomeVideoSelection> {
     crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.emby_feed_refresh_targets.get(&0).cloned()
+        gui.emby_feed_refresh_targets
+            .get(&0)
+            .cloned()
+            .unwrap_or_default()
     })
 }
 
@@ -78,80 +102,116 @@ fn feed_group_app(http: &MockHttp, folders: &[(&str, &str)]) -> App {
     app
 }
 
-/// A refresh of the tree refetches the open group's list alone, keeping the
-/// rows it paints (design D5): the press queues the open band's own target —
-/// a cached list included, which a paint would skip — and starts its fetch,
-/// while every other group's cached list is left alone.
+/// Contract (change `library-summary-panel` design D4): a refresh refetches the
+/// summary panel's `All` and favourites lists and the open folder band's, and a
+/// closed folder's list stays unloaded: the root listing's own reload empties
+/// the feed cache, and only the lists the destination still paints refetch.
 #[test]
-fn a_refresh_refetches_only_the_open_groups_list() {
+fn a_refresh_refetches_the_panels_lists_and_the_open_folder_alone() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
-    http.respond_when("ParentId=folder-1", 200, VIDEO_BODY);
-    let mut app = feed_group_app(&http, &[("folder-1", "Channel 1")]);
+    respond_feed_catalog(&http);
+    let mut app = feed_group_app(
+        &http,
+        &[("folder-1", "Channel 1"), ("folder-2", "Channel 2")],
+    );
+    seed_items(&mut app, FeedHomeVideoSelection::All, &["old-all"]);
     seed_items(
         &mut app,
         FeedHomeVideoSelection::Folder("folder-1".to_string()),
         &["old-1"],
     );
-    seed_items(&mut app, FeedHomeVideoSelection::All, &["old-all"]);
+    seed_items(
+        &mut app,
+        FeedHomeVideoSelection::Folder("folder-2".to_string()),
+        &["old-2"],
+    );
     open_feed_group(&mut app, &folder_key("folder-1"));
 
     crate::gui_core::test_support::with_stub_gui(&mut app, |core| core.refresh_gui_feed_group(0));
 
     assert_eq!(
-        queued_target(),
-        None,
-        "the queued target started, so the queue is empty again"
+        fetching_target(&app),
+        Some(FeedHomeVideoSelection::All),
+        "the panel's Recent list refetches first, even while its list is cached"
     );
+    assert_eq!(
+        queued_targets(),
+        [FeedHomeVideoSelection::Folder("folder-1".to_string())],
+        "the open folder's refetch waits its turn"
+    );
+    assert_eq!(
+        painted_ids(&app, &FeedHomeVideoSelection::All),
+        ["old-all".to_string()],
+        "the rows paint until the reloaded root listing empties the cache"
+    );
+    assert!(
+        crate::gui_core::test_support::stub_gui_state(|gui| {
+            matches!(
+                gui.favourites.get(FEED_ID),
+                Some(crate::gui_core::gui_library::GuiSectionRequest::Requesting)
+            )
+        }),
+        "the panel's Favourites list refetches too"
+    );
+
+    land_until_fetched(&mut app);
+    assert_eq!(
+        painted_ids(&app, &FeedHomeVideoSelection::All),
+        ["vid-1".to_string()],
+        "the Recent list landed its new rows"
+    );
+    ensure_gui_destination(&mut app, GuiDestinationKind::Library { lib_idx: 0 });
     assert_eq!(
         fetching_target(&app),
         Some(FeedHomeVideoSelection::Folder("folder-1".to_string())),
-        "the press refetches the open folder even while its list is cached"
+        "the open folder's own refetch starts next"
     );
+    land_until_fetched(&mut app);
     assert_eq!(
         painted_ids(
             &app,
             &FeedHomeVideoSelection::Folder("folder-1".to_string())
         ),
-        ["old-1".to_string()],
-        "the painted rows stay until the new ones land"
+        ["vid-1".to_string()],
+        "the open folder's list landed its new rows"
     );
-
-    land_until_fetched(&mut app);
-    assert_eq!(
-        http.request_count(),
-        1,
-        "the open group's refetch was the one request the press issued"
-    );
-    assert_eq!(
-        painted_ids(&app, &FeedHomeVideoSelection::All),
-        ["old-all".to_string()],
-        "a closed group's list is not refetched"
+    assert!(
+        painted_ids(
+            &app,
+            &FeedHomeVideoSelection::Folder("folder-2".to_string())
+        )
+        .is_empty(),
+        "a closed folder's list is not refetched"
     );
 }
 
-/// A refresh of a tree with every group closed fetches no group's videos
-/// (design D5): the press reloads the root folder listing and its counts, which
-/// the closed bands read, and starts no group's list.
+/// A refresh of a tree with every group closed refetches the panel's lists and
+/// reloads the root folder listing its bands read (design D4, D5): no closed
+/// folder's videos are fetched.
 #[test]
-fn a_refresh_of_a_closed_tree_fetches_no_groups_videos() {
+fn a_refresh_of_a_closed_tree_refetches_the_panels_lists_alone() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
-    http.respond_when("ParentId=lib-youtube", 200, VIDEO_BODY);
+    respond_feed_catalog(&http);
     let mut app = feed_group_app(&http, &[("folder-1", "Channel 1")]);
     seed_items(&mut app, FeedHomeVideoSelection::All, &["old-all"]);
+    seed_items(
+        &mut app,
+        FeedHomeVideoSelection::Folder("folder-1".to_string()),
+        &["old-1"],
+    );
 
     crate::gui_core::test_support::with_stub_gui(&mut app, |core| core.refresh_gui_feed_group(0));
 
     assert_eq!(
         fetching_target(&app),
-        None,
-        "no group's fetch starts while every group is closed"
+        Some(FeedHomeVideoSelection::All),
+        "the panel's Recent list is the one fetch the press starts"
     );
-    assert_eq!(
-        queued_target(),
-        None,
-        "the closed tree queues no group's target"
+    assert!(
+        queued_targets().is_empty(),
+        "a closed tree queues no folder's target"
     );
     assert!(
         app.libs_for_test()[0]
@@ -160,39 +220,45 @@ fn a_refresh_of_a_closed_tree_fetches_no_groups_videos() {
             .is_some_and(|level| level.loading),
         "the press reloads the root folder listing the closed bands read"
     );
-}
 
-/// A failed refetch of the open group keeps the painted rows (design D5): the
-/// failure retires the fetch mark and records the terminal failure beside the
-/// claim, and the old items stay in the cache, so the destination paints them
-/// on.
-#[test]
-fn a_failed_group_refetch_keeps_the_painted_items() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let http = MockHttp::new();
-    http.fail(std::io::ErrorKind::ConnectionRefused);
-    let mut app = feed_group_app(&http, &[("folder-1", "Channel 1")]);
-    seed_items(
-        &mut app,
-        FeedHomeVideoSelection::Folder("folder-1".to_string()),
-        &["old-1"],
-    );
-    open_feed_group(&mut app, &folder_key("folder-1"));
-
-    crate::gui_core::test_support::with_stub_gui(&mut app, |core| core.refresh_gui_feed_group(0));
+    land_root_listing(&mut app);
     land_until_fetched(&mut app);
-
-    assert_eq!(
-        http.request_count(),
-        1,
-        "the press issued the open group's refetch, which failed"
-    );
-    assert_eq!(
+    assert!(
         painted_ids(
             &app,
             &FeedHomeVideoSelection::Folder("folder-1".to_string())
-        ),
-        ["old-1".to_string()],
-        "the failed refetch keeps the rows the destination paints"
+        )
+        .is_empty(),
+        "no closed folder's list is refetched"
+    );
+}
+
+/// A failed refetch of the panel's list records the terminal failure and starts
+/// no retry (design D5): the failure retires the fetch mark, marks the target
+/// failed beside the claim, and a later painting pass starts no fetch for it.
+#[test]
+fn a_failed_refetch_records_the_failure_and_never_retries_on_a_repaint() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.respond_when(ALL_NEEDLE, 500, "");
+    http.respond_when("Filters=IsFavorite", 200, EMPTY_FAVOURITES);
+    http.respond_when("SortBy=SortName", 200, ROOT_FOLDER_BODY);
+    http.respond_when("Items/Latest", 200, VIDEO_BODY);
+    let mut app = feed_group_app(&http, &[("folder-1", "Channel 1")]);
+
+    crate::gui_core::test_support::with_stub_gui(&mut app, |core| core.refresh_gui_feed_group(0));
+    land_until_fetched(&mut app);
+    let failed = http.request_count();
+    assert!(
+        painted_ids(&app, &FeedHomeVideoSelection::All).is_empty(),
+        "the failed refetch leaves the panel's list unloaded"
+    );
+
+    ensure_gui_destination(&mut app, GuiDestinationKind::Library { lib_idx: 0 });
+
+    assert_eq!(
+        http.request_count(),
+        failed,
+        "a repaint issues no request for the failed list"
     );
 }

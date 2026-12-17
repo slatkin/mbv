@@ -1,7 +1,8 @@
 //! The Library summary panel's one frame builder (change
 //! `library-summary-panel` design D1, D4, D6): the tabs a destination offers,
-//! the tab and mode and Hide played state its store holds, and the shared Hide
-//! played rule, assembled into the neutral
+//! the tab and mode and Hide played state its store holds, the shared Hide
+//! played rule, and — for a `Recent` that covers a rolling window — its
+//! `7d` / `14d` / `30d` switch, assembled into the neutral
 //! [`GuiSummaryFrame`](crate::bridge::frame::summary::GuiSummaryFrame) the
 //! window paints above the destination's main list or tree.
 //!
@@ -14,7 +15,9 @@
 
 use std::sync::Arc;
 
-use crate::bridge::frame::list::{GuiHomeRowStateFrame, GuiListId, GuiListRowFrame, GuiRowKey};
+use crate::bridge::frame::list::{
+    GuiHomeRowStateFrame, GuiListId, GuiListRowFrame, GuiRowKey, GuiRowSwitchFrame,
+};
 use crate::bridge::frame::summary::{
     GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryMode, GuiSummaryTab, GuiSummaryTabFrame,
 };
@@ -84,13 +87,39 @@ pub(in crate::gui_core::gui_library) struct Category {
 ///
 /// The panel paints no rolling-window switch and no loading or empty line of
 /// its own: a destination whose `Recent` covers a rolling window brings the
-/// switch with that tab's rows, and a destination's own loading paints in its
-/// main list.
+/// switch with [`frame_with_window`], and a destination's own loading paints in
+/// its main list.
 pub(in crate::gui_core::gui_library) fn frame(
     id: GuiListId,
     state: State,
     tabs: Vec<Category>,
     pick: Option<GuiRowKey>,
+) -> GuiSummaryFrame {
+    build(id, state, tabs, pick, None)
+}
+
+/// The panel `id` names, painting `window` as its `Recent` tab's rolling-window
+/// switch (design D4): Homevideos' and Podcasts' `Recent` covers a rolling
+/// window, so their panel carries the `7d` / `14d` / `30d` switch, and every
+/// other tab paints none.
+pub(in crate::gui_core::gui_library) fn frame_with_window(
+    id: GuiListId,
+    state: State,
+    tabs: Vec<Category>,
+    pick: Option<GuiRowKey>,
+    window: GuiRowSwitchFrame,
+) -> GuiSummaryFrame {
+    build(id, state, tabs, pick, Some(window))
+}
+
+/// The one panel build (design D1, D4): the shared Hide played filter, the
+/// active tab, its counts, its art shape, its pick, and its own control row.
+fn build(
+    id: GuiListId,
+    state: State,
+    tabs: Vec<Category>,
+    pick: Option<GuiRowKey>,
+    window: Option<GuiRowSwitchFrame>,
 ) -> GuiSummaryFrame {
     let mut tabs: Vec<Category> = tabs
         .into_iter()
@@ -121,6 +150,8 @@ pub(in crate::gui_core::gui_library) fn frame(
     let active_tab = &tabs[active];
     let hide_played = active_tab.supports_hide_played.then_some(state.hide_played);
     let art_shape = active_tab.art_shape;
+    // Only `Recent` carries a rolling-window switch (design D4).
+    let window_switch = window.filter(|_| active_tab.tab == GuiSummaryTab::Recent);
     let rows: Arc<[GuiListRowFrame]> = Arc::from(std::mem::take(&mut tabs[active].rows));
     let selected = pick.filter(|key| rows.iter().any(|row| row.key == *key));
     GuiSummaryFrame {
@@ -128,7 +159,7 @@ pub(in crate::gui_core::gui_library) fn frame(
         tabs: tab_frames,
         mode: state.mode,
         hide_played,
-        window_switch: None,
+        window_switch,
         art_shape,
         selected,
         rows,

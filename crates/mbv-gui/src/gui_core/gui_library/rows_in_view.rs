@@ -211,12 +211,13 @@ fn row_source(
         GuiRowArtScope::Music => music_row_source(app, id),
         // The panel's rows name the branch-scoped keys its destinations mint
         // (design D5 of `library-summary-panel`): the Shows Recent, Upcoming,
-        // and Favourites keys and the Movies Recent and Favourites keys resolve
-        // through the same readers their trees' rows use, and a destination
-        // that paints a panel adds its own keys here as its projection lands.
-        GuiRowArtScope::Shows | GuiRowArtScope::Summary => {
-            shows_row_source(app, gui, id).or_else(|| movies_row_source(app, gui, id))
-        }
+        // and Favourites keys, the Movies Recent and Favourites keys, and the
+        // feed-view Recent and Favourites keys resolve through the same readers
+        // their lists' rows use, and a destination that paints a panel adds its
+        // own keys here as its projection lands.
+        GuiRowArtScope::Shows | GuiRowArtScope::Summary => shows_row_source(app, gui, id)
+            .or_else(|| movies_row_source(app, gui, id))
+            .or_else(|| feed_summary_row_source(app, gui, id)),
         GuiRowArtScope::Podcasts => podcast_row_source(app, id),
         GuiRowArtScope::Audiobooks => {
             let lib_idx = super::audiobooks_projection::audiobooks_destination(app)?;
@@ -264,6 +265,17 @@ fn shows_row_source(app: &App, gui: &GuiClientState, row: &str) -> Option<GuiRow
 /// the grouped tree's letter rows and the flat list read it.
 fn movies_row_source(app: &App, gui: &GuiClientState, row: &str) -> Option<GuiRowSource> {
     let item_id = super::movies_projection::keys::movies_item_id(row)?;
+    let lib_idx = active_library_index(app)?;
+    emby_row_source(&super::emby_projection::emby_item(
+        app, gui, lib_idx, item_id,
+    )?)
+}
+
+/// The row art source of a feed-view summary row (design D5 of
+/// `library-summary-panel`), by its branch-scoped key: the video's own image, as
+/// the tree's video rows read it.
+fn feed_summary_row_source(app: &App, gui: &GuiClientState, row: &str) -> Option<GuiRowSource> {
+    let item_id = super::emby_projection::feed_summary_video(row)?;
     let lib_idx = active_library_index(app)?;
     emby_row_source(&super::emby_projection::emby_item(
         app, gui, lib_idx, item_id,

@@ -1,7 +1,9 @@
-//! Tests of the GUI Library's feed-group tree load path (change
-//! `homevideos-grouped-tree-view` design D5): a feed-view library loads no
-//! group's videos until the user opens that group, and a group whose fetch
-//! failed retries on reopening alone. The Emby boundary is the in-memory mock
+//! Tests of the GUI Library's feed-view load path (change
+//! `homevideos-grouped-tree-view` design D5; change `library-summary-panel`
+//! design D4): opening a feed-view library loads the summary panel's `All` and
+//! favourites lists eagerly while every closed folder band stays unloaded, a
+//! user's open loads its own folder alone, and a group whose fetch failed
+//! retries on reopening alone. The Emby boundary is the in-memory mock
 //! transport, so no request leaves the process and no worker outlives the
 //! assertion.
 
@@ -9,8 +11,9 @@ use super::*;
 
 use mbv_client_core::state::events::PendingSeriesLanding;
 
-/// The `Incoming` band's row key, as the tree's open control names it.
-const INCOMING_KEY: &str = "emby-feed-group:incoming";
+/// The response for every request that reads the library's own list: the
+/// summary panel's `Recent` tab fetches it on open.
+const ALL_NEEDLE: &str = "ParentId=lib-youtube";
 
 /// A root folder band's row key.
 fn folder_key(id: &str) -> String {
@@ -23,6 +26,16 @@ fn fetching_target(app: &App) -> Option<FeedHomeVideoSelection> {
         .feed_home_video
         .as_ref()
         .and_then(|state| state.fetching.clone())
+}
+
+/// Whether `lib_idx`'s favourites store holds a landed list.
+fn favourites_landed() -> bool {
+    stub_gui_state(|gui| {
+        matches!(
+            gui.favourites.get(FEED_ID),
+            Some(crate::gui_core::gui_library::GuiSectionRequest::Landed(_))
+        )
+    })
 }
 
 /// A feed-view library whose root listing holds two named folders, with no
@@ -46,6 +59,16 @@ fn closed_feed_app(http: &MockHttp) -> App {
     app
 }
 
+/// The empty answer the favourites request reads, so the panel's `Favourites`
+/// tab has no card of its own.
+fn respond_empty_favourites(http: &MockHttp) {
+    http.respond_when(
+        "Filters=IsFavorite",
+        200,
+        r#"{"Items":[],"TotalRecordCount":0}"#,
+    );
+}
+
 /// Open the library as the tab's activation does (the root listing and
 /// favourites check) and run the destination's load pass: the state a painted
 /// frame leaves.
@@ -63,72 +86,54 @@ fn open_and_land_root_listing(app: &mut App) {
     ensure_gui_destination(app, GuiDestinationKind::Library { lib_idx: 0 });
 }
 
-/// A feed-view library whose every group is closed loads no group's videos
-/// (change `homevideos-grouped-tree-view` design D5): the open loads the root
-/// folder listing and its counts alone, which the closed folder bands read, so
-/// no `All` list and no folder list is fetched and no fetch is outstanding.
+/// Contract (change `library-summary-panel` design D4): opening a feed-view
+/// library loads the summary panel's `Recent` and `Favourites` lists eagerly
+/// while every closed folder band stays unloaded, so the panel paints on the
+/// open and no closed group's videos are fetched.
 #[test]
-fn a_closed_feed_tree_fetches_no_groups_videos() {
+fn an_open_loads_the_panels_lists_and_keeps_folders_lazy() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
-    http.respond_repeated(200, VIDEO_BODY, 6);
+    http.respond_when(ALL_NEEDLE, 200, VIDEO_BODY);
+    respond_empty_favourites(&http);
     let mut app = closed_feed_app(&http);
 
     open_and_land_root_listing(&mut app);
+    land_until_fetched(&mut app);
 
     assert!(
-        fetching_target(&app).is_none(),
-        "no group's fetch is outstanding while every group is closed"
+        favourites_landed(),
+        "the Favourites tab's list lands on the open"
+    );
+    let state = app.libs_for_test()[0].feed_home_video.as_ref().unwrap();
+    assert!(
+        state.items.contains_key(&FeedHomeVideoSelection::All),
+        "the Recent tab's All list lands on the open"
     );
     assert!(
         cached_folder_ids(&app, "folder-1").is_empty(),
         "a closed folder band loads no folder list"
     );
-    let state = app.libs_for_test()[0].feed_home_video.as_ref().unwrap();
     assert!(
-        !state.items.contains_key(&FeedHomeVideoSelection::All),
-        "the All list loads only when Incoming opens"
+        cached_folder_ids(&app, "folder-2").is_empty(),
+        "every closed folder band stays unloaded"
     );
 }
 
-/// Opening `Incoming` fetches the library's `All` list and nothing else
-/// (design D5): the band's own target is the one fetch the open starts.
+/// A folder band's open loads that folder's list and nothing else (design D5):
+/// the band the user opens is the one target its open starts, and the panel's
+/// already-loaded `All` list is not fetched again.
 #[test]
-fn opening_incoming_fetches_the_all_list_alone() {
+fn opening_a_folder_band_loads_that_folders_list_alone() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
-    http.respond_repeated(200, VIDEO_BODY, 6);
+    http.respond_when(ALL_NEEDLE, 200, VIDEO_BODY);
+    http.respond_when("ParentId=folder-1", 200, VIDEO_BODY);
+    respond_empty_favourites(&http);
     let mut app = closed_feed_app(&http);
     open_and_land_root_listing(&mut app);
-
-    open_feed_group(&mut app, INCOMING_KEY);
-
-    assert_eq!(
-        fetching_target(&app),
-        Some(FeedHomeVideoSelection::All),
-        "the Incoming band's open starts the All fetch"
-    );
     land_until_fetched(&mut app);
-    let state = app.libs_for_test()[0].feed_home_video.as_ref().unwrap();
-    assert!(
-        state.items.contains_key(&FeedHomeVideoSelection::All),
-        "the All list landed"
-    );
-    assert!(
-        cached_folder_ids(&app, "folder-1").is_empty(),
-        "a folder band stays unloaded while Incoming is the open group"
-    );
-}
-
-/// Opening a folder band fetches that folder's list and nothing else (design
-/// D5): the folder the band names is the one target its open loads.
-#[test]
-fn opening_a_folder_band_fetches_that_folders_list_alone() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let http = MockHttp::new();
-    http.respond_repeated(200, VIDEO_BODY, 6);
-    let mut app = closed_feed_app(&http);
-    open_and_land_root_listing(&mut app);
+    let opened = http.request_count();
 
     open_feed_group(&mut app, &folder_key("folder-1"));
 
@@ -143,10 +148,10 @@ fn opening_a_folder_band_fetches_that_folders_list_alone() {
         vec!["vid-1"],
         "the folder's items landed"
     );
-    let state = app.libs_for_test()[0].feed_home_video.as_ref().unwrap();
-    assert!(
-        !state.items.contains_key(&FeedHomeVideoSelection::All),
-        "the All list stays unloaded while a folder band is the open group"
+    assert_eq!(
+        http.request_count(),
+        opened + 1,
+        "the open issued that folder's one request"
     );
 }
 
@@ -160,9 +165,12 @@ fn opening_a_folder_band_fetches_that_folders_list_alone() {
 fn a_folder_band_the_root_listing_does_not_name_fetches_nothing() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
-    http.respond_repeated(200, VIDEO_BODY, 6);
+    http.respond_when(ALL_NEEDLE, 200, VIDEO_BODY);
+    http.respond_when("ParentId=folder-3", 200, VIDEO_BODY);
+    respond_empty_favourites(&http);
     let mut app = closed_feed_app(&http);
     open_and_land_root_listing(&mut app);
+    land_until_fetched(&mut app);
     let opened = http.request_count();
 
     open_feed_group(&mut app, &folder_key("folder-3"));
@@ -211,14 +219,12 @@ fn a_folder_band_the_root_listing_does_not_name_fetches_nothing() {
 fn a_failed_group_fetch_retries_on_reopen_and_not_on_a_repaint() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
-    http.respond_when(
-        "Filters=IsFavorite",
-        200,
-        r#"{"Items":[],"TotalRecordCount":0}"#,
-    );
+    http.respond_when(ALL_NEEDLE, 200, VIDEO_BODY);
     http.respond_when("ParentId=folder-1", 500, "");
+    respond_empty_favourites(&http);
     let mut app = closed_feed_app(&http);
     open_and_land_root_listing(&mut app);
+    land_until_fetched(&mut app);
 
     open_feed_group(&mut app, &folder_key("folder-1"));
     land_until_fetched(&mut app);
@@ -261,7 +267,9 @@ fn a_failed_group_fetch_retries_on_reopen_and_not_on_a_repaint() {
 fn a_failed_feed_folder_fetch_disarms_deferred_navigation() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
+    http.respond_when(ALL_NEEDLE, 200, VIDEO_BODY);
     http.respond_when("ParentId=folder-1", 500, "");
+    respond_empty_favourites(&http);
     let mut app = emby_app(&http, "homevideos", FEED_ID, "YouTube");
     app.config_for_test(|config| config.feed_view_libraries.push("youtube".into()));
     app.edit_library_for_test(0, |library| {
@@ -281,6 +289,12 @@ fn a_failed_feed_folder_fetch_disarms_deferred_navigation() {
         switch_tab: true,
         episode_id: None,
     });
+
+    // The library's open pass starts the summary panel's eager `All` fetch
+    // first, and one fetch runs at a time, so the folder's own open waits for
+    // that list to land.
+    ensure_gui_destination(&mut app, GuiDestinationKind::Library { lib_idx: 0 });
+    land_until_fetched(&mut app);
 
     open_feed_group(&mut app, &folder_key("folder-1"));
     land_until_fetched(&mut app);

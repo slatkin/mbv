@@ -241,7 +241,8 @@ fn the_plain_rows_fill_the_year_runtime_and_genre_columns() {
 
 /// Contract (change `homevideos-grouped-tree-view` design D2): a tree video row
 /// carries no Fact column. Its `date_added` rides the trailing trail as a date
-/// rather than a column, and the programme (root folder) stays under the title.
+/// rather than a column, and the runtime stays under the title because the
+/// folder band above the row already names the channel.
 #[test]
 fn the_feed_tree_rows_trail_their_date_added() {
     let _guard = TestStateDirGuard::new();
@@ -249,10 +250,20 @@ fn the_feed_tree_rows_trail_their_date_added() {
     clip.item_type = "Video".into();
     clip.date_added = crate::gui_core::test_support::date_added_secs_ago(0);
     clip.parent_id = "f-1".into();
-    let mut app = home_video_app(&[("f-1", "Channel 1")], vec![clip]);
+    clip.runtime_ticks = 90 * mbv_emby_model::TICKS_PER_SECOND;
+    let mut app = home_video_app(&[("f-1", "Channel 1")], vec![clip.clone()]);
+    app.edit_library_for_test(0, |library| {
+        let state = library
+            .feed_home_video
+            .get_or_insert_with(FeedHomeVideoState::default);
+        state.folder_counts.insert("f-1".into(), 1);
+        state
+            .items
+            .insert(FeedHomeVideoSelection::Folder("f-1".into()), vec![clip]);
+    });
 
     let frame = section_of(&mut app);
-    let painted = row(&frame.list, "emby-feed-incoming:v-1");
+    let painted = row(&frame.list, "emby-feed-folder:f-1:v-1");
 
     assert!(
         painted.columns.is_empty(),
@@ -271,8 +282,8 @@ fn the_feed_tree_rows_trail_their_date_added() {
     assert!(!trail.text.is_empty(), "the trail names the day added");
     assert_eq!(
         painted.cells.subtitle.as_deref(),
-        Some("Channel 1"),
-        "the programme stays under the title"
+        Some("1:30"),
+        "the runtime stays under the title, the band naming the channel"
     );
 }
 

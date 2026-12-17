@@ -22,6 +22,7 @@ pub(super) mod neutral;
 pub(super) mod resolve;
 pub(super) mod rows;
 
+pub(in crate::gui_core::gui_library) use self::feed_tree::keys::summary_video as feed_summary_video;
 pub(in crate::gui_core::gui_library) use self::feed_tree::select_row as select_feed_tree_row;
 
 use mbv_emby_model::EmbyItem;

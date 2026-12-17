@@ -1,56 +1,33 @@
-//! The feed-view tree's rows (change `homevideos-grouped-tree-view` design D2):
-//! one band row for `Incoming`, `Favourites`, and each non-empty root folder,
-//! and one video row under each.
+//! The feed-view tree's rows (change `homevideos-grouped-tree-view` design D2;
+//! change `library-summary-panel` design D4): one band row for each non-empty
+//! root folder, and one video row under each. The labels the summary panel's
+//! cards paint are `summary.rs`'s.
 //!
 //! A band is a `Collection` row: it opens and closes and carries the trailing
-//! count its group holds — and, on `Incoming` alone, the rolling-window switch.
-//! A video row is a depth-1 `Root` row with its art thumb, its played or resume
-//! mark, its short `date_added` trail, and the play and enqueue hover actions.
-//! The rows are the flat feed list's own row facts (the shared
-//! [`emby_row`](super::super::rows::emby_row) builder), so the two projections
-//! cannot disagree about a title, a date, or a play state.
-
-use std::collections::HashMap;
+//! count its group holds. A video row is a depth-1 `Root` row with its art
+//! thumb, its played or resume mark, its short `date_added` trail, and the play
+//! and enqueue hover actions. The rows are the flat feed list's own row facts
+//! (the shared [`emby_row`](super::super::rows::emby_row) builder), so the
+//! projection cannot disagree with the TUI about a title, a date, or a play
+//! state.
 
 use mbv_client_core::App;
 use mbv_emby_model::EmbyItem;
-use mbv_ui_model::feed::IncomingWindow;
 
 use crate::bridge::frame::list::{
     GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame,
-    GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiRowSwitchFrame, GuiRowSwitchOptionFrame,
+    GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
 use crate::gui_core::gui_library::list_layout::GuiListLayout;
-use crate::gui_core::gui_library::neutral_common::{WINDOW_CHOICES, child_count};
+use crate::gui_core::gui_library::neutral_common::child_count;
 
 use super::super::neutral::item_row;
-use super::super::rows::{emby_row, programme_of};
+use super::super::rows::emby_row;
 use super::keys;
 
-/// The accessible name of the `Incoming` band's window switch.
-const WINDOW_SWITCH_LABEL: &str = "Incoming window";
-
-/// Which band a video row hangs under (design D2): the branch-scoped key
-/// prefix, and the subtitle the branch names.
-#[derive(Clone, Copy, Debug)]
-pub(super) enum VideoBranch<'a> {
-    /// The library-wide `Incoming` stream: the programme is the subtitle.
-    Incoming,
-    /// The library's favourites: the programme is the subtitle.
-    Favourites,
-    /// One root folder's videos: the runtime is the subtitle.
-    Folder(&'a str),
-}
-
-/// One band row (design D2): a `Collection` row that opens and closes, paints
-/// the trailing cell it is given, and carries its inline switch when it has one.
-pub(super) fn band_row(
-    key: String,
-    title: &str,
-    count: usize,
-    noun: &str,
-    switch: Option<GuiRowSwitchFrame>,
-) -> GuiListRowFrame {
+/// One band row (design D2): a `Collection` row that opens and closes and
+/// paints the trailing cell it is given.
+pub(super) fn band_row(key: String, title: &str, count: usize, noun: &str) -> GuiListRowFrame {
     GuiListRowFrame {
         key: GuiRowKey::new(key),
         role: GuiRowRole::Collection,
@@ -73,50 +50,26 @@ pub(super) fn band_row(
             actions: Vec::new(),
             toggle: true,
         },
-        switch,
+        switch: None,
     }
 }
 
-/// The `Incoming` band's rolling-window switch (design D4): one option per
-/// window of the shared vocabulary, the active one marked, each option's key
-/// the string a `RowChoice` act names.
-pub(super) fn window_switch(window: IncomingWindow) -> GuiRowSwitchFrame {
-    GuiRowSwitchFrame {
-        label: WINDOW_SWITCH_LABEL.to_owned(),
-        options: WINDOW_CHOICES
-            .iter()
-            .map(|(key, choice)| GuiRowSwitchOptionFrame {
-                key: crate::bridge::frame::list::GuiChoiceKey::new(*key),
-                label: (*key).to_owned(),
-                active: *choice == window,
-            })
-            .collect(),
-    }
-}
-
-/// One video row (design D2): a depth-1 `Root` row under its band, with its art
-/// thumb, its played or resume mark, its short `date_added` trail, and the play
-/// and enqueue hover actions it offers.
+/// One video row (design D2): a depth-1 `Root` row under `folder_id`'s band,
+/// with its art thumb, its played or resume mark, its short `date_added` trail,
+/// and the play and enqueue hover actions it offers. The band already names the
+/// channel, so the row names the runtime instead and its second line never
+/// stays blank.
 pub(super) fn video_row(
     app: &App,
     layout: Option<GuiListLayout>,
     item: &EmbyItem,
-    branch: VideoBranch<'_>,
-    programmes: &HashMap<&str, &str>,
+    folder_id: &str,
 ) -> GuiListRowFrame {
-    let programme = match branch {
-        VideoBranch::Incoming | VideoBranch::Favourites => programme_of(item, programmes),
-        VideoBranch::Folder(_) => None,
-    };
-    let mut row = emby_row(app, layout, item, programme, None);
-    // A folder band already names the channel, so its rows name the runtime
-    // instead and the second line never stays blank (design D2).
-    if matches!(branch, VideoBranch::Folder(_)) {
-        row.subtitle.clone_from(&row.runtime);
-    }
+    let mut row = emby_row(app, layout, item, None, None);
+    row.subtitle.clone_from(&row.runtime);
     let base = item_row(&row, &[]);
     GuiListRowFrame {
-        key: GuiRowKey::new(video_key(&branch, &item.id)),
+        key: GuiRowKey::new(video_key(folder_id, &item.id)),
         role: GuiRowRole::Root,
         depth: 1,
         cells: GuiRowCellsFrame {
@@ -132,19 +85,15 @@ pub(super) fn video_row(
     }
 }
 
-/// The row key of one video under `branch` (design D2): the band's own key
-/// prefix, so the same video under two bands is two rows.
-pub(super) fn video_key(branch: &VideoBranch<'_>, item_id: &str) -> String {
-    match branch {
-        VideoBranch::Incoming => keys::incoming_video(item_id),
-        VideoBranch::Favourites => keys::favourites_video(item_id),
-        VideoBranch::Folder(folder_id) => keys::folder_video(folder_id, item_id),
-    }
+/// The row key of one video under the folder band `folder_id` (design D2): the
+/// band's own key prefix, so the same video under two bands is two rows.
+pub(super) fn video_key(folder_id: &str, item_id: &str) -> String {
+    keys::folder_video(folder_id, item_id)
 }
 
 /// A row's short `date_added` trail (design D2): the `Date` cell, and no cell
 /// while the item carries no parseable date.
-fn date_segment(date: Option<String>) -> Option<GuiMetaSegmentFrame> {
+pub(super) fn date_segment(date: Option<String>) -> Option<GuiMetaSegmentFrame> {
     date.map(|text| GuiMetaSegmentFrame {
         text,
         kind: GuiMetaKindFrame::Date,

@@ -127,6 +127,7 @@ fn app_with_feed_group() -> App {
             .nav_stack
             .push(super::level("lib-feed", "YouTube", vec![folder]));
         library.feed_home_video = Some(FeedHomeVideoState {
+            folder_counts: [("folder-1".to_string(), 1)].into_iter().collect(),
             items: [(FeedHomeVideoSelection::All, vec![movie("vid-1", "Clip")])]
                 .into_iter()
                 .collect(),
@@ -244,10 +245,12 @@ fn the_grouped_tree_holds_the_checked_members_movies_alone() {
     assert_eq!(movies, ["movies-letter:m-a"]);
 }
 
-/// A feed-view library paints its own group tree, not a flat feed-group list
-/// (change `homevideos-grouped-tree-view` design D1, D2): its header carries no
-/// collection dropdown — the bands are the groups — and its rows are the
-/// `Incoming` band, the `Favourites` band, the spacer, and the folder bands.
+/// A feed-view library paints its own folder tree, not a flat feed-group list
+/// (change `homevideos-grouped-tree-view` design D1, D2; change
+/// `library-summary-panel` design D4): its header carries no collection
+/// dropdown — the bands are the folders — and its rows are the folder bands and
+/// their videos, the recent and favourite categories having moved into the
+/// summary panel above it.
 #[test]
 fn a_feed_view_library_paints_its_group_tree_without_a_selector() {
     let mut app = app_with_feed_group();
@@ -270,8 +273,8 @@ fn a_feed_view_library_paints_its_group_tree_without_a_selector() {
             .list
             .rows
             .iter()
-            .any(|row| row.key.as_str() == "emby-feed-group:incoming"),
-        "the tree paints its Incoming band"
+            .any(|row| row.key.as_str() == "emby-feed-group:folder:folder-1"),
+        "the tree paints its folder bands"
     );
 }
 
