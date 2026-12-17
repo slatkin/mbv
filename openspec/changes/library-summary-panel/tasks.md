@@ -2,7 +2,7 @@
 
 ## 1. Launch-State Persistence (`mbv-config`)
 
-- [ ] 1.1 Extend `GuiLaunchState` in `crates/mbv-config/src/gui_launch_state.rs` with `summary_prefs: Vec<GuiLaunchSummaryPrefs>` (`GuiLaunchSummaryMode::{Carousel, List}`, `hide_played: bool`) and generalize `feed_incoming_windows` to `incoming_windows` with `#[serde(default, alias = "feed_incoming_windows")]`. Add unit tests in `crates/mbv-config/src/tests/gui_launch_state.rs` verifying round-trip serialization, backward-compatible defaults on pre-change files, and legacy `feed_incoming_windows` alias loading; verify with `make test PKG=mbv-config`.
+- [x] 1.1 Extend `GuiLaunchState` in `crates/mbv-config/src/gui_launch_state.rs` with `summary_prefs: Vec<GuiLaunchSummaryPrefs>` (`GuiLaunchSummaryMode::{Carousel, List}`, `hide_played: bool`) and generalize `feed_incoming_windows` to `incoming_windows` with `#[serde(default, alias = "feed_incoming_windows")]`. Add unit tests in `crates/mbv-config/src/tests/gui_launch_state.rs` verifying round-trip serialization, backward-compatible defaults on pre-change files, and legacy `feed_incoming_windows` alias loading; verify with `make test PKG=mbv-config`.
 
 ## 2. Neutral Summary Frame, Intents, Core State & Artwork Scope (`mbv-gui` bridge & core)
 
