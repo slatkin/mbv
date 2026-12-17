@@ -1768,8 +1768,7 @@ The group holds, in order, the refresh icon button, then the dropdown or
 selection label where one applies, then the sort control where one applies;
 the refresh and the sort control share one 28 px
 icon-button part with a per-instance label, and the Playlists screen's
-refresh paints the same part (design D2). Podcasts, Feeds, an Emby feed-group
-library, and a non-Music aggregate
+refresh paints the same part (design D2). Podcasts, Feeds, and a non-Music aggregate
 destination paint their collection dropdown on the header line, over the
 shared `LibraryDropdown` presentation — an aggregate's collections are its
 member libraries (change `aggregate-libraries` design D4), and an aggregated
@@ -1805,8 +1804,7 @@ menu repeated the buttons and offered nothing new.
 
 The collection dropdown is one component for every destination that has
 collections (gui-collection-dropdown design D6; change `aggregate-libraries`
-design D4): Podcasts, Feeds, an Emby library in feed-group mode, and a
-non-Music aggregate destination paint it — the aggregate's member libraries
+design D4): Podcasts, Feeds, and a non-Music aggregate destination paint it — the aggregate's member libraries
 are its collections, as an aggregated Subsonic Music destination's member
 folders are (change `add-subsonic-service` design D13) — and no other
 destination does.
@@ -1817,11 +1815,8 @@ the same prop-driven dropdown presentation — All and Favourites
 paints none: its views are rows of its tree. It is
 not a collection filter and adds no key. A Grouped Music
 destination is excluded from favourites everywhere (design D11): its header
-paints no view dropdown, so the collection dropdown is its only one. A
-feed-group
-header paints the collection dropdown beside the view one; while the view is
-a favourites view the collection dropdown does not paint, because the view lists
-the whole library. Its closed state is one trigger that
+paints no view dropdown, so the collection dropdown is its only one. The
+closed state is one trigger that
 names the selection — `All`, the one checked collection's name, or the count
 with the destination's noun (`2 folders`) — with a `Clear` control while the
 selection is not All. A press on `Clear` selects All without opening
@@ -1969,7 +1964,7 @@ sends with no press behind it.
 
 The collection commands serve every destination that has a dropdown, and
 their `target` is a `GuiCollectionTarget`: the Grouped Music library, a
-Podcasts library, a feed-group Emby library, or a non-Music aggregate
+Podcasts library, or a non-Music aggregate
 destination at its lead library index, or the Feeds tab. A Grouped Music
 destination is of either Service: an Emby library, or a Subsonic folder with
 an aggregate at its lead folder's index (change `add-subsonic-service` design
@@ -2019,11 +2014,9 @@ logs and changes nothing.
 The plain Emby-library commands name their library by its `libIdx` and its
 content by the stable Service id the frame painted (row 8.1):
 `embySelect` (`libIdx`, `row`) selects the row the Hero shows. The
-feed-group mode's folder selection is the dropdown's own `collectionToggle`
-and `collectionAll` commands over an `embyFeed` target, so no Emby-specific
-feed-group command rides: the folder a press names is the stable root id
-the frame carries, and a folder the root listing no longer holds logs and
-changes nothing. `embyPlay` (`libIdx`, `itemId`) — the command Enter and a
+homevideos feed view's groups open and close through the tree's own
+`OpenCollection` row act, not through the dropdown's commands: the group row
+a press names is the stable group key the frame carries. `embyPlay` (`libIdx`, `itemId`) — the command Enter and a
 double-click both send — runs the shared library play path, whose
 folder-play rule expands a folder or a boxset into its playable content, so
 the queue is replaced with the folder's items and no nested list opens;
@@ -2286,8 +2279,9 @@ The GUI keeps its own launch location (design D9). It is the only launch
 location: the core carries no launch restoration of its own. The GUI file
 (`mbv_config::load_gui_launch_state` and `save_gui_launch_state`) holds the
 destination, one entry per collection destination whose selection the
-session changed: the checked Music groups, Podcast shows, Feeds subscriptions,
-or Emby feed-group folders, and the album each Music group last showed; one
+session changed: the checked Music groups, Podcast shows, or Feeds subscriptions,
+and the album each Music group last showed; the open group and Incoming window
+of each Emby homevideos feed view; one
 `shows` entry per Shows destination whose open section the session changed;
 one entry per flat list whose sort or layout the session changed, keyed by
 destination identity (gui-flat-list-sort design D10); one `picks` entry per

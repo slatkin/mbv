@@ -1070,10 +1070,10 @@ The GUI Library panel SHALL show no pill row and no selector row between the top
 - **THEN** the heading keeps its mark and name, and a Search control paints where the field was
 - **AND** a press on the Search control opens the filter field under it, over the list rows
 
-#### Scenario: A feed-group header paints both triggers
+#### Scenario: A homevideos feed-view header paints no dropdown triggers
 
-- **WHEN** an Emby library in feed-group mode paints its All view
-- **THEN** the collection dropdown trigger sits directly to the left of the view dropdown trigger, and the sort control is the line's rightmost item
+- **WHEN** an Emby homevideos feed-view library paints its tree
+- **THEN** the title line shows no collection dropdown trigger, no view dropdown trigger, and no sort control
 
 #### Scenario: No destination paints a pill row
 
@@ -1128,9 +1128,9 @@ The sort control SHALL sit on the list header's title line as its rightmost item
 - **WHEN** a Movies library paints
 - **THEN** the title line shows the Service mark at the left, then the refresh button, then the List layout switch, then the view dropdown trigger, then the sort control at the right end
 
-#### Scenario: A feed-group library title line
+#### Scenario: A homevideos feed-view title line
 
-- **WHEN** an Emby homevideos library in feed-group mode paints its tree
+- **WHEN** an Emby homevideos feed-view library paints its tree
 - **THEN** the title line shows the Service mark at the left, the filter field, and the refresh button, with no List layout switch, no dropdown trigger, and no sort control
 
 ### Requirement: A press selects one sort
@@ -1153,10 +1153,10 @@ A press on a sort choice SHALL make it the only active choice and SHALL re-sort 
 
 Title SHALL order rows by title ascending: the Emby sort name, the book title, and the episode or entry title. Author SHALL order books by the author sort key and then the title. Newest SHALL put the latest date first and Oldest the earliest first. Emby rows and books SHALL use the date they were added to the server. Podcast episodes and Feeds entries SHALL use their publish date. A row with no date SHALL stay last in both date sorts.
 
-#### Scenario: Oldest on a feed-group folder
+#### Scenario: A homevideos folder group lists newest first
 
-- **WHEN** the user sorts an Emby feed-group folder by Oldest
-- **THEN** the list shows the earliest added video first, and a video with no date shows last
+- **WHEN** the user opens an Emby homevideos folder group
+- **THEN** its videos list newest-first by date added, a video with no date shows last, and no sort control shows
 
 #### Scenario: Newest on Audiobooks
 
@@ -1201,7 +1201,7 @@ The GUI Library list header of a Service destination SHALL show the destination'
 
 #### Scenario: An Emby homevideos feed view shows the Emby mark
 
-- **WHEN** the user opens an Emby library tab in feed-group mode whose content comes from YouTube
+- **WHEN** the user opens an Emby homevideos feed-view library whose content comes from YouTube
 - **THEN** the list header shows the Emby mark, not the YouTube mark
 
 #### Scenario: Music shows the Emby mark
@@ -1363,7 +1363,7 @@ Each destination SHALL keep its own selection while the GUI Client runs. Every c
 
 #### Scenario: Non-Music selections survive a restart
 
-- **GIVEN** the GUI Client quit with a show checked in Podcasts, a subscription checked in Feeds, and a folder open in an Emby feed-group library
+- **GIVEN** the GUI Client quit with a show checked in Podcasts, a subscription checked in Feeds, and a folder group open in an Emby homevideos feed-view library
 - **WHEN** the GUI Client starts again
 - **THEN** Podcasts and Feeds open with those collections checked, and that Emby library opens with that folder group open
 
@@ -1971,7 +1971,7 @@ A destination SHALL supply the row's data and the meaning of its acts, and SHALL
 #### Scenario: An Emby library row carries the shared play state
 
 - **GIVEN** a plain Emby library row whose item is played, partly played with a resumable position, or not played
-- **WHEN** the row paints, in plain mode or in feed-group mode
+- **WHEN** the row paints, in plain mode or in an Emby homevideos feed view
 - **THEN** a played item's row shows the played mark and the played look
 - **AND** a partly played item's row shows the unplayed mark and the unplayed look
 - **AND** a row of an item that is not played shows the unplayed mark
@@ -2643,7 +2643,7 @@ In a Shows tree, an open series row in view whose seasons are not loaded SHALL l
 
 ### Requirement: Every GUI Library list header shows a refresh button
 
-The list header of every GUI Library destination SHALL show a refresh button on its title line: Home, Music, Shows, each plain Emby library, an Emby library in feed-group mode, Audiobooks, Podcasts, and Feeds. It SHALL sit directly to the left of the dropdown trigger, or of the sort control where there is no trigger, or at the right end of the title line where there is neither, as in Music. Where the title line also carries a List layout switch, the switch SHALL sit directly to the right of the refresh button and every dropdown trigger and the sort control SHALL follow it.
+The list header of every GUI Library destination SHALL show a refresh button on its title line: Home, Music, Shows, each plain Emby library, an Emby homevideos feed view, Audiobooks, Podcasts, and Feeds. It SHALL sit directly to the left of the dropdown trigger, or of the sort control where there is no trigger, or at the right end of the title line where there is neither, as in Music. Where the title line also carries a List layout switch, the switch SHALL sit directly to the right of the refresh button and every dropdown trigger and the sort control SHALL follow it.
 
 #### Scenario: Home title line
 
