@@ -112,7 +112,7 @@ fn location_with_movies_state() -> GuiLaunchState {
 }
 
 /// The Movies view mode and the Movies collection target round-trip under
-/// their snake_case on-disk names (design D7).
+/// their `snake_case` on-disk names (design D7).
 #[test]
 fn gui_launch_state_round_trips_movies_view_mode_and_collection_target() {
     let state = location_with_movies_state();

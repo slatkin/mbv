@@ -195,8 +195,7 @@ fn playing_body() -> GuiListFrame {
     }
 }
 
-/// The body's header: the frame's title line, which neither fixture's tests
-/// read.
+/// The body's header: the frame's title line, which no fixture test reads.
 fn body_header() -> Box<GuiListHeaderFrame> {
     Box::new(GuiListHeaderFrame {
         heading: GuiListHeadingFrame::Title("Ancillary Justice".to_owned()),
