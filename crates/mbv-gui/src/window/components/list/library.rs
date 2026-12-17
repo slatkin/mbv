@@ -25,8 +25,12 @@ mod keys;
 mod rail;
 mod rows;
 mod source;
-mod tree;
-mod view;
+// The summary panel paints the Library list's own rows through the base
+// (`library-summary-panel` design D3), so it reads the list's row fill tokens
+// and the tree's row heights: those two parts are visible to LIST, and to
+// nothing outside it.
+pub(in crate::window::components::list) mod tree;
+pub(in crate::window::components::list) mod view;
 
 pub use keys::route_library_list_key;
 pub use tree::LibraryTreeView;

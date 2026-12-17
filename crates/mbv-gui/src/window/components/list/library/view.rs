@@ -20,6 +20,7 @@ use std::sync::Arc;
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiListNoticeKind, GuiRowKey};
+use crate::bridge::frame::summary::GuiSummaryFrame;
 use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
 use crate::gui_core::GuiListLayout;
 use crate::window::channel::CoreLink;
@@ -30,6 +31,7 @@ use crate::window::components::list::library::heights::library_heights;
 use crate::window::components::list::library::rail::LibraryLetterRail;
 use crate::window::components::list::library::rows::rail_entries;
 use crate::window::components::list::library::source::{LibraryListSource, painted_pick};
+use crate::window::components::list::summary_panel::LibrarySummaryPanel;
 use crate::window::components::list::viewport::{
     Collapse, RowLayout, ViewportWiring, layout_change_scroll_top, list_viewport, remap_scroll_top,
     reset_scroll_top, use_list_rows,
@@ -91,8 +93,10 @@ pub(super) const SECTION_HEADING_TOKENS: &str = "--list-heading-padding: 0 8px 4
 /// line between them; and its fills (tree-list-visual-hierarchy design D3; user
 /// request 2026-12-14): a top-level row rests on the level-1 fill, a row inside
 /// a well rests on the well's darker fill, and every Library row, flat or tree,
-/// selects on the same raised fill. A row paints through `row_fill` alone.
-pub(super) const LIST_TOKENS: &str = "--list-frame-divider: 0; --list-row-fill: var(--ef-bg0); --list-row-fill-nested: var(--ef-bg-dim); --list-row-fill-selected: var(--ef-bg2);";
+/// selects on the same raised fill. A row paints through `row_fill` alone. The
+/// summary panel sets them too, because its rows are the same rows
+/// (`library-summary-panel` design D3).
+pub(in crate::window::components::list) const LIST_TOKENS: &str = "--list-frame-divider: 0; --list-row-fill: var(--ef-bg0); --list-row-fill-nested: var(--ef-bg-dim); --list-row-fill-selected: var(--ef-bg2);";
 
 /// The height a list's painted content takes when nothing caps it (task 6.4c):
 /// its one notice line, its rows at the level's heights, and the shell's
@@ -117,14 +121,24 @@ pub fn library_list_content_height(frame: &GuiListFrame) -> f32 {
     notice + rows + SHELL_PADDING_PX
 }
 
-/// One Library destination's list (design D1, D4): the header band, the rows
-/// over native scroll, and the letter rail where the frame carries one.
+/// One Library destination's list (design D1, D4): the header band, the
+/// destination's summary panel where it has one, the rows over native scroll,
+/// and the letter rail where the frame carries one.
 ///
 /// `drag` makes the level an `Enqueue` drag source (`gui-native-drag-and-drop`
 /// design D3): the Library panel passes it to the list it paints, and the Search
 /// results list passes nothing, so its rows arm no drag.
+///
+/// `summary` is the destination's summary panel frame (`library-summary-panel`
+/// design D2): the panel paints fixed between the header and the scroller, so
+/// the `/` filter and the scroll below it leave it alone. The Search results and
+/// the Playlists screen pass none and paint the list alone.
 #[component]
-pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag: bool) -> Element {
+pub fn LibraryListView(
+    section: SectionRef<GuiListFrame>,
+    #[props(default)] drag: bool,
+    #[props(default)] summary: Option<SectionRef<GuiSummaryFrame>>,
+) -> Element {
     let states = consume_context::<ListStates>();
     let link = consume_context::<CoreLink>();
     let frame = &*section;
@@ -332,6 +346,9 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag
             style: "{LIST_TOKENS}{tokens}",
             "data-library-list": "",
             {library_list_header(frame, &state, &states, send)}
+            if let Some(summary) = summary {
+                LibrarySummaryPanel { section: summary, drag }
+            }
             {shell}
         }
     }

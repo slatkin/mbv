@@ -38,12 +38,14 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::list::{
     GuiListFrame, GuiListId, GuiListNoticeFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
+use crate::bridge::frame::summary::GuiSummaryFrame;
 use crate::bridge::intent::GuiListAct;
 use crate::window::channel::CoreLink;
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
 use crate::window::components::list::enqueue_source::use_enqueue_source;
 use crate::window::components::list::row::{LevelRow, WellEdge};
+use crate::window::components::list::summary_panel::LibrarySummaryPanel;
 use crate::window::components::list::viewport::{Collapse, ViewportWiring, list_viewport};
 use crate::window::components::list::{
     ListCaps, ListRow, ListSink, ListSource, RowExtra, RowFill, RowState,
@@ -63,7 +65,7 @@ use super::view::{LIST_TOKENS, SECTION_HEADING_TOKENS, scroller_inset_px, scroll
 
 mod band;
 mod branch;
-pub(super) mod geometry;
+pub(in crate::window::components::list) mod geometry;
 mod leaf;
 mod motion;
 mod paint;
@@ -364,17 +366,26 @@ fn narrowing(filter: &str) -> bool {
 }
 
 /// One tree Library destination's list (design D1, D4): the header band, the
-/// rows over native scroll, and the letter rail where the frame carries one and
-/// the open collection the viewport's first row belongs to scopes it
-/// (`tree-accordion-library-roots` design D7). The list reads its carried
-/// frame through the section handle, so a panel repaint never deep-clones the
-/// frame's rows for it.
+/// destination's summary panel where it has one, the rows over native scroll,
+/// and the letter rail where the frame carries one and the open collection the
+/// viewport's first row belongs to scopes it (`tree-accordion-library-roots`
+/// design D7). The list reads its carried frame through the section handle, so a
+/// panel repaint never deep-clones the frame's rows for it.
 ///
 /// `drag` makes the level an `Enqueue` drag source (`gui-native-drag-and-drop`
 /// design D3): the Library panel passes it to the list it paints, and the
 /// Playlists screen passes nothing, so its rows arm no drag.
+///
+/// `summary` is the destination's summary panel frame (`library-summary-panel`
+/// design D2): the panel paints fixed between the header and the tree's
+/// scroller, so opening a node or filtering the tree leaves it alone. A
+/// destination without summary categories passes none.
 #[component]
-pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag: bool) -> Element {
+pub fn LibraryTreeView(
+    section: SectionRef<GuiListFrame>,
+    #[props(default)] drag: bool,
+    #[props(default)] summary: Option<SectionRef<GuiSummaryFrame>>,
+) -> Element {
     let states = consume_context::<ListStates>();
     let link = consume_context::<CoreLink>();
     let frame = &*section;
@@ -587,6 +598,9 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
             style: "{LIST_TOKENS}{tokens}",
             "data-library-tree": "",
             {library_list_header(frame, &state, &states, send)}
+            if let Some(summary) = summary {
+                LibrarySummaryPanel { section: summary, drag }
+            }
             {shell}
         }
     }

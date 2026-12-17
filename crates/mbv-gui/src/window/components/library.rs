@@ -42,6 +42,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{GuiListFrame, GuiListShape};
+use crate::bridge::frame::summary::GuiSummaryFrame;
 use crate::window::arrangement::{GuiArrangement, HERO_RAIL_WIDTH_PX};
 use crate::window::components::hero::HeroView;
 use crate::window::components::hero_footer::HeroFooter;
@@ -108,6 +109,33 @@ fn use_list_frame(
     cache.peek().as_ref().map(|(_, frame)| frame.clone())
 }
 
+/// The shown destination's summary panel handle (`library-summary-panel` design
+/// D2): the same one-handle cache the list's frame uses, so a panel repaint that
+/// leaves the section alone hands the level the same summary handle and the
+/// panel paints nothing. `None` while the section carries no summary frame, so a
+/// destination without summary categories mounts no panel.
+fn use_summary_frame(
+    section: Option<&SectionRef<GuiLibrarySection>>,
+) -> Option<SectionRef<GuiSummaryFrame>> {
+    type Cached = (
+        SectionRef<GuiLibrarySection>,
+        Option<SectionRef<GuiSummaryFrame>>,
+    );
+    let mut cache: CopyValue<Option<Cached>> = use_hook(|| CopyValue::new(None));
+    let section = section?;
+    let stale = cache
+        .peek()
+        .as_ref()
+        .is_none_or(|(held, _)| held != section);
+    if stale {
+        cache.set(Some((
+            section.clone(),
+            section.summary.clone().map(SectionRef::new),
+        )));
+    }
+    cache.peek().as_ref().and_then(|(_, frame)| frame.clone())
+}
+
 /// The list the neutral section carries (tasks 6.4, 7.2, and 7.3): one list
 /// level paints the frame the core minted, by the frame's own shape. The
 /// list reads its carried frame through the panel's one handle for it, so a
@@ -117,13 +145,22 @@ fn use_list_frame(
 /// (`gui-native-drag-and-drop` design D3): the flag is passed here and nowhere
 /// else, so the Search results list and the Playlists tree — which mount the
 /// same levels — arm no drag.
-fn list_painter(section: &SectionRef<GuiListFrame>) -> Element {
+///
+/// `summary` is the destination's summary panel frame (`library-summary-panel`
+/// design D2): the level paints the panel between its header and its main
+/// scroller while the section carries one, and a section that carries none
+/// paints the main list alone.
+fn list_painter(
+    section: &SectionRef<GuiListFrame>,
+    summary: Option<&SectionRef<GuiSummaryFrame>>,
+) -> Element {
+    let summary = summary.cloned();
     match section.shape {
         GuiListShape::Flat => rsx! {
-            LibraryListView { section: section.clone(), drag: true }
+            LibraryListView { section: section.clone(), summary, drag: true }
         },
         GuiListShape::Tree => rsx! {
-            LibraryTreeView { section: section.clone(), drag: true }
+            LibraryTreeView { section: section.clone(), summary, drag: true }
         },
     }
 }
@@ -164,6 +201,10 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
     // The list's frame through the panel's one handle for it, so a re-render the
     // section did not change paints no list.
     let list_frame = use_list_frame(neutral.as_ref());
+    // The destination's summary panel frame through the same one-handle rule
+    // (`library-summary-panel` design D2), `None` on a destination that offers
+    // no summary categories.
+    let summary_frame = use_summary_frame(neutral.as_ref());
     let ui = library.ui.cloned();
     // The pointer point a row's right-press opened its menu at (design D7,
     // D8): a level's rows write the window's anchor, and the destinations whose
@@ -253,7 +294,7 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                     class: "flex min-h-0 min-w-0 flex-1 flex-col",
                     style: "background: var(--canvas-library-panel);",
                     if let Some(section) = list_frame.as_ref() {
-                        { list_painter(section) }
+                        { list_painter(section, summary_frame.as_ref()) }
                     }
                 }
                 // The Wide Hero pane on the right of the list, at its fixed

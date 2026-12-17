@@ -1,0 +1,112 @@
+//! The Library summary panel (design D2, D3 of `library-summary-panel`): the
+//! always-open, fixed-height panel a destination that offers summary categories
+//! mounts between its list header and its main list or tree.
+//!
+//! The panel paints one neutral [`GuiSummaryFrame`]: a `32 px` band-styled
+//! header carrying the destination's summary tabs and toolbar, and a fixed
+//! `220 px` body under it. The height is the frame's own, never the item count's
+//! and never the panel's width's (spec "The summary panel's content area SHALL
+//! maintain one fixed height"), so switching Carousel and List modes moves
+//! nothing above or below the panel.
+//!
+//! The body is painted by the frame's mode: LIST mode paints five `44 px` rows
+//! through LIST BASE, so the panel's rows keep the one hover, mark, context-menu,
+//! and drag mechanics every other row has ([`list_mode`]); CAROUSEL mode's card
+//! strip is a later dispatch and paints an empty body of the same height today
+//! ([`carousel`]).
+//!
+//! The panel names no destination: a tab is one summary category, the toolbar's
+//! facts are the frame's own, and every header press is a [`GuiSummaryIntent`]
+//! the core resolves against the destination the window shows. The rows send
+//! `GuiListIntent` acts on the frame's own list id, which the core admits beside
+//! the main list's.
+
+use dioxus_native::prelude::*;
+
+use crate::bridge::frame::summary::{GuiSummaryFrame, GuiSummaryMode};
+use crate::window::components::list::library::tree::geometry::{
+    TREE_BAND_ROW_HEIGHT, TREE_ROOT_ROW_HEIGHT,
+};
+use crate::window::sections::SectionRef;
+use crate::window::theme::{EfToken, ef_var};
+
+mod carousel;
+mod header;
+mod list_mode;
+
+#[cfg(test)]
+mod tests;
+
+/// The panel header's height, in logical pixels (design D3): the tree band's
+/// own height, so the panel's tab bar reads as the band it sits under.
+pub const SUMMARY_HEADER_HEIGHT_PX: f32 = TREE_BAND_ROW_HEIGHT;
+
+/// One summary row's height, in logical pixels (design D3): the tree's root row
+/// geometry, which the panel's List mode reuses.
+pub const SUMMARY_ROW_HEIGHT_PX: f32 = TREE_ROOT_ROW_HEIGHT;
+
+/// The rows List mode shows at once (design D3, spec "List mode displays five
+/// scrollable rows inside the fixed height").
+const ROWS_IN_VIEW: f32 = 5.0;
+
+/// The panel body's height, in logical pixels (design D3): the five rows List
+/// mode shows, and the same height in Carousel mode, so the mode switch moves
+/// nothing.
+pub const SUMMARY_BODY_HEIGHT_PX: f32 = ROWS_IN_VIEW * SUMMARY_ROW_HEIGHT_PX;
+
+/// The props of the summary panel.
+#[derive(Props, Debug, Clone, PartialEq)]
+pub struct LibrarySummaryPanelProps {
+    /// The neutral summary frame the core minted for the shown destination.
+    pub section: SectionRef<GuiSummaryFrame>,
+    /// Whether the panel's rows arm the window's one `Enqueue` drag, as the
+    /// Library panel's main list does (`gui-native-drag-and-drop` design D3).
+    #[props(default)]
+    pub drag: bool,
+}
+
+/// The panel's mode as the painted structure names it.
+#[must_use]
+fn mode_name(mode: GuiSummaryMode) -> &'static str {
+    match mode {
+        GuiSummaryMode::Carousel => "carousel",
+        GuiSummaryMode::List => "list",
+    }
+}
+
+/// The Library summary panel (design D2, D3): the fixed header band over the
+/// fixed body, in the mode the frame carries.
+///
+/// The panel reads its frame through the section handle, so a repaint that
+/// leaves the section alone paints nothing new, and it takes no state of its
+/// own: the active tab, the mode, Hide played, and the rolling window are the
+/// core's, and its rows and their pick come from the frame.
+#[component]
+pub fn LibrarySummaryPanel(props: LibrarySummaryPanelProps) -> Element {
+    let section = props.section;
+    let drag = props.drag;
+    let mode = section.mode;
+    // The body box's own fill (design D3): the recessed surface the cards and
+    // the rows sit on, so the panel reads as one block under the raised header.
+    let bg0 = ef_var(EfToken::Bg0);
+    let body = match mode {
+        GuiSummaryMode::Carousel => carousel::summary_carousel(),
+        GuiSummaryMode::List => list_mode::summary_list(&section, drag),
+    };
+    rsx! {
+        div {
+            class: "flex flex-none flex-col",
+            "data-library-summary": "",
+            "data-summary-mode": mode_name(mode),
+            {header::summary_header(&section)}
+            div {
+                "data-summary-body": "",
+                // The body carries the fixed height in both modes (design D3):
+                // a height of its own, no flex growth, and no scroll of its
+                // own — the list body under it scrolls inside this box.
+                style: "height: {SUMMARY_BODY_HEIGHT_PX}px; flex: none; overflow: hidden; background: {bg0};",
+                {body}
+            }
+        }
+    }
+}

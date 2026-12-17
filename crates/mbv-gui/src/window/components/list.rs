@@ -1,15 +1,16 @@
 //! LIST BASE (`gui-component-architecture` design D1, D2, D3, D10; invariant
 //! 38): the window's one list. Every list the window paints — a Library
-//! destination's flat or tree list, the Queue, and a Hero's Workspace table —
-//! paints through this level, so one viewport, one row host, one hover and menu
-//! path, one notice band, and one drag serve them all.
+//! destination's flat or tree list, the Library summary panel's five rows, the
+//! Queue, and a Hero's Workspace table — paints through this level, so one
+//! viewport, one row host, one hover and menu path, one notice band, and one
+//! drag serve them all.
 //!
 //! A level extends the base through the sealed [`ListSource`] and [`RowExtra`]
 //! traits (design D2): the level names its own row key and its own cells, and
 //! the base reads them as data. The implementors are the levels themselves —
-//! LIBRARY LIST (`list/library/`), QUEUE (`list/queue/`), and WORKSPACE
-//! (`list/workspace/`) — so the seal ([`private::Sealed`]) makes a list outside
-//! this level a compile error. A level supplies [`ListCaps`], which switches on
+//! LIBRARY LIST (`list/library/`), the summary panel (`list/summary_panel/`),
+//! QUEUE (`list/queue/`), and WORKSPACE (`list/workspace/`) — so the seal
+//! ([`private::Sealed`]) makes a list outside this level a compile error. A level supplies [`ListCaps`], which switches on
 //! the mechanics it paints (active row, letters, header), and a [`ListSink`],
 //! which carries every act the level's rows and controls raise. A level is a
 //! drag source where its row boxes are built — its row build passes its sink to
@@ -36,6 +37,7 @@ mod row;
 mod sink;
 mod snapcast;
 mod source;
+mod summary_panel;
 pub mod viewport;
 pub mod workspace;
 
