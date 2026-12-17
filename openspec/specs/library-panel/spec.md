@@ -88,14 +88,13 @@ SHALL span that pane's width, followed by its spacer row.
 
 Below the Selector band the list pane SHALL present exactly the list box. There
 SHALL be no List controls row and no secondary controls row of any kind. The
-Selector row carries destination browse selectors, including the Feeds All /
-Played / Unplayed watched filter followed by its feed-group pills. No destination
-SHALL render a second pill bar or insert a row between the Selector band and the
-list box.
+GUI destinations present no pill row. Their browse choices sit in the list header
+as dropdowns (`gui-client`). No destination SHALL render a pill bar or insert a
+row between the Selector band and the list box.
 
 #### Scenario: Feeds renders its selectors
 - **WHEN** the Feeds destination renders with subscriptions available
-- **THEN** its All / Played / Unplayed filter and feed-group pills render in the one Selector row
+- **THEN** its collection dropdown sits in the list header, and no pill bar or Selector row renders
 - **AND** no second pill bar and no secondary controls row render
 
 #### Scenario: The Wide Selector band spans both panes
