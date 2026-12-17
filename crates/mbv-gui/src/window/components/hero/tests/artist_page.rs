@@ -95,6 +95,7 @@ fn artist_page(playing: Option<usize>) -> GuiHeroFrame {
             sections_landed: true,
             section_seed: None,
             section_rows: GuiSectionRowsFrame::Plain,
+            section_art: Vec::new(),
         },
         ..hero()
     }
@@ -113,6 +114,7 @@ fn an_album_that_landed_empty_counts_as_arrived() {
             sections_landed: true,
             section_seed: None,
             section_rows: GuiSectionRowsFrame::Plain,
+            section_art: Vec::new(),
         },
         ..hero()
     });
@@ -157,6 +159,7 @@ fn a_body_whose_tracks_have_not_arrived_seeds_no_section_until_they_do() {
             sections_landed: false,
             section_seed: None,
             section_rows: GuiSectionRowsFrame::Plain,
+            section_art: Vec::new(),
         },
         ..hero()
     });
@@ -173,5 +176,58 @@ fn a_body_whose_tracks_have_not_arrived_seeds_no_section_until_they_do() {
         fixture.lists.state(&body).sections,
         Some(Some(album_key("Second"))),
         "the arriving track rows did not open the playing track's album"
+    );
+}
+
+/// Contract: an artist page Hero paints its default art when no album section
+/// is expanded, switches to the expanded album's art when a section opens, and
+/// restores the default when collapsed.
+#[test]
+fn expanded_album_section_switches_hero_art_and_collapse_restores_default() {
+    let default_src = "mbv-art://localhost/card/default".to_owned();
+    let first_src = "mbv-art://localhost/card/first".to_owned();
+    let second_src = "mbv-art://localhost/card/second".to_owned();
+    let mut fixture = Fixture::built(GuiHeroFrame {
+        art: Some(GuiArtRef::Image {
+            src: default_src.clone(),
+        }),
+        body: GuiHeroBodyFrame::Tracklist {
+            list: tracklist_body(None),
+            sections_landed: true,
+            section_seed: None,
+            section_rows: GuiSectionRowsFrame::Plain,
+            section_art: vec![
+                (
+                    album_key("First"),
+                    GuiArtRef::Image {
+                        src: first_src.clone(),
+                    },
+                ),
+                (
+                    album_key("Second"),
+                    GuiArtRef::Image {
+                        src: second_src.clone(),
+                    },
+                ),
+            ],
+        },
+        ..hero()
+    });
+    let body = GuiListId::new(ARTIST_BODY);
+
+    assert_eq!(
+        attribute_values(&fixture.doc, "src"),
+        [default_src.as_str()]
+    );
+
+    fixture.lists.set_section(&body, Some(album_key("Second")));
+    poll_until_idle(&mut fixture.doc);
+    assert_eq!(attribute_values(&fixture.doc, "src"), [second_src.as_str()]);
+
+    fixture.lists.set_section(&body, None);
+    poll_until_idle(&mut fixture.doc);
+    assert_eq!(
+        attribute_values(&fixture.doc, "src"),
+        [default_src.as_str()]
     );
 }

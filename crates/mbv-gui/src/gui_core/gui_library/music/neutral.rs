@@ -128,36 +128,59 @@ pub(in crate::gui_core::gui_library) fn section(
     // D5): the album subject keeps the album's art and the picked item's menu;
     // the artist page paints the artist's art and has no More actions, so its
     // menu is empty.
-    let (art, menu) = match projection.hero.as_ref().map(|hero| &hero.subject) {
+    let (art, menu, section_art) = match projection.hero.as_ref().map(|hero| &hero.subject) {
         Some(GuiMusicHeroSubject::Album(album)) => (
             Some(crate::art::GuiArtRef::from(
                 &core.gui_library_artwork(dest, &album.album),
             )),
             core.gui_library_menu(dest, &MusicRowTarget::Album(album.album_id.clone())),
+            Vec::new(),
         ),
         Some(GuiMusicHeroSubject::Artist(page)) => {
-            let subsonic_album = (dest.service == ServiceKind::Subsonic).then(|| {
-                page.albums.iter().find(|album| {
-                    album
-                        .album
-                        .cover_id
-                        .as_deref()
-                        .is_some_and(|id| !id.is_empty())
+            let section_art: Vec<(GuiRowKey, crate::art::GuiArtRef)> = page
+                .albums
+                .iter()
+                .map(|album| {
+                    (
+                        album_section_key(&album.album_id),
+                        crate::art::GuiArtRef::from(&core.gui_library_artwork(dest, &album.album)),
+                    )
                 })
+                .collect();
+            let subsonic_default = (dest.service == ServiceKind::Subsonic).then(|| {
+                page.albums
+                    .iter()
+                    .zip(&section_art)
+                    .find(|(album, _)| {
+                        album
+                            .album
+                            .cover_id
+                            .as_deref()
+                            .is_some_and(|id| !id.is_empty())
+                    })
+                    .map(|(_, (_, art))| art.clone())
             });
-            let artwork = if let Some(Some(album)) = subsonic_album {
-                core.gui_library_artwork(dest, &album.album)
+            let default_art = if let Some(Some(art)) = subsonic_default {
+                art
             } else {
-                core.gui_artist_artwork(dest.service, &page.artist_key)
+                crate::art::GuiArtRef::from(
+                    &core.gui_artist_artwork(dest.service, &page.artist_key),
+                )
             };
-            (Some(crate::art::GuiArtRef::from(&artwork)), Vec::new())
+            (Some(default_art), Vec::new(), section_art)
         }
-        None => (None, Vec::new()),
+        None => (None, Vec::new(), Vec::new()),
     };
     let playing_track_id = crate::gui_core::playing_track_id_for_shell(core.app());
     GuiLibrarySection {
         list: list_frame(dest, &projection, label),
-        hero: hero_frame(&projection, art, &menu, playing_track_id.as_deref()),
+        hero: hero_frame(
+            &projection,
+            art,
+            &menu,
+            section_art,
+            playing_track_id.as_deref(),
+        ),
         tabs: Vec::new(),
         current_tab: None,
         home_active: false,
@@ -195,6 +218,7 @@ fn hero_frame(
     projection: &GuiMusicProjection,
     art: Option<crate::art::GuiArtRef>,
     menu: &[GuiLibraryMenuItem],
+    section_art: Vec<(GuiRowKey, crate::art::GuiArtRef)>,
     playing_track_id: Option<&str>,
 ) -> Option<GuiHeroFrame> {
     let hero = projection.hero.as_ref()?;
@@ -222,6 +246,7 @@ fn hero_frame(
             // A Music section's rows are its plain track rows (change
             // `shows-hero-season-sections` design D4, D6).
             section_rows: GuiSectionRowsFrame::Plain,
+            section_art,
         },
     })
 }
@@ -520,13 +545,18 @@ fn plays(track: &GuiMusicTrack, playing: Option<&str>) -> bool {
     playing == Some(track.track_id.as_str())
 }
 
+/// The section heading row key for an album on the artist page.
+fn album_section_key(album_id: &str) -> GuiRowKey {
+    GuiRowKey::new(format!("album-label:{album_id}"))
+}
+
 /// One album header of the artist page (change `artist-page-album-sections`
 /// design D3): an expandable `Heading` row that no press selects, titled by the
 /// album's name alone, with its release year as the subtitle while the Service
 /// names one.
 fn album_heading_row(album: &GuiMusicAlbum) -> GuiListRowFrame {
     GuiListRowFrame {
-        key: GuiRowKey::new(format!("album-label:{}", album.album_id)),
+        key: album_section_key(&album.album_id),
         role: GuiRowRole::Heading,
         depth: 0,
         cells: GuiRowCellsFrame {

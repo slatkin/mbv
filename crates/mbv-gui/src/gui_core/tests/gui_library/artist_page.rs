@@ -448,3 +448,36 @@ fn the_artist_page_reports_whether_every_track_list_landed(
     );
     assert_eq!(artist_body_sections_landed(&mut app, landed), expected);
 }
+
+/// Contract: the Music artist page's Hero body carries per-album Hero art keyed
+/// by each album's section heading key so expanding an album switches the Hero
+/// image.
+#[test]
+fn the_artist_page_carries_section_art_for_each_album() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = app_with_stored_groups(
+        vec![
+            stored_album("alb-ill", "Licensed to Ill", "Beastie Boys", 1986),
+            stored_album("alb-paul", "Paul's Boutique", "Beastie Boys", 1989),
+        ],
+        Vec::new(),
+    );
+    let pick = first_artist_pick(&gui_music_projection(&mut app, 0));
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.music_artist_pages
+            .entry(MusicDestination::emby(0))
+            .or_default()
+            .set(pick);
+    });
+    let section = crate::gui_core::test_support::with_stub_gui(
+        &mut app,
+        crate::gui_core::GuiCore::gui_library_section,
+    )
+    .expect("the Music destination paints its section");
+    let hero = section.hero.expect("the artist pick shows the artist page");
+    let GuiHeroBodyFrame::Tracklist { section_art, .. } = hero.body else {
+        panic!("the Music Hero paints a tracklist body");
+    };
+    let keys: Vec<&str> = section_art.iter().map(|(key, _)| key.as_str()).collect();
+    assert_eq!(keys, ["album-label:alb-ill", "album-label:alb-paul"]);
+}

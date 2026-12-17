@@ -190,6 +190,11 @@ pub enum GuiHeroBodyFrame {
         /// picks the body's look from it, so the look follows a fact the core
         /// states and never the rows' own content.
         section_rows: GuiSectionRowsFrame,
+        /// Per-section Hero artwork keyed by the section's heading row key:
+        /// when a section is open and maps to an entry here, the Hero paints
+        /// that art in place of `frame.art`; otherwise it falls back to
+        /// `frame.art`. Empty when sections do not override Hero art.
+        section_art: Vec<(GuiRowKey, GuiArtRef)>,
     },
 }
 

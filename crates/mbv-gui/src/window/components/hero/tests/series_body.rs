@@ -36,6 +36,7 @@ fn series(rows: GuiSectionRowsFrame) -> GuiHeroFrame {
             sections_landed: true,
             section_seed: None,
             section_rows: rows,
+            section_art: Vec::new(),
         },
         ..hero()
     }

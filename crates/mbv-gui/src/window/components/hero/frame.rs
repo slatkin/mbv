@@ -56,6 +56,7 @@ use crate::window::components::hero::section::LibraryHeroSection;
 use crate::window::components::library_attr::library_attr;
 use crate::window::components::list::WorkspaceView;
 use crate::window::components::list::workspace::WorkspaceLook;
+use crate::window::list_states::{ListStates, default_section};
 use crate::window::theme::HEADING_STYLE;
 
 /// The body band's section title (design D5): the body list's own heading, or
@@ -267,6 +268,28 @@ pub(in crate::window::components::hero) fn LibraryHeroFrame(
         },
     );
 
+    let hero_art = match &frame.body {
+        GuiHeroBodyFrame::Tracklist {
+            list: body_list,
+            section_art,
+            ..
+        } if !section_art.is_empty() => {
+            let states = consume_context::<ListStates>();
+            let open = states
+                .state(&body_list.id)
+                .sections
+                .unwrap_or_else(|| default_section(&body_list.rows));
+            open.and_then(|key| {
+                section_art
+                    .iter()
+                    .find(|(section_key, _)| section_key == &key)
+                    .map(|(_, art)| art.clone())
+            })
+            .or_else(|| frame.art.clone())
+        }
+        _ => frame.art.clone(),
+    };
+
     let art_title = frame.title.clone();
 
     rsx! {
@@ -287,7 +310,7 @@ pub(in crate::window::components::hero) fn LibraryHeroFrame(
                 ..vec![Attribute::new(own(attr, "pinned"), "", None, false)],
                 LibraryHeroArt {
                     shape: frame.art_shape,
-                    art: frame.art.clone(),
+                    art: hero_art,
                     title: art_title,
                     attr,
                     placeholder: art_placeholder,

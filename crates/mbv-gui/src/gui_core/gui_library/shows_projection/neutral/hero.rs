@@ -117,6 +117,7 @@ fn hero_body(hero: &GuiShowsHero, projection: &GuiShowsProjection) -> GuiHeroBod
         // A season's rows are its detailed episode rows (change
         // `shows-hero-season-sections` design D4, D6).
         section_rows: GuiSectionRowsFrame::Detailed,
+        section_art: Vec::new(),
     }
 }
 

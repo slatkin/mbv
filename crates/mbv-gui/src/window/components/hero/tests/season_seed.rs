@@ -66,6 +66,7 @@ fn seeded_series(playing: Option<usize>, press: u64, sections_landed: bool) -> G
                 press,
             }),
             section_rows: GuiSectionRowsFrame::Detailed,
+            section_art: Vec::new(),
         },
         ..hero()
     }
