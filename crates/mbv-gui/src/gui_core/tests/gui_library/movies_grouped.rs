@@ -65,9 +65,10 @@ fn set_mode(app: &mut App, mode: GuiMoviesViewMode) {
     );
 }
 
-/// Contract (design D4): the tree paints Recent, then Favourites, then the
-/// spacer, then one band for each three-letter group that holds a movie, in
-/// `A-C` through `Y-Z` order with `#` last; an empty group paints no band.
+/// Contract (design D4): the tree paints Recent, then Favourites when non-empty,
+/// then the spacer, then one band for each three-letter group that holds a
+/// movie, in `A-C` through `Y-Z` order with `#` last; empty groups (including
+/// an empty Favourites group) paint no band.
 #[test]
 fn the_grouped_tree_paints_its_bands_in_order_and_omits_empty_groups() {
     let mut app = movies_app(vec![
@@ -83,7 +84,6 @@ fn the_grouped_tree_paints_its_bands_in_order_and_omits_empty_groups() {
         keys_at(&list, 0),
         [
             "movies-section:recent",
-            "movies-section:favourites",
             "movies-spacer:letters",
             "movies-section:group-a-c",
             "movies-section:group-d-f",
@@ -127,14 +127,19 @@ fn recent_holds_the_six_newest_dated_movies_newest_first() {
     );
 }
 
-/// Contract (design D4): a favourite write that lands moves the movie into the
-/// Favourites band at once, with no refetch, and its row there is
+/// Contract (design D4): a favourite write that lands shows the Favourites band
+/// and moves the movie into it at once, with no refetch, and its row there is
 /// branch-scoped.
 #[test]
 fn a_favourite_change_fills_the_favourites_band_at_once() {
     let mut app = movies_app(vec![undated("m-a", "Alpha")]);
+    let before = list_of(&mut app);
     assert!(
-        !keys_at(&list_of(&mut app), 1).contains(&"movies-fav:m-a".to_owned()),
+        !keys_at(&before, 0).contains(&"movies-section:favourites".to_owned()),
+        "an empty Favourites group paints no band"
+    );
+    assert!(
+        !keys_at(&before, 1).contains(&"movies-fav:m-a".to_owned()),
         "the movie started outside Favourites"
     );
 
@@ -148,7 +153,12 @@ fn a_favourite_change_fills_the_favourites_band_at_once() {
         );
     });
 
-    assert!(keys_at(&list_of(&mut app), 1).contains(&"movies-fav:m-a".to_owned()));
+    let after = list_of(&mut app);
+    assert!(
+        keys_at(&after, 0).contains(&"movies-section:favourites".to_owned()),
+        "the Favourites band appears once populated"
+    );
+    assert!(keys_at(&after, 1).contains(&"movies-fav:m-a".to_owned()));
 }
 
 /// Contract (design D4, D5): a grouped movie row keeps the flat list's Year,
@@ -299,6 +309,10 @@ fn an_unfavourited_pick_falls_back_to_its_letter_row() {
     assert_eq!(
         selection(&mut app),
         (Some("movies-letter:m-a".to_owned()), true)
+    );
+    assert!(
+        !keys_at(&list_of(&mut app), 0).contains(&"movies-section:favourites".to_owned()),
+        "the Favourites band hides once its last favourite is removed"
     );
 }
 

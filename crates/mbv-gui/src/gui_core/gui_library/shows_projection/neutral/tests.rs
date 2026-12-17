@@ -167,9 +167,10 @@ fn painted_rows(list: &GuiListFrame) -> Vec<(&str, usize)> {
         .collect()
 }
 
-/// Contract: the tree lists Recent, Upcoming, and Favourites, then one row for
-/// each non-empty three-letter group (`A-C` through `Y-Z`) with `#` last,
-/// carries no letter rail, and opens no section by default.
+/// Contract: the tree lists Recent and Upcoming, omits Favourites while empty
+/// and shows it once populated, then lists one row for each non-empty
+/// three-letter group (`A-C` through `Y-Z`) with `#` last, carries no letter
+/// rail, and opens no section by default.
 #[test]
 fn the_tree_lists_the_sections_and_three_letter_groups_with_no_section_open_and_no_rail() {
     let _guard = TestStateDirGuard::new();
@@ -191,7 +192,6 @@ fn the_tree_lists_the_sections_and_three_letter_groups_with_no_section_open_and_
         [
             "shows-section:recent",
             "shows-section:upcoming",
-            "shows-section:favourites",
             "shows-spacer:letters",
             "shows-section:group-a-c",
             "shows-series:series-a",
@@ -212,14 +212,29 @@ fn the_tree_lists_the_sections_and_three_letter_groups_with_no_section_open_and_
         .filter(|row| row.role == GuiRowRole::Collection)
         .map(|row| row.cells.title.as_str())
         .collect();
-    assert_eq!(
-        group_titles,
-        ["Recent", "Upcoming", "Favourites", "A-C", "Y-Z", "#"]
-    );
+    assert_eq!(group_titles, ["Recent", "Upcoming", "A-C", "Y-Z", "#"]);
     assert_eq!(list.letters, None, "the Shows tree paints no letter rail");
     assert_eq!(
         list.open_seed, None,
         "the Shows tree opens no section by default"
+    );
+
+    stub_gui_state(|gui| {
+        gui.favourites.insert(
+            "lib-tv".into(),
+            GuiSectionRequest::Landed(vec![series_item("series-a", "Alpha", "Alpha")]),
+        );
+    });
+    let with_favourites = section_of(&mut app).list;
+    let group_titles: Vec<&str> = with_favourites
+        .rows
+        .iter()
+        .filter(|row| row.role == GuiRowRole::Collection)
+        .map(|row| row.cells.title.as_str())
+        .collect();
+    assert_eq!(
+        group_titles,
+        ["Recent", "Upcoming", "Favourites", "A-C", "Y-Z", "#"]
     );
 }
 

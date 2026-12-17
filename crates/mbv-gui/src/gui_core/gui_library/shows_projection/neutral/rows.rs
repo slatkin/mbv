@@ -30,9 +30,9 @@ use super::super::keys::{
     upcoming_row_id,
 };
 
-/// The tree's rows in paint order: Recent, Upcoming, and Favourites, each
-/// always present, then one section for each three-letter group that holds a
-/// series (`A-C`..`Y-Z`), with `#` last.
+/// The tree's rows in paint order: Recent and Upcoming (each always present),
+/// Favourites when non-empty, then one section for each three-letter group
+/// that holds a series (`A-C`..`Y-Z`), with `#` last.
 pub(super) fn tree_rows(projection: &GuiShowsProjection) -> Vec<GuiListRowFrame> {
     let mut rows = vec![section_row(
         GuiShowsSection::Recent,
@@ -55,24 +55,24 @@ pub(super) fn tree_rows(projection: &GuiShowsProjection) -> Vec<GuiListRowFrame>
             .iter()
             .map(|row| item_row(upcoming_row_id(&row.id), row, false)),
     );
-    rows.push(section_row(
-        GuiShowsSection::Favourites,
-        child_count(
-            projection.favourite_series.len() + projection.favourite_episodes.len(),
-            "favourite",
-        ),
-    ));
-    for node in &projection.favourite_series {
-        push_series(&mut rows, ShowsBranch::Favourites, node);
+    let favourites_count = projection.favourite_series.len() + projection.favourite_episodes.len();
+    if favourites_count > 0 {
+        rows.push(section_row(
+            GuiShowsSection::Favourites,
+            child_count(favourites_count, "favourite"),
+        ));
+        for node in &projection.favourite_series {
+            push_series(&mut rows, ShowsBranch::Favourites, node);
+        }
+        rows.extend(
+            projection
+                .favourite_episodes
+                .iter()
+                .map(|row| item_row(favourite_row_id(&row.id), row, true)),
+        );
     }
-    rows.extend(
-        projection
-            .favourite_episodes
-            .iter()
-            .map(|row| item_row(favourite_row_id(&row.id), row, true)),
-    );
-    // The gap between the Favourites section and the letters (design D10): it
-    // follows the section's rows and is pushed only when a letter section
+    // The gap between the top sections and the letters (design D10): it
+    // follows the top sections' rows and is pushed only when a letter section
     // follows, so a library with no series paints no gap.
     if !projection.series.is_empty() {
         rows.push(spacer_row("shows-spacer:letters".to_string()));
