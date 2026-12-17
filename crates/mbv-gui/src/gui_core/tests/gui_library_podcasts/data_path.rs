@@ -645,10 +645,10 @@ fn the_presented_tabs_include_a_podcast_library_and_a_saved_location_applies_no_
     );
     assert_eq!(
         crate::gui_core::test_support::stub_gui_state(|gui| {
-            crate::gui_core::gui_library::podcasts::podcast_effective_set(&app, gui, 1).into_owned()
+            gui.podcast_open_groups.get(&1).cloned().flatten()
         }),
-        GuiCollectionSet::All,
-        "the restored destination keeps the default All selection"
+        None,
+        "a saved location with no Podcasts entry opens no group"
     );
 }
 

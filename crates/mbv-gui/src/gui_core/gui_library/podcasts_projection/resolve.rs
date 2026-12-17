@@ -24,13 +24,10 @@
 //! picked episode.
 
 use super::super::GuiLibraryCommand;
-use super::super::list_layout::{GuiLayoutList, layout_command};
 use super::keys;
-use super::neutral::{COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY, window_of};
+use super::neutral::{HERO_ENQUEUE, HERO_PLAY, window_of};
 use crate::bridge::frame::hero::GuiHeroActionId;
-use crate::bridge::frame::list::{
-    GuiChoiceId, GuiChoiceKey, GuiListRowFrame, GuiRowActionId, GuiRowKey,
-};
+use crate::bridge::frame::list::{GuiChoiceKey, GuiListRowFrame, GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::gui_client_state::GuiClientState;
 use crate::gui_core::gui_library::podcasts::{open_podcast_group, set_podcast_window};
@@ -77,19 +74,19 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Menu(key) => menu(&painted(core), key),
         GuiListAct::RowAction(key, action) => row_action(lib_idx, &painted(core), key, *action),
         GuiListAct::Header(act) => header(*act),
-        // The retired flat list's two header controls: the tree paints no List
-        // layout switch and no dropdown, and row 5.1 removes both with the
-        // sort and collection machinery.
-        GuiListAct::Layout(layout) => layout_command(GuiLayoutList::Podcasts(lib_idx), *layout),
-        GuiListAct::Choose(id, key) => choose(&core.gui_podcasts_projection(lib_idx), id, key),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(&painted(core), keys)),
-        // These acts run no core command: the rename draft, a reorder, and the
-        // open control's own tree state are the window's (design D11 of
-        // `gui-component-architecture`), the tree reports no open parent to
-        // load (an open band's rows are the cached episodes the frame paints),
-        // and the multi-selection and a cross-list drop resolve in
-        // `core_thread::intents`, ahead of every destination's resolver.
-        GuiListAct::Toggle(..)
+        // These acts run no core command: the flat list's two retired header
+        // controls — a List layout press, whose tree paints no switch, and a
+        // dropdown choice, whose tree paints no control (change
+        // `podcasts-grouped-tree-view` design D4) — the rename draft, a
+        // reorder, and the open control's own tree state are the window's
+        // (design D11 of `gui-component-architecture`), the tree reports no
+        // open parent to load (an open band's rows are the cached episodes the
+        // frame paints), and the multi-selection and a cross-list drop resolve
+        // in `core_thread::intents`, ahead of every destination's resolver.
+        GuiListAct::Layout(_)
+        | GuiListAct::Choose(..)
+        | GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Reorder(..)
         | GuiListAct::OpenRowsInView(_)
@@ -216,17 +213,6 @@ fn header(act: GuiListHeaderAct) -> Option<GuiLibraryCommand> {
         }),
         GuiListHeaderAct::Sort(_) => None,
     }
-}
-
-/// A header dropdown's press (design D7): the show selector's All row selects
-/// All and every other row toggles its show. The tree paints no dropdown, so the
-/// choice id names no painted control until row 5.1 removes the selector.
-fn choose(
-    list: &GuiPodcastsProjection,
-    id: &GuiChoiceId,
-    key: &GuiChoiceKey,
-) -> Option<GuiLibraryCommand> {
-    (id.as_str() == COLLECTIONS_CHOICE_ID).then(|| list.collections.pressed(key.as_str()))
 }
 
 /// The command a Podcasts Hero act runs (design D3). `None` while the act runs

@@ -51,8 +51,6 @@ pub enum GuiLayoutList {
     ShowsTree,
     /// The Audiobooks book list.
     Audiobooks(usize),
-    /// The Podcasts episode list.
-    Podcasts(usize),
     /// The Feeds entry list.
     Feeds,
     /// The Music destination's artist and album tree.
@@ -75,7 +73,6 @@ impl GuiLayoutList {
             Self::Library(lib_idx) => Some(GuiDestinationKind::Library { lib_idx }),
             Self::Favourites(destination) => Some(destination),
             Self::Audiobooks(lib_idx) => Some(GuiDestinationKind::Audiobooks { lib_idx }),
-            Self::Podcasts(lib_idx) => Some(GuiDestinationKind::Podcasts { lib_idx }),
             Self::Feeds => Some(GuiDestinationKind::Feeds),
             Self::ShowsTree | Self::MusicTree | Self::Search | Self::HeroBody | Self::Playlists => {
                 None
@@ -86,7 +83,7 @@ impl GuiLayoutList {
 
 /// The layout a list offers before its destination's store is read (design
 /// D7): `Some` on the flat lists the `gui-library-layouts` requirement names —
-/// Home, a plain Emby library, Podcasts, Audiobooks, Feeds, and every
+/// Home, a plain Emby library, Audiobooks, Feeds, and every
 /// Favourites view — and `None` on the Music, Shows, and feed-view tree lists,
 /// Search results, a Hero list band, and the Playlists screen. A feed-view
 /// library's tree paints no layout switch (change
@@ -99,7 +96,6 @@ pub(crate) const fn offered_layout(list: GuiLayoutList) -> Option<GuiListLayout>
         | GuiLayoutList::Library(_)
         | GuiLayoutList::Favourites(_)
         | GuiLayoutList::Audiobooks(_)
-        | GuiLayoutList::Podcasts(_)
         | GuiLayoutList::Feeds => Some(GuiListLayout::Compact),
         GuiLayoutList::ShowsTree
         | GuiLayoutList::MusicTree

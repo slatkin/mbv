@@ -121,9 +121,6 @@ pub enum GuiSortTarget {
     /// The Audiobookshelf book library's Audiobooks list, at the
     /// Audiobookshelf library index.
     Audiobooks(usize),
-    /// The Audiobookshelf podcast library's Podcasts list, at the
-    /// Audiobookshelf library index.
-    Podcasts(usize),
     /// The one Feeds tab's entry list.
     Feeds,
 }
@@ -134,7 +131,7 @@ impl GuiSortTarget {
     #[must_use]
     pub const fn choices(self) -> &'static [GuiListSort] {
         match self {
-            Self::Library(_) | Self::Podcasts(_) | Self::Feeds => &THREE_SORTS,
+            Self::Library(_) | Self::Feeds => &THREE_SORTS,
             Self::Audiobooks(_) => &FOUR_SORTS,
         }
     }
@@ -148,7 +145,7 @@ impl GuiSortTarget {
         match self {
             Self::Library(_) => GuiListSort::Title,
             Self::Audiobooks(_) => GuiListSort::Author,
-            Self::Podcasts(_) | Self::Feeds => GuiListSort::Newest,
+            Self::Feeds => GuiListSort::Newest,
         }
     }
 
@@ -159,7 +156,6 @@ impl GuiSortTarget {
         match self {
             Self::Library(lib_idx) => GuiDestinationKind::Library { lib_idx },
             Self::Audiobooks(lib_idx) => GuiDestinationKind::Audiobooks { lib_idx },
-            Self::Podcasts(lib_idx) => GuiDestinationKind::Podcasts { lib_idx },
             Self::Feeds => GuiDestinationKind::Feeds,
         }
     }
@@ -255,7 +251,6 @@ fn sort_target_present(app: &App, target: GuiSortTarget) -> bool {
     match target {
         GuiSortTarget::Library(lib_idx) => super::emby::emby_library(app, lib_idx),
         GuiSortTarget::Audiobooks(lib_idx) => super::audiobooks::abs_book_library(app, lib_idx),
-        GuiSortTarget::Podcasts(lib_idx) => super::podcasts::podcast_library(app, lib_idx),
         GuiSortTarget::Feeds => super::feeds::feeds_present(app),
     }
 }

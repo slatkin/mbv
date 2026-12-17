@@ -57,7 +57,6 @@ use crate::gui_core::GuiListSort;
 use crate::gui_core::gui_client_state::GuiClientState;
 use crate::gui_core::gui_library::GuiPodcastGroup;
 use crate::gui_core::gui_library::artwork::{catalog_show_row_source, row_art};
-use crate::gui_core::gui_library::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::neutral_common::heading_mark;
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
@@ -72,12 +71,6 @@ use crate::gui_core::{GuiCore, GuiPodcastsHero};
 
 use super::super::podcasts::open_group;
 use super::{GuiPodcastEpisodeId, keys};
-
-/// The choice id the header's collection selector carried (design D7): the
-/// `Choose` act named it, and the resolver reads it back. The tree paints no
-/// dropdown, so the id names no painted control until row 5.1 removes it with
-/// the selector.
-pub(super) const COLLECTIONS_CHOICE_ID: &str = "collections";
 
 /// The filter field's placeholder and accessible label (design D3): the tree
 /// lists episodes alone.
@@ -135,8 +128,11 @@ pub(in crate::gui_core::gui_library) fn section(
     label: Option<&str>,
 ) -> GuiLibrarySection {
     // The Hero's subject and the tree's picked row are the branch-scoped row
-    // key the select command stores (design D3, D6).
-    let projection = core.gui_podcasts_projection(lib_idx);
+    // key the select command stores (design D3, D6). The tree is the one row
+    // build: the pick resolves against the rows the frame paints, so neither
+    // half builds them again.
+    let rows = tree_rows(&core.app, &core.gui, lib_idx);
+    let projection = super::projection(&mut core.app, &core.gui, lib_idx, &rows);
     GuiLibrarySection {
         list: list_frame(
             &core.app,
@@ -144,6 +140,7 @@ pub(in crate::gui_core::gui_library) fn section(
             lib_idx,
             label,
             projection.selected.as_deref(),
+            rows,
         ),
         hero: projection.hero.as_ref().map(hero_frame),
         tabs: Vec::new(),
@@ -161,13 +158,14 @@ fn list_frame(
     lib_idx: usize,
     label: Option<&str>,
     selected: Option<&str>,
+    rows: Vec<GuiListRowFrame>,
 ) -> GuiListFrame {
     GuiListFrame {
         id: GuiListId::new(format!("podcasts:{lib_idx}:tree")),
         shape: GuiListShape::Tree,
         selected: selected.map(|key| GuiRowKey::new(key.to_owned())),
         header: Box::new(list_header(label)),
-        rows: Arc::from(tree_rows(app, gui, lib_idx)),
+        rows: Arc::from(rows),
         letters: None,
         notice: list_notice(app, lib_idx),
         open_seed: open_group(gui, lib_idx)
@@ -232,7 +230,6 @@ pub(in crate::gui_core::gui_library) fn tree_rows(
         return Vec::new();
     };
     let window = podcast_window(app, gui, lib_idx);
-    let layout = list_layout(app, gui, GuiLayoutList::Podcasts(lib_idx));
     let incoming = incoming_episodes(state, window, current_time_secs());
     let mut rows = vec![band_row(
         keys::group_row(&GuiPodcastGroup::Incoming),
@@ -243,7 +240,7 @@ pub(in crate::gui_core::gui_library) fn tree_rows(
     rows.extend(
         incoming
             .iter()
-            .map(|episode| episode_row(app, state, episode, PodcastBranch::Incoming, layout)),
+            .map(|episode| episode_row(app, state, episode, PodcastBranch::Incoming)),
     );
     // A show whose landed detail holds no episode paints no band, and neither
     // does one whose catalog declares none; a show whose count has not landed
@@ -277,7 +274,6 @@ pub(in crate::gui_core::gui_library) fn tree_rows(
                         state,
                         episode,
                         PodcastBranch::Show(&show.library_item_id),
-                        layout,
                     )
                 }),
         );
@@ -425,7 +421,6 @@ fn episode_row(
     state: &AudiobookshelfBrowseState,
     episode: &AudiobookshelfDownloadedEpisode,
     branch: PodcastBranch<'_>,
-    layout: Option<GuiListLayout>,
 ) -> GuiListRowFrame {
     let show = super::show_of(state, &episode.library_item_id);
     let progress = state
@@ -458,9 +453,11 @@ fn episode_row(
         playing: false,
         span: None,
         art: Some(row_thumb_frame(
+            // The tree paints Compact rows: the scope carries no List layout
+            // (`rows_in_view::scope_layout`), so the art requests that size.
             &GuiRowArtFrame::from(&row_art(
                 app,
-                layout,
+                None,
                 show.and_then(catalog_show_row_source).as_ref(),
             )),
             GuiRowMediaKindFrame::Audio,

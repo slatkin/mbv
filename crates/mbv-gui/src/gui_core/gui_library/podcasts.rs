@@ -9,14 +9,10 @@
 //! show's episodes. So this module names the open group and triggers the
 //! loads the TUI's own loaders run. The TUI never reads any of it.
 
-use std::borrow::Cow;
-
 use mbv_ui_model::audiobookshelf_browse::{AudiobookshelfBrowseKind, PodcastDetailScope};
 use mbv_ui_model::feed::IncomingWindow;
 use mbv_ui_msg::PodcastEpisodeTarget;
 
-use super::collection::{GuiCollectionNoun, GuiCollectionSet};
-use super::collection_command::{CollectionRejection, GuiCollectionSite};
 use super::ensure::catalog_unloaded;
 use super::launch::destinations::destination_identity;
 use super::list_sort::{install_by_identity, stored_by_identity};
@@ -67,83 +63,6 @@ impl GuiPodcastGroup {
 pub struct GuiPodcastsSelection {
     /// The row the list paints as picked: the tree row's branch-scoped key.
     pub(crate) picked_row: Pick<String>,
-}
-
-/// The Podcasts destination's collection-command site
-/// (gui-collection-dropdown design D5): the destination guard, the show-list
-/// staleness rule, the show catalog, and the open install the shared
-/// collection path calls. The tree's own open control writes the open group
-/// directly ([`open_podcast_group`]); until the dropdown is removed, a press on
-/// it names the group to open (change `podcasts-grouped-tree-view` design D4,
-/// D6).
-pub(super) struct GuiPodcastsCollectionSite(pub(super) usize);
-
-impl GuiCollectionSite for GuiPodcastsCollectionSite {
-    fn noun(&self) -> GuiCollectionNoun {
-        GuiCollectionNoun::Shows
-    }
-
-    fn present(&self, app: &App) -> Option<impl Fn(&str) -> bool> {
-        // A show list that holds no show keeps the stored set as it is: it is
-        // still landing, and the list is what would name a show stale (row
-        // 10.1).
-        let state = app.audiobookshelf_browse_state(self.0)?;
-        if state.shows.is_empty() {
-            return None;
-        }
-        Some(move |key: &str| state.shows.iter().any(|show| show.library_item_id == key))
-    }
-
-    fn scopes(&self, app: &App) -> impl IntoIterator<Item = (String, String)> {
-        super::podcasts_projection::podcast_shows(app, self.0)
-    }
-
-    fn stored_set<'a>(&self, _gui: &'a GuiClientState) -> &'a GuiCollectionSet {
-        // A Podcasts tree keeps no checked set: its open group is the
-        // selection, and `effective_set` derives the set the selector paints.
-        &GuiCollectionSet::ALL
-    }
-
-    fn has_stored_selection(&self, gui: &GuiClientState) -> bool {
-        gui.podcast_open_groups.contains_key(&self.0)
-    }
-
-    fn effective_set<'a>(
-        &self,
-        app: &'a App,
-        gui: &'a GuiClientState,
-    ) -> Cow<'a, GuiCollectionSet> {
-        // The open group's set, retained against the landed catalog as the
-        // stored one would be: a show the list no longer carries drops, and a
-        // set nothing drops reads All.
-        let set = collection_set(open_group(gui, self.0));
-        Cow::Owned(match self.present(app) {
-            Some(present) => set.retain_present(present).into_owned(),
-            None => set,
-        })
-    }
-
-    fn reject_destination(&self, app: &App) -> Option<CollectionRejection> {
-        if podcast_library(app, self.0) {
-            None
-        } else {
-            Some(CollectionRejection::Ignored(
-                "the destination is no Podcasts library".to_string(),
-            ))
-        }
-    }
-
-    fn reject_key(&self, app: &App, key: &str) -> Option<CollectionRejection> {
-        if podcast_show_known(app, self.0, key) {
-            None
-        } else {
-            Some(CollectionRejection::Stale(key.to_string()))
-        }
-    }
-
-    fn install_set(&self, app: &mut App, gui: &mut GuiClientState, set: GuiCollectionSet) {
-        open_podcast_group(app, gui, self.0, group_of_set(&set));
-    }
 }
 
 /// Whether `lib_idx` names a Podcasts destination (row 10.1): an
@@ -313,29 +232,6 @@ fn detail_scope(group: Option<&GuiPodcastGroup>) -> PodcastDetailScope {
     }
 }
 
-/// The checked set `group` paints in the collection selector, for the reads
-/// the flat projection makes until its tree replaces them (change
-/// `podcasts-grouped-tree-view` design D4, D6): one open show is that checked
-/// show, and `Incoming` and a closed tree read All.
-fn collection_set(group: Option<&GuiPodcastGroup>) -> GuiCollectionSet {
-    match group {
-        Some(GuiPodcastGroup::Show(id)) => GuiCollectionSet::Checked(vec![id.clone()]),
-        Some(GuiPodcastGroup::Incoming) | None => GuiCollectionSet::ALL,
-    }
-}
-
-/// The group a checked set names, for the dropdown press the tree replaces
-/// (change `podcasts-grouped-tree-view` design D4, D6): one checked show opens
-/// that show, and All or several open `Incoming`.
-fn group_of_set(set: &GuiCollectionSet) -> Option<GuiPodcastGroup> {
-    match set {
-        GuiCollectionSet::Checked(keys) if keys.len() == 1 => {
-            keys.first().cloned().map(GuiPodcastGroup::Show)
-        }
-        _ => Some(GuiPodcastGroup::Incoming),
-    }
-}
-
 /// Run the Podcasts destination's one ordered load pass (gui-one-
 /// destination-ensure design D1): the GUI core owns the pass, so a step that
 /// holds an `App` hands it to the core.
@@ -452,30 +348,6 @@ pub(in crate::gui_core::gui_library) fn enqueue_podcast_episode(
         return;
     }
     let _ = app.submit_queue_item(item, false, before);
-}
-
-/// The effective selection the list and the pill row paint (row 10.1;
-/// gui-collection-dropdown design D1).
-pub(crate) fn podcast_effective_set<'a>(
-    app: &'a App,
-    gui: &'a GuiClientState,
-    lib_idx: usize,
-) -> Cow<'a, GuiCollectionSet> {
-    GuiPodcastsCollectionSite(lib_idx).effective_set(app, gui)
-}
-
-/// Whether the published show list can still name `show_id` (row 10.1): a
-/// list that holds no show admits the press, and a loaded list admits only a
-/// show it carries.
-fn podcast_show_known(app: &App, lib_idx: usize, show_id: &str) -> bool {
-    let Some(state) = app.audiobookshelf_browse_state(lib_idx) else {
-        return false;
-    };
-    state.shows.is_empty()
-        || state
-            .shows
-            .iter()
-            .any(|show| show.library_item_id == show_id)
 }
 
 /// Whether the published per-show cache can still name `target` (row 10.1): a

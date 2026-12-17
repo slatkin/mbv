@@ -3,8 +3,9 @@
 //! open of an unloaded show catalog starts the TUI's own show-list chain, an
 //! episode select stores the pick, an episode row's identity round-trips
 //! through its one encoding, a play and a queue command reach the Owner under
-//! the Audiobookshelf admission, a stale id changes nothing, and a collection
-//! command naming another podcast library starts no load. The Audiobookshelf
+//! the Audiobookshelf admission, a stale id changes nothing, and the tree
+//! offers no collection dropdown, no sort control, no List layout, and no Fact
+//! column (change `podcasts-grouped-tree-view` design D4). The Audiobookshelf
 //! boundary is the lib event channel, so no request leaves the process beyond
 //! a mocked loopback port's refusal and no worker outlives the assertion. The
 //! data path's tests live in the `data_path` child module, so this file stays
@@ -12,24 +13,13 @@
 
 use super::*;
 use crate::bridge::frame::list::{GuiChoiceKey, GuiRowKey};
-use crate::bridge::intent::GuiListAct;
+use crate::bridge::intent::{GuiListAct, GuiListHeaderAct};
 use crate::gui_core::gui_library::GuiPodcastGroup;
 use mbv_queue::ServiceKind;
 use mbv_ui_model::audiobookshelf_browse::{AudiobookshelfBrowseState, PodcastDetailScope};
 use mbv_ui_model::feed::IncomingWindow;
 use mbv_ui_msg::QueueInsertAt;
 mod data_path;
-
-/// Press one show in the Podcasts destination's collection dropdown.
-fn toggle_show(app: &mut App, lib_idx: usize, show_id: &str) {
-    apply_gui_library_command(
-        app,
-        GuiLibraryCommand::CollectionToggle {
-            target: GuiCollectionTarget::Podcasts(lib_idx),
-            key: show_id.to_string(),
-        },
-    );
-}
 
 /// A stub `App` whose Audiobookshelf catalog holds one book library and one
 /// podcast library, with the podcast destination active and a resolvable
@@ -90,45 +80,6 @@ fn projection_app() -> App {
         )],
     );
     app
-}
-
-/// Add a second podcast library at index 2, so a stale frame's collection
-/// command can name a podcast library the tab is not on.
-fn add_second_podcast_library(app: &mut App) {
-    let library = mbv_audiobookshelf::AudiobookshelfLibrary {
-        id: "lib-abs-podcasts-b".into(),
-        name: "Podcasts B".into(),
-        media_type: "podcast".into(),
-    };
-    app.push_audiobookshelf_podcast_library_for_test(library);
-}
-
-/// A collection command that names a podcast library other than the active
-/// destination starts no load (review of gui-one-destination-ensure units 2.4
-/// and 2.5): the shared collection path installs the open group for the library
-/// it names, and the driver's active-tab guard keeps the destination's load
-/// pass inert.
-#[test]
-fn a_collection_command_on_another_podcast_library_starts_no_load() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = podcast_app();
-    add_second_podcast_library(&mut app);
-
-    toggle_show(&mut app, 2, "show-a");
-
-    let stale = &app.audiobookshelf_browse_states_for_test()[2];
-    assert_eq!(
-        stale.catalog_request, 0,
-        "the stale library started no catalog chain"
-    );
-    assert!(
-        stale.detail_loading_ids.is_empty(),
-        "no per-show fetch started"
-    );
-    assert!(
-        !app.audiobookshelf_shelf_requested_for_test("lib-abs-podcasts-b"),
-        "no shelf fetch started"
-    );
 }
 
 /// The episode row id round-trips through its one encoding (row 10.1): the
@@ -394,4 +345,99 @@ fn the_incoming_switch_stores_the_rolling_window() {
         IncomingWindow::Days30,
         "a show band paints no switch, so its option names no window"
     );
+}
+
+/// The Podcasts tree's list frame, as the active destination's section mints
+/// it. The tree always paints its `Incoming` band, so a frame with no row
+/// would leave the contract's assertions vacuous.
+fn podcasts_list(app: &mut App) -> crate::bridge::frame::list::GuiListFrame {
+    let list = with_stub_gui(app, |core| {
+        core.gui_library_section()
+            .expect("the podcast destination paints its section")
+            .list
+    });
+    assert!(!list.rows.is_empty(), "the tree paints its bands");
+    list
+}
+
+/// Contract (change `podcasts-grouped-tree-view` design D4): the Podcasts tree
+/// offers no collection dropdown — its header carries no choice control, and a
+/// choice id names no painted control.
+#[test]
+fn the_podcasts_tree_offers_no_collection_dropdown() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = projection_app();
+
+    assert!(
+        podcasts_list(&mut app).header.choices.is_empty(),
+        "the tree's header paints no dropdown"
+    );
+    assert_eq!(
+        resolved(
+            &mut app,
+            &GuiListAct::Choose(
+                crate::bridge::frame::list::GuiChoiceId::new("collections"),
+                GuiChoiceKey::new("show-a"),
+            ),
+        ),
+        None,
+        "a choice id names no painted control"
+    );
+}
+
+/// Contract (change `podcasts-grouped-tree-view` design D4): the Podcasts tree
+/// offers no sort control — its header carries no sort, and a sort press names
+/// no sort.
+#[test]
+fn the_podcasts_tree_offers_no_sort_control() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = projection_app();
+
+    assert!(
+        podcasts_list(&mut app).header.sort.is_none(),
+        "the tree's header paints no sort control"
+    );
+    assert_eq!(
+        resolved(
+            &mut app,
+            &GuiListAct::Header(GuiListHeaderAct::Sort(GuiListSort::Oldest)),
+        ),
+        None,
+        "a sort press names no sort"
+    );
+}
+
+/// Contract (change `podcasts-grouped-tree-view` design D4): the Podcasts tree
+/// offers no List layout — its header carries none, and a layout press resolves
+/// to nothing.
+#[test]
+fn the_podcasts_tree_offers_no_list_layout() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = projection_app();
+
+    assert!(
+        podcasts_list(&mut app).header.layout.is_none(),
+        "the tree's header paints no layout switch"
+    );
+    assert_eq!(
+        resolved(&mut app, &GuiListAct::Layout(GuiListLayout::Large)),
+        None,
+        "a layout press names no layout"
+    );
+}
+
+/// Contract (change `podcasts-grouped-tree-view` design D4): the Podcasts tree
+/// paints no Fact columns — the header names none, and no row carries a cell.
+#[test]
+fn the_podcasts_tree_paints_no_fact_columns() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = projection_app();
+
+    let list = podcasts_list(&mut app);
+    assert!(
+        list.header.columns.is_empty(),
+        "the tree's header names no Fact column"
+    );
+    let cells: usize = list.rows.iter().map(|row| row.columns.len()).sum();
+    assert_eq!(cells, 0, "no painted row carries a Fact cell");
 }

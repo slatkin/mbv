@@ -21,8 +21,8 @@ pub const ALL_KEY: &str = "";
 /// All, or the checked collections of one destination (design D1). `Checked`
 /// is never empty: the toggle and the retention rules fall back to [`Self::All`]
 /// when no collection stays checked, so every reader can match on the two
-/// shapes alone. The keys are the stable Service ids (the podcast show's
-/// `library_item_id`, the subscription URL, the Emby member library id), and
+/// shapes alone. The keys are the stable Service ids (the subscription URL
+/// and the Emby member library id), and
 /// they keep press order; the projections paint in the collection's own order,
 /// so the order inside the set has no effect.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,10 +136,9 @@ impl GuiCollectionSet {
 }
 
 /// One destination's whole stored selection (design D2, D4): the checked set
-/// the dropdown paints. The one shape every store holds — the Podcasts and
-/// Feeds selections' halves and the aggregate member libraries' value. The
-/// list's sort is not a collection fact, so it lives in the list-sort store
-/// beside the destination's own state (`App::list_sorts`).
+/// the dropdown paints: the Feeds selection and the aggregate member
+/// libraries' value. The list's sort is not a collection fact, so it lives in
+/// the list-sort store beside the destination's own state (`App::list_sorts`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GuiCollectionSelection {
     /// The checked collections, or All. All is the default.
@@ -164,8 +163,6 @@ pub enum GuiDateOrder {
 /// no target.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GuiCollectionTarget {
-    /// The Audiobookshelf podcast library at its index.
-    Podcasts(usize),
     /// The Feeds tab.
     Feeds,
     /// A non-Music aggregate destination at its lead library index: its member

@@ -35,7 +35,7 @@ use super::list_layout::{GuiListLayout, install_list_layout, list_layout_stored}
 use super::list_sort::GuiListSort;
 use super::shows_projection::GuiShowsSection;
 use super::tabs::{GuiDestinationKind, MusicDestination};
-use super::{GuiEmbyAggregateCollectionSite, GuiFeedsCollectionSite, GuiPodcastsCollectionSite};
+use super::{GuiEmbyAggregateCollectionSite, GuiFeedsCollectionSite};
 use crate::gui_core::GuiCore;
 
 impl GuiCore {
@@ -304,17 +304,13 @@ impl GuiCore {
 
     /// Apply one saved entry through `target`'s own site (design D13). A
     /// Podcasts destination restores through its tree entry before this point
-    /// (change `podcasts-grouped-tree-view` design D5), so its dropdown site
-    /// here is what row 5.1 removes with the target.
+    /// (change `podcasts-grouped-tree-view` design D5) and keeps no dropdown.
     fn restore_collection_for_target(
         &mut self,
         target: &GuiCollectionTarget,
         entry: &GuiDestinationCollections,
     ) {
         match target {
-            GuiCollectionTarget::Podcasts(lib_idx) => {
-                self.restore_collection_at(&GuiPodcastsCollectionSite(*lib_idx), entry);
-            }
             GuiCollectionTarget::Feeds => {
                 self.restore_collection_at(&GuiFeedsCollectionSite, entry);
             }
@@ -463,11 +459,6 @@ impl GuiCore {
                 let target = self.gui_collection_target(kind)?;
                 let launch_target = launch_collection_target(&target);
                 match target {
-                    GuiCollectionTarget::Podcasts(lib_idx) => self.gui_launch_collection_entry(
-                        &GuiPodcastsCollectionSite(lib_idx),
-                        launch_target,
-                        destination,
-                    ),
                     GuiCollectionTarget::Feeds => self.gui_launch_collection_entry(
                         &GuiFeedsCollectionSite,
                         launch_target,
@@ -732,7 +723,6 @@ enum LaunchDestination {
 /// the kind is written.
 fn launch_collection_target(target: &GuiCollectionTarget) -> GuiLaunchCollectionTarget {
     match target {
-        GuiCollectionTarget::Podcasts(_) => GuiLaunchCollectionTarget::Podcasts,
         GuiCollectionTarget::Feeds => GuiLaunchCollectionTarget::Feeds,
         GuiCollectionTarget::EmbyLibraries(_) => GuiLaunchCollectionTarget::Libraries,
     }

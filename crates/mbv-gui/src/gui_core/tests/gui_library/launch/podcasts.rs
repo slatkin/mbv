@@ -8,6 +8,7 @@
 //! is the data path's contract, and the restore runs the tree's own open.
 
 use super::*;
+use crate::gui_core::gui_library::GuiPodcastGroup;
 use crate::gui_core::gui_library::podcasts::podcast_window;
 use mbv_ui_model::feed::IncomingWindow;
 

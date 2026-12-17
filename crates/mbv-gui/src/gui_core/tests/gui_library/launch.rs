@@ -6,7 +6,6 @@
 //! library's open group and window in the `feed` and `podcasts` ones.
 
 use super::*;
-use crate::gui_core::gui_library::GuiPodcastGroup;
 use crate::gui_core::gui_library::list_layout;
 use rstest::rstest;
 
@@ -23,13 +22,6 @@ const FEED_B: &str = "https://example.test/b";
 /// behind the install, so the test observes the launch path alone.
 fn launch_roundtrip_app(target: &GuiCollectionTarget) -> App {
     match target {
-        GuiCollectionTarget::Podcasts(_) => {
-            let mut app = make_app_stub();
-            app.seed_gui_abs_libraries_for_test();
-            app.seed_gui_podcast_shows_for_test(1, &[("show-a", "Show A"), ("show-b", "Show B")]);
-            app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Audiobookshelf, 1));
-            app
-        }
         GuiCollectionTarget::Feeds => {
             let mut app = make_app_stub();
             app.seed_gui_feeds_for_test(&[("Feed A", FEED_A), ("Feed B", FEED_B)]);
@@ -51,21 +43,12 @@ fn launch_roundtrip_app(target: &GuiCollectionTarget) -> App {
     }
 }
 
-/// Seed one destination's session selection as the user's presses leave it. A
-/// Podcasts destination keeps an open group instead of a checked set (change
-/// `podcasts-grouped-tree-view` design D4), so its keys name the group.
+/// Seed one destination's session selection as the user's presses leave it.
 fn seed_launch_selection(app: &mut App, target: &GuiCollectionTarget, keys: &[&str]) {
     let _ = app;
     let set = GuiCollectionSet::Checked(keys.iter().map(ToString::to_string).collect());
     let selection = GuiCollectionSelection { set };
     crate::gui_core::test_support::stub_gui_state(|state| match target {
-        GuiCollectionTarget::Podcasts(lib_idx) => {
-            let group = match keys {
-                [show] => Some(GuiPodcastGroup::Show((*show).to_string())),
-                _ => Some(GuiPodcastGroup::Incoming),
-            };
-            state.podcast_open_groups.insert(*lib_idx, group);
-        }
         GuiCollectionTarget::Feeds => {
             state.feeds_selection.selection = selection;
         }
@@ -79,10 +62,6 @@ fn seed_launch_selection(app: &mut App, target: &GuiCollectionTarget, keys: &[&s
 fn restored_launch_selection(app: &App, target: &GuiCollectionTarget) -> GuiCollectionSet {
     let _ = app;
     crate::gui_core::test_support::stub_gui_state(|state| match target {
-        GuiCollectionTarget::Podcasts(lib_idx) => match state.podcast_open_groups.get(lib_idx) {
-            Some(Some(GuiPodcastGroup::Show(id))) => GuiCollectionSet::Checked(vec![id.clone()]),
-            _ => GuiCollectionSet::ALL,
-        },
         GuiCollectionTarget::Feeds => state.feeds_selection.selection.set.clone(),
         GuiCollectionTarget::EmbyLibraries(lib_idx) => state
             .emby_library_sets
@@ -99,37 +78,21 @@ fn seed_launch_sort(app: &mut App, sort: (GuiSortTarget, GuiListSort)) {
     set_gui_list_sort(app, sort.0, sort.1);
 }
 
-/// Every collection dropdown's checked set, in saved order, and its list sort,
+/// A collection dropdown's checked set, in saved order, and its list sort,
 /// survive a save and a restart (bug fix: only Music used to persist;
 /// gui-flat-list-sort design D10). Music's own entry is the `music` child
 /// module's, because the destination paints no dropdown (change
-/// `tree-accordion-library-roots` design D8).
-///
-/// A Podcasts entry keeps its sort here and asserts no checked set: the tree's
-/// open group replaces the checked set and saves under the destination's own
-/// entry in a later unit (change `podcasts-grouped-tree-view` design D4, D5).
-#[rstest]
-#[case::podcasts(
-    GuiCollectionTarget::Podcasts(1),
-    &[],
-    Some((GuiSortTarget::Podcasts(1), GuiListSort::Oldest))
-)]
-#[case::feeds(
-    GuiCollectionTarget::Feeds,
-    &[FEED_B, FEED_A],
-    Some((GuiSortTarget::Feeds, GuiListSort::Oldest))
-)]
-fn a_saved_checked_set_restores_as_saved(
-    #[case] target: GuiCollectionTarget,
-    #[case] keys: &[&str],
-    #[case] sort: Option<(GuiSortTarget, GuiListSort)>,
-) {
+/// `tree-accordion-library-roots` design D8), and a Podcasts tree saves its
+/// open group under its own entry (the `podcasts` child module).
+#[test]
+fn a_saved_checked_set_restores_as_saved() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let target = GuiCollectionTarget::Feeds;
+    let keys = [FEED_B, FEED_A];
+    let sort = (GuiSortTarget::Feeds, GuiListSort::Oldest);
     let mut source = launch_roundtrip_app(&target);
-    seed_launch_selection(&mut source, &target, keys);
-    if let Some(sort) = sort {
-        seed_launch_sort(&mut source, sort);
-    }
+    seed_launch_selection(&mut source, &target, &keys);
+    seed_launch_sort(&mut source, sort);
     let saved = crate::gui_core::GuiCore::new(source).gui_launch_state();
     mbv_config::save_gui_launch_state(&saved).expect("the snapshot is written");
     let loaded = mbv_config::load_gui_launch_state().expect("the snapshot is read");
@@ -148,13 +111,11 @@ fn a_saved_checked_set_restores_as_saved(
     let set = restored_launch_selection(&restored, &target);
     let expected: Vec<String> = keys.iter().map(ToString::to_string).collect();
     assert_eq!(set.checked_keys(), expected.as_slice());
-    if let Some((sort_target, expected_sort)) = sort {
-        assert_eq!(
-            gui_list_sort(&restored, sort_target),
-            expected_sort,
-            "the destination's saved sort restores"
-        );
-    }
+    assert_eq!(
+        gui_list_sort(&restored, sort.0),
+        sort.1,
+        "the destination's saved sort restores"
+    );
 }
 
 /// A saved entry restores through the destination it names, not through the
