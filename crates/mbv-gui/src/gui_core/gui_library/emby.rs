@@ -60,6 +60,10 @@ pub struct GuiEmbyLibrarySelection {
     /// The row the Hero shows, by stable Service id: the stored pick while the
     /// active list still carries it ([`Pick::resolve`]).
     pub(crate) picked_row: Pick<String>,
+    /// The Movies grouped tree's branch-scoped key of the row the user pressed:
+    /// the band the highlight stays under. Only the tree reads it; it names the
+    /// highlight while its movie is the pick, and is ignored otherwise.
+    pub(crate) picked_band: Option<String>,
     /// The GUI's claim on a feed-view library's fetched results (design D2,
     /// D3): the frame path's shown pass marks it, so the result arm accepts a
     /// target the GUI's open group wants while the stored group stays absent
@@ -216,11 +220,7 @@ pub(in crate::gui_core::gui_library) fn select_emby(
         super::emby_projection::select_feed_tree_row(app, gui, lib_idx, item_id);
         return;
     }
-    // A Movies grouped tree's row is a branch-scoped key (change
-    // `movies-grouped-tree-view` design D6): the pick stores that exact key, and
-    // the movie it names is the row the library must still hold.
-    let known_id = super::movies_projection::keys::movies_item_id(item_id).unwrap_or(item_id);
-    if !emby_row_known(app, gui, lib_idx, known_id) {
+    if !emby_row_known(app, gui, lib_idx, item_id) {
         super::log_stale_library_item("embySelect", item_id);
         return;
     }

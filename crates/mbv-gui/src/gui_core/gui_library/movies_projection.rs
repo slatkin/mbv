@@ -9,7 +9,7 @@ pub(super) mod resolve;
 
 pub use self::keys::{GuiMoviesSection, GuiMoviesViewMode};
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 use mbv_client_core::App;
 use mbv_emby_model::EmbyItem;
@@ -147,32 +147,12 @@ pub(super) fn tree(app: &App, gui: &GuiClientState, lib_idx: usize) -> GuiMovies
 /// The library's movie catalog in Title order (design D4).
 fn movie_catalog<'a>(app: &App, gui: &'a GuiClientState, lib_idx: usize) -> MoviesCatalog<'a> {
     if super::emby_aggregate::is_member_aggregate(app, lib_idx) {
-        let members = super::emby_aggregate::checked_members(app, gui, lib_idx);
-        let mut items: Vec<&EmbyItem> = Vec::new();
-        let mut seen: HashSet<&str> = HashSet::new();
-        let mut any_loaded = false;
-        let mut loading = false;
-        let mut any_failed = false;
-        for member in &members {
-            match gui.emby_roots.get(member) {
-                Some(GuiEmbyRootItems::Loaded(member_items)) => {
-                    any_loaded = true;
-                    for item in member_items
-                        .iter()
-                        .filter(|item| seen.insert(item.id.as_str()))
-                    {
-                        items.push(item);
-                    }
-                }
-                Some(GuiEmbyRootItems::Loading) | None => loading = true,
-                Some(GuiEmbyRootItems::Failed) => any_failed = true,
-            }
-        }
-        super::emby_aggregate::sort_union_by_name(&mut items);
+        let mut union = super::emby_aggregate::root_union(app, gui, lib_idx);
+        super::emby_aggregate::sort_union_by_name(&mut union.items);
         return MoviesCatalog {
-            items,
-            loading,
-            failed: !any_loaded && any_failed && !members.is_empty(),
+            items: union.items,
+            loading: union.loading,
+            failed: !union.any_loaded && union.any_failed,
         };
     }
     match gui.emby_roots.get(&lib_idx) {
@@ -280,33 +260,45 @@ fn push_movie_row(app: &App, rows: &mut Vec<GuiListRowFrame>, item: &EmbyItem, k
     rows.push(frame);
 }
 
-/// The pick the tree resolves (design D6): the stored branch-scoped key while
-/// that exact branch still paints the movie, else the same movie's letter row
-/// while the loaded catalog still holds it, else none.
+/// The pick the tree resolves (design D6): the stored movie id while the
+/// catalog still holds it, else none. The Hero acts read it without the rows.
+pub(super) fn picked_item(app: &App, gui: &GuiClientState, lib_idx: usize) -> Option<String> {
+    picked_in_catalog(gui, lib_idx, &movie_catalog(app, gui, lib_idx))
+}
+
+fn picked_in_catalog(
+    gui: &GuiClientState,
+    lib_idx: usize,
+    catalog: &MoviesCatalog<'_>,
+) -> Option<String> {
+    let selection = gui.emby_libs.get(&lib_idx)?;
+    let stored = selection.picked_row.saved()?;
+    catalog
+        .items
+        .iter()
+        .any(|item| item.id == *stored)
+        .then(|| stored.clone())
+}
+
+/// The painted row the tree highlights (design D6): the pressed branch's key
+/// while that exact branch still paints the pick, else the pick's letter row.
 fn resolve_pick(
     gui: &GuiClientState,
     lib_idx: usize,
     catalog: &MoviesCatalog<'_>,
     rows: &[GuiListRowFrame],
 ) -> (Option<String>, Option<String>) {
-    let Some(stored) = gui
-        .emby_libs
-        .get(&lib_idx)
-        .and_then(|selection| selection.picked_row.saved())
-    else {
+    let Some(item_id) = picked_in_catalog(gui, lib_idx, catalog) else {
         return (None, None);
     };
-    let stored_item = movies_item_id(stored);
-    if let Some(item_id) = stored_item
-        && rows.iter().any(|row| row.key.as_str() == stored)
-    {
-        return (Some(stored.to_owned()), Some(item_id.to_owned()));
-    }
-    let item_id = stored_item.unwrap_or(stored);
-    if catalog.items.iter().any(|item| item.id == item_id) {
-        return (Some(letter_row_id(item_id)), Some(item_id.to_owned()));
-    }
-    (None, None)
+    let band = gui
+        .emby_libs
+        .get(&lib_idx)
+        .and_then(|selection| selection.picked_band.as_deref())
+        .filter(|band| movies_item_id(band) == Some(item_id.as_str()))
+        .filter(|band| rows.iter().any(|row| row.key.as_str() == *band));
+    let selected = band.map_or_else(|| letter_row_id(&item_id), str::to_owned);
+    (Some(selected), Some(item_id))
 }
 
 /// Whether `lib_idx` names an Emby Movies library (`collection_type ==

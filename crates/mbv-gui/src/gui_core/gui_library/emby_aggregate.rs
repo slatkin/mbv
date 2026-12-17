@@ -271,20 +271,12 @@ impl GuiCore {
         &mut self,
         lead: usize,
     ) -> GuiEmbyProjection {
-        let members = checked_members(&self.app, &self.gui, lead);
-        let mut items: Vec<&EmbyItem> = Vec::new();
-        let mut seen: HashSet<&str> = HashSet::new();
-        let mut loading = false;
-        let mut failed = false;
-        for member in members {
-            match self.gui.emby_roots.get(&member) {
-                Some(GuiEmbyRootItems::Loaded(member_items)) => {
-                    gather_union_items(member_items, &mut seen, &mut items);
-                }
-                Some(GuiEmbyRootItems::Loading) | None => loading = true,
-                Some(GuiEmbyRootItems::Failed) => failed = true,
-            }
-        }
+        let RootUnion {
+            mut items,
+            loading,
+            any_failed: failed,
+            ..
+        } = root_union(&self.app, &self.gui, lead);
         let sort_frame =
             super::list_sort::list_sort_frame(&self.app, &self.gui, GuiSortTarget::Library(lead));
         let sort = sort_frame.active;
@@ -334,16 +326,46 @@ impl GuiCore {
     }
 }
 
-/// Merge one member's loaded root items into the union's de-duplicated
-/// gather: the first occurrence of each item id is the one the list keeps.
-fn gather_union_items<'a>(
-    cached: &'a [EmbyItem],
-    seen: &mut HashSet<&'a str>,
-    items: &mut Vec<&'a EmbyItem>,
-) {
-    for item in cached {
-        if seen.insert(item.id.as_str()) {
-            items.push(item);
+/// The checked members' root stores gathered into one union (design D3, D4):
+/// the loaded items de-duplicated by id, the first occurrence kept, in member
+/// order and unsorted, plus what the stores that did not load say.
+pub(in crate::gui_core::gui_library) struct RootUnion<'a> {
+    /// The loaded items, de-duplicated.
+    pub(in crate::gui_core::gui_library) items: Vec<&'a EmbyItem>,
+    /// Whether a checked member's list has not landed.
+    pub(in crate::gui_core::gui_library) loading: bool,
+    /// Whether a checked member's fetch failed.
+    pub(in crate::gui_core::gui_library) any_failed: bool,
+    /// Whether a checked member's list landed.
+    pub(in crate::gui_core::gui_library) any_loaded: bool,
+}
+
+/// Gather the checked members' root stores of the aggregate led by `lead`.
+pub(in crate::gui_core::gui_library) fn root_union<'a>(
+    app: &App,
+    gui: &'a GuiClientState,
+    lead: usize,
+) -> RootUnion<'a> {
+    let mut union = RootUnion {
+        items: Vec::new(),
+        loading: false,
+        any_failed: false,
+        any_loaded: false,
+    };
+    let mut seen: HashSet<&str> = HashSet::new();
+    for member in checked_members(app, gui, lead) {
+        match gui.emby_roots.get(&member) {
+            Some(GuiEmbyRootItems::Loaded(member_items)) => {
+                union.any_loaded = true;
+                for item in member_items {
+                    if seen.insert(item.id.as_str()) {
+                        union.items.push(item);
+                    }
+                }
+            }
+            Some(GuiEmbyRootItems::Loading) | None => union.loading = true,
+            Some(GuiEmbyRootItems::Failed) => union.any_failed = true,
         }
     }
+    union
 }

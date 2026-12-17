@@ -8,7 +8,7 @@
 use super::*;
 
 use crate::bridge::frame::list::{
-    GuiChoiceId, GuiChoiceKey, GuiFactColumn, GuiListFrame, GuiListId, GuiRowRole,
+    GuiChoiceId, GuiChoiceKey, GuiFactColumn, GuiListFrame, GuiListId, GuiRowKey, GuiRowRole,
 };
 use crate::bridge::intent::GuiListAct;
 use crate::gui_core::GuiMoviesViewMode;
@@ -234,14 +234,11 @@ fn the_view_switch_resolves_to_the_set_mode_command(
 
 /// Press the movie row `key` of the active Movies library.
 fn pick(app: &mut App, key: &str) {
-    apply_gui_library_command(
-        app,
-        GuiLibraryCommand::Row {
-            dest: GuiRowDestination::Emby { lib_idx: 0 },
-            verb: GuiRowVerb::Select,
-            id: key.to_owned(),
-        },
-    );
+    let command = with_stub_gui(app, |core| {
+        core.resolve_library_list(&GuiListAct::Press(GuiRowKey::new(key)))
+    })
+    .expect("a movie row press resolves a select");
+    apply_gui_library_command(app, command);
 }
 
 /// The selected row key and whether the Hero paints, for the active section.

@@ -342,21 +342,10 @@ impl GuiCore {
         rows: &[GuiEmbyRow],
     ) -> Option<String> {
         let selection = self.gui.emby_libs.get(&lib_idx)?;
-        // A Movies grouped tree's pick is a branch-scoped key (change
-        // `movies-grouped-tree-view` design D6): the flat list reads the movie
-        // it names, so the highlighted row survives a switch to Flat.
-        let item_id = |picked: &str| {
-            super::movies_projection::keys::movies_item_id(picked)
-                .unwrap_or(picked)
-                .to_owned()
-        };
         selection
             .picked_row
-            .resolve(|picked| {
-                let id = item_id(picked);
-                rows.iter().any(|row| row.id == id)
-            })
-            .map(|picked| item_id(picked))
+            .resolve(|picked| rows.iter().any(|row| row.id == *picked))
+            .cloned()
     }
 
     /// The library's display name (row 8.1): the list header's title.

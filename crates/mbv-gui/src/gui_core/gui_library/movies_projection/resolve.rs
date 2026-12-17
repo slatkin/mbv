@@ -9,7 +9,7 @@ use super::super::emby_projection::neutral::COLLECTIONS_CHOICE_ID;
 use super::super::emby_projection::resolve::{hero_action, row_act};
 use super::super::emby_projection::{GuiHeroHeart, emby_item, hero_item};
 use super::keys::{GuiMoviesSection, GuiMoviesViewMode, VIEW_MODE_CHOICE_ID, movies_item_id};
-use super::tree;
+use super::{picked_item, tree};
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::{GuiCore, GuiLibraryMenuRow, GuiRowArtScope, GuiRowVerb};
@@ -30,12 +30,10 @@ pub(in crate::gui_core::gui_library) fn resolve(
     }
     match act {
         GuiListAct::Press(key) => {
-            movies_item_id(key.as_str())?;
-            Some(row_act(
-                lib_idx,
-                GuiRowVerb::Select,
-                key.as_str().to_owned(),
-            ))
+            let item_id = movies_item_id(key.as_str())?.to_owned();
+            core.gui.emby_libs.entry(lib_idx).or_default().picked_band =
+                Some(key.as_str().to_owned());
+            Some(row_act(lib_idx, GuiRowVerb::Select, item_id))
         }
         GuiListAct::Activate(key) => {
             let item_id = movies_item_id(key.as_str())?;
@@ -148,8 +146,8 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
     lib_idx: usize,
     act: &GuiHeroAct,
 ) -> Option<GuiLibraryCommand> {
-    let tree = tree(&core.app, &core.gui, lib_idx);
-    let item_id = tree.picked_item.as_deref()?;
+    let picked = picked_item(&core.app, &core.gui, lib_idx)?;
+    let item_id = picked.as_str();
     let item = emby_item(&core.app, &core.gui, lib_idx, item_id)?;
     if !hero_item(&core.app, lib_idx, &item) {
         return None;
