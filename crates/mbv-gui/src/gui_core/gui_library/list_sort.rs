@@ -332,8 +332,8 @@ pub(in crate::gui_core::gui_library) fn list_sort_stored(
 }
 
 /// The value a per-destination store holds for `identity`: the one read the
-/// sort store and the layout store share.
-pub(in crate::gui_core::gui_library) fn stored_by_identity<T: Copy>(
+/// sort store, the layout store, and the summary stores share.
+pub(in crate::gui_core) fn stored_by_identity<T: Copy>(
     store: &[(TabIdentity, T)],
     identity: &TabIdentity,
 ) -> Option<T> {
@@ -346,7 +346,7 @@ pub(in crate::gui_core::gui_library) fn stored_by_identity<T: Copy>(
 /// Install one destination's value in a per-destination store by its stable
 /// identity: the entry is replaced in place, or pushed when the destination
 /// has none, so the store keeps the order its destinations were first set in.
-pub(in crate::gui_core::gui_library) fn install_by_identity<T>(
+pub(in crate::gui_core) fn install_by_identity<T>(
     store: &mut Vec<(TabIdentity, T)>,
     identity: TabIdentity,
     value: T,

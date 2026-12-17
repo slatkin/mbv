@@ -624,8 +624,9 @@ impl CoreThread {
         }
         let outcome = ClientCore::tick(self, Instant::now());
         // Persist any change a user input made to the launch location (selected
-        // items, open accordion categories, sorts, layouts, collections, pin)
-        // right away so it survives crashes and restarts, not just clean exit.
+        // items, open accordion categories, sorts, layouts, collections, pin,
+        // and the summary panel's mode, Hide played choice, and window) right
+        // away so it survives crashes and restarts, not just clean exit.
         if outcome.input_received {
             self.save_launch_location_if_changed();
         }

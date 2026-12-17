@@ -11,6 +11,7 @@
 //! implementor, so the core's library-event seam reaches the state through
 //! that trait and nothing else.
 
+use crate::bridge::frame::summary::{GuiSummaryMode, GuiSummaryTab};
 use crate::gui_core::gui_client_state::GuiOverlay;
 use crate::gui_core::gui_client_state::marks::ListMarks;
 use crate::gui_core::gui_library::GuiLibraryMenuRow;
@@ -213,11 +214,26 @@ pub struct GuiClientState {
     /// library with no entry shows every group closed, which is how the tree
     /// opens.
     pub(crate) emby_feed_open_groups: std::collections::HashMap<usize, Option<GuiEmbyFeedGroup>>,
-    /// The rolling window a feed-view Emby library's `Incoming` group covers,
-    /// by destination identity (change `homevideos-grouped-tree-view` design
-    /// D3, D6), as the sorts are stored: the seven-day window for a destination
-    /// with no entry.
-    pub(crate) emby_feed_windows: Vec<(mbv_config::TabIdentity, IncomingWindow)>,
+    /// The rolling window each destination's summary `Recent` tab covers, by
+    /// destination identity (change `homevideos-grouped-tree-view` design D3,
+    /// D6; change `library-summary-panel` design D6): Homevideos and Podcasts
+    /// share the one table, and it is stored as the sorts are, so the seven-day
+    /// window is a destination with no entry's.
+    pub(crate) incoming_windows: Vec<(mbv_config::TabIdentity, IncomingWindow)>,
+    /// The summary panel's active tab per destination, by destination identity
+    /// (change `library-summary-panel` design D6): session state, so the launch
+    /// file never saves it, and a destination with no entry opens on `Recent`.
+    pub(crate) summary_tabs: Vec<(mbv_config::TabIdentity, GuiSummaryTab)>,
+    /// The summary panel's presentation mode per destination, by destination
+    /// identity (change `library-summary-panel` design D6): saved in the launch
+    /// file's `summary_prefs`, and a destination with no entry opens the
+    /// carousel.
+    pub(crate) summary_modes: Vec<(mbv_config::TabIdentity, GuiSummaryMode)>,
+    /// Whether each destination's summary panel hides played rows, by
+    /// destination identity (change `library-summary-panel` design D6): saved
+    /// in the launch file's `summary_prefs` beside the mode, and a destination
+    /// with no entry shows its played rows.
+    pub(crate) summary_hide_played: Vec<(mbv_config::TabIdentity, bool)>,
     /// A non-Music aggregate destination's checked member libraries, by lead
     /// library index (change `aggregate-libraries` design D4). Distinct from
     /// `emby_feed_open_groups` (a feed-view library's open group), so a
@@ -383,7 +399,10 @@ impl GuiClientState {
             tv_shows: std::collections::HashMap::new(),
             emby_libs: std::collections::HashMap::new(),
             emby_feed_open_groups: std::collections::HashMap::new(),
-            emby_feed_windows: Vec::new(),
+            incoming_windows: Vec::new(),
+            summary_tabs: Vec::new(),
+            summary_modes: Vec::new(),
+            summary_hide_played: Vec::new(),
             emby_library_sets: std::collections::HashMap::new(),
             emby_feed_refresh_targets: std::collections::HashMap::new(),
             emby_roots: std::collections::HashMap::new(),

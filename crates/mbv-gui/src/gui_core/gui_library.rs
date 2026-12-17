@@ -120,6 +120,7 @@ pub(crate) use self::list_layout::list_layout;
 pub(crate) use self::list_layout::offered_layout;
 pub use self::list_layout::{GuiLayoutList, GuiListLayout};
 pub use self::list_sort::{GuiListSort, GuiListSortFrame, GuiSortTarget};
+pub(in crate::gui_core) use self::list_sort::{install_by_identity, stored_by_identity};
 #[cfg(test)]
 pub(crate) use self::list_sort::{list_sort, set_list_sort};
 pub use self::marks::GuiPlayheadMarks;

@@ -22,7 +22,6 @@ use mbv_ui_model::feed::{FeedHomeVideoSelection, IncomingWindow};
 
 use super::favourites;
 use super::launch::destinations::destination_identity;
-use super::list_sort::{install_by_identity, stored_by_identity};
 use super::request::GuiSectionRequest;
 use super::tabs::GuiDestinationKind;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -222,18 +221,22 @@ fn clear_feed_claim_failure(
     }
 }
 
-/// The rolling window `lib_idx`'s `Incoming` band covers (design D3).
+/// The rolling window `lib_idx`'s `Incoming` band covers (design D3), read from
+/// the summary panel's shared per-destination window table (change
+/// `library-summary-panel` design D6).
 pub(in crate::gui_core::gui_library) fn incoming_window(
     app: &App,
     gui: &GuiClientState,
     lib_idx: usize,
 ) -> IncomingWindow {
     destination_identity(app, GuiDestinationKind::Library { lib_idx })
-        .and_then(|identity| stored_by_identity(&gui.emby_feed_windows, &identity))
-        .unwrap_or_default()
+        .map_or_else(IncomingWindow::default, |identity| {
+            gui.incoming_window(&identity)
+        })
 }
 
-/// Store `lib_idx`'s `Incoming` window by its destination identity.
+/// Store `lib_idx`'s `Incoming` window by its destination identity, in the
+/// summary panel's shared per-destination window table.
 pub(in crate::gui_core::gui_library) fn set_incoming_window(
     app: &App,
     gui: &mut GuiClientState,
@@ -241,7 +244,7 @@ pub(in crate::gui_core::gui_library) fn set_incoming_window(
     window: IncomingWindow,
 ) {
     if let Some(identity) = destination_identity(app, GuiDestinationKind::Library { lib_idx }) {
-        install_by_identity(&mut gui.emby_feed_windows, identity, window);
+        gui.set_incoming_window(identity, window);
     }
 }
 

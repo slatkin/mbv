@@ -34,12 +34,15 @@ fn held_section() -> Option<GuiMoviesSection> {
 }
 
 /// Contract (design D7): the mode and the open section save under the
-/// destination's identity, and a fresh start restores both from the file.
+/// destination's identity, and a fresh start restores both from the file. The
+/// section is a letter group, because an entry naming a summary band (`recent`,
+/// `favourites`) restores every section closed (change `library-summary-panel`
+/// design D6).
 #[test]
 fn a_saved_movies_mode_and_open_section_restore() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut source = movies_launch_app();
-    let open = GuiListAct::OpenCollection(Some(GuiRowKey::new("movies-section:favourites")));
+    let open = GuiListAct::OpenCollection(Some(GuiRowKey::new("movies-section:group-a-c")));
     crate::gui_core::test_support::with_stub_gui(&mut source, |core| {
         core.resolve_library_list(&open);
     });
@@ -61,7 +64,7 @@ fn a_saved_movies_mode_and_open_section_restore() {
     );
     let entry = saved.collections.first().expect("the open section saves");
     assert_eq!(entry.target, mbv_config::GuiLaunchCollectionTarget::Movies);
-    assert_eq!(entry.group_ids, ["favourites".to_string()].as_slice());
+    assert_eq!(entry.group_ids, ["group-a-c".to_string()].as_slice());
 
     mbv_config::save_gui_launch_state(&saved).expect("the snapshot is written");
     let loaded = mbv_config::load_gui_launch_state().expect("the snapshot is read");
@@ -82,7 +85,7 @@ fn a_saved_movies_mode_and_open_section_restore() {
     ));
 
     assert_eq!(held_mode(), Some(GuiMoviesViewMode::Flat));
-    assert_eq!(held_section(), Some(GuiMoviesSection::Favourites));
+    assert_eq!(held_section(), GuiMoviesSection::from_key("group-a-c"));
 }
 
 /// Contract (design D7): a file with no Movies entry restores nothing, so a

@@ -104,7 +104,7 @@ fn seed_feed(
 /// Seed the `Incoming` band's window.
 fn seed_window(window: IncomingWindow) {
     stub_gui_state(|gui| {
-        gui.emby_feed_windows = vec![(
+        gui.incoming_windows = vec![(
             mbv_config::TabIdentity::ServiceLibrary {
                 kind: mbv_queue::ServiceKind::Emby,
                 library_id: FEED_ID.into(),

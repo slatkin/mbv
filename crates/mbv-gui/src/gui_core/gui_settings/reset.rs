@@ -30,7 +30,14 @@ impl GuiCore {
         // TUI's reset keeps its fetched content too.
         self.gui.clear_all_destination_selections();
         self.gui.emby_feed_open_groups.clear();
-        self.gui.emby_feed_windows.clear();
+        // The summary panel's per-destination state (change
+        // `library-summary-panel` design D6): every destination opens on its
+        // Recent tab, the carousel, with played rows shown, and the seven-day
+        // window.
+        self.gui.summary_tabs.clear();
+        self.gui.summary_modes.clear();
+        self.gui.summary_hide_played.clear();
+        self.gui.incoming_windows.clear();
         self.gui.home_selection.clear();
         self.gui.shows_open_sections.clear();
         self.gui.movies_view_modes.clear();

@@ -16,6 +16,7 @@ pub(super) mod destinations;
 mod feed;
 mod movies;
 mod picks;
+mod summary;
 
 use mbv_config::{
     GUI_LAUNCH_STATE_VERSION, GuiDestinationCollections, GuiLaunchCollectionTarget,
@@ -26,6 +27,7 @@ use mbv_queue::ServiceKind;
 use mbv_ui_model::tab_selection::TabSelection;
 
 use self::destinations::{destination_identity, presented_destinations};
+use self::summary::names_moved_summary_band;
 use super::collection::{GuiCollectionSet, GuiCollectionTarget};
 use super::collection_command::{CollectionOp, GuiCollectionSite};
 use super::emby_aggregate::is_member_aggregate;
@@ -38,12 +40,15 @@ use crate::gui_core::GuiCore;
 
 impl GuiCore {
     /// The GUI's launch location (design D9, D10; gui-library-first-layout
-    /// design D7; change `homevideos-grouped-tree-view` design D6): the active
-    /// destination, the selected collections of each destination — the open
-    /// collection and the kept album, for Music — each destination's list sort,
-    /// each flat list's List layout, and each feed-view library's open band and
-    /// `Incoming` window. Read at orderly exit, and after every input that
-    /// changed it; nothing writes it while the window is open.
+    /// design D7; change `homevideos-grouped-tree-view` design D6; change
+    /// `library-summary-panel` design D6): the active destination, the selected
+    /// collections of each destination — the open collection and the kept album,
+    /// for Music — each destination's list sort, each flat list's List layout,
+    /// each feed-view library's open band, each destination's summary-panel mode
+    /// and Hide played choice, and each rolling window its summary `Recent`
+    /// covers. Read at orderly exit, and after every input that changed it —
+    /// including a summary mode, Hide played, or window change; nothing writes it
+    /// while the window is open.
     #[must_use]
     pub fn gui_launch_state(&self) -> GuiLaunchState {
         let mut collections = self.gui_launch_collections();
@@ -60,7 +65,7 @@ impl GuiCore {
             picks: self.gui_launch_picks(),
             playlists_pick: self.gui.playlists_pick.saved().cloned(),
             incoming_windows: self.gui_launch_incoming_windows(),
-            summary_prefs: Vec::new(),
+            summary_prefs: self.gui_launch_summary_prefs(),
             movies_view_modes: self.gui_launch_movies_view_modes(),
         }
     }
@@ -101,6 +106,7 @@ impl GuiCore {
         self.restore_gui_launch_layouts(state);
         self.restore_gui_launch_movies_view_modes(state);
         self.restore_immediate_launch_picks(state);
+        self.restore_gui_launch_summary_prefs(state);
         self.restore_gui_launch_windows(state);
         if presented_destinations(&self.app).is_empty() {
             return GuiLaunchOpen::Retry;
@@ -333,12 +339,17 @@ impl GuiCore {
 
     /// Apply one saved Shows entry: its one key is the section to open, and no
     /// key means the user closed every section. A section the session already
-    /// holds wins.
+    /// holds wins, and an entry naming a band the summary panel paints now
+    /// opens every section closed (change `library-summary-panel` design D6).
     fn restore_shows_entry(&mut self, lib_idx: usize, entry: &GuiDestinationCollections) {
-        let section = entry
-            .group_ids
-            .first()
-            .and_then(|key| GuiShowsSection::from_key(key));
+        let section = if names_moved_summary_band(entry) {
+            None
+        } else {
+            entry
+                .group_ids
+                .first()
+                .and_then(|key| GuiShowsSection::from_key(key))
+        };
         self.gui
             .shows_open_sections
             .entry(lib_idx)
