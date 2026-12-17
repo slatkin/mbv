@@ -323,37 +323,35 @@ impl App {
         // A saved position names a show id under the retired show-browser
         // model; restore ignores the saved value entirely (design: no
         // migration). Tab activation is a refresh trigger (design D5): the
-        // active pill's required shows are re-requested and their episodes
+        // committed scope's required shows are re-requested and their episodes
         // replaced.
         if self.tab.library_index(ServiceKind::Audiobookshelf) != Some(index) {
             return;
         }
-        self.refresh_audiobookshelf_podcast_pill_shows(index);
+        self.refresh_audiobookshelf_podcast_scope_shows(index);
     }
 
     /// Tab-activation refresh for the podcast tab (design D5): drop the
-    /// committed pill's required shows' landed episode caches, then re-arm
-    /// the bounded fan-out. A show with a fetch still in flight keeps its
+    /// committed scope's required shows' landed episode caches and their
+    /// fetch-failure marks — the unforced fan-out skips a failed show, so the
+    /// refresh is what retries it — then re-arm the bounded fan-out. A show
+    /// with a fetch still in flight keeps its
     /// single request: stripping its mark here would re-request it and let
     /// the orphaned response clear the new request's mark, multiplying
     /// requests across tab ping-pong — the in-flight response lands into the
-    /// cache instead. A show pill re-requests that show only; a state pill
-    /// re-requests every listed show.
-    fn refresh_audiobookshelf_podcast_pill_shows(&mut self, index: usize) {
+    /// cache instead. A closed tree re-requests nothing, a show group
+    /// re-requests that show only, and the `Incoming` group every listed
+    /// non-empty show.
+    fn refresh_audiobookshelf_podcast_scope_shows(&mut self, index: usize) {
         let Some(state) = self.audiobookshelf_browse.get_mut(index) else {
             return;
         };
-        let required: Vec<String> = match state.committed_show_pill.as_ref() {
-            Some(id) => vec![id.clone()],
-            None => state
-                .shows
-                .iter()
-                .map(|show| show.library_item_id.clone())
-                .collect(),
-        };
+        let required =
+            crate::app::dispatch::audiobookshelf::browse::podcast_scope_required_shows(state);
         for id in &required {
             if !state.detail_loading_ids.contains_key(id) {
                 state.detail_cache.remove(id);
+                state.detail_failed_ids.remove(id);
             }
         }
         self.start_audiobookshelf_podcast_fan_out(index);

@@ -556,7 +556,7 @@ The fixed-height tabbed panel a *GUI Library panel* mounts between its list head
 _Avoid_: summary band, Recent band, Incoming band, summary strip, Favourites view
 
 ### Collection row
-The expandable top-level row of a *Tree list*: it names one collection of a Music destination, or one folder of an *Emby homevideos feed view*. An open one shows that collection's artist rows or that folder's video rows one depth deeper under it. A press on it picks nothing and opens no menu: only the toggle opens and closes it.
+The expandable top-level row of a *Tree list*: it names one collection of a Music destination, one folder of an *Emby homevideos feed view*, or one group of a Podcasts library (Incoming or one subscribed show). An open one shows that collection's artist rows or that group's rows one depth deeper under it, and the group's Incoming row filters them to its rolling window. A press on it picks nothing and opens no menu: only the toggle opens and closes it.
 
 ### Shows section row
 An expandable top-level row of the Shows *Tree list*: one three-letter series group (`A-C` through `Y-Z`, with `#` last). It behaves as a *Collection row* does. Recent, Upcoming, and Favourites are the *Library summary panel*'s tabs, so the tree holds no row for them. At most one group shows open, and all start closed when no open group is saved.
@@ -583,7 +583,7 @@ One library in an *Aggregate destination*. The *Collection dropdown* lists the m
 _Avoid_: aggregated library, child library, sub-library, member (bare)
 
 ### Collection dropdown
-A *GUI Library panel* dropdown that narrows the list to one or more content sets that the Service holds: Podcast shows or Feeds subscriptions. A Music destination and an Emby homevideos feed view paint no dropdown; their *Collection row*s narrow the tree. In an *Aggregate destination* the content sets are its *Member libraries*, which take the group role there. Its selection is All or a set of checked collections. The list is the de-duplicated union of them.
+A *GUI Library panel* dropdown that narrows the list to one or more content sets that the Service holds: Feeds subscriptions. A Music destination, an Emby homevideos feed view, and a Podcasts library paint no dropdown; their *Collection row*s narrow the tree. In an *Aggregate destination* the content sets are its *Member libraries*, which take the group role there. Its selection is All or a set of checked collections. The list is the de-duplicated union of them.
 _Avoid_: multi-pill, filter pill, collection pill
 
 ### Letter rail
@@ -606,11 +606,11 @@ The pick on the Emby and Subsonic pages' setup forms that sets `[emby.music]` or
 _Avoid_: library mode, view mode, folder view
 
 ### List layout
-The arrangement of a flat *GUI Library panel* list: Compact list, Large list, or Thumbnails. It is core state of the destination, kept beside the *List sort* and saved with it, so two libraries of the same kind keep separate layouts and a launch location without one opens every destination in Compact list. Home, a plain non-movie Emby library, a Movies library in Flat mode, Podcasts, Audiobooks, and Feeds offer it. The Music, Shows, Movies Grouped, and Emby homevideos feed-view tree lists, Search, a Hero list band, and the Playlists screen offer none. It decides the row image size and the Hero's artwork, and the list header's title line carries its one segmented switch. It differs from the *List sort*, which orders the rows, from the window's Mini, Narrow, or Wide arrangement, which follows the window's width, and from the *Library summary panel*'s Carousel and List modes, which lay out that panel's own body and move nothing of the list.
+The arrangement of a flat *GUI Library panel* list: Compact list, Large list, or Thumbnails. It is core state of the destination, kept beside the *List sort* and saved with it, so two libraries of the same kind keep separate layouts and a launch location without one opens every destination in Compact list. Home, a plain non-movie Emby library, a Movies library in Flat mode, Audiobooks, and Feeds offer it. The Music, Shows, Movies Grouped, Emby homevideos feed-view, and Podcasts tree lists, Search, a Hero list band, and the Playlists screen offer none. It decides the row image size and the Hero's artwork, and the list header's title line carries its one segmented switch. It differs from the *List sort*, which orders the rows, from the window's Mini, Narrow, or Wide arrangement, which follows the window's width, and from the *Library summary panel*'s Carousel and List modes, which lay out that panel's own body and move nothing of the list.
 _Avoid_: view mode, display mode, list mode
 
 ### Fact column
-A typed, aligned column of item fact text beside the title on a flat *GUI Library panel* row in the Compact list and Large list layouts. Each destination names its columns in priority order: year, runtime, and genre on a plain Emby library; date, duration, and description on Podcasts; duration, narrator, and genre on Audiobooks. The list shows a column only while its own measured width holds the title's minimum width and every column of higher priority, and a list that narrows drops the highest priority number first. A fact that a column holds leaves the row's subtitle and trailing text, and an item with no value leaves its cell empty. The played mark keeps its place after the last column and never drops. A tree list has none unless its rows carry Fact columns, as a Movies library in Grouped mode does. The Large list paints the item's description on a line under the title, so the Description column does not show there.
+A typed, aligned column of item fact text beside the title on a flat *GUI Library panel* row in the Compact list and Large list layouts. Each destination names its columns in priority order: year, runtime, and genre on a plain Emby library; duration, narrator, and genre on Audiobooks. The list shows a column only while its own measured width holds the title's minimum width and every column of higher priority, and a list that narrows drops the highest priority number first. A fact that a column holds leaves the row's subtitle and trailing text, and an item with no value leaves its cell empty. The played mark keeps its place after the last column and never drops. A tree list has none unless its rows carry Fact columns, as a Movies library in Grouped mode does. The Large list paints the item's description on a line under the title, so the Description column does not show there.
 _Avoid_: extra column, metadata column
 
 ### List sort
@@ -746,7 +746,7 @@ The *List base* level for the *GUI Library panel*'s lists. It adds the row art s
 _Avoid_: library list component, destination list, browse list
 
 ### Flat list
-The *Library list* level that paints top-level rows only. Home, Emby (Favourites included), Audiobooks, Podcasts, Feeds, and Search use it. Its rows take the *Tree list*'s level-1 row style: the same inset, rest and selected fills, and trailing meta, and no row divider. Only its *List layout* sets a row's height, art box, description line, and *Fact column*s.
+The *Library list* level that paints top-level rows only. Home, Emby (Favourites included), Audiobooks, Feeds, and Search use it. Its rows take the *Tree list*'s level-1 row style: the same inset, rest and selected fills, and trailing meta, and no row divider. Only its *List layout* sets a row's height, art box, description line, and *Fact column*s.
 _Avoid_: flat row list, single-level list, simple list
 
 ### Tree list

@@ -79,12 +79,12 @@ pub struct GuiLaunchState {
     /// file without the field loads as none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub playlists_pick: Option<String>,
-    /// One entry per destination whose rolling window the session changed: a
-    /// homevideos tree's `Incoming` group and a podcasts library's `Recent` tab
-    /// share the one table (change `library-summary-panel` design D6). An older
-    /// file without the field loads as no saved window, and each destination
-    /// opens on the seven-day window. The field was `feed_incoming_windows`
-    /// before podcasts read it too, so that name still loads.
+    /// One entry per destination whose rolling window the session changed: the
+    /// Emby homevideos summary panel's `Recent` tab and an Audiobookshelf
+    /// Podcasts tree's `Incoming` band share the one table. An older file
+    /// without the field loads as no saved window, and each destination opens
+    /// on the seven-day window. The field was `feed_incoming_windows` before
+    /// podcasts read it too, so that name still loads.
     #[serde(default, alias = "feed_incoming_windows")]
     pub incoming_windows: Vec<GuiLaunchIncomingWindow>,
     /// One entry per destination whose summary-panel preference the session
@@ -259,10 +259,9 @@ pub struct GuiLaunchMoviesViewMode {
     pub mode: GuiLaunchMoviesMode,
 }
 
-/// The saved `Incoming` window of one homevideos tree: the destination's
-/// stable identity, never a tab or a library position, and the window that
-/// identity held. Absent means no saved window, and the Client opens the
-/// seven-day window.
+/// The saved `Incoming` window of one destination: its stable identity, never
+/// a tab or a library position, and the window that identity held. Absent
+/// means no saved window, and the Client opens the seven-day window.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct GuiLaunchIncomingWindow {
     pub destination: TabIdentity,

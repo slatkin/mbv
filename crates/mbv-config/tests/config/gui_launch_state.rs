@@ -1,8 +1,11 @@
-//! Launch-state contract for the homevideos tree's saved `Incoming` window
-//! (`homevideos-grouped-tree-view` design D6). The field is a same-version
-//! addition: an older launch file without it loads as no saved window, each
-//! window round-trips under its on-disk name, and a window this build does not
-//! know reads as seven days instead of costing the whole file.
+//! Launch-state contract for a destination's saved `Incoming` window: an Emby
+//! homevideos tree's (`homevideos-grouped-tree-view` design D6) and an
+//! Audiobookshelf Podcasts library's, which share one per-destination table.
+//! The field is a same-version addition: an older launch file without it loads
+//! as no saved window, each window round-trips under its on-disk name, a
+//! window this build does not know reads as seven days instead of costing the
+//! whole file, and a file written under the field's old `feed_incoming_windows`
+//! name still loads.
 
 use mbv_config::{
     GuiDestinationCollections, GuiLaunchCollectionTarget, GuiLaunchIncomingDays,
@@ -15,6 +18,15 @@ use mbv_queue::ServiceKind;
 fn homevideos_destination(library_id: &str) -> TabIdentity {
     TabIdentity::ServiceLibrary {
         kind: ServiceKind::Emby,
+        library_id: library_id.to_string(),
+    }
+}
+
+/// The destination a saved Podcasts window belongs to: an Audiobookshelf
+/// podcast library.
+fn podcasts_destination(library_id: &str) -> TabIdentity {
+    TabIdentity::ServiceLibrary {
+        kind: ServiceKind::Audiobookshelf,
         library_id: library_id.to_string(),
     }
 }
@@ -89,6 +101,49 @@ fn gui_launch_state_unknown_incoming_window_reads_as_seven_days() {
         loaded.incoming_windows[2].days,
         GuiLaunchIncomingDays::Days30
     );
+}
+
+/// One saved `Incoming` window of an Audiobookshelf Podcasts library.
+fn location_with_podcasts_window() -> GuiLaunchState {
+    GuiLaunchState {
+        incoming_windows: vec![GuiLaunchIncomingWindow {
+            destination: podcasts_destination("lib-podcasts"),
+            days: GuiLaunchIncomingDays::Days14,
+        }],
+        ..first_launch()
+    }
+}
+
+/// An Audiobookshelf Podcasts window round-trips in the same per-destination
+/// table an Emby homevideos window uses, under the destination identity that
+/// tells the two apart.
+#[test]
+fn gui_launch_state_round_trips_an_audiobookshelf_podcasts_window() {
+    let state = location_with_podcasts_window();
+
+    let written = serde_json::to_value(&state).expect("the location serializes");
+    assert_eq!(written["incoming_windows"][0]["days"], "14d");
+
+    let loaded: GuiLaunchState = serde_json::from_value(written).expect("the location loads");
+    assert_eq!(loaded, state);
+}
+
+/// A launch file an earlier build wrote under the field's old
+/// `feed_incoming_windows` name still loads its windows.
+#[test]
+fn gui_launch_state_loads_windows_written_under_the_old_field_name() {
+    let state = location_with_podcasts_window();
+    let mut old_file = serde_json::to_value(&state).expect("the location serializes");
+    let windows = old_file
+        .as_object_mut()
+        .and_then(|fields| fields.remove("incoming_windows"))
+        .expect("the location writes its windows under the current name");
+    old_file["feed_incoming_windows"] = windows;
+
+    let loaded: GuiLaunchState =
+        serde_json::from_value(old_file).expect("a launch file written under the old key loads");
+
+    assert_eq!(loaded.incoming_windows, state.incoming_windows);
 }
 
 /// A location holding one saved Movies view mode and one open Movies section

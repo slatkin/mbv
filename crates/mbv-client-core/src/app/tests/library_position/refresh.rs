@@ -45,6 +45,7 @@ fn mixed_services_app() -> App {
             author: None,
             description: None,
             cover_path: None,
+            num_episodes: None,
         }],
     );
     abs_state.detail_cache.insert(

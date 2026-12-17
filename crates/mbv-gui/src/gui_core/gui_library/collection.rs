@@ -21,8 +21,8 @@ pub const ALL_KEY: &str = "";
 /// All, or the checked collections of one destination (design D1). `Checked`
 /// is never empty: the toggle and the retention rules fall back to [`Self::All`]
 /// when no collection stays checked, so every reader can match on the two
-/// shapes alone. The keys are the stable Service ids (the podcast show's
-/// `library_item_id`, the subscription URL, the Emby member library id), and
+/// shapes alone. The keys are the stable Service ids (the subscription URL
+/// and the Emby member library id), and
 /// they keep press order; the projections paint in the collection's own order,
 /// so the order inside the set has no effect.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,10 +136,9 @@ impl GuiCollectionSet {
 }
 
 /// One destination's whole stored selection (design D2, D4): the checked set
-/// the dropdown paints. The one shape every store holds — the Podcasts and
-/// Feeds selections' halves and the aggregate member libraries' value. The
-/// list's sort is not a collection fact, so it lives in the list-sort store
-/// beside the destination's own state (`App::list_sorts`).
+/// the dropdown paints: the Feeds selection and the aggregate member
+/// libraries' value. The list's sort is not a collection fact, so it lives in
+/// the list-sort store beside the destination's own state (`App::list_sorts`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GuiCollectionSelection {
     /// The checked collections, or All. All is the default.
@@ -164,8 +163,6 @@ pub enum GuiDateOrder {
 /// no target.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GuiCollectionTarget {
-    /// The Audiobookshelf podcast library at its index.
-    Podcasts(usize),
     /// The Feeds tab.
     Feeds,
     /// A non-Music aggregate destination at its lead library index: its member
@@ -174,24 +171,22 @@ pub enum GuiCollectionTarget {
 }
 
 /// The noun a destination's collections take (design D6): the trigger label
-/// reads "2 groups", "2 libraries", "2 shows", or "2 subscriptions".
+/// reads "2 groups", "2 libraries", or "2 subscriptions".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuiCollectionNoun {
     Groups,
     Libraries,
-    Shows,
     Subscriptions,
 }
 
 impl GuiCollectionNoun {
-    /// The noun the selector's count label reads (design D6): "2 groups",
-    /// "2 shows", or "2 subscriptions".
+    /// The noun the selector's count label reads (design D6): "2 groups" or
+    /// "2 subscriptions".
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {
             Self::Groups => "groups",
             Self::Libraries => "libraries",
-            Self::Shows => "shows",
             Self::Subscriptions => "subscriptions",
         }
     }
@@ -203,7 +198,6 @@ impl GuiCollectionNoun {
         match self {
             Self::Groups => "Find a group",
             Self::Libraries => "Find a library",
-            Self::Shows => "Find a show",
             Self::Subscriptions => "Find a subscription",
         }
     }

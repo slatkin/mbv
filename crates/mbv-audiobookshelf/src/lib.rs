@@ -27,8 +27,8 @@ pub use catalog::{
 };
 #[cfg(test)]
 pub(crate) use catalog::{
-    ExpandedWire, ItemsResponse, LibrariesResponse, ProgressResponse, ShelfEntryWire, ShelfWire,
-    ShowWire, published_at_secs, shelf_entry_from_wire,
+    ExpandedWire, ItemsResponse, LibrariesResponse, PodcastMediaWire, ProgressResponse,
+    ShelfEntryWire, ShelfWire, ShowWire, published_at_secs, shelf_entry_from_wire,
 };
 mod catalog_books;
 #[doc(inline)]

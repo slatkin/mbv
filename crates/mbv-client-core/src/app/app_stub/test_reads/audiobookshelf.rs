@@ -187,6 +187,7 @@ impl App {
                 author: None,
                 description: None,
                 cover_path: None,
+                num_episodes: None,
             });
         }
         state.total = state.shows.len();
@@ -441,13 +442,5 @@ impl App {
         self.audiobookshelf_libraries.push(library.clone());
         self.audiobookshelf_book_browse
             .push(mbv_ui_model::audiobookshelf_browse::AudiobookshelfBookBrowseState::new(library));
-    }
-
-    /// Whether the library `library_id` has an unabandoned Latest shelf
-    /// request in flight.
-    #[cfg(any(test, feature = "test"))]
-    #[must_use]
-    pub fn audiobookshelf_shelf_requested_for_test(&self, library_id: &str) -> bool {
-        self.audiobookshelf_shelf_requested.contains(library_id)
     }
 }

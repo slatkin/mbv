@@ -8,7 +8,7 @@ mod podcast;
 pub use books::{AudiobookshelfBookBrowseState, BookRow, book_rows};
 #[doc(inline)]
 pub use podcast::{
-    AudiobookshelfBrowseState, AudiobookshelfEpisodeFilter, PillSelection, PodcastDisplayRow,
+    AudiobookshelfBrowseState, AudiobookshelfEpisodeFilter, PodcastDetailScope, PodcastDisplayRow,
     podcast_display_rows,
 };
 

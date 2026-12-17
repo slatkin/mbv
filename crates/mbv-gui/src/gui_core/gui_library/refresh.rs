@@ -188,9 +188,10 @@ impl GuiCore {
             }
             GuiDestinationKind::Podcasts { lib_idx } => {
                 if podcast_library_active(&self.app, lib_idx) {
-                    // The GUI root step fetches the show list alone, so the
-                    // refresh passes the same argument.
-                    self.app.audiobookshelf_refresh(false);
+                    // The show catalog refetches with the open group's own
+                    // episodes alone (change `podcasts-grouped-tree-view`
+                    // design D4).
+                    super::podcasts::refresh_podcast_group(&mut self.app, &mut self.gui, lib_idx);
                 } else {
                     log_inactive_audiobookshelf(lib_idx);
                 }

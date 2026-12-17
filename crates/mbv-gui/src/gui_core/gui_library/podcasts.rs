@@ -1,123 +1,68 @@
 //! The GUI Library's Podcasts data path (add-gui-library-panel design D12,
-//! row 10.1): the per-podcast-library selection the core owns — the checked
-//! shows and the picked episode — and the open, toggle, and All actions the
-//! core's collection commands apply. The
-//! selection is All or a set of checked shows (gui-collection-dropdown
-//! design D1, D2), so the dropdown replaces the pill row in a later unit.
+//! row 10.1; change `podcasts-grouped-tree-view` design D4): the open group
+//! and the picks the core owns for one podcast library, and the open and
+//! refresh writes that commit the group's detail scope.
 //!
 //! The show catalog and the
 //! per-show episodes already land App-side: the shared startup's show-list
 //! chain pages into the browse state, and the bounded fan-out caches each
-//! show's episodes. So this module names the checked shows and triggers the
+//! show's episodes. So this module names the open group and triggers the
 //! loads the TUI's own loaders run. The TUI never reads any of it.
 
-use std::borrow::Cow;
-
-use mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseKind;
+use mbv_ui_model::audiobookshelf_browse::{AudiobookshelfBrowseKind, PodcastDetailScope};
+use mbv_ui_model::feed::IncomingWindow;
 use mbv_ui_msg::PodcastEpisodeTarget;
 
-use super::collection::{GuiCollectionNoun, GuiCollectionSelection, GuiCollectionSet};
-use super::collection_command::{CollectionRejection, GuiCollectionSite};
 use super::ensure::catalog_unloaded;
+use super::launch::destinations::destination_identity;
+use super::launch::podcasts::{show_catalog_pending, show_listed};
 use super::pick::Pick;
-use super::podcasts_projection::GuiPodcastEpisodeId;
 use super::tabs::GuiDestinationKind;
 
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
 
-/// The GUI Library's Podcasts selection (row 10.1): per podcast library, the
-/// stored collection selection — the checked shows (gui-collection-dropdown
-/// design D1, D2) — and the episode the Hero shows. All is the set default,
-/// so All with no pick is the selection every launch starts on (the spec's
-/// persistence rule — session memory only, nothing saved). The list's sort
-/// lives in the list-sort store. All fans out to
-/// every listed show, the same loads as today's Latest, and one checked show
-/// scopes the fan-out to it. The set's keys are the shows' stable
-/// `library_item_id`s. The episode is named by the
-/// provider's stable `(library_item_id, episode_id)` identity — the identity
-/// the progress map and the queue-item resolver use — because an episode id
-/// alone names no row across shows. A pick the checked shows' list no longer
-/// holds stays stored while that list hides it, so it returns when its row
-/// does.
+/// One top-level group of a Podcasts library's tree (change
+/// `podcasts-grouped-tree-view` design D4): the library-wide `Incoming`
+/// stream, narrowed by its rolling window, or one show's episodes.
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum GuiPodcastGroup {
+    /// The library-wide `Incoming` group, narrowed by the rolling window.
+    Incoming,
+    /// One show's episodes, by the show's provider-native
+    /// `library_item_id`.
+    Show(String),
+}
+
+impl GuiPodcastGroup {
+    /// The show whose failure mark the group's open or refresh clears: none for
+    /// `Incoming`, whose open retries every listed show.
+    fn failed_show_id(&self) -> Option<&str> {
+        match self {
+            Self::Incoming => None,
+            Self::Show(id) => Some(id),
+        }
+    }
+}
+
+/// The GUI Library's Podcasts selection (row 10.1): the branch-scoped row key
+/// the list paints as picked and the episode the Hero shows. The list's sort
+/// lives in the list-sort store, and the open group lives beside this store
+/// (`GuiClientState::podcast_open_groups`), so a closed tree and an open group
+/// are one fact.
+///
+/// The row key is the tree row's own key, so selecting an episode under a show
+/// band highlights that row and selecting it under `Incoming` highlights that
+/// one, and a picked row the painted list no longer holds stays stored while
+/// that list hides it, so it returns when its row does ([`Pick`]). The episode
+/// is named by the provider's stable `(library_item_id, episode_id)` identity
+/// — the identity the progress map and the queue-item resolver use — because
+/// an episode id alone names no row across shows.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct GuiPodcastsSelection {
-    /// The checked shows.
-    pub selection: GuiCollectionSelection,
-    /// The episode the Hero shows. Empty before a select command names one,
-    /// and the pick a list no longer carries stays stored ([`Pick`]).
-    pub(crate) picked_episode: Pick<PodcastEpisodeTarget>,
-}
-
-impl Default for GuiPodcastsSelection {
-    /// All with no pick: the selection every launch starts on (the spec's
-    /// persistence rule — session memory only, nothing saved).
-    fn default() -> Self {
-        Self {
-            selection: GuiCollectionSelection::default(),
-            picked_episode: Pick::default(),
-        }
-    }
-}
-
-/// The Podcasts destination's collection-command site
-/// (gui-collection-dropdown design D5): the destination guard, the show-list
-/// staleness rule, the show catalog, and the selection install the shared
-/// collection path calls.
-pub(super) struct GuiPodcastsCollectionSite(pub(super) usize);
-
-impl GuiCollectionSite for GuiPodcastsCollectionSite {
-    fn noun(&self) -> GuiCollectionNoun {
-        GuiCollectionNoun::Shows
-    }
-
-    fn present(&self, app: &App) -> Option<impl Fn(&str) -> bool> {
-        // A show list that holds no show keeps the stored set as it is: it is
-        // still landing, and the list is what would name a show stale (row
-        // 10.1).
-        let state = app.audiobookshelf_browse_state(self.0)?;
-        if state.shows.is_empty() {
-            return None;
-        }
-        Some(move |key: &str| state.shows.iter().any(|show| show.library_item_id == key))
-    }
-
-    fn scopes(&self, app: &App) -> impl IntoIterator<Item = (String, String)> {
-        super::podcasts_projection::podcast_shows(app, self.0)
-    }
-
-    fn stored_set<'a>(&self, gui: &'a GuiClientState) -> &'a GuiCollectionSet {
-        gui.podcast_libs
-            .get(&self.0)
-            .map_or(&GuiCollectionSet::ALL, |stored| &stored.selection.set)
-    }
-
-    fn has_stored_selection(&self, gui: &GuiClientState) -> bool {
-        gui.podcast_libs.contains_key(&self.0)
-    }
-
-    fn reject_destination(&self, app: &App) -> Option<CollectionRejection> {
-        if podcast_library(app, self.0) {
-            None
-        } else {
-            Some(CollectionRejection::Ignored(
-                "the destination is no Podcasts library".to_string(),
-            ))
-        }
-    }
-
-    fn reject_key(&self, app: &App, key: &str) -> Option<CollectionRejection> {
-        if podcast_show_known(app, self.0, key) {
-            None
-        } else {
-            Some(CollectionRejection::Stale(key.to_string()))
-        }
-    }
-
-    fn install_set(&self, app: &mut App, gui: &mut GuiClientState, set: GuiCollectionSet) {
-        install_podcast_set(app, gui, self.0, set);
-    }
+    /// The row the list paints as picked: the tree row's branch-scoped key.
+    pub(crate) picked_row: Pick<String>,
 }
 
 /// Whether `lib_idx` names a Podcasts destination (row 10.1): an
@@ -140,49 +85,58 @@ impl GuiCore {
         open_podcast(&mut self.app, &mut self.gui, lib_idx);
     }
 
-    /// Select the Podcasts episode a row id names (design D12, row 10.1): the
-    /// frame carries the episode's identity as one opaque string, so a string
-    /// that is no encoding of it is a stale frame's row and changes nothing.
+    /// Select the Podcasts episode a row key names (design D3, D12): the tree
+    /// stores the pressed row's branch-scoped key, so the list marks that row
+    /// and the Hero describes its episode. A key that names no episode row is a
+    /// stale frame's row and changes nothing.
     pub(in crate::gui_core::gui_library) fn select_gui_podcast_row(
         &mut self,
         lib_idx: usize,
         row: &str,
     ) {
-        let Some(episode) = GuiPodcastEpisodeId::decode(row) else {
+        let Some(episode) = super::podcasts_projection::episode_of_row(row) else {
             super::log_stale_library_item("podcastSelect", row);
             return;
         };
-        select_podcast(&mut self.app, &mut self.gui, lib_idx, &episode.target());
+        if !select_podcast(&mut self.app, lib_idx, &episode.target()) {
+            return;
+        }
+        self.gui
+            .podcast_libs
+            .entry(lib_idx)
+            .or_default()
+            .picked_row
+            .set(row.to_owned());
     }
 
-    /// Play the Podcasts episode a row id names (design D12, row 10.1): Enter
+    /// Play the Podcasts episode a row key names (design D12, row 10.1): Enter
     /// on the row, or the double-click a window sends with this same
-    /// command. The episode's identity is the frame's opaque row id; a string
-    /// that is no encoding of it changes nothing.
+    /// command. The row key is the tree's branch-scoped one or the episode's
+    /// legacy identity; a string that names no episode changes nothing.
     pub(in crate::gui_core::gui_library) fn play_gui_podcast_row(
         &mut self,
         lib_idx: usize,
         item_id: &str,
     ) {
-        let Some(episode) = GuiPodcastEpisodeId::decode(item_id) else {
+        let Some(episode) = super::podcasts_projection::episode_of_row(item_id) else {
             super::log_stale_library_item("podcastPlay", item_id);
             return;
         };
         play_podcast_episode(&mut self.app, lib_idx, &episode.target());
     }
 
-    /// Add the Podcasts episode a row id names to the queue (design D12, row
+    /// Add the Podcasts episode a row key names to the queue (design D12, row
     /// 10.1): `a` on the row, ahead of the resolved `before` anchor
-    /// (`gui-native-drag-and-drop` design D12). The episode's identity is the
-    /// frame's opaque row id; a string that is no encoding of it changes
-    /// nothing.
+    /// (`gui-native-drag-and-drop` design D12). The row key is the tree's
+    /// branch-scoped one or the episode's legacy identity; a string that names
+    /// no episode changes nothing.
     pub(in crate::gui_core::gui_library) fn enqueue_gui_podcast_row(
         &mut self,
         lib_idx: usize,
         item_id: &str,
         before: Option<u64>,
     ) {
-        let Some(episode) = GuiPodcastEpisodeId::decode(item_id) else {
+        let Some(episode) = super::podcasts_projection::episode_of_row(item_id) else {
             super::log_stale_library_item("podcastQueue", item_id);
             return;
         };
@@ -208,17 +162,95 @@ pub(in crate::gui_core::gui_library) fn open_podcast(
     run_podcast_loads(app, gui, lib_idx);
 }
 
-/// The one write the toggle and the All press take: the shared collection
-/// path installs the change, the store records it, and the loads the
-/// selection needs start (gui-collection-dropdown design D2, D5).
-pub(in crate::gui_core::gui_library) fn install_podcast_set(
+/// The one write the tree's open control takes (change
+/// `podcasts-grouped-tree-view` design D4): the user's own open of `group`, or
+/// every group closed. It is the one ask that clears the opened group's
+/// terminal failure mark, so a show whose episode fetch failed retries on
+/// reopening and never on a repaint, and it commits the group's detail scope
+/// before running the destination's load pass, so no pass fetches a closed
+/// tree's episodes.
+pub(crate) fn open_podcast_group(
     app: &mut App,
     gui: &mut GuiClientState,
     lib_idx: usize,
-    set: GuiCollectionSet,
+    group: Option<GuiPodcastGroup>,
 ) {
-    gui.podcast_libs.entry(lib_idx).or_default().selection.set = set;
+    commit_group(app, lib_idx, group.as_ref());
+    gui.podcast_open_groups.insert(lib_idx, group);
     run_podcast_loads(app, gui, lib_idx);
+}
+
+/// Refetch `lib_idx`'s open group in place (change `podcasts-grouped-tree-view`
+/// design D4): the header's Refresh action for a Podcasts library. It clears
+/// the open group's failure marks — the one retry a failed show gets — and
+/// commits the group's scope, so the show catalog's replacement batch refetches
+/// that group's episodes alone and a closed tree refetches none.
+pub(crate) fn refresh_podcast_group(app: &mut App, gui: &mut GuiClientState, lib_idx: usize) {
+    commit_group(app, lib_idx, open_group(gui, lib_idx));
+    app.audiobookshelf_refresh(false);
+}
+
+/// Clear `group`'s terminal failure mark and commit the detail scope it needs
+/// (change `podcasts-grouped-tree-view` design D4): the one write a user open
+/// and a Refresh share, so a show whose episode fetch failed retries on either.
+fn commit_group(app: &mut App, lib_idx: usize, group: Option<&GuiPodcastGroup>) {
+    if let Some(failed) = group.map(GuiPodcastGroup::failed_show_id) {
+        app.clear_audiobookshelf_detail_failed(lib_idx, failed);
+    }
+    app.set_audiobookshelf_podcast_scope(lib_idx, detail_scope(group));
+}
+
+/// The group `lib_idx`'s tree has open (change `podcasts-grouped-tree-view`
+/// design D4): `None` while every group is closed, which is how the tree
+/// opens.
+pub(crate) fn open_group(gui: &GuiClientState, lib_idx: usize) -> Option<&GuiPodcastGroup> {
+    gui.podcast_open_groups.get(&lib_idx)?.as_ref()
+}
+
+/// Commit the open group's detail scope the bounded fan-out reads (change
+/// `podcasts-grouped-tree-view` design D4): a closed tree needs no show's
+/// episodes, `Incoming` needs every listed show's, and an open show needs its
+/// own. The tree paints closed, so a library nobody has opened a group of yet
+/// reads as closed here. A show the landed catalog no longer lists closes its
+/// own group first (design D2): the core's catalog commit already reset the
+/// scope to `None`, so the open group, the frame's open seed, and the saved
+/// launch entry close with it instead of naming a show no row holds.
+pub(crate) fn commit_podcast_group_scope(app: &mut App, gui: &mut GuiClientState, lib_idx: usize) {
+    let vanished = match open_group(gui, lib_idx) {
+        Some(GuiPodcastGroup::Show(show_id)) => {
+            !show_listed(app, lib_idx, show_id) && !show_catalog_pending(app, lib_idx)
+        }
+        Some(GuiPodcastGroup::Incoming) | None => false,
+    };
+    if vanished {
+        gui.podcast_open_groups.insert(lib_idx, None);
+    }
+    app.set_audiobookshelf_podcast_scope(lib_idx, detail_scope(open_group(gui, lib_idx)));
+}
+
+/// Close every Podcasts tree as a UI reset leaves it (change
+/// `podcasts-grouped-tree-view` design D4): the open groups and the core's
+/// committed scopes are one fact, so the reset clears both, and the failure
+/// marks go with the open they belong to, so the next open retries.
+pub(crate) fn close_podcast_groups(app: &mut App, gui: &mut GuiClientState) {
+    gui.podcast_open_groups.clear();
+    for lib_idx in 0..app.audiobookshelf_libraries().len() {
+        if !podcast_library(app, lib_idx) {
+            continue;
+        }
+        app.set_audiobookshelf_podcast_scope(lib_idx, PodcastDetailScope::None);
+        app.clear_audiobookshelf_detail_failed(lib_idx, None);
+    }
+}
+
+/// The detail scope the open group `group` needs (change
+/// `podcasts-grouped-tree-view` design D4): one value covers every tree shape.
+fn detail_scope(group: Option<&GuiPodcastGroup>) -> PodcastDetailScope {
+    match group {
+        None => PodcastDetailScope::None,
+        Some(GuiPodcastGroup::Incoming) => PodcastDetailScope::AllShows,
+        Some(GuiPodcastGroup::Show(id)) => PodcastDetailScope::Show(id.clone()),
+    }
 }
 
 /// Run the Podcasts destination's one ordered load pass (gui-one-
@@ -233,29 +265,48 @@ fn run_podcast_loads(app: &mut App, gui: &mut GuiClientState, lib_idx: usize) {
 }
 
 /// Select the episode the Hero shows (row 10.1): the episode's own fields and
-/// its show's facts are already cached, so no load starts.
-fn select_podcast(
-    app: &mut App,
-    gui: &mut GuiClientState,
-    lib_idx: usize,
-    target: &PodcastEpisodeTarget,
-) {
+/// its show's facts are already cached, so no load starts. `false` when the
+/// destination holds no such episode, which stores no pick; the caller stores
+/// the pressed row itself.
+fn select_podcast(app: &mut App, lib_idx: usize, target: &PodcastEpisodeTarget) -> bool {
     if !podcast_library(app, lib_idx) {
         super::log_ignored_library_command(
             "podcastSelect",
             format_args!("the destination is no Podcasts library"),
         );
-        return;
+        return false;
     }
     if !podcast_episode_known(app, lib_idx, target) {
         super::log_stale_library_item("podcastSelect", target.episode_id());
-        return;
+        return false;
     }
-    gui.podcast_libs
-        .entry(lib_idx)
-        .or_default()
-        .picked_episode
-        .set(target.clone());
+    true
+}
+
+/// The rolling window `lib_idx`'s `Incoming` band covers (change
+/// `podcasts-grouped-tree-view` design D3, D4): the window its destination's
+/// stable identity stores in the one `incoming_windows` table a feed-view
+/// library's summary panel writes too, and the seven-day window for a
+/// destination with no entry.
+pub(crate) fn podcast_window(app: &App, gui: &GuiClientState, lib_idx: usize) -> IncomingWindow {
+    destination_identity(app, GuiDestinationKind::Podcasts { lib_idx })
+        .map_or_else(IncomingWindow::default, |identity| gui.incoming_window(&identity))
+}
+
+/// Store the rolling window `lib_idx`'s `Incoming` band covers (change
+/// `podcasts-grouped-tree-view` design D3, D4): the window saves and restores by
+/// the destination's stable identity, as a feed-view library's does, so the
+/// launch file names the window across restarts.
+pub(crate) fn set_podcast_window(
+    app: &App,
+    gui: &mut GuiClientState,
+    lib_idx: usize,
+    window: IncomingWindow,
+) {
+    let Some(identity) = destination_identity(app, GuiDestinationKind::Podcasts { lib_idx }) else {
+        return;
+    };
+    gui.set_incoming_window(identity, window);
 }
 
 /// Whether `lib_idx`'s show catalog is unloaded in a shape a show-list load
@@ -283,31 +334,6 @@ pub(in crate::gui_core::gui_library) fn clear_podcast_catalog_failed(
     lib_idx: usize,
 ) {
     app.clear_audiobookshelf_browse_error(lib_idx);
-}
-
-/// Commit the checked shows' scope the bounded fan-out reads (gui-one-
-/// destination-ensure design D3; gui-collection-dropdown design D2).
-pub(crate) fn commit_podcast_effective_scope(app: &mut App, gui: &GuiClientState, lib_idx: usize) {
-    let set = podcast_effective_set(app, gui, lib_idx);
-    let single_show = match set.as_ref() {
-        GuiCollectionSet::Checked(keys) if keys.len() == 1 => keys.first().cloned(),
-        _ => None,
-    };
-    commit_podcast_show_scope(app, lib_idx, single_show.as_deref());
-}
-
-/// Start the loads the committed selection depends on (gui-one-destination-
-/// ensure design D3, row 10.1): All's one-shot shelf fetch, then every required
-/// show's episodes through the bounded fan-out, or the one checked show's.
-pub(crate) fn ensure_podcast_dependents(app: &mut App, gui: &GuiClientState, lib_idx: usize) {
-    if podcast_effective_set(app, gui, lib_idx).is_all()
-        && let Some(library_id) = app
-            .audiobookshelf_library(lib_idx)
-            .map(|library| library.id.clone())
-    {
-        app.ensure_audiobookshelf_latest_shelf(&library_id);
-    }
-    app.start_audiobookshelf_podcast_fan_out(lib_idx);
 }
 
 /// Play the episode a command names (row 10.1).
@@ -343,50 +369,6 @@ pub(in crate::gui_core::gui_library) fn enqueue_podcast_episode(
         return;
     }
     let _ = app.submit_queue_item(item, false, before);
-}
-
-/// The effective selection the list and the pill row paint (row 10.1;
-/// gui-collection-dropdown design D1).
-pub(crate) fn podcast_effective_set<'a>(
-    app: &'a App,
-    gui: &'a GuiClientState,
-    lib_idx: usize,
-) -> Cow<'a, GuiCollectionSet> {
-    GuiPodcastsCollectionSite(lib_idx).effective_set(app, gui)
-}
-
-/// The episode the Hero shows (row 10.1): the stored pick while the active
-/// list still carries it, else none.
-#[must_use]
-pub fn podcast_picked_episode(
-    gui: &GuiClientState,
-    lib_idx: usize,
-    listed: impl Fn(&PodcastEpisodeTarget) -> bool,
-) -> Option<&PodcastEpisodeTarget> {
-    gui.podcast_libs
-        .get(&lib_idx)?
-        .picked_episode
-        .resolve(listed)
-}
-
-/// Commit the checked shows' scope to the browse state the bounded fan-out
-/// reads (row 10.1; gui-collection-dropdown design D2).
-fn commit_podcast_show_scope(app: &mut App, lib_idx: usize, show: Option<&str>) {
-    app.set_audiobookshelf_show_pill(lib_idx, show.map(str::to_owned));
-}
-
-/// Whether the published show list can still name `show_id` (row 10.1): a
-/// list that holds no show admits the press, and a loaded list admits only a
-/// show it carries.
-fn podcast_show_known(app: &App, lib_idx: usize, show_id: &str) -> bool {
-    let Some(state) = app.audiobookshelf_browse_state(lib_idx) else {
-        return false;
-    };
-    state.shows.is_empty()
-        || state
-            .shows
-            .iter()
-            .any(|show| show.library_item_id == show_id)
 }
 
 /// Whether the published per-show cache can still name `target` (row 10.1): a

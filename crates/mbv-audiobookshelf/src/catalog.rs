@@ -24,6 +24,9 @@ pub struct AudiobookshelfShow {
     /// upload updates the item, so the row cache key carries this value and
     /// changed art never reuses old bytes.
     pub updated_at_ms: u64,
+    /// The podcast's episode count (`media.numEpisodes`). `None` when the
+    /// server sends none.
+    pub num_episodes: Option<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -108,6 +111,8 @@ pub(super) struct ShowWire {
 pub(super) struct PodcastMediaWire {
     #[serde(rename = "coverPath", default)]
     pub(super) cover_path: Option<String>,
+    #[serde(rename = "numEpisodes", default)]
+    pub(super) num_episodes: Option<usize>,
     pub(super) metadata: Option<PodcastMetadataWire>,
 }
 #[derive(Debug, Deserialize)]
@@ -491,6 +496,7 @@ impl AudiobookshelfClient {
                 .into_iter()
                 .map(|x| {
                     let metadata = x.media.as_ref().and_then(|media| media.metadata.as_ref());
+                    let num_episodes = x.media.as_ref().and_then(|media| media.num_episodes);
                     AudiobookshelfShow {
                         library_item_id: x.library_item_id,
                         updated_at_ms: x.updated_at_ms.unwrap_or(0),
@@ -509,6 +515,7 @@ impl AudiobookshelfClient {
                         cover_path: x
                             .cover_path
                             .or_else(|| x.media.and_then(|media| media.cover_path)),
+                        num_episodes,
                     }
                 })
                 .collect(),

@@ -113,13 +113,20 @@ Each Audiobookshelf Podcasts library SHALL persist its selected Incoming window 
 
 ### Requirement: A press on a pinned row closes non-category nodes and reveals pinned categories
 
-A press on a pinned non-category row (artist, series, season, or playlist) SHALL close that row's node, and the list SHALL scroll so the closed node's row is the first row in view under its ancestors. A press on a pinned category row (Music collection, Shows section, homevideos group, or Podcasts group) SHALL scroll back to that category's row without closing it, keeping the true-accordion invariant. The press SHALL NOT pick the row and SHALL NOT change the Hero. A pinned row SHALL take no other gesture: no double-click, no right-click menu, no hover controls, and no drag, except an inline single-choice control carried by the category row itself.
+A press on a pinned non-category row (artist, series, season, or playlist) SHALL close that row's node, and the list SHALL scroll so the closed node's row is the first row in view under its ancestors. A press on a pinned category row (Music collection, Shows section, homevideos group, Movies section, or Podcasts group) SHALL scroll back to that category's row without closing it, keeping the true-accordion invariant. The press SHALL NOT pick the row and SHALL NOT change the Hero. A pinned row SHALL take no other gesture: no double-click, no right-click menu, no hover controls, and no drag, except an inline single-choice control carried by the category row itself.
 
 #### Scenario: A pinned collection is pressed
 
 - **GIVEN** the Jazz row shows pinned with the Coltrane row under it
 - **WHEN** the user presses the pinned Jazz row
 - **THEN** Jazz stays open, the Jazz row is the first row in view, and no row shows pinned
+- **AND** the Hero does not change
+
+#### Scenario: A pinned Movies section is pressed
+
+- **GIVEN** the A-C row shows pinned above scrolled movie rows
+- **WHEN** the user presses the pinned A-C row
+- **THEN** A-C stays open, the A-C row is the first row in view, and no row shows pinned
 - **AND** the Hero does not change
 
 #### Scenario: A pinned homevideos group is pressed
@@ -149,7 +156,7 @@ A press on a pinned non-category row (artist, series, season, or playlist) SHALL
 
 ### Requirement: Music collections start closed and the open category persists
 
-A Music destination with collection rows, every Shows destination, every Emby homevideos feed-view destination, and every Audiobookshelf Podcasts destination SHALL show every category closed when no open category is saved. The GUI Client SHALL persist the open category (or none when all are collapsed) whenever it changes and at orderly exit, and restore it at start. A saved category that the destination no longer holds SHALL restore none. An older launch location SHALL restore its one checked Music collection, one checked homevideos folder, or one checked Podcast show as open, and none when it held All or several.
+A Music destination with collection rows, every Shows destination, every Emby homevideos feed-view destination, every Movies destination in Grouped mode, and every Audiobookshelf Podcasts destination SHALL show every category closed when no open category is saved. The GUI Client SHALL persist the open category (or none when all are collapsed) whenever it changes and at orderly exit, and restore it at start. A saved category that the destination no longer holds SHALL restore none. An older launch location SHALL restore its one checked Music collection, one checked homevideos folder, or one checked Podcast show as open, and none when it held All or several.
 
 #### Scenario: The first start
 
@@ -168,6 +175,12 @@ A Music destination with collection rows, every Shows destination, every Emby ho
 - **GIVEN** the GUI Client quit with Incoming open in a homevideos feed-view library
 - **WHEN** the GUI Client starts again and the user opens that library
 - **THEN** Incoming shows open and every other group shows closed
+
+#### Scenario: The open Movies section survives a restart
+
+- **GIVEN** the GUI Client quit with M-O open in a Movies library
+- **WHEN** the GUI Client starts again and the user opens that Movies library
+- **THEN** M-O shows open and every other section shows closed
 
 #### Scenario: The open Podcasts group survives a restart
 

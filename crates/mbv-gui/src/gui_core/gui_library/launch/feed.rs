@@ -1,8 +1,9 @@
 //! A feed-view Emby library's launch entries (change
 //! `homevideos-grouped-tree-view` design D6): the one category band its tree
 //! has open, saved under the launch file's `EmbyFeed` collection target. The
-//! rolling window its `Incoming` band covered saves in the file's shared
-//! `incoming_windows` through the summary entries ([`super::summary`]).
+//! rolling window its summary panel's `Recent` tab covers saves in the file's
+//! shared `incoming_windows` through the summary entries ([`super::summary`]),
+//! the one table a Podcasts tree's `Incoming` band writes too.
 //!
 //! The tree replaced the library's folder dropdown, so the saved entry keeps the
 //! dropdown entry's shape: its one `group_ids` key names the open band

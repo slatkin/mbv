@@ -156,7 +156,10 @@ fn section_of(app: &mut App) -> crate::bridge::frame::library::GuiLibrarySection
 #[case::shows(TabSelection::library(ServiceKind::Emby, 1), "shows:1")]
 #[case::emby(TabSelection::library(ServiceKind::Emby, 2), "emby:2")]
 #[case::audiobooks(TabSelection::library(ServiceKind::Audiobookshelf, 0), "audiobooks:0")]
-#[case::podcasts(TabSelection::library(ServiceKind::Audiobookshelf, 1), "podcasts:1")]
+#[case::podcasts(
+    TabSelection::library(ServiceKind::Audiobookshelf, 1),
+    "podcasts:1:tree"
+)]
 #[case::feeds(TabSelection::Feeds, "library:feeds")]
 fn switching_to_a_destination_sends_its_list_and_hero_frames(
     #[case] tab: TabSelection,
