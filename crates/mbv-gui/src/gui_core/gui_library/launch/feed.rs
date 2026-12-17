@@ -2,7 +2,7 @@
 //! `homevideos-grouped-tree-view` design D6): the one category band its tree
 //! has open, saved under the launch file's `EmbyFeed` collection target, and the
 //! rolling window its `Incoming` band covers, saved in the file's
-//! `feed_incoming_windows` beside the destinations' collection entries.
+//! `incoming_windows` beside the destinations' collection entries.
 //!
 //! The tree replaced the library's folder dropdown, so the saved entry keeps the
 //! dropdown entry's shape: its one `group_ids` key names the open band
@@ -85,7 +85,7 @@ impl GuiCore {
     /// before any catalog lands. The session's own window wins, as every other
     /// restore's choice does.
     pub(super) fn restore_gui_launch_windows(&mut self, state: &GuiLaunchState) {
-        for saved in &state.feed_incoming_windows {
+        for saved in &state.incoming_windows {
             if stored_by_identity(&self.gui.emby_feed_windows, &saved.destination).is_none() {
                 install_by_identity(
                     &mut self.gui.emby_feed_windows,

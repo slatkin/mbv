@@ -436,7 +436,8 @@ fn the_presented_tabs_include_a_podcast_library_and_a_saved_location_applies_no_
         pinned: false,
         picks: Vec::new(),
         playlists_pick: None,
-        feed_incoming_windows: Vec::new(),
+        incoming_windows: Vec::new(),
+        summary_prefs: Vec::new(),
         movies_view_modes: Vec::new(),
     };
     let crate::gui_core::GuiLaunchOpen::Opened(opened) =

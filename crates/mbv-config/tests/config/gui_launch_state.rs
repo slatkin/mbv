@@ -22,7 +22,7 @@ fn homevideos_destination(library_id: &str) -> TabIdentity {
 /// A launch location holding one saved `Incoming` window per destination.
 fn location_with_windows() -> GuiLaunchState {
     GuiLaunchState {
-        feed_incoming_windows: vec![
+        incoming_windows: vec![
             GuiLaunchIncomingWindow {
                 destination: homevideos_destination("lib-homevideos-a"),
                 days: GuiLaunchIncomingDays::Days7,
@@ -48,7 +48,7 @@ fn gui_launch_state_without_incoming_windows_loads_as_no_saved_window() {
         serde_json::from_str(r#"{"version":1,"destination":{"type":"home"}}"#)
             .expect("an older launch file loads");
 
-    assert_eq!(loaded.feed_incoming_windows, Vec::new());
+    assert_eq!(loaded.incoming_windows, Vec::new());
     assert_eq!(loaded.destination, TabIdentity::Home);
 }
 
@@ -59,9 +59,9 @@ fn gui_launch_state_round_trips_seven_fourteen_and_thirty_day_windows() {
     let state = location_with_windows();
 
     let written = serde_json::to_value(&state).expect("the location serializes");
-    assert_eq!(written["feed_incoming_windows"][0]["days"], "7d");
-    assert_eq!(written["feed_incoming_windows"][1]["days"], "14d");
-    assert_eq!(written["feed_incoming_windows"][2]["days"], "30d");
+    assert_eq!(written["incoming_windows"][0]["days"], "7d");
+    assert_eq!(written["incoming_windows"][1]["days"], "14d");
+    assert_eq!(written["incoming_windows"][2]["days"], "30d");
 
     let loaded: GuiLaunchState = serde_json::from_value(written).expect("the location loads");
     assert_eq!(loaded, state);
@@ -73,20 +73,20 @@ fn gui_launch_state_round_trips_seven_fourteen_and_thirty_day_windows() {
 fn gui_launch_state_unknown_incoming_window_reads_as_seven_days() {
     let mut written =
         serde_json::to_value(location_with_windows()).expect("the location serializes");
-    written["feed_incoming_windows"][1]["days"] = serde_json::json!("90d");
+    written["incoming_windows"][1]["days"] = serde_json::json!("90d");
 
     let loaded: GuiLaunchState = serde_json::from_value(written).expect("the location still loads");
 
     assert_eq!(
-        loaded.feed_incoming_windows[1].days,
+        loaded.incoming_windows[1].days,
         GuiLaunchIncomingDays::Days7
     );
     assert_eq!(
-        loaded.feed_incoming_windows[1].destination,
+        loaded.incoming_windows[1].destination,
         homevideos_destination("lib-homevideos-b")
     );
     assert_eq!(
-        loaded.feed_incoming_windows[2].days,
+        loaded.incoming_windows[2].days,
         GuiLaunchIncomingDays::Days30
     );
 }

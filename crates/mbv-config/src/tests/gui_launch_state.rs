@@ -1,8 +1,9 @@
 use crate::gui_launch_state::{load_gui_launch_state_at, save_gui_launch_state_at};
 use crate::{
     GUI_LAUNCH_STATE_VERSION, GuiDestinationCollections, GuiLaunchCollectionTarget,
-    GuiLaunchLayout, GuiLaunchListLayout, GuiLaunchListPick, GuiLaunchPickScope, GuiLaunchState,
-    TabIdentity, TestTempDir,
+    GuiLaunchIncomingDays, GuiLaunchIncomingWindow, GuiLaunchLayout, GuiLaunchListLayout,
+    GuiLaunchListPick, GuiLaunchPickScope, GuiLaunchState, GuiLaunchSummaryMode,
+    GuiLaunchSummaryPrefs, TabIdentity, TestTempDir, first_launch,
 };
 use mbv_queue::ServiceKind;
 
@@ -17,6 +18,14 @@ fn music_destination() -> TabIdentity {
     TabIdentity::ServiceLibrary {
         kind: ServiceKind::Emby,
         library_id: "lib-music".to_string(),
+    }
+}
+
+/// The identity of a feed-view library that holds a rolling window.
+fn homevideos_destination() -> TabIdentity {
+    TabIdentity::ServiceLibrary {
+        kind: ServiceKind::Emby,
+        library_id: "lib-homevideos".to_string(),
     }
 }
 
@@ -44,8 +53,42 @@ fn two_group_location() -> GuiLaunchState {
             item_key: "home-continue:item-1".to_string(),
         }],
         playlists_pick: Some("pl-1".to_string()),
-        feed_incoming_windows: Vec::new(),
+        incoming_windows: Vec::new(),
+        summary_prefs: Vec::new(),
         movies_view_modes: Vec::new(),
+    }
+}
+
+/// The GUI launch location a session that changed two summary panels leaves:
+/// the carousel that hides played rows, and the list that shows them
+/// (change `library-summary-panel` design D6).
+fn summary_prefs_location() -> GuiLaunchState {
+    GuiLaunchState {
+        summary_prefs: vec![
+            GuiLaunchSummaryPrefs {
+                destination: music_destination(),
+                mode: GuiLaunchSummaryMode::Carousel,
+                hide_played: true,
+            },
+            GuiLaunchSummaryPrefs {
+                destination: TabIdentity::Home,
+                mode: GuiLaunchSummaryMode::List,
+                hide_played: false,
+            },
+        ],
+        ..first_launch()
+    }
+}
+
+/// The GUI launch location a session that widened one feed-view library's
+/// rolling window leaves.
+fn window_location() -> GuiLaunchState {
+    GuiLaunchState {
+        incoming_windows: vec![GuiLaunchIncomingWindow {
+            destination: homevideos_destination(),
+            days: GuiLaunchIncomingDays::Days30,
+        }],
+        ..first_launch()
     }
 }
 
@@ -111,7 +154,8 @@ fn gui_launch_state_round_trips_an_aggregate_member_selection() {
         pinned: false,
         picks: Vec::new(),
         playlists_pick: None,
-        feed_incoming_windows: Vec::new(),
+        incoming_windows: Vec::new(),
+        summary_prefs: Vec::new(),
         movies_view_modes: Vec::new(),
     };
 
@@ -212,4 +256,58 @@ fn gui_launch_state_clear_removes_the_location_and_a_missing_file_is_success() {
 
     assert_eq!(load_gui_launch_state_at(&path), None);
     crate::clear_gui_launch_state_at(&path).expect("a second clear still succeeds");
+}
+
+/// Each summary preference round-trips under its `snake_case` mode name, and
+/// Hide played survives beside it (change `library-summary-panel` design D6).
+#[test]
+fn gui_launch_state_round_trips_summary_prefs() {
+    let scratch = TestTempDir::new();
+    let path = scratch.join("gui_launch_state.json");
+    let state = summary_prefs_location();
+
+    save_gui_launch_state_at(&path, &state).unwrap();
+
+    let written: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(written["summary_prefs"][0]["mode"], "carousel");
+    assert_eq!(written["summary_prefs"][1]["mode"], "list");
+    assert_eq!(load_gui_launch_state_at(&path), Some(state));
+}
+
+/// A file an earlier build wrote without the summary fields still loads, as no
+/// saved preference and no saved window: the version is not bumped, and the
+/// destination and its collections survive (design D6).
+#[test]
+fn gui_launch_state_without_summary_fields_loads_as_no_saved_summary_state() {
+    let scratch = TestTempDir::new();
+    let path = scratch.join("gui_launch_state.json");
+    let mut value = serde_json::to_value(two_group_location()).unwrap();
+    value.as_object_mut().unwrap().remove("summary_prefs");
+    value.as_object_mut().unwrap().remove("incoming_windows");
+    std::fs::write(&path, value.to_string()).unwrap();
+
+    let loaded = load_gui_launch_state_at(&path).expect("the older file loads");
+
+    assert_eq!(loaded.summary_prefs, Vec::new());
+    assert_eq!(loaded.incoming_windows, Vec::new());
+    assert_eq!(loaded.destination, music_destination());
+}
+
+/// A file an earlier build wrote with the window field's old name still loads
+/// its windows: `feed_incoming_windows` is an alias of `incoming_windows`, so
+/// a widened homevideos window survives the rename (design D6).
+#[test]
+fn gui_launch_state_legacy_feed_incoming_windows_loads_as_incoming_windows() {
+    let scratch = TestTempDir::new();
+    let path = scratch.join("gui_launch_state.json");
+    let mut value = serde_json::to_value(window_location()).unwrap();
+    let object = value.as_object_mut().unwrap();
+    let windows = object.remove("incoming_windows").unwrap();
+    object.insert("feed_incoming_windows".to_string(), windows);
+    std::fs::write(&path, value.to_string()).unwrap();
+
+    let loaded = load_gui_launch_state_at(&path).expect("the older file loads");
+
+    assert_eq!(loaded.incoming_windows, window_location().incoming_windows);
 }

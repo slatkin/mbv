@@ -59,7 +59,8 @@ impl GuiCore {
             pinned: self.gui.pin.pinned,
             picks: self.gui_launch_picks(),
             playlists_pick: self.gui.playlists_pick.saved().cloned(),
-            feed_incoming_windows: self.gui_launch_incoming_windows(),
+            incoming_windows: self.gui_launch_incoming_windows(),
+            summary_prefs: Vec::new(),
             movies_view_modes: self.gui_launch_movies_view_modes(),
         }
     }
