@@ -1,6 +1,8 @@
 //! Frame builders that more than one section's neutral projection paints the
 //! same way: the Hero's action row, its larger unit's name and its short facts
-//! as meta entries, a letter heading, and a duration segment.
+//! as meta entries, a letter heading, a duration segment, and the
+//! rolling-window options a Homevideos band and the summary panel's toolbar
+//! share.
 
 use crate::bridge::frame::hero::{
     GuiHeroActionFrame, GuiHeroActionId, GuiHeroFactRowFrame, GuiHeroMetaFrame,
@@ -10,6 +12,7 @@ use crate::bridge::frame::list::{
     GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiServiceMarkFrame,
 };
 use crate::gui_core::GuiHeroFacts;
+use mbv_ui_model::feed::IncomingWindow;
 
 /// The child count a tree parent row paints: `32 albums`, in the singular when
 /// the count is one.
@@ -149,4 +152,26 @@ pub(super) fn heading_mark(mark: GuiServiceMarkFrame, label: Option<&str>) -> Gu
         mark,
         name: label.map(ToOwned::to_owned),
     }
+}
+
+/// The `7d` / `14d` / `30d` rolling-window options, in paint order (change
+/// `homevideos-grouped-tree-view` design D3, D4; change `library-summary-panel`
+/// design D1): the key an act names, which a switch also paints as its label,
+/// and the window it selects. The Homevideos band's switch and the summary
+/// panel's toolbar paint the one vocabulary, so a key names one window wherever
+/// it is pressed.
+pub(in crate::gui_core) const WINDOW_CHOICES: [(&str, IncomingWindow); 3] = [
+    ("7d", IncomingWindow::Days7),
+    ("14d", IncomingWindow::Days14),
+    ("30d", IncomingWindow::Days30),
+];
+
+/// The rolling window one window option's key names: the mirror of the switch
+/// that paints [`WINDOW_CHOICES`], so the option a press names and the option a
+/// control paints are one vocabulary. `None` for a key no switch paints.
+pub(in crate::gui_core) fn window_choice(key: &str) -> Option<IncomingWindow> {
+    WINDOW_CHOICES
+        .iter()
+        .find(|(option, _)| *option == key)
+        .map(|(_, choice)| *choice)
 }

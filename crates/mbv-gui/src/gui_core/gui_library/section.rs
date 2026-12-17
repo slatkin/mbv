@@ -1,7 +1,8 @@
 //! The Library's one section and its neutral act resolution (design D6 and D7
-//! of `gui-component-architecture`): the core mints the shown destination's
-//! list and Hero frames and the top bar's tabs, and it resolves every list and
-//! Hero act back into the command the destination runs today.
+//! of `gui-component-architecture`, design D1 of `library-summary-panel`): the
+//! core mints the shown destination's list, Hero, and summary panel frames and
+//! the top bar's tabs, and it resolves every list, Hero, and summary act back
+//! into the command the destination runs today, or the panel state it holds.
 //!
 //! This module is the one place that names the presented destinations: the
 //! window paints what the section carries and never reads a destination, so
@@ -9,8 +10,10 @@
 //! own projection module.
 
 use crate::bridge::frame::library::{GuiLibrarySection, GuiLibraryTabFrame};
-use crate::bridge::intent::{GuiHeroAct, GuiListAct};
+use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiSummaryAct};
 
+use super::launch::destinations::destination_identity;
+use super::neutral_common::window_choice;
 use super::{
     GuiDestinationKind, GuiLibraryCommand, audiobooks_projection, emby_projection,
     feeds_projection, home, music, podcasts_projection, shows_projection,
@@ -123,6 +126,34 @@ impl GuiCore {
                 podcasts_projection::resolve::resolve_hero(self, lib_idx, act)
             }
             GuiDestinationKind::Feeds => feeds_projection::resolve::resolve_hero(self, act),
+        }
+    }
+
+    /// Apply one neutral summary-panel act for the active destination (design
+    /// D1 of `library-summary-panel`): the panel's tab, mode, Hide played, and
+    /// rolling-window stores key by the destination's stable identity, so the
+    /// act resolves the identity the launch surface resolves and writes that
+    /// destination's own panel state.
+    pub(crate) fn resolve_library_summary(&mut self, act: &GuiSummaryAct) {
+        let Some(kind) = self.ensure_gui_active_destination() else {
+            return;
+        };
+        let Some(destination) = destination_identity(&self.app, kind) else {
+            return;
+        };
+        match act {
+            GuiSummaryAct::SelectTab(tab) => self.gui.set_summary_tab(destination, *tab),
+            GuiSummaryAct::SetMode(mode) => self.gui.set_summary_mode(destination, *mode),
+            GuiSummaryAct::SetHidePlayed(hide_played) => {
+                self.gui.set_summary_hide_played(destination, *hide_played);
+            }
+            // A key no window switch paints names no window, so it changes
+            // nothing.
+            GuiSummaryAct::SetWindow(key) => {
+                if let Some(window) = window_choice(key.as_str()) {
+                    self.gui.set_incoming_window(destination, window);
+                }
+            }
         }
     }
 }

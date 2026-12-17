@@ -21,21 +21,11 @@ use crate::bridge::frame::list::{
     GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiRowSwitchFrame, GuiRowSwitchOptionFrame,
 };
 use crate::gui_core::gui_library::list_layout::GuiListLayout;
-use crate::gui_core::gui_library::neutral_common::child_count;
+use crate::gui_core::gui_library::neutral_common::{WINDOW_CHOICES, child_count};
 
 use super::super::neutral::item_row;
 use super::super::rows::{emby_row, programme_of};
 use super::keys;
-
-/// The `Incoming` band's window choices, in paint order (change
-/// `homevideos-grouped-tree-view` design D3, D4): the option key a `RowChoice`
-/// act names, which the control also paints as its label, and the window it
-/// selects.
-const WINDOW_CHOICES: [(&str, IncomingWindow); 3] = [
-    ("7d", IncomingWindow::Days7),
-    ("14d", IncomingWindow::Days14),
-    ("30d", IncomingWindow::Days30),
-];
 
 /// The accessible name of the `Incoming` band's window switch.
 const WINDOW_SWITCH_LABEL: &str = "Incoming window";
@@ -88,8 +78,8 @@ pub(super) fn band_row(
 }
 
 /// The `Incoming` band's rolling-window switch (design D4): one option per
-/// window, the active one marked, each option's key the string a `RowChoice`
-/// act names.
+/// window of the shared vocabulary, the active one marked, each option's key
+/// the string a `RowChoice` act names.
 pub(super) fn window_switch(window: IncomingWindow) -> GuiRowSwitchFrame {
     GuiRowSwitchFrame {
         label: WINDOW_SWITCH_LABEL.to_owned(),
@@ -102,17 +92,6 @@ pub(super) fn window_switch(window: IncomingWindow) -> GuiRowSwitchFrame {
             })
             .collect(),
     }
-}
-
-/// The window the `Incoming` band's switch option `key` selects (design D3,
-/// D4): the mirror of [`window_switch`], so the option a `RowChoice` act names
-/// and the option the band paints are one vocabulary. `None` for an option key
-/// the band paints none of.
-pub(super) fn window_choice(key: &str) -> Option<IncomingWindow> {
-    WINDOW_CHOICES
-        .iter()
-        .find(|(option, _)| *option == key)
-        .map(|(_, choice)| *choice)
 }
 
 /// One video row (design D2): a depth-1 `Root` row under its band, with its art

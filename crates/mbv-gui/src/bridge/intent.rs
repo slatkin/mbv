@@ -1,11 +1,13 @@
 //! The neutral intents the window sends to the core (design D7, D8 of
 //! `gui-component-architecture`): a list act keyed by the list and the row's
-//! stable identity, a Hero act keyed the same way, and a pointer act keyed by
-//! the semantic target the component painted. The core resolves each act to
-//! the destination's own behaviour, so the window names no destination.
+//! stable identity, a Hero act keyed the same way, a summary-panel act, and a
+//! pointer act keyed by the semantic target the component painted. The core
+//! resolves each act to the destination's own behaviour, so the window names no
+//! destination.
 
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiListId, GuiRowActionId, GuiRowKey};
+use crate::bridge::frame::summary::{GuiSummaryMode, GuiSummaryTab};
 use crate::bridge::layout::RegionTarget;
 use crate::gui_core::{GuiListLayout, GuiListSort};
 
@@ -174,6 +176,34 @@ pub enum GuiHeroAct {
     /// The favourite heart's new state: `true` favourites the item, `false`
     /// unfavourites it.
     SetFavourite(bool),
+}
+
+/// One summary-panel act (design D1 of `library-summary-panel`): the panel's
+/// tab bar, its presentation-mode switch, its Hide played toggle, and its
+/// rolling-window switch. The panel paints for the destination the window
+/// shows, so the act names no list: the core resolves it against that
+/// destination's own panel state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiSummaryIntent {
+    /// The act the window reports.
+    pub act: GuiSummaryAct,
+}
+
+/// One neutral summary-panel act (design D1 of `library-summary-panel`): a
+/// press on one of the panel's tabs, and the mode, Hide played, and rolling
+/// window choices its toolbar makes. Every act is the destination's own state,
+/// which the next summary frame paints back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GuiSummaryAct {
+    /// Open the summary tab the press names.
+    SelectTab(GuiSummaryTab),
+    /// Paint the panel in the mode the press names.
+    SetMode(GuiSummaryMode),
+    /// Hide the played rows, or paint them, as the press asks.
+    SetHidePlayed(bool),
+    /// Cover the rolling window one `7d` / `14d` / `30d` option names: the
+    /// option key the frame's `window_switch` paints.
+    SetWindow(GuiChoiceKey),
 }
 
 /// One pointer act (design D8): the semantic target the component painted,
