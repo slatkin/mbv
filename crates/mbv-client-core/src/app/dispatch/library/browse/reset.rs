@@ -9,6 +9,7 @@
 
 use crate::app::App;
 use mbv_queue::TvContentMode;
+use mbv_ui_model::audiobookshelf_browse::PodcastDetailScope;
 use mbv_ui_model::browse::BrowseResting;
 use mbv_ui_model::feed::FeedHomeVideoSelection;
 
@@ -25,10 +26,10 @@ impl App {
         }
         // The owner's reset pill is `State(All)`; align the shell-owned lazy
         // fan-out scope so a later refresh does not re-request only the stale
-        // show pill (#745, design D5: state pill => `committed_show_pill`
-        // `None`).
+        // show pill (#745, design D5: state pill => `detail_scope`
+        // `AllShows`).
         for state in &mut self.audiobookshelf_browse {
-            state.committed_show_pill = None;
+            state.detail_scope = PodcastDetailScope::AllShows;
         }
     }
 

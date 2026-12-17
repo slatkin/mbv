@@ -8,6 +8,7 @@ use mbv_queue::{
 };
 #[cfg(test)]
 use mbv_ui_model::audiobookshelf_browse::AudiobookshelfEpisodeFilter;
+use mbv_ui_model::audiobookshelf_browse::PodcastDetailScope;
 use mbv_ui_model::audiobookshelf_browse::books::audiobookshelf_book_queue_item_for_id;
 use mbv_ui_model::context_menu::AudiobookshelfMenuTarget;
 
@@ -206,9 +207,11 @@ impl App {
             let Some(state) = self.audiobookshelf_browse.get(index) else {
                 return;
             };
-            match state.committed_show_pill.as_ref() {
-                Some(id) => vec![id.clone()],
-                None => state
+            match &state.detail_scope {
+                PodcastDetailScope::Show(id) => vec![id.clone()],
+                // A closed scope still fans out to every listed show: the
+                // zero-fetch rule lands with the scope setter (design D2).
+                PodcastDetailScope::None | PodcastDetailScope::AllShows => state
                     .shows
                     .iter()
                     .map(|show| show.library_item_id.clone())
@@ -240,7 +243,7 @@ impl App {
             return;
         };
         if let Some(state) = self.audiobookshelf_browse.get_mut(index) {
-            state.committed_show_pill = None;
+            state.detail_scope = PodcastDetailScope::AllShows;
         }
         self.start_audiobookshelf_podcast_fan_out(index);
     }
@@ -272,9 +275,11 @@ impl App {
             // The active pill scopes the episode refetch (design D2/D5): one
             // show for a show pill, every published show for a state pill.
             // Their old episodes stay published until each fresh result lands.
-            let required = match state.committed_show_pill.as_ref() {
-                Some(id) => vec![id.clone()],
-                None => state
+            let required = match &state.detail_scope {
+                PodcastDetailScope::Show(id) => vec![id.clone()],
+                // A closed scope still fans out to every published show: the
+                // zero-fetch rule lands with the scope setter (design D2).
+                PodcastDetailScope::None | PodcastDetailScope::AllShows => state
                     .shows
                     .iter()
                     .map(|show| show.library_item_id.clone())
@@ -347,7 +352,7 @@ impl App {
         // The resolved show pill scopes the fan-out (design D5): only that
         // show's episodes are required while it is active.
         if let Some(state) = self.audiobookshelf_browse.get_mut(index) {
-            state.committed_show_pill = Some(target.to_string());
+            state.detail_scope = PodcastDetailScope::Show(target.to_string());
         }
         self.select_audiobookshelf_show(cursor);
     }

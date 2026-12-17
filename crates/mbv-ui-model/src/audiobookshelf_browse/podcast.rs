@@ -47,6 +47,24 @@ pub enum PillSelection {
     Show(String),
 }
 
+/// Which shows' episodes the lazy per-show fan-out fetches, committed by the
+/// shell from the component's resolved pill or tree movement and read by the
+/// fan-out scheduler — never a mirror of the owner's painted selection. One
+/// value covers every tree shape: no open group (`None`), the every-show
+/// `Incoming` group (`AllShows`), and a single open show (`Show`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum PodcastDetailScope {
+    /// No per-show episode fetches should run (every tree group closed).
+    None,
+    /// Fetch every listed show's downloaded episodes (the `Incoming` group
+    /// is open).
+    #[default]
+    AllShows,
+    /// Fetch only this show's episodes (by the show's provider-native
+    /// `library_item_id`): its group is the only open one.
+    Show(String),
+}
+
 /// The staged replacement catalog for one in-flight refresh (design D2 of
 /// `separate-data-refresh-from-ui-reset`): pages collect here while the
 /// published `shows` list keeps serving the UI, so a slow or failed refresh
@@ -95,13 +113,16 @@ pub struct AudiobookshelfBrowseState {
     pub refresh_pending: HashSet<String>,
     /// The serial issued to the most recent per-show episode fetch.
     pub next_detail_request: u64,
-    /// The committed show-pill scope for the lazy episode fan-out (design
-    /// D5): `Some(id)` = a show pill is active, so that show's episodes are
-    /// the view's only requirement; `None` = a state pill (or the tab's
-    /// default) is active, so every listed show is required. Written by the
-    /// shell from the component's resolved pill movement, read by the
-    /// fan-out scheduler — never a mirror of the owner's painted selection.
-    pub committed_show_pill: Option<String>,
+    /// The committed per-show detail scope for the lazy episode fan-out
+    /// (design D5, D2 of `podcasts-grouped-tree-view`): a single open show
+    /// needs that show's episodes only, the `Incoming` group needs every
+    /// listed show, and a fully closed tree needs none.
+    pub detail_scope: PodcastDetailScope,
+    /// Show ids whose per-show episode fetch failed, so the fan-out neither
+    /// retries them on every repaint nor mistakes the failure for an empty
+    /// show. Pruned to surviving shows at a catalog commit and cleared by a
+    /// reopen or refresh, which retries.
+    pub detail_failed_ids: HashSet<String>,
     /// The tab's selected episode, by `(library_item_id, episode_id)`
     /// identity — the same identity as the progress map. A refresh that
     /// removes the episode from the views clears it.
@@ -135,7 +156,8 @@ impl AudiobookshelfBrowseState {
             detail_loading_ids: HashMap::new(),
             refresh_pending: HashSet::new(),
             next_detail_request: 0,
-            committed_show_pill: None,
+            detail_scope: PodcastDetailScope::default(),
+            detail_failed_ids: HashSet::new(),
             selected_episode: None,
             progress: HashMap::new(),
             replacement: None,
@@ -378,7 +400,7 @@ impl AudiobookshelfBrowseState {
     /// Publishes the staged replacement once traversal completed (design D2):
     /// the published list becomes the authoritative result, so changed
     /// metadata is updated and deleted shows are removed. The selected show,
-    /// committed pill and selected episode are reconciled against that
+    /// committed detail scope and selected episode are reconciled against that
     /// complete result only — never against a partial page. Returns whether a
     /// batch was published.
     pub fn commit_catalog_replacement(&mut self, request: u64) -> bool {
@@ -400,12 +422,14 @@ impl AudiobookshelfBrowseState {
         if !selected_still_present {
             self.selected_id = self.shows.first().map(|show| show.library_item_id.clone());
         }
-        if self
-            .committed_show_pill
-            .as_deref()
-            .is_some_and(|id| !self.shows.iter().any(|show| show.library_item_id == id))
-        {
-            self.committed_show_pill = None;
+        let show_scope_present = match &self.detail_scope {
+            PodcastDetailScope::Show(id) => {
+                self.shows.iter().any(|show| &show.library_item_id == id)
+            }
+            PodcastDetailScope::None | PodcastDetailScope::AllShows => true,
+        };
+        if !show_scope_present {
+            self.detail_scope = PodcastDetailScope::None;
         }
         if self
             .selected_episode
@@ -415,8 +439,10 @@ impl AudiobookshelfBrowseState {
             self.selected_episode = None;
         }
         // A show absent from the authoritative result no longer owes a
-        // refresh request.
+        // refresh request or a failure mark.
         self.refresh_pending
+            .retain(|id| self.shows.iter().any(|show| &show.library_item_id == id));
+        self.detail_failed_ids
             .retain(|id| self.shows.iter().any(|show| &show.library_item_id == id));
         true
     }

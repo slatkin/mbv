@@ -13,7 +13,7 @@
 
 use super::*;
 use mbv_queue::ServiceKind;
-use mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseState;
+use mbv_ui_model::audiobookshelf_browse::{AudiobookshelfBrowseState, PodcastDetailScope};
 use mbv_ui_model::media_list::{ActiveProgress, MediaSemanticState};
 use mbv_ui_msg::QueueInsertAt;
 mod data_path;
@@ -282,8 +282,8 @@ fn two_checked_shows_merge_their_episodes_in_date_order() {
         "both shows stay checked"
     );
     assert_eq!(
-        podcast_state(&app).committed_show_pill,
-        None,
+        podcast_state(&app).detail_scope,
+        PodcastDetailScope::AllShows,
         "several checked shows commit the every-show scope, the same loads as All"
     );
 }
@@ -318,7 +318,8 @@ fn a_collection_command_on_another_podcast_library_starts_no_load() {
         "the stale library started no catalog chain"
     );
     assert_eq!(
-        stale.committed_show_pill, None,
+        stale.detail_scope,
+        PodcastDetailScope::AllShows,
         "the stale library's scope was not committed"
     );
     assert!(

@@ -8,8 +8,8 @@ mod podcast;
 pub use books::{AudiobookshelfBookBrowseState, BookRow, book_rows};
 #[doc(inline)]
 pub use podcast::{
-    AudiobookshelfBrowseState, AudiobookshelfEpisodeFilter, PillSelection, PodcastDisplayRow,
-    podcast_display_rows,
+    AudiobookshelfBrowseState, AudiobookshelfEpisodeFilter, PillSelection, PodcastDetailScope,
+    PodcastDisplayRow, podcast_display_rows,
 };
 
 /// The resolved browse kind for an Audiobookshelf library tab, derived once

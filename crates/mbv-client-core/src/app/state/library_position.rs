@@ -1,5 +1,6 @@
 use crate::app::App;
 use mbv_queue::ServiceKind;
+use mbv_ui_model::audiobookshelf_browse::PodcastDetailScope;
 use mbv_ui_model::browse::BrowseLevel;
 use mbv_ui_model::browse::{BrowseResting, ServerRows};
 use mbv_ui_model::feed::FeedHomeVideoState;
@@ -343,9 +344,11 @@ impl App {
         let Some(state) = self.audiobookshelf_browse.get_mut(index) else {
             return;
         };
-        let required: Vec<String> = match state.committed_show_pill.as_ref() {
-            Some(id) => vec![id.clone()],
-            None => state
+        let required: Vec<String> = match &state.detail_scope {
+            PodcastDetailScope::Show(id) => vec![id.clone()],
+            // A closed scope still re-requests every listed show: the
+            // zero-fetch rule lands with the scope setter (design D2).
+            PodcastDetailScope::None | PodcastDetailScope::AllShows => state
                 .shows
                 .iter()
                 .map(|show| show.library_item_id.clone())

@@ -8,6 +8,7 @@ use mbv_audiobookshelf::{
 
 use super::*;
 use mbv_audiobookshelf::audiobook_author_sort_key;
+use std::collections::HashSet;
 
 fn library() -> AudiobookshelfLibrary {
     AudiobookshelfLibrary {
@@ -93,7 +94,7 @@ fn catalog_replacement_stages_until_commit_reconciles() {
     let mut state = AudiobookshelfBrowseState::new(library());
     state.append_page(1, 20, 2, vec![show("a", "A"), show("b", "B")]);
     state.selected_episode = Some(("b".into(), "b-one".into()));
-    state.committed_show_pill = Some("b".into());
+    state.detail_scope = PodcastDetailScope::Show("b".into());
 
     // Staging keeps the published catalog and selection while loading, and a
     // partial page is never treated as proof that an identity is gone.
@@ -139,8 +140,9 @@ fn catalog_replacement_stages_until_commit_reconciles() {
         "a still-present selection is kept"
     );
     assert_eq!(
-        state.committed_show_pill, None,
-        "a vanished show pill falls back to the state pills"
+        state.detail_scope,
+        PodcastDetailScope::None,
+        "a vanished show's scope resets to closed"
     );
     assert_eq!(
         state.selected_episode, None,
@@ -163,6 +165,29 @@ fn catalog_replacement_stages_until_commit_reconciles() {
         paginating.needs_page(),
         Some(1),
         "the published catalog can still paginate after an aborted refresh"
+    );
+}
+
+#[test]
+fn commit_reconciles_the_detail_scope_and_failure_marks() {
+    let mut state = AudiobookshelfBrowseState::new(library());
+    state.append_page(1, 20, 2, vec![show("a", "A"), show("b", "B")]);
+    state.detail_scope = PodcastDetailScope::Show("b".into());
+    state.detail_failed_ids = HashSet::from(["a".to_owned(), "b".to_owned()]);
+
+    let request = state.begin_catalog_replacement();
+    assert!(state.append_replacement_page(request, 0, 20, 1, vec![show("a", "A")]));
+    assert!(state.commit_catalog_replacement(request));
+
+    assert_eq!(
+        state.detail_scope,
+        PodcastDetailScope::None,
+        "a show scope whose show disappeared resets to closed"
+    );
+    assert_eq!(
+        state.detail_failed_ids,
+        HashSet::from(["a".to_owned()]),
+        "failure marks are pruned to the surviving shows"
     );
 }
 

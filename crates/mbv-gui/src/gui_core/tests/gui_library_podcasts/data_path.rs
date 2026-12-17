@@ -260,8 +260,8 @@ fn the_all_row_lands_every_shows_episodes_through_the_fan_out() {
         GuiCollectionSet::All
     );
     assert_eq!(
-        podcast_state(&app).committed_show_pill,
-        None,
+        podcast_state(&app).detail_scope,
+        PodcastDetailScope::AllShows,
         "All needs every listed show"
     );
     let marks = detail_marks(&app);
@@ -323,8 +323,8 @@ fn a_checked_show_lands_only_that_shows_episodes() {
         GuiCollectionSet::Checked(vec!["show-b".into()])
     );
     assert_eq!(
-        podcast_state(&app).committed_show_pill.as_deref(),
-        Some("show-b"),
+        podcast_state(&app).detail_scope,
+        PodcastDetailScope::Show("show-b".into()),
         "the single checked show scopes the fan-out"
     );
     let marks = detail_marks(&app);

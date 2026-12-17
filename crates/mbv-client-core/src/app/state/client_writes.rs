@@ -10,6 +10,7 @@
 
 use crate::app::App;
 use mbv_queue::NamedQueueId;
+use mbv_ui_model::audiobookshelf_browse::PodcastDetailScope;
 
 impl App {
     /// Close the queue filter's text entry and clear its text: Esc, or a
@@ -73,13 +74,18 @@ impl App {
         }
     }
 
-    /// Hold `show` as the show pill the podcast library's bounded fan-out
-    /// reads, when it changes.
+    /// Hold the scope of the podcast library's bounded fan-out, when it
+    /// changes: `Some(id)` scopes it to that show, `None` to every listed
+    /// show. A closed scope is not reachable from this seam.
     pub fn set_audiobookshelf_show_pill(&mut self, index: usize, show: Option<String>) {
+        let scope = match show {
+            Some(id) => PodcastDetailScope::Show(id),
+            None => PodcastDetailScope::AllShows,
+        };
         if let Some(state) = self.audiobookshelf_browse.get_mut(index)
-            && state.committed_show_pill != show
+            && state.detail_scope != scope
         {
-            state.committed_show_pill = show;
+            state.detail_scope = scope;
         }
     }
 }
