@@ -11,8 +11,8 @@
 //!
 //! The body is painted by the frame's mode: LIST mode paints five `44 px` rows
 //! through LIST BASE, so the panel's rows keep the one hover, mark, context-menu,
-//! and drag mechanics every other row has ([`list_mode`]); CAROUSEL mode's card
-//! strip is a later dispatch and paints an empty body of the same height today
+//! and drag mechanics every other row has ([`list_mode`]); CAROUSEL mode paints
+//! the strip of shape-sized cards between its two stepping controls
 //! ([`carousel`]).
 //!
 //! The panel names no destination: a tab is one summary category, the toolbar's
@@ -90,7 +90,9 @@ pub fn LibrarySummaryPanel(props: LibrarySummaryPanelProps) -> Element {
     // the rows sit on, so the panel reads as one block under the raised header.
     let bg0 = ef_var(EfToken::Bg0);
     let body = match mode {
-        GuiSummaryMode::Carousel => carousel::summary_carousel(),
+        GuiSummaryMode::Carousel => {
+            rsx! { carousel::SummaryCarousel { section: SectionRef::clone(&section) } }
+        }
         GuiSummaryMode::List => list_mode::summary_list(&section, drag),
     };
     rsx! {

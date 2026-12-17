@@ -1,7 +1,8 @@
 //! Headless tests of the summary panel's painted structure (design D3 of
 //! `library-summary-panel`): the fixed header and body heights in both modes,
 //! the Hide played toggle the frame decides, the five `44 px` rows List mode
-//! paints inside the body, and the intent a header tab press sends.
+//! paints inside the body, the cards Carousel mode fits into it, the intent a
+//! header tab press sends, and the step its carousel controls take.
 //!
 //! Each test mounts the panel over a laid-out document and reads the painted
 //! structure — a box's size, a marker's value, an act on the core channel. No
@@ -28,7 +29,7 @@ use crate::bridge::frame::list::{
 use crate::bridge::frame::summary::{
     GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryMode, GuiSummaryTab, GuiSummaryTabFrame,
 };
-use crate::bridge::intent::GuiSummaryAct;
+use crate::bridge::intent::{GuiListAct, GuiListIntent, GuiSummaryAct};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::input::f32_from_f64;
@@ -41,6 +42,22 @@ use crate::window::test_fixture::{
 /// The rows the List mode fixture carries: more than the five the body shows,
 /// so the body has to scroll.
 const SEVEN_ROWS: usize = 7;
+
+/// The items the Carousel fixtures carry: more than any panel width fits, so a
+/// wider panel visibly paints more cards than a narrow one.
+const TEN_ITEMS: usize = 10;
+
+/// The width the panel's fixtures mount at unless they name their own, in CSS
+/// pixels.
+const PANEL_WIDTH: u32 = 600;
+
+/// The panel width a narrow Library column reports, in CSS pixels: three
+/// portrait cards, the count design D3 never falls below.
+const NARROW_WIDTH: u32 = 400;
+
+/// The panel width a wide Library column reports, in CSS pixels: six portrait
+/// cards inside the same fixed height.
+const WIDE_WIDTH: u32 = 800;
 
 /// The fixture CSS: the utilities the panel and LIST BASE lay out with.
 const FIXTURE_CSS: &str = concat!(
@@ -97,6 +114,20 @@ fn rows(count: usize) -> Vec<GuiListRowFrame> {
         .collect()
 }
 
+/// `count` display-only premiere rows, keyed `item-0` on: the Upcoming tab's
+/// items take no selection, so they offer no play state and no hover action.
+fn premieres(count: usize) -> Vec<GuiListRowFrame> {
+    (0..count)
+        .map(|index| GuiListRowFrame {
+            hover_actions: GuiRowActionsFrame {
+                actions: Vec::new(),
+                toggle: false,
+            },
+            ..item_row(&format!("item-{index}"), &format!("Premiere {index}"))
+        })
+        .collect()
+}
+
 /// The fixture's frame: the mode under test, the tab's Hide played state, and
 /// the rows the active tab carries. Recent is the active tab and Favourites the
 /// tab a press opens in the header test.
@@ -126,6 +157,26 @@ fn frame(
         selected: None,
         rows: Arc::from(rows),
         notice: None,
+    }
+}
+
+/// The fixture's frame on the Upcoming tab: the display-only tab, which offers
+/// no Hide played toggle because its premieres have no played state.
+fn upcoming_frame(rows: Vec<GuiListRowFrame>) -> GuiSummaryFrame {
+    GuiSummaryFrame {
+        tabs: vec![
+            GuiSummaryTabFrame {
+                tab: GuiSummaryTab::Recent,
+                count: 0,
+                active: false,
+            },
+            GuiSummaryTabFrame {
+                tab: GuiSummaryTab::Upcoming,
+                count: rows.len(),
+                active: true,
+            },
+        ],
+        ..frame(GuiSummaryMode::Carousel, None, rows)
     }
 }
 
@@ -168,6 +219,11 @@ struct PaintedPanel {
 
 /// The mounted panel, laid out once.
 fn painted(section: GuiSummaryFrame) -> PaintedPanel {
+    painted_at(section, PANEL_WIDTH)
+}
+
+/// The mounted panel in a `width` wide window, laid out once.
+fn painted_at(section: GuiSummaryFrame, width: u32) -> PaintedPanel {
     let (core, received) = mpsc::channel();
     let states = Rc::new(RefCell::new(None));
     let mut doc = DioxusDocument::new(
@@ -180,7 +236,7 @@ fn painted(section: GuiSummaryFrame) -> PaintedPanel {
             },
         ),
         DocumentConfig {
-            viewport: Some(Viewport::new(600, 500, 1.0, ColorScheme::Light)),
+            viewport: Some(Viewport::new(width, 500, 1.0, ColorScheme::Light)),
             ua_stylesheets: vec![
                 UserAgentStylesheet::default_sheet(),
                 UserAgentStylesheet::parse(FIXTURE_CSS),
@@ -256,6 +312,21 @@ impl PaintedPanel {
             .try_iter()
             .filter_map(|input| match input {
                 CoreInput::Summary(intent) => Some(intent.act),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The rows the panel pressed, in order: the acts the core selects and
+    /// shows in the Hero.
+    fn presses(&self) -> Vec<GuiRowKey> {
+        self.core
+            .try_iter()
+            .filter_map(|input| match input {
+                CoreInput::List(GuiListIntent {
+                    act: GuiListAct::Press(key),
+                    ..
+                }) => Some(key),
                 _ => None,
             })
             .collect()
@@ -352,5 +423,73 @@ fn pressing_a_tab_sends_the_summary_intent_that_opens_it() {
         fixture.summary_acts(),
         [GuiSummaryAct::SelectTab(GuiSummaryTab::Favourites)],
         "the press did not send the tab's own intent"
+    );
+}
+
+/// Contract (spec "Carousel mode shows at least three cards responsively"):
+/// Carousel mode paints three cards at a narrow Library width and more of them
+/// inside the same fixed height once the column widens.
+#[test]
+fn the_carousel_paints_three_cards_narrow_and_more_when_wider() {
+    let narrow = painted_at(
+        frame(GuiSummaryMode::Carousel, Some(false), rows(TEN_ITEMS)),
+        NARROW_WIDTH,
+    );
+    let wide = painted_at(
+        frame(GuiSummaryMode::Carousel, Some(false), rows(TEN_ITEMS)),
+        WIDE_WIDTH,
+    );
+
+    assert_eq!(
+        narrow.values("data-summary-card").len(),
+        3,
+        "the narrow panel did not paint the three cards design D3 floors at"
+    );
+    assert_eq!(
+        wide.values("data-summary-card").len(),
+        6,
+        "the wide panel did not fit the six portrait cards its track holds"
+    );
+}
+
+/// Contract (spec "Next control steps one card and advances selection"): a press
+/// on `>` steps the strip one card and sends exactly one press, for the card it
+/// moved the selection to.
+#[test]
+fn pressing_next_steps_one_card_and_presses_it() {
+    let mut section = frame(GuiSummaryMode::Carousel, Some(false), rows(SEVEN_ROWS));
+    section.selected = Some(GuiRowKey::new("item-0"));
+    let mut fixture = painted(section);
+
+    fixture.press("[data-summary-next]");
+
+    assert_eq!(
+        fixture.presses(),
+        [GuiRowKey::new("item-1")],
+        "the next control did not step one card and press it"
+    );
+}
+
+/// Contract (spec "Stepping on Shows Upcoming moves the carousel without
+/// selecting a Hero"): on the display-only tab a step shifts the strip by one
+/// card and sends no press, because its premieres take no selection.
+#[test]
+fn stepping_a_display_only_tab_shifts_the_strip_and_presses_nothing() {
+    let mut fixture = painted(upcoming_frame(premieres(TEN_ITEMS)));
+
+    fixture.press("[data-summary-next]");
+
+    assert_eq!(
+        fixture.presses(),
+        Vec::new(),
+        "a display-only tab pressed a card"
+    );
+    assert_eq!(
+        fixture
+            .values("data-pointer-row")
+            .first()
+            .map(String::as_str),
+        Some("item-1"),
+        "the strip did not shift by one card"
     );
 }
