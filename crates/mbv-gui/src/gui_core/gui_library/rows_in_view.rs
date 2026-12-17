@@ -134,12 +134,13 @@ fn scope_layout(app: &App, gui: &GuiClientState, scope: GuiRowArtScope) -> Optio
         GuiRowArtScope::Favourites => {
             GuiLayoutList::Favourites(super::tabs::active_destination(app)?)
         }
-        GuiRowArtScope::Podcasts => GuiLayoutList::Podcasts(active_podcast_library_index(app)?),
         GuiRowArtScope::Audiobooks => {
             GuiLayoutList::Audiobooks(super::audiobooks_projection::audiobooks_destination(app)?)
         }
         GuiRowArtScope::Feeds => GuiLayoutList::Feeds,
-        GuiRowArtScope::Music | GuiRowArtScope::Shows => {
+        // The Podcasts tree paints compact rows (change
+        // `podcasts-grouped-tree-view` design D4), as Music and Shows do.
+        GuiRowArtScope::Music | GuiRowArtScope::Shows | GuiRowArtScope::Podcasts => {
             return None;
         }
     };

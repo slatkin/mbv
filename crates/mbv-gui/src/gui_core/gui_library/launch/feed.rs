@@ -1,8 +1,9 @@
-//! A feed-view Emby library's launch entries (change
-//! `homevideos-grouped-tree-view` design D6): the one category band its tree
-//! has open, saved under the launch file's `EmbyFeed` collection target, and the
-//! rolling window its `Incoming` band covers, saved in the file's
-//! `feed_incoming_windows` beside the destinations' collection entries.
+//! A feed-view Emby library's launch entry (change
+//! `homevideos-grouped-tree-view` design D6): the one category band its tree has
+//! open, saved under the launch file's `EmbyFeed` collection target. The rolling
+//! window its `Incoming` band covers saves in the file's shared
+//! `incoming_windows` table, beside the destinations' collection entries
+//! ([`super::windows`]).
 //!
 //! The tree replaced the library's folder dropdown, so the saved entry keeps the
 //! dropdown entry's shape: its one `group_ids` key names the open band
@@ -11,15 +12,10 @@
 //! ([`open_emby_feed_group`]) and the band's content loads lazily from there
 //! (design D5) rather than in this module.
 
-use mbv_config::{
-    GuiDestinationCollections, GuiLaunchCollectionTarget, GuiLaunchIncomingDays,
-    GuiLaunchIncomingWindow, GuiLaunchState, TabIdentity,
-};
-use mbv_ui_model::feed::IncomingWindow;
+use mbv_config::{GuiDestinationCollections, GuiLaunchCollectionTarget, TabIdentity};
 
 use super::GuiCore;
 use crate::gui_core::gui_library::emby_feed::{open_emby_feed_group, open_group, saved_group};
-use crate::gui_core::gui_library::list_sort::{install_by_identity, stored_by_identity};
 
 impl GuiCore {
     /// One feed-view library's saved entry: the band its tree has open, and no
@@ -38,20 +34,6 @@ impl GuiCore {
             order: None,
             picks: Vec::new(),
         })
-    }
-
-    /// The saved `Incoming` windows (design D6), in the store's order. A
-    /// window of a destination this session does not present stays in the
-    /// store, so an early save keeps it.
-    pub(super) fn gui_launch_incoming_windows(&self) -> Vec<GuiLaunchIncomingWindow> {
-        self.gui
-            .emby_feed_windows
-            .iter()
-            .map(|(destination, window)| GuiLaunchIncomingWindow {
-                destination: destination.clone(),
-                days: launch_incoming_days(*window),
-            })
-            .collect()
     }
 
     /// Apply one saved feed-view entry to the library it resolved to: the band
@@ -79,40 +61,5 @@ impl GuiCore {
         // The restore is a user's open, so it runs the tree's own open and the
         // band's content loads lazily from there (design D5).
         open_emby_feed_group(&mut self.app, &mut self.gui, lib_idx, Some(group));
-    }
-
-    /// Apply the saved `Incoming` windows by destination identity (design D6),
-    /// before any catalog lands. The session's own window wins, as every other
-    /// restore's choice does.
-    pub(super) fn restore_gui_launch_windows(&mut self, state: &GuiLaunchState) {
-        for saved in &state.feed_incoming_windows {
-            if stored_by_identity(&self.gui.emby_feed_windows, &saved.destination).is_none() {
-                install_by_identity(
-                    &mut self.gui.emby_feed_windows,
-                    saved.destination.clone(),
-                    incoming_window(saved.days),
-                );
-            }
-        }
-    }
-}
-
-/// The launch file's form of one `Incoming` window (design D6).
-fn launch_incoming_days(window: IncomingWindow) -> GuiLaunchIncomingDays {
-    match window {
-        IncomingWindow::Days7 => GuiLaunchIncomingDays::Days7,
-        IncomingWindow::Days14 => GuiLaunchIncomingDays::Days14,
-        IncomingWindow::Days30 => GuiLaunchIncomingDays::Days30,
-    }
-}
-
-/// The core form of one saved window (design D6): a value this build does not
-/// know has already read as the seven-day window, so a saved window never costs
-/// the file.
-fn incoming_window(days: GuiLaunchIncomingDays) -> IncomingWindow {
-    match days {
-        GuiLaunchIncomingDays::Days7 => IncomingWindow::Days7,
-        GuiLaunchIncomingDays::Days14 => IncomingWindow::Days14,
-        GuiLaunchIncomingDays::Days30 => IncomingWindow::Days30,
     }
 }

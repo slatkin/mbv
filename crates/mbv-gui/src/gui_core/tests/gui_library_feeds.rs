@@ -222,7 +222,7 @@ fn a_saved_feeds_location_applies_no_saved_selection() {
         pinned: false,
         picks: Vec::new(),
         playlists_pick: None,
-        feed_incoming_windows: Vec::new(),
+        incoming_windows: Vec::new(),
         movies_view_modes: Vec::new(),
     };
 

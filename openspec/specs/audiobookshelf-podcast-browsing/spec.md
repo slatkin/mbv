@@ -25,6 +25,7 @@ Defines read-only discovery and browsing of Audiobookshelf podcast libraries, sh
 - [audiobookshelf-service-setup](../audiobookshelf-service-setup/spec.md)
 - [destination-latest-modes](../destination-latest-modes/spec.md)
 - [feed-subscriptions](../feed-subscriptions/spec.md)
+- [gui-tree-navigation](../gui-tree-navigation/spec.md)
 - [shared-list-components](../shared-list-components/spec.md)
 - [27 A fetch with no answer is not a fetch with no image](../../../docs/invariants/27-no-answer-is-not-no-image.md)
 - [30 Shared UI is never bent to fit a consumer](../../../docs/invariants/30-shared-ui-is-never-bent-to-fit-a-consumer.md)
@@ -306,46 +307,48 @@ implementation SHALL substitute podcast-native episode data without converting i
 - **WHEN** episodes arrive after the user has changed the active pill or selection
 - **THEN** mbv SHALL NOT replace the current view's rows with content that no longer matches the active pill
 
-### Requirement: Flat episode views load from the paged show list and per-show episode fan-out
+### Requirement: Podcast tree groups load from the paged show list and lazy per-show episode fetches
 
-mbv SHALL fill the podcast tab's views from Audiobookshelf's 2.36 podcast reads: the bounded page fetch of
-the library's items, which returns the library's podcast shows, and the per-show expanded-item fetch, which
-returns that show's downloaded episodes. Episodes SHALL be requested lazily for the active pill: a show-pill
-view SHALL require that show only, and a state-pill view SHALL require every subscribed show, requested with
-a bounded number of requests in flight and appended as they arrive. Each show SHALL be fetched at most once
-per session and retained until a refresh; there SHALL be no episode cap. Episode identity SHALL remain the
-Audiobookshelf Service kind plus `libraryItemId` and `episodeId`, and every result SHALL be reconciled with
-the Service setup generation that initiated it, as catalog results already are. A publish date SHALL be
-normalised to unix seconds at the wire boundary — the Service reports epoch milliseconds, and existing
-fixtures carried ISO text — so that age grouping and the hero's date agree; a missing or unreadable date
-SHALL group as `Unknown date`.
+mbv SHALL fill a Podcasts library from Audiobookshelf's 2.36 podcast reads: the bounded page fetch of the library's items, which returns the library's podcast shows and each show's downloaded episode count (`numEpisodes`), and the per-show expanded-item fetch, which returns that show's downloaded episodes. Episodes SHALL be requested lazily for the open tree group only: when all groups are closed, no per-show episode fetch SHALL start; opening a show group SHALL request only that show; opening Incoming SHALL request every non-empty subscribed show with a bounded number of requests in flight and append episodes as they arrive. Each show SHALL be fetched at most once per session and retained until a refresh or a retry after failure; there SHALL be no episode cap. Episode identity SHALL remain the Audiobookshelf Service kind plus `libraryItemId` and `episodeId`, and every result SHALL be reconciled with the Service setup generation that initiated it. A publish date SHALL be normalised to unix seconds at the wire boundary; a missing or unreadable date SHALL be excluded from Incoming while staying last under its show group.
+
+#### Scenario: All groups closed issues no per-show episode fetch
+
+- **WHEN** a Podcasts library loads with all tree groups closed
+- **THEN** mbv SHALL load the paged show catalog with per-show episode counts
+- **AND** no per-show expanded-item episode fetch SHALL start
 
 #### Scenario: A state pill fills progressively
 
-- **WHEN** the user activates `All`, `Unplayed` or `Played`
-- **THEN** mbv SHALL request every subscribed show's episodes with bounded concurrency
-- **AND** each show's episodes SHALL appear in the view as they arrive, without a visible reload of already-listed rows
-- **AND** age-group headings remain in place while their member rows fill in
+- **WHEN** the user opens Incoming
+- **THEN** mbv SHALL request every non-empty subscribed show's episodes with bounded concurrency
+- **AND** each show's qualifying episodes within the active window SHALL appear under Incoming as they arrive, without a visible reload of already-listed rows
 
 #### Scenario: A show pill costs one request
 
-- **WHEN** the user activates a show pill whose episodes have not been fetched
+- **WHEN** the user opens a show group whose episodes have not been fetched
 - **THEN** mbv SHALL request that show's episodes only
+
+#### Scenario: Reopening a show after a failed fetch retries
+
+- **WHEN** a show's episode fetch previously failed and the user opens that show group again
+- **THEN** mbv SHALL clear the show's failure mark and request its episodes again rather than treating it as permanently empty
 
 #### Scenario: Returning to a fetched view
 
-- **WHEN** the user returns to a pill whose shows were already fetched in this session
-- **THEN** the view SHALL render from the retained episodes without re-requesting them
+- **WHEN** the user reopens a show group or Incoming whose required shows were already fetched in this session
+- **THEN** the group SHALL render from the retained episodes without re-requesting them
 
 #### Scenario: Selection survives arrivals
 
 - **WHEN** episodes arrive while an episode is selected
-- **THEN** the selected episode keeps its row and cursor position when its identity remains present
+- **THEN** the selected episode keeps its Hero and selection identity when its row remains present
 
 #### Scenario: Refresh follows tab activation and the refresh key
 
-- **WHEN** the user activates the podcast tab or presses the refresh key
-- **THEN** the active pill's required shows SHALL be re-requested and their episodes replaced
+- **WHEN** the user triggers Refresh while a show group or Incoming is open
+- **THEN** the show catalog and only the open group's required shows SHALL be re-requested in place
+- **WHEN** the user triggers Refresh while all groups are closed
+- **THEN** only the show catalog SHALL be re-requested and no per-show episode fetch SHALL start
 
 #### Scenario: Stale result after Service replacement
 
@@ -355,4 +358,4 @@ SHALL group as `Unknown date`.
 #### Scenario: Refresh removes the selected episode
 
 - **WHEN** the episode list refreshes and the selected episode identity is no longer present
-- **THEN** mbv SHALL select the nearest valid episode or the active view's empty state
+- **THEN** the Hero clears its stale pick until the user selects another episode

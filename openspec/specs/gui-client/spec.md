@@ -1019,16 +1019,16 @@ the list SHALL leave the selection.
 
 ### Requirement: A collection dropdown selects the collections
 
-Podcasts and Feeds SHALL each show one collection dropdown in the list header while the destination's view is All. The dropdown SHALL offer All and one entry per collection: a Podcast show or a Feeds subscription. The list SHALL show the de-duplicated union of the checked collections, or every collection while All is selected. No other destination SHALL show a collection dropdown.
+Feeds SHALL show one collection dropdown in the list header while the destination's view is All. The dropdown SHALL offer All and one entry per Feeds subscription. The list SHALL show the de-duplicated union of the checked collections, or every collection while All is selected. No other destination SHALL show a collection dropdown.
 
 #### Scenario: Collections per destination
 
-- **WHEN** a destination with collections paints its list
-- **THEN** the dropdown offers All and the Podcast shows or the Feeds subscriptions
+- **WHEN** Feeds paints its list
+- **THEN** the dropdown offers All and the Feeds subscriptions
 
 #### Scenario: A destination without collections
 
-- **WHEN** Shows, Audiobooks, a homevideos feed-view library, or a plain Emby library paints its list
+- **WHEN** Shows, Audiobooks, Podcasts, a homevideos feed-view library, or a plain Emby library paints its list
 - **THEN** no collection dropdown shows
 - **AND** a plain Emby library paints its single-choice view dropdown, which is not a collection filter
 
@@ -1040,6 +1040,11 @@ Podcasts and Feeds SHALL each show one collection dropdown in the list header wh
 #### Scenario: Homevideos feed-view library paints no dropdowns
 
 - **WHEN** an Emby homevideos feed-view destination paints its tree
+- **THEN** no collection dropdown and no view dropdown show in the header
+
+#### Scenario: Podcasts library paints no dropdowns
+
+- **WHEN** an Audiobookshelf Podcasts destination paints its tree
 - **THEN** no collection dropdown and no view dropdown show in the header
 
 #### Scenario: Two collections are checked
@@ -1060,8 +1065,8 @@ The GUI Library panel SHALL show no pill row and no selector row between the top
 
 #### Scenario: Podcasts header
 
-- **WHEN** the Podcasts destination paints
-- **THEN** the list header's title line shows the Service mark at the left, the filter field, the refresh button, the dropdown trigger, and the sort control at the right end, and nothing else
+- **WHEN** the Podcasts destination paints its tree
+- **THEN** the list header's title line shows the Service mark at the left, the filter field, and the refresh button, with no List layout switch, no dropdown trigger, and no sort control
 - **AND** no row of pills or selector controls shows between the top bar and the list
 
 #### Scenario: A narrow line keeps the heading
@@ -1088,7 +1093,7 @@ The GUI Library panel SHALL show no pill row and no selector row between the top
 
 ### Requirement: Each flat Library list has a sort control
 
-A plain non-movie Emby library, a Movies library in Flat mode, Audiobooks, Podcasts, and Feeds SHALL each show one single-choice sort control in the list header. Audiobooks SHALL offer Title, Author, Newest, and Oldest. Every other flat list SHALL offer Title, Newest, and Oldest. Home, Music, Shows, a Movies library in Grouped mode, an Emby homevideos feed view, Search, and the Playlists screen SHALL show no sort control. A Favourites view SHALL show no sort control.
+A plain non-movie Emby library, a Movies library in Flat mode, Audiobooks, and Feeds SHALL each show one single-choice sort control in the list header. Audiobooks SHALL offer Title, Author, Newest, and Oldest. Every other flat list SHALL offer Title, Newest, and Oldest. Home, Music, Shows, a Movies library in Grouped mode, an Emby homevideos feed view, Podcasts, Search, and the Playlists screen SHALL show no sort control. A Favourites view SHALL show no sort control.
 
 #### Scenario: A Movies library offers three sorts
 
@@ -1115,6 +1120,11 @@ A plain non-movie Emby library, a Movies library in Flat mode, Audiobooks, Podca
 - **WHEN** an Emby homevideos feed-view destination paints its tree
 - **THEN** no sort control shows
 
+#### Scenario: Podcasts shows no sort control
+
+- **WHEN** an Audiobookshelf Podcasts destination paints its tree
+- **THEN** no sort control shows
+
 #### Scenario: A Favourites view shows no sort control
 
 - **WHEN** a plain non-movie Emby library paints its Favourites view
@@ -1126,8 +1136,8 @@ The sort control SHALL sit on the list header's title line as its rightmost item
 
 #### Scenario: Podcasts title line
 
-- **WHEN** the Podcasts destination paints
-- **THEN** the title line shows the Service mark at the left, then the refresh button, then the List layout switch, then the collection dropdown trigger, then the sort control at the right end
+- **WHEN** the Podcasts destination paints its tree
+- **THEN** the title line shows the Service mark at the left, the filter field, and the refresh button, with no List layout switch, no dropdown trigger, and no sort control
 
 #### Scenario: A Movies library title line in Flat mode
 
@@ -1357,7 +1367,7 @@ The open dropdown SHALL show a filter field. Text in the field SHALL narrow the 
 
 ### Requirement: The collection selection persists per destination
 
-Each destination SHALL keep its own selection while the GUI Client runs. Every collection dropdown selection SHALL persist across a restart through the same launch-location entry, keyed by collection target: Podcast shows or Feeds subscriptions. The Music entry of that file SHALL hold the open Music collection (`gui-tree-navigation`). An entry written before targets existed SHALL load as Music. A destination with no saved selection SHALL start on All. The list's sort SHALL persist by the requirement "The list sort persists per destination", not through this entry. A Shows destination's open section row and an Emby homevideos feed-view destination's open group row (`gui-tree-navigation`) SHALL persist through the same file; a Shows or homevideos feed-view destination with no saved open category SHALL start with every category closed. Every list's selected item (Home, Feeds, Music album or artist page, Shows, plain and feed-view Emby libraries including Favourites, Audiobooks, Podcasts, and Playlists) SHALL persist in the launch-location file whenever changed, as well as at orderly exit.
+Each destination SHALL keep its own selection while the GUI Client runs. Every collection dropdown selection SHALL persist across a restart through the same launch-location entry, keyed by collection target: Feeds subscriptions. The Music entry of that file SHALL hold the open Music collection (`gui-tree-navigation`). An entry written before targets existed SHALL load as Music. A collection-dropdown destination with no saved selection SHALL start on All. The list's sort SHALL persist by the requirement "The list sort persists per destination", not through this entry. A Shows destination's open section row, an Emby homevideos feed-view destination's open group row, and an Audiobookshelf Podcasts destination's open group row (`gui-tree-navigation`) SHALL persist through the same file; a Shows, homevideos feed-view, or Podcasts destination with no saved open category SHALL start with every category closed. Every list's selected item (Home, Feeds, Music album or artist page, Shows, plain and feed-view Emby libraries including Favourites, Audiobooks, Podcasts, and Playlists) SHALL persist in the launch-location file whenever changed, as well as at orderly exit.
 
 #### Scenario: The user changes destination and returns
 
@@ -1379,9 +1389,9 @@ Each destination SHALL keep its own selection while the GUI Client runs. Every c
 
 #### Scenario: Non-Music selections survive a restart
 
-- **GIVEN** the GUI Client quit with a show checked in Podcasts, a subscription checked in Feeds, and a folder group open in an Emby homevideos feed-view library
+- **GIVEN** the GUI Client quit with a show group open in Podcasts, a subscription checked in Feeds, and a folder group open in an Emby homevideos feed-view library
 - **WHEN** the GUI Client starts again
-- **THEN** Podcasts and Feeds open with those collections checked, and that Emby library opens with that folder group open
+- **THEN** Podcasts opens with that show group open, Feeds opens with that subscription checked, and that Emby library opens with that folder group open
 
 #### Scenario: Saved ids restore to their own dropdown
 
@@ -1397,9 +1407,9 @@ Each destination SHALL keep its own selection while the GUI Client runs. Every c
 
 #### Scenario: A destination with no saved selection starts on All
 
-- **GIVEN** the GUI Client quit with no saved Podcasts or Feeds selection
+- **GIVEN** the GUI Client quit with no saved Feeds or Podcasts selection
 - **WHEN** the GUI Client starts again
-- **THEN** Podcasts and Feeds open on All
+- **THEN** Feeds opens on All and Podcasts opens with every group closed
 
 #### Scenario: The open Shows section survives a restart
 

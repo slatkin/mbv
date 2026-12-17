@@ -1,43 +1,19 @@
-//! The Podcasts destination's neutral frames (design D6 and D5 of
-//! `gui-component-architecture`): the selected shows' episode list as one
-//! [`GuiListFrame`], and the selected episode's Hero as one [`GuiHeroFrame`].
-//! The window paints these frames and sends a `GuiListAct` or a `GuiHeroAct`
-//! back (design D7); the core resolves each act to the command the destination
-//! runs today.
+//! The Podcasts destination's neutral frames (change `podcasts-grouped-tree-view`
+//! design D3, D4; design D6 and D5 of `gui-component-architecture`): the tree
+//! of the `Incoming` band and one band per show as one [`GuiListFrame`], and
+//! the selected episode's Hero as one [`GuiHeroFrame`]. The window paints these
+//! frames and sends a `GuiListAct` or a `GuiHeroAct` back (design D7); the core
+//! resolves each act to the command the destination runs today.
 //!
-//! The frame carries every row the projection builds. The window's filter text
-//! picks the rows it paints (design D11), so the frame carries no filtered
-//! subset.
+//! The tree is [`tree_rows`]'s: its shape is `Tree` and its id
+//! `podcasts:{lib_idx}:tree`, so its window state — the open set, the scroll,
+//! the filter — is the tree's own, and its header offers the Service mark, the
+//! filter field, and Refresh. It offers no sort, no List layout, no column, and
+//! no dropdown: an episode row carries its publish date as a trail and its
+//! facts as a second line.
 //!
-//! ## The old per-destination frame's facts, and the neutral field each one
-//! ## goes to
-//!
-//! [`GuiPodcastsList`] → [`GuiListFrame`]:
-//!
-//! | old fact | neutral field |
-//! | --- | --- |
-//! | `lib_idx` | the list's `GuiListId`, `podcasts:{lib_idx}`; the index itself is the core's |
-//! | `collections` | the header's one `GuiChoiceFrame` (id `collections`, the selector's own label as its trigger, and the All row plus every show with its checked flag) |
-//! | `loading` | the list's one notice, `Loading` |
-//! | `failed` | the notice, `Failed`, with `Couldn’t load this library.` |
-//! | `rows` | `Heading` rows under a name sort, keyed `podcasts-letter:{letter}`, and flat `Leaf` rows at depth zero keyed by the encoded `(library_item_id, episode_id)` identity |
-//! | `sort` | the header's `sort` |
-//! | the List layout | the header's `layout` |
-//! | the destination's Fact columns (design D8) | the header's `columns`: `Date, Duration, Description` |
-//! | a landed list holding no row | the notice, `Empty` with `No episodes` |
-//! | the header's Audiobookshelf mark | the header's `Mark(Audiobookshelf)` heading |
-//! | the selection label and its paint hook | the collection choice's trigger label; the hook is the window's paint detail |
-//! | the header's Refresh control | the header's `refresh` |
-//! | the view dropdown (Podcasts paints none) | no view `GuiChoiceFrame` |
-//! | the A to Z rail | the list's `letters`, present exactly while a painted row carries a letter |
-//! | the list's filter text | no neutral field: it is window list state (design D11) |
-//!
-//! [`GuiEntryRowFrame`] → one flat `Leaf` row: the shared entry-list mapping,
-//! which carries the row's title and subtitle cells — the show's name stays
-//! under the title — its facts in the `Date, Duration, Description` Fact
-//! columns, its description line, its played or resume state, its art thumb,
-//! and the hover controls an entry offers. The Feeds list paints the same
-//! mapping over its own columns.
+//! The frame carries every row the tree builds. The window's filter text picks
+//! the rows it paints (design D11), so the frame carries no filtered subset.
 //!
 //! [`GuiPodcastsDetail`] → [`GuiHeroFrame`]:
 //!
@@ -61,42 +37,45 @@
 //! | the backdrop | no neutral field can carry it: the baked width is the window's pane width, so the Hero mints it |
 //! | the cast, the favourite heart, and the body band | none on Podcasts: empty, `None`, and `None` |
 
+use std::collections::HashMap;
 use std::sync::Arc;
+
+use mbv_audiobookshelf::{AudiobookshelfDownloadedEpisode, AudiobookshelfShow};
+use mbv_client_core::App;
+use mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseState;
+use mbv_ui_model::feed::IncomingWindow;
+use mbv_ui_model::feed_age::current_time_secs;
+use mbv_ui_model::ui_util::row_date;
 
 use crate::bridge::frame::hero::{GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFrame};
 use crate::bridge::frame::list::{
-    GuiFactColumn, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListId,
-    GuiListNoticeFrame, GuiListRefreshFrame, GuiListShape, GuiRowKey, GuiServiceMarkFrame,
+    GuiHomeRowStateFrame, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListId,
+    GuiListNoticeFrame, GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiMetaKindFrame,
+    GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
+    GuiRowRole, GuiRowSwitchFrame, GuiServiceMarkFrame,
 };
-use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout};
+use crate::gui_core::GuiListSort;
+use crate::gui_core::gui_client_state::GuiClientState;
+use crate::gui_core::gui_library::GuiPodcastGroup;
+use crate::gui_core::gui_library::artwork::{catalog_show_row_source, row_art};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::neutral_common::heading_mark;
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
-use crate::gui_core::gui_library::neutral_common::{fact_rows, hero_meta};
+use crate::gui_core::gui_library::neutral_common::{child_count, spacer_row};
+use crate::gui_core::gui_library::neutral_common::{fact_rows, hero_meta, window_switch};
+use crate::gui_core::gui_library::podcasts::podcast_window;
 
-use crate::bridge::frame::library::{GuiArtShapeFrame, GuiLibrarySection, lettered_list_rows};
-use crate::gui_core::{GuiCore, GuiListLayout, GuiPodcastsHero, GuiPodcastsProjection};
+use crate::bridge::frame::library::{
+    GuiArtShapeFrame, GuiLibrarySection, GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame,
+};
+use crate::gui_core::{GuiCore, GuiPodcastsHero};
 
-use super::super::entry_list::neutral_row;
-use crate::bridge::frame::library::collections::{GuiCollectionsFrame as _, collections_choice};
+use super::super::podcasts::open_group;
+use super::{GuiPodcastEpisodeId, keys};
 
-/// The choice id the header's collection selector carries (design D7): the
-/// `Choose` act names it, and the core resolves it to the Podcasts library's
-/// own selector.
-pub(super) const COLLECTIONS_CHOICE_ID: &str = "collections";
-
-/// The heading key prefix of the list's letter headings (design D6): the hook
-/// the episode list's headings keep today.
-const HEADING_KEY: &str = "podcasts-letter";
-
-/// The Fact columns the Podcasts list names (design D8), in priority order: the
-/// publish date, the episode's duration (the time left while it resumes), and
-/// the description. The show's name stays under the title, not in a column.
-const PODCAST_COLUMNS: [GuiFactColumn; 3] = [
-    GuiFactColumn::Date,
-    GuiFactColumn::Duration,
-    GuiFactColumn::Description,
-];
+/// The filter field's placeholder and accessible label (design D3): the tree
+/// lists episodes alone.
+const FILTER_TEXT: &str = "Filter episodes";
 
 /// The Hero's action ids (design D5, D7): the resolver matches these strings,
 /// so the id the frame mints and the command it means cannot drift.
@@ -107,13 +86,13 @@ pub(super) const HERO_ENQUEUE: &str = "enqueue";
 /// resolves and the label the control paints.
 const HERO_ACTIONS: [(&str, &str); 2] = [(HERO_PLAY, "Play"), (HERO_ENQUEUE, "Enqueue")];
 
-/// The word the list paints while its rows have not landed.
+/// The word the tree paints while the show catalog has not landed.
 const LOADING_TEXT: &str = "Loading…";
 
-/// The word the list paints while its fetch failed.
+/// The word the tree paints while that fetch failed.
 const FAILED_TEXT: &str = "Couldn’t load this library.";
 
-/// The word the list paints while it landed holding no row.
+/// The word the tree paints while the catalog landed holding no show.
 const EMPTY_TEXT: &str = "No episodes";
 
 const TEXTS: NoticeTexts = NoticeTexts {
@@ -122,18 +101,36 @@ const TEXTS: NoticeTexts = NoticeTexts {
     empty: EMPTY_TEXT,
 };
 
-/// The Podcasts destination's section frames (design D6, D5): the selection's
-/// episode list and the selected episode's Hero. The section's chrome is the Library's, not one destination's, so
-/// the caller fills it.
+/// The title the `Incoming` band paints (change `podcasts-grouped-tree-view`
+/// design D3).
+const INCOMING_TITLE: &str = "Incoming";
+
+/// The noun a band's trailing count names.
+const EPISODE_NOUN: &str = "episode";
+
+/// The Podcasts destination's section frames (design D3, D5): the tree and the
+/// selected episode's Hero. The section's chrome is the Library's, not one
+/// destination's, so the caller fills it.
 pub(in crate::gui_core::gui_library) fn section(
     core: &mut GuiCore,
     lib_idx: usize,
     label: Option<&str>,
 ) -> GuiLibrarySection {
-    let projection: GuiPodcastsProjection = core.gui_podcasts_projection(lib_idx);
-    let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Podcasts(lib_idx));
+    // The Hero's subject and the tree's picked row are the branch-scoped row
+    // key the select command stores (design D3, D6). The tree is the one row
+    // build: the pick resolves against the rows the frame paints, so neither
+    // half builds them again.
+    let rows = tree_rows(&core.app, &core.gui, lib_idx);
+    let projection = super::projection(&mut core.app, &core.gui, lib_idx, &rows);
     GuiLibrarySection {
-        list: list_frame(lib_idx, &projection, layout, label),
+        list: list_frame(
+            &core.app,
+            &core.gui,
+            lib_idx,
+            label,
+            projection.selected.as_deref(),
+            rows,
+        ),
         hero: projection.hero.as_ref().map(hero_frame),
         tabs: Vec::new(),
         current_tab: None,
@@ -141,68 +138,324 @@ pub(in crate::gui_core::gui_library) fn section(
     }
 }
 
-/// The Podcasts list's neutral frame (design D6): the selection's episode list
-/// with its header facts, its letter headings, and its one notice.
+/// The Podcasts list's neutral frame (design D3): the tree's bands and their
+/// episode rows, its header facts, its one notice, the row the core holds
+/// picked, and the band the window opens one time.
 fn list_frame(
+    app: &App,
+    gui: &GuiClientState,
     lib_idx: usize,
-    projection: &GuiPodcastsProjection,
-    layout: Option<GuiListLayout>,
     label: Option<&str>,
+    selected: Option<&str>,
+    rows: Vec<GuiListRowFrame>,
 ) -> GuiListFrame {
-    let (rows, letters) = lettered_list_rows(
-        HEADING_KEY,
-        projection
-            .rows
-            .iter()
-            .map(|row| (row.sort_letter, neutral_row(row, &PODCAST_COLUMNS))),
-    );
     GuiListFrame {
-        id: GuiListId::new(format!("podcasts:{lib_idx}")),
-        shape: GuiListShape::Flat,
-        selected: projection.selected.as_deref().map(GuiRowKey::new),
-        header: Box::new(list_header(
-            &projection.collections,
-            projection.sort.as_ref(),
-            layout,
-            label,
-        )),
+        id: GuiListId::new(format!("podcasts:{lib_idx}:tree")),
+        shape: GuiListShape::Tree,
+        selected: selected.map(|key| GuiRowKey::new(key.to_owned())),
+        header: Box::new(list_header(label)),
         rows: Arc::from(rows),
-        letters,
-        notice: list_notice(projection),
-        open_seed: None,
+        letters: None,
+        notice: list_notice(app, lib_idx),
+        open_seed: open_group(gui, lib_idx)
+            .map(keys::group_row)
+            .map(GuiRowKey::new),
     }
 }
 
-/// The list header's facts (design D6): the Audiobookshelf mark, the show
-/// selector, the sort control, the refresh control, and the `/` filter field,
-/// whose placeholder names the selected show. Podcasts paints no view dropdown
-/// and no tree, so it carries no tree control.
-fn list_header(
-    collections: &crate::gui_core::GuiCollections,
-    sort: Option<&crate::gui_core::GuiListSortFrame>,
-    layout: Option<GuiListLayout>,
-    label: Option<&str>,
-) -> GuiListHeaderFrame {
+/// The list header's facts (design D3): the Audiobookshelf mark, the `/` filter
+/// field, and Refresh. The tree offers no sort, no List layout, no column, and
+/// no dropdown.
+fn list_header(label: Option<&str>) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
         heading: heading_mark(GuiServiceMarkFrame::Audiobookshelf, label),
-        sort: sort.cloned(),
-        layout,
-        columns: PODCAST_COLUMNS.to_vec(),
-        choices: vec![collections_choice(COLLECTIONS_CHOICE_ID, collections)],
+        sort: None,
+        layout: None,
+        columns: Vec::new(),
+        choices: Vec::new(),
         filter: Some(GuiListFilterFrame {
-            placeholder: format!("Filter {}", collections.label()),
-            label: "Filter episodes".to_owned(),
+            placeholder: FILTER_TEXT.to_owned(),
+            label: FILTER_TEXT.to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
         view_switch: None,
     }
 }
 
-/// The one notice the list paints (design D6): the load line while the list
-/// has not landed, else the failure line, else the empty line over a landed
-/// list holding no row.
-fn list_notice(list: &GuiPodcastsProjection) -> Option<GuiListNoticeFrame> {
-    notice(list.loading, list.failed, list.rows.is_empty(), &TEXTS)
+/// The one notice the tree paints (design D3): the load line while the show
+/// catalog has not landed, its failure, and `No episodes` for a catalog that
+/// landed holding no show. Every case is the unlanded-or-empty catalog's, so a
+/// tree that paints bands paints no line beside them.
+fn list_notice(app: &App, lib_idx: usize) -> Option<GuiListNoticeFrame> {
+    let Some(state) = app.audiobookshelf_browse_state(lib_idx) else {
+        return notice(true, false, false, &TEXTS);
+    };
+    let unlanded = state.shows.is_empty();
+    let fetching = !state.loading_pages.is_empty();
+    notice(
+        unlanded && fetching,
+        unlanded && state.error.is_some(),
+        unlanded && !fetching && state.error.is_none(),
+        &TEXTS,
+    )
+}
+
+/// The tree's rows in paint order (change `podcasts-grouped-tree-view` design
+/// D3): the `Incoming` band narrowed by the library's rolling window with its
+/// episodes under it, the spacer when a show band follows, then one band for
+/// each show that holds an episode — in the show list's own title order — each
+/// with its episodes newest first.
+///
+/// The rows carry no open state and no filtered subset: the window's open nodes
+/// and its filter text pick the rows it paints (design D11 of
+/// `gui-component-architecture`), and a show whose episodes have not landed yet
+/// paints its band and no row under it.
+pub(in crate::gui_core::gui_library) fn tree_rows(
+    app: &App,
+    gui: &GuiClientState,
+    lib_idx: usize,
+) -> Vec<GuiListRowFrame> {
+    let Some(state) = app.audiobookshelf_browse_state(lib_idx) else {
+        return Vec::new();
+    };
+    let window = podcast_window(app, gui, lib_idx);
+    // The parent show of every episode row: built one time, so an episode row
+    // reads its show rather than scanning the published show list.
+    let shows_by_id: HashMap<&str, &AudiobookshelfShow> = state
+        .shows
+        .iter()
+        .map(|show| (show.library_item_id.as_str(), show))
+        .collect();
+    let incoming = incoming_episodes(state, window, current_time_secs());
+    let mut rows = vec![band_row(
+        keys::group_row(&GuiPodcastGroup::Incoming),
+        INCOMING_TITLE,
+        child_count(incoming.len(), EPISODE_NOUN),
+        Some(window_switch(window)),
+    )];
+    rows.extend(incoming.iter().map(|episode| {
+        episode_row(
+            app,
+            state,
+            shows_by_id.get(episode.library_item_id.as_str()).copied(),
+            episode,
+            PodcastBranch::Incoming,
+        )
+    }));
+    // A show whose landed detail holds no episode paints no band, and neither
+    // does one whose catalog declares none; a show whose count has not landed
+    // keeps its band, because it may still hold episodes (design D3).
+    let shows: Vec<(&AudiobookshelfShow, Option<usize>)> = state
+        .shows
+        .iter()
+        .filter_map(|show| {
+            let count = effective_count(state, show);
+            (count != Some(0)).then_some((show, count))
+        })
+        .collect();
+    // The gap between `Incoming` and the shows: pushed only when a show band
+    // follows, so a library holding no episode paints no gap.
+    if !shows.is_empty() {
+        rows.push(spacer_row(keys::spacer()));
+    }
+    for (show, count) in shows {
+        rows.push(band_row(
+            keys::group_row(&GuiPodcastGroup::Show(show.library_item_id.clone())),
+            &show.title,
+            count.and_then(|count| child_count(count, EPISODE_NOUN)),
+            None,
+        ));
+        rows.extend(
+            newest_first(episodes_of(state, &show.library_item_id))
+                .into_iter()
+                .map(|episode| {
+                    episode_row(
+                        app,
+                        state,
+                        Some(show),
+                        episode,
+                        PodcastBranch::Show(&show.library_item_id),
+                    )
+                }),
+        );
+    }
+    rows
+}
+
+/// `Incoming`'s episodes (design D3): every cached episode the rolling window
+/// covers, newest first, and no undated episode — an episode with no publish
+/// instant has no place on a timeline. A finished or resuming episode stays,
+/// because the band narrows by age alone, and keeps its own play mark.
+fn incoming_episodes(
+    state: &AudiobookshelfBrowseState,
+    window: IncomingWindow,
+    now: u64,
+) -> Vec<&AudiobookshelfDownloadedEpisode> {
+    newest_first(
+        state
+            .shows
+            .iter()
+            .flat_map(|show| episodes_of(state, &show.library_item_id))
+            .filter(|episode| {
+                episode
+                    .published_at
+                    .is_some_and(|published| window.is_within_window(now, published))
+            }),
+    )
+}
+
+/// The cached episodes of the show `show_id` (design D3): none while that
+/// show's episode fetch has not landed.
+fn episodes_of<'a>(
+    state: &'a AudiobookshelfBrowseState,
+    show_id: &str,
+) -> impl Iterator<Item = &'a AudiobookshelfDownloadedEpisode> {
+    state.detail_cache.get(show_id).into_iter().flatten()
+}
+
+/// The episodes newest first (design D3): by publish instant descending, an
+/// undated episode last, and the `(library_item_id, episode_id)` identity the
+/// tie-break.
+fn newest_first<'a>(
+    episodes: impl IntoIterator<Item = &'a AudiobookshelfDownloadedEpisode>,
+) -> Vec<&'a AudiobookshelfDownloadedEpisode> {
+    let mut episodes: Vec<_> = episodes.into_iter().collect();
+    episodes.sort_by(|left, right| {
+        GuiListSort::Newest
+            .compare_date(left.published_at, right.published_at)
+            .then_with(|| {
+                (left.library_item_id.as_str(), left.episode_id.as_str())
+                    .cmp(&(right.library_item_id.as_str(), right.episode_id.as_str()))
+            })
+    });
+    episodes
+}
+
+/// A show's episode count (design D3): the cached episodes' own length once the
+/// show's detail has landed, else the count the catalog declared. `None` while
+/// neither names one, so an unlanded show keeps its band instead of reading as
+/// empty.
+fn effective_count(state: &AudiobookshelfBrowseState, show: &AudiobookshelfShow) -> Option<usize> {
+    state
+        .detail_cache
+        .get(show.library_item_id.as_str())
+        .map(Vec::len)
+        .or(show.num_episodes)
+}
+
+/// One band row (design D3): a `Collection` row that opens and closes, paints
+/// the trailing cell it is given, and carries its inline switch when it has one.
+fn band_row(
+    key: String,
+    title: &str,
+    trailing: Option<GuiMetaSegmentFrame>,
+    switch: Option<GuiRowSwitchFrame>,
+) -> GuiListRowFrame {
+    GuiListRowFrame {
+        key: GuiRowKey::new(key),
+        role: GuiRowRole::Collection,
+        depth: 0,
+        cells: GuiRowCellsFrame {
+            number: None,
+            title: title.to_owned(),
+            subtitle: None,
+            facts: Vec::new(),
+            trailing,
+        },
+        columns: Vec::new(),
+        description: None,
+        play: None,
+        playing: false,
+        span: None,
+        art: None,
+        expandable: true,
+        hover_actions: GuiRowActionsFrame {
+            actions: Vec::new(),
+            toggle: true,
+        },
+        switch,
+    }
+}
+
+/// Which band an episode row hangs under (design D3): the branch-scoped key
+/// prefix, and the subtitle the branch names.
+#[derive(Clone, Copy, Debug)]
+enum PodcastBranch<'a> {
+    /// The library-wide `Incoming` stream: the show's title is the subtitle.
+    Incoming,
+    /// One show's band: the time left, or else the episode's duration, is the
+    /// subtitle, because the band already names the show.
+    Show(&'a str),
+}
+
+/// One episode row (design D3): a depth-1 `Root` row under its band, with the
+/// branch's subtitle, its publish date as the trail, the parent show's cover,
+/// and the played or resume mark the episode's progress gives it.
+fn episode_row(
+    app: &App,
+    state: &AudiobookshelfBrowseState,
+    show: Option<&AudiobookshelfShow>,
+    episode: &AudiobookshelfDownloadedEpisode,
+    branch: PodcastBranch<'_>,
+) -> GuiListRowFrame {
+    let progress = state
+        .progress
+        .get(&(episode.library_item_id.clone(), episode.episode_id.clone()));
+    let row_state = super::episode_row_state(progress, episode.duration_seconds);
+    let subtitle = match branch {
+        PodcastBranch::Incoming => show.map(|show| show.title.clone()),
+        PodcastBranch::Show(_) => {
+            super::episode_duration(episode.duration_seconds, progress, &row_state)
+        }
+    };
+    GuiListRowFrame {
+        key: GuiRowKey::new(episode_key(&branch, episode)),
+        role: GuiRowRole::Root,
+        depth: 1,
+        cells: GuiRowCellsFrame {
+            number: None,
+            title: episode.title.clone(),
+            subtitle,
+            facts: Vec::new(),
+            trailing: row_date(episode.published_at).map(|date| GuiMetaSegmentFrame {
+                text: date,
+                kind: GuiMetaKindFrame::Date,
+            }),
+        },
+        columns: Vec::new(),
+        description: None,
+        play: Some(GuiHomeRowStateFrame::from(&row_state)),
+        playing: false,
+        span: None,
+        art: Some(row_thumb_frame(
+            // The tree paints Compact rows: the scope carries no List layout
+            // (`rows_in_view::scope_layout`), so the art requests that size.
+            &GuiRowArtFrame::from(&row_art(
+                app,
+                None,
+                show.and_then(catalog_show_row_source).as_ref(),
+            )),
+            GuiRowMediaKindFrame::Audio,
+        )),
+        expandable: false,
+        hover_actions: GuiRowActionsFrame {
+            actions: vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
+            toggle: false,
+        },
+        switch: None,
+    }
+}
+
+/// The row key of one episode under `branch` (design D3): the band's own key
+/// prefix, so the same episode under two bands is two rows.
+fn episode_key(branch: &PodcastBranch<'_>, episode: &AudiobookshelfDownloadedEpisode) -> String {
+    let encoded =
+        GuiPodcastEpisodeId::new(episode.library_item_id.clone(), episode.episode_id.clone())
+            .encode();
+    match branch {
+        PodcastBranch::Incoming => keys::incoming_episode(&encoded),
+        PodcastBranch::Show(show_id) => keys::show_episode(show_id, &encoded),
+    }
 }
 
 /// The episode Hero's neutral frame (design D3, D5): the episode's own name as

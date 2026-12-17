@@ -39,7 +39,7 @@ use mbv_ui_model::feed::{FeedHomeVideoState, FeedHomeVideoTarget, IncomingWindow
 use mbv_ui_model::feed_age::current_time_secs;
 use mbv_ui_model::home_latest::emby_date_added_secs;
 
-use self::rows::{VideoBranch, band_row, video_key, video_row, window_switch};
+use self::rows::{VideoBranch, band_row, video_key, video_row};
 use super::root_folder_names;
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{
@@ -59,6 +59,7 @@ use crate::gui_core::gui_library::list_sort::GuiListSort;
 use crate::gui_core::gui_library::log_stale_library_item;
 use crate::gui_core::gui_library::neutral_common::heading_mark;
 use crate::gui_core::gui_library::neutral_common::spacer_row;
+use crate::gui_core::gui_library::neutral_common::window_switch;
 use crate::gui_core::gui_library::request::GuiSectionRequest;
 
 /// The filter field's placeholder and accessible label (design D2): the tree

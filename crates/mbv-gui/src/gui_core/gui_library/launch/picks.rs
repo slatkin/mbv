@@ -13,7 +13,7 @@ use crate::gui_core::gui_library::music::{
     GuiMusicArtistPagePick, album_row_id, artist_row_id, in_collection, parse_artist_row_id,
     row_in_collection,
 };
-use crate::gui_core::gui_library::podcasts_projection::GuiPodcastEpisodeId;
+use crate::gui_core::gui_library::podcasts_projection::saved_row;
 use crate::gui_core::gui_library::shows_projection::keys::{ShowsPick, row_pick};
 use crate::gui_core::gui_library::tabs::{GuiDestinationKind, MusicDestination};
 use crate::gui_core::gui_library::tv::GuiTvSectionSeed;
@@ -151,16 +151,19 @@ impl GuiCore {
                 }
             }
             GuiDestinationKind::Podcasts { lib_idx } => {
-                if let Some(episode) = self
+                // The branch-scoped row key is the pick (change
+                // `podcasts-grouped-tree-view` design D3, D5), so a restart
+                // marks the row the user selected, under its own band.
+                if let Some(row) = self
                     .gui
                     .podcast_libs
                     .get(&lib_idx)
-                    .and_then(|selection| selection.picked_episode.saved())
+                    .and_then(|selection| selection.picked_row.saved())
                 {
                     picks.push(GuiLaunchListPick {
                         destination: destination.clone(),
                         scope: GuiLaunchPickScope::Primary,
-                        item_key: GuiPodcastEpisodeId::from(episode).encode(),
+                        item_key: row.clone(),
                     });
                 }
             }
@@ -281,10 +284,10 @@ impl GuiCore {
             }
             GuiDestinationKind::Podcasts { lib_idx } => {
                 let slot = self.gui.podcast_libs.entry(lib_idx).or_default();
-                if slot.picked_episode.saved().is_none()
-                    && let Some(episode) = GuiPodcastEpisodeId::decode(&pick.item_key)
+                if slot.picked_row.saved().is_none()
+                    && let Some(row) = saved_row(&pick.item_key)
                 {
-                    slot.picked_episode.set(episode.target());
+                    slot.picked_row.set(row);
                 }
             }
         }

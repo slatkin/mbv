@@ -79,11 +79,13 @@ pub struct GuiLaunchState {
     /// file without the field loads as none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub playlists_pick: Option<String>,
-    /// One entry per destination whose homevideos `Incoming` group held a
-    /// window. An older file without the field loads as no saved window, and
-    /// each destination opens on the seven-day window.
-    #[serde(default)]
-    pub feed_incoming_windows: Vec<GuiLaunchIncomingWindow>,
+    /// One entry per destination whose `Incoming` group held a window: an Emby
+    /// homevideos tree or an Audiobookshelf Podcasts library. An older file
+    /// without the field loads as no saved window, and each destination opens
+    /// on the seven-day window. A file written under the field's old
+    /// `feed_incoming_windows` name still loads.
+    #[serde(default, alias = "feed_incoming_windows")]
+    pub incoming_windows: Vec<GuiLaunchIncomingWindow>,
     /// One entry per Movies destination whose view mode the session changed. An
     /// older file without the field loads as no saved mode, and each Movies
     /// destination opens Grouped.
@@ -248,10 +250,9 @@ pub struct GuiLaunchMoviesViewMode {
     pub mode: GuiLaunchMoviesMode,
 }
 
-/// The saved `Incoming` window of one homevideos tree: the destination's
-/// stable identity, never a tab or a library position, and the window that
-/// identity held. Absent means no saved window, and the Client opens the
-/// seven-day window.
+/// The saved `Incoming` window of one destination: its stable identity, never
+/// a tab or a library position, and the window that identity held. Absent
+/// means no saved window, and the Client opens the seven-day window.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct GuiLaunchIncomingWindow {
     pub destination: TabIdentity,
@@ -318,7 +319,7 @@ pub fn first_launch() -> GuiLaunchState {
         pinned: false,
         picks: Vec::new(),
         playlists_pick: None,
-        feed_incoming_windows: Vec::new(),
+        incoming_windows: Vec::new(),
         movies_view_modes: Vec::new(),
     }
 }

@@ -8,6 +8,7 @@
 
 use super::*;
 use mbv_config::AudiobookshelfSetup;
+use mbv_ui_model::audiobookshelf_browse::PodcastDetailScope;
 
 /// A podcast tab whose listed shows have no cached episodes yet, with a
 /// configured Audiobookshelf Service whose URL fails client construction
@@ -31,6 +32,7 @@ fn unfetched_podcast_app(shows: usize) -> App {
             author: None,
             description: None,
             cover_path: None,
+            num_episodes: None,
         })
         .collect();
     state.append_page(0, 20, shows.len(), shows);
@@ -47,6 +49,13 @@ fn loading(state: &mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseStat
     ids
 }
 
+/// Commit the `Incoming` band's scope, the tree's open of every listed show
+/// (design D4 of `podcasts-grouped-tree-view`): a fresh state is closed, so a
+/// test that needs the every-show fan-out commits this first.
+fn open_incoming(app: &mut App) {
+    app.set_audiobookshelf_podcast_scope(0, PodcastDetailScope::AllShows);
+}
+
 fn episode(show: &str, id: &str) -> mbv_audiobookshelf::AudiobookshelfDownloadedEpisode {
     mbv_audiobookshelf::AudiobookshelfDownloadedEpisode {
         library_item_id: show.into(),
@@ -58,6 +67,143 @@ fn episode(show: &str, id: &str) -> mbv_audiobookshelf::AudiobookshelfDownloaded
     }
 }
 
+/// The error an empty server URL produces, without any network round trip.
+fn fetch_error() -> mbv_audiobookshelf::AudiobookshelfError {
+    match mbv_audiobookshelf::AudiobookshelfClient::new("") {
+        Err(error) => error,
+        Ok(_) => unreachable!("an empty server URL cannot build a client"),
+    }
+}
+
+#[test]
+fn closed_scope_issues_no_show_detail_fetches() {
+    let mut app = unfetched_podcast_app(3);
+
+    app.start_audiobookshelf_podcast_fan_out(0);
+    assert!(
+        app.audiobookshelf_browse[0].detail_loading_ids.is_empty(),
+        "a closed tree fans out to no show"
+    );
+
+    // A landing show page re-arms the fan-out; a closed tree still fetches
+    // nothing.
+    app.handle_lib_event(
+        LibEvent::Audiobookshelf(AudiobookshelfEvent::ShowsFetched {
+            generation: app.audiobookshelf_runtime.generation(),
+            request: 0,
+            library_id: "abs-podcasts".into(),
+            result: Ok(mbv_audiobookshelf::AudiobookshelfShowPage {
+                page: 1,
+                limit: 20,
+                total: 3,
+                items: Vec::new(),
+            }),
+        }),
+        None,
+    );
+    assert!(
+        app.audiobookshelf_browse[0].detail_loading_ids.is_empty(),
+        "a show page landing does not fetch a closed tree's shows"
+    );
+
+    app.audiobookshelf_refresh(false);
+    let state = &app.audiobookshelf_browse[0];
+    assert!(
+        state.detail_loading_ids.is_empty(),
+        "a refresh refetches no closed tree's shows"
+    );
+    assert!(
+        state.refresh_pending.is_empty(),
+        "a closed tree arms no forced re-request"
+    );
+}
+
+#[test]
+fn show_scope_fetches_only_that_show() {
+    let mut app = unfetched_podcast_app(3);
+    app.set_audiobookshelf_podcast_scope(0, PodcastDetailScope::Show("show-1".into()));
+
+    app.start_audiobookshelf_podcast_fan_out(0);
+
+    assert_eq!(loading(&app.audiobookshelf_browse[0]), ["show-1"]);
+}
+
+#[test]
+fn all_shows_scope_skips_shows_the_catalog_reports_empty() {
+    let mut app = unfetched_podcast_app(3);
+    app.audiobookshelf_browse[0].shows[1].num_episodes = Some(0);
+    open_incoming(&mut app);
+
+    app.start_audiobookshelf_podcast_fan_out(0);
+
+    assert_eq!(
+        loading(&app.audiobookshelf_browse[0]),
+        ["show-0", "show-2"],
+        "a show with no episodes has nothing to fetch"
+    );
+}
+
+#[test]
+fn clearing_a_detail_failure_retries_the_show() {
+    let mut app = unfetched_podcast_app(2);
+    open_incoming(&mut app);
+    app.start_audiobookshelf_podcast_fan_out(0);
+    let failed_request = app.audiobookshelf_browse[0].detail_loading_ids["show-0"];
+    app.handle_lib_event(
+        LibEvent::Audiobookshelf(AudiobookshelfEvent::DetailFetched {
+            generation: app.audiobookshelf_runtime.generation(),
+            request: failed_request,
+            library_item_id: "show-0".into(),
+            result: Err(fetch_error()),
+        }),
+        None,
+    );
+
+    app.clear_audiobookshelf_detail_failed(0, Some("show-0"));
+    app.start_audiobookshelf_podcast_fan_out(0);
+
+    let retried = app.audiobookshelf_browse[0].detail_loading_ids["show-0"];
+    assert!(
+        retried > failed_request,
+        "the cleared show is requested again under a fresh serial"
+    );
+}
+
+#[test]
+fn tab_refresh_retries_a_show_whose_fetch_failed() {
+    let mut app = unfetched_podcast_app(2);
+    open_incoming(&mut app);
+    app.start_audiobookshelf_podcast_fan_out(0);
+    let failed_request = app.audiobookshelf_browse[0].detail_loading_ids["show-0"];
+    app.handle_lib_event(
+        LibEvent::Audiobookshelf(AudiobookshelfEvent::DetailFetched {
+            generation: app.audiobookshelf_runtime.generation(),
+            request: failed_request,
+            library_item_id: "show-0".into(),
+            result: Err(fetch_error()),
+        }),
+        None,
+    );
+    assert!(
+        app.audiobookshelf_browse[0]
+            .detail_failed_ids
+            .contains("show-0")
+    );
+
+    app.activate_audiobookshelf_position(0);
+
+    let retried = app.audiobookshelf_browse[0].detail_loading_ids["show-0"];
+    assert!(
+        retried > failed_request,
+        "the tab refresh retries the failed show under a fresh serial"
+    );
+    assert!(
+        !app.audiobookshelf_browse[0]
+            .detail_failed_ids
+            .contains("show-0")
+    );
+}
+
 #[test]
 fn fan_out_skips_cached_and_in_flight_shows() {
     let mut app = unfetched_podcast_app(6);
@@ -65,8 +211,9 @@ fn fan_out_skips_cached_and_in_flight_shows() {
     app.audiobookshelf_browse[0]
         .detail_loading_ids
         .insert("show-1".into(), 0);
+    open_incoming(&mut app);
 
-    app.commit_audiobookshelf_podcast_state_scope();
+    app.start_audiobookshelf_podcast_fan_out(0);
 
     assert_eq!(
         loading(&app.audiobookshelf_browse[0]),
@@ -78,17 +225,15 @@ fn fan_out_skips_cached_and_in_flight_shows() {
 #[test]
 fn failed_fetch_consumes_the_session_request_instead_of_looping() {
     let mut app = unfetched_podcast_app(6);
-    app.commit_audiobookshelf_podcast_state_scope();
+    open_incoming(&mut app);
+    app.start_audiobookshelf_podcast_fan_out(0);
 
     app.handle_lib_event(
         LibEvent::Audiobookshelf(AudiobookshelfEvent::DetailFetched {
             generation: app.audiobookshelf_runtime.generation(),
             request: app.audiobookshelf_browse[0].detail_loading_ids["show-0"],
             library_item_id: "show-0".into(),
-            result: Err(match mbv_audiobookshelf::AudiobookshelfClient::new("") {
-                Err(error) => error,
-                Ok(_) => unreachable!("an empty server URL cannot build a client"),
-            }),
+            result: Err(fetch_error()),
         }),
         None,
     );
@@ -103,7 +248,11 @@ fn failed_fetch_consumes_the_session_request_instead_of_looping() {
     app.start_audiobookshelf_podcast_fan_out(0);
     let state = &app.audiobookshelf_browse[0];
     assert_eq!(loading(state), ["show-1", "show-2", "show-3", "show-4"]);
-    assert!(state.detail_cache.contains_key("show-0"));
+    assert!(
+        !state.detail_cache.contains_key("show-0"),
+        "a failed fetch is never cached as an empty show"
+    );
+    assert!(state.detail_failed_ids.contains("show-0"));
 }
 
 #[test]
@@ -130,6 +279,7 @@ fn stale_fetch_after_service_replacement_is_rejected() {
 #[test]
 fn activation_with_a_fetch_in_flight_does_not_double_fetch_and_the_newer_result_wins() {
     let mut app = unfetched_podcast_app(3);
+    open_incoming(&mut app);
     // show-1 landed; show-2's fetch thread is still running from the
     // pre-activation fan-out.
     app.audiobookshelf_browse[0].cache_detail("show-1".into(), Vec::new());

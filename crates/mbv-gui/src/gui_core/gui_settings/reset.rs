@@ -10,6 +10,7 @@
 //! presentation*).
 
 use crate::gui_core::GuiCore;
+use crate::gui_core::gui_library::podcasts::close_podcast_groups;
 use mbv_client_core::dispatch::notify::ToastSeverity;
 
 impl GuiCore {
@@ -40,6 +41,10 @@ impl GuiCore {
         self.gui.emby_libs.clear();
         self.gui.abs_libs.clear();
         self.gui.podcast_libs.clear();
+        // The trees close with the reset, so the core's committed scopes and
+        // the groups' failure marks close with them.
+        close_podcast_groups(&mut self.app, &mut self.gui);
+        self.gui.podcast_windows.clear();
         self.gui.feeds_selection.picked_entry.clear();
         self.gui.playlists_pick.clear();
         self.gui.retained_launch_collections.clear();

@@ -20,8 +20,8 @@ use crate::gui_core::gui_library::{
     GuiAudiobooksSelection, GuiCollectionSelection, GuiCollections, GuiEmbyFeedClaim,
     GuiEmbyFeedGroup, GuiEmbyLibrarySelection, GuiEmbyRootItems, GuiFeedsSelection, GuiGroupAlbums,
     GuiHomeRowId, GuiLibraryView, GuiListLayout, GuiListSort, GuiMoviesSection, GuiMoviesViewMode,
-    GuiMusicArtistPagePick, GuiPodcastsSelection, GuiSearchStore, GuiSectionRequest,
-    GuiShowsOpenInView, GuiShowsSection, GuiTvShowsSelection, MusicDestination,
+    GuiMusicArtistPagePick, GuiPodcastGroup, GuiPodcastsSelection, GuiSearchStore,
+    GuiSectionRequest, GuiShowsOpenInView, GuiShowsSection, GuiTvShowsSelection, MusicDestination,
 };
 use crate::gui_core::gui_settings::GuiSettingsState;
 use mbv_client_core::App;
@@ -238,6 +238,19 @@ pub struct GuiClientState {
     pub(crate) abs_libs: std::collections::HashMap<usize, GuiAudiobooksSelection>,
     /// The podcast library selection, by library index.
     pub(crate) podcast_libs: std::collections::HashMap<usize, GuiPodcastsSelection>,
+    /// The tree group a Podcasts library has open, by library
+    /// index (change `podcasts-grouped-tree-view` design D4): the tree's one
+    /// open group, and `None` after the user closed every group. A library with
+    /// no entry shows every group closed, which is how the tree opens, and a
+    /// closed tree fetches no show's episodes.
+    pub(crate) podcast_open_groups: std::collections::HashMap<usize, Option<GuiPodcastGroup>>,
+    /// The rolling window a Podcasts library's `Incoming` group covers, by
+    /// destination identity (change `podcasts-grouped-tree-view` design D3, D4,
+    /// D5), as the sorts and a feed-view library's windows are stored: the
+    /// seven-day window for a destination with no entry, and the launch save
+    /// reads the store, so a destination this session does not present keeps its
+    /// saved window.
+    pub(crate) podcast_windows: Vec<(mbv_config::TabIdentity, IncomingWindow)>,
     /// The Feeds surface's selection.
     pub(crate) feeds_selection: GuiFeedsSelection,
     /// The Feeds platform's memo (issue #1042): the collection set the cached
@@ -390,6 +403,8 @@ impl GuiClientState {
             emby_roots_refreshing: std::collections::HashSet::new(),
             abs_libs: std::collections::HashMap::new(),
             podcast_libs: std::collections::HashMap::new(),
+            podcast_open_groups: std::collections::HashMap::new(),
+            podcast_windows: Vec::new(),
             feeds_selection: GuiFeedsSelection::default(),
             feeds_platform: None,
             list_sorts: Vec::new(),
