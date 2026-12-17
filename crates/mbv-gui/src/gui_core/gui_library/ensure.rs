@@ -546,8 +546,9 @@ impl GuiDestinationLoads for AudiobooksLoads {
 
 /// The Podcasts destination's site (design D3): the root step starts the show
 /// list's refresh when the list is unloaded in a loadable shape, the selection
-/// step commits the checked shows' scope, and the dependents step starts All's
-/// shelf fetch and the bounded per-show fan-out.
+/// step commits the open group's detail scope, and the dependents step starts
+/// the bounded per-show fan-out that scope names (change
+/// `podcasts-grouped-tree-view` design D4).
 #[derive(Debug)]
 struct PodcastsLoads {
     lib_idx: usize,
@@ -563,12 +564,12 @@ impl GuiDestinationLoads for PodcastsLoads {
     }
 
     fn ensure_selection(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
-        super::podcasts::commit_podcast_effective_scope(app, gui, self.lib_idx);
+        super::podcasts::commit_podcast_group_scope(app, gui, self.lib_idx);
         GuiStepOutcome::Continue
     }
 
-    fn ensure_dependents(&self, app: &mut App, gui: &mut GuiClientState) {
-        super::podcasts::ensure_podcast_dependents(app, gui, self.lib_idx);
+    fn ensure_dependents(&self, app: &mut App, _gui: &mut GuiClientState) {
+        super::podcasts::ensure_podcast_dependents(app, self.lib_idx);
     }
 }
 

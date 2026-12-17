@@ -29,16 +29,6 @@ fn toggle_show(app: &mut App, lib_idx: usize, show_id: &str) {
     );
 }
 
-/// Press the All row of the Podcasts destination's collection dropdown.
-fn select_all_shows(app: &mut App, lib_idx: usize) {
-    apply_gui_library_command(
-        app,
-        GuiLibraryCommand::CollectionAll {
-            target: GuiCollectionTarget::Podcasts(lib_idx),
-        },
-    );
-}
-
 /// The names of the Podcasts dropdown's checked shows.
 fn checked_names(projection: &GuiPodcastsProjection) -> Vec<&str> {
     let collections = &projection.collections;
@@ -254,40 +244,6 @@ fn a_checked_show_scopes_the_rows_to_that_show() {
     );
 }
 
-/// Two checked shows merge their episodes (gui-collection-dropdown design
-/// D2): both pills stay checked, and the merged list keeps the date order
-/// with the undated episode last.
-#[test]
-fn two_checked_shows_merge_their_episodes_in_date_order() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = projection_app();
-
-    toggle_show(&mut app, 1, "show-a");
-    toggle_show(&mut app, 1, "show-b");
-    let projection = gui_podcasts_projection(&mut app, 1);
-
-    let titles: Vec<&str> = projection
-        .rows
-        .iter()
-        .map(|row| row.title.as_str())
-        .collect();
-    assert_eq!(
-        titles,
-        ["B New", "A Old", "A Undated"],
-        "the two checked shows' episodes merge in the date order"
-    );
-    assert_eq!(
-        checked_names(&projection),
-        ["Show A", "Show B"],
-        "both shows stay checked"
-    );
-    assert_eq!(
-        podcast_state(&app).detail_scope,
-        PodcastDetailScope::AllShows,
-        "several checked shows commit the every-show scope, the same loads as All"
-    );
-}
-
 /// Add a second podcast library at index 2, so a stale frame's collection
 /// command can name a podcast library the tab is not on.
 fn add_second_podcast_library(app: &mut App) {
@@ -301,9 +257,9 @@ fn add_second_podcast_library(app: &mut App) {
 
 /// A collection command that names a podcast library other than the active
 /// destination starts no load (review of gui-one-destination-ensure units 2.4
-/// and 2.5): the shared collection path installs the set for the library it
-/// names, as it always did, and the driver's active-tab guard keeps the
-/// destination's load pass inert.
+/// and 2.5): the shared collection path installs the open group for the library
+/// it names, and the driver's active-tab guard keeps the destination's load
+/// pass inert.
 #[test]
 fn a_collection_command_on_another_podcast_library_starts_no_load() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -316,11 +272,6 @@ fn a_collection_command_on_another_podcast_library_starts_no_load() {
     assert_eq!(
         stale.catalog_request, 0,
         "the stale library started no catalog chain"
-    );
-    assert_eq!(
-        stale.detail_scope,
-        PodcastDetailScope::AllShows,
-        "the stale library's scope was not committed"
     );
     assert!(
         stale.detail_loading_ids.is_empty(),

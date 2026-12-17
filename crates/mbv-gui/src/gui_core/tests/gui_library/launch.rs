@@ -5,6 +5,7 @@
 //! `homevideos` library's open band and `Incoming` window in the `feed` one.
 
 use super::*;
+use crate::gui_core::gui_library::GuiPodcastGroup;
 use crate::gui_core::gui_library::list_layout;
 use rstest::rstest;
 
@@ -48,14 +49,20 @@ fn launch_roundtrip_app(target: &GuiCollectionTarget) -> App {
     }
 }
 
-/// Seed one destination's session selection as the user's presses leave it.
+/// Seed one destination's session selection as the user's presses leave it. A
+/// Podcasts destination keeps an open group instead of a checked set (change
+/// `podcasts-grouped-tree-view` design D4), so its keys name the group.
 fn seed_launch_selection(app: &mut App, target: &GuiCollectionTarget, keys: &[&str]) {
     let _ = app;
     let set = GuiCollectionSet::Checked(keys.iter().map(ToString::to_string).collect());
     let selection = GuiCollectionSelection { set };
     crate::gui_core::test_support::stub_gui_state(|state| match target {
         GuiCollectionTarget::Podcasts(lib_idx) => {
-            state.podcast_libs.entry(*lib_idx).or_default().selection = selection;
+            let group = match keys {
+                [show] => Some(GuiPodcastGroup::Show((*show).to_string())),
+                _ => Some(GuiPodcastGroup::Incoming),
+            };
+            state.podcast_open_groups.insert(*lib_idx, group);
         }
         GuiCollectionTarget::Feeds => {
             state.feeds_selection.selection = selection;
@@ -70,13 +77,10 @@ fn seed_launch_selection(app: &mut App, target: &GuiCollectionTarget, keys: &[&s
 fn restored_launch_selection(app: &App, target: &GuiCollectionTarget) -> GuiCollectionSet {
     let _ = app;
     crate::gui_core::test_support::stub_gui_state(|state| match target {
-        GuiCollectionTarget::Podcasts(lib_idx) => state
-            .podcast_libs
-            .get(lib_idx)
-            .expect("the set was restored")
-            .selection
-            .set
-            .clone(),
+        GuiCollectionTarget::Podcasts(lib_idx) => match state.podcast_open_groups.get(lib_idx) {
+            Some(Some(GuiPodcastGroup::Show(id))) => GuiCollectionSet::Checked(vec![id.clone()]),
+            _ => GuiCollectionSet::ALL,
+        },
         GuiCollectionTarget::Feeds => state.feeds_selection.selection.set.clone(),
         GuiCollectionTarget::EmbyLibraries(lib_idx) => state
             .emby_library_sets
@@ -98,10 +102,14 @@ fn seed_launch_sort(app: &mut App, sort: (GuiSortTarget, GuiListSort)) {
 /// gui-flat-list-sort design D10). Music's own entry is the `music` child
 /// module's, because the destination paints no dropdown (change
 /// `tree-accordion-library-roots` design D8).
+///
+/// A Podcasts entry keeps its sort here and asserts no checked set: the tree's
+/// open group replaces the checked set and saves under the destination's own
+/// entry in a later unit (change `podcasts-grouped-tree-view` design D4, D5).
 #[rstest]
 #[case::podcasts(
     GuiCollectionTarget::Podcasts(1),
-    &["show-a", "show-b"],
+    &[],
     Some((GuiSortTarget::Podcasts(1), GuiListSort::Oldest))
 )]
 #[case::feeds(
@@ -245,8 +253,10 @@ fn a_mid_restore_destination_switch_applies_no_saved_set() {
         "the switch abandons the restore"
     );
     assert!(
-        !crate::gui_core::test_support::stub_gui_state(|state| state.podcast_libs.contains_key(&1)),
-        "the saved show never installs under the destination the user moved to"
+        !crate::gui_core::test_support::stub_gui_state(|state| state
+            .podcast_open_groups
+            .contains_key(&1)),
+        "the saved show never opens a group under the destination the user moved to"
     );
 }
 

@@ -40,6 +40,8 @@ impl GuiCore {
         self.gui.emby_libs.clear();
         self.gui.abs_libs.clear();
         self.gui.podcast_libs.clear();
+        self.gui.podcast_open_groups.clear();
+        self.gui.podcast_windows.clear();
         self.gui.feeds_selection.picked_entry.clear();
         self.gui.playlists_pick.clear();
         self.gui.retained_launch_collections.clear();

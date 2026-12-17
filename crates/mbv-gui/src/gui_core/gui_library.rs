@@ -132,6 +132,7 @@ use self::podcasts::GuiPodcastsCollectionSite;
 pub use self::library_view::GuiLibraryView;
 #[cfg(test)]
 pub(crate) use self::library_view::library_view;
+pub(crate) use self::podcasts::GuiPodcastGroup;
 pub use self::podcasts::GuiPodcastsSelection;
 pub use self::podcasts_projection::{
     GuiPodcastEpisodeId, GuiPodcastsHero, GuiPodcastsProjection, GuiPodcastsRow,
