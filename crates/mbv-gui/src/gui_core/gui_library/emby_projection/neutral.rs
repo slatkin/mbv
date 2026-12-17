@@ -92,13 +92,17 @@ use crate::bridge::frame::list::{
 };
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
+use crate::gui_core::gui_library::movies_projection::neutral::view_switch as movies_view_switch;
+use crate::gui_core::gui_library::movies_projection::{
+    self, is_movies_library, paints_movies_tree,
+};
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
 use crate::gui_core::gui_library::neutral_common::{
     fact_rows, heading_mark, hero_meta, letter_heading,
 };
 use crate::gui_core::{
     GuiCore, GuiDestinationKind, GuiEmbyHero, GuiEmbyProjection, GuiEmbyRow, GuiEmbyRowKind,
-    GuiHeroHeart, GuiLibraryView, GuiListLayout,
+    GuiHeroHeart, GuiLibraryView, GuiListLayout, GuiMoviesViewMode,
 };
 
 /// The choice id the header's view dropdown carries (design D7): the `Choose`
@@ -176,10 +180,16 @@ pub(in crate::gui_core::gui_library) fn section(
     if core.app.is_feed_home_video_library(lib_idx) {
         return Some(super::feed_tree::section(core, lib_idx, label));
     }
+    // A Movies library paints the grouped tree, or the flat list under its view
+    // switch (change `movies-grouped-tree-view` design D2).
+    let movies = is_movies_library(&core.app, lib_idx);
+    if paints_movies_tree(&core.app, &core.gui, lib_idx) {
+        return Some(movies_projection::neutral::section(core, lib_idx, label));
+    }
     let projection = core.gui_emby_projection(lib_idx);
     let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Library(lib_idx));
     Some(GuiLibrarySection {
-        list: list_frame(lib_idx, &projection, layout, label),
+        list: list_frame(lib_idx, &projection, layout, movies, label),
         hero: projection.hero.as_ref().map(emby_hero_frame),
         tabs: Vec::new(),
         current_tab: None,
@@ -193,6 +203,7 @@ fn list_frame(
     lib_idx: usize,
     projection: &GuiEmbyProjection,
     layout: Option<GuiListLayout>,
+    movies: bool,
     label: Option<&str>,
 ) -> GuiListFrame {
     let (rows, letters) = lettered_rows(&projection.rows, &PLAIN_COLUMNS);
@@ -200,7 +211,7 @@ fn list_frame(
         id: GuiListId::new(format!("emby:{lib_idx}:{}", projection.view.key())),
         shape: GuiListShape::Flat,
         selected: projection.selected.as_deref().map(GuiRowKey::new),
-        header: Box::new(list_header(lib_idx, projection, layout, label)),
+        header: Box::new(list_header(lib_idx, projection, layout, movies, label)),
         rows: Arc::from(rows),
         letters,
         notice: list_notice(projection),
@@ -216,6 +227,7 @@ fn list_header(
     lib_idx: usize,
     projection: &GuiEmbyProjection,
     layout: Option<GuiListLayout>,
+    movies: bool,
     label: Option<&str>,
 ) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
@@ -227,13 +239,13 @@ fn list_header(
         },
         layout,
         columns: PLAIN_COLUMNS.to_vec(),
-        choices: header_choices(lib_idx, projection),
+        choices: header_choices(lib_idx, projection, movies),
         filter: Some(GuiListFilterFrame {
             placeholder: filter_placeholder(&projection.collection_names),
             label: "Filter items".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
-        view_switch: None,
+        view_switch: movies.then(|| movies_view_switch(GuiMoviesViewMode::Flat)),
     }
 }
 
@@ -242,7 +254,22 @@ fn list_header(
 /// dropdown and, beside it, its member selector, as the Shows destination
 /// paints its collection selector. Every other library paints the view
 /// dropdown alone, because its header carries no selector.
-fn header_choices(lib_idx: usize, projection: &GuiEmbyProjection) -> Vec<GuiChoiceFrame> {
+fn header_choices(
+    lib_idx: usize,
+    projection: &GuiEmbyProjection,
+    movies: bool,
+) -> Vec<GuiChoiceFrame> {
+    // A Movies library offers no `All / Favourites` view dropdown (change
+    // `movies-grouped-tree-view` design D6): its Favourites band is the
+    // grouped tree's, so only the member selector can paint.
+    if movies {
+        return projection
+            .collections
+            .as_ref()
+            .map(|collections| collections_choice(COLLECTIONS_CHOICE_ID, collections))
+            .into_iter()
+            .collect();
+    }
     let view = view_choice(GuiDestinationKind::Library { lib_idx }, projection.view);
     match projection.collections.as_ref() {
         Some(collections) => vec![view, collections_choice(COLLECTIONS_CHOICE_ID, collections)],

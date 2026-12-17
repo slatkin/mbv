@@ -142,5 +142,3 @@ pub(crate) fn movies_item_id(row: &str) -> Option<&str> {
         .or_else(|| row.strip_prefix(FAVOURITE_PREFIX))
         .or_else(|| row.strip_prefix(LETTER_PREFIX))
 }
-
-

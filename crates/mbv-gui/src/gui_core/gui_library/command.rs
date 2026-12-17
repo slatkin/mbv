@@ -8,7 +8,7 @@
 use super::home;
 use super::{
     GuiCollectionTarget, GuiLayoutList, GuiLibraryMenuRow, GuiLibraryView, GuiListLayout,
-    GuiListSort, GuiSortTarget,
+    GuiListSort, GuiMoviesViewMode, GuiSortTarget,
 };
 use super::{MusicDestination, MusicRowTarget};
 use mbv_ui_msg::QueueInsertAt;
@@ -121,6 +121,13 @@ pub enum GuiLibraryCommand {
     LibrarySetView {
         lib_idx: usize,
         view: GuiLibraryView,
+    },
+    /// Select a Movies library's view mode (change `movies-grouped-tree-view`
+    /// design D3): the header switch's `Grouped` or `Flat` press. A library
+    /// that is no Movies library changes nothing.
+    MoviesSetViewMode {
+        lib_idx: usize,
+        mode: GuiMoviesViewMode,
     },
     /// Set or clear the item's favourite state (emby-favourites design D10):
     /// the Hero heart's press, which runs the same write the menu entry runs.

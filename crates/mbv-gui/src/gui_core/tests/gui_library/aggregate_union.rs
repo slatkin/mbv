@@ -12,11 +12,17 @@ use super::*;
 /// the active destination's lead: the members the aggregate destination
 /// presents.
 fn app_with_movie_members() -> App {
+    app_with_members("movies")
+}
+
+/// A stub `App` whose catalog holds two libraries of `collection_type`, with the
+/// first as the active destination's lead.
+fn app_with_members(collection_type: &str) -> App {
     let mut app = make_app_stub();
     for (id, name) in [("lib-a", "First"), ("lib-b", "Second")] {
         let mut library = make_item(name, "CollectionFolder");
         library.id = id.to_string();
-        library.collection_type = "movies".to_string();
+        library.collection_type = collection_type.to_string();
         library.is_folder = true;
         app.push_library_for_test(LibraryTab::new(library));
     }
@@ -130,11 +136,11 @@ fn app_with_feed_group() -> App {
     app
 }
 
-/// An aggregate destination's header paints the ordinary view dropdown and,
-/// beside it, the member selector without the feed-group Favourites entry.
+/// A non-Movies aggregate destination's header paints the ordinary view dropdown
+/// and, beside it, the member selector without the feed-group Favourites entry.
 #[test]
 fn an_aggregate_header_paints_the_view_and_member_selectors() {
-    let mut app = app_with_movie_members();
+    let mut app = app_with_members("musicvideos");
     app.seed_gui_emby_roots_for_test(0, vec![movie("m-b", "Beta")]);
     app.seed_gui_emby_roots_for_test(1, vec![movie("m-a", "Alpha")]);
 
@@ -166,6 +172,46 @@ fn an_aggregate_header_paints_the_view_and_member_selectors() {
             .iter()
             .all(|entry| entry.key.as_str() != GuiLibraryView::Favourites.key()),
         "the member selector carries no Favourites row"
+    );
+    assert!(
+        section.list.header.view_switch.is_none(),
+        "a non-Movies library paints no view switch"
+    );
+}
+
+/// Contract (change `movies-grouped-tree-view` design D4, D6): an aggregate
+/// Movies destination's grouped header paints the member selector and the
+/// view switch, and never the `All / Favourites` view dropdown.
+#[test]
+fn an_aggregate_movies_header_paints_the_member_selector_and_the_view_switch() {
+    let mut app = app_with_movie_members();
+    app.seed_gui_emby_roots_for_test(0, vec![movie("m-b", "Beta")]);
+    app.seed_gui_emby_roots_for_test(1, vec![movie("m-a", "Alpha")]);
+
+    let section = with_stub_gui(&mut app, GuiCore::gui_library_section)
+        .expect("the aggregate paints its section");
+    let header = &section.list.header;
+
+    assert_eq!(
+        header
+            .choices
+            .iter()
+            .map(|choice| choice.id.as_str())
+            .collect::<Vec<_>>(),
+        ["collections"],
+        "the Movies header paints its member selector alone"
+    );
+    let switch = header
+        .view_switch
+        .as_ref()
+        .expect("the Movies header paints the view switch");
+    assert_eq!(
+        switch
+            .options
+            .iter()
+            .map(|option| (option.key.as_str(), option.active))
+            .collect::<Vec<_>>(),
+        [("grouped", true), ("flat", false)]
     );
 }
 

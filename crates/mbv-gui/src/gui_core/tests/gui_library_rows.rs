@@ -40,7 +40,7 @@ fn app_with_rows(items: Vec<EmbyItem>) -> App {
     app.configure_image_protocol_for_test(Some("kitty".to_owned()), true);
     let mut library = make_item("Movies", "CollectionFolder");
     library.id = LIB_ID.to_owned();
-    library.collection_type = "movies".to_owned();
+    library.collection_type = "musicvideos".to_owned();
     library.is_folder = true;
     app.push_library_for_test(LibraryTab::new(library));
     app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));

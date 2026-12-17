@@ -26,6 +26,9 @@ impl GuiCore {
                 series,
                 seasons,
             } => self.apply_gui_shows_open_in_view(lib_idx, series, seasons),
+            GuiLibraryCommand::MoviesSetViewMode { lib_idx, mode } => {
+                self.apply_gui_movies_set_view_mode(lib_idx, mode);
+            }
             GuiLibraryCommand::MusicOpenInView { album_ids } => {
                 self.apply_gui_music_open_in_view(album_ids);
             }

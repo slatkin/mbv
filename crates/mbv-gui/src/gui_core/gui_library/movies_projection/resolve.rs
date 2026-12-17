@@ -7,7 +7,7 @@
 use super::super::super::GuiLibraryCommand;
 use super::super::emby_projection::resolve::{hero_action, row_act};
 use super::super::emby_projection::{GuiHeroHeart, emby_item, hero_item};
-use super::keys::{VIEW_MODE_CHOICE_ID, GuiMoviesSection, GuiMoviesViewMode};
+use super::keys::{GuiMoviesSection, GuiMoviesViewMode, VIEW_MODE_CHOICE_ID};
 use super::neutral::COLLECTIONS_CHOICE_ID;
 use super::{GuiMoviesTree, movie_item_id, tree};
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
@@ -32,7 +32,11 @@ pub(in crate::gui_core::gui_library) fn resolve(
     match act {
         GuiListAct::Press(key) => {
             movie_item_id(&tree, key.as_str())?;
-            Some(row_act(lib_idx, GuiRowVerb::Select, key.as_str().to_owned()))
+            Some(row_act(
+                lib_idx,
+                GuiRowVerb::Select,
+                key.as_str().to_owned(),
+            ))
         }
         GuiListAct::Activate(key) => {
             let item_id = movie_item_id(&tree, key.as_str())?;
@@ -64,11 +68,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
 }
 
 /// The command a movie row's hover control runs (design D4, D6).
-fn row_action(
-    lib_idx: usize,
-    item_id: &str,
-    action: GuiRowActionId,
-) -> Option<GuiLibraryCommand> {
+fn row_action(lib_idx: usize, item_id: &str, action: GuiRowActionId) -> Option<GuiLibraryCommand> {
     match action {
         GuiRowActionId::Play => Some(row_act(lib_idx, GuiRowVerb::Play, item_id.to_owned())),
         GuiRowActionId::Enqueue => Some(row_act(
@@ -105,11 +105,24 @@ fn choose(
             .collections
             .as_ref()
             .map(|collections| collections.pressed(key.as_str())),
-        VIEW_MODE_CHOICE_ID => GuiMoviesViewMode::from_key(key.as_str()).map(|mode| {
-            GuiLibraryCommand::MoviesSetViewMode { lib_idx, mode }
-        }),
+        VIEW_MODE_CHOICE_ID => view_mode_command(lib_idx, id, key),
         _ => None,
     }
+}
+
+/// The command the header's view switch runs in either mode (design D3): a
+/// `Choose` on the switch's id names the mode its option key carries. Any other
+/// choice, or an unknown key, runs nothing.
+pub(in crate::gui_core::gui_library) fn view_mode_command(
+    lib_idx: usize,
+    id: &GuiChoiceId,
+    key: &GuiChoiceKey,
+) -> Option<GuiLibraryCommand> {
+    if id.as_str() != VIEW_MODE_CHOICE_ID {
+        return None;
+    }
+    GuiMoviesViewMode::from_key(key.as_str())
+        .map(|mode| GuiLibraryCommand::MoviesSetViewMode { lib_idx, mode })
 }
 
 /// The rows in view the tree paints (design D6): the rows' bare movie ids,
@@ -139,12 +152,12 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
     }
     match act {
         GuiHeroAct::Action(id) => hero_action(lib_idx, item_id, id),
-        GuiHeroAct::SetFavourite(favourite) => GuiHeroHeart::of_item(&item).map(|heart| {
-            GuiLibraryCommand::SetFavourite {
+        GuiHeroAct::SetFavourite(favourite) => {
+            GuiHeroHeart::of_item(&item).map(|heart| GuiLibraryCommand::SetFavourite {
                 item_id: heart.item_id,
                 favourite: *favourite,
-            }
-        }),
+            })
+        }
         GuiHeroAct::Title | GuiHeroAct::MenuEntry(_) | GuiHeroAct::Body(_) => None,
     }
 }

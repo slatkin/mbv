@@ -26,7 +26,7 @@ fn played_app() -> App {
     let mut app = make_app_stub();
     let mut library = make_item("Movies", "CollectionFolder");
     library.id = "lib-movies".into();
-    library.collection_type = "movies".into();
+    library.collection_type = "musicvideos".into();
     app.push_library_for_test(LibraryTab::new(library));
     app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     let mut control = make_item("Beta", "Movie");

@@ -80,6 +80,16 @@ pub(in crate::gui_core::gui_library) fn set_library_view(
         );
         return;
     };
+    // A Movies library offers no view dropdown (change
+    // `movies-grouped-tree-view` design D6): its Favourites band is the grouped
+    // tree's own.
+    if super::movies_projection::is_movies_library(app, lib_idx) {
+        super::log_ignored_library_command(
+            "librarySetView",
+            format_args!("a Movies library offers no view"),
+        );
+        return;
+    }
     if !GuiLibraryView::choices(destination).contains(&view) {
         super::log_ignored_library_command(
             "librarySetView",

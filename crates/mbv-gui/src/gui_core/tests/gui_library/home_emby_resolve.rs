@@ -86,7 +86,7 @@ fn emby_app() -> App {
     let mut app = make_app_stub();
     let mut library = make_item("Movies", "CollectionFolder");
     library.id = MOVIES.into();
-    library.collection_type = "movies".into();
+    library.collection_type = "musicvideos".into();
     let mut tab = LibraryTab::new(library);
     tab.nav_stack.push(level(MOVIES, "Movies", Vec::new()));
     app.push_library_for_test(tab);

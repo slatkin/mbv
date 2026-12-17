@@ -30,11 +30,13 @@ mod home;
 mod item_actions;
 mod item_menu;
 mod launch;
+mod letter_group;
 mod library_view;
 mod list_layout;
 mod list_notice;
 mod list_sort;
 pub(crate) mod marks;
+pub(crate) mod movies_projection;
 mod music;
 pub(super) mod neutral_common;
 mod pick;
@@ -158,6 +160,7 @@ pub(crate) fn collections_for_test(
 ) -> GuiCollections {
     self::collection_command::collections(app, gui, target)
 }
+pub use self::movies_projection::{GuiMoviesSection, GuiMoviesViewMode};
 pub use self::shows_projection::{
     GuiShowsEpisodeRow, GuiShowsHero, GuiShowsLetterGroup, GuiShowsProjection, GuiShowsRow,
     GuiShowsSeasonNode, GuiShowsSeasonSection, GuiShowsSection, GuiShowsSeries, GuiShowsWorkspace,

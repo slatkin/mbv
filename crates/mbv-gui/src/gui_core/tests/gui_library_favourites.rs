@@ -35,7 +35,7 @@ fn favourites_app(items: Vec<EmbyItem>) -> App {
     let mut app = make_app_stub();
     let mut library = make_item("Movies", "CollectionFolder");
     library.id = LIB_ID.into();
-    library.collection_type = "movies".into();
+    library.collection_type = "musicvideos".into();
     app.push_library_for_test(LibraryTab::new(library));
     app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     crate::gui_core::test_support::stub_gui_state(|gui| {
@@ -349,7 +349,7 @@ fn opening_a_library_on_its_favourites_view_refetches_the_list() {
     let _guard = TestStateDirGuard::new();
     let http = MockHttp::new();
     http.respond_when("Filters=IsFavorite", 200, EMPTY_FAVOURITES);
-    let (mut app, _cmd_rx) = emby_app_with_client(&http, "lib-movies", "movies");
+    let (mut app, _cmd_rx) = emby_app_with_client(&http, "lib-movies", "musicvideos");
     seed_favourites(vec![typed_item("movie-b", "Beta", "Movie")], "lib-movies");
 
     apply_gui_library_command(&mut app, GuiLibraryCommand::OpenDestination { position: 0 });

@@ -36,6 +36,7 @@ use crate::gui_core::{
 use mbv_ui_msg::QueueInsertAt;
 
 use super::super::favourites::resolve::{self as favourites, GuiFavouritesListContext};
+use super::super::movies_projection::{self, is_movies_library, paints_movies_tree};
 use super::neutral::{COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY, VIEW_CHOICE_ID};
 
 /// The command a plain Emby list act runs today (design D7, task 3.3).
@@ -56,6 +57,18 @@ pub(in crate::gui_core::gui_library) fn resolve(
     // destination's whole section, so no flat list of its own resolves an act.
     if core.app.is_feed_home_video_library(lib_idx) {
         return super::feed_tree::resolve::resolve(core, lib_idx, act);
+    }
+    // A Movies library's grouped tree resolves its own acts, and its flat list
+    // resolves the header's view switch alone (change `movies-grouped-tree-view`
+    // design D3, D4).
+    if paints_movies_tree(&core.app, &core.gui, lib_idx) {
+        return movies_projection::resolve::resolve(core, lib_idx, act);
+    }
+    if let GuiListAct::Choose(id, key) = act
+        && is_movies_library(&core.app, lib_idx)
+        && let Some(command) = movies_projection::resolve::view_mode_command(lib_idx, id, key)
+    {
+        return Some(command);
     }
     let projection = core.gui_emby_projection(lib_idx);
     if projection.view.is_favourites_view() {
@@ -113,7 +126,11 @@ fn rows_in_view(list: &GuiEmbyProjection, keys: &[GuiRowKey]) -> GuiLibraryComma
 /// A press selects the row (row 8.1): the Hero shows the picked row.
 /// The row act the destination's own paths send (design D12): `id` is the
 /// row's stable Service identity.
-pub(super) fn row_act(lib_idx: usize, verb: GuiRowVerb, id: String) -> GuiLibraryCommand {
+pub(in crate::gui_core::gui_library) fn row_act(
+    lib_idx: usize,
+    verb: GuiRowVerb,
+    id: String,
+) -> GuiLibraryCommand {
     GuiLibraryCommand::Row {
         dest: GuiRowDestination::Emby { lib_idx },
         verb,
@@ -241,6 +258,9 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
     if core.app.is_feed_home_video_library(lib_idx) {
         return super::feed_tree::resolve::resolve_hero(core, lib_idx, act);
     }
+    if paints_movies_tree(&core.app, &core.gui, lib_idx) {
+        return movies_projection::resolve::resolve_hero(core, lib_idx, act);
+    }
     let projection = core.gui_emby_projection(lib_idx);
     if projection.view.is_favourites_view() {
         return favourites::resolve_hero(projection.favourites.as_ref()?, act);
@@ -257,7 +277,7 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
 
 /// The Hero's action row (design D12, row 8.1): Play and Enqueue name the
 /// picked row's own stable id.
-pub(super) fn hero_action(
+pub(in crate::gui_core::gui_library) fn hero_action(
     lib_idx: usize,
     item_id: &str,
     id: &GuiHeroActionId,

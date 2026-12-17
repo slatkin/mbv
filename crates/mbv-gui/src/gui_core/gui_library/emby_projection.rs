@@ -340,10 +340,21 @@ impl GuiCore {
         rows: &[GuiEmbyRow],
     ) -> Option<String> {
         let selection = self.gui.emby_libs.get(&lib_idx)?;
+        // A Movies grouped tree's pick is a branch-scoped key (change
+        // `movies-grouped-tree-view` design D6): the flat list reads the movie
+        // it names, so the highlighted row survives a switch to Flat.
+        let item_id = |picked: &str| {
+            super::movies_projection::keys::movies_item_id(picked)
+                .unwrap_or(picked)
+                .to_owned()
+        };
         selection
             .picked_row
-            .resolve(|picked| rows.iter().any(|row| &row.id == picked))
-            .cloned()
+            .resolve(|picked| {
+                let id = item_id(picked);
+                rows.iter().any(|row| row.id == id)
+            })
+            .map(|picked| item_id(picked))
     }
 
     /// The library's display name (row 8.1): the list header's title.
@@ -371,7 +382,7 @@ impl GuiCore {
     /// at the chain the destination's List layout names and the movie's cast
     /// built through the shared cast helper.
     fn hero(&mut self, lib_idx: usize, item: &EmbyItem) -> GuiEmbyHero {
-        let layout = list_layout(&self.app, &self.gui, GuiLayoutList::Library(lib_idx));
+        let layout = super::movies_projection::hero_layout(&self.app, &self.gui, lib_idx);
         emby_hero(&mut self.app, layout, item)
     }
 }
@@ -496,7 +507,7 @@ fn emby_hero_source(
     if !hero_item(app, lib_idx, &item) {
         return None;
     }
-    let layout = list_layout(app, gui, GuiLayoutList::Library(lib_idx));
+    let layout = super::movies_projection::hero_layout(app, gui, lib_idx);
     super::artwork::layout_hero_artwork(layout, &item, hero_content_emby(&item).facts.artwork)
         .source
 }

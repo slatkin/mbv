@@ -3,97 +3,11 @@
 //! and under its letter at the same time, so each place has its own key
 //! prefix.
 
-/// One three-letter range (or `#`) of the Shows tree's series sections, in
-/// display order: `A-C` through `Y-Z`, with `#` by itself at the end.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum GuiShowsLetterGroup {
-    Ac,
-    Df,
-    Gi,
-    Jl,
-    Mo,
-    Pr,
-    Su,
-    Vx,
-    Yz,
-    Other,
-}
+use super::super::letter_group::GuiLetterGroup;
 
-impl GuiShowsLetterGroup {
-    /// The group a sort letter (`A`..=`Z`, or `#` / non-ASCII) belongs to.
-    #[must_use]
-    pub const fn of(letter: char) -> Self {
-        match letter.to_ascii_uppercase() {
-            'A'..='C' => Self::Ac,
-            'D'..='F' => Self::Df,
-            'G'..='I' => Self::Gi,
-            'J'..='L' => Self::Jl,
-            'M'..='O' => Self::Mo,
-            'P'..='R' => Self::Pr,
-            'S'..='U' => Self::Su,
-            'V'..='X' => Self::Vx,
-            'Y'..='Z' => Self::Yz,
-            _ => Self::Other,
-        }
-    }
-
-    /// The stable key fragment saved in the launch file and row id.
-    #[must_use]
-    pub const fn key(self) -> &'static str {
-        match self {
-            Self::Ac => "group-a-c",
-            Self::Df => "group-d-f",
-            Self::Gi => "group-g-i",
-            Self::Jl => "group-j-l",
-            Self::Mo => "group-m-o",
-            Self::Pr => "group-p-r",
-            Self::Su => "group-s-u",
-            Self::Vx => "group-v-x",
-            Self::Yz => "group-y-z",
-            Self::Other => "group-other",
-        }
-    }
-
-    /// Parse a saved group key fragment, or an older single-letter key
-    /// (`letter-A`..`letter-Z`, `letter-#`).
-    #[must_use]
-    pub fn from_key(key: &str) -> Option<Self> {
-        match key {
-            "group-a-c" => Some(Self::Ac),
-            "group-d-f" => Some(Self::Df),
-            "group-g-i" => Some(Self::Gi),
-            "group-j-l" => Some(Self::Jl),
-            "group-m-o" => Some(Self::Mo),
-            "group-p-r" => Some(Self::Pr),
-            "group-s-u" => Some(Self::Su),
-            "group-v-x" => Some(Self::Vx),
-            "group-y-z" => Some(Self::Yz),
-            "group-other" => Some(Self::Other),
-            _ => {
-                let mut letters = key.strip_prefix(LETTER_PREFIX)?.chars();
-                let letter = letters.next()?;
-                letters.next().is_none().then(|| Self::of(letter))
-            }
-        }
-    }
-
-    /// The display title painted on the section band.
-    #[must_use]
-    pub const fn title(self) -> &'static str {
-        match self {
-            Self::Ac => "A-C",
-            Self::Df => "D-F",
-            Self::Gi => "G-I",
-            Self::Jl => "J-L",
-            Self::Mo => "M-O",
-            Self::Pr => "P-R",
-            Self::Su => "S-U",
-            Self::Vx => "V-X",
-            Self::Yz => "Y-Z",
-            Self::Other => "#",
-        }
-    }
-}
+/// One three-letter range (or `#`) of the Shows tree's series sections: the
+/// shared grouping the Movies tree buckets by too (invariant 38).
+pub type GuiShowsLetterGroup = GuiLetterGroup;
 
 /// A top-level row of the Shows tree: Recent, Upcoming, Favourites, then one
 /// row for each three-letter group (and `#`) that holds a series.
@@ -110,7 +24,6 @@ pub enum GuiShowsSection {
 }
 
 const SECTION_PREFIX: &str = "shows-section:";
-const LETTER_PREFIX: &str = "letter-";
 
 /// The prefix a series Hero body's season section row key carries (change
 /// `shows-hero-season-sections` design D3): the mint and the read share it, so

@@ -19,9 +19,9 @@ use crate::gui_core::gui_library::emby_feed_wants_target_in_set;
 use crate::gui_core::gui_library::{
     GuiAudiobooksSelection, GuiCollectionSelection, GuiCollections, GuiEmbyFeedClaim,
     GuiEmbyFeedGroup, GuiEmbyLibrarySelection, GuiEmbyRootItems, GuiFeedsSelection, GuiGroupAlbums,
-    GuiHomeRowId, GuiLibraryView, GuiListLayout, GuiListSort, GuiMusicArtistPagePick,
-    GuiPodcastsSelection, GuiSearchStore, GuiSectionRequest, GuiShowsOpenInView, GuiShowsSection,
-    GuiTvShowsSelection, MusicDestination,
+    GuiHomeRowId, GuiLibraryView, GuiListLayout, GuiListSort, GuiMoviesSection, GuiMoviesViewMode,
+    GuiMusicArtistPagePick, GuiPodcastsSelection, GuiSearchStore, GuiSectionRequest,
+    GuiShowsOpenInView, GuiShowsSection, GuiTvShowsSelection, MusicDestination,
 };
 use crate::gui_core::gui_settings::GuiSettingsState;
 use mbv_client_core::App;
@@ -253,6 +253,14 @@ pub struct GuiClientState {
     /// stable identity and held in the order the destinations were first laid
     /// out.
     pub(crate) list_layouts: Vec<(TabIdentity, GuiListLayout)>,
+    /// The chosen Movies view mode per Movies destination, keyed by the
+    /// destination's stable identity (change `movies-grouped-tree-view` design
+    /// D2), so a saved mode installs before any catalog lands.
+    pub(crate) movies_view_modes: Vec<(TabIdentity, GuiMoviesViewMode)>,
+    /// The top-level row each Movies grouped tree has open, by library index:
+    /// `None` after the user closed every one. A library with no entry shows
+    /// every section closed, which is how the tree opens.
+    pub(crate) movies_open_sections: std::collections::HashMap<usize, Option<GuiMoviesSection>>,
     /// The search store the GUI fills through `App::drain_gui_search_results`.
     pub(crate) search: GuiSearchStore,
     /// The canvas panel's `z` and `q` toggles.
@@ -386,6 +394,8 @@ impl GuiClientState {
             feeds_platform: None,
             list_sorts: Vec::new(),
             list_layouts: Vec::new(),
+            movies_view_modes: Vec::new(),
+            movies_open_sections: std::collections::HashMap::new(),
             search: GuiSearchStore::default(),
             panel_toggles: PanelToggles::default(),
             overlay: None,

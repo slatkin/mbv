@@ -20,7 +20,7 @@ fn movies_app() -> App {
     let mut app = make_app_stub();
     let mut library = make_item("Movies", "CollectionFolder");
     library.id = "lib-movies".into();
-    library.collection_type = "movies".into();
+    library.collection_type = "musicvideos".into();
     library.is_folder = true;
     app.push_library_for_test(LibraryTab::new(library));
     app
@@ -85,7 +85,7 @@ fn clips_app() -> App {
     let mut app = make_app_stub();
     let mut library = make_item("Clips", "CollectionFolder");
     library.id = "lib-clips".into();
-    library.collection_type = "movies".into();
+    library.collection_type = "musicvideos".into();
     library.is_folder = true;
     app.push_library_for_test(LibraryTab::new(library));
     app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));

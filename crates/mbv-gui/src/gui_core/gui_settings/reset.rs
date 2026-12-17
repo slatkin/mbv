@@ -33,6 +33,8 @@ impl GuiCore {
         self.gui.emby_feed_windows.clear();
         self.gui.home_selection.clear();
         self.gui.shows_open_sections.clear();
+        self.gui.movies_view_modes.clear();
+        self.gui.movies_open_sections.clear();
         self.gui.favourites_picks.clear();
         self.gui.tv_shows.clear();
         self.gui.emby_libs.clear();

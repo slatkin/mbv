@@ -16,14 +16,13 @@ use mbv_emby_model::EmbyItem;
 use mbv_ui_model::home_latest::emby_date_added_secs;
 use mbv_ui_model::sort_filter::effective_sort_str;
 
-use self::keys::{
-    favourite_row_id, letter_row_id, movies_item_id, recent_row_id, spacer,
-};
+use self::keys::{favourite_row_id, letter_row_id, movies_item_id, recent_row_id, spacer};
 use super::collection::{GuiCollectionTarget, GuiCollections};
 use super::emby::GuiEmbyRootItems;
 use super::emby_projection::neutral::{PLAIN_COLUMNS, item_row};
 use super::emby_projection::rows::plain_row;
 use super::letter_group::GuiLetterGroup;
+use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::list_sort::{GuiListSort, install_by_identity, stored_by_identity};
 use super::log_ignored_library_command;
 use super::neutral_common::{child_count, spacer_row};
@@ -148,7 +147,11 @@ pub(super) fn tree(app: &App, gui: &GuiClientState, lib_idx: usize) -> GuiMovies
 
     let (selected, picked_item) = resolve_pick(gui, lib_idx, &catalog, &movie_rows);
     let collections = super::emby_aggregate::is_member_aggregate(app, lib_idx).then(|| {
-        super::collection_command::collections(app, gui, GuiCollectionTarget::EmbyLibraries(lib_idx))
+        super::collection_command::collections(
+            app,
+            gui,
+            GuiCollectionTarget::EmbyLibraries(lib_idx),
+        )
     });
     let collection_names = collections
         .as_ref()
@@ -235,9 +238,7 @@ fn recent_items<'a>(items: &[&'a EmbyItem]) -> Vec<&'a EmbyItem> {
 
 /// The catalog's movies in three-letter groups (design D4): `A-C` through
 /// `Y-Z`, with `#` last; an empty group holds no entry.
-fn by_group<'a>(
-    items: &[&'a EmbyItem],
-) -> BTreeMap<GuiLetterGroup, Vec<&'a EmbyItem>> {
+fn by_group<'a>(items: &[&'a EmbyItem]) -> BTreeMap<GuiLetterGroup, Vec<&'a EmbyItem>> {
     let mut groups: BTreeMap<GuiLetterGroup, Vec<&EmbyItem>> = BTreeMap::new();
     for item in items {
         groups
@@ -250,10 +251,7 @@ fn by_group<'a>(
 
 /// One top-level Movies band (design D4): it opens and closes and nothing
 /// else, carrying its trailing count.
-fn band_row(
-    section: GuiMoviesSection,
-    trailing: Option<GuiMetaSegmentFrame>,
-) -> GuiListRowFrame {
+fn band_row(section: GuiMoviesSection, trailing: Option<GuiMetaSegmentFrame>) -> GuiListRowFrame {
     GuiListRowFrame {
         key: GuiRowKey::new(section.row_id()),
         role: GuiRowRole::Collection,
@@ -320,10 +318,7 @@ fn resolve_pick(
     }
     let item_id = movies_item_id(stored).unwrap_or(stored);
     if catalog.items.iter().any(|item| item.id == item_id) {
-        return (
-            Some(letter_row_id(item_id)),
-            Some(item_id.to_owned()),
-        );
+        return (Some(letter_row_id(item_id)), Some(item_id.to_owned()));
     }
     (None, None)
 }
@@ -334,6 +329,31 @@ fn resolve_pick(
 #[must_use]
 pub(crate) fn is_movies_library(app: &App, lib_idx: usize) -> bool {
     app.emby_library_collection_type(lib_idx) == Some("movies")
+}
+
+/// The List layout a library's Hero builds its artwork at (design D6): none in
+/// the Movies grouped tree, whose Hero keeps the default portrait poster policy
+/// and never a Flat layout override, else the library's own stored layout.
+pub(in crate::gui_core::gui_library) fn hero_layout(
+    app: &App,
+    gui: &GuiClientState,
+    lib_idx: usize,
+) -> Option<GuiListLayout> {
+    if paints_movies_tree(app, gui, lib_idx) {
+        return None;
+    }
+    list_layout(app, gui, GuiLayoutList::Library(lib_idx))
+}
+
+/// Whether `lib_idx` paints the Movies grouped tree: a Movies library whose
+/// view mode is Grouped.
+pub(in crate::gui_core::gui_library) fn paints_movies_tree(
+    app: &App,
+    gui: &GuiClientState,
+    lib_idx: usize,
+) -> bool {
+    is_movies_library(app, lib_idx)
+        && movies_view_mode(app, gui, lib_idx) == GuiMoviesViewMode::Grouped
 }
 
 /// The stable identity a Movies destination's view mode is stored under.

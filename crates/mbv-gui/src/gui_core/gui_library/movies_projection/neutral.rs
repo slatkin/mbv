@@ -4,8 +4,8 @@
 
 use std::sync::Arc;
 
-use crate::bridge::frame::library::collections::collections_choice;
 use crate::bridge::frame::library::GuiLibrarySection;
+use crate::bridge::frame::library::collections::collections_choice;
 use crate::bridge::frame::list::{
     GuiChoiceId, GuiHeaderSwitchFrame, GuiHeaderSwitchOptionFrame, GuiListFilterFrame,
     GuiListFrame, GuiListHeaderFrame, GuiListId, GuiListNoticeFrame, GuiListRefreshFrame,
@@ -107,7 +107,9 @@ fn list_header(tree: &GuiMoviesTree, label: Option<&str>) -> GuiListHeaderFrame 
 
 /// The header's destination-neutral `Grouped` / `Flat` switch (design D3), the
 /// active choice marked.
-pub(in crate::gui_core::gui_library) fn view_switch(mode: GuiMoviesViewMode) -> GuiHeaderSwitchFrame {
+pub(in crate::gui_core::gui_library) fn view_switch(
+    mode: GuiMoviesViewMode,
+) -> GuiHeaderSwitchFrame {
     let option = |candidate: GuiMoviesViewMode, label: &str| GuiHeaderSwitchOptionFrame {
         key: crate::bridge::frame::list::GuiChoiceKey::new(candidate.key()),
         label: label.to_owned(),

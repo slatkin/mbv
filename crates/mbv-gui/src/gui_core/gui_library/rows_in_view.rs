@@ -123,7 +123,15 @@ fn touch_in_view_row_images(
 fn scope_layout(app: &App, gui: &GuiClientState, scope: GuiRowArtScope) -> Option<GuiListLayout> {
     let list = match scope {
         GuiRowArtScope::Home => GuiLayoutList::Home,
-        GuiRowArtScope::Emby => GuiLayoutList::Library(active_library_index(app)?),
+        GuiRowArtScope::Emby => {
+            let lib_idx = active_library_index(app)?;
+            // The Movies grouped tree paints Compact rows (change
+            // `movies-grouped-tree-view` design D6).
+            if super::movies_projection::paints_movies_tree(app, gui, lib_idx) {
+                return None;
+            }
+            GuiLayoutList::Library(lib_idx)
+        }
         GuiRowArtScope::Favourites => {
             GuiLayoutList::Favourites(super::tabs::active_destination(app)?)
         }
