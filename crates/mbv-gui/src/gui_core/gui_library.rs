@@ -56,6 +56,7 @@ mod shows_aggregate;
 pub(crate) mod shows_open_loads;
 pub(crate) mod shows_projection;
 pub(crate) mod store;
+mod summary;
 #[cfg(test)]
 pub(crate) use self::aggregate::sync_destination_members;
 #[cfg(test)]

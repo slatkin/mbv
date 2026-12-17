@@ -209,12 +209,12 @@ fn row_source(
         GuiRowArtScope::Home => home_row_source(app, id),
         GuiRowArtScope::Emby => emby_list_row_source(app, gui, id),
         GuiRowArtScope::Music => music_row_source(app, id),
-        GuiRowArtScope::Shows => shows_row_source(app, gui, id),
         // The panel's rows name the branch-scoped keys its destinations mint
-        // (design D5 of `library-summary-panel`), and no destination builds a
-        // summary frame yet: until those projections land, a panel report
-        // resolves no source, so it queues no fetch and touches no image.
-        GuiRowArtScope::Summary => None,
+        // (design D5 of `library-summary-panel`): the Shows Recent, Upcoming,
+        // and Favourites keys resolve through the same readers the tree's rows
+        // use, and a destination that paints a panel adds its own keys here as
+        // its projection lands.
+        GuiRowArtScope::Shows | GuiRowArtScope::Summary => shows_row_source(app, gui, id),
         GuiRowArtScope::Podcasts => podcast_row_source(app, id),
         GuiRowArtScope::Audiobooks => {
             let lib_idx = super::audiobooks_projection::audiobooks_destination(app)?;

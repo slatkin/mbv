@@ -1,7 +1,8 @@
 //! Tests of the Library's cut-over contract (`gui-component-architecture`
 //! task 13.10, design D6): switching to a presented destination makes the core
 //! mint that destination's section, so the outgoing section frame carries its
-//! list and, where the destination paints one, its Hero. The fixtures seed a
+//! list and, where the destination paints one, its Hero, and — change
+//! `library-summary-panel` design D1 — its summary panel. The fixtures seed a
 //! stub `App` alone, so no Service, worker, or mock transport runs.
 
 use super::*;
@@ -175,5 +176,28 @@ fn switching_to_a_destination_sends_its_list_and_hero_frames(
     assert!(
         section.hero.is_none(),
         "the destination sends a Hero frame while nothing is picked"
+    );
+}
+
+/// Contract of change `library-summary-panel` (row 3.1): the painted Library
+/// section carries the Shows projection's summary frame, so the panel a
+/// destination mints survives the section assembly. Guards the dropped-summary
+/// defect at `gui_core/gui_library/section.rs`, where the section is rebuilt
+/// from the destination's frames.
+#[test]
+fn the_shows_section_carries_its_summary_frame() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = destinations_app();
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 1));
+
+    let section = section_of(&mut app);
+
+    let summary = section
+        .summary
+        .expect("the Shows section carries its summary panel");
+    assert_eq!(
+        summary.id.to_string(),
+        "summary:shows:1",
+        "the section paints the Shows summary list, not another destination's"
     );
 }

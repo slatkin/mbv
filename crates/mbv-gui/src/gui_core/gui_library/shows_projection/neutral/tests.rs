@@ -1,15 +1,20 @@
 //! The Shows destination's neutral frames (`gui-component-architecture` task
-//! 13.2, design D6 and D5). These tests hold functionality alone: the keys the
-//! rows are addressed by, and the state a frame maps onto them. Labels, cell
-//! layout, and row shape are the window's look, which changes often, so no test
-//! pins them. The fixtures seed a stub `App` alone, so no Service, worker, or
-//! mock transport runs.
+//! 13.2, design D6 and D5; change `library-summary-panel` design D4). These
+//! tests hold functionality alone: the keys the rows are addressed by, the
+//! summary tabs the panel offers, and the state a frame maps onto them. Labels,
+//! cell layout, and row shape are the window's look, which changes often, so no
+//! test pins them. The fixtures seed a stub `App` alone, so no Service, worker,
+//! or mock transport runs.
 
 use super::*;
 use crate::bridge::frame::hero::{GuiHeroBodyFrame, GuiHeroFrame};
-use crate::bridge::frame::list::{GuiListFrame, GuiRowRole};
+use crate::bridge::frame::list::{GuiListFrame, GuiRowKey, GuiRowRole};
+use crate::bridge::frame::summary::GuiSummaryTab;
+use crate::bridge::intent::GuiListAct;
 use crate::gui_core::gui_library::GuiSectionRequest;
-use crate::gui_core::test_support::{gui_tv_select_series, stub_gui_state, with_stub_gui};
+use crate::gui_core::test_support::{
+    apply_gui_library_command, gui_tv_select_series, stub_gui_state, with_stub_gui,
+};
 use mbv_client_core::App;
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_client_core::make_app_stub;
@@ -167,12 +172,72 @@ fn painted_rows(list: &GuiListFrame) -> Vec<(&str, usize)> {
         .collect()
 }
 
-/// Contract: the tree lists Recent and Upcoming, omits Favourites while empty
-/// and shows it once populated, then lists one row for each non-empty
-/// three-letter group (`A-C` through `Y-Z`) with `#` last, carries no letter
-/// rail, and opens no section by default.
+/// The stub's Shows destination identity: the summary panel's stores key by
+/// it.
+fn shows_identity() -> mbv_config::TabIdentity {
+    mbv_config::TabIdentity::ServiceLibrary {
+        kind: ServiceKind::Emby,
+        library_id: "lib-tv".to_string(),
+    }
+}
+
+/// Open one of the stub's summary tabs, as the panel's tab bar does.
+fn open_summary_tab(tab: GuiSummaryTab) {
+    stub_gui_state(|gui| gui.set_summary_tab(shows_identity(), tab));
+}
+
+/// The press the summary panel's row sends: the destination resolves it to its
+/// command and runs it, as the main list's own press does (design D7).
+fn press_row(app: &mut App, key: &str) {
+    let command = with_stub_gui(app, |core| {
+        core.resolve_library_list(&GuiListAct::Press(GuiRowKey::new(key)))
+    })
+    .expect("the pressed summary row resolves a command");
+    apply_gui_library_command(app, command);
+}
+
+/// One premiere of the stub's Shows library.
+fn premiere(series_id: &str, series_name: &str) -> mbv_emby_model::UpcomingPremiere {
+    mbv_emby_model::UpcomingPremiere {
+        series_id: mbv_ids::ItemId::new(series_id),
+        series_name: series_name.into(),
+        season: Some(1),
+        episode: Some(2),
+        title: "The Episode".into(),
+        premiere_date: "2026-11-20T00:00:00.0000000Z".into(),
+    }
+}
+
+/// A stub `App` whose Shows destination holds one Recent episode and one
+/// Upcoming premiere, and — when `favourite` — one favourite series.
+fn summary_app(favourite: bool) -> App {
+    let mut app = empty_shows_app();
+    stub_gui_state(|gui| {
+        gui.shows_new.insert(
+            "lib-tv".into(),
+            GuiSectionRequest::Landed(vec![new_episode(
+                "ep-new",
+                "New",
+                &date_added_secs_ago(3600),
+            )]),
+        );
+        if favourite {
+            gui.favourites.insert(
+                "lib-tv".into(),
+                GuiSectionRequest::Landed(vec![series_item("series-a", "Alfred", "Alfred")]),
+            );
+        }
+    });
+    app.seed_tv_upcoming_snapshot_for_test("lib-tv", vec![premiere("series-a", "Show A")]);
+    app
+}
+
+/// Contract (change `library-summary-panel` design D4): the tree lists one row
+/// for each non-empty three-letter group (`A-C` through `Y-Z`) with `#` last,
+/// carries no summary band and no letter rail, opens no section by default, and
+/// keeps a favourite out of the tree, where the summary panel holds it.
 #[test]
-fn the_tree_lists_the_sections_and_three_letter_groups_with_no_section_open_and_no_rail() {
+fn the_tree_lists_only_three_letter_groups_with_no_section_open_and_no_rail() {
     let _guard = TestStateDirGuard::new();
     let mut app = series_tree_app();
     app.edit_library_for_test(0, |library| {
@@ -183,6 +248,12 @@ fn the_tree_lists_the_sections_and_three_letter_groups_with_no_section_open_and_
             .items
             .push(series_item("series-num", "1899", "1899"));
     });
+    stub_gui_state(|gui| {
+        gui.favourites.insert(
+            "lib-tv".into(),
+            GuiSectionRequest::Landed(vec![series_item("series-a", "Alpha", "Alpha")]),
+        );
+    });
 
     let list = section_of(&mut app).list;
 
@@ -190,9 +261,6 @@ fn the_tree_lists_the_sections_and_three_letter_groups_with_no_section_open_and_
     assert_eq!(
         keys,
         [
-            "shows-section:recent",
-            "shows-section:upcoming",
-            "shows-spacer:letters",
             "shows-section:group-a-c",
             "shows-series:series-a",
             "shows-season:series-a:season-1",
@@ -212,55 +280,102 @@ fn the_tree_lists_the_sections_and_three_letter_groups_with_no_section_open_and_
         .filter(|row| row.role == GuiRowRole::Collection)
         .map(|row| row.cells.title.as_str())
         .collect();
-    assert_eq!(group_titles, ["Recent", "Upcoming", "A-C", "Y-Z", "#"]);
+    assert_eq!(group_titles, ["A-C", "Y-Z", "#"]);
     assert_eq!(list.letters, None, "the Shows tree paints no letter rail");
     assert_eq!(
         list.open_seed, None,
         "the Shows tree opens no section by default"
     );
+}
 
-    stub_gui_state(|gui| {
-        gui.favourites.insert(
-            "lib-tv".into(),
-            GuiSectionRequest::Landed(vec![series_item("series-a", "Alpha", "Alpha")]),
-        );
-    });
-    let with_favourites = section_of(&mut app).list;
-    let group_titles: Vec<&str> = with_favourites
-        .rows
+/// Contract (change `library-summary-panel` design D4): the panel offers Recent
+/// first and Upcoming next with their item counts, then Favourites while the
+/// destination holds a favourite, and omits it while it holds none.
+#[rstest]
+#[case::with_a_favourite(
+    true,
+    &[
+        (GuiSummaryTab::Recent, 1, true),
+        (GuiSummaryTab::Upcoming, 1, false),
+        (GuiSummaryTab::Favourites, 1, false),
+    ]
+)]
+#[case::with_no_favourite(
+    false,
+    &[
+        (GuiSummaryTab::Recent, 1, true),
+        (GuiSummaryTab::Upcoming, 1, false),
+    ]
+)]
+fn the_summary_panel_lists_the_shows_tabs_with_their_counts(
+    #[case] favourite: bool,
+    #[case] tabs: &[(GuiSummaryTab, usize, bool)],
+) {
+    let _guard = TestStateDirGuard::new();
+    let mut app = summary_app(favourite);
+
+    let summary = section_of(&mut app)
+        .summary
+        .expect("the Shows panel paints");
+
+    let painted: Vec<(GuiSummaryTab, usize, bool)> = summary
+        .tabs
         .iter()
-        .filter(|row| row.role == GuiRowRole::Collection)
-        .map(|row| row.cells.title.as_str())
+        .map(|tab| (tab.tab, tab.count, tab.active))
         .collect();
+    assert_eq!(painted, tabs);
+}
+
+/// Contract (change `library-summary-panel` design D4): the Upcoming tab is
+/// display-only, so it offers no Hide played toggle and its premieres paint no
+/// played state and no hover action.
+#[test]
+fn the_upcoming_tab_is_display_only() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = summary_app(false);
+    open_summary_tab(GuiSummaryTab::Upcoming);
+
+    let summary = section_of(&mut app)
+        .summary
+        .expect("the Shows panel paints");
+
+    assert_eq!(summary.rows.len(), 1, "the premiere paints as one row");
     assert_eq!(
-        group_titles,
-        ["Recent", "Upcoming", "Favourites", "A-C", "Y-Z", "#"]
+        summary.hide_played, None,
+        "the Upcoming tab offers no Hide played toggle"
+    );
+    let premiere_row = &summary.rows[0];
+    assert_eq!(premiere_row.play, None, "a premiere paints no played state");
+    assert_eq!(
+        (
+            premiere_row.hover_actions.actions.clone(),
+            premiere_row.hover_actions.toggle
+        ),
+        (Vec::new(), false),
+        "a premiere offers no hover action"
     );
 }
 
-/// Contract (design D10): the tree holds one gap after the Favourites section
-/// and before the letters, and only when a letter section follows it.
-#[rstest]
-#[case::a_letter_section_follows(
-    vec![series_item("series-a", "Alfred", "Alfred")],
-    Some(("shows-spacer:letters", 0))
-)]
-#[case::no_letter_section_follows(Vec::new(), None)]
-fn the_gap_after_the_favourites_section_follows_the_letters(
-    #[case] items: Vec<EmbyItem>,
-    #[case] gap: Option<(&str, usize)>,
-) {
+/// Contract (change `library-summary-panel` design D4, D7): a favourite series
+/// card selects the series, so the Hero paints the Series Hero and the card
+/// carries the pick.
+#[test]
+fn a_favourite_series_card_selects_the_series_hero() {
     let _guard = TestStateDirGuard::new();
-    let mut app = shows_app(items);
+    let mut app = summary_app(true);
+    press_row(&mut app, "shows-fav-series:series-a");
+    open_summary_tab(GuiSummaryTab::Favourites);
 
-    let list = section_of(&mut app).list;
+    let section = section_of(&mut app);
 
-    let painted = list
-        .rows
-        .iter()
-        .find(|row| row.role == GuiRowRole::Spacer)
-        .map(|row| (row.key.as_str(), row.depth));
-    assert_eq!(painted, gap);
+    let summary = section.summary.expect("the Shows panel paints");
+    assert_eq!(
+        summary.selected,
+        Some(GuiRowKey::new("shows-fav-series:series-a")),
+        "the panel highlights the picked favourite series"
+    );
+    let hero = section.hero.expect("the Series Hero paints");
+    assert_eq!(hero.title, "Alfred");
 }
 
 /// Contract (design D9): a series whose landed detail holds exactly one season
@@ -324,11 +439,11 @@ fn a_one_season_series_is_flattened_into_its_episodes(
     );
 }
 
-/// Contract: the Recent section shows only episodes added inside the rolling
-/// seven-day window and carries its episode count alone in the trailing cell.
-/// An episode older than seven days is excluded from the section and its count.
+/// Contract (change `library-summary-panel` design D4): the Recent tab holds
+/// only the episodes added inside the rolling seven-day window, newest first,
+/// and its count is the rows it paints.
 #[test]
-fn the_recent_section_row_counts_episodes_from_the_last_seven_days() {
+fn the_recent_tab_holds_episodes_from_the_last_seven_days() {
     let _guard = TestStateDirGuard::new();
     let mut app = empty_shows_app();
     stub_gui_state(|gui| {
@@ -342,27 +457,15 @@ fn the_recent_section_row_counts_episodes_from_the_last_seven_days() {
         );
     });
 
-    let list = section_of(&mut app).list;
+    let summary = section_of(&mut app)
+        .summary
+        .expect("the Shows panel paints");
 
-    let recent = list
-        .rows
-        .iter()
-        .find(|row| row.key.as_str() == "shows-section:recent")
-        .expect("the tree paints the Recent section row");
     assert_eq!(
-        recent
-            .cells
-            .trailing
-            .as_ref()
-            .map(|cell| cell.text.as_str()),
-        Some("2 episodes")
+        summary.tabs[0].count, 2,
+        "the Recent tab counts the last seven days' episodes"
     );
-    let recent_rows: Vec<&str> = list
-        .rows
-        .iter()
-        .map(|row| row.key.as_str())
-        .filter(|key| key.starts_with("shows-recent:"))
-        .collect();
+    let recent_rows: Vec<&str> = summary.rows.iter().map(|row| row.key.as_str()).collect();
     assert_eq!(
         recent_rows,
         ["shows-recent:ep-new", "shows-recent:ep-old"],
