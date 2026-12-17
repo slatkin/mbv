@@ -25,6 +25,7 @@ fn show(id: &str, title: &str) -> AudiobookshelfShow {
         author: None,
         description: None,
         cover_path: None,
+        num_episodes: None,
     }
 }
 

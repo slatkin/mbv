@@ -31,6 +31,7 @@ fn unfetched_podcast_app(shows: usize) -> App {
             author: None,
             description: None,
             cover_path: None,
+            num_episodes: None,
         })
         .collect();
     state.append_page(0, 20, shows.len(), shows);

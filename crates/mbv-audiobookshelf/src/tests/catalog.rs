@@ -123,6 +123,28 @@ fn show_page_fixture_maps_through_the_client() {
     );
 }
 
+#[rstest]
+#[case(
+    r#","numEpisodes":3"#,
+    Some(3),
+    "a server that sends the episode count parses it"
+)]
+#[case(
+    r#","numEpisodes":0"#,
+    Some(0),
+    "a podcast with no episodes keeps its zero count"
+)]
+#[case("", None, "an older server without numEpisodes maps to None")]
+fn podcast_media_wire_parses_the_optional_episode_count(
+    #[case] field: &str,
+    #[case] expected: Option<usize>,
+    #[case] label: &str,
+) {
+    let json = format!(r#"{{"coverPath":null{field}}}"#);
+    let media: PodcastMediaWire = serde_json::from_str(&json).unwrap();
+    assert_eq!(media.num_episodes, expected, "{label}");
+}
+
 #[test]
 fn book_page_fixture_carries_the_library_items_update_time() {
     let client = mock_client(&wire_fixture("book-items-page.json"));

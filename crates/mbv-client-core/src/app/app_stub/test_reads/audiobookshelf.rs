@@ -187,6 +187,7 @@ impl App {
                 author: None,
                 description: None,
                 cover_path: None,
+                num_episodes: None,
             });
         }
         state.total = state.shows.len();

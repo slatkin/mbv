@@ -58,7 +58,7 @@ fn music_location(keys: &[&str], picks: &[(&str, &str)]) -> mbv_config::GuiLaunc
         pinned: false,
         picks: Vec::new(),
         playlists_pick: None,
-        feed_incoming_windows: Vec::new(),
+        incoming_windows: Vec::new(),
         movies_view_modes: Vec::new(),
     }
 }

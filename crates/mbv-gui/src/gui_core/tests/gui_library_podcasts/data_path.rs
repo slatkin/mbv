@@ -34,6 +34,7 @@ fn show(id: &str, title: &str) -> AudiobookshelfShow {
         author: None,
         description: None,
         cover_path: None,
+        num_episodes: None,
     }
 }
 
@@ -436,7 +437,7 @@ fn the_presented_tabs_include_a_podcast_library_and_a_saved_location_applies_no_
         pinned: false,
         picks: Vec::new(),
         playlists_pick: None,
-        feed_incoming_windows: Vec::new(),
+        incoming_windows: Vec::new(),
         movies_view_modes: Vec::new(),
     };
     let crate::gui_core::GuiLaunchOpen::Opened(opened) =

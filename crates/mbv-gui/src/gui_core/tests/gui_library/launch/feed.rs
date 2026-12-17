@@ -1,7 +1,7 @@
 //! A feed-view `homevideos` library's launch entries (change
 //! `homevideos-grouped-tree-view` design D6): the tree's one open category band
 //! saves under the launch file's `EmbyFeed` collection target and the `Incoming`
-//! band's rolling window saves in `feed_incoming_windows`, an entry an older
+//! band's rolling window saves in `incoming_windows`, an entry an older
 //! build wrote migrates to the folder it checked, and a destination this session
 //! does not present keeps both across an early save. The fixtures hold no Emby
 //! client, so a restore's lazy load starts no request: that load is the
@@ -78,7 +78,7 @@ fn feed_location(
         pinned: false,
         picks: Vec::new(),
         playlists_pick: None,
-        feed_incoming_windows: vec![mbv_config::GuiLaunchIncomingWindow { destination, days }],
+        incoming_windows: vec![mbv_config::GuiLaunchIncomingWindow { destination, days }],
         movies_view_modes: Vec::new(),
     }
 }
@@ -100,7 +100,7 @@ fn restore_location(state: &mbv_config::GuiLaunchState) {
 
 /// Contract (design D6): the band the tree has open and the `Incoming` window it
 /// covers survive a save and a restart, the band under the launch file's
-/// `EmbyFeed` target and the window in `feed_incoming_windows`.
+/// `EmbyFeed` target and the window in `incoming_windows`.
 #[test]
 fn a_saved_feed_open_group_and_window_restore() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -123,7 +123,7 @@ fn a_saved_feed_open_group_and_window_restore() {
     );
     assert_eq!(entry.group_ids, ["incoming".to_string()].as_slice());
     assert_eq!(
-        saved.feed_incoming_windows,
+        saved.incoming_windows,
         vec![mbv_config::GuiLaunchIncomingWindow {
             destination: emby_library_identity(FEED),
             days: mbv_config::GuiLaunchIncomingDays::Days14,
@@ -211,7 +211,7 @@ fn an_unpresented_feed_destination_keeps_its_band_and_window() {
     assert_eq!(entry.destination, emby_library_identity(FEED));
     assert_eq!(entry.group_ids, ["incoming".to_string()].as_slice());
     assert_eq!(
-        saved.feed_incoming_windows,
+        saved.incoming_windows,
         vec![mbv_config::GuiLaunchIncomingWindow {
             destination: emby_library_identity(FEED),
             days: mbv_config::GuiLaunchIncomingDays::Days30,

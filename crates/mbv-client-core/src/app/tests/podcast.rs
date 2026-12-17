@@ -21,6 +21,7 @@ pub(crate) fn audiobookshelf_app() -> App {
             author: None,
             description: None,
             cover_path: None,
+            num_episodes: None,
         }],
     );
     state.detail_cache.insert(
@@ -246,6 +247,7 @@ fn audiobookshelf_f5_commits_the_staged_replacement_on_completion() {
                     author: None,
                     description: None,
                     cover_path: None,
+                    num_episodes: None,
                 }],
             }),
         }),

@@ -176,7 +176,7 @@ fn a_saved_entry_of_a_destination_that_was_not_active_restores() {
         pinned: false,
         picks: Vec::new(),
         playlists_pick: None,
-        feed_incoming_windows: Vec::new(),
+        incoming_windows: Vec::new(),
         movies_view_modes: Vec::new(),
     };
 
@@ -227,7 +227,7 @@ fn a_mid_restore_destination_switch_applies_no_saved_set() {
         pinned: false,
         picks: Vec::new(),
         playlists_pick: None,
-        feed_incoming_windows: Vec::new(),
+        incoming_windows: Vec::new(),
         movies_view_modes: Vec::new(),
     };
 
@@ -352,7 +352,7 @@ fn a_saved_non_lead_member_identity_restores_no_selection() {
         pinned: false,
         picks: Vec::new(),
         playlists_pick: None,
-        feed_incoming_windows: Vec::new(),
+        incoming_windows: Vec::new(),
         movies_view_modes: Vec::new(),
     };
 
@@ -397,7 +397,7 @@ fn a_saved_member_no_longer_a_member_restores_as_all() {
         pinned: false,
         picks: Vec::new(),
         playlists_pick: None,
-        feed_incoming_windows: Vec::new(),
+        incoming_windows: Vec::new(),
         movies_view_modes: Vec::new(),
     };
 
