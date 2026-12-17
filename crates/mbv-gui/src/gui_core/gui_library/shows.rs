@@ -15,6 +15,7 @@ use mbv_queue::QueueItem;
 use mbv_ui_model::library_hero::producers::hero_content_queue;
 
 use super::hero_facts::hero_facts_queue;
+use super::library_presentation::{LibraryPresentation, library_presentation};
 use super::library_view::GuiLibraryView;
 use super::request::GuiSectionRequest;
 use super::shows_projection::keys::{ShowsPick, row_pick};
@@ -83,12 +84,15 @@ pub(in crate::gui_core::gui_library) fn set_library_view(
     // A Movies library offers no view dropdown (change
     // `movies-grouped-tree-view` design D6): its Favourites band is the grouped
     // tree's own.
-    if super::movies_projection::is_movies_library(app, lib_idx) {
-        super::log_ignored_library_command(
-            "librarySetView",
-            format_args!("a Movies library offers no view"),
-        );
-        return;
+    match library_presentation(app, gui, lib_idx) {
+        LibraryPresentation::MoviesTree | LibraryPresentation::MoviesFlat => {
+            super::log_ignored_library_command(
+                "librarySetView",
+                format_args!("a Movies library offers no view"),
+            );
+            return;
+        }
+        LibraryPresentation::Flat | LibraryPresentation::FeedTree => {}
     }
     if !GuiLibraryView::choices(destination).contains(&view) {
         super::log_ignored_library_command(

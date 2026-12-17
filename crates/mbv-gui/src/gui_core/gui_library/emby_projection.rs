@@ -37,6 +37,7 @@ use super::artwork::{GuiRowArt, GuiRowMediaKind};
 use super::collection::GuiCollections;
 use super::hero_facts::{GuiCastMember, GuiHeroFacts, hero_cast_emby, hero_facts_emby};
 use super::home::{GuiArtShape, artwork_shape};
+use super::library_presentation::library_presentation;
 use super::library_view::GuiLibraryView;
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::movies_projection::is_movies_library;
@@ -383,7 +384,9 @@ impl GuiCore {
     /// at the chain the destination's List layout names and the movie's cast
     /// built through the shared cast helper.
     fn hero(&mut self, lib_idx: usize, item: &EmbyItem) -> GuiEmbyHero {
-        let layout = super::movies_projection::hero_layout(&self.app, &self.gui, lib_idx);
+        let presentation = library_presentation(&self.app, &self.gui, lib_idx);
+        let layout =
+            super::movies_projection::hero_layout(&self.app, &self.gui, lib_idx, presentation);
         emby_hero(&mut self.app, layout, item)
     }
 }
@@ -507,7 +510,8 @@ fn emby_hero_source(
     if !hero_item(app, lib_idx, &item) {
         return None;
     }
-    let layout = super::movies_projection::hero_layout(app, gui, lib_idx);
+    let presentation = library_presentation(app, gui, lib_idx);
+    let layout = super::movies_projection::hero_layout(app, gui, lib_idx, presentation);
     super::artwork::layout_hero_artwork(layout, &item, hero_content_emby(&item).facts.artwork)
         .source
 }

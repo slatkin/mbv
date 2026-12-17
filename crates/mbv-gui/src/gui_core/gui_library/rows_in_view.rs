@@ -26,6 +26,7 @@ use super::artwork::{
 };
 use super::feeds_projection::{GuiFeedEntryId, feed_entry_matches};
 use super::home::GuiHomeRowId;
+use super::library_presentation::library_presentation;
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::podcasts_projection::GuiPodcastEpisodeId;
 use super::shows_projection::keys::{ShowsPick, premiere_key, row_pick};
@@ -126,11 +127,9 @@ fn scope_layout(app: &App, gui: &GuiClientState, scope: GuiRowArtScope) -> Optio
         GuiRowArtScope::Emby => {
             let lib_idx = active_library_index(app)?;
             // The Movies grouped tree paints Compact rows (change
-            // `movies-grouped-tree-view` design D6).
-            if super::movies_projection::paints_movies_tree(app, gui, lib_idx) {
-                return None;
-            }
-            GuiLayoutList::Library(lib_idx)
+            // `movies-grouped-tree-view` design D6); `hero_layout` carries that rule.
+            let presentation = library_presentation(app, gui, lib_idx);
+            return super::movies_projection::hero_layout(app, gui, lib_idx, presentation);
         }
         GuiRowArtScope::Favourites => {
             GuiLayoutList::Favourites(super::tabs::active_destination(app)?)

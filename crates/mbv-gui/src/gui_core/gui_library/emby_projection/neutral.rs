@@ -90,12 +90,13 @@ use crate::bridge::frame::list::{
     GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
     GuiServiceMarkFrame,
 };
+use crate::gui_core::gui_library::library_presentation::{
+    LibraryPresentation, library_presentation,
+};
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
+use crate::gui_core::gui_library::movies_projection;
 use crate::gui_core::gui_library::movies_projection::neutral::view_switch as movies_view_switch;
-use crate::gui_core::gui_library::movies_projection::{
-    self, is_movies_library, paints_movies_tree,
-};
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
 use crate::gui_core::gui_library::neutral_common::{
     fact_rows, heading_mark, hero_meta, letter_heading,
@@ -177,19 +178,22 @@ pub(in crate::gui_core::gui_library) fn section(
             label,
         );
     }
-    if core.app.is_feed_home_video_library(lib_idx) {
-        return Some(super::feed_tree::section(core, lib_idx, label));
-    }
     // A Movies library paints the grouped tree, or the flat list under its view
     // switch (change `movies-grouped-tree-view` design D2).
-    let movies = is_movies_library(&core.app, lib_idx);
-    if paints_movies_tree(&core.app, &core.gui, lib_idx) {
-        return Some(movies_projection::neutral::section(core, lib_idx, label));
+    let presentation = library_presentation(&core.app, &core.gui, lib_idx);
+    match presentation {
+        LibraryPresentation::FeedTree => {
+            return Some(super::feed_tree::section(core, lib_idx, label));
+        }
+        LibraryPresentation::MoviesTree => {
+            return Some(movies_projection::neutral::section(core, lib_idx, label));
+        }
+        LibraryPresentation::Flat | LibraryPresentation::MoviesFlat => {}
     }
     let projection = core.gui_emby_projection(lib_idx);
     let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Library(lib_idx));
     Some(GuiLibrarySection {
-        list: list_frame(lib_idx, &projection, layout, movies, label),
+        list: list_frame(lib_idx, &projection, layout, presentation, label),
         hero: projection.hero.as_ref().map(emby_hero_frame),
         tabs: Vec::new(),
         current_tab: None,
@@ -203,7 +207,7 @@ fn list_frame(
     lib_idx: usize,
     projection: &GuiEmbyProjection,
     layout: Option<GuiListLayout>,
-    movies: bool,
+    presentation: LibraryPresentation,
     label: Option<&str>,
 ) -> GuiListFrame {
     let (rows, letters) = lettered_rows(&projection.rows, &PLAIN_COLUMNS);
@@ -211,7 +215,13 @@ fn list_frame(
         id: GuiListId::new(format!("emby:{lib_idx}:{}", projection.view.key())),
         shape: GuiListShape::Flat,
         selected: projection.selected.as_deref().map(GuiRowKey::new),
-        header: Box::new(list_header(lib_idx, projection, layout, movies, label)),
+        header: Box::new(list_header(
+            lib_idx,
+            projection,
+            layout,
+            presentation,
+            label,
+        )),
         rows: Arc::from(rows),
         letters,
         notice: list_notice(projection),
@@ -227,7 +237,7 @@ fn list_header(
     lib_idx: usize,
     projection: &GuiEmbyProjection,
     layout: Option<GuiListLayout>,
-    movies: bool,
+    presentation: LibraryPresentation,
     label: Option<&str>,
 ) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
@@ -239,13 +249,18 @@ fn list_header(
         },
         layout,
         columns: PLAIN_COLUMNS.to_vec(),
-        choices: header_choices(lib_idx, projection, movies),
+        choices: header_choices(lib_idx, projection, presentation),
         filter: Some(GuiListFilterFrame {
             placeholder: filter_placeholder(&projection.collection_names, "Filter"),
             label: "Filter items".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
-        view_switch: movies.then(|| movies_view_switch(GuiMoviesViewMode::Flat)),
+        view_switch: match presentation {
+            LibraryPresentation::MoviesFlat => Some(movies_view_switch(GuiMoviesViewMode::Flat)),
+            LibraryPresentation::Flat
+            | LibraryPresentation::FeedTree
+            | LibraryPresentation::MoviesTree => None,
+        },
     }
 }
 
@@ -257,12 +272,12 @@ fn list_header(
 fn header_choices(
     lib_idx: usize,
     projection: &GuiEmbyProjection,
-    movies: bool,
+    presentation: LibraryPresentation,
 ) -> Vec<GuiChoiceFrame> {
     // A Movies library offers no `All / Favourites` view dropdown (change
     // `movies-grouped-tree-view` design D6): its Favourites band is the
     // grouped tree's, so only the member selector can paint.
-    if movies {
+    if presentation == LibraryPresentation::MoviesFlat {
         return projection
             .collections
             .as_ref()

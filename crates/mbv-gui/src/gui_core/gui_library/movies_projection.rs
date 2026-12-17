@@ -23,6 +23,7 @@ use super::emby_projection::neutral::{PLAIN_COLUMNS, item_row};
 use super::emby_projection::rows::plain_row;
 use super::launch::destinations::destination_identity;
 use super::letter_group::GuiLetterGroup;
+use super::library_presentation::LibraryPresentation;
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::list_sort::{GuiListSort, install_by_identity, stored_by_identity};
 use super::log_ignored_library_command;
@@ -323,22 +324,14 @@ pub(in crate::gui_core::gui_library) fn hero_layout(
     app: &App,
     gui: &GuiClientState,
     lib_idx: usize,
+    presentation: LibraryPresentation,
 ) -> Option<GuiListLayout> {
-    if paints_movies_tree(app, gui, lib_idx) {
-        return None;
+    match presentation {
+        LibraryPresentation::MoviesTree => None,
+        LibraryPresentation::Flat
+        | LibraryPresentation::FeedTree
+        | LibraryPresentation::MoviesFlat => list_layout(app, gui, GuiLayoutList::Library(lib_idx)),
     }
-    list_layout(app, gui, GuiLayoutList::Library(lib_idx))
-}
-
-/// Whether `lib_idx` paints the Movies grouped tree: a Movies library whose
-/// view mode is Grouped.
-pub(in crate::gui_core::gui_library) fn paints_movies_tree(
-    app: &App,
-    gui: &GuiClientState,
-    lib_idx: usize,
-) -> bool {
-    is_movies_library(app, lib_idx)
-        && movies_view_mode(app, gui, lib_idx) == GuiMoviesViewMode::Grouped
 }
 
 /// The view mode a Movies library paints: the stored mode by destination

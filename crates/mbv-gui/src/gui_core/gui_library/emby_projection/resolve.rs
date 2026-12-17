@@ -36,7 +36,8 @@ use crate::gui_core::{
 use mbv_ui_msg::QueueInsertAt;
 
 use super::super::favourites::resolve::{self as favourites, GuiFavouritesListContext};
-use super::super::movies_projection::{self, is_movies_library, paints_movies_tree};
+use super::super::library_presentation::{LibraryPresentation, library_presentation};
+use super::super::movies_projection;
 use super::neutral::{COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY, VIEW_CHOICE_ID};
 
 /// The command a plain Emby list act runs today (design D7, task 3.3).
@@ -55,17 +56,21 @@ pub(in crate::gui_core::gui_library) fn resolve(
     // A feed-view library paints its own tree, so its acts are that tree's
     // (change `homevideos-grouped-tree-view` design D1, D5). The tree is the
     // destination's whole section, so no flat list of its own resolves an act.
-    if core.app.is_feed_home_video_library(lib_idx) {
-        return super::feed_tree::resolve::resolve(core, lib_idx, act);
-    }
     // A Movies library's grouped tree resolves its own acts, and its flat list
     // resolves the header's view switch alone (change `movies-grouped-tree-view`
     // design D3, D4).
-    if paints_movies_tree(&core.app, &core.gui, lib_idx) {
-        return movies_projection::resolve::resolve(core, lib_idx, act);
+    let presentation = library_presentation(&core.app, &core.gui, lib_idx);
+    match presentation {
+        LibraryPresentation::FeedTree => {
+            return super::feed_tree::resolve::resolve(core, lib_idx, act);
+        }
+        LibraryPresentation::MoviesTree => {
+            return movies_projection::resolve::resolve(core, lib_idx, act);
+        }
+        LibraryPresentation::Flat | LibraryPresentation::MoviesFlat => {}
     }
     if let GuiListAct::Choose(id, key) = act
-        && is_movies_library(&core.app, lib_idx)
+        && presentation == LibraryPresentation::MoviesFlat
         && let Some(command) = movies_projection::resolve::view_mode_command(lib_idx, id, key)
     {
         return Some(command);
@@ -255,11 +260,14 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
 ) -> Option<GuiLibraryCommand> {
     // A feed-view library's Hero describes the tree's picked row (change
     // `homevideos-grouped-tree-view` design D1, D2).
-    if core.app.is_feed_home_video_library(lib_idx) {
-        return super::feed_tree::resolve::resolve_hero(core, lib_idx, act);
-    }
-    if paints_movies_tree(&core.app, &core.gui, lib_idx) {
-        return movies_projection::resolve::resolve_hero(core, lib_idx, act);
+    match library_presentation(&core.app, &core.gui, lib_idx) {
+        LibraryPresentation::FeedTree => {
+            return super::feed_tree::resolve::resolve_hero(core, lib_idx, act);
+        }
+        LibraryPresentation::MoviesTree => {
+            return movies_projection::resolve::resolve_hero(core, lib_idx, act);
+        }
+        LibraryPresentation::Flat | LibraryPresentation::MoviesFlat => {}
     }
     let projection = core.gui_emby_projection(lib_idx);
     if projection.view.is_favourites_view() {

@@ -31,6 +31,7 @@ mod item_actions;
 mod item_menu;
 mod launch;
 mod letter_group;
+mod library_presentation;
 mod library_view;
 mod list_layout;
 mod list_notice;

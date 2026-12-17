@@ -24,6 +24,7 @@ use std::collections::HashSet;
 use mbv_emby_model::EmbyItem;
 
 use super::GuiEmbyFeedGroup;
+use super::library_presentation::{LibraryPresentation, library_presentation};
 use super::pick::Pick;
 use super::tabs::GuiDestinationKind;
 use crate::gui_core::GuiCore;
@@ -211,7 +212,7 @@ pub(in crate::gui_core::gui_library) fn select_emby(
     // A feed-view library paints a tree, and its pick is the row's key rather
     // than the video's id (change `homevideos-grouped-tree-view` design D2): the
     // same video listed in two bands keeps the row the user pressed.
-    if app.is_feed_home_video_library(lib_idx) {
+    if library_presentation(app, gui, lib_idx) == LibraryPresentation::FeedTree {
         super::emby_projection::select_feed_tree_row(app, gui, lib_idx, item_id);
         return;
     }
