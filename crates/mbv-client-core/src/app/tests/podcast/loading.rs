@@ -49,6 +49,13 @@ fn loading(state: &mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseStat
     ids
 }
 
+/// Commit the `Incoming` band's scope, the tree's open of every listed show
+/// (design D4 of `podcasts-grouped-tree-view`): a fresh state is closed, so a
+/// test that needs the every-show fan-out commits this first.
+fn open_incoming(app: &mut App) {
+    app.set_audiobookshelf_podcast_scope(0, PodcastDetailScope::AllShows);
+}
+
 fn episode(show: &str, id: &str) -> mbv_audiobookshelf::AudiobookshelfDownloadedEpisode {
     mbv_audiobookshelf::AudiobookshelfDownloadedEpisode {
         library_item_id: show.into(),
@@ -71,7 +78,6 @@ fn fetch_error() -> mbv_audiobookshelf::AudiobookshelfError {
 #[test]
 fn closed_scope_issues_no_show_detail_fetches() {
     let mut app = unfetched_podcast_app(3);
-    app.set_audiobookshelf_podcast_scope(0, PodcastDetailScope::None);
 
     app.start_audiobookshelf_podcast_fan_out(0);
     assert!(
@@ -126,6 +132,7 @@ fn show_scope_fetches_only_that_show() {
 fn all_shows_scope_skips_shows_the_catalog_reports_empty() {
     let mut app = unfetched_podcast_app(3);
     app.audiobookshelf_browse[0].shows[1].num_episodes = Some(0);
+    open_incoming(&mut app);
 
     app.start_audiobookshelf_podcast_fan_out(0);
 
@@ -139,6 +146,7 @@ fn all_shows_scope_skips_shows_the_catalog_reports_empty() {
 #[test]
 fn clearing_a_detail_failure_retries_the_show() {
     let mut app = unfetched_podcast_app(2);
+    open_incoming(&mut app);
     app.start_audiobookshelf_podcast_fan_out(0);
     let failed_request = app.audiobookshelf_browse[0].detail_loading_ids["show-0"];
     app.handle_lib_event(
@@ -164,6 +172,7 @@ fn clearing_a_detail_failure_retries_the_show() {
 #[test]
 fn tab_refresh_retries_a_show_whose_fetch_failed() {
     let mut app = unfetched_podcast_app(2);
+    open_incoming(&mut app);
     app.start_audiobookshelf_podcast_fan_out(0);
     let failed_request = app.audiobookshelf_browse[0].detail_loading_ids["show-0"];
     app.handle_lib_event(
@@ -202,8 +211,9 @@ fn fan_out_skips_cached_and_in_flight_shows() {
     app.audiobookshelf_browse[0]
         .detail_loading_ids
         .insert("show-1".into(), 0);
+    open_incoming(&mut app);
 
-    app.commit_audiobookshelf_podcast_state_scope();
+    app.start_audiobookshelf_podcast_fan_out(0);
 
     assert_eq!(
         loading(&app.audiobookshelf_browse[0]),
@@ -215,7 +225,8 @@ fn fan_out_skips_cached_and_in_flight_shows() {
 #[test]
 fn failed_fetch_consumes_the_session_request_instead_of_looping() {
     let mut app = unfetched_podcast_app(6);
-    app.commit_audiobookshelf_podcast_state_scope();
+    open_incoming(&mut app);
+    app.start_audiobookshelf_podcast_fan_out(0);
 
     app.handle_lib_event(
         LibEvent::Audiobookshelf(AudiobookshelfEvent::DetailFetched {
@@ -268,6 +279,7 @@ fn stale_fetch_after_service_replacement_is_rejected() {
 #[test]
 fn activation_with_a_fetch_in_flight_does_not_double_fetch_and_the_newer_result_wins() {
     let mut app = unfetched_podcast_app(3);
+    open_incoming(&mut app);
     // show-1 landed; show-2's fetch thread is still running from the
     // pre-activation fan-out.
     app.audiobookshelf_browse[0].cache_detail("show-1".into(), Vec::new());

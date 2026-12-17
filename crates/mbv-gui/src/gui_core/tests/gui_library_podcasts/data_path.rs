@@ -269,6 +269,58 @@ fn a_failed_show_list_load_is_not_retried_by_a_repaint_but_an_open_retries_it() 
     );
 }
 
+/// A catalog replacement that removes the open show closes its band (change
+/// `podcasts-grouped-tree-view` design D2): the core's commit already resets the
+/// committed scope to `None`, and the destination's next load pass closes the
+/// GUI's open group with it, so the open seed, the saved `show:{id}` entry, and
+/// the core scope never name a show the catalog dropped.
+#[test]
+fn a_catalog_commit_that_removes_the_open_show_closes_its_band() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = podcast_app();
+    app.edit_audiobookshelf_browse_state_for_test(1, |state| {
+        state.shows = vec![show("show-a", "Show A")];
+        state.total = 1;
+    });
+    open_show(&mut app, "show-a");
+    consume_detail_completions(&mut app, 1);
+
+    let request = app.edit_audiobookshelf_browse_state_for_test(
+        1,
+        AudiobookshelfBrowseState::begin_catalog_replacement,
+    );
+    let committed = app.edit_audiobookshelf_browse_state_for_test(1, |state| {
+        state.append_replacement_page(request, 0, 20, 1, vec![show("show-b", "Show B")]);
+        state.commit_catalog_replacement(request)
+    });
+    assert!(committed, "the completed replacement published");
+    assert_eq!(
+        podcast_state(&app).detail_scope,
+        PodcastDetailScope::None,
+        "the commit resets the scope of the show it removed"
+    );
+
+    crate::gui_core::test_support::ensure_gui_destination(
+        &mut app,
+        GuiDestinationKind::Podcasts { lib_idx: 1 },
+    );
+
+    assert_eq!(
+        crate::gui_core::test_support::stub_gui_state(|gui| gui
+            .podcast_open_groups
+            .get(&1)
+            .cloned()
+            .flatten()),
+        None,
+        "the removed show's band closes with the core's scope"
+    );
+    assert_eq!(
+        podcast_state(&app).detail_scope,
+        PodcastDetailScope::None,
+        "the pass commits the closed group, not the removed show"
+    );
+}
+
 /// A user who closed every Podcasts group fetches no show's episodes (change
 /// `podcasts-grouped-tree-view` design D4): the explicit closed state — an
 /// entry the tree stores as `None` — commits the closed scope, so the show
@@ -479,6 +531,51 @@ fn reopening_a_failed_show_retries_it() {
         "the reopen retried the show that failed"
     );
     consume_detail_completions(&mut app, marks.len());
+}
+
+/// Reset UI State closes the Podcasts trees in the core too (change
+/// `podcasts-grouped-tree-view` design D4): the open group's committed scope
+/// returns to closed and its failure marks go with the open they belong to, so
+/// a later refresh fetches no closed group's episodes.
+#[test]
+fn resetting_the_ui_state_closes_the_core_podcast_state() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = podcast_app();
+    app.edit_audiobookshelf_browse_state_for_test(1, |state| {
+        state.shows = vec![show("show-a", "Show A")];
+        state.total = 1;
+        state.detail_scope = PodcastDetailScope::Show("show-a".into());
+        state.detail_failed_ids.insert("show-a".into());
+    });
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.podcast_open_groups
+            .insert(1, Some(GuiPodcastGroup::Show("show-a".to_owned())));
+    });
+
+    crate::gui_core::test_support::with_stub_gui(
+        &mut app,
+        crate::gui_core::GuiCore::reset_gui_ui_state,
+    );
+
+    let state = podcast_state(&app);
+    assert_eq!(
+        state.detail_scope,
+        PodcastDetailScope::None,
+        "the reset closes the committed scope with the tree"
+    );
+    assert!(
+        state.detail_failed_ids.is_empty(),
+        "the reset clears the group's failure marks"
+    );
+    assert_eq!(
+        crate::gui_core::test_support::stub_gui_state(|gui| gui
+            .podcast_open_groups
+            .get(&1)
+            .cloned()
+            .flatten()),
+        None,
+        "the reset closes the GUI's open group too"
+    );
 }
 
 /// A refresh refetches the open group's episodes beside the show catalog

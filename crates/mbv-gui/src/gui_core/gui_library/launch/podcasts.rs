@@ -112,13 +112,17 @@ fn saved_key(group: &GuiPodcastGroup) -> String {
 /// Whether `lib_idx`'s show catalog can still land (design D5, Risks): the list
 /// is empty and no failure has settled it, so a saved show id must wait rather
 /// than read a catalog that has not arrived as a library that lost the show.
-fn show_catalog_pending(app: &App, lib_idx: usize) -> bool {
+pub(in crate::gui_core::gui_library) fn show_catalog_pending(app: &App, lib_idx: usize) -> bool {
     app.audiobookshelf_browse_state(lib_idx)
         .is_some_and(|state| state.shows.is_empty() && state.error.is_none())
 }
 
 /// Whether `lib_idx`'s landed show catalog still lists `show_id` (design D5).
-fn show_listed(app: &App, lib_idx: usize, show_id: &str) -> bool {
+pub(in crate::gui_core::gui_library) fn show_listed(
+    app: &App,
+    lib_idx: usize,
+    show_id: &str,
+) -> bool {
     app.audiobookshelf_browse_state(lib_idx)
         .is_some_and(|state| {
             state

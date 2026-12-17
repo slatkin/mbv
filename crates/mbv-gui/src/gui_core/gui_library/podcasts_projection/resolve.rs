@@ -53,11 +53,14 @@ pub(in crate::gui_core::gui_library) fn resolve(
     match act {
         // A band's open is the destination's own write (design D4): the group
         // is stored, its failure mark cleared, its scope committed, and its
-        // lazy load started, and a closed band closes every group. The window
-        // owns the tree's open set, so the open it reports here is the whole
-        // of the act.
+        // lazy load started, and a closed control (`None`) closes every group.
+        // A `Some` key that names no band is a stale or malformed row, so it
+        // changes nothing: only `None` means close-all.
         GuiListAct::OpenCollection(key) => {
-            let group = key.as_ref().and_then(|key| keys::group_of(key.as_str()));
+            let group = match key.as_ref().map(|key| keys::group_of(key.as_str())) {
+                Some(None) => return None,
+                key => key.flatten(),
+            };
             open_podcast_group(&mut core.app, &mut core.gui, lib_idx, group);
             None
         }

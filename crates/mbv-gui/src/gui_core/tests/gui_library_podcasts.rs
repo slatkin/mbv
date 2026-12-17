@@ -269,9 +269,9 @@ fn open_group_of(gui: &GuiClientState) -> Option<GuiPodcastGroup> {
     crate::gui_core::gui_library::podcasts::open_group(gui, 1).cloned()
 }
 
-/// Contract (design D4): the tree's open act stores the band's group and a key
-/// that names no band closes every group, which is the open the frame seeds
-/// from.
+/// Contract (design D4): the tree's open act stores the band's group, and only
+/// the closed control (`None`) closes every group — a `Some` key that names no
+/// band is a stale or malformed row and changes nothing.
 #[test]
 fn the_open_act_stores_the_podcast_group_it_names() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -297,8 +297,15 @@ fn the_open_act_stores_the_podcast_group_it_names() {
     );
     assert_eq!(
         crate::gui_core::test_support::stub_gui_state(|gui| open_group_of(gui)),
+        Some(GuiPodcastGroup::Show("show-a".to_owned())),
+        "a key that names no band leaves the open group as it was"
+    );
+
+    resolved(&mut app, &GuiListAct::OpenCollection(None));
+    assert_eq!(
+        crate::gui_core::test_support::stub_gui_state(|gui| open_group_of(gui)),
         None,
-        "a key that names no band closes every group"
+        "the closed control closes every group"
     );
 }
 

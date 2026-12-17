@@ -103,17 +103,4 @@ impl App {
             None => state.detail_failed_ids.clear(),
         }
     }
-
-    /// The retired pill seam: the podcast tree commits its open-group scope
-    /// through [`App::set_audiobookshelf_podcast_scope`] instead. Kept for the
-    /// mounted component's pill resolution until the tree replaces it: a show
-    /// pill scopes the fan-out to that show, no pill to every listed show (a
-    /// closed tree is unreachable from here).
-    pub fn set_audiobookshelf_show_pill(&mut self, index: usize, show: Option<String>) {
-        let scope = match show {
-            Some(id) => PodcastDetailScope::Show(id),
-            None => PodcastDetailScope::AllShows,
-        };
-        self.set_audiobookshelf_podcast_scope(index, scope);
-    }
 }

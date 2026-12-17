@@ -15,6 +15,7 @@ use mbv_ui_msg::PodcastEpisodeTarget;
 
 use super::ensure::catalog_unloaded;
 use super::launch::destinations::destination_identity;
+use super::launch::podcasts::{show_catalog_pending, show_listed};
 use super::list_sort::{install_by_identity, stored_by_identity};
 use super::pick::Pick;
 use super::tabs::GuiDestinationKind;
@@ -208,9 +209,36 @@ pub(crate) fn open_group(gui: &GuiClientState, lib_idx: usize) -> Option<&GuiPod
 /// `podcasts-grouped-tree-view` design D4): a closed tree needs no show's
 /// episodes, `Incoming` needs every listed show's, and an open show needs its
 /// own. The tree paints closed, so a library nobody has opened a group of yet
-/// reads as closed here.
-pub(crate) fn commit_podcast_group_scope(app: &mut App, gui: &GuiClientState, lib_idx: usize) {
+/// reads as closed here. A show the landed catalog no longer lists closes its
+/// own group first (design D2): the core's catalog commit already reset the
+/// scope to `None`, so the open group, the frame's open seed, and the saved
+/// launch entry close with it instead of naming a show no row holds.
+pub(crate) fn commit_podcast_group_scope(app: &mut App, gui: &mut GuiClientState, lib_idx: usize) {
+    let vanished = match open_group(gui, lib_idx) {
+        Some(GuiPodcastGroup::Show(show_id)) => {
+            !show_listed(app, lib_idx, show_id) && !show_catalog_pending(app, lib_idx)
+        }
+        Some(GuiPodcastGroup::Incoming) | None => false,
+    };
+    if vanished {
+        gui.podcast_open_groups.insert(lib_idx, None);
+    }
     app.set_audiobookshelf_podcast_scope(lib_idx, detail_scope(open_group(gui, lib_idx)));
+}
+
+/// Close every Podcasts tree as a UI reset leaves it (change
+/// `podcasts-grouped-tree-view` design D4): the open groups and the core's
+/// committed scopes are one fact, so the reset clears both, and the failure
+/// marks go with the open they belong to, so the next open retries.
+pub(crate) fn close_podcast_groups(app: &mut App, gui: &mut GuiClientState) {
+    gui.podcast_open_groups.clear();
+    for lib_idx in 0..app.audiobookshelf_libraries().len() {
+        if !podcast_library(app, lib_idx) {
+            continue;
+        }
+        app.set_audiobookshelf_podcast_scope(lib_idx, PodcastDetailScope::None);
+        app.clear_audiobookshelf_detail_failed(lib_idx, None);
+    }
 }
 
 /// Start the episode fetches the open group needs (change

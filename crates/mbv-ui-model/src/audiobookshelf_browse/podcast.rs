@@ -51,14 +51,16 @@ pub enum PillSelection {
 /// shell from the component's resolved pill or tree movement and read by the
 /// fan-out scheduler — never a mirror of the owner's painted selection. One
 /// value covers every tree shape: no open group (`None`), the every-show
-/// `Incoming` group (`AllShows`), and a single open show (`Show`).
+/// `Incoming` group (`AllShows`), and a single open show (`Show`). The tree
+/// opens with every group closed, so the default is `None`: only a group open
+/// commits `AllShows` or `Show`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum PodcastDetailScope {
     /// No per-show episode fetches should run (every tree group closed).
+    #[default]
     None,
     /// Fetch every listed show's downloaded episodes (the `Incoming` group
     /// is open).
-    #[default]
     AllShows,
     /// Fetch only this show's episodes (by the show's provider-native
     /// `library_item_id`): its group is the only open one.

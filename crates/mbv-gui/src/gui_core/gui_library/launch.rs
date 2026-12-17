@@ -16,7 +16,7 @@ pub(super) mod destinations;
 mod feed;
 mod movies;
 mod picks;
-mod podcasts;
+pub(super) mod podcasts;
 mod windows;
 
 use mbv_config::{

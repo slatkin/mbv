@@ -1,7 +1,7 @@
 //! The browse-stack half of the global UI-state reset (change
 //! `separate-data-refresh-from-ui-reset`, row 5.1; issue #745): return every
 //! Emby library's root level to its default browse fields, and every retained
-//! Audiobookshelf state to its default pill fan-out scope. The shell-owned
+//! Audiobookshelf state to the closed-tree detail scope. The shell-owned
 //! browse stack lives here, so the reset of that stack lives here too (design
 //! D3 of `split-tui-gui-clients`: an inherent `impl App` is in the core, and
 //! the `Model` half of the reset stays in the shell). The reset touches no
@@ -18,18 +18,17 @@ impl App {
     /// its root level to default filter/sort/scope fields, retaining fetched
     /// content (no cache invalidation, no refetch). Deep levels are dropped
     /// because the destination's default context is its root. Every retained
-    /// Audiobookshelf podcast state also returns to the default state-pill
-    /// fan-out scope (design D5).
+    /// Audiobookshelf podcast state also returns to the closed-tree scope, the
+    /// shape a reset leaves the tree in.
     pub fn reset_browse_root_defaults(&mut self) {
         for idx in 0..self.libs.len() {
             self.reset_library_browse_root(idx);
         }
-        // The owner's reset pill is `State(All)`; align the shell-owned lazy
-        // fan-out scope so a later refresh does not re-request only the stale
-        // show pill (#745, design D5: state pill => `detail_scope`
-        // `AllShows`).
+        // A reset closes every Podcasts group, so the shell-owned lazy fan-out
+        // scope closes with it: a later refresh re-requests no group's
+        // episodes (#745, design D2/D4 of `podcasts-grouped-tree-view`).
         for state in &mut self.audiobookshelf_browse {
-            state.detail_scope = PodcastDetailScope::AllShows;
+            state.detail_scope = PodcastDetailScope::None;
         }
     }
 

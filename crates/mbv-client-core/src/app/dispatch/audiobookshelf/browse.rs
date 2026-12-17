@@ -252,19 +252,6 @@ impl App {
         }
     }
 
-    /// A state-pill scope commit or a state-scoped list interaction (design
-    /// D5): the required shows are every listed show; arm the bounded
-    /// fan-out.
-    pub fn commit_audiobookshelf_podcast_state_scope(&mut self) {
-        let Some(index) = self.tab.library_index(ServiceKind::Audiobookshelf) else {
-            return;
-        };
-        if let Some(state) = self.audiobookshelf_browse.get_mut(index) {
-            state.detail_scope = PodcastDetailScope::AllShows;
-        }
-        self.start_audiobookshelf_podcast_fan_out(index);
-    }
-
     ///
     /// # Panics
     ///
