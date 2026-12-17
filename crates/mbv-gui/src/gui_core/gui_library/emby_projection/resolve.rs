@@ -75,6 +75,12 @@ pub(in crate::gui_core::gui_library) fn resolve(
     {
         return Some(command);
     }
+    // The summary panel paints above this flat list too, and its branch-scoped
+    // card keys name no flat row, so the Movies destination resolves a card's
+    // item acts as its tree does (change `library-summary-panel` design D4, D7).
+    if presentation == LibraryPresentation::MoviesFlat && is_summary_act(act) {
+        return movies_projection::resolve::resolve(core, lib_idx, act);
+    }
     let projection = core.gui_emby_projection(lib_idx);
     if projection.view.is_favourites_view() {
         return favourites::resolve(
@@ -109,6 +115,33 @@ pub(in crate::gui_core::gui_library) fn resolve(
         | GuiListAct::RowChoice(..)
         // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
         | GuiListAct::Drop(..) => None,
+    }
+}
+
+/// Whether `act` is one of the summary panel's item acts (change
+/// `library-summary-panel` design D1, D4): the panel keys each card by the
+/// branch that paints it, so only the Movies destination names the movie the
+/// card carries.
+fn is_summary_act(act: &GuiListAct) -> bool {
+    match act {
+        GuiListAct::Press(key)
+        | GuiListAct::Activate(key)
+        | GuiListAct::Menu(key)
+        | GuiListAct::RowAction(key, _) => {
+            movies_projection::keys::movies_item_id(key.as_str()).is_some()
+        }
+        GuiListAct::Header(_)
+        | GuiListAct::Layout(_)
+        | GuiListAct::Choose(..)
+        | GuiListAct::RowsInView(_)
+        | GuiListAct::SetMarks(..)
+        | GuiListAct::Toggle(..)
+        | GuiListAct::Rename(..)
+        | GuiListAct::Reorder(..)
+        | GuiListAct::OpenCollection(..)
+        | GuiListAct::OpenRowsInView(_)
+        | GuiListAct::RowChoice(..)
+        | GuiListAct::Drop(..) => false,
     }
 }
 

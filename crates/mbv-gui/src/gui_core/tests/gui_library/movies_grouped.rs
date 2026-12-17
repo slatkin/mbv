@@ -350,11 +350,43 @@ fn the_pick_and_hero_survive_a_grouped_flat_round_trip() {
     );
 }
 
-/// Contract (design D6, change `library-summary-panel` design D4): a movie
-/// picked on the Favourites tab keeps its pick and Hero once it is unfavourited:
-/// the tab disappears, and the tree's letter row holds the highlight.
+/// Contract (change `library-summary-panel` design D4, D7): a Recent card's
+/// press in the Flat mode selects the movie it names, so the panel keeps driving
+/// the movie's Hero after the Grouped / Flat switch — the card's branch-scoped
+/// key names no flat row, and the press resolved nothing before.
 #[test]
-fn an_unfavourited_pick_falls_back_to_its_letter_row() {
+fn a_flat_press_on_a_recent_card_selects_its_movie() {
+    let mut app = movies_app(january_movies(2));
+    set_mode(&mut app, GuiMoviesViewMode::Flat);
+
+    pick(&mut app, "movies-recent:m-2");
+
+    assert_eq!(selection(&mut app), (Some("m-2".to_owned()), true));
+}
+
+/// Contract (change `library-summary-panel` design D7): a Recent card's press in
+/// the Grouped mode highlights the card alone — the tree paints no highlight,
+/// because the stored band names no tree row.
+#[test]
+fn a_grouped_press_on_a_recent_card_leaves_the_tree_unhighlighted() {
+    let mut app = movies_app(january_movies(2));
+
+    pick(&mut app, "movies-recent:m-2");
+
+    assert_eq!(
+        summary_of(&mut app).selected,
+        Some(GuiRowKey::new("movies-recent:m-2")),
+        "the pressed card holds the highlight"
+    );
+    assert_eq!(selection(&mut app), (None, true));
+}
+
+/// Contract (design D6, change `library-summary-panel` design D7): a movie
+/// picked on the Favourites tab keeps its pick and Hero once it is unfavourited:
+/// the tab disappears, and neither surface holds a highlight, because the stored
+/// band names the panel's vanished card rather than a tree row.
+#[test]
+fn an_unfavourited_panel_pick_keeps_its_hero_and_clears_the_highlight() {
     let mut favourite = dated("m-a", "Alpha", "2026-01-01T10:00:00.0000000Z");
     favourite.is_favorite = true;
     let mut app = movies_app(vec![favourite]);
@@ -387,7 +419,7 @@ fn an_unfavourited_pick_falls_back_to_its_letter_row() {
             section.list.selected.map(|key| key.as_str().to_owned()),
             section.hero.is_some()
         ),
-        (Some("movies-letter:m-a".to_owned()), true)
+        (None, true)
     );
 }
 

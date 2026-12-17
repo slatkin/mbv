@@ -17,7 +17,7 @@ use mbv_client_core::App;
 use mbv_emby_model::EmbyItem;
 use mbv_ui_model::sort_filter::effective_sort_str;
 
-use self::keys::{letter_row_id, movies_item_id};
+use self::keys::{is_summary_row, letter_row_id, movies_item_id};
 use super::collection::{GuiCollectionTarget, GuiCollections};
 use super::emby::GuiEmbyRootItems;
 use super::emby_projection::neutral::{PLAIN_COLUMNS, item_row};
@@ -235,7 +235,10 @@ fn picked_in_catalog(
 }
 
 /// The painted row the tree highlights (design D6): the pressed branch's key
-/// while that exact branch still paints the pick, else the pick's letter row.
+/// while that exact branch still paints the pick, and the pick's letter row
+/// while the pressed band names no panel card. A pick on a summary panel card
+/// highlights nothing here: only the clicked surface carries the highlight
+/// (change `library-summary-panel` design D7).
 fn resolve_pick(
     gui: &GuiClientState,
     lib_idx: usize,
@@ -249,10 +252,13 @@ fn resolve_pick(
         .emby_libs
         .get(&lib_idx)
         .and_then(|selection| selection.picked_band.as_deref())
-        .filter(|band| movies_item_id(band) == Some(item_id.as_str()))
-        .filter(|band| rows.iter().any(|row| row.key.as_str() == *band));
-    let selected = band.map_or_else(|| letter_row_id(&item_id), str::to_owned);
-    (Some(selected), Some(item_id))
+        .filter(|band| movies_item_id(band) == Some(item_id.as_str()));
+    let selected = match band {
+        Some(band) if is_summary_row(band) => None,
+        Some(band) if rows.iter().any(|row| row.key.as_str() == band) => Some(band.to_owned()),
+        Some(_) | None => Some(letter_row_id(&item_id)),
+    };
+    (selected, Some(item_id))
 }
 
 /// Whether `lib_idx` names an Emby Movies library (`collection_type ==

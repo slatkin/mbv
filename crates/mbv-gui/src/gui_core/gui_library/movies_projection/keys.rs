@@ -119,6 +119,13 @@ pub(crate) fn letter_row_id(item_id: &str) -> String {
     format!("{LETTER_PREFIX}{item_id}")
 }
 
+/// Whether `row` is a summary panel card's key (change `library-summary-panel`
+/// design D7): the panel paints it above the tree and the tree never does.
+#[must_use]
+pub(crate) fn is_summary_row(row: &str) -> bool {
+    row.starts_with(RECENT_PREFIX) || row.starts_with(FAVOURITE_PREFIX)
+}
+
 /// The item id a branch-scoped movie row key names, `None` for every other
 /// row key: the bridge that keeps the Hero pick stable across Grouped and Flat
 /// modes, the summary panel's tabs, and a band that no longer lists the movie
