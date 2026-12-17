@@ -2,11 +2,12 @@
 //! design D12, row 10.1; change `podcasts-grouped-tree-view` design D4): an
 //! open of an unloaded show catalog starts the TUI's own show-list chain and
 //! the fetched page lands on the App through the GUI tick's drain, a closed
-//! tree fetches no show's episodes, one open show lands that show's episodes
-//! alone, `Incoming` fans out to every listed show, reopening a failed show
-//! retries it, a refresh refetches the open group's episodes beside the show
-//! catalog, an episode select stores the pick, and the presented destination
-//! set names the podcast libraries and restores a saved podcast location. The
+//! tree fetches no show's episodes while a library nobody opened keeps its
+//! launch fan-out, one open show lands that show's episodes alone, `Incoming`
+//! fans out to every listed show, reopening a failed show retries it, a
+//! refresh refetches the open group's episodes beside the show catalog, an
+//! episode select stores the pick, and the presented destination set names the
+//! podcast libraries and restores a saved podcast location. The
 //! Audiobookshelf boundary is the lib event channel, so no request leaves the
 //! process beyond a mocked loopback port's refusal and no worker outlives the
 //! assertion.
@@ -254,10 +255,10 @@ fn a_failed_show_list_load_is_not_retried_by_a_repaint_but_an_open_retries_it() 
     );
 }
 
-/// A Podcasts tree opens with every group closed, and a closed tree fetches no
-/// show's episodes (change `podcasts-grouped-tree-view` design D4): the load
-/// pass commits the closed scope, so the show catalog's own load is the only
-/// one the destination starts.
+/// A user who closed every Podcasts group fetches no show's episodes (change
+/// `podcasts-grouped-tree-view` design D4): the explicit closed state — an
+/// entry the tree stores as `None` — commits the closed scope, so the show
+/// catalog's own load is the only one the destination starts.
 #[test]
 fn a_closed_podcasts_tree_fetches_no_shows_episodes() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -266,6 +267,7 @@ fn a_closed_podcasts_tree_fetches_no_shows_episodes() {
         state.shows = vec![show("show-a", "Show A"), show("show-b", "Show B")];
         state.total = 2;
     });
+    open_group(&mut app, None);
 
     crate::gui_core::test_support::ensure_gui_destination(
         &mut app,
@@ -281,6 +283,43 @@ fn a_closed_podcasts_tree_fetches_no_shows_episodes() {
         detail_marks(&app).is_empty(),
         "the fan-out requested no show's episodes"
     );
+}
+
+/// A library nobody has opened a group of yet is not a closed tree: its load
+/// pass commits `AllShows`, so the flat projection the window still paints
+/// fans out every listed show's episodes (change `podcasts-grouped-tree-view`
+/// row 3.1, review BLOCK: a fresh launch fetched no episodes). The shortcut
+/// the missing entry takes is the one row 4.1 removes with the flat
+/// projection, so this test goes with it.
+#[test]
+fn a_never_opened_podcasts_library_starts_the_launch_fan_out() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = podcast_app();
+    app.edit_audiobookshelf_browse_state_for_test(1, |state| {
+        state.shows = vec![show("show-a", "Show A"), show("show-b", "Show B")];
+        state.total = 2;
+    });
+
+    crate::gui_core::test_support::ensure_gui_destination(
+        &mut app,
+        GuiDestinationKind::Podcasts { lib_idx: 1 },
+    );
+
+    assert_eq!(
+        podcast_state(&app).detail_scope,
+        PodcastDetailScope::AllShows,
+        "an unopened library keeps the launch fan-out"
+    );
+    let marks = detail_marks(&app);
+    assert_eq!(
+        marks
+            .iter()
+            .map(|(show_id, _)| show_id.as_str())
+            .collect::<Vec<_>>(),
+        ["show-a", "show-b"],
+        "the fan-out requested both listed shows"
+    );
+    consume_detail_completions(&mut app, marks.len());
 }
 
 /// Opening `Incoming` lands every listed show's episodes through the core's

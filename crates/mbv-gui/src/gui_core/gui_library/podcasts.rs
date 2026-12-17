@@ -282,7 +282,14 @@ pub(crate) fn open_group(gui: &GuiClientState, lib_idx: usize) -> Option<&GuiPod
 /// episodes, `Incoming` needs every listed show's, and an open show needs its
 /// own.
 pub(crate) fn commit_podcast_group_scope(app: &mut App, gui: &GuiClientState, lib_idx: usize) {
-    let scope = detail_scope(open_group(gui, lib_idx));
+    // A library the user has not opened a group of yet keeps every listed
+    // show's episodes, so the flat projection that is still on screen paints
+    // its launch fan-out. Row 4.1 (the tree projection) removes this
+    // missing-entry fallback, because the tree paints closed by default.
+    let scope = match gui.podcast_open_groups.get(&lib_idx) {
+        None => PodcastDetailScope::AllShows,
+        Some(group) => detail_scope(group.as_ref()),
+    };
     app.set_audiobookshelf_podcast_scope(lib_idx, scope);
 }
 
