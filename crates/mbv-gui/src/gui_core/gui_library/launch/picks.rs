@@ -159,9 +159,11 @@ impl GuiCore {
     }
 
     /// Install the launch picks that do not depend on a Service library catalog
-    /// (Home, Feeds, Emby Favourites by library id, and Playlists), and retain
-    /// the raw saved collections and picks for destinations whose catalog may
-    /// not land in this session.
+    /// (Home, Feeds, and Playlists), and retain the raw saved collections and
+    /// picks for destinations whose catalog may not land in this session. A
+    /// legacy Favourites pick, which names the standalone view this Client
+    /// retired (change `library-summary-panel` design D6), installs nothing:
+    /// [`Self::restore_gui_launch_pick`] drops it.
     pub(super) fn restore_immediate_launch_picks(&mut self, state: &GuiLaunchState) {
         if self.gui.retained_launch_collections.is_empty() && !state.collections.is_empty() {
             self.gui

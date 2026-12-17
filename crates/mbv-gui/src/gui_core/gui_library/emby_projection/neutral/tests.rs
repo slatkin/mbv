@@ -129,6 +129,31 @@ fn dated(id: &str, name: &str, secs_ago: u64) -> EmbyItem {
     item
 }
 
+/// One favourite collection of the active library: a `BoxSet` is a folder, as
+/// the Service returns it, and the root listing does not hold it.
+fn favourite_boxset(id: &str, name: &str) -> EmbyItem {
+    let mut item = make_item(name, "BoxSet");
+    item.id = id.to_string();
+    item.is_folder = true;
+    item
+}
+
+/// Seed the active library's favourites store with `item` and open the panel's
+/// `Favourites` tab: the panel a card's press starts from.
+fn seed_favourite(item: EmbyItem) {
+    let destination = mbv_config::TabIdentity::ServiceLibrary {
+        kind: ServiceKind::Emby,
+        library_id: LIB_ID.to_string(),
+    };
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.favourites.insert(
+            LIB_ID.to_string(),
+            crate::gui_core::gui_library::GuiSectionRequest::landed(vec![item]),
+        );
+        gui.set_summary_tab(destination, GuiSummaryTab::Favourites);
+    });
+}
+
 /// The command one list act of the active library resolves.
 fn resolve(app: &mut App, act: &GuiListAct) -> Option<GuiLibraryCommand> {
     crate::gui_core::test_support::with_stub_gui(app, |core| core.resolve_library_list(act))
@@ -435,6 +460,35 @@ fn a_panel_card_press_keeps_the_hero_and_leaves_the_flat_list_dark() {
         section.hero.map(|hero| hero.title),
         Some("B Movie".to_owned()),
         "the Hero still describes the card's item"
+    );
+}
+
+/// Contract (change `library-summary-panel` design D4, D7): a `Favourites`
+/// card's item is a folder — a `BoxSet`, a Series, an album, or an artist — so
+/// its press paints that item's Hero, as the retired Plain Emby Favourites view
+/// (7d1f1ba46) did, where the `hero_item` gate alone paints none.
+#[test]
+fn a_favourite_collection_card_press_paints_its_hero() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = library_app(vec![dated("m-1", "A Movie", 0)]);
+    seed_favourite(favourite_boxset("box-a", "A Collection"));
+
+    pick(&mut app, "emby-fav:box-a");
+
+    let section = section_of(&mut app);
+    assert_eq!(
+        section.summary.map(|summary| summary.selected),
+        Some(Some(GuiRowKey::new("emby-fav:box-a"))),
+        "the pressed card holds the highlight"
+    );
+    assert_eq!(
+        section.list.selected, None,
+        "the flat list paints no highlight"
+    );
+    assert_eq!(
+        section.hero.map(|hero| hero.title),
+        Some("A Collection".to_owned()),
+        "the favourite collection paints the Hero the retired view painted"
     );
 }
 

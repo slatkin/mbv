@@ -335,14 +335,21 @@ impl GuiCore {
 
     /// The selected row's Hero, when the row paints one (row 8.1): the
     /// resolved row's own Hero gate, and the artwork fetched through the image
-    /// cache at the chain the destination's List layout names.
+    /// cache at the chain the destination's List layout names. A summary panel
+    /// card's pick skips the gate (change `library-summary-panel` design D4,
+    /// D7): a `Favourites` card can paint a Series, a `BoxSet`, an album, or an
+    /// artist — a folder — and the retired Plain Emby Favourites view mapped
+    /// every one of them through `emby_hero`, which paints no gate.
     pub(in crate::gui_core::gui_library) fn emby_hero_for(
         &mut self,
         lib_idx: usize,
         selected: Option<&str>,
     ) -> Option<GuiEmbyHero> {
-        let item = emby_item(&self.app, &self.gui, lib_idx, selected?)?;
-        hero_item(&self.app, lib_idx, &item).then(|| self.hero(lib_idx, &item))
+        let selected = selected?;
+        let item = emby_item(&self.app, &self.gui, lib_idx, selected)?;
+        let paints = summary_card_pick(&self.gui, lib_idx, Some(selected))
+            || hero_item(&self.app, lib_idx, &item);
+        paints.then(|| self.hero(lib_idx, &item))
     }
 
     /// The selected row's Hero facts (row 8.1): the item's facts as the D1
@@ -484,9 +491,11 @@ fn feed_tree_item(
 /// (`hero_item`, `crates/mbv-components/src/emby_library_content.rs`). A folder
 /// paints none, because the Hero describes an item and a folder is a
 /// container; a Movies library additionally admits only a `Movie`, so a
-/// `BoxSet` row — a collection — paints no Hero either. It reads only the
-/// core's Emby library state, so it is a core function the Hero's neighbour
-/// warm reaches through the App it already has.
+/// `BoxSet` row — a collection — paints no Hero either. It gates the list's own
+/// rows alone: a summary panel card's pick skips it ([`GuiCore::emby_hero_for`],
+/// change `library-summary-panel` design D7). It reads only the core's Emby
+/// library state, so it is a core function the Hero's neighbour warm reaches
+/// through the App it already has.
 pub(super) fn hero_item(app: &App, lib_idx: usize, item: &EmbyItem) -> bool {
     if item.is_folder {
         return false;
