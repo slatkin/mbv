@@ -351,17 +351,27 @@ fn the_pick_and_hero_survive_a_grouped_flat_round_trip() {
 }
 
 /// Contract (change `library-summary-panel` design D4, D7): a Recent card's
-/// press in the Flat mode selects the movie it names, so the panel keeps driving
-/// the movie's Hero after the Grouped / Flat switch — the card's branch-scoped
-/// key names no flat row, and the press resolved nothing before.
+/// press in the Flat mode keeps the movie's Hero and leaves the flat list dark —
+/// the card's key names no flat row, so only the panel highlights it, and the
+/// press resolved nothing at all before.
 #[test]
-fn a_flat_press_on_a_recent_card_selects_its_movie() {
+fn a_flat_press_on_a_recent_card_keeps_the_hero_and_leaves_the_list_dark() {
     let mut app = movies_app(january_movies(2));
     set_mode(&mut app, GuiMoviesViewMode::Flat);
 
     pick(&mut app, "movies-recent:m-2");
 
-    assert_eq!(selection(&mut app), (Some("m-2".to_owned()), true));
+    let section = section_of(&mut app);
+    assert_eq!(
+        section.list.selected.map(|key| key.as_str().to_owned()),
+        None,
+        "the flat list paints no highlight"
+    );
+    assert_eq!(
+        section.hero.map(|hero| hero.title),
+        Some("Movie 2".to_owned()),
+        "the Hero still describes the card's movie"
+    );
 }
 
 /// Contract (change `library-summary-panel` design D7): a Recent card's press in

@@ -41,6 +41,7 @@ use super::library_presentation::library_presentation;
 use super::library_view::GuiLibraryView;
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::movies_projection::is_movies_library;
+use super::movies_projection::keys::{is_summary_row, movies_item_id};
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
@@ -230,12 +231,19 @@ impl GuiCore {
         if super::library_view::paints_favourites(&self.gui, lib_idx) {
             return self.emby_favourites_projection(lib_idx);
         }
-        let projection = if super::emby_aggregate::is_member_aggregate(&self.app, lib_idx) {
+        let mut projection = if super::emby_aggregate::is_member_aggregate(&self.app, lib_idx) {
             self.emby_aggregate_projection(lib_idx)
         } else {
             self.emby_plain_projection(lib_idx)
         };
         self.warm_emby_hero_neighbours(lib_idx, &projection);
+        // A summary panel card's press highlights the panel alone (change
+        // `library-summary-panel` design D7): the flat list paints no selected
+        // row while the stored pick is the card's, and the Hero keeps the movie
+        // the card names.
+        if summary_card_pick(&self.gui, lib_idx, projection.selected.as_deref()) {
+            projection.selected = None;
+        }
         projection
     }
 
@@ -378,6 +386,19 @@ impl GuiCore {
             super::movies_projection::hero_layout(&self.app, &self.gui, lib_idx, presentation);
         emby_hero(&mut self.app, layout, item)
     }
+}
+
+/// Whether the flat list's selected row is a summary panel card's pick (change
+/// `library-summary-panel` design D7): the stored band names both the movie the
+/// list highlights and a card's own key, so the panel alone paints it.
+fn summary_card_pick(gui: &GuiClientState, lib_idx: usize, selected: Option<&str>) -> bool {
+    let Some(selected) = selected else {
+        return false;
+    };
+    gui.emby_libs
+        .get(&lib_idx)
+        .and_then(|selection| selection.picked_band.as_deref())
+        .is_some_and(|band| is_summary_row(band) && movies_item_id(band) == Some(selected))
 }
 
 /// The Hero facts for one Emby item (row 8.1; emby-favourites design D6): the

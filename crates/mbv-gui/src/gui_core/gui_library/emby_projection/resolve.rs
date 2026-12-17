@@ -81,6 +81,15 @@ pub(in crate::gui_core::gui_library) fn resolve(
     if presentation == LibraryPresentation::MoviesFlat && is_summary_act(act) {
         return movies_projection::resolve::resolve(core, lib_idx, act);
     }
+    // A flat row's press makes the flat list the pressed surface, so a summary
+    // panel card's stored band no longer holds the highlight (change
+    // `library-summary-panel` design D7).
+    if presentation == LibraryPresentation::MoviesFlat
+        && let GuiListAct::Press(key) = act
+        && movies_projection::keys::movies_item_id(key.as_str()).is_none()
+    {
+        core.gui.emby_libs.entry(lib_idx).or_default().picked_band = None;
+    }
     let projection = core.gui_emby_projection(lib_idx);
     if projection.view.is_favourites_view() {
         return favourites::resolve(
