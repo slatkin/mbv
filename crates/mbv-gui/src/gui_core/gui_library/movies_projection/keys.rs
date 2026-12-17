@@ -1,7 +1,8 @@
 //! The row identities and view-mode vocabulary of the Movies grouped tree
 //! (change `movies-grouped-tree-view` design D2, D4): the top-level section
-//! rows and the branch-scoped item rows, so a movie listed under Recent,
-//! Favourites, and its letter group has one unique key per place.
+//! rows and the branch-scoped item rows, so a movie the summary panel lists
+//! under Recent or Favourites and its letter group holds has one unique key per
+//! place (change `library-summary-panel` design D4).
 
 use super::super::letter_group::GuiLetterGroup;
 
@@ -19,13 +20,12 @@ const SECTION_PREFIX: &str = "movies-section:";
 const RECENT_PREFIX: &str = "movies-recent:";
 const FAVOURITE_PREFIX: &str = "movies-fav:";
 const LETTER_PREFIX: &str = "movies-letter:";
-pub(super) const SPACER: &str = "movies-spacer:letters";
 
 /// The view mode a Movies destination paints: the grouped tree or the full
 /// flat list. Absent saved modes open Grouped.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum GuiMoviesViewMode {
-    /// The grouped Recent, Favourites, and letter tree.
+    /// The grouped letter tree.
     #[default]
     Grouped,
     /// The full flat movie list.
@@ -53,14 +53,12 @@ impl GuiMoviesViewMode {
     }
 }
 
-/// A top-level row of the Movies grouped tree: Recent, Favourites, then one
-/// row for each three-letter group (and `#`) that holds a movie.
+/// A top-level row of the Movies grouped tree: one row for each three-letter
+/// group (and `#`) that holds a movie. The Recent and Favourites categories
+/// paint in the summary panel above the tree (change `library-summary-panel`
+/// design D4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuiMoviesSection {
-    /// The latest six dated movies, newest first.
-    Recent,
-    /// The library's favourited movies in Title order.
-    Favourites,
     /// The movies of one three-letter group (`A-C`..`Y-Z`) or `#`.
     Group(GuiLetterGroup),
 }
@@ -70,20 +68,16 @@ impl GuiMoviesSection {
     #[must_use]
     pub fn key(self) -> String {
         match self {
-            Self::Recent => "recent".to_owned(),
-            Self::Favourites => "favourites".to_owned(),
             Self::Group(group) => group.key().to_owned(),
         }
     }
 
-    /// The section a saved name names, `None` for any other text.
+    /// The section a saved name names, `None` for any other text: the
+    /// categories the summary panel paints now name no tree section (change
+    /// `library-summary-panel` design D6).
     #[must_use]
     pub fn from_key(key: &str) -> Option<Self> {
-        match key {
-            "recent" => Some(Self::Recent),
-            "favourites" => Some(Self::Favourites),
-            _ => GuiLetterGroup::from_key(key).map(Self::Group),
-        }
+        GuiLetterGroup::from_key(key).map(Self::Group)
     }
 
     /// The section row's own key.
@@ -102,20 +96,18 @@ impl GuiMoviesSection {
     #[must_use]
     pub fn title(self) -> String {
         match self {
-            Self::Recent => "Recent".to_owned(),
-            Self::Favourites => "Favourites".to_owned(),
             Self::Group(group) => group.title().to_owned(),
         }
     }
 }
 
-/// The row key of one movie under the `Recent` band.
+/// The row key of one movie in the summary panel's Recent tab.
 #[must_use]
 pub(crate) fn recent_row_id(item_id: &str) -> String {
     format!("{RECENT_PREFIX}{item_id}")
 }
 
-/// The row key of one movie under the `Favourites` band.
+/// The row key of one movie in the summary panel's Favourites tab.
 #[must_use]
 pub(crate) fn favourite_row_id(item_id: &str) -> String {
     format!("{FAVOURITE_PREFIX}{item_id}")
@@ -127,9 +119,17 @@ pub(crate) fn letter_row_id(item_id: &str) -> String {
     format!("{LETTER_PREFIX}{item_id}")
 }
 
+/// Whether `row` is a summary panel card's key (change `library-summary-panel`
+/// design D7): the panel paints it above the tree and the tree never does.
+#[must_use]
+pub(crate) fn is_summary_row(row: &str) -> bool {
+    row.starts_with(RECENT_PREFIX) || row.starts_with(FAVOURITE_PREFIX)
+}
+
 /// The item id a branch-scoped movie row key names, `None` for every other
 /// row key: the bridge that keeps the Hero pick stable across Grouped and Flat
-/// modes and across a band that no longer lists the movie (design D6).
+/// modes, the summary panel's tabs, and a band that no longer lists the movie
+/// (design D6).
 #[must_use]
 pub(crate) fn movies_item_id(row: &str) -> Option<&str> {
     row.strip_prefix(RECENT_PREFIX)

@@ -99,7 +99,6 @@ fn row(key: String, role: GuiRowRole, depth: usize, expandable: bool) -> GuiList
             actions: Vec::new(),
             toggle: false,
         },
-        switch: None,
     }
 }
 
@@ -152,6 +151,7 @@ fn section(frame: GuiListFrame) -> GuiLibrarySection {
         tabs: Vec::new(),
         current_tab: None,
         home_active: false,
+        summary: None,
     }
 }
 

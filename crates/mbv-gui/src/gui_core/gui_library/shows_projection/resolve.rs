@@ -31,8 +31,8 @@ use crate::gui_core::{
 use mbv_ui_msg::QueueInsertAt;
 
 use super::keys::{
-    ShowsBranch, episode_row_id, favourite_row_id, recent_row_id, season_row_id, season_section_id,
-    series_row_id, upcoming_row_id,
+    ShowsBranch, episode_row_id, favourite_row_id, is_favourite_series_card, recent_row_id,
+    season_row_id, season_section_id, series_row_id, upcoming_row_id,
 };
 use super::neutral::{COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY, HERO_SHUFFLE};
 
@@ -95,7 +95,6 @@ pub(in crate::gui_core::gui_library) fn resolve(
         | GuiListAct::Layout(_)
         // Handled above.
         | GuiListAct::OpenCollection(..)
-        | GuiListAct::RowChoice(..)
         // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
         | GuiListAct::Drop(..) => None,
     }
@@ -117,22 +116,19 @@ fn open_rows_in_view(
     let painted = |row: String| keys.iter().any(|key| key.as_str() == row);
     let mut series = Vec::new();
     let mut seasons = Vec::new();
-    let branches = [
-        (ShowsBranch::Favourites, &list.favourite_series),
-        (ShowsBranch::Letter, &list.series),
-    ];
-    for (branch, nodes) in branches {
-        for node in nodes {
-            if painted(series_row_id(branch, &node.id)) {
-                series.push(node.id.clone());
-                if let [season] = node.seasons.as_slice() {
-                    seasons.push((node.id.clone(), season.id.clone()));
-                }
+    // Only the letter tree paints series rows: the summary panel's favourite
+    // series paint flat, so they hold no open row (change
+    // `library-summary-panel` design D4).
+    for node in &list.series {
+        if painted(series_row_id(ShowsBranch::Letter, &node.id)) {
+            series.push(node.id.clone());
+            if let [season] = node.seasons.as_slice() {
+                seasons.push((node.id.clone(), season.id.clone()));
             }
-            for season in &node.seasons {
-                if painted(season_row_id(branch, &node.id, &season.id)) {
-                    seasons.push((node.id.clone(), season.id.clone()));
-                }
+        }
+        for season in &node.seasons {
+            if painted(season_row_id(ShowsBranch::Letter, &node.id, &season.id)) {
+                seasons.push((node.id.clone(), season.id.clone()));
             }
         }
     }
@@ -197,6 +193,13 @@ fn activate(
     key: &GuiRowKey,
 ) -> Option<GuiLibraryCommand> {
     match list_row(list, key)? {
+        // The summary panel paints its favourite series flat, so the card has
+        // no node to open: its double-click plays the series (change
+        // `library-summary-panel` design D4), where the tree's series row uses
+        // the same double-click to open its seasons.
+        ShowsListRow::Series(series) if is_favourite_series_card(key.as_str()) => {
+            Some(play(lib_idx, &series.id))
+        }
         ShowsListRow::Series(_) | ShowsListRow::Season(_) | ShowsListRow::Premiere => None,
         ShowsListRow::Episode(episode) => Some(play(lib_idx, &episode.episode_id)),
         ShowsListRow::Item(row) => Some(play(lib_idx, &row.id)),
@@ -448,7 +451,6 @@ fn body_act(
         // `resolve_hero` handles the two scroll reports.
         | GuiListAct::RowsInView(_)
         | GuiListAct::OpenRowsInView(_)
-        | GuiListAct::RowChoice(..)
         // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
         | GuiListAct::Drop(..) => None,
     }

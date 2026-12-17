@@ -7,7 +7,11 @@
 //! `move-playback-header-into-queue-footer`). One list and one Hero mount from
 //! the neutral section the core mints (design D6): the list through LIBRARY
 //! LIST's FLAT or the TREE level, by the frame's own shape, and the Hero
-//! through HERO BASE, from the section's Hero frame. No bar closes the column
+//! through HERO BASE, from the section's Hero frame. The column's three stacked
+//! parts mount here and only here — the list level's header band, the
+//! destination's summary panel, and the list — so the fixed panel sits between
+//! the other two and no list level carries it (`library-summary-panel` design
+//! D2). No bar closes the column
 //! under the list (`tree-accordion-library-roots` design D8): the list ends a
 //! clear gap above the column's floor.
 //!
@@ -41,14 +45,16 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::GuiLibrarySection;
-use crate::bridge::frame::list::{GuiListFrame, GuiListShape};
+use crate::bridge::frame::list::{GuiListFrame, GuiListShape, GuiRowKey};
+use crate::bridge::frame::summary::GuiSummaryFrame;
 use crate::window::arrangement::{GuiArrangement, HERO_RAIL_WIDTH_PX};
 use crate::window::components::hero::HeroView;
 use crate::window::components::hero_footer::HeroFooter;
 use crate::window::components::library::row_menu::{
     VIEW_DETAIL_INDEX, row_menu_entries, view_detail_entry,
 };
-use crate::window::components::list::{LibraryListView, LibraryTreeView};
+use crate::window::components::list::LibrarySummaryPanel;
+use crate::window::components::list::{LibraryListHeader, LibraryListView, LibraryTreeView};
 use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::library::state::LibraryState;
@@ -84,28 +90,47 @@ fn press_in_panel(library: &LibraryState, lists: &ListStates) {
     lists.close_choices();
 }
 
-/// The shown list's frame handle (design D1 of `share-gui-sections-by-rc`): the
-/// section's handle changes only when the core mints a new section, so the list
-/// frame's handle is rebuilt from it only then. A panel re-render that leaves
-/// the section alone — a divider drag's width — hands the list the same handle,
-/// so the list's props compare equal and it paints nothing.
-fn use_list_frame(
+/// The handles of the two frames the panel mounts besides the Hero (design D1
+/// of `share-gui-sections-by-rc`; `library-summary-panel` design D2): the shown
+/// list's frame and the destination's summary panel frame.
+///
+/// The section's handle changes only when the core mints a new section, so both
+/// handles are rebuilt from it only then. A panel re-render that leaves the
+/// section alone — a divider drag's width, an open menu — hands the levels the
+/// same handles, so their props compare equal and they paint nothing. Both come
+/// from one hook because they share that one condition, and the summary handle
+/// is `None` while the section carries no summary frame, so a destination with
+/// no summary categories mounts no panel.
+fn use_frames(
     section: Option<&SectionRef<GuiLibrarySection>>,
-) -> Option<SectionRef<GuiListFrame>> {
-    let mut cache: CopyValue<Option<(SectionRef<GuiLibrarySection>, SectionRef<GuiListFrame>)>> =
-        use_hook(|| CopyValue::new(None));
-    let section = section?;
+) -> (
+    Option<SectionRef<GuiListFrame>>,
+    Option<SectionRef<GuiSummaryFrame>>,
+) {
+    type Cached = (
+        SectionRef<GuiLibrarySection>,
+        SectionRef<GuiListFrame>,
+        Option<SectionRef<GuiSummaryFrame>>,
+    );
+    let mut cache: CopyValue<Option<Cached>> = use_hook(|| CopyValue::new(None));
+    let Some(section) = section else {
+        return (None, None);
+    };
     let stale = cache
         .peek()
         .as_ref()
-        .is_none_or(|(held, _)| held != section);
+        .is_none_or(|(held, ..)| held != section);
     if stale {
         cache.set(Some((
             section.clone(),
             SectionRef::new(section.list.clone()),
+            section.summary.clone().map(SectionRef::new),
         )));
     }
-    cache.peek().as_ref().map(|(_, frame)| frame.clone())
+    let cached = cache.peek();
+    let list = cached.as_ref().map(|(_, list, _)| list.clone());
+    let summary = cached.as_ref().and_then(|(_, _, summary)| summary.clone());
+    (list, summary)
 }
 
 /// The list the neutral section carries (tasks 6.4, 7.2, and 7.3): one list
@@ -143,9 +168,19 @@ fn hero_painter(neutral: &GuiLibrarySection) -> Option<Element> {
         HeroView {
             frame,
             list: neutral.list.id.clone(),
-            item: neutral.list.selected.clone(),
+            item: hero_item(neutral),
         }
     })
+}
+
+/// The item key the Hero shows (design D4 of `gui-library-first-layout`, design
+/// D7 of `library-summary-panel`): the main list frame's `selected`, which is
+/// the destination's one pick. A pick that names a summary panel card is that
+/// frame's `selected` too — the list paints no row of it — so the overview still
+/// expands the item the panel picked, and the window reads no second frame to
+/// find it.
+fn hero_item(neutral: &GuiLibrarySection) -> Option<GuiRowKey> {
+    neutral.list.selected.clone()
 }
 
 /// The Library composite: the shell the arrangement's regions hang in
@@ -161,9 +196,11 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
     let menu = library.sections.row_menu.cloned();
     // The neutral Library section (design D6): the shown list and Hero frames.
     let neutral = library.sections.library.cloned();
-    // The list's frame through the panel's one handle for it, so a re-render the
-    // section did not change paints no list.
-    let list_frame = use_list_frame(neutral.as_ref());
+    // The list's frame and the destination's summary panel frame, through the
+    // panel's one handle for each, so a re-render the section did not change
+    // paints neither (`library-summary-panel` design D2). The summary handle is
+    // `None` on a destination that offers no summary categories.
+    let (list_frame, summary_frame) = use_frames(neutral.as_ref());
     let ui = library.ui.cloned();
     // The pointer point a row's right-press opened its menu at (design D7,
     // D8): a level's rows write the window's anchor, and the destinations whose
@@ -252,7 +289,15 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                     "data-library-region": "list",
                     class: "flex min-h-0 min-w-0 flex-1 flex-col",
                     style: "background: var(--canvas-library-panel);",
+                    // The header band, then the destination's summary panel
+                    // (`library-summary-panel` design D2), then the list: the
+                    // panel stacks fixed between the two, so opening a node or
+                    // filtering the list leaves it alone.
                     if let Some(section) = list_frame.as_ref() {
+                        LibraryListHeader { section: section.clone() }
+                        if let Some(summary) = summary_frame.as_ref() {
+                            LibrarySummaryPanel { section: summary.clone(), drag: true }
+                        }
                         { list_painter(section) }
                     }
                 }

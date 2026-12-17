@@ -32,7 +32,6 @@ mod item_menu;
 mod launch;
 mod letter_group;
 mod library_presentation;
-mod library_view;
 mod list_layout;
 mod list_notice;
 mod list_sort;
@@ -56,6 +55,7 @@ mod shows_aggregate;
 pub(crate) mod shows_open_loads;
 pub(crate) mod shows_projection;
 pub(crate) mod store;
+mod summary;
 #[cfg(test)]
 pub(crate) use self::aggregate::sync_destination_members;
 #[cfg(test)]
@@ -89,7 +89,6 @@ pub use self::emby_projection::{
     GuiEmbyHero, GuiEmbyProjection, GuiEmbyRow, GuiEmbyRowKind, GuiHeroHeart,
 };
 pub use self::entry_list::{GuiEntryListProjection, GuiEntryRow};
-pub use self::favourites::GuiFavouritesProjection;
 pub(crate) use self::favourites::apply_favourite_change;
 #[cfg(test)]
 pub(crate) use self::favourites::{FavouritesFetch, favourites_fetch};
@@ -118,8 +117,11 @@ pub(crate) use self::launch::destinations::presented_destinations;
 #[cfg(test)]
 pub(crate) use self::list_layout::list_layout;
 pub(crate) use self::list_layout::offered_layout;
+#[cfg(test)]
+pub(crate) use self::list_layout::summary_row_layout;
 pub use self::list_layout::{GuiLayoutList, GuiListLayout};
 pub use self::list_sort::{GuiListSort, GuiListSortFrame, GuiSortTarget};
+pub(in crate::gui_core) use self::list_sort::{install_by_identity, stored_by_identity};
 #[cfg(test)]
 pub(crate) use self::list_sort::{list_sort, set_list_sort};
 pub use self::marks::GuiPlayheadMarks;
@@ -128,10 +130,6 @@ pub(crate) use self::played::apply_played_change;
 
 pub(crate) use self::pick::Pick;
 
-pub use self::library_view::GuiLibraryView;
-#[cfg(test)]
-pub(crate) use self::library_view::library_view;
-pub(crate) use self::podcasts::GuiPodcastGroup;
 pub use self::podcasts::GuiPodcastsSelection;
 pub use self::podcasts_projection::{GuiPodcastEpisodeId, GuiPodcastsHero, GuiPodcastsProjection};
 #[cfg(test)]

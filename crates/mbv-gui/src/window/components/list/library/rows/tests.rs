@@ -70,7 +70,6 @@ fn row(key: &str, title: &str, role: GuiRowRole) -> GuiListRowFrame {
             actions: Vec::new(),
             toggle: false,
         },
-        switch: None,
     }
 }
 

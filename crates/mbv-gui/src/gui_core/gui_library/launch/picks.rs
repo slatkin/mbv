@@ -1,10 +1,9 @@
 //! Per-list selected-item persistence and restore for [`GuiLaunchState`]: every
 //! GUI list (Home, Feeds, Music — both album and artist page, Shows, plain and
-//! feed-view Emby libraries including Favourites, Audiobooks, Podcasts, and the
-//! Playlists screen) saves and restores its selected item by stable identity.
+//! feed-view Emby libraries, Audiobooks, Podcasts, and the Playlists screen)
+//! saves and restores its selected item by stable identity.
 
 use mbv_config::{GuiLaunchListPick, GuiLaunchPickScope, GuiLaunchState, TabIdentity};
-use mbv_queue::ServiceKind;
 
 use super::destinations::{destination_identity, presented_destinations};
 use super::{GuiCore, LaunchDestination};
@@ -45,24 +44,6 @@ impl GuiCore {
             };
             presented_ids.push(destination.clone());
             self.push_destination_picks(kind, &destination, &mut picks);
-        }
-        // Carry forward Favourites picks keyed by Emby library id whose library
-        // is not yet presented in this session.
-        for (library_id, pick) in &self.gui.favourites_picks {
-            let Some(item_key) = pick.saved() else {
-                continue;
-            };
-            let destination = TabIdentity::ServiceLibrary {
-                kind: ServiceKind::Emby,
-                library_id: library_id.clone(),
-            };
-            if !has_pick(&picks, &destination, GuiLaunchPickScope::Favourites) {
-                picks.push(GuiLaunchListPick {
-                    destination,
-                    scope: GuiLaunchPickScope::Favourites,
-                    item_key: item_key.clone(),
-                });
-            }
         }
         // Preserve retained picks for destinations not currently presented
         // (e.g. an offline or still-connecting Service) so saving on change
@@ -119,19 +100,6 @@ impl GuiCore {
                     picks.push(GuiLaunchListPick {
                         destination: destination.clone(),
                         scope: GuiLaunchPickScope::Primary,
-                        item_key: item_key.clone(),
-                    });
-                }
-                if let Some(library_id) = self.app.emby_library_id(lib_idx)
-                    && let Some(item_key) = self
-                        .gui
-                        .favourites_picks
-                        .get(library_id)
-                        .and_then(|pick| pick.saved())
-                {
-                    picks.push(GuiLaunchListPick {
-                        destination: destination.clone(),
-                        scope: GuiLaunchPickScope::Favourites,
                         item_key: item_key.clone(),
                     });
                 }
@@ -194,9 +162,11 @@ impl GuiCore {
     }
 
     /// Install the launch picks that do not depend on a Service library catalog
-    /// (Home, Feeds, Emby Favourites by library id, and Playlists), and retain
-    /// the raw saved collections and picks for destinations whose catalog may
-    /// not land in this session.
+    /// (Home, Feeds, and Playlists), and retain the raw saved collections and
+    /// picks for destinations whose catalog may not land in this session. A
+    /// legacy Favourites pick, which names the standalone view this Client
+    /// retired (change `library-summary-panel` design D6), installs nothing:
+    /// [`Self::restore_gui_launch_pick`] drops it.
     pub(super) fn restore_immediate_launch_picks(&mut self, state: &GuiLaunchState) {
         if self.gui.retained_launch_collections.is_empty() && !state.collections.is_empty() {
             self.gui
@@ -220,29 +190,13 @@ impl GuiCore {
                         self.gui.home_selection.set(row);
                     }
                 }
-                (TabIdentity::Feeds, GuiLaunchPickScope::Primary) => {
-                    if self.gui.feeds_selection.picked_entry.saved().is_none() {
-                        self.gui
-                            .feeds_selection
-                            .picked_entry
-                            .set(pick.item_key.clone());
-                    }
-                }
-                (
-                    TabIdentity::ServiceLibrary {
-                        kind: ServiceKind::Emby,
-                        library_id,
-                    },
-                    GuiLaunchPickScope::Favourites,
-                ) => {
-                    let slot = self
-                        .gui
-                        .favourites_picks
-                        .entry(library_id.clone())
-                        .or_default();
-                    if slot.saved().is_none() {
-                        slot.set(pick.item_key.clone());
-                    }
+                (TabIdentity::Feeds, GuiLaunchPickScope::Primary)
+                    if self.gui.feeds_selection.picked_entry.saved().is_none() =>
+                {
+                    self.gui
+                        .feeds_selection
+                        .picked_entry
+                        .set(pick.item_key.clone());
                 }
                 _ => {}
             }
@@ -252,6 +206,10 @@ impl GuiCore {
     /// Restore one catalog-backed list pick. Returns `false` while its Service
     /// catalog can still land so the caller retries.
     pub(super) fn restore_gui_launch_pick(&mut self, pick: &GuiLaunchListPick) -> bool {
+        // A Favourites pick names the standalone view this Client retired
+        // (change `library-summary-panel` design D6): an older launch file still
+        // loads, and its entry is dropped rather than restored onto the
+        // library's own list.
         if matches!(pick.destination, TabIdentity::Home | TabIdentity::Feeds)
             || pick.scope == GuiLaunchPickScope::Favourites
         {

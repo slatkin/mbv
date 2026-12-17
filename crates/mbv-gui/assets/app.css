@@ -2903,6 +2903,37 @@ button:disabled {
 	--queue-title-tone: var(--ef-fg);
 }
 
+/* The summary panel Carousel card's hover controls: a translucent scrim
+   centered over the card's art box instead of the list rows' trailing opaque
+   bar. `pointer-events: none` lets a click outside the buttons reach the card
+   face underneath (selecting into the Hero or opening the context menu), while
+   the buttons themselves re-enable `pointer-events: auto` and sit on circular
+   shaded pills so the glyphs read over bright artwork. */
+[data-summary-card] .row-hover-actions {
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: auto;
+	height: var(--summary-card-art-height, 148px);
+	justify-content: center;
+	gap: 8px;
+	padding-inline: 0;
+	border-radius: 3px;
+	background: var(--canvas-modal-scrim);
+	pointer-events: none;
+}
+[data-summary-card] .row-hover-row:hover .row-hover-actions {
+	background-image: none !important;
+}
+[data-summary-card] .row-hover-actions [data-control='hover-action'] {
+	pointer-events: auto;
+	--control-width: 32px;
+	--control-height: 32px;
+	--control-radius: 9999px;
+	--control-fill: var(--canvas-thumb-track);
+	--control-ink: var(--canvas-heading);
+}
+
 @layer base {
 	* {
 		@apply border-border outline-ring/50;

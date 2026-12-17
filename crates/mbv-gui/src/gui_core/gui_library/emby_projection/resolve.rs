@@ -5,8 +5,8 @@
 //! press, key, hover, and header paths send today, so no destination behaviour
 //! moves into the window.
 //!
-//! A plain library, an aggregate, and its Favourites view carry one row frame,
-//! so every row act resolves the same way on each. A letter heading and a key a
+//! A plain library and an aggregate carry one row frame, so every row act
+//! resolves the same way on each. A letter heading and a key a
 //! repaint no longer carries name no row, so every row act on them runs
 //! nothing. A feed-view `homevideos` library paints its group tree instead, so
 //! its acts are that tree's (change `homevideos-grouped-tree-view` design D1,
@@ -30,24 +30,22 @@ use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiR
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::GuiRowArtScope;
 use crate::gui_core::{
-    GuiCore, GuiDestinationKind, GuiEmbyProjection, GuiEmbyRow, GuiEmbyRowKind, GuiLibraryMenuRow,
-    GuiLibraryView, GuiRowDestination, GuiRowVerb,
+    GuiCore, GuiEmbyProjection, GuiEmbyRow, GuiEmbyRowKind, GuiLibraryMenuRow, GuiRowDestination,
+    GuiRowVerb,
 };
 use mbv_ui_msg::QueueInsertAt;
 
-use super::super::favourites::resolve::{self as favourites, GuiFavouritesListContext};
 use super::super::library_presentation::{LibraryPresentation, library_presentation};
 use super::super::movies_projection;
-use super::neutral::{COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY, VIEW_CHOICE_ID};
+use super::neutral::{COLLECTIONS_CHOICE_ID, HERO_ENQUEUE, HERO_PLAY};
 
 /// The command a plain Emby list act runs today (design D7, task 3.3).
 ///
 /// `None` while the act runs no core command: the act names no item row (a
 /// letter heading, or a key a repaint no longer holds), the row offers no such
 /// control (Shuffle outside a collection row), the header carries no control
-/// the act names (Sort outside the All view's sort control), or the act names a
-/// dropdown entry the
-/// destination does not offer.
+/// the act names, or the act names a dropdown entry the selector does not
+/// offer.
 pub(in crate::gui_core::gui_library) fn resolve(
     core: &mut GuiCore,
     lib_idx: usize,
@@ -75,17 +73,39 @@ pub(in crate::gui_core::gui_library) fn resolve(
     {
         return Some(command);
     }
-    let projection = core.gui_emby_projection(lib_idx);
-    if projection.view.is_favourites_view() {
-        return favourites::resolve(
-            &GuiFavouritesListContext {
-                list: projection.favourites.as_ref()?,
-                lib_idx,
-                destination: GuiDestinationKind::Library { lib_idx },
-            },
-            act,
-        );
+    // The summary panel paints above this flat list too, and its branch-scoped
+    // card keys name no flat row, so the Movies destination resolves a card's
+    // item acts as its tree does (change `library-summary-panel` design D4, D7).
+    if presentation == LibraryPresentation::MoviesFlat && is_summary_act(act) {
+        return movies_projection::resolve::resolve(core, lib_idx, act);
     }
+    // A flat row's press makes the flat list the pressed surface, so a summary
+    // panel card's stored band no longer holds the highlight (change
+    // `library-summary-panel` design D7).
+    if presentation == LibraryPresentation::MoviesFlat
+        && let GuiListAct::Press(key) = act
+        && movies_projection::keys::movies_item_id(key.as_str()).is_none()
+    {
+        core.gui.emby_libs.entry(lib_idx).or_default().picked_band = None;
+    }
+    // The plain library's own summary panel paints above this flat list too
+    // (change `library-summary-panel` design D4), so a card's branch-scoped key
+    // names the item it paints and the destination resolves its item acts over
+    // that item.
+    if presentation == LibraryPresentation::Flat
+        && let Some(command) = summary_card_act(core, lib_idx, act)
+    {
+        return Some(command);
+    }
+    // A flat row's press makes the flat list the pressed surface, so a summary
+    // panel card's stored band no longer holds the highlight (change
+    // `library-summary-panel` design D7).
+    if presentation == LibraryPresentation::Flat
+        && let GuiListAct::Press(_) = act
+    {
+        core.gui.emby_libs.entry(lib_idx).or_default().picked_band = None;
+    }
+    let projection = core.gui_emby_projection(lib_idx);
     match act {
         GuiListAct::Press(key) => press(lib_idx, &projection, key),
         GuiListAct::Activate(key) => activate(lib_idx, &projection, key),
@@ -93,7 +113,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::RowAction(key, action) => row_action(lib_idx, &projection, key, *action),
         GuiListAct::Header(act) => header(&projection, *act),
         GuiListAct::Layout(layout) => layout_command(GuiLayoutList::Library(lib_idx), *layout),
-        GuiListAct::Choose(id, key) => choose(lib_idx, &projection, id, key),
+        GuiListAct::Choose(id, key) => choose(&projection, id, key),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(&projection, keys)),
         // The list is flat, so it carries no open control, no rename draft, and
         // no reorder, and no open parent paints for the open-parent report to
@@ -106,9 +126,79 @@ pub(in crate::gui_core::gui_library) fn resolve(
         | GuiListAct::Reorder(..)
         | GuiListAct::OpenCollection(..)
         | GuiListAct::OpenRowsInView(_)
-        | GuiListAct::RowChoice(..)
         // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
         | GuiListAct::Drop(..) => None,
+    }
+}
+
+/// The command a plain library summary panel card's act runs (change
+/// `library-summary-panel` design D4, D7): the card's key carries the item's
+/// stable Service id, so its press selects that item into the Hero and keeps the
+/// card's key as the pressed band — the panel alone highlights it — while its
+/// other item acts name the item the flat list's own rows name. `None` for every
+/// act that names no card, which is what the flat list's own rows resolve.
+fn summary_card_act(
+    core: &mut GuiCore,
+    lib_idx: usize,
+    act: &GuiListAct,
+) -> Option<GuiLibraryCommand> {
+    match act {
+        GuiListAct::Press(key) => {
+            let item_id = super::summary_item_id(key.as_str())?.to_owned();
+            core.gui.emby_libs.entry(lib_idx).or_default().picked_band =
+                Some(key.as_str().to_owned());
+            Some(row_act(lib_idx, GuiRowVerb::Select, item_id))
+        }
+        GuiListAct::Activate(key) => Some(row_act(
+            lib_idx,
+            GuiRowVerb::Play,
+            super::summary_item_id(key.as_str())?.to_owned(),
+        )),
+        GuiListAct::Menu(key) => Some(GuiLibraryCommand::RowMenu {
+            row: GuiLibraryMenuRow::Emby(super::summary_item_id(key.as_str())?.to_owned()),
+        }),
+        GuiListAct::RowAction(key, action) => {
+            let item_id = super::summary_item_id(key.as_str())?;
+            let item = super::emby_item(&core.app, &core.gui, lib_idx, item_id)?;
+            row_action_of(lib_idx, item_id, super::rows::row_kind(&item), *action)
+        }
+        GuiListAct::Header(_)
+        | GuiListAct::Layout(_)
+        | GuiListAct::Choose(..)
+        | GuiListAct::RowsInView(_)
+        | GuiListAct::SetMarks(..)
+        | GuiListAct::Toggle(..)
+        | GuiListAct::Rename(..)
+        | GuiListAct::Reorder(..)
+        | GuiListAct::OpenCollection(..)
+        | GuiListAct::OpenRowsInView(_)
+        | GuiListAct::Drop(..) => None,
+    }
+}
+
+/// Whether `act` is one of the summary panel's item acts (change
+/// `library-summary-panel` design D1, D4): the panel keys each card by the
+/// branch that paints it, so only the Movies destination names the movie the
+/// card carries.
+fn is_summary_act(act: &GuiListAct) -> bool {
+    match act {
+        GuiListAct::Press(key)
+        | GuiListAct::Activate(key)
+        | GuiListAct::Menu(key)
+        | GuiListAct::RowAction(key, _) => {
+            movies_projection::keys::movies_item_id(key.as_str()).is_some()
+        }
+        GuiListAct::Header(_)
+        | GuiListAct::Layout(_)
+        | GuiListAct::Choose(..)
+        | GuiListAct::RowsInView(_)
+        | GuiListAct::SetMarks(..)
+        | GuiListAct::Toggle(..)
+        | GuiListAct::Rename(..)
+        | GuiListAct::Reorder(..)
+        | GuiListAct::OpenCollection(..)
+        | GuiListAct::OpenRowsInView(_)
+        | GuiListAct::Drop(..) => false,
     }
 }
 
@@ -175,16 +265,28 @@ fn row_action(
     action: GuiRowActionId,
 ) -> Option<GuiLibraryCommand> {
     let row = item_row(list, key)?;
+    row_action_of(lib_idx, &row.id, row.kind, action)
+}
+
+/// The command one row's hover control runs (design D3, D4), by the item the
+/// row names and the kind it paints: the flat list's own rows and the summary
+/// panel's cards resolve the same controls.
+fn row_action_of(
+    lib_idx: usize,
+    id: &str,
+    kind: GuiEmbyRowKind,
+    action: GuiRowActionId,
+) -> Option<GuiLibraryCommand> {
     match action {
-        GuiRowActionId::Play => Some(row_act(lib_idx, GuiRowVerb::Play, row.id.clone())),
+        GuiRowActionId::Play => Some(row_act(lib_idx, GuiRowVerb::Play, id.to_owned())),
         GuiRowActionId::Enqueue => Some(row_act(
             lib_idx,
             GuiRowVerb::Queue(QueueInsertAt::Tail),
-            row.id.clone(),
+            id.to_owned(),
         )),
         GuiRowActionId::Shuffle => {
-            (row.kind == GuiEmbyRowKind::Collection).then(|| GuiLibraryCommand::Shuffle {
-                row: GuiLibraryMenuRow::Emby(row.id.clone()),
+            (kind == GuiEmbyRowKind::Collection).then(|| GuiLibraryCommand::Shuffle {
+                row: GuiLibraryMenuRow::Emby(id.to_owned()),
             })
         }
         // A plain Emby library offers no delete control on a row.
@@ -192,7 +294,7 @@ fn row_action(
     }
 }
 
-/// The header's presses (design D7): Sort sets the All view's sort through the
+/// The header's presses (design D7): Sort sets the list's sort through the
 /// target its control carries, and Refresh reloads the library in place — the
 /// flat list names no album id.
 fn header(list: &GuiEmbyProjection, act: GuiListHeaderAct) -> Option<GuiLibraryCommand> {
@@ -209,13 +311,10 @@ fn header(list: &GuiEmbyProjection, act: GuiListHeaderAct) -> Option<GuiLibraryC
     }
 }
 
-/// A header dropdown's press (design D7; user requirement, one view dropdown):
-/// the member selector toggles its library or selects All, and the view
-/// dropdown selects one of the destination's own views. A choice id the list
-/// carries no control for runs nothing, and so does an entry the destination
-/// does not offer.
+/// A header dropdown's press (design D7): the member selector toggles its
+/// library or selects All. A choice id the list carries no control for runs
+/// nothing, and so does an entry the selector does not offer.
 fn choose(
-    lib_idx: usize,
     list: &GuiEmbyProjection,
     id: &GuiChoiceId,
     key: &GuiChoiceKey,
@@ -225,18 +324,8 @@ fn choose(
             .collections
             .as_ref()
             .map(|collections| collections.pressed(key.as_str())),
-        VIEW_CHOICE_ID => view_command(lib_idx, key),
         _ => None,
     }
-}
-
-/// The view a dropdown entry names (design D7; emby-favourites design D5): one
-/// of the plain Emby destination's own choices, never a Shows-only view.
-fn view_command(lib_idx: usize, key: &GuiChoiceKey) -> Option<GuiLibraryCommand> {
-    let view = GuiLibraryView::from_key(key.as_str())?;
-    GuiLibraryView::choices(GuiDestinationKind::Library { lib_idx })
-        .contains(&view)
-        .then_some(GuiLibraryCommand::LibrarySetView { lib_idx, view })
 }
 
 /// The item row a key names in the carried list (design D6): the key is the
@@ -270,9 +359,6 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
         LibraryPresentation::Flat | LibraryPresentation::MoviesFlat => {}
     }
     let projection = core.gui_emby_projection(lib_idx);
-    if projection.view.is_favourites_view() {
-        return favourites::resolve_hero(projection.favourites.as_ref()?, act);
-    }
     match act {
         GuiHeroAct::Action(id) => hero_action(lib_idx, &selected_row(&projection)?, id),
         GuiHeroAct::SetFavourite(favourite) => set_favourite(&projection, *favourite),

@@ -1,32 +1,22 @@
 //! Frame builders that more than one section's neutral projection paints the
-//! same way: the Hero's action row, its larger unit's name and its short facts
-//! as meta entries, a letter heading, a duration segment, and the `Incoming`
-//! band's rolling-window switch.
-
-use mbv_ui_model::feed::IncomingWindow;
+//! same way: an item row, the Hero's action row, its larger unit's name and its
+//! short facts as meta entries, a letter heading, a duration segment, and the
+//! rolling-window options a Homevideos band and the summary panel's toolbar
+//! share.
 
 use crate::bridge::frame::hero::{
     GuiHeroActionFrame, GuiHeroActionId, GuiHeroFactRowFrame, GuiHeroMetaFrame,
 };
+use crate::bridge::frame::library::{GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame};
 use crate::bridge::frame::list::{
-    GuiChoiceKey, GuiListHeadingFrame, GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame,
-    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiRowSwitchFrame,
-    GuiRowSwitchOptionFrame, GuiServiceMarkFrame,
+    GuiHomeRowStateFrame, GuiListHeadingFrame, GuiListRowFrame, GuiMetaKindFrame,
+    GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
+    GuiRowRole, GuiServiceMarkFrame,
 };
 use crate::gui_core::GuiHeroFacts;
 
-/// The `Incoming` band's rolling-window choices, in paint order (change
-/// `homevideos-grouped-tree-view` design D3, D4): the option key a `RowChoice`
-/// act names, which the control also paints as its label, and the window it
-/// selects.
-const WINDOW_CHOICES: [(&str, IncomingWindow); 3] = [
-    ("7d", IncomingWindow::Days7),
-    ("14d", IncomingWindow::Days14),
-    ("30d", IncomingWindow::Days30),
-];
-
-/// The accessible name of the `Incoming` band's window switch.
-const WINDOW_SWITCH_LABEL: &str = "Incoming window";
+use super::artwork::{GuiRowArt, GuiRowMediaKind};
+use mbv_ui_model::feed::IncomingWindow;
 
 /// The child count a tree parent row paints: `32 albums`, in the singular when
 /// the count is one.
@@ -49,6 +39,56 @@ pub(in crate::gui_core) fn child_count_segment(count: usize, noun: &str) -> GuiM
 /// child.
 pub(super) fn child_count(count: usize, noun: &str) -> Option<GuiMetaSegmentFrame> {
     (count > 0).then(|| child_count_segment(count, noun))
+}
+
+/// One item row (change `library-summary-panel` design D4): a flat `Leaf` at
+/// depth zero that paints the item's own labels, its date, its play state, its
+/// art, and its hover controls, and no number, fact run, column, description,
+/// span, or child. A summary panel's card and a flat list's row are the one
+/// shape, so each row builder hands over what its item says and nothing else.
+///
+/// `trailing` is the row's date, which paints as its `Date` segment. A caller
+/// that places the row under a band — the Podcasts tree's episode rows — sets
+/// its role and depth after the build.
+pub(in crate::gui_core::gui_library) fn item_row(
+    key: String,
+    title: String,
+    subtitle: Option<String>,
+    trailing: Option<String>,
+    play: Option<GuiHomeRowStateFrame>,
+    art: &GuiRowArt,
+    media: GuiRowMediaKind,
+    actions: Vec<GuiRowActionId>,
+) -> GuiListRowFrame {
+    GuiListRowFrame {
+        key: GuiRowKey::new(key),
+        role: GuiRowRole::Leaf,
+        depth: 0,
+        cells: GuiRowCellsFrame {
+            number: None,
+            title,
+            subtitle,
+            facts: Vec::new(),
+            trailing: trailing.map(|text| GuiMetaSegmentFrame {
+                text,
+                kind: GuiMetaKindFrame::Date,
+            }),
+        },
+        columns: Vec::new(),
+        description: None,
+        play,
+        playing: false,
+        span: None,
+        art: Some(row_thumb_frame(
+            &GuiRowArtFrame::from(art),
+            GuiRowMediaKindFrame::from(media),
+        )),
+        expandable: false,
+        hover_actions: GuiRowActionsFrame {
+            actions,
+            toggle: false,
+        },
+    }
 }
 
 /// The gap between two sections: a `Spacer` row, which paints no cell, takes no
@@ -76,7 +116,6 @@ pub(super) fn spacer_row(key: String) -> GuiListRowFrame {
             actions: Vec::new(),
             toggle: false,
         },
-        switch: None,
     }
 }
 
@@ -145,7 +184,6 @@ pub(super) fn letter_heading(key: String, letter: char) -> GuiListRowFrame {
             actions: Vec::new(),
             toggle: false,
         },
-        switch: None,
     }
 }
 
@@ -168,28 +206,22 @@ pub(super) fn heading_mark(mark: GuiServiceMarkFrame, label: Option<&str>) -> Gu
     }
 }
 
-/// The `Incoming` band's rolling-window switch (change
-/// `homevideos-grouped-tree-view` design D4; change
-/// `podcasts-grouped-tree-view` design D4 shares it): one option per window,
-/// the active one marked, each option's key the string a `RowChoice` act names.
-pub(super) fn window_switch(window: IncomingWindow) -> GuiRowSwitchFrame {
-    GuiRowSwitchFrame {
-        label: WINDOW_SWITCH_LABEL.to_owned(),
-        options: WINDOW_CHOICES
-            .iter()
-            .map(|(key, choice)| GuiRowSwitchOptionFrame {
-                key: GuiChoiceKey::new(*key),
-                label: (*key).to_owned(),
-                active: *choice == window,
-            })
-            .collect(),
-    }
-}
+/// The `7d` / `14d` / `30d` rolling-window options, in paint order (change
+/// `homevideos-grouped-tree-view` design D3, D4; change `library-summary-panel`
+/// design D1): the key an act names, which a switch also paints as its label,
+/// and the window it selects. The Homevideos band's switch and the summary
+/// panel's toolbar paint the one vocabulary, so a key names one window wherever
+/// it is pressed.
+pub(in crate::gui_core) const WINDOW_CHOICES: [(&str, IncomingWindow); 3] = [
+    ("7d", IncomingWindow::Days7),
+    ("14d", IncomingWindow::Days14),
+    ("30d", IncomingWindow::Days30),
+];
 
-/// The window a switch option `key` selects (design D3, D4): the mirror of
-/// [`window_switch`], so the option a `RowChoice` act names and the option the
-/// band paints are one vocabulary. `None` for an option key no band paints.
-pub(super) fn window_choice(key: &str) -> Option<IncomingWindow> {
+/// The rolling window one window option's key names: the mirror of the switch
+/// that paints [`WINDOW_CHOICES`], so the option a press names and the option a
+/// control paints are one vocabulary. `None` for a key no switch paints.
+pub(in crate::gui_core) fn window_choice(key: &str) -> Option<IncomingWindow> {
     WINDOW_CHOICES
         .iter()
         .find(|(option, _)| *option == key)

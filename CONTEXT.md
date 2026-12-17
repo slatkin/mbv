@@ -386,7 +386,7 @@ An Emby announcement of a future episode. It shows in TV `Upcoming`. It is not a
 _Avoid_: upcoming episode, placeholder episode
 
 ### Favourite
-The Emby per-user favourite flag on one item. The flag lives on the Emby server (`UserData.IsFavorite`), set and cleared through the user's favourite endpoints, and mbv mirrors it on every copy it holds. It is never an mbv-owned list, rating, or bookmark, and a library's Favourites view lists only that library's favourites.
+The Emby per-user favourite flag on one item. The flag lives on the Emby server (`UserData.IsFavorite`), set and cleared through the user's favourite endpoints, and mbv mirrors it on every copy it holds. It is never an mbv-owned list, rating, or bookmark, and a library's `Favourites` tab lists only that library's favourites.
 _Avoid_: star, like, bookmark
 
 ### Media-list row
@@ -551,15 +551,19 @@ _Avoid_: destination panel, library screen
 The GUI Client's Library panel, beside its Queue panel. The design canvas specifies it. The GUI front end holds its interaction state (hover, scroll, open tree nodes, filter text). It holds no cursor and no focus inside the panel. Its keys go to the *Pointer target* ([ADR 0040](docs/adr/0040-gui-key-target-follows-the-pointer.md)). The Client core holds its data selection (destination, selected collections, each Music destination's open collection and kept Hero album, the Hero's item), its Service data, and its actions ([ADR 0036](docs/adr/0036-gui-library-panel-owns-its-interaction-state.md)).
 _Avoid_: GUI library screen, Library panel (bare, for the GUI's)
 
+### Library summary panel
+The fixed-height tabbed panel a *GUI Library panel* mounts between its list header and its main list or tree: a 32 px band-styled tab bar over a 220 px body, always open, and never scrolled away by the list under it. Its tabs hold the destination's newest items (`Recent`; under a rolling `7d`, `14d`, or `30d` window on an *Emby homevideos feed view* and on an Audiobookshelf Podcasts library), a Shows destination's premieres (`Upcoming`, display-only), and its favourites (`Favourites`, while the destination holds one, and an unfavourite that empties it returns the panel to `Recent`). A Podcasts library holds `Recent` alone: its downloaded episodes newest first by publish date, with no undated episode, filled when the library opens so they paint with every show closed, and no `Favourites` or `Upcoming` tab. The tab bar also carries the window switch where the tab offers one, a Hide played toggle wherever the tab holds played rows, and the Carousel / List mode switch. Carousel mode paints one strip of shape-sized cards, three or more at a time and more as the column widens, and its `<` and `>` controls and the mouse wheel step one item at a time and select it into the Hero. List mode paints five 44 px rows in the same 220 px body, with the marks, menu, and drag every list row carries. A Movies library and a plain Emby library cap `Recent` at the 20 newest dated items, and a plain Emby library lists collections first in `Favourites`. The mode, Hide played, and the rolling window persist per library; the active tab is per destination and starts on `Recent` ([ADR 0036](docs/adr/0036-gui-library-panel-owns-its-interaction-state.md)). Emby Shows, Emby Movies in Grouped and Flat mode, an *Emby homevideos feed view*, an Audiobookshelf Podcasts library, and a plain Emby library paint it; Home, Music, Audiobooks, Feeds, Search, and Playlists paint none, and the list header's `/` filter leaves it unchanged. It differs from the *List layout*, which sizes a flat list's rows, and from a *Collection row*, which opens below it in the tree.
+_Avoid_: summary band, Recent band, Incoming band, summary strip, Favourites view
+
 ### Collection row
-The expandable top-level row of a *Tree list*: it names one collection of a Music destination, one group of an *Emby homevideos feed view* (Incoming, Favourites, or a folder), or one group of a Podcasts library (Incoming or one subscribed show). An open one shows that collection's artist rows or that group's video rows one depth deeper under it. A press on it picks nothing and opens no menu: only the toggle opens and closes it. The Incoming row also carries an inline single-choice control for its window.
+The expandable top-level row of a *Tree list*: it names one collection of a Music destination, one folder of an *Emby homevideos feed view*, or one show of a Podcasts library. An open one shows that collection's artist rows or that show's episode rows one depth deeper under it. A press on it picks nothing and opens no menu: only the toggle opens and closes it.
 
 ### Shows section row
-An expandable top-level row of the Shows *Tree list*: Recent, Upcoming, Favourites, or one series letter. It behaves as a *Collection row* does. Recent shows open until the user opens or closes another.
+An expandable top-level row of the Shows *Tree list*: one three-letter series group (`A-C` through `Y-Z`, with `#` last). It behaves as a *Collection row* does. Recent, Upcoming, and Favourites are the *Library summary panel*'s tabs, so the tree holds no row for them. At most one group shows open, and all start closed when no open group is saved.
 _Avoid_: view, category, Shows mode (for the GUI)
 
 ### Movies section row
-An expandable top-level row of a Movies library's grouped *Tree list*: Recent, Favourites, or one three-letter group. It behaves as a *Collection row* does. At most one shows open without a filter, and all start closed when no open section is saved.
+An expandable top-level row of a Movies library's grouped *Tree list*: one three-letter group. It behaves as a *Collection row* does. Recent and Favourites are the *Library summary panel*'s tabs, so the grouped tree holds only groups. At most one shows open without a filter, and all start closed when no open section is saved.
 _Avoid_: view, category, Movies mode (for the GUI)
 
 ### Pinned row
@@ -602,7 +606,7 @@ The pick on the Emby and Subsonic pages' setup forms that sets `[emby.music]` or
 _Avoid_: library mode, view mode, folder view
 
 ### List layout
-The arrangement of a flat *GUI Library panel* list: Compact list, Large list, or Thumbnails. It is core state of the destination, kept beside the *List sort* and saved with it, so two libraries of the same kind keep separate layouts and a launch location without one opens every destination in Compact list. Home, a plain non-movie Emby library, a Movies library in Flat mode, Audiobooks, Feeds, and every Favourites view offer it. The Music, Shows, Movies Grouped, Emby homevideos feed-view, and Podcasts tree lists, Search, a Hero list band, and the Playlists screen offer none. It decides the row image size and the Hero's artwork, and the list header's title line carries its one segmented switch. It differs from the *List sort*, which orders the rows, and from the window's Mini, Narrow, or Wide arrangement, which follows the window's width.
+The arrangement of a flat *GUI Library panel* list: Compact list, Large list, or Thumbnails. It is core state of the destination, kept beside the *List sort* and saved with it, so two libraries of the same kind keep separate layouts and a launch location without one opens every destination in Compact list. Home, a plain non-movie Emby library, a Movies library in Flat mode, Audiobooks, and Feeds offer it. The Music, Shows, Movies Grouped, Emby homevideos feed-view, and Podcasts tree lists, Search, a Hero list band, and the Playlists screen offer none. It decides the row image size and the Hero's artwork, and the list header's title line carries its one segmented switch. It differs from the *List sort*, which orders the rows, from the window's Mini, Narrow, or Wide arrangement, which follows the window's width, and from the *Library summary panel*'s Carousel and List modes, which lay out that panel's own body and move nothing of the list.
 _Avoid_: view mode, display mode, list mode
 
 ### Fact column
@@ -850,7 +854,7 @@ The built-in Feeds Service of mbv and its Feeds tab. They manage RSS and Atom Fe
 _Avoid_: feed view, Emby feed, homevideos feed
 
 ### Emby homevideos feed view
-The grouped browse surface of an Emby homevideos library, for example a configured YouTube tab. It is a *Tree list* whose top-level *Collection row*s are Incoming (a rolling 7, 14, or 30 day window of the newest videos), Favourites, and one per non-empty root folder. It differs from the Feeds Service and tab. `restore-feed-group-inline-expansion` concerns this Emby homevideos feed view, not the Feeds Service tab.
+The grouped browse surface of an Emby homevideos library, for example a configured YouTube tab. It is a *Tree list* whose top-level *Collection row*s are one per non-empty root folder. Its newest videos and its favourites paint above that tree instead: the *Library summary panel* holds them as its `Recent` tab, the rolling 7, 14, or 30 day window of the newest videos, and its `Favourites` tab. It differs from the Feeds Service and tab. `restore-feed-group-inline-expansion` concerns this Emby homevideos feed view, not the Feeds Service tab.
 _Avoid_: Feeds tab, Feeds Service, RSS subscription
 
 ### FeedSubscription

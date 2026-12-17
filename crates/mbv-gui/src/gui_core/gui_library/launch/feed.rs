@@ -1,9 +1,9 @@
-//! A feed-view Emby library's launch entry (change
-//! `homevideos-grouped-tree-view` design D6): the one category band its tree has
-//! open, saved under the launch file's `EmbyFeed` collection target. The rolling
-//! window its `Incoming` band covers saves in the file's shared
-//! `incoming_windows` table, beside the destinations' collection entries
-//! ([`super::windows`]).
+//! A feed-view Emby library's launch entries (change
+//! `homevideos-grouped-tree-view` design D6): the one category band its tree
+//! has open, saved under the launch file's `EmbyFeed` collection target. The
+//! rolling window its summary panel's `Recent` tab covers saves in the file's
+//! shared `incoming_windows` through the summary entries ([`super::summary`]),
+//! the one table a Podcasts library's summary panel writes too.
 //!
 //! The tree replaced the library's folder dropdown, so the saved entry keeps the
 //! dropdown entry's shape: its one `group_ids` key names the open band
@@ -15,6 +15,7 @@
 use mbv_config::{GuiDestinationCollections, GuiLaunchCollectionTarget, TabIdentity};
 
 use super::GuiCore;
+use super::summary::names_moved_summary_band;
 use crate::gui_core::gui_library::emby_feed::{open_emby_feed_group, open_group, saved_group};
 
 impl GuiCore {
@@ -51,6 +52,11 @@ impl GuiCore {
         if self.gui.emby_feed_open_groups.contains_key(&lib_idx) {
             // The session already opened or closed this tree's bands: the
             // restore never clobbers a choice the user made.
+            return;
+        }
+        if names_moved_summary_band(entry) {
+            // The entry names a band the summary panel paints now (change
+            // `library-summary-panel` design D6), so no tree band opens.
             return;
         }
         let Some(group) = saved_group(&self.app, lib_idx, &entry.group_ids) else {

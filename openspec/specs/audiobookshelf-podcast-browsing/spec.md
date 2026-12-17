@@ -19,12 +19,14 @@ Defines read-only discovery and browsing of Audiobookshelf podcast libraries, sh
 - [Setup generation](../../../CONTEXT.md#setup-generation)
 - [Service replacement](../../../CONTEXT.md#service-replacement)
 - [Service removal](../../../CONTEXT.md#service-removal)
+- [Library summary panel](../../../CONTEXT.md#library-summary-panel)
 - [audiobookshelf-book-browsing](../audiobookshelf-book-browsing/spec.md)
 - [audiobookshelf-podcast-library-ui](../audiobookshelf-podcast-library-ui/spec.md)
 - [audiobookshelf-progress-refresh](../audiobookshelf-progress-refresh/spec.md)
 - [audiobookshelf-service-setup](../audiobookshelf-service-setup/spec.md)
 - [destination-latest-modes](../destination-latest-modes/spec.md)
 - [feed-subscriptions](../feed-subscriptions/spec.md)
+- [gui-library-summary-panel](../gui-library-summary-panel/spec.md)
 - [gui-tree-navigation](../gui-tree-navigation/spec.md)
 - [shared-list-components](../shared-list-components/spec.md)
 - [27 A fetch with no answer is not a fetch with no image](../../../docs/invariants/27-no-answer-is-not-no-image.md)
@@ -309,7 +311,7 @@ implementation SHALL substitute podcast-native episode data without converting i
 
 ### Requirement: Podcast tree groups load from the paged show list and lazy per-show episode fetches
 
-mbv SHALL fill a Podcasts library from Audiobookshelf's 2.36 podcast reads: the bounded page fetch of the library's items, which returns the library's podcast shows and each show's downloaded episode count (`numEpisodes`), and the per-show expanded-item fetch, which returns that show's downloaded episodes. Episodes SHALL be requested lazily for the open tree group only: when all groups are closed, no per-show episode fetch SHALL start; opening a show group SHALL request only that show; opening Incoming SHALL request every non-empty subscribed show with a bounded number of requests in flight and append episodes as they arrive. Each show SHALL be fetched at most once per session and retained until a refresh or a retry after failure; there SHALL be no episode cap. Episode identity SHALL remain the Audiobookshelf Service kind plus `libraryItemId` and `episodeId`, and every result SHALL be reconciled with the Service setup generation that initiated it. A publish date SHALL be normalised to unix seconds at the wire boundary; a missing or unreadable date SHALL be excluded from Incoming while staying last under its show group.
+mbv SHALL fill a Podcasts library from Audiobookshelf's 2.36 podcast reads: the bounded page fetch of the library's items, which returns the library's podcast shows and each show's downloaded episode count (`numEpisodes`), and the per-show expanded-item fetch, which returns that show's downloaded episodes. Episodes SHALL be requested lazily for the open tree group only: when all groups are closed, no per-show episode fetch SHALL start; opening a show group SHALL request only that show; opening the library SHALL request every non-empty subscribed show with a bounded number of requests in flight so the Recent tab of its Library summary panel fills, and SHALL append episodes as they arrive. Each show SHALL be fetched at most once per session and retained until a refresh or a retry after failure; there SHALL be no episode cap. Episode identity SHALL remain the Audiobookshelf Service kind plus `libraryItemId` and `episodeId`, and every result SHALL be reconciled with the Service setup generation that initiated it. A publish date SHALL be normalised to unix seconds at the wire boundary; a missing or unreadable date SHALL be excluded from Recent while staying last under its show group.
 
 #### Scenario: All groups closed issues no per-show episode fetch
 
@@ -317,11 +319,11 @@ mbv SHALL fill a Podcasts library from Audiobookshelf's 2.36 podcast reads: the 
 - **THEN** mbv SHALL load the paged show catalog with per-show episode counts
 - **AND** no per-show expanded-item episode fetch SHALL start
 
-#### Scenario: A state pill fills progressively
+#### Scenario: The Recent tab fills progressively
 
-- **WHEN** the user opens Incoming
+- **WHEN** the user opens the library
 - **THEN** mbv SHALL request every non-empty subscribed show's episodes with bounded concurrency
-- **AND** each show's qualifying episodes within the active window SHALL appear under Incoming as they arrive, without a visible reload of already-listed rows
+- **AND** each show's qualifying episodes within the active window SHALL appear in the Recent tab as they arrive, without a visible reload of already-listed rows
 
 #### Scenario: A show pill costs one request
 
@@ -335,7 +337,7 @@ mbv SHALL fill a Podcasts library from Audiobookshelf's 2.36 podcast reads: the 
 
 #### Scenario: Returning to a fetched view
 
-- **WHEN** the user reopens a show group or Incoming whose required shows were already fetched in this session
+- **WHEN** the user reopens a show group whose episodes were already fetched in this session
 - **THEN** the group SHALL render from the retained episodes without re-requesting them
 
 #### Scenario: Selection survives arrivals
@@ -345,10 +347,9 @@ mbv SHALL fill a Podcasts library from Audiobookshelf's 2.36 podcast reads: the 
 
 #### Scenario: Refresh follows tab activation and the refresh key
 
-- **WHEN** the user triggers Refresh while a show group or Incoming is open
-- **THEN** the show catalog and only the open group's required shows SHALL be re-requested in place
-- **WHEN** the user triggers Refresh while all groups are closed
-- **THEN** only the show catalog SHALL be re-requested and no per-show episode fetch SHALL start
+- **WHEN** the user triggers Refresh
+- **THEN** the show catalog and the shows the Recent tab holds SHALL be re-requested in place
+- **AND** only the open group's episodes SHALL be re-requested beyond them
 
 #### Scenario: Stale result after Service replacement
 

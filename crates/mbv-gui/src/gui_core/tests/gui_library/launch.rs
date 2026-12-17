@@ -2,8 +2,9 @@
 //! collection dropdown, each destination's list sort and List layout, and the
 //! stale-id fallback to All. The Music entry's own tests live in the `music`
 //! child module, because the destination paints no dropdown, and a feed-view
-//! `homevideos` library's open band and `Incoming` window and a Podcasts
-//! library's open group and window in the `feed` and `podcasts` ones.
+//! `homevideos` library's open band and `Incoming` window in the `feed` one. The
+//! summary panel's launch entries and its Reset UI State live in `summary`, and
+//! a Podcasts library's open group and window in `podcasts`.
 
 use super::*;
 use crate::gui_core::gui_library::list_layout;
@@ -13,6 +14,7 @@ mod feed;
 mod movies;
 mod music;
 mod podcasts;
+mod summary;
 
 const FEED_A: &str = "https://example.test/a";
 const FEED_B: &str = "https://example.test/b";
@@ -148,6 +150,7 @@ fn a_saved_entry_of_a_destination_that_was_not_active_restores() {
         picks: Vec::new(),
         playlists_pick: None,
         incoming_windows: Vec::new(),
+        summary_prefs: Vec::new(),
         movies_view_modes: Vec::new(),
     };
 
@@ -199,6 +202,7 @@ fn a_mid_restore_destination_switch_applies_no_saved_set() {
         picks: Vec::new(),
         playlists_pick: None,
         incoming_windows: Vec::new(),
+        summary_prefs: Vec::new(),
         movies_view_modes: Vec::new(),
     };
 
@@ -326,6 +330,7 @@ fn a_saved_non_lead_member_identity_restores_no_selection() {
         picks: Vec::new(),
         playlists_pick: None,
         incoming_windows: Vec::new(),
+        summary_prefs: Vec::new(),
         movies_view_modes: Vec::new(),
     };
 
@@ -371,6 +376,7 @@ fn a_saved_member_no_longer_a_member_restores_as_all() {
         picks: Vec::new(),
         playlists_pick: None,
         incoming_windows: Vec::new(),
+        summary_prefs: Vec::new(),
         movies_view_modes: Vec::new(),
     };
 
@@ -575,10 +581,6 @@ fn seed_all_list_picks(picks: &AllListsPicks) {
             .or_default()
             .picked_row
             .set("mov-7".to_owned());
-        gui.favourites_picks
-            .entry("lib-movies".to_owned())
-            .or_default()
-            .set("mov-fav".to_owned());
         gui.abs_libs
             .entry(0)
             .or_default()
@@ -618,13 +620,6 @@ fn assert_all_list_picks_restored(picks: &AllListsPicks) {
                 .and_then(|sel| sel.picked_row.saved())
                 .map(String::as_str),
             Some("mov-7")
-        );
-        assert_eq!(
-            gui.favourites_picks
-                .get("lib-movies")
-                .and_then(|pick| pick.saved())
-                .map(String::as_str),
-            Some("mov-fav")
         );
         assert_eq!(
             gui.abs_libs

@@ -73,7 +73,6 @@ fn collection_row(collection: &GuiMusicCollection) -> GuiListRowFrame {
             actions: Vec::new(),
             toggle: true,
         },
-        switch: None,
     }
 }
 
@@ -201,7 +200,6 @@ fn artist_row(
             actions: artist_hover_actions(&artist.artist_key),
             toggle: true,
         },
-        switch: None,
     }
 }
 
@@ -254,7 +252,6 @@ fn album_row(collection_key: &str, depth: usize, album: &GuiMusicAlbum) -> GuiLi
             ],
             toggle: true,
         },
-        switch: None,
     }
 }
 

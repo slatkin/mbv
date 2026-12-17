@@ -1,22 +1,29 @@
 //! The core thread's intent resolution (design D7 of
 //! `gui-component-architecture`, design D11 and D13 of
-//! `gui-native-drag-and-drop`): a Queue reorder becomes one slot-run move of
-//! the rows the queue still holds, and a Library list or Hero body drop
-//! resolves the row's own Enqueue command at the slot the drop painted.
+//! `gui-native-drag-and-drop`, design D1 of `library-summary-panel`): a Queue
+//! reorder becomes one slot-run move of the rows the queue still holds, a
+//! Library list or Hero body drop resolves the row's own Enqueue command at the
+//! slot the drop painted, and the summary panel's list and chrome acts resolve
+//! against the shown destination.
 
-use super::{ResolvedCommand, queue_reorder, resolve_hero, resolve_list};
+use super::{ResolvedCommand, queue_reorder, resolve_hero, resolve_list, resolve_summary};
 use crate::bridge::frame::hero::GuiHeroBodyFrame;
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiRowKey};
 use crate::bridge::frame::queue::{queue_list_id, queue_row_key};
+use crate::bridge::frame::summary::{
+    GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryMode, GuiSummaryTab, GuiSummaryTabFrame,
+};
 use crate::bridge::intent::{
     GuiHeroAct, GuiHeroIntent, GuiListAct, GuiListDrop, GuiListIntent, GuiPressMode, GuiRowAnchor,
+    GuiSummaryAct, GuiSummaryIntent,
 };
 use crate::gui_core::test_support::{GuiStateSeams, core_holding_stub_gui};
 use crate::gui_core::{GuiCore, GuiLibraryCommand, MusicDestination, MusicRowTarget};
 use crate::sections::PaintedFrames;
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_client_core::{App, install_test_emby, make_app_stub};
+use mbv_config::TabIdentity;
 use mbv_emby_model::TICKS_PER_SECOND;
 use mbv_emby_model::test_support::make_item;
 use mbv_net::mock_http::MockHttp;
@@ -33,6 +40,9 @@ use rstest::rstest;
 /// The stub's Grouped Music library, and one of its collections.
 const LIB_ID: &str = "lib-music";
 const HIPHOP: &str = "grp-hiphop";
+
+/// The summary panel's list identity in the stub's section.
+const SUMMARY_ID: &str = "summary:music:0";
 
 /// The picked album, whose cached tracklist carries [`TRACK_ID`].
 const ALBUM_ID: &str = "alb-paul";
@@ -418,5 +428,101 @@ fn the_press_modes_mark_rows_and_only_a_plain_press_runs_the_destination_press()
     assert!(
         ctrl.is_none() && shift.is_none(),
         "a Ctrl or Shift press runs no destination command"
+    );
+}
+
+/// The frames the window holds, with `section` as the Library section.
+fn painted(section: &GuiLibrarySection) -> PaintedFrames<'_> {
+    PaintedFrames {
+        library: Some(section),
+        search: None,
+        playlists: None,
+    }
+}
+
+/// The section the window paints, carrying a summary panel under `id`: the
+/// destination's own section plus one active `Recent` tab with no rows.
+fn with_summary(section: GuiLibrarySection, id: &str) -> GuiLibrarySection {
+    GuiLibrarySection {
+        summary: Some(GuiSummaryFrame {
+            id: GuiListId::new(id),
+            tabs: vec![GuiSummaryTabFrame {
+                tab: GuiSummaryTab::Recent,
+                count: 0,
+                active: true,
+            }],
+            mode: GuiSummaryMode::Carousel,
+            hide_played: Some(false),
+            window_switch: None,
+            art_shape: GuiSummaryArtShape::Portrait,
+            selected: None,
+            rows: Vec::new().into(),
+            notice: None,
+        }),
+        ..section
+    }
+}
+
+/// Contract (design D1 of `library-summary-panel`): a list act that names the
+/// summary panel's own list resolves through the destination's resolver exactly
+/// as the main list's does. Regression for the review finding that
+/// `resolve_list` dropped every act sent with `summary.id`, because its id
+/// check named the main list alone.
+#[test]
+fn a_summary_list_press_resolves_through_the_destination() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = music_app();
+    let mut core = core_holding_stub_gui(&mut app);
+    let section = with_summary(
+        core.gui_library_section()
+            .expect("the Music destination paints its section"),
+        SUMMARY_ID,
+    );
+    let intent = GuiListIntent::new(
+        GuiListId::new(SUMMARY_ID),
+        GuiListAct::Press(GuiRowKey::new(album_row_key())),
+    );
+
+    let resolved = resolve_list(
+        &mut core,
+        &mut QueueSurface::new(),
+        painted(&section),
+        &intent,
+    );
+
+    assert_eq!(
+        library_command(resolved),
+        Some(GuiLibraryCommand::ShowAlbum {
+            dest: MusicDestination::emby(0),
+            album_id: ALBUM_ID.to_owned(),
+        })
+    );
+}
+
+/// Contract (design D1 of `library-summary-panel`): one summary-panel act
+/// changes the shown destination's own state, keyed by the identity the launch
+/// surface resolves for it.
+#[test]
+fn a_summary_mode_act_stores_the_shown_destinations_mode() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = music_app();
+    let mut core = core_holding_stub_gui(&mut app);
+    let section = with_summary(
+        core.gui_library_section()
+            .expect("the Music destination paints its section"),
+        SUMMARY_ID,
+    );
+    let intent = GuiSummaryIntent {
+        act: GuiSummaryAct::SetMode(GuiSummaryMode::List),
+    };
+
+    resolve_summary(&mut core, painted(&section), &intent);
+
+    assert_eq!(
+        core.gui.summary_mode(&TabIdentity::ServiceLibrary {
+            kind: ServiceKind::Emby,
+            library_id: LIB_ID.to_owned(),
+        }),
+        GuiSummaryMode::List
     );
 }

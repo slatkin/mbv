@@ -69,7 +69,6 @@ fn frame_row(name: &str, role: GuiRowRole, playing: bool, expandable: bool) -> G
             actions: Vec::new(),
             toggle: false,
         },
-        switch: None,
     }
 }
 

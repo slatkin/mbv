@@ -38,12 +38,11 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::list::{
     GuiListFrame, GuiListId, GuiListNoticeFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
-use crate::bridge::intent::GuiListAct;
 use crate::window::channel::CoreLink;
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
 use crate::window::components::list::enqueue_source::use_enqueue_source;
-use crate::window::components::list::row::{LevelRow, WellEdge};
+use crate::window::components::list::row::{LIST_TOKENS, LevelRow, WellEdge};
 use crate::window::components::list::viewport::{Collapse, ViewportWiring, list_viewport};
 use crate::window::components::list::{
     ListCaps, ListRow, ListSink, ListSource, RowExtra, RowFill, RowState,
@@ -53,17 +52,16 @@ use crate::window::components::list_drag::resolve::ListBox;
 use crate::window::list_states::{ListStates, PaintedLayout, SelectionSeed};
 use crate::window::sections::SectionRef;
 
-use super::header::library_list_header;
 use super::heights::library_heights;
 use super::rail::{LibraryLetterRail, RAIL_WIDTH_PX};
 use super::rows::rail_entries;
 use super::source::painted_pick;
 use super::source::{LETTERED_CAPS, PLAIN_CAPS};
-use super::view::{LIST_TOKENS, SECTION_HEADING_TOKENS, scroller_inset_px, scroller_padding};
+use super::view::{SECTION_HEADING_TOKENS, scroller_inset_px, scroller_padding};
 
 mod band;
 mod branch;
-pub(super) mod geometry;
+pub(in crate::window::components::list) mod geometry;
 mod leaf;
 mod motion;
 mod paint;
@@ -363,12 +361,14 @@ fn narrowing(filter: &str) -> bool {
     !filter.trim().is_empty()
 }
 
-/// One tree Library destination's list (design D1, D4): the header band, the
-/// rows over native scroll, and the letter rail where the frame carries one and
-/// the open collection the viewport's first row belongs to scopes it
-/// (`tree-accordion-library-roots` design D7). The list reads its carried
-/// frame through the section handle, so a panel repaint never deep-clones the
-/// frame's rows for it.
+/// One tree Library destination's list (design D1, D4): the rows over native
+/// scroll, and the letter rail where the frame carries one and the open
+/// collection the viewport's first row belongs to scopes it
+/// (`tree-accordion-library-roots` design D7). The header band and the summary
+/// panel are the panel's own mounts above it (`library-summary-panel` design
+/// D2), so the level paints its rows alone. The list reads its carried frame
+/// through the section handle, so a panel repaint never deep-clones the frame's
+/// rows for it.
 ///
 /// `drag` makes the level an `Enqueue` drag source (`gui-native-drag-and-drop`
 /// design D3): the Library panel passes it to the list it paints, and the
@@ -438,15 +438,12 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
             shift: motion.shift,
             alternate: motion.alternate,
         });
-    let send = Callback::new({
-        let sink = tree.sink.clone();
-        move |act: GuiListAct| sink.send(act)
-    });
-
     // The drag the level's rows arm (`gui-native-drag-and-drop` design D3): the
     // panel's flag decides whether this tree is a source at all, so the
     // Playlists screen paints the same level and arms none.
     let drag_source = use_enqueue_source(drag, Arc::clone(&rows), &tree.sink);
+    // The row this tree fills (design D6, D7 of `library-summary-panel`): the
+    // core's pick and the window's own.
     let pick = painted_pick(frame, &state);
     let source = TreeSource::new(
         id.clone(),
@@ -586,7 +583,6 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
             class: "flex min-h-0 min-w-0 flex-1 flex-col",
             style: "{LIST_TOKENS}{tokens}",
             "data-library-tree": "",
-            {library_list_header(frame, &state, &states, send)}
             {shell}
         }
     }

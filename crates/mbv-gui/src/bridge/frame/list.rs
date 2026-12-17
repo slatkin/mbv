@@ -237,10 +237,10 @@ pub struct GuiRowActionsFrame {
     pub toggle: bool,
 }
 
-/// One row's inline segmented switch, as the destination's projection names it
-/// (change `homevideos-grouped-tree-view` design D4): the switch's accessible
-/// name and its options in paint order. It carries no destination fact, so the
-/// row host paints it and sends the pressed option back as `RowChoice`.
+/// One row's inline segmented switch, as the summary panel's header names it
+/// (design D3 of `library-summary-panel`): the switch's accessible name and its
+/// options in paint order. The panel's header paints it and sends the pressed
+/// option back as a `GuiSummaryAct`, so it carries no destination fact.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiRowSwitchFrame {
     /// The switch's accessible name.
@@ -249,12 +249,11 @@ pub struct GuiRowSwitchFrame {
     pub options: Vec<GuiRowSwitchOptionFrame>,
 }
 
-/// One option of a row's inline switch (change
-/// `homevideos-grouped-tree-view` design D4): its stable key, its label, and
-/// whether the current choice marks it.
+/// One option of a row's inline switch (design D3 of `library-summary-panel`):
+/// its stable key, its label, and whether the current choice marks it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiRowSwitchOptionFrame {
-    /// The option's stable key, which a `RowChoice` act names.
+    /// The option's stable key.
     pub key: GuiChoiceKey,
     /// The option's label.
     pub label: String,
@@ -277,8 +276,8 @@ pub struct GuiRowSpanFrame {
 
 /// One row of a neutral list (design D6): the identity, the role, the depth,
 /// the text cells, the Fact cells, the description, the play state, whether it
-/// plays at the playhead, the art thumb, whether the row opens, the hover
-/// controls it offers, and the inline switch it offers.
+/// plays at the playhead, the art thumb, whether the row opens, and the hover
+/// controls it offers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiListRowFrame {
     /// The row's stable identity.
@@ -317,11 +316,6 @@ pub struct GuiListRowFrame {
     pub expandable: bool,
     /// The hover controls the row offers.
     pub hover_actions: GuiRowActionsFrame,
-    /// The inline segmented switch the row offers (change
-    /// `homevideos-grouped-tree-view` design D4), `None` on every row that
-    /// offers none; the row host sends a press on one option back as
-    /// `GuiListAct::RowChoice`.
-    pub switch: Option<GuiRowSwitchFrame>,
 }
 
 impl GuiListRowFrame {
@@ -704,11 +698,14 @@ pub struct GuiListFrame {
     pub id: GuiListId,
     /// The shape the list paints.
     pub shape: GuiListShape,
-    /// The core's pick in this list (design D6, D11): the row the Hero shows,
-    /// so the row the window fills and the row the Hero paints cannot name two
-    /// rows. `None` on a list whose pick the window owns — the Search results'
-    /// highlight and the Playlists screen's pick — and on a Hero body list,
-    /// whose rows paint no pick.
+    /// The destination's one pick (design D6, D11; design D7 of
+    /// `library-summary-panel`): the row the Hero shows, so the row the window
+    /// fills and the row the Hero paints cannot name two rows. The frame
+    /// carries it whether the pressed row is the list's or the summary panel's,
+    /// and a key the list paints no row of fills nothing here. `None` on a list
+    /// whose pick the window owns — the Search results' highlight and the
+    /// Playlists screen's pick — and on a Hero body list, whose rows paint no
+    /// pick.
     pub selected: Option<GuiRowKey>,
     /// The list's header facts. Boxed, so a list frame stays small enough
     /// that `GuiHeroBodyFrame` holds it without boxing (design D5).

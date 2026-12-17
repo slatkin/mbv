@@ -1,11 +1,13 @@
 //! The GUI Library's Podcasts projection (add-gui-library-panel design D12,
-//! row 10.1; change `podcasts-grouped-tree-view` design D4): the episode's
-//! stable identity, the core's picked row resolved against the tree the frame
-//! paints, and the selected episode's Hero. The Hero is the D1 episode
+//! row 10.1; change `podcasts-grouped-tree-view` design D4; change
+//! `library-summary-panel` design D4): the episode's stable identity, the core's
+//! picked row as the tree paints it, the pick the summary panel's `Recent` card
+//! shares with it, and the selected episode's Hero. The Hero is the D1 episode
 //! builder's facts — the duration pill and the publish date row — its
 //! description, and the parent show's Square cover, which the Service-scoped
 //! cover chain caches. The episode rows are the tree's own
-//! ([`neutral::tree_rows`]), and the per-show episode views are the TUI's own
+//! ([`neutral::tree_rows`]) and the panel's ([`neutral::summary`]), and the
+//! per-show episode views are the TUI's own
 //! (`AudiobookshelfBrowseState::visible_episodes`, `visible_episodes_from`),
 //! so the two Clients cannot drift; the projection reads `App` data only.
 
@@ -145,14 +147,21 @@ pub struct GuiPodcastsHero {
 }
 
 /// The Podcasts projection the GUI Library panel paints (change
-/// `podcasts-grouped-tree-view` design D4): the picked row, resolved against
-/// the tree the frame paints, and that episode's Hero. The tree paints its own
-/// rows, so the projection carries none.
+/// `podcasts-grouped-tree-view` design D4; change `library-summary-panel`
+/// design D4): the pick the Hero follows, the same pick as the tree paints it,
+/// and that episode's Hero. The destinations paint their own rows, so the
+/// projection carries none.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GuiPodcastsProjection {
-    /// The core's picked row, as the frame paints it: the pick the select
-    /// command last named while the tree still carries it. `None` while
-    /// nothing is picked, so the Hero is hidden.
+    /// The core's pick, whatever surface painted the row the user pressed: the
+    /// branch-scoped key the select command last stored, on the summary panel's
+    /// `Recent` card or under a show band. It names the Hero's episode and the
+    /// controls the Hero runs, and it stays stored while the picked episode is
+    /// no longer cached, so it returns when the episode does ([`Pick`]).
+    pub picked_row: Option<String>,
+    /// The pick as the tree paints it: the key while the tree still carries
+    /// that row. A card's key is no tree row, so pressing a card highlights the
+    /// card alone (design D7).
     pub selected: Option<String>,
     /// The selected episode's Hero facts; `None` while no episode is picked.
     pub hero: Option<GuiPodcastsHero>,
@@ -165,7 +174,7 @@ impl GuiCore {
     /// gate excludes that destination anyway.
     #[must_use]
     pub fn gui_podcasts_projection(&mut self, lib_idx: usize) -> GuiPodcastsProjection {
-        let rows = neutral::tree_rows(&self.app, &self.gui, lib_idx);
+        let rows = neutral::tree_rows(&self.app, lib_idx);
         projection(&mut self.app, &self.gui, lib_idx, &rows)
     }
 }
@@ -182,30 +191,29 @@ fn projection(
     if !super::podcasts::podcast_library(app, lib_idx) {
         return GuiPodcastsProjection::default();
     }
-    // The pick is the tree's branch-scoped row key (design D3), so it resolves
-    // against the rows the tree paints, not a flat list's.
-    let selected = podcast_selected(gui, lib_idx, rows);
-    let hero = selected
+    // The pick is the pressed row's branch-scoped key (design D3), so the tree
+    // resolves it against the rows it paints while the Hero follows it on every
+    // surface (design D7).
+    let picked_row = podcast_pick(gui, lib_idx);
+    let selected = picked_row
+        .clone()
+        .filter(|picked| rows.iter().any(|row| row.key.as_str() == picked));
+    let hero = picked_row
         .as_deref()
         .and_then(episode_of_row)
         .and_then(|episode| podcast_hero(app, lib_idx, &episode));
-    GuiPodcastsProjection { selected, hero }
+    GuiPodcastsProjection {
+        picked_row,
+        selected,
+        hero,
+    }
 }
 
-/// The picked episode row (design D3): the branch-scoped row key the tree
-/// stores, resolved only while the tree still paints that row, so a window that
-/// dropped the episode or a show whose detail unloaded hides the Hero and keeps
-/// the pick.
-fn podcast_selected(
-    gui: &GuiClientState,
-    lib_idx: usize,
-    rows: &[GuiListRowFrame],
-) -> Option<String> {
-    gui.podcast_libs
-        .get(&lib_idx)?
-        .picked_row
-        .resolve(|picked| rows.iter().any(|row| row.key.as_str() == picked))
-        .cloned()
+/// The row the select command last stored (design D3, D7): the branch-scoped
+/// key of the row the user pressed, on either surface. The Hero reads it, and a
+/// row no surface still paints keeps it stored ([`Pick`]).
+fn podcast_pick(gui: &GuiClientState, lib_idx: usize) -> Option<String> {
+    gui.podcast_libs.get(&lib_idx)?.picked_row.saved().cloned()
 }
 
 /// The episode a row key names (design D3): the tree's branch-scoped key, or a

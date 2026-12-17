@@ -12,6 +12,7 @@ use mbv_images::RowSize;
 
 use super::tabs::GuiDestinationKind;
 use super::{GuiLibraryCommand, log_ignored_library_command};
+use crate::bridge::frame::summary::GuiSummaryMode;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
@@ -44,9 +45,6 @@ pub enum GuiLayoutList {
     /// A plain Emby library's flat All list, or a feed-view library's group
     /// tree, whose row art reads the same destination identity.
     Library(usize),
-    /// A destination's Favourites list: every Favourites view offers a layout,
-    /// keyed by the destination whose view it is.
-    Favourites(GuiDestinationKind),
     /// The Shows destination's tree.
     ShowsTree,
     /// The Audiobooks book list.
@@ -71,7 +69,6 @@ impl GuiLayoutList {
         match self {
             Self::Home => Some(GuiDestinationKind::Home),
             Self::Library(lib_idx) => Some(GuiDestinationKind::Library { lib_idx }),
-            Self::Favourites(destination) => Some(destination),
             Self::Audiobooks(lib_idx) => Some(GuiDestinationKind::Audiobooks { lib_idx }),
             Self::Feeds => Some(GuiDestinationKind::Feeds),
             Self::ShowsTree | Self::MusicTree | Self::Search | Self::HeroBody | Self::Playlists => {
@@ -83,18 +80,16 @@ impl GuiLayoutList {
 
 /// The layout a list offers before its destination's store is read (design
 /// D7): `Some` on the flat lists the `gui-library-layouts` requirement names —
-/// Home, a plain Emby library, Audiobooks, Feeds, and every
-/// Favourites view — and `None` on the Music, Shows, and feed-view tree lists,
-/// Search results, a Hero list band, and the Playlists screen. A feed-view
-/// library's tree paints no layout switch (change
-/// `homevideos-grouped-tree-view` design D7) but reads its stored layout, so
-/// its rows request the art size that layout names.
+/// Home, a plain Emby library, Audiobooks, and Feeds — and `None` on the Music,
+/// Shows, Podcasts, and feed-view tree lists, Search results, a Hero list band,
+/// and the Playlists screen. A feed-view library's tree paints no layout switch
+/// (change `homevideos-grouped-tree-view` design D7) but reads its stored
+/// layout, so its rows request the art size that layout names.
 #[must_use]
 pub(crate) const fn offered_layout(list: GuiLayoutList) -> Option<GuiListLayout> {
     match list {
         GuiLayoutList::Home
         | GuiLayoutList::Library(_)
-        | GuiLayoutList::Favourites(_)
         | GuiLayoutList::Audiobooks(_)
         | GuiLayoutList::Feeds => Some(GuiListLayout::Compact),
         GuiLayoutList::ShowsTree
@@ -137,6 +132,21 @@ pub(in crate::gui_core::gui_library) const fn painted_row_size(
         Some(GuiListLayout::Large) => RowSize::Large,
         Some(GuiListLayout::Thumbnails) => RowSize::Tile,
         Some(GuiListLayout::Compact) | None => RowSize::Compact,
+    }
+}
+
+/// The List layout the summary panel's rows take (change
+/// `library-summary-panel` design D5): the Thumbnails grid while the panel
+/// paints its carousel, so a card asks for the Tile size its slot paints, and
+/// none while it paints the vertical list, whose rows stay Compact. The panel's
+/// row art (`row_art`) and its row fetches (`row_fetch_req`) both key the image
+/// cache by this layout's size, so both read this one helper and a carousel
+/// card's read always addresses the key its fetch writes.
+#[must_use]
+pub(crate) const fn summary_row_layout(mode: GuiSummaryMode) -> Option<GuiListLayout> {
+    match mode {
+        GuiSummaryMode::Carousel => Some(GuiListLayout::Thumbnails),
+        GuiSummaryMode::List => None,
     }
 }
 

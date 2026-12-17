@@ -23,7 +23,6 @@ use mbv_client_core::App;
 use mbv_queue::ServiceKind;
 
 use super::GuiDestinationKind;
-use super::library_view::paints_favourites;
 use super::tabs::MusicDestination;
 use super::{emby, emby_aggregate, favourites, projection, shows, shows_open_loads, store};
 
@@ -62,28 +61,24 @@ impl GuiCore {
             // inside the dispatch, so only the two Services' Recently added
             // workers can still be out.
             Some(GuiDestinationKind::Home) => self.app.home_recent_refresh_pending(),
-            Some(GuiDestinationKind::Music { dest }) => {
-                if dest.service == ServiceKind::Emby && paints_favourites(&self.gui, dest.lib_idx) {
-                    favourites_refreshing(&self.app, &self.gui, dest.lib_idx)
-                } else {
-                    self.gui
-                        .music_albums_refreshing
-                        .iter()
-                        .any(|(refresh_dest, _)| *refresh_dest == dest)
-                }
-            }
+            Some(GuiDestinationKind::Music { dest }) => self
+                .gui
+                .music_albums_refreshing
+                .iter()
+                .any(|(refresh_dest, _)| *refresh_dest == dest),
             Some(GuiDestinationKind::Shows { lib_idx }) => {
                 shows_refreshing(&self.app, &self.gui, lib_idx)
             }
             Some(GuiDestinationKind::Library { lib_idx }) => {
-                if paints_favourites(&self.gui, lib_idx) {
-                    favourites_refreshing(&self.app, &self.gui, lib_idx)
-                } else if self.app.is_feed_home_video_library(lib_idx) {
+                if self.app.is_feed_home_video_library(lib_idx) {
                     self.gui.emby_feed_refresh_targets.contains_key(&lib_idx)
                 } else {
-                    emby_aggregate::scope_members(&self.app, &self.gui, lib_idx)
-                        .iter()
-                        .any(|member| self.gui.emby_roots_refreshing.contains(member))
+                    // The summary panel's `Favourites` tab refetches beside the
+                    // root lists (change `library-summary-panel` design D4).
+                    favourites_refreshing(&self.app, &self.gui, lib_idx)
+                        || emby_aggregate::scope_members(&self.app, &self.gui, lib_idx)
+                            .iter()
+                            .any(|member| self.gui.emby_roots_refreshing.contains(member))
                 }
             }
             Some(GuiDestinationKind::Audiobooks { lib_idx }) => self
@@ -117,8 +112,8 @@ fn shows_refreshing(app: &App, gui: &GuiClientState, lib_idx: usize) -> bool {
 }
 
 /// Whether `lib_idx`'s favourites refetch is in flight (emby-favourites design
-/// D6): the Favourites view's own busy fact, which every destination that
-/// paints that view reports.
+/// D6; change `library-summary-panel` design D4): the busy fact of the
+/// favourites list every destination that paints one reports.
 fn favourites_refreshing(app: &App, gui: &GuiClientState, lib_idx: usize) -> bool {
     app.emby_library_id(lib_idx)
         .is_some_and(|library_id| gui.favourites_refreshing.contains(library_id))
@@ -155,30 +150,29 @@ impl GuiCore {
         match kind {
             GuiDestinationKind::Home => self.app.refresh_home_content(),
             GuiDestinationKind::Music { dest } => {
-                if dest.service == ServiceKind::Emby && paints_favourites(&self.gui, dest.lib_idx) {
-                    // The Favourites view's refresh refetches the favourites
-                    // list (emby-favourites design D5, D6).
-                    favourites::refetch_favourites(&mut self.app, &mut self.gui, dest.lib_idx);
-                } else {
-                    refresh_music(&mut self.app, &mut self.gui, dest, album_ids);
-                }
+                refresh_music(&mut self.app, &mut self.gui, dest, album_ids);
             }
             GuiDestinationKind::Shows { lib_idx } => {
                 refresh_shows(&mut self.app, &mut self.gui, lib_idx);
             }
             GuiDestinationKind::Library { lib_idx } => {
-                if paints_favourites(&self.gui, lib_idx) {
-                    // The Favourites view's refresh refetches the favourites
-                    // list (emby-favourites design D5, D6).
-                    favourites::refetch_favourites(&mut self.app, &mut self.gui, lib_idx);
-                } else if self.app.is_feed_home_video_library(lib_idx) {
-                    // A feed-group library's rows come from the targets' own
-                    // lists, so the refresh refetches the targets and never
-                    // the hidden root listing (design D7a).
+                if self.app.is_feed_home_video_library(lib_idx) {
+                    // A feed-view library's rows come from the targets' own
+                    // lists, so the refresh refetches the summary panel's lists,
+                    // the open folder band's, and the root folder listing the
+                    // closed bands read (design D7a; change
+                    // `library-summary-panel` design D4).
                     self.refresh_gui_feed_group(lib_idx);
                 } else {
                     for member in emby_aggregate::scope_members(&self.app, &self.gui, lib_idx) {
                         emby::refetch_emby_root_items(&mut self.app, &mut self.gui, member);
+                    }
+                    // The summary panel's `Favourites` tab refetches its own
+                    // list in place, once per press, beside the root lists
+                    // (change `library-summary-panel` design D4).
+                    if super::emby_projection::summary::panel_offers_favourites(&self.app, lib_idx)
+                    {
+                        favourites::refetch_favourites(&mut self.app, &mut self.gui, lib_idx);
                     }
                 }
             }

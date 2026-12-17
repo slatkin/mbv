@@ -7,8 +7,7 @@
 //!
 //! The frame carries every row the list projects. The window's filter text
 //! picks the rows it paints (design D11), so the frame carries no filtered
-//! subset. The Favourites view paints its own list, so this projection mints no
-//! list frame for it and no Hero of its own.
+//! subset.
 //!
 //! ## The old per-destination frame's facts, and the neutral field each one
 //! ## goes to
@@ -17,19 +16,19 @@
 //!
 //! | old fact | neutral field |
 //! | --- | --- |
-//! | `lib_idx` | the list's `GuiListId`, `emby:{lib_idx}:{view}`; the index itself is the core's |
+//! | `lib_idx` | the list's `GuiListId`, `emby:{lib_idx}`; the index itself is the core's |
 //! | `library_name` | no neutral field: the header paints the Service mark and no text label, because the tab bar already names the library |
 //! | `collections` | the header's one `GuiChoiceFrame` (id `collections`, the selector's own label, the checkbox its entries paint, the filter row that narrows them, the All entry, and every member library with its checked flag), present exactly on a non-Music aggregate destination |
 //! | `collection_names` | no neutral field: the filter field's placeholder names the checked collections, not the list |
-//! | `view` | the id's view segment, and the header's view `GuiChoiceFrame` (id `view`, the active view's label, and every choice the destination offers with its checked flag); the Favourites view mints no list frame |
+//! | `view` | no neutral field: the destination has one list, and the header paints no view dropdown |
 //! | `loading` | the list's one notice, `Loading` |
 //! | `failed` | the notice, `Failed`, with `Couldn’t load this library.` |
 //! | `rows` | `Heading` rows under a name sort, keyed `emby-letter:{letter}`, and flat `Leaf` rows at depth zero keyed by the row's stable Service id |
-//! | `sort` | the header's `sort`, present on the All view |
-//! | the destination's Fact columns (design D8) | the header's `columns`: `Year, Runtime, Genre`, the plain list's and the Favourites list's order |
+//! | `sort` | the header's `sort` |
+//! | the destination's Fact columns (design D8) | the header's `columns`: `Year, Runtime, Genre` |
 //! | the List layout | the header's `layout` |
 //! | a landed list holding no row | the notice, `Empty` with `No items` |
-//! | `favourites` | no neutral field here: the Favourites view paints the favourites list, which [`GuiFavouritesList`](super::super::GuiFavouritesList) mints |
+//! | `favourites` | no neutral field here: the summary panel paints the library's favourites, which [`super::summary`] mints |
 //! | the A to Z rail | the list's `letters`, present exactly while a painted row carries a letter |
 //!
 //! [`GuiEmbyRow`] → one flat `Leaf` row:
@@ -38,7 +37,7 @@
 //! | --- | --- |
 //! | `id` | the row's key, the stable Service id |
 //! | `title` | the row's title cell, with its folder count decoration |
-//! | `subtitle` | the row's subtitle cell, which the plain list and the Favourites list leave empty |
+//! | `subtitle` | the row's subtitle cell, which the plain list and the summary panel's cards leave empty |
 //! | `year` | the `Year` column's cell |
 //! | `date` | the `Date` column's cell |
 //! | `runtime` | the `Runtime` column's cell |
@@ -79,16 +78,12 @@ use crate::bridge::frame::hero::{
     GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFavouriteFrame, GuiHeroFrame,
 };
 use crate::bridge::frame::library::collections::collections_choice;
-use crate::bridge::frame::library::{
-    GuiArtShapeFrame, GuiLibrarySection, GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame,
-};
+use crate::bridge::frame::library::{GuiArtShapeFrame, GuiLibrarySection};
 use crate::bridge::frame::list::{
-    GUI_RAIL_LETTERS, GuiChoiceEntryFrame, GuiChoiceFrame, GuiChoiceId, GuiChoiceKey,
-    GuiChoiceMarkFrame, GuiFactColumn, GuiHomeRowStateFrame, GuiLetterFrame, GuiLettersFrame,
-    GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListId, GuiListNoticeFrame,
-    GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiMetaKindFrame, GuiMetaSegmentFrame,
-    GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
-    GuiServiceMarkFrame,
+    GUI_RAIL_LETTERS, GuiChoiceFrame, GuiFactColumn, GuiHomeRowStateFrame, GuiLetterFrame,
+    GuiLettersFrame, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListId,
+    GuiListNoticeFrame, GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiMetaKindFrame,
+    GuiMetaSegmentFrame, GuiRowActionId, GuiRowKey, GuiServiceMarkFrame,
 };
 use crate::gui_core::gui_library::library_presentation::{
     LibraryPresentation, library_presentation,
@@ -98,17 +93,14 @@ use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as noti
 use crate::gui_core::gui_library::movies_projection;
 use crate::gui_core::gui_library::movies_projection::neutral::view_switch as movies_view_switch;
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
+use crate::gui_core::gui_library::neutral_common::item_row as flat_row;
 use crate::gui_core::gui_library::neutral_common::{
     fact_rows, heading_mark, hero_meta, letter_heading,
 };
 use crate::gui_core::{
-    GuiCore, GuiDestinationKind, GuiEmbyHero, GuiEmbyProjection, GuiEmbyRow, GuiEmbyRowKind,
-    GuiHeroHeart, GuiLibraryView, GuiListLayout, GuiMoviesViewMode,
+    GuiCore, GuiEmbyHero, GuiEmbyProjection, GuiEmbyRow, GuiEmbyRowKind, GuiHeroHeart,
+    GuiListLayout, GuiMoviesViewMode,
 };
-
-/// The choice id the header's view dropdown carries (design D7): the `Choose`
-/// act names it, and the core resolves it to the destination's own view.
-pub(in crate::gui_core::gui_library) const VIEW_CHOICE_ID: &str = "view";
 
 /// The choice id the header's collection selector carries (design D7): the
 /// `Choose` act names it, and the core resolves it to the folder selection.
@@ -118,11 +110,10 @@ pub(in crate::gui_core::gui_library) const COLLECTIONS_CHOICE_ID: &str = "collec
 /// the plain library's headings keep today.
 const HEADING_KEY: &str = "emby-letter";
 
-/// The Fact columns a plain Emby library and its Favourites list name
-/// (gui-library-first-layout design D8), in priority order: the production
-/// year, the runtime, and the genres. The shared Favourites list paints this
-/// same order, whichever destination's items it holds, and a feed-view
-/// library's tree rows carry their date as a trailing trail instead (change
+/// The Fact columns a plain Emby library names (gui-library-first-layout design
+/// D8), in priority order: the production year, the runtime, and the genres.
+/// The summary panel's cards paint this same order, and a feed-view library's
+/// tree rows carry their date as a trailing trail instead (change
 /// `homevideos-grouped-tree-view` design D2), so they name no column.
 pub(in crate::gui_core::gui_library) const PLAIN_COLUMNS: [GuiFactColumn; 3] = [
     GuiFactColumn::Year,
@@ -131,8 +122,7 @@ pub(in crate::gui_core::gui_library) const PLAIN_COLUMNS: [GuiFactColumn; 3] = [
 ];
 
 /// The Hero's action ids (design D5, D7): the resolver matches these strings,
-/// so the id the frame mints and the command it means cannot drift. The
-/// Favourites Hero paints this same frame, so its resolver reads them too.
+/// so the id the frame mints and the command it means cannot drift.
 pub(in crate::gui_core::gui_library) const HERO_PLAY: &str = "play";
 pub(in crate::gui_core::gui_library) const HERO_ENQUEUE: &str = "enqueue";
 
@@ -158,47 +148,44 @@ const TEXTS: NoticeTexts = NoticeTexts {
 /// The plain Emby destination's section frames (design D6, D5): the active
 /// list and the selected row's Hero. A feed-view library paints its own tree
 /// (change `homevideos-grouped-tree-view` design D1), which mints the tree list
-/// and its group bands. The Favourites view paints the shared Favourites list, so this function forwards
-/// to that projection. The section's chrome is the Library's, not one
+/// and its group bands. The section's chrome is the Library's, not one
 /// destination's, so the caller fills it.
 pub(in crate::gui_core::gui_library) fn section(
     core: &mut GuiCore,
     lib_idx: usize,
     label: Option<&str>,
-) -> Option<GuiLibrarySection> {
-    let destination = GuiDestinationKind::Library { lib_idx };
-    if super::super::library_view::paints_favourites(&core.gui, lib_idx) {
-        let projection = core.gui_emby_projection(lib_idx);
-        let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Favourites(destination));
-        return super::super::favourites::neutral::section(
-            projection.favourites.as_ref(),
-            lib_idx,
-            destination,
-            layout,
-            label,
-        );
-    }
+) -> GuiLibrarySection {
     // A Movies library paints the grouped tree, or the flat list under its view
     // switch (change `movies-grouped-tree-view` design D2).
     let presentation = library_presentation(&core.app, &core.gui, lib_idx);
     match presentation {
         LibraryPresentation::FeedTree => {
-            return Some(super::feed_tree::section(core, lib_idx, label));
+            return super::feed_tree::section(core, lib_idx, label);
         }
         LibraryPresentation::MoviesTree => {
-            return Some(movies_projection::neutral::section(core, lib_idx, label));
+            return movies_projection::neutral::section(core, lib_idx, label);
         }
         LibraryPresentation::Flat | LibraryPresentation::MoviesFlat => {}
     }
     let projection = core.gui_emby_projection(lib_idx);
     let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Library(lib_idx));
-    Some(GuiLibrarySection {
+    // A Movies library paints its summary panel in this mode too, from the same
+    // projection the grouped tree hands it, so the Grouped <-> Flat switch keeps
+    // the panel, its active tab, and its pick (change `library-summary-panel`
+    // design D4), and a plain library paints its own panel above this list.
+    let summary = match presentation {
+        LibraryPresentation::MoviesFlat => movies_projection::neutral::summary_frame(core, lib_idx),
+        LibraryPresentation::Flat => super::summary::frame(core, lib_idx),
+        LibraryPresentation::FeedTree | LibraryPresentation::MoviesTree => None,
+    };
+    GuiLibrarySection {
         list: list_frame(lib_idx, &projection, layout, presentation, label),
         hero: projection.hero.as_ref().map(emby_hero_frame),
         tabs: Vec::new(),
         current_tab: None,
         home_active: false,
-    })
+        summary,
+    }
 }
 
 /// The plain Emby list's neutral frame (design D6): the active list with its
@@ -212,16 +199,10 @@ fn list_frame(
 ) -> GuiListFrame {
     let (rows, letters) = lettered_rows(&projection.rows, &PLAIN_COLUMNS);
     GuiListFrame {
-        id: GuiListId::new(format!("emby:{lib_idx}:{}", projection.view.key())),
+        id: GuiListId::new(format!("emby:{lib_idx}")),
         shape: GuiListShape::Flat,
         selected: projection.selected.as_deref().map(GuiRowKey::new),
-        header: Box::new(list_header(
-            lib_idx,
-            projection,
-            layout,
-            presentation,
-            label,
-        )),
+        header: Box::new(list_header(projection, layout, presentation, label)),
         rows: Arc::from(rows),
         letters,
         notice: list_notice(projection),
@@ -229,12 +210,10 @@ fn list_frame(
     }
 }
 
-/// The list header's facts (design D6): the Emby mark, the view dropdown and,
-/// on an aggregate destination, its member selector, the All view's sort
-/// control, the refresh control, and the `/` filter field, whose placeholder
-/// names the selected collections.
+/// The list header's facts (design D6): the Emby mark and, on an aggregate
+/// destination, its member selector, the sort control, the refresh control, and
+/// the `/` filter field, whose placeholder names the selected collections.
 fn list_header(
-    lib_idx: usize,
     projection: &GuiEmbyProjection,
     layout: Option<GuiListLayout>,
     presentation: LibraryPresentation,
@@ -242,14 +221,10 @@ fn list_header(
 ) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
         heading: heading_mark(GuiServiceMarkFrame::Emby, label),
-        sort: if projection.view == GuiLibraryView::All {
-            projection.sort.clone()
-        } else {
-            None
-        },
+        sort: projection.sort.clone(),
         layout,
         columns: PLAIN_COLUMNS.to_vec(),
-        choices: header_choices(lib_idx, projection, presentation),
+        choices: header_choices(projection),
         filter: Some(GuiListFilterFrame {
             placeholder: filter_placeholder(&projection.collection_names, "Filter"),
             label: "Filter items".to_owned(),
@@ -264,32 +239,17 @@ fn list_header(
     }
 }
 
-/// The header's dropdowns (design D6, D7; user requirement, one view
-/// dropdown): a non-Music aggregate destination paints the ordinary view
-/// dropdown and, beside it, its member selector, as the Shows destination
-/// paints its collection selector. Every other library paints the view
-/// dropdown alone, because its header carries no selector.
-fn header_choices(
-    lib_idx: usize,
-    projection: &GuiEmbyProjection,
-    presentation: LibraryPresentation,
-) -> Vec<GuiChoiceFrame> {
-    // A Movies library offers no `All / Favourites` view dropdown (change
-    // `movies-grouped-tree-view` design D6): its Favourites band is the
-    // grouped tree's, so only the member selector can paint.
-    if presentation == LibraryPresentation::MoviesFlat {
-        return projection
-            .collections
-            .as_ref()
-            .map(|collections| collections_choice(COLLECTIONS_CHOICE_ID, collections))
-            .into_iter()
-            .collect();
-    }
-    let view = view_choice(GuiDestinationKind::Library { lib_idx }, projection.view);
-    match projection.collections.as_ref() {
-        Some(collections) => vec![view, collections_choice(COLLECTIONS_CHOICE_ID, collections)],
-        None => vec![view],
-    }
+/// The header's dropdowns (design D6, D7): an aggregate destination paints its
+/// member selector, as the Shows destination paints its collection selector.
+/// Every other library paints no dropdown, because its header carries no
+/// selector.
+fn header_choices(projection: &GuiEmbyProjection) -> Vec<GuiChoiceFrame> {
+    projection
+        .collections
+        .as_ref()
+        .map(|collections| collections_choice(COLLECTIONS_CHOICE_ID, collections))
+        .into_iter()
+        .collect()
 }
 
 /// The filter field's placeholder (design D6): the selected collections' names,
@@ -299,31 +259,6 @@ pub(in crate::gui_core::gui_library) fn filter_placeholder(names: &[String], bar
         bare.to_owned()
     } else {
         format!("Filter {}", names.join(" + "))
-    }
-}
-
-/// The view dropdown's data (design D6, D7): the active view's own label as
-/// the trigger, every choice the destination offers with its checked flag, the
-/// radio mark its single choice paints, and no filter row. The favourites list
-/// paints the same control over the same destination, so this is the one
-/// builder both lists read.
-pub(in crate::gui_core::gui_library) fn view_choice(
-    destination: GuiDestinationKind,
-    active: GuiLibraryView,
-) -> GuiChoiceFrame {
-    GuiChoiceFrame {
-        id: GuiChoiceId::new(VIEW_CHOICE_ID),
-        label: active.label().to_owned(),
-        mark: GuiChoiceMarkFrame::Radio,
-        filter: None,
-        entries: GuiLibraryView::choices(destination)
-            .iter()
-            .map(|view| GuiChoiceEntryFrame {
-                key: GuiChoiceKey::new(view.key()),
-                label: view.label().to_owned(),
-                checked: *view == active,
-            })
-            .collect(),
     }
 }
 
@@ -394,41 +329,28 @@ fn rail(rows: &[GuiEmbyRow]) -> GuiLettersFrame {
 /// one cell per column, a column the row holds no fact for staying empty — the
 /// row's description line, and the hover controls its kind offers. No fact
 /// rides the trailing text any more, so the columns are the row's only gutter.
-/// The Favourites list paints the same row frame over the plain list's columns,
-/// so this mapping is the one both lists read.
+/// The summary panel's cards paint the same row frame over the plain list's
+/// columns, so this mapping is the one both read.
 pub(in crate::gui_core::gui_library) fn item_row(
     row: &GuiEmbyRow,
     columns: &[GuiFactColumn],
 ) -> GuiListRowFrame {
     GuiListRowFrame {
-        key: GuiRowKey::new(row.id.clone()),
-        role: GuiRowRole::Leaf,
-        depth: 0,
-        cells: GuiRowCellsFrame {
-            number: None,
-            title: row.title.clone(),
-            subtitle: row.subtitle.clone(),
-            facts: Vec::new(),
-            trailing: None,
-        },
         columns: columns
             .iter()
             .map(|column| row_fact(row, *column))
             .collect(),
         description: row.description.clone(),
-        play: Some(GuiHomeRowStateFrame::from(&row.state)),
-        playing: false,
-        span: None,
-        art: Some(row_thumb_frame(
-            &GuiRowArtFrame::from(&row.art),
-            GuiRowMediaKindFrame::from(row.media),
-        )),
-        expandable: false,
-        hover_actions: GuiRowActionsFrame {
-            actions: item_actions(row.kind),
-            toggle: false,
-        },
-        switch: None,
+        ..flat_row(
+            row.id.clone(),
+            row.title.clone(),
+            row.subtitle.clone(),
+            None,
+            Some(GuiHomeRowStateFrame::from(&row.state)),
+            &row.art,
+            row.media,
+            item_actions(row.kind),
+        )
     }
 }
 

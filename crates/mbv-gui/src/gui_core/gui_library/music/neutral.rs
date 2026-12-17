@@ -161,6 +161,7 @@ pub(in crate::gui_core::gui_library) fn section(
         tabs: Vec::new(),
         current_tab: None,
         home_active: false,
+        summary: None,
     }
 }
 
@@ -357,7 +358,6 @@ fn track_row(
             actions: vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
             toggle: false,
         },
-        switch: None,
     }
 }
 
@@ -547,7 +547,6 @@ fn album_heading_row(album: &GuiMusicAlbum) -> GuiListRowFrame {
             actions: Vec::new(),
             toggle: false,
         },
-        switch: None,
     }
 }
 

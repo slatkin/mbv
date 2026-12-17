@@ -20,8 +20,10 @@ use crate::window::components::list::sink::RowSender;
 use crate::window::components::row_hover_actions::RowHoverActions;
 
 /// The row's hover controls, `None` while the row offers none. A collection row
-/// offers its own toggle alone (design D5): no other control paints for it.
-pub(super) fn hover_actions(
+/// offers its own toggle alone (design D5): no other control paints for it. A
+/// level that paints a row of its own shape — the summary panel's card — paints
+/// the same controls from here.
+pub(in crate::window::components::list) fn hover_actions(
     actions: &GuiRowActionsFrame,
     role: GuiRowRole,
     key: &GuiRowKey,

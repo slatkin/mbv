@@ -31,12 +31,18 @@ impl GuiCore {
         // TUI's reset keeps its fetched content too.
         self.gui.clear_all_destination_selections();
         self.gui.emby_feed_open_groups.clear();
-        self.gui.emby_feed_windows.clear();
+        // The summary panel's per-destination state (change
+        // `library-summary-panel` design D6): every destination opens on its
+        // Recent tab, the carousel, with played rows shown, and the seven-day
+        // window.
+        self.gui.summary_tabs.clear();
+        self.gui.summary_modes.clear();
+        self.gui.summary_hide_played.clear();
+        self.gui.incoming_windows.clear();
         self.gui.home_selection.clear();
         self.gui.shows_open_sections.clear();
         self.gui.movies_view_modes.clear();
         self.gui.movies_open_sections.clear();
-        self.gui.favourites_picks.clear();
         self.gui.tv_shows.clear();
         self.gui.emby_libs.clear();
         self.gui.abs_libs.clear();
@@ -44,7 +50,6 @@ impl GuiCore {
         // The trees close with the reset, so the core's committed scopes and
         // the groups' failure marks close with them.
         close_podcast_groups(&mut self.app, &mut self.gui);
-        self.gui.podcast_windows.clear();
         self.gui.feeds_selection.picked_entry.clear();
         self.gui.playlists_pick.clear();
         self.gui.retained_launch_collections.clear();

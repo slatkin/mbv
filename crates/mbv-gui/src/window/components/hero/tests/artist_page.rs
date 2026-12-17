@@ -24,7 +24,6 @@ fn album_key(album: &str) -> GuiRowKey {
 fn album_row(album: &str) -> GuiListRowFrame {
     GuiListRowFrame {
         expandable: true,
-        switch: None,
         ..plain_row(album_key(album), GuiRowRole::Heading, album)
     }
 }
@@ -33,7 +32,6 @@ fn album_row(album: &str) -> GuiListRowFrame {
 fn track_row(album: &str, track: usize, playing: bool) -> GuiListRowFrame {
     GuiListRowFrame {
         playing,
-        switch: None,
         ..plain_row(
             GuiRowKey::new(format!("track:{album}:{track}")),
             GuiRowRole::Leaf,

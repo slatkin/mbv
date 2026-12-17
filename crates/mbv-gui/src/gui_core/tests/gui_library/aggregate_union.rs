@@ -127,6 +127,7 @@ fn app_with_feed_group() -> App {
             .nav_stack
             .push(super::level("lib-feed", "YouTube", vec![folder]));
         library.feed_home_video = Some(FeedHomeVideoState {
+            folder_counts: [("folder-1".to_string(), 1)].into_iter().collect(),
             items: [(FeedHomeVideoSelection::All, vec![movie("vid-1", "Clip")])]
                 .into_iter()
                 .collect(),
@@ -136,10 +137,10 @@ fn app_with_feed_group() -> App {
     app
 }
 
-/// A non-Movies aggregate destination's header paints the ordinary view dropdown
-/// and, beside it, the member selector without the feed-group Favourites entry.
+/// A non-Movies aggregate destination's header paints the member selector, and
+/// no view dropdown beside it (change `library-summary-panel` design D4).
 #[test]
-fn an_aggregate_header_paints_the_view_and_member_selectors() {
+fn an_aggregate_header_paints_only_the_member_selector() {
     let mut app = app_with_members("musicvideos");
     app.seed_gui_emby_roots_for_test(0, vec![movie("m-b", "Beta")]);
     app.seed_gui_emby_roots_for_test(1, vec![movie("m-a", "Alpha")]);
@@ -153,10 +154,10 @@ fn an_aggregate_header_paints_the_view_and_member_selectors() {
             .iter()
             .map(|choice| choice.id.as_str())
             .collect::<Vec<_>>(),
-        ["view", "collections"],
-        "the aggregate paints the view dropdown and its member selector"
+        ["collections"],
+        "the aggregate paints its member selector alone"
     );
-    let members = &choices[1];
+    let members = &choices[0];
     assert_eq!(
         members
             .entries
@@ -165,13 +166,6 @@ fn an_aggregate_header_paints_the_view_and_member_selectors() {
             .collect::<Vec<_>>(),
         [ALL_KEY, "lib-a", "lib-b"],
         "the selector lists the All row then the member libraries"
-    );
-    assert!(
-        members
-            .entries
-            .iter()
-            .all(|entry| entry.key.as_str() != GuiLibraryView::Favourites.key()),
-        "the member selector carries no Favourites row"
     );
     assert!(
         section.list.header.view_switch.is_none(),
@@ -244,10 +238,12 @@ fn the_grouped_tree_holds_the_checked_members_movies_alone() {
     assert_eq!(movies, ["movies-letter:m-a"]);
 }
 
-/// A feed-view library paints its own group tree, not a flat feed-group list
-/// (change `homevideos-grouped-tree-view` design D1, D2): its header carries no
-/// collection dropdown — the bands are the groups — and its rows are the
-/// `Incoming` band, the `Favourites` band, the spacer, and the folder bands.
+/// A feed-view library paints its own folder tree, not a flat feed-group list
+/// (change `homevideos-grouped-tree-view` design D1, D2; change
+/// `library-summary-panel` design D4): its header carries no collection
+/// dropdown — the bands are the folders — and its rows are the folder bands and
+/// their videos, the recent and favourite categories having moved into the
+/// summary panel above it.
 #[test]
 fn a_feed_view_library_paints_its_group_tree_without_a_selector() {
     let mut app = app_with_feed_group();
@@ -270,8 +266,8 @@ fn a_feed_view_library_paints_its_group_tree_without_a_selector() {
             .list
             .rows
             .iter()
-            .any(|row| row.key.as_str() == "emby-feed-group:incoming"),
-        "the tree paints its Incoming band"
+            .any(|row| row.key.as_str() == "emby-feed-group:folder:folder-1"),
+        "the tree paints its folder bands"
     );
 }
 
@@ -342,5 +338,49 @@ fn navigation_to_the_second_member_checks_only_that_member() {
         }),
         Some(GuiCollectionSet::Checked(vec!["lib-b".to_string()])),
         "the navigated member is the aggregate's stored selection"
+    );
+}
+
+/// The section the active destination paints.
+fn section_of(app: &mut App) -> crate::bridge::frame::library::GuiLibrarySection {
+    with_stub_gui(app, GuiCore::gui_library_section).expect("the aggregate paints its section")
+}
+
+/// One movie added `secs_ago` seconds before the assertion: a smaller value is
+/// the newer item.
+fn dated(id: &str, name: &str, secs_ago: u64) -> EmbyItem {
+    let mut item = movie(id, name);
+    item.date_added = crate::gui_core::test_support::date_added_secs_ago(secs_ago);
+    item
+}
+
+/// Contract (change `library-summary-panel` design D4): the aggregate's summary
+/// panel orders the checked members' union, so its `Recent` tab lists every
+/// member's items newest first.
+#[test]
+fn the_aggregate_panel_holds_the_unions_newest_dated_items() {
+    let mut app = app_with_members("mixed");
+    app.seed_gui_emby_roots_for_test(
+        0,
+        vec![dated("a-new", "Alpha", 0), dated("a-old", "Aged", 120)],
+    );
+    app.seed_gui_emby_roots_for_test(1, vec![dated("b-mid", "Beta", 60)]);
+
+    let panel = section_of(&mut app)
+        .summary
+        .expect("the aggregate paints its summary panel");
+
+    assert_eq!(
+        panel
+            .rows
+            .iter()
+            .map(|row| row.key.as_str())
+            .collect::<Vec<&str>>(),
+        [
+            "emby-recent:a-new",
+            "emby-recent:b-mid",
+            "emby-recent:a-old"
+        ],
+        "the union's items newest first"
     );
 }

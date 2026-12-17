@@ -1,15 +1,17 @@
-//! The Shows tree's rows (design D6): the Recent, Upcoming, and Favourites
-//! sections, then one section for each three-letter series group (`A-C`..`Y-Z`)
-//! and `#` at the end. The Hero's seasons body keeps its own rows (change
+//! The Shows tree's rows (design D6): one section for each three-letter series
+//! group (`A-C`..`Y-Z`) and `#` at the end. The Recent, Upcoming, and
+//! Favourites categories paint in the summary panel above the tree (change
+//! `library-summary-panel` design D4), so the tree holds no band of its own.
+//! The Hero's seasons body keeps its own rows (change
 //! `shows-hero-season-sections` design D3), because its headings and detailed
 //! episode rows paint facts no tree row carries.
 //!
-//! The tree holds every row the projection carries. The window's open nodes and
-//! its filter text pick the rows it paints, so the rows here carry no open state
-//! and no filtered subset. A season whose episode load has not landed carries no
-//! child row and counts as expandable, so its open asks the core for the load.
+//! The tree holds every series row the projection carries. The window's open
+//! nodes and its filter text pick the rows it paints, so the rows here carry no
+//! open state and no filtered subset. A season whose episode load has not landed
+//! carries no child row and counts as expandable, so its open asks the core for
+//! the load.
 
-use crate::gui_core::gui_library::neutral_common::{child_count, spacer_row};
 use std::collections::BTreeMap;
 
 use crate::bridge::frame::library::{GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame};
@@ -18,65 +20,19 @@ use crate::bridge::frame::list::{
     GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
 use crate::gui_core::gui_library::neutral_common::{
-    child_count_segment, child_count_text, duration_segment,
+    child_count, child_count_segment, child_count_text, duration_segment,
 };
 use crate::gui_core::{
-    GuiShowsEpisodeRow, GuiShowsLetterGroup, GuiShowsProjection, GuiShowsRow, GuiShowsSeasonNode,
+    GuiShowsEpisodeRow, GuiShowsLetterGroup, GuiShowsProjection, GuiShowsSeasonNode,
     GuiShowsSection, GuiShowsSeries,
 };
 
-use super::super::keys::{
-    ShowsBranch, episode_row_id, favourite_row_id, recent_row_id, season_row_id, series_row_id,
-    upcoming_row_id,
-};
+use super::super::keys::{ShowsBranch, episode_row_id, season_row_id, series_row_id};
 
-/// The tree's rows in paint order: Recent and Upcoming (each always present),
-/// Favourites when non-empty, then one section for each three-letter group
+/// The tree's rows in paint order: one section for each three-letter group
 /// that holds a series (`A-C`..`Y-Z`), with `#` last.
 pub(super) fn tree_rows(projection: &GuiShowsProjection) -> Vec<GuiListRowFrame> {
-    let mut rows = vec![section_row(
-        GuiShowsSection::Recent,
-        child_count(projection.recent.len(), "episode"),
-    )];
-    rows.extend(
-        projection
-            .recent
-            .iter()
-            .map(|row| item_row(recent_row_id(&row.id), row, true)),
-    );
-    rows.push(section_row(
-        GuiShowsSection::Upcoming,
-        child_count(projection.upcoming.len(), "episode"),
-    ));
-    // A premiere is display-only: it offers no hover action.
-    rows.extend(
-        projection
-            .upcoming
-            .iter()
-            .map(|row| item_row(upcoming_row_id(&row.id), row, false)),
-    );
-    let favourites_count = projection.favourite_series.len() + projection.favourite_episodes.len();
-    if favourites_count > 0 {
-        rows.push(section_row(
-            GuiShowsSection::Favourites,
-            child_count(favourites_count, "favourite"),
-        ));
-        for node in &projection.favourite_series {
-            push_series(&mut rows, ShowsBranch::Favourites, node);
-        }
-        rows.extend(
-            projection
-                .favourite_episodes
-                .iter()
-                .map(|row| item_row(favourite_row_id(&row.id), row, true)),
-        );
-    }
-    // The gap between the top sections and the letters (design D10): it
-    // follows the top sections' rows and is pushed only when a letter section
-    // follows, so a library with no series paints no gap.
-    if !projection.series.is_empty() {
-        rows.push(spacer_row("shows-spacer:letters".to_string()));
-    }
+    let mut rows = Vec::new();
     for (group, series) in by_group(&projection.series) {
         rows.push(section_row(
             GuiShowsSection::Group(group),
@@ -128,7 +84,6 @@ fn section_row(section: GuiShowsSection, trailing: Option<GuiMetaSegmentFrame>) 
             actions: Vec::new(),
             toggle: true,
         },
-        switch: None,
     }
 }
 
@@ -239,7 +194,6 @@ fn series_row(
             ],
             toggle: expandable,
         },
-        switch: None,
     }
 }
 
@@ -280,7 +234,6 @@ fn season_row(
             ],
             toggle: expandable,
         },
-        switch: None,
     }
 }
 
@@ -329,45 +282,5 @@ fn tree_episode_row(
             actions: vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
             toggle: false,
         },
-        switch: None,
-    }
-}
-
-/// One episode or premiere directly under a section: a two-line row with its
-/// art thumb and its date, which opens to nothing.
-fn item_row(key: String, row: &GuiShowsRow, playable: bool) -> GuiListRowFrame {
-    GuiListRowFrame {
-        key: GuiRowKey::new(key),
-        role: GuiRowRole::Root,
-        depth: 1,
-        cells: GuiRowCellsFrame {
-            number: None,
-            title: row.title.clone(),
-            subtitle: row.subtitle.clone(),
-            facts: Vec::new(),
-            trailing: row.date.clone().map(|date| GuiMetaSegmentFrame {
-                text: date,
-                kind: GuiMetaKindFrame::Date,
-            }),
-        },
-        columns: Vec::new(),
-        description: None,
-        play: None,
-        playing: false,
-        span: None,
-        art: Some(row_thumb_frame(
-            &GuiRowArtFrame::from(&row.art),
-            GuiRowMediaKindFrame::from(row.media),
-        )),
-        expandable: false,
-        hover_actions: GuiRowActionsFrame {
-            actions: if playable {
-                vec![GuiRowActionId::Play, GuiRowActionId::Enqueue]
-            } else {
-                Vec::new()
-            },
-            toggle: false,
-        },
-        switch: None,
     }
 }

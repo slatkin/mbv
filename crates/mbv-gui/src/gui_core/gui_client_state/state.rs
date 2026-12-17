@@ -11,6 +11,7 @@
 //! implementor, so the core's library-event seam reaches the state through
 //! that trait and nothing else.
 
+use crate::bridge::frame::summary::{GuiSummaryMode, GuiSummaryTab};
 use crate::gui_core::gui_client_state::GuiOverlay;
 use crate::gui_core::gui_client_state::marks::ListMarks;
 use crate::gui_core::gui_library::GuiLibraryMenuRow;
@@ -19,9 +20,9 @@ use crate::gui_core::gui_library::emby_feed_wants_target_in_set;
 use crate::gui_core::gui_library::{
     GuiAudiobooksSelection, GuiCollectionSelection, GuiCollections, GuiEmbyFeedClaim,
     GuiEmbyFeedGroup, GuiEmbyLibrarySelection, GuiEmbyRootItems, GuiFeedsSelection, GuiGroupAlbums,
-    GuiHomeRowId, GuiLibraryView, GuiListLayout, GuiListSort, GuiMoviesSection, GuiMoviesViewMode,
-    GuiMusicArtistPagePick, GuiPodcastGroup, GuiPodcastsSelection, GuiSearchStore,
-    GuiSectionRequest, GuiShowsOpenInView, GuiShowsSection, GuiTvShowsSelection, MusicDestination,
+    GuiHomeRowId, GuiListLayout, GuiListSort, GuiMoviesSection, GuiMoviesViewMode,
+    GuiMusicArtistPagePick, GuiPodcastsSelection, GuiSearchStore, GuiSectionRequest,
+    GuiShowsOpenInView, GuiShowsSection, GuiTvShowsSelection, MusicDestination,
 };
 use crate::gui_core::gui_settings::GuiSettingsState;
 use mbv_client_core::App;
@@ -162,8 +163,6 @@ pub struct GuiClientState {
     /// after the user closed every one. A library with no entry shows every
     /// section closed, which is how the tree opens.
     pub(crate) shows_open_sections: std::collections::HashMap<usize, Option<GuiShowsSection>>,
-    /// An Emby library's view, by library index.
-    pub(crate) library_views: std::collections::HashMap<usize, GuiLibraryView>,
     /// The open Shows rows the list last reported in view (gui-list-header-
     /// buttons design D5): the loader's report. Each report replaces the last,
     /// so a row that left the view leaves the report with it.
@@ -197,11 +196,6 @@ pub struct GuiClientState {
     /// place because of this mark, and a second refetch of the same library
     /// starts nothing.
     pub(crate) favourites_refreshing: std::collections::HashSet<String>,
-    /// The Favourites list's own pick, by library id (emby-favourites design
-    /// D6): the row the Favourites Hero shows, while that list still carries
-    /// it. It never writes the All list's pick, so pressing All finds the All
-    /// selection as it was.
-    pub(crate) favourites_picks: std::collections::HashMap<String, Pick<String>>,
     /// The TV surface's selection, by library index.
     pub(crate) tv_shows: std::collections::HashMap<usize, GuiTvShowsSelection>,
     /// The Emby library selection, by library index. Distinct from
@@ -213,20 +207,38 @@ pub struct GuiClientState {
     /// library with no entry shows every group closed, which is how the tree
     /// opens.
     pub(crate) emby_feed_open_groups: std::collections::HashMap<usize, Option<GuiEmbyFeedGroup>>,
-    /// The rolling window a feed-view Emby library's `Incoming` group covers,
-    /// by destination identity (change `homevideos-grouped-tree-view` design
-    /// D3, D6), as the sorts are stored: the seven-day window for a destination
-    /// with no entry.
-    pub(crate) emby_feed_windows: Vec<(mbv_config::TabIdentity, IncomingWindow)>,
+    /// The rolling window each destination's summary `Recent` tab covers, by
+    /// destination identity (change `homevideos-grouped-tree-view` design D3,
+    /// D6; changes `library-summary-panel` and `podcasts-grouped-tree-view`
+    /// design D6, D5): Homevideos and Podcasts share the one table, and it is
+    /// stored as the sorts are, so the seven-day window is a destination with no
+    /// entry's.
+    pub(crate) incoming_windows: Vec<(mbv_config::TabIdentity, IncomingWindow)>,
+    /// The summary panel's active tab per destination, by destination identity
+    /// (change `library-summary-panel` design D6): session state, so the launch
+    /// file never saves it, and a destination with no entry opens on `Recent`.
+    pub(crate) summary_tabs: Vec<(mbv_config::TabIdentity, GuiSummaryTab)>,
+    /// The summary panel's presentation mode per destination, by destination
+    /// identity (change `library-summary-panel` design D6): saved in the launch
+    /// file's `summary_prefs`, and a destination with no entry opens the
+    /// carousel.
+    pub(crate) summary_modes: Vec<(mbv_config::TabIdentity, GuiSummaryMode)>,
+    /// Whether each destination's summary panel hides played rows, by
+    /// destination identity (change `library-summary-panel` design D6): saved
+    /// in the launch file's `summary_prefs` beside the mode, and a destination
+    /// with no entry shows its played rows.
+    pub(crate) summary_hide_played: Vec<(mbv_config::TabIdentity, bool)>,
     /// A non-Music aggregate destination's checked member libraries, by lead
     /// library index (change `aggregate-libraries` design D4). Distinct from
     /// `emby_feed_open_groups` (a feed-view library's open group), so a
     /// membership change clears it without touching another destination's
     /// selection.
     pub(crate) emby_library_sets: std::collections::HashMap<usize, GuiCollectionSelection>,
-    /// The one target each library's Refresh asked for, until its fetch
-    /// starts, lands, or fails (gui-list-header-buttons design D7a).
-    pub(crate) emby_feed_refresh_targets: std::collections::HashMap<usize, FeedHomeVideoSelection>,
+    /// The targets each library's Refresh asked for, in the order it asked,
+    /// until their fetches start, land, or fail (gui-list-header-buttons design
+    /// D7a; change `library-summary-panel` design D4).
+    pub(crate) emby_feed_refresh_targets:
+        std::collections::HashMap<usize, Vec<FeedHomeVideoSelection>>,
     /// The Emby library's root items, by library index.
     pub(crate) emby_roots: std::collections::HashMap<usize, GuiEmbyRootItems>,
     /// The libraries whose root-list refetch is in flight (gui-list-header-
@@ -238,19 +250,13 @@ pub struct GuiClientState {
     pub(crate) abs_libs: std::collections::HashMap<usize, GuiAudiobooksSelection>,
     /// The podcast library selection, by library index.
     pub(crate) podcast_libs: std::collections::HashMap<usize, GuiPodcastsSelection>,
-    /// The tree group a Podcasts library has open, by library
-    /// index (change `podcasts-grouped-tree-view` design D4): the tree's one
-    /// open group, and `None` after the user closed every group. A library with
-    /// no entry shows every group closed, which is how the tree opens, and a
-    /// closed tree fetches no show's episodes.
-    pub(crate) podcast_open_groups: std::collections::HashMap<usize, Option<GuiPodcastGroup>>,
-    /// The rolling window a Podcasts library's `Incoming` group covers, by
-    /// destination identity (change `podcasts-grouped-tree-view` design D3, D4,
-    /// D5), as the sorts and a feed-view library's windows are stored: the
-    /// seven-day window for a destination with no entry, and the launch save
-    /// reads the store, so a destination this session does not present keeps its
-    /// saved window.
-    pub(crate) podcast_windows: Vec<(mbv_config::TabIdentity, IncomingWindow)>,
+    /// The show band a Podcasts library has open, by library index (change
+    /// `podcasts-grouped-tree-view` design D4): the band's show id, and `None`
+    /// after the user closed every band. A library with no entry shows every
+    /// band closed, which is how the tree opens; the summary panel's `Recent`
+    /// card needs every show's episodes either way (change
+    /// `library-summary-panel` design D4).
+    pub(crate) podcast_open_groups: std::collections::HashMap<usize, Option<String>>,
     /// The Feeds surface's selection.
     pub(crate) feeds_selection: GuiFeedsSelection,
     /// The Feeds platform's memo (issue #1042): the collection set the cached
@@ -383,7 +389,6 @@ impl GuiClientState {
             rows_in_view: std::collections::HashMap::new(),
             home_selection: Pick::default(),
             shows_open_sections: std::collections::HashMap::new(),
-            library_views: std::collections::HashMap::new(),
             shows_open_in_view: None,
             music_open_albums_in_view: Vec::new(),
             shows_open_series_loads: std::collections::HashSet::new(),
@@ -392,11 +397,13 @@ impl GuiClientState {
             shows_new_refreshing: std::collections::HashSet::new(),
             favourites: std::collections::HashMap::new(),
             favourites_refreshing: std::collections::HashSet::new(),
-            favourites_picks: std::collections::HashMap::new(),
             tv_shows: std::collections::HashMap::new(),
             emby_libs: std::collections::HashMap::new(),
             emby_feed_open_groups: std::collections::HashMap::new(),
-            emby_feed_windows: Vec::new(),
+            incoming_windows: Vec::new(),
+            summary_tabs: Vec::new(),
+            summary_modes: Vec::new(),
+            summary_hide_played: Vec::new(),
             emby_library_sets: std::collections::HashMap::new(),
             emby_feed_refresh_targets: std::collections::HashMap::new(),
             emby_roots: std::collections::HashMap::new(),
@@ -404,7 +411,6 @@ impl GuiClientState {
             abs_libs: std::collections::HashMap::new(),
             podcast_libs: std::collections::HashMap::new(),
             podcast_open_groups: std::collections::HashMap::new(),
-            podcast_windows: Vec::new(),
             feeds_selection: GuiFeedsSelection::default(),
             feeds_platform: None,
             list_sorts: Vec::new(),
@@ -511,15 +517,20 @@ impl GuiClientState {
             .and_then(|stored| stored.feed_claim.as_mut())
     }
 
-    /// Drop `lib_idx`'s refresh target if it is `selection` (design D7a): the
-    /// target's landing, its failure, or the start of its fetch ends the
-    /// refresh's interest in it.
+    /// Drop `lib_idx`'s refresh target `selection` (design D7a): the target's
+    /// landing, its failure, or the start of its fetch ends the refresh's
+    /// interest in it, and the library leaves the queue once its last target
+    /// has gone.
     pub(crate) fn drop_feed_refresh_target(
         &mut self,
         lib_idx: usize,
         selection: &FeedHomeVideoSelection,
     ) {
-        if self.emby_feed_refresh_targets.get(&lib_idx) == Some(selection) {
+        let Some(queued) = self.emby_feed_refresh_targets.get_mut(&lib_idx) else {
+            return;
+        };
+        queued.retain(|target| target != selection);
+        if queued.is_empty() {
             self.emby_feed_refresh_targets.remove(&lib_idx);
         }
     }

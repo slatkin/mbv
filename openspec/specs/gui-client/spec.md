@@ -79,10 +79,12 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window, w
 - [Feeds Service / Feeds tab](../../../CONTEXT.md#feeds-service--feeds-tab)
 - [FeedSubscription](../../../CONTEXT.md#feedsubscription)
 - [Feed platform](../../../CONTEXT.md#feed-platform)
+- [Library summary panel](../../../CONTEXT.md#library-summary-panel)
 - [daemon-disconnect-handling](../daemon-disconnect-handling/spec.md)
 - [emby-favourites](../emby-favourites/spec.md)
 - [global-search-sidebar](../global-search-sidebar/spec.md)
 - [gui-drag-and-drop](../gui-drag-and-drop/spec.md)
+- [gui-library-summary-panel](../gui-library-summary-panel/spec.md)
 - [gui-library-layouts](../gui-library-layouts/spec.md)
 - [gui-pin-window](../gui-pin-window/spec.md)
 - [gui-queue-chooser](../gui-queue-chooser/spec.md)
@@ -1019,18 +1021,17 @@ the list SHALL leave the selection.
 
 ### Requirement: A collection dropdown selects the collections
 
-Feeds SHALL show one collection dropdown in the list header while the destination's view is All. The dropdown SHALL offer All and one entry per Feeds subscription. The list SHALL show the de-duplicated union of the checked collections, or every collection while All is selected. No other destination SHALL show a collection dropdown.
+Feeds SHALL show one collection dropdown in the list header offering All and one entry per collection. The list SHALL show the de-duplicated union of checked collections, or all collections while All is selected. No other destination SHALL show a collection dropdown, and no destination SHALL paint a single-choice All/Favourites view dropdown.
 
 #### Scenario: Collections per destination
 
-- **WHEN** Feeds paints its list
+- **WHEN** a destination with collections paints its list
 - **THEN** the dropdown offers All and the Feeds subscriptions
 
 #### Scenario: A destination without collections
 
-- **WHEN** Shows, Audiobooks, Podcasts, a homevideos feed-view library, or a plain Emby library paints its list
-- **THEN** no collection dropdown shows
-- **AND** a plain Emby library paints its single-choice view dropdown, which is not a collection filter
+- **WHEN** Shows, Audiobooks, a homevideos feed-view library, a Movies library, or a plain Emby library paints its list
+- **THEN** no collection dropdown and no view dropdown show in the header
 
 #### Scenario: Music paints no view dropdown
 
@@ -1061,7 +1062,7 @@ Feeds SHALL show one collection dropdown in the list header while the destinatio
 
 ### Requirement: The collection dropdown sits in the list header and no pill row remains
 
-The GUI Library panel SHALL show no pill row and no selector row between the top bar and the list in any destination. The collection dropdown trigger SHALL sit in the list header on the title's line and SHALL show that it opens a menu. A list that offers a filter SHALL paint its filter field on that line, between the heading and the control group, so the list paints no second row for it. Where the line cannot give the field a width the user can read and type in, the list SHALL paint a Search control in the field's place, so the field never paints over the heading's mark and name. A press on that control SHALL open the field under it, over the list, and the field's own close SHALL return the line to the Search control. Where the destination paints a view dropdown, the collection dropdown trigger SHALL sit directly to the left of the view dropdown trigger; otherwise it SHALL sit directly to the left of the sort control where one paints, and at the right end of the line where none does. The open dropdown SHALL open under its trigger, over the list.
+The GUI Library panel SHALL show no pill row or selector row between the top bar and the list in any destination. The collection dropdown trigger SHALL sit on the list header's title line directly left of the sort control (or at the right end where no sort control paints), and any filter field SHALL share that line, collapsing to a Search control when narrow. The open dropdown SHALL open under its trigger, over the list.
 
 #### Scenario: Podcasts header
 
@@ -1093,7 +1094,7 @@ The GUI Library panel SHALL show no pill row and no selector row between the top
 
 ### Requirement: Each flat Library list has a sort control
 
-A plain non-movie Emby library, a Movies library in Flat mode, Audiobooks, and Feeds SHALL each show one single-choice sort control in the list header. Audiobooks SHALL offer Title, Author, Newest, and Oldest. Every other flat list SHALL offer Title, Newest, and Oldest. Home, Music, Shows, a Movies library in Grouped mode, an Emby homevideos feed view, Podcasts, Search, and the Playlists screen SHALL show no sort control. A Favourites view SHALL show no sort control.
+A plain non-movie Emby library, a Movies library in Flat mode, Audiobooks, and Feeds SHALL each show one single-choice sort control in the list header. Audiobooks SHALL offer Title, Author, Newest, and Oldest; every other flat list SHALL offer Title, Newest, and Oldest. Home, Music, Shows, Movies Grouped, homevideos feed views, Podcasts, Search, and Playlists SHALL show no sort control.
 
 #### Scenario: A Movies library offers three sorts
 
@@ -1125,14 +1126,14 @@ A plain non-movie Emby library, a Movies library in Flat mode, Audiobooks, and F
 - **WHEN** an Audiobookshelf Podcasts destination paints its tree
 - **THEN** no sort control shows
 
-#### Scenario: A Favourites view shows no sort control
+#### Scenario: A Favourites tab shows no sort control
 
-- **WHEN** a plain non-movie Emby library paints its Favourites view
-- **THEN** no sort control shows
+- **WHEN** a plain non-movie Emby library shows its Favourites tab in the summary panel
+- **THEN** the summary panel shows no sort control
 
 ### Requirement: The sort control is the rightmost item of the title line
 
-The sort control SHALL sit on the list header's title line as its rightmost item. Where the title line holds a view dropdown trigger, the sort control SHALL sit directly to the right of that trigger; where it holds only a collection dropdown trigger, the sort control SHALL sit directly to the right of that trigger. Where both dropdowns paint, the collection dropdown trigger SHALL sit directly to the left of the view dropdown trigger. Where the title line holds a Grouped/Flat view-mode toggle, that toggle SHALL sit directly to the right of the refresh control, ahead of any List layout switch, dropdown trigger, or sort control. Where the title line holds a List layout switch without a view-mode toggle, the switch SHALL sit directly to the right of the refresh control, to the left of every dropdown trigger and the sort control. The sort control SHALL NOT add a row between the top bar and the list.
+The sort control SHALL sit at the right end of the list header's title line, directly right of any collection dropdown trigger. Any Grouped/Flat toggle SHALL sit directly right of the refresh control, ahead of any List layout switch, collection dropdown trigger, or sort control. Where no view-mode toggle paints, any List layout switch SHALL sit directly right of the refresh control. The sort control SHALL NOT add a row.
 
 #### Scenario: Podcasts title line
 
@@ -1152,7 +1153,7 @@ The sort control SHALL sit on the list header's title line as its rightmost item
 #### Scenario: A plain library title line
 
 - **WHEN** a plain non-movie Emby library paints
-- **THEN** the title line shows the Service mark at the left, then the refresh button, then the List layout switch, then the view dropdown trigger, then the sort control at the right end
+- **THEN** the title line shows the Service mark at the left, then the refresh button, then the List layout switch, then the sort control at the right end, with no view dropdown trigger
 
 #### Scenario: A homevideos feed-view title line
 
@@ -1447,34 +1448,34 @@ Each GUI list — Home, Feeds, Music (album or artist page), Shows, plain and fe
 
 ### Requirement: Shows is one tree of section rows
 
-A GUI Shows destination SHALL paint one tree list with no view dropdown and no letter rail. Its top-level rows SHALL be, in order: Recent, Upcoming, Favourites when non-empty, then one row for each non-empty three-letter group (`A-C`, `D-F`, `G-I`, `J-L`, `M-O`, `P-R`, `S-U`, `V-X`, `Y-Z`) with `#` by itself last. Recent SHALL show the latest episodes added in the last seven days of every Emby TV library, de-duplicated by item id, newest first. Upcoming SHALL show the upcoming premieres of every Emby TV library, soonest first. Favourites SHALL show the library's favourite series in title order and then its favourite episodes, in one section. Each group row SHALL show the library's series of that group, each with its seasons and episodes under it; a series with exactly one season SHALL show its episodes with no season row. An episode or premiere row directly under a section SHALL show its date. The Recent row SHALL show its episode count. Recent and Upcoming SHALL show also when they hold no row; Favourites and empty letter groups SHALL be omitted when empty. The list header SHALL show no sort control, no List layout switch, and no column. An aggregate Shows destination SHALL keep its member selector. GUI Home SHALL NOT show the latest episodes or the premieres. The TUI Client's Shows modes and Home SHALL NOT change.
+A GUI Shows destination SHALL mount its summary panel (`gui-library-summary-panel`, holding Recent, Upcoming, and non-empty Favourites) above one tree list of non-empty three-letter series groups (`A-C` through `Y-Z`, `#` last), with no view dropdown, sort control, List layout switch, or letter rail. An aggregate Shows destination SHALL keep its member selector, which narrows both the summary panel and the tree.
 
 #### Scenario: Shows opens for the first time
 
 - **WHEN** the user opens a Shows destination with no saved open section
-- **THEN** Recent, Upcoming, Favourites, and each non-empty three-letter group row show closed
+- **THEN** the summary panel shows Recent active at the top and each non-empty three-letter group row in the tree below shows closed
 
 #### Scenario: Two TV libraries have new episodes
 
 - **GIVEN** two Emby TV libraries each have recent episodes
-- **WHEN** Recent shows open
+- **WHEN** the Shows summary panel paints Recent
 - **THEN** it shows the episodes of both libraries as one list, newest first
 
 #### Scenario: Favourite shows and episodes
 
 - **GIVEN** a TV library with two favourite series and one favourite episode
-- **WHEN** the user opens Favourites
-- **THEN** it shows the two series in title order and then the episode
+- **WHEN** the user opens the Favourites tab of the Shows summary panel
+- **THEN** it shows the two series in title order and then the episode as flat selectable items
 
 #### Scenario: A Recent row is pressed
 
 - **GIVEN** the Hero shows a series
-- **WHEN** the user presses a Recent row
+- **WHEN** the user presses a Recent item in the summary panel
 - **THEN** the Hero shows that episode
 
 #### Scenario: A Recent row plays
 
-- **WHEN** the user plays a Recent row
+- **WHEN** the user plays a Recent item in the summary panel
 - **THEN** that episode plays as a Recently added episode row plays
 
 #### Scenario: Nothing is picked
@@ -1485,7 +1486,7 @@ A GUI Shows destination SHALL paint one tree list with no view dropdown and no l
 #### Scenario: Upcoming has no premieres
 
 - **WHEN** no Emby TV library has an upcoming premiere
-- **THEN** the Upcoming row shows and holds no row
+- **THEN** the Upcoming tab remains available in the summary panel and holds no items
 
 #### Scenario: Home has no relocated sections
 
@@ -1494,17 +1495,17 @@ A GUI Shows destination SHALL paint one tree list with no view dropdown and no l
 
 ### Requirement: Shows Upcoming rows are display-only
 
-An Upcoming row in the Shows destination SHALL NOT select, play, or enqueue. A press on it SHALL change nothing, a play or enqueue key over it SHALL do nothing, and the Hero SHALL keep its item.
+An Upcoming item in the Shows summary panel SHALL NOT select into the Hero, play, or enqueue. Pressing it SHALL change nothing, a play or enqueue key over it SHALL do nothing, and the Hero SHALL keep its item.
 
 #### Scenario: An Upcoming row is pressed
 
 - **GIVEN** the Shows Hero shows a series
-- **WHEN** the user presses an Upcoming row
+- **WHEN** the user presses an Upcoming card or row in the summary panel
 - **THEN** the Hero still shows that series and nothing plays
 
 #### Scenario: Enter over an Upcoming row
 
-- **WHEN** the pointer rests on an Upcoming row and the user presses Enter
+- **WHEN** the pointer rests on an Upcoming item and the user presses Enter
 - **THEN** nothing plays and the queue does not change
 
 ### Requirement: The panel widths persist across launches
@@ -1806,12 +1807,12 @@ When the artist page first shows an artist in a session, the album of the playin
 
 ### Requirement: The letter rail jumps a name-sorted list
 
-A Library list sorted by name SHALL show letter headings and a letter rail from A to Z. A flat list SHALL count as sorted by name exactly while its active sort is Title or Author. In a Music tree with collection rows, the rail SHALL show and jump only inside the open collection (`gui-tree-navigation`). A Movies library in Grouped mode SHALL show no letter headings and no letter rail; in Flat mode sorted by Title it SHALL show letter headings and the letter rail. The rail SHALL show only the letters that have rows. A press on a letter SHALL scroll the list to the first row whose sort key starts with that letter; it SHALL pick and select nothing. In the Shows tree a press on a letter SHALL open that letter's row (`gui-tree-navigation`). The rail's keyboard path SHALL be the list's `/` filter. A list sorted by date SHALL show no letter headings and no rail. A Favourites view SHALL show no letter headings and no rail. An Emby library that is not a homevideos feed view SHALL show no collection dropdown: the rail or grouped tree replaces the TUI's letter-range pill row, as it does for Shows.
+A Library list sorted by name SHALL show letter headings and a letter rail from A to Z. A flat list SHALL count as sorted by name exactly while its active sort is Title or Author. In a Music tree with collection rows, the rail SHALL show and jump only inside the open collection (`gui-tree-navigation`). A Movies library in Grouped mode SHALL show no letter headings and no letter rail; in Flat mode sorted by Title it SHALL show letter headings and the letter rail. The rail SHALL show only the letters that have rows. A press on a letter SHALL scroll the list to the first row whose sort key starts with that letter; it SHALL pick and select nothing. In the Shows tree a press on a letter SHALL open that letter's row (`gui-tree-navigation`). The rail's keyboard path SHALL be the list's `/` filter. A list sorted by date SHALL show no letter headings and no rail. The Library summary panel SHALL show no letter headings and no rail. An Emby library that is not a homevideos feed view SHALL show no collection dropdown: the rail or grouped tree replaces the TUI's letter-range pill row, as it does for Shows.
 
 #### Scenario: A plain Emby library paints the rail and no collection dropdown
 
 - **WHEN** a Movies library in Flat mode paints its list sorted by Title
-- **THEN** the list is flat and sorted by name, it shows the letter rail, no collection dropdown shows, and no view dropdown shows
+- **THEN** the list is flat and sorted by name, it shows the letter rail, and no collection dropdown shows
 
 #### Scenario: A date sort hides the rail
 
@@ -2341,11 +2342,11 @@ Each surface of the window SHALL paint the markup structure, class strings, and 
 
 ### Requirement: GUI tree parent rows open and close on double-click
 
-A GUI tree parent row is a row that opens to child rows in the same list: a Music collection, artist, or album, a Shows series or season in the All view, and a Playlists screen playlist. On every screen, a press on a parent row SHALL pick it, a Music collection row excepted, and SHALL NOT open or close it. An opening parent row SHALL close its open siblings. A double-click on a parent row SHALL open it when closed and close it when open, and SHALL NOT play it.
+A GUI tree parent row is a row that opens to child rows in the same list: a Music collection, artist, or album, a Shows series or season under its section row, and a Playlists screen playlist. On every screen, a press on a parent row SHALL pick it, a Music collection row excepted, and SHALL NOT open or close it. An opening parent row SHALL close its open siblings. A double-click on a parent row SHALL open it when closed and close it when open, and SHALL NOT play it.
 
 #### Scenario: A series is double-clicked
 
-- **GIVEN** the Shows list shows the All view with a closed series row
+- **GIVEN** the Shows list shows a closed series row under its section
 - **WHEN** the user double-clicks the series row
 - **THEN** the series opens and its season rows show under it
 - **AND** the Hero shows the series
@@ -2383,7 +2384,7 @@ A GUI tree parent row is a row that opens to child rows in the same list: a Musi
 
 ### Requirement: An open GUI tree parent joins its child rows as one group
 
-A GUI tree root row (a Music artist, a Shows series in the All view, a Playlists playlist) that is open SHALL show that it is open. When it shows at least one child row, those rows SHALL show as one group joined to the root, from its first child row to the last row of its subtree. A closed root, and the rows after a group, SHALL show as ordinary top-level rows. The artist rows of an open Music collection SHALL be the roots here.
+A GUI tree root row (a Music artist, a Shows series under a section row, a Playlists playlist) that is open SHALL show that it is open. When it shows at least one child row, those rows SHALL show as one group joined to the root, from its first child row to the last row of its subtree. A closed root, and the rows after a group, SHALL show as ordinary top-level rows. The artist rows of an open Music collection SHALL be the roots here.
 
 #### Scenario: An open artist shows its group
 
@@ -2770,65 +2771,6 @@ A GUI row whose item carries a play state SHALL show its played or unplayed stat
 - **GIVEN** a Feeds entry row that offers hover controls
 - **WHEN** the pointer rests on the row
 - **THEN** the mark hides with the trailing text while the hover controls show
-
-### Requirement: Every non-music Emby library destination offers a Favourites view
-
-The GUI destination of every Emby library other than a Shows library, a Movies library, a Grouped Music library, or an Emby homevideos feed-view library — meaning a plain non-movie library such as music videos, boxsets, mixed, or a non-grouped music library — SHALL paint a view dropdown in its list header with exactly two single-choice entries: All and Favourites, in that order. All SHALL be the default and the choice SHALL NOT be saved across a restart. A Shows library, a Movies library (in either Grouped or Flat mode), a Grouped Music library, an Emby homevideos feed-view library, Audiobookshelf, and Feeds destinations SHALL paint no such dropdown.
-
-#### Scenario: Movies library
-
-- **WHEN** the user opens a Movies destination in Grouped or Flat mode
-- **THEN** its list header shows no view dropdown
-
-#### Scenario: Plain non-movie Emby library
-
-- **WHEN** the user opens a plain non-movie Emby destination
-- **THEN** its list header shows a view dropdown that marks All and offers Favourites
-
-#### Scenario: Grouped Music library
-
-- **WHEN** the user opens a Grouped Music destination
-- **THEN** its list header shows no view dropdown
-
-#### Scenario: Homevideos feed-view library
-
-- **WHEN** the user opens an Emby homevideos feed-view destination
-- **THEN** its list header shows no view dropdown and Favourites appears as a top-level group row in the tree
-
-#### Scenario: Audiobookshelf library
-
-- **WHEN** the user opens an Audiobookshelf destination
-- **THEN** its list header shows no view dropdown
-
-#### Scenario: Collection dropdown beside the view dropdown
-
-- **GIVEN** an aggregate plain non-movie Emby destination whose header paints a member-library dropdown beside the view dropdown
-- **WHEN** the user presses Favourites
-- **THEN** the view dropdown marks Favourites and the member-library dropdown is not painted
-- **WHEN** the user presses All
-- **THEN** both dropdowns paint and the earlier member-library pick is kept
-
-### Requirement: A Favourites view replaces the destination's list column
-
-While a library's view is Favourites, the destination SHALL paint the Favourites list in the list
-column in place of that destination's All list, and the Hero SHALL show the selected favourite.
-Pressing All SHALL restore the All list with the selection and scroll it had before.
-
-#### Scenario: Return to All
-
-- **GIVEN** the user scrolled the Movies All list, then pressed Favourites
-- **WHEN** the user presses All
-- **THEN** the Movies list shows the same row selected at the same position as before
-
-#### Scenario: Hero follows a favourite
-
-- **WHEN** the user selects a favourite row
-- **THEN** the Hero shows that item
-
-#### Scenario: Hero follows a favourite series
-
-- **WHEN** the user selects a favourite series row
-- **THEN** the Hero shows that series
 
 ### Requirement: Every GUI shape has one component
 
@@ -3272,37 +3214,32 @@ When the Hero shows a series, the Client core SHALL load the episodes of every s
 
 ### Requirement: A Movies library toggles between Grouped and Flat views
 
-An Emby Movies library (single or aggregate) SHALL show a `Grouped` / `Flat` toggle in its list header, directly right of the refresh button, defaulting to `Grouped`. `Grouped` SHALL present the Movies tree with no letter rail, sort control, or List layout switch. `Flat` SHALL present the full flat list with List layout, sort control, and Title letter rail. Switching modes SHALL preserve the Hero's picked movie.
+An Emby Movies library SHALL show a Grouped / Flat toggle in its list header, defaulting to Grouped, and SHALL mount its summary panel (`gui-library-summary-panel`) above the list in both modes. Grouped SHALL present the letter-group tree with no letter rail, sort control, or List layout switch; Flat SHALL present the flat list with List layout, sort control, and Title letter rail. Switching modes SHALL preserve the Hero pick.
 
 #### Scenario: Movies opens in Grouped mode by default
 
 - **GIVEN** no saved view mode for a Movies library
 - **WHEN** the user opens the Movies library
-- **THEN** the toolbar toggle marks Grouped
-- **AND** the list paints as the Movies grouped tree with no letter rail, no sort control, and no List layout switch
+- **THEN** the toolbar toggle marks Grouped, the Movies summary panel shows at the top, and the list below paints as the Movies grouped tree with no letter rail, no sort control, and no List layout switch
 
 #### Scenario: Switching from Grouped to Flat
 
 - **GIVEN** a Movies library in Grouped mode with a movie selected in the Hero
 - **WHEN** the user presses Flat in the toolbar toggle
-- **THEN** the toolbar toggle marks Flat
-- **AND** the list paints the full flat movie list with the List layout switch, the sort control, and the letter rail
-- **AND** the Hero still shows that movie
+- **THEN** the toolbar toggle marks Flat, the Movies summary panel stays at the top, the list below paints the full flat movie list with List layout, sort control, and letter rail, and the Hero still shows that movie
 
 #### Scenario: Switching from Flat to Grouped
 
 - **GIVEN** a Movies library in Flat mode with a movie selected in the Hero
 - **WHEN** the user presses Grouped in the toolbar toggle
-- **THEN** the toolbar toggle marks Grouped
-- **AND** the list paints the Movies grouped tree with no letter rail
-- **AND** the Hero still shows that movie
+- **THEN** the toolbar toggle marks Grouped, the Movies summary panel stays at the top, the list below paints the Movies grouped tree with no letter rail, and the Hero still shows that movie
 
 #### Scenario: Aggregate Movies library keeps its member selector in both modes
 
 - **GIVEN** an aggregate Movies destination of two Movies libraries
 - **WHEN** the user views the library in Grouped mode or in Flat mode
 - **THEN** the list header shows the member-library dropdown in both modes
-- **AND** changing the checked members updates Recent, Favourites, and the letter groups in Grouped mode as well as the flat list in Flat mode
+- **AND** changing the checked members updates the summary panel's Recent and Favourites tabs as well as the main list below
 
 ### Requirement: The Movies view mode persists per destination
 

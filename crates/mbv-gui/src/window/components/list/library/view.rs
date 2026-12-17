@@ -3,11 +3,14 @@
 //!
 //! The view builds the list's data — its filtered rows, its heights, its rail,
 //! its notice, its sink, and the drag the panel's flag makes its rows arm — and
-//! paints the base's viewport with it, the rail beside the scroller, and the
-//! header band above both. The scroll position, the filter text, the pick, and
-//! the open nodes come from the window's list map, and the three DOM reports go
-//! back into it: the measured viewport, the native offset, and the rows in view
-//! (which the base sends to the core as the row art scope's report, design D6).
+//! paints the base's viewport with it, and the rail beside the scroller. The
+//! header band and the summary panel are the Library panel's own mounts above it
+//! ([`super::header`]), because one composite orders the three and the levels
+//! that mount this view for another screen carry neither. The scroll position,
+//! the filter text, the pick, and the open nodes come from the window's list
+//! map, and the three DOM reports go back into it: the measured viewport, the
+//! native offset, and the rows in view (which the base sends to the core as the
+//! row art scope's report, design D6).
 //!
 //! The level's look is a value at this root (design D10): a lettered list keeps
 //! the base's letter-heading tokens, and a list whose headings are section names
@@ -15,24 +18,25 @@
 //! rail's tokens are the level's own. No colour, size, or radius is named
 //! outside a token.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiListNoticeKind, GuiRowKey};
-use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
+use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::gui_core::GuiListLayout;
 use crate::window::channel::CoreLink;
 use crate::window::components::list::enqueue_source::use_enqueue_source;
 use crate::window::components::list::library::grid::library_rows;
-use crate::window::components::list::library::header::library_list_header;
 use crate::window::components::list::library::heights::library_heights;
 use crate::window::components::list::library::rail::LibraryLetterRail;
 use crate::window::components::list::library::rows::rail_entries;
 use crate::window::components::list::library::source::{LibraryListSource, painted_pick};
+use crate::window::components::list::row::LIST_TOKENS;
 use crate::window::components::list::viewport::{
     Collapse, RowLayout, ViewportWiring, layout_change_scroll_top, list_viewport, remap_scroll_top,
-    reset_scroll_top, use_list_rows,
+    use_list_rows,
 };
 use crate::window::components::list::{ListRow, ListSink};
 use crate::window::components::list_drag::resolve::ListBox;
@@ -66,9 +70,9 @@ pub(super) fn scroller_inset_px() -> (f32, f32) {
 /// left and bottom edges (user request 2026-12-11), so a row's fill runs to
 /// them while its text keeps the row's own inset.
 #[must_use]
-pub(super) fn scroller_padding() -> String {
+pub(super) fn scroller_padding() -> Cow<'static, str> {
     let (left, right) = scroller_inset_px();
-    format!("{SHELL_PADDING_PX}px {right}px 0 {left}px")
+    Cow::Owned(format!("{SHELL_PADDING_PX}px {right}px 0 {left}px"))
 }
 
 /// The row width a list's scroller leaves, in logical pixels, from the width
@@ -84,15 +88,6 @@ pub(super) fn row_width(measured: f32) -> f32 {
 /// The section-heading look a list whose frame carries no rail paints: the
 /// heading cells' type values, which the base's heading reads (design D10).
 pub(super) const SECTION_HEADING_TOKENS: &str = "--list-heading-padding: 0 8px 4px; --list-heading-family: inherit; --list-heading-weight: 600; --list-heading-spacing: 0.06em; --list-heading-transform: uppercase; --list-heading-tone: var(--canvas-muted);";
-
-/// The Library list's own tokens, which the flat list and the tree list both set
-/// at their root: the list draws no rule over its first row (user request
-/// 2026-12-11), so the heading line with the filter and the rows meet without a
-/// line between them; and its fills (tree-list-visual-hierarchy design D3; user
-/// request 2026-12-14): a top-level row rests on the level-1 fill, a row inside
-/// a well rests on the well's darker fill, and every Library row, flat or tree,
-/// selects on the same raised fill. A row paints through `row_fill` alone.
-pub(super) const LIST_TOKENS: &str = "--list-frame-divider: 0; --list-row-fill: var(--ef-bg0); --list-row-fill-nested: var(--ef-bg-dim); --list-row-fill-selected: var(--ef-bg2);";
 
 /// The height a list's painted content takes when nothing caps it (task 6.4c):
 /// its one notice line, its rows at the level's heights, and the shell's
@@ -117,8 +112,10 @@ pub fn library_list_content_height(frame: &GuiListFrame) -> f32 {
     notice + rows + SHELL_PADDING_PX
 }
 
-/// One Library destination's list (design D1, D4): the header band, the rows
-/// over native scroll, and the letter rail where the frame carries one.
+/// One Library destination's list (design D1, D4): the rows over native
+/// scroll, and the letter rail where the frame carries one. The header band and
+/// the summary panel are the panel's own mounts above it (`library-summary-panel`
+/// design D2), so the level paints its rows alone.
 ///
 /// `drag` makes the level an `Enqueue` drag source (`gui-native-drag-and-drop`
 /// design D3): the Library panel passes it to the list it paints, and the Search
@@ -139,27 +136,12 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     let heights = library_heights(frame);
     let lettered = frame.letters.is_some();
 
-    // The list's acts (design D7): every row and control sends one act for this
-    // list, so no painter names a destination. A sort reorders the whole list,
-    // so the list returns to its first row as the old painters did
-    // (gui-flat-list-sort design D7): the offset is the window's own (design
-    // D11), and the rows are the core's.
-    // Every callback here is the scope's one (`use_callback`): a plain
-    // `Callback::new` registers a new entry with the scope owner per render and
-    // frees it only when the scope drops, so a re-rendering view would leak one
-    // per render.
-    let send = use_callback({
-        let link = CoreLink::clone(&link);
-        let id = id.clone();
-        let sort_states = states.clone();
-        let sort_id = id.clone();
-        move |act: GuiListAct| {
-            if matches!(act, GuiListAct::Header(GuiListHeaderAct::Sort(_))) {
-                reset_scroll_top(sort_states.store(&sort_id));
-            }
-            link.list(GuiListIntent::new(id.clone(), act));
-        }
-    });
+    // The list's acts (design D7): every row sends one act for this list, so no
+    // painter names a destination. Every callback here is the scope's one
+    // (`use_callback`): a plain `Callback::new` registers a new entry with the
+    // scope owner per render and frees it only when the scope drops, so a
+    // re-rendering view would leak one per render.
+    //
     // The window writes the row its own press picked (design D11): the measure
     // scrolls the pressed row into view. The fill itself is the core's pick,
     // which the frame carries (design D6), so the act still goes to the core
@@ -200,8 +182,9 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     );
     let rows: Arc<[ListRow<GuiRowKey, ()>]> = Arc::clone(&cached.rows);
     states.settle_reveal(&id, &rows, &cached.layout, 0.0);
-    // The row this list paints as its pick (design D6): the core's pick where
-    // the frame carries one, else the row the window's press picked.
+    // The row this list paints as its pick (design D6, D7 of
+    // `library-summary-panel`): the core's pick where the frame carries one,
+    // else the row the window's press picked.
     let picked = painted_pick(frame, &state);
     // A width or a List layout change rebuilds the grid (design D9): the display
     // row that holds a row moves, so a layout change follows the frame's pick
@@ -331,7 +314,6 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag
             class: "flex min-h-0 min-w-0 flex-1 flex-col",
             style: "{LIST_TOKENS}{tokens}",
             "data-library-list": "",
-            {library_list_header(frame, &state, &states, send)}
             {shell}
         }
     }

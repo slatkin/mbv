@@ -79,13 +79,19 @@ pub struct GuiLaunchState {
     /// file without the field loads as none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub playlists_pick: Option<String>,
-    /// One entry per destination whose `Incoming` group held a window: an Emby
-    /// homevideos tree or an Audiobookshelf Podcasts library. An older file
+    /// One entry per destination whose rolling window the session changed: the
+    /// Emby homevideos summary panel's `Recent` tab and an Audiobookshelf
+    /// Podcasts tree's `Incoming` band share the one table. An older file
     /// without the field loads as no saved window, and each destination opens
-    /// on the seven-day window. A file written under the field's old
-    /// `feed_incoming_windows` name still loads.
+    /// on the seven-day window. The field was `feed_incoming_windows` before
+    /// podcasts read it too, so that name still loads.
     #[serde(default, alias = "feed_incoming_windows")]
     pub incoming_windows: Vec<GuiLaunchIncomingWindow>,
+    /// One entry per destination whose summary-panel preference the session
+    /// changed. An older file without the field loads as no saved preference,
+    /// and each destination opens the carousel with played rows shown.
+    #[serde(default)]
+    pub summary_prefs: Vec<GuiLaunchSummaryPrefs>,
     /// One entry per Movies destination whose view mode the session changed. An
     /// older file without the field loads as no saved mode, and each Movies
     /// destination opens Grouped.
@@ -94,14 +100,17 @@ pub struct GuiLaunchState {
 }
 
 /// Which view of a destination a saved row pick belongs to: the destination's
-/// primary list, or an Emby library's Favourites view.
+/// primary list, or the Emby library's retired Favourites view a file written
+/// before change `library-summary-panel` may still name.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GuiLaunchPickScope {
     /// The destination's main list.
     #[default]
     Primary,
-    /// An Emby library's Favourites view.
+    /// An Emby library's Favourites view. The Client retires that view (change
+    /// `library-summary-panel` design D6), so an older file's entry still loads
+    /// and is dropped unfilled.
     Favourites,
 }
 
@@ -291,6 +300,32 @@ impl<'de> serde::Deserialize<'de> for GuiLaunchIncomingDays {
     }
 }
 
+/// The view a summary panel paints: a horizontal carousel of cards or a
+/// vertical list of rows. The saved value names the mode only; an absent entry
+/// opens the carousel.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GuiLaunchSummaryMode {
+    /// The horizontal carousel of cards.
+    #[default]
+    Carousel,
+    /// The vertical list of rows.
+    List,
+}
+
+/// The saved summary-panel preference of one destination: its stable identity,
+/// never a tab or a library position, the view mode, and whether played rows
+/// are hidden. Absent means no saved preference, and the Client opens the
+/// carousel with played rows shown.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct GuiLaunchSummaryPrefs {
+    pub destination: TabIdentity,
+    #[serde(default)]
+    pub mode: GuiLaunchSummaryMode,
+    #[serde(default)]
+    pub hide_played: bool,
+}
+
 #[must_use]
 pub fn gui_launch_state_path() -> PathBuf {
     state_dir().join("gui_launch_state.json")
@@ -320,6 +355,7 @@ pub fn first_launch() -> GuiLaunchState {
         picks: Vec::new(),
         playlists_pick: None,
         incoming_windows: Vec::new(),
+        summary_prefs: Vec::new(),
         movies_view_modes: Vec::new(),
     }
 }

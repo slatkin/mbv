@@ -51,9 +51,11 @@ fn open_feed_band() -> Option<GuiEmbyFeedGroup> {
     stub_gui_state(|gui| gui.emby_feed_open_groups.get(&0).cloned().flatten())
 }
 
-/// The `Incoming` window the GUI holds for the stub's one feed-view library.
-fn incoming_window_held() -> Option<IncomingWindow> {
-    stub_gui_state(|gui| gui.emby_feed_windows.first().map(|(_, window)| *window))
+/// The rolling window the GUI holds for the stub's one feed-view library, in
+/// the summary panel's shared window table (change `library-summary-panel`
+/// design D6).
+fn incoming_window_held() -> IncomingWindow {
+    stub_gui_state(|gui| gui.incoming_window(&emby_library_identity(FEED)))
 }
 
 /// A saved location whose feed-view destination holds `keys` as its open band
@@ -79,6 +81,7 @@ fn feed_location(
         picks: Vec::new(),
         playlists_pick: None,
         incoming_windows: vec![mbv_config::GuiLaunchIncomingWindow { destination, days }],
+        summary_prefs: Vec::new(),
         movies_view_modes: Vec::new(),
     }
 }
@@ -98,7 +101,7 @@ fn restore_location(state: &mbv_config::GuiLaunchState) {
     ));
 }
 
-/// Contract (design D6): the band the tree has open and the `Incoming` window it
+/// Contract (design D6): the band the tree has open and the rolling window it
 /// covers survive a save and a restart, the band under the launch file's
 /// `EmbyFeed` target and the window in `incoming_windows`.
 #[test]
@@ -108,9 +111,8 @@ fn a_saved_feed_open_group_and_window_restore() {
     source.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     stub_gui_state(|gui| {
         gui.emby_feed_open_groups
-            .insert(0, Some(GuiEmbyFeedGroup::Incoming));
-        gui.emby_feed_windows
-            .push((emby_library_identity(FEED), IncomingWindow::Days14));
+            .insert(0, Some(GuiEmbyFeedGroup::Folder("folder-1".into())));
+        gui.set_incoming_window(emby_library_identity(FEED), IncomingWindow::Days14);
     });
 
     let saved =
@@ -121,7 +123,7 @@ fn a_saved_feed_open_group_and_window_restore() {
         entry.target,
         mbv_config::GuiLaunchCollectionTarget::EmbyFeed
     );
-    assert_eq!(entry.group_ids, ["incoming".to_string()].as_slice());
+    assert_eq!(entry.group_ids, ["folder:folder-1".to_string()].as_slice());
     assert_eq!(
         saved.incoming_windows,
         vec![mbv_config::GuiLaunchIncomingWindow {
@@ -143,23 +145,23 @@ fn a_saved_feed_open_group_and_window_restore() {
 
     assert_eq!(
         open_feed_band(),
-        Some(GuiEmbyFeedGroup::Incoming),
+        Some(GuiEmbyFeedGroup::Folder("folder-1".into())),
         "the saved band reopens through the tree's own open"
     );
     assert_eq!(
         incoming_window_held(),
-        Some(IncomingWindow::Days14),
+        IncomingWindow::Days14,
         "the saved window installs on the destination it names"
     );
 }
 
 /// Contract (design D6): a feed entry an older build wrote migrates to the band
-/// it named — an `incoming` or `favourites` key, the dropdown's single checked
-/// folder, or nothing when the set was `All`, held several folders, or names a
-/// folder the library no longer lists.
+/// it named — the dropdown's single checked folder — and to nothing when the set
+/// was `All`, held several folders, or names a folder the library no longer
+/// lists. The `incoming` and `favourites` keys name summary bands the panel
+/// paints now, so they open no band (change `library-summary-panel` design D6;
+/// the `summary` test module owns that migration).
 #[rstest]
-#[case::incoming(&["incoming"], Some(GuiEmbyFeedGroup::Incoming))]
-#[case::favourites(&["favourites"], Some(GuiEmbyFeedGroup::Favourites))]
 #[case::saved_folder(&["folder:folder-2"], Some(GuiEmbyFeedGroup::Folder("folder-2".into())))]
 #[case::legacy_folder(&["folder-2"], Some(GuiEmbyFeedGroup::Folder("folder-2".into())))]
 #[case::lost_folder(&["folder-gone"], None)]

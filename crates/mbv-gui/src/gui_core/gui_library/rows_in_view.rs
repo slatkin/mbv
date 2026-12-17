@@ -26,10 +26,11 @@ use super::artwork::{
 };
 use super::feeds_projection::{GuiFeedEntryId, feed_entry_matches};
 use super::home::GuiHomeRowId;
-use super::library_presentation::library_presentation;
+use super::library_presentation::{LibraryPresentation, library_presentation};
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::podcasts_projection::GuiPodcastEpisodeId;
 use super::shows_projection::keys::{ShowsPick, premiere_key, row_pick};
+use crate::bridge::frame::summary::GuiSummaryMode;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
@@ -61,23 +62,40 @@ impl GuiCore {
 }
 
 /// Queue a `Row` fetch for every in-view row of the lists the active
-/// destination paints (design D7).
+/// destination paints (design D7, and design D5 of `library-summary-panel` for
+/// the panel's own scope): the main list's rows and, when the destination
+/// paints a summary panel, the panel's rows. One `fetch_row_images` pass
+/// replaces the waiting queue with both sets, so neither surface cancels the
+/// other's pending fetches.
 pub(crate) fn queue_in_view_row_fetches(app: &mut App, gui: &mut GuiClientState) {
     if !app.navigation_idle() || !app.image_cache().protocol_enabled() {
         return;
     }
-    if let Some(scope) = row_art_scope(app, gui) {
-        queue_scope_row_fetches(app, gui, scope);
+    let Some(main) = row_art_scope(app) else {
+        return;
+    };
+    let mut requests = scope_row_fetches(app, gui, main);
+    // A summary set exists only while the panel paints its rows, so the stored
+    // set is the panel's own presentation signal.
+    if let Some(summary) = scope_row_fetches(app, gui, GuiRowArtScope::Summary) {
+        requests.get_or_insert_default().extend(summary);
+    }
+    // A destination that paints no rows at all keeps the waiting fetches it
+    // already has, as it did while one scope decided the pass.
+    if let Some(requests) = requests {
+        app.fetch_row_images(requests);
     }
 }
 
-/// Queue the `Row` fetches one stored set names (design D7): a row whose
-/// artwork policy declares no source makes no request, so the ids a source
-/// resolves nothing for cost nothing.
-fn queue_scope_row_fetches(app: &mut App, gui: &GuiClientState, scope: GuiRowArtScope) {
-    let Some(ids) = gui.rows_in_view.get(&scope).cloned() else {
-        return;
-    };
+/// The `Row` fetches one stored set names (design D7), or `None` while the
+/// scope holds no set: a row whose artwork policy declares no source makes no
+/// request, so the ids a source resolves nothing for cost nothing.
+fn scope_row_fetches(
+    app: &mut App,
+    gui: &GuiClientState,
+    scope: GuiRowArtScope,
+) -> Option<Vec<ImageFetchReq>> {
+    let ids = gui.rows_in_view.get(&scope).cloned()?;
     if scope == GuiRowArtScope::Music {
         for name in ids
             .iter()
@@ -87,12 +105,12 @@ fn queue_scope_row_fetches(app: &mut App, gui: &GuiClientState, scope: GuiRowArt
         }
     }
     let layout = scope_layout(app, gui, scope);
-    let requests: Vec<ImageFetchReq> = ids
-        .iter()
-        .filter_map(|id| row_source(app, gui, scope, id))
-        .filter_map(|source| row_fetch_req(app, layout, &source))
-        .collect();
-    app.fetch_row_images(requests);
+    Some(
+        ids.iter()
+            .filter_map(|id| row_source(app, gui, scope, id))
+            .filter_map(|source| row_fetch_req(app, layout, &source))
+            .collect(),
+    )
 }
 
 /// Mark the cached image of every in-view row as read, so the row cache
@@ -120,7 +138,11 @@ fn touch_in_view_row_images(
 /// The List layout whose row image size the rows in view of `scope` take
 /// (design D10): the layout of the flat list the active destination paints, so
 /// a row requests the size its own list paints. The scopes that paint a tree or
-/// a list that offers no layout carry none, and their rows stay Compact.
+/// a list that offers no layout carry none, and their rows stay Compact. The
+/// summary panel's rows take [`summary_row_layout`]'s answer for the panel's
+/// mode, the same helper its destinations' row art reads (design D5 of
+/// `library-summary-panel`), so a carousel card's read and its fetch address one
+/// cache key.
 fn scope_layout(app: &App, gui: &GuiClientState, scope: GuiRowArtScope) -> Option<GuiListLayout> {
     let list = match scope {
         GuiRowArtScope::Home => GuiLayoutList::Home,
@@ -131,8 +153,8 @@ fn scope_layout(app: &App, gui: &GuiClientState, scope: GuiRowArtScope) -> Optio
             let presentation = library_presentation(app, gui, lib_idx);
             return super::movies_projection::hero_layout(app, gui, lib_idx, presentation);
         }
-        GuiRowArtScope::Favourites => {
-            GuiLayoutList::Favourites(super::tabs::active_destination(app)?)
+        GuiRowArtScope::Summary => {
+            return super::list_layout::summary_row_layout(active_summary_mode(app, gui));
         }
         GuiRowArtScope::Audiobooks => {
             GuiLayoutList::Audiobooks(super::audiobooks_projection::audiobooks_destination(app)?)
@@ -147,27 +169,28 @@ fn scope_layout(app: &App, gui: &GuiClientState, scope: GuiRowArtScope) -> Optio
     list_layout(app, gui, list)
 }
 
+/// The summary mode the active destination's panel paints (design D5, D6): the
+/// panel's stored mode for the destination's stable identity, and the default
+/// `Carousel` for a destination whose identity does not resolve yet, as the
+/// panel's frame reads it.
+fn active_summary_mode(app: &App, gui: &GuiClientState) -> GuiSummaryMode {
+    super::tabs::active_destination(app)
+        .and_then(|destination| super::launch::destinations::destination_identity(app, destination))
+        .map_or_else(GuiSummaryMode::default, |identity| {
+            gui.summary_mode(&identity)
+        })
+}
+
 /// The scope whose rows the active destination paints (design D7): the list
 /// that reports rows in view, so a stored set of another destination's list
-/// queues nothing.
-fn row_art_scope(app: &App, gui: &GuiClientState) -> Option<GuiRowArtScope> {
+/// queues nothing. A plain Emby library's flat list is its destination's own
+/// main list, so its rows carry the destination's main scope.
+fn row_art_scope(app: &App) -> Option<GuiRowArtScope> {
     Some(match super::tabs::active_destination(app)? {
         super::GuiDestinationKind::Home => GuiRowArtScope::Home,
-        super::GuiDestinationKind::Music { dest } => {
-            if super::library_view::paints_favourites(gui, dest.lib_idx) {
-                GuiRowArtScope::Favourites
-            } else {
-                GuiRowArtScope::Music
-            }
-        }
+        super::GuiDestinationKind::Music { .. } => GuiRowArtScope::Music,
         super::GuiDestinationKind::Shows { .. } => GuiRowArtScope::Shows,
-        super::GuiDestinationKind::Library { lib_idx } => {
-            if super::library_view::paints_favourites(gui, lib_idx) {
-                GuiRowArtScope::Favourites
-            } else {
-                GuiRowArtScope::Emby
-            }
-        }
+        super::GuiDestinationKind::Library { .. } => GuiRowArtScope::Emby,
         super::GuiDestinationKind::Audiobooks { .. } => GuiRowArtScope::Audiobooks,
         super::GuiDestinationKind::Podcasts { .. } => GuiRowArtScope::Podcasts,
         super::GuiDestinationKind::Feeds => GuiRowArtScope::Feeds,
@@ -186,8 +209,11 @@ fn row_source(
         GuiRowArtScope::Home => home_row_source(app, id),
         GuiRowArtScope::Emby => emby_list_row_source(app, gui, id),
         GuiRowArtScope::Music => music_row_source(app, id),
+        // The panel's rows name the branch-scoped keys the active destination
+        // mints (design D5 of `library-summary-panel`), so its own reader names
+        // them back. The Shows tree's rows are the Shows destination's alone.
         GuiRowArtScope::Shows => shows_row_source(app, gui, id),
-        GuiRowArtScope::Favourites => favourites_row_source(app, gui, id),
+        GuiRowArtScope::Summary => summary_row_source(app, gui, id),
         GuiRowArtScope::Podcasts => podcast_row_source(app, id),
         GuiRowArtScope::Audiobooks => {
             let lib_idx = super::audiobooks_projection::audiobooks_destination(app)?;
@@ -214,6 +240,43 @@ fn emby_list_row_source(app: &App, gui: &GuiClientState, id: &str) -> Option<Gui
     emby_row_source(&super::emby_projection::emby_item(app, gui, lib_idx, id)?)
 }
 
+/// The row art source of a summary panel card (design D5 of
+/// `library-summary-panel`): the destination whose panel paints is the one that
+/// minted the key, so its own reader names it back.
+fn summary_row_source(app: &App, gui: &GuiClientState, row: &str) -> Option<GuiRowSource> {
+    match super::tabs::active_destination(app)? {
+        super::GuiDestinationKind::Shows { .. } => shows_row_source(app, gui, row),
+        super::GuiDestinationKind::Podcasts { .. } => podcast_summary_row_source(app, row),
+        super::GuiDestinationKind::Library { lib_idx } => {
+            library_summary_row_source(app, gui, lib_idx, row)
+        }
+        // A destination that paints no panel mints no card key.
+        super::GuiDestinationKind::Home
+        | super::GuiDestinationKind::Music { .. }
+        | super::GuiDestinationKind::Audiobooks { .. }
+        | super::GuiDestinationKind::Feeds => None,
+    }
+}
+
+/// The row art source of an Emby library's panel card (design D5 of
+/// `library-summary-panel`): which of the three library panels paints decides
+/// the keys it mints — the grouped Movies tree's, the feed-view tree's, or the
+/// plain flat list's.
+fn library_summary_row_source(
+    app: &App,
+    gui: &GuiClientState,
+    lib_idx: usize,
+    row: &str,
+) -> Option<GuiRowSource> {
+    match library_presentation(app, gui, lib_idx) {
+        LibraryPresentation::Flat => emby_summary_row_source(app, gui, row),
+        LibraryPresentation::FeedTree => feed_summary_row_source(app, gui, row),
+        LibraryPresentation::MoviesTree | LibraryPresentation::MoviesFlat => {
+            movies_row_source(app, gui, row)
+        }
+    }
+}
+
 /// The row art source of a Shows tree row (design D5), by its row key: a
 /// premiere's series image, else the series' or episode's own image.
 fn shows_row_source(app: &App, gui: &GuiClientState, row: &str) -> Option<GuiRowSource> {
@@ -230,13 +293,37 @@ fn shows_row_source(app: &App, gui: &GuiClientState, row: &str) -> Option<GuiRow
     )?)
 }
 
-/// The row art source of a Favourites row (emby-favourites design D6): the
-/// active Emby destination's favourite item, resolved through the same store
-/// the list's own commands read.
-fn favourites_row_source(app: &App, gui: &GuiClientState, id: &str) -> Option<GuiRowSource> {
-    let lib_idx = active_emby_library_index(app)?;
-    let library_id = app.emby_library_id(lib_idx)?;
-    emby_row_source(&super::favourites::favourites_item(gui, library_id, id)?)
+/// The row art source of a Movies summary row (design D5 of
+/// `library-summary-panel`), by its branch-scoped key: the movie's own image, as
+/// the grouped tree's letter rows and the flat list read it.
+fn movies_row_source(app: &App, gui: &GuiClientState, row: &str) -> Option<GuiRowSource> {
+    let item_id = super::movies_projection::keys::movies_item_id(row)?;
+    let lib_idx = active_library_index(app)?;
+    emby_row_source(&super::emby_projection::emby_item(
+        app, gui, lib_idx, item_id,
+    )?)
+}
+
+/// The row art source of a feed-view summary row (design D5 of
+/// `library-summary-panel`), by its branch-scoped key: the video's own image, as
+/// the tree's video rows read it.
+fn feed_summary_row_source(app: &App, gui: &GuiClientState, row: &str) -> Option<GuiRowSource> {
+    let item_id = super::emby_projection::feed_summary_video(row)?;
+    let lib_idx = active_library_index(app)?;
+    emby_row_source(&super::emby_projection::emby_item(
+        app, gui, lib_idx, item_id,
+    )?)
+}
+
+/// The row art source of a plain Emby summary row (design D5 of
+/// `library-summary-panel`), by its branch-scoped key: the item's own image, as
+/// the flat list's rows read it.
+fn emby_summary_row_source(app: &App, gui: &GuiClientState, row: &str) -> Option<GuiRowSource> {
+    let item_id = super::emby_projection::summary_item_id(row)?;
+    let lib_idx = active_library_index(app)?;
+    emby_row_source(&super::emby_projection::emby_item(
+        app, gui, lib_idx, item_id,
+    )?)
 }
 
 /// The row art source of a Music artist row (design D5): a Subsonic album
@@ -263,8 +350,26 @@ fn upcoming_row_source(app: &App, id: &str) -> Option<GuiRowSource> {
 /// The row art source of a Podcasts episode row: the show's cover.
 fn podcast_row_source(app: &App, id: &str) -> Option<GuiRowSource> {
     let lib_idx = active_podcast_library_index(app)?;
-    let episode = GuiPodcastEpisodeId::decode(id)?;
-    let item = super::podcasts_projection::podcast_hero_item(app, lib_idx, &episode)?;
+    podcast_episode_row_source(app, lib_idx, &GuiPodcastEpisodeId::decode(id)?)
+}
+
+/// The row art source of a Podcasts summary row (design D5 of
+/// `library-summary-panel`), by its branch-scoped `Recent` key: the parent
+/// show's cover, as the tree's episode rows read it.
+fn podcast_summary_row_source(app: &App, row: &str) -> Option<GuiRowSource> {
+    let lib_idx = active_podcast_library_index(app)?;
+    let episode = super::podcasts_projection::episode_of_row(row)?;
+    podcast_episode_row_source(app, lib_idx, &episode)
+}
+
+/// The row art source of the episode `episode` of the Podcasts library
+/// `lib_idx`: its parent show's cover through the episode row source.
+fn podcast_episode_row_source(
+    app: &App,
+    lib_idx: usize,
+    episode: &GuiPodcastEpisodeId,
+) -> Option<GuiRowSource> {
+    let item = super::podcasts_projection::podcast_hero_item(app, lib_idx, episode)?;
     let updated_at = audiobookshelf_updated_at_ms(app, &item.library_item_id);
     episode_row_source(&item, updated_at)
 }
@@ -307,13 +412,6 @@ pub(in crate::gui_core::gui_library) fn shows_series_item(
         .flat_map(|level| level.items.iter())
         .find(|item| item.id == series_id && item.item_type == "Series")
         .cloned()
-}
-
-/// The active destination's Emby library index, whichever of the three
-/// destinations that paint a Favourites view holds the window (emby-favourites
-/// design D6): the library whose store resolves the list's row ids.
-fn active_emby_library_index(app: &App) -> Option<usize> {
-    super::tabs::active_destination(app)?.emby_library_index()
 }
 
 /// The active plain Emby library's index (design D7).

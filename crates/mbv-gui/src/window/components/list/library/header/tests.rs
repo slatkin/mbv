@@ -7,9 +7,8 @@
 //! document and reads the parts' hooks; no window opens and nothing reaches
 //! the core.
 
-use std::cell::RefCell;
-use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::mpsc;
 
 use blitz_dom::Document as _;
 use blitz_traits::events::MouseEventButtons;
@@ -24,12 +23,15 @@ use crate::bridge::frame::list::{
     GuiListHeadingFrame, GuiListId, GuiListRefreshFrame, GuiListShape, GuiServiceMarkFrame,
 };
 use crate::bridge::intent::GuiListAct;
+use crate::core_thread::CoreInput;
 use crate::gui_core::{GuiListLayout, GuiListSort, GuiListSortFrame, GuiSortTarget};
+use crate::window::channel::CoreLink;
 use crate::window::input::f32_from_f64;
-use crate::window::list_states::{ListState, ListStates};
+use crate::window::list_states::ListStates;
+use crate::window::sections::SectionRef;
 use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
 
-use super::library_list_header;
+use super::LibraryListHeader;
 
 /// The title line's five parts, in the order the `gui-client` requirement
 /// names them, by each part's own hook.
@@ -107,22 +109,32 @@ fn frame(header: GuiListHeaderFrame) -> GuiListFrame {
     }
 }
 
-/// A document whose root mounts the header of `frame`.
-fn mounted(frame: GuiListFrame) -> DioxusDocument {
+/// A document whose root mounts the header of `frame`, and the channel the
+/// header's acts arrive on.
+fn mounted(frame: GuiListFrame) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
+    let (tx, rx) = mpsc::channel::<CoreInput>();
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
-            |frame: GuiListFrame| {
-                let state = ListState::default();
-                let states = ListStates::new();
-                let send = Callback::new(|_: GuiListAct| {});
-                rsx! { {library_list_header(&frame, &state, &states, send)} }
+            move |frame: GuiListFrame| {
+                provide_context(CoreLink::new(tx.clone()));
+                provide_context(ListStates::new());
+                let section = SectionRef::new(frame.clone());
+                rsx! { LibraryListHeader { section } }
             },
             frame,
         ),
         DocumentConfig::default(),
     );
     doc.initial_build();
-    doc
+    (doc, rx)
+}
+
+/// The act the core link received, if any.
+fn sent_act(rx: &mpsc::Receiver<CoreInput>) -> Option<GuiListAct> {
+    match rx.try_recv().ok()? {
+        CoreInput::List(intent) => Some(intent.act),
+        _ => None,
+    }
 }
 
 /// The `attribute` values of the nodes `selector` matches, in paint order.
@@ -181,7 +193,7 @@ fn a_destination_header_paints_its_own_service_mark(
     #[case] mark: GuiServiceMarkFrame,
     #[case] slug: &str,
 ) {
-    let doc = mounted(frame(mark_header(mark)));
+    let (doc, _core) = mounted(frame(mark_header(mark)));
     assert_eq!(
         values(&doc, "[data-library-list-mark]", "data-library-list-mark"),
         vec![slug.to_owned()]
@@ -198,7 +210,7 @@ fn a_named_mark_paints_the_destination_name_beside_the_mark() {
         mark: GuiServiceMarkFrame::Emby,
         name: Some("Sci-Fi Movies".to_owned()),
     };
-    let named = mounted(frame(header));
+    let (named, _core) = mounted(frame(header));
     assert_eq!(
         values(
             &named,
@@ -214,7 +226,7 @@ fn a_named_mark_paints_the_destination_name_beside_the_mark() {
         "the heading did not paint the library name beside the mark"
     );
 
-    let unnamed = mounted(frame(mark_header(GuiServiceMarkFrame::Emby)));
+    let (unnamed, _core) = mounted(frame(mark_header(GuiServiceMarkFrame::Emby)));
     assert_eq!(
         texts(&unnamed, "[data-library-list-mark-name]"),
         ["Emby"],
@@ -227,7 +239,7 @@ fn a_named_mark_paints_the_destination_name_beside_the_mark() {
 /// the collection dropdown trigger, then the sort control.
 #[test]
 fn the_title_line_paints_its_parts_in_the_named_order() {
-    let doc = mounted(frame(full_header()));
+    let (doc, _core) = mounted(frame(full_header()));
     assert_eq!(title_line(&doc), TITLE_LINE);
 }
 
@@ -255,7 +267,7 @@ fn filtering_header() -> GuiListHeaderFrame {
 /// paints no row of its own for the filter.
 #[test]
 fn the_filter_paints_on_the_heading_line_between_the_heading_and_the_controls() {
-    let doc = mounted(frame(filtering_header()));
+    let (doc, _core) = mounted(frame(filtering_header()));
     let dom = doc.inner();
     let selector = FILTERING_LINE.map(|part| format!("[{part}]")).join(", ");
     let nodes = dom
@@ -291,7 +303,7 @@ fn the_filter_paints_on_the_heading_line_between_the_heading_and_the_controls() 
 /// and marks the frame's own layout as its only current choice.
 #[test]
 fn the_layout_switch_paints_its_choices_and_marks_the_active_layout() {
-    let doc = mounted(frame(full_header()));
+    let (doc, _core) = mounted(frame(full_header()));
     assert_eq!(
         values(&doc, CHOICE, "data-library-layout-choice"),
         ["compact", "large", "thumbnails"]
@@ -336,7 +348,7 @@ fn switching_header() -> GuiListHeaderFrame {
 /// the frame's active option as its only current choice.
 #[test]
 fn the_view_switch_paints_after_the_refresh_control_and_marks_the_active_option() {
-    let doc = mounted(frame(switching_header()));
+    let (doc, _core) = mounted(frame(switching_header()));
 
     assert_eq!(
         values(
@@ -369,16 +381,14 @@ fn the_view_switch_paints_after_the_refresh_control_and_marks_the_active_option(
 /// and the option's key, and nothing else.
 #[test]
 fn pressing_a_view_switch_option_sends_choose_with_its_key() {
-    let acts = Rc::new(RefCell::new(Vec::new()));
-    let acts_sink = Rc::clone(&acts);
+    let (tx, rx) = mpsc::channel::<CoreInput>();
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
             move |frame: GuiListFrame| {
-                let state = ListState::default();
-                let states = ListStates::new();
-                let acts_sink = Rc::clone(&acts_sink);
-                let send = Callback::new(move |act: GuiListAct| acts_sink.borrow_mut().push(act));
-                rsx! { {library_list_header(&frame, &state, &states, send)} }
+                provide_context(CoreLink::new(tx.clone()));
+                provide_context(ListStates::new());
+                let section = SectionRef::new(frame.clone());
+                rsx! { LibraryListHeader { section } }
             },
             frame(switching_header()),
         ),
@@ -409,10 +419,11 @@ fn pressing_a_view_switch_option_sends_choose_with_its_key() {
     poll_until_idle(&mut doc);
 
     assert_eq!(
-        *acts.borrow(),
-        vec![GuiListAct::Choose(
+        sent_act(&rx),
+        Some(GuiListAct::Choose(
             GuiChoiceId::new("view-mode"),
             GuiChoiceKey::new("flat")
-        )]
+        )),
+        "the option's press sent the wrong act"
     );
 }

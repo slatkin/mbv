@@ -1,16 +1,17 @@
 //! Tests of the Podcasts destination's neutral frames (change
-//! `podcasts-grouped-tree-view` design D3, D4): the list is a tree with its own
-//! identity, it opens the band the core holds open, and its header offers the
-//! filter field and Refresh alone. The tree's rows paint their bands in the
-//! destination's order, narrow `Incoming` by age alone, and key each episode
-//! row by the band it hangs under. The fixtures seed a stub `App` alone, so no
-//! Service, worker, or mock transport runs.
+//! `podcasts-grouped-tree-view` design D3, D4; change `library-summary-panel`
+//! design D4): the list is a tree with its own identity, it opens the band the
+//! core holds open, and its header offers the filter field and Refresh alone.
+//! The tree's rows paint one band per show that holds an episode — no library
+//! wide band and no spacer, which the summary panel paints now — in the
+//! destination's order, and key each episode row by the band it hangs under. The
+//! fixtures seed a stub `App` alone, so no Service, worker, or mock transport
+//! runs.
 
 use super::*;
 use crate::art::{art_url, card_path};
 use crate::bridge::frame::hero::GuiHeroMetaFrame;
 use crate::bridge::frame::list::{GuiRowMediaKind, GuiRowThumbFrame};
-use crate::gui_core::gui_library::podcasts::set_podcast_window;
 use crate::gui_core::test_support::{gui_podcast_select, stub_gui_state, with_stub_gui};
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_client_core::make_app_stub;
@@ -116,17 +117,9 @@ fn the_episode_hero_titles_the_episode_and_opens_the_meta_line_with_the_show() {
     );
 }
 
-/// The publish instant of an episode published `days` days ago: the age the
-/// `Incoming` band's rolling window measures.
+/// The publish instant of an episode published `days` days ago.
 fn days_ago(days: u64) -> u64 {
-    current_time_secs().saturating_sub(days * 86_400)
-}
-
-/// Seed the library's `Incoming` window.
-fn seed_window(app: &mut App, window: IncomingWindow) {
-    with_stub_gui(app, |core| {
-        set_podcast_window(&core.app, &mut core.gui, 1, window);
-    });
+    mbv_ui_model::feed_age::current_time_secs().saturating_sub(days * 86_400)
 }
 
 /// A stub `App` whose podcast library 1 holds the shows and the caches a landed
@@ -187,8 +180,8 @@ fn podcast_tree_app() -> App {
 }
 
 /// The tree's rows over the stub `App` a test holds.
-fn tree_rows_of(app: &mut App) -> Vec<GuiListRowFrame> {
-    with_stub_gui(app, |core| tree_rows(&core.app, &core.gui, 1))
+fn tree_rows_of(app: &App) -> Vec<GuiListRowFrame> {
+    tree_rows(app, 1)
 }
 
 /// The band rows' keys, in paint order.
@@ -234,158 +227,68 @@ fn trailing_text(rows: &[GuiListRowFrame], key: &str) -> Option<String> {
         .map(|segment| segment.text.clone())
 }
 
-/// The row key of one episode under the `Incoming` band.
-fn incoming_key(show: &str, episode: &str) -> String {
-    keys::incoming_episode(&episode_key(show, episode))
-}
-
 /// The row key of one episode under its show's band.
 fn show_band_key(show: &str, episode: &str) -> String {
     keys::show_episode(show, &episode_key(show, episode))
 }
 
-/// Contract (design D3): the tree paints `Incoming` first with its episodes
-/// under it, then the spacer, then one band for each show that holds an episode
-/// in the show list's title order — a show whose landed detail holds no episode
-/// paints no band.
+/// Contract (design D3; change `library-summary-panel` design D4): the tree
+/// paints one band for each show that holds an episode, in the show list's
+/// title order — a show whose landed detail holds no episode paints no band —
+/// and no library-wide band and no spacer above them.
 #[test]
-fn the_tree_orders_its_bands_and_hides_a_show_holding_no_episode() {
+fn the_tree_orders_its_show_bands_and_hides_a_show_holding_no_episode() {
     let _guard = TestStateDirGuard::new();
-    let mut app = podcast_tree_app();
+    let app = podcast_tree_app();
 
-    let rows = tree_rows_of(&mut app);
-    let keys: Vec<&str> = rows.iter().map(|row| row.key.as_str()).collect();
-    let spacer = keys
-        .iter()
-        .position(|key| *key == "podcast-spacer:shows")
-        .expect("the tree paints its spacer");
+    let rows = tree_rows_of(&app);
 
     assert_eq!(
         band_keys(&rows),
         [
-            "podcast-group:incoming",
             "podcast-group:show:show-a",
             "podcast-group:show:show-b",
             "podcast-group:show:show-d",
         ],
-        "Incoming opens the tree and the bands follow the show list's title \
-         order with no band for the empty show"
+        "the bands follow the show list's title order with no band for the empty \
+         show, and no library-wide band opens the tree"
     );
-    assert_eq!(
-        keys[spacer - 1],
-        incoming_key("show-a", "a-3d"),
-        "the spacer follows the Incoming band's last episode row"
-    );
-    assert_eq!(
-        keys[spacer + 1],
-        "podcast-group:show:show-a",
-        "the first show band follows the spacer"
+    assert!(
+        rows.iter().all(|row| row.role != GuiRowRole::Spacer),
+        "the tree paints no spacer above its bands"
     );
 }
 
-/// Contract (design D3): `Incoming` holds exactly the cached episodes the
-/// rolling window covers, the band counts them, and the switch marks the
-/// active window.
+/// Contract (design D3): a show band keeps each episode's own play mark, so a
+/// finished episode reads played and a resuming one reads its progress.
 #[test]
-fn the_incoming_band_keeps_only_the_episodes_inside_its_window() {
+fn a_show_band_keeps_each_episodes_own_play_mark() {
     let _guard = TestStateDirGuard::new();
-    let mut app = podcast_tree_app();
+    let app = podcast_tree_app();
 
-    let seven = tree_rows_of(&mut app);
-    seed_window(&mut app, IncomingWindow::Days14);
-    let fourteen = tree_rows_of(&mut app);
-    seed_window(&mut app, IncomingWindow::Days30);
-    let thirty = tree_rows_of(&mut app);
+    let rows = tree_rows_of(&app);
 
     assert_eq!(
-        episodes_under(&seven, "podcast-group:incoming"),
-        [
-            incoming_key("show-b", "b-finished"),
-            incoming_key("show-a", "a-3d"),
-        ],
-        "the default 7d window keeps the last week alone"
-    );
-    assert_eq!(
-        episodes_under(&fourteen, "podcast-group:incoming"),
-        [
-            incoming_key("show-b", "b-finished"),
-            incoming_key("show-a", "a-3d"),
-            incoming_key("show-a", "a-10d"),
-        ],
-        "the 14d window reaches ten days back"
-    );
-    assert_eq!(
-        episodes_under(&thirty, "podcast-group:incoming").len(),
-        4,
-        "the 30d window holds every dated episode"
-    );
-    assert_eq!(
-        trailing_text(&thirty, "podcast-group:incoming").as_deref(),
-        Some("4 episodes"),
-        "the band counts the episodes its window keeps"
-    );
-    let switch = tree_row(&thirty, "podcast-group:incoming")
-        .switch
-        .as_ref()
-        .expect("the Incoming band carries its window switch");
-    assert_eq!(
-        switch
-            .options
-            .iter()
-            .map(|option| (option.key.as_str(), option.active))
-            .collect::<Vec<_>>(),
-        [("7d", false), ("14d", false), ("30d", true)],
-        "the switch marks the active window"
-    );
-}
-
-/// Contract (design D3): the window narrows by age alone, so a finished episode
-/// and a resuming one stay in `Incoming` with their own play marks, while an
-/// episode carrying no publish instant stays out of it.
-#[test]
-fn the_incoming_band_keeps_a_finished_and_a_resuming_episode_and_drops_an_undated_one() {
-    let _guard = TestStateDirGuard::new();
-    let mut app = podcast_tree_app();
-
-    let rows = tree_rows_of(&mut app);
-
-    assert_eq!(
-        tree_row(&rows, &incoming_key("show-b", "b-finished")).play,
+        tree_row(&rows, &show_band_key("show-b", "b-finished")).play,
         Some(GuiHomeRowStateFrame::Played),
         "a finished episode keeps its played mark"
     );
     assert_eq!(
-        tree_row(&rows, &incoming_key("show-a", "a-3d")).play,
+        tree_row(&rows, &show_band_key("show-a", "a-3d")).play,
         Some(GuiHomeRowStateFrame::Active { progress: Some(50) }),
         "a resuming episode keeps its resume mark"
     );
-    assert!(
-        !episodes_under(&rows, "podcast-group:incoming")
-            .contains(&incoming_key("show-a", "a-undated")),
-        "an episode with no publish instant has no place on a timeline"
-    );
 }
 
-/// Contract (design D3): both `Incoming` and every show band run their episodes
-/// newest first by publish instant, an undated episode last.
+/// Contract (design D3): a show band runs its episodes newest first by publish
+/// instant, an undated episode last.
 #[test]
-fn both_bands_order_their_episodes_newest_first() {
+fn a_show_band_orders_its_episodes_newest_first() {
     let _guard = TestStateDirGuard::new();
-    let mut app = podcast_tree_app();
-    seed_window(&mut app, IncomingWindow::Days30);
+    let app = podcast_tree_app();
 
-    let rows = tree_rows_of(&mut app);
+    let rows = tree_rows_of(&app);
 
-    assert_eq!(
-        episodes_under(&rows, "podcast-group:incoming"),
-        [
-            incoming_key("show-b", "b-finished"),
-            incoming_key("show-a", "a-3d"),
-            incoming_key("show-a", "a-10d"),
-            incoming_key("show-a", "a-20d"),
-        ],
-        "Incoming runs the newest episode first across the shows"
-    );
     assert_eq!(
         episodes_under(&rows, "podcast-group:show:show-a"),
         [
@@ -394,7 +297,7 @@ fn both_bands_order_their_episodes_newest_first() {
             show_band_key("show-a", "a-20d"),
             show_band_key("show-a", "a-undated"),
         ],
-        "a show band runs newest first too, with its undated episode last"
+        "a show band runs newest first, with its undated episode last"
     );
 }
 
@@ -406,7 +309,7 @@ fn a_show_band_counts_the_cached_episodes_or_else_the_catalogs_count() {
     let _guard = TestStateDirGuard::new();
     let mut app = podcast_tree_app();
 
-    let unlanded = tree_rows_of(&mut app);
+    let unlanded = tree_rows_of(&app);
     app.edit_audiobookshelf_browse_state_for_test(1, |state| {
         state
             .shows
@@ -414,7 +317,7 @@ fn a_show_band_counts_the_cached_episodes_or_else_the_catalogs_count() {
             .filter(|show| show.library_item_id == "show-d")
             .for_each(|show| show.num_episodes = Some(3));
     });
-    let landed = tree_rows_of(&mut app);
+    let landed = tree_rows_of(&app);
 
     assert_eq!(
         trailing_text(&landed, "podcast-group:show:show-a").as_deref(),
@@ -458,7 +361,7 @@ fn an_episode_row_shows_the_parent_shows_cover() {
         )),
     );
 
-    let rows = tree_rows_of(&mut app);
+    let rows = tree_rows_of(&app);
     let art = tree_row(&rows, &show_band_key("show-b", "b-new"))
         .art
         .clone();
@@ -498,8 +401,7 @@ fn the_frame_opens_the_group_the_core_holds_open() {
     let mut app = podcast_app();
     let closed = section_of(&mut app).list;
     stub_gui_state(|gui| {
-        gui.podcast_open_groups
-            .insert(1, Some(GuiPodcastGroup::Show("show-b".to_owned())));
+        gui.podcast_open_groups.insert(1, Some("show-b".to_owned()));
     });
 
     let opened = section_of(&mut app).list;

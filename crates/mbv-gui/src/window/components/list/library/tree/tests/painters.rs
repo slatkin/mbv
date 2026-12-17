@@ -19,7 +19,9 @@ use crate::window::components::list::{ListRow, ListSink, RowState};
 use crate::window::test_fixture::{attribute_values, marked_values, poll_until_idle};
 
 use super::super::super::fact_columns::row_column;
-use super::super::geometry::{TREE_BRANCH_ROW_HEIGHT, TREE_LEAF_ROW_HEIGHT, TREE_ROOT_ROW_HEIGHT};
+use crate::window::components::list::geometry::TREE_ROOT_ROW_HEIGHT;
+
+use super::super::geometry::{TREE_BRANCH_ROW_HEIGHT, TREE_LEAF_ROW_HEIGHT};
 use super::super::{TreeExtra, WellInset};
 use super::{list_id, role_row};
 

@@ -283,6 +283,7 @@ impl<'a> AttachCampaign<'a> {
                 | CoreInput::Snapcast(_)
                 | CoreInput::List(_)
                 | CoreInput::Hero(_)
+                | CoreInput::Summary(_)
                 | CoreInput::PointerAct(_)
                 | CoreInput::WindowVideoCoreReply { .. },
             )
@@ -339,6 +340,7 @@ impl<'a> AttachCampaign<'a> {
                     | CoreInput::Snapcast(_)
                     | CoreInput::List(_)
                     | CoreInput::Hero(_)
+                    | CoreInput::Summary(_)
                     | CoreInput::PointerAct(_)
                     | CoreInput::WindowVideoCoreReply { .. },
                 ) => {}

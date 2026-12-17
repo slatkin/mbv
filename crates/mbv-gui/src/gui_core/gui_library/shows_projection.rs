@@ -1,9 +1,11 @@
 //! The GUI Library's Shows projection: one tree for each Shows destination.
-//! Its top-level rows are Recent, Upcoming, Favourites, and one row for each
-//! series letter. The selected series or episode gives the Hero. A series'
-//! Hero is the Primary poster, the series facts, and one Workspace section per
-//! season over that season's episodes. The row and sort rules are the TUI's:
-//! series by `SortName`, seasons by `SortName`, episodes by `IndexNumber`.
+//! Its top-level rows are one row for each series letter, and the summary panel
+//! above it carries the Recent, Upcoming, and Favourites categories (change
+//! `library-summary-panel` design D4). The selected series or episode gives the
+//! Hero. A series' Hero is the Primary poster, the series facts, and one
+//! Workspace section per season over that season's episodes. The row and sort
+//! rules are the TUI's: series by `SortName`, seasons by `SortName`, episodes by
+//! `IndexNumber`.
 //!
 //! `items` holds the series roots the destination presents and the item a play
 //! or select command names: the catalog reads the projection, the Hero's
@@ -33,14 +35,17 @@ use super::artwork::{GuiRowArt, GuiRowMediaKind, emby_row_source, row_art, upcom
 use super::collection::{GuiCollectionTarget, GuiCollections};
 use super::hero_facts::GuiHeroFacts;
 use super::home::GuiArtShape;
+use super::list_layout::GuiListLayout;
 use super::list_sort::gui_title_sort_key;
 use super::projection::sort_letter;
+use super::summary;
 use super::tabs::GuiDestinationKind;
 use crate::bridge::frame::hero::GuiSectionSeed;
 use crate::gui_core::GuiCore;
 use mbv_ui_model::sort_filter::effective_sort_str;
 
-/// One episode or premiere row directly under Recent, Upcoming, or Favourites.
+/// One episode or premiere row of the summary panel's Recent, Upcoming, or
+/// Favourites tab.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiShowsRow {
     /// The stable Service id: an episode's item id or a premiere's stable key.
@@ -51,6 +56,9 @@ pub struct GuiShowsRow {
     pub subtitle: Option<String>,
     /// The row's date as `day month` text; a favourite row carries none.
     pub date: Option<String>,
+    /// The played or resume state the panel's row paints and its Hide played
+    /// toggle reads. A premiere holds none, so its state is never shown.
+    pub state: MediaSemanticState,
     /// The row's art (gui-delineated-rows design D4).
     pub art: GuiRowArt,
     /// The media kind the row shows when it has no image (design D4).
@@ -80,6 +88,9 @@ pub struct GuiShowsSeries {
     /// How many seasons the series row says it holds: the landed detail's, else
     /// the count the series listing gave; `None` while neither is known.
     pub season_count: Option<usize>,
+    /// The played or resume state the summary panel's Favourites row paints and
+    /// its Hide played toggle reads. The letter tree paints no series state.
+    pub state: MediaSemanticState,
     /// The row's art (gui-delineated-rows design D4).
     pub art: GuiRowArt,
     /// The media kind the row shows when it has no image (design D4).
@@ -269,11 +280,20 @@ impl GuiCore {
             }
             None => (None, None, None),
         };
-        let (favourite_series, favourite_episodes) = self.gui_shows_favourites(lib_idx);
+        // The summary panel's rows read their art at the layout its stored mode
+        // names (change `library-summary-panel` design D5), so a card's read and
+        // the panel's in-view fetch address one image cache key. The letter
+        // tree below the panel stays Compact.
+        let layout = super::launch::destinations::destination_identity(
+            &self.app,
+            GuiDestinationKind::Shows { lib_idx },
+        )
+        .and_then(|identity| summary::row_layout(summary::state(&self.gui, &identity)));
+        let (favourite_series, favourite_episodes) = self.gui_shows_favourites(lib_idx, layout);
         let projection = GuiShowsProjection {
             loading: shows_list_loading(&self.app, &self.gui, lib_idx),
-            recent: self.gui_shows_recent(lib_idx),
-            upcoming: self.gui_shows_upcoming_rows(lib_idx),
+            recent: self.gui_shows_recent(lib_idx, layout),
+            upcoming: self.gui_shows_upcoming_rows(lib_idx, layout),
             favourite_series,
             favourite_episodes,
             series: self.gui_shows_series_tree(lib_idx),
@@ -309,18 +329,23 @@ impl GuiCore {
 
     /// The Recent section's rows: the merged latest episodes from the last
     /// seven days, newest first.
-    fn gui_shows_recent(&self, lib_idx: usize) -> Vec<GuiShowsRow> {
+    fn gui_shows_recent(&self, lib_idx: usize, layout: Option<GuiListLayout>) -> Vec<GuiShowsRow> {
         shows_recent_items(&self.app, &self.gui, lib_idx)
             .into_iter()
             .map(|episode| {
                 let secs = mbv_ui_model::home_latest::emby_date_added_secs(episode);
-                self.shows_episode_item_row(episode, row_date(secs))
+                self.shows_episode_item_row(episode, row_date(secs), layout)
             })
             .collect()
     }
 
-    /// One episode directly under a section: the split show and episode title.
-    fn shows_episode_item_row(&self, episode: &EmbyItem, date: Option<String>) -> GuiShowsRow {
+    /// One episode row of the summary panel: the split show and episode title.
+    fn shows_episode_item_row(
+        &self,
+        episode: &EmbyItem,
+        date: Option<String>,
+        layout: Option<GuiListLayout>,
+    ) -> GuiShowsRow {
         let parts = QueueItem::Emby(Box::new(episode.clone())).playback_title_parts(None);
         let (title, subtitle) = match &parts.context {
             Some(context) => (context.text.clone(), Some(parts.title.text.clone())),
@@ -331,16 +356,20 @@ impl GuiCore {
             title,
             subtitle,
             date,
-            // The tree offers no List layout, so its rows stay Compact.
-            art: row_art(&self.app, None, emby_row_source(episode).as_ref()),
+            state: MediaSemanticState::from_emby(episode),
+            art: row_art(&self.app, layout, emby_row_source(episode).as_ref()),
             media: GuiRowMediaKind::Video,
         }
     }
 
-    /// The Favourites section: the library's favourite series in title order,
-    /// then its favourite episodes in show and episode order. A favourite that
-    /// is neither shows nowhere, as Emby's own TV Favorites tab does.
-    fn gui_shows_favourites(&self, lib_idx: usize) -> (Vec<GuiShowsSeries>, Vec<GuiShowsRow>) {
+    /// The Favourites tab: the library's favourite series in title order, then
+    /// its favourite episodes in show and episode order. A favourite that is
+    /// neither shows nowhere, as Emby's own TV Favorites tab does.
+    fn gui_shows_favourites(
+        &self,
+        lib_idx: usize,
+        layout: Option<GuiListLayout>,
+    ) -> (Vec<GuiShowsSeries>, Vec<GuiShowsRow>) {
         let items = self
             .app
             .emby_library_id(lib_idx)
@@ -371,22 +400,26 @@ impl GuiCore {
         (
             series
                 .into_iter()
-                .map(|item| self.shows_series_node(item))
+                .map(|item| self.shows_series_node(item, layout))
                 .collect(),
             episodes
                 .into_iter()
-                .map(|episode| self.shows_episode_item_row(episode, None))
+                .map(|episode| self.shows_episode_item_row(episode, None, layout))
                 .collect(),
         )
     }
 
-    /// The Upcoming section's merged rows (design D9): every TV library's
+    /// The Upcoming tab's merged rows (design D9): every TV library's
     /// premieres, soonest first, with the same labels the old Home section
     /// carried. Every row is display-only. An aggregate destination takes only
     /// its checked members' shelves, de-duplicated by premiere key (change
     /// `aggregate-libraries` design D4); a single library keeps the
     /// every-library merged list it has always shown.
-    fn gui_shows_upcoming_rows(&self, lib_idx: usize) -> Vec<GuiShowsRow> {
+    fn gui_shows_upcoming_rows(
+        &self,
+        lib_idx: usize,
+        layout: Option<GuiListLayout>,
+    ) -> Vec<GuiShowsRow> {
         let shelves = super::shows_aggregate::shelf_library_ids(&self.app, &self.gui, lib_idx);
         let mut premieres: Vec<&mbv_emby_model::UpcomingPremiere> = match shelves.as_deref() {
             Some(ids) => ids
@@ -411,10 +444,9 @@ impl GuiCore {
                 let secs = mbv_feed::parse_pub_date_secs(&premiere.premiere_date);
                 let series =
                     super::rows_in_view::shows_series_item(&self.app, premiere.series_id.as_str());
-                // The tree offers no List layout, so its rows stay Compact.
                 let art = row_art(
                     &self.app,
-                    None,
+                    layout,
                     Some(&upcoming_row_source(premiere, series.as_ref())),
                 );
                 GuiShowsRow {
@@ -426,6 +458,9 @@ impl GuiCore {
                         premiere.title
                     )),
                     date: row_date(secs),
+                    // A premiere holds no played or resume state: the Upcoming
+                    // tab is display-only (design D4).
+                    state: MediaSemanticState::Ordinary,
                     art,
                     media: GuiRowMediaKind::Video,
                 }
@@ -440,14 +475,15 @@ impl GuiCore {
     fn gui_shows_series_tree(&self, lib_idx: usize) -> Vec<GuiShowsSeries> {
         shows_root_series(&self.app, &self.gui, lib_idx)
             .into_iter()
-            .map(|item| self.shows_series_node(item))
+            // The tree offers no List layout, so its rows stay Compact.
+            .map(|item| self.shows_series_node(item, None))
             .collect()
     }
 
     /// One series node: the series row's facts and its cached subtree. A
     /// series with no cached detail paints closed and expandable, and its open
     /// asks the core to load it.
-    fn shows_series_node(&self, item: &EmbyItem) -> GuiShowsSeries {
+    fn shows_series_node(&self, item: &EmbyItem, layout: Option<GuiListLayout>) -> GuiShowsSeries {
         let detail = self.app.series_detail(&item.id);
         let seasons = detail
             .map(|detail| {
@@ -475,8 +511,8 @@ impl GuiCore {
             season_count: detail
                 .map(|detail| detail.seasons.len())
                 .or_else(|| listed_child_count(item)),
-            // The tree offers no List layout, so its rows stay Compact.
-            art: row_art(&self.app, None, emby_row_source(item).as_ref()),
+            state: MediaSemanticState::from_emby(item),
+            art: row_art(&self.app, layout, emby_row_source(item).as_ref()),
             media: GuiRowMediaKind::Video,
         }
     }

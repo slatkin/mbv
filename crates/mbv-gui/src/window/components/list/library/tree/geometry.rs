@@ -1,20 +1,14 @@
 //! TREE's row geometry (design D4; change `tree-list-visual-hierarchy` design
-//! D2): the one source of the tree's row heights and its Branch swatch side.
+//! D2): the one source of the tree's own row heights and its Branch swatch
+//! side.
 //!
 //! The level's heights and its painters both read these, so a leaf button and
-//! the row the viewport lays it in cannot disagree.
+//! the row the viewport lays it in cannot disagree. The two heights the summary
+//! panel paints the same rows at — the top-level row and the collection band —
+//! are the list level's ([`super::super::geometry`]), because they are no
+//! longer the tree's alone.
 
 use crate::window::components::list::host::ROW_PADDING_PX;
-
-/// A tree's top-level row height, in logical pixels (change
-/// `tree-list-visual-hierarchy` design D2): the row's 32 px thumbnail inside
-/// the padding either side of it.
-pub(in crate::window::components::list) const TREE_ROOT_ROW_HEIGHT: f32 = 44.0;
-
-/// A collection band's height, in logical pixels (change
-/// `tree-list-visual-hierarchy` design D2): the band box, under the 2 px gap
-/// its painter fills above it.
-pub(in crate::window::components::list) const TREE_BAND_ROW_HEIGHT: f32 = 32.0;
 
 /// A tree branch's height, in logical pixels (change
 /// `tree-list-visual-hierarchy` design D2): the swatch and the title on one
@@ -40,11 +34,6 @@ pub(in crate::window::components::list) const TREE_INSET_PX: f32 = ROW_PADDING_P
 /// `tree-list-visual-hierarchy` design D1, D2): the band's own inset plus one
 /// indent, so a root and the well under it start one step in from the band.
 pub(in crate::window::components::list) const TREE_BANDED_INSET_PX: f32 = 30.0;
-
-/// The gap between a tree row's parts, in logical pixels (change
-/// `tree-list-visual-hierarchy` design D2, D4, D7): the swatch's or index's side
-/// of the title, and the title's side of the facts, the duration, or the count.
-pub(in crate::window::components::list) const TREE_GAP_PX: f32 = 10.0;
 
 /// The well's own padding under its last row, in logical pixels (change
 /// `tree-list-visual-hierarchy` design D2, D7): the 4 px of well fill under the

@@ -50,7 +50,7 @@ mod tests;
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::{GuiChoiceKey, GuiRowActionsFrame, GuiRowKey, GuiRowRole};
+use crate::bridge::frame::list::{GuiRowActionsFrame, GuiRowKey, GuiRowRole};
 use crate::bridge::intent::GuiPressMode;
 use crate::gui_core::GuiListLayout;
 use crate::window::components::cursor_reveal::cursor_reveal;
@@ -69,11 +69,13 @@ use crate::window::library::LIBRARY_ROW_TITLE_WEIGHT;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::theme::{EfToken, canvas_var, ef_var};
 
-// The shared parts a level's own painter reads: the cell layouts.
+// The shared parts a level's own painter reads: the cell layouts, the hover
+// controls, and the art box's icon.
 pub(super) use cells::{
     fact_cell, flat_title_block, leaf_title, plain_trail, title, trail_class, trail_width,
 };
-pub(super) use thumb::{TREE_THUMB_WIDTH_PX, media_of, thumb_width, tree_row_thumb};
+pub(super) use hover_actions::hover_actions;
+pub(super) use thumb::{TREE_THUMB_WIDTH_PX, media_of, thumb_icon, thumb_width, tree_row_thumb};
 
 /// The row box's left and right padding, in logical pixels (design D3; change
 /// `tree-list-visual-hierarchy` design D2): the one inset a flat row, a tree's
@@ -326,13 +328,12 @@ fn flat<Extra: RowExtra>(
     }
 }
 
-/// The row's acts (design D7): a press, a double-click, a right-press, and the
-/// choice its inline switch sends. A tree parent's double-click toggles it;
-/// every other row's activates it. A right-press picks the row as a press does
-/// and opens its menu, which the core resolves — the window keeps the pointer
-/// point the popover paints at, because the core never sees a coordinate. A
-/// collection row's right-press is no gesture at all: it opens no menu (design
-/// D5).
+/// The row's acts (design D7): a press, a double-click, and a right-press. A
+/// tree parent's double-click toggles it; every other row's activates it. A
+/// right-press picks the row as a press does and opens its menu, which the core
+/// resolves — the window keeps the pointer point the popover paints at, because
+/// the core never sees a coordinate. A collection row's right-press is no
+/// gesture at all: it opens no menu (design D5).
 #[derive(Clone, Debug)]
 pub struct RowHandlers {
     /// The row's press: it picks the row, in the selection the click's
@@ -342,23 +343,30 @@ pub struct RowHandlers {
     pub double: Callback<()>,
     /// The row's right-press: it opens the row's menu, which the core resolves.
     pub context: Callback<MouseEvent>,
-    /// The choice one option of the row's inline switch sends (change
-    /// `homevideos-grouped-tree-view` design D4): the row's key is already
-    /// named, so a painter hands it only the option's key.
-    pub row_choice: Callback<GuiChoiceKey>,
 }
 
 impl RowHandlers {
-    /// The row's four acts, each stamped with the list and the core's row key.
+    /// The row's three acts, each stamped with the list and the core's row key.
     pub fn new<Extra: RowExtra>(
         row: &ListRow<GuiRowKey, Extra>,
         state: RowState,
         sender: &RowSender,
     ) -> Self {
-        let key = row.key.clone();
+        Self::of_row(row.key.clone(), row.role, row.expandable, state, sender)
+    }
+
+    /// The row's three acts from the row's own facts (design D7): the constructor
+    /// a painter that holds the neutral row and no [`ListRow`] uses — the summary
+    /// panel's cards paint the frame's row directly.
+    pub fn of_row(
+        key: GuiRowKey,
+        role: GuiRowRole,
+        expandable: bool,
+        state: RowState,
+        sender: &RowSender,
+    ) -> Self {
         let open = state.open.unwrap_or(false);
-        let expandable = row.expandable;
-        let offers_menu = role_offers_actions(row.role);
+        let offers_menu = role_offers_actions(role);
         let double_key = key.clone();
         let double_sender = sender.clone();
         let context_sender = sender.clone();
@@ -389,20 +397,8 @@ impl RowHandlers {
                 }
                 context_sender.send(crate::bridge::intent::GuiListAct::Menu(key.clone()));
             }),
-            row_choice: row_choice(sender, row.key.clone()),
         }
     }
-}
-
-/// The row's inline-switch callback: it sends `RowChoice` for the row's key.
-pub(super) fn row_choice(sender: &RowSender, key: GuiRowKey) -> Callback<GuiChoiceKey> {
-    let sender = sender.clone();
-    Callback::new(move |choice| {
-        sender.send(crate::bridge::intent::GuiListAct::RowChoice(
-            key.clone(),
-            choice,
-        ));
-    })
 }
 
 /// The row's press callback: it sends `Press` for the row's key, with the
@@ -445,9 +441,15 @@ pub(super) fn row_markers<Extra: RowExtra>(
     row: &ListRow<GuiRowKey, Extra>,
     state: RowState,
 ) -> Vec<Attribute> {
+    role_markers(row.role, state)
+}
+
+/// The markers of a row of `role` (design D3): a painter that holds the neutral
+/// row and no [`ListRow`] — the summary panel's cards — names its role here.
+pub(super) fn role_markers(role: GuiRowRole, state: RowState) -> Vec<Attribute> {
     let mut attrs = vec![Attribute::new(
         "data-list-row",
-        role_name(row.role),
+        role_name(role),
         None,
         false,
     )];

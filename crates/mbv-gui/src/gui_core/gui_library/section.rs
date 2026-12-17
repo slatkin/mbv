@@ -1,7 +1,8 @@
 //! The Library's one section and its neutral act resolution (design D6 and D7
-//! of `gui-component-architecture`): the core mints the shown destination's
-//! list and Hero frames and the top bar's tabs, and it resolves every list and
-//! Hero act back into the command the destination runs today.
+//! of `gui-component-architecture`, design D1 of `library-summary-panel`): the
+//! core mints the shown destination's list, Hero, and summary panel frames and
+//! the top bar's tabs, and it resolves every list, Hero, and summary act back
+//! into the command the destination runs today, or the panel state it holds.
 //!
 //! This module is the one place that names the presented destinations: the
 //! window paints what the section carries and never reads a destination, so
@@ -9,8 +10,10 @@
 //! own projection module.
 
 use crate::bridge::frame::library::{GuiLibrarySection, GuiLibraryTabFrame};
-use crate::bridge::intent::{GuiHeroAct, GuiListAct};
+use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiSummaryAct};
 
+use super::launch::destinations::destination_identity;
+use super::neutral_common::window_choice;
 use super::{
     GuiDestinationKind, GuiLibraryCommand, audiobooks_projection, emby_projection,
     feeds_projection, home, music, podcasts_projection, shows_projection,
@@ -34,7 +37,7 @@ impl GuiCore {
             .iter()
             .find(|tab| Some(tab.position) == tabs.current)
             .map(|tab| tab.label.clone());
-        let frames = self.destination_section(destination, label.as_deref())?;
+        let frames = self.destination_section(destination, label.as_deref());
         Some(GuiLibrarySection {
             tabs: tabs
                 .tabs
@@ -45,34 +48,46 @@ impl GuiCore {
             home_active: destination == GuiDestinationKind::Home,
             list: frames.list,
             hero: frames.hero,
+            summary: frames.summary,
         })
     }
 
     /// The active destination's frames (design D6): the destination's own
-    /// projection mints them, so no frame type names a destination. `None`
-    /// while the destination presents no list at all.
+    /// projection mints them, so no frame type names a destination. The
+    /// destination's one pick is placed on the list frame here, so every entry
+    /// that mints a section hands the window the same fact (design D7 of
+    /// `library-summary-panel`): the summary panel's pick while the panel paints
+    /// it, and the list's own otherwise. The window fills that key and paints no
+    /// row of a panel card's, so the clicked surface is the one that highlights,
+    /// and the Hero's item reads this one field.
     fn destination_section(
         &mut self,
         destination: GuiDestinationKind,
         label: Option<&str>,
-    ) -> Option<GuiLibrarySection> {
-        match destination {
-            GuiDestinationKind::Home => Some(home::neutral::section(self)),
-            GuiDestinationKind::Music { dest } => Some(music::neutral::section(self, dest, label)),
+    ) -> GuiLibrarySection {
+        let mut frames = match destination {
+            GuiDestinationKind::Home => home::neutral::section(self),
+            GuiDestinationKind::Music { dest } => music::neutral::section(self, dest, label),
             GuiDestinationKind::Shows { lib_idx } => {
-                Some(shows_projection::neutral::section(self, lib_idx, label))
+                shows_projection::neutral::section(self, lib_idx, label)
             }
             GuiDestinationKind::Library { lib_idx } => {
                 emby_projection::neutral::section(self, lib_idx, label)
             }
-            GuiDestinationKind::Audiobooks { lib_idx } => Some(
-                audiobooks_projection::neutral::section(self, lib_idx, label),
-            ),
-            GuiDestinationKind::Podcasts { lib_idx } => {
-                Some(podcasts_projection::neutral::section(self, lib_idx, label))
+            GuiDestinationKind::Audiobooks { lib_idx } => {
+                audiobooks_projection::neutral::section(self, lib_idx, label)
             }
-            GuiDestinationKind::Feeds => Some(feeds_projection::neutral::section(self)),
-        }
+            GuiDestinationKind::Podcasts { lib_idx } => {
+                podcasts_projection::neutral::section(self, lib_idx, label)
+            }
+            GuiDestinationKind::Feeds => feeds_projection::neutral::section(self),
+        };
+        frames.list.selected = frames
+            .summary
+            .as_ref()
+            .and_then(|summary| summary.selected.clone())
+            .or(frames.list.selected);
+        frames
     }
 
     /// The command one neutral list act runs for the active destination
@@ -122,6 +137,34 @@ impl GuiCore {
                 podcasts_projection::resolve::resolve_hero(self, lib_idx, act)
             }
             GuiDestinationKind::Feeds => feeds_projection::resolve::resolve_hero(self, act),
+        }
+    }
+
+    /// Apply one neutral summary-panel act for the active destination (design
+    /// D1 of `library-summary-panel`): the panel's tab, mode, Hide played, and
+    /// rolling-window stores key by the destination's stable identity, so the
+    /// act resolves the identity the launch surface resolves and writes that
+    /// destination's own panel state.
+    pub(crate) fn resolve_library_summary(&mut self, act: &GuiSummaryAct) {
+        let Some(kind) = self.ensure_gui_active_destination() else {
+            return;
+        };
+        let Some(destination) = destination_identity(&self.app, kind) else {
+            return;
+        };
+        match act {
+            GuiSummaryAct::SelectTab(tab) => self.gui.set_summary_tab(destination, *tab),
+            GuiSummaryAct::SetMode(mode) => self.gui.set_summary_mode(destination, *mode),
+            GuiSummaryAct::SetHidePlayed(hide_played) => {
+                self.gui.set_summary_hide_played(destination, *hide_played);
+            }
+            // A key no window switch paints names no window, so it changes
+            // nothing.
+            GuiSummaryAct::SetWindow(key) => {
+                if let Some(window) = window_choice(key.as_str()) {
+                    self.gui.set_incoming_window(destination, window);
+                }
+            }
         }
     }
 }

@@ -7,9 +7,9 @@
 //!
 //! The window's act names a list instance and never a destination. The core
 //! finds the owner by that identity: the Queue, the shown Library list, the
-//! Hero's body list, the Search results, or the Playlists tree. An act that
-//! names no shown list — a repaint that landed between the paint and the press
-//! — runs nothing.
+//! summary panel's own list, the Hero's body list, the Search results, or the
+//! Playlists tree. An act that names no shown list — a repaint that landed
+//! between the paint and the press — runs nothing.
 //!
 //! The Queue is the one list whose surface state lives in the core thread
 //! rather than in a projection (design D11): its rows, cursor, marks, and
@@ -20,6 +20,11 @@
 //! its body list when it paints one. An act that names neither runs nothing, and
 //! a Hero act never belongs to the Search results or the Playlists tree, whose
 //! bands are no HERO BASE frame.
+//!
+//! A summary-panel act (design D1 of `library-summary-panel`) names no list at
+//! all: the panel paints for the destination the window shows, so the core
+//! writes that destination's own tab, mode, Hide played, and rolling window, and
+//! an act that arrives with no painted panel runs nothing.
 //!
 //! A cross-list drop resolves here, ahead of any destination resolver (design
 //! D11 of `gui-native-drag-and-drop`): the dropped row's own Enqueue act runs
@@ -43,8 +48,9 @@ use crate::bridge::frame::list::{GuiListId, GuiRowActionId, GuiRowKey};
 use crate::bridge::frame::queue::{queue_list_id, queue_row_slot};
 use crate::bridge::intent::{
     GuiHeroAct, GuiHeroIntent, GuiListAct, GuiListDrop, GuiListIntent, GuiPressMode, GuiRowAnchor,
+    GuiSummaryIntent,
 };
-use crate::gui_core::{GuiCore, GuiLibraryCommand};
+use crate::gui_core::{GuiCore, GuiLibraryCommand, GuiRowArtScope};
 use crate::sections::PaintedFrames;
 
 /// The command a neutral list act runs (design D7): the Library's, the
@@ -88,16 +94,96 @@ pub(super) fn resolve_list(
             .resolve_search_list(&intent.act)
             .map(ResolvedCommand::Library);
     }
-    if painted.library?.list.id != intent.list {
+    let section = painted.library?;
+    if !paints_list(section, &intent.list) {
         return None;
     }
     if let GuiListAct::Drop(key, drop) = &intent.act {
         return resolve_list_drop(core, key, drop);
     }
+    if is_summary_list(section, &intent.list) {
+        return resolve_summary_row(core, &intent.act);
+    }
     core.resolve_library_list(&intent.act)
         .map(ResolvedCommand::Library)
 }
 
+/// Whether the painted Library section carries `list` (design D1 of
+/// `library-summary-panel`): its main list, or the summary panel's own list,
+/// whose item acts the destination resolves exactly as the main list's.
+fn paints_list(section: &GuiLibrarySection, list: &GuiListId) -> bool {
+    section.list.id == *list || is_summary_list(section, list)
+}
+
+/// Whether `list` is the summary panel's own list (design D1 of
+/// `library-summary-panel`): the identity the painted section carries its panel
+/// under, distinct from the main list's so the window's scroll, width, and drag
+/// sources never collide.
+fn is_summary_list(section: &GuiLibrarySection, list: &GuiListId) -> bool {
+    section
+        .summary
+        .as_ref()
+        .is_some_and(|summary| summary.id == *list)
+}
+
+/// One act on the summary panel's rows (design D1 of `library-summary-panel`):
+/// the item acts run the destination's own resolver, whose branch-scoped keys
+/// name no main-list row, the panel's in-view report names the panel's own art
+/// scope (design D5), and the acts the panel paints no control for run nothing.
+///
+/// `resolve_list` has already resolved a drop ahead of this function, so the
+/// `Drop` arm here is the one act a panel row cannot reach.
+fn resolve_summary_row(core: &mut GuiCore, act: &GuiListAct) -> Option<ResolvedCommand> {
+    match act {
+        GuiListAct::Press(..)
+        | GuiListAct::Activate(..)
+        | GuiListAct::Menu(..)
+        | GuiListAct::RowAction(..) => core.resolve_library_list(act).map(ResolvedCommand::Library),
+        // The panel reports its rows as the ids it paints, under the scope of
+        // its own surface: the set is stored beside the main list's, and one
+        // `queue_in_view_row_fetches` pass merges the two, so the panel's rows
+        // never overwrite or cancel the list's (design D5).
+        GuiListAct::RowsInView(keys) => {
+            Some(ResolvedCommand::Library(GuiLibraryCommand::RowsInView {
+                scope: GuiRowArtScope::Summary,
+                ids: keys.iter().map(|key| key.as_str().to_owned()).collect(),
+            }))
+        }
+        // Every other act here names a control the panel paints none of: a
+        // panel row is no tree parent, no collection, no drag box, and no
+        // rename draft, its toolbar has no header control, dropdown, or List
+        // layout switch, and its items paint no inline switch.
+        GuiListAct::Toggle(..)
+        | GuiListAct::OpenCollection(..)
+        | GuiListAct::SetMarks(..)
+        | GuiListAct::Rename(..)
+        | GuiListAct::Reorder(..)
+        | GuiListAct::Drop(..)
+        | GuiListAct::Header(..)
+        | GuiListAct::Choose(..)
+        | GuiListAct::Layout(..)
+        | GuiListAct::OpenRowsInView(..) => None,
+    }
+}
+
+/// Apply one summary-panel act (design D1 of `library-summary-panel`): the act
+/// belongs to the panel the painted section carries, and only the destination
+/// the window shows paints one, so an act that arrives with no painted panel
+/// runs nothing. The destination resolves its own stable identity and writes
+/// its own tab, mode, Hide played, and rolling window.
+pub(super) fn resolve_summary(
+    core: &mut GuiCore,
+    painted: PaintedFrames<'_>,
+    intent: &GuiSummaryIntent,
+) {
+    if painted
+        .library
+        .is_none_or(|section| section.summary.is_none())
+    {
+        return;
+    }
+    core.resolve_library_summary(&intent.act);
+}
 /// One list's multi-selection gesture (the Ctrl press, the Shift press, and the
 /// drag box), returning whether the act was one. The act never runs a
 /// destination's own press: a Ctrl press that opened the row would make
@@ -146,8 +232,7 @@ fn resolve_marks(core: &mut GuiCore, painted: PaintedFrames<'_>, intent: &GuiLis
         | GuiListAct::Choose(..)
         | GuiListAct::Layout(..)
         | GuiListAct::RowsInView(_)
-        | GuiListAct::OpenRowsInView(_)
-        | GuiListAct::RowChoice(..) => false,
+        | GuiListAct::OpenRowsInView(_) => false,
     }
 }
 
@@ -226,7 +311,6 @@ fn resolve_queue(queue: &mut QueueSurface, act: &GuiListAct, press: GuiPressMode
         | GuiListAct::Choose(..)
         | GuiListAct::OpenCollection(..)
         | GuiListAct::OpenRowsInView(..)
-        | GuiListAct::RowChoice(..)
         // The Queue is no source of a cross-list drop.
         | GuiListAct::Drop(..) => None,
     }

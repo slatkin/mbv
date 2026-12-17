@@ -1,7 +1,6 @@
 // The Emby destinations' actions (add-gui-library-panel design D14;
-// gui-collection-dropdown design D8, D9; emby-favourites design D5): the plain
-// libraries' view selection, the per-library Recent fetch, and the Shows
-// select, play, and add commands. The projection lives in
+// gui-collection-dropdown design D8, D9): the per-library Recent fetch and the
+// Shows select, play, and add commands. The projection lives in
 // `shows_projection.rs`, as the other destinations split their data path from
 // their actions.
 //
@@ -15,8 +14,6 @@ use mbv_queue::QueueItem;
 use mbv_ui_model::library_hero::producers::hero_content_queue;
 
 use super::hero_facts::hero_facts_queue;
-use super::library_presentation::{LibraryPresentation, library_presentation};
-use super::library_view::GuiLibraryView;
 use super::request::GuiSectionRequest;
 use super::shows_projection::keys::{ShowsPick, row_pick};
 use crate::gui_core::GuiCore;
@@ -25,15 +22,6 @@ use mbv_client_core::App;
 use mbv_client_core::state::library_fetch_events::LibraryFetchEvent;
 
 impl GuiCore {
-    /// Install one library view (design D5).
-    pub(in crate::gui_core::gui_library) fn set_gui_library_view(
-        &mut self,
-        lib_idx: usize,
-        view: GuiLibraryView,
-    ) {
-        set_library_view(&mut self.app, &mut self.gui, lib_idx, view);
-    }
-
     /// Select a Shows row (design D12, D8, D9).
     pub(in crate::gui_core::gui_library) fn select_gui_shows_row(
         &mut self,
@@ -41,76 +29,6 @@ impl GuiCore {
         row: &str,
     ) {
         select_shows_row(&mut self.app, &mut self.gui, lib_idx, row);
-    }
-}
-
-/// The Emby destination `lib_idx` names (design D5): the destination whose
-/// view a command sets. `None` when the index names no Emby library, which
-/// no view dropdown paints.
-pub(in crate::gui_core::gui_library) fn emby_view_destination(
-    app: &App,
-    lib_idx: usize,
-) -> Option<super::GuiDestinationKind> {
-    let collection_type = app.emby_library_collection_type(lib_idx)?;
-    Some(if app.is_grouped_music_library(lib_idx) {
-        super::GuiDestinationKind::Music {
-            dest: super::MusicDestination::emby(lib_idx),
-        }
-    } else if collection_type == "tvshows" {
-        super::GuiDestinationKind::Shows { lib_idx }
-    } else {
-        super::GuiDestinationKind::Library { lib_idx }
-    })
-}
-
-/// Install one library view (design D5): a press replaces the active view,
-/// the choice stays inside the destination's own choices, and the loaders for
-/// the newly shown list run through the existing per-library sources. A stale
-/// library index, a library no Emby destination presents, and a view outside
-/// the destination's choices change nothing.
-pub(in crate::gui_core::gui_library) fn set_library_view(
-    app: &mut App,
-    gui: &mut GuiClientState,
-    lib_idx: usize,
-    view: GuiLibraryView,
-) {
-    let Some(destination) = emby_view_destination(app, lib_idx) else {
-        super::log_ignored_library_command(
-            "librarySetView",
-            format_args!("the library index names no Emby library"),
-        );
-        return;
-    };
-    // A Movies library offers no view dropdown (change
-    // `movies-grouped-tree-view` design D6): its Favourites band is the grouped
-    // tree's own.
-    match library_presentation(app, gui, lib_idx) {
-        LibraryPresentation::MoviesTree | LibraryPresentation::MoviesFlat => {
-            super::log_ignored_library_command(
-                "librarySetView",
-                format_args!("a Movies library offers no view"),
-            );
-            return;
-        }
-        LibraryPresentation::Flat | LibraryPresentation::FeedTree => {}
-    }
-    if !GuiLibraryView::choices(destination).contains(&view) {
-        super::log_ignored_library_command(
-            "librarySetView",
-            format_args!("{view:?} is no choice of {destination:?}"),
-        );
-        return;
-    }
-    gui.library_views.insert(lib_idx, view);
-    match view {
-        GuiLibraryView::All => {}
-        // Entering the Favourites view starts its fetch (emby-favourites
-        // design D7): a first load when the store holds no list, an in-place
-        // refresh when it does. Leaving the view restores the All list
-        // untouched, because the All stores are never edited here.
-        GuiLibraryView::Favourites => {
-            super::favourites::refetch_favourites(app, gui, lib_idx);
-        }
     }
 }
 

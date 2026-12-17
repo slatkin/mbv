@@ -14,15 +14,18 @@
 //! ([`feed_tree`], change `homevideos-grouped-tree-view` design D1), so this
 //! projection carries no list for it.
 //!
-//! `rows` holds one list row's shape: the plain, Favourites, and tree row
-//! builders with the item facts and art they read.
+//! `rows` holds one list row's shape: the plain and tree row builders with the
+//! item facts and art they read.
 
 mod feed_tree;
 pub(super) mod neutral;
 pub(super) mod resolve;
 pub(super) mod rows;
+pub(super) mod summary;
 
+pub(in crate::gui_core::gui_library) use self::feed_tree::keys::summary_video as feed_summary_video;
 pub(in crate::gui_core::gui_library) use self::feed_tree::select_row as select_feed_tree_row;
+pub(in crate::gui_core::gui_library) use self::summary::item_id as summary_item_id;
 
 use mbv_emby_model::EmbyItem;
 use mbv_ui_model::library_hero::ArtworkSource;
@@ -38,9 +41,9 @@ use super::collection::GuiCollections;
 use super::hero_facts::{GuiCastMember, GuiHeroFacts, hero_cast_emby, hero_facts_emby};
 use super::home::{GuiArtShape, artwork_shape};
 use super::library_presentation::library_presentation;
-use super::library_view::GuiLibraryView;
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::movies_projection::is_movies_library;
+use super::movies_projection::keys::{is_summary_row, movies_item_id};
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
@@ -70,11 +73,11 @@ pub struct GuiEmbyRow {
     pub title: String,
     /// The row's secondary label: the feed tree's programme, the root
     /// folder the item sits in, which stays under the title (design D8). `None`
-    /// on a plain Emby list and its Favourites, whose facts ride the Fact
-    /// columns.
+    /// on a plain Emby list and the summary panel's cards, whose facts ride the
+    /// Fact columns.
     pub subtitle: Option<String>,
     /// The row's production year (design D8): the Year column's fact on a plain
-    /// Emby list and its Favourites. `None` when the item carries no year.
+    /// Emby list. `None` when the item carries no year.
     pub year: Option<String>,
     /// The row's short date-added text (`day month`, `row_date` over Emby's
     /// `DateCreated`): the Date column's fact, and the feed tree's date trail. `None`
@@ -107,7 +110,7 @@ pub struct GuiEmbyRow {
 
 /// The Hero heart's facts (emby-favourites design D10): the id the press
 /// names and the state the heart shows. One type serves every Emby Hero, so
-/// the plain, Shows, Favourites, and Home Heroes wire the same control.
+/// the plain, Shows, and Home Heroes wire the same control.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiHeroHeart {
     /// The item the press favourites or unfavourites.
@@ -189,9 +192,6 @@ pub struct GuiEmbyProjection {
     /// Whether the root-list fetch failed (row 8.1): a plain library's store
     /// names its own failure, and a failed aggregate member names one.
     pub failed: bool,
-    /// The destination's one active view (emby-favourites design D5): All or
-    /// Favourites, All the default.
-    pub view: GuiLibraryView,
     /// The active list's rows in the list's order: a plain library's root
     /// list — the server's `SortName` order under the Title sort, else the
     /// date order — and an aggregate's member union.
@@ -206,11 +206,6 @@ pub struct GuiEmbyProjection {
     pub selected: Option<String>,
     /// The selected row's Hero facts; `None` while no row is selected.
     pub hero: Option<GuiEmbyHero>,
-    /// The library's Favourites list (emby-favourites design D6), carried
-    /// while the destination's view is Favourites and `None` otherwise: the
-    /// list the destination paints in place of the All list, with its own
-    /// rows, loading flag, pick, and Hero.
-    pub favourites: Option<super::favourites::GuiFavouritesProjection>,
 }
 
 impl GuiCore {
@@ -227,40 +222,20 @@ impl GuiCore {
         {
             return GuiEmbyProjection::default();
         }
-        if super::library_view::paints_favourites(&self.gui, lib_idx) {
-            return self.emby_favourites_projection(lib_idx);
-        }
-        let projection = if super::emby_aggregate::is_member_aggregate(&self.app, lib_idx) {
+        let mut projection = if super::emby_aggregate::is_member_aggregate(&self.app, lib_idx) {
             self.emby_aggregate_projection(lib_idx)
         } else {
             self.emby_plain_projection(lib_idx)
         };
         self.warm_emby_hero_neighbours(lib_idx, &projection);
-        projection
-    }
-
-    /// The plain Emby-library projection while the view is Favourites
-    /// (emby-favourites design D6, D7): the library's own header facts and the
-    /// favourites list, and no All row, selection, sort control, or Hero — the
-    /// All stores keep what pressing All restores.
-    fn emby_favourites_projection(&mut self, lib_idx: usize) -> GuiEmbyProjection {
-        GuiEmbyProjection {
-            library_name: self.emby_library_name(lib_idx),
-            collections: None,
-            collection_names: Vec::new(),
-            loading: false,
-            failed: false,
-            view: GuiLibraryView::Favourites,
-            rows: Vec::new(),
-            sort: None,
-            selected: None,
-            hero: None,
-            favourites: Some(super::favourites::favourites_projection(
-                &mut self.app,
-                &self.gui,
-                lib_idx,
-            )),
+        // A summary panel card's press highlights the panel alone (change
+        // `library-summary-panel` design D7): the flat list paints no selected
+        // row while the stored pick is the card's, and the Hero keeps the movie
+        // the card names.
+        if summary_card_pick(&self.gui, lib_idx, projection.selected.as_deref()) {
+            projection.selected = None;
         }
+        projection
     }
 
     /// Warm the Hero artwork of the rows neighbouring the picked one in the
@@ -316,26 +291,25 @@ impl GuiCore {
                 )
             })
             .collect();
-        let view = super::library_view::library_view(gui, lib_idx);
         let selected = self.emby_selected(lib_idx, &rows);
         let hero = self.emby_hero_for(lib_idx, selected.as_deref());
         GuiEmbyProjection {
             library_name: self.emby_library_name(lib_idx),
             collections: None,
             collection_names: Vec::new(),
-            view,
             loading,
             failed,
             rows,
             sort: Some(sort_frame),
             selected,
             hero,
-            favourites: None,
         }
     }
 
-    /// The core's selected row (design D2, row 8.1): the stored pick while
-    /// the list still carries it, else none, so the Hero is hidden.
+    /// The core's selected row (design D2, row 8.1; change
+    /// `library-summary-panel` design D4): the stored pick while the destination
+    /// still paints it — a flat-list row, or an item the summary panel's
+    /// `Favourites` tab lists — else none, so the Hero is hidden.
     pub(in crate::gui_core::gui_library) fn emby_selected(
         &self,
         lib_idx: usize,
@@ -344,7 +318,10 @@ impl GuiCore {
         let selection = self.gui.emby_libs.get(&lib_idx)?;
         selection
             .picked_row
-            .resolve(|picked| rows.iter().any(|row| row.id == *picked))
+            .resolve(|picked| {
+                rows.iter().any(|row| row.id == *picked)
+                    || favourites_member(&self.app, &self.gui, lib_idx, picked).is_some()
+            })
             .cloned()
     }
 
@@ -358,14 +335,21 @@ impl GuiCore {
 
     /// The selected row's Hero, when the row paints one (row 8.1): the
     /// resolved row's own Hero gate, and the artwork fetched through the image
-    /// cache at the chain the destination's List layout names.
+    /// cache at the chain the destination's List layout names. A summary panel
+    /// card's pick skips the gate (change `library-summary-panel` design D4,
+    /// D7): a `Favourites` card can paint a Series, a `BoxSet`, an album, or an
+    /// artist — a folder — and the retired Plain Emby Favourites view mapped
+    /// every one of them through `emby_hero`, which paints no gate.
     pub(in crate::gui_core::gui_library) fn emby_hero_for(
         &mut self,
         lib_idx: usize,
         selected: Option<&str>,
     ) -> Option<GuiEmbyHero> {
-        let item = emby_item(&self.app, &self.gui, lib_idx, selected?)?;
-        hero_item(&self.app, lib_idx, &item).then(|| self.hero(lib_idx, &item))
+        let selected = selected?;
+        let item = emby_item(&self.app, &self.gui, lib_idx, selected)?;
+        let paints = summary_card_pick(&self.gui, lib_idx, Some(selected))
+            || hero_item(&self.app, lib_idx, &item);
+        paints.then(|| self.hero(lib_idx, &item))
     }
 
     /// The selected row's Hero facts (row 8.1): the item's facts as the D1
@@ -380,12 +364,49 @@ impl GuiCore {
     }
 }
 
+/// Whether the flat list's selected row is a summary panel card's pick (change
+/// `library-summary-panel` design D7): the stored band names both the item the
+/// list highlights and a card's own key, so the panel alone paints it.
+fn summary_card_pick(gui: &GuiClientState, lib_idx: usize, selected: Option<&str>) -> bool {
+    let Some(selected) = selected else {
+        return false;
+    };
+    gui.emby_libs
+        .get(&lib_idx)
+        .and_then(|selection| selection.picked_band.as_deref())
+        .is_some_and(|band| summary_row_item(band) == Some(selected))
+}
+
+/// The item a summary panel card's key names (change `library-summary-panel`
+/// design D4, D7), over every destination whose panel this projection's flat
+/// list attaches: the Movies tree's card keys — never its letter rows, which the
+/// tree highlights — and the plain library's own.
+fn summary_row_item(row: &str) -> Option<&str> {
+    movies_item_id(row)
+        .filter(|_| is_summary_row(row))
+        .or_else(|| summary_item_id(row))
+}
+
+/// The favourites store's item `item_id` names in `lib_idx` (change
+/// `library-summary-panel` design D4): the summary panel's `Favourites` tab
+/// paints those rows beside the flat list, so a card's item resolves through
+/// the store.
+pub(in crate::gui_core::gui_library) fn favourites_member(
+    app: &App,
+    gui: &GuiClientState,
+    lib_idx: usize,
+    item_id: &str,
+) -> Option<(usize, EmbyItem)> {
+    super::favourites::favourites_item(gui, app.emby_library_id(lib_idx)?, item_id)
+        .map(|item| (lib_idx, item))
+}
+
 /// The Hero facts for one Emby item (row 8.1; emby-favourites design D6): the
 /// item's facts as the D1 builders split them, the artwork fetched through the
 /// image cache at the chain `layout` names (design D11 of
 /// `gui-library-first-layout`), and the item's cast. It paints no `hero_item`
 /// gate, so a Series, a `BoxSet`, an album, or an artist paints a Hero — the
-/// Favourites list's rule, where every row paints one.
+/// summary panel's `Favourites` card's rule, where every item paints one.
 pub(in crate::gui_core::gui_library) fn emby_hero(
     app: &mut App,
     layout: Option<GuiListLayout>,
@@ -430,23 +451,22 @@ pub(crate) fn emby_item_member(
     lib_idx: usize,
     item_id: &str,
 ) -> Option<(usize, EmbyItem)> {
-    // While the library's view is Favourites the painted rows are the
-    // favourites list's (emby-favourites design D6), so the id resolves there
-    // and nowhere else of this library's.
-    if super::library_view::paints_favourites(gui, lib_idx) {
-        return super::favourites::favourites_item(gui, app.emby_library_id(lib_idx)?, item_id)
-            .map(|item| (lib_idx, item));
-    }
     if app.is_feed_home_video_library(lib_idx) {
         return feed_tree_item(app, gui, lib_idx, item_id).map(|item| (lib_idx, item));
     }
     if super::emby_aggregate::is_member_aggregate(app, lib_idx) {
-        return super::emby_aggregate::union_item(app, gui, lib_idx, item_id);
+        return super::emby_aggregate::union_item(app, gui, lib_idx, item_id)
+            .or_else(|| favourites_member(app, gui, lib_idx, item_id));
     }
+    // The summary panel's `Favourites` tab lists the library's favourites
+    // beside the flat list (change `library-summary-panel` design D4), and a
+    // favourite row can be an item the root listing does not hold — an episode,
+    // a song, a Series — so the store resolves it too.
     super::emby::stored_emby_root_items(gui, lib_idx)
         .find(|item| item.id == item_id)
         .cloned()
         .map(|item| (lib_idx, item))
+        .or_else(|| favourites_member(app, gui, lib_idx, item_id))
 }
 
 /// The feed-view library's video a command names (change
@@ -471,9 +491,11 @@ fn feed_tree_item(
 /// (`hero_item`, `crates/mbv-components/src/emby_library_content.rs`). A folder
 /// paints none, because the Hero describes an item and a folder is a
 /// container; a Movies library additionally admits only a `Movie`, so a
-/// `BoxSet` row — a collection — paints no Hero either. It reads only the
-/// core's Emby library state, so it is a core function the Hero's neighbour
-/// warm reaches through the App it already has.
+/// `BoxSet` row — a collection — paints no Hero either. It gates the list's own
+/// rows alone: a summary panel card's pick skips it ([`GuiCore::emby_hero_for`],
+/// change `library-summary-panel` design D7). It reads only the core's Emby
+/// library state, so it is a core function the Hero's neighbour warm reaches
+/// through the App it already has.
 pub(super) fn hero_item(app: &App, lib_idx: usize, item: &EmbyItem) -> bool {
     if item.is_folder {
         return false;

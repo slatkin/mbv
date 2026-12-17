@@ -1,13 +1,12 @@
 //! Tests of the GUI Library's Podcasts data path (add-gui-library-panel
 //! design D12, row 10.1; change `podcasts-grouped-tree-view` design D4): an
 //! open of an unloaded show catalog starts the TUI's own show-list chain and
-//! the fetched page lands on the App through the GUI tick's drain, a closed
-//! tree fetches no show's episodes while a library nobody opened keeps its
-//! launch fan-out, one open show lands that show's episodes alone, `Incoming`
-//! fans out to every listed show, reopening a failed show retries it, a
-//! refresh refetches the open group's episodes beside the show catalog, an
-//! episode select stores the pick, and the presented destination set names the
-//! podcast libraries and restores a saved podcast location. The
+//! the fetched page lands on the App through the GUI tick's drain, an open (and
+//! a closed) tree fans out to every listed show because the summary panel's
+//! `Recent` card paints them all, reopening a failed show retries it, a refresh
+//! refetches every show's episodes beside the show catalog, an episode select
+//! stores the pick, and the presented destination set names the podcast
+//! libraries and restores a saved podcast location. The
 //! Audiobookshelf boundary is the lib event channel, so no request leaves the
 //! process beyond a mocked loopback port's refusal and no worker outlives the
 //! assertion.
@@ -43,18 +42,18 @@ fn podcast_picked_row() -> Option<String> {
     })
 }
 
-/// Open one group of library 1's Podcasts tree — or close every group — over a
-/// stub `App` a test holds: the tree's open control's one write (change
+/// Open one show band of library 1's Podcasts tree — or close every band — over
+/// a stub `App` a test holds: the tree's open control's one write (change
 /// `podcasts-grouped-tree-view` design D4).
-fn open_group(app: &mut App, group: Option<GuiPodcastGroup>) {
+fn open_group(app: &mut App, show_id: Option<String>) {
     crate::gui_core::test_support::stub_gui_state(|gui| {
-        crate::gui_core::gui_library::podcasts::open_podcast_group(app, gui, 1, group);
+        crate::gui_core::gui_library::podcasts::open_podcast_group(app, gui, 1, show_id);
     });
 }
 
 /// Open library 1's tree on one show.
 fn open_show(app: &mut App, show_id: &str) {
-    open_group(app, Some(GuiPodcastGroup::Show(show_id.to_string())));
+    open_group(app, Some(show_id.to_string()));
 }
 
 /// One show of a mocked catalog page or browse state.
@@ -270,10 +269,10 @@ fn a_failed_show_list_load_is_not_retried_by_a_repaint_but_an_open_retries_it() 
 }
 
 /// A catalog replacement that removes the open show closes its band (change
-/// `podcasts-grouped-tree-view` design D2): the core's commit already resets the
-/// committed scope to `None`, and the destination's next load pass closes the
-/// GUI's open group with it, so the open seed, the saved `show:{id}` entry, and
-/// the core scope never name a show the catalog dropped.
+/// `podcasts-grouped-tree-view` design D2): the destination's next load pass
+/// reads the landed catalog and closes the GUI's open band, so the open seed and
+/// the saved `show:{id}` entry never name a show the catalog dropped, and the
+/// panel keeps the scope its `Recent` card needs.
 #[test]
 fn a_catalog_commit_that_removes_the_open_show_closes_its_band() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -296,8 +295,8 @@ fn a_catalog_commit_that_removes_the_open_show_closes_its_band() {
     assert!(committed, "the completed replacement published");
     assert_eq!(
         podcast_state(&app).detail_scope,
-        PodcastDetailScope::None,
-        "the commit resets the scope of the show it removed"
+        PodcastDetailScope::AllShows,
+        "the summary panel's scope survives the catalog's replacement"
     );
 
     crate::gui_core::test_support::ensure_gui_destination(
@@ -312,21 +311,22 @@ fn a_catalog_commit_that_removes_the_open_show_closes_its_band() {
             .cloned()
             .flatten()),
         None,
-        "the removed show's band closes with the core's scope"
+        "the removed show's band closes with the landed catalog"
     );
     assert_eq!(
         podcast_state(&app).detail_scope,
-        PodcastDetailScope::None,
-        "the pass commits the closed group, not the removed show"
+        PodcastDetailScope::AllShows,
+        "the pass commits the panel's scope, not the removed show"
     );
 }
 
-/// A user who closed every Podcasts group fetches no show's episodes (change
-/// `podcasts-grouped-tree-view` design D4): the explicit closed state — an
-/// entry the tree stores as `None` — commits the closed scope, so the show
-/// catalog's own load is the only one the destination starts.
+/// A user who closed every Podcasts band still loads every show's episodes
+/// (change `library-summary-panel` design D4): the summary panel's `Recent`
+/// card paints them all above the tree, so the explicit closed state — an entry
+/// the tree stores as `None` — commits the all-shows scope and the fan-out
+/// requests both shows.
 #[test]
-fn a_closed_podcasts_tree_fetches_no_shows_episodes() {
+fn a_closed_podcasts_tree_loads_every_shows_episodes_for_the_recent_card() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = podcast_app();
     app.edit_audiobookshelf_browse_state_for_test(1, |state| {
@@ -342,50 +342,26 @@ fn a_closed_podcasts_tree_fetches_no_shows_episodes() {
 
     assert_eq!(
         podcast_state(&app).detail_scope,
-        PodcastDetailScope::None,
-        "a closed tree needs no show's episodes"
+        PodcastDetailScope::AllShows,
+        "the panel's Recent card needs every listed show"
     );
-    assert!(
-        detail_marks(&app).is_empty(),
-        "the fan-out requested no show's episodes"
-    );
-}
-
-/// A library nobody has opened a group of yet paints its tree closed, so its
-/// load pass fetches no show's episodes (change
-/// `podcasts-grouped-tree-view` design D4): a missing open-group entry reads as
-/// closed, and the show catalog's own load is the one the destination starts.
-#[test]
-fn a_never_opened_podcasts_library_fetches_no_shows_episodes() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = podcast_app();
-    let started = pass_catalog_request(&mut app);
-    app.edit_audiobookshelf_browse_state_for_test(1, |state| {
-        state.shows = vec![show("show-a", "Show A"), show("show-b", "Show B")];
-        state.total = 2;
-    });
-
-    pass_catalog_request(&mut app);
-
-    assert_eq!(started, 1, "the show catalog still loads");
     assert_eq!(
-        podcast_state(&app).detail_scope,
-        PodcastDetailScope::None,
-        "an unopened tree needs no show's episodes"
-    );
-    assert!(
-        detail_marks(&app).is_empty(),
-        "the fan-out requested no show's episodes"
+        detail_marks(&app)
+            .iter()
+            .map(|(show_id, _)| show_id.as_str())
+            .collect::<Vec<_>>(),
+        ["show-a", "show-b"],
+        "the fan-out requested both shows' episodes"
     );
 }
 
-/// Opening `Incoming` lands every listed show's episodes through the core's
-/// bounded fan-out (change `podcasts-grouped-tree-view` design D4): the open
-/// commits `AllShows`, so the fan-out requests both shows, and each landed
-/// completion caches that show's episodes on the App — the data `Incoming`
-/// filters by its rolling window.
+/// Opening a Podcasts library lands every listed show's episodes through the
+/// core's bounded fan-out (change `library-summary-panel` design D4): the load
+/// pass commits `AllShows` for the summary panel's always-open `Recent` card,
+/// so the fan-out requests both shows, and each landed completion caches that
+/// show's episodes on the App — the data `Recent` filters by its rolling window.
 #[test]
-fn opening_incoming_lands_every_shows_episodes_through_the_fan_out() {
+fn opening_a_podcasts_library_lands_every_shows_episodes_for_the_recent_card() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = podcast_app();
     app.edit_audiobookshelf_browse_state_for_test(1, |state| {
@@ -393,12 +369,12 @@ fn opening_incoming_lands_every_shows_episodes_through_the_fan_out() {
         state.total = 2;
     });
 
-    open_group(&mut app, Some(GuiPodcastGroup::Incoming));
+    open_group(&mut app, None);
 
     assert_eq!(
         podcast_state(&app).detail_scope,
         PodcastDetailScope::AllShows,
-        "Incoming needs every listed show"
+        "the panel's Recent card needs every listed show"
     );
     let marks = detail_marks(&app);
     assert_eq!(
@@ -437,64 +413,18 @@ fn opening_incoming_lands_every_shows_episodes_through_the_fan_out() {
     }
 }
 
-/// Opening one show lands that show's episodes only (change
-/// `podcasts-grouped-tree-view` design D4): the open commits the show scope the
-/// core's bounded fan-out reads, so one show is requested and the other show's
-/// episodes are never fetched.
-#[test]
-fn opening_a_show_loads_only_that_shows_episodes() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = podcast_app();
-    app.edit_audiobookshelf_browse_state_for_test(1, |state| {
-        state.shows = vec![show("show-a", "Show A"), show("show-b", "Show B")];
-        state.total = 2;
-    });
-
-    open_show(&mut app, "show-b");
-
-    assert_eq!(
-        podcast_state(&app).detail_scope,
-        PodcastDetailScope::Show("show-b".into()),
-        "the open show scopes the fan-out"
-    );
-    let marks = detail_marks(&app);
-    assert_eq!(marks.len(), 1, "one open show requests one show");
-    assert_eq!(marks[0].0, "show-b");
-    consume_detail_completions(&mut app, 1);
-
-    app.send_lib_event_for_test(LibEvent::Audiobookshelf(
-        AudiobookshelfEvent::DetailFetched {
-            generation: generation(),
-            request: marks[0].1,
-            library_item_id: "show-b".into(),
-            result: Ok(vec![episode("show-b", "show-b-ep-1", None)]),
-        },
-    ));
-    while app.drain_lib_event() {}
-
-    let state = podcast_state(&app);
-    assert_eq!(
-        state.detail_cache.get("show-b").map(Vec::len),
-        Some(1),
-        "the scoped show's episodes landed"
-    );
-    assert!(
-        !state.detail_cache.contains_key("show-a"),
-        "the unscoped show was never requested"
-    );
-}
-
 /// Reopening a show whose episode fetch failed retries it (change
 /// `podcasts-grouped-tree-view` design D4): the failure mark a repaint honours
 /// is cleared by the user's own open, so the show's episodes are requested
-/// again instead of staying empty for the session.
+/// again instead of staying empty for the session. The library holds that one
+/// show, so the fan-out's other requests cannot stand in for the retry.
 #[test]
 fn reopening_a_failed_show_retries_it() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = podcast_app();
     app.edit_audiobookshelf_browse_state_for_test(1, |state| {
-        state.shows = vec![show("show-a", "Show A"), show("show-b", "Show B")];
-        state.total = 2;
+        state.shows = vec![show("show-b", "Show B")];
+        state.total = 1;
     });
 
     open_show(&mut app, "show-b");
@@ -534,9 +464,9 @@ fn reopening_a_failed_show_retries_it() {
 }
 
 /// Reset UI State closes the Podcasts trees in the core too (change
-/// `podcasts-grouped-tree-view` design D4): the open group's committed scope
+/// `podcasts-grouped-tree-view` design D4): the open band's committed scope
 /// returns to closed and its failure marks go with the open they belong to, so
-/// a later refresh fetches no closed group's episodes.
+/// the next frame's load pass commits the panel's scope afresh.
 #[test]
 fn resetting_the_ui_state_closes_the_core_podcast_state() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -548,8 +478,7 @@ fn resetting_the_ui_state_closes_the_core_podcast_state() {
         state.detail_failed_ids.insert("show-a".into());
     });
     crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.podcast_open_groups
-            .insert(1, Some(GuiPodcastGroup::Show("show-a".to_owned())));
+        gui.podcast_open_groups.insert(1, Some("show-a".to_owned()));
     });
 
     crate::gui_core::test_support::with_stub_gui(
@@ -578,12 +507,14 @@ fn resetting_the_ui_state_closes_the_core_podcast_state() {
     );
 }
 
-/// A refresh refetches the open group's episodes beside the show catalog
-/// (change `podcasts-grouped-tree-view` design D4): the press reloads the
-/// catalog and re-requests the one open show even though its episodes are
-/// cached, while the closed shows' episodes are left alone.
+/// A refresh refetches every show's cached episodes beside the show catalog
+/// (change `podcasts-grouped-tree-view` design D4; change
+/// `library-summary-panel` design D4): the press reloads the catalog and
+/// re-requests each listed show even though its episodes are cached, because
+/// the summary panel's `Recent` card paints them all, and the cached episodes
+/// stay published until the fresh ones land.
 #[test]
-fn a_refresh_refetches_only_the_open_groups_episodes() {
+fn a_refresh_refetches_every_shows_cached_episodes() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = podcast_app();
     app.edit_audiobookshelf_browse_state_for_test(1, |state| {
@@ -612,45 +543,15 @@ fn a_refresh_refetches_only_the_open_groups_episodes() {
             .iter()
             .map(|(show_id, _)| show_id.as_str())
             .collect::<Vec<_>>(),
-        ["show-a"],
-        "the refresh refetched the open group's episodes alone"
+        ["show-a", "show-b"],
+        "the refresh refetched every listed show's episodes"
     );
     assert_eq!(
         state.detail_cache.get("show-b").map(Vec::len),
         Some(1),
-        "a closed show's episodes stay as they were"
+        "the cached episodes stay published until the fresh ones land"
     );
     consume_detail_completions(&mut app, marks.len());
-}
-
-/// A refresh of a closed tree refetches the show catalog alone (change
-/// `podcasts-grouped-tree-view` design D4): the closed scope names no show, so
-/// no episode fetch starts beside the catalog.
-#[test]
-fn a_refresh_of_a_closed_tree_fetches_no_shows_episodes() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = podcast_app();
-    app.edit_audiobookshelf_browse_state_for_test(1, |state| {
-        state.shows = vec![show("show-a", "Show A"), show("show-b", "Show B")];
-        state.total = 2;
-    });
-
-    crate::gui_core::test_support::apply_gui_library_command(
-        &mut app,
-        GuiLibraryCommand::Refresh {
-            album_ids: Vec::new(),
-        },
-    );
-
-    assert_eq!(
-        podcast_state(&app).catalog_request,
-        1,
-        "the refresh refetched the show catalog"
-    );
-    assert!(
-        detail_marks(&app).is_empty(),
-        "a closed tree's refresh fetched no show's episodes"
-    );
 }
 
 /// An episode select stores the pick the Hero paints (row 10.1): the target's
@@ -729,6 +630,7 @@ fn the_presented_tabs_include_a_podcast_library_and_a_saved_location_applies_no_
         picks: Vec::new(),
         playlists_pick: None,
         incoming_windows: Vec::new(),
+        summary_prefs: Vec::new(),
         movies_view_modes: Vec::new(),
     };
     let crate::gui_core::GuiLaunchOpen::Opened(opened) =

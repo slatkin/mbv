@@ -196,7 +196,9 @@ fn paint_thumb(
         }
         // A fetch in flight paints the well alone, as the loading fill does.
         GuiRowThumbFrame::Loading(_) => rsx! {},
-        GuiRowThumbFrame::Missing(_) | GuiRowThumbFrame::NoSource(_) => thumb_icon(media),
+        GuiRowThumbFrame::Missing(_) | GuiRowThumbFrame::NoSource(_) => {
+            thumb_icon(media, THUMB_ICON_PX)
+        }
     };
     rsx! {
         span {
@@ -243,16 +245,20 @@ fn thumb_state(thumb: &GuiRowThumbFrame) -> &'static str {
     }
 }
 
-/// The media kind icon a thumb with no image paints: the audio notes or the
-/// video screen, in the muted tone.
-fn thumb_icon(media: GuiRowMediaKind) -> Element {
+/// The media kind icon a thumb with no image paints, at `size`: the audio notes
+/// or the video screen, in the muted tone. A level that paints an art box of its
+/// own shape — the summary panel's card — paints the same icon.
+pub(in crate::window::components::list) fn thumb_icon(
+    media: GuiRowMediaKind,
+    size: u16,
+) -> Element {
     let color = canvas_var("muted");
     match media {
         GuiRowMediaKind::Audio => rsx! {
-            EighthNotes { size: THUMB_ICON_PX, color }
+            EighthNotes { size, color }
         },
         GuiRowMediaKind::Video => rsx! {
-            MonitorPlay { size: THUMB_ICON_PX, color }
+            MonitorPlay { size, color }
         },
     }
 }

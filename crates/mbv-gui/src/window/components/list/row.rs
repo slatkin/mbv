@@ -14,7 +14,7 @@ use dioxus_native::prelude::{Element, Event, MountedData, Signal};
 
 use crate::bridge::frame::list::{
     GuiFactColumn, GuiHomeRowStateFrame, GuiListRowFrame, GuiMetaSegmentFrame, GuiRowActionsFrame,
-    GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiRowSpanFrame, GuiRowSwitchFrame, GuiRowThumbFrame,
+    GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiRowSpanFrame, GuiRowThumbFrame,
 };
 use crate::gui_core::GuiListLayout;
 
@@ -261,10 +261,6 @@ pub struct ListRow<Key, Extra> {
     pub expandable: bool,
     /// The hover controls the row offers.
     pub hover_actions: GuiRowActionsFrame,
-    /// The inline segmented switch the row offers (change
-    /// `homevideos-grouped-tree-view` design D4), `None` on a row that offers
-    /// none.
-    pub switch: Option<GuiRowSwitchFrame>,
     /// The painted pixels the level adds to the role's height (design D3): a
     /// tree leaf's well gaps, and zero on every other row.
     pub extra_height: f32,
@@ -301,7 +297,6 @@ impl<Extra> ListRow<GuiRowKey, Extra> {
             art: frame.art,
             expandable: frame.expandable,
             hover_actions: frame.hover_actions,
-            switch: frame.switch,
             extra_height: 0.0,
             motion: RowMotion::None,
             tile: None,
@@ -330,7 +325,6 @@ impl<Key, Extra> ListRow<Key, Extra> {
             art: self.art,
             expandable: self.expandable,
             hover_actions: self.hover_actions,
-            switch: self.switch,
             extra_height: self.extra_height,
             motion: self.motion,
             tile: self.tile,
@@ -344,6 +338,15 @@ impl private::RowPainter for () {
         None
     }
 }
+
+/// The Library list's own fill tokens (tree-list-visual-hierarchy design D3;
+/// user request 2026-12-14): a top-level row rests on the level-1 fill, a row
+/// inside a well rests on the well's darker fill, and every Library row selects
+/// on the same raised fill, with no rule over the list's first row (user
+/// request 2026-12-11). The flat list, the tree, and the summary panel whose
+/// rows are the same rows set it at their root, so a selected or nested row
+/// reads the same in every one of them.
+pub(super) const LIST_TOKENS: &str = "--list-frame-divider: 0; --list-row-fill: var(--ef-bg0); --list-row-fill-nested: var(--ef-bg-dim); --list-row-fill-selected: var(--ef-bg2);";
 
 /// The one fill a row paints (design D3, D10): the state the row's level names,
 /// which picks one of the list's fill tokens. A row paints exactly one.

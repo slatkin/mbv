@@ -200,7 +200,6 @@ fn season_heading_row(season: &GuiShowsSeasonSection) -> GuiListRowFrame {
             ],
             toggle: false,
         },
-        switch: None,
     }
 }
 
@@ -231,6 +230,5 @@ fn season_episode_row(episode: &GuiShowsEpisodeRow, playing: Option<&str>) -> Gu
             actions: vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
             toggle: false,
         },
-        switch: None,
     }
 }

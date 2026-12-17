@@ -48,6 +48,7 @@ pub use scroll::{
     measure_scroll_top, reset_scroll_top, scroll_step, scroll_top_to_show_cursor, wheel_scroll_top,
 };
 pub use shell::{Collapse, ViewportWiring, list_viewport};
+pub(in crate::window::components::list) use window::in_view_span;
 pub use window::{
     ListWindow, ROWS_IN_VIEW_OVERSCAN, RowLayout, remap_scroll_top, rows_in_view_keys,
 };

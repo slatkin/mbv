@@ -312,7 +312,7 @@ pub fn rows_in_view_keys<Key: Clone + 'static, Extra>(
     keep: impl Fn(&ListRow<Key, Extra>) -> bool,
     sink: &ListSink<Key>,
 ) -> Vec<GuiRowKey> {
-    let span = in_view_span(window, rows.len());
+    let span = in_view_span(window, rows.len(), ROWS_IN_VIEW_OVERSCAN);
     rows[span.start..span.end]
         .iter()
         .filter(|row| keep(row))
@@ -321,15 +321,21 @@ pub fn rows_in_view_keys<Key: Clone + 'static, Extra>(
 }
 
 /// The row span an in-view report carries for `window`: the window's rows plus
-/// [`ROWS_IN_VIEW_OVERSCAN`] either side of them, held inside a list of `len`
-/// rows. An empty window reports no row, so an unmeasured list reports none.
+/// `overscan` rows either side of them, held inside a list of `len` rows. An
+/// empty window reports no row, so an unmeasured list reports none. The viewport
+/// passes [`ROWS_IN_VIEW_OVERSCAN`]; the summary panel's strip passes its own
+/// window, because a screen of rows beside five cards would name most of the tab.
 #[must_use]
-pub(super) fn in_view_span(window: ListWindow, len: usize) -> ListWindow {
+pub(in crate::window::components::list) fn in_view_span(
+    window: ListWindow,
+    len: usize,
+    overscan: usize,
+) -> ListWindow {
     if window.end <= window.start {
         return ListWindow { start: 0, end: 0 };
     }
     ListWindow {
-        start: window.start.saturating_sub(ROWS_IN_VIEW_OVERSCAN),
-        end: window.end.saturating_add(ROWS_IN_VIEW_OVERSCAN).min(len),
+        start: window.start.saturating_sub(overscan),
+        end: window.end.saturating_add(overscan).min(len),
     }
 }

@@ -1,7 +1,7 @@
-//! The row identities of the Shows tree: the top-level section rows, and the
-//! rows under them. One series or episode can show under Favourites or Recent
-//! and under its letter at the same time, so each place has its own key
-//! prefix.
+//! The row identities of the Shows tree and its summary panel: the top-level
+//! section rows, and the rows under them. One series or episode can show in the
+//! summary panel's Favourites tab or its Recent tab and under its letter at the
+//! same time, so each place has its own key prefix.
 
 use super::super::letter_group::GuiLetterGroup;
 
@@ -9,16 +9,12 @@ use super::super::letter_group::GuiLetterGroup;
 /// shared grouping the Movies tree buckets by too (invariant 38).
 pub type GuiShowsLetterGroup = GuiLetterGroup;
 
-/// A top-level row of the Shows tree: Recent, Upcoming, Favourites, then one
-/// row for each three-letter group (and `#`) that holds a series.
+/// A top-level row of the Shows tree: one row for each three-letter group (and
+/// `#`) that holds a series. The Recent, Upcoming, and Favourites categories
+/// paint in the summary panel above the tree (change `library-summary-panel`
+/// design D4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuiShowsSection {
-    /// The latest episodes. The one section a destination opens by default.
-    Recent,
-    /// The upcoming premieres.
-    Upcoming,
-    /// The favourite series and episodes.
-    Favourites,
     /// The series of one three-letter group (`A-C`..`Y-Z`) or `#`.
     Group(GuiShowsLetterGroup),
 }
@@ -31,31 +27,24 @@ const SECTION_PREFIX: &str = "shows-section:";
 const SEASON_SECTION_PREFIX: &str = "shows-season:";
 const RECENT_PREFIX: &str = "shows-recent:";
 const UPCOMING_PREFIX: &str = "shows-upcoming:";
-const FAVOURITE_PREFIX: &str = "shows-fav:";
+const FAVOURITE_EPISODE_PREFIX: &str = "shows-fav-ep:";
 
 impl GuiShowsSection {
     /// The stable name the launch file saves.
     #[must_use]
     pub fn key(self) -> String {
         match self {
-            Self::Recent => "recent".to_owned(),
-            Self::Upcoming => "upcoming".to_owned(),
-            Self::Favourites => "favourites".to_owned(),
             Self::Group(group) => group.key().to_owned(),
         }
     }
 
     /// The section a saved name names, `None` for any other text. Older
     /// single-letter keys (`letter-A`..`letter-Z`, `letter-#`) migrate to their
-    /// containing three-letter group.
+    /// containing three-letter group, and the categories the summary panel
+    /// paints now name no tree section.
     #[must_use]
     pub fn from_key(key: &str) -> Option<Self> {
-        match key {
-            "recent" => Some(Self::Recent),
-            "upcoming" => Some(Self::Upcoming),
-            "favourites" => Some(Self::Favourites),
-            _ => GuiShowsLetterGroup::from_key(key).map(Self::Group),
-        }
+        GuiShowsLetterGroup::from_key(key).map(Self::Group)
     }
 
     /// The section row's own key.
@@ -74,9 +63,6 @@ impl GuiShowsSection {
     #[must_use]
     pub fn title(self) -> String {
         match self {
-            Self::Recent => "Recent".to_owned(),
-            Self::Upcoming => "Upcoming".to_owned(),
-            Self::Favourites => "Favourites".to_owned(),
             Self::Group(group) => group.title().to_owned(),
         }
     }
@@ -87,7 +73,7 @@ impl GuiShowsSection {
 pub(crate) enum ShowsBranch {
     /// Under the series' letter.
     Letter,
-    /// Under Favourites.
+    /// The summary panel's Favourites tab, whose favourite series paint flat.
     Favourites,
 }
 
@@ -153,10 +139,20 @@ pub(crate) fn premiere_key(row: &str) -> Option<&str> {
     row.strip_prefix(UPCOMING_PREFIX)
 }
 
-/// The row key of a favourite episode directly under Favourites.
+/// The row key of a favourite episode in the summary panel's Favourites tab.
 #[must_use]
 pub(crate) fn favourite_row_id(episode_id: &str) -> String {
-    format!("{FAVOURITE_PREFIX}{episode_id}")
+    format!("{FAVOURITE_EPISODE_PREFIX}{episode_id}")
+}
+
+/// Whether `row` is the summary panel's flat favourite series card: the
+/// Favourites branch's series key, which the letter tree never paints.
+#[must_use]
+pub(crate) fn is_favourite_series_card(row: &str) -> bool {
+    row_pick(row).is_some_and(|pick| match pick {
+        ShowsPick::Series(id) => series_row_id(ShowsBranch::Favourites, id) == row,
+        ShowsPick::Season { .. } | ShowsPick::Recent(_) | ShowsPick::FavouriteEpisode(_) => false,
+    })
 }
 
 /// What a press on a row picks for the Hero.
@@ -182,7 +178,7 @@ pub(crate) fn row_pick(row: &str) -> Option<ShowsPick<'_>> {
     if let Some(id) = row.strip_prefix(RECENT_PREFIX) {
         return Some(ShowsPick::Recent(id));
     }
-    if let Some(id) = row.strip_prefix(FAVOURITE_PREFIX) {
+    if let Some(id) = row.strip_prefix(FAVOURITE_EPISODE_PREFIX) {
         return Some(ShowsPick::FavouriteEpisode(id));
     }
     let rest = row

@@ -21,7 +21,7 @@ use super::intents::{self, ResolvedCommand};
 use super::{CoreInput, CoreThread, PinnedWindowRequest};
 use crate::art::{ArtPath, ArtRequest, ArtResponse, parse_path};
 use crate::bridge::intent::{
-    GuiHeroAct, GuiHeroIntent, GuiListAct, GuiListIntent, GuiPointerGesture,
+    GuiHeroAct, GuiHeroIntent, GuiListAct, GuiListIntent, GuiPointerGesture, GuiSummaryIntent,
 };
 use crate::bridge::keys::KeyTarget;
 use crate::gui_core::GuiSettingsCommand;
@@ -187,6 +187,16 @@ impl CoreThread {
                 "the hero act runs no core command"
             );
         }
+    }
+
+    /// Apply one summary-panel act (design D1 of `library-summary-panel`): the
+    /// core writes the shown destination's own tab, mode, Hide played, or
+    /// rolling window, and the next Library section paints it. The act runs no
+    /// Library command, so it only marks the sections a press marks.
+    fn accept_summary(&mut self, intent: &GuiSummaryIntent, outcome: &mut TickOutcome) {
+        outcome.input_received = true;
+        self.ledger.mark_all_gated();
+        intents::resolve_summary(&mut self.core, self.ledger.painted_frames(), intent);
     }
 
     /// Apply one Settings screen request (`add-gui-settings-screen` design
@@ -508,6 +518,7 @@ impl ClientTickHost for CoreThread {
                 }
                 CoreInput::List(intent) => self.accept_list(&intent, outcome),
                 CoreInput::Hero(intent) => self.accept_hero(&intent, outcome),
+                CoreInput::Summary(intent) => self.accept_summary(&intent, outcome),
                 CoreInput::PointerAct(act) => {
                     // The pointer act (design D8, row 10.4): the component names
                     // the semantic target it painted and the gesture that

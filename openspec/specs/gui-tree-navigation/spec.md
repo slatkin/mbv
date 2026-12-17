@@ -22,9 +22,11 @@ Defines how the GUI tree lists (Music, Shows, Emby homevideos feed views, and th
 - [Group heading](../../../CONTEXT.md#group-heading)
 - [Artist page](../../../CONTEXT.md#artist-page)
 - [GUI Library panel](../../../CONTEXT.md#gui-library-panel)
+- [Library summary panel](../../../CONTEXT.md#library-summary-panel)
 - [audiobookshelf-podcast-browsing](../audiobookshelf-podcast-browsing/spec.md)
 - [audiobookshelf-podcast-library-ui](../audiobookshelf-podcast-library-ui/spec.md)
 - [gui-client](../gui-client/spec.md)
+- [gui-library-summary-panel](../gui-library-summary-panel/spec.md)
 - [feed-home-video-group-view](../feed-home-video-group-view/spec.md)
 - [emby-favourites](../emby-favourites/spec.md)
 - [emby-library-aggregation](../emby-library-aggregation/spec.md)
@@ -155,7 +157,7 @@ The headers of a tree list are its letter headings and the rows of its open node
 
 ### Requirement: A press on a pinned row closes non-category nodes and reveals pinned categories
 
-A press on a pinned non-category row (artist, series, season, or playlist) SHALL close that row's node, and the list SHALL scroll so the closed node's row is the first row in view under its ancestors. A press on a pinned category row (Music collection, Shows section, homevideos group, Movies section, or Podcasts group) SHALL scroll back to that category's row without closing it, keeping the true-accordion invariant. The press SHALL NOT pick the row and SHALL NOT change the Hero. A pinned row SHALL take no other gesture: no double-click, no right-click menu, no hover controls, and no drag, except an inline single-choice control carried by the category row itself.
+A press on a pinned non-category row (artist, series, season, or playlist) SHALL close that node and scroll its row to the top under its ancestors. A press on a pinned category row (Music collection, Shows letter group, homevideos folder group, or Movies letter group) SHALL scroll back to that row without closing it. The press SHALL NOT pick the row or change the Hero, and a pinned row SHALL take no other gesture.
 
 #### Scenario: A pinned collection is pressed
 
@@ -178,13 +180,6 @@ A press on a pinned non-category row (artist, series, season, or playlist) SHALL
 - **THEN** Channel A stays open, the Channel A row is the first row in view, and no row shows pinned
 - **AND** the Hero does not change
 
-#### Scenario: A pinned Podcasts group is pressed
-
-- **GIVEN** the Alpha podcast show row shows pinned while its episodes are scrolled
-- **WHEN** the user presses the pinned Alpha row
-- **THEN** Alpha stays open, the Alpha row is the first row in view, and no row shows pinned
-- **AND** the Hero does not change
-
 #### Scenario: A pinned artist is pressed
 
 - **GIVEN** the Jazz row shows pinned with the Coltrane row under it
@@ -195,6 +190,13 @@ A press on a pinned non-category row (artist, series, season, or playlist) SHALL
 
 - **WHEN** the user right-clicks a pinned row
 - **THEN** no menu opens and no node opens or closes
+
+#### Scenario: A pinned Podcasts group is pressed
+
+- **GIVEN** the Alpha podcast show row shows pinned while its episodes are scrolled
+- **WHEN** the user presses the pinned Alpha row
+- **THEN** Alpha stays open, the Alpha row is the first row in view, and no row shows pinned
+- **AND** the Hero does not change
 
 ### Requirement: Music collections are the top-level rows of the Music tree
 
@@ -298,13 +300,13 @@ In a Music tree with collection rows, the letter rail SHALL show while a collect
 
 ### Requirement: Music collections start closed and the open category persists
 
-A Music destination with collection rows, every Shows destination, every Emby homevideos feed-view destination, every Movies destination in Grouped mode, and every Audiobookshelf Podcasts destination SHALL show every category closed when no open category is saved. The GUI Client SHALL persist the open category (or none when all are collapsed) whenever it changes and at orderly exit, and restore it at start. A saved category that the destination no longer holds SHALL restore none. An older launch location SHALL restore its one checked Music collection, one checked homevideos folder, or one checked Podcast show as open, and none when it held All or several.
+Music with collection rows, Shows, homevideos feed views, Movies Grouped, and Podcasts SHALL start with all category rows closed when none is saved, persist the open category whenever changed and at orderly exit, and restore it at start. A saved category the tree no longer holds — including legacy Incoming, Recent, Upcoming, or Favourites entries — SHALL restore none. An older launch location SHALL restore its one checked Music collection, one checked homevideos folder, or one checked Podcast show as open, and none when it held All or several.
 
 #### Scenario: The first start
 
 - **GIVEN** no saved launch location
-- **WHEN** the user opens Music, a homevideos feed-view library, or a Podcasts library
-- **THEN** every category row shows closed
+- **WHEN** the user opens Music, Shows, Movies, a homevideos feed-view library, or a Podcasts library
+- **THEN** every category row in the tree shows closed
 
 #### Scenario: The open collection survives a restart
 
@@ -314,21 +316,27 @@ A Music destination with collection rows, every Shows destination, every Emby ho
 
 #### Scenario: The open homevideos group survives a restart
 
-- **GIVEN** the GUI Client quit with Incoming open in a homevideos feed-view library
+- **GIVEN** the GUI Client quit with Channel A open in a homevideos feed-view library
 - **WHEN** the GUI Client starts again and the user opens that library
-- **THEN** Incoming shows open and every other group shows closed
+- **THEN** Channel A shows open and every other folder group shows closed
+
+#### Scenario: The open Podcasts group survives a restart
+
+- **GIVEN** the GUI Client quit with Alpha open in a Podcasts library
+- **WHEN** the GUI Client starts again and the user opens that library
+- **THEN** Alpha shows open and every other show group shows closed
+
+#### Scenario: A legacy saved summary section restores all tree groups closed
+
+- **GIVEN** a launch location saved before this change with Incoming open in a homevideos or Podcasts library, or Recent open in Shows or Movies
+- **WHEN** the GUI Client starts and the user opens that library
+- **THEN** every category row in the tree shows closed
 
 #### Scenario: The open Movies section survives a restart
 
 - **GIVEN** the GUI Client quit with M-O open in a Movies library
 - **WHEN** the GUI Client starts again and the user opens that Movies library
 - **THEN** M-O shows open and every other section shows closed
-
-#### Scenario: The open Podcasts group survives a restart
-
-- **GIVEN** the GUI Client quit with Incoming open in a Podcasts library
-- **WHEN** the GUI Client starts again and the user opens that library
-- **THEN** Incoming shows open and every show group shows closed
 
 #### Scenario: An older launch location with two checked groups
 
@@ -431,25 +439,25 @@ A pinned row SHALL have the same left edge and width as its row in the list.
 
 ### Requirement: A Shows section row opens and closes and does nothing else
 
-Recent, Upcoming, Favourites, and each three-letter group row (`A-C` through `Y-Z`, and `#` last) of a Shows tree SHALL be top-level category rows that behave as a Music collection row does: a press picks nothing and leaves the Hero, a double-click, the hover Expand/collapse control, and the node keys open and close it, and it shows no other hover control, no right-click menu, and no drag. At most one section row SHALL show open without a filter. No section row SHALL show open when no open row is saved. The Shows tree SHALL paint no letter rail.
+Each three-letter group row (`A-C` through `Y-Z`, and `#` last) of a Shows tree SHALL behave as a pure accordion category band with no selection, Hero change, context menu, drag, or other hover controls. At most one section row SHALL show open without a filter, none SHALL start open when unsaved, and the Shows tree SHALL paint no letter rail and no Recent, Upcoming, or Favourites rows.
 
 #### Scenario: A second section opens
 
-- **GIVEN** Recent shows open
-- **WHEN** the user double-clicks the `A-C` row
-- **THEN** `A-C` opens and Recent closes
+- **GIVEN** the A-C row shows open
+- **WHEN** the user double-clicks the D-F row
+- **THEN** D-F opens and A-C closes
 
 #### Scenario: A section row is pressed
 
 - **GIVEN** the Hero shows a series
-- **WHEN** the user presses the Upcoming row once
-- **THEN** Upcoming stays as it was and the Hero still shows that series
+- **WHEN** the user presses the D-F row once
+- **THEN** D-F stays as it was and the Hero still shows that series
 
 #### Scenario: Closing the open section collapses it
 
-- **GIVEN** Recent shows open
-- **WHEN** the user double-clicks Recent or presses Left on Recent
-- **THEN** Recent closes and every section row shows closed
+- **GIVEN** A-C shows open
+- **WHEN** the user double-clicks A-C or presses Left on A-C
+- **THEN** A-C closes and every section row shows closed
 
 ### Requirement: A parent with one child opens to its grandchildren
 
@@ -491,22 +499,22 @@ An episode or track row directly under a parent with one child SHALL take the sa
 - **WHEN** the user presses Left
 - **THEN** the cursor moves to the series row
 
-### Requirement: Homevideos feed-view libraries present Incoming, Favourites, and folder groups as a tree
+### Requirement: Homevideos feed-view libraries present folder groups as a tree
 
-An Emby homevideos feed-view library SHALL present a tree list whose top-level category rows are Incoming, Favourites when non-empty, and — after a spacer when any folder exists — each non-empty root folder in Service order. Each group row SHALL behave as a Music collection row and Shows section row: accordion expand/collapse only, no selection or Hero change, no hover action besides expand/collapse, no context menu, and no drag. The tree SHALL show no letter rail.
+An Emby homevideos feed-view library SHALL present a tree list below its summary panel (`gui-library-summary-panel`) whose top-level category rows are each non-empty root folder in Service order, with no Incoming, Recent, or Favourites tree rows and no top spacer. Each folder group row SHALL behave as an accordion-only category band with no letter rail.
 
-#### Scenario: Top-level groups in order
+#### Scenario: Top-level folder groups in order
 
 - **GIVEN** an Emby homevideos feed-view library whose root holds the non-empty folders Channel A and Channel B and an empty folder Unused
-- **WHEN** the list paints
-- **THEN** the top-level rows are Incoming, Favourites, a non-interactive spacer, Channel A, and Channel B, in that order
-- **AND** Unused does not appear and no letter rail shows
+- **WHEN** the tree paints below the summary panel
+- **THEN** the top-level tree rows are Channel A and Channel B, in that order
+- **AND** Unused, Incoming, Recent, and Favourites do not appear as tree rows and no letter rail shows
 
-#### Scenario: Opening a folder group closes Incoming
+#### Scenario: Opening a second folder group closes the first
 
-- **GIVEN** Incoming is open in a homevideos feed-view tree
-- **WHEN** the user opens Channel A
-- **THEN** Channel A opens and Incoming closes
+- **GIVEN** Channel A is open in a homevideos feed-view tree
+- **WHEN** the user opens Channel B
+- **THEN** Channel B opens and Channel A closes
 
 #### Scenario: A folder group row is pressed once
 
@@ -520,41 +528,13 @@ An Emby homevideos feed-view library SHALL present a tree list whose top-level c
 - **WHEN** the group's videos paint
 - **THEN** the videos order newest-first by date added and carry selection, play, enqueue, context menu, played state, multi-select, and drag
 
-### Requirement: Incoming filters by a 7, 14, or 30 day rolling window
-
-Incoming SHALL list every library video (including loose root videos) whose date added falls within its active rolling window, ordered newest-first by date added, regardless of played state. While open, the Incoming group row SHALL carry a single-choice control switching between 7, 14, and 30 days, defaulting to 7 days; while closed, that control SHALL NOT show. Pressing a window option SHALL change the active window and update Incoming's videos and count without opening, closing, or scrolling the Incoming row, both inline and while pinned.
-
-#### Scenario: Default 7-day window filters older videos
-
-- **GIVEN** a homevideos feed-view library with videos added 2 days ago, 10 days ago, and 25 days ago
-- **WHEN** the user opens Incoming with no saved window
-- **THEN** the 7-day option is active and only the 2-day-old video appears under Incoming
-
-#### Scenario: Switching to 14 days reveals older videos without collapsing Incoming
-
-- **GIVEN** Incoming is open on the 7-day window
-- **WHEN** the user selects the 14-day option on the Incoming row
-- **THEN** Incoming stays open and now lists the 2-day-old and 10-day-old videos newest-first
-
-#### Scenario: Switching to 30 days while Incoming is pinned
-
-- **GIVEN** Incoming is open and scrolled so its row is pinned at the top of the list
-- **WHEN** the user selects the 30-day option on the pinned Incoming row
-- **THEN** the 30-day window becomes active, the 25-day-old video is included, and Incoming remains open without collapsing
-
-#### Scenario: Videos without a parseable date added are excluded from Incoming
-
-- **GIVEN** a video in the library has no parseable date added
-- **WHEN** Incoming is open on any window
-- **THEN** that video does not appear under Incoming, while still appearing under its own folder group
-
 ### Requirement: Homevideos groups load their videos lazily on open
 
-Folder group membership and closed folder video counts SHALL come from the root folder listing and folder-level counts without fetching folder videos ahead of open. Opening the library SHALL load its favourites list so the Favourites group shows when non-empty and stays hidden when empty. Opening Incoming or a folder group SHALL lazily fetch that group's items when not cached. Refreshing the library SHALL refetch only the open group's items in place without clearing painted rows or fetching closed groups.
+Closed folder counts SHALL come from the root folder listing without fetching folder videos ahead of open. Opening the library SHALL load Recent (for the summary panel) and favourites eagerly, while opening a folder group SHALL lazily fetch that folder's videos when uncached. Refreshing SHALL refetch Recent, favourites, and only the open folder group in place without fetching closed folders.
 
 #### Scenario: Closed folders show counts without fetching their videos
 
-- **GIVEN** a homevideos feed-view library opens with all groups closed
+- **GIVEN** a homevideos feed-view library opens with all folder groups closed
 - **WHEN** the root folder listing and folder counts land
 - **THEN** each non-empty folder row shows its video count and no per-folder video fetch has started
 
@@ -574,63 +554,40 @@ Folder group membership and closed folder video counts SHALL come from the root 
 
 - **GIVEN** Channel A is open and Channel B is closed
 - **WHEN** the user triggers Refresh
-- **THEN** Channel A's videos refetch in place and Channel B is not fetched
+- **THEN** Recent, favourites, and Channel A's videos refetch in place and Channel B is not fetched
 
-### Requirement: The Incoming window persists per homevideos library
+### Requirement: A Movies grouped tree organizes movies into three-letter sections
 
-Each homevideos feed-view library SHALL persist its selected Incoming window (7, 14, or 30 days) in the launch-location file whenever it changes and at orderly exit, and restore it on start. A library with no saved window, or after Reset UI State, SHALL default to 7 days.
-
-#### Scenario: Incoming window survives a restart
-
-- **GIVEN** the user selected the 30-day window for a YouTube homevideos library and quit the GUI Client
-- **WHEN** the GUI Client starts again and the user opens that library
-- **THEN** Incoming uses the 30-day window
-
-#### Scenario: Reset UI State restores the default window
-
-- **GIVEN** a homevideos library is set to the 14-day window
-- **WHEN** the user runs Reset UI State
-- **THEN** the library's Incoming window returns to 7 days
-
-### Requirement: A Movies grouped tree organizes movies into Recent, Favourites, and three-letter sections
-
-An Emby Movies library in Grouped mode SHALL paint one tree list with no letter rail. Its top-level rows SHALL be, in order: Recent, Favourites when non-empty, a spacer when any movie exists, and one row per non-empty three-letter group (`A-C` through `Y-Z`, `#` last). Recent SHALL hold up to the six newest dated movies, newest first. Favourites SHALL hold favourited movies in Title order and SHALL be omitted when empty. Each letter group SHALL hold its movies in Title order. Recent SHALL show even when empty.
+An Emby Movies library in Grouped mode SHALL paint one tree list below its summary panel (`gui-library-summary-panel`) with no letter rail. Its top-level rows SHALL be one row per non-empty three-letter group (`A-C` through `Y-Z`, `#` last) holding its movies in Title order, with no Recent or Favourites tree rows and no top spacer.
 
 #### Scenario: Movies grouped tree opens for the first time
 
 - **WHEN** the user opens a Movies library with no saved mode or open section
-- **THEN** Recent, Favourites, and each non-empty three-letter group show closed
+- **THEN** each non-empty three-letter group shows closed below the summary panel
 - **AND** no letter rail shows
-
-#### Scenario: Recent holds the latest six movies
-
-- **GIVEN** a Movies library with ten dated movies and one undated movie
-- **WHEN** the user opens Recent
-- **THEN** Recent shows the six most recently added dated movies, newest first
-- **AND** the undated movie does not appear in Recent
 
 #### Scenario: Empty letter groups are omitted
 
 - **GIVEN** a Movies library whose movies only start with A and M
 - **WHEN** the grouped tree paints
-- **THEN** the tree shows Recent, Favourites, a spacer, the A-C group, and the M-O group
+- **THEN** the tree shows only the A-C group and the M-O group
 - **AND** no other letter group shows
 
 ### Requirement: A Movies section row opens and closes and does nothing else
 
-Recent, Favourites, and each three-letter group row of a Movies grouped tree SHALL behave as a pure category band: a press picks nothing and leaves the Hero unchanged, a double-click, the hover Expand/collapse control, and the node keys open and close it, and it shows no other hover control, no right-click menu, and no drag. At most one section row SHALL show open without a filter, and all section rows SHALL start closed when no open section is saved.
+Each three-letter group row of a Movies grouped tree SHALL behave as a pure accordion category band: pressing picks nothing and leaves the Hero unchanged, opening/closing follows single-open accordion rules, and it shows no other hover control, no right-click menu, and no drag. All section rows SHALL start closed when no open section is saved.
 
 #### Scenario: Opening a second Movies section closes the first
 
-- **GIVEN** Recent shows open in a Movies grouped tree
-- **WHEN** the user opens the A-C section
-- **THEN** A-C opens and Recent closes
+- **GIVEN** A-C shows open in a Movies grouped tree
+- **WHEN** the user opens the D-F section
+- **THEN** D-F opens and A-C closes
 
 #### Scenario: Pressing a Movies section row leaves the Hero unchanged
 
 - **GIVEN** the Hero shows a selected movie
-- **WHEN** the user presses the closed Favourites row once
-- **THEN** Favourites stays closed and the Hero still shows that movie
+- **WHEN** the user presses the closed D-F row once
+- **THEN** D-F stays closed and the Hero still shows that movie
 
 #### Scenario: Right-clicking a Movies section row opens no menu
 
@@ -639,7 +596,7 @@ Recent, Favourites, and each three-letter group row of a Movies grouped tree SHA
 
 ### Requirement: Movies grouped rows preserve movie row behavior and Fact columns
 
-Movie rows inside a Movies grouped tree SHALL preserve the movie row's Fact columns (`Year`, `Runtime`, `Genre` fitted to the measured list width), artwork thumb, played and resume marks, selection into the Movie Hero, double-click play, hover Play and Enqueue controls, right-click context menu, multi-selection, and drag-and-drop.
+Movie rows inside a Movies grouped tree SHALL preserve the movie row's Fact columns (Year, Runtime, Genre fitted to the measured list width), artwork thumb, played and resume marks, selection into the Movie Hero, double-click play, hover Play and Enqueue controls, right-click context menu, multi-selection, and drag-and-drop.
 
 #### Scenario: Movie row under a letter group shows Fact columns
 
@@ -649,26 +606,26 @@ Movie rows inside a Movies grouped tree SHALL preserve the movie row's Fact colu
 
 #### Scenario: Selecting a movie in Recent shows the Movie Hero
 
-- **GIVEN** Recent shows open in a Movies grouped tree
-- **WHEN** the user presses a movie row under Recent
-- **THEN** that row is selected and the Hero shows that movie
+- **GIVEN** the Movies summary panel is on Recent above a Movies grouped tree
+- **WHEN** the user presses a movie in Recent or under an open letter group
+- **THEN** that movie is selected and the Hero shows that movie
 
-### Requirement: Podcasts libraries present Incoming and subscribed shows as a tree
+### Requirement: Podcasts libraries present subscribed shows as a tree
 
-An Audiobookshelf Podcasts library SHALL present a tree list whose top-level category rows are Incoming and — after a spacer when any non-empty show exists — each subscribed show with downloaded episodes, ordered alphabetically by show title. Each group row SHALL behave as a pure category row: accordion expand/collapse only, no selection or Hero change, no hover action besides expand/collapse, no context menu, and no drag. The tree SHALL show no letter rail.
+An Audiobookshelf Podcasts library SHALL present a tree list whose top-level category rows are one per subscribed show with downloaded episodes, ordered alphabetically by show title, with no Incoming, Recent, or Favourites rows and no spacer. Each group row SHALL behave as a pure category row: accordion expand/collapse only, no selection or Hero change, no hover action besides expand/collapse, no context menu, and no drag. The tree SHALL show no letter rail.
 
 #### Scenario: Top-level groups in order
 
 - **GIVEN** a Podcasts library holding subscribed shows Alpha (3 episodes), Beta (5 episodes), and Empty Show (0 episodes)
 - **WHEN** the list paints
-- **THEN** the top-level rows are Incoming, a non-interactive spacer, Alpha, and Beta, in that order
+- **THEN** the top-level rows are Alpha and Beta, in that order
 - **AND** Empty Show does not appear and no letter rail shows
 
-#### Scenario: Opening a show group closes Incoming
+#### Scenario: Opening a second show group closes the first
 
-- **GIVEN** Incoming is open in a Podcasts tree
-- **WHEN** the user opens Alpha
-- **THEN** Alpha opens and Incoming closes
+- **GIVEN** Alpha is open in a Podcasts tree
+- **WHEN** the user opens Beta
+- **THEN** Beta opens and Alpha closes
 
 #### Scenario: A show group row is pressed once
 
@@ -682,80 +639,69 @@ An Audiobookshelf Podcasts library SHALL present a tree list whose top-level cat
 - **WHEN** the group's episodes paint
 - **THEN** the episodes order newest-first by publish date and carry selection, play, enqueue, context menu, played/resume state, multi-select, and drag
 
-### Requirement: Podcasts Incoming filters by a 7, 14, or 30 day rolling window
+### Requirement: Podcasts Recent filters by a 7, 14, or 30 day rolling window
 
-Podcasts Incoming SHALL list downloaded episodes across all subscribed shows whose publish date falls within the active rolling window, ordered newest-first by publish date, regardless of played state. The Incoming row SHALL carry a single-choice control switching between 7, 14, and 30 days, defaulting to 7 days. Selecting a window option SHALL update Incoming's episodes and count without opening, closing, or scrolling Incoming, both inline and while pinned.
+The Podcasts library's Recent tab in the Library summary panel SHALL list downloaded episodes across all subscribed shows whose publish date falls within the active rolling window, ordered newest-first by publish date, regardless of played state. The tab's toolbar SHALL carry a single-choice control switching between 7, 14, and 30 days, defaulting to 7 days. Selecting a window option SHALL update the tab's episodes without closing or scrolling any show group in the tree below.
 
 #### Scenario: Default 7-day window filters older episodes
 
 - **GIVEN** a Podcasts library with downloaded episodes published 2 days ago, 10 days ago, and 25 days ago
-- **WHEN** the user opens Incoming with no saved window
-- **THEN** the 7-day option is active and only the 2-day-old episode appears under Incoming
+- **WHEN** the user opens the library with no saved window
+- **THEN** the 7-day option is active and only the 2-day-old episode appears in Recent
 
-#### Scenario: Switching to 14 days reveals older episodes without collapsing Incoming
+#### Scenario: Switching to 14 days reveals older episodes without collapsing a show group
 
-- **GIVEN** Incoming is open on the 7-day window
-- **WHEN** the user selects the 14-day option on the Incoming row
-- **THEN** Incoming stays open and now lists the 2-day-old and 10-day-old episodes newest-first
+- **GIVEN** the Recent tab is on the 7-day window and a show group is open
+- **WHEN** the user selects the 14-day option
+- **THEN** Recent now lists the 2-day-old and 10-day-old episodes newest-first
+- **AND** the open show group stays open
 
-#### Scenario: Switching to 30 days while Incoming is pinned
+#### Scenario: Switching to 30 days includes the oldest covered episode
 
-- **GIVEN** Incoming is open and scrolled so its row is pinned at the top of the list
-- **WHEN** the user selects the 30-day option on the pinned Incoming row
-- **THEN** the 30-day window becomes active, the 25-day-old episode is included, and Incoming remains open without collapsing
+- **GIVEN** the Recent tab is on the 14-day window
+- **WHEN** the user selects the 30-day option
+- **THEN** the 30-day window becomes active and the 25-day-old episode is included
 
-#### Scenario: Finished episodes remain in Incoming and undated episodes are excluded
+#### Scenario: Finished episodes remain in Recent and undated episodes are excluded
 
-- **GIVEN** a downloaded episode published 2 days ago is marked finished and another episode has no parseable publish date
-- **WHEN** Incoming is open on any window
-- **THEN** the finished episode appears under Incoming with its played state, and the undated episode does not appear under Incoming while remaining visible under its show group
+- **GIVEN** a Podcasts library with a finished episode and an episode with no publish date
+- **WHEN** the Recent tab is on any window
+- **THEN** the finished episode appears in Recent with its played state, and the undated episode does not appear in Recent while remaining visible under its show group
 
 ### Requirement: Podcasts groups load their episodes lazily on open
 
-Closed show bands SHALL derive their membership and episode counts from the paged show catalog without fetching per-show episodes ahead of open. Opening a show band SHALL fetch only that show's episodes when not cached. Opening Incoming SHALL run the bounded per-show episode fan-out across non-empty shows. Reopening a group whose previous fetch failed SHALL clear its failure mark and retry. Refreshing SHALL refetch the show catalog and only the open group's episodes in place.
+Closed show bands SHALL derive their membership and episode counts from the paged show catalog without fetching per-show episodes ahead of open. Opening the library SHALL run the bounded per-show episode fan-out across non-empty shows so Recent fills at once. Opening a show band SHALL fetch only that show's episodes when not cached. Reopening a group whose previous fetch failed SHALL clear its failure mark and retry. Refreshing SHALL refetch the show catalog, Recent, and only the open group's episodes in place.
 
 #### Scenario: Closed shows display counts without fetching episodes
 
-- **GIVEN** a Podcasts library opens with all groups closed
-- **WHEN** the paged show catalog lands with per-show episode counts
-- **THEN** each non-empty show row displays its episode count and no per-show episode fetch has started
+- **GIVEN** a Podcasts library opens with all show bands closed
+- **WHEN** the show catalog lands
+- **THEN** each non-empty show row shows its downloaded episode count
+
+#### Scenario: Opening the library fans out across non-empty shows
+
+- **GIVEN** the subscribed shows have not yet fetched their episodes
+- **WHEN** the user opens the library
+- **THEN** the bounded per-show episode fan-out requests episodes for the non-empty shows and populates Recent as they arrive
 
 #### Scenario: Opening a show lazily loads only that show
 
-- **GIVEN** Alpha and Beta are closed and neither show's episodes are cached
+- **GIVEN** Alpha is closed and its episodes are not cached
 - **WHEN** the user opens Alpha
-- **THEN** only Alpha's episodes are requested and Beta's episodes are not requested
+- **THEN** only Alpha's episodes are requested
 
-#### Scenario: Opening Incoming fans out across non-empty shows
+### Requirement: The Podcasts Recent window persists per library
 
-- **GIVEN** Incoming is closed and subscribed shows have not yet fetched their episodes
-- **WHEN** the user opens Incoming
-- **THEN** the bounded per-show episode fan-out requests episodes for the non-empty shows and populates Incoming as they arrive
+Each Audiobookshelf Podcasts library SHALL persist its selected Recent rolling window (7, 14, or 30 days) in the launch-location file whenever it changes and at orderly exit, and restore it on start. A Podcasts library with no saved window, or after Reset UI State, SHALL default to 7 days.
 
-#### Scenario: Reopening a failed show retries its fetch
-
-- **GIVEN** Alpha previously failed to fetch its episodes and was closed
-- **WHEN** the user opens Alpha again
-- **THEN** Alpha clears its failure mark and requests its episodes again
-
-#### Scenario: Refresh refetches only the open group
-
-- **GIVEN** Alpha is open and Beta is closed
-- **WHEN** the user triggers Refresh
-- **THEN** the show catalog and Alpha's episodes refetch in place while Beta's episodes are not requested
-
-### Requirement: The Podcasts Incoming window persists per library
-
-Each Audiobookshelf Podcasts library SHALL persist its selected Incoming window (7, 14, or 30 days) in the launch-location file whenever it changes and at orderly exit, and restore it on start. A Podcasts library with no saved window, or after Reset UI State, SHALL default to 7 days.
-
-#### Scenario: Incoming window survives a restart
+#### Scenario: Recent window survives a restart
 
 - **GIVEN** the user selected the 30-day window for a Podcasts library and quit the GUI Client
 - **WHEN** the GUI Client starts again and the user opens that Podcasts library
-- **THEN** Incoming uses the 30-day window
+- **THEN** Recent uses the 30-day window
 
 #### Scenario: Reset UI State restores the default window
 
 - **GIVEN** a Podcasts library is set to the 14-day window
 - **WHEN** the user runs Reset UI State
-- **THEN** the library's Incoming window returns to 7 days
+- **THEN** the library's Recent window returns to 7 days

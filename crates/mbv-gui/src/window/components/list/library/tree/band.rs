@@ -14,10 +14,7 @@
 //! Expand/collapse toggle.
 //!
 //! The hover controls anchor in the row button's own box, not in the host, so a
-//! control at their trailing end stops where the button stops. A band that
-//! shares its bar with an inline switch therefore keeps its control clear of the
-//! switch's options by layout: no inset is measured, and the switch option under
-//! the pointer stays the option's own press.
+//! control at their trailing end stops where the button stops.
 //!
 //! Every fact the row paints is data: the neutral row the core minted and the
 //! window's row state. The band paints no rail, no swatch, and no divider. The
@@ -28,17 +25,9 @@
 //!
 //! The tree level paints the row through its sealed `paint_row` hook, so the
 //! shared row host carries no tree look.
-//!
-//! A row that offers an inline switch (change `homevideos-grouped-tree-view`
-//! design D4) paints it beside its own button while the band is open, never
-//! inside it: the band's hover host is one flex bar holding the button's box
-//! and the segmented control as siblings, so a switch option is its own press
-//! and the row's toggle keeps the button's semantics. While the band is closed,
-//! the switch stays hidden and the row button spans the whole host.
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::{GuiChoiceKey, GuiRowSwitchFrame};
 use crate::window::components::list::host::{face_class, row_host_style, row_markers};
 use crate::window::components::list::row::LevelRow;
 use crate::window::icons::{ChevronDown, ChevronRight};
@@ -46,7 +35,9 @@ use crate::window::theme::{EfToken, ef_var};
 use crate::window::truncate::{TextStyle, Truncate};
 
 use super::TreeExtra;
-use super::geometry::{TREE_BAND_ROW_HEIGHT, TREE_GAP_PX, TREE_INSET_PX};
+use crate::window::components::list::geometry::{TREE_BAND_ROW_HEIGHT, TREE_GAP_PX};
+
+use super::geometry::TREE_INSET_PX;
 
 /// The gap the band keeps above its box, in logical pixels (design D4): the
 /// group gap, filled with the level's own `--ef-bg0`, which separates the band
@@ -73,19 +64,6 @@ const LABEL_TRACKING_EM: f32 = 0.14;
 /// The count's font size, in CSS pixels (design D4): the brief's mono 11 px.
 const COUNT_FONT_PX: f32 = 11.0;
 
-/// The inline switch's height, in CSS pixels (change
-/// `homevideos-grouped-tree-view` design D4): short of the 30 px band box, so
-/// the control sits inside the band rather than filling it.
-const SWITCH_HEIGHT_PX: f32 = 20.0;
-
-/// The inline switch's gap from the row button, in logical pixels (design D4):
-/// the two siblings of the band's one flex bar.
-const SWITCH_GAP_PX: f32 = 8.0;
-
-/// The inline switch's option font size, in CSS pixels (design D4): the band's
-/// mono face, one step under its count.
-const SWITCH_FONT_PX: f32 = 10.0;
-
 /// The box the row button paints in, and the one box the shared hover controls
 /// are positioned in: `position: relative` is what anchors them, so their
 /// trailing end is the button's trailing end (design D4).
@@ -98,7 +76,7 @@ const FACE_BOX: &str = "position: relative; height: 100%; box-sizing: border-box
 struct BandBoxes {
     /// The strip: the gap above the band, in the level's own tone.
     strip: String,
-    /// The hover host: the band's fill, and the flex bar a switch shares.
+    /// The hover host: the band's fill.
     host: String,
     /// The button's box, and the containing block of the hover controls.
     face: String,
@@ -106,12 +84,8 @@ struct BandBoxes {
     button: String,
 }
 
-/// The band's four outer boxes for `fill` (design D3, D4). `bar` is whether
-/// the band splits its box with an inline switch (change
-/// `homevideos-grouped-tree-view` design D4): the host then paints as one flex
-/// bar, the face box takes the bar's remaining width, and the button fills the
-/// face box.
-fn band_boxes(fill: &str, bar: bool) -> BandBoxes {
+/// The band's four outer boxes for `fill` (design D3, D4).
+fn band_boxes(fill: &str) -> BandBoxes {
     // The strip (design D4): the 2 px gap above the band in the level's own
     // tone, outside the hover host so the hover host and its hover controls
     // span only the 30 px raised band rather than jutting into the gap above
@@ -120,36 +94,17 @@ fn band_boxes(fill: &str, bar: bool) -> BandBoxes {
         "height: 100%; box-sizing: border-box; padding-top: {BAND_GAP_TOP_PX}px; background: {};",
         ef_var(EfToken::Bg0),
     );
-    let host = if bar {
-        format!(
-            "{} display: flex; align-items: center;",
-            row_host_style(fill, 0.0)
-        )
-    } else {
-        row_host_style(fill, 0.0)
-    };
+    let host = row_host_style(fill, 0.0);
     // The face box (design D4): the button's own box, and the box the shared
     // hover controls anchor in, so a control at its trailing end stops at the
-    // button's trailing end — clear of a switch beside it, with no measured
-    // inset. A band that shares its bar with a switch makes the box a flex item
-    // of the bar, and the button fills it.
-    let face = if bar {
-        format!("{FACE_BOX} display: flex; align-items: center; flex: 1 1 0%; min-width: 0;")
-    } else {
-        FACE_BOX.to_owned()
-    };
+    // button's trailing end.
+    let face = FACE_BOX.to_owned();
     // The button box (design D4): the band's own fill, carried by the button
     // itself rather than by the box under it, so the shared hover veil keeps
     // showing over the whole band (the stylesheet paints it on the row button)
-    // while the band still paints raised. No divider, no rail. A band that
-    // shares its bar with a switch gives the button the rest of the face box.
-    let width = if bar {
-        " flex: 1 1 0%; min-width: 0; width: auto;"
-    } else {
-        ""
-    };
+    // while the band still paints raised. No divider, no rail.
     let button = format!(
-        "height: 100%; box-sizing: border-box; padding: 0; border: 0; border-radius: 0; text-align: left; cursor: pointer; background: {fill};{width}"
+        "height: 100%; box-sizing: border-box; padding: 0; border: 0; border-radius: 0; text-align: left; cursor: pointer; background: {fill};"
     );
     BandBoxes {
         strip,
@@ -174,18 +129,7 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
     // fill applies. It lives on the host as `--row-fill`, so the row button and
     // the hover controls paint the same fill.
     let fill = ef_var(EfToken::Bg1);
-    // The row's inline switch (change `homevideos-grouped-tree-view` design
-    // D4): a zero-or-one control painted beside the row button while the band
-    // is open, never inside it, so a choice is its own press and a closed band
-    // hides the switch.
-    let inline_switch = open
-        .then_some(row.switch.as_ref())
-        .flatten()
-        .map(|switch| switch_bar(switch, &handlers.row_choice));
-    // The band's one flex bar (design D4): a band that paints a switch shares
-    // its box between the row button and the control, and every other band
-    // keeps the button filling the host.
-    let boxes = band_boxes(fill, inline_switch.is_some());
+    let boxes = band_boxes(fill);
 
     // The band box (design D4): the chevron, the label, and the count, on the
     // button's fill. It paints no fill of its own, so the button's fill and the
@@ -242,8 +186,7 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
                 class: "row-hover-host row-hover-row",
                 style: "{boxes.host}",
                 // The button's face box (design D4): the hover controls' own
-                // containing block, so their trailing end is the button's, and
-                // a switch beside the button is never covered by them.
+                // containing block, so their trailing end is the button's.
                 div {
                     style: "{boxes.face}",
                     button {
@@ -282,69 +225,6 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
                     }
                     {actions}
                 }
-                {inline_switch}
-            }
-        }
-    }
-}
-
-/// The band's inline switch (change `homevideos-grouped-tree-view` design D4):
-/// the single choice the row offers, as a segmented control beside the row
-/// button. It is a `radiogroup` of `radio` buttons — never a button inside the
-/// row's own button — and each option stops its press at itself, so the row's
-/// own press (a toggle, or a pinned band's scroll) never runs with a choice.
-/// The handler `choose` already names the row, so an option hands it only its
-/// own key.
-fn switch_bar(switch: &GuiRowSwitchFrame, choose: &Callback<GuiChoiceKey>) -> Element {
-    // The track: the switcher's at-rest fill and the controls' border, the
-    // shape the app's segmented controls carry, sized under the band's box.
-    let track_style = format!(
-        "display: flex; align-items: center; flex: none; height: {SWITCH_HEIGHT_PX}px; box-sizing: border-box; margin-left: {SWITCH_GAP_PX}px; margin-right: {TREE_INSET_PX}px; border: 1px solid {}; border-radius: 4px; overflow: hidden; background: {};",
-        ef_var(EfToken::Bg4),
-        ef_var(EfToken::Bg2),
-    );
-    let options: Vec<Element> = switch
-        .options
-        .iter()
-        .map(|option| {
-            // The chosen option takes the raised control fill and the primary
-            // ink; the others stay on the track's own fill, muted.
-            let (fill, ink) = if option.active {
-                (ef_var(EfToken::Bg4), ef_var(EfToken::Fg))
-            } else {
-                ("transparent", ef_var(EfToken::Grey2))
-            };
-            let option_style = format!(
-                "height: 100%; box-sizing: border-box; display: flex; align-items: center; padding: 0 6px; border: 0; border-radius: 0; cursor: pointer; background: {fill}; font-family: var(--font-mono); font-size: {SWITCH_FONT_PX}px; letter-spacing: 0; color: {ink};"
-            );
-            let emit = *choose;
-            let key = option.key.clone();
-            let label = option.label.clone();
-            rsx! {
-                button {
-                    "type": "button",
-                    role: "radio",
-                    "aria-checked": "{option.active}",
-                    "data-row-switch-option": "{option.key}",
-                    style: "{option_style}",
-                    onpointerdown: move |event: PointerEvent| event.stop_propagation(),
-                    onclick: move |event: MouseEvent| {
-                        event.stop_propagation();
-                        emit.call(key.clone());
-                    },
-                    "{label}"
-                }
-            }
-        })
-        .collect();
-    rsx! {
-        div {
-            role: "radiogroup",
-            "aria-label": "{switch.label}",
-            "data-row-switch": "{switch.label}",
-            style: "{track_style}",
-            for option in options {
-                {option}
             }
         }
     }

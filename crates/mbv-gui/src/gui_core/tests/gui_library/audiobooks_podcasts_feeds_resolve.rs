@@ -120,41 +120,29 @@ fn a_podcasts_episode_row_selects_its_key_and_plays_the_episode_by_its_identity(
     );
 }
 
-/// Contract (design D3): a category band and the spacer name no episode, so a
-/// press and a right press on them resolve nothing — only an episode row is a
-/// pick or a menu.
+/// Contract (design D3): a category band names no episode, so a press and a
+/// right press on it resolve nothing — only an episode row is a pick or a menu.
 #[test]
-fn a_podcast_band_and_the_spacer_take_no_press_and_no_menu() {
+fn a_podcast_band_takes_no_press_and_no_menu() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = podcasts_app();
-    let incoming = GuiRowKey::new("podcast-group:incoming");
-    let spacer = GuiRowKey::new("podcast-spacer:shows");
+    let band = GuiRowKey::new("podcast-group:show:show-a");
 
     assert_eq!(
-        resolved(&mut app, &GuiListAct::Press(incoming.clone())),
+        resolved(&mut app, &GuiListAct::Press(band.clone())),
         None,
-        "the Incoming band picks no episode"
+        "the band picks no episode"
     );
     assert_eq!(
-        resolved(&mut app, &GuiListAct::Menu(incoming)),
+        resolved(&mut app, &GuiListAct::Menu(band)),
         None,
-        "the Incoming band opens no row menu"
-    );
-    assert_eq!(
-        resolved(&mut app, &GuiListAct::Press(spacer.clone())),
-        None,
-        "the spacer picks no episode"
-    );
-    assert_eq!(
-        resolved(&mut app, &GuiListAct::Menu(spacer)),
-        None,
-        "the spacer opens no row menu"
+        "the band opens no row menu"
     );
 }
 
 /// Contract (design D3, D4): the rows-in-view report maps each painted episode
 /// row to its canonical identity, which the row-art fetch matches, and carries
-/// no band or spacer — they paint no thumb.
+/// no band — it paints no thumb.
 #[test]
 fn the_podcast_rows_in_view_map_a_tree_row_to_its_canonical_identity() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -167,8 +155,7 @@ fn the_podcast_rows_in_view_map_a_tree_row_to_its_canonical_identity() {
             &mut app,
             &GuiListAct::RowsInView(vec![
                 GuiRowKey::new(key),
-                GuiRowKey::new("podcast-group:incoming"),
-                GuiRowKey::new("podcast-spacer:shows"),
+                GuiRowKey::new("podcast-group:show:show-a"),
             ])
         ),
         Some(GuiLibraryCommand::RowsInView {

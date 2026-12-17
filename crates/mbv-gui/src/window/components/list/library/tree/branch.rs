@@ -39,7 +39,9 @@ use crate::window::swatch::{swatch_index, swatch_var};
 use crate::window::theme::{EfToken, canvas_var, ef_var};
 use crate::window::truncate::{TextStyle, Truncate};
 
-use super::geometry::{SWATCH_PX, TREE_BRANCH_ROW_HEIGHT, TREE_GAP_PX, TREE_INSET_PX};
+use crate::window::components::list::geometry::TREE_GAP_PX;
+
+use super::geometry::{SWATCH_PX, TREE_BRANCH_ROW_HEIGHT, TREE_INSET_PX};
 use super::{TreeExtra, indent_px, well_edge, well_edge_mark, well_floor_pad};
 
 /// The Branch swatch's corner radius, in logical pixels (design D2, D7): the

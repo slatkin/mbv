@@ -110,6 +110,7 @@ pub(in crate::gui_core::gui_library) fn section(core: &mut GuiCore) -> GuiLibrar
         tabs: Vec::new(),
         current_tab: None,
         home_active: true,
+        summary: None,
     }
 }
 
@@ -203,7 +204,6 @@ fn heading_row(text: &str) -> GuiListRowFrame {
         art: None,
         expandable: false,
         hover_actions: no_actions(),
-        switch: None,
     }
 }
 
@@ -236,7 +236,6 @@ fn item_row(item: &GuiHomeItemRow) -> GuiListRowFrame {
             actions: item_actions(item),
             toggle: false,
         },
-        switch: None,
     }
 }
 

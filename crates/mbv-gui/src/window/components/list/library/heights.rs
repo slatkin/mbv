@@ -23,10 +23,8 @@ use crate::bridge::frame::list::{GuiListFrame, GuiListShape};
 use crate::gui_core::GuiListLayout;
 use crate::window::components::list::viewport::RowHeights;
 
-use super::tree::geometry::{
-    TREE_BAND_ROW_HEIGHT, TREE_BRANCH_ROW_HEIGHT, TREE_LEAF_ROW_HEIGHT, TREE_ROOT_ROW_HEIGHT,
-    TREE_SPACER_HEIGHT,
-};
+use super::super::geometry::{TREE_BAND_ROW_HEIGHT, TREE_ROOT_ROW_HEIGHT};
+use super::tree::geometry::{TREE_BRANCH_ROW_HEIGHT, TREE_LEAF_ROW_HEIGHT, TREE_SPACER_HEIGHT};
 
 /// A top-level row's height, in logical pixels.
 const LIBRARY_ROW_HEIGHT: f32 = 56.0;

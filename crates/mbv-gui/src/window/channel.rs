@@ -14,7 +14,9 @@ use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender};
 use mbv_client_core::WindowVideoCoreRequest;
 use mbv_ui_msg::KeyEvent;
 
-use crate::bridge::intent::{GuiHeroIntent, GuiListIntent, GuiPointerAct, GuiPointerGesture};
+use crate::bridge::intent::{
+    GuiHeroIntent, GuiListIntent, GuiPointerAct, GuiPointerGesture, GuiSummaryIntent,
+};
 use crate::bridge::keys::KeyTarget;
 use crate::bridge::layout::{LayoutReport, RegionTarget};
 use crate::bridge::library::GuiLibraryCommand;
@@ -194,6 +196,13 @@ impl CoreLink {
     /// the act, never a destination.
     pub fn hero(&self, intent: GuiHeroIntent) {
         self.push(CoreInput::Hero(intent), "hero");
+    }
+
+    /// One summary-panel act (design D1 of `library-summary-panel`): the window
+    /// sends the act alone, because the panel paints for the destination the
+    /// window shows.
+    pub fn summary(&self, intent: GuiSummaryIntent) {
+        self.push(CoreInput::Summary(intent), "summary");
     }
 
     /// One pointer act (design D8): the component sends the semantic target

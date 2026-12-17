@@ -180,6 +180,7 @@ pub(in crate::gui_core::gui_library) fn section(
         tabs: Vec::new(),
         current_tab: None,
         home_active: false,
+        summary: None,
     }
 }
 
@@ -303,7 +304,6 @@ fn item_row(row: &GuiAudiobooksRow, columns: &[GuiFactColumn]) -> GuiListRowFram
             actions: vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
             toggle: false,
         },
-        switch: None,
     }
 }
 
@@ -423,7 +423,6 @@ fn chapter_row(row: &GuiAudiobooksChapterRow, playing: bool) -> GuiListRowFrame 
             actions: vec![GuiRowActionId::Play],
             toggle: false,
         },
-        switch: None,
     }
 }
 

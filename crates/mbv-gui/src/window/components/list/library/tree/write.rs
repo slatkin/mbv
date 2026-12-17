@@ -300,7 +300,6 @@ fn write_act(
         | GuiListAct::OpenCollection(..)
         | GuiListAct::Menu(..)
         | GuiListAct::RowAction(..)
-        | GuiListAct::RowChoice(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Reorder(..)
         | GuiListAct::Drop(..)

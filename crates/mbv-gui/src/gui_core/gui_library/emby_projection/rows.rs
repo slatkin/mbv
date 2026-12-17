@@ -1,10 +1,10 @@
 //! The plain Emby-library list's row shape (row 8.1): one row of the plain
-//! list, of the Favourites list, and of the feed-group lists — the TUI browse
-//! row's primary label and kind, the mode's own subtitle, the item's facts for
-//! the Fact columns, its description, its rail letter, its row art, and the
-//! shared play state. A split of `emby_projection`'s responsibility, not a
-//! second rule: the projection's vocabulary, its modes, and its item lookup
-//! live one level up.
+//! list, of the summary panel's cards, and of the feed-group lists — the TUI
+//! browse row's primary label and kind, the mode's own subtitle, the item's
+//! facts for the Fact columns, its description, its rail letter, its row art,
+//! and the shared play state. A split of `emby_projection`'s responsibility,
+//! not a second rule: the projection's vocabulary, its modes, and its item
+//! lookup live one level up.
 
 use std::collections::HashMap;
 
@@ -28,17 +28,6 @@ pub(in crate::gui_core::gui_library) fn plain_row(
     sort_letter: Option<char>,
 ) -> GuiEmbyRow {
     emby_row(app, layout, item, None, sort_letter)
-}
-
-/// One row of the Favourites list (emby-favourites design D6): the plain
-/// list's row shape, with no rail letter — the Favourites view paints no
-/// letter heading and no rail.
-pub(in crate::gui_core::gui_library) fn favourites_row(
-    app: &App,
-    layout: Option<GuiListLayout>,
-    item: &EmbyItem,
-) -> GuiEmbyRow {
-    plain_row(app, layout, item, None)
 }
 
 /// One row of the active list (row 8.1): the TUI row's primary label and
@@ -73,8 +62,8 @@ pub(super) fn emby_row(
     }
 }
 
-/// The row's production year (design D8): the Year column's fact on a plain
-/// Emby list and its Favourites. `None` when the item carries no year.
+/// The row's production year (design D8): the Year column's fact. `None` when
+/// the item carries no year.
 fn row_year(item: &EmbyItem) -> Option<String> {
     (item.production_year > 0).then(|| item.production_year.to_string())
 }
@@ -111,8 +100,8 @@ fn row_title(item: &EmbyItem) -> String {
 }
 
 /// The row's kind (row 8.1): a folder or a boxset is the container the
-/// folder-play rule expands. The Favourites list's collections group is the
-/// same rule (emby-favourites design D6).
+/// folder-play rule expands, and the same rule groups a favourites row
+/// (emby-favourites design D6).
 pub(in crate::gui_core::gui_library) fn row_kind(item: &EmbyItem) -> GuiEmbyRowKind {
     if item.is_folder || item.item_type == "BoxSet" {
         GuiEmbyRowKind::Collection

@@ -7,8 +7,8 @@
 
 use super::home;
 use super::{
-    GuiCollectionTarget, GuiLayoutList, GuiLibraryMenuRow, GuiLibraryView, GuiListLayout,
-    GuiListSort, GuiMoviesViewMode, GuiSortTarget,
+    GuiCollectionTarget, GuiLayoutList, GuiLibraryMenuRow, GuiListLayout, GuiListSort,
+    GuiMoviesViewMode, GuiSortTarget,
 };
 use super::{MusicDestination, MusicRowTarget};
 use mbv_ui_msg::QueueInsertAt;
@@ -28,9 +28,10 @@ pub enum GuiRowArtScope {
     Music,
     /// The Shows tree's rows that paint a thumb, named by their row keys.
     Shows,
-    /// The Favourites list's rows (emby-favourites design D6), whichever Emby
-    /// destination paints that view.
-    Favourites,
+    /// The summary panel's own rows (change `library-summary-panel` design D5),
+    /// kept apart from the destination's main-list scope so the panel's set and
+    /// the list's set never overwrite each other.
+    Summary,
     /// The Podcasts list's episode rows.
     Podcasts,
     /// The Audiobooks list's book rows.
@@ -114,13 +115,6 @@ pub enum GuiLibraryCommand {
     ListLayout {
         target: GuiLayoutList,
         layout: GuiListLayout,
-    },
-    /// Select the destination's single view (design D8; emby-favourites
-    /// design D5): one of the destination's own choices. This is a view
-    /// choice, not a collection command.
-    LibrarySetView {
-        lib_idx: usize,
-        view: GuiLibraryView,
     },
     /// Select a Movies library's view mode (change `movies-grouped-tree-view`
     /// design D3): the header switch's `Grouped` or `Flat` press. A library

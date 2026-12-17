@@ -101,6 +101,11 @@ pub enum CoreInput {
     /// the window painted and runs the destination's own command. An act the
     /// window owns resolves to nothing.
     Hero(crate::bridge::intent::GuiHeroIntent),
+    /// One summary-panel act (design D1 of `library-summary-panel`): the
+    /// panel's tab bar, its mode control, its Hide played toggle, and its
+    /// rolling-window switch. The panel paints for the destination the window
+    /// shows, so the core writes that destination's own panel state.
+    Summary(crate::bridge::intent::GuiSummaryIntent),
     /// One pointer act (design D8): the component names the semantic target
     /// it painted and the gesture, so the core runs the per-target handling
     /// the hit map reaches today. Until the components send it, the act is a
@@ -624,8 +629,9 @@ impl CoreThread {
         }
         let outcome = ClientCore::tick(self, Instant::now());
         // Persist any change a user input made to the launch location (selected
-        // items, open accordion categories, sorts, layouts, collections, pin)
-        // right away so it survives crashes and restarts, not just clean exit.
+        // items, open accordion categories, sorts, layouts, collections, pin,
+        // and the summary panel's mode, Hide played choice, and window) right
+        // away so it survives crashes and restarts, not just clean exit.
         if outcome.input_received {
             self.save_launch_location_if_changed();
         }

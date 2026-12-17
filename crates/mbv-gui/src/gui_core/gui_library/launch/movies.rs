@@ -17,6 +17,7 @@ use mbv_config::{
 
 use super::GuiCore;
 use super::destinations::{destination_identity, presented_destinations};
+use super::summary::names_moved_summary_band;
 use crate::gui_core::gui_library::list_sort::{install_by_identity, stored_by_identity};
 use crate::gui_core::gui_library::movies_projection::{
     GuiMoviesSection, GuiMoviesViewMode, is_movies_library,
@@ -78,7 +79,9 @@ impl GuiCore {
 
     /// Apply one saved Movies entry: its one key is the section to open, and no
     /// key means the user closed every section. A section the session already
-    /// holds wins, and a library that is no Movies library installs nothing.
+    /// holds wins, a library that is no Movies library installs nothing, and an
+    /// entry naming a band the summary panel paints now opens every section
+    /// closed (change `library-summary-panel` design D6).
     pub(super) fn restore_gui_launch_movies_entry(
         &mut self,
         lib_idx: usize,
@@ -87,10 +90,14 @@ impl GuiCore {
         if !is_movies_library(&self.app, lib_idx) {
             return;
         }
-        let section = entry
-            .group_ids
-            .first()
-            .and_then(|key| GuiMoviesSection::from_key(key));
+        let section = if names_moved_summary_band(entry) {
+            None
+        } else {
+            entry
+                .group_ids
+                .first()
+                .and_then(|key| GuiMoviesSection::from_key(key))
+        };
         self.gui
             .movies_open_sections
             .entry(lib_idx)

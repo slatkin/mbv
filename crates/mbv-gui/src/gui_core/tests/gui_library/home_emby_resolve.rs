@@ -1,8 +1,7 @@
 //! Tests of the Home and plain Emby destinations' neutral list acts
 //! (gui-component-architecture design D7, task 13.13): the core resolves an
 //! Activate keyed by a row's stable identity to the play command the
-//! destination's own double-click runs, and the Favourites view resolves the
-//! same item id through the shared play command. The feed-group home-video
+//! destination's own double-click runs. The feed-group home-video
 //! library paints the group tree, whose header carries no dropdown, so a
 //! dropdown entry of the flat list it replaced resolves nothing (change
 //! `homevideos-grouped-tree-view` design D4, D5). The projections read the
@@ -13,7 +12,6 @@ use super::*;
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct};
 use crate::gui_core::GuiHomeRowId;
-use crate::gui_core::gui_library::GuiSectionRequest;
 use rstest::rstest;
 
 /// The stub's plain Emby library id.
@@ -25,8 +23,7 @@ const YOUTUBE: &str = "lib-youtube";
 /// The root folder of the home-video library's listing.
 const CHANNEL: &str = "f-1";
 
-/// The row key and item id the Emby and Favourites cases share, so the two
-/// resolutions name one item.
+/// The row key and item id the Emby cases share.
 const MOVIE: &str = "movie-1";
 
 /// The destination whose list act a case resolves.
@@ -36,8 +33,6 @@ enum Site {
     Home,
     /// A plain Emby library, over one All-view row.
     Emby,
-    /// The same plain Emby library, whose view is Favourites.
-    Favourites,
 }
 
 /// One Movie row, addressed by `id`.
@@ -100,17 +95,6 @@ fn app_at(site: Site) -> App {
     match site {
         Site::Home => home_app(),
         Site::Emby => emby_app(),
-        Site::Favourites => {
-            let app = emby_app();
-            crate::gui_core::test_support::stub_gui_state(|gui| {
-                gui.favourites.insert(
-                    MOVIES.to_string(),
-                    GuiSectionRequest::landed(vec![movie(MOVIE)]),
-                );
-                gui.library_views.insert(0, GuiLibraryView::Favourites);
-            });
-            app
-        }
     }
 }
 
@@ -145,8 +129,7 @@ fn the_home_hero_title_opens_the_selected_rows_library_place() {
 }
 
 /// Contract (design D7): a double-click on a Home row plays that row; a
-/// double-click on a plain Emby library row plays that item; and a double-click
-/// on a Favourites row plays the same item through the shared play command.
+/// double-click on a plain Emby library row plays that item.
 #[rstest]
 #[case::home_continue(
     Site::Home,
@@ -165,13 +148,6 @@ fn the_home_hero_title_opens_the_selected_rows_library_place() {
         id: MOVIE.to_string(),
     },
 )]
-#[case::favourites_row(
-    Site::Favourites,
-    GuiRowKey::new(MOVIE),
-    GuiLibraryCommand::Play {
-        item_id: MOVIE.to_string(),
-    },
-)]
 fn activate_resolves_the_rows_own_play(
     #[case] site: Site,
     #[case] key: GuiRowKey,
@@ -186,19 +162,17 @@ fn activate_resolves_the_rows_own_play(
 
 /// Contract (change `homevideos-grouped-tree-view` design D4, D5): a feed-view
 /// library paints the group tree, whose header carries the filter field, the
-/// Service mark, and Refresh alone, so neither the Favourites view entry nor a
-/// category entry of the dropdown it replaced resolves a command.
+/// Service mark, and Refresh alone, so a category entry of the selector it
+/// replaced resolves no command.
 #[test]
 fn the_home_video_tree_header_resolves_no_dropdown_entry() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = home_video_app();
 
-    for entry in [GuiLibraryView::Favourites.key(), CHANNEL] {
-        let act = GuiListAct::Choose(GuiChoiceId::new("collections"), GuiChoiceKey::new(entry));
-        assert_eq!(
-            with_stub_gui(&mut app, |core| core.resolve_library_list(&act)),
-            None,
-            "the tree's header paints no dropdown for an entry to name"
-        );
-    }
+    let act = GuiListAct::Choose(GuiChoiceId::new("collections"), GuiChoiceKey::new(CHANNEL));
+    assert_eq!(
+        with_stub_gui(&mut app, |core| core.resolve_library_list(&act)),
+        None,
+        "the tree's header paints no dropdown for an entry to name"
+    );
 }

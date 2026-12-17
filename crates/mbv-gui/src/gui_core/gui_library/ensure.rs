@@ -464,9 +464,12 @@ impl GuiDestinationLoads for ShowsLoads {
 }
 
 /// The plain Emby library destination's site (design D3): a plain library's
-/// root step fetches its root list, and a feed-view library's selection step
-/// fetches the first target of its checked set. A library is one kind or the
-/// other, so the two steps never both have work.
+/// root step fetches its root list and its selection step loads the summary
+/// panel's `Favourites` list eagerly, and a feed-view library's selection step
+/// loads the panel's `Recent` and `Favourites` lists eagerly and the open folder
+/// band's own list, one fetch per pass (change `library-summary-panel` design
+/// D4). A library is one kind or the other, so the two steps never both have
+/// work.
 ///
 /// A non-Music aggregate destination takes the same two steps over its checked
 /// members instead (change `aggregate-libraries` design D4): the root step
@@ -494,8 +497,10 @@ impl GuiDestinationLoads for EmbyLoads {
         if app.is_feed_home_video_library(self.lib_idx) {
             return GuiStepOutcome::Continue;
         }
-        super::emby::fetch_emby_root_items(app, gui, self.lib_idx);
-        GuiStepOutcome::LoadStarted
+        if super::emby::fetch_emby_root_items(app, gui, self.lib_idx) {
+            return GuiStepOutcome::LoadStarted;
+        }
+        GuiStepOutcome::Continue
     }
 
     fn ensure_selection(&self, app: &mut App, gui: &mut GuiClientState) -> GuiStepOutcome {
@@ -508,13 +513,19 @@ impl GuiDestinationLoads for EmbyLoads {
             if super::emby_aggregate::ensure_checked_member_root(app, gui, self.lib_idx) {
                 return GuiStepOutcome::LoadStarted;
             }
-            return GuiStepOutcome::Continue;
+        } else if app.is_feed_home_video_library(self.lib_idx) {
+            super::emby::ensure_emby_feed_fetch(app, gui, self.lib_idx);
+            return GuiStepOutcome::LoadStarted;
         }
-        if !app.is_feed_home_video_library(self.lib_idx) {
-            return GuiStepOutcome::Continue;
+        // The summary panel's `Favourites` tab paints the library's favourites
+        // store, so opening the library loads it eagerly beside the root list
+        // (change `library-summary-panel` design D4).
+        if super::emby_projection::summary::panel_offers_favourites(app, self.lib_idx)
+            && super::emby_feed::ensure_favourites_loaded(app, gui, self.lib_idx)
+        {
+            return GuiStepOutcome::LoadStarted;
         }
-        super::emby::ensure_emby_feed_fetch(app, gui, self.lib_idx);
-        GuiStepOutcome::LoadStarted
+        GuiStepOutcome::Continue
     }
 }
 

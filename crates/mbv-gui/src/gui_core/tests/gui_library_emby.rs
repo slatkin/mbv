@@ -207,6 +207,10 @@ fn opening_a_feed_folder_loads_its_items_without_moving_the_tui_selection() {
     });
 
     open_feed_group(&mut app, "emby-feed-group:folder:folder-1");
+    // The library's open pass starts the summary panel's eager `All` list first
+    // (change `library-summary-panel` design D4), and one fetch runs at a time,
+    // so the opened folder's own list starts on the pass after that one lands.
+    land_until_fetched(&mut app);
     // A completion for a folder the tree does not want: the stale-drop rule
     // drops it whatever order it arrives in.
     app.send_lib_event_for_test(LibEvent::Browse(
@@ -217,6 +221,7 @@ fn opening_a_feed_folder_loads_its_items_without_moving_the_tui_selection() {
             items: vec![make_item("Stray", "Video")],
         },
     ));
+    ensure_gui_destination(&mut app, GuiDestinationKind::Library { lib_idx: 0 });
     land_until_fetched(&mut app);
 
     let state = app.libs_for_test()[0].feed_home_video.as_ref().unwrap();

@@ -12,6 +12,7 @@
 use super::*;
 use mbv_queue::ServiceKind;
 
+use crate::bridge::frame::summary::GuiSummaryTab;
 use crate::gui_core::gui_library::GuiSectionRequest;
 use mbv_net::mock_http::MockHttp;
 use mbv_ui_model::browse::{BrowseResting, ServerRows};
@@ -153,6 +154,55 @@ fn plain_emby_app(http: &MockHttp) -> App {
     app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     app.seed_gui_emby_roots_for_test(0, vec![item("movie-one", "Movie One", "Movie")]);
     app
+}
+
+/// The plain Emby destination whose summary panel paints its favourites: a
+/// `musicvideos` library, its root list and its favourites list both landed.
+const SUMMARY_PLAIN_ID: &str = "lib-mixed";
+
+/// The root listing's answer, as the root refetch lands it: one dated movie.
+const ROOT_ONE_DATED_MOVIE: &str = r#"{"Items":[{"Id":"movie-one","Name":"Movie One","Type":"Movie","DateCreated":"2026-01-01T10:00:00.0000000Z"}],"TotalRecordCount":1}"#;
+
+/// The favourites listing's answer: the same movie.
+const FAVOURITES_ONE_MOVIE: &str =
+    r#"{"Items":[{"Id":"movie-one","Name":"Movie One","Type":"Movie"}],"TotalRecordCount":1}"#;
+
+/// The plain Emby destination of design D4 of `library-summary-panel`: a
+/// `musicvideos` library whose root list and favourites list both landed, so its
+/// summary panel paints Recent and Favourites.
+fn summary_plain_app(http: &MockHttp) -> App {
+    let mut app = app_with_emby_client(http);
+    script_library_catalog(http, &[(SUMMARY_PLAIN_ID, "Mixed", "musicvideos")]);
+    let mut library = make_item("Mixed", "CollectionFolder");
+    library.id = SUMMARY_PLAIN_ID.into();
+    library.collection_type = "musicvideos".into();
+    let mut tab = LibraryTab::new(library);
+    tab.nav_stack.push(level(SUMMARY_PLAIN_ID, Vec::new()));
+    app.push_library_for_test(tab);
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
+    let mut seeded = item("movie-one", "Movie One", "Movie");
+    seeded.date_added = date_added_secs_ago(0);
+    app.seed_gui_emby_roots_for_test(0, vec![seeded]);
+    stub_gui_state(|gui| {
+        gui.favourites.insert(
+            SUMMARY_PLAIN_ID.to_string(),
+            GuiSectionRequest::Landed(vec![item("movie-one", "Movie One", "Movie")]),
+        );
+    });
+    app
+}
+
+/// The plain Emby summary panel's tabs, in paint order: the category and the
+/// count its label trails.
+fn panel_tabs(app: &mut App) -> Vec<(GuiSummaryTab, usize)> {
+    with_stub_gui(app, GuiCore::gui_library_section)
+        .expect("the library paints its section")
+        .summary
+        .expect("the plain library paints its summary panel")
+        .tabs
+        .iter()
+        .map(|tab| (tab.tab, tab.count))
+        .collect()
 }
 
 /// An aggregate Movies destination over three member libraries, at index 0.
@@ -523,5 +573,49 @@ fn an_aggregate_shows_refresh_refetches_each_checked_members_recent() {
     assert!(
         stub_gui_state(|gui| gui.shows_new_refreshing.contains(TV_B_ID)),
         "the non-lead member's Recent shelf refetches"
+    );
+}
+
+/// Contract (change `library-summary-panel` design D4): a Refresh on a plain
+/// Emby library refetches the panel's favourites list in place, once, and the
+/// panel keeps painting it while that fetch runs. Nothing empties the favourites
+/// store the way a feed-view refresh's root reload empties the feed cache, so
+/// the press starts the one request and no later pass repeats it.
+#[test]
+fn a_plain_refresh_fetches_the_panels_favourites_once_and_keeps_it_painted() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.respond_when("Filters=IsFavorite", 200, FAVOURITES_ONE_MOVIE);
+    http.respond_when("SortBy=SortName", 200, ROOT_ONE_DATED_MOVIE);
+    let mut app = summary_plain_app(&http);
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::Refresh {
+            album_ids: Vec::new(),
+        },
+    );
+
+    assert!(
+        stub_gui_state(|gui| gui.favourites_refreshing.contains(SUMMARY_PLAIN_ID)),
+        "the press refetches the panel's favourites list"
+    );
+    assert_eq!(
+        panel_tabs(&mut app),
+        [(GuiSummaryTab::Recent, 1), (GuiSummaryTab::Favourites, 1)],
+        "the panel keeps both lists while the refetch runs"
+    );
+
+    wait_for_client_event(&mut app);
+    wait_for_client_event(&mut app);
+
+    let favourites_requests = http
+        .requests()
+        .iter()
+        .filter(|request| request.contains("Filters=IsFavorite"))
+        .count();
+    assert_eq!(
+        favourites_requests, 1,
+        "one favourites request per press, however many passes follow it"
     );
 }

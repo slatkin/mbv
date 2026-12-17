@@ -5,7 +5,9 @@
 //! through its one encoding, a play and a queue command reach the Owner under
 //! the Audiobookshelf admission, a stale id changes nothing, and the tree
 //! offers no collection dropdown, no sort control, no List layout, and no Fact
-//! column (change `podcasts-grouped-tree-view` design D4). The Audiobookshelf
+//! column (change `podcasts-grouped-tree-view` design D4), and its tree paints
+//! one band per show with no library-wide band and no spacer (change
+//! `library-summary-panel` design D4). The Audiobookshelf
 //! boundary is the lib event channel, so no request leaves the process beyond
 //! a mocked loopback port's refusal and no worker outlives the assertion. The
 //! data path's tests live in the `data_path` child module, so this file stays
@@ -14,12 +16,11 @@
 use super::*;
 use crate::bridge::frame::list::{GuiChoiceKey, GuiRowKey};
 use crate::bridge::intent::{GuiListAct, GuiListHeaderAct};
-use crate::gui_core::gui_library::GuiPodcastGroup;
 use mbv_queue::ServiceKind;
 use mbv_ui_model::audiobookshelf_browse::{AudiobookshelfBrowseState, PodcastDetailScope};
-use mbv_ui_model::feed::IncomingWindow;
 use mbv_ui_msg::QueueInsertAt;
 mod data_path;
+mod summary;
 
 /// A stub `App` whose Audiobookshelf catalog holds one book library and one
 /// podcast library, with the podcast destination active and a resolvable
@@ -264,16 +265,16 @@ fn resolved(app: &mut App, act: &GuiListAct) -> Option<GuiLibraryCommand> {
     with_stub_gui(app, |core| core.resolve_library_list(act))
 }
 
-/// The group library 1's tree has open, as the frame seeds it.
-fn open_group_of(gui: &GuiClientState) -> Option<GuiPodcastGroup> {
+/// The show band library 1's tree has open, as the frame seeds it.
+fn open_group_of(gui: &GuiClientState) -> Option<String> {
     crate::gui_core::gui_library::podcasts::open_group(gui, 1).cloned()
 }
 
-/// Contract (design D4): the tree's open act stores the band's group, and only
-/// the closed control (`None`) closes every group — a `Some` key that names no
+/// Contract (design D4): the tree's open act stores the band's show, and only
+/// the closed control (`None`) closes every band — a `Some` key that names no
 /// band is a stale or malformed row and changes nothing.
 #[test]
-fn the_open_act_stores_the_podcast_group_it_names() {
+fn the_open_act_stores_the_podcast_show_it_names() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = projection_app();
 
@@ -287,76 +288,32 @@ fn the_open_act_stores_the_podcast_group_it_names() {
     );
     assert_eq!(
         crate::gui_core::test_support::stub_gui_state(|gui| open_group_of(gui)),
-        Some(GuiPodcastGroup::Show("show-a".to_owned())),
-        "the opened band's group is stored"
+        Some("show-a".to_owned()),
+        "the opened band's show is stored"
     );
 
     resolved(
         &mut app,
-        &GuiListAct::OpenCollection(Some(GuiRowKey::new("podcast-spacer:shows"))),
+        &GuiListAct::OpenCollection(Some(GuiRowKey::new("podcast-group:incoming"))),
     );
     assert_eq!(
         crate::gui_core::test_support::stub_gui_state(|gui| open_group_of(gui)),
-        Some(GuiPodcastGroup::Show("show-a".to_owned())),
-        "a key that names no band leaves the open group as it was"
+        Some("show-a".to_owned()),
+        "a key that names no band, the retired library-wide one included, leaves \
+         the open band as it was"
     );
 
     resolved(&mut app, &GuiListAct::OpenCollection(None));
     assert_eq!(
         crate::gui_core::test_support::stub_gui_state(|gui| open_group_of(gui)),
         None,
-        "the closed control closes every group"
-    );
-}
-
-/// The `Incoming` window the GUI holds for the stub's podcast library.
-fn podcast_window_held(app: &mut App) -> IncomingWindow {
-    with_stub_gui(app, |core| {
-        crate::gui_core::gui_library::podcasts::podcast_window(&core.app, &core.gui, 1)
-    })
-}
-
-/// Contract (design D4): the `Incoming` band's switch stores the rolling window
-/// the band paints, and an option on a band that paints no switch stores none.
-#[test]
-fn the_incoming_switch_stores_the_rolling_window() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = projection_app();
-
-    assert_eq!(
-        resolved(
-            &mut app,
-            &GuiListAct::RowChoice(
-                GuiRowKey::new("podcast-group:incoming"),
-                GuiChoiceKey::new("30d")
-            )
-        ),
-        None,
-        "the switch runs the destination's own write and no command"
-    );
-    assert_eq!(
-        podcast_window_held(&mut app),
-        IncomingWindow::Days30,
-        "the pressed option's window is stored"
-    );
-
-    resolved(
-        &mut app,
-        &GuiListAct::RowChoice(
-            GuiRowKey::new("podcast-group:show:show-a"),
-            GuiChoiceKey::new("14d"),
-        ),
-    );
-    assert_eq!(
-        podcast_window_held(&mut app),
-        IncomingWindow::Days30,
-        "a show band paints no switch, so its option names no window"
+        "the closed control closes every band"
     );
 }
 
 /// The Podcasts tree's list frame, as the active destination's section mints
-/// it. The tree always paints its `Incoming` band, so a frame with no row
-/// would leave the contract's assertions vacuous.
+/// it. The seeded library holds shows, so a frame with no row would leave the
+/// contract's assertions vacuous.
 fn podcasts_list(app: &mut App) -> crate::bridge::frame::list::GuiListFrame {
     let list = with_stub_gui(app, |core| {
         core.gui_library_section()

@@ -95,7 +95,6 @@ fn field_row() -> GuiListRowFrame {
             actions: Vec::new(),
             toggle: false,
         },
-        switch: None,
     }
 }
 
@@ -123,7 +122,6 @@ fn role_row(name: &str, role: GuiRowRole, depth: usize, expandable: bool) -> Gui
             actions: Vec::new(),
             toggle: false,
         },
-        switch: None,
     }
 }
 

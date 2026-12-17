@@ -1,15 +1,18 @@
-//! Tests of the Movies grouped tree (change `movies-grouped-tree-view` design
-//! D2, D4, D6): a Movies library paints Recent, Favourites, and its non-empty
-//! three-letter groups, keeps each movie row's flat Fact columns, offers the
-//! Grouped / Flat switch instead of the `All / Favourites` view dropdown, and
-//! keeps the picked movie across a mode switch. The root store is seeded
-//! directly, so no fetch leaves the process.
+//! Tests of the Movies grouped tree and its summary panel (change
+//! `movies-grouped-tree-view` design D2, D4, D6; change `library-summary-panel`
+//! design D4): a Movies library paints its non-empty three-letter groups, the
+//! summary panel above them holds Recent and the non-empty Favourites tab in
+//! both modes, each movie row keeps its flat Fact columns, the header offers the
+//! Grouped / Flat switch instead of the `All / Favourites` view dropdown, and a
+//! mode switch keeps the picked movie. The root store is seeded directly, so no
+//! fetch leaves the process.
 
 use super::*;
 
 use crate::bridge::frame::list::{
     GuiChoiceId, GuiChoiceKey, GuiFactColumn, GuiListFrame, GuiListId, GuiRowKey, GuiRowRole,
 };
+use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryTab};
 use crate::bridge::intent::GuiListAct;
 use crate::gui_core::GuiMoviesViewMode;
 use mbv_client_core::dispatch::library::stores::ClientLibraryEffect;
@@ -28,6 +31,37 @@ fn movies_app(items: Vec<EmbyItem>) -> App {
     app
 }
 
+/// The stub's Movies destination identity: the summary panel's stores key by
+/// it.
+fn movies_identity() -> mbv_config::TabIdentity {
+    mbv_config::TabIdentity::ServiceLibrary {
+        kind: ServiceKind::Emby,
+        library_id: "lib-movies".to_string(),
+    }
+}
+
+/// The section the active destination paints.
+fn section_of(app: &mut App) -> crate::bridge::frame::library::GuiLibrarySection {
+    with_stub_gui(app, GuiCore::gui_library_section).expect("the Movies library paints its section")
+}
+
+/// The summary frame the active destination paints.
+fn summary_of(app: &mut App) -> GuiSummaryFrame {
+    section_of(app)
+        .summary
+        .expect("the Movies destination paints its summary panel")
+}
+
+/// The tabs `summary` offers, in paint order: the category and the count its
+/// label trails.
+fn tabs_of(summary: &GuiSummaryFrame) -> Vec<(GuiSummaryTab, usize)> {
+    summary
+        .tabs
+        .iter()
+        .map(|tab| (tab.tab, tab.count))
+        .collect()
+}
+
 /// One movie, dated by `date_added` (empty for an undated one).
 fn dated(id: &str, name: &str, date_added: &str) -> EmbyItem {
     let mut item = make_item(name, "Movie");
@@ -41,11 +75,23 @@ fn undated(id: &str, name: &str) -> EmbyItem {
     dated(id, name, "")
 }
 
+/// `count` movies, one added each day of January 2026 in id order, so the last
+/// id is the newest.
+fn january_movies(count: u32) -> Vec<EmbyItem> {
+    (1..=count)
+        .map(|day| {
+            dated(
+                &format!("m-{day}"),
+                &format!("Movie {day}"),
+                &format!("2026-01-{day:02}T10:00:00.0000000Z"),
+            )
+        })
+        .collect()
+}
+
 /// The list frame the active destination paints.
 fn list_of(app: &mut App) -> GuiListFrame {
-    with_stub_gui(app, GuiCore::gui_library_section)
-        .expect("the Movies library paints its section")
-        .list
+    section_of(app).list
 }
 
 /// The keys of the frame's rows at `depth`, in paint order.
@@ -65,15 +111,18 @@ fn set_mode(app: &mut App, mode: GuiMoviesViewMode) {
     );
 }
 
-/// Contract (design D4): the tree paints Recent, then Favourites when non-empty,
-/// then the spacer, then one band for each three-letter group that holds a
-/// movie, in `A-C` through `Y-Z` order with `#` last; empty groups (including
-/// an empty Favourites group) paint no band.
+/// Contract (change `library-summary-panel` design D4): the grouped tree paints
+/// one band for each three-letter group that holds a movie, in `A-C` through
+/// `Y-Z` order with `#` last, and holds no Recent band, no Favourites band, and
+/// no spacer of its own — a favourite paints under its letter and in the summary
+/// panel alone.
 #[test]
-fn the_grouped_tree_paints_its_bands_in_order_and_omits_empty_groups() {
+fn the_grouped_tree_paints_only_its_letter_bands() {
+    let mut favourite = undated("m-a", "Alpha");
+    favourite.is_favorite = true;
     let mut app = movies_app(vec![
         undated("m-9", "9 Lives"),
-        undated("m-a", "Alpha"),
+        favourite,
         undated("m-d", "Delta"),
         undated("m-z", "Zed"),
     ]);
@@ -83,8 +132,6 @@ fn the_grouped_tree_paints_its_bands_in_order_and_omits_empty_groups() {
     assert_eq!(
         keys_at(&list, 0),
         [
-            "movies-section:recent",
-            "movies-spacer:letters",
             "movies-section:group-a-c",
             "movies-section:group-d-f",
             "movies-section:group-y-z",
@@ -93,55 +140,67 @@ fn the_grouped_tree_paints_its_bands_in_order_and_omits_empty_groups() {
     );
 }
 
-/// Contract (design D4): Recent holds the six newest dated movies, newest
-/// first, and no undated movie.
+/// Contract (change `library-summary-panel` design D4): the summary panel paints
+/// in both the grouped tree and the flat list, over the same Recent tab, so the
+/// view switch keeps the panel.
 #[test]
-fn recent_holds_the_six_newest_dated_movies_newest_first() {
-    let mut app = movies_app(vec![
-        undated("m-none", "Aardvark"),
-        dated("m-1", "One", "2026-01-01T10:00:00.0000000Z"),
-        dated("m-2", "Two", "2026-01-02T10:00:00.0000000Z"),
-        dated("m-3", "Three", "2026-01-03T10:00:00.0000000Z"),
-        dated("m-4", "Four", "2026-01-04T10:00:00.0000000Z"),
-        dated("m-5", "Five", "2026-01-05T10:00:00.0000000Z"),
-        dated("m-6", "Six", "2026-01-06T10:00:00.0000000Z"),
-        dated("m-7", "Seven", "2026-01-07T10:00:00.0000000Z"),
-    ]);
+fn the_summary_panel_paints_in_both_modes() {
+    let mut app = movies_app(january_movies(2));
 
-    let list = list_of(&mut app);
+    let grouped = summary_of(&mut app);
+    assert_eq!(grouped.id, GuiListId::new("summary:movies:0"));
+    assert_eq!(grouped.rows.len(), 2);
 
-    let recent: Vec<String> = keys_at(&list, 1)
-        .into_iter()
-        .filter(|key| key.starts_with("movies-recent:"))
-        .collect();
+    set_mode(&mut app, GuiMoviesViewMode::Flat);
+
+    let flat = summary_of(&mut app);
+    assert_eq!(flat.id, GuiListId::new("summary:movies:0"));
+    assert_eq!(flat.rows.len(), 2);
+}
+
+/// Contract (change `library-summary-panel` design D4): the Recent tab holds the
+/// twenty newest dated movies, newest first, and no undated movie.
+#[test]
+fn the_recent_tab_holds_the_twenty_newest_dated_movies() {
+    let mut items = january_movies(21);
+    items.push(undated("m-none", "Aardvark"));
+    let mut app = movies_app(items);
+
+    let summary = summary_of(&mut app);
+
+    let recent: Vec<&str> = summary.rows.iter().map(|row| row.key.as_str()).collect();
+    assert_eq!(recent.len(), 20, "Recent caps at twenty movies");
+    assert_eq!(recent.first().copied(), Some("movies-recent:m-21"));
     assert_eq!(
-        recent,
-        [
-            "movies-recent:m-7",
-            "movies-recent:m-6",
-            "movies-recent:m-5",
-            "movies-recent:m-4",
-            "movies-recent:m-3",
-            "movies-recent:m-2",
-        ]
+        recent.last().copied(),
+        Some("movies-recent:m-2"),
+        "the twenty-first dated movie and the undated one stay out"
     );
 }
 
-/// Contract (design D4): a favourite write that lands shows the Favourites band
-/// and moves the movie into it at once, with no refetch, and its row there is
-/// branch-scoped.
+/// Contract (change `library-summary-panel` design D4): the recent movies paint
+/// as portrait cards, and the Favourites tab is absent until the library holds a
+/// favourite: the panel offers Recent alone with its own count.
 #[test]
-fn a_favourite_change_fills_the_favourites_band_at_once() {
-    let mut app = movies_app(vec![undated("m-a", "Alpha")]);
-    let before = list_of(&mut app);
-    assert!(
-        !keys_at(&before, 0).contains(&"movies-section:favourites".to_owned()),
-        "an empty Favourites group paints no band"
+fn the_panel_offers_portrait_recent_and_omits_an_empty_favourites() {
+    let mut app = movies_app(january_movies(2));
+
+    let summary = summary_of(&mut app);
+
+    assert_eq!(summary.art_shape, GuiSummaryArtShape::Portrait);
+    assert_eq!(
+        tabs_of(&summary),
+        [(GuiSummaryTab::Recent, 2)],
+        "an empty Favourites tab paints no tab"
     );
-    assert!(
-        !keys_at(&before, 1).contains(&"movies-fav:m-a".to_owned()),
-        "the movie started outside Favourites"
-    );
+}
+
+/// Contract (design D4): a favourite write that lands adds the Favourites tab at
+/// once, with no refetch, and its row there is branch-scoped.
+#[test]
+fn a_favourite_change_adds_the_favourites_tab_at_once() {
+    let mut app = movies_app(vec![dated("m-a", "Alpha", "2026-01-01T10:00:00.0000000Z")]);
+    assert_eq!(tabs_of(&summary_of(&mut app)), [(GuiSummaryTab::Recent, 1)]);
 
     with_stub_gui(&mut app, |core| {
         core.gui.apply_library_effect(
@@ -152,13 +211,21 @@ fn a_favourite_change_fills_the_favourites_band_at_once() {
             },
         );
     });
+    stub_gui_state(|gui| gui.set_summary_tab(movies_identity(), GuiSummaryTab::Favourites));
 
-    let after = list_of(&mut app);
-    assert!(
-        keys_at(&after, 0).contains(&"movies-section:favourites".to_owned()),
-        "the Favourites band appears once populated"
+    let summary = summary_of(&mut app);
+    assert_eq!(
+        tabs_of(&summary),
+        [(GuiSummaryTab::Recent, 1), (GuiSummaryTab::Favourites, 1)]
     );
-    assert!(keys_at(&after, 1).contains(&"movies-fav:m-a".to_owned()));
+    assert_eq!(
+        summary
+            .rows
+            .iter()
+            .map(|row| row.key.as_str())
+            .collect::<Vec<&str>>(),
+        ["movies-fav:m-a"]
+    );
 }
 
 /// Contract (design D4, D5): a grouped movie row keeps the flat list's Year,
@@ -283,17 +350,84 @@ fn the_pick_and_hero_survive_a_grouped_flat_round_trip() {
     );
 }
 
-/// Contract (design D6): a movie picked under Favourites that is then
-/// unfavourited keeps its pick and Hero on its letter row.
+/// Contract (change `library-summary-panel` design D4, D7): a Recent card's
+/// press in the Flat mode keeps the movie's Hero and leaves the flat list dark —
+/// the card's key names no flat row, so only the panel highlights it, and the
+/// press resolved nothing at all before.
 #[test]
-fn an_unfavourited_pick_falls_back_to_its_letter_row() {
-    let mut favourite = undated("m-a", "Alpha");
+fn a_flat_press_on_a_recent_card_keeps_the_hero_and_leaves_the_list_dark() {
+    let mut app = movies_app(january_movies(2));
+    set_mode(&mut app, GuiMoviesViewMode::Flat);
+
+    pick(&mut app, "movies-recent:m-2");
+
+    let section = section_of(&mut app);
+    let pick = section
+        .list
+        .selected
+        .expect("the list's frame carries the destination's pick");
+    assert_eq!(
+        pick.as_str(),
+        "movies-recent:m-2",
+        "the list's frame carries the pressed card's key"
+    );
+    assert!(
+        section.list.rows.iter().all(|row| row.key != pick),
+        "no flat row names the card, so the list paints no highlight"
+    );
+    assert_eq!(
+        section.hero.map(|hero| hero.title),
+        Some("Movie 2".to_owned()),
+        "the Hero still describes the card's movie"
+    );
+}
+
+/// Contract (change `library-summary-panel` design D7): a Recent card's press in
+/// the Grouped mode highlights the card alone — the tree's frame carries the
+/// pick, and it paints no highlight, because no tree row names that key.
+#[test]
+fn a_grouped_press_on_a_recent_card_leaves_the_tree_unhighlighted() {
+    let mut app = movies_app(january_movies(2));
+
+    pick(&mut app, "movies-recent:m-2");
+
+    assert_eq!(
+        summary_of(&mut app).selected,
+        Some(GuiRowKey::new("movies-recent:m-2")),
+        "the pressed card holds the highlight"
+    );
+    let section = section_of(&mut app);
+    let pick = section
+        .list
+        .selected
+        .expect("the tree's frame carries the destination's pick");
+    assert_eq!(
+        pick.as_str(),
+        "movies-recent:m-2",
+        "the tree's frame carries the pressed card's key"
+    );
+    assert!(
+        section.list.rows.iter().all(|row| row.key != pick),
+        "no tree row names the card, so the tree highlights nothing"
+    );
+    assert!(section.hero.is_some(), "the card's press keeps the Hero");
+}
+
+/// Contract (design D6, change `library-summary-panel` design D7): a movie
+/// picked on the Favourites tab keeps its pick and Hero once it is unfavourited:
+/// the tab disappears, and neither surface holds a highlight, because the stored
+/// band names the panel's vanished card rather than a tree row.
+#[test]
+fn an_unfavourited_panel_pick_keeps_its_hero_and_clears_the_highlight() {
+    let mut favourite = dated("m-a", "Alpha", "2026-01-01T10:00:00.0000000Z");
     favourite.is_favorite = true;
     let mut app = movies_app(vec![favourite]);
+    stub_gui_state(|gui| gui.set_summary_tab(movies_identity(), GuiSummaryTab::Favourites));
     pick(&mut app, "movies-fav:m-a");
     assert_eq!(
-        selection(&mut app),
-        (Some("movies-fav:m-a".to_owned()), true)
+        summary_of(&mut app).selected,
+        Some(GuiRowKey::new("movies-fav:m-a")),
+        "the Favourites tab highlights the picked movie"
     );
 
     with_stub_gui(&mut app, |core| {
@@ -306,18 +440,24 @@ fn an_unfavourited_pick_falls_back_to_its_letter_row() {
         );
     });
 
+    let section = section_of(&mut app);
     assert_eq!(
-        selection(&mut app),
-        (Some("movies-letter:m-a".to_owned()), true)
+        tabs_of(section.summary.as_ref().expect("the panel paints")),
+        [(GuiSummaryTab::Recent, 1)],
+        "the Favourites tab hides once its last favourite is removed"
     );
-    assert!(
-        !keys_at(&list_of(&mut app), 0).contains(&"movies-section:favourites".to_owned()),
-        "the Favourites band hides once its last favourite is removed"
+    assert_eq!(
+        (
+            section.list.selected.map(|key| key.as_str().to_owned()),
+            section.hero.is_some()
+        ),
+        (None, true),
+        "no surface paints the vanished card, and the pick keeps its Hero"
     );
 }
 
 /// Contract (design D2): a library with no stored mode opens Grouped, and its
-/// Flat list keeps the `emby:{lib}:all` identity the flat window state keys by.
+/// Flat list keeps the `emby:{lib}` identity the flat window state keys by.
 #[test]
 fn a_library_opens_grouped_and_its_flat_list_keeps_its_own_identity() {
     let mut app = movies_app(vec![undated("m-a", "Alpha")]);
@@ -325,5 +465,5 @@ fn a_library_opens_grouped_and_its_flat_list_keeps_its_own_identity() {
 
     set_mode(&mut app, GuiMoviesViewMode::Flat);
 
-    assert_eq!(list_of(&mut app).id, GuiListId::new("emby:0:all"));
+    assert_eq!(list_of(&mut app).id, GuiListId::new("emby:0"));
 }

@@ -23,6 +23,7 @@ mod queue_controls;
 mod row_menu;
 mod speaker;
 mod state;
+mod summary;
 mod target;
 
 #[cfg(test)]
