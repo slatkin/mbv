@@ -290,7 +290,9 @@ fn select_podcast(app: &mut App, lib_idx: usize, target: &PodcastEpisodeTarget) 
 /// destination with no entry.
 pub(crate) fn podcast_window(app: &App, gui: &GuiClientState, lib_idx: usize) -> IncomingWindow {
     destination_identity(app, GuiDestinationKind::Podcasts { lib_idx })
-        .map_or_else(IncomingWindow::default, |identity| gui.incoming_window(&identity))
+        .map_or_else(IncomingWindow::default, |identity| {
+            gui.incoming_window(&identity)
+        })
 }
 
 /// Store the rolling window `lib_idx`'s `Incoming` band covers (change

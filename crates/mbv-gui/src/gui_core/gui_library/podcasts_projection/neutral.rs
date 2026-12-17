@@ -344,11 +344,7 @@ fn effective_count(state: &AudiobookshelfBrowseState, show: &AudiobookshelfShow)
 
 /// One band row (design D3): a `Collection` row that opens and closes and paints
 /// the trailing cell it is given.
-fn band_row(
-    key: String,
-    title: &str,
-    trailing: Option<GuiMetaSegmentFrame>,
-) -> GuiListRowFrame {
+fn band_row(key: String, title: &str, trailing: Option<GuiMetaSegmentFrame>) -> GuiListRowFrame {
     GuiListRowFrame {
         key: GuiRowKey::new(key),
         role: GuiRowRole::Collection,

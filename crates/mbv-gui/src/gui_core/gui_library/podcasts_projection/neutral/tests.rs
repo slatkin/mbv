@@ -284,8 +284,10 @@ fn the_tree_orders_its_bands_and_hides_a_show_holding_no_episode() {
 }
 
 /// Contract (design D3): `Incoming` holds exactly the cached episodes the
-/// rolling window covers, the band counts them, and the switch marks the
-/// active window.
+/// rolling window covers and the band counts them. The band paints no window
+/// control of its own (change `library-summary-panel` retires the inline
+/// switch; row 3.5 of this change moves the window into the summary panel), so
+/// the saved window alone decides what the band keeps.
 #[test]
 fn the_incoming_band_keeps_only_the_episodes_inside_its_window() {
     let _guard = TestStateDirGuard::new();
@@ -323,19 +325,6 @@ fn the_incoming_band_keeps_only_the_episodes_inside_its_window() {
         trailing_text(&thirty, "podcast-group:incoming").as_deref(),
         Some("4 episodes"),
         "the band counts the episodes its window keeps"
-    );
-    let switch = tree_row(&thirty, "podcast-group:incoming")
-        .switch
-        .as_ref()
-        .expect("the Incoming band carries its window switch");
-    assert_eq!(
-        switch
-            .options
-            .iter()
-            .map(|option| (option.key.as_str(), option.active))
-            .collect::<Vec<_>>(),
-        [("7d", false), ("14d", false), ("30d", true)],
-        "the switch marks the active window"
     );
 }
 
