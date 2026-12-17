@@ -264,12 +264,17 @@ pub(in crate::gui_core::gui_library) fn set_emby_pick(
 }
 
 /// Whether the active list can still name `item_id` (row 8.1): an aggregate
-/// destination's union list, else the root-list store's loaded list. A loading
-/// or not-yet-started list admits the pick, because the list is what would name
-/// it stale; a failed list names nothing. A feed-view library never reads it:
-/// its pick is a tree row key, which [`select_emby`] resolves through the tree's
-/// own rows.
+/// destination's union list, else the root-list store's loaded list — or the
+/// item a summary panel card names, which its `Favourites` tab paints beside the
+/// flat list (change `library-summary-panel` design D4). A loading or
+/// not-yet-started list admits the pick, because the list is what would name it
+/// stale; a failed list names only its favourites. A feed-view library never
+/// reads it: its pick is a tree row key, which [`select_emby`] resolves through
+/// the tree's own rows.
 fn emby_row_known(app: &App, gui: &GuiClientState, lib_idx: usize, item_id: &str) -> bool {
+    if super::emby_projection::favourites_member(app, gui, lib_idx, item_id).is_some() {
+        return true;
+    }
     if super::emby_aggregate::is_member_aggregate(app, lib_idx) {
         return super::emby_aggregate::union_row_known(app, gui, lib_idx, item_id);
     }
@@ -468,23 +473,30 @@ pub(crate) fn emby_feed_wants_target_in_set(
 /// Start `lib_idx`'s root-list fetch when the store holds no list (row 8.1):
 /// the Client core thread never fetches, and the completion lands in the store
 /// outside `nav_stack`. A failed fetch is not retried here: it stays failed
-/// until the library is opened again, so a paint never re-issues it.
-pub(crate) fn fetch_emby_root_items(app: &mut App, gui: &mut GuiClientState, lib_idx: usize) {
+/// until the library is opened again, so a paint never re-issues it. `true` when
+/// this call started the fetch — the load pass's step ends on it, so the lists
+/// beside the root load in a later pass (design D3).
+pub(crate) fn fetch_emby_root_items(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    lib_idx: usize,
+) -> bool {
     if matches!(
         gui.emby_roots.get(&lib_idx),
         Some(GuiEmbyRootItems::Loading | GuiEmbyRootItems::Loaded(_) | GuiEmbyRootItems::Failed)
     ) {
-        return;
+        return false;
     }
     let Some(client) = app.emby_snapshot() else {
         gui.emby_roots.insert(lib_idx, GuiEmbyRootItems::Failed);
-        return;
+        return false;
     };
     let Some(listing) = emby_root_listing(app, lib_idx) else {
-        return;
+        return false;
     };
     gui.emby_roots.insert(lib_idx, GuiEmbyRootItems::Loading);
     spawn_emby_root_items_fetch(app, client, lib_idx, listing);
+    true
 }
 
 /// Refetch `lib_idx`'s root list over the `App` the GUI core owns (design D8):

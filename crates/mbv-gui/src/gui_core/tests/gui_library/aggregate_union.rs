@@ -347,3 +347,47 @@ fn navigation_to_the_second_member_checks_only_that_member() {
         "the navigated member is the aggregate's stored selection"
     );
 }
+
+/// The section the active destination paints.
+fn section_of(app: &mut App) -> crate::bridge::frame::library::GuiLibrarySection {
+    with_stub_gui(app, GuiCore::gui_library_section).expect("the aggregate paints its section")
+}
+
+/// One movie added `secs_ago` seconds before the assertion: a smaller value is
+/// the newer item.
+fn dated(id: &str, name: &str, secs_ago: u64) -> EmbyItem {
+    let mut item = movie(id, name);
+    item.date_added = crate::gui_core::test_support::date_added_secs_ago(secs_ago);
+    item
+}
+
+/// Contract (change `library-summary-panel` design D4): the aggregate's summary
+/// panel orders the checked members' union, so its `Recent` tab lists every
+/// member's items newest first.
+#[test]
+fn the_aggregate_panel_holds_the_unions_newest_dated_items() {
+    let mut app = app_with_members("mixed");
+    app.seed_gui_emby_roots_for_test(
+        0,
+        vec![dated("a-new", "Alpha", 0), dated("a-old", "Aged", 120)],
+    );
+    app.seed_gui_emby_roots_for_test(1, vec![dated("b-mid", "Beta", 60)]);
+
+    let panel = section_of(&mut app)
+        .summary
+        .expect("the aggregate paints its summary panel");
+
+    assert_eq!(
+        panel
+            .rows
+            .iter()
+            .map(|row| row.key.as_str())
+            .collect::<Vec<&str>>(),
+        [
+            "emby-recent:a-new",
+            "emby-recent:b-mid",
+            "emby-recent:a-old"
+        ],
+        "the union's items newest first"
+    );
+}

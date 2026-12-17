@@ -213,15 +213,22 @@ pub(in crate::gui_core::gui_library) fn incoming_window(
 /// (change `homevideos-grouped-tree-view` design D5; change
 /// `library-summary-panel` design D4): the summary panel's `Favourites` tab
 /// paints the library's favourites list, so an open loads it whether or not a
-/// band is open.
-pub(crate) fn ensure_favourites_loaded(app: &mut App, gui: &mut GuiClientState, lib_idx: usize) {
+/// band is open. `true` while the store held no landed list, so the load pass's
+/// step ends on the fetch it started (design D3).
+pub(crate) fn ensure_favourites_loaded(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    lib_idx: usize,
+) -> bool {
     let landed = app.emby_library_id(lib_idx).is_some_and(|library_id| {
         matches!(
             gui.favourites.get(library_id),
             Some(GuiSectionRequest::Landed(_))
         )
     });
-    if !landed {
-        favourites::refetch_favourites(app, gui, lib_idx);
+    if landed {
+        return false;
     }
+    favourites::refetch_favourites(app, gui, lib_idx);
+    true
 }

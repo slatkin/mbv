@@ -385,15 +385,15 @@ pub(crate) fn library_item(
     item_id: &str,
 ) -> Option<(usize, EmbyItem)> {
     for (lib_idx, lib) in app.emby_libraries().iter().enumerate() {
-        // The favourites store resolves an id only while that library's
-        // active view is Favourites (emby-favourites design D6): a Music tree
-        // artist row whose id equals a favourite artist's id therefore still
-        // resolves no item in All. A Shows tree always shows its favourites,
-        // and a feed-view library's tree paints one Favourites band beside its
-        // other bands (change `homevideos-grouped-tree-view` design D2).
-        if (super::library_view::paints_favourites(gui, lib_idx)
-            || lib.library.collection_type == "tvshows"
-            || app.is_feed_home_video_library(lib_idx))
+        // The favourites store resolves an id while that library's destination
+        // paints its favourites (emby-favourites design D6): its Favourites view,
+        // a Shows tree (which always shows its Favourites section), a feed-view
+        // tree's Favourites band (change `homevideos-grouped-tree-view` design
+        // D2), or the plain library's summary panel `Favourites` tab (change
+        // `library-summary-panel` design D4). A Music tree artist row whose id
+        // equals a favourite artist's id therefore still resolves no item in
+        // All.
+        if paints_library_favourites(app, gui, lib_idx)
             && let Some(item) = super::favourites::favourites_item(gui, &lib.library.id, item_id)
         {
             return Some((lib_idx, item));
@@ -440,6 +440,17 @@ pub(crate) fn library_item(
     let lib_idx =
         album_member_library(app, gui, &track.album_id).or_else(|| app.context_menu_lib_idx())?;
     Some((lib_idx, track.clone()))
+}
+
+/// Whether `lib_idx`'s destination paints the library's favourites beside its
+/// main list or tree (emby-favourites design D6; change
+/// `library-summary-panel` design D4): its Favourites view, a Shows tree, a
+/// feed-view tree's Favourites band, or the plain library's summary panel.
+fn paints_library_favourites(app: &App, gui: &GuiClientState, lib_idx: usize) -> bool {
+    super::library_view::paints_favourites(gui, lib_idx)
+        || app.emby_library_collection_type(lib_idx) == Some("tvshows")
+        || app.is_feed_home_video_library(lib_idx)
+        || super::emby_projection::summary::paints_favourites_tab(app, lib_idx)
 }
 
 /// The member library whose loaded album list holds `album_id`, when the GUI

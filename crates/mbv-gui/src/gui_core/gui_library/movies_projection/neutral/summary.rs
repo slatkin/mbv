@@ -17,25 +17,20 @@
 
 use mbv_client_core::App;
 use mbv_emby_model::EmbyItem;
-use mbv_ui_model::home_latest::emby_date_added_secs;
 
 use crate::bridge::frame::list::{GuiListRowFrame, GuiRowKey};
 use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryTab};
 use crate::gui_core::GuiCore;
 use crate::gui_core::GuiDestinationKind;
-use crate::gui_core::gui_client_state::GuiClientState;
 use crate::gui_core::gui_library::emby_projection::neutral::{PLAIN_COLUMNS, item_row};
 use crate::gui_core::gui_library::emby_projection::rows::plain_row;
+use crate::gui_core::gui_library::emby_projection::summary::{pressed_card, recent_items};
 use crate::gui_core::gui_library::launch::destinations::destination_identity;
 use crate::gui_core::gui_library::list_layout::GuiListLayout;
-use crate::gui_core::gui_library::list_sort::GuiListSort;
 use crate::gui_core::gui_library::summary::{self, Category};
 
 use super::super::keys::{favourite_row_id, recent_row_id};
 use super::super::movie_catalog;
-
-/// How many movies the Recent tab holds at most: the newest dated ones.
-const RECENT_LIMIT: usize = 20;
 
 /// The Movies summary panel (design D4): Recent and, while the library holds
 /// one, Favourites. `None` while the destination names no library, which
@@ -77,25 +72,8 @@ pub(in crate::gui_core::gui_library) fn frame(
         summary::list_id("movies", lib_idx),
         state,
         tabs,
-        pressed_band(&core.gui, lib_idx),
+        pressed_card(&core.gui, lib_idx),
     ))
-}
-
-/// The Recent tab's items (design D4): the library's newest dated movies, up to
-/// [`RECENT_LIMIT`] of them, newest first, with undated movies excluded and the
-/// item id as the tie-break.
-fn recent_items<'a>(items: &[&'a EmbyItem]) -> Vec<&'a EmbyItem> {
-    let mut dated: Vec<(u64, &EmbyItem)> = items
-        .iter()
-        .filter_map(|item| emby_date_added_secs(item).map(|added| (added, *item)))
-        .collect();
-    dated.sort_by(|(a, left), (b, right)| {
-        GuiListSort::Newest
-            .compare_date(Some(*a), Some(*b))
-            .then_with(|| left.id.cmp(&right.id))
-    });
-    dated.truncate(RECENT_LIMIT);
-    dated.into_iter().map(|(_, item)| item).collect()
 }
 
 /// One movie card of the panel (design D4): the flat movie row's own content,
@@ -110,14 +88,4 @@ fn movie_row(
     let mut frame = item_row(&plain_row(app, layout, item, None), &PLAIN_COLUMNS);
     frame.key = GuiRowKey::new(key);
     frame
-}
-
-/// The row the user pressed in the panel or the tree (design D7), which the
-/// panel highlights while its active tab paints that row and the tree ignores
-/// otherwise.
-fn pressed_band(gui: &GuiClientState, lib_idx: usize) -> Option<GuiRowKey> {
-    gui.emby_libs
-        .get(&lib_idx)
-        .and_then(|selection| selection.picked_band.as_deref())
-        .map(GuiRowKey::new)
 }

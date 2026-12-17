@@ -81,9 +81,12 @@ impl GuiCore {
                 } else if self.app.is_feed_home_video_library(lib_idx) {
                     self.gui.emby_feed_refresh_targets.contains_key(&lib_idx)
                 } else {
-                    emby_aggregate::scope_members(&self.app, &self.gui, lib_idx)
-                        .iter()
-                        .any(|member| self.gui.emby_roots_refreshing.contains(member))
+                    // The summary panel's `Favourites` tab refetches beside the
+                    // root lists (change `library-summary-panel` design D4).
+                    favourites_refreshing(&self.app, &self.gui, lib_idx)
+                        || emby_aggregate::scope_members(&self.app, &self.gui, lib_idx)
+                            .iter()
+                            .any(|member| self.gui.emby_roots_refreshing.contains(member))
                 }
             }
             Some(GuiDestinationKind::Audiobooks { lib_idx }) => self
@@ -181,6 +184,12 @@ impl GuiCore {
                 } else {
                     for member in emby_aggregate::scope_members(&self.app, &self.gui, lib_idx) {
                         emby::refetch_emby_root_items(&mut self.app, &mut self.gui, member);
+                    }
+                    // The summary panel's `Favourites` tab refetches its own
+                    // list in place, once per press, beside the root lists
+                    // (change `library-summary-panel` design D4).
+                    if super::emby_projection::summary::paints_favourites_tab(&self.app, lib_idx) {
+                        favourites::refetch_favourites(&mut self.app, &mut self.gui, lib_idx);
                     }
                 }
             }

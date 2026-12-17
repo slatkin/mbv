@@ -195,12 +195,11 @@ pub(in crate::gui_core::gui_library) fn section(
     // A Movies library paints its summary panel in this mode too, from the same
     // projection the grouped tree hands it, so the Grouped <-> Flat switch keeps
     // the panel, its active tab, and its pick (change `library-summary-panel`
-    // design D4).
+    // design D4), and a plain library paints its own panel above this list.
     let summary = match presentation {
         LibraryPresentation::MoviesFlat => movies_projection::neutral::summary_frame(core, lib_idx),
-        LibraryPresentation::Flat
-        | LibraryPresentation::FeedTree
-        | LibraryPresentation::MoviesTree => None,
+        LibraryPresentation::Flat => super::summary::frame(core, lib_idx),
+        LibraryPresentation::FeedTree | LibraryPresentation::MoviesTree => None,
     };
     Some(GuiLibrarySection {
         list: list_frame(lib_idx, &projection, layout, presentation, label),

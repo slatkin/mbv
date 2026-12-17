@@ -16,7 +16,13 @@ use mbv_ui_model::library_tab::LibraryTab;
 use mbv_ui_model::tab_selection::TabSelection;
 
 use super::*;
+use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryTab};
+use crate::bridge::intent::GuiListAct;
+use crate::gui_core::gui_library::{
+    GuiLibraryCommand, GuiLibraryMenuRow, GuiRowDestination, GuiRowVerb,
+};
 use crate::gui_core::test_support::gui_emby_select;
+use mbv_ui_msg::QueueInsertAt;
 
 const LIB_ID: &str = "lib-mixed";
 
@@ -98,6 +104,43 @@ fn home_video_app(folders: &[(&str, &str)], clips: Vec<EmbyItem>) -> App {
 fn section_of(app: &mut App) -> GuiLibrarySection {
     crate::gui_core::test_support::with_stub_gui(app, |core| section(core, 0, Some("Library")))
         .expect("the library paints its section")
+}
+
+/// The summary panel the active destination paints.
+fn panel_of(app: &mut App) -> GuiSummaryFrame {
+    section_of(app)
+        .summary
+        .expect("the plain library paints its summary panel")
+}
+
+/// The tabs `summary` offers, in paint order: the category and the count its
+/// label trails.
+fn tabs_of(summary: &GuiSummaryFrame) -> Vec<(GuiSummaryTab, usize)> {
+    summary
+        .tabs
+        .iter()
+        .map(|tab| (tab.tab, tab.count))
+        .collect()
+}
+
+/// One movie added `secs_ago` seconds before the assertion: a smaller value is
+/// the newer item.
+fn dated(id: &str, name: &str, secs_ago: u64) -> EmbyItem {
+    let mut item = movie(id, name, 1999);
+    item.date_added = crate::gui_core::test_support::date_added_secs_ago(secs_ago);
+    item
+}
+
+/// The command one list act of the active library resolves.
+fn resolve(app: &mut App, act: &GuiListAct) -> Option<GuiLibraryCommand> {
+    crate::gui_core::test_support::with_stub_gui(app, |core| core.resolve_library_list(act))
+}
+
+/// Press the row or card `key` of the active library, as the window does.
+fn pick(app: &mut App, key: &str) {
+    let command =
+        resolve(app, &GuiListAct::Press(GuiRowKey::new(key))).expect("the press resolves a select");
+    crate::gui_core::test_support::apply_gui_library_command(app, command);
 }
 
 /// The row `key` names in `frame`.
@@ -345,5 +388,151 @@ fn the_list_frame_carries_the_row_the_hero_shows() {
         picked.hero.expect("the picked row's Hero paints").title,
         "B Movie",
         "the Hero shows the row the frame names"
+    );
+}
+
+/// Contract (change `library-summary-panel` design D4): the plain library's
+/// `Recent` tab holds the twenty newest dated items, newest first, and no
+/// undated item.
+#[test]
+fn the_recent_tab_holds_the_twenty_newest_dated_items() {
+    let _guard = TestStateDirGuard::new();
+    let mut items: Vec<EmbyItem> = (0..21)
+        .map(|age| dated(&format!("m-{age}"), &format!("Movie {age}"), age))
+        .collect();
+    items.push(movie("m-undated", "Aardvark", 1999));
+    let mut app = library_app(items);
+
+    let recent: Vec<String> = panel_of(&mut app)
+        .rows
+        .iter()
+        .map(|row| row.key.as_str().to_owned())
+        .collect();
+
+    assert_eq!(recent.len(), 20, "Recent caps at twenty items");
+    assert_eq!(
+        recent.first().map(String::as_str),
+        Some("emby-recent:m-0"),
+        "the newest dated item leads"
+    );
+    assert_eq!(
+        recent.last().map(String::as_str),
+        Some("emby-recent:m-19"),
+        "the twenty-first dated item and the undated one stay out"
+    );
+}
+
+/// Contract (change `library-summary-panel` design D4): the panel is the plain
+/// library's own, its cards are landscape, and the Favourites tab is absent
+/// until the library holds a favourite.
+#[test]
+fn the_panel_paints_landscape_recent_and_omits_an_empty_favourites() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = library_app(vec![
+        dated("m-1", "A Movie", 60),
+        dated("m-2", "B Movie", 0),
+    ]);
+
+    let summary = panel_of(&mut app);
+
+    assert_eq!(summary.id, GuiListId::new("summary:emby:0"));
+    assert_eq!(summary.art_shape, GuiSummaryArtShape::Landscape);
+    assert_eq!(
+        tabs_of(&summary),
+        [(GuiSummaryTab::Recent, 2)],
+        "an empty Favourites tab paints no tab"
+    );
+}
+
+/// Contract (change `library-summary-panel` design D4, D7): a `Recent` card's
+/// press keeps the item's Hero and leaves the flat list dark — the card's key
+/// names no flat row, so only the panel highlights it.
+#[test]
+fn a_panel_card_press_keeps_the_hero_and_leaves_the_flat_list_dark() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = library_app(vec![
+        dated("m-1", "A Movie", 60),
+        dated("m-2", "B Movie", 0),
+    ]);
+
+    pick(&mut app, "emby-recent:m-2");
+
+    let section = section_of(&mut app);
+    assert_eq!(
+        section.summary.map(|summary| summary.selected),
+        Some(Some(GuiRowKey::new("emby-recent:m-2"))),
+        "the pressed card holds the highlight"
+    );
+    assert_eq!(
+        section.list.selected, None,
+        "the flat list paints no highlight"
+    );
+    assert_eq!(
+        section.hero.map(|hero| hero.title),
+        Some("B Movie".to_owned()),
+        "the Hero still describes the card's item"
+    );
+}
+
+/// Contract (change `library-summary-panel` design D7): a flat row's press
+/// after a card's press highlights the list alone, so the panel's card no longer
+/// carries it.
+#[test]
+fn a_flat_row_press_after_a_card_press_highlights_only_the_list() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = library_app(vec![
+        dated("m-1", "A Movie", 60),
+        dated("m-2", "B Movie", 0),
+    ]);
+    pick(&mut app, "emby-recent:m-2");
+
+    pick(&mut app, "m-1");
+
+    let section = section_of(&mut app);
+    assert_eq!(
+        section.list.selected.map(|key| key.as_str().to_owned()),
+        Some("m-1".to_owned()),
+        "the flat list highlights the row the user pressed"
+    );
+    assert_eq!(
+        section.summary.map(|summary| summary.selected),
+        Some(None),
+        "the panel highlights no card"
+    );
+}
+
+/// Contract (change `library-summary-panel` design D4, D7): every item act a
+/// card can send names the card's own item through the plain library's flat
+/// resolver, so a card a repaint painted is never a stale row.
+#[test]
+fn a_panel_cards_item_acts_resolve_through_the_flat_resolver() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = library_app(vec![dated("m-1", "A Movie", 0)]);
+    let card = || GuiRowKey::new("emby-recent:m-1");
+    let row = |verb| GuiLibraryCommand::Row {
+        dest: GuiRowDestination::Emby { lib_idx: 0 },
+        verb,
+        id: "m-1".to_owned(),
+    };
+
+    assert_eq!(
+        resolve(&mut app, &GuiListAct::Activate(card())),
+        Some(row(GuiRowVerb::Play)),
+        "a card's double-click plays the item it paints"
+    );
+    assert_eq!(
+        resolve(&mut app, &GuiListAct::Menu(card())),
+        Some(GuiLibraryCommand::RowMenu {
+            row: GuiLibraryMenuRow::Emby("m-1".to_owned()),
+        }),
+        "a card's context menu names the item it paints"
+    );
+    assert_eq!(
+        resolve(
+            &mut app,
+            &GuiListAct::RowAction(card(), GuiRowActionId::Enqueue),
+        ),
+        Some(row(GuiRowVerb::Queue(QueueInsertAt::Tail))),
+        "a card's hover control runs the item's command"
     );
 }

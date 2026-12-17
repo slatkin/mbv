@@ -1,15 +1,20 @@
 //! Tests of the GUI Library's Favourites data path (emby-favourites design D6,
-//! D7, D8): the landing rule a failed first load and a failed in-place refresh
-//! follow, the collections-first Title-ordered rows, the id resolution that
-//! reads the store only while the library's view is Favourites, and the artist
-//! path a favourite music artist row's play runs. The Emby boundary is the
-//! in-memory mock transport, so no request leaves the process.
+//! D7, D8) and of the plain library's summary panel `Favourites` tab (change
+//! `library-summary-panel` design D4): the landing rule a failed first load and
+//! a failed in-place refresh follow, the collections-first Title-ordered rows,
+//! the id resolution that reads the store only while the library's destination
+//! paints its favourites, the panel tab's own order and live add and remove, the
+//! eager fetch an open and a Refresh start, and the artist path a favourite
+//! music artist row's play runs. The Emby boundary is the in-memory mock
+//! transport, so no request leaves the process.
 
 use super::*;
 use mbv_queue::ServiceKind;
 
+use crate::bridge::frame::summary::{GuiSummaryFrame, GuiSummaryTab};
 use crate::gui_core::gui_library::{FavouritesFetch, GuiSectionRequest, favourites_fetch};
 use mbv_client_core::config::TestStateDirGuard;
+use mbv_client_core::dispatch::library::stores::ClientLibraryEffect;
 use mbv_net::mock_http::MockHttp;
 
 const LIB_ID: &str = "lib-movies";
@@ -28,9 +33,8 @@ fn typed_item(id: &str, name: &str, item_type: &str) -> EmbyItem {
     item
 }
 
-/// A stub `App` whose movie library is the active destination, whose
-/// Favourites store holds `items`, and whose view is Favourites: the shape a
-/// press on the view dropdown leaves.
+/// A stub `App` whose movie library is the active destination and whose
+/// Favourites store holds `items`: the shape a landed favourites fetch leaves.
 fn favourites_app(items: Vec<EmbyItem>) -> App {
     let mut app = make_app_stub();
     let mut library = make_item("Movies", "CollectionFolder");
@@ -41,9 +45,75 @@ fn favourites_app(items: Vec<EmbyItem>) -> App {
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.favourites
             .insert(LIB_ID.to_string(), GuiSectionRequest::landed(items));
-        gui.library_views.insert(0, GuiLibraryView::Favourites);
     });
     app
+}
+
+/// The summary panel the active destination paints (change
+/// `library-summary-panel` design D4).
+fn panel_of(app: &mut App) -> GuiSummaryFrame {
+    crate::gui_core::test_support::with_stub_gui(app, GuiCore::gui_library_section)
+        .expect("the library paints its section")
+        .summary
+        .expect("the plain library paints its summary panel")
+}
+
+/// The tabs `summary` offers, in paint order: the category and the count its
+/// label trails.
+fn tabs_of(summary: &GuiSummaryFrame) -> Vec<(GuiSummaryTab, usize)> {
+    summary
+        .tabs
+        .iter()
+        .map(|tab| (tab.tab, tab.count))
+        .collect()
+}
+
+/// The tab the panel paints.
+fn active_tab(summary: &GuiSummaryFrame) -> Option<GuiSummaryTab> {
+    summary
+        .tabs
+        .iter()
+        .find(|tab| tab.active)
+        .map(|tab| tab.tab)
+}
+
+/// The stub's destination identity: the panel's stores key by it.
+fn identity() -> mbv_config::TabIdentity {
+    mbv_config::TabIdentity::ServiceLibrary {
+        kind: ServiceKind::Emby,
+        library_id: LIB_ID.to_string(),
+    }
+}
+
+/// Seed the favourites store with `items`.
+fn seed_store(items: Vec<EmbyItem>) {
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.favourites
+            .insert(LIB_ID.to_string(), GuiSectionRequest::landed(items));
+    });
+}
+
+/// Whether `library_id`'s favourites first load is in flight.
+fn favourites_loading(library_id: &str) -> bool {
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        matches!(
+            gui.favourites.get(library_id),
+            Some(GuiSectionRequest::Requesting)
+        )
+    })
+}
+
+/// Apply one favourite write's landing, as the core's effect drain does.
+fn land_favourite_change(app: &mut App, item_id: &str, favourite: bool) {
+    crate::gui_core::test_support::with_stub_gui(app, |core| {
+        core.gui.apply_library_effect(
+            &mut core.app,
+            ClientLibraryEffect::FavouriteChanged {
+                item_id: item_id.to_string(),
+                favourite,
+            },
+        );
+    });
 }
 
 /// The Favourites list the library paints.
@@ -153,9 +223,10 @@ fn a_failed_favourites_refresh_keeps_the_rows_already_held() {
     );
 }
 
-/// Contract (design D6, D8): a favourites id resolves only while that
-/// library's active view is Favourites, so a Music tree artist row whose id
-/// equals a favourite artist's id still resolves no item in All.
+/// Contract (design D6, D8; change `library-summary-panel` design D4): a
+/// grouped Music tree resolves a favourite id only while its view is
+/// Favourites, so a Music tree artist row whose id equals a favourite artist's
+/// id still resolves no item in All — the tree paints no summary panel.
 #[test]
 fn a_favourite_id_resolves_only_while_the_view_is_favourites() {
     let _guard = TestStateDirGuard::new();
@@ -165,6 +236,7 @@ fn a_favourite_id_resolves_only_while_the_view_is_favourites() {
     library.collection_type = "music".into();
     app.push_library_for_test(LibraryTab::new(library));
     app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
+    app.seed_music_levels_for_test(&["group", "album"]);
     let artist = typed_item("artist-1", "Metallica", "MusicArtist");
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.favourites.insert(
@@ -341,6 +413,10 @@ fn a_favourite_artist_rows_shuffle_fetches_the_artists_tracks() {
 /// The empty favourites answer the mock transport returns.
 const EMPTY_FAVOURITES: &str = r#"{"Items":[],"TotalRecordCount":0}"#;
 
+/// The favourites answer the mock transport returns: one favourite movie.
+const ONE_FAVOURITE: &str =
+    r#"{"Items":[{"Id":"m-1","Name":"A Movie","Type":"Movie"}],"TotalRecordCount":1}"#;
+
 /// Contract (design D7, spec "The Favourites view follows favourite changes"):
 /// opening a library whose stored view is Favourites fetches that list again,
 /// so a favourite added in another destination shows on the next opening.
@@ -387,4 +463,128 @@ fn a_favourites_fetch_holds_while_one_is_in_flight(
     });
 
     assert_eq!(favourites_fetch(request.as_ref(), refreshing), expected);
+}
+
+/// One dated item, added `secs_ago` seconds before the assertion: a smaller
+/// value is the newer item.
+fn dated(item: EmbyItem, secs_ago: u64) -> EmbyItem {
+    let mut item = item;
+    item.date_added = crate::gui_core::test_support::date_added_secs_ago(secs_ago);
+    item
+}
+
+/// Contract (change `library-summary-panel` design D4): the panel's Favourites
+/// tab keeps the list's own order — the collections first, then the media
+/// items, each group in Title order.
+#[test]
+fn the_panel_favourites_tab_puts_collections_first_in_title_order() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = favourites_app(vec![
+        typed_item("ep-a", "Alpha", "Episode"),
+        typed_item("series-z", "Zulu", "Series"),
+        typed_item("movie-b", "Beta", "Movie"),
+        typed_item("box-a", "Aaa", "BoxSet"),
+    ]);
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.set_summary_tab(identity(), GuiSummaryTab::Favourites);
+    });
+
+    let panel = panel_of(&mut app);
+
+    assert_eq!(
+        panel
+            .rows
+            .iter()
+            .map(|row| row.key.as_str())
+            .collect::<Vec<&str>>(),
+        [
+            "emby-fav:box-a",
+            "emby-fav:series-z",
+            "emby-fav:ep-a",
+            "emby-fav:movie-b"
+        ],
+        "the collections come first, each group in Title order"
+    );
+    assert_eq!(
+        tabs_of(&panel),
+        [(GuiSummaryTab::Recent, 0), (GuiSummaryTab::Favourites, 4)],
+        "the tab trails the number of rows it paints"
+    );
+}
+
+/// Contract (change `library-summary-panel` design D4, spec "Empty Favourites
+/// tab is omitted"): a favourite write that lands adds the panel's Favourites
+/// tab, so the panel follows the change without another open.
+#[test]
+fn a_favourite_change_adds_the_panel_tab() {
+    let _guard = TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.respond_when("Filters=IsFavorite", 200, ONE_FAVOURITE);
+    let (mut app, _cmd_rx) = emby_app_with_client(&http, LIB_ID, "musicvideos");
+    app.seed_gui_emby_roots_for_test(0, vec![dated(typed_item("m-1", "A Movie", "Movie"), 0)]);
+    seed_store(Vec::new());
+    assert_eq!(tabs_of(&panel_of(&mut app)), [(GuiSummaryTab::Recent, 1)]);
+
+    land_favourite_change(&mut app, "m-1", true);
+    wait_for_client_event(&mut app);
+
+    assert_eq!(
+        tabs_of(&panel_of(&mut app)),
+        [(GuiSummaryTab::Recent, 1), (GuiSummaryTab::Favourites, 1)],
+        "the landed write's refetch paints the new favourite"
+    );
+}
+
+/// Contract (change `library-summary-panel` design D4, spec "Removing the last
+/// favourite returns to Recent"): an empty Favourites tab disappears and the
+/// panel's active tab becomes Recent.
+#[test]
+fn removing_the_last_favourite_returns_the_panel_to_recent() {
+    let _guard = TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.respond_when("Filters=IsFavorite", 200, EMPTY_FAVOURITES);
+    let (mut app, _cmd_rx) = emby_app_with_client(&http, LIB_ID, "musicvideos");
+    app.seed_gui_emby_roots_for_test(0, vec![dated(typed_item("m-1", "A Movie", "Movie"), 0)]);
+    seed_store(vec![typed_item("m-1", "A Movie", "Movie")]);
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.set_summary_tab(identity(), GuiSummaryTab::Favourites);
+    });
+    assert_eq!(
+        active_tab(&panel_of(&mut app)),
+        Some(GuiSummaryTab::Favourites)
+    );
+
+    land_favourite_change(&mut app, "m-1", false);
+    wait_for_client_event(&mut app);
+
+    let panel = panel_of(&mut app);
+    assert_eq!(
+        tabs_of(&panel),
+        [(GuiSummaryTab::Recent, 1)],
+        "the empty Favourites tab paints no tab"
+    );
+    assert_eq!(
+        active_tab(&panel),
+        Some(GuiSummaryTab::Recent),
+        "the active tab falls back to Recent"
+    );
+}
+
+/// Contract (change `library-summary-panel` design D4): opening a plain Emby
+/// library starts its favourites fetch eagerly, so the panel offers the
+/// Favourites tab without the user asking for it.
+#[test]
+fn opening_a_plain_library_fetches_its_favourites_eagerly() {
+    let _guard = TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.respond_when("Filters=IsFavorite", 200, EMPTY_FAVOURITES);
+    let (mut app, _cmd_rx) = emby_app_with_client(&http, LIB_ID, "musicvideos");
+    app.seed_gui_emby_roots_for_test(0, vec![dated(typed_item("m-1", "A Movie", "Movie"), 0)]);
+
+    apply_gui_library_command(&mut app, GuiLibraryCommand::OpenDestination { position: 1 });
+
+    assert!(
+        favourites_loading(LIB_ID),
+        "the open starts the library's favourites first load"
+    );
 }

@@ -83,20 +83,11 @@ pub(in crate::gui_core::gui_library) fn favourites_projection(
     let Some(library_id) = app.emby_library_id(lib_idx) else {
         return GuiFavouritesProjection::default();
     };
-    let (items, loading) = match gui.favourites.get(library_id) {
-        Some(GuiSectionRequest::Landed(items)) => (items.as_slice(), false),
-        Some(GuiSectionRequest::Requesting) | None => (&[][..], true),
-    };
-    let mut items: Vec<&EmbyItem> = items.iter().collect();
-    // Collections first, then the media items, each group in the existing
-    // Title order (design D6, D9).
-    items.sort_by_cached_key(|item| {
-        (
-            !favourites_collection(item),
-            gui_title_sort_key(effective_sort_str(item)),
-            item.id.clone(),
-        )
-    });
+    let loading = !gui
+        .favourites
+        .get(library_id)
+        .is_some_and(GuiSectionRequest::is_landed);
+    let items = ordered_favourites(gui, library_id);
     let layout = favourites_list_layout(app, gui);
     let rows: Vec<GuiEmbyRow> = items
         .iter()
@@ -117,6 +108,31 @@ pub(in crate::gui_core::gui_library) fn favourites_projection(
         selected,
         hero,
     }
+}
+
+/// The library's landed favourites in the list's own order (design D6, D9;
+/// change `library-summary-panel` design D4): the collections first, then the
+/// media items, each group in Title order. The Favourites view and the summary
+/// panel's `Favourites` tab read this one order, so the two lists cannot drift.
+pub(in crate::gui_core::gui_library) fn ordered_favourites<'a>(
+    gui: &'a GuiClientState,
+    library_id: &str,
+) -> Vec<&'a EmbyItem> {
+    let mut items: Vec<&EmbyItem> = gui
+        .favourites
+        .get(library_id)
+        .map(GuiSectionRequest::items)
+        .unwrap_or_default()
+        .iter()
+        .collect();
+    items.sort_by_cached_key(|item| {
+        (
+            !favourites_collection(item),
+            gui_title_sort_key(effective_sort_str(item)),
+            item.id.clone(),
+        )
+    });
+    items
 }
 
 /// The List layout the Favourites list carries (design D10): the layout of the
@@ -215,14 +231,16 @@ fn start_favourites_fetch(
 }
 
 /// Flip this Client's own copies of `item_id` after a favourite write landed,
-/// then refetch the favourites list of a library whose open view is Favourites
-/// and whose list holds the row (emby-favourites design D4): the plain
-/// library's root lists, the Shows Recent rows, and the favourites store take the
-/// new value by id, and an unfavourited row leaves an open Favourites list
-/// through its refetch. App-held copies are the core helper's work; this is the
-/// GUI's own state. The Music album store holds the Service's neutral rows,
-/// which carry no favourite flag (add-subsonic-service design D1), so an album
-/// row's mark is the App's own.
+/// then refetch the favourites list of a library whose destination paints one
+/// (emby-favourites design D4; change `library-summary-panel` design D4): the
+/// plain library's root lists, the Shows Recent rows, and the favourites store
+/// take the new value by id, and a destination that paints its favourites — an
+/// open Favourites view, a Shows or feed-view tree, or the plain library's
+/// summary panel — refetches the list, so a removed last favourite hides it.
+/// App-held copies are the core helper's work; this is the GUI's own state. The
+/// Music album store holds the Service's neutral rows, which carry no favourite
+/// flag (add-subsonic-service design D1), so an album row's mark is the App's
+/// own.
 pub(crate) fn apply_favourite_change(
     app: &mut App,
     gui: &mut GuiClientState,
@@ -252,9 +270,10 @@ pub(crate) fn apply_favourite_change(
         }
     }
     // A plain library's open Favourites view refetches when it holds the item.
-    // A Shows tree or feed-view homevideos tree shows its Favourites section
-    // whenever it holds any favourite, so every such library that holds a list
-    // refetches: the item can be a new favourite or its last favourite.
+    // A Shows tree, a feed-view homevideos tree, or a plain library's summary
+    // panel shows its Favourites list whenever it holds any favourite, so every
+    // such library that holds a list refetches: the item can be a new favourite
+    // or its last favourite (change `library-summary-panel` design D4).
     let open: Vec<usize> = (0..app.emby_libraries().len())
         .filter(|lib_idx| {
             let Some(request) = app
@@ -265,6 +284,7 @@ pub(crate) fn apply_favourite_change(
             };
             super::tv::tv_library(app, *lib_idx)
                 || app.is_feed_home_video_library(*lib_idx)
+                || super::emby_projection::summary::paints_favourites_tab(app, *lib_idx)
                 || (super::library_view::paints_favourites(gui, *lib_idx)
                     && request.items().iter().any(|item| item.id == item_id))
         })

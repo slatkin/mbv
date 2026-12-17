@@ -21,9 +21,11 @@ mod feed_tree;
 pub(super) mod neutral;
 pub(super) mod resolve;
 pub(super) mod rows;
+pub(super) mod summary;
 
 pub(in crate::gui_core::gui_library) use self::feed_tree::keys::summary_video as feed_summary_video;
 pub(in crate::gui_core::gui_library) use self::feed_tree::select_row as select_feed_tree_row;
+pub(in crate::gui_core::gui_library) use self::summary::item_id as summary_item_id;
 
 use mbv_emby_model::EmbyItem;
 use mbv_ui_model::library_hero::ArtworkSource;
@@ -343,8 +345,10 @@ impl GuiCore {
         }
     }
 
-    /// The core's selected row (design D2, row 8.1): the stored pick while
-    /// the list still carries it, else none, so the Hero is hidden.
+    /// The core's selected row (design D2, row 8.1; change
+    /// `library-summary-panel` design D4): the stored pick while the destination
+    /// still paints it — a flat-list row, or an item the summary panel's
+    /// `Favourites` tab lists — else none, so the Hero is hidden.
     pub(in crate::gui_core::gui_library) fn emby_selected(
         &self,
         lib_idx: usize,
@@ -353,7 +357,10 @@ impl GuiCore {
         let selection = self.gui.emby_libs.get(&lib_idx)?;
         selection
             .picked_row
-            .resolve(|picked| rows.iter().any(|row| row.id == *picked))
+            .resolve(|picked| {
+                rows.iter().any(|row| row.id == *picked)
+                    || favourites_member(&self.app, &self.gui, lib_idx, picked).is_some()
+            })
             .cloned()
     }
 
@@ -390,7 +397,7 @@ impl GuiCore {
 }
 
 /// Whether the flat list's selected row is a summary panel card's pick (change
-/// `library-summary-panel` design D7): the stored band names both the movie the
+/// `library-summary-panel` design D7): the stored band names both the item the
 /// list highlights and a card's own key, so the panel alone paints it.
 fn summary_card_pick(gui: &GuiClientState, lib_idx: usize, selected: Option<&str>) -> bool {
     let Some(selected) = selected else {
@@ -399,7 +406,31 @@ fn summary_card_pick(gui: &GuiClientState, lib_idx: usize, selected: Option<&str
     gui.emby_libs
         .get(&lib_idx)
         .and_then(|selection| selection.picked_band.as_deref())
-        .is_some_and(|band| is_summary_row(band) && movies_item_id(band) == Some(selected))
+        .is_some_and(|band| summary_row_item(band) == Some(selected))
+}
+
+/// The item a summary panel card's key names (change `library-summary-panel`
+/// design D4, D7), over every destination whose panel this projection's flat
+/// list attaches: the Movies tree's card keys — never its letter rows, which the
+/// tree highlights — and the plain library's own.
+fn summary_row_item(row: &str) -> Option<&str> {
+    movies_item_id(row)
+        .filter(|_| is_summary_row(row))
+        .or_else(|| summary_item_id(row))
+}
+
+/// The favourites store's item `item_id` names in `lib_idx` (change
+/// `library-summary-panel` design D4): the summary panel's `Favourites` tab
+/// paints those rows beside the flat list, so a card's item resolves without the
+/// destination's view being Favourites.
+pub(in crate::gui_core::gui_library) fn favourites_member(
+    app: &App,
+    gui: &GuiClientState,
+    lib_idx: usize,
+    item_id: &str,
+) -> Option<(usize, EmbyItem)> {
+    super::favourites::favourites_item(gui, app.emby_library_id(lib_idx)?, item_id)
+        .map(|item| (lib_idx, item))
 }
 
 /// The Hero facts for one Emby item (row 8.1; emby-favourites design D6): the
@@ -463,12 +494,18 @@ pub(crate) fn emby_item_member(
         return feed_tree_item(app, gui, lib_idx, item_id).map(|item| (lib_idx, item));
     }
     if super::emby_aggregate::is_member_aggregate(app, lib_idx) {
-        return super::emby_aggregate::union_item(app, gui, lib_idx, item_id);
+        return super::emby_aggregate::union_item(app, gui, lib_idx, item_id)
+            .or_else(|| favourites_member(app, gui, lib_idx, item_id));
     }
+    // The summary panel's `Favourites` tab lists the library's favourites
+    // beside the flat list (change `library-summary-panel` design D4), and a
+    // favourite row can be an item the root listing does not hold — an episode,
+    // a song, a Series — so the store resolves it too.
     super::emby::stored_emby_root_items(gui, lib_idx)
         .find(|item| item.id == item_id)
         .cloned()
         .map(|item| (lib_idx, item))
+        .or_else(|| favourites_member(app, gui, lib_idx, item_id))
 }
 
 /// The feed-view library's video a command names (change

@@ -90,6 +90,23 @@ pub(in crate::gui_core::gui_library) fn resolve(
     {
         core.gui.emby_libs.entry(lib_idx).or_default().picked_band = None;
     }
+    // The plain library's own summary panel paints above this flat list too
+    // (change `library-summary-panel` design D4), so a card's branch-scoped key
+    // names the item it paints and the destination resolves its item acts over
+    // that item.
+    if presentation == LibraryPresentation::Flat
+        && let Some(command) = summary_card_act(core, lib_idx, act)
+    {
+        return Some(command);
+    }
+    // A flat row's press makes the flat list the pressed surface, so a summary
+    // panel card's stored band no longer holds the highlight (change
+    // `library-summary-panel` design D7).
+    if presentation == LibraryPresentation::Flat
+        && let GuiListAct::Press(_) = act
+    {
+        core.gui.emby_libs.entry(lib_idx).or_default().picked_band = None;
+    }
     let projection = core.gui_emby_projection(lib_idx);
     if projection.view.is_favourites_view() {
         return favourites::resolve(
@@ -123,6 +140,52 @@ pub(in crate::gui_core::gui_library) fn resolve(
         | GuiListAct::OpenRowsInView(_)
         | GuiListAct::RowChoice(..)
         // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
+        | GuiListAct::Drop(..) => None,
+    }
+}
+
+/// The command a plain library summary panel card's act runs (change
+/// `library-summary-panel` design D4, D7): the card's key carries the item's
+/// stable Service id, so its press selects that item into the Hero and keeps the
+/// card's key as the pressed band — the panel alone highlights it — while its
+/// other item acts name the item the flat list's own rows name. `None` for every
+/// act that names no card, which is what the flat list's own rows resolve.
+fn summary_card_act(
+    core: &mut GuiCore,
+    lib_idx: usize,
+    act: &GuiListAct,
+) -> Option<GuiLibraryCommand> {
+    match act {
+        GuiListAct::Press(key) => {
+            let item_id = super::summary_item_id(key.as_str())?.to_owned();
+            core.gui.emby_libs.entry(lib_idx).or_default().picked_band =
+                Some(key.as_str().to_owned());
+            Some(row_act(lib_idx, GuiRowVerb::Select, item_id))
+        }
+        GuiListAct::Activate(key) => Some(row_act(
+            lib_idx,
+            GuiRowVerb::Play,
+            super::summary_item_id(key.as_str())?.to_owned(),
+        )),
+        GuiListAct::Menu(key) => Some(GuiLibraryCommand::RowMenu {
+            row: GuiLibraryMenuRow::Emby(super::summary_item_id(key.as_str())?.to_owned()),
+        }),
+        GuiListAct::RowAction(key, action) => {
+            let item_id = super::summary_item_id(key.as_str())?;
+            let item = super::emby_item(&core.app, &core.gui, lib_idx, item_id)?;
+            row_action_of(lib_idx, item_id, super::rows::row_kind(&item), *action)
+        }
+        GuiListAct::Header(_)
+        | GuiListAct::Layout(_)
+        | GuiListAct::Choose(..)
+        | GuiListAct::RowsInView(_)
+        | GuiListAct::SetMarks(..)
+        | GuiListAct::Toggle(..)
+        | GuiListAct::Rename(..)
+        | GuiListAct::Reorder(..)
+        | GuiListAct::OpenCollection(..)
+        | GuiListAct::OpenRowsInView(_)
+        | GuiListAct::RowChoice(..)
         | GuiListAct::Drop(..) => None,
     }
 }
@@ -217,16 +280,28 @@ fn row_action(
     action: GuiRowActionId,
 ) -> Option<GuiLibraryCommand> {
     let row = item_row(list, key)?;
+    row_action_of(lib_idx, &row.id, row.kind, action)
+}
+
+/// The command one row's hover control runs (design D3, D4), by the item the
+/// row names and the kind it paints: the flat list's own rows and the summary
+/// panel's cards resolve the same controls.
+fn row_action_of(
+    lib_idx: usize,
+    id: &str,
+    kind: GuiEmbyRowKind,
+    action: GuiRowActionId,
+) -> Option<GuiLibraryCommand> {
     match action {
-        GuiRowActionId::Play => Some(row_act(lib_idx, GuiRowVerb::Play, row.id.clone())),
+        GuiRowActionId::Play => Some(row_act(lib_idx, GuiRowVerb::Play, id.to_owned())),
         GuiRowActionId::Enqueue => Some(row_act(
             lib_idx,
             GuiRowVerb::Queue(QueueInsertAt::Tail),
-            row.id.clone(),
+            id.to_owned(),
         )),
         GuiRowActionId::Shuffle => {
-            (row.kind == GuiEmbyRowKind::Collection).then(|| GuiLibraryCommand::Shuffle {
-                row: GuiLibraryMenuRow::Emby(row.id.clone()),
+            (kind == GuiEmbyRowKind::Collection).then(|| GuiLibraryCommand::Shuffle {
+                row: GuiLibraryMenuRow::Emby(id.to_owned()),
             })
         }
         // A plain Emby library offers no delete control on a row.
