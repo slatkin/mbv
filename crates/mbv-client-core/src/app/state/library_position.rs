@@ -332,8 +332,10 @@ impl App {
     }
 
     /// Tab-activation refresh for the podcast tab (design D5): drop the
-    /// committed scope's required shows' landed episode caches, then re-arm
-    /// the bounded fan-out. A show with a fetch still in flight keeps its
+    /// committed scope's required shows' landed episode caches and their
+    /// fetch-failure marks — the unforced fan-out skips a failed show, so the
+    /// refresh is what retries it — then re-arm the bounded fan-out. A show
+    /// with a fetch still in flight keeps its
     /// single request: stripping its mark here would re-request it and let
     /// the orphaned response clear the new request's mark, multiplying
     /// requests across tab ping-pong — the in-flight response lands into the
@@ -349,6 +351,7 @@ impl App {
         for id in &required {
             if !state.detail_loading_ids.contains_key(id) {
                 state.detail_cache.remove(id);
+                state.detail_failed_ids.remove(id);
             }
         }
         self.start_audiobookshelf_podcast_fan_out(index);

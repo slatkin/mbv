@@ -162,6 +162,40 @@ fn clearing_a_detail_failure_retries_the_show() {
 }
 
 #[test]
+fn tab_refresh_retries_a_show_whose_fetch_failed() {
+    let mut app = unfetched_podcast_app(2);
+    app.start_audiobookshelf_podcast_fan_out(0);
+    let failed_request = app.audiobookshelf_browse[0].detail_loading_ids["show-0"];
+    app.handle_lib_event(
+        LibEvent::Audiobookshelf(AudiobookshelfEvent::DetailFetched {
+            generation: app.audiobookshelf_runtime.generation(),
+            request: failed_request,
+            library_item_id: "show-0".into(),
+            result: Err(fetch_error()),
+        }),
+        None,
+    );
+    assert!(
+        app.audiobookshelf_browse[0]
+            .detail_failed_ids
+            .contains("show-0")
+    );
+
+    app.activate_audiobookshelf_position(0);
+
+    let retried = app.audiobookshelf_browse[0].detail_loading_ids["show-0"];
+    assert!(
+        retried > failed_request,
+        "the tab refresh retries the failed show under a fresh serial"
+    );
+    assert!(
+        !app.audiobookshelf_browse[0]
+            .detail_failed_ids
+            .contains("show-0")
+    );
+}
+
+#[test]
 fn fan_out_skips_cached_and_in_flight_shows() {
     let mut app = unfetched_podcast_app(6);
     app.audiobookshelf_browse[0].cache_detail("show-0".into(), Vec::new());
