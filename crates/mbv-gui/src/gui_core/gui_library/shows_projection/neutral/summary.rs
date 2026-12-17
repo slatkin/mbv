@@ -9,15 +9,13 @@
 //! the rows each tab hands it, at the layout the panel's stored mode names so a
 //! card's read and its in-flight fetch address one image cache key (design D5).
 
-use crate::bridge::frame::library::{GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame};
 use crate::bridge::frame::list::{
-    GuiHomeRowStateFrame, GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId,
-    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+    GuiHomeRowStateFrame, GuiListRowFrame, GuiRowActionId, GuiRowKey,
 };
 use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryTab};
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_library::launch::destinations::destination_identity;
-use crate::gui_core::gui_library::neutral_common::child_count_text;
+use crate::gui_core::gui_library::neutral_common::{child_count_text, item_row as card_row};
 use crate::gui_core::gui_library::summary::{self, Category};
 use crate::gui_core::{GuiDestinationKind, GuiShowsProjection, GuiShowsRow, GuiShowsSeries};
 
@@ -92,71 +90,36 @@ fn favourites_rows(projection: &GuiShowsProjection) -> Vec<GuiListRowFrame> {
 /// Series Hero, with its poster, its season count as the subtitle, and the
 /// playable controls a series offers.
 fn series_row(series: &GuiShowsSeries) -> GuiListRowFrame {
-    GuiListRowFrame {
-        key: GuiRowKey::new(series_row_id(ShowsBranch::Favourites, &series.id)),
-        role: GuiRowRole::Leaf,
-        depth: 0,
-        cells: GuiRowCellsFrame {
-            number: None,
-            title: series.title.clone(),
-            subtitle: series
-                .season_count
-                .map(|count| child_count_text(count, "season")),
-            facts: Vec::new(),
-            trailing: None,
-        },
-        columns: Vec::new(),
-        description: None,
-        play: Some(GuiHomeRowStateFrame::from(&series.state)),
-        playing: false,
-        span: None,
-        art: Some(row_thumb_frame(
-            &GuiRowArtFrame::from(&series.art),
-            GuiRowMediaKindFrame::from(series.media),
-        )),
-        expandable: false,
-        hover_actions: GuiRowActionsFrame {
-            actions: vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
-            toggle: false,
-        },
-    }
+    card_row(
+        series_row_id(ShowsBranch::Favourites, &series.id),
+        series.title.clone(),
+        series
+            .season_count
+            .map(|count| child_count_text(count, "season")),
+        None,
+        Some(GuiHomeRowStateFrame::from(&series.state)),
+        &series.art,
+        series.media,
+        vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
+    )
 }
 
 /// One episode or premiere card (design D4): its art, its date, and the played
 /// or resume state the tab's Hide played toggle reads. A display-only premiere
 /// offers no hover action and paints no state.
 fn item_row(key: String, row: &GuiShowsRow, playable: bool) -> GuiListRowFrame {
-    GuiListRowFrame {
-        key: GuiRowKey::new(key),
-        role: GuiRowRole::Leaf,
-        depth: 0,
-        cells: GuiRowCellsFrame {
-            number: None,
-            title: row.title.clone(),
-            subtitle: row.subtitle.clone(),
-            facts: Vec::new(),
-            trailing: row.date.clone().map(|date| GuiMetaSegmentFrame {
-                text: date,
-                kind: GuiMetaKindFrame::Date,
-            }),
+    card_row(
+        key,
+        row.title.clone(),
+        row.subtitle.clone(),
+        row.date.clone(),
+        playable.then(|| GuiHomeRowStateFrame::from(&row.state)),
+        &row.art,
+        row.media,
+        if playable {
+            vec![GuiRowActionId::Play, GuiRowActionId::Enqueue]
+        } else {
+            Vec::new()
         },
-        columns: Vec::new(),
-        description: None,
-        play: playable.then(|| GuiHomeRowStateFrame::from(&row.state)),
-        playing: false,
-        span: None,
-        art: Some(row_thumb_frame(
-            &GuiRowArtFrame::from(&row.art),
-            GuiRowMediaKindFrame::from(row.media),
-        )),
-        expandable: false,
-        hover_actions: GuiRowActionsFrame {
-            actions: if playable {
-                vec![GuiRowActionId::Play, GuiRowActionId::Enqueue]
-            } else {
-                Vec::new()
-            },
-            toggle: false,
-        },
-    }
+    )
 }

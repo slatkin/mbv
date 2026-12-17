@@ -26,7 +26,7 @@ use super::artwork::{
 };
 use super::feeds_projection::{GuiFeedEntryId, feed_entry_matches};
 use super::home::GuiHomeRowId;
-use super::library_presentation::library_presentation;
+use super::library_presentation::{LibraryPresentation, library_presentation};
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::podcasts_projection::GuiPodcastEpisodeId;
 use super::shows_projection::keys::{ShowsPick, premiere_key, row_pick};
@@ -209,18 +209,11 @@ fn row_source(
         GuiRowArtScope::Home => home_row_source(app, id),
         GuiRowArtScope::Emby => emby_list_row_source(app, gui, id),
         GuiRowArtScope::Music => music_row_source(app, id),
-        // The panel's rows name the branch-scoped keys its destinations mint
-        // (design D5 of `library-summary-panel`): the Shows Recent, Upcoming,
-        // and Favourites keys, the Movies Recent and Favourites keys, the
-        // feed-view Recent and Favourites keys, the plain library's Recent and
-        // Favourites keys, and the Podcasts Recent keys resolve through the same
-        // readers their lists' rows use, and a destination that paints a panel
-        // adds its own keys here as its projection lands.
-        GuiRowArtScope::Shows | GuiRowArtScope::Summary => shows_row_source(app, gui, id)
-            .or_else(|| movies_row_source(app, gui, id))
-            .or_else(|| feed_summary_row_source(app, gui, id))
-            .or_else(|| emby_summary_row_source(app, gui, id))
-            .or_else(|| podcast_summary_row_source(app, id)),
+        // The panel's rows name the branch-scoped keys the active destination
+        // mints (design D5 of `library-summary-panel`), so its own reader names
+        // them back. The Shows tree's rows are the Shows destination's alone.
+        GuiRowArtScope::Shows => shows_row_source(app, gui, id),
+        GuiRowArtScope::Summary => summary_row_source(app, gui, id),
         GuiRowArtScope::Podcasts => podcast_row_source(app, id),
         GuiRowArtScope::Audiobooks => {
             let lib_idx = super::audiobooks_projection::audiobooks_destination(app)?;
@@ -245,6 +238,43 @@ fn row_source(
 fn emby_list_row_source(app: &App, gui: &GuiClientState, id: &str) -> Option<GuiRowSource> {
     let lib_idx = active_library_index(app)?;
     emby_row_source(&super::emby_projection::emby_item(app, gui, lib_idx, id)?)
+}
+
+/// The row art source of a summary panel card (design D5 of
+/// `library-summary-panel`): the destination whose panel paints is the one that
+/// minted the key, so its own reader names it back.
+fn summary_row_source(app: &App, gui: &GuiClientState, row: &str) -> Option<GuiRowSource> {
+    match super::tabs::active_destination(app)? {
+        super::GuiDestinationKind::Shows { .. } => shows_row_source(app, gui, row),
+        super::GuiDestinationKind::Podcasts { .. } => podcast_summary_row_source(app, row),
+        super::GuiDestinationKind::Library { lib_idx } => {
+            library_summary_row_source(app, gui, lib_idx, row)
+        }
+        // A destination that paints no panel mints no card key.
+        super::GuiDestinationKind::Home
+        | super::GuiDestinationKind::Music { .. }
+        | super::GuiDestinationKind::Audiobooks { .. }
+        | super::GuiDestinationKind::Feeds => None,
+    }
+}
+
+/// The row art source of an Emby library's panel card (design D5 of
+/// `library-summary-panel`): which of the three library panels paints decides
+/// the keys it mints — the grouped Movies tree's, the feed-view tree's, or the
+/// plain flat list's.
+fn library_summary_row_source(
+    app: &App,
+    gui: &GuiClientState,
+    lib_idx: usize,
+    row: &str,
+) -> Option<GuiRowSource> {
+    match library_presentation(app, gui, lib_idx) {
+        LibraryPresentation::Flat => emby_summary_row_source(app, gui, row),
+        LibraryPresentation::FeedTree => feed_summary_row_source(app, gui, row),
+        LibraryPresentation::MoviesTree | LibraryPresentation::MoviesFlat => {
+            movies_row_source(app, gui, row)
+        }
+    }
 }
 
 /// The row art source of a Shows tree row (design D5), by its row key: a

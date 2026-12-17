@@ -84,6 +84,32 @@ pub(in crate::gui_core::gui_library) struct Category {
     pub rows: Vec<GuiListRowFrame>,
 }
 
+/// The tabs a plain library's panel offers (design D4), from its row sources:
+/// `Recent` always, and `Favourites` only while the library holds one. The
+/// counts, the tab order, and the active tab are [`build`]'s, so a destination
+/// whose panel offers exactly these two hands over its rows and nothing else.
+pub(in crate::gui_core::gui_library) fn recent_and_favourites(
+    art_shape: GuiSummaryArtShape,
+    recent: Vec<GuiListRowFrame>,
+    favourites: Vec<GuiListRowFrame>,
+) -> Vec<Category> {
+    let mut tabs = vec![Category {
+        tab: GuiSummaryTab::Recent,
+        art_shape,
+        supports_hide_played: true,
+        rows: recent,
+    }];
+    if !favourites.is_empty() {
+        tabs.push(Category {
+            tab: GuiSummaryTab::Favourites,
+            art_shape,
+            supports_hide_played: true,
+            rows: favourites,
+        });
+    }
+    tabs
+}
+
 /// The panel `id` names (design D1): its tabs in paint order with their counts,
 /// the destination's stored mode, the active tab's Hide played state, art
 /// shape, and pick, and the active tab's rows.

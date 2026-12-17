@@ -19,7 +19,7 @@ use mbv_client_core::App;
 use mbv_emby_model::EmbyItem;
 
 use crate::bridge::frame::list::{GuiListRowFrame, GuiRowKey};
-use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryTab};
+use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame};
 use crate::gui_core::GuiCore;
 use crate::gui_core::GuiDestinationKind;
 use crate::gui_core::gui_library::emby_projection::neutral::{PLAIN_COLUMNS, item_row};
@@ -27,7 +27,7 @@ use crate::gui_core::gui_library::emby_projection::rows::plain_row;
 use crate::gui_core::gui_library::emby_projection::summary::{pressed_card, recent_items};
 use crate::gui_core::gui_library::launch::destinations::destination_identity;
 use crate::gui_core::gui_library::list_layout::GuiListLayout;
-use crate::gui_core::gui_library::summary::{self, Category};
+use crate::gui_core::gui_library::summary;
 
 use super::super::keys::{favourite_row_id, recent_row_id};
 use super::super::movie_catalog;
@@ -44,30 +44,20 @@ pub(in crate::gui_core::gui_library) fn frame(
     let state = summary::state(&core.gui, &identity);
     let layout = summary::row_layout(state);
     let catalog = movie_catalog(&core.app, &core.gui, lib_idx);
-    let mut tabs = vec![Category {
-        tab: GuiSummaryTab::Recent,
-        art_shape: GuiSummaryArtShape::Portrait,
-        supports_hide_played: true,
-        rows: recent_items(&catalog.items)
+    let tabs = summary::recent_and_favourites(
+        GuiSummaryArtShape::Portrait,
+        recent_items(&catalog.items)
             .into_iter()
             .map(|item| movie_row(&core.app, layout, recent_row_id(&item.id), item))
             .collect(),
-    }];
-    let favourites: Vec<GuiListRowFrame> = catalog
-        .items
-        .iter()
-        .copied()
-        .filter(|item| item.is_favorite)
-        .map(|item| movie_row(&core.app, layout, favourite_row_id(&item.id), item))
-        .collect();
-    if !favourites.is_empty() {
-        tabs.push(Category {
-            tab: GuiSummaryTab::Favourites,
-            art_shape: GuiSummaryArtShape::Portrait,
-            supports_hide_played: true,
-            rows: favourites,
-        });
-    }
+        catalog
+            .items
+            .iter()
+            .copied()
+            .filter(|item| item.is_favorite)
+            .map(|item| movie_row(&core.app, layout, favourite_row_id(&item.id), item))
+            .collect(),
+    );
     Some(summary::frame(
         summary::list_id("movies", lib_idx),
         state,

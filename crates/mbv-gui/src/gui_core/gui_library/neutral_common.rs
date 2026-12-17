@@ -1,17 +1,21 @@
 //! Frame builders that more than one section's neutral projection paints the
-//! same way: the Hero's action row, its larger unit's name and its short facts
-//! as meta entries, a letter heading, a duration segment, and the
+//! same way: an item row, the Hero's action row, its larger unit's name and its
+//! short facts as meta entries, a letter heading, a duration segment, and the
 //! rolling-window options a Homevideos band and the summary panel's toolbar
 //! share.
 
 use crate::bridge::frame::hero::{
     GuiHeroActionFrame, GuiHeroActionId, GuiHeroFactRowFrame, GuiHeroMetaFrame,
 };
+use crate::bridge::frame::library::{GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame};
 use crate::bridge::frame::list::{
-    GuiListHeadingFrame, GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame,
-    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiServiceMarkFrame,
+    GuiHomeRowStateFrame, GuiListHeadingFrame, GuiListRowFrame, GuiMetaKindFrame,
+    GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
+    GuiRowRole, GuiServiceMarkFrame,
 };
 use crate::gui_core::GuiHeroFacts;
+
+use super::artwork::{GuiRowArt, GuiRowMediaKind};
 use mbv_ui_model::feed::IncomingWindow;
 
 /// The child count a tree parent row paints: `32 albums`, in the singular when
@@ -35,6 +39,56 @@ pub(in crate::gui_core) fn child_count_segment(count: usize, noun: &str) -> GuiM
 /// child.
 pub(super) fn child_count(count: usize, noun: &str) -> Option<GuiMetaSegmentFrame> {
     (count > 0).then(|| child_count_segment(count, noun))
+}
+
+/// One item row (change `library-summary-panel` design D4): a flat `Leaf` at
+/// depth zero that paints the item's own labels, its date, its play state, its
+/// art, and its hover controls, and no number, fact run, column, description,
+/// span, or child. A summary panel's card and a flat list's row are the one
+/// shape, so each row builder hands over what its item says and nothing else.
+///
+/// `trailing` is the row's date, which paints as its `Date` segment. A caller
+/// that places the row under a band — the Podcasts tree's episode rows — sets
+/// its role and depth after the build.
+pub(in crate::gui_core::gui_library) fn item_row(
+    key: String,
+    title: String,
+    subtitle: Option<String>,
+    trailing: Option<String>,
+    play: Option<GuiHomeRowStateFrame>,
+    art: &GuiRowArt,
+    media: GuiRowMediaKind,
+    actions: Vec<GuiRowActionId>,
+) -> GuiListRowFrame {
+    GuiListRowFrame {
+        key: GuiRowKey::new(key),
+        role: GuiRowRole::Leaf,
+        depth: 0,
+        cells: GuiRowCellsFrame {
+            number: None,
+            title,
+            subtitle,
+            facts: Vec::new(),
+            trailing: trailing.map(|text| GuiMetaSegmentFrame {
+                text,
+                kind: GuiMetaKindFrame::Date,
+            }),
+        },
+        columns: Vec::new(),
+        description: None,
+        play,
+        playing: false,
+        span: None,
+        art: Some(row_thumb_frame(
+            &GuiRowArtFrame::from(art),
+            GuiRowMediaKindFrame::from(media),
+        )),
+        expandable: false,
+        hover_actions: GuiRowActionsFrame {
+            actions,
+            toggle: false,
+        },
+    }
 }
 
 /// The gap between two sections: a `Spacer` row, which paints no cell, takes no

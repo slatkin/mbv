@@ -53,23 +53,22 @@ use mbv_ui_model::ui_util::row_date;
 use crate::bridge::frame::hero::{GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFrame};
 use crate::bridge::frame::list::{
     GuiHomeRowStateFrame, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListId,
-    GuiListNoticeFrame, GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiMetaKindFrame,
-    GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
-    GuiRowRole, GuiServiceMarkFrame,
+    GuiListNoticeFrame, GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiMetaSegmentFrame,
+    GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+    GuiServiceMarkFrame,
 };
 use crate::gui_core::GuiListSort;
 use crate::gui_core::gui_client_state::GuiClientState;
-use crate::gui_core::gui_library::artwork::{catalog_show_row_source, row_art};
+use crate::gui_core::gui_library::artwork::{GuiRowMediaKind, catalog_show_row_source, row_art};
 use crate::gui_core::gui_library::list_layout::GuiListLayout;
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::neutral_common::child_count;
 use crate::gui_core::gui_library::neutral_common::heading_mark;
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
+use crate::gui_core::gui_library::neutral_common::item_row;
 use crate::gui_core::gui_library::neutral_common::{fact_rows, hero_meta};
 
-use crate::bridge::frame::library::{
-    GuiArtShapeFrame, GuiLibrarySection, GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame,
-};
+use crate::bridge::frame::library::{GuiArtShapeFrame, GuiLibrarySection};
 use crate::gui_core::{GuiCore, GuiPodcastsHero};
 
 use self::summary::frame as summary_frame;
@@ -381,45 +380,34 @@ pub(super) fn episode_row(
         row.episode.episode_id.clone(),
     ));
     let row_state = super::episode_row_state(progress, row.episode.duration_seconds);
-    let (role, depth, subtitle) = match row.place {
-        EpisodePlace::Band => (
-            GuiRowRole::Root,
-            1,
-            super::episode_duration(row.episode.duration_seconds, progress, &row_state),
-        ),
-        EpisodePlace::Card => (GuiRowRole::Leaf, 0, row.show.map(|show| show.title.clone())),
+    let subtitle = match row.place {
+        EpisodePlace::Band => {
+            super::episode_duration(row.episode.duration_seconds, progress, &row_state)
+        }
+        EpisodePlace::Card => row.show.map(|show| show.title.clone()),
     };
-    GuiListRowFrame {
-        key: GuiRowKey::new(row.key),
-        role,
-        depth,
-        cells: GuiRowCellsFrame {
-            number: None,
-            title: row.episode.title.clone(),
-            subtitle,
-            facts: Vec::new(),
-            trailing: row_date(row.episode.published_at).map(|date| GuiMetaSegmentFrame {
-                text: date,
-                kind: GuiMetaKindFrame::Date,
-            }),
-        },
-        columns: Vec::new(),
-        description: None,
-        play: Some(GuiHomeRowStateFrame::from(&row_state)),
-        playing: false,
-        span: None,
-        art: Some(row_thumb_frame(
-            &GuiRowArtFrame::from(&row_art(
-                app,
-                row.layout,
-                row.show.and_then(catalog_show_row_source).as_ref(),
-            )),
-            GuiRowMediaKindFrame::Audio,
-        )),
-        expandable: false,
-        hover_actions: GuiRowActionsFrame {
-            actions: vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
-            toggle: false,
+    let card = item_row(
+        row.key,
+        row.episode.title.clone(),
+        subtitle,
+        row_date(row.episode.published_at),
+        Some(GuiHomeRowStateFrame::from(&row_state)),
+        &row_art(
+            app,
+            row.layout,
+            row.show.and_then(catalog_show_row_source).as_ref(),
+        ),
+        GuiRowMediaKind::Audio,
+        vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
+    );
+    match row.place {
+        EpisodePlace::Card => card,
+        // A band row sits at depth one under its show's band, which already
+        // names the show (design D4).
+        EpisodePlace::Band => GuiListRowFrame {
+            role: GuiRowRole::Root,
+            depth: 1,
+            ..card
         },
     }
 }

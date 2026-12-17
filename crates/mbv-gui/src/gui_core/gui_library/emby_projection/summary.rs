@@ -20,14 +20,14 @@ use mbv_emby_model::EmbyItem;
 use mbv_ui_model::home_latest::emby_date_added_secs;
 
 use crate::bridge::frame::list::{GuiListRowFrame, GuiRowKey};
-use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryTab};
+use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame};
 use crate::gui_core::GuiCore;
 use crate::gui_core::GuiDestinationKind;
 use crate::gui_core::gui_client_state::GuiClientState;
 use crate::gui_core::gui_library::launch::destinations::destination_identity;
 use crate::gui_core::gui_library::list_layout::GuiListLayout;
 use crate::gui_core::gui_library::list_sort::GuiListSort;
-use crate::gui_core::gui_library::summary::{self, Category};
+use crate::gui_core::gui_library::summary;
 
 use super::neutral::{PLAIN_COLUMNS, item_row};
 use super::rows::plain_row;
@@ -51,27 +51,17 @@ pub(in crate::gui_core::gui_library) fn frame(
     let identity = destination_identity(&core.app, GuiDestinationKind::Library { lib_idx })?;
     let state = summary::state(&core.gui, &identity);
     let layout = summary::row_layout(state);
-    let mut tabs = vec![Category {
-        tab: GuiSummaryTab::Recent,
-        art_shape: GuiSummaryArtShape::Landscape,
-        supports_hide_played: true,
-        rows: recent_items(&library_items(&core.app, &core.gui, lib_idx))
+    let tabs = summary::recent_and_favourites(
+        GuiSummaryArtShape::Landscape,
+        recent_items(&library_items(&core.app, &core.gui, lib_idx))
             .into_iter()
             .map(|item| card_row(&core.app, layout, recent_row_id(&item.id), item))
             .collect(),
-    }];
-    let favourites: Vec<GuiListRowFrame> = favourite_items(&core.app, &core.gui, lib_idx)
-        .into_iter()
-        .map(|item| card_row(&core.app, layout, favourite_row_id(&item.id), item))
-        .collect();
-    if !favourites.is_empty() {
-        tabs.push(Category {
-            tab: GuiSummaryTab::Favourites,
-            art_shape: GuiSummaryArtShape::Landscape,
-            supports_hide_played: true,
-            rows: favourites,
-        });
-    }
+        favourite_items(&core.app, &core.gui, lib_idx)
+            .into_iter()
+            .map(|item| card_row(&core.app, layout, favourite_row_id(&item.id), item))
+            .collect(),
+    );
     Some(summary::frame(
         summary::list_id("emby", lib_idx),
         state,

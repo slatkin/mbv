@@ -25,7 +25,7 @@ use mbv_ui_model::feed_age::current_time_secs;
 use mbv_ui_model::home_latest::emby_date_added_secs;
 
 use crate::bridge::frame::list::{GuiListRowFrame, GuiRowKey};
-use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryTab};
+use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame};
 use crate::gui_core::GuiDestinationKind;
 use crate::gui_core::gui_client_state::GuiClientState;
 use crate::gui_core::gui_library::emby_feed::incoming_window;
@@ -33,7 +33,7 @@ use crate::gui_core::gui_library::launch::destinations::destination_identity;
 use crate::gui_core::gui_library::list_layout::GuiListLayout;
 use crate::gui_core::gui_library::list_sort::GuiListSort;
 use crate::gui_core::gui_library::request::GuiSectionRequest;
-use crate::gui_core::gui_library::summary::{self, Category};
+use crate::gui_core::gui_library::summary;
 
 use super::super::neutral::item_row;
 use super::super::root_folder_names;
@@ -51,35 +51,25 @@ pub(super) fn frame(app: &App, gui: &GuiClientState, lib_idx: usize) -> Option<G
     let window = incoming_window(app, gui, lib_idx);
     let feed = app.emby_library_feed_home_video(lib_idx);
     let programmes: HashMap<&str, &str> = root_folder_names(app, lib_idx).into_iter().collect();
-    let mut tabs = vec![Category {
-        tab: GuiSummaryTab::Recent,
-        art_shape: GuiSummaryArtShape::Landscape,
-        supports_hide_played: true,
-        rows: recent_items(feed, window)
+    let tabs = summary::recent_and_favourites(
+        GuiSummaryArtShape::Landscape,
+        recent_items(feed, window)
             .into_iter()
             .map(|item| card_row(app, layout, item, &programmes, keys::recent_video(&item.id)))
             .collect(),
-    }];
-    let favourites: Vec<GuiListRowFrame> = favourites_items(app, gui, lib_idx)
-        .into_iter()
-        .map(|item| {
-            card_row(
-                app,
-                layout,
-                item,
-                &programmes,
-                keys::favourites_video(&item.id),
-            )
-        })
-        .collect();
-    if !favourites.is_empty() {
-        tabs.push(Category {
-            tab: GuiSummaryTab::Favourites,
-            art_shape: GuiSummaryArtShape::Landscape,
-            supports_hide_played: true,
-            rows: favourites,
-        });
-    }
+        favourites_items(app, gui, lib_idx)
+            .into_iter()
+            .map(|item| {
+                card_row(
+                    app,
+                    layout,
+                    item,
+                    &programmes,
+                    keys::favourites_video(&item.id),
+                )
+            })
+            .collect(),
+    );
     Some(summary::frame_with_window(
         summary::list_id("feed", lib_idx),
         state,

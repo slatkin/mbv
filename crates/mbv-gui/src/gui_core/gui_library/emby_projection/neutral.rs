@@ -78,15 +78,12 @@ use crate::bridge::frame::hero::{
     GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFavouriteFrame, GuiHeroFrame,
 };
 use crate::bridge::frame::library::collections::collections_choice;
-use crate::bridge::frame::library::{
-    GuiArtShapeFrame, GuiLibrarySection, GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame,
-};
+use crate::bridge::frame::library::{GuiArtShapeFrame, GuiLibrarySection};
 use crate::bridge::frame::list::{
     GUI_RAIL_LETTERS, GuiChoiceFrame, GuiFactColumn, GuiHomeRowStateFrame, GuiLetterFrame,
     GuiLettersFrame, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListId,
     GuiListNoticeFrame, GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiMetaKindFrame,
-    GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
-    GuiRowRole, GuiServiceMarkFrame,
+    GuiMetaSegmentFrame, GuiRowActionId, GuiRowKey, GuiServiceMarkFrame,
 };
 use crate::gui_core::gui_library::library_presentation::{
     LibraryPresentation, library_presentation,
@@ -96,6 +93,7 @@ use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as noti
 use crate::gui_core::gui_library::movies_projection;
 use crate::gui_core::gui_library::movies_projection::neutral::view_switch as movies_view_switch;
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
+use crate::gui_core::gui_library::neutral_common::item_row as flat_row;
 use crate::gui_core::gui_library::neutral_common::{
     fact_rows, heading_mark, hero_meta, letter_heading,
 };
@@ -338,33 +336,21 @@ pub(in crate::gui_core::gui_library) fn item_row(
     columns: &[GuiFactColumn],
 ) -> GuiListRowFrame {
     GuiListRowFrame {
-        key: GuiRowKey::new(row.id.clone()),
-        role: GuiRowRole::Leaf,
-        depth: 0,
-        cells: GuiRowCellsFrame {
-            number: None,
-            title: row.title.clone(),
-            subtitle: row.subtitle.clone(),
-            facts: Vec::new(),
-            trailing: None,
-        },
         columns: columns
             .iter()
             .map(|column| row_fact(row, *column))
             .collect(),
         description: row.description.clone(),
-        play: Some(GuiHomeRowStateFrame::from(&row.state)),
-        playing: false,
-        span: None,
-        art: Some(row_thumb_frame(
-            &GuiRowArtFrame::from(&row.art),
-            GuiRowMediaKindFrame::from(row.media),
-        )),
-        expandable: false,
-        hover_actions: GuiRowActionsFrame {
-            actions: item_actions(row.kind),
-            toggle: false,
-        },
+        ..flat_row(
+            row.id.clone(),
+            row.title.clone(),
+            row.subtitle.clone(),
+            None,
+            Some(GuiHomeRowStateFrame::from(&row.state)),
+            &row.art,
+            row.media,
+            item_actions(row.kind),
+        )
     }
 }
 
