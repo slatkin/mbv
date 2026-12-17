@@ -520,7 +520,7 @@ impl GuiDestinationLoads for EmbyLoads {
         // The summary panel's `Favourites` tab paints the library's favourites
         // store, so opening the library loads it eagerly beside the root list
         // (change `library-summary-panel` design D4).
-        if super::emby_projection::summary::paints_favourites_tab(app, self.lib_idx)
+        if super::emby_projection::summary::panel_offers_favourites(app, self.lib_idx)
             && super::emby_feed::ensure_favourites_loaded(app, gui, self.lib_idx)
         {
             return GuiStepOutcome::LoadStarted;

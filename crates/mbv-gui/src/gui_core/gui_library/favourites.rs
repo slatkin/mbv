@@ -1,21 +1,19 @@
 //! The GUI Library's Favourites data path (emby-favourites design D6, D7, D8):
-//! one store per library id, the fetch that fills it, the list it projects,
-//! the pick the Favourites Hero shows, and the artist actions a favourite
-//! artist row runs.
+//! one store per library id, the fetch that fills it, the order its rows paint
+//! in, and the artist actions a favourite artist row runs.
 //!
 //! The store is the New store's shape (design D6): a request that is absent
 //! before it starts, `Requesting` while a worker fetch runs, and `Landed` with
 //! the rows once it ends. A failed first load lands an empty list, and a failed
 //! in-place refresh keeps the rows already held, so no list paints a failure
-//! state — the frame part carries a `loading` flag and no failure mark.
+//! state — the summary panel carries a `loading` flag and no failure mark.
 //!
-//! Entering the view starts the fetch (design D7): a first load when the store
-//! holds no list, an in-place refresh when it does. Every step is a free
-//! function over the `App` the GUI core owns and the GUI Client's state beside
-//! it, with the `GuiCore` entries as one-line calls (design D4).
-
-pub(super) mod neutral;
-pub(super) mod resolve;
+//! Opening a library, its Refresh control, and a favourite write's landing each
+//! start the fetch (design D7; change `library-summary-panel` design D4): a
+//! first load when the store holds no list, an in-place refresh when it does.
+//! Every step is a free function over the `App` the GUI core owns and the GUI
+//! Client's state beside it, with the `GuiCore` entries as one-line calls
+//! (design D4).
 
 use mbv_client_core::dispatch::notify::ToastSeverity;
 use mbv_emby_model::EmbyItem;
@@ -23,97 +21,17 @@ use mbv_ui_model::sort_filter::effective_sort_str;
 use mbv_ui_model::sort_filter::strip_article;
 use mbv_ui_model::ui_util::{is_playable, natural_sort_key};
 
-use super::GuiEmbyHero;
-use super::GuiEmbyRow;
 use super::emby::GuiEmbyRootItems;
-use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::list_sort::gui_title_sort_key;
 use super::request::GuiSectionRequest;
-use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
 use mbv_client_core::state::library_fetch_events::LibraryFetchEvent;
 
-/// The Favourites list of one Emby library (design D6), as the destination's
-/// list part carries it while its view is Favourites.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct GuiFavouritesProjection {
-    /// Whether the list has not landed yet: the store holds no landed request.
-    /// A failed first load lands an empty list, so this is never a failure
-    /// mark.
-    pub loading: bool,
-    /// The rows in paint order: the collections first, then the media items,
-    /// each group in Title order (design D6, D9).
-    pub rows: Vec<GuiEmbyRow>,
-    /// The row the Favourites Hero shows: the list's own pick while the rows
-    /// still carry it, else the first row — the Hero default, so a Hero paints
-    /// as soon as the list lands (design D6).
-    pub selected: Option<String>,
-    /// The picked row's Hero facts; `None` while no row is picked (design D6).
-    pub hero: Option<GuiEmbyHero>,
-}
-
-impl GuiCore {
-    /// The Favourites list of `lib_idx` (design D6), for a caller that holds
-    /// the GUI core.
-    #[must_use]
-    pub fn gui_favourites_projection(&mut self, lib_idx: usize) -> GuiFavouritesProjection {
-        favourites_projection(&mut self.app, &self.gui, lib_idx)
-    }
-
-    /// Open `lib_idx`'s Favourites view again (design D7): a destination
-    /// opened on its stored Favourites view fetches that list again, so a
-    /// favourite added elsewhere shows on the next opening. It is the open
-    /// step's work, never a per-frame one: a landed list would refetch on every
-    /// paint if the frame path called it.
-    pub(in crate::gui_core::gui_library) fn refetch_open_favourites(&mut self, lib_idx: usize) {
-        refetch_favourites(&mut self.app, &mut self.gui, lib_idx);
-    }
-}
-
-/// The Favourites list of `lib_idx` (design D6, D9): the store's rows,
-/// collections first and each group in Title order, the list's own pick, and
-/// the picked row's Hero. A `lib_idx` that names no Emby library projects the
-/// empty list.
-pub(in crate::gui_core::gui_library) fn favourites_projection(
-    app: &mut App,
-    gui: &GuiClientState,
-    lib_idx: usize,
-) -> GuiFavouritesProjection {
-    let Some(library_id) = app.emby_library_id(lib_idx) else {
-        return GuiFavouritesProjection::default();
-    };
-    let loading = !gui
-        .favourites
-        .get(library_id)
-        .is_some_and(GuiSectionRequest::is_landed);
-    let items = ordered_favourites(gui, library_id);
-    let layout = favourites_list_layout(app, gui);
-    let rows: Vec<GuiEmbyRow> = items
-        .iter()
-        .map(|item| super::emby_projection::rows::favourites_row(app, layout, item))
-        .collect();
-    let selected = gui
-        .favourites_picks
-        .get(library_id)
-        .and_then(|pick| pick.resolve(|picked| rows.iter().any(|row| &row.id == picked)))
-        .cloned();
-    let hero = selected
-        .as_deref()
-        .and_then(|selected| items.iter().find(|item| item.id == selected))
-        .map(|item| super::emby_projection::emby_hero(app, layout, item));
-    GuiFavouritesProjection {
-        loading,
-        rows,
-        selected,
-        hero,
-    }
-}
-
 /// The library's landed favourites in the list's own order (design D6, D9;
 /// change `library-summary-panel` design D4): the collections first, then the
-/// media items, each group in Title order. The Favourites view and the summary
-/// panel's `Favourites` tab read this one order, so the two lists cannot drift.
+/// media items, each group in Title order. The summary panel's `Favourites` tab
+/// reads this one order.
 pub(in crate::gui_core::gui_library) fn ordered_favourites<'a>(
     gui: &'a GuiClientState,
     library_id: &str,
@@ -135,14 +53,6 @@ pub(in crate::gui_core::gui_library) fn ordered_favourites<'a>(
     items
 }
 
-/// The List layout the Favourites list carries (design D10): the layout of the
-/// active destination's own Favourites view, which is the view this list
-/// paints, so its rows request the size it paints them at.
-fn favourites_list_layout(app: &App, gui: &GuiClientState) -> Option<GuiListLayout> {
-    let destination = super::tabs::active_destination(app)?;
-    list_layout(app, gui, GuiLayoutList::Favourites(destination))
-}
-
 /// Whether a favourite row belongs to the list's collections group (design
 /// D6, D9): the items that hold items — a Series, a `BoxSet`, a music artist, a
 /// music album — take the same rule the list's row kind takes.
@@ -150,9 +60,9 @@ fn favourites_collection(item: &EmbyItem) -> bool {
     super::emby_projection::rows::row_kind(item) == super::GuiEmbyRowKind::Collection
 }
 
-/// Start `lib_idx`'s favourites fetch (design D7): entering the view, the
-/// Favourites view's refresh control, the destination's open step, and a
-/// favourite write's landing all call this. With no request held the fetch
+/// Start `lib_idx`'s favourites fetch (design D7): the destination's open step,
+/// its Refresh control, and a favourite write's landing all call this. With no
+/// request held the fetch
 /// takes the first-load path, and with a landed list it keeps that list in
 /// place and starts the in-place refresh. No Emby client starts nothing at all,
 /// and the no-client condition is not a fetch failure: no mark is stored.
@@ -234,9 +144,9 @@ fn start_favourites_fetch(
 /// then refetch the favourites list of a library whose destination paints one
 /// (emby-favourites design D4; change `library-summary-panel` design D4): the
 /// plain library's root lists, the Shows Recent rows, and the favourites store
-/// take the new value by id, and a destination that paints its favourites — an
-/// open Favourites view, a Shows or feed-view tree, or the plain library's
-/// summary panel — refetches the list, so a removed last favourite hides it.
+/// take the new value by id, and a destination that paints its favourites — a
+/// Shows or feed-view tree, or the plain library's summary panel — refetches
+/// the list, so a removed last favourite hides it.
 /// App-held copies are the core helper's work; this is the GUI's own state. The
 /// Music album store holds the Service's neutral rows, which carry no favourite
 /// flag (add-subsonic-service design D1), so an album row's mark is the App's
@@ -269,24 +179,22 @@ pub(crate) fn apply_favourite_change(
             flip(items);
         }
     }
-    // A plain library's open Favourites view refetches when it holds the item.
     // A Shows tree, a feed-view homevideos tree, or a plain library's summary
     // panel shows its Favourites list whenever it holds any favourite, so every
     // such library that holds a list refetches: the item can be a new favourite
     // or its last favourite (change `library-summary-panel` design D4).
     let open: Vec<usize> = (0..app.emby_libraries().len())
         .filter(|lib_idx| {
-            let Some(request) = app
+            if app
                 .emby_library_id(*lib_idx)
                 .and_then(|library_id| gui.favourites.get(library_id))
-            else {
+                .is_none()
+            {
                 return false;
-            };
+            }
             super::tv::tv_library(app, *lib_idx)
                 || app.is_feed_home_video_library(*lib_idx)
-                || super::emby_projection::summary::paints_favourites_tab(app, *lib_idx)
-                || (super::library_view::paints_favourites(gui, *lib_idx)
-                    && request.items().iter().any(|item| item.id == item_id))
+                || super::emby_projection::summary::panel_offers_favourites(app, *lib_idx)
         })
         .collect();
     for lib_idx in open {
@@ -308,48 +216,6 @@ pub(in crate::gui_core::gui_library) fn favourites_item(
         .iter()
         .find(|item| item.id == item_id)
         .cloned()
-}
-
-/// Select a Favourites row (design D6): the list's own pick, by library id, so
-/// the Favourites Hero shows the row and the All list's pick is left as it was.
-/// `false` when the view is not Favourites or the list does not hold the row,
-/// so the caller's own stale arm runs.
-pub(in crate::gui_core::gui_library) fn select_favourites_row(
-    app: &mut App,
-    gui: &mut GuiClientState,
-    lib_idx: usize,
-    item_id: &str,
-) -> bool {
-    if !super::library_view::paints_favourites(gui, lib_idx) {
-        return false;
-    }
-    let Some(library_id) = app.emby_library_id(lib_idx).map(str::to_string) else {
-        return false;
-    };
-    // The store answers whether it holds the row; the item's own copy is not
-    // needed here, so a press copies no row.
-    let holds = gui
-        .favourites
-        .get(&library_id)
-        .is_some_and(|request| request.items().iter().any(|item| item.id == item_id));
-    if !holds {
-        return false;
-    }
-    let unchanged = gui
-        .favourites_picks
-        .get(&library_id)
-        .is_some_and(|pick| pick.resolve(|picked| picked.as_str() == item_id).is_some());
-    if unchanged {
-        return true;
-    }
-    gui.favourites_picks
-        .entry(library_id)
-        .or_default()
-        .set(item_id.to_string());
-    // A pick move is library navigation: it closes the image warm gate, so
-    // fast arrow traffic warms no neighbour art (the TUI's own rule).
-    app.stamp_navigation();
-    true
 }
 
 /// Play or shuffle a favourite music artist row's tracks (design D8): the

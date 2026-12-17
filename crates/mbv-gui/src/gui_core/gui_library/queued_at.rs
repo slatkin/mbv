@@ -51,7 +51,6 @@ impl GuiLibraryCommand {
             | GuiLibraryCommand::CollectionAll { .. }
             | GuiLibraryCommand::ListSort { .. }
             | GuiLibraryCommand::ListLayout { .. }
-            | GuiLibraryCommand::LibrarySetView { .. }
             | GuiLibraryCommand::MoviesSetViewMode { .. }
             | GuiLibraryCommand::SetFavourite { .. }
             | GuiLibraryCommand::ShowDetail { .. }

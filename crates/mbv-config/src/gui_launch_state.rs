@@ -100,14 +100,17 @@ pub struct GuiLaunchState {
 }
 
 /// Which view of a destination a saved row pick belongs to: the destination's
-/// primary list, or an Emby library's Favourites view.
+/// primary list, or the Emby library's retired Favourites view a file written
+/// before change `library-summary-panel` may still name.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GuiLaunchPickScope {
     /// The destination's main list.
     #[default]
     Primary,
-    /// An Emby library's Favourites view.
+    /// An Emby library's Favourites view. The Client retires that view (change
+    /// `library-summary-panel` design D6), so an older file's entry still loads
+    /// and is dropped unfilled.
     Favourites,
 }
 

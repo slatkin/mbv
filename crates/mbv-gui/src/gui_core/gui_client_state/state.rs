@@ -20,7 +20,7 @@ use crate::gui_core::gui_library::emby_feed_wants_target_in_set;
 use crate::gui_core::gui_library::{
     GuiAudiobooksSelection, GuiCollectionSelection, GuiCollections, GuiEmbyFeedClaim,
     GuiEmbyFeedGroup, GuiEmbyLibrarySelection, GuiEmbyRootItems, GuiFeedsSelection, GuiGroupAlbums,
-    GuiHomeRowId, GuiLibraryView, GuiListLayout, GuiListSort, GuiMoviesSection, GuiMoviesViewMode,
+    GuiHomeRowId, GuiListLayout, GuiListSort, GuiMoviesSection, GuiMoviesViewMode,
     GuiMusicArtistPagePick, GuiPodcastsSelection, GuiSearchStore, GuiSectionRequest,
     GuiShowsOpenInView, GuiShowsSection, GuiTvShowsSelection, MusicDestination,
 };
@@ -163,8 +163,6 @@ pub struct GuiClientState {
     /// after the user closed every one. A library with no entry shows every
     /// section closed, which is how the tree opens.
     pub(crate) shows_open_sections: std::collections::HashMap<usize, Option<GuiShowsSection>>,
-    /// An Emby library's view, by library index.
-    pub(crate) library_views: std::collections::HashMap<usize, GuiLibraryView>,
     /// The open Shows rows the list last reported in view (gui-list-header-
     /// buttons design D5): the loader's report. Each report replaces the last,
     /// so a row that left the view leaves the report with it.
@@ -198,11 +196,6 @@ pub struct GuiClientState {
     /// place because of this mark, and a second refetch of the same library
     /// starts nothing.
     pub(crate) favourites_refreshing: std::collections::HashSet<String>,
-    /// The Favourites list's own pick, by library id (emby-favourites design
-    /// D6): the row the Favourites Hero shows, while that list still carries
-    /// it. It never writes the All list's pick, so pressing All finds the All
-    /// selection as it was.
-    pub(crate) favourites_picks: std::collections::HashMap<String, Pick<String>>,
     /// The TV surface's selection, by library index.
     pub(crate) tv_shows: std::collections::HashMap<usize, GuiTvShowsSelection>,
     /// The Emby library selection, by library index. Distinct from
@@ -388,7 +381,6 @@ impl GuiClientState {
             rows_in_view: std::collections::HashMap::new(),
             home_selection: Pick::default(),
             shows_open_sections: std::collections::HashMap::new(),
-            library_views: std::collections::HashMap::new(),
             shows_open_in_view: None,
             music_open_albums_in_view: Vec::new(),
             shows_open_series_loads: std::collections::HashSet::new(),
@@ -397,7 +389,6 @@ impl GuiClientState {
             shows_new_refreshing: std::collections::HashSet::new(),
             favourites: std::collections::HashMap::new(),
             favourites_refreshing: std::collections::HashSet::new(),
-            favourites_picks: std::collections::HashMap::new(),
             tv_shows: std::collections::HashMap::new(),
             emby_libs: std::collections::HashMap::new(),
             emby_feed_open_groups: std::collections::HashMap::new(),

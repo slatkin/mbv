@@ -1,12 +1,11 @@
 //! Tests of the GUI Library's Favourites data path (emby-favourites design D6,
 //! D7, D8) and of the plain library's summary panel `Favourites` tab (change
 //! `library-summary-panel` design D4): the landing rule a failed first load and
-//! a failed in-place refresh follow, the collections-first Title-ordered rows,
-//! the id resolution that reads the store only while the library's destination
-//! paints its favourites, the panel tab's own order and live add and remove, the
-//! eager fetch an open and a Refresh start, and the artist path a favourite
-//! music artist row's play runs. The Emby boundary is the in-memory mock
-//! transport, so no request leaves the process.
+//! a failed in-place refresh follow, the id resolution the store answers for a
+//! destination that paints its favourites, the panel tab's own collections-first
+//! Title order and live add and remove, the eager fetch an open starts, and the
+//! artist path a favourite music artist row's play runs. The Emby boundary is
+//! the in-memory mock transport, so no request leaves the process.
 
 use super::*;
 use mbv_queue::ServiceKind;
@@ -116,9 +115,26 @@ fn land_favourite_change(app: &mut App, item_id: &str, favourite: bool) {
     });
 }
 
-/// The Favourites list the library paints.
-fn favourites_of(app: &mut App) -> crate::gui_core::gui_library::GuiFavouritesProjection {
-    crate::gui_core::test_support::with_stub_gui(app, |core| core.gui_favourites_projection(0))
+/// The favourites store's rows for `library_id`, in their landed order.
+fn stored_favourites(library_id: &str) -> Vec<String> {
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.favourites
+            .get(library_id)
+            .map(GuiSectionRequest::items)
+            .unwrap_or_default()
+            .iter()
+            .map(|item| item.id.clone())
+            .collect()
+    })
+}
+
+/// Whether `library_id`'s favourites store holds a landed list.
+fn favourites_landed(library_id: &str) -> bool {
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.favourites
+            .get(library_id)
+            .is_some_and(GuiSectionRequest::is_landed)
+    })
 }
 
 /// Land one favourites fetch result through the one drain the GUI tick runs,
@@ -135,57 +151,11 @@ fn land(result: Result<Vec<EmbyItem>, mbv_emby::EmbyError>) -> ClientEventLandin
     })
 }
 
-/// Contract (design D6, D9): the list puts the collections first — the items
-/// that hold items, a TV Series and a `BoxSet` — then the media items, each
-/// group in Title order.
-#[test]
-fn favourite_rows_put_collections_first_then_media_in_title_order() {
-    let _guard = TestStateDirGuard::new();
-    let mut app = favourites_app(vec![
-        typed_item("ep-a", "Alpha", "Episode"),
-        typed_item("series-z", "Zulu", "Series"),
-        typed_item("movie-b", "Beta", "Movie"),
-        typed_item("box-a", "Aaa", "BoxSet"),
-    ]);
-    crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.favourites_picks
-            .entry(LIB_ID.to_string())
-            .or_default()
-            .set("box-a".to_string());
-    });
-
-    let favourites = favourites_of(&mut app);
-    let ids: Vec<&str> = favourites.rows.iter().map(|row| row.id.as_str()).collect();
-    assert_eq!(
-        ids,
-        ["box-a", "series-z", "ep-a", "movie-b"],
-        "the collections come first, each group in Title order"
-    );
-    assert_eq!(
-        favourites.rows[0].kind,
-        crate::gui_core::GuiEmbyRowKind::Collection
-    );
-    assert_eq!(
-        favourites.rows[2].kind,
-        crate::gui_core::GuiEmbyRowKind::Media
-    );
-    assert_eq!(
-        favourites.selected.as_deref(),
-        Some("box-a"),
-        "the picked row is the Favourites Hero's"
-    );
-    assert!(
-        favourites.hero.is_some(),
-        "a BoxSet favourite paints a Hero, which the plain-library gate excludes"
-    );
-}
-
-/// Contract (design D6): a first load that fails lands an empty list, so the
-/// list paints its empty state and no frame starts the same fetch again.
+/// Contract (design D6): a first load that fails lands an empty list, so no
+/// frame starts the same fetch again.
 #[test]
 fn a_failed_first_favourites_load_lands_an_empty_list() {
     let _guard = TestStateDirGuard::new();
-    let mut app = favourites_app(Vec::new());
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.favourites.remove(LIB_ID);
     });
@@ -193,9 +163,14 @@ fn a_failed_first_favourites_load_lands_an_empty_list() {
     let landing = land(Err(mbv_emby::EmbyError::resolve("favourites failed")));
 
     assert_eq!(landing, ClientEventLanding::Installed);
-    let favourites = favourites_of(&mut app);
-    assert!(!favourites.loading, "the landed fetch is not loading");
-    assert!(favourites.rows.is_empty(), "the list paints no row");
+    assert!(
+        favourites_landed(LIB_ID),
+        "the failed first load lands a list rather than staying in flight"
+    );
+    assert!(
+        stored_favourites(LIB_ID).is_empty(),
+        "the landed list holds no row"
+    );
 }
 
 /// Contract (design D6): an in-place refresh that fails keeps the rows the
@@ -203,7 +178,7 @@ fn a_failed_first_favourites_load_lands_an_empty_list() {
 #[test]
 fn a_failed_favourites_refresh_keeps_the_rows_already_held() {
     let _guard = TestStateDirGuard::new();
-    let mut app = favourites_app(vec![typed_item("movie-b", "Beta", "Movie")]);
+    seed_store(vec![typed_item("movie-b", "Beta", "Movie")]);
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.favourites_refreshing.insert(LIB_ID.to_string());
     });
@@ -211,24 +186,19 @@ fn a_failed_favourites_refresh_keeps_the_rows_already_held() {
     let landing = land(Err(mbv_emby::EmbyError::resolve("favourites failed")));
 
     assert_eq!(landing, ClientEventLanding::RefreshFailed);
-    let favourites = favourites_of(&mut app);
     assert_eq!(
-        favourites
-            .rows
-            .iter()
-            .map(|row| row.id.as_str())
-            .collect::<Vec<_>>(),
+        stored_favourites(LIB_ID),
         ["movie-b"],
         "the refresh's failure keeps the held row"
     );
 }
 
 /// Contract (design D6, D8; change `library-summary-panel` design D4): a
-/// grouped Music tree resolves a favourite id only while its view is
-/// Favourites, so a Music tree artist row whose id equals a favourite artist's
-/// id still resolves no item in All — the tree paints no summary panel.
+/// grouped Music tree paints no favourites list, so a Music tree artist row
+/// whose id equals a favourite artist's id resolves no item there — the
+/// favourites store never feeds the tree.
 #[test]
-fn a_favourite_id_resolves_only_while_the_view_is_favourites() {
+fn a_grouped_music_library_resolves_no_favourite_item() {
     let _guard = TestStateDirGuard::new();
     let mut app = make_app_stub();
     let mut library = make_item("Music", "CollectionFolder");
@@ -241,25 +211,17 @@ fn a_favourite_id_resolves_only_while_the_view_is_favourites() {
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.favourites.insert(
             "lib-music".to_string(),
-            GuiSectionRequest::landed(vec![artist.clone()]),
+            GuiSectionRequest::landed(vec![artist]),
         );
     });
 
-    let in_all = crate::gui_core::test_support::stub_gui_state(|gui| {
+    let resolved = crate::gui_core::test_support::stub_gui_state(|gui| {
         crate::gui_core::gui_library::library_item(&app, gui, "artist-1")
     });
-    assert!(in_all.is_none(), "the All view resolves no favourite row");
 
-    crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.library_views.insert(0, GuiLibraryView::Favourites);
-    });
-    let in_favourites = crate::gui_core::test_support::stub_gui_state(|gui| {
-        crate::gui_core::gui_library::library_item(&app, gui, "artist-1")
-    });
-    assert_eq!(
-        in_favourites.map(|(lib_idx, item)| (lib_idx, item.id)),
-        Some((0, "artist-1".to_string())),
-        "the Favourites view resolves the row's item"
+    assert!(
+        resolved.is_none(),
+        "the grouped Music tree resolves no favourite row"
     );
 }
 
@@ -300,25 +262,16 @@ fn emby_app_with_client(
     (app, cmd_rx)
 }
 
-/// The stub's favourites store and view, seeded beside the `App` a test holds.
+/// The stub's favourites store, seeded beside the `App` a test holds.
 fn seed_favourites(items: Vec<EmbyItem>, library_id: &str) {
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.favourites
             .insert(library_id.to_string(), GuiSectionRequest::landed(items));
-        gui.library_views.insert(0, GuiLibraryView::Favourites);
     });
 }
 
-/// Whether `library_id`'s favourites refetch is in flight: the mark the open
-/// step and the refresh control set while their worker runs.
-fn favourites_refreshing(library_id: &str) -> bool {
-    crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.favourites_refreshing.contains(library_id)
-    })
-}
-
-/// A stub `App` attached to a local daemon Owner, whose Music library's view is
-/// Favourites and whose favourites list holds one music artist row.
+/// A stub `App` attached to a local daemon Owner, whose Music library's
+/// favourites list holds one music artist row.
 fn favourite_artist_app(http: &MockHttp) -> (App, std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd>) {
     let (app, cmd_rx) = emby_app_with_client(http, "lib-music", "music");
     seed_favourites(
@@ -416,30 +369,6 @@ const EMPTY_FAVOURITES: &str = r#"{"Items":[],"TotalRecordCount":0}"#;
 /// The favourites answer the mock transport returns: one favourite movie.
 const ONE_FAVOURITE: &str =
     r#"{"Items":[{"Id":"m-1","Name":"A Movie","Type":"Movie"}],"TotalRecordCount":1}"#;
-
-/// Contract (design D7, spec "The Favourites view follows favourite changes"):
-/// opening a library whose stored view is Favourites fetches that list again,
-/// so a favourite added in another destination shows on the next opening.
-#[test]
-fn opening_a_library_on_its_favourites_view_refetches_the_list() {
-    let _guard = TestStateDirGuard::new();
-    let http = MockHttp::new();
-    http.respond_when("Filters=IsFavorite", 200, EMPTY_FAVOURITES);
-    let (mut app, _cmd_rx) = emby_app_with_client(&http, "lib-movies", "musicvideos");
-    seed_favourites(vec![typed_item("movie-b", "Beta", "Movie")], "lib-movies");
-
-    apply_gui_library_command(&mut app, GuiLibraryCommand::OpenDestination { position: 0 });
-    assert!(
-        !favourites_refreshing("lib-movies"),
-        "opening Home starts no favourites fetch"
-    );
-    apply_gui_library_command(&mut app, GuiLibraryCommand::OpenDestination { position: 1 });
-
-    assert!(
-        favourites_refreshing("lib-movies"),
-        "opening the library on its Favourites view starts the list's fetch"
-    );
-}
 
 /// Contract (design D6): the fetch decision holds while a first load or an
 /// in-place refresh is already in flight, so no duplicate worker can land

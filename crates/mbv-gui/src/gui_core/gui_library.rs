@@ -32,7 +32,6 @@ mod item_menu;
 mod launch;
 mod letter_group;
 mod library_presentation;
-mod library_view;
 mod list_layout;
 mod list_notice;
 mod list_sort;
@@ -90,7 +89,6 @@ pub use self::emby_projection::{
     GuiEmbyHero, GuiEmbyProjection, GuiEmbyRow, GuiEmbyRowKind, GuiHeroHeart,
 };
 pub use self::entry_list::{GuiEntryListProjection, GuiEntryRow};
-pub use self::favourites::GuiFavouritesProjection;
 pub(crate) use self::favourites::apply_favourite_change;
 #[cfg(test)]
 pub(crate) use self::favourites::{FavouritesFetch, favourites_fetch};
@@ -133,9 +131,6 @@ pub(crate) use self::played::apply_played_change;
 pub(crate) use self::pick::Pick;
 use self::podcasts::GuiPodcastsCollectionSite;
 
-pub use self::library_view::GuiLibraryView;
-#[cfg(test)]
-pub(crate) use self::library_view::library_view;
 pub use self::podcasts::GuiPodcastsSelection;
 pub use self::podcasts_projection::{
     GuiPodcastEpisodeId, GuiPodcastsHero, GuiPodcastsProjection, GuiPodcastsRow,

@@ -598,10 +598,6 @@ fn seed_all_list_picks(picks: &AllListsPicks) {
             .or_default()
             .picked_row
             .set("mov-7".to_owned());
-        gui.favourites_picks
-            .entry("lib-movies".to_owned())
-            .or_default()
-            .set("mov-fav".to_owned());
         gui.abs_libs
             .entry(0)
             .or_default()
@@ -641,13 +637,6 @@ fn assert_all_list_picks_restored(picks: &AllListsPicks) {
                 .and_then(|sel| sel.picked_row.saved())
                 .map(String::as_str),
             Some("mov-7")
-        );
-        assert_eq!(
-            gui.favourites_picks
-                .get("lib-movies")
-                .and_then(|pick| pick.saved())
-                .map(String::as_str),
-            Some("mov-fav")
         );
         assert_eq!(
             gui.abs_libs

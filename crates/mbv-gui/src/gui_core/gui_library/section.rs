@@ -37,7 +37,7 @@ impl GuiCore {
             .iter()
             .find(|tab| Some(tab.position) == tabs.current)
             .map(|tab| tab.label.clone());
-        let frames = self.destination_section(destination, label.as_deref())?;
+        let frames = self.destination_section(destination, label.as_deref());
         Some(GuiLibrarySection {
             tabs: tabs
                 .tabs
@@ -53,29 +53,28 @@ impl GuiCore {
     }
 
     /// The active destination's frames (design D6): the destination's own
-    /// projection mints them, so no frame type names a destination. `None`
-    /// while the destination presents no list at all.
+    /// projection mints them, so no frame type names a destination.
     fn destination_section(
         &mut self,
         destination: GuiDestinationKind,
         label: Option<&str>,
-    ) -> Option<GuiLibrarySection> {
+    ) -> GuiLibrarySection {
         match destination {
-            GuiDestinationKind::Home => Some(home::neutral::section(self)),
-            GuiDestinationKind::Music { dest } => Some(music::neutral::section(self, dest, label)),
+            GuiDestinationKind::Home => home::neutral::section(self),
+            GuiDestinationKind::Music { dest } => music::neutral::section(self, dest, label),
             GuiDestinationKind::Shows { lib_idx } => {
-                Some(shows_projection::neutral::section(self, lib_idx, label))
+                shows_projection::neutral::section(self, lib_idx, label)
             }
             GuiDestinationKind::Library { lib_idx } => {
                 emby_projection::neutral::section(self, lib_idx, label)
             }
-            GuiDestinationKind::Audiobooks { lib_idx } => Some(
-                audiobooks_projection::neutral::section(self, lib_idx, label),
-            ),
-            GuiDestinationKind::Podcasts { lib_idx } => {
-                Some(podcasts_projection::neutral::section(self, lib_idx, label))
+            GuiDestinationKind::Audiobooks { lib_idx } => {
+                audiobooks_projection::neutral::section(self, lib_idx, label)
             }
-            GuiDestinationKind::Feeds => Some(feeds_projection::neutral::section(self)),
+            GuiDestinationKind::Podcasts { lib_idx } => {
+                podcasts_projection::neutral::section(self, lib_idx, label)
+            }
+            GuiDestinationKind::Feeds => feeds_projection::neutral::section(self),
         }
     }
 

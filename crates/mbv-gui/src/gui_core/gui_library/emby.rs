@@ -214,14 +214,6 @@ pub(in crate::gui_core::gui_library) fn select_emby(
         );
         return;
     }
-    // A Favourites row's pick is the list's own, so the All pick is left as it
-    // was (emby-favourites design D6).
-    if super::library_view::paints_favourites(gui, lib_idx) {
-        if !super::favourites::select_favourites_row(app, gui, lib_idx, item_id) {
-            super::log_stale_library_item("embySelect", item_id);
-        }
-        return;
-    }
     // A feed-view library paints a tree, and its pick is the row's key rather
     // than the video's id (change `homevideos-grouped-tree-view` design D2): the
     // same video listed in two bands keeps the row the user pressed.

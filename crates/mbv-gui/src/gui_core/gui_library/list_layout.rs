@@ -45,9 +45,6 @@ pub enum GuiLayoutList {
     /// A plain Emby library's flat All list, or a feed-view library's group
     /// tree, whose row art reads the same destination identity.
     Library(usize),
-    /// A destination's Favourites list: every Favourites view offers a layout,
-    /// keyed by the destination whose view it is.
-    Favourites(GuiDestinationKind),
     /// The Shows destination's tree.
     ShowsTree,
     /// The Audiobooks book list.
@@ -74,7 +71,6 @@ impl GuiLayoutList {
         match self {
             Self::Home => Some(GuiDestinationKind::Home),
             Self::Library(lib_idx) => Some(GuiDestinationKind::Library { lib_idx }),
-            Self::Favourites(destination) => Some(destination),
             Self::Audiobooks(lib_idx) => Some(GuiDestinationKind::Audiobooks { lib_idx }),
             Self::Podcasts(lib_idx) => Some(GuiDestinationKind::Podcasts { lib_idx }),
             Self::Feeds => Some(GuiDestinationKind::Feeds),
@@ -87,18 +83,16 @@ impl GuiLayoutList {
 
 /// The layout a list offers before its destination's store is read (design
 /// D7): `Some` on the flat lists the `gui-library-layouts` requirement names —
-/// Home, a plain Emby library, Podcasts, Audiobooks, Feeds, and every
-/// Favourites view — and `None` on the Music, Shows, and feed-view tree lists,
-/// Search results, a Hero list band, and the Playlists screen. A feed-view
-/// library's tree paints no layout switch (change
-/// `homevideos-grouped-tree-view` design D7) but reads its stored layout, so
-/// its rows request the art size that layout names.
+/// Home, a plain Emby library, Podcasts, Audiobooks, and Feeds — and `None` on
+/// the Music, Shows, and feed-view tree lists, Search results, a Hero list
+/// band, and the Playlists screen. A feed-view library's tree paints no layout
+/// switch (change `homevideos-grouped-tree-view` design D7) but reads its
+/// stored layout, so its rows request the art size that layout names.
 #[must_use]
 pub(crate) const fn offered_layout(list: GuiLayoutList) -> Option<GuiListLayout> {
     match list {
         GuiLayoutList::Home
         | GuiLayoutList::Library(_)
-        | GuiLayoutList::Favourites(_)
         | GuiLayoutList::Audiobooks(_)
         | GuiLayoutList::Podcasts(_)
         | GuiLayoutList::Feeds => Some(GuiListLayout::Compact),

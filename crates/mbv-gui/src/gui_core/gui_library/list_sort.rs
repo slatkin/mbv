@@ -116,7 +116,7 @@ pub(in crate::gui_core::gui_library) fn gui_title_sort_key(name: &str) -> String
 /// key them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuiSortTarget {
-    /// A plain Emby library's flat list, or its Favourites list.
+    /// A plain Emby library's flat list.
     Library(usize),
     /// The Audiobookshelf book library's Audiobooks list, at the
     /// Audiobookshelf library index.

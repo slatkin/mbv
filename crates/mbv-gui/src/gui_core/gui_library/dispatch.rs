@@ -9,7 +9,7 @@ use mbv_ui_model::settings::PanelFocus;
 use super::collection_command::CollectionOp;
 use super::command::GuiLibraryCommand;
 use super::tabs::GuiDestinationKind;
-use super::{item_actions, launch, library_view, tabs};
+use super::{item_actions, launch, tabs};
 use super::{log_ignored_library_command, log_stale_library_item};
 use crate::gui_core::GuiCore;
 use mbv_client_core::App;
@@ -87,9 +87,6 @@ impl GuiCore {
             }
             GuiLibraryCommand::ListLayout { target, layout } => {
                 self.apply_gui_list_layout(target, layout);
-            }
-            GuiLibraryCommand::LibrarySetView { lib_idx, view } => {
-                self.set_gui_library_view(lib_idx, view);
             }
             GuiLibraryCommand::SetFavourite { item_id, favourite } => {
                 self.set_gui_favourite(item_id, favourite);
@@ -225,15 +222,7 @@ impl GuiCore {
     /// load of its own. Home and Music have no user-action work. The match names
     /// every destination kind and every absent case, so a new kind does not
     /// compile until it states its open step.
-    ///
-    /// An Emby destination opened on its stored Favourites view fetches that
-    /// list again first (emby-favourites design D7): a favourite added in
-    /// another destination shows on the next opening. It rides the open step
-    /// and never the load pass, which runs on every paint.
     fn open_gui_active_destination(&mut self) {
-        if let Some(lib_idx) = Self::open_favourites_library(&self.app, &self.gui) {
-            self.refetch_open_favourites(lib_idx);
-        }
         match tabs::active_destination(&self.app) {
             // No presented destination: the open names nothing to open.
             None => {}
@@ -253,17 +242,6 @@ impl GuiCore {
                 self.gui_podcast_open(lib_idx);
             }
         }
-    }
-
-    /// The active destination's Emby library while that library's stored view
-    /// is Favourites (emby-favourites design D7): the library an open fetches
-    /// again. `None` for every other destination and every other view.
-    fn open_favourites_library(
-        app: &App,
-        gui: &crate::gui_core::gui_client_state::GuiClientState,
-    ) -> Option<usize> {
-        let lib_idx = tabs::active_destination(app)?.emby_library_index()?;
-        library_view::paints_favourites(gui, lib_idx).then_some(lib_idx)
     }
 
     /// The owner slot an enqueue command's items enter ahead of

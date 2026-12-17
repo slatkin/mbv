@@ -314,14 +314,12 @@ impl GuiCore {
                 .unwrap_or_default(),
             collections: Some(collections),
             collection_names,
-            view: super::library_view::library_view(&self.gui, lead),
             loading,
             failed,
             rows,
             sort: Some(sort_frame),
             selected,
             hero,
-            favourites: None,
         }
     }
 }

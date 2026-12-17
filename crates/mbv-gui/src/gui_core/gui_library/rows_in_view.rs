@@ -182,9 +182,8 @@ fn active_summary_mode(app: &App, gui: &GuiClientState) -> GuiSummaryMode {
 
 /// The scope whose rows the active destination paints (design D7): the list
 /// that reports rows in view, so a stored set of another destination's list
-/// queues nothing. The Favourites view is its Emby destination's own main list
-/// (emby-favourites design D5), so its rows carry the destination's main scope
-/// and no scope of their own.
+/// queues nothing. A plain Emby library's flat list is its destination's own
+/// main list, so its rows carry the destination's main scope.
 fn row_art_scope(app: &App) -> Option<GuiRowArtScope> {
     Some(match super::tabs::active_destination(app)? {
         super::GuiDestinationKind::Home => GuiRowArtScope::Home,

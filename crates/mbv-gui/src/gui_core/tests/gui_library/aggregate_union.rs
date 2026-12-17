@@ -137,10 +137,10 @@ fn app_with_feed_group() -> App {
     app
 }
 
-/// A non-Movies aggregate destination's header paints the ordinary view dropdown
-/// and, beside it, the member selector without the feed-group Favourites entry.
+/// A non-Movies aggregate destination's header paints the member selector, and
+/// no view dropdown beside it (change `library-summary-panel` design D4).
 #[test]
-fn an_aggregate_header_paints_the_view_and_member_selectors() {
+fn an_aggregate_header_paints_only_the_member_selector() {
     let mut app = app_with_members("musicvideos");
     app.seed_gui_emby_roots_for_test(0, vec![movie("m-b", "Beta")]);
     app.seed_gui_emby_roots_for_test(1, vec![movie("m-a", "Alpha")]);
@@ -154,10 +154,10 @@ fn an_aggregate_header_paints_the_view_and_member_selectors() {
             .iter()
             .map(|choice| choice.id.as_str())
             .collect::<Vec<_>>(),
-        ["view", "collections"],
-        "the aggregate paints the view dropdown and its member selector"
+        ["collections"],
+        "the aggregate paints its member selector alone"
     );
-    let members = &choices[1];
+    let members = &choices[0];
     assert_eq!(
         members
             .entries
@@ -166,13 +166,6 @@ fn an_aggregate_header_paints_the_view_and_member_selectors() {
             .collect::<Vec<_>>(),
         [ALL_KEY, "lib-a", "lib-b"],
         "the selector lists the All row then the member libraries"
-    );
-    assert!(
-        members
-            .entries
-            .iter()
-            .all(|entry| entry.key.as_str() != GuiLibraryView::Favourites.key()),
-        "the member selector carries no Favourites row"
     );
     assert!(
         section.list.header.view_switch.is_none(),

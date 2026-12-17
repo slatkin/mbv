@@ -84,7 +84,7 @@ pub(in crate::gui_core::gui_library) fn frame(
 /// D4): a plain Emby library's flat list, which lists the library's favourites
 /// store. A feed-view tree paints its own favourites list, and a Movies library's
 /// panel reads its catalog instead.
-pub(in crate::gui_core::gui_library) fn paints_favourites_tab(app: &App, lib_idx: usize) -> bool {
+pub(in crate::gui_core::gui_library) fn panel_offers_favourites(app: &App, lib_idx: usize) -> bool {
     super::super::emby::emby_library(app, lib_idx)
         && !app.is_feed_home_video_library(lib_idx)
         && !super::super::movies_projection::is_movies_library(app, lib_idx)

@@ -1,8 +1,7 @@
-//! Tests of the plain Emby library's and the Favourites view's neutral frames
-//! (design D5, D6): the shared Emby play state reaches the row in both lists
-//! alike, and the Emby Hero's heart addresses the selected item. The
-//! projections read the seeded stores alone, so no Service, worker, or mock
-//! transport runs.
+//! Tests of the plain Emby library's neutral frames (design D5, D6): the list
+//! frame's rows, columns, and header, the Emby Hero's heart addresses the
+//! selected item, and the summary panel's tabs and picks. The projections read
+//! the seeded stores alone, so no Service, worker, or mock transport runs.
 
 use mbv_client_core::App;
 use mbv_client_core::config::TestStateDirGuard;
@@ -103,7 +102,6 @@ fn home_video_app(folders: &[(&str, &str)], clips: Vec<EmbyItem>) -> App {
 /// The active destination's section frames over `app`.
 fn section_of(app: &mut App) -> GuiLibrarySection {
     crate::gui_core::test_support::with_stub_gui(app, |core| section(core, 0, Some("Library")))
-        .expect("the library paints its section")
 }
 
 /// The summary panel the active destination paints.
@@ -150,40 +148,6 @@ fn row<'a>(frame: &'a GuiListFrame, key: &str) -> &'a GuiListRowFrame {
         .iter()
         .find(|row| row.key.as_str() == key)
         .expect("the list carries the row")
-}
-
-/// Contract ("An Emby library row carries the shared play state"): the same
-/// played item carries the same mark in the plain library and in the
-/// Favourites list, because both lists read the one shared play state.
-#[test]
-fn the_same_item_carries_the_same_play_mark_in_the_plain_and_favourites_lists() {
-    let _guard = TestStateDirGuard::new();
-    let mut played = movie("m-1", "A Movie", 1999);
-    played.played = true;
-    let mut app = library_app(vec![played.clone()]);
-    crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.favourites.insert(
-            LIB_ID.to_owned(),
-            crate::gui_core::gui_library::GuiSectionRequest::landed(vec![played]),
-        );
-    });
-
-    let plain = section_of(&mut app);
-    crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.library_views.insert(0, GuiLibraryView::Favourites);
-    });
-    let favourites = section_of(&mut app);
-
-    assert_eq!(
-        row(&plain.list, "m-1").play,
-        Some(GuiHomeRowStateFrame::Played),
-        "a played item's row carries the played mark"
-    );
-    assert_eq!(
-        row(&favourites.list, "m-1").play,
-        row(&plain.list, "m-1").play,
-        "both lists carry the one shared play state, so the mark is the same"
-    );
 }
 
 /// Contract (change `homevideos-grouped-tree-view` design D2): the home-video

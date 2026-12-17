@@ -434,7 +434,7 @@ fn an_unfavourited_panel_pick_keeps_its_hero_and_clears_the_highlight() {
 }
 
 /// Contract (design D2): a library with no stored mode opens Grouped, and its
-/// Flat list keeps the `emby:{lib}:all` identity the flat window state keys by.
+/// Flat list keeps the `emby:{lib}` identity the flat window state keys by.
 #[test]
 fn a_library_opens_grouped_and_its_flat_list_keeps_its_own_identity() {
     let mut app = movies_app(vec![undated("m-a", "Alpha")]);
@@ -442,5 +442,5 @@ fn a_library_opens_grouped_and_its_flat_list_keeps_its_own_identity() {
 
     set_mode(&mut app, GuiMoviesViewMode::Flat);
 
-    assert_eq!(list_of(&mut app).id, GuiListId::new("emby:0:all"));
+    assert_eq!(list_of(&mut app).id, GuiListId::new("emby:0"));
 }
