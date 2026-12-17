@@ -25,7 +25,7 @@
 
 ## 5. Documentation & Final Verification
 
-- [ ] 5.1 Update `CONTEXT.md` (add `Library summary panel` term and update `Shows section row`, `Movies section row`, `Collection row`, and `List layout` descriptions) and run `make format`, `make checks`, `make test`, `make test PKG=mbv-gui`, `make docs-links`, and `make check-code-file-lines`.
+- [x] 5.1 Update `CONTEXT.md` (add `Library summary panel` term and update `Shows section row`, `Movies section row`, `Collection row`, and `List layout` descriptions) and run `make format`, `make checks`, `make test`, `make test PKG=mbv-gui`, `make docs-links`, and `make check-code-file-lines`.
 
 ## Workflow follow-up
 
