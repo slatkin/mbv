@@ -11,17 +11,15 @@ use crate::bridge::frame::list::{
     GuiListFrame, GuiListHeaderFrame, GuiListId, GuiListNoticeFrame, GuiListRefreshFrame,
     GuiListShape, GuiRowKey, GuiServiceMarkFrame,
 };
-use crate::gui_core::gui_library::emby_projection::neutral::{PLAIN_COLUMNS, emby_hero_frame};
+use crate::gui_core::gui_library::emby_projection::neutral::{
+    COLLECTIONS_CHOICE_ID, PLAIN_COLUMNS, emby_hero_frame, filter_placeholder,
+};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::neutral_common::heading_mark;
 use crate::gui_core::{GuiCore, GuiMoviesViewMode};
 
 use super::keys::VIEW_MODE_CHOICE_ID;
 use super::{GuiMoviesTree, tree};
-
-/// The choice id the member-library selector carries (change
-/// `aggregate-libraries` design D4): the `Choose` act names it.
-pub(super) const COLLECTIONS_CHOICE_ID: &str = "collections";
 
 /// The word the list paints while its catalog has not landed.
 const LOADING_TEXT: &str = "Loading…";
@@ -49,7 +47,7 @@ pub(in crate::gui_core::gui_library) fn section(
         .picked_item
         .as_deref()
         .and_then(|item_id| core.emby_hero_for(lib_idx, Some(item_id)));
-    let list = list_frame(lib_idx, &tree, label);
+    let list = list_frame(lib_idx, tree, label);
     GuiLibrarySection {
         list,
         hero: hero.as_ref().map(emby_hero_frame),
@@ -61,18 +59,22 @@ pub(in crate::gui_core::gui_library) fn section(
 
 /// The grouped tree's neutral frame (design D4): the tree shape, its header
 /// switch, the aggregate's optional member selector, and its open seed.
-fn list_frame(lib_idx: usize, tree: &GuiMoviesTree, label: Option<&str>) -> GuiListFrame {
+fn list_frame(lib_idx: usize, tree: GuiMoviesTree, label: Option<&str>) -> GuiListFrame {
+    let header = Box::new(list_header(&tree, label));
+    let notice = list_notice(&tree);
+    let selected = tree.selected.as_deref().map(GuiRowKey::new);
+    let open_seed = tree
+        .open_section
+        .map(|section| GuiRowKey::new(section.row_id()));
     GuiListFrame {
         id: GuiListId::new(format!("emby:{lib_idx}:movies-tree")),
         shape: GuiListShape::Tree,
-        selected: tree.selected.as_deref().map(GuiRowKey::new),
-        header: Box::new(list_header(tree, label)),
-        rows: Arc::from(tree.rows.clone()),
+        selected,
+        header,
+        rows: Arc::from(tree.rows),
         letters: None,
-        notice: list_notice(tree),
-        open_seed: tree
-            .open_section
-            .map(|section| GuiRowKey::new(section.row_id())),
+        notice,
+        open_seed,
     }
 }
 
@@ -80,11 +82,7 @@ fn list_frame(lib_idx: usize, tree: &GuiMoviesTree, label: Option<&str>) -> GuiL
 /// switch, the member selector only on an aggregate, the filter field, and
 /// Refresh; no sort, no List layout, and no letter rail.
 fn list_header(tree: &GuiMoviesTree, label: Option<&str>) -> GuiListHeaderFrame {
-    let placeholder = if tree.collection_names.is_empty() {
-        "Filter movies".to_owned()
-    } else {
-        format!("Filter {}", tree.collection_names.join(" + "))
-    };
+    let placeholder = filter_placeholder(&tree.collection_names, "Filter movies");
     GuiListHeaderFrame {
         heading: heading_mark(GuiServiceMarkFrame::Emby, label),
         sort: None,

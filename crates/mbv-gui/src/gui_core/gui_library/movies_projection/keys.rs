@@ -19,7 +19,7 @@ const SECTION_PREFIX: &str = "movies-section:";
 const RECENT_PREFIX: &str = "movies-recent:";
 const FAVOURITE_PREFIX: &str = "movies-fav:";
 const LETTER_PREFIX: &str = "movies-letter:";
-const SPACER: &str = "movies-spacer:letters";
+pub(super) const SPACER: &str = "movies-spacer:letters";
 
 /// The view mode a Movies destination paints: the grouped tree or the full
 /// flat list. Absent saved modes open Grouped.
@@ -107,12 +107,6 @@ impl GuiMoviesSection {
             Self::Group(group) => group.title().to_owned(),
         }
     }
-}
-
-/// The key of the `Spacer` between Favourites and the letter groups.
-#[must_use]
-pub(super) fn spacer() -> String {
-    SPACER.to_owned()
 }
 
 /// The row key of one movie under the `Recent` band.

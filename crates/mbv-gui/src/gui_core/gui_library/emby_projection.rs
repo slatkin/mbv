@@ -39,6 +39,7 @@ use super::hero_facts::{GuiCastMember, GuiHeroFacts, hero_cast_emby, hero_facts_
 use super::home::{GuiArtShape, artwork_shape};
 use super::library_view::GuiLibraryView;
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
+use super::movies_projection::is_movies_library;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
@@ -485,8 +486,7 @@ pub(super) fn hero_item(app: &App, lib_idx: usize, item: &EmbyItem) -> bool {
     if item.is_folder {
         return false;
     }
-    let movies = app.emby_library_collection_type(lib_idx) == Some("movies");
-    !movies || item.item_type == "Movie"
+    !is_movies_library(app, lib_idx) || item.item_type == "Movie"
 }
 
 /// The artwork source the Hero paints for `item_id`: the source the pick's Hero

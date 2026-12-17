@@ -139,12 +139,25 @@ pub(super) fn fit_fact_columns(
     columns: &[GuiFactColumn],
     layout: GuiListLayout,
 ) -> usize {
-    let mut used = base_reserve(layout);
+    let columns = if layout == GuiListLayout::Large {
+        let kept = columns
+            .iter()
+            .position(|column| *column == GuiFactColumn::Description)
+            .unwrap_or(columns.len());
+        &columns[..kept]
+    } else {
+        columns
+    };
+    fit_after(base_reserve(layout), list_width, columns)
+}
+
+/// How many of `columns` fit in `list_width` after a row has spent `base`
+/// before its first column: the columns count from the front and the fit stops
+/// at the first one that does not fit.
+fn fit_after(base: f32, list_width: f32, columns: &[GuiFactColumn]) -> usize {
+    let mut used = base;
     let mut shown = 0;
     for column in columns {
-        if layout == GuiListLayout::Large && *column == GuiFactColumn::Description {
-            break;
-        }
         let needed = column_width(*column) + ROW_GAP_PX;
         if used + needed > list_width {
             break;
@@ -162,20 +175,11 @@ pub(super) fn fit_fact_columns(
 /// the mark place, and the two flex gaps. A tree with no columns holds none.
 #[must_use]
 pub(super) fn fit_tree_fact_columns(list_width: f32, columns: &[GuiFactColumn]) -> usize {
-    let mut used = TREE_BANDED_INSET_PX
+    let base = TREE_BANDED_INSET_PX
         + TREE_INSET_PX
         + TREE_THUMB_WIDTH_PX
         + TITLE_MINIMUM_PX
         + PLAY_MARK_SLOT_PX
         + 2.0 * ROW_GAP_PX;
-    let mut shown = 0;
-    for column in columns {
-        let needed = column_width(*column) + ROW_GAP_PX;
-        if used + needed > list_width {
-            break;
-        }
-        used += needed;
-        shown += 1;
-    }
-    shown
+    fit_after(base, list_width, columns)
 }

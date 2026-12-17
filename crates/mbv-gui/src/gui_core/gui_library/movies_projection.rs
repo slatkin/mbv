@@ -16,17 +16,19 @@ use mbv_emby_model::EmbyItem;
 use mbv_ui_model::home_latest::emby_date_added_secs;
 use mbv_ui_model::sort_filter::effective_sort_str;
 
-use self::keys::{favourite_row_id, letter_row_id, movies_item_id, recent_row_id, spacer};
+use self::keys::{SPACER, favourite_row_id, letter_row_id, movies_item_id, recent_row_id};
 use super::collection::{GuiCollectionTarget, GuiCollections};
 use super::emby::GuiEmbyRootItems;
 use super::emby_projection::neutral::{PLAIN_COLUMNS, item_row};
 use super::emby_projection::rows::plain_row;
+use super::launch::destinations::destination_identity;
 use super::letter_group::GuiLetterGroup;
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::list_sort::{GuiListSort, install_by_identity, stored_by_identity};
 use super::log_ignored_library_command;
 use super::neutral_common::{child_count, spacer_row};
 use super::projection::sort_letter;
+use super::tabs::GuiDestinationKind;
 use crate::bridge::frame::list::{
     GuiListRowFrame, GuiMetaSegmentFrame, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
     GuiRowRole,
@@ -47,16 +49,13 @@ pub(super) struct MoviesCatalog<'a> {
 }
 
 /// The Movies grouped tree one build paints (design D4, D6): its rows in
-/// paint order, the movie rows' branch-scoped keys and item ids, the pick the
+/// paint order, the pick the
 /// list and Hero resolve, and the header's member-selector facts.
 pub(super) struct GuiMoviesTree {
     /// The rows in paint order: Recent, its rows, Favourites, its rows, the
     /// spacer when any movie exists, and each non-empty letter band with its
     /// rows.
     pub(super) rows: Vec<GuiListRowFrame>,
-    /// Every painted movie row's branch-scoped key and the movie it names, in
-    /// paint order.
-    pub(super) movie_rows: Vec<(String, String)>,
     /// Whether the catalog has not landed yet.
     pub(super) loading: bool,
     /// Whether the catalog failed and holds no movie.
@@ -74,36 +73,21 @@ pub(super) struct GuiMoviesTree {
     pub(super) collection_names: Vec<String>,
 }
 
-/// The stable key a movie row key carries for the item `key` names, `None`
-/// for a key the tree paints no movie row for.
-pub(super) fn movie_item_id<'a>(tree: &'a GuiMoviesTree, key: &str) -> Option<&'a str> {
-    tree.movie_rows
-        .iter()
-        .find(|(row, _)| row == key)
-        .map(|(_, item_id)| item_id.as_str())
-}
-
 /// The Movies grouped tree (design D4): the catalog, the sections, the rows,
 /// and the pick.
 pub(super) fn tree(app: &App, gui: &GuiClientState, lib_idx: usize) -> GuiMoviesTree {
     let catalog = movie_catalog(app, gui, lib_idx);
     let mut rows: Vec<GuiListRowFrame> = Vec::new();
-    let mut movie_rows: Vec<(String, String)> = Vec::new();
 
     let recent = recent_items(&catalog.items);
-    rows.push(band_row(
+    push_band(
+        app,
+        &mut rows,
         GuiMoviesSection::Recent,
-        child_count(recent.len(), "movie"),
-    ));
-    for item in recent {
-        push_movie_row(
-            app,
-            &mut rows,
-            &mut movie_rows,
-            item,
-            recent_row_id(&item.id),
-        );
-    }
+        "movie",
+        recent,
+        recent_row_id,
+    );
 
     let favourites: Vec<&EmbyItem> = catalog
         .items
@@ -111,41 +95,31 @@ pub(super) fn tree(app: &App, gui: &GuiClientState, lib_idx: usize) -> GuiMovies
         .copied()
         .filter(|item| item.is_favorite)
         .collect();
-    rows.push(band_row(
+    push_band(
+        app,
+        &mut rows,
         GuiMoviesSection::Favourites,
-        child_count(favourites.len(), "favourite"),
-    ));
-    for item in favourites {
-        push_movie_row(
-            app,
-            &mut rows,
-            &mut movie_rows,
-            item,
-            favourite_row_id(&item.id),
-        );
-    }
+        "favourite",
+        favourites,
+        favourite_row_id,
+    );
 
     if !catalog.items.is_empty() {
-        rows.push(spacer_row(spacer()));
+        rows.push(spacer_row(SPACER.to_owned()));
     }
 
     for (group, items) in by_group(&catalog.items) {
-        rows.push(band_row(
+        push_band(
+            app,
+            &mut rows,
             GuiMoviesSection::Group(group),
-            child_count(items.len(), "movie"),
-        ));
-        for item in items {
-            push_movie_row(
-                app,
-                &mut rows,
-                &mut movie_rows,
-                item,
-                letter_row_id(&item.id),
-            );
-        }
+            "movie",
+            items,
+            letter_row_id,
+        );
     }
 
-    let (selected, picked_item) = resolve_pick(gui, lib_idx, &catalog, &movie_rows);
+    let (selected, picked_item) = resolve_pick(gui, lib_idx, &catalog, &rows);
     let collections = super::emby_aggregate::is_member_aggregate(app, lib_idx).then(|| {
         super::collection_command::collections(
             app,
@@ -159,7 +133,6 @@ pub(super) fn tree(app: &App, gui: &GuiClientState, lib_idx: usize) -> GuiMovies
         .unwrap_or_default();
     GuiMoviesTree {
         rows,
-        movie_rows,
         loading: catalog.loading,
         failed: catalog.failed,
         selected,
@@ -278,22 +251,31 @@ fn band_row(section: GuiMoviesSection, trailing: Option<GuiMetaSegmentFrame>) ->
     }
 }
 
-/// One movie row under a band (design D4): the unchanged flat Compact movie
-/// row content, branch-scoped by `key` and placed at depth 1 as a tree `Root`.
-fn push_movie_row(
+/// One band and its movie rows (design D4): the band row with its count of
+/// `noun`, then each item's row keyed by `row_id`.
+fn push_band(
     app: &App,
     rows: &mut Vec<GuiListRowFrame>,
-    movie_rows: &mut Vec<(String, String)>,
-    item: &EmbyItem,
-    key: String,
+    section: GuiMoviesSection,
+    noun: &str,
+    items: Vec<&EmbyItem>,
+    row_id: fn(&str) -> String,
 ) {
+    rows.push(band_row(section, child_count(items.len(), noun)));
+    for item in items {
+        push_movie_row(app, rows, item, row_id(&item.id));
+    }
+}
+
+/// One movie row under a band (design D4): the unchanged flat Compact movie
+/// row content, branch-scoped by `key` and placed at depth 1 as a tree `Root`.
+fn push_movie_row(app: &App, rows: &mut Vec<GuiListRowFrame>, item: &EmbyItem, key: String) {
     let letter = sort_letter(effective_sort_str(item));
     let emby_row = plain_row(app, None, item, Some(letter));
     let mut frame = item_row(&emby_row, &PLAIN_COLUMNS);
-    frame.key = GuiRowKey::new(key.clone());
+    frame.key = GuiRowKey::new(key);
     frame.role = GuiRowRole::Root;
     frame.depth = 1;
-    movie_rows.push((key, item.id.clone()));
     rows.push(frame);
 }
 
@@ -304,7 +286,7 @@ fn resolve_pick(
     gui: &GuiClientState,
     lib_idx: usize,
     catalog: &MoviesCatalog<'_>,
-    movie_rows: &[(String, String)],
+    rows: &[GuiListRowFrame],
 ) -> (Option<String>, Option<String>) {
     let Some(stored) = gui
         .emby_libs
@@ -313,10 +295,13 @@ fn resolve_pick(
     else {
         return (None, None);
     };
-    if let Some((row, item_id)) = movie_rows.iter().find(|(row, _)| row == stored) {
-        return (Some(row.clone()), Some(item_id.clone()));
+    let stored_item = movies_item_id(stored);
+    if let Some(item_id) = stored_item
+        && rows.iter().any(|row| row.key.as_str() == stored)
+    {
+        return (Some(stored.to_owned()), Some(item_id.to_owned()));
     }
-    let item_id = movies_item_id(stored).unwrap_or(stored);
+    let item_id = stored_item.unwrap_or(stored);
     if catalog.items.iter().any(|item| item.id == item_id) {
         return (Some(letter_row_id(item_id)), Some(item_id.to_owned()));
     }
@@ -356,17 +341,6 @@ pub(in crate::gui_core::gui_library) fn paints_movies_tree(
         && movies_view_mode(app, gui, lib_idx) == GuiMoviesViewMode::Grouped
 }
 
-/// The stable identity a Movies destination's view mode is stored under.
-pub(in crate::gui_core::gui_library) fn movies_identity(
-    app: &App,
-    lib_idx: usize,
-) -> Option<mbv_config::TabIdentity> {
-    super::launch::destinations::destination_identity(
-        app,
-        super::tabs::GuiDestinationKind::Library { lib_idx },
-    )
-}
-
 /// The view mode a Movies library paints: the stored mode by destination
 /// identity, else Grouped (design D2).
 #[must_use]
@@ -375,20 +349,9 @@ pub(in crate::gui_core::gui_library) fn movies_view_mode(
     gui: &GuiClientState,
     lib_idx: usize,
 ) -> GuiMoviesViewMode {
-    movies_identity(app, lib_idx)
+    destination_identity(app, GuiDestinationKind::Library { lib_idx })
         .and_then(|identity| stored_by_identity(&gui.movies_view_modes, &identity))
         .unwrap_or_default()
-}
-
-/// Store a Movies destination's view mode by its stable identity (design D2):
-/// the restore installs a saved mode before any catalog lands, and the switch
-/// command resolves its library to the same identity.
-pub(in crate::gui_core::gui_library) fn install_movies_view_mode(
-    gui: &mut GuiClientState,
-    identity: mbv_config::TabIdentity,
-    mode: GuiMoviesViewMode,
-) {
-    install_by_identity(&mut gui.movies_view_modes, identity, mode);
 }
 
 /// Apply the view-mode switch's command (design D3): install the mode, drop
@@ -407,14 +370,14 @@ pub(in crate::gui_core::gui_library) fn apply_movies_view_mode(
         );
         return;
     }
-    let Some(identity) = movies_identity(app, lib_idx) else {
+    let Some(identity) = destination_identity(app, GuiDestinationKind::Library { lib_idx }) else {
         log_ignored_library_command(
             "moviesSetViewMode",
             "the destination's identity does not resolve yet",
         );
         return;
     };
-    install_movies_view_mode(gui, identity, mode);
+    install_by_identity(&mut gui.movies_view_modes, identity, mode);
     app.drop_pending_row_fetches();
     super::rows_in_view::queue_in_view_row_fetches(app, gui);
 }

@@ -111,7 +111,7 @@ pub(in crate::gui_core::gui_library) const VIEW_CHOICE_ID: &str = "view";
 
 /// The choice id the header's collection selector carries (design D7): the
 /// `Choose` act names it, and the core resolves it to the folder selection.
-pub(super) const COLLECTIONS_CHOICE_ID: &str = "collections";
+pub(in crate::gui_core::gui_library) const COLLECTIONS_CHOICE_ID: &str = "collections";
 
 /// The heading key prefix of the list's letter headings (design D6): the hook
 /// the plain library's headings keep today.
@@ -241,7 +241,7 @@ fn list_header(
         columns: PLAIN_COLUMNS.to_vec(),
         choices: header_choices(lib_idx, projection, movies),
         filter: Some(GuiListFilterFrame {
-            placeholder: filter_placeholder(&projection.collection_names),
+            placeholder: filter_placeholder(&projection.collection_names, "Filter"),
             label: "Filter items".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
@@ -278,10 +278,10 @@ fn header_choices(
 }
 
 /// The filter field's placeholder (design D6): the selected collections' names,
-/// and the bare field while the list is the whole library.
-fn filter_placeholder(names: &[String]) -> String {
+/// and `bare` while the list is the whole library.
+pub(in crate::gui_core::gui_library) fn filter_placeholder(names: &[String], bare: &str) -> String {
     if names.is_empty() {
-        "Filter".to_owned()
+        bare.to_owned()
     } else {
         format!("Filter {}", names.join(" + "))
     }
