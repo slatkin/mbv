@@ -35,6 +35,11 @@
 //! level's write also reports the collection it leaves open to the core (change
 //! `tree-accordion-library-roots` design D10), which is why the two tree writes
 //! take the core link and the frame's collection rows.
+//!
+//! The destination's summary panel is a list of the panel's own
+//! (`library-summary-panel` design D7): its rows answer Enter and `a` on the
+//! item the pointer marks, through the panel's own list id, and the keys that
+//! would act on the main list behind it answer nothing.
 
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{
@@ -88,6 +93,17 @@ pub fn route_library_list_key(
     if let Some(body) = hero_body(section)
         && &body.id == id
         && let Some(outcome) = route_body_key(key, pointer, id, link)
+    {
+        return Some(outcome);
+    }
+    // The destination's summary panel (`library-summary-panel` design D7): its
+    // rows are the main list's rows, so a row key acts on them the same way, on
+    // the panel's own list identity.
+    if section
+        .summary
+        .as_ref()
+        .is_some_and(|summary| &summary.id == id)
+        && let Some(outcome) = route_summary_key(key, pointer, id, link)
     {
         return Some(outcome);
     }
@@ -159,6 +175,36 @@ pub fn route_library_list_key(
 /// Hero paints none.
 fn hero_body(section: &GuiLibrarySection) -> Option<&GuiListFrame> {
     section.hero.as_ref()?.body.list()
+}
+
+/// Route one key over the summary panel's list (design D7 of
+/// `library-summary-panel`): Enter and `a` act on the item the pointer marks
+/// through the panel's own identity, exactly as they act on a main-list row, and
+/// the keys that would act on the list behind the panel answer nothing — the
+/// panel keeps no cursor of its own, opens no filter, and has no node to open
+/// or close, so the movement, `/`, and Left and Right keys are consumed where
+/// they are and the main list never takes them. Every other key falls through to
+/// the core, as the body's route leaves it.
+fn route_summary_key(
+    key: &DomKey,
+    pointer: &PointerTarget,
+    id: &GuiListId,
+    link: &CoreLink,
+) -> Option<KeyOutcome> {
+    if list_move(&key.key).is_some() || matches!(key.key.as_str(), "/" | "ArrowLeft" | "ArrowRight")
+    {
+        return Some(KeyOutcome::Handled);
+    }
+    let row = pointer.row.as_deref().map(GuiRowKey::new);
+    let act = match key.key.as_str() {
+        "Enter" => row.map(GuiListAct::Activate),
+        "a" => row.map(|row| GuiListAct::RowAction(row, GuiRowActionId::Enqueue)),
+        _ => return None,
+    };
+    if let Some(act) = act {
+        link.list(GuiListIntent::new(id.clone(), act));
+    }
+    Some(KeyOutcome::Handled)
 }
 
 /// Route one key over the Hero's body (design D7, task 8.3): Enter

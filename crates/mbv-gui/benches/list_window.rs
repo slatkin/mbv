@@ -99,7 +99,6 @@ fn row(key: String, role: GuiRowRole, depth: usize, expandable: bool) -> GuiList
             actions: Vec::new(),
             toggle: false,
         },
-        switch: None,
     }
 }
 

@@ -188,7 +188,6 @@ fn playlist_row(playlist: &GuiPlaylistRowProjection) -> GuiListRowFrame {
             actions: PLAYLIST_HOVER.to_vec(),
             toggle: true,
         },
-        switch: None,
     }
 }
 
@@ -217,7 +216,6 @@ fn item_row(item: &GuiPlaylistItemProjection) -> GuiListRowFrame {
             actions: ITEM_HOVER.to_vec(),
             toggle: false,
         },
-        switch: None,
     }
 }
 
@@ -249,7 +247,6 @@ fn rename_field_row(id: &str) -> GuiListRowFrame {
             actions: Vec::new(),
             toggle: false,
         },
-        switch: None,
     }
 }
 

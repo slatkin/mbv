@@ -25,6 +25,9 @@ use crate::window::components::list::{
 use crate::window::components::list_drag::DragSourceSpec;
 use crate::window::list_states::ListState;
 
+#[cfg(test)]
+mod tests;
+
 /// The mechanics a Library list whose frame carries no rail turns on: the
 /// header band above its rows.
 pub(super) const PLAIN_CAPS: &[ListCap] = &[ListCap::Header];
@@ -60,8 +63,20 @@ pub(super) struct LibraryListSource {
 /// the window's pick fills the lists the core picks no row of — the Search
 /// results' highlight, the Playlists screen's pick, and the display-only
 /// Upcoming rows.
+///
+/// `summary_pick` is the destination's summary panel pick (design D7 of
+/// `library-summary-panel`): while the panel holds one, the main list fills no
+/// row, so the press the panel took leaves no ghost highlight in the list
+/// behind it.
 #[must_use]
-pub(super) fn painted_pick(frame: &GuiListFrame, state: &ListState) -> Option<GuiRowKey> {
+pub(super) fn painted_pick(
+    frame: &GuiListFrame,
+    state: &ListState,
+    summary_pick: Option<&GuiRowKey>,
+) -> Option<GuiRowKey> {
+    if summary_pick.is_some() {
+        return None;
+    }
     frame.selected.clone().or_else(|| state.selected.clone())
 }
 

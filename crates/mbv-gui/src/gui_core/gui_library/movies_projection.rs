@@ -182,7 +182,6 @@ fn band_row(section: GuiMoviesSection, trailing: Option<GuiMetaSegmentFrame>) ->
             actions: Vec::new(),
             toggle: true,
         },
-        switch: None,
     }
 }
 

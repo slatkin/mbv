@@ -119,7 +119,6 @@ fn series_row(series: &GuiShowsSeries) -> GuiListRowFrame {
             actions: vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
             toggle: false,
         },
-        switch: None,
     }
 }
 
@@ -159,6 +158,5 @@ fn item_row(key: String, row: &GuiShowsRow, playable: bool) -> GuiListRowFrame {
             },
             toggle: false,
         },
-        switch: None,
     }
 }

@@ -15,8 +15,8 @@ use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
 use crate::bridge::frame::list::{
-    GuiChoiceKey, GuiFactColumn, GuiListFrame, GuiMetaKindFrame, GuiMetaSegmentFrame,
-    GuiRowActionsFrame, GuiRowKey, GuiRowRole, GuiRowSwitchFrame, GuiRowSwitchOptionFrame,
+    GuiFactColumn, GuiListFrame, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionsFrame,
+    GuiRowKey, GuiRowRole,
 };
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::core_thread::CoreInput;
@@ -33,7 +33,6 @@ use super::super::geometry::TREE_BAND_ROW_HEIGHT;
 use super::super::paint::{TreePaint, painted};
 use super::super::rows::{collections, parent_index, selected_ancestors};
 use super::super::{TreeExtra, intent_sink, key_activate};
-use super::pinned::{BAND_CATEGORY, PRESSED_CHOICE, category_frame, painted_tree_of, press_acts};
 use super::{key, list_id, painted_siblings, painted_wells, role_row, tree_frame};
 
 /// A Music destination's tree (`tree-accordion-library-roots` design D5): two
@@ -494,29 +493,6 @@ fn band_row() -> ListRow<GuiRowKey, TreeExtra> {
     ListRow::from_frame(frame, TreeExtra::None)
 }
 
-/// The band's row offering both an inline switch and the hover toggle (change
-/// `homevideos-grouped-tree-view` design D4): the one band that shares its box
-/// with another control.
-fn switch_band_row() -> ListRow<GuiRowKey, TreeExtra> {
-    let mut frame = role_row("Recent", GuiRowRole::Collection, 0, true);
-    frame.switch = Some(GuiRowSwitchFrame {
-        label: "Recent".to_owned(),
-        options: ["7d", "14d", "30d"]
-            .into_iter()
-            .map(|window| GuiRowSwitchOptionFrame {
-                key: GuiChoiceKey::new(window),
-                label: window.to_uppercase(),
-                active: window == "7d",
-            })
-            .collect(),
-    });
-    frame.hover_actions = GuiRowActionsFrame {
-        actions: Vec::new(),
-        toggle: true,
-    };
-    ListRow::from_frame(frame, TreeExtra::None)
-}
-
 /// The band's row through the shared row host, with the band painter painting
 /// `row`: the tree's level, one row inside a box of the band's layout height and
 /// the stylesheet's hover-host positioning rules. The hover controls paint at
@@ -551,11 +527,6 @@ fn band_body(row: ListRow<GuiRowKey, TreeExtra>, open: bool) -> Element {
 /// The band's plain row as its root: the host's `open` prop.
 fn band_root(open: bool) -> Element {
     band_body(band_row(), open)
-}
-
-/// The band's row offering a switch as its root.
-fn switch_band_root(open: bool) -> Element {
-    band_body(switch_band_row(), open)
 }
 
 /// The painted band, after its first build settled and laid out.
@@ -656,79 +627,11 @@ fn an_open_band_paints_its_chevron_then_label_then_count() {
         (2.0, TREE_BAND_ROW_HEIGHT - 2.0),
         "the raised band did not sit below its 2 px top gap"
     );
-    // A band with no switch keeps its control at the row's own trailing end.
+    // The band's control stays at the row's own trailing end.
     let (actions_x, _, actions_w, _) = doc.box_rect("data-row-hover-actions");
     assert_eq!(
         actions_x + actions_w,
         BAND_WIDTH_PX,
         "the band's hover control did not reach its own trailing end"
     );
-}
-
-/// Contract (change `homevideos-grouped-tree-view` design D4, task 2.2): a band
-/// that offers both an inline switch and the hover toggle keeps the control
-/// clear of the switch, so the control never covers a switch option and a press
-/// over one stays the option's own `RowChoice` rather than the row's `Toggle`.
-/// The control stops at the row button's box, which is why the band measures no
-/// inset, and the switch keeps its place at the bar's end.
-#[test]
-fn the_band_hover_toggle_clears_its_inline_switch() {
-    let doc = band_document_of(switch_band_root, true);
-    let (actions_x, _, actions_w, _) = doc.box_rect("data-row-hover-actions");
-    let (switch_x, _, switch_w, _) = doc.box_rect("data-row-switch");
-    assert!(
-        actions_x + actions_w <= switch_x,
-        "the band's hover control ended at {} px, past its switch at {switch_x} px",
-        actions_x + actions_w
-    );
-    assert!(
-        switch_x + switch_w <= BAND_WIDTH_PX,
-        "the control pushed the band's switch past the row's end"
-    );
-}
-
-/// Contract: a band offering an inline switch paints it only while open, so a
-/// closed band hides the switch and returns its button and hover toggle to the
-/// row's full width.
-#[test]
-fn a_closed_band_hides_its_inline_switch() {
-    let doc = band_document_of(switch_band_root, false);
-    assert!(
-        marked_values(&doc, "data-row-switch", "data-row-switch").is_empty(),
-        "a closed band painted its inline switch"
-    );
-    let (actions_x, _, actions_w, _) = doc.box_rect("data-row-hover-actions");
-    assert_eq!(
-        actions_x + actions_w,
-        BAND_WIDTH_PX,
-        "a closed band's hover control did not reach the row's trailing end"
-    );
-}
-
-/// Contract (change `homevideos-grouped-tree-view` design D4, task 2.2): a press
-/// on a collection band's inline switch option, painted in the list rather than
-/// in the pinned band, sends that option's `RowChoice` alone — no `Toggle` — and
-/// leaves the list's scroll where it was, so a choice neither collapses the band
-/// nor moves it. The mounted tree is the pinned band's own fixture with nothing
-/// scrolled, so the option pressed is the row's inline one.
-#[test]
-fn a_press_on_an_inline_switch_option_sends_its_choice_alone() {
-    let mut tree = painted_tree_of(category_frame(), key(BAND_CATEGORY));
-    let held = tree.offset();
-    assert!(
-        tree.pinned().is_empty(),
-        "the fixture pinned the band instead of painting it inline"
-    );
-
-    tree.click(&format!("[data-row-switch-option=\"{PRESSED_CHOICE}\"]"));
-
-    assert_eq!(
-        press_acts(tree.sent()),
-        vec![GuiListAct::RowChoice(
-            key(BAND_CATEGORY),
-            GuiChoiceKey::new(PRESSED_CHOICE)
-        )],
-        "the option's press sent more than its own choice"
-    );
-    assert_eq!(tree.offset(), held, "the choice moved the list");
 }

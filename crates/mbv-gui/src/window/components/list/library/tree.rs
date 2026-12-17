@@ -458,7 +458,13 @@ pub fn LibraryTreeView(
     // panel's flag decides whether this tree is a source at all, so the
     // Playlists screen paints the same level and arms none.
     let drag_source = use_enqueue_source(drag, Arc::clone(&rows), &tree.sink);
-    let pick = painted_pick(frame, &state);
+    // The row this tree fills (design D6, D7 of `library-summary-panel`): the
+    // core's pick and the window's own, unless the summary panel above it holds
+    // a pick of its own, which then highlights alone.
+    let summary_pick = summary
+        .as_ref()
+        .and_then(|summary| summary.selected.as_ref());
+    let pick = painted_pick(frame, &state, summary_pick);
     let source = TreeSource::new(
         id.clone(),
         Arc::clone(&rows),

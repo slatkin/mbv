@@ -31,7 +31,6 @@ fn row(key: &str, play: Option<GuiHomeRowStateFrame>) -> GuiListRowFrame {
             actions: Vec::new(),
             toggle: false,
         },
-        switch: None,
     }
 }
 

@@ -23,7 +23,8 @@ use crate::bridge::frame::list::{
     GuiListRowFrame, GuiListShape, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
     GuiRowMediaKind, GuiRowRole, GuiRowThumbFrame,
 };
-use crate::bridge::intent::GuiListAct;
+use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryMode};
+use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::bridge::keys::{DomKey, DomModifiers};
 use crate::core_thread::CoreInput;
 use crate::gui_core::GuiListLayout;
@@ -42,6 +43,10 @@ const LIST: &str = "library-list";
 
 /// The one row the fixture's list holds.
 const ROW: &str = "row-1";
+
+/// The summary panel's own list id, the one `data-pointer-list` the panel
+/// writes on its scroller.
+const SUMMARY: &str = "summary:shows:0";
 
 /// The fixture's row key.
 fn row_key() -> GuiRowKey {
@@ -87,7 +92,6 @@ fn row_frame() -> GuiListRowFrame {
             actions: Vec::new(),
             toggle: false,
         },
-        switch: None,
     }
 }
 
@@ -123,6 +127,33 @@ fn section(with_row: bool) -> GuiLibrarySection {
         current_tab: None,
         home_active: false,
         summary: None,
+    }
+}
+
+/// The section the summary cases paint: the main list holding no row, and the
+/// panel over it holding the one row.
+fn summary_section() -> GuiLibrarySection {
+    let mut section = section(false);
+    section.summary = Some(GuiSummaryFrame {
+        id: GuiListId::new(SUMMARY),
+        tabs: Vec::new(),
+        mode: GuiSummaryMode::List,
+        hide_played: None,
+        window_switch: None,
+        art_shape: GuiSummaryArtShape::Portrait,
+        selected: None,
+        rows: Arc::from([row_frame()]),
+        notice: None,
+    });
+    section
+}
+
+/// The pointer over the summary panel's own list, marking its row.
+fn summary_pointer() -> PointerTarget {
+    PointerTarget {
+        zone: None,
+        list: Some(PointerList::Neutral(GuiListId::new(SUMMARY))),
+        row: Some(ROW.to_owned()),
     }
 }
 
@@ -172,6 +203,64 @@ fn routed(key: &'static str, with_row: bool) -> (Option<KeyOutcome>, Option<GuiL
     );
     vdom.rebuild_in_place();
     (outcome.get(), sent_act(&rx))
+}
+
+/// Route one key over the fixture's summary panel inside a mounted scope, and
+/// report the map's outcome and the intent the core link received.
+fn routed_summary(key: &'static str) -> (Option<KeyOutcome>, Option<GuiListIntent>) {
+    let (tx, rx) = mpsc::channel::<CoreInput>();
+    let outcome: Rc<Cell<Option<KeyOutcome>>> = Rc::new(Cell::new(None));
+    let mut vdom = VirtualDom::new_with_props(
+        |(tx, outcome, key): (
+            mpsc::Sender<CoreInput>,
+            Rc<Cell<Option<KeyOutcome>>>,
+            &'static str,
+        )| {
+            let states = use_hook(ListStates::new);
+            let link = use_hook(move || CoreLink::new(tx));
+            let section = summary_section();
+            outcome.set(route_library_list_key(
+                &dom(key),
+                &summary_pointer(),
+                Some(&section),
+                &states,
+                &link,
+            ));
+            rsx! {}
+        },
+        (tx, Rc::clone(&outcome), key),
+    );
+    vdom.rebuild_in_place();
+    let sent = match rx.try_recv() {
+        Ok(CoreInput::List(intent)) => Some(intent),
+        _ => None,
+    };
+    (outcome.get(), sent)
+}
+
+/// Contract (design D7 of `library-summary-panel`): a row key over a hovered
+/// summary item acts on the panel's own list exactly as it does on a main-list
+/// row — Enter activates the item, `a` queues it — so the panel's cards and rows
+/// answer the same gesture.
+#[rstest]
+#[case::enter("Enter", GuiListAct::Activate(row_key()))]
+#[case::enqueue("a", GuiListAct::RowAction(row_key(), GuiRowActionId::Enqueue))]
+fn a_row_key_over_a_summary_item_acts_on_the_panel_list(
+    #[case] key: &'static str,
+    #[case] act: GuiListAct,
+) {
+    let (outcome, sent) = routed_summary(key);
+
+    assert_eq!(
+        outcome,
+        Some(KeyOutcome::Handled),
+        "the map left a summary item's key to the router"
+    );
+    assert_eq!(
+        sent,
+        Some(GuiListIntent::new(GuiListId::new(SUMMARY), act)),
+        "the summary item's key sent the wrong act"
+    );
 }
 
 /// Contract (design D4, D7): a bare row key sends its act for the row the

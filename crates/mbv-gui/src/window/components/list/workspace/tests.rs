@@ -165,7 +165,6 @@ fn table_row(
             actions,
             toggle: false,
         },
-        switch: None,
     }
 }
 

@@ -41,7 +41,7 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::GuiLibrarySection;
-use crate::bridge::frame::list::{GuiListFrame, GuiListShape};
+use crate::bridge::frame::list::{GuiListFrame, GuiListShape, GuiRowKey};
 use crate::bridge::frame::summary::GuiSummaryFrame;
 use crate::window::arrangement::{GuiArrangement, HERO_RAIL_WIDTH_PX};
 use crate::window::components::hero::HeroView;
@@ -180,9 +180,21 @@ fn hero_painter(neutral: &GuiLibrarySection) -> Option<Element> {
         HeroView {
             frame,
             list: neutral.list.id.clone(),
-            item: neutral.list.selected.clone(),
+            item: hero_item(neutral),
         }
     })
+}
+
+/// The item key the Hero shows (design D4 of `gui-library-first-layout`, design
+/// D7 of `library-summary-panel`): the main list's picked row, else the summary
+/// panel's pick — which names an item the main list does not hold, so the
+/// overview still expands that item.
+fn hero_item(neutral: &GuiLibrarySection) -> Option<GuiRowKey> {
+    let summary = neutral
+        .summary
+        .as_ref()
+        .and_then(|summary| summary.selected.clone());
+    neutral.list.selected.clone().or(summary)
 }
 
 /// The Library composite: the shell the arrangement's regions hang in

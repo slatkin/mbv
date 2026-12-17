@@ -75,7 +75,6 @@ fn item_row(key: &str, title: &str, actions: Vec<GuiRowActionId>) -> GuiListRowF
             actions,
             toggle: false,
         },
-        switch: None,
     }
 }
 

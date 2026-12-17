@@ -183,7 +183,6 @@ fn title_row(
             actions: Vec::new(),
             toggle: false,
         },
-        switch: None,
     }
 }
 

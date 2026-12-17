@@ -103,7 +103,6 @@ fn item_row(key: &str, title: &str) -> GuiListRowFrame {
             actions: vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
             toggle: false,
         },
-        switch: None,
     }
 }
 

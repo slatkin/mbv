@@ -358,7 +358,6 @@ fn track_row(
             actions: vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
             toggle: false,
         },
-        switch: None,
     }
 }
 
@@ -548,7 +547,6 @@ fn album_heading_row(album: &GuiMusicAlbum) -> GuiListRowFrame {
             actions: Vec::new(),
             toggle: false,
         },
-        switch: None,
     }
 }
 

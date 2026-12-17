@@ -215,8 +215,13 @@ pub fn LibraryListView(
     let rows: Arc<[ListRow<GuiRowKey, ()>]> = Arc::clone(&cached.rows);
     states.settle_reveal(&id, &rows, &cached.layout, 0.0);
     // The row this list paints as its pick (design D6): the core's pick where
-    // the frame carries one, else the row the window's press picked.
-    let picked = painted_pick(frame, &state);
+    // the frame carries one, else the row the window's press picked — unless the
+    // summary panel above it holds a pick of its own (design D7 of
+    // `library-summary-panel`), which then highlights alone.
+    let summary_pick = summary
+        .as_ref()
+        .and_then(|summary| summary.selected.as_ref());
+    let picked = painted_pick(frame, &state, summary_pick);
     // A width or a List layout change rebuilds the grid (design D9): the display
     // row that holds a row moves, so a layout change follows the frame's pick
     // and a width change remaps the offset by row key before the viewport below

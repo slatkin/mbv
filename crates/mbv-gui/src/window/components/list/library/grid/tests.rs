@@ -156,7 +156,6 @@ fn row_frame(key: &str, role: GuiRowRole) -> GuiListRowFrame {
             actions: Vec::new(),
             toggle: false,
         },
-        switch: None,
     }
 }
 

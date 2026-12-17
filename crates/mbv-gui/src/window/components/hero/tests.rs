@@ -129,7 +129,6 @@ fn plain_row(key: GuiRowKey, role: GuiRowRole, title: &str) -> GuiListRowFrame {
         play: None,
         playing: false,
         span: None,
-        switch: None,
     }
 }
 

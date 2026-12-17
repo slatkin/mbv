@@ -121,7 +121,6 @@ fn result_row(row: &GuiSearchRow) -> GuiListRowFrame {
             actions: Vec::new(),
             toggle: false,
         },
-        switch: None,
     }
 }
 

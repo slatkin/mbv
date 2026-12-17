@@ -26,8 +26,7 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
 use crate::bridge::frame::list::{
-    GuiChoiceKey, GuiLetterFrame, GuiLettersFrame, GuiListFrame, GuiListRowFrame, GuiRowKey,
-    GuiRowRole, GuiRowSwitchFrame, GuiRowSwitchOptionFrame,
+    GuiLetterFrame, GuiLettersFrame, GuiListFrame, GuiRowKey, GuiRowRole,
 };
 use crate::bridge::intent::GuiListAct;
 use crate::core_thread::CoreInput;
@@ -172,58 +171,18 @@ fn band_frame() -> GuiListFrame {
     tree_frame(rows)
 }
 
-/// The collection the switch cases own: the depth-0 band their frame paints.
+/// The collection the category case owns: the depth-0 band its frame paints.
 pub(super) const BAND_CATEGORY: &str = "Jazz";
 
-/// The window the switch cases' band marks chosen.
-const ACTIVE_CHOICE: &str = "7d";
-
-/// The window the switch cases press: the option beside the chosen one, so the
-/// press names a change rather than the state the row already holds.
-pub(super) const PRESSED_CHOICE: &str = "14d";
-
-/// A collection band row of `name` offering the inline switch `7d` / `14d` /
-/// `30d`, `active` chosen (change `homevideos-grouped-tree-view` design D4).
-fn switch_row(name: &str, active: &str) -> GuiListRowFrame {
-    let mut row = role_row(name, GuiRowRole::Collection, 0, true);
-    row.switch = Some(GuiRowSwitchFrame {
-        label: name.to_owned(),
-        options: [ACTIVE_CHOICE, PRESSED_CHOICE, "30d"]
-            .into_iter()
-            .map(|window| GuiRowSwitchOptionFrame {
-                key: GuiChoiceKey::new(window),
-                label: window.to_uppercase(),
-                active: window == active,
-            })
-            .collect(),
-    });
-    row
-}
-
-/// The tree the switch cases paint: the open collection band offering the inline
-/// switch over thirty video rows, so a scroll past the band's own row pins it and
-/// leaves only its rows in view.
+/// The tree the category case paints: the open collection band over thirty video
+/// rows, so a scroll past the band's own row pins it and leaves only its rows in
+/// view.
 pub(super) fn category_frame() -> GuiListFrame {
-    let mut rows = vec![switch_row(BAND_CATEGORY, ACTIVE_CHOICE)];
+    let mut rows = vec![role_row(BAND_CATEGORY, GuiRowRole::Collection, 0, true)];
     rows.extend(
         (0..30).map(|index| role_row(&format!("clip-{index}"), GuiRowRole::Leaf, 1, false)),
     );
     tree_frame(rows)
-}
-
-/// The acts a band's press reaches: the `Toggle`s and `RowChoice`s in `acts`, as
-/// the tree sent them. The mounted tree's own layout sends view reports too, and
-/// a band's press never reaches those.
-pub(super) fn press_acts(acts: Vec<GuiListAct>) -> Vec<GuiListAct> {
-    acts.into_iter()
-        .filter(|act| matches!(act, GuiListAct::Toggle(..) | GuiListAct::RowChoice(..)))
-        .collect()
-}
-
-/// The selector the switch cases press: the option `window` painted inside the
-/// pinned band, not the band's own row in the list it stands in for.
-fn switch_option(window: &str) -> String {
-    format!("[data-tree-pinned-band] [data-row-switch-option=\"{window}\"]")
 }
 
 /// The second root the box case paints below the band fixture's rows: a depth-0
@@ -590,28 +549,4 @@ fn a_press_on_a_pinned_collection_band_keeps_it_open_and_scrolls_it_home() {
         0.0,
         "the press did not scroll the band's own row back under the pinned headers"
     );
-}
-
-/// Contract (change `homevideos-grouped-tree-view` design D4, task 2.2): a press
-/// on a pinned band's inline switch option sends that option's `RowChoice` alone
-/// — no `Toggle` — and leaves the list's scroll where it was, so a choice never
-/// closes or moves the band it sits on.
-#[test]
-fn a_press_on_a_pinned_switch_option_sends_its_choice_alone() {
-    let mut tree = painted_tree_of(category_frame(), key(BAND_CATEGORY));
-    tree.scroll(-6.0);
-    let held = tree.offset();
-    assert!(held > 0.0, "the fixture's scroll did not pin the band");
-
-    tree.click(&switch_option(PRESSED_CHOICE));
-
-    assert_eq!(
-        press_acts(tree.sent()),
-        vec![GuiListAct::RowChoice(
-            key(BAND_CATEGORY),
-            GuiChoiceKey::new(PRESSED_CHOICE)
-        )],
-        "the option's press sent more than its own choice"
-    );
-    assert_eq!(tree.offset(), held, "the choice moved the list");
 }

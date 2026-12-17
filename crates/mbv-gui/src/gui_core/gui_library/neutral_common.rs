@@ -62,7 +62,6 @@ pub(super) fn spacer_row(key: String) -> GuiListRowFrame {
             actions: Vec::new(),
             toggle: false,
         },
-        switch: None,
     }
 }
 
@@ -131,7 +130,6 @@ pub(super) fn letter_heading(key: String, letter: char) -> GuiListRowFrame {
             actions: Vec::new(),
             toggle: false,
         },
-        switch: None,
     }
 }
 

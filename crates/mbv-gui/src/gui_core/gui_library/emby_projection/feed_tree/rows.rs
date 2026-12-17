@@ -50,7 +50,6 @@ pub(super) fn band_row(key: String, title: &str, count: usize, noun: &str) -> Gu
             actions: Vec::new(),
             toggle: true,
         },
-        switch: None,
     }
 }
 

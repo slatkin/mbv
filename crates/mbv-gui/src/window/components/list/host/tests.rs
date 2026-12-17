@@ -121,7 +121,6 @@ fn row_of(role: GuiRowRole) -> ListRow<GuiRowKey, ()> {
                 actions: Vec::new(),
                 toggle: false,
             },
-            switch: None,
         },
         (),
     )
