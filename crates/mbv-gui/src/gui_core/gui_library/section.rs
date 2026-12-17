@@ -45,6 +45,7 @@ impl GuiCore {
             home_active: destination == GuiDestinationKind::Home,
             list: frames.list,
             hero: frames.hero,
+            summary: None,
         })
     }
 

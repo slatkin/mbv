@@ -148,6 +148,7 @@ pub(in crate::gui_core::gui_library) fn section(core: &mut GuiCore) -> GuiLibrar
         tabs: Vec::new(),
         current_tab: None,
         home_active: false,
+        summary: None,
     }
 }
 

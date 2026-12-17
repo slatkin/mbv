@@ -23,6 +23,7 @@ use super::list::{
     GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowMediaKind as NeutralRowMediaKind,
     GuiRowRole, GuiRowThumbFrame,
 };
+use super::summary::GuiSummaryFrame;
 
 /// The Library's one section (design D6): the shown list, the shown Hero, and
 /// the destination tabs the top bar paints. The core mints it from the active
@@ -34,6 +35,9 @@ pub struct GuiLibrarySection {
     pub list: GuiListFrame,
     /// The shown Hero, `None` while no row is selected.
     pub hero: Option<GuiHeroFrame>,
+    /// The destination's summary panel (design D1 of `library-summary-panel`),
+    /// `None` on a destination that mounts no panel.
+    pub summary: Option<GuiSummaryFrame>,
     /// The presented destination tabs in catalog order.
     pub tabs: Vec<GuiLibraryTabFrame>,
     /// The active tab's position while the active destination is one of the

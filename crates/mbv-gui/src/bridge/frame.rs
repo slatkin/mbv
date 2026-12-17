@@ -19,6 +19,7 @@ pub mod queue;
 pub mod settings;
 pub mod snapcast;
 pub mod speaker;
+pub mod summary;
 pub mod theme;
 
 /// Why the window has no slice yet (design D9): one variant per Owner attach
