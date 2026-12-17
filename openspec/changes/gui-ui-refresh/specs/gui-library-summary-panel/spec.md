@@ -52,6 +52,7 @@ The Carousel's previous and next controls SHALL sit in the panel's tab and toolb
 #### Scenario: The stepping controls sit in the toolbar row
 
 - **GIVEN** a Shows summary panel in Carousel mode
+- **AND** the tab holds more items than the strip shows
 - **WHEN** the panel paints
 - **THEN** the previous and next controls show at the right end of the panel's tab and toolbar row
 - **AND** the strip's first card starts at the panel's left content edge and its last card ends at the panel's right content edge

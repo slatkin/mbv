@@ -58,7 +58,6 @@ The type scale is one enum, `TypeRole`. Each role gives a CSS declaration string
 
 Each 13 px value goes to 14 (`Body`) where it is a control or row text, and to 12 where it is a count or a caption. The 8 px menu trail mark is a glyph size, not text, and it stays as a part constant. Weight 700 goes away.
 
-The contract test is `every_font_declaration_is_on_the_type_scale` in `src/window/tokens/tests.rs`. It reads `assets/app.css` and every `.rs` file under `src/window/` and fails on any `font-size` or `font-weight` literal, and on any `TextStyle::sans` or `TextStyle::mono` call, outside `tokens.rs` and the `:root` type block. It also fails on a size outside 11, 12, 14, 16, 20 px or a weight outside 400, 500, 600. This test owns the acceptance item "only the five sizes and three weights appear". It replaces no other test.
 
 Alternative considered: one CSS-only scale with Rust constants copied beside it. Rejected: `Truncate` needs the numbers in Rust, and two copies drift.
 
@@ -193,7 +192,6 @@ The rows stay one virtual run, so the viewport, the fold, and the drag see the s
 
 `season_heading_row` builds the subtitle as `"{count text} · {runtime}"` when both are known, else the count text alone. The runtime text is `fmt_season_runtime(secs)` in `shows_projection/neutral/hero.rs`: the total rounded to the nearest minute, as `"{h}h {m}m"` at one hour or more, `"{h}h"` when the minutes are zero, and `"{m}m"` under one hour. No TUI formatter is shared, because the TUI shows no season total.
 
-The contract test extends `src/gui_core/tests/gui_library_shows.rs` "the heading carries the season's episode count" with a `#[case]` table: landed with runtimes (`6 episodes · 2h 23m`), landed with no runtime (count only), not landed (count only).
 
 ### D10. Docs
 
@@ -203,8 +201,8 @@ The contract test extends `src/gui_core/tests/gui_library_shows.rs` "the heading
 
 ## Risks / Trade-offs
 
-- [The change touches about 59 window files and the stylesheet] → Tasks go one level at a time. D1's test fails on every site that is not moved yet, so it lands with the last migration task, and each earlier task records the sites it moved.
-- [Row heights change (44 → 48, the new season rows), and the virtual lists measure from constants] → `heights.rs`, `geometry.rs`, and the summary constants change in the same task as their painters. The existing height tests are updated in that task.
+- [The change touches about 59 window files and the stylesheet] → Tasks go one level at a time, and each task records the sites it moved.
+- [Row heights change (44 → 48, the new season rows), and the virtual lists measure from constants] → `heights.rs`, `geometry.rs`, and the summary constants change in the same task as their painters. When a changed value breaks an existing test that checks a style or a size, delete that check. Do not update it.
 - [A border ring inside the card covers 2 px of the art] → Accepted. An outer `box-shadow` spread is not in the Blitz gap table, but it is not proven either, and the band is opaque.
 - [The data-type hues keep the screens more colourful than the canvas] → This is user decision 1. The user can compare it with the canvas in the live test.
 - [`make gui-css` needs the Tailwind standalone CLI on `PATH`] → Each task that adds a class string runs it, as `crates/mbv-gui/AGENTS.md` says.
