@@ -7,6 +7,7 @@
 //! passes through the cache's own test hook instead of a sleep.
 
 use super::*;
+use crate::bridge::frame::summary::GuiSummaryMode;
 use mbv_queue::ServiceKind;
 
 const LIB_ID: &str = "lib-movies";
@@ -203,6 +204,63 @@ fn a_set_of_another_list_queues_nothing() {
     assert!(
         !app.card_image_loading_for_test(&row_key(&row)),
         "the Emby row is not in the Feeds list's set"
+    );
+}
+
+/// Contract (change `library-summary-panel` design D5): the summary panel's
+/// in-view set and the main list's are stored apart, so the panel's report
+/// leaves the list's rows in place and the list's report leaves the panel's.
+#[test]
+fn a_summary_set_and_the_main_list_set_keep_their_own_rows() {
+    let mut app = app_with_rows(vec![tagged_movie("m-1", "t1")]);
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::RowsInView {
+            scope: GuiRowArtScope::Emby,
+            ids: vec!["m-1".to_owned()],
+        },
+    );
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::RowsInView {
+            scope: GuiRowArtScope::Summary,
+            ids: vec!["shows-recent:m-2".to_owned()],
+        },
+    );
+
+    let (main, summary) = crate::gui_core::test_support::stub_gui_state(|gui| {
+        (
+            gui.rows_in_view.get(&GuiRowArtScope::Emby).cloned(),
+            gui.rows_in_view.get(&GuiRowArtScope::Summary).cloned(),
+        )
+    });
+    assert_eq!(
+        main,
+        Some(vec!["m-1".to_owned()]),
+        "the panel's report leaves the main list's set in place"
+    );
+    assert_eq!(
+        summary,
+        Some(vec!["shows-recent:m-2".to_owned()]),
+        "the main list's report leaves the panel's set in place"
+    );
+}
+
+/// Contract (change `library-summary-panel` design D5): the panel's mode picks
+/// the layout its rows read and fetch, so the carousel's cards take the
+/// Thumbnails grid's Tile size and the vertical list's rows stay Compact.
+#[test]
+fn the_summary_row_layout_follows_the_panel_mode() {
+    assert_eq!(
+        crate::gui_core::gui_library::summary_row_layout(GuiSummaryMode::Carousel),
+        Some(GuiListLayout::Thumbnails),
+        "the carousel's cards read and fetch the Thumbnails grid's size"
+    );
+    assert_eq!(
+        crate::gui_core::gui_library::summary_row_layout(GuiSummaryMode::List),
+        None,
+        "the vertical list's rows stay Compact"
     );
 }
 

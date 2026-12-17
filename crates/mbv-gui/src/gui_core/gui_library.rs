@@ -118,6 +118,8 @@ pub(crate) use self::launch::destinations::presented_destinations;
 #[cfg(test)]
 pub(crate) use self::list_layout::list_layout;
 pub(crate) use self::list_layout::offered_layout;
+#[cfg(test)]
+pub(crate) use self::list_layout::summary_row_layout;
 pub use self::list_layout::{GuiLayoutList, GuiListLayout};
 pub use self::list_sort::{GuiListSort, GuiListSortFrame, GuiSortTarget};
 pub(in crate::gui_core) use self::list_sort::{install_by_identity, stored_by_identity};

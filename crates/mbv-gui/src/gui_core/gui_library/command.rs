@@ -28,9 +28,10 @@ pub enum GuiRowArtScope {
     Music,
     /// The Shows tree's rows that paint a thumb, named by their row keys.
     Shows,
-    /// The Favourites list's rows (emby-favourites design D6), whichever Emby
-    /// destination paints that view.
-    Favourites,
+    /// The summary panel's own rows (change `library-summary-panel` design D5),
+    /// kept apart from the destination's main-list scope so the panel's set and
+    /// the list's set never overwrite each other.
+    Summary,
     /// The Podcasts list's episode rows.
     Podcasts,
     /// The Audiobooks list's book rows.

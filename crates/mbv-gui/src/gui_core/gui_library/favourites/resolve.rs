@@ -14,8 +14,9 @@
 //! The acts the window runs itself resolve to `None`: the list is flat, so it
 //! carries no open control, no rename draft, no collection selector, and no
 //! sort control. The rows-in-view report is LIST BASE's (design D3) — the base
-//! reports the painted rows' neutral keys, and this module turns them into the
-//! Favourites scope's report, in the encoding the core's row-art fetch matches.
+//! reports the painted rows' neutral keys, and this module turns them into its
+//! Emby destination's main-list report, in the encoding the core's row-art
+//! fetch matches.
 //!
 //! The Hero's acts are [`resolve_hero`]'s (task 3.6): its Play and Enqueue run
 //! the shared item commands over the list's own pick, its heart flips the item's
@@ -88,10 +89,13 @@ pub(in crate::gui_core::gui_library) fn resolve(
     }
 }
 
-/// The rows in view the list paints (design D3): the Favourites scope's report,
-/// with each painted row's own id — the row's stable Service id, which the
-/// row-art fetch matches and which is also the row key. A row a repaint no
-/// longer holds names no item, so it carries no fetch.
+/// The rows in view the list paints (design D3): the report of the Emby
+/// destination's main-list scope, because the favourites view is that
+/// destination's own list (change `library-summary-panel` design D5), with each
+/// painted row's own id — the row's stable Service id, which the row-art fetch
+/// matches and which is also the row key. The Emby scope resolves those ids
+/// through the favourites store while the view paints favourites. A row a
+/// repaint no longer holds names no item, so it carries no fetch.
 fn rows_in_view(list: &GuiFavouritesProjection, keys: &[GuiRowKey]) -> GuiLibraryCommand {
     let ids = keys
         .iter()
@@ -99,7 +103,7 @@ fn rows_in_view(list: &GuiFavouritesProjection, keys: &[GuiRowKey]) -> GuiLibrar
         .map(|row| row.id.clone())
         .collect();
     GuiLibraryCommand::RowsInView {
-        scope: GuiRowArtScope::Favourites,
+        scope: GuiRowArtScope::Emby,
         ids,
     }
 }

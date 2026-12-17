@@ -12,6 +12,7 @@ use mbv_images::RowSize;
 
 use super::tabs::GuiDestinationKind;
 use super::{GuiLibraryCommand, log_ignored_library_command};
+use crate::bridge::frame::summary::GuiSummaryMode;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
@@ -141,6 +142,21 @@ pub(in crate::gui_core::gui_library) const fn painted_row_size(
         Some(GuiListLayout::Large) => RowSize::Large,
         Some(GuiListLayout::Thumbnails) => RowSize::Tile,
         Some(GuiListLayout::Compact) | None => RowSize::Compact,
+    }
+}
+
+/// The List layout the summary panel's rows take (change
+/// `library-summary-panel` design D5): the Thumbnails grid while the panel
+/// paints its carousel, so a card asks for the Tile size its slot paints, and
+/// none while it paints the vertical list, whose rows stay Compact. The panel's
+/// row art (`row_art`) and its row fetches (`row_fetch_req`) both key the image
+/// cache by this layout's size, so both read this one helper and a carousel
+/// card's read always addresses the key its fetch writes.
+#[must_use]
+pub(crate) const fn summary_row_layout(mode: GuiSummaryMode) -> Option<GuiListLayout> {
+    match mode {
+        GuiSummaryMode::Carousel => Some(GuiListLayout::Thumbnails),
+        GuiSummaryMode::List => None,
     }
 }
 

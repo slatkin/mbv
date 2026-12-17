@@ -50,7 +50,7 @@ use crate::bridge::intent::{
     GuiHeroAct, GuiHeroIntent, GuiListAct, GuiListDrop, GuiListIntent, GuiPressMode, GuiRowAnchor,
     GuiSummaryIntent,
 };
-use crate::gui_core::{GuiCore, GuiLibraryCommand};
+use crate::gui_core::{GuiCore, GuiLibraryCommand, GuiRowArtScope};
 use crate::sections::PaintedFrames;
 
 /// The command a neutral list act runs (design D7): the Library's, the
@@ -128,8 +128,8 @@ fn is_summary_list(section: &GuiLibrarySection, list: &GuiListId) -> bool {
 
 /// One act on the summary panel's rows (design D1 of `library-summary-panel`):
 /// the item acts run the destination's own resolver, whose branch-scoped keys
-/// name no main-list row, and the acts the panel paints no control for run
-/// nothing.
+/// name no main-list row, the panel's in-view report names the panel's own art
+/// scope (design D5), and the acts the panel paints no control for run nothing.
 ///
 /// `resolve_list` has already resolved a drop ahead of this function, so the
 /// `Drop` arm here is the one act a panel row cannot reach.
@@ -139,16 +139,21 @@ fn resolve_summary_row(core: &mut GuiCore, act: &GuiListAct) -> Option<ResolvedC
         | GuiListAct::Activate(..)
         | GuiListAct::Menu(..)
         | GuiListAct::RowAction(..) => core.resolve_library_list(act).map(ResolvedCommand::Library),
-        // The panel's in-view report is the window's own half of a row fetch:
-        // task 2.3 intercepts it to emit the Summary art scope and merges the
-        // two scopes. Until then it runs nothing, so the panel's rows never
-        // overwrite the main list's own scope. Every other act here names a
-        // control the panel paints none of: a panel row is no tree parent, no
-        // collection, no drag box, and no rename draft, its toolbar has no
-        // header control, dropdown, or List layout switch, and its items paint
-        // no inline switch.
-        GuiListAct::RowsInView(_)
-        | GuiListAct::Toggle(..)
+        // The panel reports its rows as the ids it paints, under the scope of
+        // its own surface: the set is stored beside the main list's, and one
+        // `queue_in_view_row_fetches` pass merges the two, so the panel's rows
+        // never overwrite or cancel the list's (design D5).
+        GuiListAct::RowsInView(keys) => {
+            Some(ResolvedCommand::Library(GuiLibraryCommand::RowsInView {
+                scope: GuiRowArtScope::Summary,
+                ids: keys.iter().map(|key| key.as_str().to_owned()).collect(),
+            }))
+        }
+        // Every other act here names a control the panel paints none of: a
+        // panel row is no tree parent, no collection, no drag box, and no
+        // rename draft, its toolbar has no header control, dropdown, or List
+        // layout switch, and its items paint no inline switch.
+        GuiListAct::Toggle(..)
         | GuiListAct::OpenCollection(..)
         | GuiListAct::RowChoice(..)
         | GuiListAct::SetMarks(..)
