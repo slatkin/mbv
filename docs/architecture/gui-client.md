@@ -1743,16 +1743,25 @@ exists: the core mints one neutral `GuiListFrame` and one `GuiHeroFrame`,
 the destination lives in the core's projection, and the window keys its list
 state by `GuiListId` alone. The letter rail, the headings, the header bar,
 the `/` filter, the sort control, and the notices are the LIBRARY LIST
-level's shared mechanics (`src/window/components/list/library/`); a
-favourites view paints in the list column in place of the destination's own
-list, for Shows and a plain Emby library alike — never for a Grouped Music
-destination, which is excluded from favourites everywhere (see *The
-Favourites view* below). A list's scroll store is the window's
+level's shared mechanics (`src/window/components/list/library/`); no
+favourites list replaces the destination's own, and a destination's
+favourites paint in the summary panel above the list (see *The Library
+section* below). A list's scroll store is the window's
 (`src/window/components/list/viewport/scroll.rs`), and
 `measure_scroll_top` scrolls the
 destination's selected row fully back into view when that row showed before
 the move, so a resize never hides the selection and never pulls the list
-back to a row the user had scrolled away. The list header paints its heading
+back to a row the user had scrolled away. An eligible destination mounts one
+summary panel between the list header and the list or tree
+(`src/window/components/list/summary_panel.rs`): the destination-neutral
+`LibrarySummaryPanel`, which paints the frame's own tabs and toolbar as a fixed
+32 px header over a fixed 220 px body, so switching its Carousel and List modes
+moves nothing under it (the
+[*Library summary panel*](../../CONTEXT.md#library-summary-panel)). The core
+mints the section's `GuiSummaryFrame` beside the list frame and keeps the
+panel's tab, mode, Hide played state, and rolling window per destination. Its
+rows send the same `GuiListIntent` acts from the frame's own list id, which the
+core admits beside the main list's. The list header paints its heading
 line — the destination's Service mark, or Home's text title alone, the `/`
 filter in the middle, and one
 trailing control group — on that line (gui-list-header-buttons design D1). A
@@ -1808,14 +1817,11 @@ design D4): Podcasts, Feeds, and a non-Music aggregate destination paint it — 
 are its collections, as an aggregated Subsonic Music destination's member
 folders are (change `add-subsonic-service` design D13) — and no other
 destination does.
-Every plain Emby library paints a separate single-choice view dropdown through
-the same prop-driven dropdown presentation — All and Favourites
-(emby-favourites design D5, D9)
-— and an aggregate destination paints its member selector beside it. Shows
-paints none: its views are rows of its tree. It is
-not a collection filter and adds no key. A Grouped Music
-destination is excluded from favourites everywhere (design D11): its header
-paints no view dropdown, so the collection dropdown is its only one. The
+No destination paints a single-choice view dropdown any more: a plain Emby
+library's favourites paint in its summary panel's `Favourites` tab, and a
+Grouped Music destination is excluded from favourites everywhere (design D11),
+so the collection dropdown, where a destination has one, is the header's only
+dropdown. Shows paints no dropdown at all: its groups are rows of its tree. The
 closed state is one trigger that
 names the selection — `All`, the one checked collection's name, or the count
 with the destination's noun (`2 folders`) — with a `Clear` control while the
@@ -1861,12 +1867,10 @@ that destination's stores, and its `resolve.rs` maps each `GuiListIntent` and
 `GuiHeroIntent` to the command the destination runs today. The window sends
 intents only; it names no command and no destination.
 
-The Favourites view is not a separate component. A destination's view choice
-makes the same list and the same Hero paint the favourites store instead of
-the All list, and the list's `GuiListId` becomes `favourites:{lib}` over the
-library's index, so a favourites list paints, scrolls, and resolves through
-the same window level and the same resolution as the All list. Shows reads the
-same favourites store into its tree's Favourites section.
+There is no favourites list. A destination's favourites paint in the
+`Favourites` tab of the summary panel above it, through the same rows, Hero
+pick, and intents the panel's other tabs use, so no `favourites:{lib}` list id
+exists and no destination's main list ever holds the favourites store.
 
 A Grouped Music destination carries a Service-qualified address
 (add-subsonic-service design D3): `MusicDestination { service, lib_idx }`,
@@ -1905,8 +1909,8 @@ Queue's marks stay inside its own frame, where its Surface state holds them.
 
 ### The Hero heart
 
-Every non-music Emby Hero — the plain library's, the Shows one, the Favourites
-one, and a Home row's — paints a heart control in its actions row exactly when
+Every non-music Emby Hero — the plain library's, the Shows one, and a Home
+row's — paints a heart control in its actions row exactly when
 its item `supports_favourite()` (emby-favourites design D10). The facts ride
 each Hero projection as `GuiHeroHeart` (`item_id`, `favourite`) and the frames
 carry it through unchanged; the shared Hero frame paints it as the actions
@@ -1987,17 +1991,19 @@ flat list and a sort outside that target's choices. A press also returns the lis
 its top and keeps the Hero's pick and the filter text (design D7).
 
 The Shows destination is one tree (`GuiShowsProjection`,
-`gui_library/shows_projection`): the Recent, Upcoming, and Favourites sections,
-then one section for each non-empty three-letter series group (`A-C` through
-`Y-Z`) with `#` last, and no letter rail. Every row key carries its section
-(`shows_projection/keys.rs`), so one series can sit under Favourites and under
-its group with separate open state. The window reports the open section through
-`GuiListAct::OpenCollection`, and the core keeps it per library, seeds the tree
+`gui_library/shows_projection`): one section for each non-empty three-letter
+series group (`A-C` through `Y-Z`) with `#` last, and no letter rail. The
+Recent, Upcoming, and Favourites sections the tree once carried are now the
+[*Library summary panel*](../../CONTEXT.md#library-summary-panel)'s tabs above
+it (`shows_projection/neutral/summary.rs`), so the tree holds groups alone.
+Every row key carries its section (`shows_projection/keys.rs`). The window
+reports the open section through
+`GuiListAct::OpenCollection`, and the core keeps one per library, seeds the tree
 with it (defaulting to every section closed when none is saved), and saves it in
-the launch file. Recent holds only episodes added inside the rolling seven-day
-window that ends now (`RECENT_LIST_WINDOW_SECS`), and its section row carries
-its episode count. Upcoming rows take no select, play, or
-enqueue, so the Hero keeps its item.
+the launch file. The panel's Recent tab holds only episodes added inside the
+rolling seven-day window that ends now (`RECENT_LIST_WINDOW_SECS`) and shows its
+episode count, and its Upcoming premieres take no select, play, or enqueue, so
+the Hero keeps its item.
 
 The Shows commands name a Shows library by its `libIdx` and its content by
 the stable Service id the frame painted: `showsSelect`
@@ -2280,13 +2286,16 @@ location: the core carries no launch restoration of its own. The GUI file
 (`mbv_config::load_gui_launch_state` and `save_gui_launch_state`) holds the
 destination, one entry per collection destination whose selection the
 session changed: the checked Music groups, Podcast shows, or Feeds subscriptions,
-and the album each Music group last showed; the open group and Incoming window
-of each Emby homevideos feed view; one
-`shows` entry per Shows destination whose open section the session changed;
+and the album each Music group last showed; the open folder group and the
+`Recent` rolling window of each Emby homevideos feed view, in the one
+`incoming_windows` table a Podcasts library's window shares; one
+`shows` entry per Shows destination whose open group the session changed;
 one entry per flat list whose sort or layout the session changed, keyed by
-destination identity (gui-flat-list-sort design D10); one `picks` entry per
-destination and view (`Primary` / `Favourites`) holding the selected item's
-stable key; and `playlists_pick` for the Playlists screen. Each collection entry
+destination identity (gui-flat-list-sort design D10); one `summary_prefs` entry
+per eligible destination holding its summary panel's mode and Hide played
+choice; one `picks` entry per destination holding the selected item's
+stable key, and an older file's `Favourites`-scoped pick loads and is dropped
+unfilled; and `playlists_pick` for the Playlists screen. Each collection entry
 names its `target`, so saved ids restore only to their own dropdown; an entry
 written before the target field loads as Music. The core reads the file once
 before the first step, saves it whenever a user input changes a persisted field
