@@ -160,10 +160,12 @@ pub(crate) fn open_emby_feed_group(
 /// change `library-summary-panel` design D4): the header's Refresh action for a
 /// feed-view library. The summary panel's `Recent` and `Favourites` tabs always
 /// paint, so their lists are refetched whether or not a folder band is open, and
-/// so are the root folder listing and its counts the closed bands read — that
+/// so are the root folder listing and its counts the closed bands read. That
 /// reload empties the feed cache through the core's own rule, so the queued
-/// lists refetch promptly rather than waiting for a paint to find one missing.
-/// The open folder band's own list joins them (design D4), and a closed folder's
+/// lists wait for it to land ([`super::emby::ensure_emby_feed_fetch`] starts no
+/// target while it is out) and each then refetches once, in place: a fetch
+/// started before the wipe would be discarded unused and asked for again. The
+/// open folder band's own list joins them (design D4), and a closed folder's
 /// list stays unloaded until its band opens. The load pass starts the queued
 /// targets one at a time.
 pub(crate) fn refresh_open_feed_group(app: &mut App, gui: &mut GuiClientState, lib_idx: usize) {

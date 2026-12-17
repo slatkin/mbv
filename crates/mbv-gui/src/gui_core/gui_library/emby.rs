@@ -116,8 +116,12 @@ impl GuiCore {
         enqueue_emby_item(&mut self.app, &self.gui, lib_idx, item_id, before);
     }
 
-    /// Refetch the feed-view library `lib_idx`'s open group, keeping the rows it
-    /// paints (gui-list-header-buttons design D7a).
+    /// Refetch the feed-view library `lib_idx`'s open group (gui-list-header-
+    /// buttons design D7a): the summary panel's `All` and favourites lists and
+    /// the open folder band's. The root listing's own reload empties the feed
+    /// cache when it lands, so the press's lists stay as they are until then
+    /// and each refetches once after it (change `library-summary-panel` design
+    /// D4).
     pub fn refresh_gui_feed_group(&mut self, lib_idx: usize) {
         super::emby_feed::refresh_open_feed_group(&mut self.app, &mut self.gui, lib_idx);
     }
@@ -290,7 +294,9 @@ fn emby_row_known(app: &App, gui: &GuiClientState, lib_idx: usize, item_id: &str
 /// selection fetch. The shared `FeedHomeVideoState::selection` is never written
 /// here, so the TUI keeps its own selection. A refresh's queued targets come
 /// first (design D7a): a press's targets are refetched even while the cache
-/// holds their lists, which the walk below skips.
+/// holds their lists, which the walk below skips. They wait while the press's
+/// root-listing reload is still out, because that reload empties the cache when
+/// it lands, and then start one at a time.
 pub(in crate::gui_core::gui_library) fn ensure_emby_feed_fetch(
     app: &mut App,
     gui: &mut GuiClientState,
@@ -316,6 +322,17 @@ pub(in crate::gui_core::gui_library) fn ensure_emby_feed_fetch(
     if app
         .emby_library_feed_home_video(lib_idx)
         .is_some_and(|state| state.fetching.is_some())
+    {
+        return;
+    }
+    // A press's root-listing reload empties the feed cache when it lands
+    // (mbv-client-core's `complete_feed_home_video_refresh`), so a list this
+    // pass started would be discarded unused and asked for again by the pass
+    // after the wipe. The press's queued targets therefore wait for the reload
+    // to land, and the walk below refetches each of them once after it (design
+    // D7a; change `library-summary-panel` design D4).
+    if gui.emby_feed_refresh_targets.contains_key(&lib_idx)
+        && app.emby_library_root_loading(lib_idx)
     {
         return;
     }
