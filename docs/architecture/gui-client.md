@@ -1777,14 +1777,14 @@ The group holds, in order, the refresh icon button, then the dropdown or
 selection label where one applies, then the sort control where one applies;
 the refresh and the sort control share one 28 px
 icon-button part with a per-instance label, and the Playlists screen's
-refresh paints the same part (design D2). Podcasts, Feeds, and a non-Music aggregate
+refresh paints the same part (design D2). Feeds and a non-Music aggregate
 destination paint their collection dropdown on the header line, over the
 shared `LibraryDropdown` presentation — an aggregate's collections are its
 member libraries (change `aggregate-libraries` design D4), and an aggregated
 Subsonic Music destination's collections are its member folders (change
 `add-subsonic-service` design D13); an aggregate Shows destination paints its
-member selector there. A single-library Emby, Audiobooks, or Home destination
-paints no collection dropdown. Every flat list that carries a sort frame paints the sort control
+member selector there. A single-library Emby, Audiobooks, Home, or Podcasts
+destination paints no collection dropdown. Every flat list that carries a sort frame paints the sort control
 last on that line (gui-flat-list-sort design D7): one single-choice
 segmented control over the frame's choices and its active sort, pointer-only
 and binding no key. The panel also
@@ -1813,7 +1813,7 @@ menu repeated the buttons and offered nothing new.
 
 The collection dropdown is one component for every destination that has
 collections (gui-collection-dropdown design D6; change `aggregate-libraries`
-design D4): Podcasts, Feeds, and a non-Music aggregate destination paint it — the aggregate's member libraries
+design D4): Feeds and a non-Music aggregate destination paint it — the aggregate's member libraries
 are its collections, as an aggregated Subsonic Music destination's member
 folders are (change `add-subsonic-service` design D13) — and no other
 destination does.
@@ -1821,7 +1821,8 @@ No destination paints a single-choice view dropdown any more: a plain Emby
 library's favourites paint in its summary panel's `Favourites` tab, and a
 Grouped Music destination is excluded from favourites everywhere (design D11),
 so the collection dropdown, where a destination has one, is the header's only
-dropdown. Shows paints no dropdown at all: its groups are rows of its tree. The
+dropdown. Shows and Podcasts paint no dropdown at all: their groups are rows of
+their trees. The
 closed state is one trigger that
 names the selection — `All`, the one checked collection's name, or the count
 with the destination's noun (`2 folders`) — with a `Clear` control while the
@@ -1967,8 +1968,8 @@ idle (the Library row art flow above). It is the one Library command the window
 sends with no press behind it.
 
 The collection commands serve every destination that has a dropdown, and
-their `target` is a `GuiCollectionTarget`: the Grouped Music library, a
-Podcasts library, or a non-Music aggregate
+their `target` is a `GuiCollectionTarget`: the Grouped Music library or a
+non-Music aggregate
 destination at its lead library index, or the Feeds tab. A Grouped Music
 destination is of either Service: an Emby library, or a Subsonic folder with
 an aggregate at its lead folder's index (change `add-subsonic-service` design
@@ -1984,7 +1985,7 @@ them. A `key` the destination's catalog no longer holds, or a target
 that names no presented destination, logs and changes nothing.
 
 The sort command `listSort` names the flat list by its `GuiSortTarget` — the
-plain Emby library, Audiobooks, Podcasts, or the Feeds tab — and the chosen `GuiListSort`, one of Title, Author, Newest,
+plain Emby library, Audiobooks, or the Feeds tab — and the chosen `GuiListSort`, one of Title, Author, Newest,
 or Oldest (gui-flat-list-sort design D5). The core stores it per destination
 identity, re-projects the list, and ignores a target that names no presented
 flat list and a sort outside that target's choices. A press also returns the list's scroll to
@@ -2004,6 +2005,23 @@ the launch file. The panel's Recent tab holds only episodes added inside the
 rolling seven-day window that ends now (`RECENT_LIST_WINDOW_SECS`) and shows its
 episode count, and its Upcoming premieres take no select, play, or enqueue, so
 the Hero keeps its item.
+
+The Podcasts destination is one tree (`GuiPodcastsProjection`,
+`gui_library/podcasts_projection`): one band for each subscribed show, with no
+letter rail, no library-wide `Incoming` band, and no spacer above the bands. The
+`Incoming` stream that band once held is now that library's one `Recent` tab in
+the [*Library summary panel*](../../CONTEXT.md#library-summary-panel) above the
+tree (`podcasts_projection/neutral/summary.rs`): every downloaded episode the
+destination's rolling `7d`, `14d`, or `30d` window covers, newest first by its
+publish date, with no undated episode, a Hide played toggle, and the parent
+show's Square cover. Opening the library commits the all-shows detail scope, so
+the tab fills eagerly, and a catalog reload keeps the published episodes until
+each fresh show's episodes land. The library offers no `Favourites` and no
+`Upcoming` tab. The window reports the open band through the same
+`GuiListAct::OpenCollection` row act, and the core keeps one open band per
+library and saves it in the launch file; a saved `incoming` key names the
+library-wide band the tab replaced, so it opens no band and the tree restores
+all-closed.
 
 The Shows commands name a Shows library by its `libIdx` and its content by
 the stable Service id the frame painted: `showsSelect`
@@ -2049,9 +2067,10 @@ holds logs and changes nothing.
 
 The Podcasts commands name their library by its `libIdx` and an episode by the
 opaque row id the frame carried (row 10.1): `podcastsSelect` (`libIdx`, `row`)
-selects the episode the Hero shows; the show selection is the dropdown's own
-`collectionToggle` and `collectionAll` commands over a `podcasts` target, and
-the list's order is `listSort` over the same target; `podcastsPlay`
+selects the episode the Hero shows, whether the press landed on a `Recent` card
+or on a row under a show band; the show band opens and closes through the tree's
+own `GuiListAct::OpenCollection` row act, and the `Recent` window through the
+panel's `GuiSummaryAct::SetWindow` act; `podcastsPlay`
 (`libIdx`, `itemId`) — the command Enter and a double-click both send —
 replaces the queue with the episode
 through the TUI's episode play path; and `podcastsQueue` (`libIdx`, `itemId`)
@@ -2285,8 +2304,9 @@ The GUI keeps its own launch location (design D9). It is the only launch
 location: the core carries no launch restoration of its own. The GUI file
 (`mbv_config::load_gui_launch_state` and `save_gui_launch_state`) holds the
 destination, one entry per collection destination whose selection the
-session changed: the checked Music groups, Podcast shows, or Feeds subscriptions,
-and the album each Music group last showed; the open folder group and the
+session changed: the checked Music groups or Feeds subscriptions, the one open
+show band of a Podcasts library, and the album each Music group last showed; the
+open folder group and the
 `Recent` rolling window of each Emby homevideos feed view, in the one
 `incoming_windows` table a Podcasts library's window shares; one
 `shows` entry per Shows destination whose open group the session changed;
@@ -2823,7 +2843,7 @@ reveal, and the reorder boxes with the paint.
 
 `flat()` paints the top-level row of every flat destination
 (`gui-delineated-rows` design D1, D2): Home, the Emby lists, Audiobooks,
-Podcasts, and Feeds, and a flat list's rows at depth 0. It paints the tree root
+and Feeds, and a flat list's rows at depth 0. It paints the tree root
 row's style (user request 2026-12-14): square corners, a 14 px inline padding
 (`host.rs`'s `ROW_PADDING_PX`, which the tree's `TREE_INSET_PX` reads), a
 12 px gap, no divider, and the trailing text in the mono 11 px `--ef-grey0`
