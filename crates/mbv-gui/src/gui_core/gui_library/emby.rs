@@ -158,7 +158,12 @@ pub(in crate::gui_core::gui_library) fn open_emby(
     if app.emby_library_level(lib_idx).is_none() {
         app.activate_library_position(lib_idx);
     }
-    if !app.is_feed_home_video_library(lib_idx) {
+    if app.is_feed_home_video_library(lib_idx) {
+        // The Favourites band hides while empty, so opening the library fetches
+        // its favourites list in place to learn whether the band should show
+        // (matching Shows' open_shows_sections).
+        super::favourites::refetch_favourites(app, gui, lib_idx);
+    } else {
         // A failed list retries on an open (the failure "stays failed until
         // the library is opened again"), so the open clears the failed mark the
         // root step's fetch would otherwise honour.

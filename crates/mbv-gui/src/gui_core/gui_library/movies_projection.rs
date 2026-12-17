@@ -53,9 +53,9 @@ pub(super) struct MoviesCatalog<'a> {
 /// paint order, the pick the
 /// list and Hero resolve, and the header's member-selector facts.
 pub(super) struct GuiMoviesTree {
-    /// The rows in paint order: Recent, its rows, Favourites, its rows, the
-    /// spacer when any movie exists, and each non-empty letter band with its
-    /// rows.
+    /// The rows in paint order: Recent, its rows, Favourites when non-empty
+    /// with its rows, the spacer when any movie exists, and each non-empty
+    /// letter band with its rows.
     pub(super) rows: Vec<GuiListRowFrame>,
     /// Whether the catalog has not landed yet.
     pub(super) loading: bool,
@@ -96,14 +96,16 @@ pub(super) fn tree(app: &App, gui: &GuiClientState, lib_idx: usize) -> GuiMovies
         .copied()
         .filter(|item| item.is_favorite)
         .collect();
-    push_band(
-        app,
-        &mut rows,
-        GuiMoviesSection::Favourites,
-        "favourite",
-        favourites,
-        favourite_row_id,
-    );
+    if !favourites.is_empty() {
+        push_band(
+            app,
+            &mut rows,
+            GuiMoviesSection::Favourites,
+            "favourite",
+            favourites,
+            favourite_row_id,
+        );
+    }
 
     if !catalog.items.is_empty() {
         rows.push(spacer_row(SPACER.to_owned()));

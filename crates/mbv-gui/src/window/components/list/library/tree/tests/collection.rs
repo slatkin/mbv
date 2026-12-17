@@ -687,6 +687,24 @@ fn the_band_hover_toggle_clears_its_inline_switch() {
     );
 }
 
+/// Contract: a band offering an inline switch paints it only while open, so a
+/// closed band hides the switch and returns its button and hover toggle to the
+/// row's full width.
+#[test]
+fn a_closed_band_hides_its_inline_switch() {
+    let doc = band_document_of(switch_band_root, false);
+    assert!(
+        marked_values(&doc, "data-row-switch", "data-row-switch").is_empty(),
+        "a closed band painted its inline switch"
+    );
+    let (actions_x, _, actions_w, _) = doc.box_rect("data-row-hover-actions");
+    assert_eq!(
+        actions_x + actions_w,
+        BAND_WIDTH_PX,
+        "a closed band's hover control did not reach the row's trailing end"
+    );
+}
+
 /// Contract (change `homevideos-grouped-tree-view` design D4, task 2.2): a press
 /// on a collection band's inline switch option, painted in the list rather than
 /// in the pinned band, sends that option's `RowChoice` alone — no `Toggle` — and

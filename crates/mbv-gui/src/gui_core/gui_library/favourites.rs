@@ -252,8 +252,9 @@ pub(crate) fn apply_favourite_change(
         }
     }
     // A plain library's open Favourites view refetches when it holds the item.
-    // A Shows tree always shows its Favourites section, so every TV library
-    // that holds a list refetches: the item can be a new favourite of it.
+    // A Shows tree or feed-view homevideos tree shows its Favourites section
+    // whenever it holds any favourite, so every such library that holds a list
+    // refetches: the item can be a new favourite or its last favourite.
     let open: Vec<usize> = (0..app.emby_libraries().len())
         .filter(|lib_idx| {
             let Some(request) = app
@@ -263,6 +264,7 @@ pub(crate) fn apply_favourite_change(
                 return false;
             };
             super::tv::tv_library(app, *lib_idx)
+                || app.is_feed_home_video_library(*lib_idx)
                 || (super::library_view::paints_favourites(gui, *lib_idx)
                     && request.items().iter().any(|item| item.id == item_id))
         })

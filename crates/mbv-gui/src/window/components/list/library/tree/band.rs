@@ -30,10 +30,11 @@
 //! shared row host carries no tree look.
 //!
 //! A row that offers an inline switch (change `homevideos-grouped-tree-view`
-//! design D4) paints it beside its own button, never inside it: the band's
-//! hover host is one flex bar holding the button's box and the segmented control
-//! as siblings, so a switch option is its own press and the row's toggle keeps
-//! the button's semantics.
+//! design D4) paints it beside its own button while the band is open, never
+//! inside it: the band's hover host is one flex bar holding the button's box
+//! and the segmented control as siblings, so a switch option is its own press
+//! and the row's toggle keeps the button's semantics. While the band is closed,
+//! the switch stays hidden and the row button spans the whole host.
 
 use dioxus_native::prelude::*;
 
@@ -174,13 +175,14 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
     // the hover controls paint the same fill.
     let fill = ef_var(EfToken::Bg1);
     // The row's inline switch (change `homevideos-grouped-tree-view` design
-    // D4): a zero-or-one control painted beside the row button, never inside
-    // it, so a choice is its own press.
-    let inline_switch = row
-        .switch
-        .as_ref()
+    // D4): a zero-or-one control painted beside the row button while the band
+    // is open, never inside it, so a choice is its own press and a closed band
+    // hides the switch.
+    let inline_switch = open
+        .then_some(row.switch.as_ref())
+        .flatten()
         .map(|switch| switch_bar(switch, &handlers.row_choice));
-    // The band's one flex bar (design D4): a band that offers a switch shares
+    // The band's one flex bar (design D4): a band that paints a switch shares
     // its box between the row button and the control, and every other band
     // keeps the button filling the host.
     let boxes = band_boxes(fill, inline_switch.is_some());

@@ -160,9 +160,9 @@ fn videos_under(section: &GuiLibrarySection, band: &str) -> Vec<String> {
 }
 
 /// The tree paints its bands in the destination's order (design D2): `Incoming`
-/// first with its video rows under it, then `Favourites`, then the spacer, then
-/// one band per non-empty root folder in the listing's order, each with its own
-/// video rows.
+/// first with its video rows under it, then `Favourites` when non-empty, then
+/// the spacer, then one band per non-empty root folder in the listing's order,
+/// each with its own video rows.
 #[test]
 fn the_tree_orders_its_bands_and_hangs_each_groups_videos_under_it() {
     let _guard = TestStateDirGuard::new();
@@ -171,6 +171,11 @@ fn the_tree_orders_its_bands_and_hangs_each_groups_videos_under_it() {
         folder("folder-2", "Channel 2"),
     ]);
     let all = video("vid-all", FEED_ID, &date_added_secs_ago(0));
+    let fav = video("vid-fav", "folder-1", &date_added_secs_ago(0));
+    stub_gui_state(|gui| {
+        gui.favourites
+            .insert(FEED_ID.into(), GuiSectionRequest::Landed(vec![fav]));
+    });
     seed_feed(
         &mut app,
         &[("folder-1", 1), ("folder-2", 1)],
@@ -205,8 +210,8 @@ fn the_tree_orders_its_bands_and_hangs_each_groups_videos_under_it() {
         .expect("the tree paints its spacer");
     assert_eq!(
         all[spacer - 1],
-        "emby-feed-group:favourites",
-        "the spacer follows the Favourites band"
+        "emby-feed-favourites:vid-fav",
+        "the spacer follows the Favourites band's rows"
     );
     assert_eq!(
         all[spacer + 1],
@@ -235,10 +240,10 @@ fn the_tree_orders_its_bands_and_hangs_each_groups_videos_under_it() {
     );
 }
 
-/// A folder holding no video gets no band (design D2, spec "Every folder
-/// holding videos gets a group band"): a folder whose count is zero, and a
-/// folder whose count has not landed, paint no band, and a library whose every
-/// folder is empty paints no spacer either.
+/// A folder holding no video, and an empty Favourites group, get no band
+/// (design D2, spec "Every folder holding videos gets a group band"): a folder
+/// whose count is zero, a folder whose count has not landed, and an empty
+/// favourites store paint no band.
 #[test]
 fn a_folder_holding_no_video_gets_no_band() {
     let _guard = TestStateDirGuard::new();
@@ -254,10 +259,9 @@ fn a_folder_holding_no_video_gets_no_band() {
         band_keys(&section),
         [
             "emby-feed-group:incoming",
-            "emby-feed-group:favourites",
             "emby-feed-group:folder:folder-1"
         ],
-        "only the folder holding videos paints a band"
+        "only Incoming and folders holding videos paint bands while Favourites is empty"
     );
 }
 

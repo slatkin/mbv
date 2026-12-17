@@ -46,11 +46,20 @@ fn closed_feed_app(http: &MockHttp) -> App {
     app
 }
 
-/// Open the library as the tab's activation does (the root listing) and run
-/// the destination's load pass: the state a painted frame leaves.
+/// Open the library as the tab's activation does (the root listing and
+/// favourites check) and run the destination's load pass: the state a painted
+/// frame leaves.
 fn open_and_land_root_listing(app: &mut App) {
     gui_emby_open(app, 0);
     land_root_listing(app);
+    while stub_gui_state(|gui| {
+        matches!(
+            gui.favourites.get(FEED_ID),
+            Some(crate::gui_core::gui_library::GuiSectionRequest::Requesting)
+        )
+    }) {
+        wait_for_client_event(app);
+    }
     ensure_gui_destination(app, GuiDestinationKind::Library { lib_idx: 0 });
 }
 
@@ -202,6 +211,11 @@ fn a_folder_band_the_root_listing_does_not_name_fetches_nothing() {
 fn a_failed_group_fetch_retries_on_reopen_and_not_on_a_repaint() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let http = MockHttp::new();
+    http.respond_when(
+        "Filters=IsFavorite",
+        200,
+        r#"{"Items":[],"TotalRecordCount":0}"#,
+    );
     http.respond_when("ParentId=folder-1", 500, "");
     let mut app = closed_feed_app(&http);
     open_and_land_root_listing(&mut app);

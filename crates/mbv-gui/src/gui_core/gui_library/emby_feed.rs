@@ -193,8 +193,10 @@ pub(crate) fn open_emby_feed_group(
 pub(crate) fn refresh_open_feed_group(app: &mut App, gui: &mut GuiClientState, lib_idx: usize) {
     let Some(group) = open_group(gui, lib_idx).cloned() else {
         // Every group is closed, so no group's videos paint: the refresh
-        // reloads the listing and counts the closed bands read.
+        // reloads the listing and counts the closed bands read, and refreshes
+        // favourites so the Favourites band shows or hides with them.
         app.refresh_lib(lib_idx);
+        favourites::refetch_favourites(app, gui, lib_idx);
         return;
     };
     let Some(target) = group.target() else {

@@ -11,6 +11,7 @@ Defines how the GUI tree lists (Music, Shows, Emby homevideos feed views, and th
 - [GUI Client](../../../CONTEXT.md#gui-client)
 - [Collection row](../../../CONTEXT.md#collection-row)
 - [Shows section row](../../../CONTEXT.md#shows-section-row)
+- [Movies section row](../../../CONTEXT.md#movies-section-row)
 - [Pinned row](../../../CONTEXT.md#pinned-row)
 - [Letter rail](../../../CONTEXT.md#letter-rail)
 - [Tree list](../../../CONTEXT.md#tree-list)
@@ -22,6 +23,7 @@ Defines how the GUI tree lists (Music, Shows, Emby homevideos feed views, and th
 - [GUI Library panel](../../../CONTEXT.md#gui-library-panel)
 - [gui-client](../gui-client/spec.md)
 - [feed-home-video-group-view](../feed-home-video-group-view/spec.md)
+- [emby-favourites](../emby-favourites/spec.md)
 - [emby-library-aggregation](../emby-library-aggregation/spec.md)
 - [subsonic-music-library](../subsonic-music-library/spec.md)
 - [grouped-music-tree-browser](../grouped-music-tree-browser/spec.md)
@@ -150,13 +152,20 @@ The headers of a tree list are its letter headings and the rows of its open node
 
 ### Requirement: A press on a pinned row closes non-category nodes and reveals pinned categories
 
-A press on a pinned non-category row (artist, series, season, or playlist) SHALL close that row's node, and the list SHALL scroll so the closed node's row is the first row in view under its ancestors. A press on a pinned category row (Music collection, Shows section, or homevideos group) SHALL scroll back to that category's row without closing it, keeping the true-accordion invariant. The press SHALL NOT pick the row and SHALL NOT change the Hero. A pinned row SHALL take no other gesture: no double-click, no right-click menu, no hover controls, and no drag, except an inline single-choice control carried by the category row itself.
+A press on a pinned non-category row (artist, series, season, or playlist) SHALL close that row's node, and the list SHALL scroll so the closed node's row is the first row in view under its ancestors. A press on a pinned category row (Music collection, Shows section, homevideos group, or Movies section) SHALL scroll back to that category's row without closing it, keeping the true-accordion invariant. The press SHALL NOT pick the row and SHALL NOT change the Hero. A pinned row SHALL take no other gesture: no double-click, no right-click menu, no hover controls, and no drag, except an inline single-choice control carried by the category row itself.
 
 #### Scenario: A pinned collection is pressed
 
 - **GIVEN** the Jazz row shows pinned with the Coltrane row under it
 - **WHEN** the user presses the pinned Jazz row
 - **THEN** Jazz stays open, the Jazz row is the first row in view, and no row shows pinned
+- **AND** the Hero does not change
+
+#### Scenario: A pinned Movies section is pressed
+
+- **GIVEN** the A-C row shows pinned above scrolled movie rows
+- **WHEN** the user presses the pinned A-C row
+- **THEN** A-C stays open, the A-C row is the first row in view, and no row shows pinned
 - **AND** the Hero does not change
 
 #### Scenario: A pinned homevideos group is pressed
@@ -279,7 +288,7 @@ In a Music tree with collection rows, the letter rail SHALL show while a collect
 
 ### Requirement: Music collections start closed and the open category persists
 
-A Music destination with collection rows, every Shows destination, and every Emby homevideos feed-view destination SHALL show every category closed when no open category is saved. The GUI Client SHALL persist the open category (or none when all are collapsed) whenever it changes and at orderly exit, and restore it at start. A saved category that the destination no longer holds SHALL restore none. An older launch location SHALL restore its one checked Music collection or one checked homevideos folder as open, and none when it held All or several.
+A Music destination with collection rows, every Shows destination, every Emby homevideos feed-view destination, and every Movies destination in Grouped mode SHALL show every category closed when no open category is saved. The GUI Client SHALL persist the open category (or none when all are collapsed) whenever it changes and at orderly exit, and restore it at start. A saved category that the destination no longer holds SHALL restore none. An older launch location SHALL restore its one checked Music collection or one checked homevideos folder as open, and none when it held All or several.
 
 #### Scenario: The first start
 
@@ -298,6 +307,12 @@ A Music destination with collection rows, every Shows destination, and every Emb
 - **GIVEN** the GUI Client quit with Incoming open in a homevideos feed-view library
 - **WHEN** the GUI Client starts again and the user opens that library
 - **THEN** Incoming shows open and every other group shows closed
+
+#### Scenario: The open Movies section survives a restart
+
+- **GIVEN** the GUI Client quit with M-O open in a Movies library
+- **WHEN** the GUI Client starts again and the user opens that Movies library
+- **THEN** M-O shows open and every other section shows closed
 
 #### Scenario: An older launch location with two checked groups
 
@@ -450,7 +465,7 @@ An episode or track row directly under a parent with one child SHALL take the sa
 
 ### Requirement: Homevideos feed-view libraries present Incoming, Favourites, and folder groups as a tree
 
-An Emby homevideos feed-view library SHALL present a tree list whose top-level category rows are Incoming, Favourites, and — after a spacer when any folder exists — each non-empty root folder in Service order. Each group row SHALL behave as a Music collection row and Shows section row: accordion expand/collapse only, no selection or Hero change, no hover action besides expand/collapse, no context menu, and no drag. The tree SHALL show no letter rail.
+An Emby homevideos feed-view library SHALL present a tree list whose top-level category rows are Incoming, Favourites when non-empty, and — after a spacer when any folder exists — each non-empty root folder in Service order. Each group row SHALL behave as a Music collection row and Shows section row: accordion expand/collapse only, no selection or Hero change, no hover action besides expand/collapse, no context menu, and no drag. The tree SHALL show no letter rail.
 
 #### Scenario: Top-level groups in order
 
@@ -479,7 +494,7 @@ An Emby homevideos feed-view library SHALL present a tree list whose top-level c
 
 ### Requirement: Incoming filters by a 7, 14, or 30 day rolling window
 
-Incoming SHALL list every library video (including loose root videos) whose date added falls within its active rolling window, ordered newest-first by date added, regardless of played state. The Incoming group row SHALL carry a single-choice control switching between 7, 14, and 30 days, defaulting to 7 days. Pressing a window option SHALL change the active window and update Incoming's videos and count without opening, closing, or scrolling the Incoming row, both inline and while pinned.
+Incoming SHALL list every library video (including loose root videos) whose date added falls within its active rolling window, ordered newest-first by date added, regardless of played state. While open, the Incoming group row SHALL carry a single-choice control switching between 7, 14, and 30 days, defaulting to 7 days; while closed, that control SHALL NOT show. Pressing a window option SHALL change the active window and update Incoming's videos and count without opening, closing, or scrolling the Incoming row, both inline and while pinned.
 
 #### Scenario: Default 7-day window filters older videos
 
@@ -507,7 +522,7 @@ Incoming SHALL list every library video (including loose root videos) whose date
 
 ### Requirement: Homevideos groups load their videos lazily on open
 
-Folder group membership and closed folder video counts SHALL come from the root folder listing and folder-level counts without fetching folder videos ahead of open. Opening Incoming, Favourites, or a folder group SHALL lazily fetch that group's items when not cached. Refreshing the library SHALL refetch only the open group's items in place without clearing painted rows or fetching closed groups.
+Folder group membership and closed folder video counts SHALL come from the root folder listing and folder-level counts without fetching folder videos ahead of open. Opening the library SHALL load its favourites list so the Favourites group shows when non-empty and stays hidden when empty. Opening Incoming or a folder group SHALL lazily fetch that group's items when not cached. Refreshing the library SHALL refetch only the open group's items in place without clearing painted rows or fetching closed groups.
 
 #### Scenario: Closed folders show counts without fetching their videos
 
@@ -548,4 +563,65 @@ Each homevideos feed-view library SHALL persist its selected Incoming window (7,
 - **GIVEN** a homevideos library is set to the 14-day window
 - **WHEN** the user runs Reset UI State
 - **THEN** the library's Incoming window returns to 7 days
+
+### Requirement: A Movies grouped tree organizes movies into Recent, Favourites, and three-letter sections
+
+An Emby Movies library in Grouped mode SHALL paint one tree list with no letter rail. Its top-level rows SHALL be, in order: Recent, Favourites when non-empty, a spacer when any movie exists, and one row per non-empty three-letter group (`A-C` through `Y-Z`, `#` last). Recent SHALL hold up to the six newest dated movies, newest first. Favourites SHALL hold favourited movies in Title order and SHALL be omitted when empty. Each letter group SHALL hold its movies in Title order. Recent SHALL show even when empty.
+
+#### Scenario: Movies grouped tree opens for the first time
+
+- **WHEN** the user opens a Movies library with no saved mode or open section
+- **THEN** Recent, Favourites, and each non-empty three-letter group show closed
+- **AND** no letter rail shows
+
+#### Scenario: Recent holds the latest six movies
+
+- **GIVEN** a Movies library with ten dated movies and one undated movie
+- **WHEN** the user opens Recent
+- **THEN** Recent shows the six most recently added dated movies, newest first
+- **AND** the undated movie does not appear in Recent
+
+#### Scenario: Empty letter groups are omitted
+
+- **GIVEN** a Movies library whose movies only start with A and M
+- **WHEN** the grouped tree paints
+- **THEN** the tree shows Recent, Favourites, a spacer, the A-C group, and the M-O group
+- **AND** no other letter group shows
+
+### Requirement: A Movies section row opens and closes and does nothing else
+
+Recent, Favourites, and each three-letter group row of a Movies grouped tree SHALL behave as a pure category band: a press picks nothing and leaves the Hero unchanged, a double-click, the hover Expand/collapse control, and the node keys open and close it, and it shows no other hover control, no right-click menu, and no drag. At most one section row SHALL show open without a filter, and all section rows SHALL start closed when no open section is saved.
+
+#### Scenario: Opening a second Movies section closes the first
+
+- **GIVEN** Recent shows open in a Movies grouped tree
+- **WHEN** the user opens the A-C section
+- **THEN** A-C opens and Recent closes
+
+#### Scenario: Pressing a Movies section row leaves the Hero unchanged
+
+- **GIVEN** the Hero shows a selected movie
+- **WHEN** the user presses the closed Favourites row once
+- **THEN** Favourites stays closed and the Hero still shows that movie
+
+#### Scenario: Right-clicking a Movies section row opens no menu
+
+- **WHEN** the user right-clicks a Movies section row
+- **THEN** no context menu opens
+
+### Requirement: Movies grouped rows preserve movie row behavior and Fact columns
+
+Movie rows inside a Movies grouped tree SHALL preserve the movie row's Fact columns (`Year`, `Runtime`, `Genre` fitted to the measured list width), artwork thumb, played and resume marks, selection into the Movie Hero, double-click play, hover Play and Enqueue controls, right-click context menu, multi-selection, and drag-and-drop.
+
+#### Scenario: Movie row under a letter group shows Fact columns
+
+- **GIVEN** a wide Movies grouped tree with the A-C section open
+- **WHEN** the movie rows under A-C paint
+- **THEN** each movie row shows its artwork thumb, title, the fitted Year, Runtime, and Genre Fact columns, and its played or resume mark
+
+#### Scenario: Selecting a movie in Recent shows the Movie Hero
+
+- **GIVEN** Recent shows open in a Movies grouped tree
+- **WHEN** the user presses a movie row under Recent
+- **THEN** that row is selected and the Hero shows that movie
 

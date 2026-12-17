@@ -212,8 +212,9 @@ fn list_notice(loading: bool) -> Option<GuiListNoticeFrame> {
     notice(loading, false, false, &TEXTS)
 }
 
-/// The library's tree (design D2): `Incoming`, `Favourites`, the spacer, and
-/// each non-empty root folder band, every band followed by its own video rows.
+/// The library's tree (design D2): `Incoming`, `Favourites` when non-empty,
+/// the spacer, and each non-empty root folder band, every band followed by its
+/// own video rows.
 fn tree(app: &App, gui: &GuiClientState, lib_idx: usize) -> GuiEmbyFeedTree {
     let layout = list_layout(app, gui, GuiLayoutList::Library(lib_idx));
     let programmes: HashMap<&str, &str> = root_folder_names(app, lib_idx).into_iter().collect();
@@ -230,20 +231,22 @@ fn tree(app: &App, gui: &GuiClientState, lib_idx: usize) -> GuiEmbyFeedTree {
     );
     built.push_videos(app, layout, &incoming, VideoBranch::Incoming, &programmes);
     let favourites = favourites_items(app, gui, lib_idx);
-    built.push_band(
-        GuiEmbyFeedGroup::Favourites.row_key(),
-        "Favourites",
-        &favourites,
-        "favourite",
-        None,
-    );
-    built.push_videos(
-        app,
-        layout,
-        &favourites,
-        VideoBranch::Favourites,
-        &programmes,
-    );
+    if !favourites.is_empty() {
+        built.push_band(
+            GuiEmbyFeedGroup::Favourites.row_key(),
+            "Favourites",
+            &favourites,
+            "favourite",
+            None,
+        );
+        built.push_videos(
+            app,
+            layout,
+            &favourites,
+            VideoBranch::Favourites,
+            &programmes,
+        );
+    }
     built.push_folders(app, layout, state, lib_idx, &programmes);
     let Built { rows, videos } = built;
     // The stored pick is the row key the user pressed (design D2), so it
