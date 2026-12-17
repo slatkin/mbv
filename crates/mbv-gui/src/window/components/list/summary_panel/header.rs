@@ -32,7 +32,6 @@ use crate::bridge::intent::{GuiSummaryAct, GuiSummaryIntent};
 use crate::window::channel::CoreLink;
 use crate::window::components::bar::BarTab;
 use crate::window::components::bar::tabs::BarSegment;
-use crate::window::components::control::switch::Switch;
 use crate::window::sections::SectionRef;
 use crate::window::theme::{EfToken, ef_var};
 
@@ -74,8 +73,14 @@ const TAB_BUTTON_STYLE: &str = concat!(
 /// The mode switch's accessible name (design D3).
 const MODE_SWITCH_LABEL: &str = "Summary layout";
 
-/// The Hide played toggle's visible name (design D3).
-const HIDE_PLAYED_LABEL: &str = "Hide played";
+/// The played filter's accessible name.
+const PLAYED_FILTER_LABEL: &str = "Played filter";
+
+/// The played filter's two choices: whether played items stay shown (`All`) or
+/// are filtered out (`Unplayed`), in the same segmented control the toolbar
+/// uses for every other toggle.
+const PLAYED_CHOICES: [(bool, &str, &str); 2] =
+    [(false, "All", "all"), (true, "Unplayed", "unplayed")];
 
 /// The mode switch's two choices (design D3): the mode, its accessible name,
 /// and its hook's value.
@@ -250,19 +255,26 @@ fn window_control(switch: &GuiRowSwitchFrame, send: Callback<GuiSummaryAct>) -> 
     )
 }
 
-/// The Hide played toggle (design D3): painted only while the active tab
-/// carries a played state, so Shows Upcoming — whose premieres have none —
-/// offers none. A press asks for the state the toggle is not in.
+/// The played filter (design D3): painted only while the active tab carries a
+/// played state, so Shows Upcoming — whose premieres have none — offers none.
+/// Uses the toolbar's one segmented toggle (`All` / `Unplayed`) so every
+/// control in the band shares one labeled component.
 fn hide_played_control(on: bool, send: Callback<GuiSummaryAct>) -> Element {
-    let onpress = Callback::new(move |()| send.call(GuiSummaryAct::SetHidePlayed(!on)));
-    rsx! {
-        Switch {
-            label: HIDE_PLAYED_LABEL.to_owned(),
-            checked: on,
-            attrs: vec![Attribute::new("data-summary-hide-played", "", None, false)],
-            onpress,
-        }
-    }
+    let choices = PLAYED_CHOICES.iter().map(|&(choice, label, hook)| {
+        (
+            label.to_owned(),
+            hook.to_owned(),
+            choice == on,
+            GuiSummaryAct::SetHidePlayed(choice),
+        )
+    });
+    segment_control(
+        PLAYED_FILTER_LABEL,
+        "data-summary-hide-played",
+        "data-summary-played-option",
+        choices,
+        send,
+    )
 }
 
 /// The Carousel / List mode switch (design D3): one segmented control over the

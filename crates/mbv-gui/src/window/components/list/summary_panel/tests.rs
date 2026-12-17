@@ -15,7 +15,10 @@ use std::sync::mpsc;
 
 use blitz_dom::Document as _;
 use blitz_dom::UserAgentStylesheet;
-use blitz_traits::events::MouseEventButtons;
+use blitz_traits::events::{
+    BlitzWheelDelta, BlitzWheelEvent, BlitzWheelPhase, BlitzWheelSource, MouseEventButtons, Point,
+    PointerCoords, UiEvent,
+};
 use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::dioxus_html::geometry::WheelDelta;
 use dioxus_native::prelude::dioxus_html::geometry::euclid::Vector3D;
@@ -529,4 +532,50 @@ fn wheel_and_trackpad_gestures_step_the_carousel(
         .collect();
 
     assert_eq!(steps, expected);
+}
+
+/// Contract (carousel scroll moves the strip, never selection): a horizontal
+/// trackpad swipe over the carousel track scrolls the visible cards without
+/// sending `Press` or moving the Hero selection.
+#[test]
+fn scrolling_the_carousel_shifts_the_strip_without_changing_selection() {
+    let mut section = frame(GuiSummaryMode::Carousel, Some(false), rows(TEN_ITEMS));
+    section.selected = Some(GuiRowKey::new("item-0"));
+    let mut fixture = painted(section);
+    let (x, y) = fixture.centre("[data-summary-track]");
+
+    fixture
+        .doc
+        .handle_ui_event(pointer(PointerKind::Move, x, y, MouseEventButtons::None));
+    fixture.doc.handle_ui_event(UiEvent::Wheel(BlitzWheelEvent {
+        delta: BlitzWheelDelta::Pixels(-50.0, 0.0),
+        phase: BlitzWheelPhase::Moved,
+        source: BlitzWheelSource::Finger,
+        coords: PointerCoords {
+            page_x: x,
+            page_y: y,
+            screen_x: x,
+            screen_y: y,
+            client_x: x,
+            client_y: y,
+        },
+        buttons: MouseEventButtons::None,
+        mods: Modifiers::default(),
+        element: Point::default(),
+    }));
+    poll_until_idle(&mut fixture.doc);
+
+    assert_eq!(
+        fixture.presses(),
+        Vec::new(),
+        "scrolling the carousel should not change selection"
+    );
+    assert_eq!(
+        fixture
+            .values("data-pointer-row")
+            .first()
+            .map(String::as_str),
+        Some("item-1"),
+        "scrolling the carousel did not shift the visible cards"
+    );
 }

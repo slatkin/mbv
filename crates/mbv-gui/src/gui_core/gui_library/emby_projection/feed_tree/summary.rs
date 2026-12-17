@@ -1,16 +1,15 @@
 //! The feed-view `homevideos` destination's summary panel (change
 //! `library-summary-panel` design D4): the `Recent` and non-empty `Favourites`
 //! tabs as one [`GuiSummaryFrame`]. `Recent` holds every video of the
-//! library's `All` list inside the destination's rolling window, newest first,
-//! and `Favourites` the library's favourited videos in the same order. Every
-//! row is a flat `Leaf` at depth zero, because the panel holds videos rather
-//! than tree nodes.
+//! library's `All` list from the last 14 days, newest first, and `Favourites`
+//! the library's favourited videos in the same order. Every row is a flat
+//! `Leaf` at depth zero, because the panel holds videos rather than tree nodes.
 //!
-//! The tabs, their counts, the Hide played filter, the active tab, the pick,
-//! and the window switch are the shared summary module's
-//! ([`super::super::super::summary`]); this file mints the rows each tab hands
-//! it, at the layout the panel's stored mode names so a card's read and its
-//! in-flight fetch address one image cache key (design D5).
+//! The tabs, their counts, the Hide played filter, the active tab, and the pick
+//! are the shared summary module's ([`super::super::super::summary`]); this
+//! file mints the rows each tab hands it, at the layout the panel's stored mode
+//! names so a card's read and its in-flight fetch address one image cache key
+//! (design D5).
 //!
 //! The tab is `Recent` rather than the tree's old `Incoming` band (design D4),
 //! and its cards keep that band's row prefix, so a pick saved before the band
@@ -28,7 +27,6 @@ use crate::bridge::frame::list::{GuiListRowFrame, GuiRowKey};
 use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame};
 use crate::gui_core::GuiDestinationKind;
 use crate::gui_core::gui_client_state::GuiClientState;
-use crate::gui_core::gui_library::emby_feed::incoming_window;
 use crate::gui_core::gui_library::launch::destinations::destination_identity;
 use crate::gui_core::gui_library::list_layout::GuiListLayout;
 use crate::gui_core::gui_library::list_sort::GuiListSort;
@@ -41,6 +39,10 @@ use super::super::rows::{emby_row, programme_of};
 use super::keys;
 use super::rows::date_segment;
 
+/// The fixed window `Recent` covers on a feed-view `homevideos` library: always
+/// the last 14 days, with no window switcher in the summary toolbar.
+const RECENT_WINDOW: IncomingWindow = IncomingWindow::Days14;
+
 /// The feed-view destination's summary panel (design D4): `Recent` and, while
 /// the library holds a favourite, `Favourites`. `None` while the destination
 /// names no library, which presents no panel.
@@ -48,12 +50,11 @@ pub(super) fn frame(app: &App, gui: &GuiClientState, lib_idx: usize) -> Option<G
     let identity = destination_identity(app, GuiDestinationKind::Library { lib_idx })?;
     let state = summary::state(gui, &identity);
     let layout = summary::row_layout(state);
-    let window = incoming_window(app, gui, lib_idx);
     let feed = app.emby_library_feed_home_video(lib_idx);
     let programmes: HashMap<&str, &str> = root_folder_names(app, lib_idx).into_iter().collect();
     let tabs = summary::recent_and_favourites(
         GuiSummaryArtShape::Landscape,
-        recent_items(feed, window)
+        recent_items(feed)
             .into_iter()
             .map(|item| card_row(app, layout, item, &programmes, keys::recent_video(&item.id)))
             .collect(),
@@ -70,12 +71,11 @@ pub(super) fn frame(app: &App, gui: &GuiClientState, lib_idx: usize) -> Option<G
             })
             .collect(),
     );
-    Some(summary::frame_with_window(
+    Some(summary::frame(
         summary::list_id("feed", lib_idx),
         state,
         tabs,
         pressed_card(gui, lib_idx),
-        summary::window_switch(window),
     ))
 }
 
@@ -85,9 +85,8 @@ pub(super) fn frame(app: &App, gui: &GuiClientState, lib_idx: usize) -> Option<G
 /// for names no video, exactly as a video row a folder band no longer lists
 /// does.
 pub(super) fn painted_keys(app: &App, gui: &GuiClientState, lib_idx: usize) -> Vec<String> {
-    let window = incoming_window(app, gui, lib_idx);
     let feed = app.emby_library_feed_home_video(lib_idx);
-    let mut keys: Vec<String> = recent_items(feed, window)
+    let mut keys: Vec<String> = recent_items(feed)
         .into_iter()
         .map(|item| keys::recent_video(&item.id))
         .collect();
@@ -100,13 +99,13 @@ pub(super) fn painted_keys(app: &App, gui: &GuiClientState, lib_idx: usize) -> V
 }
 
 /// `Recent`'s videos (design D4): the library's `All` list narrowed to the
-/// rolling window, newest first, and no undated video — an item with no
+/// fixed 14-day window, newest first, and no undated video — an item with no
 /// parseable `date_added` has no place on a timeline.
-fn recent_items(state: Option<&FeedHomeVideoState>, window: IncomingWindow) -> Vec<&EmbyItem> {
+fn recent_items(state: Option<&FeedHomeVideoState>) -> Vec<&EmbyItem> {
     let now = current_time_secs();
     let items = state.and_then(|state| state.items_for(FeedHomeVideoTarget::All));
     newest_first(items.into_iter().flatten().filter(|item| {
-        emby_date_added_secs(item).is_some_and(|added| window.is_within_window(now, added))
+        emby_date_added_secs(item).is_some_and(|added| RECENT_WINDOW.is_within_window(now, added))
     }))
 }
 

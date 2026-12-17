@@ -18,12 +18,10 @@
 //! (design D4 of `add-gui-library-panel`).
 
 use mbv_client_core::App;
-use mbv_ui_model::feed::{FeedHomeVideoSelection, IncomingWindow};
+use mbv_ui_model::feed::FeedHomeVideoSelection;
 
 use super::favourites;
-use super::launch::destinations::destination_identity;
 use super::request::GuiSectionRequest;
-use super::tabs::GuiDestinationKind;
 use crate::gui_core::gui_client_state::GuiClientState;
 
 /// The prefix every folder band's row key carries.
@@ -193,20 +191,6 @@ fn clear_feed_claim_failure(
     if let Some(claim) = gui.feed_claim_mut(lib_idx) {
         claim.failed.remove(target);
     }
-}
-
-/// The rolling window `lib_idx`'s summary `Recent` tab covers (design D3, D4),
-/// read from the summary panel's shared per-destination window table (change
-/// `library-summary-panel` design D6).
-pub(in crate::gui_core::gui_library) fn incoming_window(
-    app: &App,
-    gui: &GuiClientState,
-    lib_idx: usize,
-) -> IncomingWindow {
-    destination_identity(app, GuiDestinationKind::Library { lib_idx })
-        .map_or_else(IncomingWindow::default, |identity| {
-            gui.incoming_window(&identity)
-        })
 }
 
 /// Start `lib_idx`'s favourites fetch when the store holds no landed list

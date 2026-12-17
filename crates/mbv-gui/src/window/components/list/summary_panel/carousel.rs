@@ -416,6 +416,24 @@ impl Stepping {
     }
 }
 
+/// Scroll the strip by one card in `forward`'s direction without changing the
+/// destination's selection: a wheel or trackpad gesture moves the visible
+/// window of cards alone, leaving the Hero pick untouched.
+fn scroll_strip(mut held: Signal<StripOffset>, frame: u64, max: usize, forward: bool) {
+    let offset = held.peek().of(frame, max);
+    let shifted = if forward {
+        (offset + 1).min(max)
+    } else {
+        offset.saturating_sub(1)
+    };
+    if shifted != offset {
+        held.set(StripOffset {
+            frame: Some(frame),
+            offset: shifted,
+        });
+    }
+}
+
 /// The props of the Carousel body: the neutral summary frame the panel paints.
 #[derive(Props, Debug, Clone, PartialEq)]
 pub(super) struct SummaryCarouselProps {
@@ -478,16 +496,18 @@ pub(super) fn SummaryCarousel(props: SummaryCarouselProps) -> Element {
     let step = use_callback(move |forward: bool| stepping.step(held, frame_key, forward));
     let on_prev = use_callback(move |()| step.call(false));
     let on_next = use_callback(move |()| step.call(true));
-    // The wheel or trackpad gesture over the strip steps one card, as the
-    // controls do: horizontal two-finger swipes and vertical wheels both drive
-    // it, accumulating pixel deltas so trackpad gestures step smoothly.
+    // The wheel or trackpad gesture over the strip scrolls the visible cards
+    // without moving selection: horizontal two-finger swipes and vertical
+    // wheels both shift the strip window, accumulating pixel deltas so
+    // trackpad gestures scroll smoothly.
+    let max = max_offset(rows.len(), cols);
     let mut wheel_accum = use_hook(|| CopyValue::new(0.0_f64));
     let on_wheel = move |event: WheelEvent| {
         let mut accum = *wheel_accum.peek();
         let direction = wheel_step(&mut accum, event.data().delta());
         wheel_accum.set(accum);
         if let Some(forward) = direction {
-            step.call(forward);
+            scroll_strip(held, frame_key, max, forward);
         }
     };
 

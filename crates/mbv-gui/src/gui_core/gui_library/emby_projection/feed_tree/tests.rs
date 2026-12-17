@@ -25,7 +25,7 @@ use mbv_client_core::make_app_stub;
 use mbv_emby_model::test_support::make_item;
 use mbv_queue::ServiceKind;
 use mbv_ui_model::browse::{BrowseLevel, BrowseResting, ServerRows};
-use mbv_ui_model::feed::{FeedHomeVideoSelection, IncomingWindow};
+use mbv_ui_model::feed::FeedHomeVideoSelection;
 use mbv_ui_model::library_tab::LibraryTab;
 use mbv_ui_model::tab_selection::TabSelection;
 use mbv_ui_msg::QueueInsertAt;
@@ -113,19 +113,6 @@ fn seed_favourites(items: Vec<EmbyItem>) {
     });
 }
 
-/// Seed the summary panel's rolling window.
-fn seed_window(window: IncomingWindow) {
-    stub_gui_state(|gui| {
-        gui.incoming_windows = vec![(
-            mbv_config::TabIdentity::ServiceLibrary {
-                kind: mbv_queue::ServiceKind::Emby,
-                library_id: FEED_ID.into(),
-            },
-            window,
-        )];
-    });
-}
-
 /// The tree's own section frame over the stub `App` a test holds.
 fn section_of(app: &mut App) -> GuiLibrarySection {
     with_stub_gui(app, |core| section(core, 0, Some("YouTube")))
@@ -161,19 +148,6 @@ fn summary_keys(section: &GuiLibrarySection) -> Vec<String> {
         .rows
         .iter()
         .map(|row| row.key.as_str().to_owned())
-        .collect()
-}
-
-/// The summary panel's rolling-window options and the active one.
-fn window_options(section: &GuiLibrarySection) -> Vec<(String, bool)> {
-    section
-        .summary
-        .as_ref()
-        .and_then(|summary| summary.window_switch.as_ref())
-        .expect("the Recent tab paints the rolling-window switch")
-        .options
-        .iter()
-        .map(|option| (option.key.as_str().to_owned(), option.active))
         .collect()
 }
 
@@ -269,12 +243,11 @@ fn a_folder_holding_no_video_gets_no_band() {
     );
 }
 
-/// Contract (change `library-summary-panel` design D4, spec "Rolling-window
-/// selector updates Homevideos and Podcasts Recent in place"): the `Recent` tab
-/// carries the `7d` / `14d` / `30d` switch with the destination's stored window
-/// active, and its cards are the videos inside that window, newest first.
+/// Contract (homevideos fixed 14-day Recent window): the `Recent` tab paints no
+/// rolling-window switch and keeps every video from the last 14 days, newest
+/// first.
 #[test]
-fn the_recent_tab_carries_the_window_switch_and_keeps_inside_it() {
+fn the_recent_tab_keeps_the_last_fourteen_days_with_no_window_switch() {
     let _guard = TestStateDirGuard::new();
     let mut app = feed_app(Vec::new());
     seed_feed(
@@ -290,39 +263,20 @@ fn the_recent_tab_carries_the_window_switch_and_keeps_inside_it() {
         )],
     );
 
-    let seven = section_of(&mut app);
-    seed_window(IncomingWindow::Days14);
-    let fourteen = section_of(&mut app);
+    let section = section_of(&mut app);
 
     assert_eq!(
-        summary_keys(&seven),
-        ["emby-feed-incoming:vid-3d"],
-        "the default 7d window keeps the last week alone"
+        summary_keys(&section),
+        ["emby-feed-incoming:vid-3d", "emby-feed-incoming:vid-10d"],
+        "the fixed 14d window keeps videos from the last two weeks, newest first"
     );
-    assert_eq!(
-        window_options(&seven),
-        options("7d"),
-        "the 7d switch is the active one"
+    assert!(
+        section
+            .summary
+            .as_ref()
+            .is_some_and(|summary| summary.window_switch.is_none()),
+        "homevideos should not paint a rolling-window switch"
     );
-    assert_eq!(
-        summary_keys(&fourteen),
-        ["emby-feed-incoming:vid-3d", "emby-feed-incoming:vid-10d",],
-        "the 14d window reaches ten days back, newest first"
-    );
-    assert_eq!(
-        window_options(&fourteen),
-        options("14d"),
-        "the switch paints the stored window as the active one"
-    );
-}
-
-/// The three window options, with `active` marked: the shared vocabulary, in
-/// paint order.
-fn options(active: &str) -> Vec<(String, bool)> {
-    ["7d", "14d", "30d"]
-        .into_iter()
-        .map(|key| (key.to_owned(), key == active))
-        .collect()
 }
 
 /// `Recent` drops a video with no parseable date added (design D4), while the
