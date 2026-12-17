@@ -24,9 +24,7 @@ use mbv_ui_model::feed::{FeedHomeVideoState, FeedHomeVideoTarget, IncomingWindow
 use mbv_ui_model::feed_age::current_time_secs;
 use mbv_ui_model::home_latest::emby_date_added_secs;
 
-use crate::bridge::frame::list::{
-    GuiChoiceKey, GuiListRowFrame, GuiRowKey, GuiRowSwitchFrame, GuiRowSwitchOptionFrame,
-};
+use crate::bridge::frame::list::{GuiListRowFrame, GuiRowKey};
 use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryTab};
 use crate::gui_core::GuiDestinationKind;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -34,7 +32,6 @@ use crate::gui_core::gui_library::emby_feed::incoming_window;
 use crate::gui_core::gui_library::launch::destinations::destination_identity;
 use crate::gui_core::gui_library::list_layout::GuiListLayout;
 use crate::gui_core::gui_library::list_sort::GuiListSort;
-use crate::gui_core::gui_library::neutral_common::WINDOW_CHOICES;
 use crate::gui_core::gui_library::request::GuiSectionRequest;
 use crate::gui_core::gui_library::summary::{self, Category};
 
@@ -43,9 +40,6 @@ use super::super::root_folder_names;
 use super::super::rows::{emby_row, programme_of};
 use super::keys;
 use super::rows::date_segment;
-
-/// The accessible name of the `Recent` tab's rolling-window switch.
-const WINDOW_SWITCH_LABEL: &str = "Recent window";
 
 /// The feed-view destination's summary panel (design D4): `Recent` and, while
 /// the library holds a favourite, `Favourites`. `None` while the destination
@@ -91,7 +85,7 @@ pub(super) fn frame(app: &App, gui: &GuiClientState, lib_idx: usize) -> Option<G
         state,
         tabs,
         pressed_card(gui, lib_idx),
-        window_switch(window),
+        summary::window_switch(window),
     ))
 }
 
@@ -164,23 +158,6 @@ fn card_row(
     frame.key = GuiRowKey::new(key);
     frame.cells.trailing = trailing;
     frame
-}
-
-/// `Recent`'s rolling-window switch (design D4): one option per window of the
-/// shared vocabulary, the active one marked, each option's key the string the
-/// panel's window act names.
-fn window_switch(window: IncomingWindow) -> GuiRowSwitchFrame {
-    GuiRowSwitchFrame {
-        label: WINDOW_SWITCH_LABEL.to_owned(),
-        options: WINDOW_CHOICES
-            .iter()
-            .map(|(key, choice)| GuiRowSwitchOptionFrame {
-                key: GuiChoiceKey::new(*key),
-                label: (*key).to_owned(),
-                active: *choice == window,
-            })
-            .collect(),
-    }
 }
 
 /// The card the user pressed (design D7), which the panel highlights while its

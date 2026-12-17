@@ -15,8 +15,11 @@
 
 use std::sync::Arc;
 
+use mbv_ui_model::feed::IncomingWindow;
+
 use crate::bridge::frame::list::{
-    GuiHomeRowStateFrame, GuiListId, GuiListRowFrame, GuiRowKey, GuiRowSwitchFrame,
+    GuiChoiceKey, GuiHomeRowStateFrame, GuiListId, GuiListRowFrame, GuiRowKey, GuiRowSwitchFrame,
+    GuiRowSwitchOptionFrame,
 };
 use crate::bridge::frame::summary::{
     GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryMode, GuiSummaryTab, GuiSummaryTabFrame,
@@ -25,6 +28,10 @@ use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_config::TabIdentity;
 
 use super::list_layout::{GuiListLayout, summary_row_layout};
+use super::neutral_common::WINDOW_CHOICES;
+
+/// The accessible name of a `Recent` tab's rolling-window switch (design D4).
+const WINDOW_SWITCH_LABEL: &str = "Recent window";
 
 /// The summary panel state one destination holds (design D6): the tab it
 /// paints, the presentation mode its rows are laid out in, and whether Hide
@@ -172,6 +179,24 @@ fn build(
 /// width, and drag state never collide.
 pub(in crate::gui_core::gui_library) fn list_id(destination: &str, lib_idx: usize) -> GuiListId {
     GuiListId::new(format!("summary:{destination}:{lib_idx}"))
+}
+
+/// A `Recent` tab's rolling-window switch (design D4): one option per window of
+/// the shared vocabulary, the active one marked, each option's key the string a
+/// window act names. Homevideos and Podcasts paint the one switch through
+/// [`frame_with_window`], so both read this one builder.
+pub(in crate::gui_core::gui_library) fn window_switch(window: IncomingWindow) -> GuiRowSwitchFrame {
+    GuiRowSwitchFrame {
+        label: WINDOW_SWITCH_LABEL.to_owned(),
+        options: WINDOW_CHOICES
+            .iter()
+            .map(|(key, choice)| GuiRowSwitchOptionFrame {
+                key: GuiChoiceKey::new(*key),
+                label: (*key).to_owned(),
+                active: *choice == window,
+            })
+            .collect(),
+    }
 }
 
 /// The shared Hide played rule (design D4): a row is played when its mark is
