@@ -86,6 +86,11 @@ const CARD_PROGRESS_PX: f32 = 3.0;
 /// The card band's subtitle's size, in CSS pixels.
 const CARD_SUBTITLE_FONT_PX: f32 = 12.0;
 
+/// The accumulated pixel delta a trackpad gesture crosses before stepping the
+/// strip by one card: keeps two-finger horizontal swipes smooth and controllable
+/// rather than stepping on every small pixel event.
+const WHEEL_STEP_PX: f64 = 48.0;
+
 /// The track's box (design D3): the strip's width, measured between the two
 /// gutters.
 const TRACK_STYLE: &str = concat!(
@@ -290,6 +295,48 @@ fn strip_key(frame: &GuiSummaryFrame) -> u64 {
     key.finish()
 }
 
+/// The stronger of the horizontal and vertical wheel axes, preferring
+/// horizontal when equal so diagonal trackpad swipes favour the strip's axis.
+fn dominant_axis(x: f64, y: f64) -> f64 {
+    if x.abs() >= y.abs() { x } else { y }
+}
+
+/// The step direction one wheel or trackpad gesture produces, if any:
+/// `Some(true)` steps forward, `Some(false)` steps backward, and `None` waits
+/// for more pixel motion.
+///
+/// Reads the dominant axis (`x` when horizontal motion is at least as large as
+/// vertical, `y` otherwise), so two-finger horizontal trackpad swipes and
+/// vertical mouse wheels both drive the strip. Follows Blitz's wheel sign
+/// convention (`viewport/scroll.rs`): a negative delta advances the strip
+/// forward, and a positive delta steps back.
+pub(super) fn wheel_step(accum: &mut f64, delta: WheelDelta) -> Option<bool> {
+    let (axis, discrete) = match delta {
+        WheelDelta::Pixels(delta) => (dominant_axis(delta.x, delta.y), false),
+        WheelDelta::Lines(delta) => (dominant_axis(delta.x, delta.y), true),
+        WheelDelta::Pages(delta) => (dominant_axis(delta.x, delta.y), true),
+    };
+    if axis == 0.0 {
+        return None;
+    }
+    if discrete {
+        *accum = 0.0;
+        return Some(axis < 0.0);
+    }
+    if *accum != 0.0 && accum.signum() != axis.signum() {
+        *accum = 0.0;
+    }
+    *accum += axis;
+    if accum.abs() < WHEEL_STEP_PX {
+        return None;
+    }
+    let forward = *accum < 0.0;
+    // Keep residual motion inside one threshold so continuous swipes stay
+    // responsive without double-stepping against one render's selection.
+    *accum = (*accum - WHEEL_STEP_PX * accum.signum()).clamp(-WHEEL_STEP_PX, WHEEL_STEP_PX);
+    Some(forward)
+}
+
 /// The strip's offset and the frame key it belongs to (design D3): a frame the
 /// held offset was not written in paints its first card, so a tab press, a Hide
 /// played toggle, or a rolling-window press resets the strip without anyone
@@ -431,16 +478,16 @@ pub(super) fn SummaryCarousel(props: SummaryCarouselProps) -> Element {
     let step = use_callback(move |forward: bool| stepping.step(held, frame_key, forward));
     let on_prev = use_callback(move |()| step.call(false));
     let on_next = use_callback(move |()| step.call(true));
-    // The wheel over the strip steps one card, as the controls do: down and
-    // right move forward, up and left backward (design D3).
+    // The wheel or trackpad gesture over the strip steps one card, as the
+    // controls do: horizontal two-finger swipes and vertical wheels both drive
+    // it, accumulating pixel deltas so trackpad gestures step smoothly.
+    let mut wheel_accum = use_hook(|| CopyValue::new(0.0_f64));
     let on_wheel = move |event: WheelEvent| {
-        let delta = match event.data().delta() {
-            WheelDelta::Pixels(delta) => delta.y,
-            WheelDelta::Lines(delta) => delta.y,
-            WheelDelta::Pages(delta) => delta.y,
-        };
-        if delta != 0.0 {
-            step.call(delta > 0.0);
+        let mut accum = *wheel_accum.peek();
+        let direction = wheel_step(&mut accum, event.data().delta());
+        wheel_accum.set(accum);
+        if let Some(forward) = direction {
+            step.call(forward);
         }
     };
 
@@ -590,7 +637,8 @@ fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
     );
     let key = row.key.to_string();
     let card_style = format!(
-        "width: {width}px; height: {CARD_HEIGHT_PX}px; flex: none;",
+        "width: {width}px; height: {CARD_HEIGHT_PX}px; flex: none; \
+         --summary-card-art-height: {CARD_ART_HEIGHT_PX}px;",
         width = facts.width
     );
     let art = card_art(

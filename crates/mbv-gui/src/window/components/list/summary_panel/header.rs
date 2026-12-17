@@ -2,10 +2,14 @@
 //! `32 px` band carrying the destination's summary tabs on the left and its
 //! toolbar on the right.
 //!
-//! The tabs are the frame's own, in the frame's order: one CONTROL BASE tab per
-//! [`GuiSummaryTabFrame`], labelled with the category's word and its count. The
-//! frame carries no label, so the window derives it from the category
-//! ([`tab_word`]) — one word per category, the same on every destination.
+//! The tabs are the frame's own, in the frame's order: one band-styled label
+//! and count per [`GuiSummaryTabFrame`], matching the tree's collection band
+//! typography (`12 px` uppercase mono label at `0.14 em` tracking with an
+//! `11 px` mono count beside it). The active tab highlights its label in the
+//! tree band's open green tone (`--ef-green`) rather than adopting the top
+//! destination tab bar's underline chrome. The frame carries no label, so the
+//! window derives it from the category ([`tab_word`]) — one word per category,
+//! the same on every destination.
 //!
 //! The toolbar is the three controls the frame turns on: the rolling-window
 //! switch where the tab offers one (Homevideos and Podcasts Recent), the Hide
@@ -29,7 +33,6 @@ use crate::window::channel::CoreLink;
 use crate::window::components::bar::BarTab;
 use crate::window::components::bar::tabs::BarSegment;
 use crate::window::components::control::switch::Switch;
-use crate::window::components::control::tab::{Tab, TabKind};
 use crate::window::sections::SectionRef;
 use crate::window::theme::{EfToken, ef_var};
 
@@ -45,9 +48,28 @@ const BAND_INSET_PX: f32 = 8.0;
 /// rhythm, which no tree geometry names, so it is no tree gap.
 const BAND_GAP_PX: f32 = 8.0;
 
-/// The band tab's height, in CSS pixels: short of the band's own, so the tab
-/// sits inside the band rather than filling it.
-const TAB_HEIGHT_PX: u16 = 26;
+/// The band tab label's font size, in CSS pixels: the tree collection band's
+/// mono 12 px (`list/library/tree/band.rs`).
+const TAB_LABEL_FONT_PX: f32 = 12.0;
+
+/// The band tab label's weight: the tree collection band's regular label.
+const TAB_LABEL_WEIGHT: f32 = 400.0;
+
+/// The band tab label's letter spacing, in em: the tree collection band's
+/// `0.14 em` tracking.
+const TAB_LABEL_TRACKING_EM: f32 = 0.14;
+
+/// The band tab count's font size, in CSS pixels: the tree collection band's
+/// mono 11 px.
+const TAB_COUNT_FONT_PX: f32 = 11.0;
+
+/// One summary tab button's box: plain band text with no tab-bar border or
+/// underline, keeping a comfortable hit box inside the `32 px` band.
+const TAB_BUTTON_STYLE: &str = concat!(
+    "display: inline-flex; align-items: center; gap: 6px; height: 24px; ",
+    "padding: 0 6px; border: 0; border-radius: 4px; background: transparent; ",
+    "cursor: pointer; flex: none;",
+);
 
 /// The mode switch's accessible name (design D3).
 const MODE_SWITCH_LABEL: &str = "Summary layout";
@@ -117,7 +139,7 @@ pub(super) fn SummaryHeader(props: SummaryHeaderProps) -> Element {
     let band_style = format!(
         "height: {SUMMARY_HEADER_HEIGHT_PX}px; flex: none; display: flex; align-items: center; \
          gap: {BAND_GAP_PX}px; box-sizing: border-box; padding: 0 {BAND_INSET_PX}px; \
-         background: {}; --top-bar-control-height: {TAB_HEIGHT_PX}px;",
+         background: {};",
         ef_var(EfToken::Bg1),
     );
     rsx! {
@@ -138,20 +160,38 @@ pub(super) fn SummaryHeader(props: SummaryHeaderProps) -> Element {
     }
 }
 
-/// One summary tab (design D3): the category's word and the frame's count, on
-/// the band tab the top bar paints, with the frame's active tab current. A press
-/// asks the core to open the tab it names.
+/// One summary tab (design D3): the category's upper-cased word and its count
+/// in the tree band's typography, highlighting the active tab's text colour in
+/// `--ef-green` instead of painting top-bar tab chrome. A press asks the core
+/// to open the tab it names.
 fn tab_control(tab: &GuiSummaryTabFrame, send: Callback<GuiSummaryAct>) -> Element {
-    let (label, hook) = tab_word(tab.tab);
+    let (word, hook) = tab_word(tab.tab);
     let category = tab.tab;
-    let onpress = Callback::new(move |()| send.call(GuiSummaryAct::SelectTab(category)));
+    let label = word.to_uppercase();
+    let tone = if tab.active {
+        ef_var(EfToken::Green)
+    } else {
+        ef_var(EfToken::Grey1)
+    };
+    let label_style = format!(
+        "font-family: var(--font-mono); font-size: {TAB_LABEL_FONT_PX}px; \
+         font-weight: {TAB_LABEL_WEIGHT}; letter-spacing: {TAB_LABEL_TRACKING_EM}em; \
+         color: {tone};"
+    );
+    let count_style = format!(
+        "font-family: var(--font-mono); font-size: {TAB_COUNT_FONT_PX}px; \
+         letter-spacing: 0; color: {};",
+        ef_var(EfToken::Grey0)
+    );
     rsx! {
-        Tab {
-            label: format!("{label} {}", tab.count),
-            current: tab.active,
-            kind: TabKind::Bar,
-            attrs: vec![Attribute::new("data-summary-tab", hook, None, false)],
-            onpress,
+        button {
+            "type": "button",
+            style: TAB_BUTTON_STYLE,
+            "data-summary-tab": hook,
+            "aria-current": tab.active.then_some("page"),
+            onclick: move |_| send.call(GuiSummaryAct::SelectTab(category)),
+            span { style: "{label_style}", "{label}" }
+            span { style: "{count_style}", "{tab.count}" }
         }
     }
 }

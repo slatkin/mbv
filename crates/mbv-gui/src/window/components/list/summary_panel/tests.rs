@@ -17,11 +17,14 @@ use blitz_dom::Document as _;
 use blitz_dom::UserAgentStylesheet;
 use blitz_traits::events::MouseEventButtons;
 use blitz_traits::shell::{ColorScheme, Viewport};
+use dioxus_native::prelude::dioxus_html::geometry::WheelDelta;
+use dioxus_native::prelude::dioxus_html::geometry::euclid::Vector3D;
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
 use super::LibrarySummaryPanel;
+use super::carousel::wheel_step;
 use crate::bridge::frame::list::{
     GuiListId, GuiListRowFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
     GuiRowRole,
@@ -491,4 +494,39 @@ fn stepping_a_display_only_tab_shifts_the_strip_and_presses_nothing() {
         Some("item-1"),
         "the strip did not shift by one card"
     );
+}
+
+/// Contract (carousel horizontal trackpad and wheel scrolling): horizontal
+/// trackpad pixel deltas and discrete wheel lines step the strip in Blitz's
+/// sign convention, accumulating small pixel events until one step threshold is
+/// crossed and clearing the accumulator on direction reversal.
+#[rstest]
+#[case::horizontal_swipe_forward(
+    &[WheelDelta::Pixels(Vector3D::new(-24.0, 0.0, 0.0)), WheelDelta::Pixels(Vector3D::new(-24.0, 0.0, 0.0))],
+    &[None, Some(true)],
+)]
+#[case::horizontal_swipe_backward(
+    &[WheelDelta::Pixels(Vector3D::new(30.0, 0.0, 0.0)), WheelDelta::Pixels(Vector3D::new(20.0, 0.0, 0.0))],
+    &[None, Some(false)],
+)]
+#[case::direction_reversal_resets_accum(
+    &[WheelDelta::Pixels(Vector3D::new(-30.0, 0.0, 0.0)), WheelDelta::Pixels(Vector3D::new(30.0, 0.0, 0.0)), WheelDelta::Pixels(Vector3D::new(20.0, 0.0, 0.0))],
+    &[None, None, Some(false)],
+)]
+#[case::discrete_wheel_lines_step_immediately(
+    &[WheelDelta::Lines(Vector3D::new(-1.0, 0.0, 0.0)), WheelDelta::Lines(Vector3D::new(0.0, 1.0, 0.0))],
+    &[Some(true), Some(false)],
+)]
+fn wheel_and_trackpad_gestures_step_the_carousel(
+    #[case] deltas: &[WheelDelta],
+    #[case] expected: &[Option<bool>],
+) {
+    let mut accum = 0.0_f64;
+    let steps: Vec<Option<bool>> = deltas
+        .iter()
+        .copied()
+        .map(|delta| wheel_step(&mut accum, delta))
+        .collect();
+
+    assert_eq!(steps, expected);
 }
