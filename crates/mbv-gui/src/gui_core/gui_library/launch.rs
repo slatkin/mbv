@@ -14,6 +14,7 @@
 
 pub(super) mod destinations;
 mod feed;
+mod movies;
 mod picks;
 
 use mbv_config::{
@@ -47,6 +48,7 @@ impl GuiCore {
     pub fn gui_launch_state(&self) -> GuiLaunchState {
         let mut collections = self.gui_launch_collections();
         collections.extend(self.gui_launch_shows_entries());
+        collections.extend(self.gui_launch_movies_entries());
         self.append_retained_launch_collections(&mut collections);
         GuiLaunchState {
             version: GUI_LAUNCH_STATE_VERSION,
@@ -58,7 +60,7 @@ impl GuiCore {
             picks: self.gui_launch_picks(),
             playlists_pick: self.gui.playlists_pick.saved().cloned(),
             feed_incoming_windows: self.gui_launch_incoming_windows(),
-            movies_view_modes: Vec::new(),
+            movies_view_modes: self.gui_launch_movies_view_modes(),
         }
     }
 
@@ -96,6 +98,7 @@ impl GuiCore {
         // a retry cannot clobber them either.
         self.restore_gui_launch_sorts(state);
         self.restore_gui_launch_layouts(state);
+        self.restore_gui_launch_movies_view_modes(state);
         self.restore_immediate_launch_picks(state);
         self.restore_gui_launch_windows(state);
         if presented_destinations(&self.app).is_empty() {
@@ -246,6 +249,14 @@ impl GuiCore {
         if entry.target == GuiLaunchCollectionTarget::Shows {
             if let GuiDestinationKind::Shows { lib_idx } = kind {
                 self.restore_shows_entry(lib_idx, entry);
+            }
+            return true;
+        }
+        // A Movies tree's open section restores beside the dropdown entry an
+        // aggregate destination also holds.
+        if entry.target == GuiLaunchCollectionTarget::Movies {
+            if let GuiDestinationKind::Library { lib_idx } = kind {
+                self.restore_gui_launch_movies_entry(lib_idx, entry);
             }
             return true;
         }

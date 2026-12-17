@@ -215,6 +215,35 @@ fn an_aggregate_movies_header_paints_the_member_selector_and_the_view_switch() {
     );
 }
 
+/// Contract (change `movies-grouped-tree-view` design D4): an aggregate Movies
+/// destination's grouped tree holds the checked members' movies alone, in every
+/// section, so unchecking a member removes its movies from the tree.
+#[test]
+fn the_grouped_tree_holds_the_checked_members_movies_alone() {
+    let mut app = app_with_movie_members();
+    app.seed_gui_emby_roots_for_test(0, vec![movie("m-b", "Beta")]);
+    app.seed_gui_emby_roots_for_test(1, vec![movie("m-a", "Alpha")]);
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::CollectionToggle {
+            target: GuiCollectionTarget::EmbyLibraries(0),
+            key: "lib-b".to_string(),
+        },
+    );
+
+    let list = with_stub_gui(&mut app, GuiCore::gui_library_section)
+        .expect("the aggregate paints its section")
+        .list;
+
+    let movies: Vec<&str> = list
+        .rows
+        .iter()
+        .filter(|row| row.depth == 1)
+        .map(|row| row.key.as_str())
+        .collect();
+    assert_eq!(movies, ["movies-letter:m-a"]);
+}
+
 /// A feed-view library paints its own group tree, not a flat feed-group list
 /// (change `homevideos-grouped-tree-view` design D1, D2): its header carries no
 /// collection dropdown — the bands are the groups — and its rows are the

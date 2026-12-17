@@ -9,6 +9,7 @@ use crate::gui_core::gui_library::list_layout;
 use rstest::rstest;
 
 mod feed;
+mod movies;
 mod music;
 
 const FEED_A: &str = "https://example.test/a";
