@@ -21,23 +21,9 @@ impl GuiCore {
     /// window of a destination this session does not present stays in its
     /// store, so an early save keeps it.
     pub(super) fn gui_launch_incoming_windows(&self) -> Vec<GuiLaunchIncomingWindow> {
-        let feed = self
-            .gui
-            .emby_feed_windows
-            .iter()
-            .map(|(destination, window)| GuiLaunchIncomingWindow {
-                destination: destination.clone(),
-                days: launch_incoming_days(*window),
-            });
-        let podcasts = self
-            .gui
-            .podcast_windows
-            .iter()
-            .map(|(destination, window)| GuiLaunchIncomingWindow {
-                destination: destination.clone(),
-                days: launch_incoming_days(*window),
-            });
-        feed.chain(podcasts).collect()
+        saved_windows(&self.gui.emby_feed_windows)
+            .chain(saved_windows(&self.gui.podcast_windows))
+            .collect()
     }
 
     /// Apply the saved `Incoming` windows by destination identity (design D6,
@@ -51,28 +37,36 @@ impl GuiCore {
                 continue;
             };
             match kind {
-                ServiceKind::Emby => {
-                    if stored_by_identity(&self.gui.emby_feed_windows, &saved.destination).is_none()
-                    {
-                        install_by_identity(
-                            &mut self.gui.emby_feed_windows,
-                            saved.destination.clone(),
-                            incoming_window(saved.days),
-                        );
-                    }
-                }
-                ServiceKind::Audiobookshelf => {
-                    if stored_by_identity(&self.gui.podcast_windows, &saved.destination).is_none() {
-                        install_by_identity(
-                            &mut self.gui.podcast_windows,
-                            saved.destination.clone(),
-                            incoming_window(saved.days),
-                        );
-                    }
-                }
+                ServiceKind::Emby => restore_window(&mut self.gui.emby_feed_windows, saved),
+                ServiceKind::Audiobookshelf => restore_window(&mut self.gui.podcast_windows, saved),
                 ServiceKind::Subsonic => {}
             }
         }
+    }
+}
+
+/// One destination store's windows in the launch file's form (design D6, D5),
+/// in the store's own order.
+fn saved_windows(
+    store: &[(TabIdentity, IncomingWindow)],
+) -> impl Iterator<Item = GuiLaunchIncomingWindow> + '_ {
+    store
+        .iter()
+        .map(|(destination, window)| GuiLaunchIncomingWindow {
+            destination: destination.clone(),
+            days: launch_incoming_days(*window),
+        })
+}
+
+/// Install one saved window in a destination store (design D6, D5), unless the
+/// session already stores a window for that destination.
+fn restore_window(store: &mut Vec<(TabIdentity, IncomingWindow)>, saved: &GuiLaunchIncomingWindow) {
+    if stored_by_identity(store, &saved.destination).is_none() {
+        install_by_identity(
+            store,
+            saved.destination.clone(),
+            incoming_window(saved.days),
+        );
     }
 }
 

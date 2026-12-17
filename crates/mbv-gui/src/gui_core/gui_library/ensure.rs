@@ -569,7 +569,7 @@ impl GuiDestinationLoads for PodcastsLoads {
     }
 
     fn ensure_dependents(&self, app: &mut App, _gui: &mut GuiClientState) {
-        super::podcasts::ensure_podcast_dependents(app, self.lib_idx);
+        app.start_audiobookshelf_podcast_fan_out(self.lib_idx);
     }
 }
 

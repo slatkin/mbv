@@ -748,23 +748,3 @@ fn the_presented_tabs_include_a_podcast_library_and_a_saved_location_applies_no_
         "a saved location with no Podcasts entry opens no group"
     );
 }
-
-/// The Latest shelf's shared one-shot guard requests once (the shell half's
-/// App-state move): a Podcasts tree paints no shelf, so only the core asks for
-/// it, and its request set makes the second call load nothing.
-#[test]
-fn the_latest_shelfs_shared_guard_requests_once() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = podcast_app();
-
-    assert!(!app.audiobookshelf_shelf_requested_for_test("lib-abs-podcasts"));
-    assert!(
-        app.ensure_audiobookshelf_latest_shelf("lib-abs-podcasts"),
-        "the first call started the shelf fetch"
-    );
-    assert!(
-        !app.ensure_audiobookshelf_latest_shelf("lib-abs-podcasts"),
-        "the request set is single-flight"
-    );
-    assert!(app.audiobookshelf_shelf_requested_for_test("lib-abs-podcasts"));
-}

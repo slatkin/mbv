@@ -37,6 +37,7 @@
 //! | the backdrop | no neutral field can carry it: the baked width is the window's pane width, so the Hero mints it |
 //! | the cast, the favourite heart, and the body band | none on Podcasts: empty, `None`, and `None` |
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use mbv_audiobookshelf::{AudiobookshelfDownloadedEpisode, AudiobookshelfShow};
@@ -48,10 +49,10 @@ use mbv_ui_model::ui_util::row_date;
 
 use crate::bridge::frame::hero::{GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFrame};
 use crate::bridge::frame::list::{
-    GuiChoiceKey, GuiHomeRowStateFrame, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame,
-    GuiListId, GuiListNoticeFrame, GuiListRefreshFrame, GuiListRowFrame, GuiListShape,
-    GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame,
-    GuiRowKey, GuiRowRole, GuiRowSwitchFrame, GuiRowSwitchOptionFrame, GuiServiceMarkFrame,
+    GuiHomeRowStateFrame, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListId,
+    GuiListNoticeFrame, GuiListRefreshFrame, GuiListRowFrame, GuiListShape, GuiMetaKindFrame,
+    GuiMetaSegmentFrame, GuiRowActionId, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
+    GuiRowRole, GuiRowSwitchFrame, GuiServiceMarkFrame,
 };
 use crate::gui_core::GuiListSort;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -61,7 +62,7 @@ use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as noti
 use crate::gui_core::gui_library::neutral_common::heading_mark;
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
 use crate::gui_core::gui_library::neutral_common::{child_count, spacer_row};
-use crate::gui_core::gui_library::neutral_common::{fact_rows, hero_meta};
+use crate::gui_core::gui_library::neutral_common::{fact_rows, hero_meta, window_switch};
 use crate::gui_core::gui_library::podcasts::podcast_window;
 
 use crate::bridge::frame::library::{
@@ -106,18 +107,6 @@ const INCOMING_TITLE: &str = "Incoming";
 
 /// The noun a band's trailing count names.
 const EPISODE_NOUN: &str = "episode";
-
-/// The `Incoming` band's rolling-window choices, in paint order (change
-/// `podcasts-grouped-tree-view` design D3, D4): the option key a `RowChoice` act
-/// names, which the control also paints as its label, and the window it selects.
-const WINDOW_CHOICES: [(&str, IncomingWindow); 3] = [
-    ("7d", IncomingWindow::Days7),
-    ("14d", IncomingWindow::Days14),
-    ("30d", IncomingWindow::Days30),
-];
-
-/// The accessible name of the `Incoming` band's window switch.
-const WINDOW_SWITCH_LABEL: &str = "Incoming window";
 
 /// The Podcasts destination's section frames (design D3, D5): the tree and the
 /// selected episode's Hero. The section's chrome is the Library's, not one
@@ -230,6 +219,13 @@ pub(in crate::gui_core::gui_library) fn tree_rows(
         return Vec::new();
     };
     let window = podcast_window(app, gui, lib_idx);
+    // The parent show of every episode row: built one time, so an episode row
+    // reads its show rather than scanning the published show list.
+    let shows_by_id: HashMap<&str, &AudiobookshelfShow> = state
+        .shows
+        .iter()
+        .map(|show| (show.library_item_id.as_str(), show))
+        .collect();
     let incoming = incoming_episodes(state, window, current_time_secs());
     let mut rows = vec![band_row(
         keys::group_row(&GuiPodcastGroup::Incoming),
@@ -237,11 +233,15 @@ pub(in crate::gui_core::gui_library) fn tree_rows(
         child_count(incoming.len(), EPISODE_NOUN),
         Some(window_switch(window)),
     )];
-    rows.extend(
-        incoming
-            .iter()
-            .map(|episode| episode_row(app, state, episode, PodcastBranch::Incoming)),
-    );
+    rows.extend(incoming.iter().map(|episode| {
+        episode_row(
+            app,
+            state,
+            shows_by_id.get(episode.library_item_id.as_str()).copied(),
+            episode,
+            PodcastBranch::Incoming,
+        )
+    }));
     // A show whose landed detail holds no episode paints no band, and neither
     // does one whose catalog declares none; a show whose count has not landed
     // keeps its band, because it may still hold episodes (design D3).
@@ -272,6 +272,7 @@ pub(in crate::gui_core::gui_library) fn tree_rows(
                     episode_row(
                         app,
                         state,
+                        Some(show),
                         episode,
                         PodcastBranch::Show(&show.library_item_id),
                     )
@@ -376,32 +377,6 @@ fn band_row(
     }
 }
 
-/// The `Incoming` band's rolling-window switch (design D3): one option per
-/// window, the active one marked, each option's key the string a `RowChoice` act
-/// names.
-fn window_switch(window: IncomingWindow) -> GuiRowSwitchFrame {
-    GuiRowSwitchFrame {
-        label: WINDOW_SWITCH_LABEL.to_owned(),
-        options: WINDOW_CHOICES
-            .iter()
-            .map(|(key, choice)| GuiRowSwitchOptionFrame {
-                key: GuiChoiceKey::new(*key),
-                label: (*key).to_owned(),
-                active: *choice == window,
-            })
-            .collect(),
-    }
-}
-
-/// The rolling window a switch option key names (design D3, D4): the window the
-/// option paints, and `None` for a key the band offers none of.
-pub(super) fn window_of(key: &str) -> Option<IncomingWindow> {
-    WINDOW_CHOICES
-        .iter()
-        .find(|(option, _)| *option == key)
-        .map(|(_, choice)| *choice)
-}
-
 /// Which band an episode row hangs under (design D3): the branch-scoped key
 /// prefix, and the subtitle the branch names.
 #[derive(Clone, Copy, Debug)]
@@ -419,10 +394,10 @@ enum PodcastBranch<'a> {
 fn episode_row(
     app: &App,
     state: &AudiobookshelfBrowseState,
+    show: Option<&AudiobookshelfShow>,
     episode: &AudiobookshelfDownloadedEpisode,
     branch: PodcastBranch<'_>,
 ) -> GuiListRowFrame {
-    let show = super::show_of(state, &episode.library_item_id);
     let progress = state
         .progress
         .get(&(episode.library_item_id.clone(), episode.episode_id.clone()));

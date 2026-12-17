@@ -12,10 +12,9 @@
 mod keys;
 pub(super) mod neutral;
 pub(super) mod resolve;
-use mbv_audiobookshelf::{AudiobookshelfProgress, AudiobookshelfShow};
+use mbv_audiobookshelf::AudiobookshelfProgress;
 use mbv_emby_model::{TICKS_PER_SECOND, seconds_to_ticks};
 use mbv_queue::{AudiobookshelfEpisodeCatalog, AudiobookshelfQueueItem};
-use mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseState;
 use mbv_ui_model::library_hero::ArtworkSource;
 use mbv_ui_model::library_hero::producers::hero_content_abs_episode;
 use mbv_ui_model::media_list::MediaSemanticState;
@@ -326,17 +325,6 @@ fn episode_duration(
         _ => 0,
     };
     (total > 0).then(|| fmt_duration_short((total - position).max(0) / TICKS_PER_SECOND))
-}
-
-/// The parent show of `library_item_id` in the published show list.
-fn show_of<'a>(
-    state: &'a AudiobookshelfBrowseState,
-    library_item_id: &str,
-) -> Option<&'a AudiobookshelfShow> {
-    state
-        .shows
-        .iter()
-        .find(|show| show.library_item_id == library_item_id)
 }
 
 /// One row's played state (row 10.1): the TUI podcast row's rule through the

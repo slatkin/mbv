@@ -1,15 +1,32 @@
 //! Frame builders that more than one section's neutral projection paints the
 //! same way: the Hero's action row, its larger unit's name and its short facts
-//! as meta entries, a letter heading, and a duration segment.
+//! as meta entries, a letter heading, a duration segment, and the `Incoming`
+//! band's rolling-window switch.
+
+use mbv_ui_model::feed::IncomingWindow;
 
 use crate::bridge::frame::hero::{
     GuiHeroActionFrame, GuiHeroActionId, GuiHeroFactRowFrame, GuiHeroMetaFrame,
 };
 use crate::bridge::frame::list::{
-    GuiListHeadingFrame, GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame,
-    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiServiceMarkFrame,
+    GuiChoiceKey, GuiListHeadingFrame, GuiListRowFrame, GuiMetaKindFrame, GuiMetaSegmentFrame,
+    GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiRowSwitchFrame,
+    GuiRowSwitchOptionFrame, GuiServiceMarkFrame,
 };
 use crate::gui_core::GuiHeroFacts;
+
+/// The `Incoming` band's rolling-window choices, in paint order (change
+/// `homevideos-grouped-tree-view` design D3, D4): the option key a `RowChoice`
+/// act names, which the control also paints as its label, and the window it
+/// selects.
+const WINDOW_CHOICES: [(&str, IncomingWindow); 3] = [
+    ("7d", IncomingWindow::Days7),
+    ("14d", IncomingWindow::Days14),
+    ("30d", IncomingWindow::Days30),
+];
+
+/// The accessible name of the `Incoming` band's window switch.
+const WINDOW_SWITCH_LABEL: &str = "Incoming window";
 
 /// The child count a tree parent row paints: `32 albums`, in the singular when
 /// the count is one.
@@ -149,4 +166,32 @@ pub(super) fn heading_mark(mark: GuiServiceMarkFrame, label: Option<&str>) -> Gu
         mark,
         name: label.map(ToOwned::to_owned),
     }
+}
+
+/// The `Incoming` band's rolling-window switch (change
+/// `homevideos-grouped-tree-view` design D4; change
+/// `podcasts-grouped-tree-view` design D4 shares it): one option per window,
+/// the active one marked, each option's key the string a `RowChoice` act names.
+pub(super) fn window_switch(window: IncomingWindow) -> GuiRowSwitchFrame {
+    GuiRowSwitchFrame {
+        label: WINDOW_SWITCH_LABEL.to_owned(),
+        options: WINDOW_CHOICES
+            .iter()
+            .map(|(key, choice)| GuiRowSwitchOptionFrame {
+                key: GuiChoiceKey::new(*key),
+                label: (*key).to_owned(),
+                active: *choice == window,
+            })
+            .collect(),
+    }
+}
+
+/// The window a switch option `key` selects (design D3, D4): the mirror of
+/// [`window_switch`], so the option a `RowChoice` act names and the option the
+/// band paints are one vocabulary. `None` for an option key no band paints.
+pub(super) fn window_choice(key: &str) -> Option<IncomingWindow> {
+    WINDOW_CHOICES
+        .iter()
+        .find(|(option, _)| *option == key)
+        .map(|(_, choice)| *choice)
 }

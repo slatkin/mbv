@@ -32,28 +32,12 @@ impl AudiobookshelfEpisodeFilter {
     }
 }
 
-/// The podcast tab's pill selection, stored by value and never by a painted
-/// position (design D3): the show list grows and re-sorts as pages land
-/// (`append_page` sorts by title), so an index would silently rebind the
-/// active view. The remembered pill across tab switches is the same value.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PillSelection {
-    /// The library's cached Newest Episodes shelf, independent of show and state.
-    Latest,
-    /// A state pill: every fetched show's episodes, filtered by play state.
-    State(AudiobookshelfEpisodeFilter),
-    /// A show pill: that show's episodes regardless of play state, by the
-    /// show's provider-native `library_item_id`.
-    Show(String),
-}
-
-/// Which shows' episodes the lazy per-show fan-out fetches, committed by the
-/// shell from the component's resolved pill or tree movement and read by the
-/// fan-out scheduler — never a mirror of the owner's painted selection. One
-/// value covers every tree shape: no open group (`None`), the every-show
-/// `Incoming` group (`AllShows`), and a single open show (`Show`). The tree
-/// opens with every group closed, so the default is `None`: only a group open
-/// commits `AllShows` or `Show`.
+/// Which shows' episodes the lazy per-show fan-out fetches, committed from the
+/// component's resolved open group and read by the fan-out scheduler — never a
+/// mirror of the owner's painted selection. One value covers every tree shape:
+/// no open group (`None`), the every-show `Incoming` group (`AllShows`), and a
+/// single open show (`Show`). The tree opens with every group closed, so the
+/// default is `None`: only a group open commits `AllShows` or `Show`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum PodcastDetailScope {
     /// No per-show episode fetches should run (every tree group closed).

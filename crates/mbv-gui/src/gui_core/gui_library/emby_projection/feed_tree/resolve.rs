@@ -19,7 +19,6 @@
 
 use super::super::super::GuiLibraryCommand;
 use super::super::resolve::{hero_action, row_act};
-use super::rows::window_choice;
 use super::{GuiEmbyFeedTree, tree};
 use crate::bridge::frame::list::{GuiChoiceKey, GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
@@ -27,6 +26,7 @@ use crate::gui_core::gui_client_state::GuiClientState;
 use crate::gui_core::gui_library::emby_feed::{
     GuiEmbyFeedGroup, INCOMING_KEY, open_emby_feed_group, set_incoming_window,
 };
+use crate::gui_core::gui_library::neutral_common::window_choice;
 use crate::gui_core::{GuiCore, GuiLibraryMenuRow, GuiRowArtScope, GuiRowVerb};
 use mbv_client_core::App;
 use mbv_ui_msg::QueueInsertAt;

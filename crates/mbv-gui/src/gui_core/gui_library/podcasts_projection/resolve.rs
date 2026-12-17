@@ -25,11 +25,12 @@
 
 use super::super::GuiLibraryCommand;
 use super::keys;
-use super::neutral::{HERO_ENQUEUE, HERO_PLAY, window_of};
+use super::neutral::{HERO_ENQUEUE, HERO_PLAY};
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiChoiceKey, GuiListRowFrame, GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::gui_client_state::GuiClientState;
+use crate::gui_core::gui_library::neutral_common::window_choice;
 use crate::gui_core::gui_library::podcasts::{open_podcast_group, set_podcast_window};
 use crate::gui_core::{
     GuiCore, GuiLibraryMenuRow, GuiPodcastEpisodeId, GuiPodcastsHero, GuiPodcastsProjection,
@@ -202,7 +203,7 @@ fn choose_window(
         app,
         gui,
         lib_idx,
-        window_of(choice.as_str()).unwrap_or_default(),
+        window_choice(choice.as_str()).unwrap_or_default(),
     );
 }
 

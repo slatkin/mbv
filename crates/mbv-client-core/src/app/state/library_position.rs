@@ -323,12 +323,12 @@ impl App {
         // A saved position names a show id under the retired show-browser
         // model; restore ignores the saved value entirely (design: no
         // migration). Tab activation is a refresh trigger (design D5): the
-        // active pill's required shows are re-requested and their episodes
+        // committed scope's required shows are re-requested and their episodes
         // replaced.
         if self.tab.library_index(ServiceKind::Audiobookshelf) != Some(index) {
             return;
         }
-        self.refresh_audiobookshelf_podcast_pill_shows(index);
+        self.refresh_audiobookshelf_podcast_scope_shows(index);
     }
 
     /// Tab-activation refresh for the podcast tab (design D5): drop the
@@ -342,7 +342,7 @@ impl App {
     /// cache instead. A closed tree re-requests nothing, a show group
     /// re-requests that show only, and the `Incoming` group every listed
     /// non-empty show.
-    fn refresh_audiobookshelf_podcast_pill_shows(&mut self, index: usize) {
+    fn refresh_audiobookshelf_podcast_scope_shows(&mut self, index: usize) {
         let Some(state) = self.audiobookshelf_browse.get_mut(index) else {
             return;
         };

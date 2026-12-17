@@ -176,10 +176,7 @@ pub(crate) fn open_podcast_group(
     lib_idx: usize,
     group: Option<GuiPodcastGroup>,
 ) {
-    if let Some(failed) = group.as_ref().map(GuiPodcastGroup::failed_show_id) {
-        app.clear_audiobookshelf_detail_failed(lib_idx, failed);
-    }
-    app.set_audiobookshelf_podcast_scope(lib_idx, detail_scope(group.as_ref()));
+    commit_group(app, lib_idx, group.as_ref());
     gui.podcast_open_groups.insert(lib_idx, group);
     run_podcast_loads(app, gui, lib_idx);
 }
@@ -190,12 +187,18 @@ pub(crate) fn open_podcast_group(
 /// commits the group's scope, so the show catalog's replacement batch refetches
 /// that group's episodes alone and a closed tree refetches none.
 pub(crate) fn refresh_podcast_group(app: &mut App, gui: &mut GuiClientState, lib_idx: usize) {
-    let group = open_group(gui, lib_idx);
+    commit_group(app, lib_idx, open_group(gui, lib_idx));
+    app.audiobookshelf_refresh(false);
+}
+
+/// Clear `group`'s terminal failure mark and commit the detail scope it needs
+/// (change `podcasts-grouped-tree-view` design D4): the one write a user open
+/// and a Refresh share, so a show whose episode fetch failed retries on either.
+fn commit_group(app: &mut App, lib_idx: usize, group: Option<&GuiPodcastGroup>) {
     if let Some(failed) = group.map(GuiPodcastGroup::failed_show_id) {
         app.clear_audiobookshelf_detail_failed(lib_idx, failed);
     }
     app.set_audiobookshelf_podcast_scope(lib_idx, detail_scope(group));
-    app.audiobookshelf_refresh(false);
 }
 
 /// The group `lib_idx`'s tree has open (change `podcasts-grouped-tree-view`
@@ -239,15 +242,6 @@ pub(crate) fn close_podcast_groups(app: &mut App, gui: &mut GuiClientState) {
         app.set_audiobookshelf_podcast_scope(lib_idx, PodcastDetailScope::None);
         app.clear_audiobookshelf_detail_failed(lib_idx, None);
     }
-}
-
-/// Start the episode fetches the open group needs (change
-/// `podcasts-grouped-tree-view` design D4): the core's bounded fan-out reads
-/// the committed scope, so a closed tree starts nothing, one open show starts
-/// that show, and `Incoming` starts every listed non-empty show. A tree paints
-/// no list of its own, so no shelf fetch runs beside it.
-pub(crate) fn ensure_podcast_dependents(app: &mut App, lib_idx: usize) {
-    app.start_audiobookshelf_podcast_fan_out(lib_idx);
 }
 
 /// The detail scope the open group `group` needs (change

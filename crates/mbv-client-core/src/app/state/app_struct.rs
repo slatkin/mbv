@@ -67,9 +67,6 @@ pub struct App {
     /// call — and the shelf-fetch handler refreshes it.
     pub(in crate::app) audiobookshelf_shelf_cache:
         std::collections::HashMap<String, Vec<mbv_queue::AudiobookshelfEpisodeCatalog>>,
-    /// Podcast libraries whose default-Latest shelf fetch was already
-    /// spawned, so repeated content pushes never re-request it.
-    pub(in crate::app) audiobookshelf_shelf_requested: std::collections::HashSet<String>,
     /// Per-session TV Upcoming rows per library view (user rule, 2026-10-11):
     /// the eager fetch runs once when the TV tab loads, pill selection
     /// materializes the root level from here instead of refetching, and only
