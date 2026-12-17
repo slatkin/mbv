@@ -1,0 +1,150 @@
+//! The Movies grouped tree's list and Hero acts (change
+//! `movies-grouped-tree-view` design D4, D6): a band's open stores the
+//! open section, a movie row's press/activate/menu/hover acts name the movie
+//! its branch-scoped key carries, the view-mode switch resolves to the
+//! `MoviesSetViewMode` command, and every band or spacer act is a no-op.
+
+use super::super::super::GuiLibraryCommand;
+use super::super::emby_projection::resolve::{hero_action, row_act};
+use super::super::emby_projection::{GuiHeroHeart, emby_item, hero_item};
+use super::keys::{VIEW_MODE_CHOICE_ID, GuiMoviesSection, GuiMoviesViewMode};
+use super::neutral::COLLECTIONS_CHOICE_ID;
+use super::{GuiMoviesTree, movie_item_id, tree};
+use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
+use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
+use crate::gui_core::{GuiCore, GuiLibraryMenuRow, GuiRowArtScope, GuiRowVerb};
+use mbv_ui_msg::QueueInsertAt;
+
+/// The command a Movies grouped tree list act runs (design D4, D6).
+pub(in crate::gui_core::gui_library) fn resolve(
+    core: &mut GuiCore,
+    lib_idx: usize,
+    act: &GuiListAct,
+) -> Option<GuiLibraryCommand> {
+    if let GuiListAct::OpenCollection(key) = act {
+        let section = key
+            .as_ref()
+            .and_then(|key| GuiMoviesSection::from_row_id(key.as_str()));
+        core.gui.movies_open_sections.insert(lib_idx, section);
+        return None;
+    }
+    let tree = tree(&core.app, &core.gui, lib_idx);
+    match act {
+        GuiListAct::Press(key) => {
+            movie_item_id(&tree, key.as_str())?;
+            Some(row_act(lib_idx, GuiRowVerb::Select, key.as_str().to_owned()))
+        }
+        GuiListAct::Activate(key) => {
+            let item_id = movie_item_id(&tree, key.as_str())?;
+            Some(row_act(lib_idx, GuiRowVerb::Play, item_id.to_owned()))
+        }
+        GuiListAct::Menu(key) => {
+            let item_id = movie_item_id(&tree, key.as_str())?;
+            Some(GuiLibraryCommand::RowMenu {
+                row: GuiLibraryMenuRow::Emby(item_id.to_owned()),
+            })
+        }
+        GuiListAct::RowAction(key, action) => {
+            let item_id = movie_item_id(&tree, key.as_str())?;
+            row_action(lib_idx, item_id, *action)
+        }
+        GuiListAct::Header(act) => header(*act),
+        GuiListAct::Choose(id, key) => choose(&tree, lib_idx, id, key),
+        GuiListAct::RowsInView(keys) => Some(rows_in_view(&tree, keys)),
+        GuiListAct::SetMarks(..)
+        | GuiListAct::Toggle(..)
+        | GuiListAct::Rename(..)
+        | GuiListAct::Reorder(..)
+        | GuiListAct::Layout(_)
+        | GuiListAct::OpenCollection(..)
+        | GuiListAct::OpenRowsInView(_)
+        | GuiListAct::RowChoice(..)
+        | GuiListAct::Drop(..) => None,
+    }
+}
+
+/// The command a movie row's hover control runs (design D4, D6).
+fn row_action(
+    lib_idx: usize,
+    item_id: &str,
+    action: GuiRowActionId,
+) -> Option<GuiLibraryCommand> {
+    match action {
+        GuiRowActionId::Play => Some(row_act(lib_idx, GuiRowVerb::Play, item_id.to_owned())),
+        GuiRowActionId::Enqueue => Some(row_act(
+            lib_idx,
+            GuiRowVerb::Queue(QueueInsertAt::Tail),
+            item_id.to_owned(),
+        )),
+        GuiRowActionId::Shuffle | GuiRowActionId::Delete => None,
+    }
+}
+
+/// The header's presses (design D4): Refresh reloads the catalog in place; the
+/// grouped tree paints no sort control.
+fn header(act: GuiListHeaderAct) -> Option<GuiLibraryCommand> {
+    match act {
+        GuiListHeaderAct::Refresh => Some(GuiLibraryCommand::Refresh {
+            album_ids: Vec::new(),
+        }),
+        GuiListHeaderAct::Sort(_) => None,
+    }
+}
+
+/// The header's dropdown and view-switch presses (design D3, D4): the member
+/// selector toggles its member or selects All, and the view switch selects a
+/// view mode.
+fn choose(
+    tree: &GuiMoviesTree,
+    lib_idx: usize,
+    id: &GuiChoiceId,
+    key: &GuiChoiceKey,
+) -> Option<GuiLibraryCommand> {
+    match id.as_str() {
+        COLLECTIONS_CHOICE_ID => tree
+            .collections
+            .as_ref()
+            .map(|collections| collections.pressed(key.as_str())),
+        VIEW_MODE_CHOICE_ID => GuiMoviesViewMode::from_key(key.as_str()).map(|mode| {
+            GuiLibraryCommand::MoviesSetViewMode { lib_idx, mode }
+        }),
+        _ => None,
+    }
+}
+
+/// The rows in view the tree paints (design D6): the rows' bare movie ids,
+/// which the Emby row-art scope resolves unchanged.
+fn rows_in_view(tree: &GuiMoviesTree, keys: &[GuiRowKey]) -> GuiLibraryCommand {
+    let ids = keys
+        .iter()
+        .filter_map(|key| movie_item_id(tree, key.as_str()).map(str::to_owned))
+        .collect();
+    GuiLibraryCommand::RowsInView {
+        scope: GuiRowArtScope::Emby,
+        ids,
+    }
+}
+
+/// The command a Movies grouped tree Hero act runs (design D6).
+pub(in crate::gui_core::gui_library) fn resolve_hero(
+    core: &mut GuiCore,
+    lib_idx: usize,
+    act: &GuiHeroAct,
+) -> Option<GuiLibraryCommand> {
+    let tree = tree(&core.app, &core.gui, lib_idx);
+    let item_id = tree.picked_item.as_deref()?;
+    let item = emby_item(&core.app, &core.gui, lib_idx, item_id)?;
+    if !hero_item(&core.app, lib_idx, &item) {
+        return None;
+    }
+    match act {
+        GuiHeroAct::Action(id) => hero_action(lib_idx, item_id, id),
+        GuiHeroAct::SetFavourite(favourite) => GuiHeroHeart::of_item(&item).map(|heart| {
+            GuiLibraryCommand::SetFavourite {
+                item_id: heart.item_id,
+                favourite: *favourite,
+            }
+        }),
+        GuiHeroAct::Title | GuiHeroAct::MenuEntry(_) | GuiHeroAct::Body(_) => None,
+    }
+}
