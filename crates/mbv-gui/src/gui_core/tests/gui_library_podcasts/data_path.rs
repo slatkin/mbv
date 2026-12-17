@@ -17,7 +17,6 @@
 //! line ceiling.
 
 use super::*;
-use crate::gui_core::gui_library::GuiPodcastGroup;
 use mbv_audiobookshelf::{
     AudiobookshelfDownloadedEpisode, AudiobookshelfShow, AudiobookshelfShowPage,
 };

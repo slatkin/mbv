@@ -555,3 +555,28 @@ fn the_header_offers_no_flat_list_control() {
     assert!(header.columns.is_empty(), "a tree names no Fact column");
     assert!(header.choices.is_empty(), "a tree paints no dropdown");
 }
+
+/// Contract (design D3, D6): the frame marks the branch-scoped row key the core
+/// holds picked, so the window highlights the row the user pressed, and marks
+/// none while nothing is picked.
+#[test]
+fn the_frame_marks_the_picked_episode_row() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = podcast_app();
+    let encoded = GuiPodcastEpisodeId::new("show-b".to_owned(), "b-new".to_owned()).encode();
+    let closed = section_of(&mut app).list.selected;
+    gui_podcast_select(
+        &mut app,
+        1,
+        &mbv_ui_msg::PodcastEpisodeTarget::new("show-b".into(), "b-new".into()),
+    );
+
+    let painted = section_of(&mut app).list.selected;
+
+    assert_eq!(closed, None, "nothing is picked on open");
+    assert_eq!(
+        painted.as_ref().map(GuiRowKey::as_str),
+        Some(keys::show_episode("show-b", &encoded).as_str()),
+        "the frame marks the row the select command picked"
+    );
+}

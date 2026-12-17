@@ -18,7 +18,6 @@ use super::collection::{GuiCollectionNoun, GuiCollectionSet};
 use super::collection_command::{CollectionRejection, GuiCollectionSite};
 use super::ensure::catalog_unloaded;
 use super::pick::Pick;
-use super::podcasts_projection::GuiPodcastEpisodeId;
 use super::tabs::GuiDestinationKind;
 
 use crate::gui_core::GuiCore;
@@ -63,10 +62,11 @@ impl GuiPodcastGroup {
 /// an episode id alone names no row across shows.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct GuiPodcastsSelection {
-    /// The row the list paints as picked.
+    /// The row the list paints as picked: the tree row's branch-scoped key.
     pub(crate) picked_row: Pick<String>,
-    /// The episode the Hero shows. Empty before a select command names one,
-    /// and the pick a list no longer carries stays stored ([`Pick`]).
+    /// The picked episode in the target form the queue and the progress map
+    /// name. It is written beside [`Self::picked_row`] until the launch save
+    /// reads the row key itself (row 5.2).
     pub(crate) picked_episode: Pick<PodcastEpisodeTarget>,
 }
 
@@ -167,49 +167,58 @@ impl GuiCore {
         open_podcast(&mut self.app, &mut self.gui, lib_idx);
     }
 
-    /// Select the Podcasts episode a row id names (design D12, row 10.1): the
-    /// frame carries the episode's identity as one opaque string, so a string
-    /// that is no encoding of it is a stale frame's row and changes nothing.
+    /// Select the Podcasts episode a row key names (design D3, D12): the tree
+    /// stores the pressed row's branch-scoped key, so the list marks that row
+    /// and the Hero describes its episode. A key that names no episode row is a
+    /// stale frame's row and changes nothing.
     pub(in crate::gui_core::gui_library) fn select_gui_podcast_row(
         &mut self,
         lib_idx: usize,
         row: &str,
     ) {
-        let Some(episode) = GuiPodcastEpisodeId::decode(row) else {
+        let Some(episode) = super::podcasts_projection::episode_of_row(row) else {
             super::log_stale_library_item("podcastSelect", row);
             return;
         };
-        select_podcast(&mut self.app, &mut self.gui, lib_idx, &episode.target());
+        if !select_podcast(&mut self.app, &mut self.gui, lib_idx, &episode.target()) {
+            return;
+        }
+        self.gui
+            .podcast_libs
+            .entry(lib_idx)
+            .or_default()
+            .picked_row
+            .set(row.to_owned());
     }
 
-    /// Play the Podcasts episode a row id names (design D12, row 10.1): Enter
+    /// Play the Podcasts episode a row key names (design D12, row 10.1): Enter
     /// on the row, or the double-click a window sends with this same
-    /// command. The episode's identity is the frame's opaque row id; a string
-    /// that is no encoding of it changes nothing.
+    /// command. The row key is the tree's branch-scoped one or the episode's
+    /// legacy identity; a string that names no episode changes nothing.
     pub(in crate::gui_core::gui_library) fn play_gui_podcast_row(
         &mut self,
         lib_idx: usize,
         item_id: &str,
     ) {
-        let Some(episode) = GuiPodcastEpisodeId::decode(item_id) else {
+        let Some(episode) = super::podcasts_projection::episode_of_row(item_id) else {
             super::log_stale_library_item("podcastPlay", item_id);
             return;
         };
         play_podcast_episode(&mut self.app, lib_idx, &episode.target());
     }
 
-    /// Add the Podcasts episode a row id names to the queue (design D12, row
+    /// Add the Podcasts episode a row key names to the queue (design D12, row
     /// 10.1): `a` on the row, ahead of the resolved `before` anchor
-    /// (`gui-native-drag-and-drop` design D12). The episode's identity is the
-    /// frame's opaque row id; a string that is no encoding of it changes
-    /// nothing.
+    /// (`gui-native-drag-and-drop` design D12). The row key is the tree's
+    /// branch-scoped one or the episode's legacy identity; a string that names
+    /// no episode changes nothing.
     pub(in crate::gui_core::gui_library) fn enqueue_gui_podcast_row(
         &mut self,
         lib_idx: usize,
         item_id: &str,
         before: Option<u64>,
     ) {
-        let Some(episode) = GuiPodcastEpisodeId::decode(item_id) else {
+        let Some(episode) = super::podcasts_projection::episode_of_row(item_id) else {
             super::log_stale_library_item("podcastQueue", item_id);
             return;
         };
@@ -340,29 +349,31 @@ fn run_podcast_loads(app: &mut App, gui: &mut GuiClientState, lib_idx: usize) {
 }
 
 /// Select the episode the Hero shows (row 10.1): the episode's own fields and
-/// its show's facts are already cached, so no load starts.
+/// its show's facts are already cached, so no load starts. `false` when the
+/// destination holds no such episode, which stores no pick.
 fn select_podcast(
     app: &mut App,
     gui: &mut GuiClientState,
     lib_idx: usize,
     target: &PodcastEpisodeTarget,
-) {
+) -> bool {
     if !podcast_library(app, lib_idx) {
         super::log_ignored_library_command(
             "podcastSelect",
             format_args!("the destination is no Podcasts library"),
         );
-        return;
+        return false;
     }
     if !podcast_episode_known(app, lib_idx, target) {
         super::log_stale_library_item("podcastSelect", target.episode_id());
-        return;
+        return false;
     }
     gui.podcast_libs
         .entry(lib_idx)
         .or_default()
         .picked_episode
         .set(target.clone());
+    true
 }
 
 /// Whether `lib_idx`'s show catalog is unloaded in a shape a show-list load
@@ -435,20 +446,6 @@ pub(crate) fn podcast_effective_set<'a>(
     lib_idx: usize,
 ) -> Cow<'a, GuiCollectionSet> {
     GuiPodcastsCollectionSite(lib_idx).effective_set(app, gui)
-}
-
-/// The episode the Hero shows (row 10.1): the stored pick while the active
-/// list still carries it, else none.
-#[must_use]
-pub fn podcast_picked_episode(
-    gui: &GuiClientState,
-    lib_idx: usize,
-    listed: impl Fn(&PodcastEpisodeTarget) -> bool,
-) -> Option<&PodcastEpisodeTarget> {
-    gui.podcast_libs
-        .get(&lib_idx)?
-        .picked_episode
-        .resolve(listed)
 }
 
 /// Whether the published show list can still name `show_id` (row 10.1): a

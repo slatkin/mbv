@@ -133,12 +133,18 @@ pub(in crate::gui_core::gui_library) fn section(
     lib_idx: usize,
     label: Option<&str>,
 ) -> GuiLibrarySection {
-    // The Hero's subject is still the flat pick's (design D3, D6): the
-    // branch-scoped row key the tree stores lands with the resolver, row 4.2.
-    let hero = core.gui_podcasts_projection(lib_idx).hero;
+    // The Hero's subject and the tree's picked row are the branch-scoped row
+    // key the select command stores (design D3, D6).
+    let projection = core.gui_podcasts_projection(lib_idx);
     GuiLibrarySection {
-        list: list_frame(&core.app, &core.gui, lib_idx, label),
-        hero: hero.as_ref().map(hero_frame),
+        list: list_frame(
+            &core.app,
+            &core.gui,
+            lib_idx,
+            label,
+            projection.selected.as_deref(),
+        ),
+        hero: projection.hero.as_ref().map(hero_frame),
         tabs: Vec::new(),
         current_tab: None,
         home_active: false,
@@ -146,21 +152,19 @@ pub(in crate::gui_core::gui_library) fn section(
 }
 
 /// The Podcasts list's neutral frame (design D3): the tree's bands and their
-/// episode rows, its header facts, its one notice, and the band the window
-/// opens one time.
+/// episode rows, its header facts, its one notice, the row the core holds
+/// picked, and the band the window opens one time.
 fn list_frame(
     app: &App,
     gui: &GuiClientState,
     lib_idx: usize,
     label: Option<&str>,
+    selected: Option<&str>,
 ) -> GuiListFrame {
     GuiListFrame {
         id: GuiListId::new(format!("podcasts:{lib_idx}:tree")),
         shape: GuiListShape::Tree,
-        // The tree paints its own pick from the branch-scoped row key the
-        // resolver stores (design D3, D6); that store lands with row 4.2, so
-        // the frame fills no row meanwhile.
-        selected: None,
+        selected: selected.map(|key| GuiRowKey::new(key.to_owned())),
         header: Box::new(list_header(label)),
         rows: Arc::from(tree_rows(app, gui, lib_idx)),
         letters: None,
@@ -394,6 +398,15 @@ fn window_switch(window: IncomingWindow) -> GuiRowSwitchFrame {
             })
             .collect(),
     }
+}
+
+/// The rolling window a switch option key names (design D3, D4): the window the
+/// option paints, and `None` for a key the band offers none of.
+pub(super) fn window_of(key: &str) -> Option<IncomingWindow> {
+    WINDOW_CHOICES
+        .iter()
+        .find(|(option, _)| *option == key)
+        .map(|(_, choice)| *choice)
 }
 
 /// Which band an episode row hangs under (design D3): the branch-scoped key

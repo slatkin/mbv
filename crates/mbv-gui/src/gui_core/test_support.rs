@@ -200,15 +200,6 @@ pub(crate) fn gui_shows_projection(
     with_stub_gui(app, |core| core.gui_shows_projection(lib_idx))
 }
 
-/// One destination's Podcasts projection over a stub `App` a test holds.
-#[cfg(test)]
-pub(crate) fn gui_podcasts_projection(
-    app: &mut App,
-    lib_idx: usize,
-) -> crate::gui_core::GuiPodcastsProjection {
-    with_stub_gui(app, |core| core.gui_podcasts_projection(lib_idx))
-}
-
 /// Select one Feeds entry over a stub `App` a test holds.
 #[cfg(test)]
 pub(crate) fn gui_feeds_select(app: &mut App, entry: &str) {
@@ -369,14 +360,16 @@ pub(crate) fn gui_podcast_open(app: &mut App, lib_idx: usize) {
     with_stub_gui(app, |core| core.gui_podcast_open(lib_idx));
 }
 
-/// Select one Podcasts episode over a stub `App` a test holds.
+/// Select one Podcasts episode over a stub `App` a test holds: the row key is
+/// the one the tree paints the episode under, its show's band (design D3).
 #[cfg(test)]
 pub(crate) fn gui_podcast_select(
     app: &mut App,
     lib_idx: usize,
     target: &mbv_ui_msg::PodcastEpisodeTarget,
 ) {
-    let row = crate::gui_core::gui_library::GuiPodcastEpisodeId::from(target).encode();
+    let encoded = crate::gui_core::gui_library::GuiPodcastEpisodeId::from(target).encode();
+    let row = format!("podcast-show:{}:{encoded}", target.library_item_id());
     apply_gui_library_command(
         app,
         crate::gui_core::GuiLibraryCommand::Row {

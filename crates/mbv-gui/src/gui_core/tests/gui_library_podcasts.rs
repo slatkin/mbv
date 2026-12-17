@@ -11,8 +11,12 @@
 //! within its line ceiling.
 
 use super::*;
+use crate::bridge::frame::list::{GuiChoiceKey, GuiRowKey};
+use crate::bridge::intent::GuiListAct;
+use crate::gui_core::gui_library::GuiPodcastGroup;
 use mbv_queue::ServiceKind;
 use mbv_ui_model::audiobookshelf_browse::{AudiobookshelfBrowseState, PodcastDetailScope};
+use mbv_ui_model::feed::IncomingWindow;
 use mbv_ui_msg::QueueInsertAt;
 mod data_path;
 
@@ -302,5 +306,86 @@ fn stale_podcast_ids_change_nothing() {
         }),
         Some(picked.clone()),
         "a stale select leaves the pick as it was"
+    );
+}
+
+/// The command the active destination resolves `act` to over `app`.
+fn resolved(app: &mut App, act: &GuiListAct) -> Option<GuiLibraryCommand> {
+    with_stub_gui(app, |core| core.resolve_library_list(act))
+}
+
+/// The group library 1's tree has open, as the frame seeds it.
+fn open_group_of(gui: &GuiClientState) -> Option<GuiPodcastGroup> {
+    crate::gui_core::gui_library::podcasts::open_group(gui, 1).cloned()
+}
+
+/// Contract (design D4): the tree's open act stores the band's group and a key
+/// that names no band closes every group, which is the open the frame seeds
+/// from.
+#[test]
+fn the_open_act_stores_the_podcast_group_it_names() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = projection_app();
+
+    assert_eq!(
+        resolved(
+            &mut app,
+            &GuiListAct::OpenCollection(Some(GuiRowKey::new("podcast-group:show:show-a")))
+        ),
+        None,
+        "the open runs the destination's own write and no command"
+    );
+    assert_eq!(
+        crate::gui_core::test_support::stub_gui_state(|gui| open_group_of(gui)),
+        Some(GuiPodcastGroup::Show("show-a".to_owned())),
+        "the opened band's group is stored"
+    );
+
+    resolved(
+        &mut app,
+        &GuiListAct::OpenCollection(Some(GuiRowKey::new("podcast-spacer:shows"))),
+    );
+    assert_eq!(
+        crate::gui_core::test_support::stub_gui_state(|gui| open_group_of(gui)),
+        None,
+        "a key that names no band closes every group"
+    );
+}
+
+/// Contract (design D4): the `Incoming` band's switch stores the rolling window
+/// the band paints, and an option on a band that paints no switch stores none.
+#[test]
+fn the_incoming_switch_stores_the_rolling_window() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = projection_app();
+
+    assert_eq!(
+        resolved(
+            &mut app,
+            &GuiListAct::RowChoice(
+                GuiRowKey::new("podcast-group:incoming"),
+                GuiChoiceKey::new("30d")
+            )
+        ),
+        None,
+        "the switch runs the destination's own write and no command"
+    );
+    assert_eq!(
+        crate::gui_core::test_support::stub_gui_state(|gui| gui.podcast_windows.get(&1).copied()),
+        Some(IncomingWindow::Days30),
+        "the pressed option's window is stored"
+    );
+
+    resolved(
+        &mut app,
+        &GuiListAct::RowChoice(
+            GuiRowKey::new("podcast-group:show:show-a"),
+            GuiChoiceKey::new("14d"),
+        ),
+    );
+    assert_eq!(
+        crate::gui_core::test_support::stub_gui_state(|gui| gui.podcast_windows.get(&1).copied()),
+        Some(IncomingWindow::Days30),
+        "a show band paints no switch, so its option names no window"
     );
 }

@@ -16,7 +16,6 @@
 mod keys;
 pub(super) mod neutral;
 pub(super) mod resolve;
-
 use mbv_audiobookshelf::{
     AudiobookshelfDownloadedEpisode, AudiobookshelfProgress, AudiobookshelfShow,
 };
@@ -40,6 +39,7 @@ use super::hero_facts::{GuiHeroFacts, hero_facts_abs_episode};
 use super::home::{GuiArtShape, artwork_shape};
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::list_sort::gui_title_sort_key;
+use crate::bridge::frame::list::GuiListRowFrame;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
@@ -202,10 +202,12 @@ fn podcasts_projection(
         super::collection_command::collections(app, gui, GuiCollectionTarget::Podcasts(lib_idx));
     let layout = list_layout(app, gui, GuiLayoutList::Podcasts(lib_idx));
     let (rows, loading, failed) = podcast_rows(app, lib_idx, set.as_ref(), sort, layout);
-    let selected = podcast_selected(gui, lib_idx, &rows);
+    // The pick is the tree's branch-scoped row key (design D3), so it resolves
+    // against the rows the tree paints, not the flat list's.
+    let selected = podcast_selected(gui, lib_idx, &neutral::tree_rows(app, gui, lib_idx));
     let hero = selected
         .as_deref()
-        .and_then(GuiPodcastEpisodeId::decode)
+        .and_then(episode_of_row)
         .and_then(|episode| podcast_hero(app, lib_idx, &episode));
     GuiPodcastsProjection {
         collections,
@@ -315,19 +317,29 @@ fn podcast_rows(
     )
 }
 
-/// The episode the Hero shows (row 10.1): the core's pick while the active
-/// list still carries it, else none, so the Hero is hidden.
+/// The picked episode row (design D3): the branch-scoped row key the tree
+/// stores, resolved only while the tree still paints that row, so a window that
+/// dropped the episode or a show whose detail unloaded hides the Hero and keeps
+/// the pick.
 fn podcast_selected(
     gui: &GuiClientState,
     lib_idx: usize,
-    rows: &[GuiPodcastsRow],
+    rows: &[GuiListRowFrame],
 ) -> Option<String> {
-    super::podcasts::podcast_picked_episode(gui, lib_idx, |picked| {
-        let picked = GuiPodcastEpisodeId::from(picked).encode();
-        rows.iter().any(|row| row.id == picked)
-    })
-    .map(GuiPodcastEpisodeId::from)
-    .map(|episode| episode.encode())
+    gui.podcast_libs
+        .get(&lib_idx)?
+        .picked_row
+        .resolve(|picked| rows.iter().any(|row| row.key.as_str() == picked))
+        .cloned()
+}
+
+/// The episode a row key names (design D3): the tree's branch-scoped key, or a
+/// legacy unprefixed [`GuiPodcastEpisodeId::encode`] string a saved pick still
+/// carries. `None` while the key names no episode.
+pub(in crate::gui_core::gui_library) fn episode_of_row(row: &str) -> Option<GuiPodcastEpisodeId> {
+    keys::episode_of(row)
+        .and_then(GuiPodcastEpisodeId::decode)
+        .or_else(|| GuiPodcastEpisodeId::decode(row))
 }
 
 /// The selected episode's Hero (row 10.1): the shared

@@ -43,6 +43,20 @@ fn podcasts_app() -> App {
     app
 }
 
+/// The key of the podcast tree's episode row that paints `title` (change
+/// `podcasts-grouped-tree-view` design D3): the branch-scoped key the core's
+/// own section carries, so the act a test sends is the one the window sends.
+fn episode_row_key(app: &mut App, title: &str) -> String {
+    with_stub_gui(app, GuiCore::gui_library_section)
+        .expect("the presented podcast destination paints a section")
+        .list
+        .rows
+        .iter()
+        .find(|row| row.depth == 1 && row.cells.title == title)
+        .map(|row| row.key.as_str().to_owned())
+        .expect("the tree paints the episode row")
+}
+
 /// A stub `App` whose Feeds tab is the active destination and holds one
 /// subscription whose fetch landed one entry.
 fn feeds_app() -> App {
@@ -75,22 +89,91 @@ fn an_audiobooks_book_row_activate_plays_the_book() {
     );
 }
 
-/// Contract (design D7): a double-click on an episode row plays the episode the
-/// row names, addressed by its `(show, episode)` identity — an episode id alone
-/// names no row across shows.
+/// Contract (design D3, D7): a press on an episode row selects the row's
+/// branch-scoped key, and a double-click plays the episode the row names,
+/// addressed by its `(show, episode)` identity — an episode id alone names no
+/// row across shows.
 #[test]
-fn a_podcasts_episode_row_activate_plays_the_episode_by_its_identity() {
+fn a_podcasts_episode_row_selects_its_key_and_plays_the_episode_by_its_identity() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = podcasts_app();
-    let key = gui_podcasts_projection(&mut app, 1).rows[0].id.clone();
+    let key = episode_row_key(&mut app, "A Old");
     let identity = GuiPodcastEpisodeId::new("show-a".to_string(), "a-old".to_string());
 
+    assert_eq!(
+        resolved(&mut app, &GuiListAct::Press(GuiRowKey::new(key.clone()))),
+        Some(GuiLibraryCommand::Row {
+            dest: GuiRowDestination::Podcasts { lib_idx: 1 },
+            verb: GuiRowVerb::Select,
+            id: key.clone(),
+        }),
+        "a press picks the row by its branch-scoped key"
+    );
     assert_eq!(
         resolved(&mut app, &GuiListAct::Activate(GuiRowKey::new(key))),
         Some(GuiLibraryCommand::Row {
             dest: GuiRowDestination::Podcasts { lib_idx: 1 },
             verb: GuiRowVerb::Play,
             id: identity.encode(),
+        }),
+        "a double-click plays the episode the row names"
+    );
+}
+
+/// Contract (design D3): a category band and the spacer name no episode, so a
+/// press and a right press on them resolve nothing — only an episode row is a
+/// pick or a menu.
+#[test]
+fn a_podcast_band_and_the_spacer_take_no_press_and_no_menu() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = podcasts_app();
+    let incoming = GuiRowKey::new("podcast-group:incoming");
+    let spacer = GuiRowKey::new("podcast-spacer:shows");
+
+    assert_eq!(
+        resolved(&mut app, &GuiListAct::Press(incoming.clone())),
+        None,
+        "the Incoming band picks no episode"
+    );
+    assert_eq!(
+        resolved(&mut app, &GuiListAct::Menu(incoming)),
+        None,
+        "the Incoming band opens no row menu"
+    );
+    assert_eq!(
+        resolved(&mut app, &GuiListAct::Press(spacer.clone())),
+        None,
+        "the spacer picks no episode"
+    );
+    assert_eq!(
+        resolved(&mut app, &GuiListAct::Menu(spacer)),
+        None,
+        "the spacer opens no row menu"
+    );
+}
+
+/// Contract (design D3, D4): the rows-in-view report maps each painted episode
+/// row to its canonical identity, which the row-art fetch matches, and carries
+/// no band or spacer — they paint no thumb.
+#[test]
+fn the_podcast_rows_in_view_map_a_tree_row_to_its_canonical_identity() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = podcasts_app();
+    let key = episode_row_key(&mut app, "A Old");
+    let identity = GuiPodcastEpisodeId::new("show-a".to_string(), "a-old".to_string()).encode();
+
+    assert_eq!(
+        resolved(
+            &mut app,
+            &GuiListAct::RowsInView(vec![
+                GuiRowKey::new(key),
+                GuiRowKey::new("podcast-group:incoming"),
+                GuiRowKey::new("podcast-spacer:shows"),
+            ])
+        ),
+        Some(GuiLibraryCommand::RowsInView {
+            scope: GuiRowArtScope::Podcasts,
+            ids: vec![identity],
         })
     );
 }
