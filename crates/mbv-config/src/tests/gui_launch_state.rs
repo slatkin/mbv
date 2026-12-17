@@ -45,6 +45,7 @@ fn two_group_location() -> GuiLaunchState {
         }],
         playlists_pick: Some("pl-1".to_string()),
         feed_incoming_windows: Vec::new(),
+        movies_view_modes: Vec::new(),
     }
 }
 
@@ -111,6 +112,7 @@ fn gui_launch_state_round_trips_an_aggregate_member_selection() {
         picks: Vec::new(),
         playlists_pick: None,
         feed_incoming_windows: Vec::new(),
+        movies_view_modes: Vec::new(),
     };
 
     save_gui_launch_state_at(&path, &state).unwrap();

@@ -5,7 +5,9 @@
 //! know reads as seven days instead of costing the whole file.
 
 use mbv_config::{
-    GuiLaunchIncomingDays, GuiLaunchIncomingWindow, GuiLaunchState, TabIdentity, first_launch,
+    GuiDestinationCollections, GuiLaunchCollectionTarget, GuiLaunchIncomingDays,
+    GuiLaunchIncomingWindow, GuiLaunchMoviesMode, GuiLaunchMoviesViewMode, GuiLaunchState,
+    TabIdentity, first_launch,
 };
 use mbv_queue::ServiceKind;
 
@@ -87,4 +89,49 @@ fn gui_launch_state_unknown_incoming_window_reads_as_seven_days() {
         loaded.feed_incoming_windows[2].days,
         GuiLaunchIncomingDays::Days30
     );
+}
+
+/// A location holding one saved Movies view mode and one open Movies section
+/// (`movies-grouped-tree-view` design D7).
+fn location_with_movies_state() -> GuiLaunchState {
+    let destination = homevideos_destination("lib-movies");
+    GuiLaunchState {
+        movies_view_modes: vec![GuiLaunchMoviesViewMode {
+            destination: destination.clone(),
+            mode: GuiLaunchMoviesMode::Flat,
+        }],
+        collections: vec![GuiDestinationCollections {
+            destination,
+            target: GuiLaunchCollectionTarget::Movies,
+            group_ids: vec!["group-a-c".to_string()],
+            order: None,
+            picks: Vec::new(),
+        }],
+        ..first_launch()
+    }
+}
+
+/// The Movies view mode and the Movies collection target round-trip under
+/// their snake_case on-disk names (design D7).
+#[test]
+fn gui_launch_state_round_trips_movies_view_mode_and_collection_target() {
+    let state = location_with_movies_state();
+
+    let written = serde_json::to_value(&state).expect("the location serializes");
+    assert_eq!(written["movies_view_modes"][0]["mode"], "flat");
+    assert_eq!(written["collections"][0]["target"], "movies");
+
+    let loaded: GuiLaunchState = serde_json::from_value(written).expect("the location loads");
+    assert_eq!(loaded, state);
+}
+
+/// A file an earlier build wrote without `movies_view_modes` still loads, as
+/// no saved mode (design D7: the version is not bumped).
+#[test]
+fn gui_launch_state_without_movies_view_modes_loads_as_no_saved_mode() {
+    let loaded: GuiLaunchState =
+        serde_json::from_str(r#"{"version":1,"destination":{"type":"home"}}"#)
+            .expect("an older launch file loads");
+
+    assert_eq!(loaded.movies_view_modes, Vec::new());
 }

@@ -44,9 +44,10 @@ pub(crate) use gui_launch_state::clear_gui_launch_state_at;
 pub use gui_launch_state::{
     GUI_LAUNCH_STATE_VERSION, GuiDestinationCollections, GuiGroupPick, GuiLaunchCollectionTarget,
     GuiLaunchDateOrder, GuiLaunchIncomingDays, GuiLaunchIncomingWindow, GuiLaunchLayout,
-    GuiLaunchListLayout, GuiLaunchListPick, GuiLaunchListSort, GuiLaunchPickScope, GuiLaunchSort,
-    GuiLaunchState, TabIdentity, clear_gui_launch_state, first_launch, gui_launch_state_path,
-    load_gui_launch_state, save_gui_launch_state,
+    GuiLaunchListLayout, GuiLaunchListPick, GuiLaunchListSort, GuiLaunchMoviesMode,
+    GuiLaunchMoviesViewMode, GuiLaunchPickScope, GuiLaunchSort, GuiLaunchState, TabIdentity,
+    clear_gui_launch_state, first_launch, gui_launch_state_path, load_gui_launch_state,
+    save_gui_launch_state,
 };
 mod test_support;
 #[cfg(test)]

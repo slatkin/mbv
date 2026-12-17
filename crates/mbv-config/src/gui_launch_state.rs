@@ -84,6 +84,11 @@ pub struct GuiLaunchState {
     /// each destination opens on the seven-day window.
     #[serde(default)]
     pub feed_incoming_windows: Vec<GuiLaunchIncomingWindow>,
+    /// One entry per Movies destination whose view mode the session changed. An
+    /// older file without the field loads as no saved mode, and each Movies
+    /// destination opens Grouped.
+    #[serde(default)]
+    pub movies_view_modes: Vec<GuiLaunchMoviesViewMode>,
 }
 
 /// Which view of a destination a saved row pick belongs to: the destination's
@@ -201,6 +206,8 @@ pub enum GuiLaunchCollectionTarget {
     Libraries,
     /// A Shows tree's open top-level row: one section key.
     Shows,
+    /// A Movies grouped tree's open top-level row: one section key.
+    Movies,
 }
 
 /// The date order a saved feed-based list sorts by.
@@ -220,6 +227,25 @@ pub enum GuiLaunchDateOrder {
 pub struct GuiGroupPick {
     pub group_id: String,
     pub album_id: String,
+}
+
+/// The view a Movies destination paints. The saved value names the mode only;
+/// an absent entry opens Grouped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GuiLaunchMoviesMode {
+    /// The grouped Recent, Favourites, and letter tree.
+    Grouped,
+    /// The full flat movie list.
+    Flat,
+}
+
+/// The saved view mode of one Movies destination: its stable identity, never a
+/// tab or a library position, and the mode that identity held.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct GuiLaunchMoviesViewMode {
+    pub destination: TabIdentity,
+    pub mode: GuiLaunchMoviesMode,
 }
 
 /// The saved `Incoming` window of one homevideos tree: the destination's
@@ -293,6 +319,7 @@ pub fn first_launch() -> GuiLaunchState {
         picks: Vec::new(),
         playlists_pick: None,
         feed_incoming_windows: Vec::new(),
+        movies_view_modes: Vec::new(),
     }
 }
 

@@ -2,7 +2,7 @@
 
 ## 1. Launch-State Persistence (`mbv-config`)
 
-- [ ] 1.1 Extend `GuiLaunchState` in `crates/mbv-config/src/gui_launch_state.rs` with `GuiLaunchMoviesMode` (`Grouped`, `Flat`), `GuiLaunchMoviesViewMode`, `#[serde(default)] pub movies_view_modes: Vec<GuiLaunchMoviesViewMode>` (empty in `first_launch()`), and `GuiLaunchCollectionTarget::Movies`; add a unit test in `crates/mbv-config/tests/config/` verifying round-trip serialization of `movies_view_modes` and `GuiLaunchCollectionTarget::Movies` plus backward-compatible deserialization when `movies_view_modes` is absent (`make test PKG=mbv-config`).
+- [x] 1.1 Extend `GuiLaunchState` in `crates/mbv-config/src/gui_launch_state.rs` with `GuiLaunchMoviesMode` (`Grouped`, `Flat`), `GuiLaunchMoviesViewMode`, `#[serde(default)] pub movies_view_modes: Vec<GuiLaunchMoviesViewMode>` (empty in `first_launch()`), and `GuiLaunchCollectionTarget::Movies`; add a unit test in `crates/mbv-config/tests/config/` verifying round-trip serialization of `movies_view_modes` and `GuiLaunchCollectionTarget::Movies` plus backward-compatible deserialization when `movies_view_modes` is absent (`make test PKG=mbv-config`).
 
 ## 2. Neutral Header Switch & Tree Fact Columns (`mbv-gui` bridge + window)
 

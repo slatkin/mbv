@@ -176,6 +176,7 @@ fn a_saved_entry_of_a_destination_that_was_not_active_restores() {
         picks: Vec::new(),
         playlists_pick: None,
         feed_incoming_windows: Vec::new(),
+        movies_view_modes: Vec::new(),
     };
 
     assert!(crate::gui_core::test_support::restore_launch_collections(
@@ -226,6 +227,7 @@ fn a_mid_restore_destination_switch_applies_no_saved_set() {
         picks: Vec::new(),
         playlists_pick: None,
         feed_incoming_windows: Vec::new(),
+        movies_view_modes: Vec::new(),
     };
 
     assert!(
@@ -350,6 +352,7 @@ fn a_saved_non_lead_member_identity_restores_no_selection() {
         picks: Vec::new(),
         playlists_pick: None,
         feed_incoming_windows: Vec::new(),
+        movies_view_modes: Vec::new(),
     };
 
     assert_eq!(
@@ -394,6 +397,7 @@ fn a_saved_member_no_longer_a_member_restores_as_all() {
         picks: Vec::new(),
         playlists_pick: None,
         feed_incoming_windows: Vec::new(),
+        movies_view_modes: Vec::new(),
     };
 
     assert!(crate::gui_core::test_support::restore_launch_collections(
