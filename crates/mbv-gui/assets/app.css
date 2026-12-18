@@ -370,13 +370,13 @@
 	--list-row-ghost-shadow: var(--canvas-ghost-shadow); /* the drag ghost card's lift */
 	--list-row-hover-inset: 4px; /* the hover controls' inset from the row's trailing edge */
 	--list-heading-padding: 0 8px 2px; /* a heading's box: the letter heading's line */
-	--list-heading-family: var(--font-mono); /* a heading's face */
+	--list-heading-family: var(--type-small-number-family); /* a heading's face */
 	--list-heading-size: var(--type-small-number-size); /* a heading's size */
 	--list-heading-weight: var(--type-small-number-weight); /* a heading's weight */
 	--list-heading-spacing: var(--type-small-number-tracking); /* a heading's letter spacing */
 	--list-heading-transform: var(--type-small-number-case); /* a heading's text case */
 	--list-heading-tone: var(--canvas-type-label); /* a heading's ink */
-	--list-rail-letter-family: var(--font-mono); /* the A to Z rail's face */
+	--list-rail-letter-family: var(--type-label-family); /* the A to Z rail's face */
 	--list-rail-letter-size: var(--type-label-size); /* the rail letter's size */
 	--list-rail-letter-tone: var(--canvas-text); /* an enabled rail letter's ink: the row title's tone */
 }
@@ -520,10 +520,10 @@ li[data-row-motion="leave"] {
 	--control-fill: var(--canvas-library-raise); /* the rest fill */
 	--control-border: 1px solid var(--canvas-library-control); /* the rest border */
 	--control-ink: var(--canvas-text); /* the label's colour */
-	--control-font-family: var(--font-sans); /* the label's face */
+	--control-font-family: var(--type-body-family); /* the label's face */
 	--control-font-size: var(--type-body-size); /* the label's size */
 	--control-font-weight: var(--type-body-weight); /* the label's weight */
-	--control-tracking: normal; /* the label's letter spacing */
+	--control-tracking: var(--type-body-tracking); /* the label's letter spacing */
 	--control-transform: none; /* the label's case */
 	--control-detail-ink: var(--canvas-muted); /* a row's trailing value */
 	--control-lead-width: auto; /* a row's mark box */
@@ -596,7 +596,7 @@ button[data-control] {
 }
 
 [data-control="button"][data-control-kind="chord"] {
-	--control-font-family: var(--font-mono);
+	--control-font-family: var(--type-label-family);
 }
 
 /* The text button: the Settings screen's ghost kind, an action that reads as a
@@ -620,7 +620,7 @@ button[data-control] {
 	--control-padding: 0;
 	--control-radius: 0;
 	--control-ink: var(--mbv-textPrimary);
-	--control-font-family: var(--font-mono);
+	--control-font-family: var(--type-label-family);
 	--control-font-size: calc(var(--type-label-size) * var(--player-scale));
 	--control-justify: center;
 	--control-flex: 0 1 auto;
@@ -953,7 +953,7 @@ button[data-control] {
 	--control-fill: var(--mbv-secondary);
 	--control-border: 1px solid var(--mbv-border);
 	--control-ink: var(--mbv-textPrimary);
-	--control-font-family: var(--font-mono);
+	--control-font-family: var(--type-small-number-family);
 	--control-font-size: var(--type-small-number-size);
 	--control-flex: 0 1 auto;
 }
@@ -1128,7 +1128,7 @@ button[data-control] {
 	--control-fill: none;
 	--control-border: 0;
 	--control-ink: var(--canvas-muted);
-	--control-font-family: var(--font-mono);
+	--control-font-family: var(--type-label-family);
 	--control-font-weight: var(--type-label-weight);
 	--control-flex: none;
 }
@@ -1171,7 +1171,7 @@ button[data-control] {
 	border-radius: 4px;
 	background: var(--ef-bg1);
 	color: var(--ef-grey2);
-	font-family: var(--font-mono);
+	font-family: var(--type-small-number-family);
 	font-size: var(--type-small-number-size);
 	line-height: var(--type-small-number-line);
 }
@@ -1390,8 +1390,8 @@ button[data-control] {
 	--control-ink: var(--canvas-heading);
 }
 
-/* A Settings form's pick: the Feeds kind control's field box, over the well, in
-   the mono face. The values are the ones the field look paints. */
+/* A Settings form's pick: the Feeds kind control's field box, over the well.
+   The values are the ones the field look paints. */
 [data-control="pick"][data-control-kind="field"] {
 	--control-width: 100%;
 	--control-min-width: auto;
@@ -1403,7 +1403,7 @@ button[data-control] {
 	--control-fill: var(--canvas-library-panel);
 	--control-border: 1px solid var(--canvas-menu-border);
 	--control-ink: var(--canvas-heading);
-	--control-font-family: var(--font-mono);
+	--control-font-family: var(--type-body-family);
 	--control-font-size: var(--type-body-size);
 }
 
@@ -1422,7 +1422,7 @@ button[data-control] {
 	--bar-fill: none; /* the band's fill */
 	--bar-border-top: 0; /* the band's top rule */
 	--bar-border-bottom: 0; /* the band's bottom rule */
-	--bar-font-family: var(--font-sans); /* the band's type */
+	--bar-font-family: var(--type-body-family); /* the band's type */
 	--bar-font-size: var(--type-body-size);
 	--bar-ink: var(--canvas-text);
 	--bar-title-flex: none; /* the title's share of the band */
@@ -1566,7 +1566,7 @@ button[data-control] {
 }
 
 [data-library-selection-label] {
-	font-family: var(--font-mono);
+	font-family: var(--type-small-number-family);
 	font-size: var(--type-small-number-size);
 }
 
@@ -1590,7 +1590,7 @@ button[data-control] {
 	--bar-height: 36px;
 	--bar-fill: var(--canvas-library-panel);
 	--bar-border-top: 1px solid var(--canvas-border);
-	--bar-font-family: var(--font-mono);
+	--bar-font-family: var(--type-small-number-family);
 	--bar-font-size: var(--type-small-number-size);
 	--bar-ink: var(--canvas-muted);
 	--bar-lead-gap: 12px;
@@ -1608,7 +1608,7 @@ button[data-control] {
 	--bar-height: 40px;
 	--bar-fill: var(--ef-bg0);
 	--bar-border-top: 1px solid var(--ef-bg3);
-	--bar-font-family: var(--font-mono);
+	--bar-font-family: var(--type-small-number-family);
 	--bar-font-size: var(--type-small-number-size);
 	--bar-ink: var(--canvas-type-secondary);
 	--bar-lead-gap: 12px;
@@ -1973,7 +1973,7 @@ button[data-control] {
 	--field-input-border: 0; /* the input's border */
 	--field-input-radius: 0; /* the input's corner */
 	--field-input-ink: var(--canvas-heading); /* the typed text's colour */
-	--field-input-font-family: var(--font-sans); /* the typed text's face */
+	--field-input-font-family: var(--type-body-family); /* the typed text's face */
 	--field-input-font-size: var(--type-body-size); /* the typed text's size */
 	--field-secret-font-family: 'mbv Password Dots'; /* a secret input's face: a disc per character */
 	--field-clear-position: static; /* the clear control's slot in the row */
@@ -2034,7 +2034,7 @@ button[data-control] {
 	--field-placeholder-inset: 12px;
 }
 
-/* A Settings form's field: the canvas's taller mono box over the well, under a
+/* A Settings form's field: the canvas's taller box over the well, under a
    muted label. The values are the ones `[data-settings-field]` painted before
    FIELD BASE owned the form fields; the rule below keeps that look for the
    surfaces that still paint the marker without the field (the Playlists rename
@@ -2059,7 +2059,7 @@ button[data-control] {
 	--field-input-border: 1px solid var(--canvas-menu-border);
 	--field-input-radius: 6px;
 	--field-input-ink: var(--canvas-heading);
-	--field-input-font-family: var(--font-mono);
+	--field-input-font-family: var(--type-body-family);
 	--field-input-font-size: var(--type-body-size);
 	/* The label above the input already names the field, so the hint is off. */
 	--field-placeholder-display: none;
@@ -2092,7 +2092,7 @@ button[data-control] {
 	border: 1px solid var(--canvas-menu-border);
 	border-radius: 6px;
 	color: var(--canvas-heading);
-	font-family: var(--font-mono);
+	font-family: var(--type-body-family);
 	font-size: var(--type-body-size);
 	outline: none;
 }
@@ -2403,7 +2403,7 @@ button[data-control] {
 [data-menu-tag] {
 	flex: none;
 	margin-left: 6px;
-	font-family: var(--font-mono);
+	font-family: var(--type-label-family);
 	font-size: var(--menu-entry-tag-size);
 	color: var(--menu-entry-tag-ink);
 }
@@ -2441,7 +2441,7 @@ button[data-control] {
 
 [data-menu-shortcut] {
 	flex: none;
-	font-family: var(--font-mono);
+	font-family: var(--type-label-family);
 	font-size: var(--menu-entry-shortcut-size);
 	color: var(--menu-entry-shortcut-ink);
 	font-variant-numeric: tabular-nums;
@@ -2608,10 +2608,10 @@ button[data-control] {
 	--dialog-button-radius: 5px; /* a choice's corner */
 	--dialog-button-fill: var(--canvas-well); /* a choice's fill */
 	--dialog-button-ink: var(--canvas-text); /* a choice's ink */
-	--dialog-button-font-family: var(--font-sans); /* a choice's face */
+	--dialog-button-font-family: var(--type-body-family); /* a choice's face */
 	--dialog-button-font-size: var(--type-body-size); /* a choice's size */
 	--dialog-button-font-weight: var(--type-body-weight); /* a choice's weight */
-	--dialog-button-keys-family: var(--font-mono); /* a key hint's face */
+	--dialog-button-keys-family: var(--type-label-family); /* a key hint's face */
 	--dialog-button-keys-size: var(--type-label-size); /* a key hint's size */
 	--dialog-button-keys-ink: currentColor; /* a key hint's ink */
 	--dialog-button-icon-ink: currentColor; /* a choice's leading icon */
