@@ -348,11 +348,9 @@ fn client_row(
     };
     let narrow = *controls.narrow.read();
     // The latency is a number with its unit, so it paints the small number role
-    // (D1 of `gui-ui-refresh`).
-    let latency_style = format!(
-        "{} color: var(--canvas-faint);",
-        TypeRole::SmallNumber.css()
-    );
+    // (D1 of `gui-ui-refresh`), in the secondary grey (D3 of `gui-ui-refresh`),
+    // which keeps 4.5:1 where `--canvas-faint` did not.
+    let latency_style = format!("{} color: var(--ef-grey2);", TypeRole::SmallNumber.css());
     rsx! {
         div {
             class: "row-hover-host row-hover-row",
@@ -601,13 +599,13 @@ fn stream_attrs(stream: &GuiSnapcastStreamFrame) -> Vec<Attribute> {
 }
 
 /// A stream's status line: the Snapserver's own word in green while the stream
-/// plays and in the dimmer tone while it does not, `None` while the server
+/// plays and in the secondary grey while it does not, `None` while the server
 /// reports none.
 fn stream_status(stream: &GuiSnapcastStreamFrame) -> Element {
     let tone = if stream.status.as_deref() == Some("playing") {
         "var(--canvas-accent)"
     } else {
-        "var(--canvas-faint)"
+        "var(--ef-grey2)"
     };
     match &stream.status {
         Some(status) => rsx! {

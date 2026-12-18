@@ -114,7 +114,7 @@ fn row_look(cells: &QueueCells) -> RowLook {
         return RowLook {
             title: ef_var(EfToken::Green),
             title_role: title_role(None),
-            ordinal: ef_var(EfToken::Grey1),
+            ordinal: ef_var(EfToken::Grey2),
             track: ef_var(EfToken::Bg2),
             fill: ef_var(EfToken::Green),
         };
@@ -126,7 +126,7 @@ fn row_look(cells: &QueueCells) -> RowLook {
     RowLook {
         title,
         title_role: title_role(play),
-        ordinal: ef_var(EfToken::Grey1),
+        ordinal: ef_var(EfToken::Grey2),
         track: ef_var(EfToken::Bg2),
         fill: ef_var(EfToken::Orange),
     }

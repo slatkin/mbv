@@ -161,7 +161,7 @@ fn tab_control(tab: &GuiSummaryTabFrame, send: Callback<GuiSummaryAct>) -> Eleme
     let tone = if tab.active {
         ef_var(EfToken::Green)
     } else {
-        ef_var(EfToken::Grey1)
+        ef_var(EfToken::Grey2)
     };
     let label_style = format!("{} color: {tone};", TypeRole::Label.css());
     let count_style = format!(

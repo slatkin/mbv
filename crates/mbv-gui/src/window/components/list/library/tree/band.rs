@@ -128,11 +128,12 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
 
     // The label and the chevron (design D3, D4): an open band paints the green
     // tone on both, and a closed band the label's rest tone beside the count's
-    // muted chevron.
+    // muted chevron. The label's rest tone is the secondary grey, which keeps
+    // 4.5:1 where `--ef-grey1` did not (D3 of `gui-ui-refresh`).
     let (tone, chevron_tone) = if open {
         (ef_var(EfToken::Green), ef_var(EfToken::Green))
     } else {
-        (ef_var(EfToken::Grey1), ef_var(EfToken::Grey0))
+        (ef_var(EfToken::Grey2), ef_var(EfToken::Grey0))
     };
     // The label is a section label (D1 of `gui-ui-refresh`): the mono face in
     // caps at its own tracking. The cut measures the role it paints.

@@ -160,7 +160,7 @@ pub(super) fn paint_range(range: &MenuRange) -> Element {
             }
             {range_slider(range)}
             div {
-                style: number_style("display: flex; justify-content: space-between; ", "var(--canvas-ordinal)"),
+                style: number_style("display: flex; justify-content: space-between; ", "var(--ef-grey2)"),
                 span { "{min}" }
                 span { "{max_label}" }
             }

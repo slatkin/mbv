@@ -219,7 +219,7 @@
 	--canvas-well: #232a2e; /* the recessed dark fill: the right-column switch's track and the modal button pills */
 	--canvas-ink: #232a2e; /* the active row's dark text and progress fill */
 	--canvas-segment-active: #475258; /* the switch's active segment */
-	--canvas-ordinal: #7f897d; /* the row ordinal */
+	--canvas-ordinal: #7f897d; /* a control's border: no text, which needs 4.5:1 (gui-ui-refresh D3) */
 	--canvas-muted: #9da9a0; /* the second header line, inactive segments, watched text, Length values */
 	--canvas-text: #d3c6aa; /* the row title */
 	--canvas-heading: #e9e1cc; /* the header's heading, active segment, hovered row text, and drag ghost text */
@@ -255,11 +255,10 @@
 	--canvas-library-raise: #343f44; /* the Hero's raised fill: the hovered and cursor track row, the album art box, and the secondary controls */
 	--canvas-library-control: #475258; /* the Hero's control border */
 	/* The Snapcast screen's card values (Snapcast mockups, `Main.dc.html`):
-	   the hairline between the rows of one card, and the dimmest text tier a
-	   latency, an idle stream's status, and a closed section's name list
-	   paint. */
+	   the hairline between the rows of one card, and the idle stream dot's
+	   grey, a glyph and never text. */
 	--canvas-list-hairline: #24292c; /* the 1 px line between the rows of one card */
-	--canvas-faint: #7f897d; /* the dimmest text: a latency, an idle status, a name list */
+	--canvas-faint: #7f897d; /* a glyph: the idle stream dot, never text (gui-ui-refresh D3) */
 	/* The playing Workspace row's fill (gui-hero-design-polish design D6): a
 	   blue-grey lifted above the striped rows, so the playing row reads at a
 	   glance. Estimated from the album artboard; confirm live. */
@@ -547,7 +546,7 @@ button[data-control] {
 }
 
 [data-control]:disabled {
-	--control-ink: var(--canvas-ordinal);
+	--control-ink: var(--ef-grey2);
 	opacity: 0.7;
 	cursor: default;
 }
@@ -2546,7 +2545,7 @@ button[data-control] {
 	--menu-entry-fill-chosen: none;
 	--menu-entry-ink-chosen: inherit;
 	--menu-entry-font-weight-chosen: var(--type-body-medium-weight);
-	--menu-entry-ink-busy: var(--ef-grey1);
+	--menu-entry-ink-busy: var(--ef-grey2);
 	--menu-entry-opacity-busy: 0.6;
 	--menu-entry-label-overflow: hidden;
 	--menu-entry-label-wrap: nowrap;

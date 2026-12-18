@@ -142,12 +142,13 @@ impl RowPlay {
         }
     }
 
-    /// The title's tone (design D1).
+    /// The title's tone (design D1, D3 of `gui-ui-refresh`): a played title
+    /// reads the secondary grey, which keeps 4.5:1 where `--ef-grey1` did not.
     #[must_use]
     pub const fn title_tone(self) -> &'static str {
         match self {
             Self::Unplayed => ef_var(EfToken::Fg),
-            Self::Played => ef_var(EfToken::Grey1),
+            Self::Played => ef_var(EfToken::Grey2),
         }
     }
 
@@ -160,22 +161,22 @@ impl RowPlay {
         }
     }
 
-    /// The subtitle's tone (design D1).
+    /// The subtitle's tone (design D1, D3 of `gui-ui-refresh`): the secondary
+    /// grey on both states, since a played row's text drops the dimmer grey.
     #[must_use]
     pub const fn secondary_tone(self) -> &'static str {
         match self {
-            Self::Unplayed => ef_var(EfToken::Grey2),
-            Self::Played => ef_var(EfToken::Grey1),
+            Self::Unplayed | Self::Played => ef_var(EfToken::Grey2),
         }
     }
 
-    /// The trailing text's tone (design D1): `None` on an unplayed row, which
-    /// keeps the painter's own tone.
+    /// The trailing text's tone (design D1, D3 of `gui-ui-refresh`): `None` on
+    /// an unplayed row, which keeps the painter's own tone.
     #[must_use]
     pub const fn trail_tone(self) -> Option<&'static str> {
         match self {
             Self::Unplayed => None,
-            Self::Played => Some(ef_var(EfToken::Grey1)),
+            Self::Played => Some(ef_var(EfToken::Grey2)),
         }
     }
 
