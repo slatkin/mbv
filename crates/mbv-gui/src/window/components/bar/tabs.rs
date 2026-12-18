@@ -74,11 +74,13 @@ pub struct BarTabsProps {
     pub attrs: Vec<Attribute>,
 }
 
-/// The painted width of one tab: the bar tab's body face, its mark where it
-/// paints one, and the tab's own padding. Every tab measures the same way, so a
-/// change of the current tab never moves the window.
+/// The painted width of one tab: its label at the widest body face a tab can
+/// paint (`TypeRole::BodyStrong`, the current bar tab's weight), its mark where
+/// it paints one, and the tab's own padding. Every tab measures at that face
+/// whatever its state, so a change of the current tab never moves the window and
+/// the window never under-measures a painted tab.
 fn tab_width(tab: &BarTab) -> f32 {
-    let style = TypeRole::BodyMedium.text_style();
+    let style = TypeRole::BodyStrong.text_style();
     let mark = if tab.mark.is_some() { TAB_MARK } else { 0.0 };
     text_width(&tab.label, &style) + TAB_CHROME + mark
 }
