@@ -37,7 +37,8 @@ use crate::window::components::list::host::{
 use crate::window::components::list::row::LevelRow;
 use crate::window::swatch::{swatch_index, swatch_var};
 use crate::window::theme::{EfToken, canvas_var, ef_var};
-use crate::window::truncate::{TextStyle, Truncate};
+use crate::window::tokens::TypeRole;
+use crate::window::truncate::Truncate;
 
 use crate::window::components::list::geometry::TREE_GAP_PX;
 
@@ -48,27 +49,12 @@ use super::{TreeExtra, indent_px, well_edge, well_edge_mark, well_floor_pad};
 /// mockup's 3 px rounded square.
 const SWATCH_RADIUS_PX: f32 = 3.0;
 
-/// The branch title's font size, in CSS pixels (design D2, D7): the well's own
-/// 13 px, one step under the level-1 title.
-const TITLE_FONT_PX: f32 = 13.0;
-
-/// The facts line's font size, in CSS pixels (design D2, D7): the tree's mono
-/// 11 px, the size a root's meta reads at.
-const FACTS_FONT_PX: f32 = 11.0;
-
 /// The facts line's share of the row (design D2, D7): the shared trail class
 /// holds the line at its content width, and these properties let it give way
 /// instead — it shrinks and stops at half the row's line, so the title keeps the
 /// other half and a long facts line is cut with an ellipsis rather than painted
 /// past the well's edge.
 const FACTS_FLEX_CSS: &str = "flex-shrink: 1; min-width: 0; max-width: 50%;";
-
-/// The open branch title's weight (design D7): the brief's brighter, heavier
-/// open title. A closed branch keeps the rest weight.
-const OPEN_TITLE_WEIGHT: f32 = 500.0;
-
-/// A closed branch title's weight (design D7).
-const REST_TITLE_WEIGHT: f32 = 400.0;
 
 /// The branch row: the strip, the well's segment, and the row's swatch, title,
 /// and facts on one line, in the hover host.
@@ -111,9 +97,11 @@ pub(super) fn branch(paint: &LevelRow<'_, TreeExtra>) -> Element {
 
     // The row button (design D2, D7): the segment's insets and gap on the button
     // itself, so the fill and the veil over it span the whole segment. One line:
-    // the swatch, the title, then the facts.
+    // the swatch, the title, then the facts. It carries the row's rest role
+    // (D1 of `gui-ui-refresh`), which the title's own role paints over.
     let button_style = format!(
-        "height: 100%; box-sizing: border-box; padding: 0 {TREE_INSET_PX}px; gap: {TREE_GAP_PX}px; border: 0; border-radius: 0; text-align: left; font-size: {TITLE_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
+        "height: 100%; box-sizing: border-box; padding: 0 {TREE_INSET_PX}px; gap: {TREE_GAP_PX}px; border: 0; border-radius: 0; text-align: left; {} cursor: pointer; background: var(--row-fill);",
+        TypeRole::Body.css()
     );
 
     // The Branch swatch (design D2, D7): the solid colour square that tells the
@@ -124,14 +112,16 @@ pub(super) fn branch(paint: &LevelRow<'_, TreeExtra>) -> Element {
     let swatch_mark = (swatch_index(sibling) + 1).to_string();
 
     // The title's look (design D7): the open state is the tone and the weight
-    // alone. A branch carries no play state.
+    // alone, and the weight is the scale's two body roles (D1 of
+    // `gui-ui-refresh`) — medium while open, plain at rest. A branch carries no
+    // play state.
     let title_tone = canvas_var(if open { "heading" } else { "text" });
-    let title_weight = if open {
-        OPEN_TITLE_WEIGHT
+    let title_role = if open {
+        TypeRole::BodyMedium
     } else {
-        REST_TITLE_WEIGHT
+        TypeRole::Body
     };
-    let title_css = format!("color: {title_tone}; font-weight: {title_weight};");
+    let title_css = format!("{} color: {title_tone};", title_role.css());
 
     // The facts (design D2, D7): the row's one facts line at the row's right
     // end, in the well's mono grey, and it steps aside for the row's hover
@@ -140,7 +130,8 @@ pub(super) fn branch(paint: &LevelRow<'_, TreeExtra>) -> Element {
     let facts = facts_line(&row.cells, open);
     let facts_class = trail_class(paints_actions(&row.hover_actions));
     let facts_style = format!(
-        "font-size: {FACTS_FONT_PX}px; color: {}; {FACTS_FLEX_CSS}",
+        "{} color: {}; {FACTS_FLEX_CSS}",
+        TypeRole::SmallNumber.css(),
         ef_var(EfToken::Grey0)
     );
 
@@ -175,7 +166,7 @@ pub(super) fn branch(paint: &LevelRow<'_, TreeExtra>) -> Element {
                             text: row.cells.title.clone(),
                             class: "min-w-0 flex-1",
                             css: title_css,
-                            style: TextStyle::sans(TITLE_FONT_PX, title_weight),
+                            style: title_role.text_style(),
                             attrs: vec![Attribute::new("data-list-title", "", None, false)],
                         }
                         if !facts.is_empty() {
@@ -183,7 +174,7 @@ pub(super) fn branch(paint: &LevelRow<'_, TreeExtra>) -> Element {
                                 text: facts.clone(),
                                 class: "{facts_class}",
                                 css: "{facts_style}",
-                                style: TextStyle::mono(FACTS_FONT_PX, 400.0),
+                                style: TypeRole::SmallNumber.text_style(),
                                 attrs: vec![Attribute::new(
                                     "data-list-facts",
                                     facts.clone(),

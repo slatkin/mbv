@@ -4,23 +4,20 @@
 //! them, and every one of their `Truncate` boxes measures at that look.
 //!
 //! The look itself is the one type scale (D1 of `gui-ui-refresh`): a row title
-//! is a name, so it paints the sans body role and never the mono face. A parent
-//! row box carries [`TREE_ROW_FONT_PX`] for its title, and a leaf row's label
-//! sits in a wrapper that carries [`leaf_label_css`], which paints the role its
-//! `Truncate` box measures with, so a cut lands where the paint shows it.
+//! is a name, so it paints the sans body role and never the mono face. A row box
+//! carries the role its title paints, and a leaf row's label sits in a wrapper
+//! that carries [`leaf_label_css`], which paints the role its `Truncate` box
+//! measures with, so a cut lands where the paint shows it.
 
 use crate::window::tokens::TypeRole;
 
-/// The parent tree rows' font size, in CSS pixels: one value for every parent
-/// row in the window, painted and measured.
+/// The Library row-title size, in CSS pixels: the size the summary panel's card
+/// band still paints at, which its own role moves in task 5.4.
 pub const TREE_ROW_FONT_PX: f32 = 14.0;
 
-/// The library leaf row box's own font size, in CSS pixels: the size its row box
-/// carries, which the leaf label's role then paints over.
+/// The library leaf row box's font size, in CSS pixels: the size the Queue
+/// column's row box still carries, which its own role moves in task 2.4.
 pub const LEAF_ROW_FONT_PX: f32 = 13.0;
-
-/// The library leaf title's fallback font weight, painted and measured.
-pub const LEAF_ROW_FONT_WEIGHT: f32 = 500.0;
 
 /// The leaf label's inset, as its `padding` shorthand (user request
 /// 2026-11-24): it sits on the label's wrapper, so the row box keeps the tree's

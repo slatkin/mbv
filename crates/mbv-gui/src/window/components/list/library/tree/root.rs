@@ -33,9 +33,9 @@ use crate::window::components::list::host::{
 };
 use crate::window::components::list::row::LevelRow;
 use crate::window::components::play_mark::{RowPlay, episode_progress};
-use crate::window::components::tree_row::TREE_ROW_FONT_PX;
 use crate::window::library::LIBRARY_ROW_TITLE_WEIGHT;
 use crate::window::theme::canvas_var;
+use crate::window::tokens::TypeRole;
 
 use super::geometry::TREE_INSET_PX;
 use super::{TreeExtra, indent_px};
@@ -61,10 +61,13 @@ pub(super) fn root(paint: &LevelRow<'_, TreeExtra>) -> Element {
     };
 
     // The row box (design D2, D6): the inset's own left padding, the list's
-    // right padding, and the tree's one gap between the thumb and the text.
+    // right padding, and the tree's one gap between the thumb and the text. It
+    // carries the row title's role (D1 of `gui-ui-refresh`), which the title
+    // block's own role paints over.
     let indent = indent_px(row);
     let row_style = format!(
-        "height: 100%; box-sizing: border-box; padding: 0 {TREE_INSET_PX}px 0 {indent}px; gap: {ROW_GAP_PX}px; border: 0; border-radius: 0; text-align: left; font-size: {TREE_ROW_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
+        "height: 100%; box-sizing: border-box; padding: 0 {TREE_INSET_PX}px 0 {indent}px; gap: {ROW_GAP_PX}px; border: 0; border-radius: 0; text-align: left; {} cursor: pointer; background: var(--row-fill);",
+        TypeRole::BodyMedium.css()
     );
 
     // The row's play look (design D6): the title's tone and weight and the

@@ -32,7 +32,8 @@ use crate::window::components::list::host::{face_class, row_host_style, row_mark
 use crate::window::components::list::row::LevelRow;
 use crate::window::icons::{ChevronDown, ChevronRight};
 use crate::window::theme::{EfToken, ef_var};
-use crate::window::truncate::{TextStyle, Truncate};
+use crate::window::tokens::TypeRole;
+use crate::window::truncate::Truncate;
 
 use super::TreeExtra;
 use crate::window::components::list::geometry::{TREE_BAND_ROW_HEIGHT, TREE_GAP_PX};
@@ -50,19 +51,6 @@ const BAND_BOX_PX: f32 = TREE_BAND_ROW_HEIGHT - BAND_GAP_TOP_PX;
 
 /// The chevron's glyph size, in CSS pixels (design D4): the brief's 12 px mark.
 const CHEVRON_PX: u16 = 12;
-
-/// The label's font size, in CSS pixels (design D4): the brief's mono 12 px.
-const LABEL_FONT_PX: f32 = 12.0;
-
-/// The label's weight (design D4): the brief's regular band label.
-const LABEL_WEIGHT: f32 = 400.0;
-
-/// The label's letter spacing, in em (design D4): the brief's 0.14 em, the
-/// same tracking the app's heading face carries.
-const LABEL_TRACKING_EM: f32 = 0.14;
-
-/// The count's font size, in CSS pixels (design D4): the brief's mono 11 px.
-const COUNT_FONT_PX: f32 = 11.0;
 
 /// The box the row button paints in, and the one box the shared hover controls
 /// are positioned in: `position: relative` is what anchors them, so their
@@ -146,9 +134,10 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
     } else {
         (ef_var(EfToken::Grey1), ef_var(EfToken::Grey0))
     };
-    let label_css = format!(
-        "font-family: var(--font-mono); font-weight: {LABEL_WEIGHT}; letter-spacing: {LABEL_TRACKING_EM}em; color: {tone};"
-    );
+    // The label is a section label (D1 of `gui-ui-refresh`): the mono face in
+    // caps at its own tracking. The cut measures the role it paints.
+    let label_role = TypeRole::Label;
+    let label_css = format!("{} color: {tone};", label_role.css());
     // The label is the row's title upper-cased in Rust (design D4), so the cut
     // measures the text the band paints.
     let label = row.cells.title.to_uppercase();
@@ -158,8 +147,11 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
         .as_ref()
         .filter(|trailing| !trailing.text.is_empty())
         .map(|trailing| trailing.text.clone());
+    // The count is a number, so it keeps the mono face at the small number role
+    // (D1 of `gui-ui-refresh`).
     let count_css = format!(
-        "font-family: var(--font-mono); font-size: {COUNT_FONT_PX}px; letter-spacing: 0; color: {};",
+        "{} color: {};",
+        TypeRole::SmallNumber.css(),
         ef_var(EfToken::Grey0)
     );
 
@@ -210,7 +202,7 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
                                 text: label.clone(),
                                 class: "min-w-0",
                                 css: label_css,
-                                style: TextStyle::mono(LABEL_FONT_PX, LABEL_WEIGHT).tracking(LABEL_TRACKING_EM),
+                                style: label_role.text_style(),
                                 attrs: vec![Attribute::new("data-list-title", label.clone(), None, false)],
                             }
                             if let Some(count) = count {
