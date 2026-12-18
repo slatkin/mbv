@@ -44,7 +44,7 @@ use crate::window::components::list::viewport::cached::ListRows;
 use crate::window::components::list::viewport::drop_line::{insertion_line_style, insertion_y};
 use crate::window::components::list::viewport::heights::RowHeights;
 use crate::window::components::list::viewport::press::{PressFacts, RowPress};
-use crate::window::components::list::viewport::scroll::ListScroll;
+use crate::window::components::list::viewport::scroll::{ListScroll, clamp_scroll_top_to};
 use crate::window::components::list::viewport::scrollbar::list_scrollbar;
 use crate::window::components::list::viewport::window::{ListWindow, RowLayout, rows_in_view_keys};
 use crate::window::components::list::{
@@ -60,7 +60,7 @@ use super::box_drag::{BoxFacts, BoxGesture, BoxRect, BoxState, use_box_state, vi
 
 mod reveal;
 
-use reveal::{use_measure_unmeasured, use_reveal_on_resize, use_scroll_mirror};
+use reveal::{use_measure_unmeasured, use_reveal_on_resize, use_scroll_clamp, use_scroll_mirror};
 
 /// The slide of a list's content while rows above an opened row shrink out.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -122,7 +122,12 @@ where
     let layout = &wiring.cached.layout;
     // A load paints over the rows; every other notice is a line above them.
     let (loading, notice) = notice_parts(wiring.source.notice().cloned());
-    let view = wiring.scroll;
+    // The list's whole painted height, and the scroll position held inside the
+    // range it leaves now: Blitz clamps the scroller's own offset when the
+    // content shrinks and sends no `scroll`, so the shell clamps the store.
+    let total = layout.total();
+    let view = held_in_range(wiring.scroll, total, !rows.is_empty());
+    use_scroll_clamp(wiring.store, wiring.scroll.scroll_top, view.scroll_top);
     let padding = &wiring.padding;
     let sink = wiring.source.sink();
     // The core's marks for this list, from the section the ledger builds over
@@ -166,9 +171,8 @@ where
     let painted = &rows[scrolled.start..scrolled.end];
     report_rows_in_view(rows, painted, scrolled, wiring, &sink);
 
-    // The list's whole painted height, and the spacers that hold its scroll
-    // range while only the rows in view paint.
-    let total = layout.total();
+    // The spacers that hold the list's scroll range while only the rows in view
+    // paint.
     let above = layout.top(scrolled.start);
     let below = total - layout.top(scrolled.end);
 
@@ -365,6 +369,22 @@ fn scroller_attrs(list: &GuiListId) -> Vec<Attribute> {
         Attribute::new("data-list-viewport", "", None, false),
         Attribute::new(LIST_ATTRIBUTE, list.to_string(), None, false),
     ]
+}
+
+/// The list's scroll position with its offset held inside the range of the
+/// rows it paints now (change `tree-accordion-animated-toggles`): a close that
+/// shrinks the list below its offset leaves the store past the end, and the
+/// window would paint the rows below a top spacer the scroller no longer
+/// scrolls past. A list that holds no rows keeps its offset, so a list that
+/// loads again returns to it.
+fn held_in_range(view: ListScroll, total: f32, holds_rows: bool) -> ListScroll {
+    if !holds_rows {
+        return view;
+    }
+    ListScroll {
+        scroll_top: clamp_scroll_top_to(total, view.scroll_top, view.viewport_height),
+        ..view
+    }
 }
 
 /// The content's mark for a collapse above the opened row: the content starts

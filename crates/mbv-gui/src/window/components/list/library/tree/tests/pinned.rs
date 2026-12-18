@@ -210,6 +210,20 @@ fn box_frame(lettered: bool) -> GuiListFrame {
     frame
 }
 
+/// A tree with five closed roots above an open root over fifteen artists: the
+/// list scrolls only while the root is open, and at its bottom the open root's
+/// own row is still in view.
+fn short_band_frame() -> GuiListFrame {
+    let mut rows: Vec<_> = (0..5)
+        .map(|index| role_row(&format!("above-{index}"), GuiRowRole::Root, 0, true))
+        .collect();
+    rows.push(role_row(BAND_ROOT, GuiRowRole::Root, 0, true));
+    rows.extend(
+        (0..15).map(|index| role_row(&format!("artist-{index}"), GuiRowRole::Leaf, 1, false)),
+    );
+    tree_frame(rows)
+}
+
 /// The mounted tree's props: the frame it paints, the node it starts open, the
 /// list states it hands back, and the core channel it sends through.
 #[derive(Clone)]
@@ -405,6 +419,18 @@ impl PaintedTree {
         self.doc.lay_out();
     }
 
+    /// The scroller's native DOM scroll offset.
+    fn dom_offset(&self) -> f32 {
+        self.doc.box_scroll_offset("data-list-viewport")
+    }
+
+    /// Retire any running toggle motion and settle the layout, as the window's
+    /// 150 ms timer does once leaving rows finish shrinking.
+    fn retire_motion(&mut self) {
+        self.states.set_motion(&list_id(), None);
+        self.doc.lay_out();
+    }
+
     /// The acts the tree sent to the core, in order.
     pub(super) fn sent(&self) -> Vec<GuiListAct> {
         self.core
@@ -548,5 +574,36 @@ fn a_press_on_a_pinned_collection_band_keeps_it_open_and_scrolls_it_home() {
         tree.offset(),
         0.0,
         "the press did not scroll the band's own row back under the pinned headers"
+    );
+}
+
+/// Regression (closing an open node with the list scrolled to its bottom left
+/// a blank strip above the rows): the close shrinks the list below its viewport,
+/// and Blitz clamps the scroller's offset to the new range without a `scroll`
+/// event, so the viewport must clamp the scroll store itself, or it paints the
+/// rows below a top spacer the scroller no longer scrolls past.
+#[test]
+fn closing_a_node_that_shrinks_the_scroll_range_clamps_the_scroll_store() {
+    let mut tree = painted_tree_of(short_band_frame(), key(BAND_ROOT));
+    tree.scroll(-100.0);
+    assert!(tree.offset() > 0.0, "the open tree did not scroll");
+
+    // Two presses at one point inside Blitz's interval are its double-click,
+    // which closes a tree parent.
+    let root_row = format!("[{ROW_ATTRIBUTE}=\"{BAND_ROOT}\"] button");
+    tree.click(&root_row);
+    tree.click(&root_row);
+    tree.retire_motion();
+
+    assert!(
+        (tree.offset() - tree.dom_offset()).abs() < 1.0,
+        "the scroll store ({}) kept an offset the scroller ({}) clamped away",
+        tree.offset(),
+        tree.dom_offset()
+    );
+    assert_eq!(
+        tree.rows().first().map(String::as_str),
+        Some("above-0"),
+        "the list painted its rows below a blank top spacer"
     );
 }

@@ -17,7 +17,7 @@ use dioxus_native::prelude::*;
 use crate::window::components::list::ListRow;
 use crate::window::components::list::ListSource;
 use crate::window::components::list::viewport::scroll::{
-    ListScroll, reveal_span, scroll_span_to_top,
+    ListScroll, reveal_span, scroll_span_to_top, set_scroll_top,
 };
 use crate::window::components::list::viewport::window::RowLayout;
 use crate::window::components::list_drag::resolve::ListBox;
@@ -276,6 +276,18 @@ fn use_cursor_reveal<Key: Clone + PartialEq + 'static>(
             return;
         };
         reveal_span(store, total, span);
+    }));
+}
+
+/// Write the offset the shell painted at back to the list's scroll store when
+/// the shell held it inside the rows' range (`held_in_range`): the store and the
+/// scroller agree again, and a later wheel or key moves from the offset in view.
+pub(super) fn use_scroll_clamp(store: Signal<ListScroll>, held: f32, clamped: f32) {
+    use_effect(use_reactive(&(held, clamped), move |(held, clamped)| {
+        // The clamp only ever lowers the offset.
+        if clamped < held {
+            set_scroll_top(store, clamped);
+        }
     }));
 }
 
