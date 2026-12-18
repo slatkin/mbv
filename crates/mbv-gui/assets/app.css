@@ -820,6 +820,22 @@ button[data-control] {
 	--control-flex: none;
 }
 
+/* The summary panel's step control: the previous and next chevrons beside the
+   panel's tabs, in the list header's 1 px `bg2` border, whose edge counts
+   inside the 32 px (design D6 of `gui-ui-refresh`). */
+[data-control="icon"][data-control-kind="summary-step"] {
+	--control-width: 32px;
+	--control-height: 32px;
+	--control-padding: 0;
+	--control-radius: 6px;
+	--control-fill: none;
+	--control-border: 1px solid var(--ef-bg2);
+	--control-ink: var(--ef-grey2);
+	--control-justify: center;
+	--control-flex: none;
+	box-sizing: border-box;
+}
+
 /* The icon tones live after every `[data-control="icon"][data-control-kind=...]`
    rule: both carry the same selector specificity, so placing the tones last
    lets an explicit tone override any look's default `--control-ink`. */
@@ -858,9 +874,9 @@ button[data-control] {
 /* The tab: a destination tab on the top bar, and a segment of a segmented
    control. The bar tab reads as body text beside its Service mark, and the
    current tab carries the Library accent's two pixel underline along its
-   bottom edge (design D7 of `gui-ui-refresh`); the current segment takes the
-   selected fill and the heading tone, and every segment after the first draws
-   the divider its neighbour needs. */
+   bottom edge (design D7 of `gui-ui-refresh`); a segment is small prose in the
+   secondary ink, and the current segment takes the raised `bg2` fill and the
+   primary ink inside the control's `bg_dim` track (design D6). */
 [data-control="tab"][data-control-kind="bar"] {
 	--control-height: var(--top-bar-control-height, 34px);
 	--control-padding: 0 14px;
@@ -901,35 +917,38 @@ button[data-control] {
 }
 
 [data-control="tab"][data-control-kind="segment"] {
-	--control-height: 100%;
+	--control-height: 26px;
 	--control-padding: 0 10px;
-	--control-radius: 0;
+	--control-radius: 6px;
 	--control-fill: none;
 	--control-border: 0;
-	--control-ink: var(--canvas-muted);
+	--control-ink: var(--ef-grey2);
+	--control-font-family: var(--type-small-prose-family);
 	--control-font-size: var(--type-small-prose-size);
+	--control-font-weight: var(--type-small-prose-weight);
+	--control-tracking: var(--type-small-prose-tracking);
+	--control-transform: var(--type-small-prose-case);
 }
 
 [data-control="tab"][data-control-kind="segment"][data-control-current] {
-	--control-fill: var(--canvas-selected);
-	--control-ink: var(--canvas-heading);
-	--control-font-weight: var(--type-body-strong-weight);
-}
-
-[data-control="tab"][data-control-kind="segment"] + [data-control="tab"][data-control-kind="segment"] {
-	border-left: 1px solid var(--canvas-border);
+	--control-fill: var(--ef-bg2);
+	--control-ink: var(--ef-fg);
 }
 
 /* The segmented control's box: the tab strip a consumer composes from segment
    tabs. It is one consumer's own box, so its look lives here rather than in a
-   token. */
+   token: the recessed `bg_dim` track inside one 1 px `bg2` border, whose 2 px
+   inset holds the 26 px segments (design D6 of `gui-ui-refresh`). */
 [data-control-group="segmented"] {
 	display: flex;
 	align-items: center;
 	flex: none;
-	height: 28px;
-	border: 1px solid var(--canvas-border);
-	border-radius: 6px;
+	height: 32px;
+	box-sizing: border-box;
+	padding: 2px;
+	border: 1px solid var(--ef-bg2);
+	border-radius: 8px;
+	background: var(--ef-bg-dim);
 	overflow: hidden;
 }
 

@@ -67,6 +67,10 @@ pub enum IconButtonLook {
     QueueHeader,
     /// A tab strip's edge chevron: the glyph alone in a 24 × 44 px box.
     TabsChevron,
+    /// The summary panel's step control: the 32 px chevron with the one 1 px
+    /// `bg2` border, beside the panel's own tabs (design D6 of
+    /// `gui-ui-refresh`).
+    SummaryStep,
 }
 
 impl IconButtonLook {
@@ -87,6 +91,7 @@ impl IconButtonLook {
             Self::TopBarTrail => "top-bar-trail",
             Self::QueueHeader => "queue-header",
             Self::TabsChevron => "tabs-chevron",
+            Self::SummaryStep => "summary-step",
         }
     }
 
@@ -109,7 +114,7 @@ impl IconButtonLook {
                 size: 22,
                 stroke: 2.0,
             },
-            Self::Rail | Self::Chevron | Self::TabsChevron => GlyphPaint {
+            Self::Rail | Self::Chevron | Self::TabsChevron | Self::SummaryStep => GlyphPaint {
                 size: 16,
                 stroke: 2.0,
             },

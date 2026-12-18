@@ -109,13 +109,17 @@ pub fn LibrarySummaryPanel(props: LibrarySummaryPanelProps) -> Element {
     let section = props.section;
     let drag = props.drag;
     let mode = section.mode;
+    // The strip's own state (design D6): the header's previous and next controls
+    // and the body's cards and wheel move one offset, so the panel holds it here
+    // and hands it to both.
+    let strip = carousel::use_strip(&section);
     // The body box's own fill (design D3): the recessed surface the cards and
     // the rows sit on, so the panel reads as one block under the raised header.
     let bg0 = ef_var(EfToken::Bg0);
     let body = match mode {
-        GuiSummaryMode::Carousel => {
-            rsx! { carousel::SummaryCarousel { section: SectionRef::clone(&section) } }
-        }
+        GuiSummaryMode::Carousel => rsx! {
+            carousel::SummaryCarousel { section: SectionRef::clone(&section), strip }
+        },
         GuiSummaryMode::List => rsx! {
             list_mode::SummaryList { section: SectionRef::clone(&section), drag }
         },
@@ -124,10 +128,10 @@ pub fn LibrarySummaryPanel(props: LibrarySummaryPanelProps) -> Element {
         div {
             class: "flex flex-none flex-col",
             // The header's own band ends this far above the body (design D6).
-            style: "row-gap: {SUMMARY_HEADER_GAP_PX}px;",
+            style: "gap: {SUMMARY_HEADER_GAP_PX}px;",
             "data-library-summary": "",
             "data-summary-mode": mode_name(mode),
-            header::SummaryHeader { section }
+            header::SummaryHeader { section, strip }
             div {
                 "data-summary-body": "",
                 // The body carries the fixed height in both modes (design D6):
