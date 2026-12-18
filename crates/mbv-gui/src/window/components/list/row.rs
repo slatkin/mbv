@@ -261,8 +261,10 @@ pub struct ListRow<Key, Extra> {
     pub expandable: bool,
     /// The hover controls the row offers.
     pub hover_actions: GuiRowActionsFrame,
-    /// The painted pixels the level adds to the role's height (design D3): a
-    /// tree leaf's well gaps, and zero on every other row.
+    /// The painted pixels the row adds to its role's height, zero on a row that
+    /// adds none: an open section's block height and the season block gap above
+    /// a season header (design D3, D5), the episode gap above an episode block
+    /// (design D3), and a tree row's well gaps.
     pub extra_height: f32,
     /// The motion the row paints this render (change
     /// `tree-accordion-animated-toggles`): whether it grows in, shrinks out, or

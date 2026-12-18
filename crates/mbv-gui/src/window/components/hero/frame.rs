@@ -144,22 +144,9 @@ const BODY_PADDING: &str = "0 16px 18px";
 /// the one above them.
 const STACK_GAP: f32 = 18.0;
 
-/// The gap the actions row keeps between its controls, in CSS pixels (change
-/// `gui-ui-refresh` design D1, task 1.4): 6 px, because 8 px did not fit the
-/// pane's narrowest content width.
-///
-/// The measure is the four controls in Lexend Deca at 13 px, each box adding
-/// its own padding, border, and 14 px glyph to its label's width — Play 73.29
-/// (weight 600, the accent padding `0 14px 0 11px`, no border), Shuffle 90.68
-/// and Enqueue 100.87 (weight 400, `0 12px` and a 1 px border), and the heart
-/// 32.00 (a fixed box) — which is 296.84 px of control, and 320.84 px over
-/// three 8 px gaps. The content width at the narrowest pane is 188 px:
-/// `HERO_PANE_MIN_WIDTH_PX` (220) less the body's 32 px of padding
-/// (`BODY_PADDING`).
-///
-/// Three 6 px gaps give 314.84 px, so the row still wraps there: the pane's
-/// narrowest width holds neither gap on one line, and the gap is no lever that
-/// could. The 6 px is the row's own floor, not a fit.
+/// The gap the actions row keeps between its controls, in CSS pixels: 6 px,
+/// because 8 px wraps at the narrowest Hero pane (change `gui-ui-refresh`
+/// design D1).
 const ACTIONS_GAP_PX: f32 = 6.0;
 
 /// The Hero's title (user request 2026-11-29): a plain heading, or a link
