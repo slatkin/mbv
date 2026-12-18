@@ -115,9 +115,12 @@ pub(super) fn CompactStrip(props: CompactStripProps) -> Element {
                 style: "gap: var(--panel-strip-line-gap);",
                 Truncate {
                     text: playback.now_playing_title.clone().unwrap_or_default(),
-                    class: "font-semibold".to_owned(),
-                    css: format!("color: {};", role_var(GuiRole::PlaybackTitleFg)),
-                    style: TextStyle::sans(16.0, 600.0),
+                    class: String::new(),
+                    css: format!(
+                        "font-size: 15px; font-weight: 500; letter-spacing: 0.04em; color: {};",
+                        role_var(GuiRole::PlaybackTitleFg)
+                    ),
+                    style: TextStyle::sans(15.0, 500.0).tracking(0.04),
                 }
                 if !meta.is_empty() {
                     Truncate {

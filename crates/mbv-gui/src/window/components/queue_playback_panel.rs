@@ -302,7 +302,7 @@ pub fn QueuePlaybackPanel() -> Element {
                 // panel fill, its 9/20/11 insets (user request 2026-11-24,
                 // tightened from the canvas's 16/20/18 so the block sits
                 // shorter), the rule that separates it
-                // from the queue header, the title in the mono face's 18 px/700
+                // from the queue header, the title in the mono face's 15 px/500
                 // (user request 2026-11-24: no longer uppercased), and the parent
                 // line under it in the mono face's 14 px/400 (user request
                 // 2026-11-24). The canvas draws the parent line as an `<a href="#">`,
@@ -326,14 +326,12 @@ pub fn QueuePlaybackPanel() -> Element {
                         // 2026-11-24): the block is one row of the column, so a
                         // long name takes the lines it needs, and a long token
                         // breaks rather than overflowing the column. The size
-                        // is one step under the Hero's series-level heading
-                        // (user request 2026-11-27): the Hero paints an item's
-                        // name at 16 px (its episode step), so the same title
-                        // here reads the same size.
+                        // and tracking are the canvas's now-playing title: 15 px,
+                        // weight 500, 0.04 em.
                         span {
                             "data-now-playing-title": "",
                             style: format!(
-                                "font-family: var(--font-mono); font-size: 16px; font-weight: 700; line-height: 1.15; letter-spacing: 0.06em; overflow-wrap: break-word; color: {};",
+                                "font-family: var(--font-mono); font-size: 15px; font-weight: 500; line-height: 1.15; letter-spacing: 0.04em; overflow-wrap: break-word; color: {};",
                                 ef_var(EfToken::Fg)
                             ),
                             "{title}"

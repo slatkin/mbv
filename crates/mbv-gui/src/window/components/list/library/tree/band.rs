@@ -51,8 +51,8 @@ const BAND_BOX_PX: f32 = TREE_BAND_ROW_HEIGHT - BAND_GAP_TOP_PX;
 /// The chevron's glyph size, in CSS pixels (design D4): the brief's 12 px mark.
 const CHEVRON_PX: u16 = 12;
 
-/// The label's font size, in CSS pixels (design D4): the brief's mono 12 px.
-const LABEL_FONT_PX: f32 = 12.0;
+/// The label's font size, in CSS pixels (design D4): the canvas's 14 px caps.
+const LABEL_FONT_PX: f32 = 14.0;
 
 /// The label's weight (design D4): the brief's regular band label.
 const LABEL_WEIGHT: f32 = 400.0;

@@ -17,7 +17,7 @@
 
 /// The parent tree rows' font size, in CSS pixels: one value for every parent
 /// row in the window, painted and measured.
-pub const TREE_ROW_FONT_PX: f32 = 14.0;
+pub const TREE_ROW_FONT_PX: f32 = 13.0;
 
 /// The leaf tree rows' font size, in CSS pixels: the mono face's size on a
 /// track, an episode, and a playlist item, painted and measured.

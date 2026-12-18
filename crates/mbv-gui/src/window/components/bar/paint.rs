@@ -171,7 +171,7 @@ impl BarText {
             style.push_str("font-family: var(--font-mono); ");
         }
         if self.bold {
-            style.push_str("font-weight: 700; ");
+            style.push_str("font-weight: 600; ");
         }
         if let Some(measure) = self.truncate {
             return rsx! {
