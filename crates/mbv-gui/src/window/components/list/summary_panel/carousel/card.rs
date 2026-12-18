@@ -196,14 +196,11 @@ pub(super) fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
         play.and_then(episode_progress).map(f32::from),
         row_play.and_then(RowPlay::thumb_opacity),
     );
-    // The card's ring (design D2): the face's own bounds at its corner radius.
-    // The border is the stylesheet's — always present, transparent at rest, and
-    // `--ef-green` under the pointer, the keyboard's focus, or the pick — so the
-    // state changes no width and nothing shifts.
-    let ring_style = format!(
-        "position: absolute; top: 0; left: 0; width: 100%; height: 100%; \
-         box-sizing: border-box; border-radius: {THUMB_RADIUS_PX}px;"
-    );
+    // The card's ring (design D2): the stylesheet's box over the face's own
+    // bounds, at the row thumb's corner radius, with the border it always
+    // paints — transparent at rest, `--ef-green` under the pointer, the
+    // keyboard's focus, or the pick — so the state changes no width and nothing
+    // shifts.
     rsx! {
         div {
             key: "{key}",
@@ -226,7 +223,7 @@ pub(super) fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
                     ..host::role_markers(row.role, state),
                     {art}
                     span {
-                        style: "{ring_style}",
+                        style: "border-radius: {THUMB_RADIUS_PX}px;",
                         "data-summary-card-ring": "",
                     }
                 }

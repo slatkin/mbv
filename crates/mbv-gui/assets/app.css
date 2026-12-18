@@ -2911,6 +2911,10 @@ button:disabled {
    border and not a `box-shadow`: Blitz has no outer shadow spread, and the ring
    covering 2 px of the art is the accepted look.
 
+   The span's box is this rule's, and the card passes one value inline: the
+   row thumb's corner radius, `THUMB_RADIUS_PX`. `box-sizing` keeps the border
+   inside the face's bounds.
+
    Blitz matches the focused element as `:focus`; it never matches
    `:focus-visible` (`blitz-dom`'s `match_non_ts_pseudo_class` answers false for
    it), so the focus look rides the state this engine reports.
@@ -2919,6 +2923,12 @@ button:disabled {
    shared pointer veil never covers the still, and this ring is the whole hover
    look. The hover controls' own rule below still paints their scrim. */
 [data-summary-card] [data-summary-card-ring] {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	box-sizing: border-box;
 	border: 2px solid transparent;
 }
 [data-summary-card]:hover [data-summary-card-ring],
