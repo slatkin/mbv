@@ -82,10 +82,6 @@ pub(super) use thumb::{TREE_THUMB_WIDTH_PX, media_of, thumb_icon, thumb_width, t
 /// depth-0 root, and a band's label start at.
 pub(super) const ROW_PADDING_PX: f32 = 14.0;
 
-/// The divider width under a row, in logical pixels (design D3). The colour is
-/// the `--list-row-divider` token.
-pub(super) const ROW_DIVIDER_PX: f32 = 1.0;
-
 /// The gap between a top-level row's thumb and its text, in logical pixels.
 pub(super) const ROW_GAP_PX: f32 = 12.0;
 
