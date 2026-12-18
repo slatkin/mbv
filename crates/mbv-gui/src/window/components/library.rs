@@ -302,14 +302,18 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                     }
                 }
                 // The Wide Hero pane on the right of the list, at its fixed
-                // maximum width (non-resizable). While the section carries no
-                // Hero, the pane is absent so the list fills the column.
+                // maximum width (non-resizable). Its ground is the canvas's
+                // dim, not the Library column's fill, so the series Hero's
+                // `--ef-bg0` season bars and episode blocks and the gaps
+                // between them read against it (design D3). While the section
+                // carries no Hero, the pane is absent so the list fills the
+                // column.
                 if wide && hero_presents {
                     div {
                         "data-library-region": "hero",
                         class: "flex min-h-0 flex-none flex-col border-l",
                         style: format!(
-                            "width: {pane_width}px; background: var(--canvas-library-column); border-color: var(--canvas-border);",
+                            "width: {pane_width}px; background: var(--canvas-dim); border-color: var(--canvas-border);",
                         ),
                         ..if hero_collapsed {
                             vec![Attribute::new("data-library-hero-collapsed", "", None, false)]
