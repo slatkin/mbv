@@ -3,13 +3,12 @@
 //! toolbar on the right.
 //!
 //! The tabs are the frame's own, in the frame's order: one band-styled label
-//! and count per [`GuiSummaryTabFrame`], matching the tree's collection band
-//! typography (`12 px` uppercase mono label at `0.14 em` tracking with an
-//! `11 px` mono count beside it). The active tab highlights its label in the
-//! tree band's open green tone (`--ef-green`) rather than adopting the top
-//! destination tab bar's underline chrome. The frame carries no label, so the
-//! window derives it from the category ([`tab_word`]) — one word per category,
-//! the same on every destination.
+//! and count per [`GuiSummaryTabFrame`], the label at [`TypeRole::Label`] and
+//! the count at [`TypeRole::SmallNumber`]. The active tab highlights its label
+//! in the tree band's open green tone (`--ef-green`) rather than adopting the
+//! top destination tab bar's underline chrome. The frame carries no label, so
+//! the window derives it from the category ([`tab_word`]) — one word per
+//! category, the same on every destination.
 //!
 //! The toolbar is the three controls the frame turns on: the rolling-window
 //! switch where the tab offers one (Homevideos and Podcasts Recent), the Hide
@@ -34,6 +33,7 @@ use crate::window::components::bar::BarTab;
 use crate::window::components::bar::tabs::BarSegment;
 use crate::window::sections::SectionRef;
 use crate::window::theme::{EfToken, ef_var};
+use crate::window::tokens::TypeRole;
 
 use super::SUMMARY_HEADER_HEIGHT_PX;
 
@@ -46,21 +46,6 @@ const BAND_INSET_PX: f32 = 8.0;
 /// The gap between the band's controls, in logical pixels: the panel's own
 /// rhythm, which no tree geometry names, so it is no tree gap.
 const BAND_GAP_PX: f32 = 8.0;
-
-/// The band tab label's font size, in CSS pixels: the tree collection band's
-/// mono 12 px (`list/library/tree/band.rs`).
-const TAB_LABEL_FONT_PX: f32 = 12.0;
-
-/// The band tab label's weight: the tree collection band's regular label.
-const TAB_LABEL_WEIGHT: f32 = 400.0;
-
-/// The band tab label's letter spacing, in em: the tree collection band's
-/// `0.14 em` tracking.
-const TAB_LABEL_TRACKING_EM: f32 = 0.14;
-
-/// The band tab count's font size, in CSS pixels: the tree collection band's
-/// mono 11 px.
-const TAB_COUNT_FONT_PX: f32 = 11.0;
 
 /// One summary tab button's box: plain band text with no tab-bar border or
 /// underline, keeping a comfortable hit box inside the `32 px` band.
@@ -165,10 +150,10 @@ pub(super) fn SummaryHeader(props: SummaryHeaderProps) -> Element {
     }
 }
 
-/// One summary tab (design D3): the category's upper-cased word and its count
-/// in the tree band's typography, highlighting the active tab's text colour in
-/// `--ef-green` instead of painting top-bar tab chrome. A press asks the core
-/// to open the tab it names.
+/// One summary tab (design D3): the category's upper-cased word at
+/// [`TypeRole::Label`] and its count at [`TypeRole::SmallNumber`], highlighting
+/// the active tab's text colour in `--ef-green` instead of painting top-bar tab
+/// chrome. A press asks the core to open the tab it names.
 fn tab_control(tab: &GuiSummaryTabFrame, send: Callback<GuiSummaryAct>) -> Element {
     let (word, hook) = tab_word(tab.tab);
     let category = tab.tab;
@@ -178,14 +163,10 @@ fn tab_control(tab: &GuiSummaryTabFrame, send: Callback<GuiSummaryAct>) -> Eleme
     } else {
         ef_var(EfToken::Grey1)
     };
-    let label_style = format!(
-        "font-family: var(--font-mono); font-size: {TAB_LABEL_FONT_PX}px; \
-         font-weight: {TAB_LABEL_WEIGHT}; letter-spacing: {TAB_LABEL_TRACKING_EM}em; \
-         color: {tone};"
-    );
+    let label_style = format!("{} color: {tone};", TypeRole::Label.css());
     let count_style = format!(
-        "font-family: var(--font-mono); font-size: {TAB_COUNT_FONT_PX}px; \
-         letter-spacing: 0; color: {};",
+        "{} color: {};",
+        TypeRole::SmallNumber.css(),
         ef_var(EfToken::Grey0)
     );
     rsx! {
