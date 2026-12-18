@@ -23,8 +23,8 @@ Each task moves its files' sizes, weights, faces, letter spacing, and `TextStyle
 
 ## 3. Colour roles and contrast
 
-- [ ] 3.1 Move every text use of `EfToken::Grey1`, `--canvas-ordinal`, and `--canvas-faint` to `EfToken::Grey2` / `--ef-grey2` (design D3): `list/summary_panel/header.rs`, `list/library/tree/band.rs`, `components/play_mark.rs`, `list/queue/row.rs`, and every other text site `rg -n "Grey1|canvas-ordinal|canvas-faint"` finds. Border and glyph-stroke uses stay. Verify: `rg` shows no text colour on those tokens; `make test PKG=mbv-gui` passes.
-- [ ] 3.2 Selected-row ink (design D3): on a `bg_blue` row, every typed segment (`components/typed_text.rs` called with the row's selected fact) and every `grey2` text paints `fg`. Change the tree's `--list-row-fill-selected` from `--ef-bg2` to `--ef-bg-blue` in the tree tokens. Verify: `make test PKG=mbv-gui` passes.
+- [x] 3.1 Move every text use of `EfToken::Grey1`, `--canvas-ordinal`, and `--canvas-faint` to `EfToken::Grey2` / `--ef-grey2` (design D3): `list/summary_panel/header.rs`, `list/library/tree/band.rs`, `components/play_mark.rs`, `list/queue/row.rs`, and every other text site `rg -n "Grey1|canvas-ordinal|canvas-faint"` finds. Border and glyph-stroke uses stay. Verify: `rg` shows no text colour on those tokens; `make test PKG=mbv-gui` passes.
+- [x] 3.2 Selected-row ink (design D3): on a `bg_blue` row, every typed segment (`components/typed_text.rs` called with the row's selected fact) and every `grey2` text paints `fg`. Change the tree's `--list-row-fill-selected` from `--ef-bg2` to `--ef-bg-blue` in the tree tokens. Verify: `make test PKG=mbv-gui` passes.
 
 ## 4. Library accent
 
