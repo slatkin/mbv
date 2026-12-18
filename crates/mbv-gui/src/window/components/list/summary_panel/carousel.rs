@@ -16,8 +16,9 @@
 //! take no selection — shifts the strip's window and sends nothing ([`Step`]).
 //! The strip takes the panel's full content width: no gutter shoulders it. A
 //! card is one row of the panel's list: its press, double-click, right-press,
-//! hover Play/Enqueue, played mark, and resume run are the ones every other row
-//! paints, and its acts name the panel's own list identity.
+//! and hover Play/Enqueue are the ones every other row paints, its acts name
+//! the panel's own list identity, and its face — the art, the band, and the
+//! play state's mark — is [`card`]'s (design D5).
 //!
 //! The strip reports the cards it paints, with a window either side, as
 //! [`GuiListAct::RowsInView`] on the panel's list, so the core fetches the
@@ -25,30 +26,25 @@
 //! a Thumbnails tile does (design D3).
 
 use std::collections::hash_map::DefaultHasher;
-use std::fmt::Write as _;
 use std::hash::{Hash as _, Hasher as _};
 use std::sync::Arc;
 
 use dioxus_native::prelude::dioxus_html::geometry::WheelDelta;
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::{GuiListRowFrame, GuiRowKey, GuiRowThumbFrame};
+use crate::bridge::frame::list::{GuiListRowFrame, GuiRowKey};
 use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame};
 use crate::bridge::intent::GuiListAct;
-use crate::window::components::art_image::ArtImage;
+use crate::window::components::list::ListSink;
 use crate::window::components::list::row::LIST_TOKENS;
 use crate::window::components::list::viewport::{ListWindow, in_view_span};
-use crate::window::components::list::{ListSink, RowFill, RowSender, RowState};
-use crate::window::components::play_mark::{PlayMark, RowPlay, episode_progress};
-use crate::window::components::tree_row::TREE_ROW_FONT_PX;
 use crate::window::layout::width_resize;
-use crate::window::library::LIBRARY_ROW_TITLE_WEIGHT;
 use crate::window::sections::SectionRef;
-use crate::window::theme::canvas_var;
-use crate::window::truncate::{TextStyle, Truncate};
 
-use super::super::host;
+use self::card::{CardFacts, card};
 use super::summary_sink;
+
+mod card;
 
 /// The cards a strip never falls below, in cards (design D3): a narrow Library
 /// paints three, and the count only grows with the track's width.
@@ -63,26 +59,6 @@ const MAX_CARDS: u16 = 64;
 /// The gap between two cards, in logical pixels (design D5): the panel's own
 /// gap, not the tree's row gap, so the cards read as the strip's slots.
 const CARD_GAP_PX: f32 = 16.0;
-
-/// One card's height, in logical pixels (design D5): every art shape's, inside
-/// the body's `152 px` with its `8 px` padding above and below.
-const CARD_HEIGHT_PX: f32 = 136.0;
-
-/// The card's art box height, in logical pixels (design D3).
-const CARD_ART_HEIGHT_PX: f32 = 148.0;
-
-/// The card art box's corner radius, in logical pixels: the row thumb's own.
-const CARD_RADIUS_PX: f32 = 3.0;
-
-/// The media kind icon's size inside a card with no image, in CSS pixels.
-const CARD_ICON_PX: u16 = 16;
-
-/// The resume run's height along the art box's bottom edge, in logical pixels:
-/// the row thumb's own.
-const CARD_PROGRESS_PX: f32 = 3.0;
-
-/// The card band's subtitle's size, in CSS pixels.
-const CARD_SUBTITLE_FONT_PX: f32 = 12.0;
 
 /// The accumulated pixel delta a trackpad gesture crosses before stepping the
 /// strip by one card: keeps two-finger horizontal swipes smooth and controllable
@@ -102,29 +78,6 @@ const STRIP_STYLE: &str = concat!(
     "display: flex; align-items: center; gap: 16px; height: 100%; ",
     "padding: 8px 0; box-sizing: border-box;",
 );
-
-/// The card's face (design D3): the row's fill behind the art box and the title
-/// band, at the row's own [`TREE_ROW_FONT_PX`] type size.
-const FACE_STYLE: &str = concat!(
-    "height: 100%; box-sizing: border-box; border: 0; padding: 0; ",
-    "background: var(--row-fill); text-align: left; cursor: pointer; display: flex; ",
-    "flex-direction: column; align-items: stretch; overflow: hidden; ",
-    "font-size: 14px;",
-);
-
-/// The title band under the card's art (design D3): the title line above the
-/// subtitle at the played mark's own gap, and the band's own `4 px` inset. The
-/// card's new face is design D5's, which paints the band as a scrim over the
-/// art.
-const BAND_STYLE: &str = concat!(
-    "height: 56px; box-sizing: border-box; display: flex; ",
-    "flex-direction: column; justify-content: center; gap: 6px; ",
-    "padding: 0 4px; overflow: hidden;",
-);
-
-/// The band's title line (design D3): the title and its played mark at the same
-/// gap as the band's, sharing one clipped row.
-const LINE_STYLE: &str = "display: flex; align-items: center; gap: 6px; min-width: 0;";
 
 /// The card width an art shape aims for, in logical pixels (design D3): the
 /// strip shows how many of those slots fit.
@@ -631,188 +584,6 @@ pub(super) fn SummaryCarousel(props: SummaryCarouselProps) -> Element {
                     for card in cards {
                         {card}
                     }
-                }
-            }
-        }
-    }
-}
-
-/// What every card of one paint shares: the width the track gives them, the
-/// pick the frame names, and where their acts go (design D3).
-struct CardFacts<'a> {
-    /// One card's width, in logical pixels.
-    width: f32,
-    /// The item the destination's pick names, while it is one of the cards.
-    selected: Option<&'a GuiRowKey>,
-    /// The panel's sender: the card's press, its double-click, its menu, and its
-    /// hover controls.
-    sender: &'a RowSender,
-}
-
-/// One card's row state (design D3): the card the destination's pick names takes
-/// the selection fill, and every other card rests, so a picked card's text paints
-/// the primary ink (design D3 of `gui-ui-refresh`).
-fn card_state(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> RowState {
-    RowState {
-        fill: if facts.selected == Some(&row.key) {
-            RowFill::Selected
-        } else {
-            RowFill::Rest
-        },
-        ..RowState::default()
-    }
-}
-
-/// One card of the strip (design D3): the item's art box at the cards' one
-/// width, the title band under it with its played mark, and the row's own
-/// press, double-click, right-press, and hover Play/Enqueue.
-fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
-    let play = row.play.as_ref();
-    let row_play = play.map(RowPlay::of_row);
-    let state = card_state(row, facts);
-    let selected = state.is_selected();
-    let (title_tone, title_weight) = host::title(
-        play,
-        &canvas_var("text"),
-        LIBRARY_ROW_TITLE_WEIGHT,
-        selected,
-    );
-    let title_css = format!("color: {title_tone}; font-weight: {title_weight};");
-    // The card's acts and markers from the frame's own row (design D3): a card
-    // paints no `ListRow`, so its paint clones no row.
-    let handlers = host::RowHandlers::of_row(
-        row.key.clone(),
-        row.role,
-        row.expandable,
-        state,
-        facts.sender,
-    );
-    let fill = host::row_fill(state, false);
-    let press = handlers.press;
-    let double = handlers.double;
-    let context = handlers.context;
-    let actions = host::hover_actions(
-        &row.hover_actions,
-        row.role,
-        &row.key,
-        state.open.unwrap_or(false),
-        &row.cells.title,
-        facts.sender,
-    );
-    let key = row.key.to_string();
-    let card_style = format!(
-        "width: {width}px; height: {CARD_HEIGHT_PX}px; flex: none; \
-         --summary-card-art-height: {CARD_ART_HEIGHT_PX}px;",
-        width = facts.width
-    );
-    let art = card_art(
-        row,
-        facts.width,
-        play.and_then(episode_progress).map(f32::from),
-        row_play.and_then(RowPlay::thumb_opacity),
-    );
-    let mark = play.and_then(RowPlay::mark_of_row);
-    let subtitle = row.cells.subtitle.clone().map(|subtitle| {
-        let css = format!("color: {};", host::row_ink(selected, &canvas_var("muted")));
-        rsx! {
-            Truncate {
-                text: subtitle,
-                class: "min-w-0",
-                css,
-                style: TextStyle::sans(CARD_SUBTITLE_FONT_PX, 400.0),
-                attrs: vec![Attribute::new("data-summary-card-subtitle", "", None, false)],
-            }
-        }
-    });
-    rsx! {
-        div {
-            key: "{key}",
-            style: "{card_style}",
-            "data-summary-card": "",
-            "data-pointer-row": "{key}",
-            div {
-                class: "row-hover-host row-hover-row",
-                style: "{host::row_host_style(&fill, 0.0)}",
-                button {
-                    "type": "button",
-                    class: "row-hover-face w-full",
-                    style: FACE_STYLE,
-                    onclick: move |event: MouseEvent| press.call(event),
-                    ondoubleclick: move |_| double.call(()),
-                    oncontextmenu: move |event: MouseEvent| context.call(event),
-                    ..host::role_markers(row.role, state),
-                    {art}
-                    span {
-                        style: BAND_STYLE,
-                        span {
-                            style: LINE_STYLE,
-                            Truncate {
-                                text: row.cells.title.clone(),
-                                class: "min-w-0 flex-1",
-                                css: title_css,
-                                style: TextStyle::sans(TREE_ROW_FONT_PX, title_weight),
-                                attrs: vec![
-                                    Attribute::new("data-summary-card-title", "", None, false),
-                                ],
-                            }
-                            PlayMark { play: mark }
-                        }
-                        {subtitle}
-                    }
-                }
-                {actions}
-            }
-        }
-    }
-}
-
-/// One card's art box (design D3): the row's own art state in the card's shape
-/// at `width` and the card's art height, with the resume run along its bottom
-/// edge — the List rows' thumb states, at the card's pixels. A card whose art
-/// is still loading paints the shared well, so the card keeps its place.
-fn card_art(
-    row: &GuiListRowFrame,
-    width: f32,
-    progress: Option<f32>,
-    opacity: Option<f32>,
-) -> Element {
-    let mut style = format!(
-        "width: {width}px; height: {CARD_ART_HEIGHT_PX}px; border-radius: {CARD_RADIUS_PX}px; \
-         background: {};",
-        canvas_var("well"),
-    );
-    if let Some(opacity) = opacity {
-        let _ = write!(style, " opacity: {opacity};");
-    }
-    let body = match row.art.as_ref() {
-        Some(GuiRowThumbFrame::Image { art, .. }) => rsx! {
-            ArtImage {
-                art: Some(art.clone()),
-                alt: String::new(),
-                class: "h-full w-full object-cover".to_owned(),
-                style: String::new(),
-            }
-        },
-        Some(GuiRowThumbFrame::Missing(media) | GuiRowThumbFrame::NoSource(media)) => {
-            host::thumb_icon(*media, CARD_ICON_PX)
-        }
-        Some(GuiRowThumbFrame::Loading(_)) | None => rsx! {},
-    };
-    rsx! {
-        span {
-            class: "relative flex flex-none items-center justify-center overflow-hidden",
-            style: "{style}",
-            "data-summary-card-art": "",
-            {body}
-            if let Some(progress) = progress {
-                span {
-                    class: "absolute",
-                    style: "left: 0; bottom: 0; width: 100%; height: {CARD_PROGRESS_PX}px; background: var(--canvas-thumb-track);",
-                }
-                span {
-                    class: "absolute",
-                    style: "left: 0; bottom: 0; height: {CARD_PROGRESS_PX}px; width: {progress}%; background: var(--canvas-partial);",
-                    "data-summary-card-progress": "",
                 }
             }
         }
