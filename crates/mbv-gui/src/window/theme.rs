@@ -10,7 +10,6 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::theme::{GuiChrome, GuiRole, GuiTheme};
 use crate::window::sections::Sections;
-use crate::window::truncate::TextStyle;
 
 // The palette names live in `window::tokens` beside the type scale (D1 of
 // `gui-ui-refresh`); the re-export keeps every `theme::EfToken` and
@@ -39,22 +38,6 @@ pub fn role_var(role: GuiRole) -> String {
 #[must_use]
 pub fn canvas_var(name: &str) -> String {
     format!("var(--canvas-{name})")
-}
-
-/// The app's heading face, weight, and tracking (change
-/// `artist-page-album-sections` design D2): the mono face at weight 500 with
-/// 0.14em tracking, 100 above the weight the top bar's tabs and the Settings
-/// section title keep. The Hero's title builds its style around it.
-pub const HEADING_STYLE: &str =
-    "font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.14em;";
-
-/// A section header's name measure (change `artist-page-album-sections` design
-/// D6): the app's body face at the heading weight, as [`TextStyle`] — the
-/// measure a truncated name reads. Keep it in step with the painted
-/// `SECTION_TITLE_STYLE` in `workspace/section_header.rs`.
-#[must_use]
-pub fn section_header_text_style(size: f32) -> TextStyle {
-    TextStyle::sans(size, 500.0)
 }
 
 /// A transport glyph's colour: its role while actionable, the muted role

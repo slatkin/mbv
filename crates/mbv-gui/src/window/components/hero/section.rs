@@ -19,10 +19,7 @@ use crate::bridge::intent::GuiListIntent;
 use crate::window::components::hero::frame::own;
 use crate::window::components::list::WorkspaceView;
 use crate::window::components::list::workspace::WorkspaceLook;
-
-/// The section title's look: the label style (design D2), in the artboard's
-/// small muted capitals.
-const TITLE_STYLE: &str = "font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--canvas-muted);";
+use crate::window::tokens::TypeRole;
 
 /// The props of the list band (the `LibraryHeroSection` props, in order).
 #[derive(Props, Clone, PartialEq)]
@@ -58,6 +55,9 @@ impl std::fmt::Debug for LibraryHeroSectionProps {
 pub(in crate::window::components::hero) fn LibraryHeroSection(
     props: LibraryHeroSectionProps,
 ) -> Element {
+    // The band's title is a section heading, so it paints the heading role (D1
+    // of `gui-ui-refresh`) in the muted tone.
+    let heading = TypeRole::Heading.css();
     rsx! {
         section {
             class: "flex flex-col",
@@ -68,8 +68,7 @@ pub(in crate::window::components::hero) fn LibraryHeroSection(
                 class: "flex items-center",
                 style: "gap: 12px;",
                 span {
-                    class: "font-mono",
-                    style: "{TITLE_STYLE}",
+                    style: "{heading} color: var(--canvas-muted);",
                     "{props.title}"
                 }
                 div {

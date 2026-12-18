@@ -4,24 +4,35 @@
 //! type colour stays as today. The row is the artboard's two-column fact
 //! line: the small label word in the label font at the left, the value beside
 //! it, one rule under each row.
+//!
+//! The type is the one scale (D1 of `gui-ui-refresh`): the label word is a
+//! label, so it paints the label role, and the value paints by its kind — the
+//! small number role for a date, the body role for a name.
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::hero::{GuiHeroFactLabelFrame, GuiHeroFactRowFrame};
 use crate::window::components::hero::frame::own;
 use crate::window::components::typed_text::TypedText;
+use crate::window::tokens::TypeRole;
 
 /// The label column's width, in CSS pixels: the widest label word
 /// (`DIRECTOR`) plus the artboard's gap to the value column.
 const LABEL_WIDTH_PX: f32 = 110.0;
 
-/// The label word's look: the label style (design D2), in the artboard's small
-/// capitals.
-const LABEL_STYLE: &str = "font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--canvas-muted);";
-
-/// The value line's look: today's meta row font (design D2) in the artboard's
-/// text ink.
-const VALUE_STYLE: &str = "font-size: 13px; color: var(--canvas-text);";
+/// The value's role (D1 of `gui-ui-refresh`): a date is a number, so it paints
+/// the small number role; a name paints the body role. The label word is a
+/// label, so it paints the label role wherever the value goes.
+fn value_role(label: GuiHeroFactLabelFrame) -> TypeRole {
+    match label {
+        GuiHeroFactLabelFrame::Released
+        | GuiHeroFactLabelFrame::Published
+        | GuiHeroFactLabelFrame::Added => TypeRole::SmallNumber,
+        GuiHeroFactLabelFrame::Director
+        | GuiHeroFactLabelFrame::Studio
+        | GuiHeroFactLabelFrame::Author => TypeRole::Body,
+    }
+}
 
 /// The word one row's label paints (design D2: the window paints the label
 /// word from the label enum).
@@ -71,6 +82,8 @@ pub(in crate::window::components::hero) fn LibraryHeroFactRows(
             ..vec![Attribute::new(own(props.attr, props.hook), "", None, false)],
             for (index, row) in props.rows.iter().enumerate() {
                 {
+                    let label_type = TypeRole::Label.css();
+                    let value_type = value_role(row.label).css();
                     let row_attrs = vec![Attribute::new(
                         own(props.attr, "row"),
                         label_wire(row.label),
@@ -86,14 +99,13 @@ pub(in crate::window::components::hero) fn LibraryHeroFactRows(
                             ),
                             ..row_attrs,
                             span {
-                                class: "font-mono",
-                                style: "{LABEL_STYLE}",
+                                style: "{label_type} color: var(--canvas-muted);",
                                 ..vec![Attribute::new(own(props.attr, "row-label"), "", None, false)],
                                 "{label_word(row.label)}"
                             }
                             span {
-                                class: "font-mono min-w-0",
-                                style: "{VALUE_STYLE}",
+                                class: "min-w-0",
+                                style: "{value_type} color: var(--canvas-text);",
                                 ..vec![Attribute::new(own(props.attr, "row-value"), "", None, false)],
                                 TypedText { segments: row.value.clone() }
                             }

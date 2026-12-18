@@ -10,6 +10,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::hero::GuiCastMemberFrame;
 use crate::window::components::hero::frame::own;
+use crate::window::tokens::TypeRole;
 
 /// The card's look: one bordered, rounded frame that clips its flush rows.
 const CARD_STYLE: &str =
@@ -18,17 +19,10 @@ const CARD_STYLE: &str =
 /// A row's look: the old card's row padding around the name.
 const ROW_STYLE: &str = "padding: 8px 12px;";
 
-/// A name's look: the artboard's name line.
-const NAME_STYLE: &str = "font-size: 13px; color: var(--canvas-text);";
-
 /// The two row fills of the zebra: the light row over the dark one, both
 /// opaque and both away from the pane, so the card reads as one box.
 const CAST_LIGHT_ROW: &str = "#2e383c";
 const CAST_DARK_ROW: &str = "#232a2e";
-
-/// A role's look: the name line's size in the muted tone, at the row's right
-/// end.
-const ROLE_STYLE: &str = "font-size: 13px; color: var(--canvas-muted);";
 
 /// The props of the cast card (the `LibraryHeroCast` props, in order).
 #[derive(Props, Debug, Clone, PartialEq)]
@@ -47,6 +41,9 @@ pub(in crate::window::components::hero) struct LibraryHeroCastProps {
 /// alternating the artboard's two fills.
 #[component]
 pub(in crate::window::components::hero) fn LibraryHeroCast(props: LibraryHeroCastProps) -> Element {
+    // A member's name and its role are prose, so both paint the body role (D1 of
+    // `gui-ui-refresh`), and only the tone tells them apart.
+    let name_type = TypeRole::Body.css();
     rsx! {
         div {
             class: "flex flex-col",
@@ -65,14 +62,14 @@ pub(in crate::window::components::hero) fn LibraryHeroCast(props: LibraryHeroCas
                             ..vec![Attribute::new(own(props.attr, "cast-member"), "", None, false)],
                             span {
                                 class: "min-w-0",
-                                style: "{NAME_STYLE}",
+                                style: "{name_type} color: var(--canvas-text);",
                                 ..vec![Attribute::new(own(props.attr, "cast-name"), "", None, false)],
                                 "{name}"
                             }
                             if let Some(role) = role {
                                 span {
                                     class: "min-w-0 text-right",
-                                    style: "{ROLE_STYLE}",
+                                    style: "{name_type} color: var(--canvas-muted);",
                                     ..vec![Attribute::new(own(props.attr, "cast-role"), "", None, false)],
                                     "{role}"
                                 }

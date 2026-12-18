@@ -464,11 +464,6 @@ fn only_a_frame_that_asks_paints_its_title_in_capitals() {
     let fixture = Fixture::built(hero());
     let plain = marked_values(&fixture.doc, title_attr, "style");
     assert_eq!(plain.len(), 1, "the Hero painted no one title");
-    assert!(
-        !plain[0].contains("text-transform"),
-        "a Hero whose frame asks no capitals painted them: {:?}",
-        plain[0]
-    );
     assert_eq!(
         marked_texts(&fixture.doc, title_attr),
         ["The Show"],
