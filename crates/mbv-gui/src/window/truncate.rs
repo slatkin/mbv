@@ -29,7 +29,7 @@ use parley::style::{FontFamily, FontWeight, LineHeight, StyleProperty};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::window::input::f32_from_f64;
-use crate::window::net::font_bytes;
+use crate::window::net::FACES;
 
 /// The text style a call site measures (D12): the size, weight, and letter
 /// spacing the class string names. `TextStyle::sans(13.0, 500.0)` is the port
@@ -86,8 +86,7 @@ impl Measure {
     /// bytes.
     fn new() -> Self {
         let mut fonts = parley::FontContext::default();
-        for face in FACE_FILES {
-            let bytes = font_bytes(face).expect("every listed face is bundled");
+        for &(_, bytes) in FACES {
             fonts.collection.register_fonts(
                 parley::fontique::Blob::from(decode_font_bytes(bytes).into_owned()),
                 None,
@@ -161,14 +160,6 @@ impl Measure {
 /// multiple of the font size. The face's own metrics are shorter, so a measure
 /// on them would size the bubble short of the line it paints.
 const TOOLTIP_LINE_HEIGHT: f32 = 1.35;
-
-/// The four bundled face files (D11), as `net.rs` serves them.
-const FACE_FILES: &[&str] = &[
-    "lexend-deca-latin-300-normal.woff2",
-    "lexend-deca-latin-400-normal.woff2",
-    "lexend-deca-latin-500-normal.woff2",
-    "lexend-deca-latin-600-normal.woff2",
-];
 
 /// The width of `text` at `style`, in CSS pixels, on one line: the measure
 /// the fit and the tab bar's overflow window share.

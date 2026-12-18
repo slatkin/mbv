@@ -248,19 +248,24 @@ fn fetch_font(url: &Url, handler: Box<dyn NetHandler>, loads: &NetLoads) {
     }
 }
 
-/// The vendored WOFF2 bytes for `file` (D7, D11): the four Latin faces of
-/// `Lexend Deca` (weights 300, 400, 500, 600), the one family the window paints
-/// (D1 of `gui-ui-refresh`). The ellipsis measure (`window/truncate.rs`)
-/// registers the same bytes.
+/// The bundled WOFF2 faces (D7, D11): the file name the `mbv-asset` route
+/// answers for, and the bytes. The four Latin weights of `Lexend Deca` are the
+/// one family the window paints (D1 of `gui-ui-refresh`), and the ellipsis
+/// measure (`window/truncate.rs`) registers the same bytes.
+pub(crate) const FACES: &[(&str, &[u8])] = &[
+    ("lexend-deca-latin-300-normal.woff2", FONT_LEXEND_DECA_300),
+    ("lexend-deca-latin-400-normal.woff2", FONT_LEXEND_DECA_400),
+    ("lexend-deca-latin-500-normal.woff2", FONT_LEXEND_DECA_500),
+    ("lexend-deca-latin-600-normal.woff2", FONT_LEXEND_DECA_600),
+];
+
+/// The vendored WOFF2 bytes for `file` (D7, D11): a face of [`FACES`], or the
+/// secret field's disc face, which the route serves and no measure shapes.
 pub(crate) fn font_bytes(file: &str) -> Option<&'static [u8]> {
-    match file {
-        "lexend-deca-latin-300-normal.woff2" => Some(FONT_LEXEND_DECA_300),
-        "lexend-deca-latin-400-normal.woff2" => Some(FONT_LEXEND_DECA_400),
-        "lexend-deca-latin-500-normal.woff2" => Some(FONT_LEXEND_DECA_500),
-        "lexend-deca-latin-600-normal.woff2" => Some(FONT_LEXEND_DECA_600),
-        "mbv-password-dots.woff2" => Some(FONT_PASSWORD_DOTS),
-        _ => None,
+    if let Some((_, bytes)) = FACES.iter().find(|(name, _)| *name == file) {
+        return Some(bytes);
     }
+    (file == "mbv-password-dots.woff2").then_some(FONT_PASSWORD_DOTS)
 }
 
 const FONT_LEXEND_DECA_300: &[u8] =
