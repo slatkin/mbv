@@ -13,6 +13,7 @@
 //! its contracts are unit tests.
 
 use crate::bridge::layout::LayoutSize;
+use crate::window::tokens::TypeRole;
 use crate::window::tooltip::hover::TooltipRect;
 use crate::window::truncate::{TextStyle, measure_text_box};
 
@@ -46,11 +47,11 @@ const WIDTH_CUSHION: f32 = 2.0;
 /// measures a box.
 const LEAST_CONTENT_WIDTH: f32 = 1.0;
 
-/// The width of one bubble's text, in CSS pixels: 12 px at weight 500 (design
-/// D4).
+/// The width of one bubble's text, in CSS pixels: the small prose role, which
+/// the bubble's rule paints too (design D4, and D1 of `gui-ui-refresh`).
 #[must_use]
 fn tooltip_style() -> TextStyle {
-    TextStyle::sans(12.0, 500.0)
+    TypeRole::SmallProse.text_style()
 }
 
 /// Where the root's layer paints the bubble (design D4), in window coordinates.

@@ -22,6 +22,7 @@ use crate::window::components::control::checkbox::{Checkbox, CheckboxLook};
 use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint, glyph_box};
 use crate::window::components::control::style::{ControlFace, control_style, press};
 use crate::window::components::cursor_reveal::cursor_reveal;
+use crate::window::tokens::TypeRole;
 use crate::window::truncate::{TextStyle, Truncate};
 
 /// The entry row's mark box and stroke.
@@ -57,11 +58,10 @@ impl RowLook {
     }
 
     /// The label's measure style, `None` for a look that paints its label
-    /// untruncated.
+    /// untruncated. A row's label is body text (D1 of `gui-ui-refresh`).
     fn text(self) -> Option<TextStyle> {
         match self {
-            Self::Entry => Some(TextStyle::sans(14.0, 400.0)),
-            Self::Choice => Some(TextStyle::sans(13.0, 400.0)),
+            Self::Entry | Self::Choice => Some(TypeRole::Body.text_style()),
             Self::Word | Self::Nav => None,
         }
     }
@@ -169,7 +169,7 @@ pub fn Row(props: RowProps) -> Element {
             Truncate {
                 text: trailing,
                 class: "flex-none".to_owned(),
-                style: TextStyle::sans(14.0, 400.0),
+                style: TypeRole::Body.text_style(),
                 css: "color: var(--control-detail-ink);".to_owned(),
             }
         }

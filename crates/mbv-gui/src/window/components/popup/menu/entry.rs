@@ -19,6 +19,7 @@ use crate::window::components::control::checkbox::Checkbox;
 use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint};
 use crate::window::components::popup::menu::MenuLook;
 use crate::window::icons::{AudioLines, Check, ChevronsRight};
+use crate::window::tokens::TypeRole;
 use crate::window::truncate::{TextStyle, Truncate};
 
 /// The leading mark a menu entry paints.
@@ -232,9 +233,10 @@ fn row_checked(look: MenuLook, mark: Option<MenuMark>) -> Option<bool> {
 
 /// The label's measure: `Truncate` takes the numbers rather than CSS, so the box
 /// names the same face the entry tokens do. Only the row menu and the popover
-/// cut their labels, and both paint them at 13 px and 400.
+/// cut their labels, and both paint them in the body role (D1 of
+/// `gui-ui-refresh`).
 fn label_text() -> TextStyle {
-    TextStyle::sans(13.0, 400.0)
+    TypeRole::Body.text_style()
 }
 
 /// The leading mark's paint, in the control's checkbox look for the menu's own

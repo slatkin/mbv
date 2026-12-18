@@ -24,6 +24,7 @@ use crate::window::components::speaker_control::SpeakerControl;
 use crate::window::icons::Search;
 use crate::window::service_mark::{ServiceMark, ServiceMarkIcon};
 use crate::window::theme::{EfToken, canvas_var, ef_var, role_var};
+use crate::window::tokens::TypeRole;
 use crate::window::truncate::{TextStyle, Truncate};
 
 impl BarSlot {
@@ -171,7 +172,7 @@ impl BarText {
             style.push_str("font-family: var(--font-mono); ");
         }
         if self.bold {
-            style.push_str("font-weight: 700; ");
+            style.push_str("font-weight: var(--type-body-strong-weight); ");
         }
         if let Some(measure) = self.truncate {
             return rsx! {
@@ -428,9 +429,8 @@ impl BarMark {
         }
     }
 
-    /// The mark, then its name in the Settings title's heading look (user
-    /// request 2026-12-06): mono, 14 px, weight 400, 0.14em tracking, upper
-    /// case.
+    /// The mark, then its name in the heading role (D1 of `gui-ui-refresh`): a
+    /// name paints in the sans face, not in the mono one.
     fn paint(self) -> Element {
         let label = self.name;
         rsx! {
@@ -439,8 +439,7 @@ impl BarMark {
                 style: "gap: 12px;",
                 ServiceMarkIcon { mark: self.mark }
                 span {
-                    class: "font-mono",
-                    style: "font-size: 14px; font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; color: var(--canvas-heading);",
+                    style: format!("{} color: var(--canvas-heading);", TypeRole::Heading.css()),
                     "data-library-list-mark-name": "",
                     "{label}"
                 }
