@@ -140,23 +140,28 @@ pub(super) fn workspace_rows(
             let section = section_of(row, &mut position, look, open, &frame.id);
             let mut painted =
                 ListRow::from_frame(row.clone(), WorkspaceCells::new(fit, look, section));
-            let (block, gap_above) = painted
-                .extra
-                .section()
-                .map_or((false, false), |section| (section.block, section.gap_above));
-            // The open season's block (design D5): the level adds its height
-            // to that one row.
-            if block {
-                painted.extra_height += SECTION_BLOCK_HEIGHT;
-            }
-            // The block gap above a season (design D3).
-            if gap_above {
-                painted.extra_height += SEASON_BLOCK_GAP;
-            }
-            // The episode gap above an episode block (design D3).
-            if look == WorkspaceLook::Seasons && row.role == GuiRowRole::Leaf {
-                painted.extra_height += SEASON_EPISODE_GAP;
-            }
+            // The painted pixels the row adds to its role's height (design D3,
+            // D5): the open season's block and the block gap above a season on
+            // a header row, and the episode gap above an episode block.
+            painted.extra_height = match painted.extra.section() {
+                Some(section) => {
+                    let block = if section.block {
+                        SECTION_BLOCK_HEIGHT
+                    } else {
+                        0.0
+                    };
+                    let gap_above = if section.gap_above {
+                        SEASON_BLOCK_GAP
+                    } else {
+                        0.0
+                    };
+                    block + gap_above
+                }
+                None if look == WorkspaceLook::Seasons && row.role == GuiRowRole::Leaf => {
+                    SEASON_EPISODE_GAP
+                }
+                None => 0.0,
+            };
             painted
         })
         .collect()
