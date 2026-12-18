@@ -293,12 +293,14 @@ pub fn ChipsAndBadge(props: ChipsAndBadgeProps) -> Element {
             if let Some(badge) = props.episode_badge.as_ref() {
                 // The art badge is a label (design D7 of `gui-ui-refresh`), so
                 // it paints the label role: the mono face in caps with the
-                // role's tracking. Its fill stays the canvas's for now.
+                // role's tracking, on the column's solid dim fill. Its value
+                // keeps its data-type hue.
                 span {
                     class: "shrink-0",
                     style: format!(
-                        "{} padding: 3px 6px; border-radius: 4px; background: var(--mbv-background); color: var(--canvas-type-count);",
-                        TypeRole::Label.css()
+                        "{} padding: 3px 6px; border-radius: 4px; background: {}; color: var(--canvas-type-count);",
+                        TypeRole::Label.css(),
+                        ef_var(EfToken::BgDim)
                     ),
                     "{badge}"
                 }

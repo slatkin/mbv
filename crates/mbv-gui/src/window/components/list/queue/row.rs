@@ -81,27 +81,15 @@ const RING: RingGeometry = RingGeometry {
 };
 
 /// The colour set one queue row paints in (design D3): the now-playing row's
-/// green title and green ring on the active fill, a played row's grey title at
-/// the plain body role, and every other row the primary text at the medium body
-/// role. The ordinal and the ring's track are shared.
+/// green title and green ring on the active fill, a played row's grey title,
+/// and every other row the primary text. Every title paints the medium body
+/// role (design D7 of `gui-ui-refresh`). The ordinal and the ring's track are
+/// shared.
 struct RowLook {
     title: &'static str,
-    title_role: TypeRole,
     ordinal: &'static str,
     track: &'static str,
     fill: &'static str,
-}
-
-/// The title's role (D1 of `gui-ui-refresh`, design D7's queue column): a queue
-/// title is a name, so it never paints the mono face. A row that carries no play
-/// state — the now-playing row, and a music row the played look is exempt from —
-/// and an unplayed one paint the medium body role, and a played row the plain
-/// body role, so a played title stays the lighter one it has always been.
-fn title_role(play: Option<RowPlay>) -> TypeRole {
-    match play {
-        Some(RowPlay::Played) => TypeRole::Body,
-        Some(RowPlay::Unplayed) | None => TypeRole::BodyMedium,
-    }
 }
 
 /// The row's one look, so the title and the ring read one state: the
@@ -113,7 +101,6 @@ fn row_look(cells: &QueueCells) -> RowLook {
     if matches!(cells.state, GuiSemanticState::NowPlaying { .. }) {
         return RowLook {
             title: ef_var(EfToken::Green),
-            title_role: title_role(None),
             ordinal: ef_var(EfToken::Grey2),
             track: ef_var(EfToken::Bg2),
             fill: ef_var(EfToken::Green),
@@ -125,7 +112,6 @@ fn row_look(cells: &QueueCells) -> RowLook {
     let title = play.map_or(ef_var(EfToken::Fg), RowPlay::title_tone);
     RowLook {
         title,
-        title_role: title_role(play),
         ordinal: ef_var(EfToken::Grey2),
         track: ef_var(EfToken::Bg2),
         fill: ef_var(EfToken::Orange),
@@ -244,7 +230,10 @@ pub(super) fn queue_row(paint: &LevelRow<'_, QueueCells>) -> Element {
     // hover can repaint a played row's grey in the primary text. The title
     // paints and measures the one role (D1 of `gui-ui-refresh`), so its cut
     // lands where the paint shows it.
-    let title_css = format!("{} color: var(--queue-title-tone);", look.title_role.css());
+    let title_css = format!(
+        "{} color: var(--queue-title-tone);",
+        TypeRole::BodyMedium.css()
+    );
     // The right column: the duration and its mark, and the ring before them, in
     // the small number role — a time is a number (D1 of `gui-ui-refresh`). The
     // stylesheet's hover releases the column's width and hides the trail, so
@@ -289,7 +278,7 @@ pub(super) fn queue_row(paint: &LevelRow<'_, QueueCells>) -> Element {
                     text: cells.title.clone(),
                     class: "min-w-0 flex-1",
                     css: title_css,
-                    style: look.title_role.text_style(),
+                    style: TypeRole::BodyMedium.text_style(),
                     attrs: vec![Attribute::new("data-list-title", "", None, false)],
                 }
                 span {
