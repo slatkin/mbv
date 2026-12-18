@@ -1,18 +1,40 @@
 ## Why
 
-The GUI's library screens use many type sizes, a mono face for titles, and colours that have no fixed job. Thus the screens are hard to scan. The agreed design spec ("mbv UI refresh — type, colour and carousel spec", Claude Doc `HzWZF5cViFUcniVEji3X2a`) and its canvas (`32NYDqD48W1Ybr7f5wpnt5`, boards `Main`, `CardStates`, `TypeColour`) give one type scale, colour tokens with fixed roles, an art-only Recent carousel card with its titles on the still, and a season list in which each season is its own block.
+The GUI facelift is dropped (user decision 2026-12-18). The window keeps its
+pre-refresh layout, spacing, and colours. Three problems remain.
+
+1. **The window bundles two families.** IBM Plex Sans paints text and JetBrains
+   Mono paints numbers, caps runs, and names. The mono face makes a name or a
+   title hard to read, and the two families do not match.
+2. **The carousel card holds its still back.** The card is 204 px tall: a 148 px
+   still and a 56 px title band under it. The band takes 56 px from the still,
+   and it puts the title away from the art it names.
+3. **The seasons run together.** The series Hero paints every season as one run
+   of rows. A season header looks like an episode row, so the seasons are hard
+   to tell apart.
 
 ## What Changes
 
-- **One type scale, app-wide.** Five sizes (11, 12, 14, 16, 20 px), two families (IBM Plex Sans, IBM Plex Mono), three weights (400, 500, 600). Mono is only for numbers and 11 px labels. Titles are never mono. Letter-spaced capitals only at the label size. The rule applies to every screen, Settings, Snapcast, Playlists, menus, dialogs, and toasts included.
-- **The mono face changes from JetBrains Mono to IBM Plex Mono.** The binary bundles IBM Plex Mono 400 and 500 and stops bundling the four JetBrains Mono faces.
-- **One tokens module.** The type scale and the colour roles are in one Rust module and one `:root` token block in `assets/app.css`. Per-component values point at those tokens.
-- **Colour roles are added, and nothing is removed.** The Everforest Dark Hard roles of the spec (bg_dim, bg0, bg1, bg2, bg_blue, fg, grey2, green, yellow, aqua) paint where the spec names them. The colour-by-data-type system (time, date, count, label, secondary, role hues) and the Queue's progress colours stay as they are (user decision 2026-12-17). No text uses grey1 or a colour below 4.5:1 on its background.
-- **Library accents.** Each library tab gets an accent by its library kind. The accent paints the tab's Service icon (it replaces the colour dot of the canvas), the active tab's underline, the active shelf tab's underline and count pill tint, the open letter group's chevron and label, and the carousel card's hover ring and Play button.
-- **Top-bar tabs show their Service icon** (Emby, Audiobookshelf, Subsonic, RSS or Feed platform) before the label, in the library accent. The Library list header keeps its Service mark and shows no library name.
-- **Recent carousel card.** The card is the art alone at one fixed height. The title and the subtitle paint on the art in an opaque bottom band (the "solid band" scrim). The card shows four states: unplayed, hover or selected, in progress, and watched. The hover Play and Enqueue controls stay.
-- **Summary panel.** The previous and next controls move from the sides of the strip into the panel's toolbar row, so the cards use the full width. The panel's fixed body gets shorter, to one card's height. Thus List mode shows three rows, not five.
-- **Detail pane season split.** Each season of a series Hero is its own block, with a gap between blocks. Each season header shows the season's total runtime beside its episode count when the season's episodes have arrived. The season overview, the header's hover Play, Shuffle and Enqueue, and the accordion stay.
+- **The window uses one family: Lexend Deca.** The binary bundles Lexend Deca
+  300, 400, 500, and 600 as woff2 for Blitz, with its OFL text. IBM Plex Sans
+  and JetBrains Mono go. The sizes, weights, and tracking of the canvas apply
+  at the existing level tokens and part constants. Durations, times, and counts
+  take tabular figures. No type-role module, no tokens module, and no new
+  colour role are added.
+- **The carousel card carries its titles on its still.** The still keeps the
+  height of the pre-refresh art box. The show title and the episode line paint
+  on the image over a scrim. One constant selects the scrim: a solid band (the
+  default, because mbv keeps its no-transparency rule) or a gradient. The card
+  shows four states: unplayed, hover or focus, in progress, and watched.
+- **Each season of a series Hero is its own block.** A gap separates the
+  seasons. A season header carries the season's colour on its bottom edge,
+  open or closed. Each episode is its own block: a title line and a synopsis
+  line. The old runtime total and the `Seasons` label are not built.
+
+Nothing else moves. The column layout, the tree and its behaviour, the season
+chips and tray in the tree, every existing colour, the top bar, the letter
+groups, the show and child rows, the detail-pane buttons, the carousel's side
+controls, and the panel's header and body keep their pre-refresh form.
 
 ## Capabilities
 
@@ -22,18 +44,40 @@ The GUI's library screens use many type sizes, a mono face for titles, and colou
 
 ### Modified Capabilities
 
-- `gui-library-summary-panel`: the carousel card shows its titles over its art; the previous and next controls sit in the panel's toolbar row; List mode shows three rows in the shorter fixed body.
-- `gui-client`: the Shows series Hero shows each season as a separate block, and each season header shows the season's total runtime.
+- `gui-library-summary-panel`: a carousel card shows its titles on its art, at
+  one height for every card, with its played state on the card.
+- `gui-client`: each season of a series Hero is its own block, and each episode
+  row is its own block.
 
-The type scale, the colour roles, the accents, the tab icons, and the card states are paint. By ADR 0031 they are not spec text, and they need no spec delta.
+The type sizes, weights, tracking, colours, radii, and the scrim variant are
+paint. By ADR 0031 they are not spec text, and they need no spec delta.
+
+## Non-Goals
+
+- No facelift: no new layout, no new spacing, no new colour role, and no accent
+  per library.
+- No `TypeRole` module and no tokens module. The sizes go on the tokens and the
+  part constants that already carry them.
+- No move of the carousel's previous and next controls into the toolbar.
+- No three-row List mode. List mode keeps its five rows.
+- No season runtime total and no `Seasons` label in the detail pane.
+- No en dash in a letter group. The hyphen stays.
 
 ## Impact
 
-- `crates/mbv-gui/assets/app.css`, `assets/app.generated.css` (`make gui-css`), `assets/fonts/`, and `src/window/net.rs` (the bundled faces).
-- `crates/mbv-gui/src/window/theme.rs` and a new tokens module. The type constants of about 59 window files move onto the tokens.
-- `src/window/components/library_top_bar.rs` and BAR BASE's tab slot (the tab icon and the accent).
-- `src/window/components/list/summary_panel/` (card, toolbar, body height) and `list/library/tree/` (the letter-group header).
-- `src/window/components/list/workspace/section_header.rs`, `episode_row.rs`, `heights.rs` (the season blocks).
-- Bridge frames: `GuiLibraryTabFrame` gets the tab's Service mark and accent, and the library section gets the active destination's accent. The core computes both from the destination kind. The core computes each season's runtime total.
-- `docs/architecture/gui-client.md` ("Text and icons", the stylesheet notes, the summary panel, the series Hero season band), `CONTEXT.md` (new term *Library accent*).
-- No new crate dependency. One new font asset: `@fontsource/ibm-plex-mono` 5.3.2 (OFL-1.1).
+- `crates/mbv-gui/assets/fonts/`: four Lexend Deca woff2 files and its OFL
+  text; the four JetBrains Mono files and the three IBM Plex Sans files go.
+- `crates/mbv-gui/assets/app.css` and `assets/app.generated.css`
+  (`make gui-css`): the `@font-face` rules, `--font-sans` and `--font-mono`,
+  the size and weight tokens, and `font-variant-numeric`.
+- `crates/mbv-gui/src/window/net.rs` (the font route and the `include_bytes!`
+  constants), `src/window/truncate.rs` (the face list of the measure), and the
+  paint sites that carry a size, a weight, or a letter spacing.
+- `src/window/components/list/summary_panel/carousel.rs` (split into
+  `carousel.rs` and `carousel/card.rs`).
+- `src/window/components/list/workspace/section_header.rs`, `episode_row.rs`,
+  `heights.rs`, `source.rs` (the season split).
+- `docs/architecture/gui-client.md` ("Text and icons", the stylesheet notes,
+  the summary panel paragraph, the series Hero season band).
+- No new crate dependency. One new font asset: `@fontsource/lexend-deca`
+  (OFL-1.1), latin subset.

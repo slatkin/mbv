@@ -1,68 +1,169 @@
 # Tasks
 
-Paths are under `crates/mbv-gui/` unless they start with `docs/`, `openspec/`, or `CONTEXT.md`. Run `make format` after each Rust change, and `make gui-css` after each task that adds a class string to the Rust sources. A unit does not need to build or pass the gates when its task says which later task completes the work. This change adds no tests. When a changed value breaks an existing test that checks a style or a size, delete that check. Do not update it. Existing behaviour tests stay, and they change only to find a part in its new place.
+Paths are under `crates/mbv-gui/` unless they start with `docs/`, `openspec/`,
+or `CONTEXT.md`. Run `make format` after each Rust change, and `make gui-css`
+after each task that adds or changes a class string in the Rust sources or a
+token in `assets/app.css`. A unit does not need to pass the full gates when its
+task names the later task that completes the work. This change adds no tests.
+When a changed value breaks an existing test that checks a style or a size,
+delete that check. Do not update it. Existing behaviour tests stay, and they
+change only to find a part in its new place. Each task names its own sites:
+run the `rg` hint first, because a line number in this file dates quickly.
 
-## 1. Faces and tokens
+## 1. One family: Lexend Deca
 
-- [x] 1.1 Add `assets/fonts/ibm-plex-mono-latin-400-normal.woff2`, `ibm-plex-mono-latin-500-normal.woff2` (from `@fontsource/ibm-plex-mono` 5.3.2, the package's `files/` entries) and `ibm-plex-mono-OFL-1.1.txt`. Remove the four `jetbrains-mono-*.woff2` files and `jetbrains-mono-OFL-1.1.txt`. In `src/window/net.rs`, change the `include_bytes!` constants and the font route match to the two Plex Mono files. In `src/window/truncate.rs`, register the two Plex Mono faces in place of the JetBrains Mono faces (design D2). Verify: `make checks PKG=mbv-gui` passes and the net route tests in `src/window/net` still pass with the new file names.
-- [x] 1.2 In `assets/app.css`, replace the four JetBrains Mono `@font-face` rules with the two IBM Plex Mono rules, set `--font-mono: 'IBM Plex Mono', ui-monospace, monospace`, and add the `:root` type block of design D1 (`--type-<role>-family/-size/-line/-weight/-tracking/-case` for the ten roles), and the new `--ef-bg-blue`, `--ef-blue`, `--ef-yellow`, `--ef-purple` roles, the seven `--accent-*` and `--accent-tint-*` tokens of D4, and `--canvas-type-repeat-opacity: 0.9` (D3). Run `make gui-css`. Verify: `every_ef_token_names_a_stylesheet_property` passes once task 1.3 adds the variants.
-- [x] 1.3 Create `src/window/tokens.rs`: `TypeRole` with the ten roles of design D1, `TypeRole::css()` returning the declaration string that reads the `--type-*` properties, and `TypeRole::text_style()` returning the matching `TextStyle`. Move `EfToken` and `ef_var` from `theme.rs` to `tokens.rs`, add `BgBlue`, `Blue`, `Yellow`, `Purple`, and re-export them from `theme.rs` so no caller changes. Remove `HEADING_STYLE` from `theme.rs` only in task 2.6, where its last caller moves. Verify: `make test PKG=mbv-gui` passes.
+- [ ] 1.1 Bundle the new faces and register them. Add
+  `assets/fonts/lexend-deca-latin-{300,400,500,600}-normal.woff2` and
+  `lexend-deca-OFL-1.1.txt` from the `@fontsource/lexend-deca` package (latin
+  subset, `files/` entries). Remove the four `jetbrains-mono-*.woff2` files and
+  their OFL text, and the three `ibm-plex-sans-*.woff2` files and their OFL
+  text. Keep `mbv-password-dots.woff2`: it is a glyph face. In
+  `src/window/net.rs`, change the `include_bytes!` constants and the `font_bytes`
+  match to the four new files. In `src/window/truncate.rs`, change `FACE_FILES`
+  to the four faces and point both `TextStyle` constructors at `Lexend Deca`
+  (the names `sans` and `mono` stay, so no call site changes). In
+  `assets/app.css`, replace the seven `@font-face` rules with five (the four
+  weights and the password dots), set `--font-sans` and `--font-mono` to
+  `'Lexend Deca'` (design D1), and run `make gui-css`. Hint:
+  `rg -n "jetbrains|plex|woff2|FACE_FILES|font-sans|font-mono" crates/mbv-gui/src crates/mbv-gui/assets/app.css`.
+  Verify: `make checks PKG=mbv-gui` passes, the net route tests pass with the
+  new file names, and `rg -n -i "jetbrains|ibm plex" crates/mbv-gui` finds
+  nothing.
 
-## 2. Type scale migration
+- [ ] 1.2 Apply the size, weight, and tracking table of design D1 at the
+  existing level tokens and part constants. In `assets/app.css`, the size and
+  weight tokens (`--control-*`, `--list-heading-*`, `--list-rail-letter-*`,
+  `--bar-font-*`, `--field-*`, `--menu-entry-*`, `--dialog-*`, `--settings-*`,
+  `--dropdown-font-*`) take the canvas values, and no rule keeps a literal
+  `font-size` or `font-weight`. In Rust, the part constants take them:
+  `TREE_ROW_FONT_PX`, `LEAF_ROW_FONT_PX`, `LIBRARY_ROW_TITLE_WEIGHT`
+  (`components/tree_row.rs`, `library.rs`), `TITLE_FONT_PX`, `FACTS_FONT_PX`,
+  `LABEL_FONT_PX`, `LABEL_WEIGHT`, `COUNT_FONT_PX`
+  (`list/library/tree/{branch,band}.rs`), `WORKSPACE_ROW_FONT_PX`,
+  `DESCRIPTION_FONT_PX`, `DESCRIPTION_LINE_HEIGHT`, `HEADER_FONT_PX`
+  (`list/workspace/{row,heights,section_header}.rs`), `HERO_TITLE_PX`
+  (`hero/frame.rs`), `OVERVIEW_FONT_PX` (`hero/overview.rs`), `META_STYLE`
+  (`hero/meta.rs`), `COLUMN_FONT_PX`, `SMALL_FONT_PX` (`list/queue/row.rs`),
+  `TAB_LABEL_FONT_PX`, `TAB_LABEL_WEIGHT`, `TAB_LABEL_TRACKING_EM`,
+  `TAB_COUNT_FONT_PX` (`list/summary_panel/header.rs`), `CARD_SUBTITLE_FONT_PX`
+  (`list/summary_panel/carousel.rs`), `NOTICE_FONT_PX` (`list/notice.rs`), and
+  the drag preview's constants (`list_drag/preview.rs`). Every literal
+  `font-size` or `font-weight` in a Rust style string takes the canvas value for
+  that text, or a part constant where two sites share it. Remove the mono face
+  and its 0.14em tracking from `HEADING_STYLE` in `theme.rs`, so a name or a
+  title never paints on the caps face. A size the canvas does not name keeps
+  its current value. Hint:
+  `rg -n "_FONT_PX|_WEIGHT|TRACKING|font-size|font-weight" crates/mbv-gui/src/window crates/mbv-gui/assets/app.css`.
+  Verify: `make gui-css`, then `make test PKG=mbv-gui` passes.
 
-Each task moves its files' sizes, weights, faces, letter spacing, and `TextStyle` calls to `TypeRole` (Rust) or to `var(--type-…)` (CSS level tokens), by the role table of design D1. A 13 px value goes to 14 (control or row text) or 12 (count or caption). Mono stays only on numbers and labels; a title or a name on mono moves to Sans. When a changed value breaks an existing test that checks a style or a size, delete that check. Do not update it.
+- [ ] 1.3 Tabular figures on every duration, time, and count. Lexend Deca is
+  proportional, so each such site needs `font-variant-numeric: tabular-nums`;
+  the two rules that already carry it in `assets/app.css` are the model. Hint:
+  `rg -n "tabular-nums|font-variant-numeric" crates/mbv-gui/src crates/mbv-gui/assets/app.css`.
+  Verify: `make gui-css`, then `make test PKG=mbv-gui` passes.
 
-- [x] 2.1 CSS level tokens in `assets/app.css`: every `--control-*`, `--dialog-*`, `--menu-entry-*`, `--bar-font-*`, `--settings-*` size and weight, `--field-*-size`, `--dropdown-font-*`, `--list-heading-*`, `--list-rail-letter-*`, and every literal `font-size` or `font-weight` in a rule, takes a `var(--type-…)` value. Run `make gui-css`. Verify: `rg -n "font-size: *[0-9]|font-weight: *[0-9]" assets/app.css` lists only lines inside the `:root` type block.
-- [x] 2.2 BAR, CONTROL, FIELD, POPUP levels: `components/bar/{paint,style,tabs}.rs`, `components/control/{pick_button,row,style}.rs`, `components/field/{look,style}.rs`, `components/popup/{button,entry,range}.rs`, `tooltip/place.rs`. Verify: `make test PKG=mbv-gui` passes.
-- [x] 2.3 LIST base and LIBRARY LIST: `components/list/host.rs`, `list/host/{cells,tile}.rs`, `list/row.rs`, `list/notice.rs`, `list/library/rail.rs`, `list/library/header.rs`, `list/library/tree/{band,branch,leaf,root,paint}.rs`, `components/tree_row.rs`, `components/library_list_notice.rs`, `src/window/library.rs`, `components/list_drag/preview.rs`. Verify: `make test PKG=mbv-gui` passes.
-- [x] 2.4 QUEUE and the Queue column: `list/queue/*` type sites, `components/queue_playback_panel.rs`, `queue_playback_panel/{art_stage,scrubber}.rs`, `components/{folded_queue,queue_footer,track_chips}.rs`, `components/panel/{rail,strip}.rs`. The now-playing title moves from mono 700 to `Heading`. Add the `Now playing` label (`Label`, `EfToken::Green`) above the now-playing title (design D7). Verify: `make test PKG=mbv-gui` passes.
-- [x] 2.5 WORKSPACE type sites that group 5 does not rewrite: `list/workspace/{header,row,view}.rs`, and `list/snapcast/*`, `list/slider.rs` type sites. Verify: `make test PKG=mbv-gui` passes.
-- [x] 2.6 HERO: `components/hero/{art,cast,fact_rows,frame,meta,overview,section}.rs`. The Hero title moves from `HEADING_STYLE` to `TypeRole::Title`; the description to `Paragraph`. Remove `HEADING_STYLE` from `theme.rs` when its last caller is gone, and change `section_header_text_style` callers to `TypeRole::Heading.text_style()`. Verify: `make checks PKG=mbv-gui` passes with no unused item.
-- [x] 2.7 Screens: `components/{settings_screen,settings_sidebar,playlists,toast_stack}.rs`, `components/settings_row/{card,row,style,well}.rs`, `components/snapcast/state_view.rs`, and every other `settings_*` component with a type literal. Verify: `make test PKG=mbv-gui` passes.
-- [x] 2.8 Summary panel type sites that group 4 does not rewrite: `list/summary_panel/{header,list_mode}.rs`. Verify: `make test PKG=mbv-gui` passes.
+- [ ] 1.4 Measure the detail-pane button gap, and record the decision. The
+  actions row in `src/window/components/hero/frame.rs` holds Play, Shuffle,
+  Enqueue, and the heart at `gap: 8px` today. Measure the four controls in
+  Lexend Deca at their own sizes, add three gaps, and compare the sum with the
+  content width at the pane's narrowest: `HERO_PANE_MIN_WIDTH_PX` (220 px, in
+  `src/window/resize.rs`) less the body's 32 px of padding, which is 188 px
+  (design D1). If 8 px fits, keep it; else set the row's gap to 6 px and record
+  the measured sum in a comment on the constant. Hint:
+  `rg -n "gap: 8px|HERO_PANE_MIN_WIDTH_PX|actions" crates/mbv-gui/src/window/components/hero/frame.rs crates/mbv-gui/src/window/resize.rs`.
+  Verify: `make test PKG=mbv-gui` passes, and the user sees one row of four
+  controls at the pane's narrowest in the live test.
 
-## 3. Colour roles and contrast
+## 2. The carousel card and its scrim
 
-- [x] 3.1 Move every text use of `EfToken::Grey1`, `--canvas-ordinal`, and `--canvas-faint` to `EfToken::Grey2` / `--ef-grey2` (design D3): `list/summary_panel/header.rs`, `list/library/tree/band.rs`, `components/play_mark.rs`, `list/queue/row.rs`, and every other text site `rg -n "Grey1|canvas-ordinal|canvas-faint"` finds. Border and glyph-stroke uses stay. Verify: `rg` shows no text colour on those tokens; `make test PKG=mbv-gui` passes.
-- [x] 3.2 Selected-row ink (design D3): on a `bg_blue` row, every typed segment (`components/typed_text.rs` called with the row's selected fact) and every `grey2` text paints `fg`. Change the tree's `--list-row-fill-selected` from `--ef-bg2` to `--ef-bg-blue` in the tree tokens. Verify: `make test PKG=mbv-gui` passes.
+- [ ] 2.1 Split the card painter out, and put the titles on the still. Move
+  `card`, `card_art`, and the card's constants (`CARD_HEIGHT_PX`,
+  `CARD_ART_HEIGHT_PX`, `CARD_RADIUS_PX`, `CARD_ICON_PX`, `CARD_PROGRESS_PX`,
+  `CARD_SUBTITLE_FONT_PX`, `FACE_STYLE`, `BAND_STYLE`, `LINE_STYLE`) and their
+  tests from `list/summary_panel/carousel.rs` to
+  `list/summary_panel/carousel/card.rs`; `carousel.rs` keeps the strip, the
+  geometry, the run, the stepping, and the wheel (design D2). The card is the
+  art alone at `CARD_ART_HEIGHT_PX`, so `CARD_HEIGHT_PX` goes. Add the scrim
+  constant and its two variants, with `Scrim::SolidBand` as the default, and
+  paint the show title (13/600, line 18) and the episode line (12/400, line 16)
+  on the art's lower part in `--ef-fg`, one `Truncate` line each. Keep the
+  panel's header, body, gutters, `CARD_GAP_PX`, and target widths as they are.
+  Hint: `rg -n "fn card|CARD_|FACE_STYLE|BAND_STYLE|LINE_STYLE" crates/mbv-gui/src/window/components/list/summary_panel`.
+  Verify: `make format`, `make gui-css`, `make test PKG=mbv-gui` passes, and
+  `make check-code-file-lines` passes.
 
-## 4. Library accent
+- [ ] 2.2 Paint the card's four states (design D2). The unplayed mark: a 9 px
+  `--ef-green` dot with a 2 px `--ef-bg-dim` border, 10 px from the top and
+  right edges. The hover and focus ring: a 2 px `--ef-green` border on the
+  always-present 2 px transparent border of an `inset: 0` span, so nothing
+  shifts and no `box-shadow` is used. The in-progress run: a 3 px `--ef-bg2`
+  band on the title band's top edge with a 3 px yellow (#DBBC7F) run at the
+  progress percent, from `episode_progress`. The watched state: both lines in
+  `--ef-grey2`, the title at weight 500, and a 20 px `--ef-bg-dim` circle with
+  a 12 px `--ef-grey2` Lucide `Check` 8 px inside the top and right edges. The
+  band paints no played mark of its own. Hint:
+  `rg -n "mark_of_row|episode_progress|CARD_PROGRESS_PX|PlayMark" crates/mbv-gui/src/window/components/list/summary_panel crates/mbv-gui/src/window/components/play_mark.rs`.
+  Verify: `make format`, `make gui-css`, `make test PKG=mbv-gui` passes, and
+  `make check-code-file-lines` passes.
 
-- [x] 4.1 Core: add `GuiLibraryAccent` (`Orange`, `Blue`, `Red`, `Purple`, `Yellow`, `Aqua`, `Green`) to `src/bridge/frame/library.rs`, and `library_accent` in `src/gui_core/gui_library/tabs.rs` with the mapping of design D4 (`config.is_feed_view_library` for Red). Add `mark: GuiServiceMarkFrame` and `accent: GuiLibraryAccent` to `GuiLibraryTabFrame`, and `accent: Option<GuiLibraryAccent>` to `GuiLibrarySection`. Verify: `make test PKG=mbv-gui` passes.
-- [x] 4.2 Window: map `GuiLibraryAccent` to its `--accent-*` and `--accent-tint-*` tokens in `src/window/tokens.rs`. Write `--library-accent` and `--library-accent-tint` on the Library panel's root from the section's accent. Verify: `make test PKG=mbv-gui` passes.
-- [x] 4.3 Top bar (`components/library_top_bar.rs`, BAR BASE's tab slot in `components/bar/tabs.rs`): each tab paints its `ServiceMark` at 16 px in its accent before the label, 8 px gap, 14 px padding; the bar is 56 px on `bg_dim`; the active tab is `BodyStrong` `fg` with a 2 px accent underline; tabs at rest are `BodyMedium` `grey2`. The Mini dropdown's rows paint the same icon. Verify: `make test PKG=mbv-gui` passes.
-- [x] 4.4 Letter-group header (`list/library/tree/band.rs` or the root row painter that paints the range): 44 px, 16 px chevron, range at `Heading` painted with an en dash in place of the hyphen (the key keeps the hyphen), count at `SmallNumber`; the open group's chevron and range read `--library-accent`; no row dividers. Tree row (`list/geometry.rs` `TREE_ROOT_ROW_HEIGHT` 48, 64 × 36 thumb radius 5, `BodyMedium`/`BodyStrong`, hover `bg1`). Verify: `make test PKG=mbv-gui` passes.
-- [x] 4.5 List header and child tray paint (design D7): filter field 36 px `bg_dim` with a 1 px `bg2` border and `Body` type; refresh control 36 px with a 1 px `bg2` border; Service mark unchanged and no name. Child tray: label `Body`, count `SmallNumber`, structure unchanged. Verify: `make test PKG=mbv-gui` passes.
+## 3. The season split in the detail pane
 
-## 5. Summary panel and carousel card
+- [ ] 3.1 Set the heights and the gaps: `SEASON_BLOCK_GAP` (18),
+  `SEASON_EPISODE_GAP` (6), `EPISODE_BLOCK_PADDING_Y` (9),
+  `SECTION_HEADER_HEIGHT` (34), and `DETAILED_ROW_HEIGHT` (74) in
+  `list/workspace/heights.rs`. Add each gap through `ListRow::extra_height` in
+  `list/row.rs`, and supply it per row in `list/workspace/source.rs`: a header
+  takes the block gap above itself except the first, and an episode block takes
+  the episode gap above and below itself (design D3). Hint:
+  `rg -n "extra_height|SECTION_HEADER_HEIGHT|DETAILED_ROW_HEIGHT" crates/mbv-gui/src/window/components/list`.
+  Verify: `make test PKG=mbv-gui` passes.
 
-- [x] 5.1 Panel geometry (`list/summary_panel.rs`, design D6): `SUMMARY_HEADER_HEIGHT_PX` = 34 (own constant), `SUMMARY_BODY_HEIGHT_PX` = 152, `ROWS_IN_VIEW` = 3, List viewport 144 px with 4 px padding above and below. Verify: `make test PKG=mbv-gui` passes.
-- [x] 5.2 Header row (`list/summary_panel/header.rs`, design D6): tabs 20 px apart with `Label` text and a `SmallNumber` count pill (active pill on `--library-accent-tint`, active underline 2 px `--library-accent`); toolbar order rolling-window switch, `All | Unplayed` segmented control for Hide played, `Carousel | List` segmented control, then — in Carousel mode only — the previous and next controls (32 px, 1 px `bg2` border, 4 px apart) with the `data-summary-prev` and `data-summary-next` markers. Verify: `make test PKG=mbv-gui` passes.
-- [x] 5.3 Strip (`list/summary_panel/carousel.rs`): remove the 28 px gutters and the stepping controls from the strip (they moved in 5.2, and the step handlers move with them through the panel's shared state); `CARD_GAP_PX` = 16; `CARD_HEIGHT_PX` = 136 for every shape; target widths unchanged. Verify: `make test PKG=mbv-gui` passes.
-- [x] 5.4 Card face (design D5): art fills the card (radius 8); opaque `bg_dim` band with title (`BodyStrong`) and subtitle (`SmallProse`), each one `Truncate` line; unplayed dot (10 px green, 2 px `bg_dim` border ring, 10 px from top and right); watched check (20 px `bg_dim` circle, 12 px `grey2` Lucide `Check`, 8 px inset) with both lines `grey2` and title `BodyMedium`; in-progress 3 px `bg2` band top border with the yellow run at the progress percent; played-art dim kept. Verify: `make test PKG=mbv-gui` passes.
-- [x] 5.5 Hover and selected (design D5): the accent ring (2 px border on an `inset: 0` span, radius 8) and the band's 2 px accent top border show on hover and on the card `frame.selected` names; a card with progress keeps its progress border; a display-only card shows neither. Add `look: HoverActionsLook` to `host::hover_actions` and `RowHoverActions` (`Row` for every existing caller, `Card` for the card): 44 px accent Play with an 18 px `bg_dim` glyph and a 32 px `bg_dim` Enqueue with an `fg` plus, 8 px apart, centred in the art above the band. Verify: `make test PKG=mbv-gui` passes.
-- [x] 5.6 Update `docs/architecture/gui-client.md`'s summary panel paragraph (the card, the band, the states, the toolbar row, the 152 px body, three List rows). Verify: `make docs-links` passes.
+- [ ] 3.2 Paint the season header in `list/workspace/section_header.rs`: 34 px
+  tall on `--ef-bg0` with a 12 px side padding; the name at 13/500 in the
+  season's swatch colour; the count at 12 px in `--ef-fg`; the chevron 12 px in
+  `--ef-grey2`, down while open and right while closed; and a 2 px bottom
+  border in the season's swatch colour on an open season and on a closed one
+  (design D3). The overview block, the hover Play, Shuffle, and Enqueue, and the
+  open state mark stay. Hint:
+  `rg -n "HEADER_FONT_PX|SECTION_TITLE_STYLE|section_header_text_style|swatch" crates/mbv-gui/src/window/components/list/workspace crates/mbv-gui/src/window/theme.rs`.
+  Verify: `make format`, `make gui-css`, and `make test PKG=mbv-gui` passes.
 
-## 6. Season blocks and runtime total
+- [ ] 3.3 Paint the episode block in `list/workspace/episode_row.rs`: the block
+  on `--ef-bg0` with a 9 px vertical and 12 px side padding, `--ef-bg1` on
+  hover, and no divider line. Row 1 carries the title (12/600 in the existing
+  yellow #DBBC7F, one `Truncate` line), the unplayed dot, and the duration
+  (12 px, tabular, `--ef-fg`). Row 2 carries the synopsis (12/300, line 18,
+  `--ef-grey2`) cut to two lines by `TruncateLines`. The rows sit 4 px apart.
+  The playing mark, the played and resume marks, the hover controls, and the
+  double-click play stay. `list/workspace/header.rs` does not change: no
+  `Seasons` label is added, and no runtime total is built. Hint:
+  `rg -n "DESCRIPTION_|episode_row|DETAILED_ROW_HEIGHT|TruncateLines" crates/mbv-gui/src/window/components/list/workspace`.
+  Verify: `make format`, `make gui-css`, and `make test PKG=mbv-gui` passes.
 
-- [ ] 6.1 Core (design D9): `season_episodes` in `src/gui_core/gui_library/shows_projection.rs` also returns the season's runtime total; add `runtime_secs: Option<i64>` to `GuiShowsSeasonSection`; add `fmt_season_runtime` in `shows_projection/neutral/hero.rs`; `season_heading_row` builds `"{count} · {runtime}"` or the count alone. Verify: `make test PKG=mbv-gui` passes.
-- [ ] 6.2 Heights (`list/workspace/heights.rs`, design D8): `SEASON_BLOCK_GAP` = 16, `SEASON_BLOCK_INSET` = 6, `SECTION_HEADER_HEIGHT` = 48, `DETAILED_ROW_HEIGHT` = 78; every header but the first adds the gap through `ListRow::extra_height`; the first and last episode rows of an open season add the inset (`list/workspace/source.rs`). Verify: `make test PKG=mbv-gui` passes.
-- [ ] 6.3 Header painter (`list/workspace/section_header.rs`, design D8): `bg1` button, padding 12 × 14, name `Heading` in the swatch colour, subtitle `SmallNumber`, 16 px chevron (down open, right closed), 2 px swatch bottom border while open and none while closed, block corners (top always; bottom while closed or empty); the overview under the line at `Synopsis` `grey2`, padding 10 × 14. Hover controls unchanged. Verify: `make test PKG=mbv-gui` passes.
-- [ ] 6.4 Episode row (`list/workspace/episode_row.rs`, design D8): grid 24 px | 1fr | auto, gaps 10 × 2, padding 10 × 8, radius 8, hover `bg1`, no dividers; the two-digit number in the swatch colour, the title `BodyMedium`, the unplayed dot and runtime `SmallNumber`; the description in columns 2 to 3 at `Synopsis` `grey2` through `TruncateLines` at two lines; the last row of an open season paints the block's bottom corners. Verify: `make test PKG=mbv-gui` passes.
-- [ ] 6.5 Seasons label (`list/workspace/header.rs`): the `Seasons` look paints a `Seasons` label (`Label`, `grey2`, 16 px under it) where the `Table` look paints its column header row; the rows do not change. Verify: `make test PKG=mbv-gui` passes.
-- [ ] 6.6 Update `docs/architecture/gui-client.md`'s series Hero season band paragraph (blocks, runtime total, Seasons label). Verify: `make docs-links` passes.
+- [ ] 3.4 Update `docs/architecture/gui-client.md`'s series Hero season band
+  paragraph: one block per season with a gap between the blocks, one block per
+  episode with its title line and its synopsis line, the season colour on the
+  header's bottom edge, no label above the blocks, and no runtime total.
+  Verify: `make docs-links` passes.
 
-## 7. Hero and remaining paint
+## 4. Docs and gates
 
-- [x] 7.1 Hero actions and meta (`components/hero/actions.rs`, `meta.rs`, `components/control/pill.rs` looks, design D7): buttons 36 px tall and 6 px apart, Play `BodyStrong` on green with `bg_dim` ink, raised pills `BodyMedium` on `bg1` with a 1 px `--ef-bg3` border, round controls 36 px; the meta line keeps its typed segments. Verify: `make test PKG=mbv-gui` passes.
-- [x] 7.2 Queue column paint (design D7): art badges on solid `bg_dim` (no `--mbv-background` alpha), queue row index and duration `SmallNumber`, title `BodyMedium`. Verify: `make test PKG=mbv-gui` passes.
+- [ ] 4.1 Update `docs/architecture/gui-client.md`: "Text and icons" (one
+  family, Lexend Deca 300 to 600, the sizes, the measure's face list), "Clocks,
+  the stylesheet, and the ellipsis" (five `@font-face` rules, and the measure's
+  faces), and the Library panel's summary panel paragraph (the card is the art
+  alone at the old art height, its titles on the art over the scrim, and its
+  four states). Verify: `make docs-links` passes.
 
-## 8. Docs and integration
-
-- [x] 8.1 `docs/architecture/gui-client.md`: "Text and icons" (Plex Sans and Plex Mono, the scale, `tokens.rs`), the stylesheet notes (the `:root` type block, seven `@font-face` rules → five), "Theme mapping" (the new `--ef-*` roles and the accent tokens), "Colour by data type" (repeat opacity 0.9, the selected-row rule), and the top bar (the tab icon and the accent). `CONTEXT.md`: add `### Library accent` with its *Avoid* line. `crates/mbv-gui/AGENTS.md` "Style": sizes, weights, and faces come from `TypeRole`; colours from `tokens.rs`. Verify: `make docs-links` passes.
-- [x] 8.2 Run the full gates. Verify: `make format-check`, `make checks`, and `make test` pass; `rg -n -i "jetbrains" crates/mbv-gui docs/architecture` finds nothing.
+- [ ] 4.2 Run the full gates. Verify: `make format-check`, `make checks`,
+  `make test`, `make check-code-file-lines`, and `make docs-links` pass;
+  `rg -n -i "jetbrains|ibm plex" crates/mbv-gui docs/architecture` finds
+  nothing.
 
 ## Workflow follow-up
 
-- The user tests the window live on both test machines and compares it with the canvas at 1820 px.
-- Sync the deltas into `openspec/specs/` and archive the change only when the user approves the merge, as the last commit before it.
+- The user tests the window live on both test machines: the four detail-pane
+  controls on one row at the pane's narrowest, the card's states, and the
+  season blocks.
+- Sync the deltas into `openspec/specs/` and archive the change only when the
+  user approves the merge, as the last commit before it.

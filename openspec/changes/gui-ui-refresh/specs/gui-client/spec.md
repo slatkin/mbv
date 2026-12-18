@@ -1,8 +1,42 @@
-## ADDED Requirements
+## MODIFIED Requirements
 
-### Requirement: Each season of a series Hero is a separate block
+### Requirement: The Shows series Hero body groups the series by season
 
-In a Shows series Hero's list band, each season's section SHALL be its own block, with a space between it and the next season's block. The next season's header SHALL NOT follow the previous season's last episode row directly. A label naming the band as the seasons SHALL show above the first block.
+A Shows series Hero's list band SHALL show each season of the series as one section: a season header, then that season's episode rows. Each season's section SHALL be its own block, and a space SHALL separate it from the next season's block, so the next season's header never follows the previous season's last episode row directly. The band SHALL show no column header row, no season dropdown, and no label above the blocks. One season SHALL be selected at a time, and the selected season's section SHALL be the only open one. The selected section SHALL show the season's name, its episode count, and its overview before its episode rows; every other season SHALL show its header alone. A season section SHALL show no season image. A season header's hover controls SHALL take the episode count's place and SHALL leave the open state mark visible.
+
+#### Scenario: Every season has a header
+
+- **GIVEN** the Hero shows a series with three seasons
+- **WHEN** its list band paints
+- **THEN** the band shows three season headers in the series' season order, one of them open
+
+#### Scenario: The selected season heads its own block
+
+- **GIVEN** a season of the shown series holds an episode count and an overview
+- **WHEN** the user selects that season
+- **THEN** its section shows the season's name, its episode count, and its overview, then its episode rows
+
+#### Scenario: A season without a Service fact shows none
+
+- **GIVEN** the Service names no overview for a season
+- **WHEN** its section opens
+- **THEN** the section shows the season's name and its episode count, and no overview
+
+#### Scenario: The band shows no column header and no dropdown
+
+- **WHEN** a Shows series Hero's list band paints
+- **THEN** it shows no column header row above the season headers and no season dropdown
+
+#### Scenario: The band shows no label above the blocks
+
+- **WHEN** a Shows series Hero's list band paints
+- **THEN** the first season's block starts the band, with no label above it
+
+#### Scenario: A season whose episodes have not landed
+
+- **GIVEN** a season of the shown series has no episode rows yet
+- **WHEN** the user selects that season
+- **THEN** its section shows the season's name, episode count, and overview, and no episode rows
 
 #### Scenario: An open season is separated from the next header
 
@@ -14,37 +48,31 @@ In a Shows series Hero's list band, each season's section SHALL be its own block
 
 - **GIVEN** the Hero shows a series with three seasons and every section is closed
 - **WHEN** the list band paints
-- **THEN** the band shows three season headers, each in its own block with a space between consecutive blocks
+- **THEN** the band shows three season headers, each in its own block, with a space between consecutive blocks
 
-#### Scenario: The seasons label heads the band
+### Requirement: A Shows episode's detailed row shows its title, runtime, and description
 
-- **WHEN** a Shows series Hero's list band paints
-- **THEN** a seasons label shows above the first season's block
+An episode row of a series Hero's selected season SHALL be its own block, with a space between it and the next episode's block. The block SHALL show the episode's title, its runtime, and its description. The row SHALL carry the episode's play state: a played episode SHALL show its played mark, and a partly played one SHALL show its progress. The row SHALL keep its hover Play and Enqueue controls and its double-click play.
 
-### Requirement: A season header shows the season's total runtime
+#### Scenario: A detailed episode row's facts
 
-Each season header of a Shows series Hero SHALL show the season's total runtime beside its episode count once the season's episodes have arrived, whether the section is open or closed. The total SHALL be the sum of the runtimes of the season's episodes, in whole minutes. Before the episodes arrive, or when no episode of the season names a runtime, the header SHALL show the episode count alone. The total SHALL give way to the header's hover controls as the episode count does.
+- **WHEN** the selected season's episode rows paint in a Hero pane wide enough for every fact
+- **THEN** each row shows the episode's title, its runtime, and its description
 
-#### Scenario: A landed season shows its total
+#### Scenario: A played episode keeps its mark
 
-- **GIVEN** a season of the shown series holds six episodes whose runtimes add up to 2 hours 23 minutes
-- **WHEN** its header paints
-- **THEN** the header shows the episode count and a total runtime of 2 hours 23 minutes
+- **GIVEN** an episode of the selected season is played, and another is partly played
+- **WHEN** their rows paint
+- **THEN** the played episode's row shows the played mark and the partly played episode's row shows its progress
 
-#### Scenario: A closed season shows its total
+#### Scenario: A detailed row plays the episode
 
-- **GIVEN** the second season's episodes have arrived and its section is closed
-- **WHEN** its header paints
-- **THEN** the header shows the season's episode count and its total runtime
+- **WHEN** the user double-clicks an episode row of the selected season
+- **THEN** the queue is replaced and playback starts at that episode, as a double-click on a Hero list row starts it today
 
-#### Scenario: A season whose episodes have not arrived shows only its count
+#### Scenario: Each episode is its own block
 
-- **GIVEN** a season of the shown series whose episodes have not arrived
-- **WHEN** its header paints
-- **THEN** the header shows the episode count and no total runtime
-
-#### Scenario: The hover controls take the total's place
-
-- **GIVEN** a season header that shows its episode count and total runtime
-- **WHEN** the pointer moves over the header
-- **THEN** the season's Play, Shuffle, and Enqueue controls show in the place of the count and the total, and the open state mark stays visible
+- **GIVEN** the selected season holds four episodes
+- **WHEN** its episode rows paint
+- **THEN** each episode shows in its own block with its title line and its description line
+- **AND** a space separates consecutive episode blocks, and no line divides them
