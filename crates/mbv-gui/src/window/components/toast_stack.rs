@@ -26,6 +26,7 @@ use crate::bridge::frame::chrome::{GuiToast, GuiToastSeverity};
 use crate::window::icons::toast::{CircleCheck, CircleX, Info, TriangleAlert};
 use crate::window::sections::Sections;
 use crate::window::status::toast_color;
+use crate::window::tokens::TypeRole;
 
 /// The stack's placement: absolute at the bottom-right, 52 px up, 16 px in,
 /// over every panel and every modal overlay, in a column that stacks its cards
@@ -38,13 +39,14 @@ const STACK_STYLE: &str = concat!(
 );
 
 /// The card's chrome and its one row: the popover fill and shadow, a 6 px
-/// radius, 10 px by 12 px padding, and 13 px text beside the severity icon.
-/// The severity border and colour add to this string per card.
+/// radius, and 10 px by 12 px padding. The text paints the body role of the
+/// scale (D1 of `gui-ui-refresh`), and the severity border and colour add to
+/// this string per card.
 const CARD_STYLE: &str = concat!(
     "display: flex; gap: 8px; pointer-events: none; ",
     "background: var(--canvas-popover); box-shadow: var(--canvas-popover-shadow); ",
     "border: 1px solid var(--canvas-popover-border); border-radius: 6px; ",
-    "padding: 10px 12px; font-size: 13px; color: var(--canvas-text);",
+    "padding: 10px 12px; color: var(--canvas-text); ",
 );
 
 /// The name a card carries in `data-toast-severity`, so the painted card
@@ -79,12 +81,13 @@ fn severity_icon(severity: GuiToastSeverity) -> Element {
     }
 }
 
-/// One card's style: the shared chrome and the 3 px severity border on the
-/// left edge. The text keeps the canvas's ink; only the icon and the border
-/// take the severity colour.
+/// One card's style: the shared chrome, the text's role, and the 3 px severity
+/// border on the left edge. The text keeps the canvas's ink; only the icon and
+/// the border take the severity colour.
 fn card_style(severity: GuiToastSeverity) -> String {
     format!(
-        "{CARD_STYLE} border-left: 3px solid {};",
+        "{CARD_STYLE}{} border-left: 3px solid {};",
+        TypeRole::Body.css(),
         toast_color(severity)
     )
 }

@@ -45,6 +45,7 @@ use crate::window::list_states::{ListStates, RenameDraft};
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::resize::PanelWidthsStore;
 use crate::window::sections::{SectionRef, Sections};
+use crate::window::tokens::TypeRole;
 
 /// The row the hero shows and a menu addresses: a playlist, or one item of the
 /// open playlist. Stable ids, never positions.
@@ -541,10 +542,18 @@ fn hero_pane(
     list_id: &GuiListId,
     picked: Option<&Pick>,
 ) -> Element {
+    // The hint and the picked row's name and detail paint a role of the scale
+    // (D1 of `gui-ui-refresh`): the hint is body prose, the name the hero's
+    // title, and the detail line a caption. The detail is one site for a
+    // playlist's count and for the `In <playlist>` line, so it takes the prose
+    // caption and no face of its own.
+    let hint_role = TypeRole::Body.css();
+    let title_role = TypeRole::Title.css();
+    let detail_role = TypeRole::SmallProse.css();
     let Some(picked) = picked else {
         return rsx! {
             div {
-                style: "padding: 24px; font-size: 13px; color: var(--canvas-muted);",
+                style: "padding: 24px; {hint_role} color: var(--canvas-muted);",
                 "data-playlists-hero-empty": "",
                 "Select a playlist"
             }
@@ -562,11 +571,11 @@ fn hero_pane(
                 class: "flex flex-col",
                 style: "gap: 4px;",
                 span {
-                    style: "font-size: 22px; font-weight: 600; color: var(--canvas-heading);",
+                    style: "{title_role} color: var(--canvas-heading);",
                     "{title}"
                 }
                 span {
-                    style: "font-size: 13px; color: var(--canvas-muted);",
+                    style: "{detail_role} color: var(--canvas-muted);",
                     "{detail}"
                 }
             }
