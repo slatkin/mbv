@@ -2,7 +2,7 @@
 //! `TruncateLines` components and the pure cut functions [`fit_text`] and
 //! [`cut_lines`] behind them. Blitz has no `text-overflow: ellipsis` (gap G1),
 //! so mbv measures the text itself over one process-wide parley context holding
-//! the six bundled faces, and writes a cut text that ends in `…` when the
+//! the five bundled faces, and writes a cut text that ends in `…` when the
 //! full text does not fit.
 //!
 //! `Truncate` cuts one line by the box's width. `TruncateLines` cuts a wrapped
@@ -98,7 +98,7 @@ impl TextStyle {
     }
 }
 
-/// The process measure (D12): one parley font context with the six bundled
+/// The process measure (D12): one parley font context with the five bundled
 /// faces, registered once, and one layout context. A `Mutex`, because the
 /// measure runs on the core thread's render ticks and in tests.
 struct Measure {
@@ -110,7 +110,7 @@ struct Measure {
 static MEASURE: LazyLock<Mutex<Measure>> = LazyLock::new(|| Mutex::new(Measure::new()));
 
 impl Measure {
-    /// A context with the six bundled faces (D11) decoded from their WOFF2
+    /// A context with the five bundled faces (D11) decoded from their WOFF2
     /// bytes.
     fn new() -> Self {
         let mut fonts = parley::FontContext::default();
@@ -190,7 +190,7 @@ impl Measure {
 /// on them would size the bubble short of the line it paints.
 const TOOLTIP_LINE_HEIGHT: f32 = 1.35;
 
-/// The six bundled face files (D11), as `net.rs` serves them.
+/// The five bundled face files (D11), as `net.rs` serves them.
 const FACE_FILES: &[&str] = &[
     "ibm-plex-sans-latin-400-normal.woff2",
     "ibm-plex-sans-latin-500-normal.woff2",
