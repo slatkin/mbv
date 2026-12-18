@@ -76,7 +76,7 @@ run the `rg` hint first, because a line number in this file dates quickly.
 
 ## 2. The carousel card and its scrim
 
-- [ ] 2.1 Split the card painter out, and put the titles on the still. Move
+- [x] 2.1 Split the card painter out, and put the titles on the still. Move
   `card`, `card_art`, and the card's constants (`CARD_HEIGHT_PX`,
   `CARD_ART_HEIGHT_PX`, `CARD_RADIUS_PX`, `CARD_ICON_PX`, `CARD_PROGRESS_PX`,
   `CARD_SUBTITLE_FONT_PX`, `FACE_STYLE`, `BAND_STYLE`, `LINE_STYLE`) and their
@@ -92,7 +92,7 @@ run the `rg` hint first, because a line number in this file dates quickly.
   Verify: `make format`, `make gui-css`, `make test PKG=mbv-gui` passes, and
   `make check-code-file-lines` passes.
 
-- [ ] 2.2 Paint the card's four states (design D2). The unplayed mark: a 9 px
+- [x] 2.2 Paint the card's four states (design D2). The unplayed mark: a 9 px
   `--ef-green` dot with a 2 px `--ef-bg-dim` border, 10 px from the top and
   right edges. The hover and focus ring: a 2 px `--ef-green` border on the
   always-present 2 px transparent border of an `inset: 0` span, so nothing
