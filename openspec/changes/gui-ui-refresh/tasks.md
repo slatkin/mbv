@@ -41,7 +41,7 @@ Each task moves its files' sizes, weights, faces, letter spacing, and `TextStyle
 - [x] 5.3 Strip (`list/summary_panel/carousel.rs`): remove the 28 px gutters and the stepping controls from the strip (they moved in 5.2, and the step handlers move with them through the panel's shared state); `CARD_GAP_PX` = 16; `CARD_HEIGHT_PX` = 136 for every shape; target widths unchanged. Verify: `make test PKG=mbv-gui` passes.
 - [x] 5.4 Card face (design D5): art fills the card (radius 8); opaque `bg_dim` band with title (`BodyStrong`) and subtitle (`SmallProse`), each one `Truncate` line; unplayed dot (10 px green, 2 px `bg_dim` border ring, 10 px from top and right); watched check (20 px `bg_dim` circle, 12 px `grey2` Lucide `Check`, 8 px inset) with both lines `grey2` and title `BodyMedium`; in-progress 3 px `bg2` band top border with the yellow run at the progress percent; played-art dim kept. Verify: `make test PKG=mbv-gui` passes.
 - [x] 5.5 Hover and selected (design D5): the accent ring (2 px border on an `inset: 0` span, radius 8) and the band's 2 px accent top border show on hover and on the card `frame.selected` names; a card with progress keeps its progress border; a display-only card shows neither. Add `look: HoverActionsLook` to `host::hover_actions` and `RowHoverActions` (`Row` for every existing caller, `Card` for the card): 44 px accent Play with an 18 px `bg_dim` glyph and a 32 px `bg_dim` Enqueue with an `fg` plus, 8 px apart, centred in the art above the band. Verify: `make test PKG=mbv-gui` passes.
-- [ ] 5.6 Update `docs/architecture/gui-client.md`'s summary panel paragraph (the card, the band, the states, the toolbar row, the 152 px body, three List rows). Verify: `make docs-links` passes.
+- [x] 5.6 Update `docs/architecture/gui-client.md`'s summary panel paragraph (the card, the band, the states, the toolbar row, the 152 px body, three List rows). Verify: `make docs-links` passes.
 
 ## 6. Season blocks and runtime total
 
@@ -59,7 +59,7 @@ Each task moves its files' sizes, weights, faces, letter spacing, and `TextStyle
 
 ## 8. Docs and integration
 
-- [ ] 8.1 `docs/architecture/gui-client.md`: "Text and icons" (Plex Sans and Plex Mono, the scale, `tokens.rs`), the stylesheet notes (the `:root` type block, seven `@font-face` rules → five), "Theme mapping" (the new `--ef-*` roles and the accent tokens), "Colour by data type" (repeat opacity 0.9, the selected-row rule), and the top bar (the tab icon and the accent). `CONTEXT.md`: add `### Library accent` with its *Avoid* line. `crates/mbv-gui/AGENTS.md` "Style": sizes, weights, and faces come from `TypeRole`; colours from `tokens.rs`. Verify: `make docs-links` passes.
+- [x] 8.1 `docs/architecture/gui-client.md`: "Text and icons" (Plex Sans and Plex Mono, the scale, `tokens.rs`), the stylesheet notes (the `:root` type block, seven `@font-face` rules → five), "Theme mapping" (the new `--ef-*` roles and the accent tokens), "Colour by data type" (repeat opacity 0.9, the selected-row rule), and the top bar (the tab icon and the accent). `CONTEXT.md`: add `### Library accent` with its *Avoid* line. `crates/mbv-gui/AGENTS.md` "Style": sizes, weights, and faces come from `TypeRole`; colours from `tokens.rs`. Verify: `make docs-links` passes.
 - [ ] 8.2 Run the full gates. Verify: `make format-check`, `make checks`, and `make test` pass; `rg -n -i "jetbrains" crates/mbv-gui docs/architecture` finds nothing.
 
 ## Workflow follow-up
