@@ -108,7 +108,7 @@ run the `rg` hint first, because a line number in this file dates quickly.
 
 ## 3. The season split in the detail pane
 
-- [ ] 3.1 Set the heights and the gaps: `SEASON_BLOCK_GAP` (18),
+- [x] 3.1 Set the heights and the gaps: `SEASON_BLOCK_GAP` (18),
   `SEASON_EPISODE_GAP` (6), `EPISODE_BLOCK_PADDING_Y` (9),
   `SECTION_HEADER_HEIGHT` (34), and `DETAILED_ROW_HEIGHT` (74) in
   `list/workspace/heights.rs`. Add each gap through `ListRow::extra_height` in
@@ -118,7 +118,7 @@ run the `rg` hint first, because a line number in this file dates quickly.
   `rg -n "extra_height|SECTION_HEADER_HEIGHT|DETAILED_ROW_HEIGHT" crates/mbv-gui/src/window/components/list`.
   Verify: `make test PKG=mbv-gui` passes.
 
-- [ ] 3.2 Paint the season header in `list/workspace/section_header.rs`: 34 px
+- [x] 3.2 Paint the season header in `list/workspace/section_header.rs`: 34 px
   tall on `--ef-bg0` with a 12 px side padding; the name at 13/500 in the
   season's swatch colour; the count at 12 px in `--ef-fg`; the chevron 12 px in
   `--ef-grey2`, down while open and right while closed; and a 2 px bottom
@@ -128,7 +128,7 @@ run the `rg` hint first, because a line number in this file dates quickly.
   `rg -n "HEADER_FONT_PX|SECTION_TITLE_STYLE|section_header_text_style|swatch" crates/mbv-gui/src/window/components/list/workspace crates/mbv-gui/src/window/theme.rs`.
   Verify: `make format`, `make gui-css`, and `make test PKG=mbv-gui` passes.
 
-- [ ] 3.3 Paint the episode block in `list/workspace/episode_row.rs`: the block
+- [x] 3.3 Paint the episode block in `list/workspace/episode_row.rs`: the block
   on `--ef-bg0` with a 9 px vertical and 12 px side padding, `--ef-bg1` on
   hover, and no divider line. Row 1 carries the title (12/600 in the existing
   yellow #DBBC7F, one `Truncate` line), the unplayed dot, and the duration
