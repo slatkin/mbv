@@ -11,12 +11,15 @@
 //! The look is the delineated queue row's: the row leads with its two-digit
 //! ordinal, carries one title line, and paints the duration in its right column
 //! with the ring and the mark beside it (design D3 of `gui-delineated-rows`;
-//! user request 2026-11-23). The now-playing row paints the green title at
-//! weight 600 on the active fill, a played row its grey title at 400, and every
-//! other row the primary text at 600 — the shared [`RowPlay`] derivation, so no
-//! painter restates the rule. The ring follows the playhead on the playing row
-//! and the frame's percent on an in-progress one; a music row paints the ring
-//! and no played mark.
+//! user request 2026-11-23). The type is the one scale (D1 of
+//! `gui-ui-refresh`): the ordinal and the duration are numbers, so they paint
+//! the small number role, and the title is a name, so it paints the sans face —
+//! the medium body role at rest and the plain body role once the row is played
+//! through (design D7's queue column). The now-playing row paints the green
+//! title on the active fill and every other row the primary text or the grey
+//! the shared [`RowPlay`] derivation gives it, so no painter restates the rule.
+//! The ring follows the playhead on the playing row and the frame's percent on
+//! an in-progress one; a music row paints the ring and no played mark.
 //!
 //! The row's fill is the base's ([`row_fill`]): the active, marked, or rest fill
 //! the level's root token values name. The hover is the stylesheet's
@@ -39,10 +42,10 @@ use crate::window::components::list::row::{LevelRow, RowFill, RowState};
 use crate::window::components::play_mark::{PlayCluster, RowPlay};
 use crate::window::components::progress_ring::{RingGeometry, ring_svg};
 use crate::window::components::row_hover_actions::ROW_HOVER_ACTION_PX;
-use crate::window::components::tree_row::LEAF_ROW_FONT_PX;
 use crate::window::playhead::Playhead;
 use crate::window::theme::{EfToken, ef_var};
-use crate::window::truncate::{TextStyle, Truncate};
+use crate::window::tokens::TypeRole;
+use crate::window::truncate::Truncate;
 
 use super::source::QueueCells;
 
@@ -69,12 +72,6 @@ pub(super) const ROW_INSET_PX: u16 = 10;
 /// `--queue-row-hover-pad-end` value, which the stylesheet's hover takes.
 pub(super) const HOVERED_TRAILING_PAD_PX: u16 = ROW_INSET_PX + ROW_HOVER_ACTION_PX + CELL_GAP_PX;
 
-/// The ordinal's and the right column's font size, in CSS pixels (design D3).
-const SMALL_FONT_PX: f32 = 11.0;
-
-/// The right column's font size, in CSS pixels (design D3).
-const COLUMN_FONT_PX: f32 = 12.0;
-
 /// The progress ring's geometry in logical pixels (design D3): a 14 px box, a
 /// 6 px radius, and a 2.5 px stroke.
 const RING: RingGeometry = RingGeometry {
@@ -85,14 +82,26 @@ const RING: RingGeometry = RingGeometry {
 
 /// The colour set one queue row paints in (design D3): the now-playing row's
 /// green title and green ring on the active fill, a played row's grey title at
-/// weight 400, and every other row the primary text at 600. The ordinal and the
-/// ring's track are shared.
+/// the plain body role, and every other row the primary text at the medium body
+/// role. The ordinal and the ring's track are shared.
 struct RowLook {
     title: &'static str,
-    weight: f32,
+    title_role: TypeRole,
     ordinal: &'static str,
     track: &'static str,
     fill: &'static str,
+}
+
+/// The title's role (D1 of `gui-ui-refresh`, design D7's queue column): a queue
+/// title is a name, so it never paints the mono face. A row that carries no play
+/// state — the now-playing row, and a music row the played look is exempt from —
+/// and an unplayed one paint the medium body role, and a played row the plain
+/// body role, so a played title stays the lighter one it has always been.
+fn title_role(play: Option<RowPlay>) -> TypeRole {
+    match play {
+        Some(RowPlay::Played) => TypeRole::Body,
+        Some(RowPlay::Unplayed) | None => TypeRole::BodyMedium,
+    }
 }
 
 /// The row's one look, so the title and the ring read one state: the
@@ -104,7 +113,7 @@ fn row_look(cells: &QueueCells) -> RowLook {
     if matches!(cells.state, GuiSemanticState::NowPlaying { .. }) {
         return RowLook {
             title: ef_var(EfToken::Green),
-            weight: 600.0,
+            title_role: title_role(None),
             ordinal: ef_var(EfToken::Grey1),
             track: ef_var(EfToken::Bg2),
             fill: ef_var(EfToken::Green),
@@ -116,7 +125,7 @@ fn row_look(cells: &QueueCells) -> RowLook {
     let title = play.map_or(ef_var(EfToken::Fg), RowPlay::title_tone);
     RowLook {
         title,
-        weight: play.map_or(400.0, RowPlay::title_weight),
+        title_role: title_role(play),
         ordinal: ef_var(EfToken::Grey1),
         track: ef_var(EfToken::Bg2),
         fill: ef_var(EfToken::Orange),
@@ -202,11 +211,13 @@ fn queue_host_style(state: RowState, tone: &str) -> String {
 }
 
 /// The row button's style: the row's own insets, whose trailing pad the
-/// stylesheet's hover grows for the Play control, and the right column's
-/// width, which the hover releases.
+/// stylesheet's hover grows for the Play control, the row's rest role (D1 of
+/// `gui-ui-refresh`), which the cells' own roles paint over, and the right
+/// column's width, which the hover releases.
 fn queue_button_style() -> String {
     format!(
-        "height: 100%; box-sizing: border-box; padding: 0 var(--queue-row-pad-end) 0 {ROW_INSET_PX}px; gap: {CELL_GAP_PX}px; border: 0; border-bottom: 1px solid var(--list-row-divider); border-radius: 0; text-align: left; font-size: {LEAF_ROW_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
+        "height: 100%; box-sizing: border-box; padding: 0 var(--queue-row-pad-end) 0 {ROW_INSET_PX}px; gap: {CELL_GAP_PX}px; border: 0; border-bottom: 1px solid var(--list-row-divider); border-radius: 0; text-align: left; {} cursor: pointer; background: var(--row-fill);",
+        TypeRole::BodyMedium.css()
     )
 }
 
@@ -230,17 +241,24 @@ pub(super) fn queue_row(paint: &LevelRow<'_, QueueCells>) -> Element {
         .unwrap_or_default();
     let mark = RowPlay::mark_of_queue(&row.extra.state).filter(|_| !row.extra.music);
     // The title's tone is the host's `--queue-title-tone`, so the stylesheet's
-    // hover can repaint a played row's grey in the primary text.
-    let title_css = format!(
-        "font-family: var(--font-mono); font-size: {LEAF_ROW_FONT_PX}px; font-weight: {}; color: var(--queue-title-tone);",
-        look.weight
-    );
-    // The right column: the duration and its mark, and the ring before them.
-    // The stylesheet's hover releases the column's width and hides the trail,
-    // so the ring sits just before the Play control, and the column paints
-    // only the ring that remains.
+    // hover can repaint a played row's grey in the primary text. The title
+    // paints and measures the one role (D1 of `gui-ui-refresh`), so its cut
+    // lands where the paint shows it.
+    let title_css = format!("{} color: var(--queue-title-tone);", look.title_role.css());
+    // The right column: the duration and its mark, and the ring before them, in
+    // the small number role — a time is a number (D1 of `gui-ui-refresh`). The
+    // stylesheet's hover releases the column's width and hides the trail, so
+    // the ring sits just before the Play control, and the column paints only
+    // the ring that remains.
     let column_style = format!(
-        "width: var(--queue-right-col); gap: 6px; font-size: {COLUMN_FONT_PX}px; color: {};",
+        "width: var(--queue-right-col); gap: 6px; {} color: {};",
+        TypeRole::SmallNumber.css(),
+        look.ordinal
+    );
+    // The ordinal's column: the padded two-digit number, at its own width.
+    let ordinal_style = format!(
+        "width: {ORDINAL_COL_PX}px; {} color: {};",
+        TypeRole::SmallNumber.css(),
         look.ordinal
     );
     let press = paint.handlers.press;
@@ -262,8 +280,8 @@ pub(super) fn queue_row(paint: &LevelRow<'_, QueueCells>) -> Element {
                 ondoubleclick: move |_| double.call(()),
                 onmounted: move |event: Event<MountedData>| reveal.set(Some(event)),
                 span {
-                    class: "shrink-0 text-right font-mono tabular-nums",
-                    style: "width: {ORDINAL_COL_PX}px; font-size: {SMALL_FONT_PX}px; color: {look.ordinal};",
+                    class: "shrink-0 text-right tabular-nums",
+                    style: "{ordinal_style}",
                     "data-ordinal": "",
                     {ordinal}
                 }
@@ -271,7 +289,7 @@ pub(super) fn queue_row(paint: &LevelRow<'_, QueueCells>) -> Element {
                     text: cells.title.clone(),
                     class: "min-w-0 flex-1",
                     css: title_css,
-                    style: TextStyle::mono(LEAF_ROW_FONT_PX, look.weight),
+                    style: look.title_role.text_style(),
                     attrs: vec![Attribute::new("data-list-title", "", None, false)],
                 }
                 span {
@@ -283,7 +301,7 @@ pub(super) fn queue_row(paint: &LevelRow<'_, QueueCells>) -> Element {
                     }
                     PlayCluster { class: "row-hover-trail", play: mark,
                         span {
-                            class: "text-right font-mono tabular-nums",
+                            class: "text-right tabular-nums",
                             "data-duration": "",
                             {duration}
                         }

@@ -35,10 +35,10 @@
 //! (`tree-accordion-library-roots` design D8), and the mode stays a fact of the
 //! core. Toasts show as floating cards over the window, never in this line.
 //!
-//! The band paints the canvas's type over the queue column's floor (mono
-//! 12 px, the 1 px `--ef-bg3` top border and the `--ef-bg0` fill design D2 and
-//! D1 name of the redesign), so the footer reads as the column's own band under
-//! the list. The text keeps the secondary-title token
+//! The band paints the canvas's type over the queue column's floor (the small
+//! number role, the 1 px `--ef-bg3` top border and the `--ef-bg0` fill design
+//! D2 and D1 name of the redesign), so the footer reads as the column's own band
+//! under the list. The text keeps the secondary-title token
 //! (`--canvas-type-secondary`, the queue source is a secondary title) and the
 //! canvas's time token for the totals (design D14: the colour carries the data
 //! type). The slice's `GuiStatusBar` carries no volume,
@@ -61,7 +61,7 @@ use crate::window::components::control::icon_button::{IconButtonLook, IconButton
 use crate::window::pointer_target::PointerZone;
 use crate::window::sections::Sections;
 use crate::window::time::format_duration_short;
-use crate::window::truncate::TextStyle;
+use crate::window::tokens::TypeRole;
 
 /// The props of the Queue footer (the `QueueFooter` props).
 #[derive(Props, Debug, Clone, PartialEq)]
@@ -122,10 +122,11 @@ pub fn QueueFooter(props: QueueFooterProps) -> Element {
     if !footer.playlist.text.is_empty() {
         // The queue's source is a secondary title, so it paints the secondary
         // token (design D14); the window paints no role here. The band's own
-        // mono 12 px line is the measure the cut reads.
+        // small number role is the measure the cut reads (D1 of
+        // `gui-ui-refresh`).
         left.push(BarSlot::Text(
             BarText::ink(footer.playlist.text.clone(), BarInk::Secondary)
-                .truncate(TextStyle::mono(12.0, 400.0))
+                .truncate(TypeRole::SmallNumber.text_style())
                 .attrs(vec![Attribute::new("data-footer-source", "", None, false)]),
         ));
     }

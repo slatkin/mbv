@@ -50,6 +50,7 @@ use crate::window::layout::length_moved;
 use crate::window::list_states::ListStates;
 use crate::window::sections::SectionRef;
 use crate::window::theme::role_var;
+use crate::window::tokens::TypeRole;
 use mbv_queue::QueueSlotId;
 
 /// The level's look tokens (design D10): no frame rule over the list's first
@@ -271,8 +272,8 @@ pub fn QueueView(
 }
 
 /// The empty queue's placeholder (design D15's missing-visual rule): the TUI's
-/// shrug set as the canvas's display type — display-sized, medium weight, wide
-/// tracking — in the `emptyQueueFg` role, centred in the list box. While a drag
+/// shrug set in the scale's largest role, `Title` (D1 of `gui-ui-refresh`), in
+/// the `emptyQueueFg` role, centred in the list box. While a drag
 /// hovers the empty list, the box paints the drop ring through
 /// `--list-drop-target` (gui-native-drag-and-drop design D7). Its `onmounted`
 /// and `onresize` handlers measure it into the drag's viewport, because it is
@@ -287,6 +288,11 @@ fn empty_queue(
     } else {
         ""
     };
+    let shrug_style = format!(
+        "{} color: {};",
+        TypeRole::Title.css(),
+        role_var(GuiRole::EmptyQueueFg)
+    );
     rsx! {
         div {
             class: "flex min-h-0 flex-1 items-center justify-center",
@@ -296,8 +302,7 @@ fn empty_queue(
             "data-queue-empty": "",
             "data-list-drop-ring": "{ring}",
             span {
-                class: "text-2xl font-medium tracking-widest",
-                style: "color: {role_var(GuiRole::EmptyQueueFg)};",
+                style: "{shrug_style}",
                 "{EMPTY_QUEUE_TEXT}"
             }
         }

@@ -15,10 +15,6 @@ use crate::window::tokens::TypeRole;
 /// band still paints at, which its own role moves in task 5.4.
 pub const TREE_ROW_FONT_PX: f32 = 14.0;
 
-/// The library leaf row box's font size, in CSS pixels: the size the Queue
-/// column's row box still carries, which its own role moves in task 2.4.
-pub const LEAF_ROW_FONT_PX: f32 = 13.0;
-
 /// The leaf label's inset, as its `padding` shorthand (user request
 /// 2026-11-24): it sits on the label's wrapper, so the row box keeps the tree's
 /// indent and the measured box keeps its whole width.
