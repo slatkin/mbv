@@ -1,6 +1,7 @@
 //! The type scale and the colour roles (D1 of `gui-ui-refresh`): one
 //! [`TypeRole`] for every kind of text the GUI paints, and the [`EfToken`]
-//! names a painter takes an Everforest colour from.
+//! names a painter takes an Everforest colour from. A Library destination's
+//! accent (D4) maps to its own `--accent-*` and `--accent-tint-*` properties.
 //!
 //! A role answers twice from one definition: [`TypeRole::css`] is the
 //! declaration string a box paints with, and [`TypeRole::text_style`] is the
@@ -9,6 +10,7 @@
 //! `assets/app.css`, which is the one place a role's face, size, weight,
 //! tracking, and case are written down.
 
+use crate::bridge::frame::library::GuiLibraryAccent;
 use crate::window::truncate::TextStyle;
 
 /// The type scale's roles (D1): the face, size, line height, weight, tracking,
@@ -231,4 +233,38 @@ impl EfToken {
 #[must_use]
 pub const fn ef_var(token: EfToken) -> &'static str {
     token.var()
+}
+
+impl GuiLibraryAccent {
+    /// The `var(--accent-<name>)` value the accent paints its marks and its
+    /// underlines in (design D4). Each `--accent-*` property aliases its
+    /// `--ef-*` hue in `assets/app.css`, so the accent stays its own concept
+    /// and a part reads one property.
+    #[must_use]
+    pub const fn var(self) -> &'static str {
+        match self {
+            Self::Orange => "var(--accent-orange)",
+            Self::Blue => "var(--accent-blue)",
+            Self::Red => "var(--accent-red)",
+            Self::Purple => "var(--accent-purple)",
+            Self::Yellow => "var(--accent-yellow)",
+            Self::Aqua => "var(--accent-aqua)",
+            Self::Green => "var(--accent-green)",
+        }
+    }
+
+    /// The `var(--accent-tint-<name>)` value: the accent's own tint, which a
+    /// count pill fills with and `fg` text reads over.
+    #[must_use]
+    pub const fn tint_var(self) -> &'static str {
+        match self {
+            Self::Orange => "var(--accent-tint-orange)",
+            Self::Blue => "var(--accent-tint-blue)",
+            Self::Red => "var(--accent-tint-red)",
+            Self::Purple => "var(--accent-tint-purple)",
+            Self::Yellow => "var(--accent-tint-yellow)",
+            Self::Aqua => "var(--accent-tint-aqua)",
+            Self::Green => "var(--accent-tint-green)",
+        }
+    }
 }
