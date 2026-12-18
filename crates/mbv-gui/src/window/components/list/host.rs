@@ -75,7 +75,10 @@ pub(super) use cells::{
     fact_cell, flat_title_block, leaf_title, plain_trail, title, trail_class, trail_width,
 };
 pub(super) use hover_actions::hover_actions;
-pub(super) use thumb::{TREE_THUMB_WIDTH_PX, media_of, thumb_icon, thumb_width, tree_row_thumb};
+pub(super) use thumb::{
+    THUMB_ICON_PX, THUMB_PROGRESS_PX, THUMB_RADIUS_PX, TREE_THUMB_WIDTH_PX, media_of, thumb_icon,
+    thumb_width, tree_row_thumb,
+};
 
 /// The row box's left and right padding, in logical pixels (design D3; change
 /// `tree-list-visual-hierarchy` design D2): the one inset a flat row, a tree's

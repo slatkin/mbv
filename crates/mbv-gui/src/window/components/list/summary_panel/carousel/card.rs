@@ -33,21 +33,11 @@ use crate::window::icons::Check;
 use crate::window::theme::{EfToken, canvas_var, ef_var};
 use crate::window::truncate::{TextStyle, Truncate};
 
-use super::super::super::host;
+use super::super::super::host::{self, THUMB_ICON_PX, THUMB_PROGRESS_PX, THUMB_RADIUS_PX};
 
 /// The card's height, in logical pixels (design D2): the pre-refresh art box's
 /// own, which the still keeps now that it is the whole card.
 const CARD_ART_HEIGHT_PX: f32 = 148.0;
-
-/// The card art box's corner radius, in logical pixels: the row thumb's own.
-const CARD_RADIUS_PX: f32 = 3.0;
-
-/// The media kind icon's size inside a card with no image, in CSS pixels.
-const CARD_ICON_PX: u16 = 16;
-
-/// The progress run's height, in logical pixels (design D2): the track and the
-/// yellow run that sit on the scrim's top edge.
-const CARD_PROGRESS_PX: f32 = 3.0;
 
 /// The unplayed dot's diameter, in logical pixels (design D2): 9 px of
 /// `--ef-green` inside the dot's own border, so the mark is 13 px in all.
@@ -212,7 +202,7 @@ pub(super) fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
     // state changes no width and nothing shifts.
     let ring_style = format!(
         "position: absolute; top: 0; left: 0; width: 100%; height: 100%; \
-         box-sizing: border-box; border-radius: {CARD_RADIUS_PX}px;"
+         box-sizing: border-box; border-radius: {THUMB_RADIUS_PX}px;"
     );
     rsx! {
         div {
@@ -255,7 +245,7 @@ pub(super) fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
 fn card_art(row: &GuiListRowFrame, progress: Option<f32>, opacity: Option<f32>) -> Element {
     let mark = row.play.as_ref().and_then(RowPlay::mark_of_row);
     let box_style = format!(
-        "width: 100%; height: {CARD_ART_HEIGHT_PX}px; border-radius: {CARD_RADIUS_PX}px; \
+        "width: 100%; height: {CARD_ART_HEIGHT_PX}px; border-radius: {THUMB_RADIUS_PX}px; \
          background: {};",
         canvas_var("well"),
     );
@@ -351,7 +341,7 @@ fn card_media(row: &GuiListRowFrame, opacity: Option<f32>) -> Element {
             }
         },
         Some(GuiRowThumbFrame::Missing(media) | GuiRowThumbFrame::NoSource(media)) => {
-            host::thumb_icon(*media, CARD_ICON_PX)
+            host::thumb_icon(*media, THUMB_ICON_PX)
         }
         Some(GuiRowThumbFrame::Loading(_)) | None => rsx! {},
     };
@@ -368,7 +358,7 @@ fn card_media(row: &GuiListRowFrame, opacity: Option<f32>) -> Element {
 /// run stands where a mark would, as the List rows' own resume run does.
 fn card_run(progress: f32) -> Element {
     let track_style = format!(
-        "left: 0; top: 0; width: 100%; height: {CARD_PROGRESS_PX}px; background: {};",
+        "left: 0; top: 0; width: 100%; height: {THUMB_PROGRESS_PX}px; background: {};",
         ef_var(EfToken::Bg2)
     );
     let run_style = format!(
