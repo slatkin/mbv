@@ -36,12 +36,12 @@ pub fn canvas_var(name: &str) -> String {
     format!("var(--canvas-{name})")
 }
 
-/// The app's heading face, weight, and tracking (change
-/// `artist-page-album-sections` design D2): the mono face at weight 500 with
-/// 0.14em tracking, 100 above the weight the top bar's tabs and the Settings
-/// section title keep. The Hero's title builds its style around it.
-pub const HEADING_STYLE: &str =
-    "font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.14em;";
+/// The app's heading weight (change `artist-page-album-sections` design D2;
+/// change `gui-ui-refresh` design D1): weight 500, 100 above the weight the top
+/// bar's tabs and the Settings section title keep. It names no face and no
+/// tracking, so a name or a title never paints on the caps face; the Hero's
+/// title adds the canvas's own 0.04 em tracking and line around it.
+pub const HEADING_STYLE: &str = "font-weight: 500;";
 
 /// A section header's name measure (change `artist-page-album-sections` design
 /// D6): the app's body face at the heading weight, as [`TextStyle`] — the

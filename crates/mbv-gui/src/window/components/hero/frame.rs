@@ -124,9 +124,9 @@ pub(in crate::window::components::hero) fn own(attr: &'static str, part: &str) -
     library_attr(&prefix, part)
 }
 
-/// The Hero title's size, in CSS pixels (user request 2026-12-08): the top
-/// bar's tab size (`--ln`), which the title now matches.
-const HERO_TITLE_PX: f32 = 13.0;
+/// The Hero title's size, in CSS pixels (user request 2026-12-08; change
+/// `gui-ui-refresh` design D1): the canvas's detail-pane title, 18 px.
+const HERO_TITLE_PX: f32 = 18.0;
 
 /// The pinned header's padding, in CSS pixels: the column starts at the pane's
 /// edge, and the header's bottom padding is the room the title keeps over the
@@ -150,11 +150,11 @@ const STACK_GAP: f32 = 18.0;
 /// every other Hero's title stays plain text.
 ///
 /// The title's look (user requests 2026-12-02, 2026-12-06, 2026-12-08) is the
-/// app's heading face, weight, and tracking ([`HEADING_STYLE`]) over the
-/// canvas heading tone, at the top bar's tab size. The title is no longer
-/// upper case, but a frame whose `title_caps` is set paints it in capitals
-/// (user request 2026-12-10): the transform is the paint's, so the title's
-/// string keeps the item's own case.
+/// app's heading weight ([`HEADING_STYLE`]) over the canvas heading tone, at the
+/// canvas's detail-pane title: 18 px, 0.04 em tracking, on a 24 px line. The
+/// title is no longer upper case, but a frame whose `title_caps` is set paints
+/// it in capitals (user request 2026-12-10): the transform is the paint's, so
+/// the title's string keeps the item's own case.
 fn title_line(
     attr: &'static str,
     title: &str,
@@ -169,7 +169,7 @@ fn title_line(
         ""
     };
     let style = format!(
-        "margin: 0;{caps_style} {HEADING_STYLE} color: var(--canvas-heading); font-size: {HERO_TITLE_PX}px;"
+        "margin: 0;{caps_style} {HEADING_STYLE} color: var(--canvas-heading); font-size: {HERO_TITLE_PX}px; letter-spacing: 0.04em; line-height: 24px;"
     );
     if link {
         rsx! {

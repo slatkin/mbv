@@ -49,7 +49,9 @@ use crate::window::swatch::swatch_var;
 use crate::window::theme::{canvas_var, section_header_text_style};
 use crate::window::truncate::{TextStyle, Truncate, TruncateLines};
 
-use super::heights::{DESCRIPTION_FONT_PX, DESCRIPTION_LINE_HEIGHT, SECTION_HEADER_HEIGHT};
+use super::heights::{
+    DESCRIPTION_FONT_PX, DESCRIPTION_LINE_HEIGHT, DESCRIPTION_WEIGHT, SECTION_HEADER_HEIGHT,
+};
 use super::source::{Section, WorkspaceCells};
 
 /// The header line's font size, in CSS pixels: the name and the subtitle read at
@@ -202,7 +204,7 @@ fn section_block(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
         "height: {SECTION_BLOCK_HEIGHT}px; box-sizing: border-box; padding: {SECTION_BLOCK_PADDING_PX}px {HEADER_PADDING_PX}px;"
     );
     let overview_style = format!(
-        "font-size: {DESCRIPTION_FONT_PX}px; line-height: {DESCRIPTION_LINE_HEIGHT}px; color: {}; max-height: {SECTION_BLOCK_OVERVIEW_CUT_HEIGHT_PX}px; overflow: hidden;",
+        "font-size: {DESCRIPTION_FONT_PX}px; font-weight: {DESCRIPTION_WEIGHT}; line-height: {DESCRIPTION_LINE_HEIGHT}px; color: {}; max-height: {SECTION_BLOCK_OVERVIEW_CUT_HEIGHT_PX}px; overflow: hidden;",
         canvas_var("muted")
     );
     let overview = paint.row.description.clone().unwrap_or_default();
@@ -216,7 +218,7 @@ fn section_block(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
                 lines: usize::from(SECTION_BLOCK_OVERVIEW_LINES),
                 class: "min-w-0".to_owned(),
                 css: overview_style,
-                style: TextStyle::sans(DESCRIPTION_FONT_PX, 400.0),
+                style: TextStyle::sans(DESCRIPTION_FONT_PX, DESCRIPTION_WEIGHT),
                 attrs: vec![Attribute::new(
                     "data-list-section-overview",
                     overview,

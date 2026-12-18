@@ -21,14 +21,18 @@ const WORKSPACE_ROW_HEIGHT: f32 = 38.0;
 /// `shows-hero-season-sections` design D5).
 pub(super) const SECTION_HEADER_HEIGHT: f32 = 28.0;
 
-/// A description's font size, in CSS pixels: the row's body text, so a row reads
-/// at one size ([`super::row::WORKSPACE_ROW_FONT_PX`]).
+/// A description's font size, in CSS pixels (change `gui-ui-refresh` design D1:
+/// the canvas's 12 px synopsis): the row's body text, so a row reads at one size
+/// ([`super::row::WORKSPACE_ROW_FONT_PX`]).
 pub(super) const DESCRIPTION_FONT_PX: f32 = super::row::WORKSPACE_ROW_FONT_PX;
 
-/// A description line's height, in logical pixels: the description paints at
-/// [`DESCRIPTION_FONT_PX`] at the app's 1.5 leading, the one leading the Hero's
-/// overview measures its own text at (`hero/overview.rs`).
-pub(super) const DESCRIPTION_LINE_HEIGHT: f32 = DESCRIPTION_FONT_PX * 1.5;
+/// A description's weight (design D1): the canvas's light synopsis, one step
+/// under every title's weight.
+pub(super) const DESCRIPTION_WEIGHT: f32 = 300.0;
+
+/// A description line's height, in logical pixels (design D1): the canvas's
+/// 18 px line under its 12 px text.
+pub(super) const DESCRIPTION_LINE_HEIGHT: f32 = 18.0;
 
 /// The lines a `Seasons` leaf's description shows before its box cuts the rest
 /// (change `shows-hero-season-sections` design D6): Blitz has no line clamp, so

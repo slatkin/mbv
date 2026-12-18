@@ -255,7 +255,7 @@ fn group_row(
             false,
         ));
     }
-    let name_style = "flex: 1 1 auto; min-width: 0; font-family: var(--font-mono); font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--canvas-heading);";
+    let name_style = "flex: 1 1 auto; min-width: 0; font-family: var(--font-mono); font-size: 13px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--canvas-heading);";
     rsx! {
         div {
             class: "row-hover-host row-hover-row",
@@ -265,7 +265,7 @@ fn group_row(
                 paint,
                 &group.name,
                 name_style,
-                TextStyle::mono(13.0, 700.0).tracking(0.12),
+                TextStyle::mono(13.0, 600.0).tracking(0.12),
             )}
             {stream_control(controls, group, stream_playing)}
             div { class: "flex-none" }

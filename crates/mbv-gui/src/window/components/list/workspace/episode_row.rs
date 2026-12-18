@@ -40,7 +40,7 @@ use crate::window::truncate::{TextStyle, TruncateLines};
 
 use super::heights::{
     DESCRIPTION_CUT_HEIGHT, DESCRIPTION_FONT_PX, DESCRIPTION_LINE_HEIGHT, DESCRIPTION_LINES,
-    DETAILED_ROW_HEIGHT,
+    DESCRIPTION_WEIGHT, DETAILED_ROW_HEIGHT,
 };
 use super::row::{name_button, playing_mark, row_attrs, trailing_cell};
 use super::source::WorkspaceCells;
@@ -119,7 +119,7 @@ fn description(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
         .clone()
         .filter(|text| !text.is_empty());
     let style = format!(
-        "font-size: {DESCRIPTION_FONT_PX}px; line-height: {DESCRIPTION_LINE_HEIGHT}px; max-height: {DESCRIPTION_CUT_HEIGHT}px; overflow: hidden; color: {};",
+        "font-size: {DESCRIPTION_FONT_PX}px; font-weight: {DESCRIPTION_WEIGHT}; line-height: {DESCRIPTION_LINE_HEIGHT}px; max-height: {DESCRIPTION_CUT_HEIGHT}px; overflow: hidden; color: {};",
         canvas_var("muted")
     );
     rsx! {
@@ -129,7 +129,7 @@ fn description(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
                 lines: usize::from(DESCRIPTION_LINES),
                 class: "min-w-0".to_owned(),
                 css: style,
-                style: TextStyle::sans(DESCRIPTION_FONT_PX, 400.0),
+                style: TextStyle::sans(DESCRIPTION_FONT_PX, DESCRIPTION_WEIGHT),
                 attrs: vec![Attribute::new("data-list-description", text, None, false)],
             }
         }
