@@ -12,7 +12,7 @@ run the `rg` hint first, because a line number in this file dates quickly.
 
 ## 1. One family: Lexend Deca
 
-- [ ] 1.1 Bundle the new faces and register them. Add
+- [x] 1.1 Bundle the new faces and register them. Add
   `assets/fonts/lexend-deca-latin-{300,400,500,600}-normal.woff2` and
   `lexend-deca-OFL-1.1.txt` from the `@fontsource/lexend-deca` package (latin
   subset, `files/` entries). Remove the four `jetbrains-mono-*.woff2` files and
@@ -30,7 +30,7 @@ run the `rg` hint first, because a line number in this file dates quickly.
   new file names, and `rg -n -i "jetbrains|ibm plex" crates/mbv-gui` finds
   nothing.
 
-- [ ] 1.2 Apply the size, weight, and tracking table of design D1 at the
+- [x] 1.2 Apply the size, weight, and tracking table of design D1 at the
   existing level tokens and part constants. In `assets/app.css`, the size and
   weight tokens (`--control-*`, `--list-heading-*`, `--list-rail-letter-*`,
   `--bar-font-*`, `--field-*`, `--menu-entry-*`, `--dialog-*`, `--settings-*`,
@@ -56,13 +56,13 @@ run the `rg` hint first, because a line number in this file dates quickly.
   `rg -n "_FONT_PX|_WEIGHT|TRACKING|font-size|font-weight" crates/mbv-gui/src/window crates/mbv-gui/assets/app.css`.
   Verify: `make gui-css`, then `make test PKG=mbv-gui` passes.
 
-- [ ] 1.3 Tabular figures on every duration, time, and count. Lexend Deca is
+- [x] 1.3 Tabular figures on every duration, time, and count. Lexend Deca is
   proportional, so each such site needs `font-variant-numeric: tabular-nums`;
   the two rules that already carry it in `assets/app.css` are the model. Hint:
   `rg -n "tabular-nums|font-variant-numeric" crates/mbv-gui/src crates/mbv-gui/assets/app.css`.
   Verify: `make gui-css`, then `make test PKG=mbv-gui` passes.
 
-- [ ] 1.4 Measure the detail-pane button gap, and record the decision. The
+- [x] 1.4 Measure the detail-pane button gap, and record the decision. The
   actions row in `src/window/components/hero/frame.rs` holds Play, Shuffle,
   Enqueue, and the heart at `gap: 8px` today. Measure the four controls in
   Lexend Deca at their own sizes, add three gaps, and compare the sum with the
