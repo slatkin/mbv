@@ -681,7 +681,7 @@ fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
     );
     let mark = play.and_then(RowPlay::mark_of_row);
     let subtitle = row.cells.subtitle.clone().map(|subtitle| {
-        let css = format!("color: {};", canvas_var("muted"));
+        let css = format!("color: {};", host::row_ink(selected, &canvas_var("muted")));
         rsx! {
             Truncate {
                 text: subtitle,
