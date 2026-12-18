@@ -24,6 +24,16 @@ use crate::gui_core::gui_library::{
     GuiMusicArtistPagePick, GuiPodcastsSelection, GuiSearchStore, GuiSectionRequest,
     GuiShowsOpenInView, GuiShowsSection, GuiTvShowsSelection, MusicDestination,
 };
+
+/// The rows an open library row menu covers (spec `media-list-multi-select`,
+/// "Context menu acts on the whole multi-selection"): the pressed row the
+/// frame names, and every row its entries act on in display order — the
+/// pressed row alone, or the whole multi-selection that held it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GuiLibraryRowMenuTargets {
+    pub pressed: GuiLibraryMenuRow,
+    pub rows: Vec<GuiLibraryMenuRow>,
+}
 use crate::gui_core::gui_settings::GuiSettingsState;
 use mbv_client_core::App;
 use mbv_client_core::dispatch::library::stores::{ClientLibraryEffect, ClientLibraryStores};
@@ -151,8 +161,9 @@ pub struct GuiClientState {
     /// last reported open, by its stable Service id, so the launch entry saves
     /// it (task 7.3).
     pub(crate) music_open_collections: std::collections::HashMap<MusicDestination, String>,
-    /// The row a library row menu was opened on.
-    pub(crate) library_row_menu_target: Option<GuiLibraryMenuRow>,
+    /// The rows the open library row menu covers: the pressed row the frame
+    /// anchors on, and every row its entries act on in display order.
+    pub(crate) library_row_menu_target: Option<GuiLibraryRowMenuTargets>,
     /// The artwork rows the GUI last had in view, by row-art scope.
     pub(crate) rows_in_view:
         std::collections::HashMap<crate::gui_core::gui_library::GuiRowArtScope, Vec<String>>,

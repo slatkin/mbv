@@ -77,6 +77,7 @@ impl GuiCore {
             | GuiLibraryCommand::AddArtistToQueue { .. }
             | GuiLibraryCommand::PlayArtistTrack { .. }
             | GuiLibraryCommand::MenuEntry { .. }
+            | GuiLibraryCommand::HeroMenuEntry { .. }
             | GuiLibraryCommand::RowMenu { .. }
             | GuiLibraryCommand::RowMenuClose
             | GuiLibraryCommand::Shuffle { .. } => log_ignored_library_command(

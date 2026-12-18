@@ -8,7 +8,7 @@ url="https://github.com/slatkin/mbv"
 license=('MIT' 'GPL-3.0-or-later')
 depends=('mpv' 'pipewire' 'wayland' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'fontconfig' 'vulkan-icd-loader')
 source=("${pkgname}-${pkgver}-linux-x86_64.tar.gz::https://github.com/slatkin/${pkgname}/releases/download/v${pkgver}/${pkgname}-${pkgver}-linux-x86_64.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('0b89202d4bd32cba4b695fc1603a5420f9f79d84b231c4da0530fb1cf77c1e0d')
 install=mbv.install
 
 package() {

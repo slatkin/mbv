@@ -56,8 +56,8 @@ pub(in crate::gui_core::gui_library::emby_projection) fn resolve(
         GuiListAct::Activate(key) => video(&painted(core), key, |item_id| {
             row_act(lib_idx, GuiRowVerb::Play, item_id.to_owned())
         }),
-        GuiListAct::Menu(key) => video(&painted(core), key, |item_id| GuiLibraryCommand::RowMenu {
-            row: GuiLibraryMenuRow::Emby(item_id.to_owned()),
+        GuiListAct::Menu(key) => video(&painted(core), key, |item_id| {
+            GuiLibraryCommand::row_menu(GuiLibraryMenuRow::Emby(item_id.to_owned()))
         }),
         GuiListAct::RowAction(key, action) => row_action(lib_idx, &painted(core), key, *action),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(&painted(core), keys)),

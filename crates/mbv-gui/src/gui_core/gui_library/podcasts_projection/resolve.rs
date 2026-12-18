@@ -107,9 +107,7 @@ fn episode_act(lib_idx: usize, key: &GuiRowKey, verb: GuiRowVerb) -> Option<GuiL
 /// builds the row's entries, and the window keeps the position it paints the
 /// menu at. A category band opens no menu.
 fn menu(key: &GuiRowKey) -> Option<GuiLibraryCommand> {
-    episode_of(key).map(|id| GuiLibraryCommand::RowMenu {
-        row: GuiLibraryMenuRow::Audiobookshelf(id),
-    })
+    episode_of(key).map(|id| GuiLibraryCommand::row_menu(GuiLibraryMenuRow::Audiobookshelf(id)))
 }
 
 /// A hover control's press (gui-row-hover-actions design D3, D4): Play and

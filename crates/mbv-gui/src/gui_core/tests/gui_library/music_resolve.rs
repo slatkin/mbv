@@ -77,26 +77,22 @@ fn resolved_across_collections(act: &GuiListAct) -> Option<GuiLibraryCommand> {
 )]
 #[case::menu_album(
     GuiListAct::Menu(GuiRowKey::new("collection:grp-hiphop/album:alb-paul")),
-    Some(GuiLibraryCommand::RowMenu {
-        row: GuiLibraryMenuRow::Music {
-            dest: MusicDestination::emby(0),
-            target: MusicRowTarget::Album("alb-paul".to_string()),
-        },
-    }),
+    Some(GuiLibraryCommand::row_menu(GuiLibraryMenuRow::Music {
+        dest: MusicDestination::emby(0),
+        target: MusicRowTarget::Album("alb-paul".to_string()),
+    })),
 )]
 #[case::menu_artist(
     GuiListAct::Menu(GuiRowKey::new(
         "collection:grp-hiphop/artist:fallback:Beastie Boys",
     )),
-    Some(GuiLibraryCommand::RowMenu {
-        row: GuiLibraryMenuRow::Music {
-            dest: MusicDestination::emby(0),
-            target: MusicRowTarget::Artist(vec![
-                "alb-ill".to_string(),
-                "alb-paul".to_string(),
-            ]),
-        },
-    }),
+    Some(GuiLibraryCommand::row_menu(GuiLibraryMenuRow::Music {
+        dest: MusicDestination::emby(0),
+        target: MusicRowTarget::Artist(vec![
+            "alb-ill".to_string(),
+            "alb-paul".to_string(),
+        ]),
+    })),
 )]
 #[case::play_artist(
     GuiListAct::RowAction(

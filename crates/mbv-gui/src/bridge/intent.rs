@@ -51,6 +51,12 @@ pub enum GuiPressMode {
     Toggle,
     /// A Shift-held click: extend the selection to the pressed row.
     Range,
+    /// A right press: pick the pressed row without dropping a mark set that
+    /// holds it. A row outside the set becomes the only selection; a row
+    /// inside it keeps the whole selection, because the menu the press opens
+    /// acts on all of it (spec `media-list-multi-select`, "Context menu acts
+    /// on the whole multi-selection").
+    Context,
 }
 
 /// One neutral list act (design D7): a row gesture, a row action, a rename

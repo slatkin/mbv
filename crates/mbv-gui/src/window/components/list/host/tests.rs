@@ -24,7 +24,7 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::list::{
     GuiListId, GuiListRowFrame, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
-use crate::bridge::intent::{GuiListAct, GuiListIntent};
+use crate::bridge::intent::{GuiListAct, GuiListIntent, GuiPressMode};
 use crate::window::components::list::host::RowHandlers;
 use crate::window::components::list::{ListRow, ListSink, RowState};
 
@@ -144,9 +144,11 @@ fn sent(rx: &mpsc::Receiver<GuiListIntent>) -> Option<GuiListIntent> {
     rx.try_recv().ok()
 }
 
-/// Contract (task 13.27): a right-press on a row picks that row and then asks
-/// for its menu, both keyed by the row's own identity, so the core opens the
-/// menu of the row the user pressed.
+/// Contract (task 13.27, spec `media-list-multi-select`, "Context menu acts on
+/// the whole multi-selection"): a right-press on a row picks that row in the
+/// context press mode — the pick keeps a mark set that already holds the row —
+/// and then asks for its menu, both keyed by the row's own identity, so the
+/// core opens the menu the row the user pressed resolves.
 #[test]
 fn a_context_press_on_a_row_picks_it_then_asks_for_its_menu() {
     let (tx, rx) = mpsc::channel();
@@ -162,8 +164,12 @@ fn a_context_press_on_a_row_picks_it_then_asks_for_its_menu() {
 
     assert_eq!(
         sent(&rx),
-        Some(GuiListIntent::new(list_id(), GuiListAct::Press(key()))),
-        "the right-press did not pick the row"
+        Some(GuiListIntent {
+            list: list_id(),
+            act: GuiListAct::Press(key()),
+            press: GuiPressMode::Context,
+        }),
+        "the right-press did not pick the row in the context press mode"
     );
     assert_eq!(
         sent(&rx),

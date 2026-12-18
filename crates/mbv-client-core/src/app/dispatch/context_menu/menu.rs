@@ -273,6 +273,37 @@ impl App {
         }
     }
 
+    /// The multi-selection menu over Emby `items`, without raising it: the
+    /// entries [`open_context_menu_for_selection`](Self::open_context_menu_for_selection)
+    /// builds for the Library panel, with each item's own capabilities
+    /// intersected and, for a Continue Watching set, `Remove` naming every
+    /// item. Capability derivation stays here, so a Client that carries its
+    /// marked rows itself — the GUI Library panel — never reproduces it.
+    #[must_use]
+    pub fn build_emby_selection_menu(
+        items: &[EmbyItem],
+        continue_watching: bool,
+        focus: PanelFocus,
+    ) -> Option<ContextMenu> {
+        let capabilities = items
+            .iter()
+            .map(|item| ItemCapabilities {
+                removable: continue_watching,
+                ..crate::app::state::context_menu_capabilities::emby_item_capabilities(item)
+            })
+            .collect();
+        let remove_targets = if continue_watching {
+            items
+                .iter()
+                .cloned()
+                .map(|item| BulkRemoveTarget::ContinueWatching(Box::new(item)))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Self::build_selection_menu(capabilities, items, remove_targets, focus)
+    }
+
     /// The selection menu without the shell raise: the same entries
     /// `open_context_menu_for_selection` builds, returned instead of raised
     /// through `pending_overlay`. The GUI Client's queue row menu takes it for

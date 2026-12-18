@@ -12,6 +12,7 @@ use super::tabs::GuiDestinationKind;
 use super::{item_actions, launch, tabs};
 use super::{log_ignored_library_command, log_stale_library_item};
 use crate::gui_core::GuiCore;
+use crate::gui_core::gui_client_state::GuiLibraryRowMenuTargets;
 use mbv_client_core::App;
 use mbv_client_core::dispatch::notify::ToastSeverity;
 use mbv_ui_msg::QueueInsertAt;
@@ -148,7 +149,12 @@ impl GuiCore {
             GuiLibraryCommand::MenuEntry { row, index } => {
                 self.run_gui_library_menu_entry(&row, index);
             }
-            GuiLibraryCommand::RowMenu { row } => self.gui.library_row_menu_target = Some(row),
+            GuiLibraryCommand::HeroMenuEntry { row, index } => {
+                self.run_gui_library_hero_menu_entry(&row, index);
+            }
+            GuiLibraryCommand::RowMenu { pressed, rows } => {
+                self.gui.library_row_menu_target = Some(GuiLibraryRowMenuTargets { pressed, rows });
+            }
             GuiLibraryCommand::RowMenuClose => self.gui.library_row_menu_target = None,
             GuiLibraryCommand::Shuffle { row } => {
                 self.shuffle_gui_library_row(&row);

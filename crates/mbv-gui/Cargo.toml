@@ -59,6 +59,9 @@ mbv-theme = { path = "../mbv-theme" }
 mbv-ui-model = { path = "../mbv-ui-model" }
 mbv-ui-msg = { path = "../mbv-ui-msg" }
 mimalloc.workspace = true
+# The Music multi-selection menu's Shuffle entry orders the rows the user
+# marked, as the core's own multi-selection Shuffle orders Emby items.
+rand.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 # The art reply's bytes, which the Blitz net stack already carries as

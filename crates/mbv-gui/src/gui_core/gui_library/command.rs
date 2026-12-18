@@ -208,16 +208,29 @@ pub enum GuiLibraryCommand {
         track_id: String,
     },
     /// Run the row menu's entry at `index` (design D8): the entry the frame
-    /// painted for the row, run through the row's destination menu.
+    /// painted for the rows the open row menu covers, run through their
+    /// destination menu.
     MenuEntry {
         row: GuiLibraryMenuRow,
         index: usize,
     },
+    /// Run the Hero's menu entry at `index`: the entry the Hero painted for
+    /// its own picked row, which names that row alone and never the row menu's
+    /// multi-selection.
+    HeroMenuEntry {
+        row: GuiLibraryMenuRow,
+        index: usize,
+    },
     /// Carry the row's full menu in the frame (the right-click item menu):
-    /// the next frame's `rowMenu` section names the row and carries the
-    /// TUI menu builder's entries for it, and a chosen entry runs through the
-    /// same `MenuEntry` command as the Hero's menu carries.
-    RowMenu { row: GuiLibraryMenuRow },
+    /// the next frame's `rowMenu` section names the pressed row and carries
+    /// the shared menu builder's entries, and a chosen entry runs through the
+    /// same `MenuEntry` command as the Hero's menu carries. `rows` are every
+    /// row the entries act on, in display order — the pressed row alone, or
+    /// the whole multi-selection that held it.
+    RowMenu {
+        pressed: GuiLibraryMenuRow,
+        rows: Vec<GuiLibraryMenuRow>,
+    },
     /// Close the row menu: the window's Esc close clears the row the frame
     /// carried, so the next right-press opens clean.
     RowMenuClose,
@@ -312,4 +325,16 @@ pub enum GuiLibraryCommand {
     /// from the window — only an http or https URL reaches the opener, and
     /// any other scheme changes nothing.
     OpenUrl { url: String },
+}
+
+impl GuiLibraryCommand {
+    /// The row menu over one row: the row the press named is the only row the
+    /// entries act on.
+    #[must_use]
+    pub(crate) fn row_menu(row: GuiLibraryMenuRow) -> Self {
+        Self::RowMenu {
+            pressed: row.clone(),
+            rows: vec![row],
+        }
+    }
 }

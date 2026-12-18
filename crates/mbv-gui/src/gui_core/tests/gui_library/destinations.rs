@@ -473,12 +473,10 @@ fn a_music_items_row_menu_leaves_out_the_played_toggle() {
     app.set_panel_focus(PanelFocus::Library);
     apply_gui_library_command(
         &mut app,
-        GuiLibraryCommand::RowMenu {
-            row: GuiLibraryMenuRow::Music {
-                dest: MusicDestination::emby(0),
-                target: MusicRowTarget::Album("alb-ill".into()),
-            },
-        },
+        GuiLibraryCommand::row_menu(GuiLibraryMenuRow::Music {
+            dest: MusicDestination::emby(0),
+            target: MusicRowTarget::Album("alb-ill".into()),
+        }),
     );
 
     let menu = gui_library_row_menu(&mut app).expect("the album has a menu");
@@ -513,9 +511,7 @@ fn an_audiobookshelf_row_menu_resolves_its_own_provider_under_an_emby_destinatio
     app.set_panel_focus(PanelFocus::Library);
     apply_gui_library_command(
         &mut app,
-        GuiLibraryCommand::RowMenu {
-            row: GuiLibraryMenuRow::Audiobookshelf("book-a".into()),
-        },
+        GuiLibraryCommand::row_menu(GuiLibraryMenuRow::Audiobookshelf("book-a".into())),
     );
 
     let menu = gui_library_row_menu(&mut app).expect("the book has a menu");

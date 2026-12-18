@@ -540,9 +540,9 @@ fn a_panel_cards_item_acts_resolve_through_the_flat_resolver() {
     );
     assert_eq!(
         resolve(&mut app, &GuiListAct::Menu(card())),
-        Some(GuiLibraryCommand::RowMenu {
-            row: GuiLibraryMenuRow::Emby("m-1".to_owned()),
-        }),
+        Some(GuiLibraryCommand::row_menu(GuiLibraryMenuRow::Emby(
+            "m-1".to_owned(),
+        ))),
         "a card's context menu names the item it paints"
     );
     assert_eq!(

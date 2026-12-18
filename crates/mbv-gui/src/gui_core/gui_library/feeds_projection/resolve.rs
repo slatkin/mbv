@@ -114,9 +114,8 @@ fn activate(list: &GuiFeedsProjection, key: &GuiRowKey) -> Option<GuiLibraryComm
 /// builds the row's entries, and the window keeps the position it paints the
 /// menu at.
 fn menu(list: &GuiFeedsProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
-    item_row(list, key).map(|row| GuiLibraryCommand::RowMenu {
-        row: GuiLibraryMenuRow::Feed(row.id.clone()),
-    })
+    item_row(list, key)
+        .map(|row| GuiLibraryCommand::row_menu(GuiLibraryMenuRow::Feed(row.id.clone())))
 }
 
 /// A hover control's press (gui-row-hover-actions design D3, D4): Play and

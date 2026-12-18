@@ -41,9 +41,9 @@ pub(in crate::gui_core::gui_library) fn resolve(
         }
         GuiListAct::Menu(key) => {
             let item_id = movies_item_id(key.as_str())?;
-            Some(GuiLibraryCommand::RowMenu {
-                row: GuiLibraryMenuRow::Emby(item_id.to_owned()),
-            })
+            Some(GuiLibraryCommand::row_menu(GuiLibraryMenuRow::Emby(
+                item_id.to_owned(),
+            )))
         }
         GuiListAct::RowAction(key, action) => {
             let item_id = movies_item_id(key.as_str())?;

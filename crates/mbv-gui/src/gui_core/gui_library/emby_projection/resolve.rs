@@ -154,9 +154,9 @@ fn summary_card_act(
             GuiRowVerb::Play,
             super::summary_item_id(key.as_str())?.to_owned(),
         )),
-        GuiListAct::Menu(key) => Some(GuiLibraryCommand::RowMenu {
-            row: GuiLibraryMenuRow::Emby(super::summary_item_id(key.as_str())?.to_owned()),
-        }),
+        GuiListAct::Menu(key) => Some(GuiLibraryCommand::row_menu(GuiLibraryMenuRow::Emby(
+            super::summary_item_id(key.as_str())?.to_owned(),
+        ))),
         GuiListAct::RowAction(key, action) => {
             let item_id = super::summary_item_id(key.as_str())?;
             let item = super::emby_item(&core.app, &core.gui, lib_idx, item_id)?;
@@ -250,9 +250,8 @@ fn activate(
 /// The context menu's press names the row's item (design D8): the core builds
 /// the row's entries, and the window keeps the position it paints the menu at.
 fn menu(list: &GuiEmbyProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
-    item_row(list, key).map(|row| GuiLibraryCommand::RowMenu {
-        row: GuiLibraryMenuRow::Emby(row.id.clone()),
-    })
+    item_row(list, key)
+        .map(|row| GuiLibraryCommand::row_menu(GuiLibraryMenuRow::Emby(row.id.clone())))
 }
 
 /// A hover control's press (gui-row-hover-actions design D3, D4): Play and

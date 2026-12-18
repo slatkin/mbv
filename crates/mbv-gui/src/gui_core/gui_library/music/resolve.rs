@@ -302,9 +302,8 @@ fn menu(
     projection: &GuiMusicProjection,
     key: &GuiRowKey,
 ) -> Option<GuiLibraryCommand> {
-    music_row_target(&list_row(projection, key)?).map(|target| GuiLibraryCommand::RowMenu {
-        row: GuiLibraryMenuRow::Music { dest, target },
-    })
+    music_row_target(&list_row(projection, key)?)
+        .map(|target| GuiLibraryCommand::row_menu(GuiLibraryMenuRow::Music { dest, target }))
 }
 
 /// The Music target a row names (add-subsonic-service design D3): an album, a
@@ -461,7 +460,7 @@ fn hero_menu_entry(
         GuiMusicHeroSubject::Album(album) => album,
         GuiMusicHeroSubject::Artist(_) => return None,
     };
-    Some(GuiLibraryCommand::MenuEntry {
+    Some(GuiLibraryCommand::HeroMenuEntry {
         row: GuiLibraryMenuRow::Music {
             dest,
             target: MusicRowTarget::Album(album.album_id.clone()),
@@ -554,15 +553,13 @@ fn body_act(
         GuiListAct::RowAction(key, action) => body_row_action(dest, hero, key, *action),
         GuiListAct::Menu(key) => {
             let (album, track) = body_track(hero, key)?;
-            Some(GuiLibraryCommand::RowMenu {
-                row: GuiLibraryMenuRow::Music {
-                    dest,
-                    target: MusicRowTarget::Track {
-                        album_id: album.album_id.clone(),
-                        track_id: track.track_id.clone(),
-                    },
+            Some(GuiLibraryCommand::row_menu(GuiLibraryMenuRow::Music {
+                dest,
+                target: MusicRowTarget::Track {
+                    album_id: album.album_id.clone(),
+                    track_id: track.track_id.clone(),
                 },
-            })
+            }))
         }
         // A tracklist keeps no cursor, so a press changes nothing, and the body
         // carries no open control, no rename draft, no header control, no

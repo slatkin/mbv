@@ -101,6 +101,19 @@ pub(super) fn resolve_list(
     if let GuiListAct::Drop(key, drop) = &intent.act {
         return resolve_list_drop(core, key, drop);
     }
+    // A menu act on a row the list's marks hold covers the whole selection
+    // (spec `media-list-multi-select`, "Context menu acts on the whole
+    // multi-selection"): the destination resolves every marked row, and the
+    // entries act on all of them. A press outside the set cleared it already,
+    // so it opens that row's own menu.
+    if let GuiListAct::Menu(key) = &intent.act
+        && let Some(targets) = core.gui_library_menu_selection(&intent.list, key)
+    {
+        return Some(ResolvedCommand::Library(GuiLibraryCommand::RowMenu {
+            pressed: targets.pressed,
+            rows: targets.rows,
+        }));
+    }
     if is_summary_list(section, &intent.list) {
         return resolve_summary_row(core, &intent.act);
     }
@@ -214,6 +227,14 @@ fn resolve_marks(core: &mut GuiCore, painted: PaintedFrames<'_>, intent: &GuiLis
             GuiPressMode::Range => {
                 core.gui.list_marks.extend_to(&intent.list, key, &order);
                 true
+            }
+            // A right press picks the row and keeps a mark set that holds it,
+            // so the menu act that follows covers the whole selection. The
+            // destination's own press still runs, so the Hero follows the
+            // pressed row.
+            GuiPressMode::Context => {
+                core.gui.list_marks.pick_for_context(&intent.list, key);
+                false
             }
         },
         // Every other act is the destination's own: an activation, an open
@@ -340,14 +361,21 @@ fn queue_row_box(queue: &mut QueueSurface, keys: &[GuiRowKey]) -> Msg {
 fn queue_row_click(queue: &mut QueueSurface, key: &GuiRowKey, press: GuiPressMode) -> Option<Msg> {
     let target = queue_row_slot(key)?;
     queue.item_index_of(target)?;
+    // A right press keeps a mark set that holds the slot, so the menu act that
+    // follows covers the whole selection; the plain, toggle, and range presses
+    // are the clicks the row's modifiers ask for.
     let operation = match press {
         GuiPressMode::Plain => MediaListOperation::Select(target),
         GuiPressMode::Toggle => MediaListOperation::Toggle(target),
         GuiPressMode::Range => MediaListOperation::Range(target),
+        GuiPressMode::Context => MediaListOperation::Context(target),
     };
     queue.delegate_operation_with_viewport_len(operation, queue.viewport_height());
+    // The click names the pressed slot itself: a right press leaves the
+    // surface's cursor where it was, and the App's cursor still follows the row
+    // the press named.
     Some(Msg::Shell(Box::new(ShellRequest::QueueRowClick {
-        slot_id: queue.selected_target().copied(),
+        slot_id: Some(target),
     })))
 }
 

@@ -550,9 +550,9 @@ fn a_summary_card_press_resolves_in_the_feed_view_and_leaves_the_tree_dark() {
     );
     assert_eq!(
         resolved(&mut app, &GuiListAct::Menu(GuiRowKey::new(card))),
-        Some(GuiLibraryCommand::RowMenu {
-            row: crate::gui_core::GuiLibraryMenuRow::Emby("vid-1".to_owned()),
-        }),
+        Some(GuiLibraryCommand::row_menu(
+            crate::gui_core::GuiLibraryMenuRow::Emby("vid-1".to_owned()),
+        )),
         "a card's right press opens its video's menu"
     );
     assert_eq!(
