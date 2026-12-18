@@ -12,7 +12,7 @@ use crate::window::components::list::viewport::RowHeights;
 use super::view::WorkspaceLook;
 
 /// A data row's height, in logical pixels: the card's 8 px padding over and
-/// under its title line (`row::WORKSPACE_ROW_FONT_PX`).
+/// under its title line, the body role's 20 px line.
 const WORKSPACE_ROW_HEIGHT: f32 = 38.0;
 
 /// A section header's height, in logical pixels: the mockup's pitch between two
@@ -21,9 +21,10 @@ const WORKSPACE_ROW_HEIGHT: f32 = 38.0;
 /// `shows-hero-season-sections` design D5).
 pub(super) const SECTION_HEADER_HEIGHT: f32 = 28.0;
 
-/// A description's font size, in CSS pixels: the row's body text, so a row reads
-/// at one size ([`super::row::WORKSPACE_ROW_FONT_PX`]).
-pub(super) const DESCRIPTION_FONT_PX: f32 = super::row::WORKSPACE_ROW_FONT_PX;
+/// A description's font size, in CSS pixels: the small prose size the section
+/// header's overview and an episode's description paint at, which their own
+/// role moves to `Synopsis` in tasks 6.3 and 6.4 of `gui-ui-refresh`.
+pub(super) const DESCRIPTION_FONT_PX: f32 = 12.0;
 
 /// A description line's height, in logical pixels: the description paints at
 /// [`DESCRIPTION_FONT_PX`] at the app's 1.5 leading, the one leading the Hero's

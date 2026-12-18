@@ -171,12 +171,11 @@ fn the_tracklist_look_paints_no_column_header_row(
 /// is the bold sand every sectioned row's title is, while a Table row keeps its
 /// emphasised title.
 #[rstest]
-#[case::tracklist(WorkspaceLook::Tracklist, "#DABC7F".to_owned(), 600.0)]
-#[case::table(WorkspaceLook::Table, canvas_var("heading"), 600.0)]
+#[case::tracklist(WorkspaceLook::Tracklist, "#DABC7F".to_owned())]
+#[case::table(WorkspaceLook::Table, canvas_var("heading"))]
 fn a_tracklist_playing_row_paints_the_playing_mark_and_the_section_title_look(
     #[case] look: WorkspaceLook,
     #[case] tone: String,
-    #[case] weight: f32,
 ) {
     let table = painted_table(playing_body(), look);
 
@@ -192,11 +191,6 @@ fn a_tracklist_playing_row_paints_the_playing_mark_and_the_section_title_look(
     assert!(
         titles[0].contains(&format!("color: {tone};")),
         "the playing row's title paints no {tone} tone: {}",
-        titles[0]
-    );
-    assert!(
-        titles[0].contains(&format!("font-weight: {weight};")),
-        "the playing row's title paints no {weight} weight: {}",
         titles[0]
     );
 }

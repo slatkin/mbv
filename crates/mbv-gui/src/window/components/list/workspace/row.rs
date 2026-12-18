@@ -10,11 +10,17 @@
 //! the playing row's fill over its whole width with the bars mark in its
 //! number cell, and the hover controls over the trailing cell, which rests as
 //! the row's duration and hides while they show. A row that carries a play
-//! state derives its title's tone and weight and its duration's look through
+//! state derives its title's tone and role and its duration's look through
 //! the shared [`RowPlay`] parts, and paints the one trailing cluster — the
 //! play mark, or the progress circle on an in-progress row, then the
 //! duration — that the controls hide together. No colour, size, or radius is
-//! named outside a token or a part constant.
+//! named outside a token, a role, or a part constant.
+//!
+//! The type is the one scale (D1 of `gui-ui-refresh`): the number and the
+//! duration are numbers, so they paint the small number role, and the title is
+//! a row's name, so it paints a sans body role — semibold on a sectioned
+//! body's row and on the playing row, the plain body role on a played one —
+//! and its `Truncate` box measures the role it paints.
 //!
 //! The `Table` look is that card, and the `Tracklist` and `Seasons` looks are
 //! the same grid flat (change `artist-page-album-sections` design D2; change
@@ -33,12 +39,13 @@ use crate::bridge::frame::list::{GuiMetaKindFrame, GuiMetaSegmentFrame};
 use crate::window::components::list::host::{row_fill, row_host_style};
 use crate::window::components::list::role_name;
 use crate::window::components::list::row::LevelRow;
+use crate::window::components::play_mark::episode_progress;
 use crate::window::components::play_mark::{PlayCluster, RowPlay};
-use crate::window::components::play_mark::{UNPLAYED_TITLE_WEIGHT, episode_progress};
 use crate::window::components::typed_text::TypedText;
 use crate::window::icons::PlayingBars;
 use crate::window::theme::canvas_var;
-use crate::window::truncate::{TextStyle, Truncate};
+use crate::window::tokens::TypeRole;
+use crate::window::truncate::Truncate;
 
 use super::source::WorkspaceCells;
 use super::view::WorkspaceLook;
@@ -50,11 +57,6 @@ use super::view::WorkspaceLook;
 /// artist page's tracklist flattens it to none, at its root.
 const CARD_RADIUS: &str = "--workspace-card-radius";
 const CARD_GAP: &str = "--workspace-card-gap";
-
-/// The title line's font size, in CSS pixels, painted and measured (user
-/// request 2026-12-10): the mono number and duration cells' own size, so one
-/// row reads at one size. The Library tree's rows keep their 14 px.
-pub(super) const WORKSPACE_ROW_FONT_PX: f32 = 12.0;
 
 /// The playing mark the playing row paints in its number cell: twelve pixels,
 /// in the accent.
@@ -101,20 +103,19 @@ fn title_tone(row: &LevelRow<'_, WorkspaceCells>) -> String {
     }
 }
 
-/// A row's title weight: a sectioned body's row is bold in every state, the
-/// weight of an unplayed title. On a `Table` row the playing row takes 600,
-/// otherwise the weight [`RowPlay`] derives from the row's carried state; a row
-/// that carries no state keeps 400.
-fn title_weight(row: &LevelRow<'_, WorkspaceCells>) -> f32 {
-    if is_section_row(row) {
-        return UNPLAYED_TITLE_WEIGHT;
+/// A row's title role (D1 of `gui-ui-refresh`): a sectioned body's row is the
+/// semibold body role in every state. On a `Table` row the playing row takes
+/// `BodyStrong` too, otherwise the role [`RowPlay`] derives from the row's
+/// carried state; a row that carries no state keeps the plain body role. The
+/// paint and the measure both take the role, so a cut lands where the paint
+/// shows it.
+fn title_role(row: &LevelRow<'_, WorkspaceCells>) -> TypeRole {
+    if is_section_row(row) || row.row.playing {
+        return TypeRole::BodyStrong;
     }
-    if row.row.playing {
-        return 600.0;
-    }
-    match row.row.play.as_ref() {
-        Some(state) => RowPlay::of_row(state).title_weight(),
-        None => 400.0,
+    match row.row.play.as_ref().map(RowPlay::of_row) {
+        Some(RowPlay::Unplayed) => TypeRole::BodyStrong,
+        Some(RowPlay::Played) | None => TypeRole::Body,
     }
 }
 
@@ -155,10 +156,14 @@ fn number_cell(row: &LevelRow<'_, WorkspaceCells>) -> Element {
             "{number}"
         }
     };
+    let style = format!(
+        "justify-content: flex-end; {} color: var(--canvas-muted);",
+        TypeRole::SmallNumber.css()
+    );
     rsx! {
         span {
-            class: "flex flex-none items-center font-mono tabular-nums",
-            style: "justify-content: flex-end; font-size: 12px; color: var(--canvas-muted);",
+            class: "flex flex-none items-center tabular-nums",
+            style: "{style}",
             "data-list-number": "{number}",
             {content}
         }
@@ -169,7 +174,8 @@ fn number_cell(row: &LevelRow<'_, WorkspaceCells>) -> Element {
 /// row's emphasis.
 pub(super) fn name_button(row: &LevelRow<'_, WorkspaceCells>) -> Element {
     let color = title_tone(row);
-    let weight = title_weight(row);
+    let role = title_role(row);
+    let css = format!("{} color: {color};", role.css());
     let press = row.handlers.press;
     let double = row.handlers.double;
     rsx! {
@@ -185,10 +191,8 @@ pub(super) fn name_button(row: &LevelRow<'_, WorkspaceCells>) -> Element {
                 Truncate {
                     text: row.row.cells.title.clone(),
                     class: "min-w-0 flex-1".to_owned(),
-                    css: format!(
-                        "font-size: {WORKSPACE_ROW_FONT_PX}px; color: {color}; font-weight: {weight};"
-                    ),
-                    style: TextStyle::sans(WORKSPACE_ROW_FONT_PX, weight),
+                    css,
+                    style: role.text_style(),
                     attrs: vec![Attribute::new("data-list-title", "", None, false)],
                 }
             }
@@ -218,6 +222,9 @@ fn duration_trail(row: &LevelRow<'_, WorkspaceCells>) -> Element {
         text: duration.clone(),
         kind: GuiMetaKindFrame::Time,
     }];
+    // The duration is a time, so it paints the small number role (D1 of
+    // `gui-ui-refresh`); the played trail tone paints over the colour alone.
+    let bare_duration_style = format!("{} text-align: right;", TypeRole::SmallNumber.css());
     match row.row.play.as_ref().map(RowPlay::of_row) {
         Some(row_play) => {
             // An in-progress row keeps the empty mark slot and paints the
@@ -239,7 +246,8 @@ fn duration_trail(row: &LevelRow<'_, WorkspaceCells>) -> Element {
             let tone = row_play
                 .trail_tone()
                 .map_or_else(String::new, |tone| format!(" color: {tone};"));
-            let duration_style = format!("font-size: 12px; text-align: right;{tone}");
+            let duration_style =
+                format!("{} text-align: right;{tone}", TypeRole::SmallNumber.css());
             let duration_text: Element = match row_play {
                 RowPlay::Played => rsx! {
                     "{duration}"
@@ -251,7 +259,7 @@ fn duration_trail(row: &LevelRow<'_, WorkspaceCells>) -> Element {
             rsx! {
                 PlayCluster { class: "row-hover-trail", play: mark, progress,
                     span {
-                        class: "flex-none font-mono tabular-nums",
+                        class: "flex-none tabular-nums",
                         style: "{duration_style}",
                         "data-list-trailing": "{duration}",
                         {duration_text}
@@ -261,8 +269,8 @@ fn duration_trail(row: &LevelRow<'_, WorkspaceCells>) -> Element {
         }
         None => rsx! {
             span {
-                class: "row-hover-trail font-mono tabular-nums",
-                style: "font-size: 12px; text-align: right;",
+                class: "row-hover-trail tabular-nums",
+                style: "{bare_duration_style}",
                 "data-list-trailing": "{duration}",
                 TypedText { segments, repeat: true }
             }
