@@ -24,6 +24,7 @@ CARGO   = env -u DESTDIR -u MAKEFLAGS -u MAKEOVERRIDES -u MFLAGS cargo
 # Staging (DESTDIR) needs no privileges; a system install does.
 INSTALL = $(if $(DESTDIR),install,sudo install)
 RM_ROOT = $(if $(DESTDIR),rm,sudo rm)
+RMDIR_ROOT = $(if $(DESTDIR),rmdir,sudo rmdir)
 # Where cargo puts the binaries. A .cargo/config.toml above a worktree can
 # redirect it, so a literal target/ path can be missing or stale.
 TARGET_DIR = $(shell $(CARGO) metadata --no-deps --format-version 1 | grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4)
@@ -110,7 +111,8 @@ uninstall:
 	$(RM_ROOT) -f $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/mbv.svg
 	$(RM_ROOT) -f $(DESTDIR)$(PREFIX)/lib/systemd/system/mbvd.service
 	$(RM_ROOT) -f $(DESTDIR)$(PREFIX)/lib/sysusers.d/mbvd.conf
-	@echo "Left $(DESTDIR)/etc/mbv/config.toml in place."
+	$(RM_ROOT) -f $(DESTDIR)/etc/mbv/config.toml
+	$(RMDIR_ROOT) $(DESTDIR)/etc/mbv 2>/dev/null || true
 	# Legacy copies from the user-local installer removed in June 2026.
 	rm -f $(HOME)/.local/bin/$(BINARY)
 	rm -rf $(HOME)/.local/share/mbv
