@@ -23,7 +23,7 @@ use crate::core_thread::CoreInput;
 use crate::window::channel::WindowEvent;
 
 /// The font URL the inline `@font-face` rule requests.
-const FONT_URL: &str = "mbv-asset://localhost/font/ibm-plex-sans-400.woff2";
+const FONT_URL: &str = "mbv-asset://localhost/font/lexend-deca-latin-400-normal.woff2";
 
 /// The art URL the `img` element requests.
 const ART_URL: &str = "mbv-art://localhost/card/abc";
@@ -36,7 +36,7 @@ fn art_app() -> Element {
 #[component]
 fn font_app() -> Element {
     rsx! {
-        style { "@font-face {{ font-family: 'IBM Plex Sans'; src: url('{FONT_URL}') format('woff2'); font-weight: 400; }}" }
+        style { "@font-face {{ font-family: 'Lexend Deca'; src: url('{FONT_URL}') format('woff2'); font-weight: 400; }}" }
         div { "text" }
     }
 }
