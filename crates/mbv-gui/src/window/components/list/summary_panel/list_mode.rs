@@ -1,6 +1,6 @@
-//! The summary panel's List mode body (design D3 of `library-summary-panel`):
-//! five `44 px` rows inside the panel's fixed `220 px` body, over the panel's
-//! own scroll.
+//! The summary panel's List mode body (design D6 of `gui-ui-refresh`): three
+//! `48 px` rows inside the panel's fixed `152 px` body, over the panel's own
+//! scroll.
 //!
 //! The body is a LIST BASE level like any other list: it builds its rows from
 //! the frame's own [`GuiListRowFrame`](crate::bridge::frame::list::GuiListRowFrame)s
@@ -19,7 +19,8 @@
 //!
 //! The rows carry no Fact columns, no List layout and no tree depth: the panel
 //! paints the compact row its destinations already paint, and its own scroller
-//! takes no vertical padding, so exactly five rows fill the body.
+//! takes no vertical padding of its own, so the rows the body's `4 px` inset
+//! leaves fill the viewport exactly.
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -39,11 +40,12 @@ use crate::window::components::list_drag::resolve::ListBox;
 use crate::window::list_states::ListStates;
 use crate::window::sections::SectionRef;
 
-use super::{SUMMARY_ROW_HEIGHT_PX, summary_sink};
+use super::{SUMMARY_LIST_PAD_PX, SUMMARY_ROW_HEIGHT_PX, summary_sink};
 
-/// The scroller's padding, as CSS spells it (design D3): the panel's content
+/// The scroller's padding, as CSS spells it (design D6): the panel's content
 /// line at the right, where the list's own scrollbar paints, and no vertical
-/// padding at all, so five `44 px` rows fill the `220 px` body exactly.
+/// padding at all, because the body's own inset leaves the viewport its three
+/// rows exactly.
 const SUMMARY_PADDING: &str = "0 8px 0 0";
 
 /// One frame's rows, as the row cache keys them (design D3): the allocation the
@@ -101,7 +103,7 @@ impl ListSource for SummaryListSource {
     }
 
     /// The pick the frame carries, so the base reveals it when it moves outside
-    /// the five rows the body shows (design D3).
+    /// the three rows the body shows (design D6).
     fn pick(&self) -> Option<&GuiRowKey> {
         self.selected.as_ref()
     }
@@ -186,7 +188,7 @@ pub(super) fn SummaryList(props: SummaryListProps) -> Element {
     };
 
     // The two DOM reports the scroller owes its own scroll store (design D11):
-    // the measured box, which the five-row window follows, and the native
+    // the measured box, which the three-row window follows, and the native
     // offset.
     let on_measure = use_callback({
         let states = states.clone();
@@ -224,10 +226,11 @@ pub(super) fn SummaryList(props: SummaryListProps) -> Element {
         div {
             class: "flex min-h-0 min-w-0 flex-col",
             "data-summary-list": "",
-            // The row fills are the Library list's own (design D3): the panel's
+            // The row fills are the Library list's own (design D6): the panel's
             // rows are that list's rows, painted at the same heights, so a
-            // selected or marked row reads the same on both.
-            style: "{LIST_TOKENS} height: 100%;",
+            // selected or marked row reads the same on both. The body's inset
+            // leaves the viewport exactly the three rows it shows.
+            style: "{LIST_TOKENS} height: 100%; box-sizing: border-box; padding: {SUMMARY_LIST_PAD_PX}px 0;",
             {list_viewport(&wiring)}
         }
     }
