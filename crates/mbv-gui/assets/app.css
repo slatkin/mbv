@@ -639,6 +639,16 @@ button[data-control] {
 	--control-flex: none;
 }
 
+/* The list header's control: the 36 px square beside the heading, in the one
+   bordered icon look, whose 1 px `bg2` edge counts inside the 36 px so the box
+   is the filter field's own height (design D7 of `gui-ui-refresh`). */
+[data-control="icon"][data-control-kind="header"] {
+	--control-width: 36px;
+	--control-height: 36px;
+	--control-border: 1px solid var(--ef-bg2);
+	box-sizing: border-box;
+}
+
 [data-control="icon"][data-control-kind="field"] {
 	--control-width: 20px;
 	--control-height: 20px;
@@ -1549,8 +1559,9 @@ button[data-control] {
    window's one 14 px heading run, and the selection label beside the controls is
    the canvas's mono detail line. */
 [data-bar="list-header"] {
-	/* The line is as tall as the filter field it carries. */
-	--bar-height: 32px;
+	/* The line is as tall as the filter field and the refresh control it
+	   carries (design D7 of `gui-ui-refresh`). */
+	--bar-height: 36px;
 	/* The heading's container (`library_list_header.rs`) owns the line's 8 px
 	   inset, the rows' own text inset; the band itself keeps no padding. */
 	--bar-padding: 0;
@@ -1566,11 +1577,16 @@ button[data-control] {
 }
 
 /* The Library list's filter field, on the heading line (user request
-   2026-12-11): FIELD BASE's own 32 px box, taking the space between the heading
-   and the control group, so the field and the title share one line and the
-   field keeps the height it painted under the title. */
+   2026-12-11; design D7 of `gui-ui-refresh`): FIELD BASE's own box, taking the
+   space between the heading and the control group, so the field and the title
+   share one line. It paints the recessed `bg_dim` fill inside a 1 px `bg2`
+   border, 36 px, the same box the refresh control beside it paints. */
 [data-bar="list-header"] [data-field="filter"] {
 	--field-flex: 1 1 0;
+	--field-height: 36px;
+	--field-fill: var(--ef-bg-dim);
+	--field-border: 1px solid var(--ef-bg2);
+	--field-border-bottom: 1px solid var(--ef-bg2);
 }
 
 [data-library-list-title] {

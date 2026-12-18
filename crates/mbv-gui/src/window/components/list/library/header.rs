@@ -133,13 +133,13 @@ fn paints_band(header: &GuiListHeaderFrame) -> bool {
         || header.refresh.paints()
 }
 
-/// The heading's slot (design D6): a Service mark, or Home's text title.
+/// The heading's slot (design D6, D7): a Service mark, or Home's text title. The
+/// mark paints alone, with no destination name beside it (user decision 3 of
+/// `gui-ui-refresh`).
 fn heading_slot(heading: &GuiListHeadingFrame) -> BarSlot {
     match heading {
-        GuiListHeadingFrame::Mark { mark, name } => {
-            let mark = ServiceMark::from(*mark);
-            let name = name.clone().unwrap_or_else(|| mark.label().to_owned());
-            BarSlot::Mark(BarMark::named(mark, name))
+        GuiListHeadingFrame::Mark { mark, .. } => {
+            BarSlot::Mark(BarMark::new(ServiceMark::from(*mark)))
         }
         GuiListHeadingFrame::Title(title) => BarSlot::Text(
             BarText::ink(title.clone(), BarInk::Heading).attrs(vec![Attribute::new(

@@ -31,12 +31,11 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::list::{GuiRowCellsFrame, GuiRowKey};
 use crate::window::components::list::host::{
     cluster, face_class, leaf_title, paints_actions, plain_trail, row_fill, row_host_style,
-    row_ink, row_markers, title, trail_class, trail_tone,
+    row_ink, row_markers, title, title_role, trail_class, trail_tone,
 };
 use crate::window::components::list::row::LevelRow;
 use crate::window::components::list::{ListRow, RowExtra};
 use crate::window::components::play_mark::RowPlay;
-use crate::window::library::LIBRARY_ROW_TITLE_WEIGHT;
 use crate::window::theme::{EfToken, canvas_var, ef_var};
 use crate::window::tokens::TypeRole;
 
@@ -53,6 +52,12 @@ const UNDER_BRANCH_INDENT_PX: f32 = SWATCH_PX + TREE_GAP_PX;
 /// The index cell's width, in logical pixels (design D2, D7): the well's own
 /// place for the row's number, wide enough for three digits.
 const INDEX_CELL_PX: f32 = 18.0;
+
+/// The leaf label's weight, in CSS font-weight units (design D7 of
+/// `gui-ui-refresh`): the child tray's rows paint the plain body role, one step
+/// under the tree row's medium one. A row that carries a play state paints and
+/// measures the play look's own weight instead.
+const LEAF_LABEL_WEIGHT: f32 = 400.0;
 
 /// A leaf row: the strip, the well's segment, and the row's index, title, and
 /// duration on one line, in the hover host.
@@ -96,8 +101,8 @@ pub(super) fn leaf(paint: &LevelRow<'_, TreeExtra>) -> Element {
     // The row button (design D2, D7): the segment's insets and gap on the button
     // itself, so the fill and the veil over it span the whole segment. A leaf
     // under a branch indents one swatch step further in, on the left side alone.
-    // It carries the leaf label's role (D1 of `gui-ui-refresh`), the one its
-    // label wrapper paints.
+    // It carries the leaf label's role (design D7 of `gui-ui-refresh`), the one
+    // its label wrapper paints and the one a row without a play state measures.
     let left_pad = if under_branch(row) {
         TREE_INSET_PX + UNDER_BRANCH_INDENT_PX
     } else {
@@ -105,7 +110,7 @@ pub(super) fn leaf(paint: &LevelRow<'_, TreeExtra>) -> Element {
     };
     let button_style = format!(
         "height: 100%; box-sizing: border-box; padding: 0 {TREE_INSET_PX}px 0 {left_pad}px; gap: {TREE_GAP_PX}px; border: 0; border-radius: 0; text-align: left; {} cursor: pointer; background: var(--row-fill);",
-        TypeRole::BodyMedium.css()
+        title_role(LEAF_LABEL_WEIGHT).css()
     );
 
     // The row's play look (design D7): one derivation decides the title's tone
@@ -117,12 +122,7 @@ pub(super) fn leaf(paint: &LevelRow<'_, TreeExtra>) -> Element {
     // number, its title, and its duration in the primary one, which is the only
     // ink at 4.5:1 on the selection's blue fill.
     let selected = state.is_selected();
-    let (title_css, title_weight) = title(
-        play,
-        &canvas_var("text"),
-        LIBRARY_ROW_TITLE_WEIGHT,
-        selected,
-    );
+    let (title_css, title_weight) = title(play, &canvas_var("text"), LEAF_LABEL_WEIGHT, selected);
     let class = trail_class(paints_actions(&row.hover_actions));
     let text_class = if row_play.is_some() {
         trail_class(false)

@@ -24,7 +24,6 @@ use crate::window::components::speaker_control::SpeakerControl;
 use crate::window::icons::Search;
 use crate::window::service_mark::{ServiceMark, ServiceMarkIcon};
 use crate::window::theme::{EfToken, canvas_var, ef_var, role_var};
-use crate::window::tokens::TypeRole;
 use crate::window::truncate::{TextStyle, Truncate};
 
 impl BarSlot {
@@ -408,41 +407,22 @@ impl BarHint {
 pub struct BarMark {
     /// The mark.
     pub mark: ServiceMark,
-    /// The name painted beside the mark (user request 2026-12-08): the
-    /// destination's library name, or the mark's own Service name.
-    pub name: String,
 }
 
 impl BarMark {
-    /// The mark beside its own Service name.
+    /// The mark alone.
     #[must_use]
     pub fn new(mark: ServiceMark) -> Self {
-        Self::named(mark, mark.label().to_owned())
+        Self { mark }
     }
 
-    /// The mark beside `name`.
-    #[must_use]
-    pub fn named(mark: ServiceMark, name: impl Into<String>) -> Self {
-        Self {
-            mark,
-            name: name.into(),
-        }
-    }
-
-    /// The mark, then its name in the heading role (D1 of `gui-ui-refresh`): a
-    /// name paints in the sans face, not in the mono one.
+    /// The mark and nothing else (design D7 of `gui-ui-refresh`): the list header
+    /// keeps the destination's Service mark and paints no name beside it, so the
+    /// mark is the whole slot.
     fn paint(self) -> Element {
-        let label = self.name;
         rsx! {
-            span {
-                class: "inline-flex items-center",
-                style: "gap: 12px;",
+            span { class: "inline-flex items-center",
                 ServiceMarkIcon { mark: self.mark }
-                span {
-                    style: format!("{} color: var(--canvas-heading);", TypeRole::Heading.css()),
-                    "data-library-list-mark-name": "",
-                    "{label}"
-                }
             }
         }
     }

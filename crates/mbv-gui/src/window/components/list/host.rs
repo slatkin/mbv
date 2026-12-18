@@ -72,7 +72,8 @@ use crate::window::tokens::TypeRole;
 // The shared parts a level's own painter reads: the cell layouts, the hover
 // controls, and the art box's icon.
 pub(super) use cells::{
-    fact_cell, flat_title_block, leaf_title, plain_trail, row_ink, title, trail_class, trail_width,
+    fact_cell, flat_title_block, leaf_title, plain_trail, row_ink, title, title_role, trail_class,
+    trail_width,
 };
 pub(super) use hover_actions::hover_actions;
 pub(super) use thumb::{TREE_THUMB_WIDTH_PX, media_of, thumb_icon, thumb_width, tree_row_thumb};
