@@ -54,8 +54,8 @@ Each task moves its files' sizes, weights, faces, letter spacing, and `TextStyle
 
 ## 7. Hero and remaining paint
 
-- [ ] 7.1 Hero actions and meta (`components/hero/actions.rs`, `meta.rs`, `components/control/pill.rs` looks, design D7): buttons 36 px tall and 6 px apart, Play `BodyStrong` on green with `bg_dim` ink, raised pills `BodyMedium` on `bg1` with a 1 px `--ef-bg3` border, round controls 36 px; the meta line keeps its typed segments. Verify: `make test PKG=mbv-gui` passes.
-- [ ] 7.2 Queue column paint (design D7): art badges on solid `bg_dim` (no `--mbv-background` alpha), queue row index and duration `SmallNumber`, title `BodyMedium`. Verify: `make test PKG=mbv-gui` passes.
+- [x] 7.1 Hero actions and meta (`components/hero/actions.rs`, `meta.rs`, `components/control/pill.rs` looks, design D7): buttons 36 px tall and 6 px apart, Play `BodyStrong` on green with `bg_dim` ink, raised pills `BodyMedium` on `bg1` with a 1 px `--ef-bg3` border, round controls 36 px; the meta line keeps its typed segments. Verify: `make test PKG=mbv-gui` passes.
+- [x] 7.2 Queue column paint (design D7): art badges on solid `bg_dim` (no `--mbv-background` alpha), queue row index and duration `SmallNumber`, title `BodyMedium`. Verify: `make test PKG=mbv-gui` passes.
 
 ## 8. Docs and integration
 
