@@ -246,8 +246,10 @@
    card's fill, and its lift. The Queue's marked, now-playing, and hovered fills
    become its overrides at `[data-queue-list]`; a Workspace table's playing row
    and zebra stripe become its overrides at `[data-workspace-list]`. The
-   divider's width is not a token: the base owns `ROW_DIVIDER_PX`, and a
-   Workspace table passes it as 0 because it paints no divider. */
+   divider's width is not a token: a row's host writes `--row-divider` from the
+   width its painter passes, and every row but a season header passes 0,
+   because a Workspace table paints no divider and a season header paints its
+   own swatch rule. */
 :root {
 	--list-frame-divider: 1px solid var(--canvas-border); /* the rule over the list's first row */
 	--list-row-fill: var(--canvas-library-column); /* the rest fill of a top-level row */
