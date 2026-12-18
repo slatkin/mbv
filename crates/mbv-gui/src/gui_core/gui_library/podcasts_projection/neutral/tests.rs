@@ -13,9 +13,16 @@ use crate::art::{art_url, card_path};
 use crate::bridge::frame::hero::GuiHeroMetaFrame;
 use crate::bridge::frame::list::{GuiRowMediaKind, GuiRowThumbFrame};
 use crate::gui_core::test_support::{gui_podcast_select, stub_gui_state, with_stub_gui};
+use mbv_audiobookshelf::AudiobookshelfLibrary;
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_client_core::make_app_stub;
+use mbv_emby_model::test_support::make_item;
 use mbv_images::{RowSize, abs_row_cache_key};
+
+use crate::gui_core::gui_library::emby_projection::neutral::{
+    PLAIN_COLUMNS, item_row as emby_item_row,
+};
+use crate::gui_core::gui_library::emby_projection::rows::plain_row;
 
 /// The Podcasts section's neutral frames over the stub `App` a test holds.
 fn section_of(app: &mut App) -> GuiLibrarySection {
@@ -481,5 +488,57 @@ fn the_frame_marks_the_picked_episode_row() {
         painted.as_ref().map(GuiRowKey::as_str),
         Some(keys::show_episode("show-b", &encoded).as_str()),
         "the frame marks the row the select command picked"
+    );
+}
+
+/// Contract (user request 2026-12-18): a card's date line is each Service's own
+/// date-added field as the one short row date — Emby's `DateCreated` on an
+/// `EmbyItem`'s row, and Audiobookshelf's `addedAt` on a podcast episode's row —
+/// so no card paints another date in its place. One card's contract spans both
+/// Services, so it rides the one test module that sees both row builders.
+#[test]
+fn the_card_row_carries_each_services_date_added() {
+    let _guard = TestStateDirGuard::new();
+    let app = make_app_stub();
+
+    let mut item = make_item("Pilot", "Episode");
+    item.date_added = "2026-09-21T19:39:41.0000000Z".into();
+    let emby_card = emby_item_row(&plain_row(&app, None, &item, None), &PLAIN_COLUMNS);
+
+    let episode = AudiobookshelfDownloadedEpisode {
+        library_item_id: "show-a".into(),
+        episode_id: "a-new".into(),
+        title: "A New".into(),
+        description: None,
+        published_at: Some(1_700_000_000),
+        added_at: Some(1_735_689_600),
+        duration_seconds: Some(600.0),
+    };
+    let state = AudiobookshelfBrowseState::new(AudiobookshelfLibrary {
+        id: "lib".into(),
+        name: "Podcasts".into(),
+        media_type: "podcast".into(),
+    });
+    let podcast_card = episode_row(
+        &app,
+        &state,
+        EpisodeRow {
+            show: None,
+            episode: &episode,
+            key: "card".into(),
+            place: EpisodePlace::Card,
+            layout: None,
+        },
+    );
+
+    assert_eq!(
+        emby_card.date_added.as_deref(),
+        Some("21 Sep"),
+        "an Emby card's date line is the item's DateCreated"
+    );
+    assert_eq!(
+        podcast_card.date_added.as_deref(),
+        Some("1 Jan"),
+        "a podcast card's date line is the episode's addedAt"
     );
 }

@@ -65,6 +65,7 @@ fn frame_row(name: &str, role: GuiRowRole, playing: bool, expandable: bool) -> G
         span: None,
         art: None,
         expandable,
+        date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: Vec::new(),
             toggle: false,

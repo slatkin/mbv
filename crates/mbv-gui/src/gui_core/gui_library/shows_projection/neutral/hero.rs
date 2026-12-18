@@ -192,6 +192,7 @@ fn season_heading_row(season: &GuiShowsSeasonSection) -> GuiListRowFrame {
         span: None,
         art: None,
         expandable: true,
+        date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: vec![
                 GuiRowActionId::Play,
@@ -226,6 +227,7 @@ fn season_episode_row(episode: &GuiShowsEpisodeRow, playing: Option<&str>) -> Gu
         span: None,
         art: None,
         expandable: false,
+        date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
             toggle: false,

@@ -178,6 +178,7 @@ fn band_row(section: GuiMoviesSection, trailing: Option<GuiMetaSegmentFrame>) ->
         span: None,
         art: None,
         expandable: true,
+        date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: Vec::new(),
             toggle: true,

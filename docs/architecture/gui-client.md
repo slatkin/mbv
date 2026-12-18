@@ -1785,9 +1785,17 @@ summary panel between the list header and the list or tree
 moves nothing under it (the
 [*Library summary panel*](../../CONTEXT.md#library-summary-panel)). A Carousel
 card (`src/window/components/list/summary_panel/carousel/card.rs`) is the item's
-still alone, at the pre-refresh art box's 148 px height, so one height serves
-every art shape. The show title and the episode line paint on the still's lower
-part, in `--ef-fg`, one `Truncate` line each, over a scrim: `CARD_SCRIM` names
+still, at the pre-refresh art box's 148 px height, so one height serves every
+art shape, plus one date line under it: the item's date added, the only text a
+card paints outside the art box. `CARD_HEIGHT_PX` is the one number both sides
+derive from — the 148 px art, the 4 px gap, and the 16 px line — so a card is
+168 px with or without a date, and the strip's body never clips it. The line is
+`row_date`'s `day month` text (Emby's `DateCreated`, Audiobookshelf's
+`addedAt`) in `--ef-grey2` at the episode line's 12 px/400 type with tabular
+figures, cut by `Truncate` like every line in the window; a card whose item
+carries no date added paints no line and invents no date. The show title and
+the episode line paint on the still's lower part, in `--ef-fg`, one `Truncate`
+line each, over a scrim: `CARD_SCRIM` names
 the variant, and `Scrim::Gradient` is the default — `linear-gradient(to top,
 #1e2326 0%, rgba(30,35,38,.88) 45%, rgba(30,35,38,0) 100%)` at a 32, 10, 8
 padding, so the band's own fill sits on the art's bottom edge, clears upward
@@ -1803,7 +1811,10 @@ states: an unplayed card a 9 px `--ef-green` dot inside a 2 px
 `--ef-bg-dim` border at the still's top-right corner, a card in progress a 3 px
 `--ef-bg2` track with a #DBBC7F run along the scrim's top edge, a watched card
 both lines in `--ef-grey2` at weight 500 under a 20 px `--ef-bg-dim` circle that
-holds a 12 px grey `Check`, and every card the same 2 px ring. The ring is a
+holds a 12 px grey `Check`, and every card the same 2 px ring. The face's own
+height is the art box's alone, so the ring frames the still and the hover
+scrim's `--summary-card-art-height` covers only the art, never the date line.
+The ring is a
 border on an `inset: 0` span, transparent at rest, so hover, the keyboard's
 focus, and the destination's pick change a colour and shift nothing; a
 `box-shadow` would paint nothing, because Blitz has no outer shadow spread. The

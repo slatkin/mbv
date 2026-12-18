@@ -69,6 +69,7 @@ fn collection_row(collection: &GuiMusicCollection) -> GuiListRowFrame {
         span: None,
         art: None,
         expandable: true,
+        date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: Vec::new(),
             toggle: true,
@@ -196,6 +197,7 @@ fn artist_row(
             GuiRowMediaKindFrame::from(artist.media),
         )),
         expandable: true,
+        date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: artist_hover_actions(&artist.artist_key),
             toggle: true,
@@ -244,6 +246,7 @@ fn album_row(collection_key: &str, depth: usize, album: &GuiMusicAlbum) -> GuiLi
         span: None,
         art: None,
         expandable: true,
+        date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: vec![
                 GuiRowActionId::Play,

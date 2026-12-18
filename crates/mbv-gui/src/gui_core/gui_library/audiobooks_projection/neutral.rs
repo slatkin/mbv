@@ -302,6 +302,7 @@ fn item_row(row: &GuiAudiobooksRow, columns: &[GuiFactColumn]) -> GuiListRowFram
             GuiRowMediaKindFrame::from(row.media),
         )),
         expandable: false,
+        date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
             toggle: false,
@@ -422,6 +423,7 @@ fn chapter_row(row: &GuiAudiobooksChapterRow, playing: bool) -> GuiListRowFrame 
         }),
         art: None,
         expandable: false,
+        date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: vec![GuiRowActionId::Play],
             toggle: false,

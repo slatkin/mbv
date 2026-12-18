@@ -9,6 +9,14 @@
 //! at the style the measure reads, so a long name ends in the ellipsis the rest
 //! of the window paints.
 //!
+//! Under the art box, outside it, the card paints one date line: the item's
+//! date added, the only line the card paints off the still. It is the one
+//! [`Truncate`] line the art's lines are, at the watched episode line's type in
+//! `--ef-grey2`, and it paints nothing at all while the item carries no date
+//! added — a card never invents a date. [`CARD_HEIGHT_PX`] is the art's height
+//! plus that line and its gap, so every card keeps one height whether it paints
+//! a date or not.
+//!
 //! The card's four states are design D2's: an unplayed card's green dot at the
 //! still's top-right corner, a card in progress's track and yellow run along
 //! the scrim's top edge, a watched card's grey lines and grey check circle, and
@@ -35,8 +43,9 @@ use crate::window::truncate::{TextStyle, Truncate};
 
 use super::super::super::host::{self, THUMB_ICON_PX, THUMB_PROGRESS_PX, THUMB_RADIUS_PX};
 
-/// The card's height, in logical pixels (design D2): the pre-refresh art box's
-/// own, which the still keeps now that it is the whole card.
+/// The art box's height, in logical pixels (design D2): the pre-refresh art
+/// box's own, which the still keeps now that it is the card's face.
+/// [`CARD_HEIGHT_PX`] adds the date line under it.
 const CARD_ART_HEIGHT_PX: f32 = 148.0;
 
 /// The unplayed dot's diameter, in logical pixels (design D2): 9 px of
@@ -84,14 +93,32 @@ const CARD_EPISODE_WEIGHT: f32 = 400.0;
 /// The episode line's line height, in logical pixels (design D2).
 const CARD_EPISODE_LINE_PX: f32 = 16.0;
 
+/// The date line's line height, in logical pixels (user request 2026-12-18):
+/// the episode line's own, because the date line paints at that line's type.
+const CARD_DATE_LINE_PX: f32 = CARD_EPISODE_LINE_PX;
+
+/// The gap between the art box's bottom edge and the date line, in logical
+/// pixels, so the date reads as the card's own line and never as the art's.
+const CARD_DATE_GAP_PX: f32 = 4.0;
+
+/// The card's whole height, in logical pixels: the art box, the gap under it,
+/// and the date line. The one number the card's box and the date line's own
+/// painting derive from, so a card with a date and a card without keep one
+/// height, and the strip's own height check reads it rather than a second copy.
+pub(super) const CARD_HEIGHT_PX: f32 = CARD_ART_HEIGHT_PX + CARD_DATE_GAP_PX + CARD_DATE_LINE_PX;
+
 /// The card's face (design D2): the row's fill behind the still, so a selected
 /// or hovered card answers as its List mode row does, and the positioning box
-/// of the card's state ring.
-const FACE_STYLE: &str = concat!(
-    "position: relative; height: 100%; box-sizing: border-box; border: 0; padding: 0; ",
-    "background: var(--row-fill); text-align: left; cursor: pointer; display: flex; ",
-    "flex-direction: column; align-items: stretch; overflow: hidden;",
-);
+/// of the card's state ring. Its height is the art box's alone, so the ring
+/// frames the still and the date line under it stays outside the face.
+fn face_style() -> String {
+    format!(
+        "position: relative; height: {CARD_ART_HEIGHT_PX}px; box-sizing: border-box; \
+         border: 0; padding: 0; background: var(--row-fill); text-align: left; \
+         cursor: pointer; display: flex; flex-direction: column; align-items: stretch; \
+         overflow: hidden;"
+    )
+}
 
 /// The scrim's box (design D2): the art's bottom edge, inside the card's
 /// bounds, with the two lines one pixel apart.
@@ -155,8 +182,8 @@ pub(super) struct CardFacts<'a> {
 }
 
 /// One card of the strip (design D2): the item's still at the cards' one width
-/// with its two lines on it, and the row's own press, double-click,
-/// right-press, and hover Play/Enqueue.
+/// with its two lines on it, the item's date added under the art, and the row's
+/// own press, double-click, right-press, and hover Play/Enqueue.
 pub(super) fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
     let play = row.play.as_ref();
     let row_play = play.map(RowPlay::of_row);
@@ -191,7 +218,7 @@ pub(super) fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
     );
     let key = row.key.to_string();
     let card_style = format!(
-        "width: {width}px; height: {CARD_ART_HEIGHT_PX}px; flex: none; \
+        "width: {width}px; height: {CARD_HEIGHT_PX}px; flex: none; \
          --summary-card-art-height: {CARD_ART_HEIGHT_PX}px;",
         width = facts.width
     );
@@ -200,6 +227,15 @@ pub(super) fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
         play.and_then(episode_progress).map(f32::from),
         row_play.and_then(RowPlay::thumb_opacity),
     );
+    let face_style = face_style();
+    // The host stacks the face and the date line (design D2): the face's art
+    // height and the line's own add to the card's one height, with no line box
+    // under the face, so nothing shifts the line past it.
+    let host_style = format!(
+        "{} display: flex; flex-direction: column;",
+        host::row_host_style(&fill, 0.0)
+    );
+    let date_line = card_date_line(row.date_added.as_deref());
     // The card's ring (design D2): the stylesheet's box over the face's own
     // bounds, at the row thumb's corner radius, with the border it always
     // paints — transparent at rest, `--ef-green` under the pointer, the
@@ -216,11 +252,11 @@ pub(super) fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
                 // hover fill of its own, so the ring is the pointer's look and
                 // the still keeps its art (design D2).
                 class: "row-hover-host",
-                style: "{host::row_host_style(&fill, 0.0)}",
+                style: "{host_style}",
                 button {
                     "type": "button",
                     class: "row-hover-face w-full",
-                    style: FACE_STYLE,
+                    style: "{face_style}",
                     onclick: move |event: MouseEvent| press.call(event),
                     ondoubleclick: move |_| double.call(()),
                     oncontextmenu: move |event: MouseEvent| context.call(event),
@@ -232,7 +268,39 @@ pub(super) fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
                     }
                 }
                 {actions}
+                {date_line}
             }
+        }
+    }
+}
+
+/// The card's date line (user request 2026-12-18): the item's date added as one
+/// [`Truncate`] line under the art box, at the watched episode line's type in
+/// `--ef-grey2` with tabular figures, so a date's digits never shift the line.
+/// A card whose item holds no date added paints no line at all — it never
+/// invents a date — and keeps its height from [`CARD_HEIGHT_PX`], so one
+/// strip's cards stay aligned.
+fn card_date_line(date_added: Option<&str>) -> Element {
+    let Some(date) = date_added.filter(|date| !date.is_empty()) else {
+        return rsx! {};
+    };
+    let css = format!(
+        "{} height: {CARD_DATE_LINE_PX}px; margin-top: {CARD_DATE_GAP_PX}px; \
+         font-variant-numeric: tabular-nums;",
+        line_css(
+            CARD_EPISODE_FONT_PX,
+            CARD_EPISODE_WEIGHT,
+            CARD_DATE_LINE_PX,
+            ef_var(EfToken::Grey2),
+        ),
+    );
+    rsx! {
+        Truncate {
+            text: date.to_owned(),
+            class: "min-w-0",
+            css,
+            style: TextStyle::sans(CARD_EPISODE_FONT_PX, CARD_EPISODE_WEIGHT),
+            attrs: vec![Attribute::new("data-summary-card-date", "", None, false)],
         }
     }
 }

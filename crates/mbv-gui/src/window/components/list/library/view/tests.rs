@@ -71,6 +71,7 @@ fn item_row(key: &str, title: &str, actions: Vec<GuiRowActionId>) -> GuiListRowF
         span: None,
         art: None,
         expandable: false,
+        date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions,
             toggle: false,

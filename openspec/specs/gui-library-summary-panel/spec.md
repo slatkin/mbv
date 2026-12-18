@@ -11,6 +11,7 @@ Defines the fixed, always-open tabbed summary panel mounted at the top of eligib
 - [ADR 0039: The GUI Client Renders With Dioxus Native on Blitz](../../../docs/adr/0039-gui-client-renders-with-dioxus-native-on-blitz.md)
 - [GUI Client](../../../CONTEXT.md#gui-client)
 - [Library summary panel](../../../CONTEXT.md#library-summary-panel)
+- [Date added](../../../CONTEXT.md#date-added)
 - [Emby homevideos feed view](../../../CONTEXT.md#emby-homevideos-feed-view)
 - [Podcast](../../../CONTEXT.md#podcast)
 - [Favourite](../../../CONTEXT.md#favourite)
@@ -234,14 +235,14 @@ Typing in the Library header's filter field SHALL filter only the main list or t
 
 ### Requirement: A carousel card shows its titles on its art
 
-In Carousel mode, each card SHALL be the item's art alone, at one height for every card. The card's title and its second line SHALL show on the lower part of the art, inside the card's bounds, and no text SHALL show below the art. The titles SHALL sit on a transparent gradient scrim that is opaque at the art's bottom edge and clears upward, so the art shows above the lines. The card SHALL show its played state on the card: an unplayed mark, a progress run, or a watched mark. The card the destination's pick names SHALL show the same mark as a card under the pointer.
+In Carousel mode, each card SHALL be the item's art alone, at one height for every card. The card's title and its second line SHALL show on the lower part of the art, inside the card's bounds, and the only text that SHALL show below the art is the item's date added line (see *A carousel card shows the item's date added under its art*). The titles SHALL sit on a transparent gradient scrim that is opaque at the art's bottom edge and clears upward, so the art shows above the lines. The card SHALL show its played state on the card: an unplayed mark, a progress run, or a watched mark. The card the destination's pick names SHALL show the same mark as a card under the pointer.
 
 #### Scenario: The titles show on the art
 
 - **GIVEN** a Shows summary panel in Carousel mode on the Recent tab
 - **WHEN** a card paints for an episode
 - **THEN** the series title and the episode line show on the lower part of the card's art
-- **AND** no text shows below the card's art
+- **AND** the only text below the card's art is its date added line
 
 #### Scenario: Every card has one height
 
@@ -266,3 +267,14 @@ In Carousel mode, each card SHALL be the item's art alone, at one height for eve
 - **GIVEN** the destination's pick names the second card of the strip
 - **WHEN** the strip paints with the pointer outside it
 - **THEN** the second card shows the same mark a card under the pointer shows
+
+### Requirement: A carousel card shows the item's date added under its art
+
+In Carousel mode, each card SHALL paint the item's date added as one line of text below the art box, outside it, in the card's muted watched ink at its second line's type. The line SHALL show the item's own date added — Emby's `DateCreated` and Audiobookshelf's `addedAt` — as the one short `day month` date the Client paints for a row date. A card whose item carries no date added SHALL paint no line and SHALL NOT paint any other date in its place, such as a publish, air, or premiere date. The date line SHALL add its own height below the art box, and the art box SHALL keep its one height, so every card of a strip keeps one height and the panel's fixed body never clips it.
+
+#### Scenario: A card shows its item's date added under its art
+
+- **GIVEN** a Shows summary panel in Carousel mode on the Recent tab, with an episode the library added on 21 September
+- **WHEN** that episode's card paints
+- **THEN** one line below the card's art box shows the short date `21 Sep`
+- **AND** the card keeps the same height a card without a date added keeps

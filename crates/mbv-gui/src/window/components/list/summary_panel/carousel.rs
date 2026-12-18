@@ -73,7 +73,10 @@ const TRACK_STYLE: &str = concat!(
 );
 
 /// The cards' run (design D3): one card width each, at the [`CARD_GAP_PX`] gap,
-/// inside the body's `8 px` padding above and below.
+/// inside the body's `8 px` padding above and below. The body's inner height is
+/// `SUMMARY_BODY_HEIGHT_PX` less those two paddings, which holds
+/// [`card::CARD_HEIGHT_PX`] with room to spare, so a card with its date line
+/// never clips.
 const STRIP_STYLE: &str = concat!(
     "display: flex; align-items: center; gap: 10px; height: 100%; ",
     "padding: 8px 0; box-sizing: border-box;",

@@ -264,6 +264,7 @@ fn letter_heading_row(heading_key: &str, letter: char) -> GuiListRowFrame {
         span: None,
         art: None,
         expandable: false,
+        date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: Vec::new(),
             toggle: false,

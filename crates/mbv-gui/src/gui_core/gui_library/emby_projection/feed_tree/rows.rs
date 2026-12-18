@@ -46,6 +46,7 @@ pub(super) fn band_row(key: String, title: &str, count: usize, noun: &str) -> Gu
         span: None,
         art: None,
         expandable: true,
+        date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: Vec::new(),
             toggle: true,

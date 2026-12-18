@@ -152,6 +152,7 @@ fn row_frame(key: &str, role: GuiRowRole) -> GuiListRowFrame {
         span: None,
         art: None,
         expandable: false,
+        date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: Vec::new(),
             toggle: false,

@@ -95,6 +95,7 @@ fn row(key: String, role: GuiRowRole, depth: usize, expandable: bool) -> GuiList
         span: None,
         art: None,
         expandable,
+        date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: Vec::new(),
             toggle: false,

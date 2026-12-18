@@ -332,6 +332,7 @@ fn band_row(key: String, title: &str, trailing: Option<GuiMetaSegmentFrame>) -> 
         span: None,
         art: None,
         expandable: true,
+        date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: Vec::new(),
             toggle: true,
@@ -370,8 +371,9 @@ pub(super) struct EpisodeRow<'a> {
 }
 
 /// One episode row (design D3): its subtitle from the surface it paints on, its
-/// publish date as the trail, the parent show's cover, and the played or resume
-/// mark the episode's progress gives it.
+/// publish date as the trail, its date added as the card's line under the art,
+/// the parent show's cover, and the played or resume mark the episode's
+/// progress gives it.
 pub(super) fn episode_row(
     app: &App,
     state: &AudiobookshelfBrowseState,
@@ -388,7 +390,7 @@ pub(super) fn episode_row(
         }
         EpisodePlace::Card => row.show.map(|show| show.title.clone()),
     };
-    let card = item_row(
+    let mut card = item_row(
         row.key,
         row.episode.title.clone(),
         subtitle,
@@ -402,6 +404,9 @@ pub(super) fn episode_row(
         GuiRowMediaKind::Audio,
         vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
     );
+    // The card's date line is the episode's own date added (`addedAt`), never
+    // its publish date: the publish date is the row's trail (design D3).
+    card.date_added = row_date(row.episode.added_at);
     match row.place {
         EpisodePlace::Card => card,
         // A band row sits at depth one under its show's band, which already

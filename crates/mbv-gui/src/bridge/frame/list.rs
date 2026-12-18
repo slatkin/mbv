@@ -314,6 +314,12 @@ pub struct GuiListRowFrame {
     /// Whether the row opens to show children: a tree parent, or a flat row
     /// whose item the core expands.
     pub expandable: bool,
+    /// The item's date added as the one short row date (`day month`, the
+    /// shared `row_date` over the Service's own field: Emby's `DateCreated`,
+    /// Audiobookshelf's `addedAt`). `None` on an item that holds no date added,
+    /// which paints none rather than an invented one. The summary panel's card
+    /// paints it under its art; no other surface paints it.
+    pub date_added: Option<String>,
     /// The hover controls the row offers.
     pub hover_actions: GuiRowActionsFrame,
 }

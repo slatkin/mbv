@@ -185,6 +185,7 @@ fn playlist_row(playlist: &GuiPlaylistRowProjection) -> GuiListRowFrame {
         span: None,
         art: None,
         expandable: true,
+        date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: PLAYLIST_HOVER.to_vec(),
             toggle: true,
@@ -213,6 +214,7 @@ fn item_row(item: &GuiPlaylistItemProjection) -> GuiListRowFrame {
         span: None,
         art: None,
         expandable: false,
+        date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: ITEM_HOVER.to_vec(),
             toggle: false,
@@ -244,6 +246,7 @@ fn rename_field_row(id: &str) -> GuiListRowFrame {
         span: None,
         art: None,
         expandable: false,
+        date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: Vec::new(),
             toggle: false,

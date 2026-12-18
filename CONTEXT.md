@@ -437,6 +437,10 @@ _Avoid_: home screen, dashboard, landing, Home tab label (the tab reads `Continu
 The second group header of the Home view. It combines the Latest content of every Latest-bearing destination, newest first. It holds only items dated within 14 days before now, shown as one flat list with no age sub-headings. Age does not depend on the previous launch. It is data of the Home view only. A Destination Latest mode never reads it.
 _Avoid_: Home Latest, Home new content, home feed
 
+### Date added
+The instant a Service added an item to its library: Emby's `DateCreated` and Audiobookshelf's `addedAt`. A *Library summary panel* card paints it on one line under its art, as the one short `day month` date the list rows use. It differs from an item's publish, air, or premiere date, which is another fact and never stands in for it. An item whose model holds no date added shows none; no surface derives one.
+_Avoid_: added date, dateAdded, created date, added on
+
 ### Destination Latest mode
 The `Latest` pill and content mode at an eligible destination. Every visible Emby library except Music libraries, each Audiobookshelf podcast library, and the Feeds tab are eligible. It shows the newest additions of that destination from its own source. Emby and Audiobookshelf load it lazily, only when the mode is selected and on refresh while it is selected. Feeds derives it from the entries already loaded for the Feeds tab. It follows [`destination-latest-modes`](openspec/specs/destination-latest-modes/spec.md).
 _Avoid_: Home Latest, Latest section (for the destination mode)

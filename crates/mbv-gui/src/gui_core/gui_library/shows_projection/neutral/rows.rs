@@ -80,6 +80,7 @@ fn section_row(section: GuiShowsSection, trailing: Option<GuiMetaSegmentFrame>) 
         span: None,
         art: None,
         expandable: true,
+        date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: Vec::new(),
             toggle: true,
@@ -186,6 +187,7 @@ fn series_row(
             GuiRowMediaKindFrame::from(series.media),
         )),
         expandable,
+        date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: vec![
                 GuiRowActionId::Play,
@@ -226,6 +228,7 @@ fn season_row(
         span: None,
         art: None,
         expandable,
+        date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: vec![
                 GuiRowActionId::Play,
@@ -278,6 +281,7 @@ fn tree_episode_row(
         span: None,
         art: None,
         expandable: false,
+        date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
             toggle: false,
