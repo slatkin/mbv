@@ -232,6 +232,18 @@ today, so no row's own height carries a gap.
 Find the sites with
 `rg -n "SECTION_HEADER_HEIGHT|DETAILED_ROW_HEIGHT|extra_height|SEASON_" crates/mbv-gui/src/window/components/list`.
 
+**The pane's ground (task 3.3b, built).** The Wide Hero pane in
+`components/library.rs` painted `--canvas-library-column` (#272e33), the same
+fill as the season bars and the episode blocks (`--ef-bg0`), so a block and the
+18 and 6 px gaps between two blocks were invisible at rest. The pane's
+background becomes the canvas's dim, `var(--canvas-dim)` (#1e2326), so the
+blocks read against it. The pane's width, its border colour, and its border
+width stay, and no other surface moves. The Hero paints no fill of its own
+(`hero.rs`), so its text already sits on the pane's ground: the canvas reads
+`fg` and `grey2` on the dim, the tones the Hero's parts use, and no contrast
+depends on the old fill. No class string changes, so the stylesheet stays as it
+is.
+
 **Not built.** The season runtime total of the reverted design (its D9) and the
 `Seasons` label of the reverted design (its D8) stay out. No core frame field
 and no projection change is needed, so this change adds no bridge field.

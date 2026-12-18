@@ -2804,19 +2804,31 @@ row and a Hero paint, whatever destination carries the row, so no other
 destination's Hero imports Shows logic.
 
 A Shows series Hero's body is the Workspace level's `Seasons` look: one
-expandable section per season over the level's accordion. A section header
-(`workspace/section_header.rs`) paints the season's name, its episode count
-while the Service or a landed list names one, and the state mark; while its
-section is open, a block under the title line holds the season's overview, when
-the Service names one, wrapped to the block's width and cut there to five lines
-by the shared wrapped cut, which ends the hidden text in `…` and leaves the box a
-`max-height` and hidden overflow as the clip for the frames before it reports
-its width. The header's hover Play, Enqueue, and Shuffle take the episode
-count's place, left of the state mark, and run on that season, while the Hero's action buttons stay series-wide. The season's
-episodes paint as detailed rows (`workspace/episode_row.rs`): the episode's
-name, its trailing runtime, and its description cut to two lines at a fixed
-line height, with the hover controls and the double-click play the base rows
-take. A season press in the Shows All tree seeds the Hero: the core carries
+expandable section per season over the level's accordion, and one block per
+season. The detail pane's ground is the canvas's dim fill, `--canvas-dim`
+(#1e2326), and a season's block paints `--ef-bg0` (#272e33), so the block and
+the gaps around it read at rest. Eighteen pixels separate one season's block
+from the next, and a section header is a 34 px bar
+(`workspace/section_header.rs`): it paints the season's name in its swatch
+colour, its episode count while the Service or a landed list names one,
+and the state mark, over a 2 px rule in that same swatch colour, which runs
+along the bar's bottom edge on an open season and on a closed one alike. While
+its section is open, a block under the title line holds the season's overview,
+when the Service names one, wrapped to the block's width and cut there to five
+lines by the shared wrapped cut, which ends the hidden text in `…` and leaves
+the box a `max-height` and hidden overflow as the clip for the frames before it
+reports its width. The header's hover Play, Enqueue, and Shuffle take the
+episode count's place, left of the state mark, and run on that season, while
+the Hero's action buttons stay series-wide. Each episode is its own block
+(`workspace/episode_row.rs`): 6 px under the one before it and under the
+header, with no divider line between two blocks, 9 px over and under its text
+and 12 px at the sides, and `--ef-bg1` under the pointer. The block's first
+line carries the episode's name, its mark, and its duration; its second line
+carries the synopsis, cut to two lines at a fixed line height. The hover
+controls and the double-click play the base rows take stay. The split paints
+no label above the blocks and no runtime total: `workspace/header.rs` paints
+the `Table` look's column header row alone, and no row carries the season's
+runtime total. A season press in the Shows All tree seeds the Hero: the core carries
 the pressed series, season, and press number, and the window applies the
 seed before the default section and records the number, so one press opens
 the pressed season's section once.

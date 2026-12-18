@@ -140,6 +140,15 @@ run the `rg` hint first, because a line number in this file dates quickly.
   `rg -n "DESCRIPTION_|episode_row|DETAILED_ROW_HEIGHT|TruncateLines" crates/mbv-gui/src/window/components/list/workspace`.
   Verify: `make format`, `make gui-css`, and `make test PKG=mbv-gui` passes.
 
+- [x] 3.3b Set the detail pane's fill to the canvas's dim, so the blocks read.
+  The Wide Hero pane in `src/window/components/library.rs` painted
+  `--canvas-library-column` (#272e33), the same fill as the season bars and the
+  episode blocks (`--ef-bg0`), so a block and the gaps between two blocks were
+  invisible at rest. The pane's background becomes `var(--canvas-dim)`
+  (#1e2326); its width and its border stay, and no other surface moves. No
+  class string changes, so the stylesheet stays as it is (commit `200fe99e3`).
+  Verify: `make test PKG=mbv-gui` passes.
+
 - [ ] 3.4 Update `docs/architecture/gui-client.md`'s series Hero season band
   paragraph: one block per season with a gap between the blocks, one block per
   episode with its title line and its synopsis line, the season colour on the

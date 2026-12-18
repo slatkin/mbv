@@ -109,7 +109,7 @@ pub(super) const SECTION_BLOCK_OVERVIEW_CUT_HEIGHT_PX: f32 =
 /// `shows-hero-season-sections` design D5): the overview's cut height over the
 /// block's own padding. The level adds it to the open header's row through the
 /// row's `extra_height` (`source::workspace_rows`), so the closed headers keep
-/// their 28 px pitch and the virtual window, the scroll extent, and the drag
+/// their 34 px pitch and the virtual window, the scroll extent, and the drag
 /// source read the open row's real height.
 pub(super) const SECTION_BLOCK_HEIGHT: f32 =
     SECTION_BLOCK_OVERVIEW_CUT_HEIGHT_PX + 2.0 * SECTION_BLOCK_PADDING_PX;
