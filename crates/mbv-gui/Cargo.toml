@@ -251,7 +251,7 @@ assets = [
     ["../../LICENSES/MPL-2.0.txt", "usr/share/doc/mbv/LICENSES/MPL-2.0.txt", "644"],
     ["../../LICENSES/GPL-3.0.txt", "usr/share/doc/mbv/LICENSES/GPL-3.0.txt", "644"],
     ["assets/fonts/ibm-plex-sans-OFL-1.1.txt", "usr/share/doc/mbv/LICENSES/ibm-plex-sans-OFL-1.1.txt", "644"],
-    ["assets/fonts/jetbrains-mono-OFL-1.1.txt", "usr/share/doc/mbv/LICENSES/jetbrains-mono-OFL-1.1.txt", "644"],
+    ["assets/fonts/ibm-plex-mono-OFL-1.1.txt", "usr/share/doc/mbv/LICENSES/ibm-plex-mono-OFL-1.1.txt", "644"],
     ["assets/vendor/lucide-ISC.txt", "usr/share/doc/mbv/LICENSES/lucide-ISC.txt", "644"],
     ["assets/vendor/shadcn-svelte-MIT.txt", "usr/share/doc/mbv/LICENSES/shadcn-svelte-MIT.txt", "644"],
     ["assets/vendor/tw-animate-css-MIT.txt", "usr/share/doc/mbv/LICENSES/tw-animate-css-MIT.txt", "644"],
