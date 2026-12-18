@@ -4,8 +4,8 @@
 //!
 //! The card is the art alone. The still keeps the pre-refresh art box's height
 //! at the card's one width, and the two lines sit on it over [`CARD_SCRIM`] —
-//! the opaque band by default, because mbv keeps its no-transparency rule, or
-//! the gradient the same constant can name. Each line is one [`Truncate`] box
+//! the gradient by default, so the still shows above the lines, or the opaque
+//! band the same constant can name. Each line is one [`Truncate`] box
 //! at the style the measure reads, so a long name ends in the ellipsis the rest
 //! of the window paints.
 //!
@@ -103,37 +103,41 @@ const SCRIM_STYLE: &str = concat!(
 /// The scrim the card's two lines sit on (design D2), selected by [`CARD_SCRIM`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Scrim {
-    /// The opaque band on the art's bottom edge: no transparency, so a still
-    /// never shows through the text.
-    Solid,
     /// The gradient over the art's lower part: the band's own fill at its foot,
     /// fading to nothing 100% up, so the still shows above the lines.
     Gradient,
+    /// The opaque band on the art's bottom edge: no transparency, so a still
+    /// never shows through the text.
+    Solid,
 }
 
-/// The scrim's two variants (design D2), the default first: the solid band mbv
-/// keeps, and the gradient it is compared with.
-const CARD_SCRIMS: [Scrim; 2] = [Scrim::Solid, Scrim::Gradient];
+/// The scrim's two variants (design D2), the default first: the gradient the
+/// card paints now, and the solid band it painted before.
+const CARD_SCRIMS: [Scrim; 2] = [Scrim::Gradient, Scrim::Solid];
 
-/// The scrim every card paints (design D2): the solid band, because mbv keeps
-/// its no-transparency rule. Point it at `CARD_SCRIMS[1]` for the gradient.
+/// The scrim every card paints (design D2): the gradient, so the art shows
+/// through the lines' band. Point it at `CARD_SCRIMS[1]` for the solid band.
 const CARD_SCRIM: Scrim = CARD_SCRIMS[0];
 
 impl Scrim {
     /// The band's fill and padding (design D2), on top of [`SCRIM_STYLE`]: the
-    /// opaque band pads 7, 10, 8, and the gradient 32, 10, 8, because its top
-    /// padding is the height it fades over.
+    /// gradient pads 32, 10, 8, because its top padding is the height it fades
+    /// over, and the opaque band 7, 10, 8.
     fn style(self) -> String {
         match self {
-            Self::Solid => format!(
-                "background: {}; padding: 7px 10px 8px;",
-                ef_var(EfToken::BgDim)
-            ),
+            // `to top` puts offset 0 on the box's bottom edge, so the fill
+            // covers the art's foot and clears upward over the 32 px above the
+            // lines. The last stop is the band's own fill at no alpha, so the
+            // scrim fades the fill and never a black wash.
             Self::Gradient => concat!(
                 "background: linear-gradient(to top, #1e2326 0%, rgba(30,35,38,.88) 45%, ",
                 "rgba(30,35,38,0) 100%); padding: 32px 10px 8px;"
             )
             .to_owned(),
+            Self::Solid => format!(
+                "background: {}; padding: 7px 10px 8px;",
+                ef_var(EfToken::BgDim)
+            ),
         }
     }
 }

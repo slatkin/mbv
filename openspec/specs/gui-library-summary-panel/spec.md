@@ -8,6 +8,7 @@ Defines the fixed, always-open tabbed summary panel mounted at the top of eligib
 
 - [ADR 0036: The GUI Library Panel Owns Its Interaction State](../../../docs/adr/0036-gui-library-panel-owns-its-interaction-state.md)
 - [ADR 0038: The GUI Window Receives Change-Driven Sections](../../../docs/adr/0038-gui-window-receives-change-driven-sections.md)
+- [ADR 0039: The GUI Client Renders With Dioxus Native on Blitz](../../../docs/adr/0039-gui-client-renders-with-dioxus-native-on-blitz.md)
 - [GUI Client](../../../CONTEXT.md#gui-client)
 - [Library summary panel](../../../CONTEXT.md#library-summary-panel)
 - [Emby homevideos feed view](../../../CONTEXT.md#emby-homevideos-feed-view)
@@ -233,7 +234,7 @@ Typing in the Library header's filter field SHALL filter only the main list or t
 
 ### Requirement: A carousel card shows its titles on its art
 
-In Carousel mode, each card SHALL be the item's art alone, at one height for every card. The card's title and its second line SHALL show on the lower part of the art, inside the card's bounds, and no text SHALL show below the art. The card SHALL show its played state on the card: an unplayed mark, a progress run, or a watched mark. The card the destination's pick names SHALL show the same mark as a card under the pointer.
+In Carousel mode, each card SHALL be the item's art alone, at one height for every card. The card's title and its second line SHALL show on the lower part of the art, inside the card's bounds, and no text SHALL show below the art. The titles SHALL sit on a transparent gradient scrim that is opaque at the art's bottom edge and clears upward, so the art shows above the lines. The card SHALL show its played state on the card: an unplayed mark, a progress run, or a watched mark. The card the destination's pick names SHALL show the same mark as a card under the pointer.
 
 #### Scenario: The titles show on the art
 

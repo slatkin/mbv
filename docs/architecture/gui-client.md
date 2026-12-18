@@ -1788,11 +1788,18 @@ card (`src/window/components/list/summary_panel/carousel/card.rs`) is the item's
 still alone, at the pre-refresh art box's 148 px height, so one height serves
 every art shape. The show title and the episode line paint on the still's lower
 part, in `--ef-fg`, one `Truncate` line each, over a scrim: `CARD_SCRIM` names
-the variant, and `Scrim::Solid` is the default — an opaque band in
-`--ef-bg-dim` (#1e2326), because mbv keeps its no-transparency rule, so a still
-never shows through the text. `Scrim::Gradient` fades the same fill over the
-art's lower part, and a reader changes one word to compare the two. A card
-paints four states: an unplayed card a 9 px `--ef-green` dot inside a 2 px
+the variant, and `Scrim::Gradient` is the default — `linear-gradient(to top,
+#1e2326 0%, rgba(30,35,38,.88) 45%, rgba(30,35,38,0) 100%)` at a 32, 10, 8
+padding, so the band's own fill sits on the art's bottom edge, clears upward
+over the 32 px above the lines, and the still shows above them. The gradient is
+the scrim box's `background`, one tile across its padding box: `to top` puts
+offset 0 on that box's bottom edge, and Blitz keeps each stop's `rgba` alpha
+(blitz-paint 0.3.0-beta.6's `linear_gradient` carries every stop through
+`AbsoluteColor::as_dynamic_color`, the path the hover veil's `linear-gradient`
+takes). `Scrim::Solid` is the other variant — an opaque `--ef-bg-dim` (#1e2326)
+band at a 7, 10, 8 padding, so a still never shows through the text — and a
+reader changes one word to compare the two. A card paints four
+states: an unplayed card a 9 px `--ef-green` dot inside a 2 px
 `--ef-bg-dim` border at the still's top-right corner, a card in progress a 3 px
 `--ef-bg2` track with a #DBBC7F run along the scrim's top edge, a watched card
 both lines in `--ef-grey2` at weight 500 under a 20 px `--ef-bg-dim` circle that
