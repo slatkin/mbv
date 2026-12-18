@@ -371,13 +371,13 @@
 	--list-row-hover-inset: 4px; /* the hover controls' inset from the row's trailing edge */
 	--list-heading-padding: 0 8px 2px; /* a heading's box: the letter heading's line */
 	--list-heading-family: var(--font-mono); /* a heading's face */
-	--list-heading-size: 12px; /* a heading's size */
-	--list-heading-weight: 400; /* a heading's weight */
-	--list-heading-spacing: normal; /* a heading's letter spacing */
-	--list-heading-transform: none; /* a heading's text case */
+	--list-heading-size: var(--type-small-number-size); /* a heading's size */
+	--list-heading-weight: var(--type-small-number-weight); /* a heading's weight */
+	--list-heading-spacing: var(--type-small-number-tracking); /* a heading's letter spacing */
+	--list-heading-transform: var(--type-small-number-case); /* a heading's text case */
 	--list-heading-tone: var(--canvas-type-label); /* a heading's ink */
 	--list-rail-letter-family: var(--font-mono); /* the A to Z rail's face */
-	--list-rail-letter-size: 11px; /* the rail letter's size */
+	--list-rail-letter-size: var(--type-label-size); /* the rail letter's size */
 	--list-rail-letter-tone: var(--canvas-text); /* an enabled rail letter's ink: the row title's tone */
 }
 
@@ -521,8 +521,8 @@ li[data-row-motion="leave"] {
 	--control-border: 1px solid var(--canvas-library-control); /* the rest border */
 	--control-ink: var(--canvas-text); /* the label's colour */
 	--control-font-family: var(--font-sans); /* the label's face */
-	--control-font-size: 13px; /* the label's size */
-	--control-font-weight: 400; /* the label's weight */
+	--control-font-size: var(--type-body-size); /* the label's size */
+	--control-font-weight: var(--type-body-weight); /* the label's weight */
 	--control-tracking: normal; /* the label's letter spacing */
 	--control-transform: none; /* the label's case */
 	--control-detail-ink: var(--canvas-muted); /* a row's trailing value */
@@ -576,7 +576,7 @@ button[data-control] {
 	--control-padding: 0 14px;
 	--control-radius: 6px;
 	--control-justify: center;
-	--control-font-size: 13px;
+	--control-font-size: var(--type-body-size);
 	--control-flex: none;
 	white-space: nowrap;
 }
@@ -586,7 +586,7 @@ button[data-control] {
 	--control-fill: var(--canvas-accent);
 	--control-border: 0;
 	--control-ink: var(--canvas-ink);
-	--control-font-weight: 600;
+	--control-font-weight: var(--type-body-strong-weight);
 }
 
 [data-control="button"][data-control-kind="destructive"] {
@@ -621,7 +621,7 @@ button[data-control] {
 	--control-radius: 0;
 	--control-ink: var(--mbv-textPrimary);
 	--control-font-family: var(--font-mono);
-	--control-font-size: calc(11px * var(--player-scale));
+	--control-font-size: calc(var(--type-label-size) * var(--player-scale));
 	--control-justify: center;
 	--control-flex: 0 1 auto;
 }
@@ -859,8 +859,8 @@ button[data-control] {
 	--control-border: 0;
 	--control-ink: var(--canvas-muted);
 	--control-font-family: var(--font-mono);
-	--control-font-size: 14px;
-	--control-font-weight: 400;
+	--control-font-size: var(--type-body-medium-size);
+	--control-font-weight: var(--type-body-medium-weight);
 	--control-tracking: 0.14em;
 	--control-transform: uppercase;
 }
@@ -884,13 +884,13 @@ button[data-control] {
 	--control-fill: none;
 	--control-border: 0;
 	--control-ink: var(--canvas-muted);
-	--control-font-size: 12px;
+	--control-font-size: var(--type-small-prose-size);
 }
 
 [data-control="tab"][data-control-kind="segment"][data-control-current] {
 	--control-fill: var(--canvas-selected);
 	--control-ink: var(--canvas-heading);
-	--control-font-weight: 600;
+	--control-font-weight: var(--type-body-strong-weight);
 }
 
 [data-control="tab"][data-control-kind="segment"] + [data-control="tab"][data-control-kind="segment"] {
@@ -919,7 +919,7 @@ button[data-control] {
 	--control-fill: none;
 	--control-border: 0;
 	--control-ink: var(--canvas-text);
-	--control-font-size: 13px;
+	--control-font-size: var(--type-body-size);
 	--control-flex: none;
 	white-space: nowrap;
 }
@@ -928,7 +928,7 @@ button[data-control] {
 	--control-padding: 0 14px 0 11px;
 	--control-fill: var(--canvas-accent);
 	--control-ink: var(--canvas-ink);
-	--control-font-weight: 600;
+	--control-font-weight: var(--type-body-strong-weight);
 }
 
 [data-control="pill"][data-control-kind="action"][data-control-tone="raised"] {
@@ -954,7 +954,7 @@ button[data-control] {
 	--control-border: 1px solid var(--mbv-border);
 	--control-ink: var(--mbv-textPrimary);
 	--control-font-family: var(--font-mono);
-	--control-font-size: 12px;
+	--control-font-size: var(--type-small-number-size);
 	--control-flex: 0 1 auto;
 }
 
@@ -990,8 +990,8 @@ button[data-control] {
 	--dropdown-border: 1px solid var(--ef-bg4);
 	--dropdown-ink: var(--ef-fg);
 	--dropdown-glyph-ink: var(--ef-grey2);
-	--dropdown-font-size: 13px;
-	--dropdown-font-weight: 600;
+	--dropdown-font-size: var(--type-body-size);
+	--dropdown-font-weight: var(--type-body-strong-weight);
 	--dropdown-fill-hover: var(--ef-bg3);
 	--dropdown-border-hover: 1px solid var(--ef-bg5);
 	--dropdown-border-open: 1px solid var(--ef-grey0);
@@ -1089,8 +1089,8 @@ button[data-control] {
 	--control-fill: none;
 	--control-border: 0;
 	--control-ink: var(--canvas-muted);
-	--control-font-size: 12px;
-	--control-font-weight: 500;
+	--control-font-size: var(--type-small-prose-size);
+	--control-font-weight: var(--type-small-prose-weight);
 	--control-flex: none;
 }
 
@@ -1129,7 +1129,7 @@ button[data-control] {
 	--control-border: 0;
 	--control-ink: var(--canvas-muted);
 	--control-font-family: var(--font-mono);
-	--control-font-weight: 700;
+	--control-font-weight: var(--type-label-weight);
 	--control-flex: none;
 }
 
@@ -1172,8 +1172,8 @@ button[data-control] {
 	background: var(--ef-bg1);
 	color: var(--ef-grey2);
 	font-family: var(--font-mono);
-	font-size: 11px;
-	line-height: 16px;
+	font-size: var(--type-small-number-size);
+	line-height: var(--type-small-number-line);
 }
 
 [data-control="pill"][data-control-kind="switcher"]:hover {
@@ -1278,7 +1278,7 @@ button[data-control] {
 	--control-fill: var(--canvas-library-raise);
 	--control-border: 1px solid var(--canvas-library-control);
 	--control-ink: var(--canvas-text);
-	--control-font-size: 13px;
+	--control-font-size: var(--type-body-size);
 }
 
 /* The hover action: the small ghost control a row paints at its trailing end
@@ -1310,7 +1310,7 @@ button[data-control] {
 	--control-fill: none;
 	--control-border: 0;
 	--control-ink: var(--canvas-muted);
-	--control-font-size: 14px;
+	--control-font-size: var(--type-body-size);
 	text-align: start;
 }
 
@@ -1325,7 +1325,7 @@ button[data-control] {
 	--control-gap: 0;
 	--control-radius: 6px;
 	--control-ink: var(--canvas-muted);
-	--control-font-weight: 400;
+	--control-font-weight: var(--type-body-weight);
 	--control-glyph-ink: var(--canvas-muted);
 }
 
@@ -1348,7 +1348,7 @@ button[data-control] {
 	--control-fill: var(--canvas-selected);
 	--control-ink: var(--canvas-heading);
 	--control-glyph-ink: var(--canvas-heading);
-	--control-font-weight: 400;
+	--control-font-weight: var(--type-body-weight);
 }
 
 [data-control="row"][data-control-kind="entry"] {
@@ -1381,7 +1381,7 @@ button[data-control] {
 	--control-fill: none;
 	--control-border: 1px solid transparent;
 	--control-ink: var(--canvas-text);
-	--control-font-size: 13px;
+	--control-font-size: var(--type-body-size);
 }
 
 [data-control="row"][data-control-kind="choice"][data-control-current] {
@@ -1404,7 +1404,7 @@ button[data-control] {
 	--control-border: 1px solid var(--canvas-menu-border);
 	--control-ink: var(--canvas-heading);
 	--control-font-family: var(--font-mono);
-	--control-font-size: 13px;
+	--control-font-size: var(--type-body-size);
 }
 
 /* The bar's look tokens (`gui-component-architecture` design D10, task 4.12):
@@ -1423,7 +1423,7 @@ button[data-control] {
 	--bar-border-top: 0; /* the band's top rule */
 	--bar-border-bottom: 0; /* the band's bottom rule */
 	--bar-font-family: var(--font-sans); /* the band's type */
-	--bar-font-size: 13px;
+	--bar-font-size: var(--type-body-size);
 	--bar-ink: var(--canvas-text);
 	--bar-title-flex: none; /* the title's share of the band */
 	--bar-title-min-width: 0;
@@ -1561,13 +1561,13 @@ button[data-control] {
 }
 
 [data-library-list-title] {
-	font-size: 14px;
-	font-weight: 600;
+	font-size: var(--type-body-strong-size);
+	font-weight: var(--type-body-strong-weight);
 }
 
 [data-library-selection-label] {
 	font-family: var(--font-mono);
-	font-size: 12px;
+	font-size: var(--type-small-number-size);
 }
 
 /* The Queue header: the queue column's own bar, on the `--ef-*` palette, with
@@ -1591,7 +1591,7 @@ button[data-control] {
 	--bar-fill: var(--canvas-library-panel);
 	--bar-border-top: 1px solid var(--canvas-border);
 	--bar-font-family: var(--font-mono);
-	--bar-font-size: 12px;
+	--bar-font-size: var(--type-small-number-size);
 	--bar-ink: var(--canvas-muted);
 	--bar-lead-gap: 12px;
 	--bar-trail-gap: 12px;
@@ -1609,7 +1609,7 @@ button[data-control] {
 	--bar-fill: var(--ef-bg0);
 	--bar-border-top: 1px solid var(--ef-bg3);
 	--bar-font-family: var(--font-mono);
-	--bar-font-size: 12px;
+	--bar-font-size: var(--type-small-number-size);
 	--bar-ink: var(--canvas-type-secondary);
 	--bar-lead-gap: 12px;
 	--bar-trail-gap: 16px;
@@ -1671,7 +1671,7 @@ button[data-control] {
 	padding-inline: 6px;
 	border-radius: 6px;
 	gap: 4px;
-	font-size: 12px;
+	font-size: var(--type-body-size);
 }
 
 /* The panel's look tokens (`gui-component-architecture` design D10, task 4.14):
@@ -1757,8 +1757,8 @@ button[data-control] {
 	--settings-row-margin: 0 -12px; /* the row's reach past the card's row padding */
 	--settings-row-padding: 0 12px; /* the row's inner side space */
 	--settings-row-radius: 6px; /* the row's picked fill corner */
-	--settings-row-font-size: 14px; /* the label's size */
-	--settings-row-font-weight: 400; /* the label's weight */
+	--settings-row-font-size: var(--type-body-size); /* the label's size */
+	--settings-row-font-weight: var(--type-body-weight); /* the label's weight */
 	--settings-row-fill: none; /* the rest fill */
 	--settings-row-border: 0; /* the rest rule */
 	--settings-row-divider: 1px solid var(--canvas-border); /* the divider under a row */
@@ -1770,11 +1770,11 @@ button[data-control] {
 	--settings-card-heading-gap: 12px; /* the heading's own gap */
 	--settings-card-heading-foot: 0; /* the heading's foot space */
 	--settings-card-heading-ink: var(--canvas-heading); /* the heading's colour */
-	--settings-card-heading-size: 16px; /* the heading's size */
-	--settings-card-heading-weight: 600; /* the heading's weight */
+	--settings-card-heading-size: var(--type-heading-size); /* the heading's size */
+	--settings-card-heading-weight: var(--type-heading-weight); /* the heading's weight */
 	--settings-card-count-ink: var(--canvas-type-count); /* the count line's colour */
-	--settings-card-count-size: 12px; /* the count line's size */
-	--settings-notice-size: 13px; /* a loose line's size */
+	--settings-card-count-size: var(--type-small-number-size); /* the count line's size */
+	--settings-notice-size: var(--type-body-size); /* a loose line's size */
 	--settings-notice-foot: 6px; /* a refusal line's foot space */
 	--settings-actions-gap: 8px; /* the space between a run's buttons */
 	--settings-entry-gap: 8px; /* the space between an entry row and its action */
@@ -1784,9 +1784,9 @@ button[data-control] {
 	--settings-well-fill: var(--canvas-well); /* the well's fill */
 	--settings-well-radius: 8px; /* the well's corner */
 	--settings-well-caption-gap: 6px; /* the caption's space above its control */
-	--settings-well-caption-size: 12px; /* the caption's size */
+	--settings-well-caption-size: var(--type-small-prose-size); /* the caption's size */
 	--settings-well-caption-ink: var(--canvas-muted); /* the caption's colour */
-	--settings-well-note-size: 12px; /* the identity note's size */
+	--settings-well-note-size: var(--type-small-prose-size); /* the identity note's size */
 	--settings-card-footer-padding: 0; /* a card footer's inner space */
 	--settings-card-footer-rule: 0; /* the rule over a card footer */
 	--settings-well-grid-gap: 12px; /* the space between a field grid's two columns */
@@ -1801,8 +1801,8 @@ button[data-control] {
 	--settings-alert-fill: var(--canvas-library-raise); /* an error row's raised fill */
 	--settings-alert-border: 1px solid var(--canvas-destructive-border); /* an error row's edge */
 	--settings-alert-ink: var(--canvas-text); /* an error row's message ink */
-	--settings-alert-size: 14px; /* an error row's message size */
-	--settings-alert-tag-size: 11px; /* the `ERROR` tag's size */
+	--settings-alert-size: var(--type-body-size); /* an error row's message size */
+	--settings-alert-tag-size: var(--type-label-size); /* the `ERROR` tag's size */
 	--settings-alert-tag-ink: var(--canvas-destructive); /* the `ERROR` tag's ink */
 }
 
@@ -1962,7 +1962,7 @@ button[data-control] {
 	--field-border-bottom: 1px solid var(--canvas-border); /* its bottom edge */
 	--field-radius: 6px; /* the frame's corner */
 	--field-ink: var(--canvas-muted); /* the frame's and the label's colour */
-	--field-font-size: 12px; /* the label's size */
+	--field-font-size: var(--type-small-prose-size); /* the label's size */
 	--field-flex: none; /* the frame in its flex row */
 	--field-input-width: auto; /* the input's width */
 	--field-input-min-width: 0; /* the input's least width */
@@ -1974,7 +1974,7 @@ button[data-control] {
 	--field-input-radius: 0; /* the input's corner */
 	--field-input-ink: var(--canvas-heading); /* the typed text's colour */
 	--field-input-font-family: var(--font-sans); /* the typed text's face */
-	--field-input-font-size: 14px; /* the typed text's size */
+	--field-input-font-size: var(--type-body-size); /* the typed text's size */
 	--field-secret-font-family: 'mbv Password Dots'; /* a secret input's face: a disc per character */
 	--field-clear-position: static; /* the clear control's slot in the row */
 	--field-clear-right: auto; /* an overlaid slot's right edge */
@@ -1989,7 +1989,7 @@ button[data-control] {
 	--field-required-ink: var(--canvas-destructive); /* the required mark's ink, after the label */
 	--field-invalid-ink: var(--canvas-destructive); /* a refused field's error line */
 	--field-invalid-border: 1px solid var(--canvas-destructive-border); /* a refused field's input edge */
-	--field-error-font-size: 11px; /* a refused field's error line's size */
+	--field-error-font-size: var(--type-small-prose-size); /* a refused field's error line's size */
 }
 
 /* The Search field: the top bar's smaller box, with its clear control overlaid
@@ -2014,7 +2014,7 @@ button[data-control] {
 	--field-input-fill: var(--canvas-library-column);
 	--field-input-border: 1px solid var(--canvas-border);
 	--field-input-radius: 6px;
-	--field-input-font-size: 13px;
+	--field-input-font-size: var(--type-body-size);
 	--field-clear-position: absolute;
 	--field-clear-right: 4px;
 	--field-clear-top: 50%;
@@ -2060,7 +2060,7 @@ button[data-control] {
 	--field-input-radius: 6px;
 	--field-input-ink: var(--canvas-heading);
 	--field-input-font-family: var(--font-mono);
-	--field-input-font-size: 13px;
+	--field-input-font-size: var(--type-body-size);
 	/* The label above the input already names the field, so the hint is off. */
 	--field-placeholder-display: none;
 }
@@ -2093,7 +2093,7 @@ button[data-control] {
 	border-radius: 6px;
 	color: var(--canvas-heading);
 	font-family: var(--font-mono);
-	font-size: 13px;
+	font-size: var(--type-body-size);
 	outline: none;
 }
 
@@ -2250,13 +2250,13 @@ button[data-control] {
 	--menu-entry-radius: 4px; /* a row's corner */
 	--menu-entry-fill: none; /* a row's rest fill */
 	--menu-entry-ink: var(--canvas-text); /* a row's rest ink */
-	--menu-entry-font-size: 13px; /* a row's label size */
-	--menu-entry-font-weight: 400; /* a row's label weight */
+	--menu-entry-font-size: var(--type-body-size); /* a row's label size */
+	--menu-entry-font-weight: var(--type-body-weight); /* a row's label weight */
 	--menu-entry-fill-current: var(--canvas-selected); /* the cursor row's fill */
 	--menu-entry-ink-current: var(--canvas-heading); /* the cursor row's ink */
 	--menu-entry-fill-chosen: none; /* the chosen row's fill */
 	--menu-entry-ink-chosen: inherit; /* the chosen row's ink */
-	--menu-entry-font-weight-chosen: 400; /* the chosen row's weight */
+	--menu-entry-font-weight-chosen: var(--type-body-weight); /* the chosen row's weight */
 	--menu-entry-ink-destructive: var(--canvas-destructive); /* a destructive row's ink */
 	--menu-entry-ink-busy: inherit; /* a busy row's ink */
 	--menu-entry-opacity-busy: 1; /* a busy row's opacity */
@@ -2280,9 +2280,9 @@ button[data-control] {
 	--menu-entry-trail-playing-ink: var(--ef-aqua); /* the playing mark's ink */
 	--menu-entry-trail-current-size: 8px; /* the current queue's dot */
 	--menu-entry-trail-current-fill: var(--ef-green); /* the current queue's dot fill */
-	--menu-entry-shortcut-size: 11px; /* a key hint's size */
+	--menu-entry-shortcut-size: var(--type-label-size); /* a key hint's size */
 	--menu-entry-shortcut-ink: var(--canvas-muted); /* a key hint's ink */
-	--menu-entry-tag-size: 11px; /* a tag's size */
+	--menu-entry-tag-size: var(--type-label-size); /* a tag's size */
 	--menu-entry-tag-ink: var(--canvas-muted); /* a tag's ink */
 	--menu-entry-caret-fill: var(--ef-fg); /* a draft's caret */
 	--menu-entry-draft-fill: var(--ef-green); /* a selected draft's fill */
@@ -2521,12 +2521,12 @@ button[data-control] {
 	--menu-list-gap: 0;
 	--menu-entry-height: 32px;
 	--menu-entry-gap: 10px;
-	--menu-entry-font-size: 14px;
+	--menu-entry-font-size: var(--type-body-size);
 	--menu-entry-fill-current: none;
 	--menu-entry-ink-current: inherit;
 	--menu-entry-fill-chosen: var(--canvas-selected);
 	--menu-entry-ink-chosen: var(--canvas-heading);
-	--menu-entry-font-weight-chosen: 600;
+	--menu-entry-font-weight-chosen: var(--type-body-strong-weight);
 	--menu-entry-mark-width: 14px;
 }
 
@@ -2540,12 +2540,12 @@ button[data-control] {
 	--menu-entry-gap: 8px;
 	--menu-entry-radius: 5px;
 	--menu-entry-ink: var(--ef-fg);
-	--menu-entry-font-weight: 500;
+	--menu-entry-font-weight: var(--type-body-medium-weight);
 	--menu-entry-fill-current: var(--ef-bg3);
 	--menu-entry-ink-current: var(--ef-fg);
 	--menu-entry-fill-chosen: none;
 	--menu-entry-ink-chosen: inherit;
-	--menu-entry-font-weight-chosen: 500;
+	--menu-entry-font-weight-chosen: var(--type-body-medium-weight);
 	--menu-entry-ink-busy: var(--ef-grey1);
 	--menu-entry-opacity-busy: 0.6;
 	--menu-entry-label-overflow: hidden;
@@ -2562,7 +2562,7 @@ button[data-control] {
 	--menu-list-gap: 2px;
 	--menu-entry-height: 36px;
 	--menu-entry-gap: 0;
-	--menu-entry-font-size: 13px;
+	--menu-entry-font-size: var(--type-body-size);
 	--menu-entry-fill-current: none;
 	--menu-entry-ink-current: var(--mbv-textFocusAccent);
 	--menu-entry-fill-chosen: var(--canvas-selected);
@@ -2585,18 +2585,18 @@ button[data-control] {
 	--dialog-card-radius: 8px; /* the card's corner */
 	--dialog-card-shadow: var(--canvas-menu-shadow); /* the card's lift */
 	--dialog-body-gap: var(--dialog-card-gap); /* the body lines' gap */
-	--dialog-heading-size: 14px; /* the heading line's size */
-	--dialog-body-size: 12px; /* a secondary line's size */
-	--dialog-plain-size: 14px; /* a plain or error line's size */
-	--dialog-error-size: 12px; /* a failure line's size */
+	--dialog-heading-size: var(--type-body-size); /* the heading line's size */
+	--dialog-body-size: var(--type-small-prose-size); /* a secondary line's size */
+	--dialog-plain-size: var(--type-body-size); /* a plain or error line's size */
+	--dialog-error-size: var(--type-small-prose-size); /* a failure line's size */
 	--dialog-line-text-align: left; /* a line's alignment */
 	--dialog-line-max-width: none; /* a line's greatest width */
 	--dialog-line-leading: normal; /* a line's leading */
 	--dialog-line-whitespace: normal; /* a line's wrapping */
 	--dialog-wait-gap: 0; /* the wait's glyph-to-text gap */
 	--dialog-wait-ink: var(--mbv-textSecondary); /* the wait's text ink */
-	--dialog-wait-size: 14px; /* the wait's text size */
-	--dialog-wait-weight: 500; /* the wait's text weight */
+	--dialog-wait-size: var(--type-body-size); /* the wait's text size */
+	--dialog-wait-weight: var(--type-body-medium-weight); /* the wait's text weight */
 	--dialog-wait-glyph-ink: var(--mbv-textMuted); /* the wait's glyph ink */
 	--dialog-actions-gap: 9px; /* the choices' gap */
 	--dialog-actions-justify: flex-end; /* the choices' alignment */
@@ -2609,10 +2609,10 @@ button[data-control] {
 	--dialog-button-fill: var(--canvas-well); /* a choice's fill */
 	--dialog-button-ink: var(--canvas-text); /* a choice's ink */
 	--dialog-button-font-family: var(--font-sans); /* a choice's face */
-	--dialog-button-font-size: 14px; /* a choice's size */
-	--dialog-button-font-weight: 400; /* a choice's weight */
+	--dialog-button-font-size: var(--type-body-size); /* a choice's size */
+	--dialog-button-font-weight: var(--type-body-weight); /* a choice's weight */
 	--dialog-button-keys-family: var(--font-mono); /* a key hint's face */
-	--dialog-button-keys-size: 12px; /* a key hint's size */
+	--dialog-button-keys-size: var(--type-label-size); /* a key hint's size */
 	--dialog-button-keys-ink: currentColor; /* a key hint's ink */
 	--dialog-button-icon-ink: currentColor; /* a choice's leading icon */
 }
@@ -2623,13 +2623,13 @@ button[data-control] {
 	--dialog-card-padding: 19px;
 	--dialog-card-gap: 14px;
 	--dialog-card-max-width: 398px;
-	--dialog-heading-size: 14px;
+	--dialog-heading-size: var(--type-body-size);
 	--dialog-actions-gap: 9px;
 	--dialog-button-padding: 4px 12px;
 	--dialog-button-gap: 7px;
 	--dialog-button-radius: 5px;
-	--dialog-button-font-size: 14px;
-	--dialog-button-keys-size: 12px;
+	--dialog-button-font-size: var(--type-body-size);
+	--dialog-button-keys-size: var(--type-label-size);
 }
 
 /* The daemon-lost recovery dialog: the 420 px card at 16 px padding and its
@@ -2638,16 +2638,16 @@ button[data-control] {
 	--dialog-card-padding: 16px;
 	--dialog-card-gap: 12px;
 	--dialog-card-max-width: 420px;
-	--dialog-heading-size: 13px;
-	--dialog-body-size: 12px;
-	--dialog-error-size: 12px;
+	--dialog-heading-size: var(--type-body-size);
+	--dialog-body-size: var(--type-small-prose-size);
+	--dialog-error-size: var(--type-small-prose-size);
 	--dialog-body-gap: 12px;
 	--dialog-actions-gap: 8px;
 	--dialog-button-padding: 4px 10px;
 	--dialog-button-gap: 6px;
 	--dialog-button-radius: 4px;
-	--dialog-button-font-size: 12px;
-	--dialog-button-keys-size: 11px;
+	--dialog-button-font-size: var(--type-body-size);
+	--dialog-button-keys-size: var(--type-label-size);
 }
 
 /* The Owner attach screen: the window's own surface, its content centred in it,
@@ -2678,9 +2678,9 @@ button[data-control] {
 	--dialog-button-radius: 9999px;
 	--dialog-button-fill: var(--mbv-secondary);
 	--dialog-button-ink: var(--mbv-textPrimary);
-	--dialog-button-font-size: 12px;
-	--dialog-button-font-weight: 500;
-	--dialog-button-keys-size: 12px;
+	--dialog-button-font-size: var(--type-body-size);
+	--dialog-button-font-weight: var(--type-body-medium-weight);
+	--dialog-button-keys-size: var(--type-label-size);
 	--dialog-button-keys-ink: var(--mbv-textMuted);
 }
 
@@ -3062,8 +3062,8 @@ button:disabled {
 	background: var(--canvas-menu);
 	box-shadow: var(--canvas-menu-shadow);
 	color: var(--canvas-heading);
-	font-size: 12px;
-	font-weight: 500;
+	font-size: var(--type-small-prose-size);
+	font-weight: var(--type-small-prose-weight);
 	line-height: 1.35;
 	pointer-events: none;
 }
