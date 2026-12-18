@@ -342,11 +342,11 @@ impl private::RowPainter for () {
 /// The Library list's own fill tokens (tree-list-visual-hierarchy design D3;
 /// user request 2026-12-14): a top-level row rests on the level-1 fill, a row
 /// inside a well rests on the well's darker fill, and every Library row selects
-/// on the same raised fill, with no rule over the list's first row (user
-/// request 2026-12-11). The flat list, the tree, and the summary panel whose
-/// rows are the same rows set it at their root, so a selected or nested row
-/// reads the same in every one of them.
-pub(super) const LIST_TOKENS: &str = "--list-frame-divider: 0; --list-row-fill: var(--ef-bg0); --list-row-fill-nested: var(--ef-bg-dim); --list-row-fill-selected: var(--ef-bg2);";
+/// on the one blue selection fill (design D3 of `gui-ui-refresh`), with no rule
+/// over the list's first row (user request 2026-12-11). The flat list, the
+/// tree, and the summary panel whose rows are the same rows set it at their
+/// root, so a selected or nested row reads the same in every one of them.
+pub(super) const LIST_TOKENS: &str = "--list-frame-divider: 0; --list-row-fill: var(--ef-bg0); --list-row-fill-nested: var(--ef-bg-dim); --list-row-fill-selected: var(--ef-bg-blue);";
 
 /// The one fill a row paints (design D3, D10): the state the row's level names,
 /// which picks one of the list's fill tokens. A row paints exactly one.

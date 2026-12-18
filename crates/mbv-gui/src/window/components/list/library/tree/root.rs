@@ -75,7 +75,16 @@ pub(super) fn root(paint: &LevelRow<'_, TreeExtra>) -> Element {
     // takes them.
     let play = row.play.as_ref();
     let row_play = play.map(RowPlay::of_row);
-    let (title_css, title_weight) = title(play, &canvas_var("text"), LIBRARY_ROW_TITLE_WEIGHT);
+    // The row's ink (design D3 of `gui-ui-refresh`): a selected row paints every
+    // text it carries in the primary one, which is the only ink at 4.5:1 on the
+    // selection's blue fill.
+    let selected = state.is_selected();
+    let (title_css, title_weight) = title(
+        play,
+        &canvas_var("text"),
+        LIBRARY_ROW_TITLE_WEIGHT,
+        selected,
+    );
     let subtitle_tone = row_play.map_or_else(
         || canvas_var("muted"),
         |play| play.secondary_tone().to_owned(),
@@ -89,11 +98,12 @@ pub(super) fn root(paint: &LevelRow<'_, TreeExtra>) -> Element {
         &subtitle_tone,
         None,
         None,
+        selected,
     );
 
     // The trailing meta (design D2, D3, D6): the root's grey at rest, and the
     // play state's own trail tone on a row that carries one.
-    let tone = trail_tone(row_play);
+    let tone = trail_tone(row_play, selected);
     let covered = !row.hover_actions.actions.is_empty();
     let class = trail_class(covered);
     let text_class = if row_play.is_some() {
@@ -133,7 +143,7 @@ pub(super) fn root(paint: &LevelRow<'_, TreeExtra>) -> Element {
                 // The Fact columns the row's width holds, between the title and
                 // the trail (change `movies-grouped-tree-view` design D5).
                 for cell in row.fact_columns.iter() {
-                    {fact_cell(cell)}
+                    {fact_cell(cell, selected)}
                 }
                 if let Some(trail) = trail {
                     {trail}

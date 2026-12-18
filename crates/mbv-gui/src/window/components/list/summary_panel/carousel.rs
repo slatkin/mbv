@@ -617,23 +617,35 @@ struct CardFacts<'a> {
     sender: &'a RowSender,
 }
 
-/// One card of the strip (design D3): the item's art box at the cards' one
-/// width, the title band under it with its played mark, and the row's own
-/// press, double-click, right-press, and hover Play/Enqueue.
-fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
-    let play = row.play.as_ref();
-    let row_play = play.map(RowPlay::of_row);
-    let (title_tone, title_weight) =
-        host::title(play, &canvas_var("text"), LIBRARY_ROW_TITLE_WEIGHT);
-    let title_css = format!("color: {title_tone}; font-weight: {title_weight};");
-    let state = RowState {
+/// One card's row state (design D3): the card the destination's pick names takes
+/// the selection fill, and every other card rests, so a picked card's text paints
+/// the primary ink (design D3 of `gui-ui-refresh`).
+fn card_state(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> RowState {
+    RowState {
         fill: if facts.selected == Some(&row.key) {
             RowFill::Selected
         } else {
             RowFill::Rest
         },
         ..RowState::default()
-    };
+    }
+}
+
+/// One card of the strip (design D3): the item's art box at the cards' one
+/// width, the title band under it with its played mark, and the row's own
+/// press, double-click, right-press, and hover Play/Enqueue.
+fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
+    let play = row.play.as_ref();
+    let row_play = play.map(RowPlay::of_row);
+    let state = card_state(row, facts);
+    let selected = state.is_selected();
+    let (title_tone, title_weight) = host::title(
+        play,
+        &canvas_var("text"),
+        LIBRARY_ROW_TITLE_WEIGHT,
+        selected,
+    );
+    let title_css = format!("color: {title_tone}; font-weight: {title_weight};");
     // The card's acts and markers from the frame's own row (design D3): a card
     // paints no `ListRow`, so its paint clones no row.
     let handlers = host::RowHandlers::of_row(

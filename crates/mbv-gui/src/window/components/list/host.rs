@@ -72,7 +72,7 @@ use crate::window::tokens::TypeRole;
 // The shared parts a level's own painter reads: the cell layouts, the hover
 // controls, and the art box's icon.
 pub(super) use cells::{
-    fact_cell, flat_title_block, leaf_title, plain_trail, title, trail_class, trail_width,
+    fact_cell, flat_title_block, leaf_title, plain_trail, row_ink, title, trail_class, trail_width,
 };
 pub(super) use hover_actions::hover_actions;
 pub(super) use thumb::{TREE_THUMB_WIDTH_PX, media_of, thumb_icon, thumb_width, tree_row_thumb};
@@ -236,8 +236,16 @@ fn flat<Extra: RowExtra>(
     let row_class = face_class(row.expandable);
     let play = row.play.as_ref();
     let row_play = play.map(RowPlay::of_row);
-    let (title_css, title_weight) =
-        cells::title(play, &canvas_var("text"), LIBRARY_ROW_TITLE_WEIGHT);
+    // The window's selection of the row: a selected row paints its text in the
+    // primary one, because the selection's blue fill drops every grey and every
+    // data-type hue under 4.5:1 (design D3 of `gui-ui-refresh`).
+    let selected = state.is_selected();
+    let (title_css, title_weight) = cells::title(
+        play,
+        &canvas_var("text"),
+        LIBRARY_ROW_TITLE_WEIGHT,
+        selected,
+    );
     let subtitle_tone = row_play.map_or_else(
         || canvas_var("muted"),
         |play| play.secondary_tone().to_owned(),
@@ -265,6 +273,7 @@ fn flat<Extra: RowExtra>(
         &subtitle_tone,
         title_basis,
         description,
+        selected,
     );
     let mark = play.and_then(RowPlay::mark_of_row);
     // The trailing text steps aside only for the controls that cover it (design
@@ -273,7 +282,7 @@ fn flat<Extra: RowExtra>(
     // inset below).
     let covered = !row.hover_actions.actions.is_empty();
     let trail = {
-        let tone = trail_tone(row_play);
+        let tone = trail_tone(row_play, selected);
         let class = trail_class(covered);
         let text_class = if row_play.is_some() {
             trail_class(false)
@@ -317,7 +326,7 @@ fn flat<Extra: RowExtra>(
                 // one paints its box, so a list's columns align down its rows
                 // (gui-library-first-layout design D8).
                 for cell in row.fact_columns.iter() {
-                    {cells::fact_cell(cell)}
+                    {cells::fact_cell(cell, selected)}
                 }
                 if let Some(trail) = trail {
                     {trail}
@@ -530,10 +539,14 @@ pub(super) fn row_fill(state: RowState, nested: bool) -> String {
 
 /// The trailing text's tone (design D3, D4; change `tree-list-visual-hierarchy`
 /// design D3): the play state's trail tone on a played row, and the tree's meta
-/// grey otherwise, so a flat row's meta and a tree row's read alike.
-pub(super) fn trail_tone(play: Option<RowPlay>) -> &'static str {
-    play.and_then(RowPlay::trail_tone)
-        .unwrap_or(ef_var(EfToken::Grey0))
+/// grey otherwise, so a flat row's meta and a tree row's read alike. A selected
+/// row paints the primary text, which carries 4.5:1 on its blue fill where the
+/// greys do not (design D3 of `gui-ui-refresh`).
+pub(super) fn trail_tone(play: Option<RowPlay>, selected: bool) -> &'static str {
+    let tone = play
+        .and_then(RowPlay::trail_tone)
+        .unwrap_or(ef_var(EfToken::Grey0));
+    row_ink(selected, tone)
 }
 
 /// The row's trailing end (design D3, D8): a row that carries a play state

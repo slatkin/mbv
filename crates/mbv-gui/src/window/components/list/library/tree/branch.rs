@@ -32,7 +32,7 @@ use crate::bridge::frame::list::{
 };
 use crate::window::components::list::ListRow;
 use crate::window::components::list::host::{
-    face_class, paints_actions, row_fill, row_host_style, row_markers, trail_class,
+    face_class, paints_actions, row_fill, row_host_style, row_ink, row_markers, trail_class,
 };
 use crate::window::components::list::row::LevelRow;
 use crate::window::swatch::{swatch_index, swatch_var};
@@ -127,12 +127,15 @@ pub(super) fn branch(paint: &LevelRow<'_, TreeExtra>) -> Element {
     // end, in the well's mono grey, and it steps aside for the row's hover
     // control as every row's trailing text does. The title keeps priority over
     // it, so the line is cut with an ellipsis at the width it is given.
+    // A selected row paints its facts in the primary text, which is the only ink
+    // at 4.5:1 on the selection's blue fill (design D3 of `gui-ui-refresh`).
+    let selected = state.is_selected();
     let facts = facts_line(&row.cells, open);
     let facts_class = trail_class(paints_actions(&row.hover_actions));
     let facts_style = format!(
         "{} color: {}; {FACTS_FLEX_CSS}",
         TypeRole::SmallNumber.css(),
-        ef_var(EfToken::Grey0)
+        row_ink(selected, ef_var(EfToken::Grey0))
     );
 
     let press = handlers.press;

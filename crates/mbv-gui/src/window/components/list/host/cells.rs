@@ -19,23 +19,34 @@ use crate::window::components::list::row::FactColumnCell;
 use crate::window::components::play_mark::RowPlay;
 use crate::window::components::tree_row::leaf_label_css;
 use crate::window::components::typed_text::{TypedText, kind_name, segment_style};
+use crate::window::theme::{EfToken, ef_var};
 use crate::window::tokens::TypeRole;
 use crate::window::truncate::{Truncate, text_width};
 
+/// A row's text tone (design D3 of `gui-ui-refresh`): the row's own tone at
+/// rest, and the primary text on a selected row, whose blue fill drops grey2 and
+/// every data-type hue under 4.5:1.
+pub(in crate::window::components::list) fn row_ink(selected: bool, rest: &str) -> &str {
+    if selected { ef_var(EfToken::Fg) } else { rest }
+}
+
 /// The title's tone and weight: the play state's look on a row that carries
-/// one, the level's own tone and weight otherwise.
+/// one, the level's own tone and weight otherwise, and the primary text on a
+/// selected row (design D3 of `gui-ui-refresh`).
 pub(in crate::window::components::list) fn title(
     play: Option<&GuiHomeRowStateFrame>,
     level_tone: &str,
     level_weight: f32,
+    selected: bool,
 ) -> (String, f32) {
-    match play {
+    let (tone, weight) = match play {
         Some(play) => {
             let play = RowPlay::of_row(play);
-            (play.title_tone().to_owned(), play.title_weight())
+            (play.title_tone(), play.title_weight())
         }
-        None => (level_tone.to_owned(), level_weight),
-    }
+        None => (level_tone, level_weight),
+    };
+    (row_ink(selected, tone).to_owned(), weight)
 }
 
 /// The role a row's title paints (D1 of `gui-ui-refresh`): the scale's semibold
@@ -58,7 +69,9 @@ pub(in crate::window::components::list) fn title_role(weight: f32) -> TypeRole {
 /// column takes the row's remaining width (gui-library-first-layout design D8),
 /// and `None` keeps its equal share of the row. `description` is the one line
 /// the Large layout paints under the block's content (design D9), cut by
-/// [`Truncate`] like the title; `None` paints no node at all.
+/// [`Truncate`] like the title; `None` paints no node at all. `selected` is the
+/// window's selection of the row, which paints its secondary text and its typed
+/// facts in the primary text (design D3 of `gui-ui-refresh`).
 pub(in crate::window::components::list) fn flat_title_block(
     cells: &GuiRowCellsFrame,
     tone: &str,
@@ -66,11 +79,20 @@ pub(in crate::window::components::list) fn flat_title_block(
     subtitle_tone: &str,
     basis: Option<f32>,
     description: Option<&str>,
+    selected: bool,
 ) -> Element {
     let role = title_role(weight);
     let title_css = format!("{} color: {tone};", role.css());
-    let subtitle_css = format!("{} color: {subtitle_tone};", TypeRole::SmallProse.css());
-    let description_css = format!("{} color: var(--canvas-muted);", TypeRole::SmallProse.css());
+    let subtitle_css = format!(
+        "{} color: {};",
+        TypeRole::SmallProse.css(),
+        row_ink(selected, subtitle_tone)
+    );
+    let description_css = format!(
+        "{} color: {};",
+        TypeRole::SmallProse.css(),
+        row_ink(selected, "var(--canvas-muted)")
+    );
     let subtitle = cells.subtitle.clone().filter(|text| !text.is_empty());
     let (class, basis) = match basis {
         Some(basis) => ("flex min-w-0 flex-col", format!(" flex: 0 1 {basis}px;")),
@@ -97,7 +119,7 @@ pub(in crate::window::components::list) fn flat_title_block(
             if !cells.facts.is_empty() {
                 span {
                     "data-list-facts": "",
-                    TypedText { segments: cells.facts.clone(), repeat: true }
+                    TypedText { segments: cells.facts.clone(), repeat: true, selected }
                 }
             }
             if let Some(description) = description {
@@ -187,8 +209,12 @@ pub(in crate::window::components::list) fn trail_width(text: &str) -> f32 {
 /// rows. The description column takes the row's remaining width at its minimum,
 /// and every other column keeps its fixed width; the value paints through
 /// [`Truncate`], so a value too long for its column ends in `…` instead of
-/// bleeding into the next one.
-pub(in crate::window::components::list) fn fact_cell(cell: &FactColumnCell) -> Element {
+/// bleeding into the next one. A selected row paints the value and the empty box
+/// in the primary text (design D3 of `gui-ui-refresh`).
+pub(in crate::window::components::list) fn fact_cell(
+    cell: &FactColumnCell,
+    selected: bool,
+) -> Element {
     let column = cell.column;
     let width = column.width;
     let sizing = if column.is_flexible() {
@@ -197,8 +223,9 @@ pub(in crate::window::components::list) fn fact_cell(cell: &FactColumnCell) -> E
         format!("flex: 0 0 {width}px; width: {width}px; min-width: {width}px;")
     };
     let style = format!(
-        "{} color: var(--canvas-muted); white-space: nowrap; {sizing}",
-        TypeRole::SmallProse.css()
+        "{} color: {}; white-space: nowrap; {sizing}",
+        TypeRole::SmallProse.css(),
+        row_ink(selected, "var(--canvas-muted)")
     );
     let name = fact_column_name(column.kind);
     rsx! {
@@ -210,7 +237,7 @@ pub(in crate::window::components::list) fn fact_cell(cell: &FactColumnCell) -> E
                 Truncate {
                     text: value.text.clone(),
                     class: "min-w-0 flex-1".to_owned(),
-                    css: segment_style(value, true),
+                    css: segment_style(value, true, selected),
                     style: TypeRole::SmallProse.text_style(),
                     attrs: vec![Attribute::new(
                         "data-meta-kind",

@@ -43,8 +43,12 @@ pub(super) fn tile<Extra: RowExtra>(paint: &LevelRow<'_, Extra>, tile_box: TileB
     let row_play = play.map(RowPlay::of_row);
     // The title's played look: the tone and weight `RowPlay` derives, as the
     // flat row's title block paints them, and the role that weight names.
-    let (title_tone, title_weight) =
-        cells::title(play, &canvas_var("text"), LIBRARY_ROW_TITLE_WEIGHT);
+    let (title_tone, title_weight) = cells::title(
+        play,
+        &canvas_var("text"),
+        LIBRARY_ROW_TITLE_WEIGHT,
+        paint.state.is_selected(),
+    );
     let title_role = cells::title_role(title_weight);
     let title_css = format!("{} color: {title_tone};", title_role.css());
     let fill = row_fill(paint.state, false);

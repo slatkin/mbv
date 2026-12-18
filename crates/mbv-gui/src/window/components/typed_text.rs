@@ -8,13 +8,15 @@
 //! A list repeats the same types down its rows, so the caller sets `repeat`
 //! and a time or a date paints at the repeat opacity. A row that is selected
 //! or current keeps its own ink at full strength, so it paints without
-//! `repeat`.
+//! `repeat`, and every segment reads the primary text, because no data-type
+//! hue keeps 4.5:1 on the selection's fill (design D3 of `gui-ui-refresh`).
 //!
 //! (Ported with task 5.5, which the Queue panel's right column needed.)
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiMetaKindFrame, GuiMetaSegmentFrame};
+use crate::window::theme::{EfToken, ef_var};
 
 /// The props of one typed line (the `TypedText` props, in order).
 #[derive(Props, Debug, Clone, PartialEq)]
@@ -25,6 +27,10 @@ pub struct TypedTextProps {
     /// the repeat opacity.
     #[props(default)]
     pub repeat: bool,
+    /// Whether the line sits on a selected row: every segment then paints the
+    /// primary text, and no segment takes the repeat opacity.
+    #[props(default)]
+    pub selected: bool,
 }
 
 /// The token each kind paints; a plain run inherits the line's own colour.
@@ -61,19 +67,33 @@ fn repeats(repeat: bool, kind: GuiMetaKindFrame) -> bool {
 }
 
 /// The style one segment paints at: its kind's token colour and, on a repeated
-/// line, a time's or a date's repeat opacity (design D14). A cell that cuts its
-/// value with `Truncate` builds the same string, so a cut value keeps the ink
-/// the whole line would paint.
+/// line, a time's or a date's repeat opacity (design D14). On a selected row
+/// every kind paints the primary text instead, because no data-type hue keeps
+/// 4.5:1 on the selection's fill, and no segment fades (design D3 of
+/// `gui-ui-refresh`). A cell that cuts its value with `Truncate` builds the same
+/// string, so a cut value keeps the ink the whole line would paint.
 pub(in crate::window::components) fn segment_style(
     segment: &GuiMetaSegmentFrame,
     repeat: bool,
+    selected: bool,
 ) -> String {
     let kind = segment.kind;
-    let mut style = format!("color: {};", token(kind));
-    if repeats(repeat, kind) {
+    let colour = if selected_ink(selected, kind) {
+        ef_var(EfToken::Fg)
+    } else {
+        token(kind)
+    };
+    let mut style = format!("color: {colour};");
+    if repeats(repeat, kind) && !selected {
         style.push_str(" opacity: var(--canvas-type-repeat-opacity);");
     }
     style
+}
+
+/// Whether a selected row takes a segment's hue away: every kind but a plain
+/// run, which inherits the line's own colour and so reads the row's ink anyway.
+fn selected_ink(selected: bool, kind: GuiMetaKindFrame) -> bool {
+    selected && kind != GuiMetaKindFrame::Plain
 }
 
 /// One typed line: one `span` per segment, each painted in its kind's token
@@ -81,11 +101,12 @@ pub(in crate::window::components) fn segment_style(
 #[component]
 pub fn TypedText(props: TypedTextProps) -> Element {
     let repeat = props.repeat;
+    let selected = props.selected;
     rsx! {
         for (index, segment) in props.segments.iter().enumerate() {
             {
                 let kind = segment.kind;
-                let style = segment_style(segment, repeat);
+                let style = segment_style(segment, repeat, selected);
                 rsx! {
                     span {
                         key: "{index}",
