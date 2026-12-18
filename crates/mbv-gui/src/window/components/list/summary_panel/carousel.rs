@@ -36,7 +36,6 @@ use crate::bridge::frame::list::{GuiListRowFrame, GuiRowKey, GuiRowThumbFrame};
 use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame};
 use crate::bridge::intent::GuiListAct;
 use crate::window::components::art_image::ArtImage;
-use crate::window::components::list::geometry::TREE_GAP_PX;
 use crate::window::components::list::row::LIST_TOKENS;
 use crate::window::components::list::viewport::{ListWindow, in_view_span};
 use crate::window::components::list::{ListSink, RowFill, RowSender, RowState};
@@ -61,13 +60,13 @@ const MIN_CARDS: u16 = 3;
 /// geometry scales by.
 const MAX_CARDS: u16 = 64;
 
-/// The gap between two cards, in logical pixels (design D3): the tree's own row
-/// gap, so the panel's strip and the destination's rows keep one 10 px rhythm.
-const CARD_GAP_PX: f32 = TREE_GAP_PX;
+/// The gap between two cards, in logical pixels (design D5): the panel's own
+/// gap, not the tree's row gap, so the cards read as the strip's slots.
+const CARD_GAP_PX: f32 = 16.0;
 
-/// One card's height, in logical pixels (design D3): the art box and the title
-/// band, inside the body's `220 px` with its `8 px` padding above and below.
-const CARD_HEIGHT_PX: f32 = 204.0;
+/// One card's height, in logical pixels (design D5): every art shape's, inside
+/// the body's `152 px` with its `8 px` padding above and below.
+const CARD_HEIGHT_PX: f32 = 136.0;
 
 /// The card's art box height, in logical pixels (design D3).
 const CARD_ART_HEIGHT_PX: f32 = 148.0;
@@ -97,10 +96,10 @@ const TRACK_STYLE: &str = concat!(
     "align-items: center; overflow: hidden;",
 );
 
-/// The cards' run (design D6): one card width each, at the [`CARD_GAP_PX`] gap,
-/// inside the body's `8 px` padding above and below.
+/// The cards' run (design D6): one card width each, at the [`CARD_GAP_PX`] gap
+/// its `16 px` names, inside the body's `8 px` padding above and below.
 const STRIP_STYLE: &str = concat!(
-    "display: flex; align-items: center; gap: 10px; height: 100%; ",
+    "display: flex; align-items: center; gap: 16px; height: 100%; ",
     "padding: 8px 0; box-sizing: border-box;",
 );
 
@@ -113,9 +112,10 @@ const FACE_STYLE: &str = concat!(
     "font-size: 14px;",
 );
 
-/// The title band under the card's art (design D3): the card's `204 px` less its
-/// `148 px` art box, the title line above the subtitle at the played mark's own
-/// gap, and the band's own `4 px` inset.
+/// The title band under the card's art (design D3): the title line above the
+/// subtitle at the played mark's own gap, and the band's own `4 px` inset. The
+/// card's new face is design D5's, which paints the band as a scrim over the
+/// art.
 const BAND_STYLE: &str = concat!(
     "height: 56px; box-sizing: border-box; display: flex; ",
     "flex-direction: column; justify-content: center; gap: 6px; ",
