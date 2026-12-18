@@ -47,12 +47,11 @@ const BAND_INSET_PX: f32 = 8.0;
 /// rhythm, which no tree geometry names, so it is no tree gap.
 const BAND_GAP_PX: f32 = 8.0;
 
-/// The band tab label's font size, in CSS pixels: the tree collection band's
-/// mono 12 px (`list/library/tree/band.rs`).
-const TAB_LABEL_FONT_PX: f32 = 12.0;
+/// The band tab label's font size, in CSS pixels: the shelf tabs' 11 px.
+const TAB_LABEL_FONT_PX: f32 = 11.0;
 
-/// The band tab label's weight: the tree collection band's regular label.
-const TAB_LABEL_WEIGHT: f32 = 400.0;
+/// The band tab label's weight: the shelf tabs' 500.
+const TAB_LABEL_WEIGHT: f32 = 500.0;
 
 /// The band tab label's letter spacing, in em: the tree collection band's
 /// `0.14 em` tracking.
@@ -185,7 +184,7 @@ fn tab_control(tab: &GuiSummaryTabFrame, send: Callback<GuiSummaryAct>) -> Eleme
     );
     let count_style = format!(
         "font-family: var(--font-mono); font-size: {TAB_COUNT_FONT_PX}px; \
-         letter-spacing: 0; color: {};",
+         letter-spacing: 0; font-variant-numeric: tabular-nums; color: {};",
         ef_var(EfToken::Grey0)
     );
     rsx! {

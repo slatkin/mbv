@@ -60,10 +60,18 @@ fn repeats(repeat: bool, kind: GuiMetaKindFrame) -> bool {
     repeat && matches!(kind, GuiMetaKindFrame::Time | GuiMetaKindFrame::Date)
 }
 
-/// The style one segment paints at: its kind's token colour and, on a repeated
-/// line, a time's or a date's repeat opacity (design D14). A cell that cuts its
-/// value with `Truncate` builds the same string, so a cut value keeps the ink
-/// the whole line would paint.
+/// Whether one segment paints a figure (change `gui-ui-refresh` design D1): a
+/// duration, a time, and a count take tabular figures, because the one face
+/// is proportional, so a value that changes or ticks never shifts the line it
+/// sits in.
+fn figures(kind: GuiMetaKindFrame) -> bool {
+    matches!(kind, GuiMetaKindFrame::Time | GuiMetaKindFrame::Count)
+}
+
+/// The style one segment paints at: its kind's token colour, its figures, and,
+/// on a repeated line, a time's or a date's repeat opacity (design D14). A cell
+/// that cuts its value with `Truncate` builds the same string, so a cut value
+/// keeps the ink the whole line would paint.
 pub(in crate::window::components) fn segment_style(
     segment: &GuiMetaSegmentFrame,
     repeat: bool,
@@ -72,6 +80,9 @@ pub(in crate::window::components) fn segment_style(
     let mut style = format!("color: {};", token(kind));
     if repeats(repeat, kind) {
         style.push_str(" opacity: var(--canvas-type-repeat-opacity);");
+    }
+    if figures(kind) {
+        style.push_str(" font-variant-numeric: tabular-nums;");
     }
     style
 }

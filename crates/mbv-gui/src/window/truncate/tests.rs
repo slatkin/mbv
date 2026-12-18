@@ -33,8 +33,8 @@ fn lines(text: &str, style: &TextStyle, width: f32) -> usize {
 #[test]
 fn tracking_adds_em_times_the_font_size_per_glyph() {
     let text = "ABCDEFGHIJ";
-    let plain = text_width(text, &TextStyle::mono(12.0, 500.0));
-    let tracked = text_width(text, &TextStyle::mono(12.0, 500.0).tracking(0.14));
+    let plain = text_width(text, &TextStyle::sans(12.0, 500.0));
+    let tracked = text_width(text, &TextStyle::sans(12.0, 500.0).tracking(0.14));
     let spacing = tracked - plain;
     // Parley may add the spacing after each glyph or only between glyphs, so
     // the spacing is nine or ten steps of 1.68 px.

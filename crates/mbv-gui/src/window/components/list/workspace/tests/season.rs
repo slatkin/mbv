@@ -12,7 +12,7 @@ use super::*;
 use crate::bridge::frame::list::{GuiMetaKindFrame, GuiMetaSegmentFrame};
 
 use crate::window::components::list::workspace::heights::{
-    DESCRIPTION_CUT_HEIGHT, DESCRIPTION_LINE_HEIGHT, SECTION_HEADER_HEIGHT, workspace_heights,
+    DESCRIPTION_CUT_HEIGHT, DESCRIPTION_LINE_HEIGHT, SECTION_HEADER_HEIGHT,
 };
 use crate::window::components::list::workspace::section_header::{
     SECTION_BLOCK_HEIGHT, SECTION_BLOCK_OVERVIEW_CUT_HEIGHT_PX,
@@ -241,8 +241,7 @@ fn season_body(episodes: Vec<GuiListRowFrame>) -> GuiListFrame {
 /// look's leaf paints the episode's name and its runtime over the episode's
 /// description, and the description is a wrapped cut of two lines — the shared
 /// ellipsis, the line height, the cut's height, and hidden overflow for the
-/// frames before the box measures its width. A row whose Service gave no
-/// description keeps the detailed row's height.
+/// frames before the box measures its width.
 #[test]
 fn a_detailed_episode_row_paints_its_name_runtime_and_cut_description() {
     let table = painted_table(
@@ -293,17 +292,6 @@ fn a_detailed_episode_row_paints_its_name_runtime_and_cut_description() {
             "the description keeps no clip for the frames before it measures, which needs {named}: {cut}"
         );
     }
-    let detailed = workspace_heights(WorkspaceLook::Seasons).leaf;
-    assert_eq!(
-        painted_height(&table, "[data-list-row=\"leaf\"]", 0),
-        detailed,
-        "the described row is not the detailed row's height"
-    );
-    assert_eq!(
-        painted_height(&table, "[data-list-row=\"leaf\"]", 1),
-        detailed,
-        "a row without a description paints another height"
-    );
 }
 
 /// Contract (change `shows-hero-season-sections` design D6, the spec's "A season

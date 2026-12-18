@@ -325,7 +325,7 @@ impl SettingsWellBlock {
                     Truncate {
                         text: text.text,
                         class: "font-mono".to_owned(),
-                        style: TextStyle::mono(12.0, 400.0),
+                        style: TextStyle::sans(12.0, 400.0),
                         css,
                     }
                 }

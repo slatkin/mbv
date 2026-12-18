@@ -61,6 +61,7 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window, w
 - [List layout](../../../CONTEXT.md#list-layout)
 - [Library list](../../../CONTEXT.md#library-list)
 - [Tree list](../../../CONTEXT.md#tree-list)
+- [Shows section row](../../../CONTEXT.md#shows-section-row)
 - [Hero meta line](../../../CONTEXT.md#hero-meta-line)
 - [Branch swatch (GUI)](../../../CONTEXT.md#branch-swatch-gui)
 - [Leaf well (GUI)](../../../CONTEXT.md#leaf-well-gui)
@@ -739,13 +740,13 @@ The queue header SHALL hold only what the requirement "The queue header holds th
 
 ### Requirement: The GUI Client uses the typography and colours of the canvas
 
-Text SHALL use IBM Plex Sans. Times, key hints, chips, and counters SHALL use JetBrains Mono with tabular figures. Both faces SHALL ship with the GUI Client, and the window SHALL fetch no font at runtime. Every clock the panel paints SHALL use the canvas's zero-padded 24-hour `HH:MM` form, and every minus sign in a time SHALL be U+2212. The queue, row menu, popover, and drag visuals SHALL paint the canvas hexes that name no `mbv-theme` slot through GUI-local `--canvas-*` tokens in the window's stylesheet, and the TUI's palette SHALL NOT change.
+Text SHALL use one family, Lexend Deca, which SHALL ship with the GUI Client, and the window SHALL fetch no font at runtime. Durations, times, and counts SHALL take tabular figures. Every clock the panel paints SHALL use the canvas's zero-padded 24-hour `HH:MM` form, and every minus sign in a time SHALL be U+2212. The queue, row menu, popover, and drag visuals SHALL paint the canvas hexes that name no `mbv-theme` slot through GUI-local `--canvas-*` tokens in the window's stylesheet, and the TUI's palette SHALL NOT change.
 
 #### Scenario: Fonts load with no network
 
 - **GIVEN** the machine has no network
 - **WHEN** the GUI Client window opens
-- **THEN** text and times show in the two bundled faces
+- **THEN** text and times show in the bundled family
 
 #### Scenario: A finish clock passes midnight
 
@@ -3051,7 +3052,7 @@ In Wide, while the Library section carries no Hero, the Hero pane and its divide
 
 ### Requirement: The Shows series Hero body groups the series by season
 
-A Shows series Hero's list band SHALL show each season of the series as one section: a season header, then that season's episode rows. The band SHALL show no column header row and no season dropdown. One season SHALL be selected at a time, and the selected season's section SHALL be the only open one. The selected section SHALL show the season's name, its episode count, and its overview before its episode rows; every other season SHALL show its header alone. A season section SHALL show no season image. A season header's hover controls SHALL take the episode count's place and SHALL leave the open state mark visible.
+A Shows series Hero's list band SHALL show each season of the series as one section: a season header, then that season's episode rows. Each season's section SHALL be its own block, and a space SHALL separate it from the next season's block, so the next season's header never follows the previous season's last episode row directly. The band SHALL show no column header row, no season dropdown, and no label above the blocks. One season SHALL be selected at a time, and the selected season's section SHALL be the only open one. The selected section SHALL show the season's name, its episode count, and its overview before its episode rows; every other season SHALL show its header alone. A season section SHALL show no season image. A season header's hover controls SHALL take the episode count's place and SHALL leave the open state mark visible.
 
 #### Scenario: Every season has a header
 
@@ -3076,11 +3077,28 @@ A Shows series Hero's list band SHALL show each season of the series as one sect
 - **WHEN** a Shows series Hero's list band paints
 - **THEN** it shows no column header row above the season headers and no season dropdown
 
+#### Scenario: The band shows no label above the blocks
+
+- **WHEN** a Shows series Hero's list band paints
+- **THEN** the first season's block starts the band, with no label above it
+
 #### Scenario: A season whose episodes have not landed
 
 - **GIVEN** a season of the shown series has no episode rows yet
 - **WHEN** the user selects that season
 - **THEN** its section shows the season's name, episode count, and overview, and no episode rows
+
+#### Scenario: An open season is separated from the next header
+
+- **GIVEN** the Hero shows a series with two seasons and the first season's section is open
+- **WHEN** the list band paints
+- **THEN** the first season's last episode row ends its block, and a space separates it from the second season's header
+
+#### Scenario: Closed seasons are separate blocks
+
+- **GIVEN** the Hero shows a series with three seasons and every section is closed
+- **WHEN** the list band paints
+- **THEN** the band shows three season headers, each in its own block, with a space between consecutive blocks
 
 ### Requirement: A press on a season header selects and opens its section
 
@@ -3178,7 +3196,7 @@ Each season header SHALL offer Play, Shuffle, and Enqueue that act on that seaso
 
 ### Requirement: A Shows episode's detailed row shows its title, runtime, and description
 
-An episode row of a series Hero's selected season SHALL show the episode's title, its runtime, and its description. The row SHALL carry the episode's play state: a played episode SHALL show its played mark, and a partly played one SHALL show its progress. The row SHALL keep its hover Play and Enqueue controls and its double-click play.
+An episode row of a series Hero's selected season SHALL be its own block, with a space between it and the next episode's block. The block SHALL show the episode's title, its runtime, and its description. The row SHALL carry the episode's play state: a played episode SHALL show its played mark, and a partly played one SHALL show its progress. The row SHALL keep its hover Play and Enqueue controls and its double-click play.
 
 #### Scenario: A detailed episode row's facts
 
@@ -3195,6 +3213,13 @@ An episode row of a series Hero's selected season SHALL show the episode's title
 
 - **WHEN** the user double-clicks an episode row of the selected season
 - **THEN** the queue is replaced and playback starts at that episode, as a double-click on a Hero list row starts it today
+
+#### Scenario: Each episode is its own block
+
+- **GIVEN** the selected season holds four episodes
+- **WHEN** its episode rows paint
+- **THEN** each episode shows in its own block with its title line and its description line
+- **AND** a space separates consecutive episode blocks, and no line divides them
 
 ### Requirement: The series Hero body loads every season's episodes
 

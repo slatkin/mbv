@@ -19,10 +19,11 @@ use crate::window::components::hero::frame::own;
 use crate::window::components::typed_text::TypedText;
 use crate::window::library::state::LibraryState;
 
-/// The meta line's look: the artboard's fine fact row in the mono face,
+/// The meta line's look (change `gui-ui-refresh` design D1: the canvas's 12 px
+/// fine fact row at 0.04 em): the artboard's fine fact row in the mono face,
 /// muted, so the facts sit under the title as one line and never as a second
 /// heading.
-const META_STYLE: &str = "font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.02em; color: var(--canvas-muted);";
+const META_STYLE: &str = "font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.04em; color: var(--canvas-muted);";
 
 /// The look a pressable entry adds: the date hue of a link and the dotted
 /// underline the former `IMDb` action painted.

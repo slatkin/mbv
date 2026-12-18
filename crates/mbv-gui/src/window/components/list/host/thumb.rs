@@ -53,14 +53,17 @@ const LARGE_AUDIO_HEIGHT_PX: f32 = 96.0;
 pub(in crate::window::components::list) const TREE_THUMB_WIDTH_PX: f32 = 58.0;
 const TREE_THUMB_HEIGHT_PX: f32 = 32.0;
 
-/// The thumb box's corner radius (design D3).
-const THUMB_RADIUS_PX: f32 = 3.0;
+/// The thumb box's corner radius (design D3), which the summary panel's card
+/// shares for its art box.
+pub(in crate::window::components::list) const THUMB_RADIUS_PX: f32 = 3.0;
 
-/// The media kind icon's size inside a thumb with no image.
-const THUMB_ICON_PX: u16 = 16;
+/// The media kind icon's size inside a thumb with no image, which the summary
+/// panel's card shares.
+pub(in crate::window::components::list) const THUMB_ICON_PX: u16 = 16;
 
-/// The thumb's progress track and fill height, along the box's bottom edge.
-const THUMB_PROGRESS_PX: f32 = 3.0;
+/// The thumb's progress track and fill height, along the box's bottom edge,
+/// which the summary panel's card shares for its run.
+pub(in crate::window::components::list) const THUMB_PROGRESS_PX: f32 = 3.0;
 
 /// The width a layout's art box reserves in a row's cell layout, in logical
 /// pixels (design D3; gui-library-first-layout design D8, D9): the Compact

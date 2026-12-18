@@ -75,16 +75,15 @@ pub(super) use cells::{
     fact_cell, flat_title_block, leaf_title, plain_trail, title, trail_class, trail_width,
 };
 pub(super) use hover_actions::hover_actions;
-pub(super) use thumb::{TREE_THUMB_WIDTH_PX, media_of, thumb_icon, thumb_width, tree_row_thumb};
+pub(super) use thumb::{
+    THUMB_ICON_PX, THUMB_PROGRESS_PX, THUMB_RADIUS_PX, TREE_THUMB_WIDTH_PX, media_of, thumb_icon,
+    thumb_width, tree_row_thumb,
+};
 
 /// The row box's left and right padding, in logical pixels (design D3; change
 /// `tree-list-visual-hierarchy` design D2): the one inset a flat row, a tree's
 /// depth-0 root, and a band's label start at.
 pub(super) const ROW_PADDING_PX: f32 = 14.0;
-
-/// The divider width under a row, in logical pixels (design D3). The colour is
-/// the `--list-row-divider` token.
-pub(super) const ROW_DIVIDER_PX: f32 = 1.0;
 
 /// The gap between a top-level row's thumb and its text, in logical pixels.
 pub(super) const ROW_GAP_PX: f32 = 12.0;

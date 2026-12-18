@@ -125,7 +125,7 @@ pub fn QueueFooter(props: QueueFooterProps) -> Element {
         // mono 12 px line is the measure the cut reads.
         left.push(BarSlot::Text(
             BarText::ink(footer.playlist.text.clone(), BarInk::Secondary)
-                .truncate(TextStyle::mono(12.0, 400.0))
+                .truncate(TextStyle::sans(12.0, 400.0))
                 .attrs(vec![Attribute::new("data-footer-source", "", None, false)]),
         ));
     }

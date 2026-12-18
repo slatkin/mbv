@@ -183,7 +183,7 @@ pub(super) fn branch(paint: &LevelRow<'_, TreeExtra>) -> Element {
                                 text: facts.clone(),
                                 class: "{facts_class}",
                                 css: "{facts_style}",
-                                style: TextStyle::mono(FACTS_FONT_PX, 400.0),
+                                style: TextStyle::sans(FACTS_FONT_PX, 400.0),
                                 attrs: vec![Attribute::new(
                                     "data-list-facts",
                                     facts.clone(),

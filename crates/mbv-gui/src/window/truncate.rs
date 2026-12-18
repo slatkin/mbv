@@ -2,7 +2,7 @@
 //! `TruncateLines` components and the pure cut functions [`fit_text`] and
 //! [`cut_lines`] behind them. Blitz has no `text-overflow: ellipsis` (gap G1),
 //! so mbv measures the text itself over one process-wide parley context holding
-//! the seven bundled faces, and writes a cut text that ends in `…` when the
+//! the four bundled faces, and writes a cut text that ends in `…` when the
 //! full text does not fit.
 //!
 //! `Truncate` cuts one line by the box's width. `TruncateLines` cuts a wrapped
@@ -29,60 +29,32 @@ use parley::style::{FontFamily, FontWeight, LineHeight, StyleProperty};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::window::input::f32_from_f64;
-use crate::window::net::font_bytes;
+use crate::window::net::FACES;
 
-/// The text style a call site measures (D12): the family, size, weight, and
-/// letter spacing the class string names. `TextStyle::sans(13.0, 500.0)` is
-/// the port of a 13 px medium body text box's classes.
+/// The text style a call site measures (D12): the size, weight, and letter
+/// spacing the class string names. `TextStyle::sans(13.0, 500.0)` is the port
+/// of a 13 px medium body text box's classes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextStyle {
-    /// The face family the class string names.
-    family: Family,
     /// The font size, in CSS pixels.
     size: f32,
-    /// The CSS font weight: 400, 500, or 600 on either face, or 700 on the mono
-    /// face.
+    /// The CSS font weight: one of the four bundled weights, 300 to 600.
     weight: f32,
     /// The letter spacing, in em, as a Tailwind `tracking-*` value names it.
     letter_spacing: f32,
 }
 
-/// The bundled face families (D11): the sans body face and the mono face.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Family {
-    /// `IBM Plex Sans`, the body face.
-    Sans,
-    /// `JetBrains Mono`, the mono face.
-    Mono,
-}
-
-impl Family {
-    /// The family name the fonts registered under (D11).
-    fn name(self) -> &'static str {
-        match self {
-            Family::Sans => "IBM Plex Sans",
-            Family::Mono => "JetBrains Mono",
-        }
-    }
-}
+/// The one bundled family (D1 of `gui-ui-refresh`): every box the measure
+/// shapes carries it, at the sizes and weights the call sites name, as the
+/// measure read the two families before. The stylesheet's `--font-sans` and
+/// `--font-mono` tokens both resolve to it.
+const FAMILY: &str = "Lexend Deca";
 
 impl TextStyle {
-    /// The sans face at `size` CSS pixels and CSS weight `weight`.
+    /// The bundled face at `size` CSS pixels and CSS weight `weight`.
     #[must_use]
     pub fn sans(size: f32, weight: f32) -> Self {
         Self {
-            family: Family::Sans,
-            size,
-            weight,
-            letter_spacing: 0.0,
-        }
-    }
-
-    /// The mono face at `size` CSS pixels and CSS weight `weight`.
-    #[must_use]
-    pub fn mono(size: f32, weight: f32) -> Self {
-        Self {
-            family: Family::Mono,
             size,
             weight,
             letter_spacing: 0.0,
@@ -98,7 +70,7 @@ impl TextStyle {
     }
 }
 
-/// The process measure (D12): one parley font context with the six bundled
+/// The process measure (D12): one parley font context with the four bundled
 /// faces, registered once, and one layout context. A `Mutex`, because the
 /// measure runs on the core thread's render ticks and in tests.
 struct Measure {
@@ -110,12 +82,11 @@ struct Measure {
 static MEASURE: LazyLock<Mutex<Measure>> = LazyLock::new(|| Mutex::new(Measure::new()));
 
 impl Measure {
-    /// A context with the seven bundled faces (D11) decoded from their WOFF2
+    /// A context with the four bundled faces (D11) decoded from their WOFF2
     /// bytes.
     fn new() -> Self {
         let mut fonts = parley::FontContext::default();
-        for face in FACE_FILES {
-            let bytes = font_bytes(face).expect("every listed face is bundled");
+        for &(_, bytes) in FACES {
             fonts.collection.register_fonts(
                 parley::fontique::Blob::from(decode_font_bytes(bytes).into_owned()),
                 None,
@@ -139,7 +110,7 @@ impl Measure {
             .layout
             .ranged_builder(&mut self.fonts, text, 1.0, false);
         builder.push_default(StyleProperty::FontFamily(FontFamily::Source(
-            Cow::Borrowed(style.family.name()),
+            Cow::Borrowed(FAMILY),
         )));
         builder.push_default(StyleProperty::FontSize(style.size));
         builder.push_default(StyleProperty::FontWeight(FontWeight::new(style.weight)));
@@ -189,17 +160,6 @@ impl Measure {
 /// multiple of the font size. The face's own metrics are shorter, so a measure
 /// on them would size the bubble short of the line it paints.
 const TOOLTIP_LINE_HEIGHT: f32 = 1.35;
-
-/// The seven bundled face files (D11), as `net.rs` serves them.
-const FACE_FILES: &[&str] = &[
-    "ibm-plex-sans-latin-400-normal.woff2",
-    "ibm-plex-sans-latin-500-normal.woff2",
-    "ibm-plex-sans-latin-600-normal.woff2",
-    "jetbrains-mono-latin-400-normal.woff2",
-    "jetbrains-mono-latin-500-normal.woff2",
-    "jetbrains-mono-latin-600-normal.woff2",
-    "jetbrains-mono-latin-700-normal.woff2",
-];
 
 /// The width of `text` at `style`, in CSS pixels, on one line: the measure
 /// the fit and the tab bar's overflow window share.

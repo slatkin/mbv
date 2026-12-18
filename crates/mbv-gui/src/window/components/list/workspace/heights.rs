@@ -4,8 +4,9 @@
 //! body's leaf is the detailed episode row, which carries a description under
 //! its title line (change `shows-hero-season-sections` design D6). The spacer
 //! and the draft field row keep the base's Library values; a body carries
-//! neither today. An open section's block is no role height: the level adds it
-//! to that one row through the row's `extra_height` (`section_header.rs`).
+//! neither today. No gap is a role height: the level adds an open section's
+//! block and the season split's gaps to a row through the row's `extra_height`
+//! (`source.rs`), and each painter places the space the level added.
 
 use crate::window::components::list::viewport::RowHeights;
 
@@ -15,20 +16,35 @@ use super::view::WorkspaceLook;
 /// under its title line (`row::WORKSPACE_ROW_FONT_PX`).
 const WORKSPACE_ROW_HEIGHT: f32 = 38.0;
 
-/// A section header's height, in logical pixels: the mockup's pitch between two
-/// closed headers (change `artist-page-album-sections` design D6), and the title
-/// line's own height on a body whose open section heads a block (change
-/// `shows-hero-season-sections` design D5).
-pub(super) const SECTION_HEADER_HEIGHT: f32 = 28.0;
+/// A section header's height, in logical pixels, for a season header and for an
+/// album header alike (change `gui-ui-refresh` design D3): the canvas's 34 px
+/// bar, its 2 px swatch rule inside that height.
+pub(super) const SECTION_HEADER_HEIGHT: f32 = 34.0;
 
-/// A description's font size, in CSS pixels: the row's body text, so a row reads
-/// at one size ([`super::row::WORKSPACE_ROW_FONT_PX`]).
+/// The gap above a series' season block, in logical pixels (change
+/// `gui-ui-refresh` design D3): the canvas's 18 px between one season's block
+/// and the next. The level adds it above every season header but the series'
+/// first (`source.rs`), so a header's own height carries no gap.
+pub(super) const SEASON_BLOCK_GAP: f32 = 18.0;
+
+/// The gap above a season's episode block, in logical pixels (design D3): the
+/// canvas's 6 px between a season's header and its first episode, and between
+/// two episodes. The level adds it above every episode block (`source.rs`), and
+/// the header's block gap separates the last episode from the next header.
+pub(super) const SEASON_EPISODE_GAP: f32 = 6.0;
+
+/// A description's font size, in CSS pixels (change `gui-ui-refresh` design D1:
+/// the canvas's 12 px synopsis): the row's body text, so a row reads at one size
+/// ([`super::row::WORKSPACE_ROW_FONT_PX`]).
 pub(super) const DESCRIPTION_FONT_PX: f32 = super::row::WORKSPACE_ROW_FONT_PX;
 
-/// A description line's height, in logical pixels: the description paints at
-/// [`DESCRIPTION_FONT_PX`] at the app's 1.5 leading, the one leading the Hero's
-/// overview measures its own text at (`hero/overview.rs`).
-pub(super) const DESCRIPTION_LINE_HEIGHT: f32 = DESCRIPTION_FONT_PX * 1.5;
+/// A description's weight (design D1): the canvas's light synopsis, one step
+/// under every title's weight.
+pub(super) const DESCRIPTION_WEIGHT: f32 = 300.0;
+
+/// A description line's height, in logical pixels (design D1): the canvas's
+/// 18 px line under its 12 px text.
+pub(super) const DESCRIPTION_LINE_HEIGHT: f32 = 18.0;
 
 /// The lines a `Seasons` leaf's description shows before its box cuts the rest
 /// (change `shows-hero-season-sections` design D6): Blitz has no line clamp, so
@@ -41,12 +57,28 @@ pub(super) const DESCRIPTION_LINES: u16 = 2;
 /// (`episode_row.rs`).
 pub(super) const DESCRIPTION_CUT_HEIGHT: f32 = DESCRIPTION_LINES as f32 * DESCRIPTION_LINE_HEIGHT;
 
-/// A `Seasons` body's leaf height, in logical pixels (change
-/// `shows-hero-season-sections` design D6): the episode's title line, then its
-/// description cut to two lines. A leaf that carries no description paints one
-/// line at the same height, so a body's rows keep one pitch whichever
-/// description the Service gave.
-pub(super) const DETAILED_ROW_HEIGHT: f32 = WORKSPACE_ROW_HEIGHT + DESCRIPTION_CUT_HEIGHT;
+/// An episode block's padding over and under its two rows, in logical pixels
+/// (change `gui-ui-refresh` design D3): the canvas's 9 px, inside the block's
+/// own fill.
+pub(super) const EPISODE_BLOCK_PADDING_Y: f32 = 9.0;
+
+/// An episode block's title line, in logical pixels (design D3): the canvas's
+/// 16 px line over the block's padding.
+pub(super) const EPISODE_TITLE_LINE_HEIGHT: f32 = 16.0;
+
+/// The gap between an episode block's title line and its synopsis, in logical
+/// pixels (design D3): the canvas's 4 px.
+pub(super) const EPISODE_ROW_GAP: f32 = 4.0;
+
+/// A `Seasons` body's leaf height, in logical pixels (change `gui-ui-refresh`
+/// design D3): 9 px above, a 16 px title line, a 4 px gap, two 18 px synopsis
+/// lines, and 9 px below. A leaf that carries no description paints one line at
+/// the same height, so a body's rows keep one pitch whichever description the
+/// Service gave.
+pub(super) const DETAILED_ROW_HEIGHT: f32 = 2.0 * EPISODE_BLOCK_PADDING_Y
+    + EPISODE_TITLE_LINE_HEIGHT
+    + EPISODE_ROW_GAP
+    + DESCRIPTION_CUT_HEIGHT;
 
 /// The column header row's height, in logical pixels: the former table's
 /// `#`/`TITLE`/`TIME` line.

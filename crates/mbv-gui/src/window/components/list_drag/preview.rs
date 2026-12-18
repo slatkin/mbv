@@ -136,11 +136,12 @@ fn subtitle_style() -> String {
 }
 
 /// The badge's style: a pill in the raised action fill, so the count reads as a
-/// chip beside the title and never as part of it.
+/// chip beside the title and never as part of it. The count takes tabular
+/// figures (change `gui-ui-refresh` design D1).
 fn badge_style() -> String {
     format!(
         "border-radius: 9999px; padding: 0 6px; font-size: {BADGE_FONT_PX}px; \
-         background: {}; color: {};",
+         font-variant-numeric: tabular-nums; background: {}; color: {};",
         canvas_var("action"),
         canvas_var("text"),
     )

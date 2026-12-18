@@ -36,6 +36,7 @@ use crate::window::components::list_drag::DragSourceSpec;
 
 use super::episode_row;
 use super::fit::WorkspaceFit;
+use super::heights::{SEASON_BLOCK_GAP, SEASON_EPISODE_GAP};
 use super::row::workspace_row;
 use super::section_header::{self, SECTION_BLOCK_HEIGHT};
 use super::view::WorkspaceLook;
@@ -102,6 +103,10 @@ pub(super) struct Section {
     pub(super) open: bool,
     /// Whether the header paints its open block below the title line.
     pub(super) block: bool,
+    /// Whether the header takes the season block gap above itself (change
+    /// `gui-ui-refresh` design D3): every season header but the series' first,
+    /// whose block starts the band.
+    pub(super) gap_above: bool,
     /// The body list whose section state a press writes.
     pub(super) id: GuiListId,
 }
@@ -114,6 +119,12 @@ pub(super) struct Section {
 /// `shows-hero-season-sections` design D5), so the row the block paints in is
 /// as tall as the block plus the title line, and the virtual window, the scroll
 /// extent, and the drag source read that height.
+///
+/// The season split adds the gaps here too (change `gui-ui-refresh` design D3):
+/// a season header carries the block gap above itself but the series' first,
+/// and every episode block carries the episode gap above itself. Each gap is
+/// part of its row's `extra_height`, never of a role height, and the row's
+/// painter places the space above its own block.
 #[must_use]
 pub(super) fn workspace_rows(
     frame: &GuiListFrame,
@@ -129,11 +140,28 @@ pub(super) fn workspace_rows(
             let section = section_of(row, &mut position, look, open, &frame.id);
             let mut painted =
                 ListRow::from_frame(row.clone(), WorkspaceCells::new(fit, look, section));
-            // The open season's block (design D5): the level adds its height
-            // to that one row.
-            if painted.extra.section().is_some_and(|section| section.block) {
-                painted.extra_height = SECTION_BLOCK_HEIGHT;
-            }
+            // The painted pixels the row adds to its role's height (design D3,
+            // D5): the open season's block and the block gap above a season on
+            // a header row, and the episode gap above an episode block.
+            painted.extra_height = match painted.extra.section() {
+                Some(section) => {
+                    let block = if section.block {
+                        SECTION_BLOCK_HEIGHT
+                    } else {
+                        0.0
+                    };
+                    let gap_above = if section.gap_above {
+                        SEASON_BLOCK_GAP
+                    } else {
+                        0.0
+                    };
+                    block + gap_above
+                }
+                None if look == WorkspaceLook::Seasons && row.role == GuiRowRole::Leaf => {
+                    SEASON_EPISODE_GAP
+                }
+                None => 0.0,
+            };
             painted
         })
         .collect()
@@ -165,6 +193,9 @@ fn section_of(
                 .description
                 .as_ref()
                 .is_some_and(|text| !text.is_empty()),
+        // The season split's gap belongs to the `Seasons` look alone too, and
+        // the series' first season starts the band with no gap over it.
+        gap_above: at > 0 && look == WorkspaceLook::Seasons,
         id: id.clone(),
     })
 }

@@ -41,7 +41,7 @@ pub(super) fn screen_header(
             ServiceMarkIcon { mark: ServiceMark::Snapcast, size: 26 }
             h1 {
                 class: "font-mono",
-                style: "margin: 0; font-size: 18px; font-weight: 700; letter-spacing: 0.14em; color: var(--canvas-heading);",
+                style: "margin: 0; font-size: 18px; font-weight: 600; letter-spacing: 0.14em; color: var(--canvas-heading);",
                 "SNAPCAST"
             }
             if let Some(host) = host.filter(|_| !narrow) {
@@ -49,7 +49,7 @@ pub(super) fn screen_header(
                     text: host.clone(),
                     class: "font-mono".to_owned(),
                     css: "font-size: 13px; color: var(--canvas-source);".to_owned(),
-                    style: TextStyle::mono(13.0, 400.0),
+                    style: TextStyle::sans(13.0, 400.0),
                     attrs: vec![Attribute::new("data-snapcast-host", host, None, false)],
                 }
             }

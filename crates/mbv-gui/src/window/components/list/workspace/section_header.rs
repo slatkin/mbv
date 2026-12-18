@@ -8,10 +8,12 @@
 //! bodies' headers are the Workspace level's own look. The header paints one
 //! line — the section's name, its subtitle while the Service names one (a
 //! release year for an album, an episode count for a season), and the state
-//! mark — over a rule that takes the section's swatch colour while the section
-//! is open. The name paints on the app's body face (`--font-sans`) at the
+//! mark — on the `--ef-bg0` bar, over a 2 px rule in the section's swatch colour
+//! that an open section and a closed one both paint (change `gui-ui-refresh`
+//! design D3). The name paints on the app's body face (`--font-sans`) at the
 //! heading weight, in the colour of its position among the body's headings
-//! (design D1), and a long name truncates with the shared ellipsis instead of
+//! (design D1), the subtitle at 12 px in `--ef-fg`, the mark at 12 px in
+//! `--ef-grey2`, and a long name truncates with the shared ellipsis instead of
 //! overflowing, because Blitz paints no `text-overflow`.
 //!
 //! A season's open section also paints its block under the title line while the
@@ -22,6 +24,9 @@
 //! through `ListRow::extra_height` ([`SECTION_BLOCK_HEIGHT`], read by
 //! `source::workspace_rows`), so every row keeps an honest height. An album
 //! header paints no block: the artist page's body reads the `Tracklist` look.
+//! The level adds the season split's block gap to that same height (design D3),
+//! which the header paints as the space over its bar, so the gap lands between
+//! one season's block and the next.
 //!
 //! The title line is a button, and its press is the window's alone (design D4):
 //! it stores the pressed section as the open one, or no section while the
@@ -40,25 +45,36 @@
 
 use dioxus_native::prelude::*;
 
-use crate::window::components::list::host::{ROW_DIVIDER_PX, row_fill, row_host_style};
+use crate::window::components::list::host::{row_fill, row_host_style};
 use crate::window::components::list::role_name;
 use crate::window::components::list::row::LevelRow;
 use crate::window::icons::{ChevronDown, ChevronRight};
 use crate::window::list_states::ListStates;
 use crate::window::swatch::swatch_var;
-use crate::window::theme::{canvas_var, section_header_text_style};
+use crate::window::theme::{EfToken, canvas_var, ef_var, section_header_text_style};
 use crate::window::truncate::{TextStyle, Truncate, TruncateLines};
 
-use super::heights::{DESCRIPTION_FONT_PX, DESCRIPTION_LINE_HEIGHT, SECTION_HEADER_HEIGHT};
+use super::heights::{
+    DESCRIPTION_FONT_PX, DESCRIPTION_LINE_HEIGHT, DESCRIPTION_WEIGHT, SEASON_BLOCK_GAP,
+    SECTION_HEADER_HEIGHT,
+};
 use super::source::{Section, WorkspaceCells};
 
-/// The header line's font size, in CSS pixels: the name and the subtitle read at
-/// it, one step above the track rows' titles (design D6, user request
-/// 2026-12-10).
+/// The header line's font size, in CSS pixels: the name reads at it, one step
+/// above the track rows' titles (design D6, user request 2026-12-10).
 const HEADER_FONT_PX: f32 = 13.0;
+
+/// The episode count's font size, in CSS pixels (change `gui-ui-refresh` design
+/// D3): the canvas's 12 px count under its 13 px name.
+const HEADER_COUNT_FONT_PX: f32 = 12.0;
 
 /// The state mark's size, in CSS pixels (design D6).
 const HEADER_MARK_PX: u16 = 12;
+
+/// The swatch rule under the bar, in logical pixels (change `gui-ui-refresh`
+/// design D3): the canvas's 2 px bottom border, inside the header's height, and
+/// the space the title line's hover controls keep above it.
+const HEADER_RULE_PX: f32 = 2.0;
 
 /// The header's left and right padding, in logical pixels: the table card's
 /// own, so a name lines up with the titles of the tracks under it.
@@ -93,7 +109,7 @@ pub(super) const SECTION_BLOCK_OVERVIEW_CUT_HEIGHT_PX: f32 =
 /// `shows-hero-season-sections` design D5): the overview's cut height over the
 /// block's own padding. The level adds it to the open header's row through the
 /// row's `extra_height` (`source::workspace_rows`), so the closed headers keep
-/// their 28 px pitch and the virtual window, the scroll extent, and the drag
+/// their 34 px pitch and the virtual window, the scroll extent, and the drag
 /// source read the open row's real height.
 pub(super) const SECTION_BLOCK_HEIGHT: f32 =
     SECTION_BLOCK_OVERVIEW_CUT_HEIGHT_PX + 2.0 * SECTION_BLOCK_PADDING_PX;
@@ -110,16 +126,11 @@ pub(super) fn section_header(paint: &LevelRow<'_, WorkspaceCells>, section: &Sec
     let states = consume_context::<ListStates>();
     let cells = &paint.row.cells;
     let swatch = swatch_var(section.position);
-    let rule = if section.open {
-        swatch.clone()
-    } else {
-        canvas_var("border")
-    };
     let expanded = if section.open { "true" } else { "false" };
     let subtitle = cells.subtitle.clone();
-    let subtitle_style = format!(
-        "font-size: {HEADER_FONT_PX}px; color: {};",
-        canvas_var("muted")
+    let count_style = format!(
+        "font-size: {HEADER_COUNT_FONT_PX}px; font-variant-numeric: tabular-nums; color: {};",
+        ef_var(EfToken::Fg)
     );
     let title_style =
         format!("font-size: {HEADER_FONT_PX}px; color: {swatch}; {SECTION_TITLE_STYLE}");
@@ -127,9 +138,21 @@ pub(super) fn section_header(paint: &LevelRow<'_, WorkspaceCells>, section: &Sec
     // through the shared host's two custom properties (design D3): the controls'
     // cover paints the row's own fill and stops above its rule.
     let fill = row_fill(paint.state, false);
-    let row_style = row_host_style(&fill, ROW_DIVIDER_PX);
+    let gap = if section.gap_above {
+        SEASON_BLOCK_GAP
+    } else {
+        0.0
+    };
+    let row_style = format!(
+        "{} box-sizing: border-box; padding-top: {gap}px;",
+        row_host_style(&fill, HEADER_RULE_PX)
+    );
+    // The bar (change `gui-ui-refresh` design D3): the canvas's 34 px block on
+    // `--ef-bg0`, with the season's swatch as a 2 px rule under it, open or
+    // closed. The rule sits inside the header's height, so no row grows.
     let line_style = format!(
-        "height: {SECTION_HEADER_HEIGHT}px; box-sizing: border-box; border-bottom: 1px solid {rule}; --row-hover-end: {HEADER_ACTIONS_END_PX}px; --list-row-hover-inset: 0px;"
+        "height: {SECTION_HEADER_HEIGHT}px; box-sizing: border-box; background: {}; border-bottom: {HEADER_RULE_PX}px solid {swatch}; --row-hover-end: {HEADER_ACTIONS_END_PX}px; --list-row-hover-inset: 0px;",
+        ef_var(EfToken::Bg0)
     );
     let button_style = format!(
         "height: 100%; gap: {HEADER_GAP_PX}px; padding: 0 {HEADER_PADDING_PX}px; background: none; border: 0; text-align: left; cursor: pointer;"
@@ -147,7 +170,7 @@ pub(super) fn section_header(paint: &LevelRow<'_, WorkspaceCells>, section: &Sec
     rsx! {
         div {
             class: "flex flex-col",
-            style: "{row_style} box-sizing: border-box;",
+            style: "{row_style}",
             "data-list-row": role_name(paint.row.role),
             div {
                 class: "row-hover-host flex w-full min-w-0 items-center",
@@ -174,7 +197,7 @@ pub(super) fn section_header(paint: &LevelRow<'_, WorkspaceCells>, section: &Sec
                     if let Some(subtitle) = subtitle {
                         span {
                             class: "row-hover-trail flex-none",
-                            style: "{subtitle_style}",
+                            style: "{count_style}",
                             "{subtitle}"
                         }
                     }
@@ -202,7 +225,7 @@ fn section_block(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
         "height: {SECTION_BLOCK_HEIGHT}px; box-sizing: border-box; padding: {SECTION_BLOCK_PADDING_PX}px {HEADER_PADDING_PX}px;"
     );
     let overview_style = format!(
-        "font-size: {DESCRIPTION_FONT_PX}px; line-height: {DESCRIPTION_LINE_HEIGHT}px; color: {}; max-height: {SECTION_BLOCK_OVERVIEW_CUT_HEIGHT_PX}px; overflow: hidden;",
+        "font-size: {DESCRIPTION_FONT_PX}px; font-weight: {DESCRIPTION_WEIGHT}; line-height: {DESCRIPTION_LINE_HEIGHT}px; color: {}; max-height: {SECTION_BLOCK_OVERVIEW_CUT_HEIGHT_PX}px; overflow: hidden;",
         canvas_var("muted")
     );
     let overview = paint.row.description.clone().unwrap_or_default();
@@ -216,7 +239,7 @@ fn section_block(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
                 lines: usize::from(SECTION_BLOCK_OVERVIEW_LINES),
                 class: "min-w-0".to_owned(),
                 css: overview_style,
-                style: TextStyle::sans(DESCRIPTION_FONT_PX, 400.0),
+                style: TextStyle::sans(DESCRIPTION_FONT_PX, DESCRIPTION_WEIGHT),
                 attrs: vec![Attribute::new(
                     "data-list-section-overview",
                     overview,
@@ -233,9 +256,9 @@ fn section_block(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
 /// target, so the header's press stays its own.
 fn state_mark(open: bool) -> Element {
     let glyph = if open {
-        rsx! { ChevronDown { size: HEADER_MARK_PX, color: canvas_var("muted") } }
+        rsx! { ChevronDown { size: HEADER_MARK_PX, color: ef_var(EfToken::Grey2) } }
     } else {
-        rsx! { ChevronRight { size: HEADER_MARK_PX, color: canvas_var("muted") } }
+        rsx! { ChevronRight { size: HEADER_MARK_PX, color: ef_var(EfToken::Grey2) } }
     };
     rsx! {
         span {

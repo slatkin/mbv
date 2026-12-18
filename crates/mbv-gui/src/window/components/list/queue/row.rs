@@ -72,8 +72,9 @@ pub(super) const HOVERED_TRAILING_PAD_PX: u16 = ROW_INSET_PX + ROW_HOVER_ACTION_
 /// The ordinal's and the right column's font size, in CSS pixels (design D3).
 const SMALL_FONT_PX: f32 = 11.0;
 
-/// The right column's font size, in CSS pixels (design D3).
-const COLUMN_FONT_PX: f32 = 12.0;
+/// The right column's font size, in CSS pixels (design D3): the canvas's 11 px
+/// duration, the size the ordinal beside it reads at.
+const COLUMN_FONT_PX: f32 = 11.0;
 
 /// The progress ring's geometry in logical pixels (design D3): a 14 px box, a
 /// 6 px radius, and a 2.5 px stroke.
@@ -271,7 +272,7 @@ pub(super) fn queue_row(paint: &LevelRow<'_, QueueCells>) -> Element {
                     text: cells.title.clone(),
                     class: "min-w-0 flex-1",
                     css: title_css,
-                    style: TextStyle::mono(LEAF_ROW_FONT_PX, look.weight),
+                    style: TextStyle::sans(LEAF_ROW_FONT_PX, look.weight),
                     attrs: vec![Attribute::new("data-list-title", "", None, false)],
                 }
                 span {

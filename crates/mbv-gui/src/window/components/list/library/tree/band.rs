@@ -32,7 +32,7 @@ use crate::window::components::list::host::{face_class, row_host_style, row_mark
 use crate::window::components::list::row::LevelRow;
 use crate::window::icons::{ChevronDown, ChevronRight};
 use crate::window::theme::{EfToken, ef_var};
-use crate::window::truncate::{TextStyle, Truncate};
+use crate::window::truncate::{TextStyle, Truncate, text_width};
 
 use super::TreeExtra;
 use crate::window::components::list::geometry::{TREE_BAND_ROW_HEIGHT, TREE_GAP_PX};
@@ -51,8 +51,8 @@ const BAND_BOX_PX: f32 = TREE_BAND_ROW_HEIGHT - BAND_GAP_TOP_PX;
 /// The chevron's glyph size, in CSS pixels (design D4): the brief's 12 px mark.
 const CHEVRON_PX: u16 = 12;
 
-/// The label's font size, in CSS pixels (design D4): the brief's mono 12 px.
-const LABEL_FONT_PX: f32 = 12.0;
+/// The label's font size, in CSS pixels (design D4): the canvas's 14 px caps.
+const LABEL_FONT_PX: f32 = 14.0;
 
 /// The label's weight (design D4): the brief's regular band label.
 const LABEL_WEIGHT: f32 = 400.0;
@@ -146,12 +146,23 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
     } else {
         (ef_var(EfToken::Grey1), ef_var(EfToken::Grey0))
     };
-    let label_css = format!(
-        "font-family: var(--font-mono); font-weight: {LABEL_WEIGHT}; letter-spacing: {LABEL_TRACKING_EM}em; color: {tone};"
-    );
     // The label is the row's title upper-cased in Rust (design D4), so the cut
-    // measures the text the band paints.
+    // measures the text the band paints, over the style the measure reads.
     let label = row.cells.title.to_uppercase();
+    let label_style = TextStyle::sans(LABEL_FONT_PX, LABEL_WEIGHT).tracking(LABEL_TRACKING_EM);
+    // The label's box carries the measured text width, so the box the cut reads
+    // and the text the band paints cannot disagree. The count follows the label
+    // rather than the row's right end (design D4), so the label never grows into
+    // the row's free width: a box the face sizes by itself is that face's own
+    // idea of the advance, and a face whose metrics differ from the measure's
+    // (the headless fixture's fallback, or the layout's rounding) cuts the whole
+    // label to `RECE…`. The box reports whole CSS pixels, so the width is the
+    // advance rounded up; the box still shrinks with `min-width: 0`, so a label
+    // too long for the band cuts as before.
+    let label_width = text_width(&label, &label_style).ceil();
+    let label_css = format!(
+        "font-family: var(--font-mono); font-size: {LABEL_FONT_PX}px; font-weight: {LABEL_WEIGHT}; letter-spacing: {LABEL_TRACKING_EM}em; width: {label_width}px; color: {tone};"
+    );
     let count = row
         .cells
         .trailing
@@ -159,7 +170,8 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
         .filter(|trailing| !trailing.text.is_empty())
         .map(|trailing| trailing.text.clone());
     let count_css = format!(
-        "font-family: var(--font-mono); font-size: {COUNT_FONT_PX}px; letter-spacing: 0; color: {};",
+        "font-family: var(--font-mono); font-size: {COUNT_FONT_PX}px; letter-spacing: 0; \
+         font-variant-numeric: tabular-nums; color: {};",
         ef_var(EfToken::Grey0)
     );
 
@@ -210,7 +222,7 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
                                 text: label.clone(),
                                 class: "min-w-0",
                                 css: label_css,
-                                style: TextStyle::mono(LABEL_FONT_PX, LABEL_WEIGHT).tracking(LABEL_TRACKING_EM),
+                                style: label_style,
                                 attrs: vec![Attribute::new("data-list-title", label.clone(), None, false)],
                             }
                             if let Some(count) = count {

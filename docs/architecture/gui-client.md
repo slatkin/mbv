@@ -665,7 +665,9 @@ provides both as a `Clock`.
 
 The stylesheet is `assets/app.css`. It imports Tailwind CSS v4 and the vendored
 shadcn and `tw-animate-css` files (MIT, in `assets/vendor/`). It scans
-`src/window` for classes, and it declares the seven `@font-face` rules. `make
+`src/window` for classes, and it declares the five `@font-face` rules: the four
+Lexend Deca weights that paint text, and the password-dots face, which is a
+glyph face alone. `make
 gui-css` builds `assets/app.generated.css` from it with the Tailwind standalone
 CLI, release v4.3.5. The developer installs the release asset
 `tailwindcss-linux-x64` (SHA-256
@@ -684,7 +686,8 @@ in `…`. `Truncate` cuts one line; `TruncateLines` cuts a wrapped text.
 `Truncate` (`src/window/truncate.rs`) replaces the `truncate` text box. It keeps
 the box's `MountedData`. When the full text does not fit the content width, an
 effect writes a cut text that ends in `…`. The measure uses one process-wide
-`parley` font context with the seven bundled faces, and a `TextStyle` that each
+`parley` font context with the four bundled faces — the four Lexend Deca
+weights, listed in `FACE_FILES` — and a `TextStyle` that each
 call site passes with the family, size, weight, and letter spacing of its class
 string. A binary search over grapheme boundaries finds the longest prefix that
 fits with the ellipsis. The `truncate` class stays, so the box still clips. A
@@ -792,18 +795,41 @@ for a parent line).
 
 ## Text and icons
 
-The window bundles the two canvas faces (design D8): IBM Plex Sans at
-weights 400, 500, and 600 for text, and JetBrains Mono at those weights plus
-700 for the now-playing title (user request 2026-11-24), for times, key hints,
-chips, counters, and the queue's and Library's caps runs, with tabular figures.
-The latin
-woff2 subsets of `@fontsource/ibm-plex-sans` and `@fontsource/jetbrains-mono`
-(5.3.0) sit in `assets/fonts/`, and `src/window/net.rs` compiles them into the
-binary with `include_bytes!` and answers `mbv-asset://localhost/font/<file>`.
-The window reads no font from disk at runtime. `assets/app.css` sets
-`--font-sans` to `'IBM Plex Sans', system-ui, sans-serif` and `--font-mono` to
-`'JetBrains Mono', monospace`. The window loads an image only through the
-`mbv-art` scheme, which the net provider answers.
+The window bundles one family: Lexend Deca at weights 300, 400, 500, and 600.
+The four latin woff2 subsets of `@fontsource/lexend-deca` sit in
+`assets/fonts/`, and `src/window/net.rs` compiles them into the binary with
+`include_bytes!` and answers `mbv-asset://localhost/font/<file>`. The window
+reads no font from disk at runtime, and it loads an image only through the
+`mbv-art` scheme, which the net provider answers. `assets/app.css` sets both
+`--font-sans` and `--font-mono` to `'Lexend Deca'`, with `system-ui, sans-serif`
+and `monospace` as their fallbacks. The two names stay, because about twenty
+level tokens read `var(--font-mono)`, and one family paints both.
+
+The sizes live in two places, and in no third one: the stylesheet's level
+tokens and the Rust part constants. The measure reads the Rust values through
+`TextStyle`. Each role paints at one size:
+
+- 11 px: a count, a queue row's duration and its ordinal, a rail letter, a
+  shelf tab and its count, a drag preview's subtitle.
+- 12 px: an episode row's title line, a synopsis, a season header's episode
+  count, the detail pane's meta line, a workspace column header.
+- 13 px: a control's label, the filter input, a menu entry, a tree row, a
+  season's name, a card's show title, the detail pane's description.
+- 14 px: a heading, a letter-group label, the nav tabs, the library name, a
+  list's notice line.
+- 18 px: the detail pane's title.
+
+The weight follows the role: 300 for a synopsis and the detail pane's
+description, 400 for body text, 500 for a title and a section's name, and 600
+for an episode's title and a card's show title. An uppercase label carries
+0.14 em of tracking, and the detail pane's title and meta line and the
+now-playing title carry 0.04 em.
+
+Lexend Deca is proportional, so the durations, times, and counts paint tabular
+figures (`font-variant-numeric: tabular-nums`): a digit column keeps its width,
+and a ticking time does not move what sits beside it. The ellipsis measure
+registers the same four faces, so a cut text is measured in the face it paints
+in (see *Clocks, the stylesheet, and the ellipsis*).
 
 The GUI paints no emoji and no Nerd Font glyph. Icons come from
 `src/window/icons.rs` only (the Lucide set, drawn as inline SVG), with two
@@ -1757,7 +1783,28 @@ summary panel between the list header and the list or tree
 `LibrarySummaryPanel`, which paints the frame's own tabs and toolbar as a fixed
 32 px header over a fixed 220 px body, so switching its Carousel and List modes
 moves nothing under it (the
-[*Library summary panel*](../../CONTEXT.md#library-summary-panel)).
+[*Library summary panel*](../../CONTEXT.md#library-summary-panel)). A Carousel
+card (`src/window/components/list/summary_panel/carousel/card.rs`) is the item's
+still alone, at the pre-refresh art box's 148 px height, so one height serves
+every art shape. The show title and the episode line paint on the still's lower
+part, in `--ef-fg`, one `Truncate` line each, over a scrim: `CARD_SCRIM` names
+the variant, and `Scrim::Solid` is the default — an opaque band in
+`--ef-bg-dim` (#1e2326), because mbv keeps its no-transparency rule, so a still
+never shows through the text. `Scrim::Gradient` fades the same fill over the
+art's lower part, and a reader changes one word to compare the two. A card
+paints four states: an unplayed card a 9 px `--ef-green` dot inside a 2 px
+`--ef-bg-dim` border at the still's top-right corner, a card in progress a 3 px
+`--ef-bg2` track with a #DBBC7F run along the scrim's top edge, a watched card
+both lines in `--ef-grey2` at weight 500 under a 20 px `--ef-bg-dim` circle that
+holds a 12 px grey `Check`, and every card the same 2 px ring. The ring is a
+border on an `inset: 0` span, transparent at rest, so hover, the keyboard's
+focus, and the destination's pick change a colour and shift nothing; a
+`box-shadow` would paint nothing, because Blitz has no outer shadow spread. The
+focus rule selects `:focus`, not `:focus-visible`, because Blitz never matches
+`:focus-visible` (see *Blitz gaps*). The card carries no `row-hover-row`, so the
+shared veil never covers the still and the ring is the whole hover look. The
+band paints no mark of its own: the corner's mark and the progress run carry the
+state.
 The composite mounts the three in that order and only there — the list level's
 `LibraryListHeader` band (`src/window/components/list/library/header.rs`), then
 the summary panel, then the FLAT or TREE view, which paints its rows alone — so
@@ -2705,6 +2752,7 @@ one handling:
 | Gap | Where | Handling |
 | --- | --- | --- |
 | No `text-overflow: ellipsis` | boxes that need an ellipsis | `Truncate` (`src/window/truncate.rs`) measures the text and cuts it with `…` |
+| `:focus-visible` never matches: `blitz-dom`'s `match_non_ts_pseudo_class` answers false for it | focus looks | Select `:focus`, the state the engine reports. The summary panel card's ring is one site. |
 | `:has()` is not a valid selector; one invalid selector drops its whole selector list | the shared hover rule in `assets/app.css` | Never use `:has()`. Mark the element (`data-hover-frame`) and select the marker. `a_filled_button_paints_the_hover_veil_under_the_pointer` guards the hover rule. |
 | An inset `box-shadow` with a spread past half the box paints nothing (the renderer takes `rect.abs()` of the inverted hole) | the hover veil | The veil is a one-colour `linear-gradient` in `background-image` with `!important`, not a `box-shadow`. |
 | An inset `box-shadow` averages the four corner radii, and a soft edge needs an alpha colour (blitz-paint 0.3.0-beta.4, `draw_inset_box_shadow`) | `1px` inset rings, and no longer the leaf well of the GUI trees | The well's depth is its solid `--ef-bg-dim` fill on the level's surface, with no shadow, no alpha, and no edge line (design D3, D7 of `tree-list-visual-hierarchy`). |
@@ -2810,19 +2858,31 @@ row and a Hero paint, whatever destination carries the row, so no other
 destination's Hero imports Shows logic.
 
 A Shows series Hero's body is the Workspace level's `Seasons` look: one
-expandable section per season over the level's accordion. A section header
-(`workspace/section_header.rs`) paints the season's name, its episode count
-while the Service or a landed list names one, and the state mark; while its
-section is open, a block under the title line holds the season's overview, when
-the Service names one, wrapped to the block's width and cut there to five lines
-by the shared wrapped cut, which ends the hidden text in `…` and leaves the box a
-`max-height` and hidden overflow as the clip for the frames before it reports
-its width. The header's hover Play, Enqueue, and Shuffle take the episode
-count's place, left of the state mark, and run on that season, while the Hero's action buttons stay series-wide. The season's
-episodes paint as detailed rows (`workspace/episode_row.rs`): the episode's
-name, its trailing runtime, and its description cut to two lines at a fixed
-line height, with the hover controls and the double-click play the base rows
-take. A season press in the Shows All tree seeds the Hero: the core carries
+expandable section per season over the level's accordion, and one block per
+season. The detail pane's ground is the canvas's dim fill, `--canvas-dim`
+(#1e2326), and a season's block paints `--ef-bg0` (#272e33), so the block and
+the gaps around it read at rest. Eighteen pixels separate one season's block
+from the next, and a section header is a 34 px bar
+(`workspace/section_header.rs`): it paints the season's name in its swatch
+colour, its episode count while the Service or a landed list names one,
+and the state mark, over a 2 px rule in that same swatch colour, which runs
+along the bar's bottom edge on an open season and on a closed one alike. While
+its section is open, a block under the title line holds the season's overview,
+when the Service names one, wrapped to the block's width and cut there to five
+lines by the shared wrapped cut, which ends the hidden text in `…` and leaves
+the box a `max-height` and hidden overflow as the clip for the frames before it
+reports its width. The header's hover Play, Enqueue, and Shuffle take the
+episode count's place, left of the state mark, and run on that season, while
+the Hero's action buttons stay series-wide. Each episode is its own block
+(`workspace/episode_row.rs`): 6 px under the one before it and under the
+header, with no divider line between two blocks, 9 px over and under its text
+and 12 px at the sides, and `--ef-bg1` under the pointer. The block's first
+line carries the episode's name, its mark, and its duration; its second line
+carries the synopsis, cut to two lines at a fixed line height. The hover
+controls and the double-click play the base rows take stay. The split paints
+no label above the blocks and no runtime total: `workspace/header.rs` paints
+the `Table` look's column header row alone, and no row carries the season's
+runtime total. A season press in the Shows All tree seeds the Hero: the core carries
 the pressed series, season, and press number, and the window applies the
 seed before the default section and records the number, so one press opens
 the pressed season's section once.

@@ -22,20 +22,27 @@ use crate::window::components::hero::frame::own;
 use crate::window::library::state::LibraryState;
 use crate::window::truncate::{TextStyle, cut_lines};
 
-/// The overview text's look (design D2 of `gui-hero-design-polish`): the
-/// artboard's body text.
-const OVERVIEW_STYLE: &str =
-    "margin: 0; font-size: 14px; line-height: 1.5; color: var(--canvas-muted);";
+/// The text's font size, in CSS pixels (change `gui-ui-refresh` design D1): the
+/// canvas's 13 px description.
+const OVERVIEW_FONT_PX: f32 = 13.0;
 
-/// The text's font size, in CSS pixels: the look's body text.
-const OVERVIEW_FONT_PX: f32 = 14.0;
+/// The text's weight (design D1): the canvas's light description.
+const OVERVIEW_WEIGHT: f32 = 300.0;
 
-/// The text's line height, in CSS pixels: the look's 14 px at its 1.5 line
-/// spacing.
-const OVERVIEW_LINE_HEIGHT_PX: f32 = OVERVIEW_FONT_PX * 1.5;
+/// The text's line height, in CSS pixels (design D1): the canvas's 21 px line.
+const OVERVIEW_LINE_HEIGHT_PX: f32 = 21.0;
 
 /// The lines the cut shows.
 const OVERVIEW_CUT_LINES: u16 = 6;
+
+/// The overview text's look (design D2 of `gui-hero-design-polish`): the
+/// artboard's body text, at the size, weight, and leading the cut measures it
+/// at.
+fn overview_style() -> String {
+    format!(
+        "margin: 0; font-size: {OVERVIEW_FONT_PX}px; font-weight: {OVERVIEW_WEIGHT}; line-height: {OVERVIEW_LINE_HEIGHT_PX}px; color: var(--canvas-muted);"
+    )
+}
 
 /// The cut height, in CSS pixels: the cut's lines at the text's line height.
 const OVERVIEW_CUT_HEIGHT_PX: f32 = OVERVIEW_CUT_LINES as f32 * OVERVIEW_LINE_HEIGHT_PX;
@@ -72,7 +79,7 @@ pub(in crate::window::components::hero) fn LibraryHeroOverview(
     // it paints at: `None` while it fits the cut, or before the box reports.
     let cut = cut_lines(
         &props.text,
-        &TextStyle::sans(OVERVIEW_FONT_PX, 400.0),
+        &TextStyle::sans(OVERVIEW_FONT_PX, OVERVIEW_WEIGHT),
         width.cloned(),
         usize::from(OVERVIEW_CUT_LINES),
     );
@@ -85,10 +92,11 @@ pub(in crate::window::components::hero) fn LibraryHeroOverview(
         cut.unwrap_or_else(|| props.text.clone())
     };
     let item = props.item.clone();
+    let style = overview_style();
     let cut_style = if expanded {
-        OVERVIEW_STYLE.to_owned()
+        style.clone()
     } else {
-        format!("{OVERVIEW_STYLE} max-height: {OVERVIEW_CUT_HEIGHT_PX}px; overflow: hidden;")
+        format!("{style} max-height: {OVERVIEW_CUT_HEIGHT_PX}px; overflow: hidden;")
     };
     let control = if expanded { "Show less" } else { "Show more" };
     let control_wire = if expanded { "less" } else { "more" };
@@ -101,7 +109,7 @@ pub(in crate::window::components::hero) fn LibraryHeroOverview(
             div {
                 style: "{cut_style}",
                 div {
-                    style: "{OVERVIEW_STYLE}",
+                    style: "{style}",
                     onresize: move |event: Event<ResizeData>| {
                         let Ok(border) = event.data().get_border_box_size() else {
                             return;

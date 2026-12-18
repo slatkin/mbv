@@ -38,8 +38,7 @@ impl FieldLook {
     pub(super) fn text_style(self) -> TextStyle {
         match self {
             Self::Filter | Self::Menu => TextStyle::sans(14.0, 400.0),
-            Self::Search => TextStyle::sans(13.0, 400.0),
-            Self::Settings => TextStyle::mono(13.0, 400.0),
+            Self::Search | Self::Settings => TextStyle::sans(13.0, 400.0),
         }
     }
 }

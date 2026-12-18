@@ -40,8 +40,7 @@ impl PickLook {
     /// control tokens paint as well.
     fn text(self) -> TextStyle {
         match self {
-            Self::Row => TextStyle::sans(13.0, 400.0),
-            Self::Field => TextStyle::mono(13.0, 400.0),
+            Self::Row | Self::Field => TextStyle::sans(13.0, 400.0),
         }
     }
 }
