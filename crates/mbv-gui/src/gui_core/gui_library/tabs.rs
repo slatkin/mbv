@@ -9,6 +9,8 @@ use mbv_music_model::MusicLibraryRef;
 use mbv_queue::ServiceKind;
 use mbv_ui_model::tab_selection::TabSelection;
 
+use crate::bridge::frame::library::GuiLibraryAccent;
+use crate::bridge::frame::list::GuiServiceMarkFrame;
 use crate::gui_core::GuiCore;
 use mbv_client_core::App;
 
@@ -159,13 +161,20 @@ impl GuiDestinationKind {
     }
 }
 
-/// One destination tab the Library panel's top bar paints (design D2).
+/// One destination tab the Library panel's top bar paints (design D2): the
+/// position and label it takes, and the Service mark and the accent (design
+/// D4) the top bar paints beside and in it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiLibraryTab {
     /// The tab position the open-destination command takes, where 0 is Home.
     pub position: usize,
     /// The tab's label: the library's display name.
     pub label: String,
+    /// The Service mark the tab paints, which is the mark its list header
+    /// paints.
+    pub mark: GuiServiceMarkFrame,
+    /// The accent the destination's tab and its small marks paint in.
+    pub accent: GuiLibraryAccent,
 }
 
 /// The destination tabs the Library panel's frame carries (design D2): the
@@ -392,6 +401,63 @@ fn destination_label(app: &App, kind: GuiDestinationKind) -> Option<String> {
     }
 }
 
+/// One presented destination's accent (design D4): the one colour its tab and
+/// its small marks paint in, decided from the destination kind alone. `None`
+/// for Home, which presents no tab and paints in no accent. A plain Emby
+/// library is Orange, unless the config names it in `feed_view_libraries`
+/// (the check `aggregate.rs` makes), where the home videos feed view takes
+/// Red. Every destination kind is named, so a new kind is a compile error here
+/// rather than a destination that silently takes another kind's accent.
+#[must_use]
+pub(crate) fn library_accent(app: &App, kind: GuiDestinationKind) -> Option<GuiLibraryAccent> {
+    match kind {
+        GuiDestinationKind::Home => None,
+        GuiDestinationKind::Shows { .. } => Some(GuiLibraryAccent::Blue),
+        GuiDestinationKind::Library { lib_idx } => Some(if is_feed_view(app, lib_idx) {
+            GuiLibraryAccent::Red
+        } else {
+            GuiLibraryAccent::Orange
+        }),
+        GuiDestinationKind::Music { .. } => Some(GuiLibraryAccent::Aqua),
+        GuiDestinationKind::Audiobooks { .. } => Some(GuiLibraryAccent::Yellow),
+        GuiDestinationKind::Podcasts { .. } => Some(GuiLibraryAccent::Purple),
+        GuiDestinationKind::Feeds => Some(GuiLibraryAccent::Green),
+    }
+}
+
+/// Whether the Emby library at `lib_idx` is a configured home videos feed
+/// view: the one config check the Red accent reads.
+fn is_feed_view(app: &App, lib_idx: usize) -> bool {
+    app.emby_library_name(lib_idx)
+        .is_some_and(|name| app.with_config(|config| config.is_feed_view_library(name)))
+}
+
+/// One presented destination's Service mark (design D4): the mark its list
+/// header paints, so the tab and the header cannot disagree. The Feeds
+/// destination takes the generic RSS mark, because its kind names no Feed
+/// platform; the header reads the checked subscriptions' one shared platform
+/// from the list itself. Every destination kind is named, so a new kind is a
+/// compile error here.
+fn destination_mark(kind: GuiDestinationKind) -> GuiServiceMarkFrame {
+    match kind {
+        GuiDestinationKind::Home => GuiServiceMarkFrame::Home,
+        GuiDestinationKind::Shows { .. } | GuiDestinationKind::Library { .. } => {
+            GuiServiceMarkFrame::Emby
+        }
+        GuiDestinationKind::Music { dest } => match dest.service {
+            ServiceKind::Emby => GuiServiceMarkFrame::Emby,
+            ServiceKind::Subsonic => GuiServiceMarkFrame::Subsonic,
+            // No Music destination of the Audiobookshelf Service reaches a
+            // header, and the mark names the Service that would own it.
+            ServiceKind::Audiobookshelf => GuiServiceMarkFrame::Audiobookshelf,
+        },
+        GuiDestinationKind::Audiobooks { .. } | GuiDestinationKind::Podcasts { .. } => {
+            GuiServiceMarkFrame::Audiobookshelf
+        }
+        GuiDestinationKind::Feeds => GuiServiceMarkFrame::Rss,
+    }
+}
+
 /// The destination tabs the Library panel's frame carries over the `App` the
 /// GUI core owns (design D2): the presented destinations in catalog order —
 /// one tab per Grouped Music and Shows library, per plain Emby library, per
@@ -406,7 +472,15 @@ pub(crate) fn library_tabs(app: &App) -> GuiLibraryTabs {
         .filter_map(|kind| {
             let position = destination_position(app, kind)?;
             let label = destination_label(app, kind)?;
-            Some(GuiLibraryTab { position, label })
+            // Home presents no tab (the top bar's Home control is its own),
+            // so every presented destination answers an accent here.
+            let accent = library_accent(app, kind)?;
+            Some(GuiLibraryTab {
+                position,
+                label,
+                mark: destination_mark(kind),
+                accent,
+            })
         })
         .collect();
     let current = active_destination(app).and_then(|kind| destination_position(app, kind));

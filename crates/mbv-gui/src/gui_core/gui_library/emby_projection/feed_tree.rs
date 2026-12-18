@@ -134,6 +134,7 @@ pub(super) fn section(
         hero: hero.as_ref().map(super::neutral::emby_hero_frame),
         tabs: Vec::new(),
         current_tab: None,
+        accent: None,
         home_active: false,
         summary,
         reveal_panel: 0,

@@ -46,6 +46,7 @@ impl GuiCore {
                 .map(GuiLibraryTabFrame::from)
                 .collect(),
             current_tab: tabs.current,
+            accent: super::tabs::library_accent(&self.app, destination),
             home_active: destination == GuiDestinationKind::Home,
             reveal_panel: self.gui.find_panel_reveal,
             list: frames.list,

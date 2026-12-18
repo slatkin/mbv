@@ -135,6 +135,7 @@ pub(in crate::gui_core::gui_library) fn section(
         hero: projection.hero.as_ref().map(hero_frame),
         tabs: Vec::new(),
         current_tab: None,
+        accent: None,
         home_active: false,
         summary: summary_frame(&core.app, &core.gui, lib_idx),
         reveal_panel: 0,

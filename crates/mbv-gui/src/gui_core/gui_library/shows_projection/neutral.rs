@@ -71,6 +71,7 @@ pub(in crate::gui_core::gui_library) fn section(
         hero: hero::hero_frame(&projection),
         tabs: Vec::new(),
         current_tab: None,
+        accent: None,
         home_active: false,
         summary: summary::frame(core, lib_idx, &projection),
         reveal_panel: 0,

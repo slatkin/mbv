@@ -105,10 +105,12 @@ pub(in crate::gui_core::gui_library) fn section(core: &mut GuiCore) -> GuiLibrar
     GuiLibrarySection {
         list: list_frame(&projection, layout),
         hero: hero_frame(&projection),
-        // The section's chrome (the tabs, the current tab, and the Home fact)
-        // is the Library's, not one destination's, so the caller fills it.
+        // The section's chrome (the tabs, the current tab, the accent, and the
+        // Home fact) is the Library's, not one destination's, so the caller
+        // fills it.
         tabs: Vec::new(),
         current_tab: None,
+        accent: None,
         home_active: true,
         summary: None,
         reveal_panel: 0,
