@@ -52,7 +52,8 @@ use crate::window::menu_anchor::MenuAnchor;
 use crate::window::playhead::Playhead;
 use crate::window::sections::Sections;
 use crate::window::theme::{EfToken, ef_var};
-use crate::window::truncate::{TextStyle, Truncate};
+use crate::window::tokens::TypeRole;
+use crate::window::truncate::Truncate;
 use crate::window::video_route::VideoStage;
 
 mod art_stage;
@@ -302,15 +303,18 @@ pub fn QueuePlaybackPanel() -> Element {
                 // panel fill, its 9/20/11 insets (user request 2026-11-24,
                 // tightened from the canvas's 16/20/18 so the block sits
                 // shorter), the rule that separates it
-                // from the queue header, the title in the mono face's 18 px/700
-                // (user request 2026-11-24: no longer uppercased), and the parent
-                // line under it in the mono face's 14 px/400 (user request
-                // 2026-11-24). The canvas draws the parent line as an `<a href="#">`,
-                // but the GUI presents no surface to go to: the static line
-                // carries no region and the press is a no-op. The block's
-                // leading edge carries the item's media-kind icon (user request
-                // 2026-11-20): the eighth-notes pair for audio, the playing
-                // monitor for video, both in the accent sand.
+                // from the queue header, the `Now playing` label over the
+                // title, and the parent line under it (design D7 of
+                // `gui-ui-refresh`): the label takes the label role in the
+                // green, the title the heading role in place of the mono face's
+                // 18 px/700, and the parent line the body role in place of the
+                // mono face at 14 px — a name never paints the mono face. The
+                // canvas draws the parent line as an `<a href="#">`, but the
+                // GUI presents no surface to go to: the static line carries no
+                // region and the press is a no-op. The block's leading edge
+                // carries the item's media-kind icon (user request 2026-11-20):
+                // the eighth-notes pair for audio, the playing monitor for
+                // video, both in the accent sand.
                 div {
                     class: "flex items-center",
                     style: format!(
@@ -322,18 +326,29 @@ pub fn QueuePlaybackPanel() -> Element {
                     div {
                         class: "flex min-w-0 flex-1 flex-col",
                         style: "gap: 0;",
+                        // The `Now playing` label (design D7 of
+                        // `gui-ui-refresh`): the block's section label, in the
+                        // label role and the green the now-playing fact paints.
+                        span {
+                            style: format!(
+                                "{} color: {};",
+                                TypeRole::Label.css(),
+                                ef_var(EfToken::Green)
+                            ),
+                            "Now playing"
+                        }
                         // The title wraps rather than truncating (user request
                         // 2026-11-24): the block is one row of the column, so a
                         // long name takes the lines it needs, and a long token
-                        // breaks rather than overflowing the column. The size
-                        // is one step under the Hero's series-level heading
-                        // (user request 2026-11-27): the Hero paints an item's
-                        // name at 16 px (its episode step), so the same title
-                        // here reads the same size.
+                        // breaks rather than overflowing the column. It is a
+                        // name, so it takes the heading role (design D7 of
+                        // `gui-ui-refresh`), the size the Hero paints an item's
+                        // name at.
                         span {
                             "data-now-playing-title": "",
                             style: format!(
-                                "font-family: var(--font-mono); font-size: 16px; font-weight: 700; line-height: 1.15; letter-spacing: 0.06em; overflow-wrap: break-word; color: {};",
+                                "{} overflow-wrap: break-word; color: {};",
+                                TypeRole::Heading.css(),
                                 ef_var(EfToken::Fg)
                             ),
                             "{title}"
@@ -342,10 +357,11 @@ pub fn QueuePlaybackPanel() -> Element {
                             Truncate {
                                 text: parent_line.clone(),
                                 css: format!(
-                                    "font-family: var(--font-mono); font-size: 14px; font-weight: 400; line-height: 1.35; color: {};",
+                                    "{} color: {};",
+                                    TypeRole::Body.css(),
                                     ef_var(EfToken::Red)
                                 ),
-                                style: TextStyle::mono(14.0, 400.0),
+                                style: TypeRole::Body.text_style(),
                             }
                         }
                     }

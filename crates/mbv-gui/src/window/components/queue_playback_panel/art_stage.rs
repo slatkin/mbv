@@ -39,6 +39,7 @@ use crate::window::components::track_chips::TrackChips;
 use crate::window::playhead::Playhead;
 use crate::window::theme::{EfToken, ef_var};
 use crate::window::time::minus;
+use crate::window::tokens::TypeRole;
 use crate::window::video_route::{STAGE_BOX_ID, VideoRoute, VideoStage};
 
 use super::scrubber::{SEEK_ROW_HEIGHT_PX, Scrubber};
@@ -290,9 +291,15 @@ pub fn ChipsAndBadge(props: ChipsAndBadgeProps) -> Element {
                 TrackChips { chips: props.chips.clone(), overlay: props.overlay.clone() }
             }
             if let Some(badge) = props.episode_badge.as_ref() {
+                // The art badge is a label (design D7 of `gui-ui-refresh`), so
+                // it paints the label role: the mono face in caps with the
+                // role's tracking. Its fill stays the canvas's for now.
                 span {
-                    class: "shrink-0 font-mono",
-                    style: "font-size: 11px; padding: 3px 6px; border-radius: 4px; background: var(--mbv-background); color: var(--canvas-type-count);",
+                    class: "shrink-0",
+                    style: format!(
+                        "{} padding: 3px 6px; border-radius: 4px; background: var(--mbv-background); color: var(--canvas-type-count);",
+                        TypeRole::Label.css()
+                    ),
                     "{badge}"
                 }
             }
@@ -439,9 +446,15 @@ pub fn ControlRow(props: ControlRowProps) -> Element {
                     attrs: vec![Attribute::new("data-target", "playPause", None, false)],
                 }
                 {transport}
+                // The clocks are numbers (design D7 of `gui-ui-refresh`), so
+                // they paint the small number role at the role's size times the
+                // measured `--player-scale`, like every other length of the row.
                 div {
-                    class: "flex min-w-0 flex-1 items-center justify-end font-mono tabular-nums",
-                    style: "gap: calc(12px * var(--player-scale)); font-size: calc(12px * var(--player-scale));",
+                    class: "flex min-w-0 flex-1 items-center justify-end tabular-nums",
+                    style: format!(
+                        "{} gap: calc(12px * var(--player-scale)); font-size: calc(var(--type-small-number-size) * var(--player-scale));",
+                        TypeRole::SmallNumber.css()
+                    ),
                     "data-clocks": "",
                     span {
                         style: format!("color: {};", ef_var(EfToken::Fg)),

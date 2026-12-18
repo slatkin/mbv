@@ -34,6 +34,7 @@ use crate::window::playhead::Playhead;
 use crate::window::sections::Sections;
 use crate::window::theme::{EfToken, ef_var};
 use crate::window::time::format_duration_short;
+use crate::window::tokens::TypeRole;
 
 #[cfg(test)]
 mod tests;
@@ -528,7 +529,8 @@ impl std::fmt::Debug for HoverPreviewProps {
 }
 
 /// The hover preview's block: the time label chip at the pointer's position
-/// (design D4), on the menu fill.
+/// (design D4), on the menu fill. The time is a number, so it paints the small
+/// number role (design D1 of `gui-ui-refresh`).
 #[component]
 fn HoverPreview(props: HoverPreviewProps) -> Element {
     let hover_pct = props.fraction * 100.0;
@@ -538,9 +540,9 @@ fn HoverPreview(props: HoverPreviewProps) -> Element {
             class: "pointer-events-none absolute z-10 -translate-x-1/2",
             style: "left: {hover_pct}%; top: {offset}px;",
             div {
-                class: "font-mono",
                 style: format!(
-                    "font-size: 11px; padding: 2px 6px; border-radius: 3px; background: {}; color: {};",
+                    "{} padding: 2px 6px; border-radius: 3px; background: {}; color: {};",
+                    TypeRole::SmallNumber.css(),
                     ef_var(EfToken::Bg2),
                     ef_var(EfToken::Fg)
                 ),

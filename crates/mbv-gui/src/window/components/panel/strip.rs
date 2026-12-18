@@ -30,7 +30,8 @@ use crate::window::components::control::icon_button::{IconButton, IconButtonLook
 use crate::window::playhead::Playhead;
 use crate::window::sections::Sections;
 use crate::window::theme::role_var;
-use crate::window::truncate::{TextStyle, Truncate};
+use crate::window::tokens::TypeRole;
+use crate::window::truncate::Truncate;
 
 /// The props of the compact strip (the `CompactStrip` props, in order).
 #[derive(Props, Debug, Clone, PartialEq)]
@@ -113,18 +114,19 @@ pub(super) fn CompactStrip(props: CompactStripProps) -> Element {
             div {
                 class: "flex min-w-0 flex-1 flex-col",
                 style: "gap: var(--panel-strip-line-gap);",
+                // The title is a name, so it paints the heading role (design
+                // D1 of `gui-ui-refresh`), and the meta line under it is a
+                // caption, so it takes the small prose role.
                 Truncate {
                     text: playback.now_playing_title.clone().unwrap_or_default(),
-                    class: "font-semibold".to_owned(),
-                    css: format!("color: {};", role_var(GuiRole::PlaybackTitleFg)),
-                    style: TextStyle::sans(16.0, 600.0),
+                    css: format!("{} color: {};", TypeRole::Heading.css(), role_var(GuiRole::PlaybackTitleFg)),
+                    style: TypeRole::Heading.text_style(),
                 }
                 if !meta.is_empty() {
                     Truncate {
                         text: meta,
-                        class: "text-xs".to_owned(),
-                        css: format!("color: {};", role_var(GuiRole::PlaybackContextFg)),
-                        style: TextStyle::sans(12.0, 400.0),
+                        css: format!("{} color: {};", TypeRole::SmallProse.css(), role_var(GuiRole::PlaybackContextFg)),
+                        style: TypeRole::SmallProse.text_style(),
                     }
                 }
                 // The thin progress line: the played fraction over the track.
