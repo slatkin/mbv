@@ -3033,35 +3033,86 @@ button:disabled {
 	--queue-title-tone: var(--ef-fg);
 }
 
-/* The summary panel Carousel card's hover controls: a translucent scrim
-   centered over the card's art box instead of the list rows' trailing opaque
-   bar. `pointer-events: none` lets a click outside the buttons reach the card
+/* The summary panel Carousel card's hover and selected mark (design D5 of
+   `gui-ui-refresh`): a 2 px accent ring, drawn as a border on an absolutely
+   placed span inside the card's own 8 px corners, and the band's 2 px accent
+   top edge. Neither needs an outer shadow, which the renderer paints not at
+   all. Both show on the card's own `:hover` and on the card the frame's pick
+   names, whose marker the stylesheet reads from the card. The window keeps no
+   hover state, as the rows' controls keep none: Blitz sets and clears the
+   hover and re-resolves it after every layout. The ring's span is absent from a
+   display-only card, and the band's edge names itself: `progress` keeps the
+   card's own `bg2` border and its yellow run, `none` is the display-only card
+   that takes no hover mark, and `accent` is every other card. */
+[data-summary-card] [data-summary-card-ring] {
+	position: absolute;
+	inset: 0;
+	display: none;
+	box-sizing: border-box;
+	border: 2px solid var(--library-accent);
+	border-radius: 8px;
+	pointer-events: none;
+}
+[data-summary-card]:hover [data-summary-card-ring],
+[data-summary-card][data-summary-card-selected] [data-summary-card-ring] {
+	display: block;
+}
+[data-summary-card]:hover [data-summary-card-band='accent'],
+[data-summary-card][data-summary-card-selected] [data-summary-card-band='accent'] {
+	border-top-color: var(--library-accent);
+}
+
+/* The summary panel Carousel card's hover controls: the shared part's `Card`
+   look (design D5), the accent Play and the `bg_dim` Enqueue. The pair is
+   centred in the card's art — the card's whole box minus its band, whose height
+   is the band's own 8 px and 9 px padding, its title line, its 2 px gap, and its
+   subtitle line, read from the `--type-*` values the band paints — in place of
+   the list rows' trailing opaque bar and of the scrim the cards wore before, so
+   the shade's job passes to the ring the card shows under the same pointer. The
+   progress border's 3 px is not counted: it moves the pair half of that under a
+   pixel. `pointer-events: none` lets a click outside the buttons reach the card
    face underneath (selecting into the Hero or opening the context menu), while
-   the buttons themselves re-enable `pointer-events: auto` and sit on circular
-   shaded pills so the glyphs read over bright artwork. */
-[data-summary-card] .row-hover-actions {
+   the buttons re-enable `pointer-events: auto` and sit on their own circles so
+   the glyphs read over bright artwork. */
+[data-hover-actions-look='card'] {
 	top: 0;
 	left: 0;
 	right: 0;
-	bottom: auto;
-	height: var(--summary-card-art-height, 148px);
+	bottom: calc(
+		19px + var(--type-body-strong-line) + var(--type-small-prose-line)
+	);
 	justify-content: center;
 	gap: 8px;
 	padding-inline: 0;
-	border-radius: 3px;
-	background: var(--canvas-modal-scrim);
+	background: none;
 	pointer-events: none;
 }
-[data-summary-card] .row-hover-row:hover .row-hover-actions {
+[data-summary-card][data-summary-card-lines='one'] [data-hover-actions-look='card'] {
+	bottom: calc(17px + var(--type-body-strong-line));
+}
+[data-summary-card] [data-hover-actions-look='card'] {
 	background-image: none !important;
 }
-[data-summary-card] .row-hover-actions [data-control='hover-action'] {
+[data-hover-actions-look='card'] [data-control='hover-action'] {
 	pointer-events: auto;
+}
+[data-hover-actions-look='card'] [data-row-action='play'] {
+	--control-width: 44px;
+	--control-height: 44px;
+	--control-radius: 9999px;
+	--control-fill: var(--library-accent);
+	--control-ink: var(--ef-bg-dim);
+}
+[data-hover-actions-look='card'] [data-row-action='play'] [data-control-glyph] svg {
+	width: 18px;
+	height: 18px;
+}
+[data-hover-actions-look='card'] [data-row-action='queue'] {
 	--control-width: 32px;
 	--control-height: 32px;
 	--control-radius: 9999px;
-	--control-fill: var(--canvas-thumb-track);
-	--control-ink: var(--canvas-heading);
+	--control-fill: var(--ef-bg-dim);
+	--control-ink: var(--ef-fg);
 }
 
 @layer base {

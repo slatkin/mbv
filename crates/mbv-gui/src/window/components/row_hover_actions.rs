@@ -18,6 +18,11 @@
 //! the row host's `:hover` (no window hover state, no rest delay): the part
 //! rests hidden and paints the row's own fill (`--row-fill`) behind it while
 //! it covers the row's trailing text.
+//!
+//! The part's [`HoverActionsLook`] picks those two places apart: the `Row` look
+//! is the row's own, and the `Card` look is the summary panel's Carousel card's,
+//! which `assets/app.css` centres in the card's art as an accent Play and a
+//! `bg_dim` Enqueue. The look changes paint only: the part owns no act.
 
 use dioxus_native::prelude::*;
 
@@ -30,8 +35,34 @@ use crate::window::components::control::hover_action::HoverAction;
 /// control cannot drift from the look.
 pub(crate) const ROW_HOVER_ACTION_PX: u16 = 24;
 
+/// The two places the part paints (design D5 of `gui-ui-refresh`): the list
+/// row's trailing ghost controls, and the summary panel Carousel card's pair
+/// centred in the card's art.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum HoverActionsLook {
+    /// The list row's look: the small ghost controls at the row's trailing end,
+    /// over the row's own fill clear of its divider.
+    #[default]
+    Row,
+    /// The Carousel card's look: the accent Play and the `bg_dim` Enqueue, side
+    /// by side in the card's art above its band.
+    Card,
+}
+
+impl HoverActionsLook {
+    /// The look's `data-hover-actions-look` value, which `assets/app.css` keys
+    /// the look's rules on.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Row => "row",
+            Self::Card => "card",
+        }
+    }
+}
+
 /// The props of the hover controls: one callback per control the row offers,
-/// and the node's open state for the toggle's glyph.
+/// the node's open state for the toggle's glyph, and the look it paints in.
 #[derive(Props, Debug, Clone, PartialEq)]
 pub struct RowHoverActionsProps {
     /// Play the row; `None` on a row that cannot play.
@@ -55,6 +86,10 @@ pub struct RowHoverActionsProps {
     /// control per row. `None` leaves the plain `Play`.
     #[props(default)]
     pub row_name: Option<String>,
+    /// The place the controls paint in: the list row's trailing end, or the
+    /// Carousel card's art.
+    #[props(default)]
+    pub look: HoverActionsLook,
 }
 
 /// One control: CONTROL BASE's hover action, at the control's label, its short
@@ -87,6 +122,7 @@ pub fn RowHoverActions(props: RowHoverActionsProps) -> Element {
     let on_shuffle = props.on_shuffle;
     let on_toggle = props.on_toggle;
     let open = props.open;
+    let look = props.look.name();
     // The Play control's accessible name: the row's own name when the painter
     // passed one, so `N` rows never expose `N` identical Play buttons.
     let play_label = props
@@ -99,6 +135,7 @@ pub fn RowHoverActions(props: RowHoverActionsProps) -> Element {
             role: "group",
             "aria-label": "Row actions",
             "data-row-hover-actions": "",
+            "data-hover-actions-look": "{look}",
             if let Some(on_play) = on_play {
                 { action_button("play", &play_label, "Play", on_play, ControlGlyph::Play) }
             }

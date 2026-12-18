@@ -63,6 +63,7 @@ use crate::window::components::list::sink::RowSender;
 use crate::window::components::list::{ListRow, RowExtra};
 use crate::window::components::play_mark::episode_progress;
 use crate::window::components::play_mark::{PlayCluster, RowPlay};
+use crate::window::components::row_hover_actions::HoverActionsLook;
 use crate::window::input::f32_from_f64;
 use crate::window::library::LIBRARY_ROW_TITLE_WEIGHT;
 use crate::window::menu_anchor::MenuAnchor;
@@ -133,6 +134,7 @@ pub(super) fn RowHost<Extra: RowExtra + RowPainter>(
                 state.open.unwrap_or(false),
                 &row.cells.title,
                 &sender,
+                HoverActionsLook::Row,
             );
             row_body(&row, state, height, reveal, &handlers, actions)
         }
