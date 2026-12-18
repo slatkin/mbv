@@ -95,19 +95,10 @@ fn expanded_show_fixture_maps_episodes_descriptions_and_milliseconds() {
         Some(1_704_153_600),
         "epoch-millisecond publishedAt normalises to unix seconds"
     );
-    assert_eq!(
-        episodes[0].added_at,
-        Some(1_735_689_600),
-        "epoch-millisecond addedAt normalises to unix seconds"
-    );
     assert_eq!(episodes[0].duration_seconds, Some(1234.5));
     assert_eq!(
         episodes[1].description, None,
         "a null description stays None"
-    );
-    assert_eq!(
-        episodes[1].added_at, None,
-        "an episode with no addedAt carries no added instant"
     );
 }
 

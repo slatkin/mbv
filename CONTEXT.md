@@ -438,7 +438,7 @@ The second group header of the Home view. It combines the Latest content of ever
 _Avoid_: Home Latest, Home new content, home feed
 
 ### Date added
-The instant a Service added an item to its library: Emby's `DateCreated` and Audiobookshelf's `addedAt`. A *Library summary panel* card paints it on one line under its art, as the one short `day month` date the list rows use. It differs from an item's publish, air, or premiere date, which is another fact and never stands in for it. An item whose model holds no date added shows none; no surface derives one.
+The instant a Service added an item to its library: Emby's `DateCreated` and Audiobookshelf's `addedAt`. A *Library summary panel* card paints it on one line under its art, as the one short `day month` date the list rows use. A *Podcast* card paints the episode's publish date there instead, because a podcast dates an episode by when it was published. Date added differs from an item's publish, air, or premiere date, which no other card paints in its place. An item whose model holds no date added shows none; no surface derives one.
 _Avoid_: added date, dateAdded, created date, added on
 
 ### Destination Latest mode

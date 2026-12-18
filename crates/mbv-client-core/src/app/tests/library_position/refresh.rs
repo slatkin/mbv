@@ -56,7 +56,6 @@ fn mixed_services_app() -> App {
             title: "Episode A".into(),
             description: None,
             published_at: None,
-            added_at: None,
             duration_seconds: None,
         }],
     );

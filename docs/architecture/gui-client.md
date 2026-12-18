@@ -1786,14 +1786,16 @@ moves nothing under it (the
 [*Library summary panel*](../../CONTEXT.md#library-summary-panel)). A Carousel
 card (`src/window/components/list/summary_panel/carousel/card.rs`) is the item's
 still, at the pre-refresh art box's 148 px height, so one height serves every
-art shape, plus one date line under it: the item's date added, the only text a
-card paints outside the art box. `CARD_HEIGHT_PX` is the one number both sides
+art shape, plus one date line under it: the item's date added, or a podcast
+episode's publish date, the only text a card paints outside the art box.
+`CARD_HEIGHT_PX` is the one number both sides
 derive from — the 148 px art, the 4 px gap, and the 16 px line — so a card is
 168 px with or without a date, and the strip's body never clips it. The line is
-`row_date`'s `day month` text (Emby's `DateCreated`, Audiobookshelf's
-`addedAt`) in `--ef-grey2` at the episode line's 12 px/400 type with tabular
+`row_date`'s `day month` text (Emby's `DateCreated`, and a podcast episode's
+publish instant, which its row already trails) in `--ef-grey2` at the episode
+line's 12 px/400 type with tabular
 figures, cut by `Truncate` like every line in the window; a card whose item
-carries no date added paints no line and invents no date. The show title and
+carries neither date paints no line and invents no date. The show title and
 the episode line paint on the still's lower part, in `--ef-fg`, one `Truncate`
 line each, over a scrim: `CARD_SCRIM` names
 the variant, and `Scrim::Gradient` is the default — `linear-gradient(to top,

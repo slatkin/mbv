@@ -371,9 +371,8 @@ pub(super) struct EpisodeRow<'a> {
 }
 
 /// One episode row (design D3): its subtitle from the surface it paints on, its
-/// publish date as the trail, its date added as the card's line under the art,
-/// the parent show's cover, and the played or resume mark the episode's
-/// progress gives it.
+/// publish date as the trail and as the card's line under the art, the parent
+/// show's cover, and the played or resume mark the episode's progress gives it.
 pub(super) fn episode_row(
     app: &App,
     state: &AudiobookshelfBrowseState,
@@ -404,9 +403,10 @@ pub(super) fn episode_row(
         GuiRowMediaKind::Audio,
         vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
     );
-    // The card's date line is the episode's own date added (`addedAt`), never
-    // its publish date: the publish date is the row's trail (design D3).
-    card.date_added = row_date(row.episode.added_at);
+    // The card's date line is the episode's publish date (user request
+    // 2026-12-18): a podcast dates an episode by when it was published, which is
+    // the same short date the row trails (design D3).
+    card.date_added = row_date(row.episode.published_at);
     match row.place {
         EpisodePlace::Card => card,
         // A band row sits at depth one under its show's band, which already

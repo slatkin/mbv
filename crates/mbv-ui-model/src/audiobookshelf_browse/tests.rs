@@ -37,7 +37,6 @@ fn episode(show: &str, id: &str) -> AudiobookshelfDownloadedEpisode {
         title: id.into(),
         description: None,
         published_at: None,
-        added_at: None,
         duration_seconds: None,
     }
 }
@@ -461,7 +460,6 @@ fn episode_with_date(
         title: id.into(),
         description: None,
         published_at,
-        added_at: None,
         duration_seconds: None,
     }
 }

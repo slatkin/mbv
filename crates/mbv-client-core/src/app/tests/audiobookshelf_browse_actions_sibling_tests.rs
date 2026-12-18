@@ -50,7 +50,6 @@ fn podcast_episode_targets_include_parent_show_identity() {
             title: "A".into(),
             description: None,
             published_at: None,
-            added_at: None,
             duration_seconds: Some(1.0),
         }],
     );
@@ -62,7 +61,6 @@ fn podcast_episode_targets_include_parent_show_identity() {
             title: "B".into(),
             description: None,
             published_at: None,
-            added_at: None,
             duration_seconds: Some(1.0),
         }],
     );

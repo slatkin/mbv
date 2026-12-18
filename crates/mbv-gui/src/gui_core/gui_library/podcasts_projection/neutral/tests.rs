@@ -491,13 +491,14 @@ fn the_frame_marks_the_picked_episode_row() {
     );
 }
 
-/// Contract (user request 2026-12-18): a card's date line is each Service's own
-/// date-added field as the one short row date — Emby's `DateCreated` on an
-/// `EmbyItem`'s row, and Audiobookshelf's `addedAt` on a podcast episode's row —
-/// so no card paints another date in its place. One card's contract spans both
-/// Services, so it rides the one test module that sees both row builders.
+/// Contract (user request 2026-12-18): a card's date line is the date its own
+/// Service dates the item by, as the one short row date — Emby's `DateCreated`
+/// on an `EmbyItem`'s row, and a podcast episode's publish instant on its row,
+/// which is the date the row trails — so no card paints another date in its
+/// place. One card's contract spans both Services, so it rides the one test
+/// module that sees both row builders.
 #[test]
-fn the_card_row_carries_each_services_date_added() {
+fn the_card_row_carries_each_services_own_date() {
     let _guard = TestStateDirGuard::new();
     let app = make_app_stub();
 
@@ -511,7 +512,6 @@ fn the_card_row_carries_each_services_date_added() {
         title: "A New".into(),
         description: None,
         published_at: Some(1_700_000_000),
-        added_at: Some(1_735_689_600),
         duration_seconds: Some(600.0),
     };
     let state = AudiobookshelfBrowseState::new(AudiobookshelfLibrary {
@@ -538,7 +538,7 @@ fn the_card_row_carries_each_services_date_added() {
     );
     assert_eq!(
         podcast_card.date_added.as_deref(),
-        Some("1 Jan"),
-        "a podcast card's date line is the episode's addedAt"
+        Some("14 Nov"),
+        "a podcast card's date line is the episode's publish date"
     );
 }
