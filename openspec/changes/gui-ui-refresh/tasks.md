@@ -149,7 +149,7 @@ run the `rg` hint first, because a line number in this file dates quickly.
   class string changes, so the stylesheet stays as it is (commit `200fe99e3`).
   Verify: `make test PKG=mbv-gui` passes.
 
-- [ ] 3.4 Update `docs/architecture/gui-client.md`'s series Hero season band
+- [x] 3.4 Update `docs/architecture/gui-client.md`'s series Hero season band
   paragraph: one block per season with a gap between the blocks, one block per
   episode with its title line and its synopsis line, the season colour on the
   header's bottom edge, no label above the blocks, and no runtime total.
@@ -157,7 +157,7 @@ run the `rg` hint first, because a line number in this file dates quickly.
 
 ## 4. Docs and gates
 
-- [ ] 4.1 Update `docs/architecture/gui-client.md`: "Text and icons" (one
+- [x] 4.1 Update `docs/architecture/gui-client.md`: "Text and icons" (one
   family, Lexend Deca 300 to 600, the sizes, the measure's face list), "Clocks,
   the stylesheet, and the ellipsis" (five `@font-face` rules, and the measure's
   faces), and the Library panel's summary panel paragraph (the card is the art
