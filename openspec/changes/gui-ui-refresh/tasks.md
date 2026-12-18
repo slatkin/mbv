@@ -60,7 +60,7 @@ Each task moves its files' sizes, weights, faces, letter spacing, and `TextStyle
 ## 8. Docs and integration
 
 - [x] 8.1 `docs/architecture/gui-client.md`: "Text and icons" (Plex Sans and Plex Mono, the scale, `tokens.rs`), the stylesheet notes (the `:root` type block, seven `@font-face` rules → five), "Theme mapping" (the new `--ef-*` roles and the accent tokens), "Colour by data type" (repeat opacity 0.9, the selected-row rule), and the top bar (the tab icon and the accent). `CONTEXT.md`: add `### Library accent` with its *Avoid* line. `crates/mbv-gui/AGENTS.md` "Style": sizes, weights, and faces come from `TypeRole`; colours from `tokens.rs`. Verify: `make docs-links` passes.
-- [ ] 8.2 Run the full gates. Verify: `make format-check`, `make checks`, and `make test` pass; `rg -n -i "jetbrains" crates/mbv-gui docs/architecture` finds nothing.
+- [x] 8.2 Run the full gates. Verify: `make format-check`, `make checks`, and `make test` pass; `rg -n -i "jetbrains" crates/mbv-gui docs/architecture` finds nothing.
 
 ## Workflow follow-up
 
