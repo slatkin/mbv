@@ -127,7 +127,7 @@ pub(in crate::window::components::list) fn leaf_title(
                 text: cells.title.clone(),
                 class: "min-w-0 flex-1",
                 css,
-                style: TextStyle::mono(LEAF_ROW_FONT_PX, weight),
+                style: TextStyle::sans(LEAF_ROW_FONT_PX, weight),
                 attrs: vec![Attribute::new("data-list-title", "", None, false)],
             }
         }
@@ -168,7 +168,7 @@ pub(in crate::window::components::list) fn plain_trail(
 /// paints it in: a row that keeps its trailing text beside its hover controls
 /// reads it to place them clear of the text.
 pub(in crate::window::components::list) fn trail_width(text: &str) -> f32 {
-    text_width(text, &TextStyle::mono(TRAIL_FONT_PX, 400.0))
+    text_width(text, &TextStyle::sans(TRAIL_FONT_PX, 400.0))
 }
 
 /// One visible Fact column's cell (gui-library-first-layout design D8): the box

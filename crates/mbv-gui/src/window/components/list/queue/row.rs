@@ -272,7 +272,7 @@ pub(super) fn queue_row(paint: &LevelRow<'_, QueueCells>) -> Element {
                     text: cells.title.clone(),
                     class: "min-w-0 flex-1",
                     css: title_css,
-                    style: TextStyle::mono(LEAF_ROW_FONT_PX, look.weight),
+                    style: TextStyle::sans(LEAF_ROW_FONT_PX, look.weight),
                     attrs: vec![Attribute::new("data-list-title", "", None, false)],
                 }
                 span {

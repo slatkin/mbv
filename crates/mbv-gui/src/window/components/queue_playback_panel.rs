@@ -343,7 +343,7 @@ pub fn QueuePlaybackPanel() -> Element {
                                     "font-family: var(--font-mono); font-size: 14px; font-weight: 400; line-height: 1.35; color: {};",
                                     ef_var(EfToken::Red)
                                 ),
-                                style: TextStyle::mono(14.0, 400.0),
+                                style: TextStyle::sans(14.0, 400.0),
                             }
                         }
                     }

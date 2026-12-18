@@ -265,7 +265,7 @@ fn group_row(
                 paint,
                 &group.name,
                 name_style,
-                TextStyle::mono(13.0, 600.0).tracking(0.12),
+                TextStyle::sans(13.0, 600.0).tracking(0.12),
             )}
             {stream_control(controls, group, stream_playing)}
             div { class: "flex-none" }
@@ -582,7 +582,7 @@ fn stream_status(stream: &GuiSnapcastStreamFrame) -> Element {
                 text: status.clone(),
                 class: "font-mono".to_owned(),
                 css: format!("font-size: 11px; color: {tone};"),
-                style: TextStyle::mono(11.0, 400.0),
+                style: TextStyle::sans(11.0, 400.0),
                 attrs: vec![Attribute::new(
                     "data-snapcast-stream-status",
                     status.clone(),

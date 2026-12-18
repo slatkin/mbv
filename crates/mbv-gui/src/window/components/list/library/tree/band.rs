@@ -149,7 +149,7 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
     // The label is the row's title upper-cased in Rust (design D4), so the cut
     // measures the text the band paints, over the style the measure reads.
     let label = row.cells.title.to_uppercase();
-    let label_style = TextStyle::mono(LABEL_FONT_PX, LABEL_WEIGHT).tracking(LABEL_TRACKING_EM);
+    let label_style = TextStyle::sans(LABEL_FONT_PX, LABEL_WEIGHT).tracking(LABEL_TRACKING_EM);
     // The label's box carries the measured text width, so the box the cut reads
     // and the text the band paints cannot disagree. The count follows the label
     // rather than the row's right end (design D4), so the label never grows into

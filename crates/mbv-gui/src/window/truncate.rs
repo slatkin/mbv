@@ -31,13 +31,11 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::window::input::f32_from_f64;
 use crate::window::net::font_bytes;
 
-/// The text style a call site measures (D12): the family, size, weight, and
-/// letter spacing the class string names. `TextStyle::sans(13.0, 500.0)` is
-/// the port of a 13 px medium body text box's classes.
+/// The text style a call site measures (D12): the size, weight, and letter
+/// spacing the class string names. `TextStyle::sans(13.0, 500.0)` is the port
+/// of a 13 px medium body text box's classes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextStyle {
-    /// The face family the class string names.
-    family: &'static str,
     /// The font size, in CSS pixels.
     size: f32,
     /// The CSS font weight: one of the four bundled weights, 300 to 600.
@@ -46,29 +44,17 @@ pub struct TextStyle {
     letter_spacing: f32,
 }
 
-/// The one bundled family (D1 of `gui-ui-refresh`): both [`TextStyle`]
-/// constructors name it, and the measure reads it at two sizes and two weights
-/// as it read the two families before. The `sans` and `mono` names stay for
-/// now, so no call site changes.
+/// The one bundled family (D1 of `gui-ui-refresh`): every box the measure
+/// shapes carries it, at the sizes and weights the call sites name, as the
+/// measure read the two families before. The stylesheet's `--font-sans` and
+/// `--font-mono` tokens both resolve to it.
 const FAMILY: &str = "Lexend Deca";
 
 impl TextStyle {
-    /// The sans face at `size` CSS pixels and CSS weight `weight`.
+    /// The bundled face at `size` CSS pixels and CSS weight `weight`.
     #[must_use]
     pub fn sans(size: f32, weight: f32) -> Self {
         Self {
-            family: FAMILY,
-            size,
-            weight,
-            letter_spacing: 0.0,
-        }
-    }
-
-    /// The mono face at `size` CSS pixels and CSS weight `weight`.
-    #[must_use]
-    pub fn mono(size: f32, weight: f32) -> Self {
-        Self {
-            family: FAMILY,
             size,
             weight,
             letter_spacing: 0.0,
@@ -125,7 +111,7 @@ impl Measure {
             .layout
             .ranged_builder(&mut self.fonts, text, 1.0, false);
         builder.push_default(StyleProperty::FontFamily(FontFamily::Source(
-            Cow::Borrowed(style.family),
+            Cow::Borrowed(FAMILY),
         )));
         builder.push_default(StyleProperty::FontSize(style.size));
         builder.push_default(StyleProperty::FontWeight(FontWeight::new(style.weight)));
