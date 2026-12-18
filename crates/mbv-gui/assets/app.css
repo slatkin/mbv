@@ -397,6 +397,14 @@ li[data-row-motion="leave"] {
 	--row-hover-veil: transparent;
 }
 
+/* The season split's episode block (change `gui-ui-refresh` design D3): the
+   canvas's block lifts from `--ef-bg0` to `--ef-bg1` under the pointer. The
+   block declares the row's fill for itself, so the block and the hover controls
+   that cover its trailing end paint the hovered fill together. */
+[data-episode-block]:hover {
+	--row-fill: var(--ef-bg1);
+}
+
 /* The control's look tokens (gui-component-architecture design D10): one name
    per repeated control mechanic, so CONTROL BASE paints one press, one hover,
    one focus, and one disabled look, and each variant, kind, look, and state
