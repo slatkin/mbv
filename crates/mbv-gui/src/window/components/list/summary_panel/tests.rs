@@ -339,7 +339,7 @@ impl PaintedPanel {
 }
 
 /// Contract (spec "The summary panel's content area SHALL maintain one fixed
-/// height"): the panel paints its `32 px` header and its `220 px` body in
+/// height"): the panel paints its `44 px` header and its `240 px` body in
 /// Carousel mode and in List mode, so switching the mode moves nothing.
 #[rstest]
 #[case::carousel(GuiSummaryMode::Carousel)]
@@ -349,13 +349,13 @@ fn the_panel_keeps_its_fixed_header_and_body_height_in_both_modes(#[case] mode: 
 
     assert_eq!(
         fixture.doc.box_rect("data-summary-header").3,
-        32.0,
-        "the header band is not 32 px tall"
+        44.0,
+        "the header band is not 44 px tall"
     );
     assert_eq!(
         fixture.doc.box_rect("data-summary-body").3,
-        220.0,
-        "the body is not 220 px tall"
+        240.0,
+        "the body is not 240 px tall"
     );
 }
 
@@ -379,13 +379,13 @@ fn the_hide_played_toggle_paints_only_while_the_frame_offers_one(
 }
 
 /// Contract (spec "List mode displays five scrollable rows inside the fixed
-/// height"): the body paints five `44 px` rows inside its `220 px` box, carries
+/// height"): the body paints five `48 px` rows inside its `240 px` box, carries
 /// the frame's seven rows, and follows its own scroll past the first five.
 #[test]
 fn the_list_mode_body_paints_five_rows_and_scrolls_beyond_them() {
     let mut fixture = painted(frame(GuiSummaryMode::List, Some(false), rows(SEVEN_ROWS)));
-    let rows_height = 7.0 * 44.0;
-    let body_height = 220.0;
+    let rows_height = 7.0 * 48.0;
+    let body_height = 240.0;
 
     assert_eq!(
         fixture.values("data-pointer-row").len(),
@@ -394,8 +394,8 @@ fn the_list_mode_body_paints_five_rows_and_scrolls_beyond_them() {
     );
     assert_eq!(
         fixture.doc.box_rect("data-pointer-row").3,
-        44.0,
-        "a summary row is not 44 px tall"
+        48.0,
+        "a summary row is not 48 px tall"
     );
     assert_eq!(
         fixture.doc.box_content_height("data-list-viewport"),

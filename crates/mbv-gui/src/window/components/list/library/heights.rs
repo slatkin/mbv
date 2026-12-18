@@ -6,8 +6,9 @@
 //! frame carries letters paints letter headings, and a list whose frame carries
 //! none paints section headings (design D6). A flat list's rows are 56 px. A
 //! tree list states the tree's own heights (change
-//! `tree-list-visual-hierarchy` design D2): a 44 px top-level row, a 32 px
-//! collection band, and the branch, leaf, and spacer heights from
+//! `tree-list-visual-hierarchy` design D2; design D7 of `gui-ui-refresh`): a
+//! 48 px top-level row, a 44 px letter-group band, and the branch, leaf, and
+//! spacer heights from
 //! [`geometry`](super::tree::geometry). The spacer between two sections and a
 //! draft field row carry their own heights.
 //!

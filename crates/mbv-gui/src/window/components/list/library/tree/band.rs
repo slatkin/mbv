@@ -1,9 +1,9 @@
-//! TREE's collection band (change `tree-list-visual-hierarchy` design D4): a
-//! tree list's top-level row — a Shows section (`RECENT`, `#`, `A…`) and a
-//! Music collection. The band is the surface the well under it is cut into, so
-//! it is raised where every row under it is flat: its own `--ef-bg1` fill, its
-//! label in the mono face upper-cased and letter-spaced, and no line anywhere
-//! on it.
+//! TREE's collection band (change `tree-list-visual-hierarchy` design D4; design
+//! D7 of `gui-ui-refresh`): a tree list's top-level row — a Shows section
+//! (`RECENT`, `#`, `A…`) and a Music collection. The band is the surface the
+//! well under it is cut into, so it is raised where every row under it is flat:
+//! its own `--ef-bg1` fill, its 44 px line, its range in the heading role, and
+//! no line anywhere on it.
 //!
 //! The chevron comes first and names the row's open state, the label follows
 //! it, and the row's count follows the label — not the row's right end, so the
@@ -12,6 +12,10 @@
 //! the count no longer sits at the trailing end, the band asks the hover
 //! controls for no `--row-hover-end` inset: its only control is its
 //! Expand/collapse toggle.
+//!
+//! The range is the destination's accent while the group is open: the chevron
+//! and the range read `--library-accent`, which the Library panel's root writes
+//! (design D4). A closed group keeps the secondary grey on its range.
 //!
 //! The hover controls anchor in the row button's own box, not in the host, so a
 //! control at their trailing end stops where the button stops.
@@ -49,8 +53,9 @@ const BAND_GAP_TOP_PX: f32 = 2.0;
 /// height less the gap above it.
 const BAND_BOX_PX: f32 = TREE_BAND_ROW_HEIGHT - BAND_GAP_TOP_PX;
 
-/// The chevron's glyph size, in CSS pixels (design D4): the brief's 12 px mark.
-const CHEVRON_PX: u16 = 12;
+/// The chevron's glyph size, in CSS pixels (design D7 of `gui-ui-refresh`): the
+/// letter-group header's 16 px mark.
+const CHEVRON_PX: u16 = 16;
 
 /// The box the row button paints in, and the one box the shared hover controls
 /// are positioned in: `position: relative` is what anchors them, so their
@@ -76,7 +81,7 @@ struct BandBoxes {
 fn band_boxes(fill: &str) -> BandBoxes {
     // The strip (design D4): the 2 px gap above the band in the level's own
     // tone, outside the hover host so the hover host and its hover controls
-    // span only the 30 px raised band rather than jutting into the gap above
+    // span only the 42 px raised band rather than jutting into the gap above
     // it.
     let strip = format!(
         "height: 100%; box-sizing: border-box; padding-top: {BAND_GAP_TOP_PX}px; background: {};",
@@ -102,7 +107,7 @@ fn band_boxes(fill: &str) -> BandBoxes {
     }
 }
 
-/// The band: the raised box, its state chevron, its upper-cased label, and its
+/// The band: the raised box, its state chevron, its upper-cased range, and its
 /// count, in the hover host.
 pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
     let row = paint.row;
@@ -126,22 +131,26 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
         "height: {BAND_BOX_PX}px; width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: {TREE_GAP_PX}px; padding: 0 {TREE_INSET_PX}px;"
     );
 
-    // The label and the chevron (design D3, D4): an open band paints the green
-    // tone on both, and a closed band the label's rest tone beside the count's
-    // muted chevron. The label's rest tone is the secondary grey, which keeps
-    // 4.5:1 where `--ef-grey1` did not (D3 of `gui-ui-refresh`).
+    // The range and the chevron (design D7 of `gui-ui-refresh`): an open group
+    // paints the destination's accent on both, and a closed group the range's
+    // rest tone beside the count's muted chevron. The range's rest tone is the
+    // secondary grey, which keeps 4.5:1 where `--ef-grey1` did not (D3 of
+    // `gui-ui-refresh`).
     let (tone, chevron_tone) = if open {
-        (ef_var(EfToken::Green), ef_var(EfToken::Green))
+        ("var(--library-accent)", "var(--library-accent)")
     } else {
         (ef_var(EfToken::Grey2), ef_var(EfToken::Grey0))
     };
-    // The label is a section label (D1 of `gui-ui-refresh`): the mono face in
-    // caps at its own tracking. The cut measures the role it paints.
-    let label_role = TypeRole::Label;
+    // The range is a heading (design D7): the sans face at its own weight. The
+    // cut measures the role it paints.
+    let label_role = TypeRole::Heading;
     let label_css = format!("{} color: {tone};", label_role.css());
-    // The label is the row's title upper-cased in Rust (design D4), so the cut
-    // measures the text the band paints.
-    let label = row.cells.title.to_uppercase();
+    // The painted range separates its ends with an en dash, and the row key and
+    // the saved open-section value keep the hyphen, so a saved launch file still
+    // names this group (design D7). Every band title is a letter range or `#`,
+    // and the range is the row's title upper-cased in Rust, so the cut measures
+    // the text the band paints.
+    let label = row.cells.title.replace('-', "–").to_uppercase();
     let count = row
         .cells
         .trailing

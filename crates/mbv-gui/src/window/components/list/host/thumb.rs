@@ -48,10 +48,16 @@ const LARGE_AUDIO_WIDTH_PX: f32 = 96.0;
 const LARGE_AUDIO_HEIGHT_PX: f32 = 96.0;
 
 /// A tree root row's art box, in logical pixels (change
-/// `tree-list-visual-hierarchy` design D2, D6): the tree's own landscape box,
-/// shorter than the Compact one so the root row's 44 px height holds it.
-pub(in crate::window::components::list) const TREE_THUMB_WIDTH_PX: f32 = 58.0;
-const TREE_THUMB_HEIGHT_PX: f32 = 32.0;
+/// `tree-list-visual-hierarchy` design D2, D6; design D7 of `gui-ui-refresh`):
+/// the tree's own landscape box, which its 48 px root row holds with the
+/// padding either side of it.
+pub(in crate::window::components::list) const TREE_THUMB_WIDTH_PX: f32 = 64.0;
+const TREE_THUMB_HEIGHT_PX: f32 = 36.0;
+
+/// The tree root row's art box corner radius, in logical pixels (design D7 of
+/// `gui-ui-refresh`): rounder than the Compact box's 3 px, because the tree's
+/// box is the larger of the two.
+const TREE_THUMB_RADIUS_PX: f32 = 5.0;
 
 /// The thumb box's corner radius (design D3).
 const THUMB_RADIUS_PX: f32 = 3.0;
@@ -111,14 +117,22 @@ pub(super) fn row_thumb(
     // shape, so its image cover-fills the box whatever shape it was fetched in.
     let whole = layout != GuiListLayout::Large
         && matches!(thumb, GuiRowThumbFrame::Image { square: true, .. });
-    Some(paint_thumb(thumb, width, height, whole, progress, opacity))
+    Some(paint_thumb(
+        thumb,
+        width,
+        height,
+        THUMB_RADIUS_PX,
+        whole,
+        progress,
+        opacity,
+    ))
 }
 
 /// A tree root row's art thumb (change `tree-list-visual-hierarchy` design D2,
-/// D6): the tree's own 58 × 32 box, painted by the same internals as
-/// [`row_thumb`] — the image, the media kind's icon, and the resume run. The
-/// box is the item's landscape shape, so an image cover-fills it whatever shape
-/// it was fetched in, as a Large row's box does.
+/// D6; design D7 of `gui-ui-refresh`): the tree's own 64 × 36 box, painted by
+/// the same internals as [`row_thumb`] — the image, the media kind's icon, and
+/// the resume run. The box is the item's landscape shape, so an image
+/// cover-fills it whatever shape it was fetched in, as a Large row's box does.
 pub(in crate::window::components::list) fn tree_row_thumb(
     thumb: Option<&GuiRowThumbFrame>,
     progress: Option<f32>,
@@ -129,6 +143,7 @@ pub(in crate::window::components::list) fn tree_row_thumb(
         thumb,
         TREE_THUMB_WIDTH_PX,
         TREE_THUMB_HEIGHT_PX,
+        TREE_THUMB_RADIUS_PX,
         false,
         progress,
         opacity,
@@ -154,20 +169,22 @@ pub(super) fn tile_thumb(
         thumb.unwrap_or(&empty),
         width,
         height,
+        THUMB_RADIUS_PX,
         false,
         progress,
         opacity,
     )
 }
 
-/// The thumb box at `width` and `height`: the fixed landscape shape a Compact
-/// row paints, the media-shaped one a Large row paints, and the tile's own box
-/// (design D3, D9). `whole` shows a square image whole instead of cover-filling
-/// the box, which only the Compact box does.
+/// The thumb box at `width` and `height`, with `radius`: the fixed landscape
+/// shape a Compact row paints, the media-shaped one a Large row paints, and the
+/// tile's own box (design D3, D9). `whole` shows a square image whole instead of
+/// cover-filling the box, which only the Compact box does.
 fn paint_thumb(
     thumb: &GuiRowThumbFrame,
     width: f32,
     height: f32,
+    radius: f32,
     whole: bool,
     progress: Option<f32>,
     opacity: Option<f32>,
@@ -179,7 +196,7 @@ fn paint_thumb(
         canvas_var("well")
     };
     let mut box_style = format!(
-        "width: {width}px; height: {height}px; border-radius: {THUMB_RADIUS_PX}px; background: {box_fill};"
+        "width: {width}px; height: {height}px; border-radius: {radius}px; background: {box_fill};"
     );
     if let Some(opacity) = opacity {
         let _ = write!(box_style, " opacity: {opacity};");
@@ -187,7 +204,7 @@ fn paint_thumb(
     let body = match thumb {
         GuiRowThumbFrame::Image { art, .. } if whole => {
             let square_style = format!(
-                "height: {height}px; width: auto; max-width: {width}px; border-radius: {THUMB_RADIUS_PX}px;"
+                "height: {height}px; width: auto; max-width: {width}px; border-radius: {radius}px;"
             );
             thumb_image(art.clone(), "object-contain", &square_style)
         }

@@ -11,16 +11,17 @@
 //! list's rows are [`library::heights`](super::library::heights).
 
 /// A tree's top-level row height, in logical pixels (change
-/// `tree-list-visual-hierarchy` design D2): the row's 32 px thumbnail inside
-/// the padding either side of it. The summary panel's List mode rows paint at
-/// it too, so a card and its list row read as one row.
-pub(super) const TREE_ROOT_ROW_HEIGHT: f32 = 44.0;
+/// `tree-list-visual-hierarchy` design D2; design D7 of `gui-ui-refresh`): the
+/// row's 64 × 36 thumbnail inside the padding either side of it. The summary
+/// panel's List mode rows paint at it too, so a card and its list row read as
+/// one row.
+pub(super) const TREE_ROOT_ROW_HEIGHT: f32 = 48.0;
 
 /// A collection band's height, in logical pixels (change
-/// `tree-list-visual-hierarchy` design D2): the band box, under the 2 px gap
-/// its painter fills above it. The summary panel's header band paints at it, so
-/// the panel's tab bar reads as the band it sits under.
-pub(super) const TREE_BAND_ROW_HEIGHT: f32 = 32.0;
+/// `tree-list-visual-hierarchy` design D2; design D7 of `gui-ui-refresh`): the
+/// letter-group header's 44 px, which is the band box under the 2 px gap its
+/// painter fills above it.
+pub(super) const TREE_BAND_ROW_HEIGHT: f32 = 44.0;
 
 /// The gap between a row's parts, in logical pixels (change
 /// `tree-list-visual-hierarchy` design D2, D4, D7): the swatch's or index's side
