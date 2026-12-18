@@ -18,7 +18,11 @@ use crate::bridge::library::GuiLibraryCommand;
 use crate::window::components::hero::frame::own;
 use crate::window::components::typed_text::TypedText;
 use crate::window::library::state::LibraryState;
-use crate::window::tokens::TypeRole;
+
+/// The meta line's look: the artboard's fine fact row in the mono face,
+/// muted, so the facts sit under the title as one line and never as a second
+/// heading.
+const META_STYLE: &str = "font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.02em; color: var(--canvas-muted);";
 
 /// The look a pressable entry adds: the date hue of a link and the dotted
 /// underline the former `IMDb` action painted.
@@ -79,13 +83,10 @@ pub(in crate::window::components::hero) fn LibraryHeroMeta(props: LibraryHeroMet
         library.link.library(GuiLibraryCommand::OpenUrl { url });
     });
     let send = props.send;
-    // The facts are a number line, so they paint the small number role (D1 of
-    // `gui-ui-refresh`) in the muted tone.
-    let facts = TypeRole::SmallNumber.css();
     rsx! {
         div {
             class: "flex flex-wrap items-center",
-            style: "{facts} gap: 6px; color: var(--canvas-muted);",
+            style: "{META_STYLE} gap: 6px;",
             ..vec![Attribute::new(own(props.attr, "meta"), "", None, false)],
             for (index, entry) in props.entries.iter().enumerate() {
                 {
@@ -100,7 +101,7 @@ pub(in crate::window::components::hero) fn LibraryHeroMeta(props: LibraryHeroMet
                     let segments = entry.segments.clone();
                     rsx! {
                         if index > 0 {
-                            span { key: "{index}-separator", style: "{facts} color: var(--canvas-muted);", "{SEPARATOR}" }
+                            span { key: "{index}-separator", style: "{META_STYLE}", "{SEPARATOR}" }
                         }
                         if pressable {
                             button {
@@ -114,7 +115,7 @@ pub(in crate::window::components::hero) fn LibraryHeroMeta(props: LibraryHeroMet
                         } else {
                             span {
                                 key: "{index}",
-                                style: "{facts} color: var(--canvas-muted);",
+                                style: "{META_STYLE}",
                                 ..attrs,
                                 TypedText { segments }
                             }

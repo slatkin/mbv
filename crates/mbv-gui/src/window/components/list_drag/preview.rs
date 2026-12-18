@@ -27,8 +27,7 @@ use crate::window::components::gesture::DragPoint;
 use crate::window::components::list_drag::{DragPreview, ListDragSession};
 use crate::window::icons::{EighthNotes, MonitorPlay};
 use crate::window::theme::canvas_var;
-use crate::window::tokens::TypeRole;
-use crate::window::truncate::Truncate;
+use crate::window::truncate::{TextStyle, Truncate};
 
 /// The card's widest width, in logical pixels (design D8).
 const CARD_MAX_WIDTH_PX: f32 = 240.0;
@@ -58,9 +57,18 @@ const GRAB_MIN_X_PX: f32 = 8.0;
 /// x upper bound, the widest card less [`GRAB_MIN_X_PX`] (design D8).
 const GRAB_MAX_X_PX: f32 = CARD_MAX_WIDTH_PX - GRAB_MIN_X_PX;
 
+/// The title's font size, in logical pixels.
+const TITLE_FONT_PX: f32 = 13.0;
+
+/// The subtitle's font size, in logical pixels.
+const SUBTITLE_FONT_PX: f32 = 11.0;
+
 /// The media kind icon's size inside an art square with no image, in logical
 /// pixels.
 const ICON_PX: u16 = 16;
+
+/// The badge's font size, in logical pixels.
+const BADGE_FONT_PX: f32 = 11.0;
 
 /// The layer's placement (design D8): an empty anchor at the window's top-left,
 /// over the toast stack's `z-index: 40`, which takes no pointer input and lets
@@ -110,32 +118,29 @@ fn art_style() -> String {
     )
 }
 
-/// The title's style: the card's ink in the semibold body role, the role the
-/// [`TextStyle`] below measures with.
+/// The title's style: the card's ink, at the size the [`TextStyle`] mirrors.
 fn title_style() -> String {
     format!(
-        "{} color: {};",
-        TypeRole::BodyStrong.css(),
+        "font-size: {TITLE_FONT_PX}px; font-weight: 600; color: {};",
         canvas_var("text"),
     )
 }
 
-/// The subtitle's style: the muted second line in the small prose role.
+/// The subtitle's style: the muted second line, at the size the [`TextStyle`]
+/// mirrors.
 fn subtitle_style() -> String {
     format!(
-        "{} color: {};",
-        TypeRole::SmallProse.css(),
+        "font-size: {SUBTITLE_FONT_PX}px; color: {};",
         canvas_var("muted"),
     )
 }
 
 /// The badge's style: a pill in the raised action fill, so the count reads as a
-/// chip beside the title and never as part of it. The count paints in the small
-/// number role.
+/// chip beside the title and never as part of it.
 fn badge_style() -> String {
     format!(
-        "border-radius: 9999px; padding: 0 6px; {} background: {}; color: {};",
-        TypeRole::SmallNumber.css(),
+        "border-radius: 9999px; padding: 0 6px; font-size: {BADGE_FONT_PX}px; \
+         background: {}; color: {};",
         canvas_var("action"),
         canvas_var("text"),
     )
@@ -227,14 +232,14 @@ fn card(preview: &DragPreview, at: DragPoint) -> Element {
                 Truncate {
                     text: preview.title.clone(),
                     css: title_style(),
-                    style: TypeRole::BodyStrong.text_style(),
+                    style: TextStyle::sans(TITLE_FONT_PX, 600.0),
                     attrs: vec![Attribute::new("data-drag-preview-title", "", None, false)],
                 }
                 if let Some(subtitle) = subtitle {
                     Truncate {
                         text: subtitle,
                         css: subtitle_style(),
-                        style: TypeRole::SmallProse.text_style(),
+                        style: TextStyle::sans(SUBTITLE_FONT_PX, 400.0),
                         attrs: vec![
                             Attribute::new("data-drag-preview-subtitle", "", None, false),
                         ],

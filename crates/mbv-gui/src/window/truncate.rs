@@ -2,7 +2,7 @@
 //! `TruncateLines` components and the pure cut functions [`fit_text`] and
 //! [`cut_lines`] behind them. Blitz has no `text-overflow: ellipsis` (gap G1),
 //! so mbv measures the text itself over one process-wide parley context holding
-//! the five bundled faces, and writes a cut text that ends in `…` when the
+//! the seven bundled faces, and writes a cut text that ends in `…` when the
 //! full text does not fit.
 //!
 //! `Truncate` cuts one line by the box's width. `TruncateLines` cuts a wrapped
@@ -40,8 +40,8 @@ pub struct TextStyle {
     family: Family,
     /// The font size, in CSS pixels.
     size: f32,
-    /// The CSS font weight: 400, 500, or 600 on the sans face, and 400 or 500
-    /// on the mono face.
+    /// The CSS font weight: 400, 500, or 600 on either face, or 700 on the mono
+    /// face.
     weight: f32,
     /// The letter spacing, in em, as a Tailwind `tracking-*` value names it.
     letter_spacing: f32,
@@ -52,7 +52,7 @@ pub struct TextStyle {
 enum Family {
     /// `IBM Plex Sans`, the body face.
     Sans,
-    /// `IBM Plex Mono`, the mono face.
+    /// `JetBrains Mono`, the mono face.
     Mono,
 }
 
@@ -61,7 +61,7 @@ impl Family {
     fn name(self) -> &'static str {
         match self {
             Family::Sans => "IBM Plex Sans",
-            Family::Mono => "IBM Plex Mono",
+            Family::Mono => "JetBrains Mono",
         }
     }
 }
@@ -98,7 +98,7 @@ impl TextStyle {
     }
 }
 
-/// The process measure (D12): one parley font context with the five bundled
+/// The process measure (D12): one parley font context with the six bundled
 /// faces, registered once, and one layout context. A `Mutex`, because the
 /// measure runs on the core thread's render ticks and in tests.
 struct Measure {
@@ -110,7 +110,7 @@ struct Measure {
 static MEASURE: LazyLock<Mutex<Measure>> = LazyLock::new(|| Mutex::new(Measure::new()));
 
 impl Measure {
-    /// A context with the five bundled faces (D11) decoded from their WOFF2
+    /// A context with the seven bundled faces (D11) decoded from their WOFF2
     /// bytes.
     fn new() -> Self {
         let mut fonts = parley::FontContext::default();
@@ -190,13 +190,15 @@ impl Measure {
 /// on them would size the bubble short of the line it paints.
 const TOOLTIP_LINE_HEIGHT: f32 = 1.35;
 
-/// The five bundled face files (D11), as `net.rs` serves them.
+/// The seven bundled face files (D11), as `net.rs` serves them.
 const FACE_FILES: &[&str] = &[
     "ibm-plex-sans-latin-400-normal.woff2",
     "ibm-plex-sans-latin-500-normal.woff2",
     "ibm-plex-sans-latin-600-normal.woff2",
-    "ibm-plex-mono-latin-400-normal.woff2",
-    "ibm-plex-mono-latin-500-normal.woff2",
+    "jetbrains-mono-latin-400-normal.woff2",
+    "jetbrains-mono-latin-500-normal.woff2",
+    "jetbrains-mono-latin-600-normal.woff2",
+    "jetbrains-mono-latin-700-normal.woff2",
 ];
 
 /// The width of `text` at `style`, in CSS pixels, on one line: the measure

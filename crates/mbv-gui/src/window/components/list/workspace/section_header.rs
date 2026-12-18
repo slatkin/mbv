@@ -46,8 +46,7 @@ use crate::window::components::list::row::LevelRow;
 use crate::window::icons::{ChevronDown, ChevronRight};
 use crate::window::list_states::ListStates;
 use crate::window::swatch::swatch_var;
-use crate::window::theme::canvas_var;
-use crate::window::tokens::TypeRole;
+use crate::window::theme::{canvas_var, section_header_text_style};
 use crate::window::truncate::{TextStyle, Truncate, TruncateLines};
 
 use super::heights::{DESCRIPTION_FONT_PX, DESCRIPTION_LINE_HEIGHT, SECTION_HEADER_HEIGHT};
@@ -71,8 +70,9 @@ const HEADER_GAP_PX: f32 = 8.0;
 
 /// The name's face and weight (design D6): the app's body face
 /// ([`--font-sans`]) at the heading weight, with no letter spacing — a track
-/// row's title carries none either. The measure a truncated name reads is the
-/// heading role's ([`TypeRole::Heading`]) — keep the two in step.
+/// row's title carries none either. The measure a truncated name reads is
+/// [`theme::section_header_text_style`](crate::window::theme::section_header_text_style)
+/// — keep the two in step.
 const SECTION_TITLE_STYLE: &str = "font-family: var(--font-sans); font-weight: 500;";
 
 /// The open block's padding, in logical pixels, over and under the overview.
@@ -163,7 +163,7 @@ pub(super) fn section_header(paint: &LevelRow<'_, WorkspaceCells>, section: &Sec
                         text: cells.title.clone(),
                         class: "min-w-0 flex-1".to_owned(),
                         css: title_style,
-                        style: TypeRole::Heading.text_style(),
+                        style: section_header_text_style(HEADER_FONT_PX),
                         attrs: vec![Attribute::new(
                             "data-list-heading",
                             cells.title.clone(),

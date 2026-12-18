@@ -83,7 +83,7 @@ fn more_actions(
             button {
                 "type": "button",
                 class: "flex items-center justify-center",
-                style: "width: 36px; height: 36px; background: none; border: 0; color: var(--canvas-muted); cursor: pointer;",
+                style: "width: 44px; height: 44px; background: none; border: 0; color: var(--canvas-muted); cursor: pointer;",
                 "aria-label": "More actions",
                 "aria-expanded": "{open}",
                 "data-tooltip": "More actions",
@@ -96,7 +96,7 @@ fn more_actions(
             Menu {
                 look: MenuLook::RowActions,
                 placement: PopupPlacement {
-                    top: Some("44px".to_owned()),
+                    top: Some("52px".to_owned()),
                     right: Some("0".to_owned()),
                     ..PopupPlacement::default()
                 },

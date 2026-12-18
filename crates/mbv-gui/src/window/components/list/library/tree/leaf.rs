@@ -31,13 +31,13 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::list::{GuiRowCellsFrame, GuiRowKey};
 use crate::window::components::list::host::{
     cluster, face_class, leaf_title, paints_actions, plain_trail, row_fill, row_host_style,
-    row_ink, row_markers, title, title_role, trail_class, trail_tone,
+    row_markers, title, trail_class, trail_tone,
 };
 use crate::window::components::list::row::LevelRow;
 use crate::window::components::list::{ListRow, RowExtra};
 use crate::window::components::play_mark::RowPlay;
+use crate::window::components::tree_row::{LEAF_ROW_FONT_PX, LEAF_ROW_FONT_WEIGHT};
 use crate::window::theme::{EfToken, canvas_var, ef_var};
-use crate::window::tokens::TypeRole;
 
 use crate::window::components::list::geometry::TREE_GAP_PX;
 
@@ -53,11 +53,9 @@ const UNDER_BRANCH_INDENT_PX: f32 = SWATCH_PX + TREE_GAP_PX;
 /// place for the row's number, wide enough for three digits.
 const INDEX_CELL_PX: f32 = 18.0;
 
-/// The leaf label's weight, in CSS font-weight units (design D7 of
-/// `gui-ui-refresh`): the child tray's rows paint the plain body role, one step
-/// under the tree row's medium one. A row that carries a play state paints and
-/// measures the play look's own weight instead.
-const LEAF_LABEL_WEIGHT: f32 = 400.0;
+/// The index cell's font size, in CSS pixels (design D2, D3, D7): the tree's
+/// mono 11 px, the size the well's facts and a root's meta read at.
+const INDEX_FONT_PX: f32 = 11.0;
 
 /// A leaf row: the strip, the well's segment, and the row's index, title, and
 /// duration on one line, in the hover host.
@@ -101,16 +99,13 @@ pub(super) fn leaf(paint: &LevelRow<'_, TreeExtra>) -> Element {
     // The row button (design D2, D7): the segment's insets and gap on the button
     // itself, so the fill and the veil over it span the whole segment. A leaf
     // under a branch indents one swatch step further in, on the left side alone.
-    // It carries the leaf label's role (design D7 of `gui-ui-refresh`), the one
-    // its label wrapper paints and the one a row without a play state measures.
     let left_pad = if under_branch(row) {
         TREE_INSET_PX + UNDER_BRANCH_INDENT_PX
     } else {
         TREE_INSET_PX
     };
     let button_style = format!(
-        "height: 100%; box-sizing: border-box; padding: 0 {TREE_INSET_PX}px 0 {left_pad}px; gap: {TREE_GAP_PX}px; border: 0; border-radius: 0; text-align: left; {} cursor: pointer; background: var(--row-fill);",
-        title_role(LEAF_LABEL_WEIGHT).css()
+        "height: 100%; box-sizing: border-box; padding: 0 {TREE_INSET_PX}px 0 {left_pad}px; gap: {TREE_GAP_PX}px; border: 0; border-radius: 0; text-align: left; font-size: {LEAF_ROW_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
     );
 
     // The row's play look (design D7): one derivation decides the title's tone
@@ -118,11 +113,7 @@ pub(super) fn leaf(paint: &LevelRow<'_, TreeExtra>) -> Element {
     // paints the text tone at the leaf label's own weight.
     let play = row.play.as_ref();
     let row_play = play.map(RowPlay::of_row);
-    // The row's ink (design D3 of `gui-ui-refresh`): a selected row paints its
-    // number, its title, and its duration in the primary one, which is the only
-    // ink at 4.5:1 on the selection's blue fill.
-    let selected = state.is_selected();
-    let (title_css, title_weight) = title(play, &canvas_var("text"), LEAF_LABEL_WEIGHT, selected);
+    let (title_css, title_weight) = title(play, &canvas_var("text"), LEAF_ROW_FONT_WEIGHT);
     let class = trail_class(paints_actions(&row.hover_actions));
     let text_class = if row_play.is_some() {
         trail_class(false)
@@ -132,11 +123,11 @@ pub(super) fn leaf(paint: &LevelRow<'_, TreeExtra>) -> Element {
 
     // The duration (design D2, D3, D7): the tree's mono grey at rest, and the
     // play state's own trail tone on a row that carries one.
-    let tone = trail_tone(row_play, selected);
+    let tone = trail_tone(row_play);
     let trail = plain_trail(row.cells.trailing.as_ref(), tone, text_class)
         .and_then(|text| cluster(row_play, row_play, class, Some(text)));
 
-    let index = index_cell(&row.cells, selected);
+    let index = index_cell(&row.cells);
     let title = leaf_title(&row.cells, &title_css, title_weight, play.is_some());
     let extra = row.extra.paint(&row.cells);
     let row_class = face_class(row.expandable);
@@ -178,16 +169,12 @@ pub(super) fn leaf(paint: &LevelRow<'_, TreeExtra>) -> Element {
 /// The leaf's own index cell (design D2, D7): the row's number in the tree's mono
 /// grey, at the well's 18 px place and left-aligned. It is the tree's own, not
 /// the base's shared number cell, which lays its number out for the rows of a
-/// flat list. A number keeps the mono face at the small number role (D1 of
-/// `gui-ui-refresh`). A playlist item carries no number and paints no cell. A
-/// selected row paints the number in the primary text (design D3 of
-/// `gui-ui-refresh`).
-fn index_cell(cells: &GuiRowCellsFrame, selected: bool) -> Option<Element> {
+/// flat list. A playlist item carries no number and paints no cell.
+fn index_cell(cells: &GuiRowCellsFrame) -> Option<Element> {
     let number = cells.number.as_ref().filter(|number| !number.is_empty())?;
     let style = format!(
-        "width: {INDEX_CELL_PX}px; {} color: {};",
-        TypeRole::SmallNumber.css(),
-        row_ink(selected, ef_var(EfToken::Grey0))
+        "width: {INDEX_CELL_PX}px; font-size: {INDEX_FONT_PX}px; color: {};",
+        ef_var(EfToken::Grey0)
     );
     Some(rsx! {
         span {

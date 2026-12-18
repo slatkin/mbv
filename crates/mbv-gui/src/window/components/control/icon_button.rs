@@ -1,6 +1,6 @@
 //! The control level's icon button (`gui-component-architecture` design D1,
 //! D10): a glyph alone in a box, in the looks the window paints. The header
-//! look is the list headers' 36 px bordered control; the field look is the
+//! look is the list headers' 28 px bordered control; the field look is the
 //! small clear control a text field carries while it holds text; the player's
 //! looks are the transport row's 30 px squares, the play circle, the collapsed
 //! rail's controls, and the fold controls' chevrons.
@@ -37,7 +37,7 @@ use crate::window::components::control::style::{ControlFace, control_style, pres
 /// The button's look: its box, its border, and its glyph's numbers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum IconButtonLook {
-    /// The list header's 36 px bordered control.
+    /// The list header's 28 px bordered control.
     #[default]
     Header,
     /// A text field's small clear control.
@@ -67,10 +67,6 @@ pub enum IconButtonLook {
     QueueHeader,
     /// A tab strip's edge chevron: the glyph alone in a 24 × 44 px box.
     TabsChevron,
-    /// The summary panel's step control: the 32 px chevron with the one 1 px
-    /// `bg2` border, beside the panel's own tabs (design D6 of
-    /// `gui-ui-refresh`).
-    SummaryStep,
 }
 
 impl IconButtonLook {
@@ -91,7 +87,6 @@ impl IconButtonLook {
             Self::TopBarTrail => "top-bar-trail",
             Self::QueueHeader => "queue-header",
             Self::TabsChevron => "tabs-chevron",
-            Self::SummaryStep => "summary-step",
         }
     }
 
@@ -114,7 +109,7 @@ impl IconButtonLook {
                 size: 22,
                 stroke: 2.0,
             },
-            Self::Rail | Self::Chevron | Self::TabsChevron | Self::SummaryStep => GlyphPaint {
+            Self::Rail | Self::Chevron | Self::TabsChevron => GlyphPaint {
                 size: 16,
                 stroke: 2.0,
             },

@@ -44,7 +44,7 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::library::{GuiLibraryAccent, GuiLibrarySection};
+use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{GuiListFrame, GuiListShape, GuiRowKey};
 use crate::bridge::frame::summary::GuiSummaryFrame;
 use crate::window::arrangement::{GuiArrangement, HERO_RAIL_WIDTH_PX};
@@ -183,23 +183,6 @@ fn hero_item(neutral: &GuiLibrarySection) -> Option<GuiRowKey> {
     neutral.list.selected.clone()
 }
 
-/// The panel root's style: the column's fill, and the active destination's
-/// accent (design D4) as the two properties every part under the root reads —
-/// `--library-accent` for a mark or an underline, and `--library-accent-tint`
-/// for a fill. Home and a section the core has not sent name no accent, so
-/// neither property is written and the parts fall back to their own tokens.
-fn panel_style(accent: Option<GuiLibraryAccent>) -> String {
-    let Some(accent) = accent else {
-        return "background: var(--canvas-library-column);".to_owned();
-    };
-    format!(
-        "background: var(--canvas-library-column); \
-         --library-accent: {}; --library-accent-tint: {};",
-        accent.var(),
-        accent.tint_var()
-    )
-}
-
 /// The Library composite: the shell the arrangement's regions hang in
 /// (design D1), with one list and one Hero mounted from the neutral section.
 #[component]
@@ -287,7 +270,7 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
     rsx! {
         div {
             class: "relative flex h-full min-h-0 min-w-0 flex-1 flex-col",
-            style: panel_style(neutral.as_ref().and_then(|section| section.accent)),
+            style: "background: var(--canvas-library-column);",
             "data-library-panel": "",
             "data-library-arrangement": arrangement.name(),
             // The Library zone (`gui-pointer-target-interaction` D1): every key

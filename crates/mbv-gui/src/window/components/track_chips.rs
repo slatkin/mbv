@@ -40,7 +40,6 @@ use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::pill::{Pill, PillKind, PillTone};
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag, MenuTrail};
 use crate::window::components::popup::menu::{Menu, MenuLook};
-use crate::window::tokens::TypeRole;
 
 /// The props the `QueuePlaybackPanel` call site passes.
 #[derive(Props, Debug, Clone, PartialEq)]
@@ -101,8 +100,8 @@ fn audio_chip_text(chips: &GuiTrackChips) -> String {
 }
 
 /// The track chips row, centred under the transport as the canvas draws it:
-/// video label, audio chip, subtitle chip — one chip-height row in the small
-/// number role, the mono face with tabular figures (the spec's chips type rule).
+/// video label, audio chip, subtitle chip — one chip-height row in the
+/// chips' mono face with tabular figures (the spec's chips type rule).
 /// Each chip and each popover row sends its own press act (design D8), so the
 /// row reports no region.
 #[component]
@@ -114,18 +113,13 @@ pub fn TrackChips(props: TrackChipsProps) -> Element {
     let Some(chips) = props.chips.as_ref() else {
         return rsx! {};
     };
-    // The chips' type (D1 of `gui-ui-refresh`): a chip's label is a code, so it
-    // keeps the mono face at the small number role with tabular figures (the
-    // spec's chips type rule).
-    let chips_style = TypeRole::SmallNumber.css();
     // An audio-only item paints its codec label alone, as the TUI's cluster
     // does: track switching and subtitles mean nothing for an audio file, so
     // no button paints and no chip region reports.
     if let Some(codec) = chips.audio_only_codec.as_ref() {
         return rsx! {
             div {
-                class: "flex items-center justify-center tabular-nums",
-                style: "{chips_style}",
+                class: "flex items-center justify-center font-mono text-xs tabular-nums",
                 Pill {
                     label: codec.clone(),
                     kind: PillKind::Chip,
@@ -145,8 +139,8 @@ pub fn TrackChips(props: TrackChipsProps) -> Element {
 
     rsx! {
         div {
-            class: "flex items-center justify-center tabular-nums",
-            style: "gap: calc(var(--mbv-cell-col) * 2); {chips_style}",
+            class: "flex items-center justify-center font-mono text-xs tabular-nums",
+            style: "gap: calc(var(--mbv-cell-col) * 2);",
             if let Some(video) = chips.video.as_ref() {
                 // The video chip: the resolved stream label only — the D4a
                 // ruling gives it no popover, so it is a label, not a button.

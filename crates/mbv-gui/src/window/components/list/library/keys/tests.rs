@@ -126,7 +126,6 @@ fn section(with_row: bool) -> GuiLibrarySection {
         hero: None,
         tabs: Vec::new(),
         current_tab: None,
-        accent: None,
         home_active: false,
         summary: None,
         reveal_panel: 0,

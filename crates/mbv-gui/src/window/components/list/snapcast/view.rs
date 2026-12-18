@@ -70,10 +70,8 @@ pub(crate) fn snapcast_list_id() -> GuiListId {
 
 /// The level's look tokens (design D10; Snapcast fidelity pass 2026-12-02): the
 /// rows rest on the card fill the card painter names, the section labels paint
-/// the mockup's mono line — the label role of the one scale (D1 of
-/// `gui-ui-refresh`), so the level names no size, weight, face, or tracking —
-/// and the frame paints no divider of its own.
-const TOKENS: &str = "--list-row-fill: var(--canvas-library-column); --list-row-fill-nested: var(--canvas-library-panel); --list-frame-divider: 0; --list-heading-padding: 0 8px; --list-heading-family: var(--type-label-family); --list-heading-size: var(--type-label-size); --list-heading-weight: var(--type-label-weight); --list-heading-spacing: var(--type-label-tracking); --list-heading-transform: var(--type-label-case); --list-heading-tone: var(--canvas-type-label);";
+/// the mockup's mono line, and the frame paints no divider of its own.
+const TOKENS: &str = "--list-row-fill: var(--canvas-library-column); --list-row-fill-nested: var(--canvas-library-panel); --list-frame-divider: 0; --list-heading-padding: 0 8px; --list-heading-size: 11px; --list-heading-spacing: 0.14em; --list-heading-tone: var(--canvas-type-label);";
 
 /// The Snapcast screen's list: the rows over the base's viewport, and the open
 /// stream pick over them.

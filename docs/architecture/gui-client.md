@@ -665,11 +665,7 @@ provides both as a `Clock`.
 
 The stylesheet is `assets/app.css`. It imports Tailwind CSS v4 and the vendored
 shadcn and `tw-animate-css` files (MIT, in `assets/vendor/`). It scans
-`src/window` for classes, and it declares the six `@font-face` rules: the three
-IBM Plex Sans faces, the two IBM Plex Mono faces, and the password-dots disc a
-secret field paints. It then declares one `:root` block with the
-type scale and the Library accent tokens, and the per-level look tokens read
-their sizes and weights from it. `make
+`src/window` for classes, and it declares the seven `@font-face` rules. `make
 gui-css` builds `assets/app.generated.css` from it with the Tailwind standalone
 CLI, release v4.3.5. The developer installs the release asset
 `tailwindcss-linux-x64` (SHA-256
@@ -688,8 +684,7 @@ in `…`. `Truncate` cuts one line; `TruncateLines` cuts a wrapped text.
 `Truncate` (`src/window/truncate.rs`) replaces the `truncate` text box. It keeps
 the box's `MountedData`. When the full text does not fit the content width, an
 effect writes a cut text that ends in `…`. The measure uses one process-wide
-`parley` font context with the five
-bundled text faces, and a `TextStyle` that each
+`parley` font context with the seven bundled faces, and a `TextStyle` that each
 call site passes with the family, size, weight, and letter spacing of its class
 string. A binary search over grapheme boundaries finds the longest prefix that
 fits with the ellipsis. The `truncate` class stays, so the box still clips. A
@@ -756,24 +751,6 @@ column's panels, and the typed-text colour tokens. A
 remap rides along: `mbv-theme` stays the TUI's palette
 (`align-gui-with-design-canvas` decision DR9).
 
-The `--ef-*` block carries four roles the queue redesign did not need:
-`--ef-bg-blue` (`EfToken::BgBlue`, the selected tree row), `--ef-blue` (the
-Shows hue), `--ef-yellow` (a carousel card's in-progress bar), and
-`--ef-purple` (a Podcasts destination's hue). A painter names one through
-`ef_var`, so a name the stylesheet does not define fails
-`every_ef_token_names_a_stylesheet_property` instead of painting nothing.
-
-The [*Library accent*](../../CONTEXT.md#library-accent) is its own pair of
-tokens per hue, in the same block: `--accent-orange` through `--accent-green`,
-each aliasing its `--ef-*` role, and the matching `--accent-tint-*`, which a
-count pill fills with. The four tints Everforest names alias `--ef-bg-blue`,
-`--ef-bg-red`, `--ef-bg-yellow`, and `--ef-bg-green`; the other three are the
-hue at 20% over `bg0`, opaque. `GuiLibraryAccent::var()` and `tint_var()`
-(`src/window/tokens.rs`) map the core's closed enum to those properties, so the
-window names no destination. The Library panel's root writes `--library-accent`
-and `--library-accent-tint` from its section's accent, and each top-bar tab
-writes its own, so a part reads one property and paints no hex.
-
 The theme is a gated section (design D4): the ledger marks it once at core
 start, so the first batch carries it; a palette change marks it again; and
 a `sync` re-sends it, so a window restart gets the theme without a
@@ -806,47 +783,27 @@ the frames in `src/bridge/frame/hero.rs`), and
 `src/window/components/typed_text.rs` paints them: each segment maps its
 kind to its token, and a plain segment inherits the line's own colour. A
 time or a date repeated down a list — a duration column, a Music tree row's
-year — paints at `--canvas-type-repeat-opacity`, 0.9. That is the lowest value
-that keeps every hue at or over 4.5:1 on `bg_dim`, `bg0`, and `bg1`. A selected
-row paints none of its hues: on the tree's `bg_blue` fill every typed segment
-and every `grey2` text paints `fg`, because count orange, purple, date blue,
-aqua, and `grey2` all fall under 4.5:1 on `bg_blue`. `TypedText`'s `selected`
-flag paints a line's segments `fg` and `row_ink` (`list/host/cells.rs`) paints
-the row's title, subtitle, and trail, and a selected row paints without
-`repeat`. The
-transport row's remaining clock paints at 0.85
+year — paints at `--canvas-type-repeat-opacity`; a
+selected or current row keeps its own ink at full strength by painting
+without `repeat`. The transport row's remaining clock paints at 0.85
 opacity, as the design draws it. A single-type field needs no segments: its painter names its
 token (`--canvas-type-count` for an episode badge, `--canvas-type-secondary`
 for a parent line).
 
 ## Text and icons
 
-The window bundles two faces. IBM Plex Sans paints text at weights 400, 500,
-and 600. IBM Plex Mono paints numbers and labels at weights 400 and 500: a
-duration, a count, a date, a clock, a key hint, and a caps label. A title and a
-name paint in the sans face, so the now-playing title is no mono run. The latin
-woff2 subsets of `@fontsource/ibm-plex-sans` (5.3.0) and
-`@fontsource/ibm-plex-mono` (5.3.2) sit in `assets/fonts/`, and
-`src/window/net.rs` compiles them into the binary with `include_bytes!` and
-answers `mbv-asset://localhost/font/<file>`. The window reads no font from disk
-at runtime. `assets/app.css` sets `--font-sans` to `'IBM Plex Sans', system-ui,
-sans-serif` and `--font-mono` to `'IBM Plex Mono', ui-monospace, monospace`. The
-window loads an image only through the
+The window bundles the two canvas faces (design D8): IBM Plex Sans at
+weights 400, 500, and 600 for text, and JetBrains Mono at those weights plus
+700 for the now-playing title (user request 2026-11-24), for times, key hints,
+chips, counters, and the queue's and Library's caps runs, with tabular figures.
+The latin
+woff2 subsets of `@fontsource/ibm-plex-sans` and `@fontsource/jetbrains-mono`
+(5.3.0) sit in `assets/fonts/`, and `src/window/net.rs` compiles them into the
+binary with `include_bytes!` and answers `mbv-asset://localhost/font/<file>`.
+The window reads no font from disk at runtime. `assets/app.css` sets
+`--font-sans` to `'IBM Plex Sans', system-ui, sans-serif` and `--font-mono` to
+`'JetBrains Mono', monospace`. The window loads an image only through the
 `mbv-art` scheme, which the net provider answers.
-
-One scale names every size, weight, face, tracking, and case the window paints:
-the ten roles of `TypeRole` (`src/window/tokens.rs`). `Label` is mono 11 px in
-caps at 0.08em, and `SmallNumber` is mono 12 px. `SmallProse`, `Synopsis`,
-`Body`, `BodyMedium`, `BodyStrong`, and `Paragraph` are sans 12 to 14 px, on 16
-to 22 px lines. `Heading` is sans 16 px, and `Title` is sans 20 px. The scale
-paints no text over 20 px and no weight over 600. A role answers twice from one
-definition: `TypeRole::css()` is the declaration string a box paints with, and
-`TypeRole::text_style()` is the measure `Truncate` cuts with, so the paint and
-the measure cannot disagree. The values live in the `--type-*` block of
-`assets/app.css`: one `--type-<role>-family`, `-size`, `-line`, `-weight`,
-`-tracking`, and `-case` per role. Every per-level look token that names a size,
-a weight, or a face keeps its name and reads a `var(--type-…)` value, so a level
-stays the slot and the scale is the one source of its value.
 
 The GUI paints no emoji and no Nerd Font glyph. Icons come from
 `src/window/icons.rs` only (the Lucide set, drawn as inline SVG), with two
@@ -1758,12 +1715,6 @@ paints the Home icon and
 one tab per presented Service library destination — its Home icon opens
 Home — and the Settings control at its right end; it carries the Library
 pointer zone, so a key pressed over it routes as over the Library column.
-The bar is 56 px on the dim fill. A destination tab paints its Service mark at
-16 px in that destination's
-[*Library accent*](../../CONTEXT.md#library-accent), 8 px before its label: the
-current tab is `BodyStrong` `fg` with a 2 px accent underline along its bottom
-edge, and a tab at rest is `BodyMedium` `grey2`. The Mini arrangement's dropdown
-paints the same mark in the same accent.
 A destination press closes the Settings screen if it shows
 (`GuiCore::open_gui_library_position`), so the screen a tab names shows instead
 of a window the user cannot see.
@@ -1803,34 +1754,10 @@ the move, so a resize never hides the selection and never pulls the list
 back to a row the user had scrolled away. An eligible destination mounts one
 summary panel between the list header and the list or tree
 (`src/window/components/list/summary_panel.rs`): the destination-neutral
-`LibrarySummaryPanel`, which paints the frame's own tabs and toolbar in a fixed
-34 px header over a fixed 152 px body, the header 14 px above it, so switching
-its Carousel and List modes moves nothing under it (the
-[*Library summary panel*](../../CONTEXT.md#library-summary-panel)). A tab is a
-`Label` word and a `SmallNumber` count pill; the active tab carries a 2 px
-underline in the destination's
-[*Library accent*](../../CONTEXT.md#library-accent), and its pill takes the
-accent's tint; the tab reads `fg` while it is active and `grey2` at rest.
-The toolbar is right-aligned in this order: the rolling-window switch, the
-`All | Unplayed` segmented control for Hide played, the `Carousel | List`
-segmented control, and — in Carousel mode alone — the previous and next
-controls, 32 px and 4 px apart. The strip takes the panel's full content width:
-it keeps no gutter beside it.
-Carousel mode paints one strip of shape-sized cards at a 16 px gap and one
-136 px height whatever the art shape. The card is its art alone inside 8 px
-corners, and an opaque `bg_dim` band sits on its bottom edge with the title in
-`BodyStrong` and the subtitle in `SmallProse`, each one cut line. The play state
-paints the corner mark: a 10 px green dot in a 2 px `bg_dim` ring while the card
-is unplayed, and a 20 px `bg_dim` circle with a 12 px `grey2` check while it is
-watched, which also paints both band lines `grey2` and the title in
-`BodyMedium`. A card in progress paints a 3 px `bg2` top border with the yellow
-run at its progress percent. The pointer and the frame's pick show a 2 px accent
-ring on the card and a 2 px accent top edge on its band, and a display-only card
-shows neither. The hover Play and Enqueue are `host::hover_actions`'s card look,
-centred in the art above the band: 44 px in the accent with a `bg_dim` glyph,
-and 32 px on `bg_dim` with an `fg` glyph.
-List mode paints three 48 px rows in the same 152 px body, inside a 4 px inset,
-with the marks, menu, and drag every list row carries.
+`LibrarySummaryPanel`, which paints the frame's own tabs and toolbar as a fixed
+32 px header over a fixed 220 px body, so switching its Carousel and List modes
+moves nothing under it (the
+[*Library summary panel*](../../CONTEXT.md#library-summary-panel)).
 The composite mounts the three in that order and only there — the list level's
 `LibraryListHeader` band (`src/window/components/list/library/header.rs`), then
 the summary panel, then the FLAT or TREE view, which paints its rows alone — so

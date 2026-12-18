@@ -1,7 +1,8 @@
-//! Headless tests of the summary panel's painted structure (design D6 of
-//! `gui-ui-refresh`): the Hide played toggle the frame decides, the `48 px` rows
-//! List mode paints inside the body, the cards Carousel mode fits into it, the
-//! intent a header tab press sends, and the step its toolbar's controls take.
+//! Headless tests of the summary panel's painted structure (design D3 of
+//! `library-summary-panel`): the fixed header and body heights in both modes,
+//! the Hide played toggle the frame decides, the five `44 px` rows List mode
+//! paints inside the body, the cards Carousel mode fits into it, the intent a
+//! header tab press sends, and the step its carousel controls take.
 //!
 //! Each test mounts the panel over a laid-out document and reads the painted
 //! structure — a box's size, a marker's value, an act on the core channel. No
@@ -337,6 +338,27 @@ impl PaintedPanel {
     }
 }
 
+/// Contract (spec "The summary panel's content area SHALL maintain one fixed
+/// height"): the panel paints its `32 px` header and its `220 px` body in
+/// Carousel mode and in List mode, so switching the mode moves nothing.
+#[rstest]
+#[case::carousel(GuiSummaryMode::Carousel)]
+#[case::list(GuiSummaryMode::List)]
+fn the_panel_keeps_its_fixed_header_and_body_height_in_both_modes(#[case] mode: GuiSummaryMode) {
+    let fixture = painted(frame(mode, Some(false), Vec::new()));
+
+    assert_eq!(
+        fixture.doc.box_rect("data-summary-header").3,
+        32.0,
+        "the header band is not 32 px tall"
+    );
+    assert_eq!(
+        fixture.doc.box_rect("data-summary-body").3,
+        220.0,
+        "the body is not 220 px tall"
+    );
+}
+
 /// Contract (spec "Shows Upcoming omits the Hide played toggle"): the toolbar
 /// paints the toggle only while the frame names a played state, which is
 /// `None` on a tab whose items have none.
@@ -356,20 +378,24 @@ fn the_hide_played_toggle_paints_only_while_the_frame_offers_one(
     );
 }
 
-/// Contract (spec "List mode displays three scrollable rows inside the fixed
-/// height"): the body paints its rows at `48 px` inside the viewport its inset
-/// leaves, carries the frame's seven rows, and follows its own scroll past the
-/// rows that box holds.
+/// Contract (spec "List mode displays five scrollable rows inside the fixed
+/// height"): the body paints five `44 px` rows inside its `220 px` box, carries
+/// the frame's seven rows, and follows its own scroll past the first five.
 #[test]
-fn the_list_mode_body_scrolls_past_the_rows_its_box_holds() {
+fn the_list_mode_body_paints_five_rows_and_scrolls_beyond_them() {
     let mut fixture = painted(frame(GuiSummaryMode::List, Some(false), rows(SEVEN_ROWS)));
-    let rows_height = 7.0 * 48.0;
-    let viewport_height = 144.0;
+    let rows_height = 7.0 * 44.0;
+    let body_height = 220.0;
 
     assert_eq!(
+        fixture.values("data-pointer-row").len(),
+        5,
+        "the body did not paint the five rows the box holds"
+    );
+    assert_eq!(
         fixture.doc.box_rect("data-pointer-row").3,
-        48.0,
-        "a summary row is not 48 px tall"
+        44.0,
+        "a summary row is not 44 px tall"
     );
     assert_eq!(
         fixture.doc.box_content_height("data-list-viewport"),
@@ -378,7 +404,7 @@ fn the_list_mode_body_scrolls_past_the_rows_its_box_holds() {
     );
 
     // The offset the scroller's own native report writes at the body's end.
-    fixture.scroll_to(rows_height, rows_height - viewport_height);
+    fixture.scroll_to(rows_height, rows_height - body_height);
 
     assert_eq!(
         fixture
@@ -386,7 +412,7 @@ fn the_list_mode_body_scrolls_past_the_rows_its_box_holds() {
             .last()
             .map(String::as_str),
         Some("item-6"),
-        "the body did not follow its own scroll past the rows its box holds"
+        "the body did not follow its own scroll past the five rows"
     );
 }
 

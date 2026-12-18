@@ -17,16 +17,7 @@
 //! ([`slider`]) because the window has no reusable slider outside the player's
 //! scrubber.
 //!
-//! No colour, size, or radius is named outside a token, a role, or a part
-//! constant.
-//!
-//! The type is the one scale (D1 of `gui-ui-refresh`): a group's name is a
-//! card title, so it paints the semibold body role; a speaker's or a stream's
-//! name is a row's name, so it paints a body role — the medium one while the
-//! pick rests on the speaker, the plain one at rest; a latency and a volume are
-//! numbers, so they keep the mono face at the small number role; a tag paints
-//! the label role; and the metadata's artist and album are captions at the
-//! small prose role. Every `Truncate` box measures the role it paints.
+//! No colour, size, or radius is named outside a token or a part constant.
 
 mod slider;
 
@@ -52,7 +43,6 @@ use crate::window::components::snapcast::{
 use crate::window::icons::{ChevronDown, Volume2, VolumeX};
 use crate::window::input::f32_from_f64;
 use crate::window::list_states::RenameDraft;
-use crate::window::tokens::TypeRole;
 use crate::window::truncate::{TextStyle, Truncate};
 
 use slider::{volume_slider, volume_value};
@@ -265,14 +255,7 @@ fn group_row(
             false,
         ));
     }
-    // The group's name is the card's title, so it paints the semibold body role
-    // (D1 of `gui-ui-refresh`) and no longer the mono face: a name is never
-    // mono on the scale, and the measure takes the same role.
-    let name_role = TypeRole::BodyStrong;
-    let name_style = format!(
-        "flex: 1 1 auto; min-width: 0; {} color: var(--canvas-heading);",
-        name_role.css()
-    );
+    let name_style = "flex: 1 1 auto; min-width: 0; font-family: var(--font-mono); font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--canvas-heading);";
     rsx! {
         div {
             class: "row-hover-host row-hover-row",
@@ -281,8 +264,8 @@ fn group_row(
             {name_cell(
                 paint,
                 &group.name,
-                &name_style,
-                name_role.text_style(),
+                name_style,
+                TextStyle::mono(13.0, 700.0).tracking(0.12),
             )}
             {stream_control(controls, group, stream_playing)}
             div { class: "flex-none" }
@@ -327,17 +310,9 @@ fn client_row(
     } else {
         "var(--canvas-text)"
     };
-    // A speaker's name is a row's name, so it paints a sans body role (D1 of
-    // `gui-ui-refresh`): the medium body role while the pick rests on the row,
-    // the plain body role at rest, and the measure takes the same role.
-    let name_role = if picked {
-        TypeRole::BodyMedium
-    } else {
-        TypeRole::Body
-    };
+    let name_weight = if picked { 500.0 } else { 400.0 };
     let name_style = format!(
-        "flex: 1 1 auto; min-width: 0; {} color: {name_tone};",
-        name_role.css()
+        "flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: {name_weight}; color: {name_tone};"
     );
     // A Snapclient that reports no latency reads a dash, as the volume cell
     // beside it does — `unwrap_or_default` would read "+0 ms", a latency the
@@ -347,10 +322,6 @@ fn client_row(
         None => "—".to_owned(),
     };
     let narrow = *controls.narrow.read();
-    // The latency is a number with its unit, so it paints the small number role
-    // (D1 of `gui-ui-refresh`), in the secondary grey (D3 of `gui-ui-refresh`),
-    // which keeps 4.5:1 where `--canvas-faint` did not.
-    let latency_style = format!("{} color: var(--ef-grey2);", TypeRole::SmallNumber.css());
     rsx! {
         div {
             class: "row-hover-host row-hover-row",
@@ -364,7 +335,7 @@ fn client_row(
                 paint,
                 &client.name,
                 &name_style,
-                name_role.text_style(),
+                TextStyle::sans(13.0, name_weight),
             )}
             if client.this_machine {
                 {this_machine_mark()}
@@ -375,8 +346,8 @@ fn client_row(
             div { class: "flex-none" }
             if !narrow {
                 span {
-                    class: "flex-none",
-                    style: "{latency_style}",
+                    class: "flex-none font-mono",
+                    style: "font-size: 11px; color: var(--canvas-faint);",
                     "data-snapcast-latency": "{latency}",
                     "{latency}"
                 }
@@ -389,14 +360,12 @@ fn client_row(
 }
 
 /// This machine's mark: the badge the row of the Snapclient this machine runs
-/// paints, with the mockup's monitor glyph. It is a tag, so it paints the label
-/// role (D1 of `gui-ui-refresh`).
+/// paints, with the mockup's monitor glyph.
 fn this_machine_mark() -> Element {
-    let label = TypeRole::Label.css();
     rsx! {
         span {
             class: "flex flex-none items-center",
-            style: "gap: 6px; {label} padding: 2px 8px; border-radius: 10px; border: 1px solid var(--canvas-source); color: var(--canvas-source);",
+            style: "gap: 6px; font-family: var(--font-mono); font-size: 11px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--canvas-source); color: var(--canvas-source);",
             "data-snapcast-this-machine": "",
             {ControlGlyph::Monitor.paint(GlyphPaint { size: 11, stroke: 2.0 }, "")}
             "This machine"
@@ -539,6 +508,10 @@ fn mute_control(
 /// The stream art box's size, in logical pixels: the mockup's square thumb.
 const STREAM_ART_PX: f32 = 40.0;
 
+/// The metadata title's size, in CSS pixels: the line names no size of its own,
+/// so it paints at the document's default, and the measure mirrors that.
+const STREAM_TITLE_FONT_PX: f32 = 16.0;
+
 /// A stream's row: its art when the Snapserver reports one, its name and
 /// status, the metadata's title, artist, and album, and the play controls its
 /// properties allow. A stream with no metadata shows its name and status only
@@ -554,10 +527,6 @@ fn stream_row(
     let mut attrs = stream_attrs(stream);
     attrs.push(card_place(place));
     let context = paint.handlers.context;
-    // The stream's id is the row's name, so it paints the medium body role (D1
-    // of `gui-ui-refresh`) and the measure takes the same role.
-    let name_role = TypeRole::BodyMedium;
-    let name_style = format!("{} color: var(--canvas-heading);", name_role.css());
     rsx! {
         div {
             class: "row-hover-host row-hover-row",
@@ -571,8 +540,8 @@ fn stream_row(
                 {name_cell(
                     paint,
                     &stream.id,
-                    &name_style,
-                    name_role.text_style(),
+                    "font-size: 13px; font-weight: 500; color: var(--canvas-heading);",
+                    TextStyle::sans(13.0, 500.0),
                 )}
                 {stream_status(stream)}
             }
@@ -599,20 +568,21 @@ fn stream_attrs(stream: &GuiSnapcastStreamFrame) -> Vec<Attribute> {
 }
 
 /// A stream's status line: the Snapserver's own word in green while the stream
-/// plays and in the secondary grey while it does not, `None` while the server
+/// plays and in the dimmer tone while it does not, `None` while the server
 /// reports none.
 fn stream_status(stream: &GuiSnapcastStreamFrame) -> Element {
     let tone = if stream.status.as_deref() == Some("playing") {
         "var(--canvas-accent)"
     } else {
-        "var(--ef-grey2)"
+        "var(--canvas-faint)"
     };
     match &stream.status {
         Some(status) => rsx! {
             Truncate {
                 text: status.clone(),
-                css: format!("{} color: {tone};", TypeRole::SmallProse.css()),
-                style: TypeRole::SmallProse.text_style(),
+                class: "font-mono".to_owned(),
+                css: format!("font-size: 11px; color: {tone};"),
+                style: TextStyle::mono(11.0, 400.0),
                 attrs: vec![Attribute::new(
                     "data-snapcast-stream-status",
                     status.clone(),
@@ -630,18 +600,14 @@ fn stream_status(stream: &GuiSnapcastStreamFrame) -> Element {
 /// case reads.
 ///
 /// Each line paints through [`Truncate`], so a line the metadata column cuts
-/// ends in `…`. The title is a name, so it paints the semibold body role; the
-/// artist and the album are captions, so they paint the small prose role (D1 of
-/// `gui-ui-refresh`). Each measure takes the role its line paints.
+/// ends in `…`. The title names no type of its own, so it paints at the
+/// document's default size, which the measure mirrors.
 fn stream_metadata(stream: &GuiSnapcastStreamFrame) -> Element {
-    let title_role = TypeRole::BodyStrong;
-    let caption_role = TypeRole::SmallProse;
     rsx! {
         if let Some(title) = stream.title.as_deref() {
             Truncate {
                 text: title.to_owned(),
-                css: title_role.css().to_owned(),
-                style: title_role.text_style(),
+                style: TextStyle::sans(STREAM_TITLE_FONT_PX, 400.0),
                 attrs: vec![Attribute::new(
                     "data-snapcast-stream-title",
                     title,
@@ -653,11 +619,8 @@ fn stream_metadata(stream: &GuiSnapcastStreamFrame) -> Element {
         if let Some(artist) = stream.artist.as_deref() {
             Truncate {
                 text: artist.to_owned(),
-                css: format!(
-                    "{} color: var(--canvas-type-secondary);",
-                    caption_role.css()
-                ),
-                style: caption_role.text_style(),
+                css: "font-size: 12px; color: var(--canvas-type-secondary);".to_owned(),
+                style: TextStyle::sans(12.0, 400.0),
                 attrs: vec![Attribute::new(
                     "data-snapcast-stream-artist",
                     artist,
@@ -669,8 +632,8 @@ fn stream_metadata(stream: &GuiSnapcastStreamFrame) -> Element {
         if let Some(album) = stream.album.as_deref() {
             Truncate {
                 text: album.to_owned(),
-                css: format!("{} color: var(--canvas-muted);", caption_role.css()),
-                style: caption_role.text_style(),
+                css: "font-size: 12px; color: var(--canvas-muted);".to_owned(),
+                style: TextStyle::sans(12.0, 400.0),
                 attrs: vec![Attribute::new(
                     "data-snapcast-stream-album",
                     album,

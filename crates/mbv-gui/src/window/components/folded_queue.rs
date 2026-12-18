@@ -19,7 +19,6 @@ use crate::window::components::control::icon_button::{IconButton, IconButtonLook
 use crate::window::playhead::{Playhead, queue_finish_text};
 use crate::window::sections::Sections;
 use crate::window::theme::role_var;
-use crate::window::tokens::TypeRole;
 
 /// The folded queue's one line: the Queue label, the remaining count, the
 /// finish clock at the trailing edge, and the expand control.
@@ -32,24 +31,6 @@ pub fn FoldedQueue() -> Element {
     // The queue's finish clock, `None` while no finish facts hold or the
     // summary carries no tail (design D5).
     let queue_finish = queue_finish_text(playhead.finish.cloned(), summary.tail_secs);
-    // The line's type (D1 of `gui-ui-refresh`): the Queue label is a section
-    // label, so it paints the label role, and the remaining count and the finish
-    // clock are numbers, so they keep the mono face at the small number role.
-    let label_style = format!(
-        "{} color: {};",
-        TypeRole::Label.css(),
-        role_var(GuiRole::TextMuted)
-    );
-    let remaining_style = format!(
-        "{} color: {};",
-        TypeRole::SmallNumber.css(),
-        role_var(GuiRole::TextSecondary)
-    );
-    let finish_style = format!(
-        "{} color: {};",
-        TypeRole::SmallNumber.css(),
-        role_var(GuiRole::TextMuted)
-    );
 
     rsx! {
         // The folded queue's one line, on the queue box's fill and its
@@ -59,20 +40,21 @@ pub fn FoldedQueue() -> Element {
             class: "flex shrink-0 items-center overflow-hidden whitespace-nowrap",
             style: "height: var(--mbv-cell-row); margin-inline: calc(var(--mbv-cell-col) * 2); padding-inline: calc(var(--mbv-cell-col) * 2); gap: var(--mbv-cell-col); background: var(--mbv-queuePanel);",
             span {
-                style: "{label_style}",
+                class: "text-xs font-semibold tracking-widest uppercase",
+                style: "color: {role_var(GuiRole::TextMuted)};",
                 "Queue"
             }
             span {
-                class: "tabular-nums",
-                style: "{remaining_style}",
+                class: "font-mono text-xs tabular-nums",
+                style: "color: {role_var(GuiRole::TextSecondary)};",
                 "data-remaining": "",
                 "{summary.remaining}"
             }
             span { class: "flex-1" }
             if let Some(finish) = queue_finish {
                 span {
-                    class: "tabular-nums",
-                    style: "{finish_style}",
+                    class: "font-mono text-xs tabular-nums",
+                    style: "color: {role_var(GuiRole::TextMuted)};",
                     "data-finish-clock": "",
                     "{finish}"
                 }

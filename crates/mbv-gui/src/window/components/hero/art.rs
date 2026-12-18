@@ -20,7 +20,6 @@ use crate::bridge::frame::library::GuiArtShapeFrame;
 use crate::window::components::art_image::ArtImage;
 use crate::window::components::hero::frame::own;
 use crate::window::theme::canvas_var;
-use crate::window::tokens::TypeRole;
 
 /// The box height per arm while art loads, in CSS pixels: the aspect the
 /// artwork shape reserves. Paintable art takes its height from its own aspect
@@ -171,9 +170,6 @@ pub(in crate::window::components::hero) fn LibraryHeroArt(props: LibraryHeroArtP
         .placeholder
         .unwrap_or_else(|| DEFAULT_PLACEHOLDER.to_owned());
     let muted = canvas_var("muted");
-    // The box's text is a caption, so it paints the small prose role (D1 of
-    // `gui-ui-refresh`).
-    let placeholder_type = TypeRole::SmallProse.css();
     let attrs = box_attrs(props.attr, props.art.as_ref(), props.shape);
 
     rsx! {
@@ -193,7 +189,8 @@ pub(in crate::window::components::hero) fn LibraryHeroArt(props: LibraryHeroArtP
                         style: "width: 100%; height: auto;".to_owned(),
                         fallback: Some(rsx! {
                             span {
-                                style: "{placeholder_type} color: {muted};",
+                                class: "font-mono",
+                                style: "font-size: 13px; color: {muted};",
                                 "{placeholder}"
                             }
                         }),

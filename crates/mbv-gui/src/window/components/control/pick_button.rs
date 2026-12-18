@@ -15,7 +15,6 @@ use dioxus_native::prelude::*;
 use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint, glyph_box};
 use crate::window::components::control::style::{ControlFace, control_style, press};
 use crate::window::components::cursor_reveal::cursor_reveal;
-use crate::window::tokens::TypeRole;
 use crate::window::truncate::{TextStyle, Truncate};
 
 /// The pick button's look: the row's raised box, or a Settings form's field box.
@@ -37,11 +36,12 @@ impl PickLook {
         }
     }
 
-    /// The value's measure: the body role every look paints (D1 of
-    /// `gui-ui-refresh`), so the value reads as the control's own text.
+    /// The value's measure style: the look's font size and weight, which its
+    /// control tokens paint as well.
     fn text(self) -> TextStyle {
         match self {
-            Self::Row | Self::Field => TypeRole::Body.text_style(),
+            Self::Row => TextStyle::sans(13.0, 400.0),
+            Self::Field => TextStyle::mono(13.0, 400.0),
         }
     }
 }

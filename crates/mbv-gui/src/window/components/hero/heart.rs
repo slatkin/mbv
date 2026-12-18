@@ -55,7 +55,7 @@ pub fn HeroHeart(props: HeroHeartProps) -> Element {
         button {
             "type": "button",
             class: "flex flex-none items-center justify-center",
-            style: "width: 36px; height: 36px; padding: 0; --hover-veil: transparent; background: none; border: none; color: {color}; cursor: pointer;",
+            style: "width: 32px; height: 32px; padding: 0; --hover-veil: transparent; background: none; border: none; color: {color}; cursor: pointer;",
             "aria-label": label,
             "aria-pressed": if favourite { "true" } else { "false" },
             // The heart is an icon-only control, so it names its short action

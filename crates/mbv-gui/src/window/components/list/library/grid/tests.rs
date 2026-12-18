@@ -291,8 +291,8 @@ fn tile_document() -> DioxusDocument {
 /// Contract (design D9, task 6.2): every tile of a tile row paints as its own
 /// tile — its art box in its own media shape (2:3 for the video item, square for
 /// the audio one), its title beneath it, its own played or unplayed mark, the
-/// resume run along its art's bottom edge, its own fill, and its own acts — so no
-/// tile is lost behind the first one of the row.
+/// played look, the resume run along its art's bottom edge, its own fill, and
+/// its own acts — so no tile is lost behind the first one of the row.
 #[test]
 fn a_tile_row_paints_every_tile_with_its_own_marks_and_acts() {
     let doc = tile_document();
@@ -351,6 +351,12 @@ fn a_tile_row_paints_every_tile_with_its_own_marks_and_acts() {
         marked_texts(&doc, "data-list-title"),
         vec![PLAYED_TITLE.to_owned(), PARTLY_TITLE.to_owned()],
         "the tiles did not paint their own titles beneath their art"
+    );
+    let title_styles = marked_values(&doc, "data-list-title", "style");
+    assert!(
+        title_styles[0].contains("font-weight: 400")
+            && title_styles[1].contains("font-weight: 600"),
+        "the played look did not reach the tiles' titles: {title_styles:?}"
     );
 
     assert_eq!(

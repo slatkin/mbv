@@ -8,9 +8,7 @@
 //! which is drawn for `mbv` (see `SUBSONIC_PATH`). Most marks paint
 //! their brand hex; Patreon and the Lucide RSS mark
 //! paint the theme's heading colour, because the brand black does not show on a
-//! dark theme. A mark a Library destination paints takes the destination's
-//! accent instead (design D4 of `gui-ui-refresh`). The colour goes on the
-//! svg's computed `color` and the path
+//! dark theme. The colour goes on the svg's computed `color` and the path
 //! fills with `currentColor`, because usvg cannot resolve a `var()` in a
 //! `fill` attribute (`window/icons.rs` holds the reason).
 //!
@@ -23,8 +21,6 @@
 use dioxus_native::prelude::*;
 use mbv_feed::FeedPlatform;
 
-use crate::bridge::frame::library::GuiLibraryAccent;
-use crate::bridge::frame::list::GuiServiceMarkFrame;
 use crate::window::icons::{House, Rss};
 use crate::window::theme::canvas_var;
 
@@ -174,41 +170,6 @@ impl ServiceMark {
     }
 }
 
-impl From<GuiServiceMarkFrame> for ServiceMark {
-    fn from(mark: GuiServiceMarkFrame) -> Self {
-        match mark {
-            GuiServiceMarkFrame::Home => Self::Home,
-            GuiServiceMarkFrame::Emby => Self::Emby,
-            GuiServiceMarkFrame::Audiobookshelf => Self::Audiobookshelf,
-            GuiServiceMarkFrame::Subsonic => Self::Subsonic,
-            GuiServiceMarkFrame::Rss => Self::Rss,
-            GuiServiceMarkFrame::Feed(platform) => Self::Feed(platform),
-        }
-    }
-}
-
-/// A Library destination's mark in its accent (design D4 of `gui-ui-refresh`):
-/// the top bar's tab mark, and the Mini arrangement's destination row mark.
-/// The part that paints it writes [`AccentMark::accent_style`] on its own box,
-/// so the mark and the active tab's underline read the one `--library-accent`
-/// property.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AccentMark {
-    /// The Service or Feed platform mark.
-    pub mark: ServiceMark,
-    /// The destination's accent.
-    pub accent: GuiLibraryAccent,
-}
-
-impl AccentMark {
-    /// The declaration that writes the accent as the box's own
-    /// `--library-accent`, which the mark and the active tab's underline read.
-    #[must_use]
-    pub fn accent_style(self) -> String {
-        format!("--library-accent: {};", self.accent.var())
-    }
-}
-
 /// What one mark paints: the simple-icons slug the `data-library-list-mark`
 /// hook carries, the accessible name, and how the glyph fills.
 struct MarkPaint {
@@ -277,33 +238,14 @@ pub fn SnapcastGlyph(size: u16) -> Element {
     }
 }
 
-/// How a mark's glyph fills (design D4 of `gui-ui-refresh`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum MarkInk {
-    /// The mark's own colour: its brand hex, or the theme's heading colour.
-    #[default]
-    Brand,
-    /// The Library destination's accent: the `--library-accent` property the
-    /// part that paints the mark writes on its own box.
-    Accent,
-}
-
-/// The mark of `mark`, `size` CSS pixels square, in `ink`.
+/// The mark of `mark`, `size` CSS pixels square.
 #[component]
-pub fn ServiceMarkIcon(
-    mark: ServiceMark,
-    #[props(default = 18)] size: u16,
-    #[props(default)] ink: MarkInk,
-) -> Element {
+pub fn ServiceMarkIcon(mark: ServiceMark, #[props(default = 18)] size: u16) -> Element {
     let MarkPaint { slug, label, fill } = mark.paint();
     let (color, path, lucide) = match fill {
         Fill::Brand { color, path } => (color.to_owned(), Some(path), None),
         Fill::Heading(path) => (canvas_var("heading"), Some(path), None),
         Fill::Lucide(icon) => (canvas_var("heading"), None, Some(icon)),
-    };
-    let color = match ink {
-        MarkInk::Brand => color,
-        MarkInk::Accent => "var(--library-accent)".to_owned(),
     };
     match path {
         Some(path) => rsx! {

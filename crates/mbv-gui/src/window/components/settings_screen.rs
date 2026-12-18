@@ -7,8 +7,8 @@
 //! Queue column's dragged width and its collapse toggle, and paints no
 //! divider. Below the `libraryArrangement` Mini threshold only the pane that
 //! holds the keyboard shows. The content is the canvas `main`: 32 px by 48 px
-//! padding, a centered 900 px width, an 18 px gap, and the section's name as the
-//! content title. The root carries `min-w-0 flex-1`: the window root gives it a row
+//! padding, a centered 900 px width, an 18 px gap, and the section's name as a
+//! mono caps title (the Sources mockup, 2026-12-02). The root carries `min-w-0 flex-1`: the window root gives it a row
 //! of a flex container, so without them the screen shrinks to its content
 //! width instead of taking the canvas (live finding, Settings screen).
 //!
@@ -48,7 +48,6 @@ use crate::window::settings::entries::SettingsEntry;
 use crate::window::settings::state::{
     SettingsPane, SettingsState, current_settings_entries, cursor_entry_id,
 };
-use crate::window::tokens::TypeRole;
 
 /// Each section's sidebar and title label. The Services header labels the
 /// sidebar group and no content title: the header is never the open section
@@ -342,9 +341,6 @@ pub fn SettingsScreen(props: SettingsScreenProps) -> Element {
     let mini = props.arrangement == GuiArrangement::Mini;
     let pane = settings.ui.cloned().pane;
     let press_settings = settings;
-    // The section's name is the screen's own title, so it paints the title role
-    // (D1 of `gui-ui-refresh`): a title reads sans, not the mockup's mono caps.
-    let title = TypeRole::Title.css();
     rsx! {
         div {
             class: "flex h-full min-h-0 min-w-0 flex-1 flex-col",
@@ -389,7 +385,8 @@ pub fn SettingsScreen(props: SettingsScreenProps) -> Element {
                                     ServiceMarkIcon { mark: *mark, size: 22 }
                                 }
                                 h1 {
-                                    style: "margin: 0; {title} color: var(--canvas-heading);",
+                                    class: "font-mono",
+                                    style: "margin: 0; font-size: 14px; font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; color: var(--canvas-heading);",
                                     "data-settings-content-title": "",
                                     "{label}"
                                 }

@@ -7,8 +7,7 @@
 //!
 //! The section carries the shown list and Hero, and the top bar's destination
 //! tabs. Each is a neutral value: a list frame names no destination, a Hero
-//! frame names no destination, and a tab is a position, a label, a Service
-//! mark, and an accent.
+//! frame names no destination, and a tab is a position and a label.
 
 use crate::gui_core::{
     GuiArtShape, GuiLibraryArtwork, GuiLibraryMenuItem, GuiLibraryTab, GuiRowArt, GuiRowMediaKind,
@@ -22,7 +21,7 @@ use super::hero::GuiHeroFrame;
 use super::list::{
     GUI_RAIL_LETTERS, GuiLetterFrame, GuiLettersFrame, GuiListFrame, GuiListRowFrame,
     GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowMediaKind as NeutralRowMediaKind,
-    GuiRowRole, GuiRowThumbFrame, GuiServiceMarkFrame,
+    GuiRowRole, GuiRowThumbFrame,
 };
 use super::summary::GuiSummaryFrame;
 
@@ -45,10 +44,6 @@ pub struct GuiLibrarySection {
     /// presented tabs; `None` for Home, Feeds, and every destination the GUI
     /// does not present.
     pub current_tab: Option<usize>,
-    /// The active destination's accent (design D4), which the window writes as
-    /// the panel's `--library-accent`: the one colour the destination's tab and
-    /// its small marks paint in. `None` on Home, which presents no tab.
-    pub accent: Option<GuiLibraryAccent>,
     /// Whether the Home destination is active: the top bar's Home control and
     /// the Mini view's toggle read it (Home is no tab, so `current_tab`
     /// cannot answer it).
@@ -59,33 +54,13 @@ pub struct GuiLibrarySection {
     pub reveal_panel: u64,
 }
 
-/// The one colour a Library destination's tab and its small marks paint in
-/// (design D4). The core decides which accent a destination kind takes, and
-/// the window maps each variant to its own `--accent-*` tokens, so the window
-/// names no destination and the accent stays its own concept.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GuiLibraryAccent {
-    Orange,
-    Blue,
-    Red,
-    Purple,
-    Yellow,
-    Aqua,
-    Green,
-}
-
-/// One destination tab of the top bar (design D2, D4).
+/// One destination tab of the top bar (design D2).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiLibraryTabFrame {
     /// The tab position the open-destination command takes, where 0 is Home.
     pub position: usize,
     /// The tab's label: the library's display name.
     pub label: String,
-    /// The Service mark the tab paints before its label, which is the mark the
-    /// destination's list header paints.
-    pub mark: GuiServiceMarkFrame,
-    /// The accent the tab paints its mark and its active underline in.
-    pub accent: GuiLibraryAccent,
 }
 
 impl From<GuiLibraryTab> for GuiLibraryTabFrame {
@@ -93,8 +68,6 @@ impl From<GuiLibraryTab> for GuiLibraryTabFrame {
         Self {
             position: tab.position,
             label: tab.label,
-            mark: tab.mark,
-            accent: tab.accent,
         }
     }
 }

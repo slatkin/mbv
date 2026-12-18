@@ -16,15 +16,10 @@
 //!
 //! The column header row takes no press: `#`, `TITLE`, and `TIME` name the
 //! columns, and no control hides in them (design D4).
-//!
-//! The names are labels, so they paint the label role (D1 of `gui-ui-refresh`):
-//! the mono face in caps at the scale's tracking, and no size, weight, or face
-//! of their own.
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::GuiListFrame;
-use crate::window::tokens::TypeRole;
 
 use super::fit::WorkspaceFit;
 use super::heights::WORKSPACE_HEADER_HEIGHT;
@@ -39,7 +34,6 @@ pub(super) fn workspace_header(
     fit: WorkspaceFit,
     look: WorkspaceLook,
 ) -> Element {
-    let names = TypeRole::Label.css();
     rsx! {
         div {
             class: "flex-none",
@@ -47,8 +41,8 @@ pub(super) fn workspace_header(
             "data-workspace-header": "",
             if frame.notice.is_none() && look == WorkspaceLook::Table {
                 div {
-                    class: "grid items-center",
-                    style: "{fit.grid()} height: {WORKSPACE_HEADER_HEIGHT}px; padding: 0 12px; border-bottom: 1px solid var(--canvas-border); {names} color: var(--canvas-type-label);",
+                    class: "grid items-center font-mono",
+                    style: "{fit.grid()} height: {WORKSPACE_HEADER_HEIGHT}px; padding: 0 12px; border-bottom: 1px solid var(--canvas-border); font-size: 12px; letter-spacing: 0.08em; color: var(--canvas-type-label);",
                     "data-workspace-columns": "",
                     span { "#" }
                     span { "TITLE" }

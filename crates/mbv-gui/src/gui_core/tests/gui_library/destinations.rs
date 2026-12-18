@@ -9,8 +9,6 @@
 //! that file stays within its line ceiling.
 
 use super::*;
-use crate::bridge::frame::library::GuiLibraryAccent;
-use crate::bridge::frame::list::GuiServiceMarkFrame;
 use crate::gui_core::gui_library::{
     GuiEmbyDestination, collections_for_test, destination_of, emby_destinations, members,
 };
@@ -269,14 +267,10 @@ fn an_aggregate_presents_one_frame_with_its_name_at_its_first_members_position()
             GuiLibraryTab {
                 position: 1,
                 label: "music".to_string(),
-                mark: GuiServiceMarkFrame::Emby,
-                accent: GuiLibraryAccent::Aqua,
             },
             GuiLibraryTab {
                 position: 2,
                 label: "Movies".to_string(),
-                mark: GuiServiceMarkFrame::Emby,
-                accent: GuiLibraryAccent::Orange,
             },
         ],
         "one aggregate frame named by the type at the first member's position"
@@ -308,20 +302,14 @@ fn the_tabs_present_every_emby_library_in_catalog_order() {
             GuiLibraryTab {
                 position: 1,
                 label: "Music A".to_string(),
-                mark: GuiServiceMarkFrame::Emby,
-                accent: GuiLibraryAccent::Aqua,
             },
             GuiLibraryTab {
                 position: 2,
                 label: "Movies".to_string(),
-                mark: GuiServiceMarkFrame::Emby,
-                accent: GuiLibraryAccent::Orange,
             },
             GuiLibraryTab {
                 position: 3,
                 label: "Music B".to_string(),
-                mark: GuiServiceMarkFrame::Emby,
-                accent: GuiLibraryAccent::Aqua,
             },
         ],
         "every Emby library presents a tab, and the positions are the open command's"

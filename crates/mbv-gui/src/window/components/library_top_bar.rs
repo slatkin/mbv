@@ -78,7 +78,6 @@ use crate::window::pin::state::PinState;
 use crate::window::pointer_target::PointerZone;
 use crate::window::resize::PanelWidthsStore;
 use crate::window::sections::Sections;
-use crate::window::service_mark::{AccentMark, ServiceMark};
 
 /// A header press the root answers (design D7 *Header*, D8). A destination
 /// control names its position; the Playlists icon names its screen's state
@@ -149,9 +148,7 @@ const DESTINATIONS_LABEL: &str = "Libraries";
 const PLAYLISTS_DROPDOWN_KEY: &str = "playlists";
 
 /// The destination dropdown's rows: one per tab in catalog order, plus
-/// Playlists (since the Playlists icon is hidden in Mini view). A tab's row
-/// paints the same Service mark in the same accent as the tab it replaces
-/// (design D4).
+/// Playlists (since the Playlists icon is hidden in Mini view).
 fn destination_rows(
     tabs: &[GuiLibraryTabFrame],
     current_tab: Option<usize>,
@@ -165,10 +162,6 @@ fn destination_rows(
                 label: tab.label.clone(),
                 key: Some(tab.position.to_string()),
                 mark: Some(MenuMark::Radio(selected)),
-                service_mark: Some(AccentMark {
-                    mark: ServiceMark::from(tab.mark),
-                    accent: tab.accent,
-                }),
                 mark_attrs: vec![Attribute::new(
                     "data-library-destinations-mark",
                     "",
@@ -549,10 +542,6 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
                         label: tab.label.clone(),
                         current: Some(tab.position) == props.current_tab,
                         glyph: None,
-                        mark: Some(AccentMark {
-                            mark: ServiceMark::from(tab.mark),
-                            accent: tab.accent,
-                        }),
                         onpress: Callback::new(move |()| {
                             open_destination(&tab_library, position, tab_opened);
                         }),

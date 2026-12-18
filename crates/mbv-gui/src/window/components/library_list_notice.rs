@@ -10,8 +10,6 @@
 
 use dioxus_native::prelude::*;
 
-use crate::window::tokens::TypeRole;
-
 /// The props of the notice (the `LibraryListNotice` props, in order).
 #[derive(Props, Debug, Clone, PartialEq)]
 pub struct LibraryListNoticeProps {
@@ -21,19 +19,15 @@ pub struct LibraryListNoticeProps {
     pub attr: &'static str,
 }
 
-/// The notice, in the body role the list's own notice line paints.
+/// The notice.
 #[component]
 pub fn LibraryListNotice(props: LibraryListNoticeProps) -> Element {
     let attrs = vec![Attribute::new(props.attr, "", None, false)];
-    let style = format!(
-        "height: 36px; padding: 0 16px; {} color: var(--canvas-muted);",
-        TypeRole::Body.css()
-    );
 
     rsx! {
         div {
             class: "flex flex-none items-center",
-            style: "{style}",
+            style: "height: 36px; padding: 0 16px; font-size: 14px; color: var(--canvas-muted);",
             ..attrs,
             "{props.text}"
         }

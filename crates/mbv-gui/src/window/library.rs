@@ -9,9 +9,6 @@ pub mod reset;
 pub mod search;
 pub mod state;
 
-/// The Library row-title weight, in CSS font-weight units: what every Library
-/// row title hands `title_role`, which reads it as the type scale's
-/// `BodyMedium` role (D1 of `gui-ui-refresh`). The scale's own size, weight, and
-/// face live in `assets/app.css`, so this names the role a row title takes, not
-/// the type it paints.
+/// The Library row-title weight, in CSS font-weight units: one value for
+/// every Library row title, tree and flat, painted and measured.
 pub const LIBRARY_ROW_TITLE_WEIGHT: f32 = 500.0;

@@ -24,6 +24,7 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::list::{
     GuiChoiceEntryFrame, GuiChoiceFrame, GuiChoiceKey, GuiChoiceMarkFrame, GuiHeaderSwitchFrame,
     GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId,
+    GuiServiceMarkFrame,
 };
 use crate::bridge::intent::{GuiListAct, GuiListHeaderAct, GuiListIntent};
 use crate::gui_core::{GuiListLayout, GuiListSortFrame};
@@ -133,13 +134,13 @@ fn paints_band(header: &GuiListHeaderFrame) -> bool {
         || header.refresh.paints()
 }
 
-/// The heading's slot (design D6, D7): a Service mark, or Home's text title. The
-/// mark paints alone, with no destination name beside it (user decision 3 of
-/// `gui-ui-refresh`).
+/// The heading's slot (design D6): a Service mark, or Home's text title.
 fn heading_slot(heading: &GuiListHeadingFrame) -> BarSlot {
     match heading {
-        GuiListHeadingFrame::Mark { mark, .. } => {
-            BarSlot::Mark(BarMark::new(ServiceMark::from(*mark)))
+        GuiListHeadingFrame::Mark { mark, name } => {
+            let mark = service_mark(*mark);
+            let name = name.clone().unwrap_or_else(|| mark.label().to_owned());
+            BarSlot::Mark(BarMark::named(mark, name))
         }
         GuiListHeadingFrame::Title(title) => BarSlot::Text(
             BarText::ink(title.clone(), BarInk::Heading).attrs(vec![Attribute::new(
@@ -149,6 +150,18 @@ fn heading_slot(heading: &GuiListHeadingFrame) -> BarSlot {
                 false,
             )]),
         ),
+    }
+}
+
+/// The window's mark for a frame's Service mark (design D6).
+fn service_mark(mark: GuiServiceMarkFrame) -> ServiceMark {
+    match mark {
+        GuiServiceMarkFrame::Home => ServiceMark::Home,
+        GuiServiceMarkFrame::Emby => ServiceMark::Emby,
+        GuiServiceMarkFrame::Audiobookshelf => ServiceMark::Audiobookshelf,
+        GuiServiceMarkFrame::Subsonic => ServiceMark::Subsonic,
+        GuiServiceMarkFrame::Rss => ServiceMark::Rss,
+        GuiServiceMarkFrame::Feed(platform) => ServiceMark::Feed(platform),
     }
 }
 
@@ -319,7 +332,6 @@ fn layout_control(layout: GuiListLayout, send: Callback<GuiListAct>) -> BarSlot 
             label: name.to_owned(),
             current: choice == layout,
             glyph: Some(ControlGlyph::ListLayout(choice)),
-            mark: None,
             attrs: vec![Attribute::new(
                 "data-library-layout-choice",
                 hook,
@@ -358,7 +370,6 @@ fn view_switch_control(switch: &GuiHeaderSwitchFrame, send: Callback<GuiListAct>
                 label: option.label.clone(),
                 current: option.active,
                 glyph: None,
-                mark: None,
                 attrs: vec![
                     Attribute::new("data-library-view-choice", key.as_str(), None, false),
                     Attribute::new("aria-label", option.label.clone(), None, false),
@@ -388,7 +399,6 @@ fn sort_control(sort: &GuiListSortFrame, send: Callback<GuiListAct>) -> BarSlot 
             label: choice.label().to_owned(),
             current: choice == active,
             glyph: None,
-            mark: None,
             attrs: vec![
                 Attribute::new("data-library-sort-choice", choice.label(), None, false),
                 Attribute::new(

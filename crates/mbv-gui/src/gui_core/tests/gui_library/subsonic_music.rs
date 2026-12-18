@@ -8,8 +8,6 @@
 //! so no request leaves the process.
 
 use super::*;
-use crate::bridge::frame::library::GuiLibraryAccent;
-use crate::bridge::frame::list::GuiServiceMarkFrame;
 use crate::gui_core::gui_library::store::refetch_group_albums;
 use crate::gui_core::gui_library::{
     music_destination_of, music_members, presented_destinations, subsonic_destinations,
@@ -130,8 +128,6 @@ fn one_subsonic_folder_presents_one_music_destination() {
             tabs: vec![GuiLibraryTab {
                 position: 1,
                 label: format!("Music {FOLDER_A}"),
-                mark: GuiServiceMarkFrame::Subsonic,
-                accent: GuiLibraryAccent::Aqua,
             }],
             current: None,
         },

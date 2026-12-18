@@ -174,10 +174,6 @@ handshake refuses an Owner with a different build id.
 - The stylesheet is `assets/app.css`; the committed Tailwind CSS v4 output is
   `assets/app.generated.css`. A class added to the Rust sources needs
   `make gui-css` before its commit. Never hand-edit the generated file.
-- A text size, weight, or face comes from `TypeRole`, and a colour comes from
-  `src/window/tokens.rs`: an `EfToken` through `ef_var`, or a destination's
-  `--library-accent`. The values are the `--type-*`, `--ef-*`, and `--accent-*`
-  blocks of `assets/app.css`. Paint no literal text size, weight, or hex.
 - Icons are Lucide only, drawn as inline SVG. The ellipsis is drawn by mbv:
   Blitz does not paint `text-overflow`, so a box that can overflow uses
   `Truncate`. Never use `:has()`: one invalid selector drops its whole

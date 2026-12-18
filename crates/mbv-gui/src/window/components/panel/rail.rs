@@ -45,7 +45,6 @@ use crate::window::launch::{RedockEvent, ShellCommand};
 use crate::window::playhead::Playhead;
 use crate::window::sections::Sections;
 use crate::window::theme::role_var;
-use crate::window::tokens::TypeRole;
 
 /// The ring's geometry: the size and stroke the rail paints around the artwork.
 /// Both are numbers the played arc's `stroke-dasharray` is computed from, so they
@@ -211,17 +210,12 @@ pub(super) fn CollapsedRail(props: CollapsedRailProps) -> Element {
             if show_remaining {
                 // The remaining time: the same `-M:SS` the expanded
                 // scrubber's right end paints, from the playhead's
-                // prediction (design D5). The time is a number, so it paints
-                // the small number role (design D1 of `gui-ui-refresh`). The
-                // rail paints a literal `-` until the collapsed-states work
-                // picks the canvas's U+2212 convention up.
+                // prediction (design D5). The rail paints a literal `-`
+                // until the collapsed-states work picks the canvas's U+2212
+                // convention up.
                 span {
-                    class: "tabular-nums",
-                    style: format!(
-                        "{} color: {};",
-                        TypeRole::SmallNumber.css(),
-                        role_var(GuiRole::PlaybackMetaFg)
-                    ),
+                    class: "font-mono text-xs tabular-nums",
+                    style: "color: {role_var(GuiRole::PlaybackMetaFg)};",
                     "data-remaining": "",
                     "-{remaining}"
                 }

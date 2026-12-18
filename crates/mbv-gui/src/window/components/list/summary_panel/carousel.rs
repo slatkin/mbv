@@ -1,24 +1,22 @@
-//! The summary panel's Carousel body (design D6 of `gui-ui-refresh`): the
-//! horizontal strip of media-shaped cards inside the panel's fixed `152 px`
-//! body, with its wheel stepping.
+//! The summary panel's Carousel body (design D3 of `library-summary-panel`):
+//! the horizontal strip of media-shaped cards inside the panel's fixed `220 px`
+//! body, with its `<` and `>` stepping controls and its wheel stepping.
 //!
 //! The cards are sized by the frame's art shape ([`GuiSummaryArtShape`]): the
 //! track reports its border-box width, and the number of cards it shows follows
 //! from the shape's target width, never fewer than [`MIN_CARDS`], so a narrow
 //! Library still shows three cards and a wider one shows more
 //! ([`visible_cards`]). Every card keeps the body's one height whatever its
-//! width, because the height is design D6's and the width is the track's.
+//! width, because the height is design D3's and the width is the track's.
 //!
-//! Stepping is one item at a time, from the panel header's previous and next
-//! controls ([`Strip`]) or from the wheel over the strip: a playable tab steps
-//! the pick by one card and sends the [`GuiListAct::Press`] the core selects and
-//! shows in the Hero, while a display-only tab — Shows Upcoming, whose premieres
-//! take no selection — shifts the strip's window and sends nothing ([`Step`]).
-//! The strip takes the panel's full content width: no gutter shoulders it. A
-//! card is one row of the panel's list: its press, double-click, right-press,
-//! and hover Play/Enqueue are the ones every other row paints, its acts name
-//! the panel's own list identity, and its face — the art, the band, and the
-//! play state's mark — is [`card`]'s (design D5).
+//! Stepping is one item at a time, from the `<` and `>` controls or from the
+//! wheel over the strip: a playable tab steps the pick by one card and sends
+//! the [`GuiListAct::Press`] the core selects and shows in the Hero, while a
+//! display-only tab — Shows Upcoming, whose premieres take no selection —
+//! shifts the strip's window and sends nothing ([`Step`]). A card is one row of
+//! the panel's list: its press, double-click, right-press, hover Play/Enqueue,
+//! played mark, and resume run are the ones every other row paints, and its
+//! acts name the panel's own list identity.
 //!
 //! The strip reports the cards it paints, with a window either side, as
 //! [`GuiListAct::RowsInView`] on the panel's list, so the core fetches the
@@ -26,25 +24,33 @@
 //! a Thumbnails tile does (design D3).
 
 use std::collections::hash_map::DefaultHasher;
+use std::fmt::Write as _;
 use std::hash::{Hash as _, Hasher as _};
 use std::sync::Arc;
 
 use dioxus_native::prelude::dioxus_html::geometry::WheelDelta;
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::{GuiListRowFrame, GuiRowKey};
+use crate::bridge::frame::list::{GuiListRowFrame, GuiRowKey, GuiRowThumbFrame};
 use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame};
 use crate::bridge::intent::GuiListAct;
-use crate::window::components::list::ListSink;
+use crate::window::components::art_image::ArtImage;
+use crate::window::components::control::glyph::ControlGlyph;
+use crate::window::components::control::icon_button::{IconButton, IconButtonLook};
+use crate::window::components::list::geometry::TREE_GAP_PX;
 use crate::window::components::list::row::LIST_TOKENS;
 use crate::window::components::list::viewport::{ListWindow, in_view_span};
+use crate::window::components::list::{ListSink, RowFill, RowSender, RowState};
+use crate::window::components::play_mark::{PlayMark, RowPlay, episode_progress};
+use crate::window::components::tree_row::TREE_ROW_FONT_PX;
 use crate::window::layout::width_resize;
+use crate::window::library::LIBRARY_ROW_TITLE_WEIGHT;
 use crate::window::sections::SectionRef;
+use crate::window::theme::canvas_var;
+use crate::window::truncate::{TextStyle, Truncate};
 
-use self::card::{CardFacts, card};
+use super::super::host;
 use super::summary_sink;
-
-mod card;
 
 /// The cards a strip never falls below, in cards (design D3): a narrow Library
 /// paints three, and the count only grows with the track's width.
@@ -56,28 +62,77 @@ const MIN_CARDS: u16 = 3;
 /// geometry scales by.
 const MAX_CARDS: u16 = 64;
 
-/// The gap between two cards, in logical pixels (design D5): the panel's own
-/// gap, not the tree's row gap, so the cards read as the strip's slots.
-const CARD_GAP_PX: f32 = 16.0;
+/// The gap between two cards, in logical pixels (design D3): the tree's own row
+/// gap, so the panel's strip and the destination's rows keep one 10 px rhythm.
+const CARD_GAP_PX: f32 = TREE_GAP_PX;
+
+/// One card's height, in logical pixels (design D3): the art box and the title
+/// band, inside the body's `220 px` with its `8 px` padding above and below.
+const CARD_HEIGHT_PX: f32 = 204.0;
+
+/// The card's art box height, in logical pixels (design D3).
+const CARD_ART_HEIGHT_PX: f32 = 148.0;
+
+/// The card art box's corner radius, in logical pixels: the row thumb's own.
+const CARD_RADIUS_PX: f32 = 3.0;
+
+/// The media kind icon's size inside a card with no image, in CSS pixels.
+const CARD_ICON_PX: u16 = 16;
+
+/// The resume run's height along the art box's bottom edge, in logical pixels:
+/// the row thumb's own.
+const CARD_PROGRESS_PX: f32 = 3.0;
+
+/// The card band's subtitle's size, in CSS pixels.
+const CARD_SUBTITLE_FONT_PX: f32 = 12.0;
 
 /// The accumulated pixel delta a trackpad gesture crosses before stepping the
 /// strip by one card: keeps two-finger horizontal swipes smooth and controllable
 /// rather than stepping on every small pixel event.
 const WHEEL_STEP_PX: f64 = 48.0;
 
-/// The track's box (design D6): the strip takes the panel's full content width,
-/// so no gutter shoulders it.
+/// The track's box (design D3): the strip's width, measured between the two
+/// gutters.
 const TRACK_STYLE: &str = concat!(
     "flex: 1 1 0%; min-width: 0; height: 100%; display: flex; ",
     "align-items: center; overflow: hidden;",
 );
 
-/// The cards' run (design D6): one card width each, at the [`CARD_GAP_PX`] gap
-/// its `16 px` names, inside the body's `8 px` padding above and below.
+/// The cards' run (design D3): one card width each, at the [`CARD_GAP_PX`] gap,
+/// inside the body's `8 px` padding above and below.
 const STRIP_STYLE: &str = concat!(
-    "display: flex; align-items: center; gap: 16px; height: 100%; ",
+    "display: flex; align-items: center; gap: 10px; height: 100%; ",
     "padding: 8px 0; box-sizing: border-box;",
 );
+
+/// One stepping control's gutter (design D3): the `28 px` slot each chevron
+/// reserves beside the track.
+const GUTTER_STYLE: &str = concat!(
+    "width: 28px; flex: none; height: 100%; display: flex; ",
+    "align-items: center; justify-content: center;",
+);
+
+/// The card's face (design D3): the row's fill behind the art box and the title
+/// band, at the row's own [`TREE_ROW_FONT_PX`] type size.
+const FACE_STYLE: &str = concat!(
+    "height: 100%; box-sizing: border-box; border: 0; padding: 0; ",
+    "background: var(--row-fill); text-align: left; cursor: pointer; display: flex; ",
+    "flex-direction: column; align-items: stretch; overflow: hidden; ",
+    "font-size: 14px;",
+);
+
+/// The title band under the card's art (design D3): the card's `204 px` less its
+/// `148 px` art box, the title line above the subtitle at the played mark's own
+/// gap, and the band's own `4 px` inset.
+const BAND_STYLE: &str = concat!(
+    "height: 56px; box-sizing: border-box; display: flex; ",
+    "flex-direction: column; justify-content: center; gap: 6px; ",
+    "padding: 0 4px; overflow: hidden;",
+);
+
+/// The band's title line (design D3): the title and its played mark at the same
+/// gap as the band's, sharing one clipped row.
+const LINE_STYLE: &str = "display: flex; align-items: center; gap: 6px; min-width: 0;";
 
 /// The card width an art shape aims for, in logical pixels (design D3): the
 /// strip shows how many of those slots fit.
@@ -379,144 +434,80 @@ fn scroll_strip(mut held: Signal<StripOffset>, frame: u64, max: usize, forward: 
     }
 }
 
-/// The strip's own state, and the one step its controls share (design D6): the
-/// panel holds it, because the tab and toolbar row's previous and next
-/// controls step the strip the body paints.
-///
-/// The width signal is the track's own measurement, so the card count the panel
-/// reads and the count the strip paints are one value. The offset and the two
-/// callbacks are the strip's, so the toolbar's controls and the wheel move one
-/// window and one pick.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct Strip {
-    /// The track's measured width, in CSS pixels: the strip's own `onresize`
-    /// writes it.
-    pub width: Signal<f32>,
-    /// The first painted card's index.
-    pub offset: usize,
-    /// The cards the track holds.
-    pub cols: usize,
-    /// One card's width, in logical pixels.
-    pub card_px: f32,
-    /// Whether a backward step moves the strip.
-    pub back: bool,
-    /// Whether a forward step moves it.
-    pub forward: bool,
-    /// One step of the strip, forward when `true`: the toolbar's two controls
-    /// move the pick, as the wheel does not.
-    pub step: Callback<bool>,
-    /// One card of the visible window alone, forward when `true`: what the wheel
-    /// and trackpad gestures run.
-    pub scroll: Callback<bool>,
+/// The props of the Carousel body: the neutral summary frame the panel paints.
+#[derive(Props, Debug, Clone, PartialEq)]
+pub(super) struct SummaryCarouselProps {
+    /// The frame whose cards the strip paints.
+    pub section: SectionRef<GuiSummaryFrame>,
 }
 
-/// The strip's state for `section`, held by the panel (design D6).
+/// The Carousel body (design D3): the frame's cards inside the panel's fixed
+/// body, between the two stepping controls, with the wheel stepping over them.
 ///
-/// The step's facts — the rows, the card count, the pick, and whether the tab is
-/// playable — are scanned once per paint, and the step compares indexes, not
-/// keys. A frame that changes the list, the active tab, its Hide played state, or
-/// its rolling window starts the strip at its first card again ([`strip_key`]).
-pub(super) fn use_strip(section: &SectionRef<GuiSummaryFrame>) -> Strip {
-    let frame = &**section;
-    let rows = &frame.rows;
+/// The body holds the strip's own offset and its measured track width, and
+/// nothing else: the pick, the tab, the mode, and the rows are the core's, and
+/// every card act names the panel's list identity so the core resolves it beside
+/// the main list's.
+#[component]
+pub(super) fn SummaryCarousel(props: SummaryCarouselProps) -> Element {
+    let section = props.section;
+    let frame = &*section;
+    let rows: Arc<[GuiListRowFrame]> = Arc::clone(&frame.rows);
     // The picked row's index, and whether any card takes a press (design D3,
-    // D6): a premiere takes no selection, so a display-only tab offers no press
-    // and its stepping moves the strip alone.
+    // D4): both scans run once per paint, and a step compares indexes, not keys.
+    // A premiere takes no selection, so a display-only tab offers no press and
+    // its stepping moves the strip alone.
     let selected = frame.selected.as_ref();
     let selected_index = selected.and_then(|key| rows.iter().position(|row| &row.key == key));
     let playable = rows
         .iter()
         .any(|row| row.play.is_some() || !row.hover_actions.actions.is_empty());
 
-    // The track's own width (design D6): the border-box the `onresize` report
+    // The track's own width (design D3): the border-box the `onresize` report
     // writes, deduped at half a pixel, and the cards follow that width.
     let width = use_signal(|| 0.0_f32);
     let measured = width();
     let cols = visible_cards(measured, frame.art_shape);
     let card_px = card_width(measured, cols);
 
-    // The strip's offset (design D6): the window's own, held here because the
+    // The strip's offset (design D3): the window's own, held here because the
     // panel's scroll state is not the strip's.
     let frame_key = strip_key(frame);
     let held = use_signal(StripOffset::default);
+    let offset = held().of(frame_key, max_offset(rows.len(), cols));
 
-    // The step's facts, then the one step the toolbar's two controls share
-    // (design D6): both move the same strip, so they hold one callback and one
-    // copy of its facts.
-    let stepping = Stepping {
-        rows: Arc::clone(&frame.rows),
-        cols,
-        selected: selected_index,
-        playable,
-        sink: summary_sink(frame),
-    };
-    let max = stepping.max_offset();
-    let offset = held().of(frame_key, max);
-    let previous = stepping.at(offset, false);
-    let next = stepping.at(offset, true);
-    let step = use_callback(move |forward: bool| stepping.step(held, frame_key, forward));
-    let scroll = use_callback(move |forward: bool| scroll_strip(held, frame_key, max, forward));
-    Strip {
-        width,
-        offset,
-        cols,
-        card_px,
-        back: previous.moves(offset, selected_index),
-        forward: next.moves(offset, selected_index),
-        step,
-        scroll,
-    }
-}
-
-/// The props of the Carousel body: the neutral summary frame the panel paints,
-/// and the strip's state the panel holds.
-#[derive(Props, Debug, Clone, PartialEq)]
-pub(super) struct SummaryCarouselProps {
-    /// The frame whose cards the strip paints.
-    pub section: SectionRef<GuiSummaryFrame>,
-    /// The strip's measured width, its offset, and the scroll its wheel runs
-    /// (design D6).
-    pub strip: Strip,
-}
-
-/// The Carousel body (design D6): the frame's cards inside the panel's fixed
-/// body, at the panel's full content width, with the wheel stepping over them.
-///
-/// The strip's measured width and its offset are the panel's ([`Strip`]), so the
-/// header's controls step the cards this body paints; everything else — the
-/// pick, the tab, the mode, and the rows — is the core's, and every card act
-/// names the panel's list identity so the core resolves it beside the main
-/// list's.
-#[component]
-pub(super) fn SummaryCarousel(props: SummaryCarouselProps) -> Element {
-    let section = props.section;
-    let strip = props.strip;
-    let frame = &*section;
-    let rows: Arc<[GuiListRowFrame]> = Arc::clone(&frame.rows);
-    // The item the destination's pick names, while it is one of the cards: the
-    // cards read it for their own fill.
-    let selected = frame.selected.as_ref();
-    let cols = strip.cols;
-    let card_px = strip.card_px;
-    let offset = strip.offset;
-
-    // The panel's acts (design D6): every card act names the panel's own list,
+    // The panel's acts (design D3): every card act names the panel's own list,
     // so the core resolves it beside the main list's.
     let sink = summary_sink(frame);
     let sender = ListSink::sender(&sink);
 
+    // The step's facts, then the one step the three controls share (design D3):
+    // the chevrons and the wheel move the same strip, so they hold one callback
+    // and one copy of its facts.
+    let stepping = Stepping {
+        rows: Arc::clone(&rows),
+        cols,
+        selected: selected_index,
+        playable,
+        sink: sink.clone(),
+    };
+    let previous = stepping.at(offset, false);
+    let next = stepping.at(offset, true);
+    let step = use_callback(move |forward: bool| stepping.step(held, frame_key, forward));
+    let on_prev = use_callback(move |()| step.call(false));
+    let on_next = use_callback(move |()| step.call(true));
     // The wheel or trackpad gesture over the strip scrolls the visible cards
     // without moving selection: horizontal two-finger swipes and vertical
     // wheels both shift the strip window, accumulating pixel deltas so
     // trackpad gestures scroll smoothly.
-    let scroll = strip.scroll;
+    let max = max_offset(rows.len(), cols);
     let mut wheel_accum = use_hook(|| CopyValue::new(0.0_f64));
     let on_wheel = move |event: WheelEvent| {
         let mut accum = *wheel_accum.peek();
         let direction = wheel_step(&mut accum, event.data().delta());
         wheel_accum.set(accum);
         if let Some(forward) = direction {
-            scroll.call(forward);
+            scroll_strip(held, frame_key, max, forward);
         }
     };
 
@@ -574,16 +565,210 @@ pub(super) fn SummaryCarousel(props: SummaryCarouselProps) -> Element {
             style: "{LIST_TOKENS} height: 100%; display: flex; align-items: center;",
             "data-summary-carousel": "",
             div {
+                style: GUTTER_STYLE,
+                IconButton {
+                    glyph: ControlGlyph::ChevronStepLeft,
+                    label: "Previous summary item".to_owned(),
+                    tooltip: "Previous item".to_owned(),
+                    look: IconButtonLook::TabsChevron,
+                    disabled: !previous.moves(offset, selected_index),
+                    attrs: vec![Attribute::new("data-summary-prev", "", None, false)],
+                    onpress: Some(on_prev),
+                }
+            }
+            div {
                 style: TRACK_STYLE,
                 "data-summary-track": "",
                 "data-pointer-list": "{frame.id}",
-                onresize: width_resize(strip.width),
+                onresize: width_resize(width),
                 onwheel: on_wheel,
                 div {
                     style: STRIP_STYLE,
                     for card in cards {
                         {card}
                     }
+                }
+            }
+            div {
+                style: GUTTER_STYLE,
+                IconButton {
+                    glyph: ControlGlyph::ChevronStepRight,
+                    label: "Next summary item".to_owned(),
+                    tooltip: "Next item".to_owned(),
+                    look: IconButtonLook::TabsChevron,
+                    disabled: !next.moves(offset, selected_index),
+                    attrs: vec![Attribute::new("data-summary-next", "", None, false)],
+                    onpress: Some(on_next),
+                }
+            }
+        }
+    }
+}
+
+/// What every card of one paint shares: the width the track gives them, the
+/// pick the frame names, and where their acts go (design D3).
+struct CardFacts<'a> {
+    /// One card's width, in logical pixels.
+    width: f32,
+    /// The item the destination's pick names, while it is one of the cards.
+    selected: Option<&'a GuiRowKey>,
+    /// The panel's sender: the card's press, its double-click, its menu, and its
+    /// hover controls.
+    sender: &'a RowSender,
+}
+
+/// One card of the strip (design D3): the item's art box at the cards' one
+/// width, the title band under it with its played mark, and the row's own
+/// press, double-click, right-press, and hover Play/Enqueue.
+fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
+    let play = row.play.as_ref();
+    let row_play = play.map(RowPlay::of_row);
+    let (title_tone, title_weight) =
+        host::title(play, &canvas_var("text"), LIBRARY_ROW_TITLE_WEIGHT);
+    let title_css = format!("color: {title_tone}; font-weight: {title_weight};");
+    let state = RowState {
+        fill: if facts.selected == Some(&row.key) {
+            RowFill::Selected
+        } else {
+            RowFill::Rest
+        },
+        ..RowState::default()
+    };
+    // The card's acts and markers from the frame's own row (design D3): a card
+    // paints no `ListRow`, so its paint clones no row.
+    let handlers = host::RowHandlers::of_row(
+        row.key.clone(),
+        row.role,
+        row.expandable,
+        state,
+        facts.sender,
+    );
+    let fill = host::row_fill(state, false);
+    let press = handlers.press;
+    let double = handlers.double;
+    let context = handlers.context;
+    let actions = host::hover_actions(
+        &row.hover_actions,
+        row.role,
+        &row.key,
+        state.open.unwrap_or(false),
+        &row.cells.title,
+        facts.sender,
+    );
+    let key = row.key.to_string();
+    let card_style = format!(
+        "width: {width}px; height: {CARD_HEIGHT_PX}px; flex: none; \
+         --summary-card-art-height: {CARD_ART_HEIGHT_PX}px;",
+        width = facts.width
+    );
+    let art = card_art(
+        row,
+        facts.width,
+        play.and_then(episode_progress).map(f32::from),
+        row_play.and_then(RowPlay::thumb_opacity),
+    );
+    let mark = play.and_then(RowPlay::mark_of_row);
+    let subtitle = row.cells.subtitle.clone().map(|subtitle| {
+        let css = format!("color: {};", canvas_var("muted"));
+        rsx! {
+            Truncate {
+                text: subtitle,
+                class: "min-w-0",
+                css,
+                style: TextStyle::sans(CARD_SUBTITLE_FONT_PX, 400.0),
+                attrs: vec![Attribute::new("data-summary-card-subtitle", "", None, false)],
+            }
+        }
+    });
+    rsx! {
+        div {
+            key: "{key}",
+            style: "{card_style}",
+            "data-summary-card": "",
+            "data-pointer-row": "{key}",
+            div {
+                class: "row-hover-host row-hover-row",
+                style: "{host::row_host_style(&fill, 0.0)}",
+                button {
+                    "type": "button",
+                    class: "row-hover-face w-full",
+                    style: FACE_STYLE,
+                    onclick: move |event: MouseEvent| press.call(event),
+                    ondoubleclick: move |_| double.call(()),
+                    oncontextmenu: move |event: MouseEvent| context.call(event),
+                    ..host::role_markers(row.role, state),
+                    {art}
+                    span {
+                        style: BAND_STYLE,
+                        span {
+                            style: LINE_STYLE,
+                            Truncate {
+                                text: row.cells.title.clone(),
+                                class: "min-w-0 flex-1",
+                                css: title_css,
+                                style: TextStyle::sans(TREE_ROW_FONT_PX, title_weight),
+                                attrs: vec![
+                                    Attribute::new("data-summary-card-title", "", None, false),
+                                ],
+                            }
+                            PlayMark { play: mark }
+                        }
+                        {subtitle}
+                    }
+                }
+                {actions}
+            }
+        }
+    }
+}
+
+/// One card's art box (design D3): the row's own art state in the card's shape
+/// at `width` and the card's art height, with the resume run along its bottom
+/// edge — the List rows' thumb states, at the card's pixels. A card whose art
+/// is still loading paints the shared well, so the card keeps its place.
+fn card_art(
+    row: &GuiListRowFrame,
+    width: f32,
+    progress: Option<f32>,
+    opacity: Option<f32>,
+) -> Element {
+    let mut style = format!(
+        "width: {width}px; height: {CARD_ART_HEIGHT_PX}px; border-radius: {CARD_RADIUS_PX}px; \
+         background: {};",
+        canvas_var("well"),
+    );
+    if let Some(opacity) = opacity {
+        let _ = write!(style, " opacity: {opacity};");
+    }
+    let body = match row.art.as_ref() {
+        Some(GuiRowThumbFrame::Image { art, .. }) => rsx! {
+            ArtImage {
+                art: Some(art.clone()),
+                alt: String::new(),
+                class: "h-full w-full object-cover".to_owned(),
+                style: String::new(),
+            }
+        },
+        Some(GuiRowThumbFrame::Missing(media) | GuiRowThumbFrame::NoSource(media)) => {
+            host::thumb_icon(*media, CARD_ICON_PX)
+        }
+        Some(GuiRowThumbFrame::Loading(_)) | None => rsx! {},
+    };
+    rsx! {
+        span {
+            class: "relative flex flex-none items-center justify-center overflow-hidden",
+            style: "{style}",
+            "data-summary-card-art": "",
+            {body}
+            if let Some(progress) = progress {
+                span {
+                    class: "absolute",
+                    style: "left: 0; bottom: 0; width: 100%; height: {CARD_PROGRESS_PX}px; background: var(--canvas-thumb-track);",
+                }
+                span {
+                    class: "absolute",
+                    style: "left: 0; bottom: 0; height: {CARD_PROGRESS_PX}px; width: {progress}%; background: var(--canvas-partial);",
+                    "data-summary-card-progress": "",
                 }
             }
         }

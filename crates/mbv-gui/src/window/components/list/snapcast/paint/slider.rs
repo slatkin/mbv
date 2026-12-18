@@ -14,7 +14,6 @@ use crate::window::components::snapcast::{
     SnapcastControls, SnapcastPress, SnapcastTarget, press_snapcast_row,
 };
 use crate::window::input::{capture_pointer, primary_pointer, slider_key_step, slider_value_at};
-use crate::window::tokens::TypeRole;
 
 /// The value cell's width, in logical pixels: the percent beside the track, so
 /// every row's track starts at the same offset.
@@ -123,19 +122,13 @@ pub(super) fn volume_slider(
 }
 
 /// A row's volume value: the percent beside its track, or a dash while no
-/// connected Snapclient reports one. `tone` is the value's colour token. The
-/// percent is a number, so its cell paints the small number role (D1 of
-/// `gui-ui-refresh`) and keeps the mono face.
+/// connected Snapclient reports one. `tone` is the value's colour token.
 pub(super) fn volume_value(volume: Option<i64>, tone: &str) -> Element {
     let text = volume.map_or_else(|| "—".to_owned(), |percent| percent.to_string());
-    let style = format!(
-        "width: {VALUE_WIDTH_PX}px; {} color: {tone};",
-        TypeRole::SmallNumber.css()
-    );
     rsx! {
         span {
-            class: "flex-none text-right tabular-nums",
-            style: "{style}",
+            class: "flex-none text-right font-mono tabular-nums",
+            style: "width: {VALUE_WIDTH_PX}px; font-size: 12px; color: {tone};",
             "data-snapcast-volume-value": "{text}",
             "{text}"
         }

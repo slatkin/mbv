@@ -12,7 +12,6 @@
 use dioxus_native::prelude::*;
 
 use crate::window::components::settings_row::SettingsInk;
-use crate::window::tokens::TypeRole;
 
 /// One setting row's inline style, in `ink`.
 pub(super) fn row_style(ink: SettingsInk) -> String {
@@ -144,13 +143,13 @@ pub(super) fn well_value_style() -> &'static str {
     )
 }
 
-/// A read-only value's box: the small number role where the value is a number
-/// or an address, and the small prose role otherwise (D1 of `gui-ui-refresh`).
+/// A read-only value's box, in mono where the value is a number or an
+/// address.
 pub(super) fn well_value_box_style(mono: bool) -> String {
-    let value = if mono {
-        TypeRole::SmallNumber.css()
+    let family = if mono {
+        "font-family: var(--font-mono); "
     } else {
-        TypeRole::SmallProse.css()
+        ""
     };
     format!(
         concat!(
@@ -164,7 +163,7 @@ pub(super) fn well_value_box_style(mono: bool) -> String {
             "color: var(--settings-card-heading-ink); ",
             "{}"
         ),
-        value
+        family
     )
 }
 
@@ -184,12 +183,11 @@ pub(super) fn alert_style() -> &'static str {
     )
 }
 
-/// The alert's `ERROR` tag: a label, so it paints the label role (D1 of
-/// `gui-ui-refresh`) in the destructive ink.
-pub(super) fn alert_tag_style() -> String {
-    format!(
-        "{} color: var(--settings-alert-tag-ink); ",
-        TypeRole::Label.css()
+/// The alert's `ERROR` tag.
+pub(super) fn alert_tag_style() -> &'static str {
+    concat!(
+        "font-size: var(--settings-alert-tag-size); ",
+        "color: var(--settings-alert-tag-ink); "
     )
 }
 
@@ -232,7 +230,7 @@ pub(super) fn well_caption_style() -> &'static str {
     )
 }
 
-/// A well's note: the edit's identity line.
+/// A well's mono note: the edit's identity line.
 pub(super) fn well_note_style() -> &'static str {
     "font-size: var(--settings-well-note-size);"
 }

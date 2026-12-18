@@ -15,7 +15,6 @@ use mbv_core::service_runtime::ServiceState;
 
 use crate::gui_core::GuiSnapcastCommand;
 use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint};
-use crate::window::tokens::TypeRole;
 
 /// The state panel's card: centred in the screen's body, as the mockup's state
 /// sections read.
@@ -74,45 +73,38 @@ pub(crate) fn SnapcastStatePanel(
     };
     // A disabled Service reaches no host, so the panel names none.
     let host = (state != ServiceState::Disabled).then_some(host).flatten();
-    // Each line paints a role of the scale (D1 of `gui-ui-refresh`): the
-    // state's word is a label, its heading a heading, its explanation a
-    // paragraph, and its action a strong body line. The host is a name, so it
-    // leaves the mono face for the sans one, and the label takes the scale's
-    // own caps and tracking.
-    let label_role = TypeRole::Label.css();
-    let heading_role = TypeRole::Heading.css();
-    let host_role = TypeRole::Body.css();
-    let explain_role = TypeRole::Paragraph.css();
-    let action_role = TypeRole::BodyStrong.css();
     rsx! {
         div {
             class: "{PANEL}",
             style: "background: var(--canvas-library-column);",
             "data-snapcast-state": "{marker}",
             span {
-                style: "{label_role} color: var(--canvas-muted);",
+                class: "font-mono",
+                style: "font-size: 11px; letter-spacing: 0.14em; color: var(--canvas-muted);",
                 "data-snapcast-state-label": "{label}",
                 "{label}"
             }
             span {
-                style: "{heading_role} color: var(--canvas-heading);",
+                class: "font-mono",
+                style: "font-size: 16px; letter-spacing: 0.12em; color: var(--canvas-heading);",
                 "{heading}"
             }
             if let Some(host) = host {
                 span {
-                    style: "{host_role} color: var(--canvas-source);",
+                    class: "font-mono",
+                    style: "font-size: 13px; color: var(--canvas-source);",
                     "data-snapcast-host": "{host}",
                     "{host}"
                 }
             }
             p {
-                style: "max-width: 340px; margin: 0; {explain_role} color: var(--canvas-muted);",
+                style: "max-width: 340px; margin: 0; font-size: 13px; line-height: 1.5; color: var(--canvas-muted);",
                 "{explain}"
             }
             if setup {
                 button {
                     "type": "button",
-                    style: "height: 40px; padding: 0 18px; border: 0; border-radius: 20px; background: var(--canvas-accent); color: var(--canvas-ink); {action_role} cursor: pointer;",
+                    style: "height: 40px; padding: 0 18px; border: 0; border-radius: 20px; background: var(--canvas-accent); color: var(--canvas-ink); font-weight: 600; cursor: pointer;",
                     "data-snapcast-open-setup": "",
                     onclick: move |_| command.call(GuiSnapcastCommand::OpenSetup),
                     "Set up Snapcast"
@@ -127,11 +119,6 @@ pub(crate) fn SnapcastStatePanel(
 /// mbv under.
 #[component]
 pub(crate) fn ThisMachineNotice(id: String) -> Element {
-    // The notice is body prose and the identity beside it is a number, so each
-    // paints a role of the scale (D1 of `gui-ui-refresh`): the identity keeps
-    // the mono face at the scale's small-number size.
-    let notice_role = TypeRole::Body.css();
-    let id_role = TypeRole::SmallNumber.css();
     rsx! {
         div {
             role: "status",
@@ -145,11 +132,12 @@ pub(crate) fn ThisMachineNotice(id: String) -> Element {
             }
             span {
                 class: "flex-1",
-                style: "{notice_role} color: var(--canvas-text);",
+                style: "font-size: 13px; color: var(--canvas-text);",
                 "This machine's speaker is not connected to the Snapserver."
             }
             span {
-                style: "{id_role} color: var(--canvas-source);",
+                class: "font-mono",
+                style: "font-size: 12px; color: var(--canvas-source);",
                 "data-snapcast-this-machine-id": "{id}",
                 "{id}"
             }

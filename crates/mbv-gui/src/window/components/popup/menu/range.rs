@@ -20,7 +20,6 @@ use crate::window::components::field::look::FieldLook;
 use crate::window::input::{
     capture_pointer, f32_from_f64, primary_pointer, slider_key_step, slider_value_at,
 };
-use crate::window::tokens::TypeRole;
 
 /// The track's width before the first measure, in logical pixels: the chooser
 /// card's least width (260) less its own padding and the row's, which is where
@@ -37,13 +36,6 @@ const THUMB_PX: f32 = 12.0;
 
 /// The value field's slot, in logical pixels, beside the label.
 const VALUE_WIDTH_PX: f32 = 64.0;
-
-/// The paint of one of the range's numbers — its value, its unit, and the
-/// range's ends: `layout`'s declarations, then the small number role (D1 of
-/// `gui-ui-refresh`) in `ink`.
-fn number_style(layout: &str, ink: &str) -> String {
-    format!("{layout}{} color: {ink};", TypeRole::SmallNumber.css())
-}
 
 /// The range row's data and the callbacks its slider and value report.
 #[derive(Clone, PartialEq)]
@@ -131,19 +123,22 @@ pub(super) fn paint_range(range: &MenuRange) -> Element {
                 }
             }
             span {
-                style: number_style("", "var(--canvas-muted)"),
+                class: "font-mono",
+                style: "font-size: 11px; color: var(--canvas-muted);",
                 "data-menu-range-unit": "",
                 "{unit}"
             }
         },
         None => rsx! {
             span {
-                style: number_style("flex: none; ", "var(--canvas-ink)"),
+                class: "font-mono",
+                style: "flex: none; font-size: 11px; color: var(--canvas-ink);",
                 "data-menu-range-value": "{value_text}",
                 "{value_text}"
             }
             span {
-                style: number_style("", "var(--canvas-muted)"),
+                class: "font-mono",
+                style: "font-size: 11px; color: var(--canvas-muted);",
                 "data-menu-range-unit": "",
                 "{unit}"
             }
@@ -160,7 +155,8 @@ pub(super) fn paint_range(range: &MenuRange) -> Element {
             }
             {range_slider(range)}
             div {
-                style: number_style("display: flex; justify-content: space-between; ", "var(--ef-grey2)"),
+                class: "font-mono",
+                style: "display: flex; justify-content: space-between; font-size: 10px; color: var(--canvas-ordinal);",
                 span { "{min}" }
                 span { "{max_label}" }
             }

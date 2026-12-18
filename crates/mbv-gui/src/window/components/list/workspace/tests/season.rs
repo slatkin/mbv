@@ -354,6 +354,11 @@ fn a_detailed_episode_row_paints_the_playing_mark_and_the_shared_play_marks() {
         "a season's episode title is not the sand accent: {}",
         titles[0]
     );
+    assert!(
+        titles[0].contains("font-weight: 600;"),
+        "a season's episode title is not bold: {}",
+        titles[0]
+    );
     assert_eq!(
         table.all("[data-play-mark=\"played\"]").len(),
         1,

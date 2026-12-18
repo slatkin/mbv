@@ -87,7 +87,6 @@ fn section(hero: bool) -> GuiLibrarySection {
         hero: hero.then(self::hero),
         tabs: Vec::new(),
         current_tab: None,
-        accent: None,
         home_active: false,
         summary: None,
         reveal_panel: 0,

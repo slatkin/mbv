@@ -5,9 +5,7 @@
 //! sends the same [`GuiListAct::RowAction`] to the core, and the row's toggle to
 //! a [`GuiListAct::Toggle`] with the state the window wants next. A press stops
 //! at the control (the shared part owns that), so it never reaches the row's
-//! pick or its double-click. The caller names the look the controls paint in,
-//! so a level that paints a row of its own shape — the summary panel's card —
-//! builds them from here too.
+//! pick or its double-click.
 //!
 //! No projection offers [`GuiRowActionId::Delete`] today — a Playlists playlist's
 //! Delete lives in its row menu — so the slot paints no control for it. When a
@@ -19,12 +17,12 @@ use crate::bridge::frame::list::{GuiRowActionId, GuiRowActionsFrame, GuiRowKey, 
 use crate::bridge::intent::GuiListAct;
 use crate::window::components::list::row::role_offers_actions;
 use crate::window::components::list::sink::RowSender;
-use crate::window::components::row_hover_actions::{HoverActionsLook, RowHoverActions};
+use crate::window::components::row_hover_actions::RowHoverActions;
 
 /// The row's hover controls, `None` while the row offers none. A collection row
 /// offers its own toggle alone (design D5): no other control paints for it. A
 /// level that paints a row of its own shape — the summary panel's card — paints
-/// the same controls from here, at the look it names.
+/// the same controls from here.
 pub(in crate::window::components::list) fn hover_actions(
     actions: &GuiRowActionsFrame,
     role: GuiRowRole,
@@ -32,7 +30,6 @@ pub(in crate::window::components::list) fn hover_actions(
     open: bool,
     row_name: &str,
     sender: &RowSender,
-    look: HoverActionsLook,
 ) -> Option<Element> {
     let offers = |id: GuiRowActionId| role_offers_actions(role) && actions.actions.contains(&id);
     let on_play = offers(GuiRowActionId::Play).then(|| action(sender, key, GuiRowActionId::Play));
@@ -52,7 +49,6 @@ pub(in crate::window::components::list) fn hover_actions(
             on_toggle,
             open,
             row_name: Some(row_name.to_owned()),
-            look,
         }
     })
 }

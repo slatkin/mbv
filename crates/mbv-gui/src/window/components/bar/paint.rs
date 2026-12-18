@@ -171,7 +171,7 @@ impl BarText {
             style.push_str("font-family: var(--font-mono); ");
         }
         if self.bold {
-            style.push_str("font-weight: var(--type-body-strong-weight); ");
+            style.push_str("font-weight: 700; ");
         }
         if let Some(measure) = self.truncate {
             return rsx! {
@@ -407,22 +407,43 @@ impl BarHint {
 pub struct BarMark {
     /// The mark.
     pub mark: ServiceMark,
+    /// The name painted beside the mark (user request 2026-12-08): the
+    /// destination's library name, or the mark's own Service name.
+    pub name: String,
 }
 
 impl BarMark {
-    /// The mark alone.
+    /// The mark beside its own Service name.
     #[must_use]
     pub fn new(mark: ServiceMark) -> Self {
-        Self { mark }
+        Self::named(mark, mark.label().to_owned())
     }
 
-    /// The mark and nothing else (design D7 of `gui-ui-refresh`): the list header
-    /// keeps the destination's Service mark and paints no name beside it, so the
-    /// mark is the whole slot.
+    /// The mark beside `name`.
+    #[must_use]
+    pub fn named(mark: ServiceMark, name: impl Into<String>) -> Self {
+        Self {
+            mark,
+            name: name.into(),
+        }
+    }
+
+    /// The mark, then its name in the Settings title's heading look (user
+    /// request 2026-12-06): mono, 14 px, weight 400, 0.14em tracking, upper
+    /// case.
     fn paint(self) -> Element {
+        let label = self.name;
         rsx! {
-            span { class: "inline-flex items-center",
+            span {
+                class: "inline-flex items-center",
+                style: "gap: 12px;",
                 ServiceMarkIcon { mark: self.mark }
+                span {
+                    class: "font-mono",
+                    style: "font-size: 14px; font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; color: var(--canvas-heading);",
+                    "data-library-list-mark-name": "",
+                    "{label}"
+                }
             }
         }
     }

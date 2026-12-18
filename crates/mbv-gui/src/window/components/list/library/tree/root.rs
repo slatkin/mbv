@@ -31,19 +31,14 @@ use crate::window::components::list::host::{
     ROW_GAP_PX, cluster, face_class, fact_cell, flat_title_block, plain_trail, row_fill,
     row_host_style, row_markers, title, toggle_hover_end, trail_class, trail_tone, tree_row_thumb,
 };
-use crate::window::components::list::row::{LevelRow, RowFill};
+use crate::window::components::list::row::LevelRow;
 use crate::window::components::play_mark::{RowPlay, episode_progress};
+use crate::window::components::tree_row::TREE_ROW_FONT_PX;
 use crate::window::library::LIBRARY_ROW_TITLE_WEIGHT;
-use crate::window::theme::{EfToken, canvas_var, ef_var};
-use crate::window::tokens::TypeRole;
+use crate::window::theme::canvas_var;
 
 use super::geometry::TREE_INSET_PX;
 use super::{TreeExtra, indent_px};
-
-/// A selected row's title weight, in CSS font-weight units (design D7 of
-/// `gui-ui-refresh`): the scale's semibold body, which the host's `title_role`
-/// reads at 600 and over.
-const SELECTED_TITLE_WEIGHT: f32 = 600.0;
 
 /// A tree root row: the thumb, the title block, the trailing meta, and the
 /// row's marks, in the hover host.
@@ -58,31 +53,18 @@ pub(super) fn root(paint: &LevelRow<'_, TreeExtra>) -> Element {
     // selection fill, and the same precedence every list row has. A root is no
     // well row, so it never takes the nested fill.
     let fill = row_fill(state, false);
-    // The pointer's fill (design D7 of `gui-ui-refresh`): a row at rest hovers to
-    // the raised tone, which the shared veil paints as one solid colour. A row
-    // whose own fill is stronger — the selection, a mark, the playhead, a
-    // stripe — keeps the veil's translucent tone over that fill.
-    let hover = if state.fill == RowFill::Rest {
-        format!(" --row-hover-veil: {};", ef_var(EfToken::Bg1))
-    } else {
-        String::new()
-    };
     // The host's style (design D6): no divider, and no rail — the tree has
     // neither, and the line under a group belongs to a flat list.
     let host_style = match toggle_hover_end(row) {
         Some(end) => format!("{} --row-hover-end: {end}px;", row_host_style(&fill, 0.0)),
         None => row_host_style(&fill, 0.0),
     };
-    let host_style = format!("{host_style}{hover}");
 
     // The row box (design D2, D6): the inset's own left padding, the list's
-    // right padding, and the tree's one gap between the thumb and the text. It
-    // carries the row title's role (D1 of `gui-ui-refresh`), which the title
-    // block's own role paints over.
+    // right padding, and the tree's one gap between the thumb and the text.
     let indent = indent_px(row);
     let row_style = format!(
-        "height: 100%; box-sizing: border-box; padding: 0 {TREE_INSET_PX}px 0 {indent}px; gap: {ROW_GAP_PX}px; border: 0; border-radius: 0; text-align: left; {} cursor: pointer; background: var(--row-fill);",
-        TypeRole::BodyMedium.css()
+        "height: 100%; box-sizing: border-box; padding: 0 {TREE_INSET_PX}px 0 {indent}px; gap: {ROW_GAP_PX}px; border: 0; border-radius: 0; text-align: left; font-size: {TREE_ROW_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
     );
 
     // The row's play look (design D6): the title's tone and weight and the
@@ -90,24 +72,7 @@ pub(super) fn root(paint: &LevelRow<'_, TreeExtra>) -> Element {
     // takes them.
     let play = row.play.as_ref();
     let row_play = play.map(RowPlay::of_row);
-    // The row's ink (design D3 of `gui-ui-refresh`): a selected row paints every
-    // text it carries in the primary one, which is the only ink at 4.5:1 on the
-    // selection's blue fill.
-    let selected = state.is_selected();
-    let (title_css, title_weight) = title(
-        play,
-        &canvas_var("text"),
-        LIBRARY_ROW_TITLE_WEIGHT,
-        selected,
-    );
-    // The title's weight (design D7 of `gui-ui-refresh`): the medium body at
-    // rest, and the semibold body on a selected row. The paint and the cut both
-    // take the role the weight names.
-    let title_weight = if selected {
-        SELECTED_TITLE_WEIGHT.max(title_weight)
-    } else {
-        title_weight
-    };
+    let (title_css, title_weight) = title(play, &canvas_var("text"), LIBRARY_ROW_TITLE_WEIGHT);
     let subtitle_tone = row_play.map_or_else(
         || canvas_var("muted"),
         |play| play.secondary_tone().to_owned(),
@@ -121,12 +86,11 @@ pub(super) fn root(paint: &LevelRow<'_, TreeExtra>) -> Element {
         &subtitle_tone,
         None,
         None,
-        selected,
     );
 
     // The trailing meta (design D2, D3, D6): the root's grey at rest, and the
     // play state's own trail tone on a row that carries one.
-    let tone = trail_tone(row_play, selected);
+    let tone = trail_tone(row_play);
     let covered = !row.hover_actions.actions.is_empty();
     let class = trail_class(covered);
     let text_class = if row_play.is_some() {
@@ -166,7 +130,7 @@ pub(super) fn root(paint: &LevelRow<'_, TreeExtra>) -> Element {
                 // The Fact columns the row's width holds, between the title and
                 // the trail (change `movies-grouped-tree-view` design D5).
                 for cell in row.fact_columns.iter() {
-                    {fact_cell(cell, selected)}
+                    {fact_cell(cell)}
                 }
                 if let Some(trail) = trail {
                     {trail}

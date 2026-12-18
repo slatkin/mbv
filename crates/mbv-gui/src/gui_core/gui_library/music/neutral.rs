@@ -183,7 +183,6 @@ pub(in crate::gui_core::gui_library) fn section(
         ),
         tabs: Vec::new(),
         current_tab: None,
-        accent: None,
         home_active: false,
         summary: None,
         reveal_panel: 0,

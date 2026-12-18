@@ -183,7 +183,6 @@ pub(in crate::gui_core::gui_library) fn section(
         hero: projection.hero.as_ref().map(emby_hero_frame),
         tabs: Vec::new(),
         current_tab: None,
-        accent: None,
         home_active: false,
         summary,
         reveal_panel: 0,
