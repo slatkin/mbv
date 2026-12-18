@@ -339,7 +339,7 @@ pub(in crate::window::components::hero) fn LibraryHeroFrame(
                     if actions {
                         div {
                             class: "flex flex-wrap items-center",
-                            style: "gap: 8px;",
+                            style: "gap: 6px;",
                             ..vec![Attribute::new(own(attr, "actions"), "", None, false)],
                             { actions_row(&frame.actions, &frame.menu, &list, send) }
                             if let Some(heart) = heart {

@@ -953,29 +953,36 @@ button[data-control] {
 }
 
 /* The pill: the Hero's and the player panel's action pills, a status bar's
-   state badge, and the bare word a status bar paints. */
+   state badge, and the bare word a status bar paints. An action pill is the
+   medium body role (design D7 of `gui-ui-refresh`): a raised pill is the
+   `bg1` fill inside the 1 px `bg3` border, and the accent Play is the green
+   fill with the dim ink. */
 [data-control="pill"][data-control-kind="action"] {
-	--control-height: 34px;
+	--control-height: 36px;
 	--control-padding: 0 12px;
-	--control-radius: 17px;
+	--control-radius: 18px;
 	--control-fill: none;
 	--control-border: 0;
 	--control-ink: var(--canvas-text);
-	--control-font-size: var(--type-body-size);
+	--control-font-family: var(--type-body-medium-family);
+	--control-font-size: var(--type-body-medium-size);
+	--control-font-weight: var(--type-body-medium-weight);
+	--control-tracking: var(--type-body-medium-tracking);
+	--control-transform: var(--type-body-medium-case);
 	--control-flex: none;
 	white-space: nowrap;
 }
 
 [data-control="pill"][data-control-kind="action"][data-control-tone="accent"] {
 	--control-padding: 0 14px 0 11px;
-	--control-fill: var(--canvas-accent);
-	--control-ink: var(--canvas-ink);
+	--control-fill: var(--ef-green);
+	--control-ink: var(--ef-bg-dim);
 	--control-font-weight: var(--type-body-strong-weight);
 }
 
 [data-control="pill"][data-control-kind="action"][data-control-tone="raised"] {
-	--control-fill: var(--canvas-library-raise);
-	--control-border: 1px solid var(--canvas-library-control);
+	--control-fill: var(--ef-bg1);
+	--control-border: 1px solid var(--ef-bg3);
 }
 
 [data-control="pill"][data-control-kind="action"][data-control-tone="destructive"] {
