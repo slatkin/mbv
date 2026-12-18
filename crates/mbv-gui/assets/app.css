@@ -2894,6 +2894,29 @@ button:disabled {
 	--queue-title-tone: var(--ef-fg);
 }
 
+/* The summary panel Carousel card's states (gui-ui-refresh design D2): every
+   card paints a span over its own bounds carrying an always-present 2 px border,
+   and the pointer, the keyboard's focus, and the destination's pick only change
+   that border's colour, so no state changes a width and nothing shifts. It is a
+   border and not a `box-shadow`: Blitz has no outer shadow spread, and the ring
+   covering 2 px of the art is the accepted look.
+
+   Blitz matches the focused element as `:focus`; it never matches
+   `:focus-visible` (`blitz-dom`'s `match_non_ts_pseudo_class` answers false for
+   it), so the focus look rides the state this engine reports.
+
+   The card paints no hover fill of its own: it carries no `row-hover-row`, so the
+   shared pointer veil never covers the still, and this ring is the whole hover
+   look. The hover controls' own rule below still paints their scrim. */
+[data-summary-card] [data-summary-card-ring] {
+	border: 2px solid transparent;
+}
+[data-summary-card]:hover [data-summary-card-ring],
+[data-summary-card] .row-hover-face:focus [data-summary-card-ring],
+[data-summary-card] [data-list-selected] [data-summary-card-ring] {
+	border-color: var(--ef-green);
+}
+
 /* The summary panel Carousel card's hover controls: a translucent scrim
    centered over the card's art box instead of the list rows' trailing opaque
    bar. `pointer-events: none` lets a click outside the buttons reach the card
@@ -2912,9 +2935,6 @@ button:disabled {
 	border-radius: 3px;
 	background: var(--canvas-modal-scrim);
 	pointer-events: none;
-}
-[data-summary-card] .row-hover-row:hover .row-hover-actions {
-	background-image: none !important;
 }
 [data-summary-card] .row-hover-actions [data-control='hover-action'] {
 	pointer-events: auto;
