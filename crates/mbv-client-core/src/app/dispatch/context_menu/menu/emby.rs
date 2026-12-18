@@ -146,27 +146,36 @@ impl App {
     /// Service identity"): a selection spanning Services offers Play and Enqueue only,
     /// and both entries carry the shell-resolved queue items in display
     /// order. An empty resolution opens nothing.
-    pub fn open_home_mixed_context_menu(&mut self, items: Vec<QueueItem>) {
+    pub fn open_home_mixed_context_menu(&mut self, items: &[QueueItem]) {
         if items.is_empty() {
             return;
         }
-        let mut entries = Vec::new();
-        Self::push_context_action(
-            &mut entries,
-            "Play",
-            ContextAction::HomePlaySelection(items.clone()),
-        );
-        Self::push_context_action(
-            &mut entries,
-            "Enqueue",
-            ContextAction::HomeEnqueueSelection(items),
-        );
+        let entries = Self::build_home_mixed_menu_entries(items);
         self.pending_overlay = Some(OverlayRequest::ContextMenu(ContextMenu {
             anchor: menu_anchor(PanelFocus::Library),
             cursor: ContextMenu::first_selectable(&entries),
             entries,
             bounds: None,
         }));
+    }
+
+    /// The same entries without the raise: the GUI Library panel carries them
+    /// for a marked set spanning Services, so its menu and this one cannot
+    /// drift.
+    #[must_use]
+    pub fn build_home_mixed_menu_entries(items: &[QueueItem]) -> Vec<ContextMenuEntry> {
+        let mut entries = Vec::new();
+        Self::push_context_action(
+            &mut entries,
+            "Play",
+            ContextAction::HomePlaySelection(items.to_vec()),
+        );
+        Self::push_context_action(
+            &mut entries,
+            "Enqueue",
+            ContextAction::HomeEnqueueSelection(items.to_vec()),
+        );
+        entries
     }
 
     fn resolve_context_menu_target(

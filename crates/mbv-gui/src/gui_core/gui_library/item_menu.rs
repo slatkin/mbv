@@ -16,12 +16,20 @@ use mbv_ui_model::context_menu::ContextMenuEntry;
 use mbv_ui_model::settings::PanelFocus;
 
 use super::GuiHomeRowId;
+use super::GuiLibraryCommand;
 use super::item_actions::GuiLibraryMenuTarget;
 use super::music::MusicRowTarget;
 use super::tabs::MusicDestination;
+use crate::bridge::frame::list::{GuiListId, GuiRowKey};
+use crate::bridge::intent::GuiListAct;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
+use crate::gui_core::gui_client_state::GuiLibraryRowMenuTargets;
 use mbv_client_core::App;
+
+mod selection;
+
+use self::selection::{run_selection_menu_entry, selection_menu_entries};
 
 /// The row one Library menu names: the window sends it with `rowMenu` and
 /// echoes it back with `menuEntry`, so the App rebuilds the same entries the
@@ -111,38 +119,93 @@ impl GuiCore {
     }
 
     /// The right-click item menu for the frame's `rowMenu` section: the
-    /// TUI menu builder's full entries for the row the row-menu command
-    /// named, whichever destination painted it, deferring to nothing the Hero
+    /// shared menu builder's full entries for the rows the row-menu command
+    /// named, whichever destination painted them, deferring to nothing the Hero
     /// carries. `None` while no right-click has named a row, the named row is
     /// gone, or another panel holds focus.
     pub fn gui_library_row_menu(&mut self) -> Option<GuiLibraryRowMenu> {
         let app = &mut self.app;
         let gui = &self.gui;
-        let row = gui.library_row_menu_target.clone()?;
+        let target = gui.library_row_menu_target.clone()?;
         if !matches!(app.effective_panel_focus(), PanelFocus::Library) {
             return None;
         }
-        let target = menu_target(app, gui, &row)?;
-        let entries = library_menu_entries(app, &target)?;
+        let entries = library_menu_entries(app, gui, &target.rows)?;
         if entries.iter().all(|entry| entry.action.is_none()) {
             return None;
         }
         Some(GuiLibraryRowMenu {
-            row,
+            row: target.pressed,
             entries: Self::gui_library_menu_items(entries),
         })
     }
 
+    /// The pressed row's menu identity, through the destination's own
+    /// row-to-menu mapping: the `Menu` act a right press resolves to, read for
+    /// the row it names.
+    fn gui_library_menu_row(&mut self, key: &GuiRowKey) -> Option<GuiLibraryMenuRow> {
+        match self.resolve_library_list(&GuiListAct::Menu(key.clone()))? {
+            GuiLibraryCommand::RowMenu { pressed, .. } => Some(pressed),
+            _ => None,
+        }
+    }
+
+    /// The rows a row menu opened on `key` covers when the list's marks hold a
+    /// multi-selection that includes it (spec `media-list-multi-select`,
+    /// "Context menu acts on the whole multi-selection"): the pressed row, and
+    /// every marked row in display order. `None` while the marks hold no such
+    /// selection, so the menu covers the pressed row alone.
+    pub(crate) fn gui_library_menu_selection(
+        &mut self,
+        list: &GuiListId,
+        key: &GuiRowKey,
+    ) -> Option<GuiLibraryRowMenuTargets> {
+        let keys = self.gui.list_marks.context_selection(list, key)?;
+        let pressed = self.gui_library_menu_row(key)?;
+        let rows = keys
+            .iter()
+            .filter_map(|key| self.gui_library_menu_row(key))
+            .collect::<Vec<_>>();
+        (rows.len() > 1).then_some(GuiLibraryRowMenuTargets { pressed, rows })
+    }
+
     /// Run the row menu's entry at `index` (design D8): the entry the frame
-    /// painted, rebuilt from the row it names so the action targets that
-    /// row, resolved by stable id and never by the TUI's library cursor. The
+    /// painted, rebuilt from the rows the menu covers so the action targets
+    /// them, resolved by stable id and never by the TUI's library cursor. The
     /// two actions whose shared executor resolves through the cursor (bare
     /// Play and bare Enqueue) run through the row's own destination path: an
     /// Emby Library row takes the GUI Library's explicit play and add (with
     /// the autoload rule), and a Home row takes the Home play and enqueue
     /// paths. The GUI never arms the TUI's `pending_overlay`.
     pub(super) fn run_gui_library_menu_entry(&mut self, row: &GuiLibraryMenuRow, index: usize) {
-        run_library_menu_entry(&mut self.app, &mut self.gui, row, index);
+        let rows = self.gui_row_menu_rows(row);
+        run_library_menu_entry(&mut self.app, &mut self.gui, &rows, index);
+    }
+
+    /// Run the Hero's menu entry at `index` for its picked row: the Hero's
+    /// menu is the row's own single-row set, so it never reads the row menu's
+    /// multi-selection.
+    pub(super) fn run_gui_library_hero_menu_entry(
+        &mut self,
+        row: &GuiLibraryMenuRow,
+        index: usize,
+    ) {
+        run_library_menu_entry(
+            &mut self.app,
+            &mut self.gui,
+            std::slice::from_ref(row),
+            index,
+        );
+    }
+
+    /// The rows the open row menu covers for `row`: every row of the menu the
+    /// state recorded for it, or `row` alone while the state holds no such
+    /// menu (a press whose menu a destination change cleared).
+    fn gui_row_menu_rows(&self, row: &GuiLibraryMenuRow) -> Vec<GuiLibraryMenuRow> {
+        match &self.gui.library_row_menu_target {
+            Some(target) if target.pressed == *row => target.rows.clone(),
+            _ => vec![row.clone()],
+        }
     }
 
     /// Shuffle the row (gui-row-hover-actions design D4): the row's hover
@@ -156,11 +219,16 @@ impl GuiCore {
             let app = &mut self.app;
             let gui = &self.gui;
             menu_target(app, gui, row)
-                .and_then(|target| library_menu_entries(app, &target))
+                .and_then(|target| single_menu_entries(app, &target))
                 .and_then(|entries| entries.iter().position(is_shuffle_entry))
         };
         if let Some(index) = index {
-            self.run_gui_library_menu_entry(row, index);
+            run_library_menu_entry(
+                &mut self.app,
+                &mut self.gui,
+                std::slice::from_ref(row),
+                index,
+            );
         } else {
             super::log_ignored_library_command(
                 "shuffle",
@@ -171,30 +239,50 @@ impl GuiCore {
 }
 
 /// Run the row menu's entry at `index` (design D8): the entry the frame
-/// painted, rebuilt from the row it names so the action targets that
-/// row, resolved by stable id and never by the TUI's library cursor. The
-/// two actions whose shared executor resolves through the cursor (bare
-/// Play and bare Enqueue) run through the row's own destination path: an
-/// Emby Library row takes the GUI Library's explicit play and add (with
-/// the autoload rule), and a Home row takes the Home play and enqueue
-/// paths. The GUI never arms the TUI's `pending_overlay`.
+/// painted, rebuilt from the rows the menu covers so the action targets them,
+/// resolved by stable id and never by the TUI's library cursor. The two
+/// actions whose shared executor resolves through the cursor (bare Play and
+/// bare Enqueue) run through the row's own destination path: an Emby Library
+/// row takes the GUI Library's explicit play and add (with the autoload
+/// rule), and a Home row takes the Home play and enqueue paths. The GUI never
+/// arms the TUI's `pending_overlay`.
 fn run_library_menu_entry(
     app: &mut App,
     gui: &mut GuiClientState,
-    row: &GuiLibraryMenuRow,
+    rows: &[GuiLibraryMenuRow],
     index: usize,
 ) {
-    let Some(target) = menu_target(app, gui, row) else {
+    let Some(entries) = library_menu_entries(app, gui, rows) else {
         super::log_ignored_library_command(
             "menuEntry",
             format_args!("the row names nothing the Service data holds"),
         );
         return;
     };
-    let action = library_menu_entries(app, &target)
-        .and_then(|entries| entries.into_iter().nth(index))
+    let action = entries
+        .into_iter()
+        .nth(index)
         .and_then(|entry| entry.action);
-    match (action, &target) {
+    let targets = menu_targets(app, gui, rows);
+    match targets.as_slice() {
+        [] => super::log_ignored_library_command(
+            "menuEntry",
+            format_args!("the rows name nothing the Service data holds"),
+        ),
+        [target] => run_single_menu_entry(app, gui, target, action),
+        many => run_selection_menu_entry(app, gui, many, action),
+    }
+}
+
+/// Run one entry of a single row's menu: the destination's own path for the
+/// two cursor-resolved actions, and the shared executor for the rest.
+fn run_single_menu_entry(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    target: &GuiLibraryMenuTarget,
+    action: Option<ContextAction>,
+) {
+    match (action, target) {
         (Some(ContextAction::Play), GuiLibraryMenuTarget::Library { lib_idx, item }) => {
             super::item_actions::play_library_item(app, gui, *lib_idx, item.clone());
         }
@@ -281,10 +369,38 @@ fn is_shuffle_entry(entry: &ContextMenuEntry) -> bool {
     entry.action.as_ref().is_some_and(ContextAction::is_shuffle)
 }
 
-/// The entries the row's destination builder produces for `target`
-/// (standard-media-context-menus design D3): one builder per Service, so
-/// the GUI carries the same standard action set the TUI's row menus do.
+/// The entries the menu over `rows` carries: one row's own destination menu,
+/// or the multi-selection set when the press covered several (standard-media-
+/// context-menus design D3, spec `media-list-multi-select`).
 fn library_menu_entries(
+    app: &mut App,
+    gui: &GuiClientState,
+    rows: &[GuiLibraryMenuRow],
+) -> Option<Vec<ContextMenuEntry>> {
+    let targets = menu_targets(app, gui, rows);
+    match targets.as_slice() {
+        [] => None,
+        [target] => single_menu_entries(app, target),
+        many => selection_menu_entries(app, rows, many),
+    }
+}
+
+/// Every row's menu target, in display order: a row the Service data no longer
+/// holds names nothing, so it contributes no entry and no action.
+fn menu_targets(
+    app: &App,
+    gui: &GuiClientState,
+    rows: &[GuiLibraryMenuRow],
+) -> Vec<GuiLibraryMenuTarget> {
+    rows.iter()
+        .filter_map(|row| menu_target(app, gui, row))
+        .collect()
+}
+
+/// The entries one row's destination builder produces for `target`
+/// (standard-media-context-menus design D3): one builder per Service, so
+/// the GUI carries the same standard action set the row menus do.
+fn single_menu_entries(
     app: &mut App,
     target: &GuiLibraryMenuTarget,
 ) -> Option<Vec<ContextMenuEntry>> {

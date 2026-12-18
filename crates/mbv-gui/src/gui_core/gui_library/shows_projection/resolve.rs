@@ -218,9 +218,8 @@ fn play(lib_idx: usize, item_id: &str) -> GuiLibraryCommand {
 /// keeps the position it paints the menu at. A section row and an Upcoming row
 /// name no item, so they open no menu.
 fn menu(list: &GuiShowsProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
-    row_item_id(&list_row(list, key)?).map(|item_id| GuiLibraryCommand::RowMenu {
-        row: GuiLibraryMenuRow::Emby(item_id),
-    })
+    row_item_id(&list_row(list, key)?)
+        .map(|item_id| GuiLibraryCommand::row_menu(GuiLibraryMenuRow::Emby(item_id)))
 }
 
 /// A hover control's press on a tree row (gui-row-hover-actions design D3, D4):

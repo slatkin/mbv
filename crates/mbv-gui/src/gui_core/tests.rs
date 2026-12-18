@@ -34,6 +34,7 @@ mod gui_library_refresh;
 mod gui_library_rows;
 mod gui_library_search;
 mod gui_library_section;
+mod gui_library_selection_menu;
 mod gui_library_shows;
 mod gui_library_tv;
 mod gui_playlists;

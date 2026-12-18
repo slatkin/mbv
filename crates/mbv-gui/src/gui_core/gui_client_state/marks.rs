@@ -56,6 +56,37 @@ impl ListMarks {
         self.lists.entry(list.clone()).or_default().select(key);
     }
 
+    /// A right press on one row: a mark set that holds the row keeps every
+    /// mark, because the menu the press opens acts on all of it, and a row
+    /// outside the set becomes the only selection (spec
+    /// `media-list-multi-select`, "Context menu acts on the whole
+    /// multi-selection").
+    pub(crate) fn pick_for_context(&mut self, list: &GuiListId, key: &GuiRowKey) {
+        if !self.holds(list, key) {
+            self.select(list, key);
+        }
+    }
+
+    /// The marked rows of `list` when its set holds `key` and more than that
+    /// one row, in display order: the rows a context menu opened on `key`
+    /// acts on. `None` while the set holds no such multi-selection, so the
+    /// menu covers the pressed row alone.
+    pub(crate) fn context_selection(
+        &self,
+        list: &GuiListId,
+        key: &GuiRowKey,
+    ) -> Option<Vec<GuiRowKey>> {
+        let marks = self.lists.get(list)?.marks();
+        (marks.len() > 1 && marks.contains(key)).then(|| marks.to_vec())
+    }
+
+    /// Whether `key` is one of `list`'s marks.
+    pub(crate) fn holds(&self, list: &GuiListId, key: &GuiRowKey) -> bool {
+        self.lists
+            .get(list)
+            .is_some_and(|range| range.marks().contains(key))
+    }
+
     /// Flip one row's mark, the Ctrl press: a marked row leaves the set, and an
     /// unmarked one joins it. The toggled row becomes the anchor, so the Shift
     /// press after it extends from the row the user just picked.
@@ -146,6 +177,25 @@ mod tests {
             .lists()
             .find(|(painted, _)| *painted == list)
             .map_or_else(Vec::new, |(_, marks)| marks.to_vec())
+    }
+
+    /// Contract (spec `media-list-multi-select`, "Context menu acts on the
+    /// whole multi-selection"): a right press on a row the marks hold keeps
+    /// them, so the menu covers the whole set, and a right press outside them
+    /// leaves that row's own single-row menu.
+    #[test]
+    fn a_context_press_keeps_the_marks_that_hold_the_row() {
+        let mut store = ListMarks::new();
+        store.set(&list(), &[key("a"), key("c")], &order());
+
+        store.pick_for_context(&list(), &key("c"));
+        assert_eq!(
+            store.context_selection(&list(), &key("c")),
+            Some(vec![key("a"), key("c")])
+        );
+
+        store.pick_for_context(&list(), &key("d"));
+        assert_eq!(store.context_selection(&list(), &key("d")), None);
     }
 
     /// Contract: the store keeps the state of exactly the lists the window

@@ -389,8 +389,10 @@ impl RowHandlers {
                 }
                 event.prevent_default();
                 // A right-press picks the row first, as the row part's
-                // context press does, so the Hero follows the pressed row.
-                context_sender.send(crate::bridge::intent::GuiListAct::Press(key.clone()));
+                // context press does, so the Hero follows the pressed row. The
+                // pick keeps a mark set that already holds the row, so the
+                // menu the next act opens covers the whole selection.
+                context_sender.send_press(key.clone(), GuiPressMode::Context);
                 let coordinates = event.client_coordinates();
                 if let Some(anchor) = anchor {
                     anchor.open(f32_from_f64(coordinates.x), f32_from_f64(coordinates.y));

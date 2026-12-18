@@ -1811,9 +1811,15 @@ library's items, `build_explicit_item_context_menu` and
 `build_continue_watching_context_menu` for the Home rows,
 `build_audiobookshelf_menu_entries`, and `build_feeds_menu_entries`):
 Music, Shows, the plain Emby libraries, Audiobooks, Podcasts, Feeds, and
-both Home sections. A press outside the menu, a scroll, or Esc closes it,
-and a chosen entry sends the same `menuEntry` command the Hero's More
-actions sends, with the row the frame carried, so the entry runs against
+both Home sections. A right-press inside the list's multi-selection carries
+every marked row instead of the pressed one — the press mode keeps a mark set
+that already holds the row, and the core resolves each marked row through its
+destination's own row-to-menu mapping — so one menu covers the whole set and
+every entry acts on all of it (spec `media-list-multi-select`, "Context menu
+acts on the whole multi-selection"). A press outside the selection clears it
+and carries the pressed row alone. A press outside the menu, a scroll, or Esc
+closes it, and a chosen entry sends the same `menuEntry` command the Hero's
+More actions sends, with the row the frame carried, so the entry runs against
 the row the user saw. The Hero's More actions paints the shared builder's entries minus
 the ones its own buttons already send (`Play`, `Play All`, `Add to
 Queue`), under each entry's carried builder index, and paints no control at
@@ -1948,8 +1954,8 @@ variants are `openDestination` (`position`), `collectionToggle` (`target`,
 `shuffleArtist` (`albumIds`), the artist page commands — `showArtist`
 (`libIdx`, `artistKey`), `playArtist` (`albumIds`), `addArtistToQueue`
 (`albumIds`), and `playArtistTrack` (`albumIds`, `trackId`) — `menuEntry`
-(`row`, `index`), `rowMenu`
-(`row`), `rowsInView` (`scope`, `ids`), and the Home commands — `homeSelect`, `homePlay`,
+(`row`, `index`), `heroMenuEntry` (`row`, `index`), `rowMenu`
+(`pressed`, `rows`), `rowsInView` (`scope`, `ids`), and the Home commands — `homeSelect`, `homePlay`,
 `homePlayNext`, and `homeQueue` (each carrying `row`, the
 `GuiHomeRowId` the frame painted). Item
 identities are stable Service ids, never row positions, so a command built

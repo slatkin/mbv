@@ -3572,6 +3572,7 @@ dependencies = [
  "parley",
  "peniko",
  "pinwin",
+ "rand 0.10.5",
  "rstest",
  "serde_json",
  "time",

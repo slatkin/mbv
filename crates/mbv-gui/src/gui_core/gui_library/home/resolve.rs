@@ -105,9 +105,8 @@ fn activate(projection: &GuiHomeProjection, key: &GuiRowKey) -> Option<GuiLibrar
 /// D15): the core builds the row's entries, and the window keeps the position
 /// it paints the menu at.
 fn menu(projection: &GuiHomeProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
-    item_row(projection, key).map(|item| GuiLibraryCommand::RowMenu {
-        row: GuiLibraryMenuRow::Home(item.id.clone()),
-    })
+    item_row(projection, key)
+        .map(|item| GuiLibraryCommand::row_menu(GuiLibraryMenuRow::Home(item.id.clone())))
 }
 
 /// A hover control's press (gui-row-hover-actions design D3, D4): Play and

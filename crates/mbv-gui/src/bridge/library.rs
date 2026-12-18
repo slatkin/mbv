@@ -20,11 +20,6 @@ pub enum GuiLibraryCommand {
     /// Open the destination at `position`: the tab position the section's
     /// destination tabs carry, where 0 is Home.
     OpenDestination { position: usize },
-    /// Carry the row's full menu in the section (the right-click item menu):
-    /// the row's destination identity the row-menu section names.
-    RowMenu {
-        row: crate::gui_core::GuiLibraryMenuRow,
-    },
     /// Run the row menu's entry at `index`.
     MenuEntry {
         row: crate::gui_core::GuiLibraryMenuRow,
@@ -51,7 +46,6 @@ impl From<GuiLibraryCommand> for crate::gui_core::GuiLibraryCommand {
         use GuiLibraryCommand as G;
         match command {
             G::OpenDestination { position } => Self::OpenDestination { position },
-            G::RowMenu { row } => Self::RowMenu { row },
             G::MenuEntry { row, index } => Self::MenuEntry { row, index },
             G::RowMenuClose => Self::RowMenuClose,
             G::SearchQuery { query } => Self::SearchQuery { query },

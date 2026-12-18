@@ -64,6 +64,7 @@ impl GuiLibraryCommand {
             | GuiLibraryCommand::PlayArtist { .. }
             | GuiLibraryCommand::PlayArtistTrack { .. }
             | GuiLibraryCommand::MenuEntry { .. }
+            | GuiLibraryCommand::HeroMenuEntry { .. }
             | GuiLibraryCommand::RowMenu { .. }
             | GuiLibraryCommand::RowMenuClose
             | GuiLibraryCommand::Shuffle { .. }
