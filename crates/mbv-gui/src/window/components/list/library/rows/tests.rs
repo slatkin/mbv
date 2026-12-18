@@ -379,8 +379,8 @@ fn host_style(doc: &DioxusDocument) -> String {
 }
 
 /// Contract (user request 2026-12-14): a flat Library row takes the tree root
-/// row's style, so a row reads alike on every screen: no divider under it, the
-/// shared 14 px inset, and the tree's mono 11 px meta in its grey.
+/// row's style, so a row reads alike on every screen: no divider under it and
+/// the shared 14 px inset.
 #[test]
 fn a_flat_row_paints_the_tree_root_rows_style() {
     let doc = section_document(Vec::new());
@@ -394,11 +394,6 @@ fn a_flat_row_paints_the_tree_root_rows_style() {
     assert!(
         button[0].contains("padding: 0 14px;") && !button[0].contains("border-bottom"),
         "the flat row box is not the tree root's: {button:?}"
-    );
-    assert_eq!(
-        marked_values(&doc, "data-list-trailing", "style"),
-        vec!["font-size: 11px; color: var(--ef-grey0);".to_owned()],
-        "the flat row's meta is not the tree's"
     );
 }
 

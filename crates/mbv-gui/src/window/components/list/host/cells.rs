@@ -1,14 +1,14 @@
 //! LIST BASE's cell layout (design D3): the row's primary and secondary labels,
 //! its typed facts, and its trailing text. The row host paints
 //! one of the two shared layouts by role: the top-level layout (a title over its
-//! subtitle and facts) and the nested leaf layout (a mono title and a runtime).
+//! subtitle and facts) and the nested leaf layout (a leaf title and a runtime).
 //! The branch row's own cells live in [`super::branch`], and a tree leaf's index
 //! in its own painter.
 //!
-//! The type looks are the window's one tree-row look (`tree_row`): a top-level
-//! and parent title paint the sans face at [`TREE_ROW_FONT_PX`], a leaf title
-//! the mono face at [`LEAF_ROW_FONT_PX`], and a leaf label measures inside the
-//! same wrapper. The paint and the measure stay one number.
+//! The type looks are the one type scale (D1 of `gui-ui-refresh`): a title
+//! paints a body role, its subtitle, its facts, and its description the small
+//! prose role, and its trailing text the small number role. Each one measures
+//! with the role it paints, so the paint and the measure stay one value.
 
 use dioxus_native::prelude::*;
 
@@ -17,17 +17,10 @@ use crate::bridge::frame::list::{
 };
 use crate::window::components::list::row::FactColumnCell;
 use crate::window::components::play_mark::RowPlay;
-use crate::window::components::tree_row::{LEAF_ROW_FONT_PX, TREE_ROW_FONT_PX, leaf_label_css};
+use crate::window::components::tree_row::leaf_label_css;
 use crate::window::components::typed_text::{TypedText, kind_name, segment_style};
-use crate::window::truncate::{TextStyle, Truncate, text_width};
-
-/// The subtitle's and the facts' font size, in CSS pixels.
-const SMALL_TEXT_PX: f32 = 12.0;
-
-/// The trailing text's font size, in CSS pixels (change
-/// `tree-list-visual-hierarchy` design D2): the tree's mono 11 px meta, which a
-/// flat row's trailing text, a tree root's meta, and a leaf's duration share.
-const TRAIL_FONT_PX: f32 = 11.0;
+use crate::window::tokens::TypeRole;
+use crate::window::truncate::{Truncate, text_width};
 
 /// The title's tone and weight: the play state's look on a row that carries
 /// one, the level's own tone and weight otherwise.
@@ -42,6 +35,20 @@ pub(in crate::window::components::list) fn title(
             (play.title_tone().to_owned(), play.title_weight())
         }
         None => (level_tone.to_owned(), level_weight),
+    }
+}
+
+/// The role a row's title paints (D1 of `gui-ui-refresh`): the scale's semibold
+/// body at the unplayed weight, its medium body at a row's own weight, and its
+/// plain body at the played one. The paint and the measure both take it, so a
+/// cut lands where the paint shows it.
+pub(in crate::window::components::list) fn title_role(weight: f32) -> TypeRole {
+    if weight >= 600.0 {
+        TypeRole::BodyStrong
+    } else if weight >= 500.0 {
+        TypeRole::BodyMedium
+    } else {
+        TypeRole::Body
     }
 }
 
@@ -60,9 +67,10 @@ pub(in crate::window::components::list) fn flat_title_block(
     basis: Option<f32>,
     description: Option<&str>,
 ) -> Element {
-    let title_css = format!("color: {tone}; font-weight: {weight};");
-    let subtitle_css = format!("font-size: {SMALL_TEXT_PX}px; color: {subtitle_tone};");
-    let description_css = format!("font-size: {SMALL_TEXT_PX}px; color: var(--canvas-muted);");
+    let role = title_role(weight);
+    let title_css = format!("{} color: {tone};", role.css());
+    let subtitle_css = format!("{} color: {subtitle_tone};", TypeRole::SmallProse.css());
+    let description_css = format!("{} color: var(--canvas-muted);", TypeRole::SmallProse.css());
     let subtitle = cells.subtitle.clone().filter(|text| !text.is_empty());
     let (class, basis) = match basis {
         Some(basis) => ("flex min-w-0 flex-col", format!(" flex: 0 1 {basis}px;")),
@@ -75,14 +83,14 @@ pub(in crate::window::components::list) fn flat_title_block(
             Truncate {
                 text: cells.title.clone(),
                 css: title_css,
-                style: TextStyle::sans(TREE_ROW_FONT_PX, weight),
+                style: role.text_style(),
                 attrs: vec![Attribute::new("data-list-title", "", None, false)],
             }
             if let Some(subtitle) = subtitle {
                 Truncate {
                     text: subtitle,
                     css: subtitle_css,
-                    style: TextStyle::sans(SMALL_TEXT_PX, 400.0),
+                    style: TypeRole::SmallProse.text_style(),
                     attrs: vec![Attribute::new("data-list-subtitle", "", None, false)],
                 }
             }
@@ -96,7 +104,7 @@ pub(in crate::window::components::list) fn flat_title_block(
                 Truncate {
                     text: description.to_owned(),
                     css: description_css,
-                    style: TextStyle::sans(SMALL_TEXT_PX, 400.0),
+                    style: TypeRole::SmallProse.text_style(),
                     attrs: vec![Attribute::new("data-list-description", "", None, false)],
                 }
             }
@@ -104,18 +112,19 @@ pub(in crate::window::components::list) fn flat_title_block(
     }
 }
 
-/// The leaf row's title: the mono label in its wrapper, which carries the label
-/// inset and the mono type the `Truncate` box inside it inherits. A row that
-/// carries a play state paints and measures its weight; a row that carries none
-/// keeps the leaf label's weight.
+/// The leaf row's title: the label in its wrapper, which carries the label inset
+/// and the role the `Truncate` box inside it inherits. A row that carries a play
+/// state paints and measures its own role; a row that carries none keeps the
+/// leaf label's role.
 pub(in crate::window::components::list) fn leaf_title(
     cells: &GuiRowCellsFrame,
     tone: &str,
     weight: f32,
     carried: bool,
 ) -> Element {
+    let role = title_role(weight);
     let css = if carried {
-        format!("color: {tone}; font-weight: {weight};")
+        format!("{} color: {tone};", role.css())
     } else {
         format!("color: {tone};")
     };
@@ -127,7 +136,7 @@ pub(in crate::window::components::list) fn leaf_title(
                 text: cells.title.clone(),
                 class: "min-w-0 flex-1",
                 css,
-                style: TextStyle::mono(LEAF_ROW_FONT_PX, weight),
+                style: role.text_style(),
                 attrs: vec![Attribute::new("data-list-title", "", None, false)],
             }
         }
@@ -146,7 +155,7 @@ pub(in crate::window::components::list) fn trail_class(paints_actions: bool) -> 
     }
 }
 
-/// A plain trailing text: the value at the row's tone.
+/// A plain trailing text: the value at the row's tone, in the small number role.
 pub(in crate::window::components::list) fn plain_trail(
     trailing: Option<&GuiMetaSegmentFrame>,
     tone: &str,
@@ -154,10 +163,11 @@ pub(in crate::window::components::list) fn plain_trail(
 ) -> Option<Element> {
     let trailing = trailing.filter(|trailing| !trailing.text.is_empty())?;
     let text = trailing.text.clone();
+    let style = format!("{} color: {tone};", TypeRole::SmallNumber.css());
     Some(rsx! {
         span {
             class: "{class}",
-            style: "font-size: {TRAIL_FONT_PX}px; color: {tone};",
+            style: "{style}",
             "data-list-trailing": "{text}",
             "{text}"
         }
@@ -168,7 +178,7 @@ pub(in crate::window::components::list) fn plain_trail(
 /// paints it in: a row that keeps its trailing text beside its hover controls
 /// reads it to place them clear of the text.
 pub(in crate::window::components::list) fn trail_width(text: &str) -> f32 {
-    text_width(text, &TextStyle::mono(TRAIL_FONT_PX, 400.0))
+    text_width(text, &TypeRole::SmallNumber.text_style())
 }
 
 /// One visible Fact column's cell (gui-library-first-layout design D8): the box
@@ -187,7 +197,8 @@ pub(in crate::window::components::list) fn fact_cell(cell: &FactColumnCell) -> E
         format!("flex: 0 0 {width}px; width: {width}px; min-width: {width}px;")
     };
     let style = format!(
-        "font-size: {SMALL_TEXT_PX}px; color: var(--canvas-muted); white-space: nowrap; {sizing}"
+        "{} color: var(--canvas-muted); white-space: nowrap; {sizing}",
+        TypeRole::SmallProse.css()
     );
     let name = fact_column_name(column.kind);
     rsx! {
@@ -200,7 +211,7 @@ pub(in crate::window::components::list) fn fact_cell(cell: &FactColumnCell) -> E
                     text: value.text.clone(),
                     class: "min-w-0 flex-1".to_owned(),
                     css: segment_style(value, true),
-                    style: TextStyle::sans(SMALL_TEXT_PX, 400.0),
+                    style: TypeRole::SmallProse.text_style(),
                     attrs: vec![Attribute::new(
                         "data-meta-kind",
                         kind_name(value.kind),

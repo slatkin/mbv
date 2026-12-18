@@ -12,6 +12,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiListNoticeFrame, GuiListNoticeKind};
 use crate::window::icons::LoaderCircle;
+use crate::window::tokens::TypeRole;
 
 /// The notice line's height, in logical pixels. The level that sizes a card to
 /// a list's content reads it (the Search results dropdown, task 6.4c).
@@ -19,9 +20,6 @@ pub(super) const NOTICE_HEIGHT_PX: f32 = 36.0;
 
 /// The notice line's inline padding, in logical pixels.
 const NOTICE_PADDING_PX: f32 = 16.0;
-
-/// The notice line's font size, in CSS pixels.
-const NOTICE_FONT_PX: f32 = 14.0;
 
 /// The load spinner's edge, in logical pixels: the dialog wait's size.
 const SPINNER_PX: u16 = 20;
@@ -44,12 +42,16 @@ pub(super) fn loading_overlay(notice: &GuiListNoticeFrame) -> Element {
     }
 }
 
-/// One list's notice line.
+/// One list's notice line: the body role in the muted tone.
 pub(super) fn list_notice(notice: &GuiListNoticeFrame) -> Element {
+    let style = format!(
+        "height: {NOTICE_HEIGHT_PX}px; padding: 0 {NOTICE_PADDING_PX}px; {} color: var(--canvas-muted);",
+        TypeRole::Body.css()
+    );
     rsx! {
         div {
             class: "flex flex-none items-center",
-            style: "height: {NOTICE_HEIGHT_PX}px; padding: 0 {NOTICE_PADDING_PX}px; font-size: {NOTICE_FONT_PX}px; color: var(--canvas-muted);",
+            style: "{style}",
             "data-list-notice": "{kind_name(notice.kind)}",
             "{notice.text}"
         }

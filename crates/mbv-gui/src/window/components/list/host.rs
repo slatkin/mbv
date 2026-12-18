@@ -63,11 +63,11 @@ use crate::window::components::list::sink::RowSender;
 use crate::window::components::list::{ListRow, RowExtra};
 use crate::window::components::play_mark::episode_progress;
 use crate::window::components::play_mark::{PlayCluster, RowPlay};
-use crate::window::components::tree_row::TREE_ROW_FONT_PX;
 use crate::window::input::f32_from_f64;
 use crate::window::library::LIBRARY_ROW_TITLE_WEIGHT;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::theme::{EfToken, canvas_var, ef_var};
+use crate::window::tokens::TypeRole;
 
 // The shared parts a level's own painter reads: the cell layouts, the hover
 // controls, and the art box's icon.
@@ -230,7 +230,8 @@ fn flat<Extra: RowExtra>(
 ) -> Element {
     let fill = row_fill(state, false);
     let row_style = format!(
-        "height: 100%; box-sizing: border-box; padding: 0 {ROW_PADDING_PX}px; gap: {ROW_GAP_PX}px; border: 0; border-radius: 0; text-align: left; font-size: {TREE_ROW_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
+        "height: 100%; box-sizing: border-box; padding: 0 {ROW_PADDING_PX}px; gap: {ROW_GAP_PX}px; border: 0; border-radius: 0; text-align: left; {} cursor: pointer; background: var(--row-fill);",
+        TypeRole::BodyMedium.css()
     );
     let row_class = face_class(row.expandable);
     let play = row.play.as_ref();

@@ -21,10 +21,10 @@ use dioxus_native::prelude::*;
 
 use crate::window::components::list::TileBox;
 use crate::window::components::play_mark::{PLAY_MARK_GAP_PX, PlayMark, RowPlay, episode_progress};
-use crate::window::components::tree_row::TREE_ROW_FONT_PX;
 use crate::window::library::LIBRARY_ROW_TITLE_WEIGHT;
 use crate::window::theme::canvas_var;
-use crate::window::truncate::{TextStyle, Truncate};
+use crate::window::tokens::TypeRole;
+use crate::window::truncate::Truncate;
 
 use super::cells;
 use super::thumb;
@@ -42,13 +42,15 @@ pub(super) fn tile<Extra: RowExtra>(paint: &LevelRow<'_, Extra>, tile_box: TileB
     let play = row.play.as_ref();
     let row_play = play.map(RowPlay::of_row);
     // The title's played look: the tone and weight `RowPlay` derives, as the
-    // flat row's title block paints them.
+    // flat row's title block paints them, and the role that weight names.
     let (title_tone, title_weight) =
         cells::title(play, &canvas_var("text"), LIBRARY_ROW_TITLE_WEIGHT);
-    let title_css = format!("color: {title_tone}; font-weight: {title_weight};");
+    let title_role = cells::title_role(title_weight);
+    let title_css = format!("{} color: {title_tone};", title_role.css());
     let fill = row_fill(paint.state, false);
     let face_style = format!(
-        "height: 100%; box-sizing: border-box; border: 0; padding: 0; background: var(--row-fill); text-align: left; cursor: pointer; display: flex; flex-direction: column; align-items: stretch; overflow: hidden; font-size: {TREE_ROW_FONT_PX}px;"
+        "height: 100%; box-sizing: border-box; border: 0; padding: 0; background: var(--row-fill); text-align: left; cursor: pointer; display: flex; flex-direction: column; align-items: stretch; overflow: hidden; {}",
+        TypeRole::BodyMedium.css()
     );
     // The title band: the rest of the tile's height under its art box, holding
     // the title and the row's mark at the trailing end.
@@ -90,7 +92,7 @@ pub(super) fn tile<Extra: RowExtra>(paint: &LevelRow<'_, Extra>, tile_box: TileB
                         text: row.cells.title.clone(),
                         class: "min-w-0 flex-1",
                         css: title_css,
-                        style: TextStyle::sans(TREE_ROW_FONT_PX, title_weight),
+                        style: title_role.text_style(),
                         attrs: vec![Attribute::new("data-list-title", "", None, false)],
                     }
                     PlayMark { play: mark }
