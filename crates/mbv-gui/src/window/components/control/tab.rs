@@ -1,10 +1,10 @@
 //! The control level's tab (`gui-component-architecture` design D1, D10): the
 //! control that picks one of a set, in the two kinds the window paints. The
-//! bar kind is a destination tab: the mono uppercase label on the top bar,
-//! with the current tab's two underline strokes around it. The segment kind is
-//! a segment of a segmented control: the current segment takes the selected
-//! fill and the heading tone, and every segment after the first draws the
-//! divider its neighbour needs.
+//! bar kind is a destination tab: its Service mark, its label, and the current
+//! tab's two pixel accent underline (design D7 of `gui-ui-refresh`). The
+//! segment kind is a segment of a segmented control: the current segment takes
+//! the selected fill and the heading tone, and every segment after the first
+//! draws the divider its neighbour needs.
 //!
 //! The kind carries the semantics: a bar tab marks itself `aria-current`, and
 //! a segment is one `radio` of its group. A consumer composes the tabs' group
@@ -21,6 +21,11 @@ use dioxus_native::prelude::*;
 
 use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint, glyph_box};
 use crate::window::components::control::style::{ControlFace, control_style};
+use crate::window::service_mark::{AccentMark, MarkInk, ServiceMarkIcon};
+
+/// The box a tab's Service mark paints in, in CSS pixels (design D4 of
+/// `gui-ui-refresh`).
+const MARK_SIZE: u16 = 16;
 
 /// The tab's kind: its look and its role.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -73,6 +78,11 @@ pub struct TabProps {
     /// accessible name; the label paints when this is `None`.
     #[props(default)]
     pub glyph: Option<ControlGlyph>,
+    /// The Service mark the tab paints before its label, in its own accent
+    /// (design D4 of `gui-ui-refresh`): the top bar's destination tabs paint
+    /// one, and a segmented control's tabs paint none.
+    #[props(default)]
+    pub mark: Option<AccentMark>,
     /// A press on the tab: the consumer picks it.
     pub onpress: Callback<()>,
     /// The consumer's own attributes: its hooks and its position.
@@ -95,6 +105,13 @@ pub fn Tab(props: TabProps) -> Element {
     let attrs = face.attrs(props.attrs);
     let onpress = props.onpress;
     let page = kind == TabKind::Bar;
+    let mark = props.mark;
+    // The tab writes its own accent, so its mark and its underline read the one
+    // `--library-accent` property the parts name.
+    let style = mark.map_or_else(
+        || control_style().to_owned(),
+        |mark| format!("{}{}", control_style(), mark.accent_style()),
+    );
     let glyph = props.glyph.map(|glyph| glyph.paint(kind.glyph(), ""));
     let named = glyph.is_some();
     // A tab that paints a glyph in place of its label is an icon-only control,
@@ -104,7 +121,7 @@ pub fn Tab(props: TabProps) -> Element {
     rsx! {
         button {
             "type": "button",
-            style: control_style(),
+            style: style,
             "aria-current": (page && current).then_some("page"),
             "aria-checked": (kind == TabKind::Segment).then(|| current.to_string()),
             "aria-label": named.then(|| props.label.clone()),
@@ -112,10 +129,18 @@ pub fn Tab(props: TabProps) -> Element {
             role: (kind == TabKind::Segment).then_some("radio"),
             onclick: move |_| onpress.call(()),
             ..attrs,
+            if let Some(mark) = mark {
+                span { "data-control-mark": "",
+                    ServiceMarkIcon { mark: mark.mark, size: MARK_SIZE, ink: MarkInk::Accent }
+                }
+            }
             if let Some(glyph) = glyph {
                 {glyph_box(glyph)}
             } else {
                 span { "data-control-run": "", "{props.label}" }
+            }
+            if page && current {
+                span { "data-control-underline": "", }
             }
         }
     }

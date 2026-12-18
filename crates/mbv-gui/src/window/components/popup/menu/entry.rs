@@ -7,8 +7,8 @@
 //! The entry's look is its menu's look: `assets/app.css` sets the entry tokens'
 //! values at the `data-menu` root, and the row's inline style names none of
 //! them. The marks are the window's own: the checkbox paints through CONTROL
-//! BASE, and the radio, the check, the playing mark, the current dot, and a brand
-//! mark paint through the shared leaf parts.
+//! BASE, and the radio, the check, the playing mark, the current dot, a brand
+//! mark, and a destination's Service mark paint through the shared leaf parts.
 
 use dioxus_native::prelude::*;
 
@@ -19,8 +19,13 @@ use crate::window::components::control::checkbox::Checkbox;
 use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint};
 use crate::window::components::popup::menu::MenuLook;
 use crate::window::icons::{AudioLines, Check, ChevronsRight};
+use crate::window::service_mark::{AccentMark, MarkInk, ServiceMarkIcon};
 use crate::window::tokens::TypeRole;
 use crate::window::truncate::{TextStyle, Truncate};
+
+/// The box a row's Service mark paints in, in CSS pixels (design D4 of
+/// `gui-ui-refresh`).
+const SERVICE_MARK_SIZE: u16 = 16;
 
 /// The leading mark a menu entry paints.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -139,6 +144,11 @@ pub struct MenuEntry {
     pub index: Option<usize>,
     /// The leading mark, if the entry paints one.
     pub mark: Option<MenuMark>,
+    /// The Service mark the entry paints after its mark, in its own accent
+    /// (design D4 of `gui-ui-refresh`): the Mini arrangement's destination
+    /// rows paint one. The row writes the accent as its own `--library-accent`,
+    /// which the mark reads.
+    pub service_mark: Option<AccentMark>,
     /// The attributes the leading mark's box carries: a consumer's mark hook.
     pub mark_attrs: Vec<Attribute>,
     /// The leading icon, after the mark.
@@ -492,11 +502,17 @@ pub(in crate::window::components::popup) fn entry_row(
         button {
             "type": "button",
             "data-menu-row": "",
+            style: entry.service_mark.map(AccentMark::accent_style),
             onpointerdown: on_press,
             onclick: select,
             ..attrs,
             if let Some(mark) = entry.mark {
                 { mark_element(look, mark, &entry.mark_attrs) }
+            }
+            if let Some(mark) = entry.service_mark {
+                span { "data-menu-service-mark": "",
+                    ServiceMarkIcon { mark: mark.mark, size: SERVICE_MARK_SIZE, ink: MarkInk::Accent }
+                }
             }
             if let Some(icon) = entry.icon {
                 {

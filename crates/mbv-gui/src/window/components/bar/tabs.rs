@@ -18,14 +18,18 @@ use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook};
 use crate::window::components::control::tab::{Tab, TabKind};
 use crate::window::layout::width_resize;
-use crate::window::truncate::{TextStyle, text_width};
+use crate::window::service_mark::AccentMark;
+use crate::window::tokens::TypeRole;
+use crate::window::truncate::text_width;
 
 /// The width a chevron button takes in the strip, in CSS pixels.
 pub const CHEVRON_WIDTH: f32 = 24.0;
 
-/// The tab's horizontal padding (both sides), the current tab's underline run
-/// padding, and the strip's gap, in CSS pixels.
-const TAB_CHROME: f32 = 12.0 * 2.0 + 2.0 + 2.0;
+/// The tab's horizontal padding (both sides), in CSS pixels.
+const TAB_CHROME: f32 = 14.0 * 2.0;
+
+/// The tab's Service mark and the gap it keeps from the label, in CSS pixels.
+const TAB_MARK: f32 = 16.0 + 8.0;
 
 /// The run of tabs the strip paints and the chevrons it needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,6 +55,9 @@ pub struct BarTab {
     /// The glyph the tab paints in place of its visible label, which stays its
     /// accessible name; the label paints when this is `None`.
     pub glyph: Option<ControlGlyph>,
+    /// The Service mark the tab paints before its label, in its own accent
+    /// (design D4 of `gui-ui-refresh`). `None` on a strip that names none.
+    pub mark: Option<AccentMark>,
     /// A press on the tab.
     pub onpress: Callback<()>,
     /// The tab's own attributes: its position marker and its accessible name.
@@ -67,12 +74,13 @@ pub struct BarTabsProps {
     pub attrs: Vec<Attribute>,
 }
 
-/// The painted width of one tab: the mono face at the bar's one tab size,
-/// uppercased as the strip paints it. Every tab measures the same way, so a
+/// The painted width of one tab: the bar tab's body face, its mark where it
+/// paints one, and the tab's own padding. Every tab measures the same way, so a
 /// change of the current tab never moves the window.
 fn tab_width(tab: &BarTab) -> f32 {
-    let style = TextStyle::mono(14.0, 400.0).tracking(0.14);
-    text_width(&tab.label.to_uppercase(), &style) + TAB_CHROME
+    let style = TypeRole::BodyMedium.text_style();
+    let mark = if tab.mark.is_some() { TAB_MARK } else { 0.0 };
+    text_width(&tab.label, &style) + TAB_CHROME + mark
 }
 
 /// The widths of `tabs`, in order.
@@ -175,6 +183,7 @@ pub fn BarTabs(props: BarTabsProps) -> Element {
                     let current = tab.current;
                     let label = tab.label.clone();
                     let glyph = tab.glyph;
+                    let mark = tab.mark;
                     let attrs = tab.attrs.clone();
                     let onpress = tab.onpress;
                     rsx! {
@@ -183,6 +192,7 @@ pub fn BarTabs(props: BarTabsProps) -> Element {
                             current,
                             kind: TabKind::Bar,
                             glyph,
+                            mark,
                             attrs,
                             onpress,
                         }

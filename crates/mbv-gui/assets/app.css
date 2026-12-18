@@ -846,34 +846,48 @@ button[data-control] {
 }
 
 /* The tab: a destination tab on the top bar, and a segment of a segmented
-   control. The current bar tab carries the canvas's two underline strokes
-   around its label; the current segment takes the selected fill and the
-   heading tone, and every segment after the first draws the divider its
-   neighbour needs. */
+   control. The bar tab reads as body text beside its Service mark, and the
+   current tab carries the Library accent's two pixel underline along its
+   bottom edge (design D7 of `gui-ui-refresh`); the current segment takes the
+   selected fill and the heading tone, and every segment after the first draws
+   the divider its neighbour needs. */
 [data-control="tab"][data-control-kind="bar"] {
 	--control-height: var(--top-bar-control-height, 34px);
-	--control-padding: 0 10px;
+	--control-padding: 0 14px;
+	--control-gap: 8px;
 	--control-radius: 6px;
 	--control-fill: none;
 	--control-border: 0;
-	--control-ink: var(--canvas-muted);
-	--control-font-family: var(--font-mono);
+	--control-ink: var(--ef-grey2);
+	--control-font-family: var(--type-body-medium-family);
 	--control-font-size: var(--type-body-medium-size);
 	--control-font-weight: var(--type-body-medium-weight);
-	--control-tracking: 0.14em;
-	--control-transform: uppercase;
+	--control-tracking: var(--type-body-medium-tracking);
+	--control-transform: var(--type-body-medium-case);
+	position: relative;
 }
 
 [data-control="tab"][data-control-kind="bar"][data-control-current] {
-	--control-ink: var(--canvas-heading);
+	--control-ink: var(--ef-fg);
+	--control-font-weight: var(--type-body-strong-weight);
 }
 
-[data-control="tab"][data-control-kind="bar"][data-control-current] [data-control-run] {
-	display: block;
-	padding: 3px 1px 2px;
-	line-height: 1;
-	border-top: 2px solid var(--mbv-tabSelectedUnderline);
-	border-bottom: 2px solid var(--mbv-tabSelectedUnderline);
+/* The bar tab's Service mark: the mark in its own box, before the label. */
+[data-control-mark] {
+	display: flex;
+	flex: none;
+	align-items: center;
+}
+
+/* The current bar tab's underline, along the tab's own bottom edge. */
+[data-control-underline] {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	height: 2px;
+	border-radius: 1px;
+	background: var(--library-accent);
 }
 
 [data-control="tab"][data-control-kind="segment"] {
