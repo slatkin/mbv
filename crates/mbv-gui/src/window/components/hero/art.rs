@@ -33,9 +33,9 @@ const ART_HEIGHT: [f32; 3] = [
 /// The tallest the art box grows, in CSS pixels (task 8.3, user direction
 /// 2026-12-07): the Hero pins this box and the title above its scrolling body,
 /// so the box's height is what the body's room is made of. The pinned header
-/// spends its 18 px top padding, its 18 px gap, the title's own line (about
-/// 20 px, more while it wraps) and its 18 px bottom padding, so a 320 px box
-/// keeps the body at least 126 px even under a three-line title at the
+/// spends its 18 px gap, the title's own line (about 20 px, more while it
+/// wraps) and its 18 px bottom padding, with no top padding, so a 320 px box
+/// keeps the body at least 144 px even under a three-line title at the
 /// shortest pane the Hero pans in Wide (560 px: the arrangement's 600 px
 /// threshold less the 40 px Status bar). The cap holds the empty reserve and a
 /// painted still alike: taller art is cropped inside the box, never stretched,

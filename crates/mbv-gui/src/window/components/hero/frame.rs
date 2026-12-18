@@ -128,11 +128,12 @@ pub(in crate::window::components::hero) fn own(attr: &'static str, part: &str) -
 /// `gui-ui-refresh` design D1): the canvas's detail-pane title, 18 px.
 const HERO_TITLE_PX: f32 = 18.0;
 
-/// The pinned header's padding, in CSS pixels: the column starts at the pane's
-/// edge, and the header's bottom padding is the room the title keeps over the
-/// part scrolling under it. A narrow Hero pane holds the same padding, so the
-/// text keeps its full width.
-const PINNED_PADDING: &str = "18px 16px";
+/// The pinned header's padding, in CSS pixels: no top, so the art sits flush
+/// against the pane's top (user report 2026-12-18) — the pane paints the
+/// canvas's dim now, so an inset above the art separates nothing. The header's
+/// bottom padding is the room the title keeps over the part scrolling under it.
+/// A narrow Hero pane holds the same padding, so the text keeps its full width.
+const PINNED_PADDING: &str = "0 16px 18px";
 
 /// The scrolling body's padding: the pinned header's sides and bottom, and no
 /// top, so the meta line stands its one gap under the title at rest and meets
