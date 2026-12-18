@@ -164,7 +164,7 @@ run the `rg` hint first, because a line number in this file dates quickly.
   alone at the old art height, its titles on the art over the scrim, and its
   four states). Verify: `make docs-links` passes.
 
-- [ ] 4.2 Run the full gates. Verify: `make format-check`, `make checks`,
+- [x] 4.2 Run the full gates. Verify: `make format-check`, `make checks`,
   `make test`, `make check-code-file-lines`, and `make docs-links` pass;
   `rg -n -i "jetbrains|ibm plex" crates/mbv-gui docs/architecture` finds
   nothing.
