@@ -37,6 +37,7 @@ use crate::window::components::settings_screen::{
 };
 use crate::window::sections::Sections;
 use crate::window::settings::state::{SettingsPane, SettingsState};
+use crate::window::tokens::TypeRole;
 
 /// The one sidebar.
 #[component]
@@ -49,6 +50,9 @@ pub fn SettingsSidebar() -> Element {
     let ui = settings.ui.cloned();
     let press_settings = settings.clone();
     let back_settings = settings;
+    // The Services heading is a group label, so it paints the label role (D1 of
+    // `gui-ui-refresh`): mono caps at the scale's own size and tracking.
+    let header = TypeRole::Label.css();
     rsx! {
         nav {
             class: "flex h-full min-h-0 flex-col",
@@ -75,7 +79,7 @@ pub fn SettingsSidebar() -> Element {
                 {
                     div {
                         class: "settings-sidebar-header",
-                        style: "padding: 10px 8px 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-foreground); user-select: none;",
+                        style: "padding: 10px 8px 4px; {header} color: var(--muted-foreground); user-select: none;",
                         "data-settings-group-header": "services",
                         {section_label(GuiSettingsSection::Services)}
                     }

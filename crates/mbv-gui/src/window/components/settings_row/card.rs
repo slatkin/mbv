@@ -286,7 +286,7 @@ impl SettingsNotice {
                     style: "{style}",
                     "data-settings-alert": "",
                     ..self.attrs,
-                    span { class: "font-mono", style: "{tag}", "ERROR" }
+                    span { style: "{tag}", "ERROR" }
                     span { "{text}" }
                 }
             };

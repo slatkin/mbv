@@ -4,7 +4,7 @@
 //! stack of fields, the captioned choice (the Feeds kind pick and the Snapclient
 //! mixer), an error or status line, and the form's own actions.
 //!
-//! The well takes its content as data (design D2): a mono identity line, a FIELD
+//! The well takes its content as data (design D2): an identity line, a FIELD
 //! BASE field, a captioned pick, a notice line, or a run of action buttons. The
 //! form's state stays the section's (design D11): the well paints the values it
 //! is given and calls the acts it carries.
@@ -21,7 +21,8 @@ use crate::window::components::field::look::FieldLook;
 use crate::window::components::settings_row::card::{SettingsActionData, SettingsNotice};
 use crate::window::components::settings_row::row::{SettingsInk, SettingsRowPick};
 use crate::window::components::settings_row::style::{self, ActionJustify};
-use crate::window::truncate::{TextStyle, Truncate};
+use crate::window::tokens::TypeRole;
+use crate::window::truncate::Truncate;
 
 /// One form well, as data.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -39,7 +40,7 @@ pub struct SettingsWellData {
 /// A block of a form well.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SettingsWellBlock {
-    /// A mono note: the edit's identity.
+    /// A note: the edit's identity line.
     Text(SettingsWellText),
     /// A FIELD BASE field.
     Field(SettingsWellField),
@@ -55,7 +56,7 @@ pub enum SettingsWellBlock {
     Actions(Vec<SettingsActionData>),
 }
 
-/// A mono note in a well.
+/// A note in a well.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SettingsWellText {
     /// The line's text.
@@ -324,8 +325,7 @@ impl SettingsWellBlock {
                 rsx! {
                     Truncate {
                         text: text.text,
-                        class: "font-mono".to_owned(),
-                        style: TextStyle::mono(12.0, 400.0),
+                        style: TypeRole::SmallProse.text_style(),
                         css,
                     }
                 }

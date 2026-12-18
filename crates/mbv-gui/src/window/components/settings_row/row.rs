@@ -27,7 +27,8 @@ use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag};
 use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::components::settings_row::style::{self, RowAttrs};
 use crate::window::theme::canvas_var;
-use crate::window::truncate::{TextStyle, Truncate};
+use crate::window::tokens::TypeRole;
+use crate::window::truncate::Truncate;
 
 /// The ink a Settings part paints its text in: one of the canvas's hues.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -508,6 +509,10 @@ pub fn SettingsRow(props: SettingsRowProps) -> Element {
     let row_style = style::row_style(data.ink);
     let trail_style = style::trail_style();
     let label = data.label;
+    // The label is body text, so it measures and paints the body role (D1 of
+    // `gui-ui-refresh`): the cut and the paint read one size.
+    let label_type = TypeRole::Body.text_style();
+    let label_css = TypeRole::Body.css().to_owned();
     rsx! {
         div {
             style: "{row_style}",
@@ -516,8 +521,8 @@ pub fn SettingsRow(props: SettingsRowProps) -> Element {
             Truncate {
                 text: label,
                 class: "min-w-0 flex-1".to_owned(),
-                style: TextStyle::sans(14.0, 400.0),
-                css: "font-size: 14px;".to_owned(),
+                style: label_type,
+                css: label_css,
             }
             span {
                 class: "flex flex-none items-center",
