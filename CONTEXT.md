@@ -735,6 +735,10 @@ _Avoid_: frame, snapshot (except for the full batch that answers `sync`)
 The position, runtime, paused state, and active slot that the *Client core* sends on a discontinuity. The window stamps the anchor when it receives it and predicts the position from it between anchors. A new reported sample that leaves the prediction past the tolerance re-anchors; a report without a new sample never moves the prediction.
 _Avoid_: progress tick, position update
 
+### Library accent
+The one colour a *GUI Library panel* destination's tab and its small marks paint in: its tab's Service icon, the active tab's underline, the active shelf tab's underline and count-pill fill, the open letter group's chevron and range, and a summary panel card's ring, Play control, and band edge. The *Client core* computes it from the destination's kind and sends it as a neutral value on the top bar's tabs and on the Library section, so the window names no destination: it maps the value to its own `--accent-*` tokens and reads them as `--library-accent` and `--library-accent-tint`. A destination that paints no accent names none.
+_Avoid_: library colour, tab colour
+
 ## GUI components
 
 ### List base
