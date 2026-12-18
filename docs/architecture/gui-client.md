@@ -1754,10 +1754,33 @@ the move, so a resize never hides the selection and never pulls the list
 back to a row the user had scrolled away. An eligible destination mounts one
 summary panel between the list header and the list or tree
 (`src/window/components/list/summary_panel.rs`): the destination-neutral
-`LibrarySummaryPanel`, which paints the frame's own tabs and toolbar as a fixed
-32 px header over a fixed 220 px body, so switching its Carousel and List modes
-moves nothing under it (the
-[*Library summary panel*](../../CONTEXT.md#library-summary-panel)).
+`LibrarySummaryPanel`, which paints the frame's own tabs and toolbar in a fixed
+34 px header over a fixed 152 px body, the header 14 px above it, so switching
+its Carousel and List modes moves nothing under it (the
+[*Library summary panel*](../../CONTEXT.md#library-summary-panel)). A tab is a
+`Label` word and a `SmallNumber` count pill; the active tab carries a 2 px
+underline in the destination's library accent and its pill takes the accent's
+tint, and the tab reads `fg` while it is active and `grey2` at rest.
+The toolbar is right-aligned in this order: the rolling-window switch, the
+`All | Unplayed` segmented control for Hide played, the `Carousel | List`
+segmented control, and — in Carousel mode alone — the previous and next
+controls, 32 px and 4 px apart. The strip takes the panel's full content width:
+it keeps no gutter beside it.
+Carousel mode paints one strip of shape-sized cards at a 16 px gap and one
+136 px height whatever the art shape. The card is its art alone inside 8 px
+corners, and an opaque `bg_dim` band sits on its bottom edge with the title in
+`BodyStrong` and the subtitle in `SmallProse`, each one cut line. The play state
+paints the corner mark: a 10 px green dot in a 2 px `bg_dim` ring while the card
+is unplayed, and a 20 px `bg_dim` circle with a 12 px `grey2` check while it is
+watched, which also paints both band lines `grey2` and the title in
+`BodyMedium`. A card in progress paints a 3 px `bg2` top border with the yellow
+run at its progress percent. The pointer and the frame's pick show a 2 px accent
+ring on the card and a 2 px accent top edge on its band, and a display-only card
+shows neither. The hover Play and Enqueue are `host::hover_actions`'s card look,
+centred in the art above the band: 44 px in the accent with a `bg_dim` glyph,
+and 32 px on `bg_dim` with an `fg` glyph.
+List mode paints three 48 px rows in the same 152 px body, inside a 4 px inset,
+with the marks, menu, and drag every list row carries.
 The composite mounts the three in that order and only there — the list level's
 `LibraryListHeader` band (`src/window/components/list/library/header.rs`), then
 the summary panel, then the FLAT or TREE view, which paints its rows alone — so
