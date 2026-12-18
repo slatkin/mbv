@@ -40,6 +40,11 @@ pub struct AudiobookshelfDownloadedEpisode {
     /// Publish instant as unix SECONDS, normalised once at the wire boundary
     /// (`published_at_secs`). `None` groups as `Unknown date`.
     pub published_at: Option<u64>,
+    /// Added instant as unix SECONDS, normalised once at the wire boundary
+    /// (`published_at_secs`): the episode wire's `addedAt` is the same epoch
+    /// millisecond or ISO text the other ABS dates use. `None` when the server
+    /// sends none, so nothing paints an invented date.
+    pub added_at: Option<u64>,
     pub duration_seconds: Option<f64>,
 }
 
@@ -138,6 +143,8 @@ pub(super) struct EpisodeWire {
     pub(super) description: Option<String>,
     #[serde(rename = "publishedAt")]
     pub(super) published_at: Option<serde_json::Value>,
+    #[serde(rename = "addedAt", default)]
+    pub(super) added_at: Option<serde_json::Value>,
     pub(super) duration: Option<f64>,
 }
 #[derive(Debug, Deserialize)]
@@ -251,11 +258,12 @@ pub(super) fn shelf_entry_from_wire(entry: ShelfEntryWire) -> AudiobookshelfShel
     })
 }
 
-/// Normalises an Audiobookshelf `publishedAt` wire value to unix seconds.
+/// Normalises an Audiobookshelf date wire value to unix seconds: a downloaded
+/// episode's `publishedAt` and `addedAt`, and a shelf entry's `pubDate`.
 /// The ambiguity is resolved exactly once, here: Audiobookshelf 2.36 sends a
-/// downloaded episode's `publishedAt` as an epoch-millisecond number
-/// (`PodcastEpisode.toOldJSONExpanded`), while other wire shapes carry epoch
-/// seconds as a number or numeric string, or ISO-8601 / RFC 2822 text. A
+/// downloaded episode's `publishedAt` and `addedAt` as an epoch-millisecond
+/// number (`PodcastEpisode.toOldJSONExpanded`), while other wire shapes carry
+/// epoch seconds as a number or numeric string, or ISO-8601 / RFC 2822 text. A
 /// missing, unreadable, or zero (ABS's absent-date sentinel) value is `None`
 /// (it groups as `Unknown date` rather than 1970-01-01).
 pub(super) fn published_at_secs(value: Option<serde_json::Value>) -> Option<u64> {
@@ -555,6 +563,9 @@ impl AudiobookshelfClient {
                     .map(mbv_text::html::html_to_text)
                     .map(|d| display(&d)),
                 published_at: published_at_secs(x.published_at),
+                // `addedAt` carries the same epoch-or-ISO shapes `publishedAt`
+                // does, so the one normalizer reads it.
+                added_at: published_at_secs(x.added_at),
                 duration_seconds: x.duration,
             })
             .collect())

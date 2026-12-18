@@ -89,6 +89,7 @@ fn audiobookshelf_enqueue_appends_both_targets_in_given_order() {
             title: "Episode B".into(),
             description: None,
             published_at: None,
+            added_at: None,
             duration_seconds: None,
         });
     let cmd_rx = super::live_owner_channel(&mut app);

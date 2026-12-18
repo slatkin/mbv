@@ -41,6 +41,7 @@ fn local_daemon_app_keeps_live_abs_queue_and_reconciles_browse_on_adoption() {
             title: "Episode A".into(),
             description: None,
             published_at: None,
+            added_at: None,
             duration_seconds: Some(300.0),
         }],
     );

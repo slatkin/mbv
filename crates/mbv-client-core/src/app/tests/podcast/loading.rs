@@ -63,6 +63,7 @@ fn episode(show: &str, id: &str) -> mbv_audiobookshelf::AudiobookshelfDownloaded
         title: id.into(),
         description: None,
         published_at: None,
+        added_at: None,
         duration_seconds: None,
     }
 }

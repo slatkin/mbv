@@ -81,6 +81,7 @@ fn episode(
         title: episode_id.into(),
         description: None,
         published_at,
+        added_at: None,
         duration_seconds: Some(600.0),
     }
 }

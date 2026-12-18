@@ -229,6 +229,7 @@ impl App {
                             title: (*title).into(),
                             description: description.map(str::to_string),
                             published_at: *published_at,
+                            added_at: None,
                             duration_seconds: *duration_seconds,
                         }
                     },
