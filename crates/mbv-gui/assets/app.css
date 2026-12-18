@@ -1857,7 +1857,6 @@ button[data-control] {
 	--settings-alert-border: 1px solid var(--canvas-destructive-border); /* an error row's edge */
 	--settings-alert-ink: var(--canvas-text); /* an error row's message ink */
 	--settings-alert-size: var(--type-body-size); /* an error row's message size */
-	--settings-alert-tag-size: var(--type-label-size); /* the `ERROR` tag's size */
 	--settings-alert-tag-ink: var(--canvas-destructive); /* the `ERROR` tag's ink */
 }
 
