@@ -107,6 +107,27 @@ fn band_boxes(fill: &str) -> BandBoxes {
     }
 }
 
+/// The title the band paints, upper-cased: a letter range separates its ends
+/// with an en dash, and every other title paints unchanged. The shape rule is
+/// two single letters joined by one hyphen — the shape `GuiLetterGroup::title`
+/// mints, `A-C` through `Y-Z` — so a podcast show, a Music collection, or a
+/// feed section named `TECH-WISE` keeps its own hyphen.
+fn painted_title(title: &str) -> String {
+    let mut chars = title.chars();
+    let shape = (chars.next(), chars.next(), chars.next(), chars.next());
+    let is_range = match shape {
+        (Some(first), Some('-'), Some(last), None) => {
+            first.is_ascii_alphabetic() && last.is_ascii_alphabetic()
+        }
+        _ => false,
+    };
+    if is_range {
+        title.replace('-', "–").to_uppercase()
+    } else {
+        title.to_uppercase()
+    }
+}
+
 /// The band: the raised box, its state chevron, its upper-cased range, and its
 /// count, in the hover host.
 pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
@@ -147,10 +168,8 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
     let label_css = format!("{} color: {tone};", label_role.css());
     // The painted range separates its ends with an en dash, and the row key and
     // the saved open-section value keep the hyphen, so a saved launch file still
-    // names this group (design D7). Every band title is a letter range or `#`,
-    // and the range is the row's title upper-cased in Rust, so the cut measures
-    // the text the band paints.
-    let label = row.cells.title.replace('-', "–").to_uppercase();
+    // names this group (design D7). The cut measures the text the band paints.
+    let label = painted_title(&row.cells.title);
     let count = row
         .cells
         .trailing
