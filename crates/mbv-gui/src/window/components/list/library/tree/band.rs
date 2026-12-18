@@ -170,7 +170,8 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
         .filter(|trailing| !trailing.text.is_empty())
         .map(|trailing| trailing.text.clone());
     let count_css = format!(
-        "font-family: var(--font-mono); font-size: {COUNT_FONT_PX}px; letter-spacing: 0; color: {};",
+        "font-family: var(--font-mono); font-size: {COUNT_FONT_PX}px; letter-spacing: 0; \
+         font-variant-numeric: tabular-nums; color: {};",
         ef_var(EfToken::Grey0)
     );
 

@@ -528,7 +528,8 @@ impl std::fmt::Debug for HoverPreviewProps {
 }
 
 /// The hover preview's block: the time label chip at the pointer's position
-/// (design D4), on the menu fill.
+/// (design D4), on the menu fill, in tabular figures (change `gui-ui-refresh`
+/// design D1), so the time the pointer names keeps one width as it moves.
 #[component]
 fn HoverPreview(props: HoverPreviewProps) -> Element {
     let hover_pct = props.fraction * 100.0;
@@ -538,7 +539,7 @@ fn HoverPreview(props: HoverPreviewProps) -> Element {
             class: "pointer-events-none absolute z-10 -translate-x-1/2",
             style: "left: {hover_pct}%; top: {offset}px;",
             div {
-                class: "font-mono",
+                class: "font-mono tabular-nums",
                 style: format!(
                     "font-size: 11px; padding: 2px 6px; border-radius: 3px; background: {}; color: {};",
                     ef_var(EfToken::Bg2),

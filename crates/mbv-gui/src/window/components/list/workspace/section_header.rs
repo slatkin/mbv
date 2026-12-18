@@ -120,7 +120,7 @@ pub(super) fn section_header(paint: &LevelRow<'_, WorkspaceCells>, section: &Sec
     let expanded = if section.open { "true" } else { "false" };
     let subtitle = cells.subtitle.clone();
     let subtitle_style = format!(
-        "font-size: {HEADER_FONT_PX}px; color: {};",
+        "font-size: {HEADER_FONT_PX}px; font-variant-numeric: tabular-nums; color: {};",
         canvas_var("muted")
     );
     let title_style =

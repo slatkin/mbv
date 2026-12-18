@@ -184,7 +184,7 @@ fn tab_control(tab: &GuiSummaryTabFrame, send: Callback<GuiSummaryAct>) -> Eleme
     );
     let count_style = format!(
         "font-family: var(--font-mono); font-size: {TAB_COUNT_FONT_PX}px; \
-         letter-spacing: 0; color: {};",
+         letter-spacing: 0; font-variant-numeric: tabular-nums; color: {};",
         ef_var(EfToken::Grey0)
     );
     rsx! {

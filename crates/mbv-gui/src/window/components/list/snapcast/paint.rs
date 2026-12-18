@@ -346,7 +346,7 @@ fn client_row(
             div { class: "flex-none" }
             if !narrow {
                 span {
-                    class: "flex-none font-mono",
+                    class: "flex-none font-mono tabular-nums",
                     style: "font-size: 11px; color: var(--canvas-faint);",
                     "data-snapcast-latency": "{latency}",
                     "{latency}"

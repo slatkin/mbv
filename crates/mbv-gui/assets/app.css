@@ -1071,6 +1071,7 @@ button[data-control] {
 	font-family: var(--font-mono);
 	font-size: 11px;
 	line-height: 16px;
+	font-variant-numeric: tabular-nums;
 }
 
 [data-control="pill"][data-control-kind="switcher"]:hover {
@@ -1516,6 +1517,15 @@ button[data-control] {
 	--bar-title-justify: center;
 	--bar-title-padding: 0 16px;
 	position: relative;
+}
+
+/* The Queue footer's two clocks, the marked rows' total and the queue's: in
+   tabular figures (change `gui-ui-refresh` design D1), so a total that ticks
+   never moves the words beside it. The marked rows' label is no figure and
+   takes none. */
+[data-footer-total],
+[data-footer-marked-value] {
+	font-variant-numeric: tabular-nums;
 }
 
 /* The Hero footer (user request 2026-12-08): the Wide Hero pane's floor, the
