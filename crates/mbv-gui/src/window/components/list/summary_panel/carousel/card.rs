@@ -160,18 +160,6 @@ pub(super) struct CardFacts<'a> {
     pub(super) sender: &'a RowSender,
 }
 
-/// The two lines a card paints on its scrim (design D2): the show title and the
-/// episode line under it.
-struct CardText {
-    /// The show title: the band's first line.
-    title: String,
-    /// The episode line: the second line, `None` on an item with none.
-    episode: Option<String>,
-    /// The mark the card paints at the still's top-right corner: none while the
-    /// scrim's run carries the progress.
-    mark: Option<RowPlay>,
-}
-
 /// One card of the strip (design D2): the item's still at the cards' one width
 /// with its two lines on it, and the row's own press, double-click,
 /// right-press, and hover Play/Enqueue.
@@ -213,14 +201,8 @@ pub(super) fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
          --summary-card-art-height: {CARD_ART_HEIGHT_PX}px;",
         width = facts.width
     );
-    let text = CardText {
-        title: row.cells.title.clone(),
-        episode: row.cells.subtitle.clone().filter(|line| !line.is_empty()),
-        mark: play.and_then(RowPlay::mark_of_row),
-    };
     let art = card_art(
         row,
-        &text,
         play.and_then(episode_progress).map(f32::from),
         row_play.and_then(RowPlay::thumb_opacity),
     );
@@ -270,12 +252,8 @@ pub(super) fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
 /// still's top-right corner — the List rows' thumb states, at the card's
 /// pixels. A card whose art is still loading paints the shared well, so the
 /// card keeps its place.
-fn card_art(
-    row: &GuiListRowFrame,
-    text: &CardText,
-    progress: Option<f32>,
-    opacity: Option<f32>,
-) -> Element {
+fn card_art(row: &GuiListRowFrame, progress: Option<f32>, opacity: Option<f32>) -> Element {
+    let mark = row.play.as_ref().and_then(RowPlay::mark_of_row);
     let box_style = format!(
         "width: 100%; height: {CARD_ART_HEIGHT_PX}px; border-radius: {CARD_RADIUS_PX}px; \
          background: {};",
@@ -283,7 +261,7 @@ fn card_art(
     );
     // The watched look (design D2): both lines take `--ef-grey2` and the title
     // drops to weight 500; a card not played through keeps `--ef-fg` at 600.
-    let watched = text.mark == Some(RowPlay::Played);
+    let watched = mark == Some(RowPlay::Played);
     let line_tone = if watched {
         ef_var(EfToken::Grey2)
     } else {
@@ -308,17 +286,22 @@ fn card_art(
     );
     let scrim_style = format!("{SCRIM_STYLE} {}", CARD_SCRIM.style());
     let run = progress.map(card_run);
-    let episode = text.episode.clone().map(|line| {
-        rsx! {
-            Truncate {
-                text: line,
-                class: "min-w-0",
-                css: episode_css,
-                style: TextStyle::sans(CARD_EPISODE_FONT_PX, CARD_EPISODE_WEIGHT),
-                attrs: vec![Attribute::new("data-summary-card-episode", "", None, false)],
+    let episode = row
+        .cells
+        .subtitle
+        .as_deref()
+        .filter(|line| !line.is_empty())
+        .map(|line| {
+            rsx! {
+                Truncate {
+                    text: line.to_owned(),
+                    class: "min-w-0",
+                    css: episode_css,
+                    style: TextStyle::sans(CARD_EPISODE_FONT_PX, CARD_EPISODE_WEIGHT),
+                    attrs: vec![Attribute::new("data-summary-card-episode", "", None, false)],
+                }
             }
-        }
-    });
+        });
     rsx! {
         span {
             class: "relative flex flex-none items-center justify-center overflow-hidden",
@@ -329,7 +312,7 @@ fn card_art(
                 style: "{scrim_style}",
                 {run}
                 Truncate {
-                    text: text.title.clone(),
+                    text: row.cells.title.clone(),
                     class: "min-w-0",
                     css: title_css,
                     style: TextStyle::sans(CARD_TITLE_FONT_PX, title_weight),
@@ -339,7 +322,7 @@ fn card_art(
                 }
                 {episode}
             }
-            {card_mark(text.mark)}
+            {card_mark(mark)}
         }
     }
 }
