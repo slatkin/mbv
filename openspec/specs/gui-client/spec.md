@@ -24,7 +24,6 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window, w
 - [Client core](../../../CONTEXT.md#client-core)
 - [Player owner](../../../CONTEXT.md#player-owner)
 - [Attach](../../../CONTEXT.md#attach)
-- [Wire identity](../../../CONTEXT.md#wire-identity)
 - [Queue slot](../../../CONTEXT.md#queue-slot)
 - [Bound](../../../CONTEXT.md#bound)
 - [Playhead](../../../CONTEXT.md#playhead)
@@ -130,7 +129,7 @@ mbv SHALL ship the GUI Client as the `mbv` program, the default app, separate fr
 
 ### Requirement: The GUI program ships beside the terminal program
 
-Every release artifact (the tarball, the `.deb`, and the Arch packages) SHALL install the `mbv` program beside the `mbv-tui` program and the `mbv-owner` program, and SHALL declare the Vulkan loader and fontconfig runtime dependencies. No artifact SHALL declare a WebKitGTK dependency. The GUI Client finds and starts its Owner from the sibling `mbv-owner` program, and the version and wire handshake refuses a mismatched pair, so all three programs SHALL come from one build.
+Every release artifact (the tarball, the `.deb`, and the Arch packages) SHALL install the `mbv` program beside the `mbv-tui` program and the `mbv-owner` program, and SHALL declare the Vulkan loader and fontconfig runtime dependencies. No artifact SHALL declare a WebKitGTK dependency. The GUI Client finds and starts its Owner from the sibling `mbv-owner` program, and the ctrl protocol version handshake refuses a mismatched pair, so all three programs SHALL come from one build.
 
 #### Scenario: A package installs both programs
 
@@ -166,9 +165,9 @@ The GUI Client SHALL be a Client of the Owner process under the same rules as a 
 - **THEN** the GUI Client opens no window and exits with a failure status
 - **AND** it reports the same explanation a second TUI Client gets
 
-#### Scenario: The Owner process is from a different build
+#### Scenario: The Owner process speaks an incompatible ctrl protocol version
 
-- **GIVEN** a running Owner process whose wire identity differs from the GUI Client's
+- **GIVEN** a running Owner process whose ctrl protocol version is incompatible with the GUI Client's
 - **WHEN** the GUI Client starts
 - **THEN** the GUI Client opens no window, leaves that Owner process running, and exits with a failure status
 - **AND** it reports the attach failure

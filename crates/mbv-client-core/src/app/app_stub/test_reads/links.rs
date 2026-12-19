@@ -204,6 +204,14 @@ impl App {
         self.player_endpoint.as_ref()
     }
 
+    /// Set the local Owner connection count, as a connection that re-attached
+    /// leaves it (`gui-pin-window` D12). A test that observes the pinned fact's
+    /// re-report on a new connection drives this count.
+    #[cfg(any(test, feature = "test"))]
+    pub fn set_local_owner_connections_for_test(&mut self, connections: u64) {
+        self.local_owner_connections = connections;
+    }
+
     /// Whether a direct remote-control connection to a peer is held.
     #[cfg(any(test, feature = "test"))]
     #[must_use]

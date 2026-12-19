@@ -103,12 +103,12 @@ pub(crate) fn route_screen_key(
         }
         return Some(KeyOutcome::Core(target));
     }
-    // The attach states carry no slice, and no Library panel means no Library
-    // keys: the core takes every one of them. The panel's presence is one fact
-    // for the window and the router (design D2, D10): sections that carry no
-    // Library list take no Library key, even while the window still holds the
-    // content of an earlier frame. The content names the active destination's
-    // section (design D12).
+    // A missing Library section means no Library panel and no Library keys:
+    // the core takes every one of them. The panel's presence is one fact for
+    // the window and the router (design D2, D10): a missing Library section
+    // takes no Library key, even while the window still holds the content of an
+    // earlier frame. The section names the active destination's content
+    // (design D12).
     if !LibraryState::library_shown(sections.library.peek().as_deref()) {
         return Some(KeyOutcome::Core(target));
     }

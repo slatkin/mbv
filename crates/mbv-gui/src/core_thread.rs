@@ -418,7 +418,8 @@ impl CoreThread {
         let saved = mbv_config::load_gui_launch_state().unwrap_or_else(mbv_config::first_launch);
         // The held pin state starts at the saved one until the window's startup
         // pin fact (row 12.5 of `add-gui-pin-window`) carries the actual state the
-        // host accepted.
+        // host accepted. The seed is kept for the exit save only and is never
+        // reported to the Owner before that fact arrives.
         core.seed_saved_pin(saved.pinned);
         let launch_restore = GuiLaunchRestore::Destination(saved);
         let mut thread = Self {

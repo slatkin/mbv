@@ -38,14 +38,16 @@ impl GuiCore {
         match command {
             GuiPinCommand::Pinned(pinned) => {
                 self.gui.pin.pinned = pinned;
+                self.gui.pin.window_reported = true;
                 self.gui.pin.reported_connections = self.app.local_owner_connections();
                 self.report_held_pin();
             }
             GuiPinCommand::PanelHidden(hidden) => {
                 self.gui.pin.panel_hidden = hidden;
                 // An unpinned window has no pinned fact for the Owner to read, so the
-                // next Pin reports the held hidden state.
-                if self.gui.pin.pinned {
+                // next Pin reports the held hidden state. Before the window's pin
+                // fact arrives, the saved seed is not a reportable window fact.
+                if self.gui.pin.pinned && self.gui.pin.window_reported {
                     self.report_held_pin();
                 }
             }
@@ -60,9 +62,11 @@ impl GuiCore {
     }
 
     /// Seed the held pin state from the saved GUI launch location (design D10),
-    /// until the window's startup pinned fact lands.
+    /// until the window's startup pinned fact lands. The seed is kept for the
+    /// launch-state save, not reported to the Owner as a window fact.
     pub(crate) fn seed_saved_pin(&mut self, pinned: bool) {
         self.gui.pin.pinned = pinned;
+        self.gui.pin.window_reported = false;
     }
 
     /// Re-report the held pinned fact on a local Owner connection opened since
@@ -75,6 +79,7 @@ impl GuiCore {
         let connections = self.app.local_owner_connections();
         if !pinned_report_due(
             self.gui.pin.pinned,
+            self.gui.pin.window_reported,
             self.gui.pin.reported_connections,
             connections,
         ) {
@@ -99,12 +104,17 @@ impl GuiCore {
     }
 }
 
-/// Whether the held pinned fact needs a report: only a pinned window reports
-/// again, and only once a local connection opened since the last report. An
-/// unpinned fact needs none, because the Owner's default for a connection is
-/// unpinned.
-fn pinned_report_due(pinned: bool, reported_connections: u64, connections: u64) -> bool {
-    pinned && reported_connections != connections
+/// Whether the held pinned fact needs a report: only a pinned window that has
+/// sent its pin fact reports again, and only once a local connection opened
+/// since the last report. An unpinned fact needs none, because the Owner's
+/// default for a connection is unpinned.
+fn pinned_report_due(
+    pinned: bool,
+    window_reported: bool,
+    reported_connections: u64,
+    connections: u64,
+) -> bool {
+    pinned && window_reported && reported_connections != connections
 }
 
 #[cfg(test)]

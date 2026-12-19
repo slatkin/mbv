@@ -111,17 +111,20 @@ each stamped with `elapsed_ms` since `main`'s first statement
 launch state, the panel host, and the event loop are ready), `attached` (the
 core thread holds the `App` and the window opens), `run_app` (the window
 application is built and winit's loop starts), `window` (the first window
-opens), `window_created` (the window is created), `renderer` (the GPU renderer
-is started), `initial_build` (the first build is styled and laid out),
+opens), `window_created` (the window is created), `initial_build` (the first
+build is styled and laid out), `renderer` (the GPU renderer is started),
 `first_paint` (the first paint is submitted), `redraw` (the first redraw
 request arrived), and `first_frame` (the first frame reached the compositor).
 They split a slow launch by phase: `event_loop` to `attached` is the core
 thread's attach, `attached` to `run_app` is the document and
 its contexts, `run_app` to `window` is winit's Wayland startup and the
-compositor's first configure, `window` to `renderer` is the surface and the
-GPU, `renderer` to `initial_build` is the first style and layout, and
-`initial_build` to `first_frame` is the paint and the present. Each mark is
-one-shot per process, so a re-dock and every later frame log nothing.
+compositor's first configure, `window` to `window_created` is the window's
+creation, `window_created` to `initial_build` is the first style and layout,
+`initial_build` to `renderer` is the surface resume that starts the renderer,
+`renderer` to `first_paint` is the renderer initialization and the first
+paint, `first_paint` to `redraw` is the first redraw request, and `redraw` to
+`first_frame` is the redraw's present. Each mark is one-shot per process, so a
+re-dock and every later frame log nothing.
 
 ## The live re-dock
 
