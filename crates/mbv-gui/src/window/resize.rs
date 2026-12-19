@@ -44,11 +44,11 @@ pub struct PaneRange {
 
 /// The Wide arrangement's Hero pane, the Library's: the 368 px it painted
 /// fixed (user direction 2026-12-07) is both its default and its narrowest, so
-/// a drag only widens it, and 468 px is its widest.
+/// a drag only widens it, and 568 px is its widest.
 pub const LIBRARY_HERO_RANGE: PaneRange = PaneRange {
     default: 368.0,
     min: 368.0,
-    max: 468.0,
+    max: 568.0,
 };
 
 /// The Playlists screen's tree column, which shares the stored `hero` width:
