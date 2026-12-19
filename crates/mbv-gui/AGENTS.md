@@ -9,8 +9,9 @@ GUI edge; `docs/architecture/gui-client.md` is the full behaviour guide.
 
 ## Crate map
 
-- `src/main.rs` — installs the app log, starts the core thread, launches the
-  window, and joins the core thread after the event loop ends.
+- `src/main.rs` — installs the app log, starts the core thread, waits for its
+  attach outcome, then launches the window and joins the core thread after the
+  event loop ends.
 - `src/core_thread.rs` — the one dedicated, synchronous thread. It loads the
   configuration, runs the Owner attach campaign (`src/attach.rs`) and sends
   that outcome to `main`, then runs `ClientCore::tick` in a loop over a
