@@ -134,6 +134,9 @@ object Snapclient {
     val status = MutableStateFlow<SnapclientStatus>(SnapclientStatus.NoServer)
 
     private var instance: SnapclientSettings? = null
+    // Set by a runner thread and read by [settingsChanged] and by the teardown
+    // of another runner, so the writes must be visible across threads.
+    @Volatile
     private var onSettingsChanged: (() -> Unit)? = null
 
     /**
@@ -162,6 +165,15 @@ object Snapclient {
      */
     fun setOnSettingsChanged(listener: (() -> Unit)?) {
         onSettingsChanged = listener
+    }
+
+    /**
+     * Clears the listener set by [setOnSettingsChanged] only when it is still
+     * [listener]. The stop of a runner is asynchronous, so it can finish after
+     * a new runner installed its own listener, which must stay installed.
+     */
+    fun clearOnSettingsChanged(listener: () -> Unit) {
+        if (onSettingsChanged === listener) onSettingsChanged = null
     }
 
     /**

@@ -23,6 +23,14 @@ import java.util.concurrent.Executor
  * [NsdManager.resolveService] and resolves one service at a time, because that
  * call fails with `FAILURE_ALREADY_ACTIVE` when two resolves overlap.
  *
+ * The state is guarded by [lock], because [start] and [stop] run on the
+ * caller's thread while the listeners run on the main thread. Every [start]
+ * takes a new [generation], and a result of an older generation is ignored, so
+ * a callback or a resolve result that outlives its [stop] changes nothing.
+ *
+ * The lock is never held across a call to [NsdManager] or to [onServer]: the
+ * code copies what it needs under the lock and acts on the copy.
+ *
  * @param context any context. Discovery uses the application context.
  * @param onServer called with the host and the port of the first resolved
  *   server. It can run on the main thread.
@@ -33,46 +41,60 @@ class SnapcastDiscovery(
 ) {
     private val nsd: NsdManager =
         context.applicationContext.getSystemService(Context.NSD_SERVICE) as NsdManager
-    private val mainExecutor = Executor { command -> Handler(Looper.getMainLooper()).post(command) }
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val mainExecutor = Executor { command -> mainHandler.post(command) }
 
+    private val lock = Any()
     private val pending = ArrayDeque<NsdServiceInfo>()
     private val infoCallbacks = mutableListOf<NsdManager.ServiceInfoCallback>()
     private var resolving = false
     private var started = false
     private var reported = false
+    private var generation = 0
 
     /** Starts discovery. Does nothing when discovery already runs. */
     fun start() {
-        if (started) return
-        started = true
-        reported = false
+        synchronized(lock) {
+            if (started) return
+            started = true
+            reported = false
+            resolving = false
+            generation++
+        }
         try {
             nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, discoveryListener)
         } catch (error: IllegalArgumentException) {
             Log.e(TAG, "could not start discovery", error)
-            started = false
+            synchronized(lock) { started = false }
         }
     }
 
     /**
      * Stops discovery and releases the NSD listeners. Does nothing when
-     * discovery does not run.
+     * discovery does not run. A legacy resolve that is still in flight is not
+     * cancelled, but its result belongs to the old generation and is ignored.
      */
     fun stop() {
-        if (!started) return
-        started = false
-        reported = false
-        pending.clear()
-        resolving = false
+        // The callbacks are made on API 34 and higher only, so this list is
+        // empty below that version.
+        val callbacks = synchronized(lock) {
+            if (!started) return
+            started = false
+            reported = false
+            resolving = false
+            generation++
+            pending.clear()
+            val copy = infoCallbacks.toList()
+            infoCallbacks.clear()
+            copy
+        }
         try {
             nsd.stopServiceDiscovery(discoveryListener)
         } catch (error: IllegalArgumentException) {
             Log.w(TAG, "could not stop discovery", error)
         }
-        // The callbacks are made on API 34 and higher only, so this list is
-        // empty below that version.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            for (callback in infoCallbacks) {
+            for (callback in callbacks) {
                 try {
                     nsd.unregisterServiceInfoCallback(callback)
                 } catch (error: IllegalArgumentException) {
@@ -80,7 +102,6 @@ class SnapcastDiscovery(
                 }
             }
         }
-        infoCallbacks.clear()
     }
 
     private val discoveryListener = object : NsdManager.DiscoveryListener {
@@ -89,13 +110,15 @@ class SnapcastDiscovery(
         }
 
         override fun onServiceFound(serviceInfo: NsdServiceInfo) {
-            if (reported || !started) return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 registerInfoCallback(serviceInfo)
-            } else {
-                pending.addLast(serviceInfo)
-                resolveNext()
+                return
             }
+            synchronized(lock) {
+                if (!started || reported) return
+                pending.addLast(serviceInfo)
+            }
+            resolveNext()
         }
 
         override fun onServiceLost(serviceInfo: NsdServiceInfo) = Unit
@@ -106,7 +129,7 @@ class SnapcastDiscovery(
 
         override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
             Log.e(TAG, "discovery could not start for $serviceType: $errorCode")
-            started = false
+            synchronized(lock) { started = false }
         }
 
         override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {
@@ -120,26 +143,49 @@ class SnapcastDiscovery(
      */
     private fun registerInfoCallback(serviceInfo: NsdServiceInfo) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+        val gen = synchronized(lock) {
+            if (!started || reported) return
+            generation
+        }
         val callback = object : NsdManager.ServiceInfoCallback {
             override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) {
-                infoCallbacks.remove(this)
+                synchronized(lock) { infoCallbacks.remove(this) }
                 Log.w(TAG, "could not register a service info callback: $errorCode")
             }
 
             override fun onServiceUpdated(serviceInfo: NsdServiceInfo) {
-                report(serviceInfo)
+                report(serviceInfo, gen)
             }
 
             override fun onServiceLost() = Unit
 
             override fun onServiceInfoCallbackUnregistered() = Unit
         }
-        infoCallbacks += callback
+        synchronized(lock) {
+            if (gen != generation || !started || reported) return
+            infoCallbacks += callback
+        }
         try {
             nsd.registerServiceInfoCallback(serviceInfo, mainExecutor, callback)
         } catch (error: IllegalArgumentException) {
-            infoCallbacks.remove(callback)
+            unregisterInfoCallback(callback)
             Log.w(TAG, "could not resolve ${serviceInfo.serviceName}", error)
+            return
+        }
+        // A stop() in the call above unregistered the callback before it was
+        // registered, so it is still registered now: release it again.
+        val stale = synchronized(lock) { gen != generation || !started }
+        if (stale) unregisterInfoCallback(callback)
+    }
+
+    /** Forgets [callback] and unregisters it when it is still registered. */
+    private fun unregisterInfoCallback(callback: NsdManager.ServiceInfoCallback) {
+        if (!synchronized(lock) { infoCallbacks.remove(callback) }) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+        try {
+            nsd.unregisterServiceInfoCallback(callback)
+        } catch (error: IllegalArgumentException) {
+            Log.w(TAG, "could not unregister a service info callback", error)
         }
     }
 
@@ -149,44 +195,69 @@ class SnapcastDiscovery(
      * `FAILURE_ALREADY_ACTIVE`.
      */
     private fun resolveNext() {
-        if (resolving || reported || !started) return
-        val serviceInfo = pending.removeFirstOrNull() ?: return
-        resolving = true
+        val (serviceInfo, gen) = synchronized(lock) {
+            if (resolving || reported || !started) return
+            val next = pending.removeFirstOrNull() ?: return
+            resolving = true
+            next to generation
+        }
+        val listener = object : NsdManager.ResolveListener {
+            override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
+                onLegacyResolveFailed(gen, serviceInfo, errorCode)
+            }
+
+            override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
+                onLegacyServiceResolved(gen, serviceInfo)
+            }
+        }
         try {
-            nsd.resolveService(serviceInfo, legacyResolveListener)
+            nsd.resolveService(serviceInfo, listener)
         } catch (error: IllegalArgumentException) {
-            resolving = false
+            synchronized(lock) { resolving = false }
             Log.w(TAG, "could not resolve ${serviceInfo.serviceName}", error)
         }
     }
 
-    private val legacyResolveListener = object : NsdManager.ResolveListener {
-        override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
+    /**
+     * Below API 34: NSD reports a service once per discovery session, so a
+     * failed resolve loses that server for good unless it is retried. The
+     * service goes back to [pending] and is resolved again after
+     * [RETRY_DELAY_MILLIS].
+     */
+    private fun onLegacyResolveFailed(gen: Int, serviceInfo: NsdServiceInfo, errorCode: Int) {
+        synchronized(lock) {
+            if (gen != generation || !started) return
             resolving = false
-            Log.w(TAG, "could not resolve ${serviceInfo.serviceName}: $errorCode")
-            resolveNext()
+            pending.addFirst(serviceInfo)
         }
+        Log.w(TAG, "could not resolve ${serviceInfo.serviceName}: $errorCode, retrying")
+        mainHandler.postDelayed({ resolveNext() }, RETRY_DELAY_MILLIS)
+    }
 
-        override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
+    private fun onLegacyServiceResolved(gen: Int, serviceInfo: NsdServiceInfo) {
+        synchronized(lock) {
+            if (gen != generation) return
             resolving = false
-            if (!report(serviceInfo)) resolveNext()
         }
+        if (!report(serviceInfo, gen)) resolveNext()
     }
 
     /**
-     * Reports [serviceInfo] when it has an address and no server was reported
-     * yet. Returns true when the server was reported.
+     * Reports [serviceInfo] when it belongs to [gen], has an address, and no
+     * server was reported yet. Returns true when the server was reported.
      */
-    private fun report(serviceInfo: NsdServiceInfo): Boolean {
-        if (reported) return false
+    private fun report(serviceInfo: NsdServiceInfo, gen: Int): Boolean {
         val host = serviceInfo.host?.hostAddress
         val port = serviceInfo.port
         if (host == null || port !in 1..65535) {
             Log.w(TAG, "resolved ${serviceInfo.serviceName} has no usable address")
             return false
         }
-        reported = true
-        pending.clear()
+        synchronized(lock) {
+            if (gen != generation || !started || reported) return false
+            reported = true
+            pending.clear()
+        }
         Log.i(TAG, "found server at $host:$port")
         onServer(host, port)
         return true
@@ -197,5 +268,8 @@ class SnapcastDiscovery(
 
         /** The Snapcast server service type for DNS-SD. */
         const val SERVICE_TYPE = "_snapcast._tcp."
+
+        /** The delay before a failed resolve is tried again. */
+        const val RETRY_DELAY_MILLIS = 2_000L
     }
 }

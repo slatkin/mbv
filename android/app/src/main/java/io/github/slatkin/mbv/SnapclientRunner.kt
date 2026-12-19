@@ -55,6 +55,11 @@ class SnapclientRunner(context: Context) {
         post { onDiscovered(host, port) }
     }
 
+    // The listener this runner installs. [teardown] clears it only when it is
+    // still installed, because the stop of an old runner can finish after the
+    // start of a new one.
+    private val settingsListener: () -> Unit = { post { applySelection() } }
+
     // These fields belong to the control thread. The reader thread reads
     // process only to drop a line of a process that already stopped.
     private var started = false
@@ -73,7 +78,7 @@ class SnapclientRunner(context: Context) {
      * saved no server. Does nothing when the runner already runs.
      */
     fun start() {
-        Snapclient.setOnSettingsChanged { post { applySelection() } }
+        Snapclient.setOnSettingsChanged(settingsListener)
         post { begin() }
     }
 
@@ -280,7 +285,7 @@ class SnapclientRunner(context: Context) {
         discovered = null
         stopProcess()
         discovery.stop()
-        Snapclient.setOnSettingsChanged(null)
+        Snapclient.clearOnSettingsChanged(settingsListener)
         setStatus(SnapclientStatus.NoServer)
         releaseLocks()
     }
