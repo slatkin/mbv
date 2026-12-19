@@ -160,7 +160,6 @@ impl Held {
     /// Merge one batch into the held sections.
     fn merge(&mut self, batch: GuiSectionBatch) {
         let held = &mut self.batch;
-        held.attach = batch.attach.or(held.attach.take());
         held.theme = batch.theme.or(held.theme.take());
         held.queue = batch.queue.or(held.queue.take());
         held.summary = batch.summary.or(held.summary.take());

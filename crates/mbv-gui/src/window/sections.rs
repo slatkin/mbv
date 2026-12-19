@@ -18,6 +18,7 @@ use dioxus_native::prelude::*;
 use mbv_client_core::AudioOutputAvailability;
 use mbv_client_core::NowPlayingMediaKind;
 
+use crate::bridge::frame::GuiPanelToggles;
 use crate::bridge::frame::chrome::{GuiFooterPill, GuiQueueFooter, GuiStatusBar, GuiToasts};
 use crate::bridge::frame::library::{GuiLibraryRowMenuFrame, GuiLibrarySection};
 use crate::bridge::frame::list::GuiListFrame;
@@ -31,7 +32,6 @@ use crate::bridge::frame::settings::GuiSettingsFrame;
 use crate::bridge::frame::snapcast::GuiSnapcastFrame;
 use crate::bridge::frame::speaker::GuiSpeakerControl;
 use crate::bridge::frame::theme::{GuiRole, GuiTheme};
-use crate::bridge::frame::{GuiAttachState, GuiPanelToggles};
 use crate::bridge::sections::{GuiSection, GuiSectionBatch};
 use mbv_config::PanelConfig;
 
@@ -45,9 +45,6 @@ use shared::shared_option;
 /// `use_hook` and provide as context; the signals need the root's scope.
 #[derive(Clone)]
 pub struct Sections {
-    /// The pre-attach state the window shows, `None` once the attach
-    /// succeeds and before the first batch lands.
-    pub attach: Signal<Option<GuiAttachState>>,
     /// The role-to-colour map of the last carried theme section, `None`
     /// before the first batch. The colours the window paints live in the CSS
     /// custom properties the theme element (`window/theme.rs`) writes.
@@ -102,10 +99,9 @@ pub struct Sections {
     /// and a drag box picked. A list viewport reads it to paint the marked
     /// fill; the Queue carries its own marks inside its own frame.
     pub marks: Signal<GuiMarksFrame>,
-    /// Whether a section batch has arrived: the window paints the main
-    /// content while this holds and the `attach` section is `None`, and the
-    /// attach screen before that — the wait before the first batch is not
-    /// the attached state's own `None` (D6).
+    /// Whether a section batch has arrived: the window paints its main
+    /// content while this holds and nothing before that (design D4 of
+    /// `gui-attach-before-window`).
     pub connected: Signal<bool>,
     /// The revision of each section the window last wrote (D6): a batch
     /// section at a revision the window holds writes nothing. Not
@@ -125,7 +121,6 @@ impl std::fmt::Debug for Sections {
 /// at a revision the window holds writes nothing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Held {
-    attach: Option<u64>,
     theme: Option<u64>,
     queue: Option<u64>,
     summary: Option<u64>,
@@ -178,7 +173,6 @@ impl Sections {
     /// The fresh-window stores over `panel` as the panel section's value.
     fn seeded(panel: GuiPanelToggles) -> Self {
         Self {
-            attach: Signal::new(None),
             theme: Signal::new(None),
             queue: Signal::new(SectionRef::new(fresh_queue())),
             summary: Signal::new(fresh_summary()),
@@ -218,7 +212,6 @@ impl Sections {
     /// would re-render it.
     pub fn apply_batch(&mut self, batch: &GuiSectionBatch) {
         let GuiSectionBatch {
-            attach,
             theme,
             queue,
             summary,
@@ -242,7 +235,6 @@ impl Sections {
             self.connected.set(true);
         }
         let mut held = self.held.write();
-        write(attach.as_ref(), &mut held.attach, self.attach);
         write(theme.as_ref(), &mut held.theme, self.theme);
         write_shared(queue.as_ref(), &mut held.queue, self.queue, SectionRef::new);
         write(summary.as_ref(), &mut held.summary, self.summary);

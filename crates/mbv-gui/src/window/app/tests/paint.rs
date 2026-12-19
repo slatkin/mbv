@@ -32,7 +32,6 @@ use mbv_config::GuiPanelWidths;
 use rstest::rstest;
 
 use crate::art::GuiArtRef;
-use crate::bridge::frame::GuiAttachState;
 use crate::bridge::frame::playback::{
     GuiPlayerControls, GuiPlayhead, GuiQueuePlayback, GuiTransportAvailability,
 };
@@ -46,7 +45,6 @@ use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
 use crate::window::components::art_image::ArtEvents;
-use crate::window::components::attach_screen::AttachScreen;
 use crate::window::components::library::LibraryPanel;
 use crate::window::components::library_top_bar::LibraryTopBar;
 use crate::window::components::panel::Panel;
@@ -272,9 +270,7 @@ fn root(props: RootProps) -> Element {
 /// The screen's own markup, as the root composes it.
 fn screen_element(screen: Screen) -> Element {
     match screen {
-        Screen::AttachFailed => rsx! {
-            AttachScreen {}
-        },
+        Screen::AttachFailed => rsx! {},
         Screen::Queue => rsx! {
             QueueColumn {
                 div { class: "flex h-full min-h-0 flex-col flex-1",
@@ -400,9 +396,6 @@ impl Fixture {
         let mut playhead = self.playhead.clone();
         self.doc.vdom.in_runtime(move || {
             match screen {
-                Screen::AttachFailed => sections
-                    .attach
-                    .set(Some(GuiAttachState::Failed("mbv 0.26.10".to_owned()))),
                 Screen::Queue | Screen::PanelArtboard | Screen::PanelFolded => {
                     sections.queue.set(SectionRef::new(queue()));
                     sections.summary.set(summary());
@@ -417,7 +410,7 @@ impl Fixture {
                         src: "mbv-art://localhost/card/1".to_owned(),
                     }));
                 }
-                Screen::Library | Screen::Settings => {}
+                Screen::AttachFailed | Screen::Library | Screen::Settings => {}
             }
             playhead.stamp(anchor());
         });

@@ -2,9 +2,9 @@
 //! `App` and `main.ts`. The stylesheet mounts with the cell-unit rule
 //! of `window/cells.rs` first, so the first paint resolves every `calc()`
 //! over the two properties (main.ts's `applyCellUnit` before mount), the
-//! theme style (`window/theme.rs`) follows, and the tree composes the attach
-//! screen, the overlays, the Settings screen, and the player and Library
-//! trees exactly as `App` does. The `sync` on mount asks the core for
+//! theme style (`window/theme.rs`) follows, and the tree composes the
+//! overlays, the Settings screen, and the player and Library trees exactly as
+//! `App` does. The `sync` on mount asks the core for
 //! its first full batch, as the `onMount` `sync` did.
 
 use std::rc::Rc;
@@ -21,7 +21,6 @@ use crate::window::cells::cell_unit_rule;
 use crate::window::channel::{CoreLink, EventSlot};
 use crate::window::clock::{Clock, FiredTimers};
 use crate::window::components::art_image::ArtEvents;
-use crate::window::components::attach_screen::AttachScreen;
 use crate::window::components::gesture::DragGesture;
 use crate::window::components::library_top_bar::HeaderPress;
 use crate::window::components::list_drag::ListDragSession;
@@ -403,7 +402,6 @@ pub fn App() -> Element {
     // Queue panel's column and the Wide list column are the session's widths
     // (design D4): the dividers and the arrangement read one resolution.
     let connected = sections.connected.cloned();
-    let attach = sections.attach.cloned();
     let settings_open = sections.settings.read().is_some();
     let overlay = sections.overlay.cloned();
     let panel = sections.panel.cloned();
@@ -653,7 +651,10 @@ pub fn App() -> Element {
             // the focus off it (every press on a Queue row does), so a blur
             // is not the window losing the pointer, and forwarding it as a
             // `cancel` erased the core's double-click pair on every press.
-            if connected && attach.is_none() {
+            // The main content paints once the core's first batch arrives
+            // (design D4 of `gui-attach-before-window`): before that the root
+            // paints nothing but its theme background.
+            if connected {
                 div {
                     class: "flex h-full min-h-0 w-full min-w-0 flex-col",
                     if !top_bar_in_library && !top_bar_in_queue {
@@ -745,16 +746,11 @@ pub fn App() -> Element {
                 // paints over every panel, overlay, and toast, and nothing while
                 // no drag has started.
                 DragPreviewLayer {}
-            } else {
-                // The pre-attach states (design D9): the wait before the
-                // first batch and the Owner attach outcomes. The attach screen
-                // reads the `attach` section itself.
-                AttachScreen {}
             }
             // The window's hover tooltip (`gui-tooltips` design D4): mounted
             // last and outside the screen switch, so it floats over every
             // panel, scroll container, popup, and toast, and works on every
-            // screen including the pre-attach ones.
+            // screen the window paints.
             TooltipLayer {}
         }
     }

@@ -29,7 +29,6 @@ use crate::gui_core::GuiCore;
 use mbv_client_core::LocalPlaybackTarget;
 use mbv_surfaces::queue::QueueSurface;
 
-use crate::bridge::frame::GuiAttachState;
 use crate::bridge::frame::GuiPanelToggles;
 use crate::bridge::frame::chrome::{GuiQueueFooter, GuiStatusBar, GuiToasts};
 use crate::bridge::frame::library::{GuiLibraryRowMenuFrame, GuiLibrarySection};
@@ -82,17 +81,6 @@ const GATED_SECTIONS: &[Section] = &[
     Section::Settings,
     Section::Playlists,
 ];
-
-/// The revisions the pre-attach campaign sent (design D4). The attached core
-/// continues from them, so its first attach and theme sections mint past the
-/// revisions the window already holds.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct SentRevisions {
-    /// The last attach revision the campaign sent.
-    pub attach: u64,
-    /// The last theme revision the campaign sent.
-    pub theme: u64,
-}
 
 /// What one [`SectionLedger::collect`] reads: the GUI core whose read-only
 /// projections the sections carry (and whose gated builds start their loads)
@@ -193,7 +181,6 @@ fn audit_clean<T: PartialEq>(section: Section, slot: &Slot<T>, built: &T) {
 /// name the gated sections whose sources changed since the last collect.
 #[derive(Debug)]
 pub struct SectionLedger {
-    attach: Slot<Option<GuiAttachState>>,
     theme: Slot<GuiTheme>,
     queue: Slot<GuiQueue>,
     summary: Slot<GuiQueueSummary>,
@@ -248,7 +235,6 @@ impl Default for SectionLedger {
     /// and Settings builds all start this way.
     fn default() -> Self {
         let mut ledger = Self {
-            attach: Slot::default(),
             theme: Slot::default(),
             queue: Slot::default(),
             summary: Slot::default(),
@@ -379,13 +365,6 @@ impl SectionLedger {
         self.playhead_anchor.backdate_for_test(by);
     }
 
-    /// Continue the revisions the attach campaign sent (design D4), so the
-    /// attached core's first attach and theme sections mint past them.
-    pub fn resume(&mut self, sent: SentRevisions) {
-        self.attach.revision = sent.attach;
-        self.theme.revision = sent.theme;
-    }
-
     /// Forget every section the window holds (design D4, the `sync` path). The
     /// next collect sends every present section at its current revision.
     ///
@@ -395,7 +374,6 @@ impl SectionLedger {
     /// instead, and the next collect re-adopts a fresh anchor — current
     /// position, fresh send instant — at a new revision.
     pub fn release_all(&mut self) {
-        self.attach.release();
         self.theme.release();
         self.queue.release();
         self.summary.release();
@@ -447,9 +425,6 @@ impl SectionLedger {
         let video_in_window = app
             .window_video_route_available()
             .then(|| app.video_in_window());
-        // The attached core clears the pre-attach state (design D4): `null`
-        // rides the first batch, and no later build changes it.
-        self.attach.adopt(None);
         self.queue.adopt(GuiQueue::from_surface(queue, &summary));
         self.summary.adopt(GuiQueueSummary::build(
             summary,
@@ -594,7 +569,6 @@ impl SectionLedger {
     /// batch is empty. Each sent slot is held after this.
     fn take_batch(&mut self) -> Option<GuiSectionBatch> {
         let batch = GuiSectionBatch {
-            attach: self.attach.take(),
             theme: self.theme.take(),
             queue: self.queue.take(),
             summary: self.summary.take(),

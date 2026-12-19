@@ -9,7 +9,7 @@ use mbv_client_core::{
 use mbv_emby_model::EmbyItem;
 use mbv_emby_model::test_support::make_item;
 use mbv_gui::bridge::library::GuiLibraryCommand;
-use mbv_gui::bridge::sections::{GuiSection, GuiSectionBatch};
+use mbv_gui::bridge::sections::GuiSectionBatch;
 use mbv_gui::core_thread::CoreInput;
 use mbv_gui::gui_core::test_support::GuiStateSeams;
 use mbv_gui::sections::Section;
@@ -23,21 +23,6 @@ use crate::{TestCore, queue_key, test_core, test_core_with, test_emby_client};
 
 /// The Music library the fixtures seed (`seed_gui_music_library_for_test`).
 const MUSIC_LIB: &str = "lib-music";
-
-/// The attached core's first batch carries `attach: null` (design D4): the
-/// window's pre-attach state clears.
-#[test]
-fn the_first_batch_clears_the_attach_state() {
-    let mut test = test_core(2);
-    assert!(test.core.step());
-    assert_eq!(
-        test.next_batch().attach,
-        Some(GuiSection {
-            revision: 1,
-            value: None,
-        })
-    );
-}
 
 /// After a batch, `sync` re-sends every present section at the revision it
 /// held (design D4) — except the playhead (design D5): its value is a
