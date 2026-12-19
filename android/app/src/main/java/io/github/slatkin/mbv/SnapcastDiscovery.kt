@@ -208,9 +208,15 @@ class SnapcastDiscovery(
             return
         }
         // A stop() in the call above unregistered the callback before it was
-        // registered, so it is still registered now: release it again.
+        // registered, so it is still registered now. That stop also cleared the
+        // list, so [unregisterInfoCallback] would skip it: release it here.
         val stale = synchronized(lock) { gen != generation || !started }
-        if (stale) unregisterInfoCallback(callback)
+        if (!stale) return
+        try {
+            nsd.unregisterServiceInfoCallback(callback)
+        } catch (error: IllegalArgumentException) {
+            Log.w(TAG, "could not unregister a service info callback", error)
+        }
     }
 
     /** Forgets [callback] and unregisters it when it is still registered. */
