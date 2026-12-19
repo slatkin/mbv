@@ -69,11 +69,15 @@ class SnapcastDiscovery(
         } catch (error: IllegalArgumentException) {
             Log.w(TAG, "could not stop discovery", error)
         }
-        for (callback in infoCallbacks) {
-            try {
-                nsd.unregisterServiceInfoCallback(callback)
-            } catch (error: IllegalArgumentException) {
-                Log.w(TAG, "could not unregister a service info callback", error)
+        // The callbacks are made on API 34 and higher only, so this list is
+        // empty below that version.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            for (callback in infoCallbacks) {
+                try {
+                    nsd.unregisterServiceInfoCallback(callback)
+                } catch (error: IllegalArgumentException) {
+                    Log.w(TAG, "could not unregister a service info callback", error)
+                }
             }
         }
         infoCallbacks.clear()
