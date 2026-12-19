@@ -36,9 +36,9 @@ import java.util.concurrent.TimeUnit
  * process, joins its reader thread, cancels a pending restart, and releases
  * both locks.
  *
- * All process control runs on one background thread, so that the main thread
- * (settings saves and discovery callbacks) never blocks and start, stop, and
- * restart cannot race.
+ * All process control and every status write run on one background thread, so
+ * that the main thread (settings saves and discovery callbacks) never blocks
+ * and start, stop, and restart cannot race.
  *
  * @param context any context. The runner uses the application context.
  */
@@ -230,14 +230,23 @@ class SnapclientRunner(context: Context) {
         post { onProcessExited(running) }
     }
 
-    /** Maps one stdout line to the status of design D4. */
+    /**
+     * Maps one stdout line to the status of design D4. The reader thread posts
+     * the change to the control thread, which applies it only while [owner] is
+     * still the running process. Thus a late line of a stopping process cannot
+     * write the status of its successor.
+     */
     private fun report(line: String, server: Selection, owner: Process) {
         if (process !== owner) return
         val label = server.label
-        when {
-            line.contains(MARKER_CONNECTED) -> setStatus(SnapclientStatus.Connected(label))
+        val status = when {
+            line.contains(MARKER_CONNECTED) -> SnapclientStatus.Connected(label)
             CONNECTING_MARKERS.any { line.contains(it) } ->
-                setStatus(SnapclientStatus.Connecting(label))
+                SnapclientStatus.Connecting(label)
+            else -> return
+        }
+        post {
+            if (process === owner) setStatus(status)
         }
     }
 
