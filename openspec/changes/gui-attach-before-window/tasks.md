@@ -15,14 +15,14 @@
 
 ## 3. Remove the window's pre-attach surface (design D4)
 
-- [ ] 3.1 Remove `GuiAttachState` (`bridge/frame.rs`), the `attach` field of `GuiSectionBatch` (`bridge/sections.rs`), the `attach` slot and its clear in `sections.rs`, `SentRevisions`, and every use of them in `core_thread.rs` and its tests. Verify with `make checks PKG=mbv-gui`.
-- [ ] 3.2 Remove the `attach` signal and held revision from `window/sections.rs`. In `window/app.rs`, paint the main content when `connected` holds and nothing before that. Delete `window/components/attach_screen.rs` and its `mod` line. Verify with `make checks PKG=mbv-gui`.
-- [ ] 3.3 Remove `DialogLook::Screen`, `PopupLook::Screen`, `DialogBody::Waiting`, and the `assets/app.css` rules that only the screen look or the waiting body read. Before each removal, confirm with `rg` that no other user remains. Verify with `make checks PKG=mbv-gui`.
-- [ ] 3.4 Remove the `attach_failed` case and the `Screen::AttachFailed` fixture from `window/app/tests/paint.rs`, the `Missing`-before-attach rustdoc in `art.rs`, and any test in `crates/mbv-gui/tests/` that asserts an `attach` section. Verify with `make test PKG=mbv-gui`.
+- [x] 3.1 Remove `GuiAttachState` (`bridge/frame.rs`), the `attach` field of `GuiSectionBatch` (`bridge/sections.rs`), the `attach` slot and its clear in `sections.rs`, `SentRevisions`, and every use of them in `core_thread.rs` and its tests. Verify with `make checks PKG=mbv-gui`.
+- [x] 3.2 Remove the `attach` signal and held revision from `window/sections.rs`. In `window/app.rs`, paint the main content when `connected` holds and nothing before that. Delete `window/components/attach_screen.rs` and its `mod` line. Verify with `make checks PKG=mbv-gui`.
+- [x] 3.3 Remove `DialogLook::Screen`, `PopupLook::Screen`, `DialogBody::Waiting`, and the `assets/app.css` rules that only the screen look or the waiting body read. Before each removal, confirm with `rg` that no other user remains. Verify with `make checks PKG=mbv-gui`.
+- [x] 3.4 Remove the `attach_failed` case and the `Screen::AttachFailed` fixture from `window/app/tests/paint.rs`, the `Missing`-before-attach rustdoc in `art.rs`, and any test in `crates/mbv-gui/tests/` that asserts an `attach` section. Verify with `make test PKG=mbv-gui`.
 
 ## 4. Docs
 
-- [ ] 4.1 Rewrite "The launch check and the attach states" in `docs/architecture/gui-client.md` as "The attach before the window". Cover: the core thread attaches before any window, `main` waits for the outcome, a failure is reported and exits 1, why the handshake stays on the core thread (`App` is not `Send`, and a throwaway attach could stop an Owner without stay-alive), and the unchanged spawn order around `set_var`. Remove the text about the `attach` section, the revision hand-over, and the pre-attach screens elsewhere in that file. Update the core-thread line in `crates/mbv-gui/AGENTS.md`. Verify with `make docs-links`.
+- [x] 4.1 Rewrite "The launch check and the attach states" in `docs/architecture/gui-client.md` as "The attach before the window". Cover: the core thread attaches before any window, `main` waits for the outcome, a failure is reported and exits 1, why the handshake stays on the core thread (`App` is not `Send`, and a throwaway attach could stop an Owner without stay-alive), and the unchanged spawn order around `set_var`. Remove the text about the `attach` section, the revision hand-over, and the pre-attach screens elsewhere in that file. Update the core-thread line in `crates/mbv-gui/AGENTS.md`. Verify with `make docs-links`.
 
 ## 5. Integration
 
