@@ -81,6 +81,10 @@ pub struct LibraryPanelProps {
     /// The Library column the list column sits in: the Hero divider drag's
     /// clamp.
     pub library_column: f32,
+    /// Whether the window paints the Mini browse (design D9 of
+    /// `gui-pinned-mini-browse`): the panel then paints no summary panel, so the
+    /// list's own measured box takes the panel's height.
+    pub mini_browse: bool,
 }
 
 /// A press inside the panel (design D8, D15; gui-collection-dropdown design
@@ -238,6 +242,9 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
     // Whether the arrangement paints the Hero pane beside the list.
     let arrangement = props.arrangement;
     let wide = arrangement == GuiArrangement::Wide;
+    // The Mini browse (design D9 of `gui-pinned-mini-browse`): the window's
+    // pinned Queue view on the Library pick, which paints no summary panel.
+    let mini_browse = props.mini_browse;
     // Whether the section carries a Hero: the Wide pane's and the Narrow
     // overlay's mount fact (design D1 of `gui-library-first-layout`; design D4,
     // D12). The arrangement is the window's own value, the same one the keys
@@ -306,10 +313,14 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                     // The header band, then the destination's summary panel
                     // (`library-summary-panel` design D2), then the list: the
                     // panel stacks fixed between the two, so opening a node or
-                    // filtering the list leaves it alone.
+                    // filtering the list leaves it alone. The Mini browse paints
+                    // no summary panel (design D9 of `gui-pinned-mini-browse`),
+                    // and the list's own measured box takes its height.
                     if let Some(section) = list_frame.as_ref() {
                         LibraryListHeader { section: section.clone() }
-                        if let Some(summary) = summary_frame.as_ref() {
+                        if !mini_browse
+                            && let Some(summary) = summary_frame.as_ref()
+                        {
                             LibrarySummaryPanel { section: summary.clone(), drag: true }
                         }
                         { list_painter(section) }

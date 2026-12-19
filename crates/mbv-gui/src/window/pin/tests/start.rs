@@ -9,6 +9,7 @@ use super::super::host::{Edge, Gutters, PanelOptions, Reserve};
 use super::super::start::{PinStart, initial_pin_state, open_startup_pin, startup_options};
 use super::super::state::{PinState, PinnedView};
 use super::{Call, RecordingHost};
+use crate::window::app::views::MiniView;
 
 /// A right-docked panel that reserves its width and draws an accent ring.
 fn panel() -> PanelConfig {
@@ -71,6 +72,7 @@ fn an_accepted_startup_pin_marks_accepted_and_starts_queue_pinned() {
         initial_pin_state(&start),
         PinState::Pinned {
             view: PinnedView::Queue,
+            pick: MiniView::Queue,
         }
     );
 }

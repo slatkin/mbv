@@ -44,6 +44,7 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window, w
 - [Pointer target](../../../CONTEXT.md#pointer-target)
 - [Pinned window](../../../CONTEXT.md#pinned-window)
 - [Queue view](../../../CONTEXT.md#queue-view)
+- [Mini browse](../../../CONTEXT.md#mini-browse)
 - [Full view](../../../CONTEXT.md#full-view)
 - [Queue list](../../../CONTEXT.md#queue-list)
 - [Library panel](../../../CONTEXT.md#library-panel)
@@ -804,17 +805,23 @@ The GUI Client SHALL present the Library panel and the Queue panel in one window
 
 ### Requirement: The window arrangement follows the Library column width
 
-The GUI Client SHALL arrange the panels from the measured Library column width (the window width minus the Queue panel's current width), with thresholds from the canvas sizes: Mini below 480 px, Narrow from 480 px, and Wide from 880 px with at least 600 px of height. The Queue panel SHALL keep its own four states inside each arrangement. In Mini only the Queue panel SHALL show, and no key or press SHALL change that. In Wide the list SHALL be at the left edge of the Library panel and the Hero pane SHALL be to its right, and the list SHALL take every width the Hero pane leaves.
+The GUI Client SHALL arrange the panels from the measured Library column width (the window width minus the Queue panel's current width), with thresholds from the canvas sizes: Mini below 480 px, Narrow from 480 px, and Wide from 880 px with at least 600 px of height. The Queue panel SHALL keep its own four states inside each arrangement. In Mini one panel SHALL show at a time: the Queue panel, or the Library panel in its place by "The top bar shows the destination tabs and Search" and, in a pinned window, by `gui-pin-window` "The header browses in place in the Queue view". In Wide the list SHALL be at the left edge of the Library panel and the Hero pane SHALL be to its right, and the list SHALL take every width the Hero pane leaves.
 
 #### Scenario: The window is Mini
 
 - **WHEN** the Library column width is below 480 px
 - **THEN** only the Queue panel shows
 
+#### Scenario: Mini shows one panel at a time
+
+- **GIVEN** the window is Mini and the Library shows in the Queue panel's place
+- **WHEN** the window paints
+- **THEN** the Queue panel does not show beside the Library
+
 #### Scenario: A key in Mini does not show the Library
 
-- **GIVEN** the window is Mini
-- **WHEN** the user presses any key or presses anywhere in the window
+- **GIVEN** the window is Mini and the Queue shows
+- **WHEN** the user presses a Queue key, such as a cursor move or play/pause
 - **THEN** only the Queue panel shows
 
 #### Scenario: The window is Narrow
@@ -1875,7 +1882,7 @@ The Hero SHALL show the picked album with its square artwork, its title, its met
 
 ### Requirement: The top bar shows the destination tabs and Search
 
-The window SHALL show a top bar with a Home icon and the destination tabs as its global header. Once Search is presented, the top bar SHALL show the Search control at its right end, and a press on the control SHALL open the Search field there. A press on a tab SHALL make its destination active. In Mini the destination tabs SHALL show as one dropdown in the tab strip's place: its trigger SHALL name the current tab (or `Libraries` while no tab is current), its rows SHALL be the tabs in their order, and a row press SHALL act as a press on that tab and close the dropdown. The Home and Playlists icons SHALL stay beside it. Esc and a press outside SHALL close the dropdown. The Search field SHALL search all libraries, show the results above the field, and activate a result by Enter or a press. In a pinned window, a destination press SHALL move between the Queue view and the Full view by `gui-pin-window` "The header moves between the views", and SHALL NOT show the Library in place of the Queue.
+The window SHALL show a top bar with a Home icon and the destination tabs as its global header. Once Search is presented, the top bar SHALL show the Search control at its right end, and a press on the control SHALL open the Search field there. A press on a tab SHALL make its destination active. In Mini the destination tabs SHALL show as one dropdown in the tab strip's place: its trigger SHALL name Queue while the Queue shows, otherwise the current tab (or `Libraries` while no tab is current); its first row SHALL be Queue and the tabs SHALL follow in their order; a Queue row press SHALL show the Queue, any other row press SHALL act as a press on that tab, and either SHALL close the dropdown. The Home and Playlists icons SHALL stay beside it. Esc and a press outside SHALL close the dropdown. The Search field SHALL search all libraries, show the results above the field, and activate a result by Enter or a press. In a pinned window, a destination press SHALL follow `gui-pin-window` "The header browses in place in the Queue view".
 
 #### Scenario: A tab is pressed
 
@@ -1884,10 +1891,23 @@ The window SHALL show a top bar with a Home icon and the destination tabs as its
 
 #### Scenario: The tabs are a dropdown in Mini
 
-- **GIVEN** the arrangement is Mini and Shows is the active destination
+- **GIVEN** the arrangement is Mini and the Library shows Shows in the Queue's place
 - **WHEN** the window paints the top bar
 - **THEN** the Home and Playlists icons show, then one dropdown named Shows, and no tab strip
-- **AND** opening the dropdown lists the destination tabs in order with Shows marked
+- **AND** opening the dropdown lists Queue first, then the destination tabs in order, with Shows marked
+
+#### Scenario: The dropdown names Queue while the Queue shows
+
+- **GIVEN** the arrangement is Mini and the Queue shows
+- **WHEN** the window paints the top bar
+- **THEN** the dropdown is named Queue
+- **AND** opening the dropdown marks the Queue row
+
+#### Scenario: The Queue row shows the Queue
+
+- **GIVEN** the window is not pinned, the arrangement is Mini, and the Library shows
+- **WHEN** the user picks Queue in the dropdown
+- **THEN** the Queue shows in the Library's place
 
 #### Scenario: A tab is pressed in Mini while the Queue shows
 
@@ -1909,10 +1929,10 @@ The window SHALL show a top bar with a Home icon and the destination tabs as its
 
 #### Scenario: A tab is pressed in a pinned Queue view
 
-- **GIVEN** the window is pinned and shows the Queue view
+- **GIVEN** the window is pinned and shows the Queue view with the Queue showing
 - **WHEN** the user presses a destination tab
-- **THEN** that destination becomes active and the window opens the Full view
-- **AND** the Library does not show in the Queue column's place
+- **THEN** that destination becomes active and its list shows in the Queue column's place
+- **AND** the window keeps its width and does not open the Full view
 
 #### Scenario: Search opens from the keyboard
 

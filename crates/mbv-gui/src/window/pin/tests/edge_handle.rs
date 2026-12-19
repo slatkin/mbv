@@ -16,10 +16,11 @@ use mbv_config::{GuiPanelWidths, PanelConfig, PanelSide};
 use super::{Call, RecordingHost};
 use crate::bridge::frame::GuiPanelToggles;
 use crate::bridge::layout::LayoutSize;
+use crate::window::app::views::MiniView;
 use crate::window::input::f32_from_f64;
 use crate::window::pin::edge_handle::PinEdgeHandle;
 use crate::window::pin::host::PinAvailability;
-use crate::window::pin::state::PinnedView;
+use crate::window::pin::state::{PinState, PinnedView};
 use crate::window::resize::PanelWidthsStore;
 use crate::window::sections::Sections;
 use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
@@ -28,17 +29,18 @@ use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
 const WINDOW_WIDTH: f32 = 400.0;
 
 /// The handles the root hands the test: the host the handle sets the size on,
-/// and the width store the release saves through.
+/// the width store the release saves through, and the pinned window's state.
 #[derive(Clone)]
 struct FixtureProps {
     host: RecordingHost,
     store: Rc<RefCell<Option<PanelWidthsStore>>>,
+    pin: Rc<RefCell<Option<Signal<PinState>>>>,
 }
 
 /// The root: a left-docked Queue-view handle over a 400 px container, with the
-/// host and the width store the test reads.
+/// host, the width store, and the pin state the test reads.
 fn edge_app(props: FixtureProps) -> Element {
-    let FixtureProps { host, store } = props;
+    let FixtureProps { host, store, pin } = props;
     let availability = use_hook(|| Rc::new(PinAvailability::Available(Box::new(host))));
     provide_context(availability);
     let sections = use_hook(|| {
@@ -59,6 +61,12 @@ fn edge_app(props: FixtureProps) -> Element {
     let widths = use_hook(|| PanelWidthsStore::new(GuiPanelWidths::default(), Arc::new(|_| {})));
     provide_context(widths.clone());
     store.borrow_mut().replace(widths);
+    let pin_state = use_signal(|| PinState::Pinned {
+        view: PinnedView::Queue,
+        pick: MiniView::Queue,
+    });
+    provide_context(pin_state);
+    pin.borrow_mut().replace(pin_state);
     let container = use_signal(|| LayoutSize {
         width: WINDOW_WIDTH,
         height: 300.0,
@@ -75,11 +83,18 @@ fn edge_app(props: FixtureProps) -> Element {
 struct Fixture {
     doc: DioxusDocument,
     store: PanelWidthsStore,
+    pin: Signal<PinState>,
 }
 
 impl Fixture {
     fn poll_until_idle(&mut self) {
         poll_until_idle(&mut self.doc);
+    }
+
+    /// The window's pin state, read in the document's runtime.
+    fn pin_state(&self) -> PinState {
+        let pin = self.pin;
+        self.doc.vdom.in_runtime(|| *pin.peek())
     }
 
     /// The handle band's centre, in the window's logical pixels.
@@ -117,12 +132,14 @@ impl Fixture {
 /// handle to.
 fn built(host: RecordingHost) -> Fixture {
     let store = Rc::new(RefCell::new(None));
+    let pin = Rc::new(RefCell::new(None));
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
             edge_app,
             FixtureProps {
                 host,
                 store: Rc::clone(&store),
+                pin: Rc::clone(&pin),
             },
         ),
         DocumentConfig {
@@ -136,7 +153,8 @@ fn built(host: RecordingHost) -> Fixture {
         .borrow()
         .clone()
         .expect("the root handed the width store over");
-    let mut fixture = Fixture { doc, store };
+    let pin = (*pin.borrow()).expect("the root handed the pin over");
+    let mut fixture = Fixture { doc, store, pin };
     fixture.poll_until_idle();
     fixture.doc.inner.borrow_mut().resolve(0.0);
     fixture.poll_until_idle();
@@ -196,4 +214,37 @@ fn a_move_that_clamps_to_the_last_accepted_width_sends_no_set_size() {
 
     assert_eq!(fixture.saved_queue_width(), Some(450.0));
     assert_eq!(set_size_px(&host), [450]);
+}
+
+/// Contract (spec gui-pin-window, *The inner edge resizes the pinned window*;
+/// design D8): a Queue drag past the pull switches the pin state to the Full
+/// view with the pick unchanged and spends the drag, so the rest of that press
+/// sends no width and the release saves the 800 px the drag accepted before the
+/// snap, for the Queue view it started in.
+#[test]
+fn a_drag_past_the_pull_switches_the_view_and_keeps_the_width_before_it() {
+    let host = RecordingHost::default();
+    let mut fixture = built(host.clone());
+    let (x, y) = fixture.centre();
+    fixture.pointer(PointerKind::Down, x, y);
+    fixture.poll_until_idle();
+    fixture.pointer(PointerKind::Move, x + 400.0, y);
+    fixture.poll_until_idle();
+    fixture.pointer(PointerKind::Move, x + 500.0, y);
+    fixture.poll_until_idle();
+    fixture.pointer(PointerKind::Move, x + 300.0, y);
+    fixture.poll_until_idle();
+    fixture.pointer(PointerKind::Up, x + 300.0, y);
+    fixture.poll_until_idle();
+
+    assert_eq!(set_size_px(&host), [800]);
+    assert_eq!(fixture.saved_queue_width(), Some(800.0));
+    assert_eq!(fixture.store.full_view(), None);
+    assert_eq!(
+        fixture.pin_state(),
+        PinState::Pinned {
+            view: PinnedView::Full,
+            pick: MiniView::Queue
+        }
+    );
 }

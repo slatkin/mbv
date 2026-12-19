@@ -54,7 +54,7 @@ impl PinnedSettings {
     /// config the window last received.
     #[must_use]
     pub fn step(&self, key: SettingKey, delta: i32) -> Option<PanelSettingOutcome> {
-        let PinState::Pinned { view } = *self.pin.peek() else {
+        let PinState::Pinned { view, .. } = *self.pin.peek() else {
             return None;
         };
         let Some(PinAvailability::Available(host)) = self.host.as_deref() else {

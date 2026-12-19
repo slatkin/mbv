@@ -200,9 +200,9 @@ fn mini_press(pin: PinState, view: MiniView, press: HeaderPress) -> (PinState, M
     result.borrow_mut().take().expect("the press harness ran")
 }
 
-/// Contract (user request 2026-12-19): the Mini destination dropdown's QUEUE
-/// row selects the Queue view in an unpinned Mini window, and the Queue view in
-/// a pinned window.
+/// Contract (user request 2026-12-19, design D3 of `gui-pinned-mini-browse`):
+/// the Mini destination dropdown's QUEUE row selects the Queue view in an
+/// unpinned Mini window, and the Queue view on the Queue pick in a pinned one.
 #[test]
 fn the_queue_row_selects_the_queue_view() {
     let (pin, view) = mini_press(PinState::Unpinned, MiniView::Library, HeaderPress::Queue);
@@ -212,6 +212,7 @@ fn the_queue_row_selects_the_queue_view() {
     let (pin, _view) = mini_press(
         PinState::Pinned {
             view: PinnedView::Full,
+            pick: MiniView::Library,
         },
         MiniView::Library,
         HeaderPress::Queue,
@@ -219,7 +220,8 @@ fn the_queue_row_selects_the_queue_view() {
     assert_eq!(
         pin,
         PinState::Pinned {
-            view: PinnedView::Queue
+            view: PinnedView::Queue,
+            pick: MiniView::Queue,
         }
     );
 }

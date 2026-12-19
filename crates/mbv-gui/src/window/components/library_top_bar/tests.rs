@@ -22,6 +22,7 @@ use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::bridge::settings::GuiSettingsCommand;
 use crate::core_thread::CoreInput;
 use crate::window::app::SnapcastToggleFacts;
+use crate::window::app::views::MiniView;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
 use crate::window::library::state::LibraryState;
@@ -315,7 +316,13 @@ fn the_header_paints_the_pin_control_with_a_panel_host() {
 /// press asks for the unpinned one.
 #[rstest]
 #[case::pin_while_unpinned(PinState::Unpinned, true)]
-#[case::unpin_while_pinned(PinState::Pinned { view: PinnedView::Full }, false)]
+#[case::unpin_while_pinned(
+    PinState::Pinned {
+        view: PinnedView::Full,
+        pick: MiniView::Queue
+    },
+    false
+)]
 fn a_press_asks_for_the_opposite_of_the_pin_state(#[case] state: PinState, #[case] pinned: bool) {
     assert_eq!(press_pins(state), pinned);
 }
@@ -355,8 +362,20 @@ fn the_settings_control_marks_itself_current_and_drops_the_search_control() {
 /// Close control only while the window is pinned, in either view.
 #[rstest]
 #[case::unpinned(PinState::Unpinned, false)]
-#[case::pinned_queue_view(PinState::Pinned { view: PinnedView::Queue }, true)]
-#[case::pinned_full_view(PinState::Pinned { view: PinnedView::Full }, true)]
+#[case::pinned_queue_view(
+    PinState::Pinned {
+        view: PinnedView::Queue,
+        pick: MiniView::Queue
+    },
+    true
+)]
+#[case::pinned_full_view(
+    PinState::Pinned {
+        view: PinnedView::Full,
+        pick: MiniView::Queue
+    },
+    true
+)]
 fn the_close_control_shows_only_while_pinned(#[case] state: PinState, #[case] shown: bool) {
     assert_eq!(close_available(state), shown);
 }

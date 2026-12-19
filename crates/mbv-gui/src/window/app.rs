@@ -41,7 +41,7 @@ use crate::window::pin::edge_handle::PinEdgeHandle;
 use crate::window::pin::host::PinAvailability;
 use crate::window::pin::size_effect::use_pinned_size;
 use crate::window::pin::start::{PinStart, initial_pin_state};
-use crate::window::pin::state::{PinState, PinnedView, pinned_columns};
+use crate::window::pin::state::{PinState, mini_browse, pinned_columns};
 use crate::window::playhead::mark::{MarkPhase, use_step_rule};
 use crate::window::playhead::{Playhead, SystemTimes, Times};
 use crate::window::pointer_target::{PointerTarget, PointerTargetStore};
@@ -55,6 +55,7 @@ use crate::window::tooltip::{TooltipLayer, TooltipStore, VisibleTooltip};
 use crate::window::video_route::VideoStage;
 use crate::window::{input, resize};
 use drain::{Drain, use_window_drain};
+use pinned_pick::use_pinned_pick_effects;
 use render::{
     QueueFacts, SlotScreen, library_column, overlay_layer, queue_column, queue_divider, top_bar,
     top_bar_props,
@@ -112,6 +113,7 @@ fn window_key_router(
     link: CoreLink,
     menu_anchor: MenuAnchor,
     arrangement: GuiArrangement,
+    mini_browse: bool,
     pointer_target: Signal<PointerTarget>,
 ) -> impl Fn(&DomKey) -> KeyOutcome + 'static {
     move |key| {
@@ -137,6 +139,7 @@ fn window_key_router(
             &link,
             menu_anchor,
             arrangement,
+            mini_browse,
             &pointer,
         )
     }
@@ -434,53 +437,32 @@ pub fn App() -> Element {
     // flips that pick while Mini holds; the Playlists screen is the Library
     // pick while it shows, whichever view is mounted.
     let mini_view = use_signal(MiniView::default);
-    // Surface the Library column whenever a Find in Library request bumps
-    // `reveal_panel` (expanding Pinned Queue -> Full or Mini Queue -> Library).
-    let mut last_reveal_panel = use_signal(|| 0u64);
-    let watched_library_reveal = sections.library;
-    let mut reveal_pin = pin_state;
-    let mut reveal_mini = mini_view;
-    use_effect(move || {
-        let Some(next) = watched_library_reveal
-            .read()
-            .as_deref()
-            .map(|section| section.reveal_panel)
-        else {
-            return;
-        };
-        if next <= *last_reveal_panel.peek() {
-            return;
-        }
-        last_reveal_panel.set(next);
-        if matches!(
-            *reveal_pin.peek(),
-            PinState::Pinned {
-                view: PinnedView::Queue
-            }
-        ) {
-            reveal_pin.set(PinState::Pinned {
-                view: PinnedView::Full,
-            });
-        }
-        if *reveal_mini.peek() == MiniView::Queue {
-            reveal_mini.set(MiniView::Library);
-        }
-    });
+    // The pinned Queue view's pick (design D4, D7 of `gui-pinned-mini-browse`):
+    // the Find in Library reveal, the screens that open into the Library slot,
+    // and the close of a screen the Queue pick would leave unpainted.
+    use_pinned_pick_effects(&sections, pin_state, mini_view, CoreLink::clone(&link));
     let mini = painted_view(mini_view.cloned(), playlists_open || snapcast_open);
     // While pinned, the pinned view picks the columns in place of the Mini
-    // pick (design D6). The Library column still needs its content.
-    let pinned = matches!(pin_state.cloned(), PinState::Pinned { .. });
+    // pick (design D6). The rail paints the Queue column alone whatever the
+    // pick, and the Library column still needs its content.
+    let pin = pin_state.cloned();
+    let pinned = matches!(pin, PinState::Pinned { .. });
+    // The Mini browse (design D9 of `gui-pinned-mini-browse`): the pinned Queue
+    // view's Library pick paints the Library panel without its summary panel,
+    // and the Library key map leaves the panel's list to no key. A screen over
+    // the panel row — the Settings screen takes it whole — is no Mini browse.
+    let mini_browse = mini_browse(pin, settings_open || playlists_open || snapcast_open);
     // The inner-edge handle paints while the pinned window shows the Queue or
     // the Full view, never on the collapsed rail (design D8).
-    let edge_view = match pin_state.cloned() {
-        PinState::Pinned { view } if !panel.collapsed => Some(view),
+    let edge_view = match pin {
+        PinState::Pinned { view, .. } if !panel.collapsed => Some(view),
         PinState::Pinned { .. } | PinState::Unpinned => None,
     };
     let header_hidden = pinned && panel.collapsed;
-    let (queue_visible, library_visible) = match pin_state.cloned() {
-        PinState::Pinned { view } => {
-            let columns = pinned_columns(view);
-            (columns.queue, panel_shows && columns.library)
+    let (queue_visible, library_visible) = match pin {
+        PinState::Pinned { view, pick } => {
+            let columns = pinned_columns(view, pick, panel.collapsed, panel_shows);
+            (columns.queue, columns.library)
         }
         PinState::Unpinned => (
             queue_column_shows(panel_shows, arrangement, mini),
@@ -613,6 +595,7 @@ pub fn App() -> Element {
                     key_link.clone(),
                     menu_anchor,
                     arrangement,
+                    mini_browse,
                     pointer_target,
                 );
                 input::on_keydown(&event, &router, &key_link);
@@ -733,6 +716,7 @@ pub fn App() -> Element {
                                         has_library_section,
                                         arrangement,
                                         widths,
+                                        mini_browse,
                                     )}
                                 }
                             } else {
@@ -742,6 +726,7 @@ pub fn App() -> Element {
                                     has_library_section,
                                     arrangement,
                                     widths,
+                                    mini_browse,
                                 )}
                             }
                             if let Some(view) = edge_view {
@@ -777,10 +762,11 @@ pub fn App() -> Element {
 
 mod drag;
 mod drain;
+mod pinned_pick;
 mod pointer;
 mod render;
 mod reset;
-mod views;
+pub mod views;
 
 #[cfg(test)]
 mod tests;
