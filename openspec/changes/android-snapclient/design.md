@@ -47,7 +47,7 @@ Without them, the CPU and Wi-Fi go into power save and the audio drops out. The 
 
 ### D3. Server selection: a saved host, else NSD discovery
 
-`SnapclientSettings` stores `host` (string, empty means not saved), `port` (int, default 1704), and `hostId` in a private `SharedPreferences` file named `snapclient`. `hostId` is a random UUID that the app makes one time, at first use. It is the snapclient identity (spec: one identity).
+`SnapclientSettings` stores `host` (string, empty means not saved), `port` (int, default 1704), and `hostId` in a private `SharedPreferences` file named `snapclient`. It also exposes the saved `host` and `port` as one `StateFlow`, which `save` and `clear` update (see D5). `hostId` is a random UUID that the app makes one time, at first use. It is the snapclient identity (spec: one identity).
 
 When `host` is empty, `SnapcastDiscovery` uses `NsdManager` to discover `_snapcast._tcp.` and resolves the first service it finds. It uses `registerServiceInfoCallback` on API 34 and higher and `resolveService` below. Discovery continues while no host is saved, so that a server that comes later is found. When the selected server changes (save, clear, or a discovered server when there was none), the runner stops the process and starts it for the new server.
 
@@ -71,7 +71,7 @@ Alternative: a JSON-RPC connection to the server to read client state. That is t
 
 ### D5. One app-wide holder connects the runner, the screens, and the web server
 
-An `object Snapclient` holds the `status` `StateFlow`, the `SnapclientSettings` instance, and a `settingsChanged()` call that the runner listens to. `MpvService` creates and owns the runner. The idle screen and the Settings screen collect `Snapclient.status`. The web server reads and writes through the same object. This follows the pattern of `MbvBridge`, which is also an `object`. Thus no `LocalBinder` changes are necessary and the web server, which the Settings screen creates, needs no service reference.
+An `object Snapclient` holds the `status` `StateFlow`, the `SnapclientSettings` instance (with its saved host and port `StateFlow`), and a `settingsChanged()` call that the runner listens to. `MpvService` creates and owns the runner. The idle screen and the Settings screen collect `Snapclient.status`. `status` carries the server in use, which can be a discovered server, not the saved one. So the Settings screen collects the saved host and port flow too, and its host and port fields reset from that flow when it changes. Thus a save on the web page shows in the fields at once, and a later Save on the TV cannot write old values over it. The web server reads and writes through the same object. This follows the pattern of `MbvBridge`, which is also an `object`. Thus no `LocalBinder` changes are necessary and the web server, which the Settings screen creates, needs no service reference.
 
 ### D6. Web setup: new `/api/snapclient` routes and a Snapcast card
 
@@ -89,7 +89,7 @@ An `object Snapclient` holds the `status` `StateFlow`, the `SnapclientSettings` 
 - `buildFeatures { prefab = true }` and these dependencies, all from the `snapcast-deps` v0.29.0 release (the latest release; Snapcast v0.35.0 needs Boost 1.74 or newer, and this release has 1.85.0): `com.github.badaix:oboe:1.9.0@aar`, `boost:1.85.0@aar`, `flac:1.4.2@aar`, `ogg:1.3.5@aar`, `opus:1.1.2@aar`, `soxr:0.1.3@aar`, `tremor:1.0.1@aar`, `vorbis:1.3.7@aar`.
 - `android/settings.gradle.kts` gets an Ivy repository for the release assets, limited to the group `com.github.badaix`: URL `https://github.com/snapcast/snapcast-deps/releases/download/`, artifact pattern `v0.29.0/[module]-[revision].[ext]`, metadata source `artifact()`. This replaces cracklepop's GitHub Packages repository, which needs a token, and its `libs/` folder of AARs in git (31 MB).
 - `packaging { jniLibs { useLegacyPackaging = true } }`, so the installer extracts `libsnapclient.so` to `nativeLibraryDir`, where the app can run it.
-- CMake 4.4.5 is the latest Android SDK CMake package. The tasks install it with `sdkmanager "cmake;4.4.5"`. The NDK stays at 27.0.12077973, the version that mbv already uses.
+- CMake 4.4.5 is the latest Android SDK CMake package. The tasks install it with `sdkmanager "cmake;4.4.5"`. The Gradle build has no NDK pin today (only the `Makefile` pins NDK 27.0.12077973, for Rust). With CMake in the build, AGP would choose its own default NDK, so `android { ndkVersion = "27.0.12077973" }` pins Gradle to the version that mbv already installs and uses.
 - The `Makefile` targets `android-emu-apk` and `android-tv-run` build one ABI for Rust. They also pass `-Pandroid.injected.build.abi=<abi>` to Gradle, so that CMake builds snapclient only for that ABI.
 - The `.editorconfig-checker.json` exclusion list gets `^android/snapcast/`. `check-code-file-lines` uses `git ls-files`, which does not list files in a submodule, so it needs no change.
 
@@ -98,7 +98,7 @@ Alternative: build snapclient outside Gradle and stage it into `jniLibs/` from t
 ### D8. Status on the screens
 
 - The idle receiver screen (`NowPlayingScreen.kt`, idle part) shows one Snapcast line below the Emby status: the status and the server in use.
-- The Settings screen shows a Snapcast section: status, server in use, host and port fields, Save, and Clear. The fields use the existing `SettingsTextField`.
+- The Settings screen shows a Snapcast section: status, server in use, host and port fields, Save, and Clear. The fields use the existing `SettingsTextField` and follow the saved host and port flow of D5.
 - No status shows while playback is active.
 
 ### D9. A `CONTEXT.md` term for the snapclient
