@@ -2331,9 +2331,9 @@ Outside Mini the view is unaffected: every other arrangement paints both
 columns. Narrow mounts both panels, and
 the row menu's View Detail entry opens the Hero as an overlay over the list;
 a press or a pick never does. Wide mounts both
-panels with the Hero beside the list — the Hero pane at the left edge of the
-Library panel, the list to its right, between the Hero pane and the Queue
-panel. The Queue panel keeps its four states
+panels with the Hero beside the list — the list at the left edge of the
+Library panel, the Hero pane to its right, at the panel's right edge. The
+Queue panel keeps its four states
 inside every arrangement, and a resize across a threshold moves no active
 row, collection selection, or picked item, because those live in the window
 content and the core.

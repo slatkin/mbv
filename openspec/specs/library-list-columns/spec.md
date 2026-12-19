@@ -5,7 +5,7 @@ TBD - created by archiving change two-column-library-list. Update Purpose after 
 
 ## Related
 
-- [ADR 0027: Wide hero mirrored to the left](../../../docs/adr/0027-wide-hero-mirrored-to-left.md)
+- [ADR 0051: Wide Hero Pane Sits Right Of The List](../../../docs/adr/0051-wide-hero-pane-sits-right-of-the-list.md)
 - [Library list](../../../CONTEXT.md#library-list)
 - [Row flow](../../../CONTEXT.md#row-flow)
 - [Breakpoint class](../../../CONTEXT.md#breakpoint-class)

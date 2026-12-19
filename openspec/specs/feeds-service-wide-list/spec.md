@@ -5,7 +5,7 @@ Defines the Feeds Service's one-column Wide layout, semantic rail framing, and s
 
 ## Related
 
-- [ADR 0027: Wide Hero Mirrored To The Left](../../../docs/adr/0027-wide-hero-mirrored-to-left.md)
+- [ADR 0051: Wide Hero Pane Sits Right Of The List](../../../docs/adr/0051-wide-hero-pane-sits-right-of-the-list.md)
 - [Feeds Service / Feeds tab](../../../CONTEXT.md#feeds-service--feeds-tab)
 - [FeedEntry](../../../CONTEXT.md#feedentry)
 - [Wide hero](../../../CONTEXT.md#wide-hero)

@@ -662,7 +662,7 @@ The optional Wide Hero pane slot for one optional header row, one optional Selec
 _Avoid_: detail workspace
 
 ### Wide hero
-The sole Wide arrangement for hero-bearing browse surfaces. The selected-item hero or provider-owned detail workspace takes the *Hero pane* on the left. The one-column Library browser and its pills take the browser rail on the right. It applies only when the shared width breakpoint and minimum-height guard hold. Otherwise the standard fixed-row browser stays active and detail opens through the Library Hero overlay.
+The sole Wide arrangement for hero-bearing browse surfaces. The one-column Library browser and its pills take the browser rail on the left. The selected-item hero or provider-owned detail workspace takes the *Hero pane* on the right. It applies only when the shared width breakpoint and minimum-height guard hold. Otherwise the standard fixed-row browser stays active and detail opens through the Library Hero overlay.
 _Avoid_: separate detail block, split, side-by-side, hero-on-side, hero-on-left, hero-on-right
 
 ### Artist page
@@ -674,7 +674,7 @@ The artist page's header for one album section. It paints the album's name, then
 _Avoid_: album label, album chip, album row
 
 ### Hero pane
-The fixed `#1e2326` slot `BgDim` dark sheet that holds the hero. In Wide it is the pane at the left edge of the Library panel, before the list. It is the container surface itself, apart from what paints inside it. The sheet is fixed in both focus states. It does not lighten with the focus bit of the panel. It is the same dark chrome that the Library Hero overlay paints when it shows the same hero over a non-Wide browser.
+The fixed `#1e2326` slot `BgDim` dark sheet that holds the hero. In Wide it is the pane at the right edge of the Library panel, after the list. It is the container surface itself, apart from what paints inside it. The sheet is fixed in both focus states. It does not lighten with the focus bit of the panel. It is the same dark chrome that the Library Hero overlay paints when it shows the same hero over a non-Wide browser.
 _Avoid_: recessed box, hero panel, detail panel
 
 ### Main content box

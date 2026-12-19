@@ -6,7 +6,7 @@ Provides an Audiobookshelf podcast browsing experience: a grouped accordion tree
 
 ## Related
 
-- [ADR 0027: Wide Hero Mirrored To The Left](../../../docs/adr/0027-wide-hero-mirrored-to-left.md)
+- [ADR 0051: Wide Hero Pane Sits Right Of The List](../../../docs/adr/0051-wide-hero-pane-sits-right-of-the-list.md)
 - [Podcast](../../../CONTEXT.md#podcast)
 - [Audiobookshelf library](../../../CONTEXT.md#audiobookshelf-library)
 - [Group heading](../../../CONTEXT.md#group-heading)

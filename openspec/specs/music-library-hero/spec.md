@@ -5,7 +5,7 @@ Provides a responsive grouped Music layout that preserves the current narrow her
 
 ## Related
 
-- [ADR 0027: Wide hero mirrored to the left](../../../docs/adr/0027-wide-hero-mirrored-to-left.md)
+- [ADR 0051: Wide Hero Pane Sits Right Of The List](../../../docs/adr/0051-wide-hero-pane-sits-right-of-the-list.md)
 - [Artist root](../../../CONTEXT.md#artist-root)
 - [Tree list](../../../CONTEXT.md#tree-list)
 - [Wide hero](../../../CONTEXT.md#wide-hero)
@@ -184,7 +184,7 @@ While grouped Music is visible and image fetching is idle-gated open, the system
 - **WHEN** the user moves focus to an album leaf in the non-Wide grouped Music tree while image fetches are idle-allowed and no filter is active
 - **THEN** artwork fetches are initiated for neighbouring album leaves in the visible ±3-ahead/±1-behind window
 
-#### Scenario: Scrolling the wide right rail warms neighbours
+#### Scenario: Scrolling the wide left rail warms neighbours
 - **WHEN** the user moves focus to an album leaf in the wide grouped Music tree while image fetches are idle-allowed and no filter is active
 - **THEN** artwork fetches are initiated for neighbouring album leaves in the same visible window
 

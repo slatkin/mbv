@@ -5,6 +5,10 @@ supersedes: 0026-wide-hero-placement-pane-arrangement.md
 
 # Wide Hero Mirrored To The Left
 
+> **Superseded by [ADR 0051](0051-wide-hero-pane-sits-right-of-the-list.md).**
+> The pane order is the browser rail (left) and the Hero pane (right). The
+> accepted decision below stands as history.
+
 Supersedes [ADR 0026](0026-wide-hero-placement-pane-arrangement.md). The
 accepted history of [ADR 0026](0026-wide-hero-placement-pane-arrangement.md) remains intact; this ADR only mirrors the pane
 order back.

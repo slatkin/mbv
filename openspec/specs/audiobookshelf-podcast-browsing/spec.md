@@ -6,7 +6,7 @@ Defines read-only discovery and browsing of Audiobookshelf podcast libraries, sh
 ## Related
 
 - [ADR 0018: Service-Independent Interactive Architecture](../../../docs/adr/0018-service-independent-interactive-architecture.md)
-- [ADR 0027: Wide Hero Mirrored To The Left](../../../docs/adr/0027-wide-hero-mirrored-to-left.md)
+- [ADR 0051: Wide Hero Pane Sits Right Of The List](../../../docs/adr/0051-wide-hero-pane-sits-right-of-the-list.md)
 - [Podcast](../../../CONTEXT.md#podcast)
 - [Audiobookshelf library](../../../CONTEXT.md#audiobookshelf-library)
 - [Downloaded podcast episode](../../../CONTEXT.md#downloaded-podcast-episode)

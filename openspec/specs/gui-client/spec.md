@@ -6,7 +6,7 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window, w
 ## Related
 
 - [ADR 0023: One Central Keyboard Router](../../../docs/adr/0023-one-central-keyboard-router.md)
-- [ADR 0027: Wide hero mirrored to the left](../../../docs/adr/0027-wide-hero-mirrored-to-left.md)
+- [ADR 0051: Wide Hero Pane Sits Right Of The List](../../../docs/adr/0051-wide-hero-pane-sits-right-of-the-list.md)
 - [ADR 0036: The GUI Library Panel Owns Its Interaction State](../../../docs/adr/0036-gui-library-panel-owns-its-interaction-state.md)
 - [ADR 0038: The GUI Window Receives Change-Driven Sections](../../../docs/adr/0038-gui-window-receives-change-driven-sections.md)
 - [ADR 0039: The GUI Client Renders With Dioxus Native on Blitz](../../../docs/adr/0039-gui-client-renders-with-dioxus-native-on-blitz.md)
@@ -804,7 +804,7 @@ The GUI Client SHALL present the Library panel and the Queue panel in one window
 
 ### Requirement: The window arrangement follows the Library column width
 
-The GUI Client SHALL arrange the panels from the measured Library column width (the window width minus the Queue panel's current width), with thresholds from the canvas sizes: Mini below 480 px, Narrow from 480 px, and Wide from 880 px with at least 600 px of height. The Queue panel SHALL keep its own four states inside each arrangement. In Mini only the Queue panel SHALL show, and no key or press SHALL change that. In Wide the Hero pane SHALL be at the left edge of the Library panel and the list SHALL be to its right, between the Hero pane and the Queue panel, and the list SHALL take every width the Hero pane leaves.
+The GUI Client SHALL arrange the panels from the measured Library column width (the window width minus the Queue panel's current width), with thresholds from the canvas sizes: Mini below 480 px, Narrow from 480 px, and Wide from 880 px with at least 600 px of height. The Queue panel SHALL keep its own four states inside each arrangement. In Mini only the Queue panel SHALL show, and no key or press SHALL change that. In Wide the list SHALL be at the left edge of the Library panel and the Hero pane SHALL be to its right, and the list SHALL take every width the Hero pane leaves.
 
 #### Scenario: The window is Mini
 
@@ -827,18 +827,18 @@ The GUI Client SHALL arrange the panels from the measured Library column width (
 - **WHEN** the Library column width is Wide and the height guard holds
 - **THEN** both panels show and the Hero pane sits beside the list
 
-#### Scenario: The Wide list is at the left window edge
+#### Scenario: The Wide list is at the left edge of the Library panel
 
 - **GIVEN** the Library column width is Wide, the height guard holds, and the section carries no Hero
 - **WHEN** the window paints
-- **THEN** the list starts at the left window edge and fills the Library column
+- **THEN** the list starts at the left edge of the Library panel and fills the Library column
 
-#### Scenario: The Wide Hero pane is at the left window edge
+#### Scenario: The Wide Hero pane is at the right edge of the Library panel
 
 - **GIVEN** the Library column width is Wide, the height guard holds, and the section carries a Hero
 - **WHEN** the window paints
-- **THEN** the Hero pane starts at the left window edge
-- **AND** the list is to the right of the Hero pane and to the left of the Queue panel, and fills the width between them
+- **THEN** the Hero pane ends at the right edge of the Library panel
+- **AND** the list is to the left of the Hero pane and fills the width the Hero pane leaves
 
 #### Scenario: The window is resized across a threshold
 
@@ -1511,7 +1511,7 @@ An Upcoming item in the Shows summary panel SHALL NOT select into the Hero, play
 
 ### Requirement: The panel widths persist across launches
 
-The Queue panel's column width and the Wide Hero pane's width that the user dragged SHALL persist across launches of the GUI Client, and a double-click SHALL reset a divider to its default and save the default. A saved width that is missing or unreadable SHALL fall back to the default. A drag of the Queue divider toward the left window edge SHALL make the Queue column wider. A drag of the Hero divider toward the right window edge SHALL make the Hero pane wider. A list width saved by an earlier GUI Client SHALL load as no width. A width saved before the columns changed sides SHALL load as the same column's width.
+The Queue panel's column width and the Wide Hero pane's width that the user dragged SHALL persist across launches of the GUI Client, and a double-click SHALL reset a divider to its default and save the default. A saved width that is missing or unreadable SHALL fall back to the default. A drag of the Queue divider toward the left window edge SHALL make the Queue column wider. A drag of the Hero divider to the left SHALL make the Hero pane wider. A list width saved by an earlier GUI Client SHALL load as no width. A width saved before the columns changed sides SHALL load as the same column's width.
 
 #### Scenario: A dragged divider survives a restart
 
@@ -1531,10 +1531,10 @@ The Queue panel's column width and the Wide Hero pane's width that the user drag
 - **WHEN** the user drags the Queue divider 50 px to the right
 - **THEN** the Queue column is 50 px narrower, the list is 50 px wider, and the Hero pane keeps its width
 
-#### Scenario: A drag to the right widens the Hero pane
+#### Scenario: A drag to the left widens the Hero pane
 
 - **GIVEN** the Library column width is Wide, the height guard holds, and a Hero pane 50 px wider is inside the allowed width range
-- **WHEN** the user drags the Hero divider 50 px to the right
+- **WHEN** the user drags the Hero divider 50 px to the left
 - **THEN** the Hero pane is 50 px wider and the list is 50 px narrower
 
 #### Scenario: An earlier list width does not load
@@ -3042,7 +3042,7 @@ In Wide, while the Library section carries no Hero, the Hero pane and its divide
 
 - **GIVEN** the arrangement is Wide
 - **WHEN** a Shows destination holds no series and no recent episode
-- **THEN** no Hero pane and no Hero divider show, and the list starts at the left window edge
+- **THEN** no Hero pane and no Hero divider show, and the list fills the whole Library column
 
 #### Scenario: The Hero scrolls alone
 

@@ -8,7 +8,7 @@ of one another and a new screen inherits a known arrangement without being indiv
 
 ## Related
 
-- [ADR 0027: Wide Hero Mirrored To The Left](../../../docs/adr/0027-wide-hero-mirrored-to-left.md)
+- [ADR 0051: Wide Hero Pane Sits Right Of The List](../../../docs/adr/0051-wide-hero-pane-sits-right-of-the-list.md)
 - [ADR 0028: Geometry-Scoped Surface Appearance Is A Named Identity](../../../docs/adr/0028-geometry-scoped-surface-identity.md)
 - [MediaList](../../../CONTEXT.md#medialist)
 - [Breakpoint class](../../../CONTEXT.md#breakpoint-class)
@@ -70,9 +70,9 @@ Every hero-bearing right-panel browse surface SHALL use Wide hero for its wide p
 - **THEN** it renders its selected detail inline in a single-column browser
 - **AND** no separate fallback is used
 
-#### Scenario: Wide TV shows has an interactive left hero
+#### Scenario: Wide TV shows has an interactive right hero
 - **WHEN** TV shows meets the wide geometry conditions
-- **THEN** Series browsing remains in the browser rail on the right and the interactive episode workspace remains in the hero pane on the left
+- **THEN** Series browsing remains in the browser rail on the left and the interactive episode workspace remains in the hero pane on the right
 
 #### Scenario: Wide Movies has its selected-media hero
 - **WHEN** Movies meets the wide geometry conditions
@@ -209,13 +209,13 @@ A hero pane whose content is a read-only projection of the browser rail's select
 render the resting surface treatment, regardless of whether the right panel or the browser rail is
 focused.
 
-#### Scenario: A focusable left workspace holds focus
+#### Scenario: A focusable right workspace holds focus
 
 - **WHEN** a Wide hero destination whose hero pane hosts a focusable workspace has focus in
   that workspace
 - **THEN** its hero pane renders the focused surface treatment
 
-#### Scenario: A focusable left workspace does not hold focus
+#### Scenario: A focusable right workspace does not hold focus
 
 - **WHEN** the same destination's focus is in the browser rail, or the right panel is unfocused
 - **THEN** its hero pane renders the resting surface treatment
@@ -318,7 +318,7 @@ own box geometry or surface.
 
 ### Requirement: The right panel has exactly two hero presentations
 
-The right panel SHALL provide exactly two responsive hero presentations for every hero-bearing browse surface. At or above the shared breakpoint, when the existing minimum-height guard is satisfied, the surface SHALL use Wide hero: the selected hero or detail workspace occupies the hero pane on the left and a single-column browser occupies the browser rail on the right. Otherwise the surface SHALL use selected-row replacement: the selected item's ordinary row is replaced by its variable-height detail block in the single-column scrolling browser.
+The right panel SHALL provide exactly two responsive hero presentations for every hero-bearing browse surface. At or above the shared breakpoint, when the existing minimum-height guard is satisfied, the surface SHALL use Wide hero: a single-column browser occupies the browser rail on the left and the selected hero or detail workspace occupies the hero pane on the right. Otherwise the surface SHALL use selected-row replacement: the selected item's ordinary row is replaced by its variable-height detail block in the single-column scrolling browser.
 
 A separate detail block SHALL NOT be an arrangement or fallback. A surface SHALL NOT reserve a hero in a separate full-width area above its browser. Every library is hero-bearing.
 
@@ -393,7 +393,7 @@ The shared Wide hero arrangement primitive SHALL reserve the one status-bar row 
 
 Grouped Music and Audiobookshelf Podcast and Book destinations SHALL use the same Wide right-panel contract established by TV and Movies. When the shared width and minimum-height predicate is satisfied, the provider-owned detail/workspace SHALL occupy the hero pane, while parent-owned browser-level pills followed by ordinary one-column rows SHALL occupy the browser rail. The arrangement SHALL reuse the shared predicate, pane framing, content spacing, and short-height fallback. No Wide presentation SHALL use an Inline hero or selected-row replacement in the browser rail.
 
-#### Scenario: Wide provider workspace and ordinary right rail
+#### Scenario: Wide provider workspace and ordinary left rail
 - **WHEN** grouped Music or an Audiobookshelf Podcast or Book destination meets the shared Wide geometry conditions
 - **THEN** its provider-owned detail/workspace renders in the hero pane
 - **AND** its browser-level pills and ordinary one-column rows render in the browser rail
