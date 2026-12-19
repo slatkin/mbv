@@ -41,7 +41,7 @@ use crate::window::pin::edge_handle::PinEdgeHandle;
 use crate::window::pin::host::PinAvailability;
 use crate::window::pin::size_effect::use_pinned_size;
 use crate::window::pin::start::{PinStart, initial_pin_state};
-use crate::window::pin::state::{PinState, PinnedView, pinned_columns};
+use crate::window::pin::state::{PinState, pinned_columns};
 use crate::window::playhead::mark::{MarkPhase, use_step_rule};
 use crate::window::playhead::{Playhead, SystemTimes, Times};
 use crate::window::pointer_target::{PointerTarget, PointerTargetStore};
@@ -55,6 +55,7 @@ use crate::window::tooltip::{TooltipLayer, TooltipStore, VisibleTooltip};
 use crate::window::video_route::VideoStage;
 use crate::window::{input, resize};
 use drain::{Drain, use_window_drain};
+use pinned_pick::use_pinned_pick_effects;
 use render::{
     QueueFacts, SlotScreen, library_column, overlay_layer, queue_column, queue_divider, top_bar,
     top_bar_props,
@@ -434,38 +435,10 @@ pub fn App() -> Element {
     // flips that pick while Mini holds; the Playlists screen is the Library
     // pick while it shows, whichever view is mounted.
     let mini_view = use_signal(MiniView::default);
-    // Surface the Library column whenever a Find in Library request bumps
-    // `reveal_panel` (expanding Pinned Queue -> Full or Mini Queue -> Library).
-    let mut last_reveal_panel = use_signal(|| 0u64);
-    let watched_library_reveal = sections.library;
-    let mut reveal_pin = pin_state;
-    let mut reveal_mini = mini_view;
-    use_effect(move || {
-        let Some(next) = watched_library_reveal
-            .read()
-            .as_deref()
-            .map(|section| section.reveal_panel)
-        else {
-            return;
-        };
-        if next <= *last_reveal_panel.peek() {
-            return;
-        }
-        last_reveal_panel.set(next);
-        if let PinState::Pinned {
-            view: PinnedView::Queue,
-            pick,
-        } = reveal_pin.cloned()
-        {
-            reveal_pin.set(PinState::Pinned {
-                view: PinnedView::Full,
-                pick,
-            });
-        }
-        if *reveal_mini.peek() == MiniView::Queue {
-            reveal_mini.set(MiniView::Library);
-        }
-    });
+    // The pinned Queue view's pick (design D4, D7 of `gui-pinned-mini-browse`):
+    // the Find in Library reveal, the screens that open into the Library slot,
+    // and the close of a screen the Queue pick would leave unpainted.
+    use_pinned_pick_effects(&sections, pin_state, mini_view, CoreLink::clone(&link));
     let mini = painted_view(mini_view.cloned(), playlists_open || snapcast_open);
     // While pinned, the pinned view picks the columns in place of the Mini
     // pick (design D6). The Library column still needs its content.
@@ -777,6 +750,7 @@ pub fn App() -> Element {
 
 mod drag;
 mod drain;
+mod pinned_pick;
 mod pointer;
 mod render;
 mod reset;
