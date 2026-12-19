@@ -29,7 +29,7 @@
 
 - [x] 5.1 Update `CONTEXT.md`: add the `### Mini browse` term, and change the `Queue view` and `Full view` terms (design D10). Verify: `make docs-links` passes.
 - [x] 5.2 Update `docs/architecture/gui-client.md` "The pinned window" (state shape, column table, transition table), `docs/invariants/45-find-in-library-resolves-through-painted-frames.md`, and the pinned-window lines in `crates/mbv-gui/AGENTS.md` (design D10). Verify: `make docs-links` passes.
-- [ ] 5.3 Run `make format`, `make checks`, and `make test` for the workspace. Verify: all three pass.
+- [x] 5.3 Run `make format`, `make checks`, and `make test` for the workspace. Verify: all three pass.
 
 ## Workflow follow-up
 
