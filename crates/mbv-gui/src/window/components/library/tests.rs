@@ -154,6 +154,7 @@ fn panel(props: FixtureProps) -> Element {
                     arrangement,
                     hero_width: HERO_WIDTH,
                     library_column: LIBRARY_COLUMN,
+                    mini_browse: false,
                 }
             }
         }

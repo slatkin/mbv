@@ -12,6 +12,7 @@ use crate::window::resize::DraggedWidths;
 mod columns;
 mod edge_handle;
 mod header;
+mod mini_browse;
 mod snap;
 mod start;
 

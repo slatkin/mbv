@@ -41,7 +41,8 @@
 //! answer the row keys on the item the pointer marks, through the panel's own
 //! list id, and every list key its level turns no capability on for — the
 //! movement keys, `/`, and Left and Right — is the panel's, so nothing reaches
-//! the main list behind it.
+//! the main list behind it. The Mini browse paints no panel at all, so its list
+//! is not the map's while it holds (design D9 of `gui-pinned-mini-browse`).
 
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{
@@ -71,8 +72,14 @@ fn pointer_list(pointer: &PointerTarget) -> Option<&GuiListId> {
 
 /// The mechanics the list `id` turns on (design D2, D7), `None` while the
 /// section paints no list with that identity: the shown list's own set, or the
-/// summary panel's body, whose level turns no list key on.
-fn painted_caps(section: &GuiLibrarySection, id: &GuiListId) -> Option<ListCaps> {
+/// summary panel's body, whose level turns no list key on. The Mini browse paints
+/// no summary panel (design D9 of `gui-pinned-mini-browse`), so its list is not a
+/// painted one while the fact holds.
+fn painted_caps(
+    section: &GuiLibrarySection,
+    id: &GuiListId,
+    mini_browse: bool,
+) -> Option<ListCaps> {
     if &section.list.id == id {
         let caps = if section.list.letters.is_some() {
             LETTERED_CAPS
@@ -80,6 +87,9 @@ fn painted_caps(section: &GuiLibrarySection, id: &GuiListId) -> Option<ListCaps>
             PLAIN_CAPS
         };
         return Some(ListCaps::new(caps));
+    }
+    if mini_browse {
+        return None;
     }
     section
         .summary
@@ -101,12 +111,18 @@ fn painted_caps(section: &GuiLibrarySection, id: &GuiListId) -> Option<ListCaps>
 /// chord never runs from the list. A list key the marked list turns no
 /// capability on for is consumed and acts on nothing, so a key the summary panel
 /// has no use for never reaches the main list behind it.
+///
+/// `mini_browse` is the window's Mini browse fact (design D9 of
+/// `gui-pinned-mini-browse`): while it holds the panel paints no summary panel,
+/// so its list is not the map's and a key the pointer still marks it over falls
+/// through rather than being consumed with no effect.
 pub fn route_library_list_key(
     key: &DomKey,
     pointer: &PointerTarget,
     section: Option<&GuiLibrarySection>,
     states: &ListStates,
     link: &CoreLink,
+    mini_browse: bool,
 ) -> Option<KeyOutcome> {
     let section = section?;
     let id = pointer_list(pointer)?;
@@ -123,7 +139,7 @@ pub fn route_library_list_key(
     }
     // The mechanics of the list the pointer marks, among the lists the section
     // paints: the panel's body turns no list key on, so its keys stop here.
-    let caps = painted_caps(section, id)?;
+    let caps = painted_caps(section, id, mini_browse)?;
     // The shown list's frame, while the shown list is the marked one: the tree's
     // own writes and the Thumbnails grid are its facts alone.
     let frame = (&section.list.id == id).then_some(&section.list);

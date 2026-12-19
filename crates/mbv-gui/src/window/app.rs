@@ -41,7 +41,7 @@ use crate::window::pin::edge_handle::PinEdgeHandle;
 use crate::window::pin::host::PinAvailability;
 use crate::window::pin::size_effect::use_pinned_size;
 use crate::window::pin::start::{PinStart, initial_pin_state};
-use crate::window::pin::state::{PinState, pinned_columns};
+use crate::window::pin::state::{PinState, mini_browse, pinned_columns};
 use crate::window::playhead::mark::{MarkPhase, use_step_rule};
 use crate::window::playhead::{Playhead, SystemTimes, Times};
 use crate::window::pointer_target::{PointerTarget, PointerTargetStore};
@@ -113,6 +113,7 @@ fn window_key_router(
     link: CoreLink,
     menu_anchor: MenuAnchor,
     arrangement: GuiArrangement,
+    mini_browse: bool,
     pointer_target: Signal<PointerTarget>,
 ) -> impl Fn(&DomKey) -> KeyOutcome + 'static {
     move |key| {
@@ -138,6 +139,7 @@ fn window_key_router(
             &link,
             menu_anchor,
             arrangement,
+            mini_browse,
             &pointer,
         )
     }
@@ -443,6 +445,14 @@ pub fn App() -> Element {
     // While pinned, the pinned view picks the columns in place of the Mini
     // pick (design D6). The Library column still needs its content.
     let pinned = matches!(pin_state.cloned(), PinState::Pinned { .. });
+    // The Mini browse (design D9 of `gui-pinned-mini-browse`): the pinned Queue
+    // view's Library pick paints the Library panel without its summary panel,
+    // and the Library key map leaves the panel's list to no key. A screen over
+    // the panel row — the Settings screen takes it whole — is no Mini browse.
+    let mini_browse = mini_browse(
+        pin_state.cloned(),
+        settings_open || playlists_open || snapcast_open,
+    );
     // The inner-edge handle paints while the pinned window shows the Queue or
     // the Full view, never on the collapsed rail (design D8).
     let edge_view = match pin_state.cloned() {
@@ -586,6 +596,7 @@ pub fn App() -> Element {
                     key_link.clone(),
                     menu_anchor,
                     arrangement,
+                    mini_browse,
                     pointer_target,
                 );
                 input::on_keydown(&event, &router, &key_link);
@@ -706,6 +717,7 @@ pub fn App() -> Element {
                                         has_library_section,
                                         arrangement,
                                         widths,
+                                        mini_browse,
                                     )}
                                 }
                             } else {
@@ -715,6 +727,7 @@ pub fn App() -> Element {
                                     has_library_section,
                                     arrangement,
                                     widths,
+                                    mini_browse,
                                 )}
                             }
                             if let Some(view) = edge_view {

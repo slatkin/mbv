@@ -66,6 +66,23 @@ pub fn pinned_columns(view: PinnedView, pick: MiniView) -> PinnedColumns {
     }
 }
 
+/// Whether the window paints the Mini browse (design D9 of
+/// `gui-pinned-mini-browse`): the pinned Queue view on the Library pick, with no
+/// covering screen over the panel row. The Mini browse paints the Library panel
+/// without its summary panel, and the Library key map does not match the panel's
+/// list. `screen_open` is whether a screen takes the panel row: the Playlists or
+/// Snapcast screen, or the Settings screen.
+#[must_use]
+pub fn mini_browse(state: PinState, screen_open: bool) -> bool {
+    matches!(
+        state,
+        PinState::Pinned {
+            view: PinnedView::Queue,
+            pick: MiniView::Library,
+        }
+    ) && !screen_open
+}
+
 /// The view and the pick a pinned window takes after a header press (design D3
 /// of `gui-pinned-mini-browse`). In the Queue view every press browses in
 /// place: a destination press shows the Library in the Mini browse, except on

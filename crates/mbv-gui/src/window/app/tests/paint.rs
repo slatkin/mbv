@@ -325,6 +325,7 @@ fn screen_element(screen: Screen) -> Element {
                         arrangement: GuiArrangement::Wide,
                         hero_width: 368.0,
                         library_column: 900.0,
+                        mini_browse: false,
                     }
                 }
             }
