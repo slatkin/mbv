@@ -134,8 +134,14 @@ pub(in crate::window::components::hero) fn LibraryHeroArt(props: LibraryHeroArtP
     // (user direction 2026-12-07), and it stays inside the height the pinned
     // header can spend, so the parts under it keep the body alive. The corners
     // round here too, so the cropped box keeps the frame's shape.
+    // The artwork is decorative and must take no pointer input: the inner
+    // box can be taller than the cap (a tall image at the pane's width), and
+    // the clipped overflow still hit-tests under the title and the scrolling
+    // body. Without this, the art swallows the clicks on the meta links, the
+    // action pills, and the overview control below it (user report
+    // 2026-12-19).
     let root_style = format!(
-        "position: relative; flex: none; min-width: 0; width: 100%; max-height: {ART_MAX_HEIGHT_PX}px; border-radius: 10px; overflow: hidden;"
+        "position: relative; flex: none; min-width: 0; width: 100%; max-height: {ART_MAX_HEIGHT_PX}px; border-radius: 10px; overflow: hidden; pointer-events: none;"
     );
 
     // The frame's width: every arm fills the box its root sized. A loaded

@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
 
 use blitz_dom::Document as _;
+use blitz_traits::events::MouseEventButtons;
 use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
@@ -40,11 +41,13 @@ use crate::window::clock::{Clock, FiredTimers, RecordingClock};
 use crate::window::components::art_image::ArtEvents;
 use crate::window::components::hero::HeroView;
 use crate::window::components::library_attr::library_attr;
+use crate::window::input::f32_from_f64;
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::sections::Sections;
 use crate::window::test_fixture::{
-    MountedBoxes, attribute_values, marked_texts, marked_values, poll_until_idle,
+    MountedBoxes, PointerKind, attribute_values, marked_texts, marked_values, pointer,
+    poll_until_idle,
 };
 
 /// The Hero's item key: the picked row the fixture's Hero shows.
@@ -214,12 +217,13 @@ type FixtureHandles = (
 );
 
 /// The root's props: the Hero's first frame, the handle the test drives the
-/// pick through, and the pane the Hero mounts in.
+/// pick through, the pane the Hero mounts in, and the core channel sender.
 #[derive(Clone)]
 struct FixtureProps {
     frame: GuiHeroFrame,
     handle: Rc<RefCell<Option<FixtureHandles>>>,
     pane: Option<Pane>,
+    sender: mpsc::Sender<CoreInput>,
 }
 
 /// The box a geometry test mounts the Hero in, in CSS pixels: the Wide Hero
@@ -236,8 +240,8 @@ fn painted(props: FixtureProps) -> Element {
         frame,
         handle,
         pane,
+        sender,
     } = props;
-    let (sender, _core) = mpsc::channel::<CoreInput>();
     let link = CoreLink::new(sender);
     provide_context(CoreLink::clone(&link));
     let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
@@ -290,7 +294,7 @@ struct Fixture {
     lists: ListStates,
     frame: Signal<GuiHeroFrame>,
     item: Signal<Option<GuiRowKey>>,
-    _core: Receiver<CoreInput>,
+    core: Receiver<CoreInput>,
 }
 
 impl Fixture {
@@ -319,6 +323,7 @@ impl Fixture {
                     frame,
                     handle: Rc::clone(&handle),
                     pane,
+                    sender,
                 },
             ),
             DocumentConfig {
@@ -327,7 +332,6 @@ impl Fixture {
             },
         );
         doc.initial_build();
-        let _ = sender;
         poll_until_idle(&mut doc);
         let (library, lists, frame, item) = handle
             .borrow_mut()
@@ -339,7 +343,7 @@ impl Fixture {
             lists,
             frame,
             item,
-            _core: core,
+            core,
         }
     }
 
@@ -711,6 +715,53 @@ fn a_place_meta_entry_sends_the_title_act() {
     assert!(
         opened.borrow().is_empty(),
         "the place entry opened an external URL"
+    );
+}
+
+/// Contract (user report 2026-12-19, the pinned art covered the Hero actions
+/// row): the clipped art reserve takes no pointer input, so a click on a Hero
+/// action pill sends the act naming that pill's action id.
+#[test]
+fn a_click_on_the_hero_action_pill_sends_its_action_id() {
+    let mut fixture = Fixture::in_pane(
+        hero(),
+        Pane {
+            width: 1200.0,
+            height: 800.0,
+        },
+    );
+    let button = fixture
+        .doc
+        .inner()
+        .query_selector("button[data-control=\"pill\"][data-control-kind=\"action\"]")
+        .expect("the selector is valid")
+        .expect("the Hero painted its action pill");
+    let rect = fixture
+        .doc
+        .inner()
+        .get_client_bounding_rect(button)
+        .expect("the action pill is laid out");
+    let x = f32_from_f64(rect.x + rect.width / 2.0);
+    let y = f32_from_f64(rect.y + rect.height / 2.0);
+    fixture
+        .doc
+        .handle_ui_event(pointer(PointerKind::Move, x, y, MouseEventButtons::None));
+    fixture
+        .doc
+        .handle_ui_event(pointer(PointerKind::Down, x, y, MouseEventButtons::Primary));
+    fixture
+        .doc
+        .handle_ui_event(pointer(PointerKind::Up, x, y, MouseEventButtons::None));
+    poll_until_idle(&mut fixture.doc);
+
+    let inputs: Vec<_> = fixture.core.try_iter().collect();
+    assert!(
+        inputs.iter().any(|input| matches!(
+            input,
+            CoreInput::Hero(intent)
+                if intent.act == GuiHeroAct::Action(GuiHeroActionId::new("play"))
+        )),
+        "the click sent no Hero action act: {inputs:?}"
     );
 }
 
