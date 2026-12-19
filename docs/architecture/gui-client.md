@@ -169,64 +169,100 @@ unguarded loss (The pinned window).
 ## The pinned window
 
 `PinState` (`src/window/pin/state.rs`) is the window-scope signal. It holds
-`Unpinned`, or `Pinned` with the view the window shows: the Queue view (the
-Queue column alone) or the Full view (the Library column beside it). It is
-window-side only; the core keeps no copy. The launch loads the saved pinned
-bit beside the saved widths and the `[panel]` section into the startup pin
-context `PinStart` (`src/window/pin/start.rs`), and a saved pin opens the
+`Unpinned`, or `Pinned { view, pick }`. The view is the Queue view or the Full
+view. The pick is the Queue view's choice: the Queue column, or the Mini
+browse, which shows the active destination's list in the Queue panel's place.
+It is window-side only; the core keeps no copy. The launch loads the saved
+pinned bit beside the saved widths and the `[panel]` section into the startup
+pin context `PinStart` (`src/window/pin/start.rs`), and a saved pin opens the
 panel in `can_create_surfaces`, before `View::init`: `open_startup_pin` arms
 the host, a refusal logs one warning and the window opens unpinned, and the
 root's first build reads the accepted flag directly. A pinned start takes
-the Queue view (design D10). After a commit the drain sends
-`GuiPinCommand::Pinned` to the core, which holds the fact for the
+the Queue view with the Queue pick (design D10). After a commit the drain
+sends `GuiPinCommand::Pinned` to the core, which holds the fact for the
 launch-state save and reports it to the local Owner
 (`App::report_pinned_window`).
 
-The writers are the drain and the press handlers. The drain writes the state when a
-re-create commits (`WindowEvent::PinCommitted`: a pin sets the Queue view, an
-unpin sets `Unpinned`), when a section batch carries an accepted user play or
-a collapse turned on, and on an unguarded focus loss. The header destination
-press also writes it, through a pure rule in
-`pin/state.rs`. None of them touches the Mini pick (`MiniView`), so an unpin
-returns to the pre-pin Mini pick.
+The writers are the drain, the press handlers, and the pick effects. The drain
+writes the state when a re-create commits (`WindowEvent::PinCommitted`: a pin
+sets the Queue view with the Queue pick, an unpin sets `Unpinned`), when a
+section batch carries an accepted user play (Queue view, Queue pick) or a
+collapse turned on (Queue view, pick kept), and on an unguarded focus loss
+(Queue view, pick kept). The header destination press writes it through the
+pure rule `pinned_header_press` in `pin/state.rs`, and the edge handle writes
+it through `pinned_drag_snap` in `pin/edge_handle.rs`. The pick effects
+(`src/window/app/pinned_pick.rs`) write the Library pick when the Playlists or
+Snapcast screen opens, and the Find in Library reveal writes it in place. None
+of them touches the Mini pick (`MiniView`), so an unpin returns to the pre-pin
+Mini pick.
 
-The Queue view paints the Queue column alone. The Full view paints the Library
-column beside it, and only while the panel has content to show. `pinned_columns`
-holds that rule. While pinned, the global header is hidden when the panel is
-collapsed, so the rail paints beside the Queue alone.
+The columns follow the view and the pick, through `pinned_columns`:
 
-The transitions, as the drain and the header apply them:
+| View | Pick | Columns |
+| --- | --- | --- |
+| Queue view | Queue | the Queue column alone |
+| Queue view | Library | the Library column in the Queue column's place |
+| Full view | either | the Library column beside the Queue column |
+
+The Library column paints only while the panel has content to show. While
+pinned, the global header is hidden when the panel is collapsed, so the rail
+paints the Queue panel's rail alone, whatever the pick.
+
+The Mini browse is the Queue view on the Library pick with no covering screen
+over the panel row (`mini_browse`, `pin/state.rs`). Its Library panel mounts no
+summary panel and no Hero, and the Library key map matches no list, so a pointer
+marker left on the absent summary panel uses up no key. A screen that opens over
+the Queue pick sets the Library pick, and a screen that a Queue pick would leave
+unpainted closes, so no hidden screen waits behind the Queue.
+
+The transitions, as the drain, the header, and the edge handle apply them:
 
 | Event | From | To |
 | --- | --- | --- |
-| Re-create commit, pin | `Unpinned` | Queue view |
+| Re-create commit, pin | `Unpinned` | Queue view, Queue pick |
 | Re-create commit, unpin | Any | `Unpinned` |
-| Header destination press | Queue view | Full view |
-| Header destination press, already active destination | Full view | Queue view |
+| Header destination press | Queue view | Queue view, Library pick |
+| Header destination press on the browsed destination | Queue view | Queue view, Queue pick |
+| Dropdown's `Queue` row press | Queue view | Queue view, Queue pick |
+| Playlists or Snapcast screen opens | Queue view, Queue pick | Queue view, Library pick |
+| Header destination press, active destination | Full view | Queue view, pick kept |
 | Header destination press, other destination | Full view | Full view |
-| Accepted user play in the batch | Full view | Queue view |
-| Collapse turned on in the batch | Full view | Queue view |
-| Unguarded focus loss | Full view | Queue view |
+| Accepted user play in the batch | Full view or Library pick | Queue view, Queue pick |
+| Collapse turned on in the batch | Full view | Queue view, pick kept |
+| Unguarded focus loss | Full view | Queue view, pick kept |
+| Inner-edge drag past the Queue maximum, plus 48 px | Queue view | Full view, pick kept |
+| Inner-edge drag below the Full minimum, less 48 px | Full view | Queue view, pick kept |
+| Find in Library reveal | Queue view | Queue view, Library pick |
 | Guarded focus loss, expand, or a plain batch | Any | No change |
 
 An accepted user play raises the core's neutral `user_play_epoch`
 (`advance_user_play_epoch`, which every user play tail calls). The
 `panel` section carries the epoch, so a change in one batch is the play. The
 websocket Play handler and enqueue never move it, so a remote-control action
-does not change the pinned view. The collapse is applied in the queue-only
-window too; the Full view takes the Queue view first, so the rail never sits
-beside an open Library column.
+does not change the pinned view or the pick. The collapse is applied in the
+queue-only window too; the Full view takes the Queue view first, keeping its
+pick, so the rail never sits beside an open Library column.
 
 The pin size effect (`src/window/pin/size_effect.rs`, `use_pinned_size`) sends
 one `set_size` per changed request. The Queue view's width is the Queue
 column's painted width, from the stored dragged width, and it is the rail
-width while collapsed. The Full view's width is the saved Full width, or the
+width while collapsed; the Mini browse takes the same width, so a pick moves no
+window edge. The Full view's width is the saved Full width, or the
 expanded Queue width plus the Library's wide threshold by default. It stays at
 least the expanded Queue width plus the Library's Mini threshold, and at most
 the host output width less the gutters; the output bound wins on a narrow
 output. The Queue view follows the `[panel]` reserve setting (push when it is
 on, cover when it is off), and the Full view always covers. A left dock snaps
 (0 ms tween); a right dock keeps the default tween.
+
+The inner edge (`src/window/pin/edge_handle.rs`) resizes the pinned window and
+switches its view. A Queue view drag holds to 400..800 px, and a pointer past
+800 px plus `SNAP_PULL_PX` (48 px) switches to the Full view. A Full view drag
+holds to the Full view's width range, and a pointer below the Full view's
+minimum less 48 px switches to the Queue view. A snap keeps the pick and spends
+the drag, so the rest of that press changes no width, and the release saves the
+last accepted width for the view the drag started in. The size effect then
+sends the new view's width.
 
 ## The Tray's Pin and Unpin
 

@@ -55,9 +55,10 @@ Every UI evolution broke it silently:
 - `GuiCore::adopt_pending_library_find` and `GuiCore::settle_pending_find`
   (`crates/mbv-gui/src/gui_core/gui_library/find.rs`) run from `ensure_gui_active_destination`,
   close covering screens (Settings, Playlists, Snapcast), bump `GuiLibrarySection::reveal_panel`
-  so Pinned Queue and Mini Queue views reveal the Library column, ensure aggregate member
-  visibility for both lead and non-lead members, stage missing loads across ticks, and attach
-  `GuiListReveal` to the active `GuiListFrame` in `section.rs`.
+  so an unpinned Mini window reveals the Library column and a Pinned Queue view reveals the Mini
+  browse in the Queue column's place at the same width, with no Full view opened and no Hero
+  painted, ensure aggregate member visibility for both lead and non-lead members, stage missing
+  loads across ticks, and attach `GuiListReveal` to the active `GuiListFrame` in `section.rs`.
 - `ListStates::apply_list_reveal` (`crates/mbv-gui/src/window/list_states/selection_seed.rs`)
   applies each monotonic `reveal.id` once the row lands in `frame.rows`, clearing any active filter,
   expanding every ancestor via `rows::row_ancestors`, and arming `settle_reveal`.
