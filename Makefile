@@ -273,7 +273,8 @@ android-emu-apk:
 	rm -rf android/app/src/main/jniLibs
 	$(INSTALL_JNI) $(TARGET_DIR)/x86_64-linux-android/debug/libmbv_android.so \
 		android/app/src/main/jniLibs/x86_64/libmbv_android.so
-	cd android && ANDROID_HOME=$(ANDROID_SDK) ./gradlew --console=plain :app:lintDebug :app:assembleDebug
+	cd android && ANDROID_HOME=$(ANDROID_SDK) ./gradlew --console=plain \
+		-Pmbv.snapclientAbi=x86_64 :app:lintDebug :app:assembleDebug
 
 # Builds the x86_64 debug APK and installs it onto a running emulator via ADB.
 # Targets the emulator-* serial explicitly: `adb -e` matches TCP-connected
@@ -329,8 +330,9 @@ android-tv-run:
 	esac; \
 	rm -rf android/app/src/main/jniLibs; \
 	$(INSTALL_JNI) "$(TARGET_DIR)/$$rust_target/debug/libmbv_android.so" \
-		"android/app/src/main/jniLibs/$$abi/libmbv_android.so"
-	cd android && ANDROID_HOME=$(ANDROID_SDK) ./gradlew --console=plain :app:assembleDebug
+		"android/app/src/main/jniLibs/$$abi/libmbv_android.so" && \
+	cd android && ANDROID_HOME=$(ANDROID_SDK) ./gradlew --console=plain \
+		-Pmbv.snapclientAbi="$$abi" :app:assembleDebug
 	$(ADB) -s $(ANDROID_TV_HOST) install -r android/app/build/outputs/apk/debug/app-debug.apk
 	$(ADB) -s $(ANDROID_TV_HOST) shell am force-stop io.github.slatkin.mbv
 	$(ADB) -s $(ANDROID_TV_HOST) shell am start -n io.github.slatkin.mbv/.MainActivity

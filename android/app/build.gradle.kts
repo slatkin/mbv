@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Optional single-ABI CMake build, used by the fast emulator/TV deploy targets.
+// Unset means CMake builds every ABI listed in `ndk.abiFilters`.
+val snapclientAbi: String? = providers.gradleProperty("mbv.snapclientAbi").orNull
+
 android {
     namespace = "io.github.slatkin.mbv"
     compileSdk {
@@ -29,6 +33,7 @@ android {
                     "-DBUILD_WITH_SSL=OFF",
                     "-DBUILD_WITH_AVAHI=OFF",
                 )
+                snapclientAbi?.let { abiFilters += it }
             }
         }
     }
