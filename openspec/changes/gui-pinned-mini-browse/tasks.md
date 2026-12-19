@@ -11,9 +11,9 @@
 ## 2. Window wiring
 
 - [x] 2.1 In `destination_pressed` (`crates/mbv-gui/src/window/app/views.rs`), call `pinned_header_press` in the pinned branch in place of `pinned_destination_view` and the pinned `HeaderPress::Queue` arm (design D3). Verify: `make checks PKG=mbv-gui`.
-- [ ] 2.2 In `crates/mbv-gui/src/window/app.rs`, compute the pinned columns from the view and the pick (design D2), and change the Find in Library reveal effect to set the Library pick for a pinned Queue view instead of the Full view (design D7). Move the reveal effect and the new D4 effect into a child module of `window/app` (for example `window/app/pinned_pick.rs`) so `app.rs` stays under 800 lines. Verify: `make checks PKG=mbv-gui` and `wc -l crates/mbv-gui/src/window/app.rs` below 800.
-- [ ] 2.3 Add the D4 effect: when the Playlists or Snapcast screen opens while the pinned window shows the Queue view, set the Library pick. Verify: `make checks PKG=mbv-gui`.
-- [ ] 2.4 Add the D4 close effect in the same child module: while the pinned window shows the Queue view with the Queue pick and the Playlists or Snapcast screen is open, send that screen's close command. This one effect covers the Queue row, a play, and every close of the Full view, so `destination_pressed` and the drain send no close of their own (design D4, D5). Verify: `make checks PKG=mbv-gui`.
+- [x] 2.2 In `crates/mbv-gui/src/window/app.rs`, compute the pinned columns from the view and the pick (design D2), and change the Find in Library reveal effect to set the Library pick for a pinned Queue view instead of the Full view (design D7). Move the reveal effect and the new D4 effect into a child module of `window/app` (for example `window/app/pinned_pick.rs`) so `app.rs` stays under 800 lines. Verify: `make checks PKG=mbv-gui` and `wc -l crates/mbv-gui/src/window/app.rs` below 800.
+- [x] 2.3 Add the D4 effect: when the Playlists or Snapcast screen opens while the pinned window shows the Queue view, set the Library pick. Verify: `make checks PKG=mbv-gui`.
+- [x] 2.4 Add the D4 close effect in the same child module: while the pinned window shows the Queue view with the Queue pick and the Playlists or Snapcast screen is open, send that screen's close command. This one effect covers the Queue row, a play, and every close of the Full view, so `destination_pressed` and the drain send no close of their own (design D4, D5). Verify: `make checks PKG=mbv-gui`.
 
 ## 3. Inner-edge snap
 
