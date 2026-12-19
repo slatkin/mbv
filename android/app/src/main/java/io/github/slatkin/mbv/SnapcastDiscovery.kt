@@ -25,8 +25,11 @@ import java.util.concurrent.Executor
  *
  * The state is guarded by [lock], because [start] and [stop] run on the
  * caller's thread while the listeners run on the main thread. Every [start]
- * takes a new [generation], and a result of an older generation is ignored, so
- * a callback or a resolve result that outlives its [stop] changes nothing.
+ * takes a new [generation] and a new [NsdManager.DiscoveryListener]: NSD frees
+ * a listener only when `onDiscoveryStopped` arrives, so a start that reuses the
+ * listener of a stop that is still in flight fails with
+ * `IllegalArgumentException`. A callback or a resolve result of an older
+ * generation is ignored, so it changes nothing.
  *
  * The lock is never held across a call to [NsdManager] or to [onServer]: the
  * code copies what it needs under the lock and acts on the copy.
@@ -47,25 +50,39 @@ class SnapcastDiscovery(
     private val lock = Any()
     private val pending = ArrayDeque<NsdServiceInfo>()
     private val infoCallbacks = mutableListOf<NsdManager.ServiceInfoCallback>()
+
+    // The listener of the running session, or null. [stop] must pass this exact
+    // object to [NsdManager.stopServiceDiscovery].
+    private var listener: NsdManager.DiscoveryListener? = null
     private var resolving = false
     private var started = false
     private var reported = false
     private var generation = 0
 
-    /** Starts discovery. Does nothing when discovery already runs. */
+    /**
+     * Starts discovery with a new listener, so that it cannot collide with a
+     * stop that NSD did not finish yet. Does nothing when discovery already
+     * runs.
+     */
     fun start() {
-        synchronized(lock) {
+        val next = synchronized(lock) {
             if (started) return
             started = true
             reported = false
             resolving = false
             generation++
+            newDiscoveryListener(generation).also { listener = it }
         }
         try {
-            nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, discoveryListener)
+            nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, next)
         } catch (error: IllegalArgumentException) {
             Log.e(TAG, "could not start discovery", error)
-            synchronized(lock) { started = false }
+            synchronized(lock) {
+                if (listener === next) {
+                    listener = null
+                    started = false
+                }
+            }
         }
     }
 
@@ -77,7 +94,7 @@ class SnapcastDiscovery(
     fun stop() {
         // The callbacks are made on API 34 and higher only, so this list is
         // empty below that version.
-        val callbacks = synchronized(lock) {
+        val (current, callbacks) = synchronized(lock) {
             if (!started) return
             started = false
             reported = false
@@ -86,12 +103,16 @@ class SnapcastDiscovery(
             pending.clear()
             val copy = infoCallbacks.toList()
             infoCallbacks.clear()
-            copy
+            val discoveryListener = listener
+            listener = null
+            discoveryListener to copy
         }
-        try {
-            nsd.stopServiceDiscovery(discoveryListener)
-        } catch (error: IllegalArgumentException) {
-            Log.w(TAG, "could not stop discovery", error)
+        if (current != null) {
+            try {
+                nsd.stopServiceDiscovery(current)
+            } catch (error: IllegalArgumentException) {
+                Log.w(TAG, "could not stop discovery", error)
+            }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             for (callback in callbacks) {
@@ -104,49 +125,63 @@ class SnapcastDiscovery(
         }
     }
 
-    private val discoveryListener = object : NsdManager.DiscoveryListener {
-        override fun onDiscoveryStarted(serviceType: String) {
-            Log.i(TAG, "discovery started for $serviceType")
-        }
+    /** True when [gen] is the generation of the running session. */
+    private fun isCurrent(gen: Int): Boolean =
+        synchronized(lock) { gen == generation && started }
 
-        override fun onServiceFound(serviceInfo: NsdServiceInfo) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                registerInfoCallback(serviceInfo)
-                return
+    /**
+     * Makes the listener of one session. Every callback drops its result when
+     * the session that made it is gone.
+     */
+    private fun newDiscoveryListener(gen: Int): NsdManager.DiscoveryListener =
+        object : NsdManager.DiscoveryListener {
+            override fun onDiscoveryStarted(serviceType: String) {
+                if (!isCurrent(gen)) return
+                Log.i(TAG, "discovery started for $serviceType")
             }
-            synchronized(lock) {
-                if (!started || reported) return
-                pending.addLast(serviceInfo)
+
+            override fun onServiceFound(serviceInfo: NsdServiceInfo) {
+                if (!isCurrent(gen)) return
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    registerInfoCallback(gen, serviceInfo)
+                    return
+                }
+                synchronized(lock) {
+                    if (gen != generation || !started || reported) return
+                    pending.addLast(serviceInfo)
+                }
+                resolveNext()
             }
-            resolveNext()
-        }
 
-        override fun onServiceLost(serviceInfo: NsdServiceInfo) = Unit
+            override fun onServiceLost(serviceInfo: NsdServiceInfo) = Unit
 
-        override fun onDiscoveryStopped(serviceType: String) {
-            Log.i(TAG, "discovery stopped for $serviceType")
-        }
+            override fun onDiscoveryStopped(serviceType: String) {
+                if (!isCurrent(gen)) return
+                Log.i(TAG, "discovery stopped for $serviceType")
+            }
 
-        override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
-            Log.e(TAG, "discovery could not start for $serviceType: $errorCode")
-            synchronized(lock) { started = false }
-        }
+            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
+                Log.e(TAG, "discovery could not start for $serviceType: $errorCode")
+                synchronized(lock) {
+                    if (gen != generation) return
+                    started = false
+                    listener = null
+                }
+            }
 
-        override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {
-            Log.w(TAG, "discovery could not stop for $serviceType: $errorCode")
+            override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {
+                if (!isCurrent(gen)) return
+                Log.w(TAG, "discovery could not stop for $serviceType: $errorCode")
+            }
         }
-    }
 
     /**
      * API 34 and higher: asks for the address of one service. The callback
      * arrives on the main thread.
      */
-    private fun registerInfoCallback(serviceInfo: NsdServiceInfo) {
+    private fun registerInfoCallback(gen: Int, serviceInfo: NsdServiceInfo) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
-        val gen = synchronized(lock) {
-            if (!started || reported) return
-            generation
-        }
+        if (!synchronized(lock) { gen == generation && started && !reported }) return
         val callback = object : NsdManager.ServiceInfoCallback {
             override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) {
                 synchronized(lock) { infoCallbacks.remove(this) }
