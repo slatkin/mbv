@@ -62,10 +62,10 @@ The runner parses each stdout line and keeps one `StateFlow<SnapclientStatus>`:
 | No server known (no saved host, nothing discovered) | `NoServer(discovering)` |
 | Process started for a server | `Connecting(server)` |
 | Line contains `ServerSettings - buffer:` (logged after the server answers the Hello) | `Connected(server)` |
-| Line contains `Reconnecting`, `Error:`, `Error receiving next message`, or `Time sync request failed` | `Connecting(server)` |
+| Line contains `Reconnecting`, `(Controller) Error: `, `Error receiving next message`, or `Time sync request failed` | `Connecting(server)` |
 | Process exited | `Connecting(server)` until the restart |
 
-The marker strings are from `client/controller.cpp` at v0.35.0. A new Snapcast version can change them, so the submodule update task checks them again.
+The marker strings are from `client/controller.cpp` at v0.35.0. Snapclient logs the severity and the tag of each line, and the `Error:` marker also carries the `Controller` tag, because a warning of another component can contain the same text. A new Snapcast version can change the markers, so the submodule update task checks them again.
 
 Alternative: a JSON-RPC connection to the server to read client state. That is the management layer the user excluded, and it needs a second port.
 

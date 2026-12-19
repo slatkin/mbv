@@ -365,10 +365,15 @@ class SnapclientRunner(context: Context) {
         /** The line that snapclient logs after the server answers the Hello. */
         const val MARKER_CONNECTED = "ServerSettings - buffer:"
 
-        /** The lines that show a lost or failing connection (design D4). */
+        /**
+         * The lines that show a lost or failing connection (design D4). The
+         * `Error:` marker also carries the log tag of the line that the
+         * controller writes, because a warning of another component can
+         * contain the same text.
+         */
         val CONNECTING_MARKERS = listOf(
             "Reconnecting",
-            "Error:",
+            "(Controller) Error: ",
             "Error receiving next message",
             "Time sync request failed",
         )
