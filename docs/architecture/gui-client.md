@@ -22,7 +22,8 @@ refuses an Owner with a different build id.
 ## Process shape: one core thread
 
 The window's event loop runs on the main thread. `src/main.rs` installs the
-app log, starts the core thread with `core_thread::spawn`, and launches the
+app log, starts the core thread with `core_thread::spawn`, waits for the
+attach outcome (*The attach before the window*), and launches the
 window (`src/window/launch.rs`, a copy of the `dioxus-native` launch body with
 five changes: the net provider, the viewport and frame hooks, the window
 attributes, the shell proxy for the quit edge, and no tokio runtime). It joins
@@ -325,7 +326,7 @@ One `mbv` window attaches at a time (`add-gui-inline-video` design D16 to
 D19). The GUI Client advertises the `single-gui-window` capability in its
 hello, and the Owner — the one process every launch reaches — holds the rule.
 
-Before the window opens, `main` runs the launch check, right after the
+Before the window opens, `main` runs the single-window check, right after the
 Owner-action flag branch: it takes `XDG_ACTIVATION_TOKEN` out of the
 environment (so no child inherits it) and connects as an `OwnerAction`-role
 request that sends `CtrlCmd::FocusGuiWindow` (`focus_local_gui_window` in
@@ -373,8 +374,7 @@ channel as it is: no serialization runs. The batch has one optional field
 for each window section; a present field is a `GuiSection { revision, value }`,
 and an absent field means the window already holds that section's revision.
 A section whose content can be absent has an `Option` value, so a `null`
-clears it. The sections are: the pre-attach state (`attach`, `null` once the
-attach succeeds), the theme (`theme`, `GuiTheme`), the
+clears it. The sections are: the theme (`theme`, `GuiTheme`), the
 Queue viewport rows with their stable `QueueSlotId` raw numbers, the active
 row, marks, active slot, row hover, and row drag (`queue`, `GuiQueue`), the Queue
 chooser facts the header's controls read, the filter text with its caret
@@ -410,11 +410,7 @@ and compare with the last built value, so a build that matches sends
 nothing. The gated sections (`theme`, `library`, `search`, `settings`,
 `playlists`) build
 only while a mark names them (design D3): an input that resolved, a drain
-hook that reported work, a passed deadline, or a moved playhead. The
-pre-attach campaign (`src/attach.rs`) sends its own batches of the `attach`
-and `theme` sections while the window shows a pre-attach state, and the
-attached core's first batch carries `attach: null` at a revision past the
-campaign's (design D4).
+hook that reported work, a passed deadline, or a moved playhead.
 
 `GuiQueuePlayback` carries the player panel's facts. The status-indicator
 cluster (`statusIndicators`) is the resolution, audio, and subtitle labels
@@ -512,8 +508,7 @@ recogniser and keeps no hit map: `CoreThread::route_pointer_act`
 (`src/core_thread/pointer.rs`) builds the named target's leaf
 (`src/leaves.rs`: `QueueLeaf`, `PlaybackLeaf`), and the leaf emits the same
 semantic `Msg` the TUI components' pointer paths emit. The confirm and
-daemon-lost buttons are the core's own targets, and the pre-attach buttons
-are the attach campaign's, which resolves them itself. The window's one drag
+daemon-lost buttons are the core's own targets. The window's one drag
 gesture (`src/window/components/gesture.rs`) is the state machine the Queue's
 row reorder and the scrubber's seek share; a `pointercancel`, a lost
 capture, or Esc cancels it.
@@ -1006,8 +1001,8 @@ never be taken from.
 
 `TooltipLayer` (`src/window/tooltip/layer.rs`) is the one bubble. The root
 mounts it last and outside the screen switch in `src/window/app.rs`, so it
-floats over every panel, scroll container, popup, and toast, and it works on
-the pre-attach screens too. It is the signal's only reader. It paints nothing
+floats over every panel, scroll container, popup, and toast. It is the
+signal's only reader. It paints nothing
 while no tooltip is visible or while the window size is unknown, and otherwise
 one `div` with `role="tooltip"`, `data-tooltip-bubble`, and a fixed `style`:
 `position: fixed`, `pointer-events: none`, so a press or a hover on the bubble
@@ -2705,27 +2700,50 @@ to be declared in the app manifest and granted in the capability file, or the
 core never saw it. The window now calls `CoreLink` methods in the same process,
 so no command registry and no grant exist.
 
-## The launch check and the attach states
+## The attach before the window
 
-Before any window opens, `main` runs the launch check: the configuration must
-load, and `attach::ensure_owner` must find an Owner this Client attaches to or
-start one. A failure logs, reports the text (stderr when stdin is a terminal,
-else a desktop notification), and exits 1 with no window, so no window waits on
-an Owner that never comes. The check stops short of the handshake: an `App` is
-not `Send`, so the handshake runs on the core thread, and a throwaway attach
-could stop an Owner that runs without stay-alive.
+The core thread attaches to the Owner before any window exists. `main` calls
+`core_thread::spawn`, waits for the attach outcome, and then calls `launch`.
+So the window opens only once the thread holds an attached `App`, and no
+window ever waits on an Owner that never comes
+([the `gui-client` spec](../../openspec/specs/gui-client/spec.md)).
 
-Before the attach there is no `App`, so `src/attach.rs` (`AttachCampaign`)
-owns the pre-attach phase on the core thread, for what the handshake
-alone reveals: an Owner that shuts down, a second exclusive Client, or a
-failed attach. It emits `GuiAttachState`
-states — the two refusal texts, the waiting state while an Owner shuts
-down, and the attach-failed text — the same
-texts `startup::run_local_instance` gives the TUI Client. The Owner's
-application version, build identity, and wire identity arrive in the hello
-and are display only (the Settings rows show them). Dead-end states park
-the window: they serve only `report_layout` (re-showing the state with its
-theme) and `Close`.
+`core_thread::spawn` returns a one-shot outcome receiver. `main` blocks on it
+in `wait_for_attach`, between `core_thread::spawn` and `launch`. The core
+thread loads the configuration and runs the attach campaign,
+`AttachCampaign::run` (`src/attach.rs`), which returns
+`Result<App, AttachFailure>`. On `Ok` the thread keeps the `App`, starts the
+Services, and runs the tick loop. On `Err` it sends the failure text and ends.
+
+The Owner's application version, build identity, and wire identity arrive in
+the hello and are display only; the Settings rows show them.
+
+A failed attach ends the launch. `refuse_launch` logs
+`gui_startup.launch_refused` and reports the failure text unchanged — on
+stderr when stdin is a terminal, else as a desktop notification. It then
+exits 1, and no window opens. A closed channel means the core thread panicked
+before the attach. `main` then reports "the core thread ended before the
+attach" and exits 1. It does not call `join_core` first, because that path
+exits 1 on a panicked thread before any report runs, and the thread has
+already ended.
+
+The handshake stays on the core thread for two reasons. First, an `App` is not
+`Send` (`Box<dyn AudioOutputHandle>`), so the `App` the handshake makes must
+stay on the thread that made it. Second, a throwaway attach on the main
+thread, followed by the real attach on the core thread, is unsafe: with
+stay-alive off the Owner can exit when its last Client leaves, so the first
+detach could stop the Owner that the second attach needs.
+
+The spawn order in `main` does not change: `start_panel_host` →
+`create_event_loop` → `core_thread::spawn` → the wait → `launch`. Every
+`set_var` still runs before the core thread exists, so the `WAYLAND_SOCKET`
+write in `start_panel_host` stays sound. The event loop exists during the wait
+but holds no surface, so nothing shows while the Owner starts or shuts down.
+A failure exits the process, which drops the event loop and the pinwin proxy.
+
+The configuration load stays in `main` ahead of the core thread, because the
+panel host needs `config.panel`. A corrupt configuration refuses the launch
+there, so it never starts the core thread.
 
 After the attach both Clients run the same Service startup (design D11).
 `App::start_client_services` is the shared step: the Emby startup worker, the

@@ -12,8 +12,9 @@ GUI edge; `docs/architecture/gui-client.md` is the full behaviour guide.
 - `src/main.rs` — installs the app log, starts the core thread, launches the
   window, and joins the core thread after the event loop ends.
 - `src/core_thread.rs` — the one dedicated, synchronous thread. It loads the
-  configuration, runs the Owner attach campaign (`src/attach.rs`), and runs
-  `ClientCore::tick` in a loop over a `GuiCore { app, gui }`.
+  configuration, runs the Owner attach campaign (`src/attach.rs`) and sends
+  that outcome to `main`, then runs `ClientCore::tick` in a loop over a
+  `GuiCore { app, gui }`.
 - `src/gui_core.rs` + `src/gui_core/` — `GuiCore` and every GUI-only module:
   the Library panel, the Settings screen, the Playlists screen,
   `GuiClientState`, and the GUI routing entry (`gui_core::input`).
