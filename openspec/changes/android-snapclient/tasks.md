@@ -30,8 +30,8 @@ Note: during this group the app can compile without any screen that shows the st
 
 ## 4. LAN web setup
 
-- [ ] 4.1 Add the `snapclientHandler: (String?) -> String` parameter to `SetupWebServer` and the `GET` and `POST` `/api/snapclient` routes of design D6, behind `validHostAndOrigin`, with the Origin and `application/json` checks of `handlePostSettings` on `POST`, and a 400 JSON error for a port outside 1–65535. Implement the handler next to `SnapclientSettings` (JSON in and out, through `object Snapclient`) and pass it where `SettingsScreen` creates the server. Verify with `cd android && ./gradlew --console=plain :app:compileDebugKotlin`.
-- [ ] 4.2 Add the Snapcast card to the page below the Emby card (host field, port field, Save, Clear, status line with the server in use) and poll `GET /api/snapclient` every 2 seconds while the page is open (design D6). If `SetupWebServer.kt` is then longer than 800 lines, move `INDEX_HTML` to `SetupPage.kt`. Verify with `make android-emu-apk` and `wc -l android/app/src/main/java/io/github/slatkin/mbv/*.kt` (no file over 800).
+- [x] 4.1 Add the `snapclientHandler: (String?) -> String` parameter to `SetupWebServer` and the `GET` and `POST` `/api/snapclient` routes of design D6, behind `validHostAndOrigin`, with the Origin and `application/json` checks of `handlePostSettings` on `POST`, and a 400 JSON error for a port outside 1–65535. Implement the handler next to `SnapclientSettings` (JSON in and out, through `object Snapclient`) and pass it where `SettingsScreen` creates the server. Verify with `cd android && ./gradlew --console=plain :app:compileDebugKotlin`.
+- [x] 4.2 Add the Snapcast card to the page below the Emby card (host field, port field, Save, Clear, status line with the server in use) and poll `GET /api/snapclient` every 2 seconds while the page is open (design D6). If `SetupWebServer.kt` is then longer than 800 lines, move `INDEX_HTML` to `SetupPage.kt`. Verify with `make android-emu-apk` and `wc -l android/app/src/main/java/io/github/slatkin/mbv/*.kt` (no file over 800).
 
 ## 5. TV screens
 
