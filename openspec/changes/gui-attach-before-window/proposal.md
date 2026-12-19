@@ -21,7 +21,7 @@ The GUI Client opens its window before it attaches to the Owner process. When th
 
 ### Modified Capabilities
 
-- `gui-client`: the requirement "The GUI Client attaches to the Owner process as a Client" gains the rule that the attach completes before any window opens and that a failed attach opens no window. The requirement "A window that opens receives every section" drops the pre-attach answer and the waiting-state scenario.
+- `gui-client`: a new requirement, "The GUI Client opens its window only after the attach completes", holds the rule and its failure scenarios. In "The GUI Client attaches to the Owner process as a Client", the exclusive-Owner and different-build scenarios now open no window. "A window that opens receives every section" drops the pre-attach answer, and its waiting-state scenario now says no window content mounts during the attach.
 
 ## Impact
 
