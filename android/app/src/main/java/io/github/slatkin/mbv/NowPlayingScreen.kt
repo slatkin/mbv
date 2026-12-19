@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -134,7 +135,8 @@ fun PlaybackScreen(
 
 /**
  * The idle Now Playing destination: the `mbvd` receiver status, LAN `ctrl`
- * address, Emby configuration status, and the Settings / Web setup button.
+ * address, Emby configuration status, the status of the snapclient process and
+ * its server, and the Settings / Web setup button.
  *
  * While playback is active the receiver shows [PlaybackScreen] instead, so the
  * idle navigation shell is not composed.
@@ -147,6 +149,7 @@ fun NowPlayingScreen(
 ) {
     var listen by remember { mutableStateOf("") }
     var emby by remember { mutableStateOf<EmbyStatusUi?>(null) }
+    val snapclientStatus by Snapclient.status.collectAsState()
     val lanIp = rememberLanIp()
     val connectionError = (connectionState as? CtrlConnectionState.Incompatible)?.message
 
@@ -223,6 +226,12 @@ fun NowPlayingScreen(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    "Snapcast: ${snapclientStatusText(snapclientStatus)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
                 if (connectionError != null) {

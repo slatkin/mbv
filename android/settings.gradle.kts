@@ -10,6 +10,19 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        ivy {
+            name = "snapcastDeps"
+            url = uri("https://github.com/snapcast/snapcast-deps/releases/download/")
+            patternLayout {
+                artifact("v0.29.0/[module]-[revision].[ext]")
+            }
+            metadataSources {
+                artifact()
+            }
+            content {
+                includeGroup("com.github.badaix")
+            }
+        }
     }
 }
 

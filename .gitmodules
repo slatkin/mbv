@@ -1,0 +1,3 @@
+[submodule "android/snapcast"]
+  path = android/snapcast
+  url = https://github.com/badaix/snapcast.git
