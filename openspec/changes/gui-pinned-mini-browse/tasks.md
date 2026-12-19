@@ -22,8 +22,8 @@
 
 ## 4. Mini browse paints no summary panel
 
-- [ ] 4.1 Compute `mini_browse` in the window root (pinned, Queue view, Library pick, no covering screen) and pass it to the Library panel; while it holds, `crates/mbv-gui/src/window/components/library.rs` does not mount `LibrarySummaryPanel` (design D9). Fix the stale "Narrow and Mini" Hero overlay text in that file's module comment only if this edit touches that comment. Verify: `make checks PKG=mbv-gui`.
-- [ ] 4.2 Pass `mini_browse` into the Library key map (`crates/mbv-gui/src/window/components/list/library/keys.rs`) so `painted_caps` does not match the summary panel's list id while it holds (design D9). Add one test in the key map's existing tests: with `mini_browse`, a key whose pointer marks the summary panel's list id returns `None` (contract: spec `gui-library-summary-panel` "The Mini browse paints no summary panel"). Verify: `make test PKG=mbv-gui`.
+- [x] 4.1 Compute `mini_browse` in the window root (pinned, Queue view, Library pick, no covering screen) and pass it to the Library panel; while it holds, `crates/mbv-gui/src/window/components/library.rs` does not mount `LibrarySummaryPanel` (design D9). Fix the stale "Narrow and Mini" Hero overlay text in that file's module comment only if this edit touches that comment. Verify: `make checks PKG=mbv-gui`.
+- [x] 4.2 Pass `mini_browse` into the Library key map (`crates/mbv-gui/src/window/components/list/library/keys.rs`) so `painted_caps` does not match the summary panel's list id while it holds (design D9). Add one test in the key map's existing tests: with `mini_browse`, a key whose pointer marks the summary panel's list id returns `None` (contract: spec `gui-library-summary-panel` "The Mini browse paints no summary panel"). Verify: `make test PKG=mbv-gui`.
 
 ## 5. Docs and gates
 
