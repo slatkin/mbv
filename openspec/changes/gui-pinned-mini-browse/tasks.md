@@ -17,8 +17,8 @@
 
 ## 3. Inner-edge snap
 
-- [ ] 3.1 Add `SNAP_PULL_PX` (48 px) and the pure `pinned_drag_snap` rule (design D8) in `crates/mbv-gui/src/window/pin/edge_handle.rs` or `pin/state.rs`. Add one `#[case]` table with the outcomes that differ: Queue view inside the clamp, Queue view past the pull, Full view inside the clamp, Full view past the pull (contract: spec "The inner edge resizes the pinned window"). Verify: `make test PKG=mbv-gui`.
-- [ ] 3.2 Wire the rule into the edge handle's drag: on a snap, set `PinState` to the new view with the pick unchanged, keep the width saved before the snap, and mark the drag spent so later moves of that press change nothing (design D8). Verify: `make checks PKG=mbv-gui`.
+- [x] 3.1 Add `SNAP_PULL_PX` (48 px) and the pure `pinned_drag_snap` rule (design D8) in `crates/mbv-gui/src/window/pin/edge_handle.rs` or `pin/state.rs`. Add one `#[case]` table with the outcomes that differ: Queue view inside the clamp, Queue view past the pull, Full view inside the clamp, Full view past the pull (contract: spec "The inner edge resizes the pinned window"). Verify: `make test PKG=mbv-gui`.
+- [x] 3.2 Wire the rule into the edge handle's drag: on a snap, set `PinState` to the new view with the pick unchanged, keep the width saved before the snap, and mark the drag spent so later moves of that press change nothing (design D8). Verify: `make checks PKG=mbv-gui`.
 
 ## 4. Mini browse paints no summary panel
 
