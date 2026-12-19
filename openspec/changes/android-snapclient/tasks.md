@@ -35,8 +35,8 @@ Note: during this group the app can compile without any screen that shows the st
 
 ## 5. TV screens
 
-- [ ] 5.1 Add the Snapcast line to the idle receiver screen in `NowPlayingScreen.kt`, below the Emby status, collected from `Snapclient.status` (design D8). Show nothing about the snapclient while playback is active. Update the KDoc of the idle composable. Verify with `make android-emu-apk`.
-- [ ] 5.2 Add the Snapcast section to `SettingsScreen.kt` (status, server in use, host and port fields with `SettingsTextField`, Save, Clear) through `object Snapclient`. The host and port fields reset from the saved host and port flow, so a save from the web page shows in them at once (design D5, D8). Verify with `make android-emu-apk`.
+- [x] 5.1 Add the Snapcast line to the idle receiver screen in `NowPlayingScreen.kt`, below the Emby status, collected from `Snapclient.status` (design D8). Show nothing about the snapclient while playback is active. Update the KDoc of the idle composable. Verify with `make android-emu-apk`.
+- [x] 5.2 Add the Snapcast section to `SettingsScreen.kt` (status, server in use, host and port fields with `SettingsTextField`, Save, Clear) through `object Snapclient`. The host and port fields reset from the saved host and port flow, so a save from the web page shows in them at once (design D5, D8). Verify with `make android-emu-apk`.
 
 ## 6. Integration checks
 
