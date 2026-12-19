@@ -4,9 +4,9 @@
 //! one card, one body, and one button row serve them both.
 //!
 //! A dialog takes data: its look as a [`DialogLook`], its accessible name, its
-//! body as a [`DialogBody`], its choices as [`DialogButton`] values with the
-//! region target each reports, and its own hooks as [`Attribute`]s. It takes no
-//! `Element`, no children, and no closure that returns one (design D2), so no
+//! body as its [`DialogLine`] lines, its choices as [`DialogButton`] values with
+//! the region target each reports, and its own hooks as [`Attribute`]s. It takes
+//! no `Element`, no children, and no closure that returns one (design D2), so no
 //! consumer hands its own body or button to a dialog.
 //!
 //! The frame is POPUP BASE's card ([`card_style`]), so both window-modal scrims
@@ -32,7 +32,7 @@ use crate::window::components::popup::style::card_style;
 pub mod body;
 pub mod button;
 
-use body::{DialogBody, body_element};
+use body::{DialogLine, body_element};
 use button::{DialogButton, paint_button};
 
 /// One dialog's look: the frame, the card's sizes, and the button chrome the
@@ -89,7 +89,7 @@ pub struct DialogProps {
     /// The frame's accessible name.
     pub label: &'static str,
     /// The dialog's body: the text lines it carries.
-    pub body: DialogBody,
+    pub body: Vec<DialogLine>,
     /// The choices, in the core's order.
     #[props(default)]
     pub buttons: Vec<DialogButton>,

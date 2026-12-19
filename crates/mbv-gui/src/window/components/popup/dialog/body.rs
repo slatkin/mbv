@@ -5,13 +5,6 @@
 
 use dioxus_native::prelude::*;
 
-/// One dialog body: the lines a raised dialog carries.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum DialogBody {
-    /// The dialog's text lines, in paint order.
-    Lines(Vec<DialogLine>),
-}
-
 /// One line of a dialog body: its text and the tone that picks its ink and
 /// size.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,8 +39,7 @@ impl DialogLineTone {
 }
 
 /// The body: the lines in the card's own gap.
-pub(in crate::window::components::popup) fn body_element(body: &DialogBody) -> Element {
-    let DialogBody::Lines(lines) = body;
+pub(in crate::window::components::popup) fn body_element(lines: &[DialogLine]) -> Element {
     rsx! {
         div {
             "data-dialog-body": "",
