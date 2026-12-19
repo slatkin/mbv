@@ -560,6 +560,29 @@ class SetupWebServer(
       </div>
     </form>
   </section>
+
+  <section class="card" id="card-snapcast">
+    <div class="card-header">
+      <h2>Snapcast</h2>
+      <span class="badge badge-muted" id="snap-badge">No server</span>
+    </div>
+    <p class="meta" id="snap-server"></p>
+    <div class="status" id="snap-status"></div>
+    <form id="snap-form">
+      <label>
+        Server host
+        <input type="text" id="snap-host" placeholder="192.168.1.20">
+      </label>
+      <label>
+        Server port
+        <input type="number" id="snap-port" min="1" max="65535" placeholder="1704">
+      </label>
+      <div class="actions">
+        <button type="submit" class="btn-primary">Save</button>
+        <button type="button" class="btn-danger" id="snap-clear">Clear</button>
+      </div>
+    </form>
+  </section>
 </div>
 <script>
 (function() {
@@ -662,7 +685,95 @@ class SetupWebServer(
     });
   });
 
+  const snapBadge = document.getElementById('snap-badge');
+  const snapServer = document.getElementById('snap-server');
+  const snapHost = document.getElementById('snap-host');
+  const snapPort = document.getElementById('snap-port');
+  const SNAP_WORDS = { connected: 'Connected', connecting: 'Connecting', noServer: 'No server' };
+  let snapHostEdited = false;
+  let snapPortEdited = false;
+
+  function setSnapStatus(kind, text) {
+    const el = document.getElementById('snap-status');
+    el.className = 'status' + (text ? ' show ' + kind : '');
+    el.textContent = text || '';
+  }
+
+  function setSnapDisabled(disabled) {
+    const card = document.getElementById('card-snapcast');
+    card.querySelectorAll('button').forEach(btn => { btn.disabled = disabled; });
+  }
+
+  function applySnapState(state) {
+    snapBadge.textContent = SNAP_WORDS[state.status] || 'No server';
+    snapBadge.className = 'badge ' + (state.status === 'connected' ? 'badge-ok' : 'badge-muted');
+    snapServer.textContent = state.server ? ('Server in use: ' + state.server) : '';
+    if (!snapHostEdited && document.activeElement !== snapHost) {
+      snapHost.value = state.host || '';
+    }
+    if (!snapPortEdited && document.activeElement !== snapPort) {
+      snapPort.value = state.port ? String(state.port) : '';
+    }
+  }
+
+  async function loadSnapState() {
+    try {
+      const res = await fetch('/api/snapclient', { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        setSnapStatus('err', data.error || ('Request failed (' + res.status + ')'));
+        return;
+      }
+      applySnapState(data);
+    } catch (err) {
+      setSnapStatus('err', 'Could not reach TV setup server: ' + err.message);
+    }
+  }
+
+  async function postSnap(payload, successMessage) {
+    setSnapStatus('info', 'Saving…');
+    setSnapDisabled(true);
+    try {
+      const res = await fetch('/api/snapclient', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        setSnapStatus('err', data.error || ('Request failed (' + res.status + ')'));
+        return;
+      }
+      snapHostEdited = false;
+      snapPortEdited = false;
+      applySnapState(data);
+      setSnapStatus('ok', successMessage);
+    } catch (err) {
+      setSnapStatus('err', 'Network error: ' + err.message);
+    } finally {
+      setSnapDisabled(false);
+    }
+  }
+
+  snapHost.addEventListener('input', () => { snapHostEdited = true; });
+  snapPort.addEventListener('input', () => { snapPortEdited = true; });
+
+  document.getElementById('snap-form').addEventListener('submit', e => {
+    e.preventDefault();
+    postSnap({
+      op: 'save',
+      host: snapHost.value.trim(),
+      port: snapPort.value.trim(),
+    }, 'Saved.');
+  });
+
+  document.getElementById('snap-clear').addEventListener('click', () => {
+    postSnap({ op: 'clear' }, 'Cleared.');
+  });
+
   loadSnapshot();
+  loadSnapState();
+  setInterval(loadSnapState, 2000);
 })();
 </script>
 </body>
