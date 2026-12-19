@@ -133,6 +133,24 @@ pub(super) fn divider_style() -> String {
     )
 }
 
+/// The Queue divider's visible line: one pixel of `--canvas-border`, the Hero
+/// pane's `border-l` look, laid on the seam's right so it sits on the Library
+/// column's first pixel. It takes no pointer: the band under it keeps the drag.
+pub(super) fn divider_line_style() -> String {
+    format!(
+        concat!(
+            "position: absolute; ",
+            "top: 0; ",
+            "bottom: 0; ",
+            "left: {}px; ",
+            "width: 1px; ",
+            "background: var(--canvas-border); ",
+            "pointer-events: none; ",
+        ),
+        DIVIDER_WIDTH_PX / 2.0,
+    )
+}
+
 /// The name the pinned window's edge handle carries as its `data-divider`.
 const PIN_EDGE_NAME: &str = "pin-edge";
 
