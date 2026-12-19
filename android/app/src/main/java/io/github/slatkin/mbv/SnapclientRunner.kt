@@ -31,10 +31,10 @@ import java.util.concurrent.TimeUnit
  * `libsnapclient.so` for the device ABI, the runner runs nothing and keeps
  * [Snapclient.status] at [SnapclientStatus.NoServer].
  *
- * [start] holds a partial wake lock and a Wi-Fi lock with no timeout, so that
- * the CPU and the Wi-Fi do not sleep while audio plays. [stop] kills the
- * process, joins its reader thread, cancels a pending restart, and releases
- * both locks.
+ * While the process runs, the runner holds a partial wake lock and a Wi-Fi
+ * lock with no timeout, so that the CPU and the Wi-Fi do not sleep during
+ * playback (design D2). [startProcess] takes both locks and [stopProcess]
+ * releases them, so an idle runner holds none.
  *
  * All process control and every status write run on one background thread, so
  * that the main thread (settings saves and discovery callbacks) never blocks
@@ -83,8 +83,8 @@ class SnapclientRunner(context: Context) {
     }
 
     /**
-     * Stops the process, discovery, and the runner thread, and releases both
-     * locks. Does nothing when the runner does not run.
+     * Stops the process, discovery, and the runner thread. Stopping the process
+     * releases both locks. Does nothing when the runner does not run.
      */
     fun stop() {
         val posted = post {
@@ -115,7 +115,6 @@ class SnapclientRunner(context: Context) {
             return
         }
         available = true
-        acquireLocks()
         applySelection()
     }
 
@@ -173,6 +172,7 @@ class SnapclientRunner(context: Context) {
         }
         Log.i(TAG, "started ${binary.name} for ${server.label}")
         process = running
+        acquireLocks()
         reader = Thread({ read(running, server) }, "snapclient-out").apply {
             isDaemon = true
             start()
@@ -272,7 +272,10 @@ class SnapclientRunner(context: Context) {
         startProcess(server)
     }
 
-    /** Kills the process, joins its reader thread, and cancels a pending restart. */
+    /**
+     * Kills the process, joins its reader thread, cancels a pending restart,
+     * and releases both locks.
+     */
     private fun stopProcess() {
         restart?.cancel(false)
         restart = null
@@ -280,6 +283,7 @@ class SnapclientRunner(context: Context) {
         process = null
         val readerThread = reader
         reader = null
+        releaseLocks()
         if (running == null) return
         running.destroy()
         if (readerThread == null) return
@@ -298,9 +302,12 @@ class SnapclientRunner(context: Context) {
         discovery.stop()
         Snapclient.clearOnSettingsChanged(settingsListener)
         setStatus(SnapclientStatus.NoServer)
-        releaseLocks()
     }
 
+    /**
+     * Takes both locks. It does nothing when they are already held, so a
+     * restart cannot stack them.
+     */
     private fun acquireLocks() {
         if (wakeLock == null) {
             wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$TAG:snapclient")
@@ -322,6 +329,10 @@ class SnapclientRunner(context: Context) {
         }
     }
 
+    /**
+     * Releases both locks when they are held and forgets them, so a second
+     * call does nothing.
+     */
     private fun releaseLocks() {
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
