@@ -103,7 +103,7 @@ Alternative: build snapclient outside Gradle and stage it into `jniLibs/` from t
 
 ### D9. A `CONTEXT.md` term for the snapclient
 
-Add `### Snapclient` under `## Processes`: the Snapcast client that mbvd for Android runs as a child process of its foreground service. It plays the Snapcast server's stream only. It is not a Player owner, not an Output projection, and never queue authority. Its audio is independent of `mbvd` playback. _Avoid_: Snapcast output, Snapcast receiver, cast target.
+Add `### Snapclient process` under `## Processes` (`### Snapclient` already names a Snapserver client in `## Services`): the Snapcast client that mbvd for Android runs as a child process of its foreground service. It plays the Snapcast server's stream only. It is not a Player owner, not an Output projection, and never queue authority. Its audio is independent of `mbvd` playback. _Avoid_: Snapcast output, Snapcast receiver, cast target.
 
 ## Risks / Trade-offs
 

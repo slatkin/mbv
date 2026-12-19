@@ -6,8 +6,8 @@ Rust code.
 
 ## 1. Domain docs
 
-- [ ] 1.1 Add the `### Snapclient` term under `## Processes` in `CONTEXT.md`, with the text and the *Avoid* line of design D9. Verify with `make docs-links`.
-- [ ] 1.2 Update `android/AGENTS.md`: the app also runs an always-on snapclient (link `CONTEXT.md#snapclient`); the build needs the `android/snapcast` submodule (`git submodule update --init android/snapcast`) and the SDK package `cmake;4.4.5`; `android-emu-apk` and `android-tv-run` build snapclient for one ABI only. Verify with `make docs-links`.
+- [x] 1.1 Add the `### Snapclient process` term under `## Processes` in `CONTEXT.md`, with the text and the *Avoid* line of design D9. Verify with `make docs-links`.
+- [x] 1.2 Update `android/AGENTS.md`: the app also runs an always-on snapclient (link `CONTEXT.md#snapclient-process`); the build needs the `android/snapcast` submodule (`git submodule update --init android/snapcast`) and the SDK package `cmake;4.4.5`; `android-emu-apk` and `android-tv-run` build snapclient for one ABI only. Verify with `make docs-links`.
 
 ## 2. Native snapclient build
 
