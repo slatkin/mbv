@@ -45,7 +45,7 @@ The GUI Client is a workspace member outside `default-members`: the default
 cover it. The package is `mbv-gui`; its program is `mbv`. `make run` builds
 `mbv` and `mbv-owner` together before it starts the window,
 because the GUI starts its Owner from the sibling `mbv-owner` program and the
-handshake refuses an Owner with a different build id.
+handshake refuses an Owner with an incompatible ctrl protocol version.
 
 ## Process rules
 
@@ -97,14 +97,16 @@ handshake refuses an Owner with a different build id.
   `pinwin::embed::Host` when `WAYLAND_DISPLAY` is set. A failed start
   logs one warning and passes `PinAvailability::Unavailable`. On success,
   `WAYLAND_SOCKET` is set to the host's client fd, with the `unsafe` SAFETY
-  note in `main.rs`. Then create the event loop, spawn the core thread, and
-  call `launch`. Winit's Wayland connection reads and removes `WAYLAND_SOCKET`
+  note in `main.rs`. Then create the event loop, spawn the core thread, wait
+  for that thread's attach outcome, and call `launch`: a failed attach reports
+  and exits 1, so no window opens. Winit's Wayland connection reads and removes `WAYLAND_SOCKET`
   before the core thread spawns, so the Owner never sees it (its spawn strips
   it too, `owner_link/start.rs`). Set `WAYLAND_SOCKET` only here, and never
   after the event loop exists.
-- A launch logs ten `gui.startup.*` marks through `src/startup_marks.rs`, one
-  per phase (`begin`, `event_loop`, `run_app`, `window`, `window_created`,
-  `initial_build`, `renderer`, `first_paint`, `redraw`, `first_frame`), each with `elapsed_ms` since `main`'s first
+- A launch logs eleven `gui.startup.*` marks through `src/startup_marks.rs`,
+  one per phase (`begin`, `event_loop`, `attached`, `run_app`, `window`,
+  `window_created`, `initial_build`, `renderer`, `first_paint`, `redraw`,
+  `first_frame`), each with `elapsed_ms` since `main`'s first
   statement. They
   are the only measurement of the window half's launch: everything between
   `begin` and `first_frame` is otherwise silent. Keep them one-shot, and add a

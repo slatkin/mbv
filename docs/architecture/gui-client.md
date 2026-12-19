@@ -15,9 +15,9 @@ workspace member outside `default-members`: the default `cargo build` and
 nextest runs skip it, while `--workspace` clippy and fmt cover it. It needs no
 webview and no Node toolchain. Its GPU surface needs a Vulkan or GL driver.
 `make dev` builds `mbv` and `mbv-owner` together, and starts the
-window with `cargo run -p mbv-gui`. The programs must come from one build: the
-GUI starts its Owner from the sibling `mbv-owner` program, and the handshake
-refuses an Owner with a different build id.
+window with `cargo run -p mbv-gui`. The programs must speak one ctrl protocol
+version: the GUI starts its Owner from the sibling `mbv-owner` program, and the
+handshake refuses an Owner with an incompatible ctrl protocol version.
 
 ## Process shape: one core thread
 
@@ -105,15 +105,18 @@ runs — so the GUI holds no recovery path of its own.
 
 ## Startup marks
 
-Every launch logs seven `gui.startup.*` lines under the `gui_startup` target,
+Every launch logs eleven `gui.startup.*` lines under the `gui_startup` target,
 each stamped with `elapsed_ms` since `main`'s first statement
 (`src/startup_marks.rs`): `begin` (the app log is installed), `event_loop` (the
-launch state, the panel host, and the event loop are ready), `run_app` (the
-window application is built and winit's loop starts), `window` (the first
-window opens), `renderer` (the window surface, the GPU device, and the
-renderer's pipelines are up), `initial_build` (the first build is styled and
-laid out), and `first_frame` (the first frame reached the compositor). They
-split a slow launch by phase: `event_loop` to `run_app` is the document and
+launch state, the panel host, and the event loop are ready), `attached` (the
+core thread holds the `App` and the window opens), `run_app` (the window
+application is built and winit's loop starts), `window` (the first window
+opens), `window_created` (the window is created), `renderer` (the GPU renderer
+is started), `initial_build` (the first build is styled and laid out),
+`first_paint` (the first paint is submitted), `redraw` (the first redraw
+request arrived), and `first_frame` (the first frame reached the compositor).
+They split a slow launch by phase: `event_loop` to `attached` is the core
+thread's attach, `attached` to `run_app` is the document and
 its contexts, `run_app` to `window` is winit's Wayland startup and the
 compositor's first configure, `window` to `renderer` is the surface and the
 GPU, `renderer` to `initial_build` is the first style and layout, and
