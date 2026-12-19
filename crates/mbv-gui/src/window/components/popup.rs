@@ -1,9 +1,9 @@
 //! POPUP BASE (`gui-component-architecture` design D1, D2, D8, D10; invariant
 //! 38): the window's one floating card. Every card the window anchors over a
 //! surface — the row menu, a chooser, a Library dropdown, the track popover, a
-//! confirmation modal, the daemon-lost dialog, and the attach screen — paints
-//! through this level's card, so one placement, one chrome, one inside press,
-//! and one token family serve them all.
+//! confirmation modal, and the daemon-lost dialog — paints through this level's
+//! card, so one placement, one chrome, one inside press, and one token family
+//! serve them all.
 //!
 //! The card takes data: where it hangs as a [`PopupPlacement`], its look as a
 //! [`look::PopupLook`], its accessible name, its own hooks as [`Attribute`]s,

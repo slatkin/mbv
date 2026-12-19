@@ -73,8 +73,7 @@ pub struct ArtRequest {
     /// the leading slash.
     pub path: String,
     /// The edge the one answer travels through. Every request is answered
-    /// exactly once; the pre-attach campaign answers `Missing`, so no
-    /// responder is left open before the attach.
+    /// exactly once.
     pub reply: ArtReply,
 }
 

@@ -12,10 +12,10 @@
 //! and brush transform) over the window's own stylesheet, and reads every
 //! recorded op back for a NaN or an infinity.
 //!
-//! The screens are the ones the root composes: the pre-attach screen, the
-//! player panel in its four states, the Queue panel with its transport band and
-//! footer, the Library panel, and the Settings screen. Each is a case of one
-//! table; nothing opens a window, sleeps, or reaches the core.
+//! The screens are the ones the root composes: the player panel in its four
+//! states, the Queue panel with its transport band and footer, the Library
+//! panel, and the Settings screen. Each is a case of one table; nothing opens a
+//! window, sleeps, or reaches the core.
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
@@ -84,8 +84,6 @@ const RAIL: LayoutSize = LayoutSize {
 /// One screen the window paints: the shape of the tree the root composes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Screen {
-    /// The pre-attach screen, on an attach that failed with no recovery path.
-    AttachFailed,
     /// The Queue panel between its transport band and its footer, with the
     /// queue's rows, a hovered and an active slot, and card artwork.
     Queue,
@@ -270,7 +268,6 @@ fn root(props: RootProps) -> Element {
 /// The screen's own markup, as the root composes it.
 fn screen_element(screen: Screen) -> Element {
     match screen {
-        Screen::AttachFailed => rsx! {},
         Screen::Queue => rsx! {
             QueueColumn {
                 div { class: "flex h-full min-h-0 flex-col flex-1",
@@ -410,7 +407,7 @@ impl Fixture {
                         src: "mbv-art://localhost/card/1".to_owned(),
                     }));
                 }
-                Screen::AttachFailed | Screen::Library | Screen::Settings => {}
+                Screen::Library | Screen::Settings => {}
             }
             playhead.stamp(anchor());
         });
@@ -571,7 +568,6 @@ fn finite_point(point: kurbo::Point) -> bool {
 /// from the frame on every frame that paints it; and this test names the op
 /// that carries it instead of leaving it to a renderer's log line.
 #[rstest]
-#[case::attach_failed(Screen::AttachFailed)]
 #[case::queue(Screen::Queue)]
 #[case::queue_placeholder(Screen::QueuePlaceholder)]
 #[case::panel_artboard(Screen::PanelArtboard)]
