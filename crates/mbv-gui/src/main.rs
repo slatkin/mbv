@@ -190,7 +190,7 @@ fn main() {
         "gui.startup.event_loop",
         "the process start, launch state, and event loop are ready"
     );
-    let (core, core_handle, attach_outcome) = mbv_gui::core_thread::spawn(
+    let core = mbv_gui::core_thread::spawn(
         sinks.batches,
         sinks.quit,
         sinks.pin_toggle,
@@ -201,7 +201,7 @@ fn main() {
     // The attach outcome (`gui-attach-before-window` design D1, D2): the core
     // thread attaches before any window exists, and this launch blocks for it
     // here, before the clock and the window.
-    wait_for_attach(&attach_outcome);
+    wait_for_attach(&core.attach);
     // The window's clocks (D10): the timer thread and the frame gate. The
     // root's drain task routes a passed timer to the surface that asked for
     // it, and the playhead gates its frames.
@@ -209,7 +209,7 @@ fn main() {
     launch(
         App,
         event_loop,
-        core.clone(),
+        core.input.clone(),
         events,
         event_receiver,
         clock,
@@ -221,8 +221,8 @@ fn main() {
     // persists its state, and the join would otherwise let the process exit
     // under a teardown still in flight. The core may have ended already, so a
     // failed send is expected.
-    let _ = core.send(CoreInput::Close);
-    join_core(core_handle);
+    let _ = core.input.send(CoreInput::Close);
+    join_core(core.join);
 }
 
 /// Block on the attach the core thread ran (`gui-attach-before-window` design

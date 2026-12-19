@@ -189,26 +189,40 @@ pub type FocusWindowSink = Box<dyn Fn(WindowFocusRequest) + Send + 'static>;
 /// channel, and the window stops the route and clears the stage fact.
 pub type StopVideoRouteSink = Box<dyn Fn() + Send + 'static>;
 
+/// What [`spawn`] hands back: the edge that ends the core thread, the thread's
+/// own handle, and the one-shot channel its attach outcome crosses on.
+#[must_use]
+#[derive(Debug)]
+pub struct CoreHandle {
+    /// The sender `main` sends [`CoreInput::Close`] through, and the window's
+    /// [`crate::window::channel::CoreLink`] pushes through.
+    pub input: Sender<CoreInput>,
+    /// The core thread's handle, joined after the window's event loop ends.
+    pub join: JoinHandle<()>,
+    /// The attach outcome (`gui-attach-before-window` design D1): one send
+    /// before the loop, and one receive before the window opens.
+    pub attach: Receiver<Result<(), AttachFailure>>,
+}
+
 /// Start the core thread (design D3): it loads the configuration, attaches to
 /// the Owner before any window exists, and runs the tick loop for the life of
-/// the window. The attach's outcome crosses back on the returned one-shot
-/// channel (`gui-attach-before-window` design D1): `Err` when the runtime
-/// directory is missing, the configuration does not load, or the campaign
-/// fails — the thread then ends — and `Ok(())` once it holds the `App`, just
-/// before the loop starts. `main` blocks on that outcome before it opens the
-/// window.
+/// the window. The attach's outcome crosses back on the returned handle's
+/// `attach` channel (`gui-attach-before-window` design D1): `Err` when the
+/// runtime directory is missing, the configuration does not load, or the
+/// campaign fails — the thread then ends — and `Ok(())` once it holds the
+/// `App`, just before the loop starts. `main` blocks on that outcome before it
+/// opens the window.
 ///
 /// The thread ends when the window closes: `main` sends a [`CoreInput::Close`]
-/// through the returned sender. The window's `CoreLink` pushes through the
-/// same sender and never touches the `App` (design D3).
+/// through the returned handle's `input` sender. The window's `CoreLink` pushes
+/// through the same sender and never touches the `App` (design D3).
 /// The App's waker keeps the channel connected for the thread's whole life,
 /// so a sender drop cannot carry the close.
 ///
-/// The caller joins the returned handle after the window's event loop ends:
-/// the run's exit boundary runs the shared Client exit teardown, and the
+/// The caller joins the returned handle's `join` after the window's event loop
+/// ends: the run's exit boundary runs the shared Client exit teardown, and the
 /// join holds the process until it completes, so a quit or a window close
 /// persists its state before the process exits.
-#[must_use]
 pub fn spawn(
     sink: SectionSink,
     quit: QuitSink,
@@ -216,11 +230,7 @@ pub fn spawn(
     window_video: WindowVideoSink,
     focus_window: FocusWindowSink,
     stop_video_route: StopVideoRouteSink,
-) -> (
-    Sender<CoreInput>,
-    JoinHandle<()>,
-    Receiver<Result<(), AttachFailure>>,
-) {
+) -> CoreHandle {
     let (tx, rx) = mpsc::channel();
     // The attach outcome (`gui-attach-before-window` design D1): the thread
     // sends it once, before the loop, and `main` receives it once before the
@@ -290,7 +300,11 @@ pub fn spawn(
         let _ = outcome_tx.send(Ok(()));
         core.run();
     });
-    (tx, handle, outcome_rx)
+    CoreHandle {
+        input: tx,
+        join: handle,
+        attach: outcome_rx,
+    }
 }
 
 /// The core thread's state (design D3): the [`GuiCore`] wrapping the attached

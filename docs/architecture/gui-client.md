@@ -2711,10 +2711,10 @@ So the window opens only once the thread holds an attached `App`, and no
 window ever waits on an Owner that never comes
 ([the `gui-client` spec](../../openspec/specs/gui-client/spec.md)).
 
-`core_thread::spawn` returns a one-shot outcome receiver. `main` blocks on it
-in `wait_for_attach`, between `core_thread::spawn` and `launch`. The core
-thread loads the configuration and runs the attach campaign,
-`AttachCampaign::run` (`src/attach.rs`), which returns
+`core_thread::spawn` returns a handle carrying a one-shot outcome receiver.
+`main` blocks on it in `wait_for_attach`, between `core_thread::spawn` and
+`launch`. The core thread loads the configuration and runs the attach
+campaign, `AttachCampaign::run` (`src/attach.rs`), which returns
 `Result<App, AttachFailure>`. On `Ok` the thread keeps the `App`, starts the
 Services, and runs the tick loop. On `Err` it sends the failure text and ends.
 
