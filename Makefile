@@ -250,6 +250,7 @@ INSTALL_JNI = install -D
 EMU_SERIAL = $(ADB) devices | awk '/^emulator-[0-9]+[[:space:]]+device$$/ { print $$1; exit }'
 
 android-apk:
+	git submodule update --init android/snapcast
 	$(NDK_ENV_ARM64) $(NDK_ENV_ARMV7) ANDROID_HOME=$(ANDROID_SDK) \
 	$(CARGO) build -p mbv-android --release \
 		--target aarch64-linux-android --target armv7-linux-androideabi
@@ -262,12 +263,14 @@ android-apk:
 
 # Runs the Android Lint checks for the Kotlin/Compose project.
 android-lint:
+	git submodule update --init android/snapcast
 	cd android && ANDROID_HOME=$(ANDROID_SDK) ./gradlew --console=plain :app:lintDebug
 
 # Fast local emulator build: cross-compiles `mbv-android` for x86_64 in debug
 # mode (single ABI, no --release), stages libmbv_android.so into jniLibs/x86_64,
 # and assembles the debug APK.
 android-emu-apk:
+	git submodule update --init android/snapcast
 	$(NDK_ENV_X86) ANDROID_HOME=$(ANDROID_SDK) \
 	$(CARGO) build -p mbv-android --target x86_64-linux-android
 	rm -rf android/app/src/main/jniLibs
@@ -311,6 +314,7 @@ android-emu-run: android-emu-apk
 # Detects the device ABI over ADB, compiles only that Rust target in debug mode,
 # assembles the debug APK, installs it, and launches MainActivity.
 android-tv-run:
+	git submodule update --init android/snapcast
 	@$(ADB) connect $(ANDROID_TV_HOST)
 	@abi=$$($(ADB) -s $(ANDROID_TV_HOST) shell getprop ro.product.cpu.abi | tr -d '\r'); \
 	case "$$abi" in \
