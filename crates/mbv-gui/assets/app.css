@@ -1580,6 +1580,12 @@ button[data-control] {
 	padding-left: 8px;
 }
 
+/* The Mini arrangement's destination menu rows read in the same uppercase as
+   the top bar tabs they replace. */
+[data-library-destinations-menu] [data-menu-row] {
+	text-transform: uppercase;
+}
+
 /* The Queue header's filter control: the magnifier with the filter's text and
    the block caret while the entry holds the keyboard. */
 [data-bar-filter] {
