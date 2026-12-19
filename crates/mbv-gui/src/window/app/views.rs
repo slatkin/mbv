@@ -9,7 +9,7 @@ use mbv_core::service_runtime::ServiceState;
 use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::components::library_top_bar::{HOME_POSITION, HeaderPress, HeaderScreen};
-use crate::window::pin::state::{PinState, PinnedView, pinned_destination_view};
+use crate::window::pin::state::{PinState, pinned_header_press};
 use crate::window::sections::Sections;
 
 /// The screen the window shows in place of the Library panel (design D2, D8):
@@ -84,16 +84,17 @@ pub(crate) fn library_column_shows(
 /// names its screen's state. `already_active` is the press's own active fact:
 /// the destination's, or the screen's. The rule is the same for every press.
 ///
-/// While the window is pinned, the press sets the pinned view instead, in every
-/// arrangement. Unpinned, Mini takes the Library panel into the Queue column's
-/// place: while the Library shows, a press on the already active destination's
-/// own control — its tab, or the Home icon while the Home content is present —
-/// puts the Queue back, so that control is the Queue/Library toggle there. The
-/// Mini destination dropdown's QUEUE row selects the Queue view in both pinned
-/// and unpinned windows. The Playlists screen never moves the Mini pick
-/// (`painted_view` shows it), so its press leaves the pick alone, and closing
-/// the screen returns to it. Every other arrangement paints both columns, so
-/// the press leaves the view alone.
+/// While the window is pinned, the press follows `pinned_header_press`, in every
+/// arrangement: the Queue view browses in place, and the Full view closes on a
+/// press on its active destination. Unpinned, Mini takes the Library panel into
+/// the Queue column's place: while the Library shows, a press on the already
+/// active destination's own control — its tab, or the Home icon while the Home
+/// content is present — puts the Queue back, so that control is the
+/// Queue/Library toggle there. The Mini destination dropdown's QUEUE row selects
+/// the Queue view in both pinned and unpinned windows. The Playlists screen
+/// never moves the Mini pick (`painted_view` shows it), so its press leaves the
+/// pick alone, and closing the screen returns to it. Every other arrangement
+/// paints both columns, so the press leaves the view alone.
 pub(crate) fn destination_pressed(
     arrangement: GuiArrangement,
     pin_state: &mut Signal<PinState>,
@@ -107,23 +108,19 @@ pub(crate) fn destination_pressed(
         HeaderPress::Destination(HOME_POSITION) => home_active,
         HeaderPress::Destination(pressed) => current_tab == Some(pressed),
         HeaderPress::Playlists { screen_shows } => screen_shows,
-        HeaderPress::Queue => {
-            if let PinState::Pinned { pick, .. } = state {
-                pin_state.set(PinState::Pinned {
-                    view: PinnedView::Queue,
-                    pick,
-                });
-            } else if arrangement == GuiArrangement::Mini {
-                view.set(MiniView::Queue);
-            }
-            return;
-        }
+        // The Queue row names no destination, so its press carries no active
+        // fact, and the rule reads none for it.
+        HeaderPress::Queue => false,
     };
     if let PinState::Pinned { view: pinned, pick } = state {
-        pin_state.set(PinState::Pinned {
-            view: pinned_destination_view(pinned, already_active),
-            pick,
-        });
+        let (view, pick) = pinned_header_press(pinned, pick, press, already_active);
+        pin_state.set(PinState::Pinned { view, pick });
+        return;
+    }
+    if matches!(press, HeaderPress::Queue) {
+        if arrangement == GuiArrangement::Mini {
+            view.set(MiniView::Queue);
+        }
         return;
     }
     if arrangement != GuiArrangement::Mini || matches!(press, HeaderPress::Playlists { .. }) {

@@ -11,6 +11,7 @@ use crate::window::resize::DraggedWidths;
 
 mod columns;
 mod edge_handle;
+mod header;
 mod start;
 
 /// One control call as the mock received it.
@@ -184,8 +185,8 @@ fn no_gutters() -> Gutters {
 mod state_rules {
     use super::super::host::{Edge, Gutters, Reserve};
     use super::super::state::{
-        PinState, PinnedView, full_view_width, pinned_collapse_view, pinned_destination_view,
-        pinned_focus_loss_view, pinned_play_view, pinned_reserve, pinned_tween, queue_view_width,
+        PinState, PinnedView, full_view_width, pinned_collapse_view, pinned_focus_loss_view,
+        pinned_play_view, pinned_reserve, pinned_tween, queue_view_width,
     };
     use super::{dragged, no_gutters, toggles};
     use crate::window::app::views::MiniView;
@@ -196,81 +197,79 @@ mod state_rules {
         pick: MiniView::Queue,
     };
 
+    /// The pinned Full view while the Mini browse shows, whose pick a close keeps.
+    const FULL_VIEW_ON_LIBRARY: PinState = PinState::Pinned {
+        view: PinnedView::Full,
+        pick: MiniView::Library,
+    };
+
     /// The pinned Queue view on the Queue pick.
     const QUEUE_VIEW: PinState = PinState::Pinned {
         view: PinnedView::Queue,
         pick: MiniView::Queue,
     };
 
-    #[rstest::rstest]
-    #[case::queue_view_takes_the_full_view(PinnedView::Queue, false, PinnedView::Full)]
-    #[case::full_view_on_the_active_destination_takes_the_queue_view(
-        PinnedView::Full,
-        true,
-        PinnedView::Queue
-    )]
-    #[case::full_view_on_another_destination_keeps_the_full_view(
-        PinnedView::Full,
-        false,
-        PinnedView::Full
-    )]
-    fn pinned_destination_press_picks_the_view(
-        #[case] view: PinnedView,
-        #[case] already_active: bool,
-        #[case] expected: PinnedView,
-    ) {
-        assert_eq!(pinned_destination_view(view, already_active), expected);
-    }
+    /// The pinned Queue view while the Mini browse shows.
+    const QUEUE_VIEW_ON_LIBRARY: PinState = PinState::Pinned {
+        view: PinnedView::Queue,
+        pick: MiniView::Library,
+    };
 
+    /// Contract (design D5 of `gui-pinned-mini-browse`, spec "A play shows the
+    /// Queue"): a play shows the Queue in the Queue view, from the Full view and
+    /// from the Mini browse alike; the Queue view on the Queue writes nothing.
     #[rstest::rstest]
-    #[case::a_play_takes_the_queue_view_from_the_full_view(
-        FULL_VIEW,
+    #[case::a_play_in_the_full_view_shows_the_queue(FULL_VIEW, true, Some(QUEUE_VIEW))]
+    #[case::a_play_in_the_mini_browse_shows_the_queue(
+        QUEUE_VIEW_ON_LIBRARY,
         true,
-        Some(PinnedView::Queue)
+        Some(QUEUE_VIEW)
     )]
     #[case::a_play_in_the_queue_view_writes_nothing(QUEUE_VIEW, true, None)]
-    fn pinned_play_picks_the_view(
+    fn pinned_play_picks_the_view_and_the_pick(
         #[case] state: PinState,
         #[case] played: bool,
-        #[case] expected: Option<PinnedView>,
+        #[case] expected: Option<PinState>,
     ) {
         assert_eq!(pinned_play_view(state, played), expected);
     }
 
+    /// Contract (design D6 of `gui-pinned-mini-browse`): a loss from the Full
+    /// view shows the Queue view, keeping the pick; a guarded loss and the Queue
+    /// view write nothing.
     #[rstest::rstest]
-    #[case::an_unguarded_loss_from_the_full_view_takes_the_queue_view(
-        FULL_VIEW,
+    #[case::an_unguarded_loss_keeps_the_mini_browse(
+        FULL_VIEW_ON_LIBRARY,
         false,
-        Some(PinnedView::Queue)
+        Some(QUEUE_VIEW_ON_LIBRARY)
     )]
     #[case::a_guarded_loss_from_the_full_view_writes_nothing(FULL_VIEW, true, None)]
     #[case::a_loss_in_the_queue_view_writes_nothing(QUEUE_VIEW, false, None)]
-    fn pinned_focus_loss_picks_the_view(
+    fn pinned_focus_loss_picks_the_view_and_the_pick(
         #[case] state: PinState,
         #[case] guarded: bool,
-        #[case] expected: Option<PinnedView>,
+        #[case] expected: Option<PinState>,
     ) {
         assert_eq!(pinned_focus_loss_view(state, guarded), expected);
     }
 
-    /// Contract (gui-pin-window design D7 *Rail*): a collapse that turns on in
-    /// the pinned Full view moves the window to the Queue view first; the other
-    /// cases write nothing.
+    /// Contract (design D6 of `gui-pinned-mini-browse`): a collapse that turns
+    /// on in the pinned Full view shows the Queue view first, keeping the pick.
     #[rstest::rstest]
-    #[case::a_collapse_turning_on_in_the_full_view_takes_the_queue_view(
-        FULL_VIEW,
+    #[case::a_collapse_turning_on_in_the_full_view_keeps_the_mini_browse(
+        FULL_VIEW_ON_LIBRARY,
         false,
         true,
-        Some(PinnedView::Queue)
+        Some(QUEUE_VIEW_ON_LIBRARY)
     )]
     #[case::a_collapse_turning_on_in_the_queue_view_writes_nothing(QUEUE_VIEW, false, true, None)]
     #[case::an_expand_in_the_full_view_writes_nothing(FULL_VIEW, true, false, None)]
     #[case::an_unpinned_collapse_writes_nothing(PinState::Unpinned, false, true, None)]
-    fn pinned_collapse_picks_the_view(
+    fn pinned_collapse_picks_the_view_and_the_pick(
         #[case] state: PinState,
         #[case] collapsed_before: bool,
         #[case] collapsed_after: bool,
-        #[case] expected: Option<PinnedView>,
+        #[case] expected: Option<PinState>,
     ) {
         assert_eq!(
             pinned_collapse_view(state, collapsed_before, collapsed_after),

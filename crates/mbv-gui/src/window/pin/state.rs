@@ -12,6 +12,7 @@ use crate::window::app::views::MiniView;
 use crate::window::arrangement::{
     LIBRARY_MINI_MAX_WIDTH_PX, LIBRARY_WIDE_MIN_WIDTH_PX, QUEUE_PANEL_WIDTH_PX, queue_column_width,
 };
+use crate::window::components::library_top_bar::HeaderPress;
 use crate::window::resize::DraggedWidths;
 
 /// Whether the window is pinned, and which view and Queue pick a pinned window
@@ -65,56 +66,127 @@ pub fn pinned_columns(view: PinnedView, pick: MiniView) -> PinnedColumns {
     }
 }
 
-/// The view a pinned window takes after a header destination press (design D7
-/// *Header*). The Queue view takes the Full view once the destination
-/// activates; the Full view takes the Queue view on a press on the already
-/// active destination, and keeps the Full view on any other.
+/// The view and the pick a pinned window takes after a header press (design D3
+/// of `gui-pinned-mini-browse`). In the Queue view every press browses in
+/// place: a destination press shows the Library in the Mini browse, except on
+/// the destination already browsed, which shows the Queue again; the Playlists
+/// icon shows the Queue when its own press closes the screen, and the Library
+/// otherwise; the dropdown's Queue row shows the Queue. The Full view closes to
+/// the Queue view on a press on its active destination, or on the Playlists
+/// icon closing its screen, and keeps the pick; any other press keeps the Full
+/// view. `already_active` is the press's own active fact: the destination's, or
+/// the Playlists screen's.
 #[must_use]
-pub fn pinned_destination_view(view: PinnedView, already_active: bool) -> PinnedView {
-    match (view, already_active) {
-        (PinnedView::Queue, _) | (PinnedView::Full, false) => PinnedView::Full,
-        (PinnedView::Full, true) => PinnedView::Queue,
+pub fn pinned_header_press(
+    view: PinnedView,
+    pick: MiniView,
+    press: HeaderPress,
+    already_active: bool,
+) -> (PinnedView, MiniView) {
+    match (view, press) {
+        (PinnedView::Queue, HeaderPress::Destination(_)) => (
+            PinnedView::Queue,
+            if already_active && pick == MiniView::Library {
+                MiniView::Queue
+            } else {
+                MiniView::Library
+            },
+        ),
+        (PinnedView::Queue, HeaderPress::Playlists { screen_shows }) => (
+            PinnedView::Queue,
+            if screen_shows {
+                MiniView::Queue
+            } else {
+                MiniView::Library
+            },
+        ),
+        (PinnedView::Full, HeaderPress::Destination(_)) => (closed_view(already_active), pick),
+        (PinnedView::Full, HeaderPress::Playlists { screen_shows }) => {
+            (closed_view(screen_shows), pick)
+        }
+        // The Queue row shows the Queue. It cannot come from the Full view,
+        // which is never Mini, but the arm answers with what the row means
+        // anyway.
+        (PinnedView::Queue | PinnedView::Full, HeaderPress::Queue) => {
+            (PinnedView::Queue, MiniView::Queue)
+        }
     }
 }
 
-/// The view a pinned window takes after an accepted user play (design D7
-/// *Play*). The Full view takes the Queue view; the Queue view writes nothing.
-/// `played` is whether the `panel` section's `user_play_epoch` moved in the
-/// batch. An unpinned window writes nothing.
-#[must_use]
-pub fn pinned_play_view(state: PinState, played: bool) -> Option<PinnedView> {
-    full_to_queue(state, played)
+/// The view the Full view takes on a press whose own control is active: the
+/// Queue view when the press closes it, and the Full view otherwise.
+fn closed_view(active: bool) -> PinnedView {
+    if active {
+        PinnedView::Queue
+    } else {
+        PinnedView::Full
+    }
 }
 
-/// The view a pinned window takes when the panel's collapse turns on (design D7
-/// *Rail*). The Full view takes the Queue view first, so the rail paints beside
-/// the Queue alone. The Queue view writes nothing, and so does an expand.
-/// `collapsed_before` and `collapsed_after` are the `panel` section's
-/// `collapsed` bit around the batch's write, so every collapse route counts.
+/// The state a pinned window takes after an accepted user play (design D5 of
+/// `gui-pinned-mini-browse`). A play shows the Queue: the Full view closes to
+/// the Queue view and the Mini browse gives way to the Queue column, so both
+/// land on the Queue view's Queue pick. The Queue view already on the Queue
+/// pick writes nothing, and so does an unpinned window. `played` is whether the
+/// `panel` section's `user_play_epoch` moved in the batch.
+#[must_use]
+pub fn pinned_play_view(state: PinState, played: bool) -> Option<PinState> {
+    let queue_pick = PinState::Pinned {
+        view: PinnedView::Queue,
+        pick: MiniView::Queue,
+    };
+    match state {
+        PinState::Pinned {
+            view: PinnedView::Full,
+            ..
+        }
+        | PinState::Pinned {
+            pick: MiniView::Library,
+            ..
+        } => played.then_some(queue_pick),
+        PinState::Pinned {
+            view: PinnedView::Queue,
+            pick: MiniView::Queue,
+        }
+        | PinState::Unpinned => None,
+    }
+}
+
+/// The state a pinned window takes when the panel's collapse turns on (design
+/// D6 of `gui-pinned-mini-browse`). The Full view takes the Queue view first,
+/// so the rail paints beside the Queue alone, and keeps its pick. The Queue
+/// view writes nothing, and so does an expand. `collapsed_before` and
+/// `collapsed_after` are the `panel` section's `collapsed` bit around the
+/// batch's write, so every collapse route counts.
 #[must_use]
 pub fn pinned_collapse_view(
     state: PinState,
     collapsed_before: bool,
     collapsed_after: bool,
-) -> Option<PinnedView> {
-    full_to_queue(state, !collapsed_before && collapsed_after)
+) -> Option<PinState> {
+    queue_view_keeping_pick(state, !collapsed_before && collapsed_after)
 }
 
-/// The view a pinned window takes after a focus loss (design D7 *Drawer*). The
-/// Full view takes the Queue view on a loss the re-dock guard did not cause;
-/// the Queue view and a guarded loss write nothing.
+/// The state a pinned window takes after a focus loss (design D6 of
+/// `gui-pinned-mini-browse`). The Full view takes the Queue view, keeping its
+/// pick, on a loss the re-dock guard did not cause; the Queue view and a
+/// guarded loss write nothing.
 #[must_use]
-pub fn pinned_focus_loss_view(state: PinState, guarded: bool) -> Option<PinnedView> {
-    full_to_queue(state, !guarded)
+pub fn pinned_focus_loss_view(state: PinState, guarded: bool) -> Option<PinState> {
+    queue_view_keeping_pick(state, !guarded)
 }
 
-/// The Queue view when a pinned window shows the Full view and `when` holds.
-fn full_to_queue(state: PinState, when: bool) -> Option<PinnedView> {
+/// The Queue view, keeping `state`'s pick, when a pinned window shows the Full
+/// view and `when` holds.
+fn queue_view_keeping_pick(state: PinState, when: bool) -> Option<PinState> {
     match state {
         PinState::Pinned {
             view: PinnedView::Full,
-            ..
-        } if when => Some(PinnedView::Queue),
+            pick,
+        } if when => Some(PinState::Pinned {
+            view: PinnedView::Queue,
+            pick,
+        }),
         _ => None,
     }
 }

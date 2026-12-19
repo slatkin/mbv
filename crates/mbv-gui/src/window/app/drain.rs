@@ -152,14 +152,12 @@ impl Drain {
             // a turn late for it.
             WindowEvent::Viewport => {}
             // A focus loss the re-dock guard did not cause sets the Queue view
-            // when the window is pinned in the Full view (`gui-pin-window`
-            // design D7 *Drawer*).
+            // when the window is pinned in the Full view, keeping its pick
+            // (`gui-pinned-mini-browse` design D6).
             WindowEvent::FocusLost { guarded } => {
                 let state = *self.pin_state.peek();
-                if let (PinState::Pinned { pick, .. }, Some(view)) =
-                    (state, pinned_focus_loss_view(state, guarded))
-                {
-                    self.pin_state.set(PinState::Pinned { view, pick });
+                if let Some(next) = pinned_focus_loss_view(state, guarded) {
+                    self.pin_state.set(next);
                 }
             }
             // A re-dock the host accepted and the shell re-created commits the
@@ -238,9 +236,10 @@ impl Drain {
                 }
             }
             // A section batch writes the stores (D6). A user play the batch
-            // carries moves a pinned Full view to the Queue view (`gui-pin-window`
-            // design D7 *Play*): the epoch compares before and after the write.
-            // A collapse the batch turns on does the same (design D7 *Rail*), so
+            // carries shows the Queue in the Queue view, on the Queue pick
+            // (`gui-pinned-mini-browse` design D5): the epoch compares before
+            // and after the write. A collapse the batch turns on moves a pinned
+            // Full view to the Queue view, keeping the pick (design D6), so
             // every collapse route, and the render that follows it, meets the
             // Queue view.
             WindowEvent::Batch(batch) => {
@@ -250,10 +249,10 @@ impl Drain {
                 let played = self.sections.panel.peek().user_play_epoch != epoch_before;
                 let collapsed = self.sections.panel.peek().collapsed;
                 let state = *self.pin_state.peek();
-                let view = pinned_play_view(state, played)
+                let next = pinned_play_view(state, played)
                     .or_else(|| pinned_collapse_view(state, collapsed_before, collapsed));
-                if let (Some(view), PinState::Pinned { pick, .. }) = (view, state) {
-                    self.pin_state.set(PinState::Pinned { view, pick });
+                if let Some(next) = next {
+                    self.pin_state.set(next);
                 }
             }
         }
