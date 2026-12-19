@@ -50,7 +50,11 @@ pub struct AttachFailure {
 }
 
 impl AttachFailure {
-    fn new(text: impl Into<String>) -> Self {
+    /// The failure over its report text. The core thread reports its own
+    /// pre-campaign failures with it too: a runtime directory that is
+    /// missing and a configuration that does not load
+    /// (`gui-attach-before-window` design D1).
+    pub(crate) fn new(text: impl Into<String>) -> Self {
         Self { text: text.into() }
     }
 }

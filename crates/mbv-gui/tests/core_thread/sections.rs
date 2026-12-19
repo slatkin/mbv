@@ -12,7 +12,7 @@ use mbv_gui::bridge::library::GuiLibraryCommand;
 use mbv_gui::bridge::sections::{GuiSection, GuiSectionBatch};
 use mbv_gui::core_thread::CoreInput;
 use mbv_gui::gui_core::test_support::GuiStateSeams;
-use mbv_gui::sections::{Section, SentRevisions};
+use mbv_gui::sections::Section;
 use mbv_music_model::{MusicAlbum, MusicLibraryRef};
 use mbv_net::mock_http::MockHttp;
 use mbv_queue::ServiceKind;
@@ -37,22 +37,6 @@ fn the_first_batch_clears_the_attach_state() {
             value: None,
         })
     );
-}
-
-/// The attached core's attach and theme sections mint past the revisions the
-/// campaign sent (design D4), so the window never skips the `null` for a
-/// revision it already holds.
-#[test]
-fn the_attached_core_continues_the_campaign_revisions() {
-    let mut test = test_core(2);
-    test.core.resume_after_attach(SentRevisions {
-        attach: 4,
-        theme: 2,
-    });
-    assert!(test.core.step());
-    let batch = test.next_batch();
-    assert_eq!(batch.attach.map(|section| section.revision), Some(5));
-    assert_eq!(batch.theme.map(|section| section.revision), Some(3));
 }
 
 /// After a batch, `sync` re-sends every present section at the revision it

@@ -16,7 +16,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use crate::gui_core::{GuiCore, GuiPinCommand};
+use crate::gui_core::GuiCore;
 use mbv_client_core::{
     CLIENT_IDLE_CADENCE, ClientCore, WindowFocusRequest, WindowVideoCoreRequest, load_config,
 };
@@ -30,13 +30,13 @@ use mbv_ui_model::settings::PanelFocus;
 use mbv_ui_msg::{ComponentId, KeyEvent};
 
 use crate::art::ArtRequest;
-use crate::attach::{AttachCampaign, LibraryOwnerSteps};
+use crate::attach::{AttachCampaign, AttachFailure, LibraryOwnerSteps};
 use crate::bridge::keys::KeyTarget;
 use crate::bridge::layout::{LayoutReport, LayoutSize, ListId};
 use crate::bridge::sections::GuiSectionBatch;
 use crate::leaves::QueueLeaf;
 use crate::painted_choices::PaintedChoices;
-use crate::sections::{SectionLedger, SectionSources, SentRevisions};
+use crate::sections::{SectionLedger, SectionSources};
 
 mod intents;
 mod launch_restore;
@@ -189,9 +189,16 @@ pub type FocusWindowSink = Box<dyn Fn(WindowFocusRequest) + Send + 'static>;
 /// channel, and the window stops the route and clears the stage fact.
 pub type StopVideoRouteSink = Box<dyn Fn() + Send + 'static>;
 
-/// Start the core thread (design D3): it loads the configuration, attaches
-/// to the Owner, and runs the tick loop for the life of the window. The
-/// thread ends when the window closes: `main` sends a [`CoreInput::Close`]
+/// Start the core thread (design D3): it loads the configuration, attaches to
+/// the Owner before any window exists, and runs the tick loop for the life of
+/// the window. The attach's outcome crosses back on the returned one-shot
+/// channel (`gui-attach-before-window` design D1): `Err` when the runtime
+/// directory is missing, the configuration does not load, or the campaign
+/// fails — the thread then ends — and `Ok(())` once it holds the `App`, just
+/// before the loop starts. `main` blocks on that outcome before it opens the
+/// window.
+///
+/// The thread ends when the window closes: `main` sends a [`CoreInput::Close`]
 /// through the returned sender. The window's `CoreLink` pushes through the
 /// same sender and never touches the `App` (design D3).
 /// The App's waker keeps the channel connected for the thread's whole life,
@@ -209,8 +216,16 @@ pub fn spawn(
     window_video: WindowVideoSink,
     focus_window: FocusWindowSink,
     stop_video_route: StopVideoRouteSink,
-) -> (Sender<CoreInput>, JoinHandle<()>) {
+) -> (
+    Sender<CoreInput>,
+    JoinHandle<()>,
+    Receiver<Result<(), AttachFailure>>,
+) {
     let (tx, rx) = mpsc::channel();
+    // The attach outcome (`gui-attach-before-window` design D1): the thread
+    // sends it once, before the loop, and `main` receives it once before the
+    // window opens.
+    let (outcome_tx, outcome_rx) = mpsc::channel();
     // The waker's clone stays inside the `App`; the returned sender goes to
     // the commands' managed state.
     let waker_tx = tx.clone();
@@ -222,6 +237,9 @@ pub fn spawn(
                 error = %error,
                 "runtime directory unavailable; the core thread ends"
             );
+            let _ = outcome_tx.send(Err(AttachFailure::new(format!(
+                "mbv: runtime directory unavailable: {error}"
+            ))));
             return;
         }
         let config = match load_config() {
@@ -233,6 +251,9 @@ pub fn spawn(
                     error = %error,
                     "configuration failed to load; the core thread ends"
                 );
+                let _ = outcome_tx.send(Err(AttachFailure::new(format!(
+                    "mbv: configuration failed to load: {error}"
+                ))));
                 return;
             }
         };
@@ -240,7 +261,21 @@ pub fn spawn(
         // `named-queues` (gui-named-queues design D7) before its first Owner
         // connection, and its attach claims no Pin-swap participation.
         let steps = LibraryOwnerSteps::new(&config);
-        attach_and_run(
+        let app = match AttachCampaign::new(&steps).run() {
+            Ok(app) => app,
+            Err(failure) => {
+                tracing::error!(
+                    name: "gui_core.attach_failed",
+                    target: "gui_core",
+                    failure = %failure,
+                    "the attach failed; the core thread ends"
+                );
+                let _ = outcome_tx.send(Err(failure));
+                return;
+            }
+        };
+        let mut core = CoreThread::new(
+            GuiCore::new(app),
             rx,
             sink,
             quit,
@@ -248,67 +283,14 @@ pub fn spawn(
             window_video,
             focus_window,
             stop_video_route,
-            &steps,
-            waker_tx,
         );
+        core.install_waker(waker_tx);
+        // The `App` is held: the window may open while this thread runs the
+        // loop (`gui-attach-before-window` design D1).
+        let _ = outcome_tx.send(Ok(()));
+        core.run();
     });
-    (tx, handle)
-}
-
-/// Attach to the Owner and run the core's loop (`add-gui-inline-video` put the
-/// attached core's held facts on one path): the campaign's pre-attach states
-/// first, then the [`CoreThread`] over the `App` it attached, the facts the
-/// window reported before the attach, the waker, and the loop.
-fn attach_and_run(
-    rx: Receiver<CoreInput>,
-    sink: SectionSink,
-    quit: QuitSink,
-    pin_toggle: PinnedWindowSink,
-    window_video: WindowVideoSink,
-    focus_window: FocusWindowSink,
-    stop_video_route: StopVideoRouteSink,
-    steps: &LibraryOwnerSteps,
-    waker: Sender<CoreInput>,
-) {
-    let outcome = {
-        let mut campaign = AttachCampaign::new(&rx, &sink, steps);
-        let outcome = campaign.run();
-        (
-            outcome,
-            campaign.sent_revisions(),
-            campaign.pinned_fact(),
-            campaign.video_route_fact(),
-        )
-    };
-    match outcome {
-        (Ok(app), sent, pinned, video_route) => {
-            let mut core = CoreThread::new(
-                GuiCore::new(app),
-                rx,
-                sink,
-                quit,
-                pin_toggle,
-                window_video,
-                focus_window,
-                stop_video_route,
-            );
-            core.resume_after_attach(sent);
-            if let Some(pinned) = pinned {
-                core.apply_pre_attach_pin(pinned);
-            }
-            if let Some(available) = video_route {
-                core.apply_pre_attach_video_route(available);
-            }
-            core.install_waker(waker);
-            core.run();
-        }
-        (Err(end), ..) => tracing::info!(
-            name: "gui_core.attach_ended",
-            target: "gui_core",
-            end = ?end,
-            "the attach ended without an App"
-        ),
-    }
+    (tx, handle, outcome_rx)
 }
 
 /// The core thread's state (design D3): the [`GuiCore`] wrapping the attached
@@ -486,28 +468,6 @@ impl CoreThread {
         ClientCore::from_app(self.core.app()).install_waker(move || {
             let _ = tx.send(CoreInput::Wake);
         });
-    }
-
-    /// Continue the revisions the attach campaign sent (design D4). The
-    /// attached core's first batch carries `attach: null` at a revision past
-    /// the campaign's, so the window applies it.
-    pub fn resume_after_attach(&mut self, sent: SentRevisions) {
-        self.ledger.resume(sent);
-    }
-
-    /// Apply the window's startup pin fact that the attach campaign held before
-    /// the attach (row 12.5 of `add-gui-pin-window`). It applies directly, so
-    /// no input queued behind it can be overtaken by a stale fact.
-    pub fn apply_pre_attach_pin(&mut self, pinned: bool) {
-        self.core
-            .apply_gui_pin_command(GuiPinCommand::Pinned(pinned));
-    }
-
-    /// Apply the route availability the window reported before the attach
-    /// (`add-gui-inline-video` design D7, D8). It applies directly, so the offer
-    /// goes out on the connection the attach made, before the first tick.
-    pub fn apply_pre_attach_video_route(&mut self, available: bool) {
-        self.core.app_mut().set_window_video_route_offer(available);
     }
 
     /// Apply one `LayoutReport` to the Surface state's capacity (design D4,
