@@ -34,7 +34,7 @@ The campaign (`crates/mbv-gui/src/attach.rs`) uses the window. It sends `GuiAtta
 
 ### D1. The core thread attaches. `main` waits for the outcome before `launch`
 
-`core_thread::spawn` gets a one-shot `std::sync::mpsc` channel. The core thread loads the configuration, runs the campaign, and sends `Result<(), String>` to `main`: `Ok(())` once it holds an `App`, `Err(text)` on any failure. On `Ok`, it builds `CoreThread` and runs the tick loop, as now. On `Err`, the thread ends. `main` calls `recv()` on that channel after `core_thread::spawn` and before `TimerClock::new` and `launch`. On `Err(text)` (or a closed channel, which means the core thread panicked), `main` joins the core thread and calls `refuse_launch(text)`. That logs, reports, and exits 1.
+`core_thread::spawn` gets a one-shot `std::sync::mpsc` channel. The core thread loads the configuration, runs the campaign, and sends `Result<(), String>` to `main`: `Ok(())` once it holds an `App`, `Err(text)` on any failure. On `Ok`, it builds `CoreThread` and runs the tick loop, as now. On `Err`, the thread ends. `main` calls `recv()` on that channel after `core_thread::spawn` and before `TimerClock::new` and `launch`. On `Err(text)`, `main` calls `refuse_launch(text)`. That logs, reports, and exits 1. A closed channel means the core thread panicked: `main` calls `refuse_launch` with "the core thread ended before the attach" and does not go through `join_core` first, because `join_core` exits 1 on a panicked thread before any report runs. The thread has already ended, so no join is needed; if one is kept, it calls `handle.join()` directly and ignores the result before the report.
 
 Alternatives:
 
