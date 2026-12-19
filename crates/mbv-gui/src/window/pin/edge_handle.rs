@@ -11,7 +11,7 @@ use tracing::debug;
 
 use super::host::{Edge, Gutters, PanelHost, PinAvailability};
 use super::size_effect::{PinnedSizeSettings, size_request};
-use super::state::{PinState, PinnedView, full_view_width, pinned_reserve};
+use super::state::{PinState, PinnedView, full_view_minimum, full_view_width, pinned_reserve};
 use crate::bridge::layout::LayoutSize;
 use crate::window::app::views::MiniView;
 use crate::window::arrangement::{QUEUE_PANEL_MAX_WIDTH_PX, QUEUE_PANEL_WIDTH_PX};
@@ -62,6 +62,36 @@ pub fn clamp_pinned_drag_width(
     }
 }
 
+/// How far past a clamp's own limit the pointer pulls before the drag switches
+/// the pinned view (design D8). Far enough past the limit that a drag to it does
+/// not snap by accident, and short enough to read as one pull.
+pub const SNAP_PULL_PX: f32 = 48.0;
+
+/// The view a drag on `view` snaps to at the raw pointer width `pointer_width`,
+/// or `None` while the drag resizes as usual (design D8).
+///
+/// A Queue width past the Queue panel's maximum plus the pull snaps to the Full
+/// view, and a Full width below the Full view's minimum minus the pull snaps to
+/// the Queue view. The Full view's minimum is the low clamp's floor, which a
+/// narrow output's ceiling does not lower, so the pull reads the same on every
+/// output and the output size and gutters do not enter.
+#[must_use]
+pub fn pinned_drag_snap(
+    view: PinnedView,
+    pointer_width: f32,
+    dragged: &DraggedWidths,
+) -> Option<PinnedView> {
+    match view {
+        PinnedView::Queue if pointer_width > QUEUE_PANEL_MAX_WIDTH_PX + SNAP_PULL_PX => {
+            Some(PinnedView::Full)
+        }
+        PinnedView::Full if pointer_width < full_view_minimum(dragged) - SNAP_PULL_PX => {
+            Some(PinnedView::Queue)
+        }
+        PinnedView::Queue | PinnedView::Full => None,
+    }
+}
+
 /// The props of the pinned edge handle: the pinned view it resizes. The dock,
 /// the reserve, and the gutters come from the live `[panel]` section at each
 /// event, not from the start.
@@ -76,7 +106,8 @@ pub struct PinEdgeHandleProps {
 
 /// One drag under way (design D8): the view it resizes, the dock, the press
 /// offset, the width the press started from, and the last width the host
-/// accepted, which the release saves.
+/// accepted, which the release saves. A snap spends the drag, so the rest of
+/// the press only ends it.
 #[derive(Clone, Copy, PartialEq)]
 struct ActiveDrag {
     view: PinnedView,
@@ -84,6 +115,7 @@ struct ActiveDrag {
     press_offset: f64,
     start_width: f32,
     last_accepted: f32,
+    spent: bool,
 }
 
 /// The signals and handles one handle's events read and write. Every field is
@@ -94,6 +126,7 @@ struct DragEnv {
     sections: Sections,
     widths: PanelWidthsStore,
     container: Signal<LayoutSize>,
+    pin: Signal<PinState>,
     drag: Signal<Option<ActiveDrag>>,
     /// The latest raw target a move reported and no `set_size` has taken yet.
     pending: Signal<Option<f32>>,
@@ -146,6 +179,7 @@ impl DragEnv {
             press_offset: f64::from(start) - f64::from(distance),
             start_width: start,
             last_accepted: start,
+            spent: false,
         })
     }
 
@@ -171,17 +205,43 @@ impl DragEnv {
         raw
     }
 
-    /// Sends one raw target to the host, clamped first (design D8). An accepted
-    /// call records its width. A refused call keeps the last accepted width and
-    /// logs a warning; no toast shows.
+    /// Snaps the drag under way to the view `raw` pulls to, when it pulls to one
+    /// (design D8). The pin state switches view with the pick unchanged, and the
+    /// drag turns spent, so every later move of the press changes nothing while
+    /// the last accepted width stays for the release to save.
+    fn snap(&self, active: &mut ActiveDrag, raw: f32) -> bool {
+        let Some(view) = pinned_drag_snap(active.view, raw, &self.widths.dragged()) else {
+            return false;
+        };
+        let state = *self.pin.peek();
+        let PinState::Pinned { pick, .. } = state else {
+            return false;
+        };
+        active.spent = true;
+        self.set_drag(Some(*active));
+        let mut pin = self.pin;
+        pin.set(PinState::Pinned { view, pick });
+        true
+    }
+
+    /// Sends one raw target to the host, clamped first (design D8). A target
+    /// past a clamp's pull snaps the view instead of resizing. An accepted call
+    /// records its width. A refused call keeps the last accepted width and logs
+    /// a warning; no toast shows.
     fn send(&self, raw: f32) {
         let Some(mut active) = *self.drag.peek() else {
             return;
         };
+        if active.spent {
+            return;
+        }
         let Some(host) = self.panel_host() else {
             return;
         };
         let settings = self.settings();
+        if self.snap(&mut active, raw) {
+            return;
+        }
         let width = clamp_pinned_drag_width(
             active.view,
             raw,
@@ -250,8 +310,10 @@ impl DragEnv {
 /// band on the panel row's edge away from the dock, mounted only while the
 /// window is pinned in the Queue or the Full view. Its drag captures the
 /// pointer on the press, as `PanelDivider` does. A move records a pending
-/// target, and the effect sends at most one `set_size` per render. The
-/// release saves the last width the host accepted.
+/// target, and the effect sends at most one `set_size` per render. A target
+/// past the clamp's pull snaps the pin state to the other view and spends the
+/// drag, so the rest of that press changes no width. The release saves the last
+/// width the host accepted, for the view the drag started in.
 #[component]
 pub fn PinEdgeHandle(props: PinEdgeHandleProps) -> Element {
     let view = props.view;
@@ -263,6 +325,9 @@ pub fn PinEdgeHandle(props: PinEdgeHandleProps) -> Element {
         host: use_hook(try_consume_context::<Rc<PinAvailability>>),
         sections: use_hook(consume_context::<Sections>),
         widths: use_hook(consume_context::<PanelWidthsStore>),
+        // The window-scope pin state the drag snaps (design D8), the same one
+        // the size effect sends the view's width from.
+        pin: use_hook(consume_context::<Signal<PinState>>),
         container: props.container,
         drag,
         pending,

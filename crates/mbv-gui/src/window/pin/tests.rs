@@ -12,6 +12,7 @@ use crate::window::resize::DraggedWidths;
 mod columns;
 mod edge_handle;
 mod header;
+mod snap;
 mod start;
 
 /// One control call as the mock received it.

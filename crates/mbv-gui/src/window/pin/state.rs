@@ -215,6 +215,14 @@ pub fn queue_view_width(toggles: &GuiPanelToggles, dragged: &DraggedWidths) -> f
     queue_column_width(toggles, expanded_queue_width(dragged))
 }
 
+/// The narrowest width the Full view takes (design D6): the expanded Queue
+/// width plus the Library's Mini threshold. It is the low clamp of
+/// `full_view_width`, so an output narrower than it does not lower it.
+#[must_use]
+pub fn full_view_minimum(dragged: &DraggedWidths) -> f32 {
+    expanded_queue_width(dragged) + LIBRARY_MINI_MAX_WIDTH_PX
+}
+
 /// The width of the Full view (design D6). A saved Full view width wins; the
 /// default is the expanded Queue width plus the Library's wide threshold. The
 /// result stays at least the expanded Queue width plus the Library's Mini
@@ -229,9 +237,8 @@ pub fn full_view_width(
     gutters: Gutters,
 ) -> f32 {
     let expanded = expanded_queue_width(dragged);
-    let floor = expanded + LIBRARY_MINI_MAX_WIDTH_PX;
     let wanted = saved.unwrap_or(expanded + LIBRARY_WIDE_MIN_WIDTH_PX);
-    let clamped = wanted.max(floor);
+    let clamped = wanted.max(full_view_minimum(dragged));
     match output {
         Some((width, _)) => clamped.min(output_ceiling(width, gutters)),
         None => clamped,
