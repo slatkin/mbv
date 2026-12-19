@@ -2499,7 +2499,6 @@ button[data-control] {
 	--dialog-body-gap: var(--dialog-card-gap); /* the body lines' gap */
 	--dialog-heading-size: 14px; /* the heading line's size */
 	--dialog-body-size: 12px; /* a secondary line's size */
-	--dialog-plain-size: 14px; /* a plain or error line's size */
 	--dialog-error-size: 12px; /* a failure line's size */
 	--dialog-line-text-align: left; /* a line's alignment */
 	--dialog-line-max-width: none; /* a line's greatest width */
@@ -2584,16 +2583,6 @@ button[data-control] {
 [data-dialog-line='destructive'] {
 	font-size: var(--dialog-error-size);
 	color: var(--canvas-destructive);
-}
-
-[data-dialog-line='error'] {
-	font-size: var(--dialog-plain-size);
-	color: var(--mbv-statusError);
-}
-
-[data-dialog-line='plain'] {
-	font-size: var(--dialog-plain-size);
-	color: var(--mbv-textPrimary);
 }
 
 /* The dialog's button row and one choice's chrome. */

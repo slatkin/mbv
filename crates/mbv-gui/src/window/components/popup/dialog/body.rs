@@ -23,7 +23,7 @@ pub struct DialogLine {
 }
 
 /// What one body line says (design D10): the raised dialogs' heading, secondary,
-/// and failure lines, and the attach screen's plain and error lines.
+/// and failure lines.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DialogLineTone {
     /// The dialog's heading line.
@@ -32,10 +32,6 @@ pub enum DialogLineTone {
     Secondary,
     /// A failure line, such as a refused restart.
     Destructive,
-    /// The attach screen's error line: the service's refusal.
-    Error,
-    /// The attach screen's ordinary line.
-    Plain,
 }
 
 impl DialogLineTone {
@@ -45,8 +41,6 @@ impl DialogLineTone {
             Self::Heading => "heading",
             Self::Secondary => "secondary",
             Self::Destructive => "destructive",
-            Self::Error => "error",
-            Self::Plain => "plain",
         }
     }
 }
