@@ -76,6 +76,7 @@ fun SettingsScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
         }
         val server = SetupWebServer(
             configHandler = { request -> MbvBridge.configJson(request) },
+            snapclientHandler = { request -> SnapclientWebHandler.handle(request) },
             onSnapshotUpdated = { responseJson ->
                 scope.launch {
                     runCatching { parseEmbyStatus(JSONObject(responseJson)) }
