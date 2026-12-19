@@ -55,26 +55,23 @@ pub struct SizeRequest {
     pub tween_ms: Option<u32>,
 }
 
-/// The `set_size` a pinned window makes for `state`, or `None` while the
-/// window is unpinned. The Queue view takes the collapse toggle into account;
-/// the Full view takes the saved width and the host output.
+/// The `set_size` a pinned window makes for its `view`. The Queue view takes
+/// the collapse toggle into account; the Full view takes the saved width and
+/// the host output.
 #[must_use]
 pub fn size_request(
-    state: PinState,
+    view: PinnedView,
     toggles: &GuiPanelToggles,
     dragged: &DraggedWidths,
     saved_full: Option<f32>,
     output: Option<(u32, u32)>,
     settings: PinnedSizeSettings,
-) -> Option<SizeRequest> {
-    let PinState::Pinned { view, .. } = state else {
-        return None;
-    };
+) -> SizeRequest {
     let width = match view {
         PinnedView::Queue => queue_view_width(toggles, dragged),
         PinnedView::Full => full_view_width(saved_full, dragged, output, settings.gutters),
     };
-    Some(request_at(width, view, settings))
+    request_at(width, view, settings)
 }
 
 /// The Queue view's `set_size`, which a Pin press opens the panel with (design
@@ -169,14 +166,17 @@ pub fn use_pinned_size(pin: Signal<PinState>, sections: &Sections, widths: &Pane
         let pin_state = pin.cloned();
         let panel = sections.panel.read();
         let output = host.output_size();
-        let request = size_request(
-            pin_state,
-            &panel,
-            &widths.dragged(),
-            widths.full_view(),
-            output,
-            PinnedSizeSettings::from_panel(&panel.config),
-        );
+        let request = match pin_state {
+            PinState::Pinned { view, .. } => Some(size_request(
+                view,
+                &panel,
+                &widths.dragged(),
+                widths.full_view(),
+                output,
+                PinnedSizeSettings::from_panel(&panel.config),
+            )),
+            PinState::Unpinned => None,
+        };
         let mut last = *sent.peek();
         if let Err(error) = sync_size(&**host, &mut last, request) {
             tracing::warn!(

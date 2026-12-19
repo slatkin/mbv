@@ -113,8 +113,11 @@ pub(crate) fn destination_pressed(
         HeaderPress::Queue => false,
     };
     if let PinState::Pinned { view: pinned, pick } = state {
-        let (view, pick) = pinned_header_press(pinned, pick, press, already_active);
-        pin_state.set(PinState::Pinned { view, pick });
+        let (pinned, pick) = pinned_header_press(pinned, pick, press, already_active);
+        let next = PinState::Pinned { view: pinned, pick };
+        if next != state {
+            pin_state.set(next);
+        }
         return;
     }
     if matches!(press, HeaderPress::Queue) {

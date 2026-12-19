@@ -29,6 +29,23 @@ pub enum PinState {
     },
 }
 
+impl PinState {
+    /// The Queue view on `pick`, the state most pin transitions land on.
+    #[must_use]
+    pub const fn queue_view(pick: MiniView) -> Self {
+        Self::Pinned {
+            view: PinnedView::Queue,
+            pick,
+        }
+    }
+
+    /// Whether the window is pinned in the Queue view on `pick`.
+    #[must_use]
+    pub fn is_queue_view_on(self, pick: MiniView) -> bool {
+        self == Self::queue_view(pick)
+    }
+}
+
 /// The view a pinned window shows: the Queue column alone, or the Queue and
 /// Library columns together.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,13 +91,7 @@ pub fn pinned_columns(view: PinnedView, pick: MiniView) -> PinnedColumns {
 /// Snapcast screen, or the Settings screen.
 #[must_use]
 pub fn mini_browse(state: PinState, screen_open: bool) -> bool {
-    matches!(
-        state,
-        PinState::Pinned {
-            view: PinnedView::Queue,
-            pick: MiniView::Library,
-        }
-    ) && !screen_open
+    state.is_queue_view_on(MiniView::Library) && !screen_open
 }
 
 /// The view and the pick a pinned window takes after a header press (design D3
@@ -148,10 +159,6 @@ fn closed_view(active: bool) -> PinnedView {
 /// `panel` section's `user_play_epoch` moved in the batch.
 #[must_use]
 pub fn pinned_play_view(state: PinState, played: bool) -> Option<PinState> {
-    let queue_pick = PinState::Pinned {
-        view: PinnedView::Queue,
-        pick: MiniView::Queue,
-    };
     match state {
         PinState::Pinned {
             view: PinnedView::Full,
@@ -160,7 +167,7 @@ pub fn pinned_play_view(state: PinState, played: bool) -> Option<PinState> {
         | PinState::Pinned {
             pick: MiniView::Library,
             ..
-        } => played.then_some(queue_pick),
+        } => played.then_some(PinState::queue_view(MiniView::Queue)),
         PinState::Pinned {
             view: PinnedView::Queue,
             pick: MiniView::Queue,
@@ -200,10 +207,7 @@ fn queue_view_keeping_pick(state: PinState, when: bool) -> Option<PinState> {
         PinState::Pinned {
             view: PinnedView::Full,
             pick,
-        } if when => Some(PinState::Pinned {
-            view: PinnedView::Queue,
-            pick,
-        }),
+        } if when => Some(PinState::queue_view(pick)),
         _ => None,
     }
 }

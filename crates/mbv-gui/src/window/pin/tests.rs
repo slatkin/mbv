@@ -708,12 +708,9 @@ mod size_sync {
 
     /// The request the Queue view makes at `collapsed`, with no drag and no
     /// output size.
-    fn queue_request(collapsed: bool) -> Option<SizeRequest> {
+    fn queue_request(collapsed: bool) -> SizeRequest {
         size_request(
-            PinState::Pinned {
-                view: PinnedView::Queue,
-                pick: MiniView::Queue,
-            },
+            PinnedView::Queue,
             &toggles(collapsed),
             &dragged(None),
             None,
@@ -727,10 +724,10 @@ mod size_sync {
         let host = RecordingHost::default();
         let panel: Box<dyn PanelHost> = Box::new(host.clone());
         let mut sent = None;
-        sync_size(panel.as_ref(), &mut sent, queue_request(false))
+        sync_size(panel.as_ref(), &mut sent, Some(queue_request(false)))
             .expect("the mock accepts the expanded width");
 
-        sync_size(panel.as_ref(), &mut sent, queue_request(true))
+        sync_size(panel.as_ref(), &mut sent, Some(queue_request(true)))
             .expect("the mock accepts the rail width");
 
         assert_eq!(

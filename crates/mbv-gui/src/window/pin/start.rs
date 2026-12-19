@@ -11,7 +11,7 @@ use mbv_config::{GuiPanelWidths, PanelConfig};
 
 use super::host::{PanelHost, PanelOptions};
 use super::request::redock_options;
-use super::state::{PinState, PinnedView};
+use super::state::PinState;
 use crate::bridge::frame::GuiPanelToggles;
 use crate::window::app::views::MiniView;
 use crate::window::resize::{DraggedWidths, saved_width_px};
@@ -132,10 +132,7 @@ pub fn open_startup_pin(start: &PinStart, host: &dyn PanelHost) -> bool {
 #[must_use]
 pub fn initial_pin_state(start: &PinStart) -> PinState {
     if start.accepted() {
-        PinState::Pinned {
-            view: PinnedView::Queue,
-            pick: MiniView::Queue,
-        }
+        PinState::queue_view(MiniView::Queue)
     } else {
         PinState::Unpinned
     }

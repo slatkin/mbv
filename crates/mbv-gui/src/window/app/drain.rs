@@ -24,8 +24,7 @@ use crate::window::library::state::LibraryState;
 use crate::window::pin::host::PinAvailability;
 use crate::window::pin::request::{redock_event, set_pin_changes};
 use crate::window::pin::state::{
-    PinState, PinnedView, pinned_collapse_view, pinned_focus_loss_view, pinned_play_view,
-    toggle_pinned_window,
+    PinState, pinned_collapse_view, pinned_focus_loss_view, pinned_play_view, toggle_pinned_window,
 };
 use crate::window::pin::visibility::PanelVisibility;
 use crate::window::playhead::Playhead;
@@ -164,10 +163,7 @@ impl Drain {
             // pin state (design D5, step 4), then tells the core.
             WindowEvent::PinCommitted { pinned } => {
                 let state = if pinned {
-                    PinState::Pinned {
-                        view: PinnedView::Queue,
-                        pick: MiniView::Queue,
-                    }
+                    PinState::queue_view(MiniView::Queue)
                 } else {
                     PinState::Unpinned
                 };

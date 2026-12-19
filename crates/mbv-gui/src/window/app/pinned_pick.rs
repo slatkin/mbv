@@ -18,7 +18,7 @@ use crate::gui_core::GuiSnapcastCommand;
 use crate::window::app::render::SlotScreen;
 use crate::window::app::views::MiniView;
 use crate::window::channel::CoreLink;
-use crate::window::pin::state::{PinState, PinnedView};
+use crate::window::pin::state::PinState;
 use crate::window::sections::Sections;
 
 /// The screens that take the Library slot, as one pass reads them (design D4).
@@ -29,6 +29,14 @@ struct ScreensOpen {
 }
 
 impl ScreensOpen {
+    /// The screens as their sections report them, one read each.
+    fn read(sections: &Sections) -> Self {
+        Self {
+            playlists: sections.playlists.read().is_some(),
+            snapcast: sections.snapcast.read().screen_open,
+        }
+    }
+
     /// Whether a screen opened since `before`: only that transition moves the
     /// pick.
     fn any_opened(self, before: Self) -> bool {
@@ -42,16 +50,8 @@ impl ScreensOpen {
 /// unpinned window shows it through `painted_view`, so neither moves.
 #[must_use]
 fn pick_on_open(state: PinState, opened: bool) -> Option<PinState> {
-    match state {
-        PinState::Pinned {
-            view: PinnedView::Queue,
-            pick: MiniView::Queue,
-        } if opened => Some(PinState::Pinned {
-            view: PinnedView::Queue,
-            pick: MiniView::Library,
-        }),
-        _ => None,
-    }
+    (opened && state.is_queue_view_on(MiniView::Queue))
+        .then_some(PinState::queue_view(MiniView::Library))
 }
 
 /// The screen the pinned window closes this pass (design D4): the Queue view
@@ -67,23 +67,15 @@ fn screen_close_needed(
     screens: ScreensOpen,
     before: ScreensOpen,
 ) -> Option<SlotScreen> {
-    if screens.any_opened(before) {
+    if screens.any_opened(before) || !state.is_queue_view_on(MiniView::Queue) {
         return None;
     }
-    match state {
-        PinState::Pinned {
-            view: PinnedView::Queue,
-            pick: MiniView::Queue,
-        } => {
-            if screens.playlists {
-                Some(SlotScreen::Playlists)
-            } else if screens.snapcast {
-                Some(SlotScreen::Snapcast)
-            } else {
-                None
-            }
-        }
-        _ => None,
+    if screens.playlists {
+        Some(SlotScreen::Playlists)
+    } else if screens.snapcast {
+        Some(SlotScreen::Snapcast)
+    } else {
+        None
     }
 }
 
@@ -114,15 +106,9 @@ pub(super) fn use_pinned_pick_effects(
             return;
         }
         last_reveal_panel.set(next);
-        if let PinState::Pinned {
-            view: PinnedView::Queue,
-            pick: MiniView::Queue,
-        } = reveal_pin.cloned()
-        {
-            reveal_pin.set(PinState::Pinned {
-                view: PinnedView::Queue,
-                pick: MiniView::Library,
-            });
+        let state = *reveal_pin.peek();
+        if let Some(pick) = pick_on_open(state, true) {
+            reveal_pin.set(pick);
         }
         if *reveal_mini.peek() == MiniView::Queue {
             reveal_mini.set(MiniView::Library);
@@ -136,13 +122,9 @@ pub(super) fn use_pinned_pick_effects(
     // closes the screen with the Queue showing.
     let mut screens_before = use_signal(ScreensOpen::default);
     let mut open_pin = pin_state;
-    let open_playlists = sections.playlists;
-    let open_snapcast = sections.snapcast;
+    let open_sections = sections.clone();
     use_effect(move || {
-        let now = ScreensOpen {
-            playlists: open_playlists.read().is_some(),
-            snapcast: open_snapcast.read().screen_open,
-        };
+        let now = ScreensOpen::read(&open_sections);
         let before = *screens_before.peek();
         if now == before {
             return;
@@ -159,13 +141,9 @@ pub(super) fn use_pinned_pick_effects(
     // a play, and each close of the Full view.
     let close_pin = pin_state;
     let close_before = screens_before;
-    let close_playlists = sections.playlists;
-    let close_snapcast = sections.snapcast;
+    let close_sections = sections.clone();
     use_effect(move || {
-        let now = ScreensOpen {
-            playlists: close_playlists.read().is_some(),
-            snapcast: close_snapcast.read().screen_open,
-        };
+        let now = ScreensOpen::read(&close_sections);
         let screen = screen_close_needed(close_pin.cloned(), now, *close_before.peek());
         match screen {
             Some(SlotScreen::Playlists) => link.playlists(GuiPlaylistsCommand::Close),

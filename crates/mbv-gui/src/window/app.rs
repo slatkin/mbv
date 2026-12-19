@@ -444,23 +444,21 @@ pub fn App() -> Element {
     let mini = painted_view(mini_view.cloned(), playlists_open || snapcast_open);
     // While pinned, the pinned view picks the columns in place of the Mini
     // pick (design D6). The Library column still needs its content.
-    let pinned = matches!(pin_state.cloned(), PinState::Pinned { .. });
+    let pin = pin_state.cloned();
+    let pinned = matches!(pin, PinState::Pinned { .. });
     // The Mini browse (design D9 of `gui-pinned-mini-browse`): the pinned Queue
     // view's Library pick paints the Library panel without its summary panel,
     // and the Library key map leaves the panel's list to no key. A screen over
     // the panel row — the Settings screen takes it whole — is no Mini browse.
-    let mini_browse = mini_browse(
-        pin_state.cloned(),
-        settings_open || playlists_open || snapcast_open,
-    );
+    let mini_browse = mini_browse(pin, settings_open || playlists_open || snapcast_open);
     // The inner-edge handle paints while the pinned window shows the Queue or
     // the Full view, never on the collapsed rail (design D8).
-    let edge_view = match pin_state.cloned() {
+    let edge_view = match pin {
         PinState::Pinned { view, .. } if !panel.collapsed => Some(view),
         PinState::Pinned { .. } | PinState::Unpinned => None,
     };
     let header_hidden = pinned && panel.collapsed;
-    let (queue_visible, library_visible) = match pin_state.cloned() {
+    let (queue_visible, library_visible) = match pin {
         PinState::Pinned { view, pick } => {
             let columns = pinned_columns(view, pick);
             (columns.queue, panel_shows && columns.library)

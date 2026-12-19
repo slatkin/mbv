@@ -13,7 +13,6 @@ use super::host::{Edge, Gutters, PanelHost, PinAvailability};
 use super::size_effect::{PinnedSizeSettings, size_request};
 use super::state::{PinState, PinnedView, full_view_minimum, full_view_width, pinned_reserve};
 use crate::bridge::layout::LayoutSize;
-use crate::window::app::views::MiniView;
 use crate::window::arrangement::{QUEUE_PANEL_MAX_WIDTH_PX, QUEUE_PANEL_WIDTH_PX};
 use crate::window::channel::CoreLink;
 use crate::window::components::panel::{pin_edge_attrs, pin_edge_style};
@@ -159,18 +158,15 @@ impl DragEnv {
         let settings = self.settings();
         let start = {
             let panel = self.sections.panel.peek();
-            size_request(
-                PinState::Pinned {
-                    view,
-                    pick: MiniView::Queue,
-                },
+            let request = size_request(
+                view,
                 &panel,
                 &self.widths.dragged(),
                 self.widths.full_view(),
                 host.output_size(),
                 settings,
-            )
-            .map_or(0.0, |request| saved_width_px(request.px))
+            );
+            saved_width_px(request.px)
         };
         let distance = drag_target_width(settings.edge, pointer_x, self.window_width(), 0.0);
         Some(ActiveDrag {
@@ -209,8 +205,8 @@ impl DragEnv {
     /// (design D8). The pin state switches view with the pick unchanged, and the
     /// drag turns spent, so every later move of the press changes nothing while
     /// the last accepted width stays for the release to save.
-    fn snap(&self, active: &mut ActiveDrag, raw: f32) -> bool {
-        let Some(view) = pinned_drag_snap(active.view, raw, &self.widths.dragged()) else {
+    fn snap(&self, active: &mut ActiveDrag, raw: f32, dragged: &DraggedWidths) -> bool {
+        let Some(view) = pinned_drag_snap(active.view, raw, dragged) else {
             return false;
         };
         let state = *self.pin.peek();
@@ -238,14 +234,15 @@ impl DragEnv {
         let Some(host) = self.panel_host() else {
             return;
         };
-        let settings = self.settings();
-        if self.snap(&mut active, raw) {
+        let dragged = self.widths.dragged();
+        if self.snap(&mut active, raw, &dragged) {
             return;
         }
+        let settings = self.settings();
         let width = clamp_pinned_drag_width(
             active.view,
             raw,
-            &self.widths.dragged(),
+            &dragged,
             host.output_size(),
             settings.gutters,
         );
