@@ -33,7 +33,8 @@ import kotlin.math.abs
 
 /**
  * The `mediaPlayback` foreground service that owns the single in-process
- * `libmpv` instance and the `mbvd` daemon (design D3, D5).
+ * `libmpv` instance, the `mbvd` daemon, and the `snapclient` child process
+ * (design D1, D3, D5).
  *
  * `onCreate` starts the worker that exports the device CA bundle and subtitle
  * fontconfig config, then initializes `MPVLib` with Android TV playback
@@ -41,7 +42,10 @@ import kotlin.math.abs
  * an IPC socket `mbvd` connects to, off the main
  * thread so foreground-service startup is not delayed. `onStartCommand`
  * promotes the service to foreground and starts the daemon over
- * [MbvBridge.startDaemon] on the same worker. A bound Activity attaches,
+ * [MbvBridge.startDaemon] on the same worker. The first `onStartCommand` also
+ * creates the [SnapclientRunner], which runs `libsnapclient.so` from the native
+ * library directory, and `onDestroy` stops that runner with the service. A
+ * bound Activity attaches,
  * resizes, and detaches its video `Surface` through [LocalBinder]; with the
  * surface gone, `vo=null` and `vid=no` keep audio advancing cleanly. Media
  * keys, audio-focus loss, and becoming-noisy events route through the Player
@@ -54,6 +58,7 @@ class MpvService : Service() {
     private var mediaSession: MediaSession? = null
     private var ctrlClient: CtrlClient? = null
     private var caBundlePath: String? = null
+    private var snapclientRunner: SnapclientRunner? = null
     @Volatile private var attachedSurface: Surface? = null
     private val daemonExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private val audioFocusLock = Any()
@@ -216,7 +221,20 @@ class MpvService : Service() {
             return START_NOT_STICKY
         }
         startDaemon()
+        startSnapclient()
         return START_STICKY
+    }
+
+    /**
+     * Creates and starts the snapclient runner. `onStartCommand` can run more
+     * than once, also for a boot start, so the runner is made only once.
+     */
+    private fun startSnapclient() {
+        if (snapclientRunner != null) return
+        Snapclient.init(this)
+        val runner = SnapclientRunner(this)
+        snapclientRunner = runner
+        runner.start()
     }
 
     override fun onBind(intent: Intent?): IBinder = LocalBinder()
@@ -231,6 +249,10 @@ class MpvService : Service() {
         ctrlClient = null
         mediaSession?.release()
         mediaSession = null
+        // The runner kills libsnapclient.so, joins its reader thread, and
+        // releases the wake and Wi-Fi locks.
+        snapclientRunner?.stop()
+        snapclientRunner = null
         // One ordered teardown path: stop and join the daemon before the
         // libmpv instance it may still be driving is destroyed.
         daemonExecutor.execute {

@@ -43,7 +43,7 @@ with the environment variables `SAMPLE_RATE` and `FRAMES_PER_BUFFER` set from `A
 
 ### D2. The runner holds a partial wake lock and a Wi-Fi lock while snapclient runs
 
-Without them, the CPU and Wi-Fi go into power save and the audio drops out. The runner holds `PARTIAL_WAKE_LOCK` and a Wi-Fi lock (`WIFI_MODE_FULL_LOW_LATENCY` on API 29 and higher, `WIFI_MODE_FULL_HIGH_PERF` below) with no timeout, from process start to runner stop. cracklepop uses timeouts because a user stops its player. Here the snapclient is always on, so a timeout would only stop the audio at a random time. The manifest adds `android.permission.WAKE_LOCK`.
+Without them, the CPU and Wi-Fi go into power save and the audio drops out. The runner holds `PARTIAL_WAKE_LOCK` and a Wi-Fi lock (`WIFI_MODE_FULL_LOW_LATENCY` on API 29 and higher, `WIFI_MODE_FULL_HIGH_PERF` below) with no timeout, from process start to process stop. After an unexpected exit they stay held during the 2 second restart delay. A failed start releases them before the next try. cracklepop uses timeouts because a user stops its player. Here the snapclient is always on, so a timeout would only stop the audio at a random time. The manifest adds `android.permission.WAKE_LOCK`.
 
 ### D3. Server selection: a saved host, else NSD discovery
 
@@ -62,10 +62,10 @@ The runner parses each stdout line and keeps one `StateFlow<SnapclientStatus>`:
 | No server known (no saved host, nothing discovered) | `NoServer(discovering)` |
 | Process started for a server | `Connecting(server)` |
 | Line contains `ServerSettings - buffer:` (logged after the server answers the Hello) | `Connected(server)` |
-| Line contains `Reconnecting`, `Error:`, `Error receiving next message`, or `Time sync request failed` | `Connecting(server)` |
+| Line contains `Reconnecting`, `(Controller) Error: `, `Error receiving next message`, or `Time sync request failed` | `Connecting(server)` |
 | Process exited | `Connecting(server)` until the restart |
 
-The marker strings are from `client/controller.cpp` at v0.35.0. A new Snapcast version can change them, so the submodule update task checks them again.
+The marker strings are from `client/controller.cpp` at v0.35.0. Snapclient logs the severity and the tag of each line, and the `Error:` marker also carries the `Controller` tag, because a warning of another component can contain the same text. A new Snapcast version can change the markers, so the submodule update task checks them again.
 
 Alternative: a JSON-RPC connection to the server to read client state. That is the management layer the user excluded, and it needs a second port.
 
@@ -90,7 +90,7 @@ An `object Snapclient` holds the `status` `StateFlow`, the `SnapclientSettings` 
 - `android/settings.gradle.kts` gets an Ivy repository for the release assets, limited to the group `com.github.badaix`: URL `https://github.com/snapcast/snapcast-deps/releases/download/`, artifact pattern `v0.29.0/[module]-[revision].[ext]`, metadata source `artifact()`. This replaces cracklepop's GitHub Packages repository, which needs a token, and its `libs/` folder of AARs in git (31 MB).
 - `packaging { jniLibs { useLegacyPackaging = true } }`, so the installer extracts `libsnapclient.so` to `nativeLibraryDir`, where the app can run it.
 - CMake 4.4.5 is the latest Android SDK CMake package. The tasks install it with `sdkmanager "cmake;4.4.5"`. The Gradle build has no NDK pin today (only the `Makefile` pins NDK 27.0.12077973, for Rust). With CMake in the build, AGP would choose its own default NDK, so `android { ndkVersion = "27.0.12077973" }` pins Gradle to the version that mbv already installs and uses.
-- The `Makefile` targets `android-emu-apk` and `android-tv-run` build one ABI for Rust. They also pass `-Pandroid.injected.build.abi=<abi>` to Gradle, so that CMake builds snapclient only for that ABI.
+- The `Makefile` targets `android-emu-apk` and `android-tv-run` build one ABI for Rust. They also pass `-Pmbv.snapclientAbi=<abi>` to Gradle. `app/build.gradle.kts` reads that property and sets the CMake `abiFilters` to it, so that CMake builds snapclient only for that ABI. (AGP's `android.injected.build.abi` is not used: under AGP 9.5.3 it moves the APK out of `outputs/`, which the install targets read.) `android/gradle.properties` sets `org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g`, because packaging the larger APK ran out of the default heap.
 - The `.editorconfig-checker.json` exclusion list gets `^android/snapcast/`. `check-code-file-lines` uses `git ls-files`, which does not list files in a submodule, so it needs no change.
 
 Alternative: build snapclient outside Gradle and stage it into `jniLibs/` from the Makefile. Then the Makefile must unpack the prefab AARs and set up CMake for each ABI by itself. Gradle already does this for prefab packages, and cracklepop shows that it works.
@@ -103,7 +103,7 @@ Alternative: build snapclient outside Gradle and stage it into `jniLibs/` from t
 
 ### D9. A `CONTEXT.md` term for the snapclient
 
-Add `### Snapclient` under `## Processes`: the Snapcast client that mbvd for Android runs as a child process of its foreground service. It plays the Snapcast server's stream only. It is not a Player owner, not an Output projection, and never queue authority. Its audio is independent of `mbvd` playback. _Avoid_: Snapcast output, Snapcast receiver, cast target.
+Add `### Snapclient process` under `## Processes` (`### Snapclient` already names a Snapserver client in `## Services`): the Snapcast client that mbvd for Android runs as a child process of its foreground service. It plays the Snapcast server's stream only. It is not a Player owner, not an Output projection, and never queue authority. Its audio is independent of `mbvd` playback. _Avoid_: Snapcast output, Snapcast receiver, cast target.
 
 ## Risks / Trade-offs
 

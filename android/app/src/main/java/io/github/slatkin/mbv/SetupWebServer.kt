@@ -14,16 +14,24 @@ import java.util.concurrent.Executors
 import org.json.JSONObject
 
 /**
- * Temporary LAN HTTP server for configuring Emby on `mbvd` from a phone or
- * computer browser while the TV Settings screen is open.
+ * A client error that a request handler reports to [SetupWebServer]. The server
+ * answers it with a 400 JSON error that carries [message].
+ */
+class SetupWebBadRequest(message: String) : Exception(message)
+
+/**
+ * Temporary LAN HTTP server for configuring Emby and the snapclient on `mbvd`
+ * from a phone or computer browser while the TV Settings screen is open.
  *
  * Uses only the JDK standard library and `org.json` — no third-party HTTP
- * dependencies. All mutations flow through [configHandler] (i.e.
- * [MbvBridge.configJson]), and successful writes notify [onSnapshotUpdated] so
+ * dependencies. All Emby mutations flow through [configHandler] (i.e.
+ * [MbvBridge.configJson]), all snapclient mutations flow through
+ * [snapclientHandler], and successful Emby writes notify [onSnapshotUpdated] so
  * the Compose TV screen stays in sync live.
  */
 class SetupWebServer(
     private val configHandler: (String) -> String,
+    private val snapclientHandler: (String?) -> String,
     private val onSnapshotUpdated: (String) -> Unit,
 ) {
     @Volatile
@@ -137,6 +145,12 @@ class SetupWebServer(
                     method == "POST" && path == "/api/settings" -> {
                         handlePostSettings(input, headers, output)
                     }
+                    method == "GET" && path == "/api/snapclient" -> {
+                        respondFromSnapclient(output, null)
+                    }
+                    method == "POST" && path == "/api/snapclient" -> {
+                        handlePostSnapclient(input, headers, output)
+                    }
                     else -> {
                         writeResponse(output, 404, "Not Found", CONTENT_TYPE_TEXT, "Not found\n")
                     }
@@ -187,34 +201,55 @@ class SetupWebServer(
         headers: Map<String, String>,
         output: OutputStream,
     ) {
+        val body = readJsonBody(input, headers, output) ?: return
+        val saved = respondFromConfig(output, body)
+        if (saved != null) runCatching { onSnapshotUpdated(saved) }
+    }
+
+    private fun handlePostSnapclient(
+        input: BufferedInputStream,
+        headers: Map<String, String>,
+        output: OutputStream,
+    ) {
+        val body = readJsonBody(input, headers, output) ?: return
+        respondFromSnapclient(output, body)
+    }
+
+    /**
+     * Checks the Origin and `application/json` headers of a POST, then reads its
+     * body. Returns null after writing the error response.
+     */
+    private fun readJsonBody(
+        input: BufferedInputStream,
+        headers: Map<String, String>,
+        output: OutputStream,
+    ): String? {
         val origin = headers["origin"]
         if (origin == null || !origin.equals("http://${headers["host"]}", ignoreCase = true)) {
             writeJsonError(output, 403, "Forbidden", "Missing or invalid Origin")
-            return
+            return null
         }
         val contentType = headers["content-type"]?.substringBefore(';')?.trim()?.lowercase(Locale.US)
         if (contentType != "application/json") {
             writeJsonError(output, 415, "Unsupported Media Type", "Content-Type must be application/json")
-            return
+            return null
         }
         val lengthHeader = headers["content-length"]
         val contentLength = lengthHeader?.toIntOrNull()
         if (contentLength == null || contentLength < 0) {
             writeJsonError(output, 400, "Bad Request", "Missing or invalid Content-Length")
-            return
+            return null
         }
         if (contentLength > MAX_BODY_BYTES) {
             writeJsonError(output, 413, "Payload Too Large", "Request body exceeds 64 KiB limit")
-            return
+            return null
         }
         val bodyBytes = readExactBytes(input, contentLength)
         if (bodyBytes == null) {
             writeJsonError(output, 400, "Bad Request", "Unexpected end of request body")
-            return
+            return null
         }
-        val body = String(bodyBytes, StandardCharsets.UTF_8)
-        val saved = respondFromConfig(output, body)
-        if (saved != null) runCatching { onSnapshotUpdated(saved) }
+        return String(bodyBytes, StandardCharsets.UTF_8)
     }
 
     /** Answers with [configHandler]'s reply; returns it only on success. */
@@ -235,6 +270,23 @@ class SetupWebServer(
 
     private fun hasErrorField(json: String): Boolean =
         runCatching { JSONObject(json).optString("error").isNotEmpty() }.getOrDefault(false)
+
+    /**
+     * Answers with [snapclientHandler]'s reply. A [SetupWebBadRequest] from the
+     * handler becomes a 400 JSON error, any other failure a 500.
+     */
+    private fun respondFromSnapclient(output: OutputStream, request: String?) {
+        val response = try {
+            snapclientHandler(request)
+        } catch (error: SetupWebBadRequest) {
+            writeJsonError(output, 400, "Bad Request", error.message ?: "Bad Request")
+            return
+        } catch (error: Exception) {
+            writeJsonError(output, 500, "Internal Server Error", error.message ?: "request failed")
+            return
+        }
+        writeResponse(output, 200, "OK", CONTENT_TYPE_JSON, response)
+    }
 
     private fun writeJsonError(output: OutputStream, status: Int, reason: String, message: String) {
         val body = JSONObject().put("error", message).toString()
@@ -508,6 +560,29 @@ class SetupWebServer(
       </div>
     </form>
   </section>
+
+  <section class="card" id="card-snapcast">
+    <div class="card-header">
+      <h2>Snapcast</h2>
+      <span class="badge badge-muted" id="snap-badge">No server</span>
+    </div>
+    <p class="meta" id="snap-server"></p>
+    <div class="status" id="snap-status"></div>
+    <form id="snap-form">
+      <label>
+        Server host
+        <input type="text" id="snap-host" placeholder="192.168.1.20">
+      </label>
+      <label>
+        Server port
+        <input type="number" id="snap-port" min="1" max="65535" placeholder="1704">
+      </label>
+      <div class="actions">
+        <button type="submit" class="btn-primary">Save</button>
+        <button type="button" class="btn-danger" id="snap-clear">Clear</button>
+      </div>
+    </form>
+  </section>
 </div>
 <script>
 (function() {
@@ -610,7 +685,95 @@ class SetupWebServer(
     });
   });
 
+  const snapBadge = document.getElementById('snap-badge');
+  const snapServer = document.getElementById('snap-server');
+  const snapHost = document.getElementById('snap-host');
+  const snapPort = document.getElementById('snap-port');
+  const SNAP_WORDS = { connected: 'Connected', connecting: 'Connecting', noServer: 'No server' };
+  let snapHostEdited = false;
+  let snapPortEdited = false;
+
+  function setSnapStatus(kind, text) {
+    const el = document.getElementById('snap-status');
+    el.className = 'status' + (text ? ' show ' + kind : '');
+    el.textContent = text || '';
+  }
+
+  function setSnapDisabled(disabled) {
+    const card = document.getElementById('card-snapcast');
+    card.querySelectorAll('button').forEach(btn => { btn.disabled = disabled; });
+  }
+
+  function applySnapState(state) {
+    snapBadge.textContent = SNAP_WORDS[state.status] || 'No server';
+    snapBadge.className = 'badge ' + (state.status === 'connected' ? 'badge-ok' : 'badge-muted');
+    snapServer.textContent = state.server ? ('Server in use: ' + state.server) : '';
+    if (!snapHostEdited && document.activeElement !== snapHost) {
+      snapHost.value = state.host || '';
+    }
+    if (!snapPortEdited && document.activeElement !== snapPort) {
+      snapPort.value = state.port ? String(state.port) : '';
+    }
+  }
+
+  async function loadSnapState() {
+    try {
+      const res = await fetch('/api/snapclient', { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        setSnapStatus('err', data.error || ('Request failed (' + res.status + ')'));
+        return;
+      }
+      applySnapState(data);
+    } catch (err) {
+      setSnapStatus('err', 'Could not reach TV setup server: ' + err.message);
+    }
+  }
+
+  async function postSnap(payload, successMessage) {
+    setSnapStatus('info', 'Saving…');
+    setSnapDisabled(true);
+    try {
+      const res = await fetch('/api/snapclient', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        setSnapStatus('err', data.error || ('Request failed (' + res.status + ')'));
+        return;
+      }
+      snapHostEdited = false;
+      snapPortEdited = false;
+      applySnapState(data);
+      setSnapStatus('ok', successMessage);
+    } catch (err) {
+      setSnapStatus('err', 'Network error: ' + err.message);
+    } finally {
+      setSnapDisabled(false);
+    }
+  }
+
+  snapHost.addEventListener('input', () => { snapHostEdited = true; });
+  snapPort.addEventListener('input', () => { snapPortEdited = true; });
+
+  document.getElementById('snap-form').addEventListener('submit', e => {
+    e.preventDefault();
+    postSnap({
+      op: 'save',
+      host: snapHost.value.trim(),
+      port: snapPort.value.trim(),
+    }, 'Saved.');
+  });
+
+  document.getElementById('snap-clear').addEventListener('click', () => {
+    postSnap({ op: 'clear' }, 'Cleared.');
+  });
+
   loadSnapshot();
+  loadSnapState();
+  setInterval(loadSnapState, 2000);
 })();
 </script>
 </body>

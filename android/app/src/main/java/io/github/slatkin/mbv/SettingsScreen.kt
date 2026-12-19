@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -51,10 +52,10 @@ internal const val SNAPSHOT_REQUEST = "{\"op\":\"snapshot\"}"
 private const val REMOVE_EMBY_REQUEST = "{\"op\":\"remove\"}"
 
 /**
- * The `mbvd` Settings destination (design D7): Emby receiver configuration
+ * The `mbvd` Settings destination (design D7, D8): Emby receiver configuration
  * through [MbvBridge.configJson] (persisted via `mbv-config`), a temporary LAN
- * web setup server, and the LAN address readout a desktop Client needs to
- * attach to `mbvd`'s TCP `ctrl` port.
+ * web setup server, the LAN address readout a desktop Client needs to attach to
+ * `mbvd`'s TCP `ctrl` port, and the snapclient server.
  */
 @Composable
 fun SettingsScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
@@ -76,6 +77,7 @@ fun SettingsScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
         }
         val server = SetupWebServer(
             configHandler = { request -> MbvBridge.configJson(request) },
+            snapclientHandler = { request -> SnapclientWebHandler.handle(request) },
             onSnapshotUpdated = { responseJson ->
                 scope.launch {
                     runCatching { parseEmbyStatus(JSONObject(responseJson)) }
@@ -283,7 +285,77 @@ fun SettingsScreen(ctrlClient: CtrlClient, modifier: Modifier = Modifier) {
                 }
             }
         }
+
+        SnapcastSettingsSection()
     }
+}
+
+/**
+ * The snapclient status, the server in use, and the saved server (design D5,
+ * D8): two text fields, Save, and Clear, all through [Snapclient].
+ *
+ * The fields reset from [Snapclient.settings] whenever the saved server
+ * changes, so a save made on the web page shows here at once and a later Save
+ * cannot write old values over it. The reset does not touch the fields while
+ * the saved server stays the same, so it never interrupts typing.
+ */
+@Composable
+private fun SnapcastSettingsSection() {
+    val status by Snapclient.status.collectAsState()
+    val saved by Snapclient.settings.saved.collectAsState()
+    var hostField by remember { mutableStateOf(saved.host) }
+    var portField by remember { mutableStateOf(saved.port.toString()) }
+    var portError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(saved) {
+        hostField = saved.host
+        portField = saved.port.toString()
+        portError = null
+    }
+
+    fun save() {
+        val port = portField.trim().ifEmpty { "1704" }.toIntOrNull()
+        if (port == null || port !in 1..65535) {
+            portError = "Enter a port from 1 to 65535."
+            return
+        }
+        portError = null
+        Snapclient.settings.save(hostField, port)
+    }
+
+    Column(
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Snapcast", style = MaterialTheme.typography.titleMedium)
+        Text(
+            snapclientStatusText(status),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        SettingsTextField("Snapcast server host", hostField) { hostField = it }
+        SettingsTextField("Snapcast server port", portField) { portField = it }
+        portError?.let { message ->
+            Text(message, color = MaterialTheme.colorScheme.error)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { save() }) {
+                Text("Save")
+            }
+            Button(onClick = { Snapclient.settings.clear() }) {
+                Text("Clear")
+            }
+        }
+    }
+}
+
+/**
+ * The snapclient status and the server in use, as one line for the screens
+ * (design D8). The server shows only when the snapclient knows one.
+ */
+internal fun snapclientStatusText(status: SnapclientStatus): String = when (status) {
+    SnapclientStatus.NoServer -> "No server"
+    is SnapclientStatus.Connecting -> "Connecting — ${status.server}"
+    is SnapclientStatus.Connected -> "Connected — ${status.server}"
 }
 
 /**

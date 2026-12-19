@@ -250,6 +250,7 @@ INSTALL_JNI = install -D
 EMU_SERIAL = $(ADB) devices | awk '/^emulator-[0-9]+[[:space:]]+device$$/ { print $$1; exit }'
 
 android-apk:
+	git submodule update --init android/snapcast
 	$(NDK_ENV_ARM64) $(NDK_ENV_ARMV7) ANDROID_HOME=$(ANDROID_SDK) \
 	$(CARGO) build -p mbv-android --release \
 		--target aarch64-linux-android --target armv7-linux-androideabi
@@ -262,18 +263,21 @@ android-apk:
 
 # Runs the Android Lint checks for the Kotlin/Compose project.
 android-lint:
+	git submodule update --init android/snapcast
 	cd android && ANDROID_HOME=$(ANDROID_SDK) ./gradlew --console=plain :app:lintDebug
 
 # Fast local emulator build: cross-compiles `mbv-android` for x86_64 in debug
 # mode (single ABI, no --release), stages libmbv_android.so into jniLibs/x86_64,
 # and assembles the debug APK.
 android-emu-apk:
+	git submodule update --init android/snapcast
 	$(NDK_ENV_X86) ANDROID_HOME=$(ANDROID_SDK) \
 	$(CARGO) build -p mbv-android --target x86_64-linux-android
 	rm -rf android/app/src/main/jniLibs
 	$(INSTALL_JNI) $(TARGET_DIR)/x86_64-linux-android/debug/libmbv_android.so \
 		android/app/src/main/jniLibs/x86_64/libmbv_android.so
-	cd android && ANDROID_HOME=$(ANDROID_SDK) ./gradlew --console=plain :app:lintDebug :app:assembleDebug
+	cd android && ANDROID_HOME=$(ANDROID_SDK) ./gradlew --console=plain \
+		-Pmbv.snapclientAbi=x86_64 :app:lintDebug :app:assembleDebug
 
 # Builds the x86_64 debug APK and installs it onto a running emulator via ADB.
 # Targets the emulator-* serial explicitly: `adb -e` matches TCP-connected
@@ -310,6 +314,7 @@ android-emu-run: android-emu-apk
 # Detects the device ABI over ADB, compiles only that Rust target in debug mode,
 # assembles the debug APK, installs it, and launches MainActivity.
 android-tv-run:
+	git submodule update --init android/snapcast
 	@$(ADB) connect $(ANDROID_TV_HOST)
 	@abi=$$($(ADB) -s $(ANDROID_TV_HOST) shell getprop ro.product.cpu.abi | tr -d '\r'); \
 	case "$$abi" in \
@@ -329,8 +334,9 @@ android-tv-run:
 	esac; \
 	rm -rf android/app/src/main/jniLibs; \
 	$(INSTALL_JNI) "$(TARGET_DIR)/$$rust_target/debug/libmbv_android.so" \
-		"android/app/src/main/jniLibs/$$abi/libmbv_android.so"
-	cd android && ANDROID_HOME=$(ANDROID_SDK) ./gradlew --console=plain :app:assembleDebug
+		"android/app/src/main/jniLibs/$$abi/libmbv_android.so" && \
+	cd android && ANDROID_HOME=$(ANDROID_SDK) ./gradlew --console=plain \
+		-Pmbv.snapclientAbi="$$abi" :app:assembleDebug
 	$(ADB) -s $(ANDROID_TV_HOST) install -r android/app/build/outputs/apk/debug/app-debug.apk
 	$(ADB) -s $(ANDROID_TV_HOST) shell am force-stop io.github.slatkin.mbv
 	$(ADB) -s $(ANDROID_TV_HOST) shell am start -n io.github.slatkin.mbv/.MainActivity
