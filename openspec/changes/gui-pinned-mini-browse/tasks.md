@@ -2,7 +2,7 @@
 
 ## 1. Pinned state and pure rules
 
-- [ ] 1.1 Read the landed `QUEUE` dropdown row work (`HeaderPress::Queue` in `crates/mbv-gui/src/window/app/views.rs`, the Queue row in `crates/mbv-gui/src/window/components/library_top_bar.rs`). If it has not landed on `main`, stop and report that; do not write it again. Verify: `git log` on `main` shows the commit that adds `HeaderPress::Queue`.
+- [x] 1.1 Read the landed `QUEUE` dropdown row work (`HeaderPress::Queue` in `crates/mbv-gui/src/window/app/views.rs`, the Queue row in `crates/mbv-gui/src/window/components/library_top_bar.rs`). If it has not landed on `main`, stop and report that; do not write it again. Verify: `git log` on `main` shows the commit that adds `HeaderPress::Queue`.
 - [ ] 1.2 Add `pick: MiniView` to `PinState::Pinned` (design D1) and update every constructor and match: the pin commit and the pinned start set `pick: Queue`; every other writer keeps the pick. Verify: `make checks PKG=mbv-gui` passes.
 - [ ] 1.3 Change `pinned_columns` to take the view and the pick and return the D2 table; the Queue view paints a covering screen only under the Library pick. Extend the existing `pinned_columns` test in `crates/mbv-gui/src/window/pin/tests` with one `#[case]` per row of the D2 table (contract: spec "The Mini browse shows a list in the Queue's place"). Verify: `make test PKG=mbv-gui`.
 - [ ] 1.4 Replace `pinned_destination_view` with `pinned_header_press` (design D3). Replace its existing tests with one `#[case]` table over the D3 arms that have different outcomes (contract: spec "The header browses in place in the Queue view" and "The active tab closes the Full view"). Verify: `make test PKG=mbv-gui`.
