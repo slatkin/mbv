@@ -313,6 +313,10 @@ pub(crate) fn route_search_hold_key(
 /// takes its own keys before the old destination routes answer. The window's
 /// screen gates run before this router ([`crate::window::screen_gate`]), so a
 /// screen that answers the key never reaches a Library step.
+///
+/// `mini_browse` is the window's Mini browse fact (design D9 of
+/// `gui-pinned-mini-browse`), which the list map reads to leave the summary
+/// panel's list alone while the panel paints nothing.
 #[must_use]
 pub fn route_library_key(
     key: &DomKey,
@@ -322,6 +326,7 @@ pub fn route_library_key(
     link: &CoreLink,
     menu_anchor: MenuAnchor,
     arrangement: GuiArrangement,
+    mini_browse: bool,
     pointer: &PointerTarget,
 ) -> KeyOutcome {
     let target = core_target(pointer);
@@ -372,6 +377,7 @@ pub fn route_library_key(
             painted.as_deref(),
             lists,
             link,
+            mini_browse,
         ) {
             return outcome;
         }

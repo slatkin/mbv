@@ -264,6 +264,7 @@ fn key_step(c: &mut Criterion) {
                 Some(&section),
                 &mounted.states,
                 &mounted.link,
+                false,
             );
             black_box(outcome);
         });

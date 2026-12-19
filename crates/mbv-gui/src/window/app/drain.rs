@@ -15,6 +15,7 @@ use futures_util::StreamExt;
 use crate::bridge::sections::GuiSectionBatch;
 use crate::gui_core::GuiPinCommand;
 use crate::window::activate;
+use crate::window::app::views::MiniView;
 use crate::window::channel::{CoreLink, EventSlot, WindowEvent};
 use crate::window::clock::FiredTimers;
 use crate::window::components::art_image::ArtEvents;
@@ -23,8 +24,7 @@ use crate::window::library::state::LibraryState;
 use crate::window::pin::host::PinAvailability;
 use crate::window::pin::request::{redock_event, set_pin_changes};
 use crate::window::pin::state::{
-    PinState, PinnedView, pinned_collapse_view, pinned_focus_loss_view, pinned_play_view,
-    toggle_pinned_window,
+    PinState, pinned_collapse_view, pinned_focus_loss_view, pinned_play_view, toggle_pinned_window,
 };
 use crate::window::pin::visibility::PanelVisibility;
 use crate::window::playhead::Playhead;
@@ -151,21 +151,19 @@ impl Drain {
             // a turn late for it.
             WindowEvent::Viewport => {}
             // A focus loss the re-dock guard did not cause sets the Queue view
-            // when the window is pinned in the Full view (`gui-pin-window`
-            // design D7 *Drawer*).
+            // when the window is pinned in the Full view, keeping its pick
+            // (`gui-pinned-mini-browse` design D6).
             WindowEvent::FocusLost { guarded } => {
                 let state = *self.pin_state.peek();
-                if let Some(view) = pinned_focus_loss_view(state, guarded) {
-                    self.pin_state.set(PinState::Pinned { view });
+                if let Some(next) = pinned_focus_loss_view(state, guarded) {
+                    self.pin_state.set(next);
                 }
             }
             // A re-dock the host accepted and the shell re-created commits the
             // pin state (design D5, step 4), then tells the core.
             WindowEvent::PinCommitted { pinned } => {
                 let state = if pinned {
-                    PinState::Pinned {
-                        view: PinnedView::Queue,
-                    }
+                    PinState::queue_view(MiniView::Queue)
                 } else {
                     PinState::Unpinned
                 };
@@ -234,9 +232,10 @@ impl Drain {
                 }
             }
             // A section batch writes the stores (D6). A user play the batch
-            // carries moves a pinned Full view to the Queue view (`gui-pin-window`
-            // design D7 *Play*): the epoch compares before and after the write.
-            // A collapse the batch turns on does the same (design D7 *Rail*), so
+            // carries shows the Queue in the Queue view, on the Queue pick
+            // (`gui-pinned-mini-browse` design D5): the epoch compares before
+            // and after the write. A collapse the batch turns on moves a pinned
+            // Full view to the Queue view, keeping the pick (design D6), so
             // every collapse route, and the render that follows it, meets the
             // Queue view.
             WindowEvent::Batch(batch) => {
@@ -246,10 +245,10 @@ impl Drain {
                 let played = self.sections.panel.peek().user_play_epoch != epoch_before;
                 let collapsed = self.sections.panel.peek().collapsed;
                 let state = *self.pin_state.peek();
-                let view = pinned_play_view(state, played)
+                let next = pinned_play_view(state, played)
                     .or_else(|| pinned_collapse_view(state, collapsed_before, collapsed));
-                if let Some(view) = view {
-                    self.pin_state.set(PinState::Pinned { view });
+                if let Some(next) = next {
+                    self.pin_state.set(next);
                 }
             }
         }

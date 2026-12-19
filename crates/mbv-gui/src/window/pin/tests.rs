@@ -9,7 +9,11 @@ use super::host::{Edge, Gutters, PanelError, PanelHost, PanelOptions, Reserve};
 use crate::bridge::frame::GuiPanelToggles;
 use crate::window::resize::DraggedWidths;
 
+mod columns;
 mod edge_handle;
+mod header;
+mod mini_browse;
+mod snap;
 mod start;
 
 /// One control call as the mock received it.
@@ -183,116 +187,91 @@ fn no_gutters() -> Gutters {
 mod state_rules {
     use super::super::host::{Edge, Gutters, Reserve};
     use super::super::state::{
-        PinState, PinnedColumns, PinnedView, full_view_width, pinned_collapse_view, pinned_columns,
-        pinned_destination_view, pinned_focus_loss_view, pinned_play_view, pinned_reserve,
-        pinned_tween, queue_view_width,
+        PinState, PinnedView, full_view_width, pinned_collapse_view, pinned_focus_loss_view,
+        pinned_play_view, pinned_reserve, pinned_tween, queue_view_width,
     };
     use super::{dragged, no_gutters, toggles};
+    use crate::window::app::views::MiniView;
 
-    #[rstest::rstest]
-    #[case::queue_view_shows_the_queue_only(
-        PinnedView::Queue,
-        PinnedColumns { queue: true, library: false }
-    )]
-    #[case::full_view_shows_both_columns(
-        PinnedView::Full,
-        PinnedColumns { queue: true, library: true }
-    )]
-    fn pinned_columns_picks_by_view(#[case] view: PinnedView, #[case] expected: PinnedColumns) {
-        assert_eq!(pinned_columns(view), expected);
-    }
+    /// The pinned Full view on the Queue pick, the state the view rules read.
+    const FULL_VIEW: PinState = PinState::Pinned {
+        view: PinnedView::Full,
+        pick: MiniView::Queue,
+    };
 
-    #[rstest::rstest]
-    #[case::queue_view_takes_the_full_view(PinnedView::Queue, false, PinnedView::Full)]
-    #[case::full_view_on_the_active_destination_takes_the_queue_view(
-        PinnedView::Full,
-        true,
-        PinnedView::Queue
-    )]
-    #[case::full_view_on_another_destination_keeps_the_full_view(
-        PinnedView::Full,
-        false,
-        PinnedView::Full
-    )]
-    fn pinned_destination_press_picks_the_view(
-        #[case] view: PinnedView,
-        #[case] already_active: bool,
-        #[case] expected: PinnedView,
-    ) {
-        assert_eq!(pinned_destination_view(view, already_active), expected);
-    }
+    /// The pinned Full view while the Mini browse shows, whose pick a close keeps.
+    const FULL_VIEW_ON_LIBRARY: PinState = PinState::Pinned {
+        view: PinnedView::Full,
+        pick: MiniView::Library,
+    };
 
+    /// The pinned Queue view on the Queue pick.
+    const QUEUE_VIEW: PinState = PinState::Pinned {
+        view: PinnedView::Queue,
+        pick: MiniView::Queue,
+    };
+
+    /// The pinned Queue view while the Mini browse shows.
+    const QUEUE_VIEW_ON_LIBRARY: PinState = PinState::Pinned {
+        view: PinnedView::Queue,
+        pick: MiniView::Library,
+    };
+
+    /// Contract (design D5 of `gui-pinned-mini-browse`, spec "A play shows the
+    /// Queue"): a play shows the Queue in the Queue view, from the Full view and
+    /// from the Mini browse alike; the Queue view on the Queue writes nothing.
     #[rstest::rstest]
-    #[case::a_play_takes_the_queue_view_from_the_full_view(
-        PinState::Pinned { view: PinnedView::Full },
+    #[case::a_play_in_the_full_view_shows_the_queue(FULL_VIEW, true, Some(QUEUE_VIEW))]
+    #[case::a_play_in_the_mini_browse_shows_the_queue(
+        QUEUE_VIEW_ON_LIBRARY,
         true,
-        Some(PinnedView::Queue)
+        Some(QUEUE_VIEW)
     )]
-    #[case::a_play_in_the_queue_view_writes_nothing(
-        PinState::Pinned { view: PinnedView::Queue },
-        true,
-        None
-    )]
-    fn pinned_play_picks_the_view(
+    #[case::a_play_in_the_queue_view_writes_nothing(QUEUE_VIEW, true, None)]
+    fn pinned_play_picks_the_view_and_the_pick(
         #[case] state: PinState,
         #[case] played: bool,
-        #[case] expected: Option<PinnedView>,
+        #[case] expected: Option<PinState>,
     ) {
         assert_eq!(pinned_play_view(state, played), expected);
     }
 
+    /// Contract (design D6 of `gui-pinned-mini-browse`): a loss from the Full
+    /// view shows the Queue view, keeping the pick; a guarded loss and the Queue
+    /// view write nothing.
     #[rstest::rstest]
-    #[case::an_unguarded_loss_from_the_full_view_takes_the_queue_view(
-        PinState::Pinned { view: PinnedView::Full },
+    #[case::an_unguarded_loss_keeps_the_mini_browse(
+        FULL_VIEW_ON_LIBRARY,
         false,
-        Some(PinnedView::Queue)
+        Some(QUEUE_VIEW_ON_LIBRARY)
     )]
-    #[case::a_guarded_loss_from_the_full_view_writes_nothing(
-        PinState::Pinned { view: PinnedView::Full },
-        true,
-        None
-    )]
-    #[case::a_loss_in_the_queue_view_writes_nothing(
-        PinState::Pinned { view: PinnedView::Queue },
-        false,
-        None
-    )]
-    fn pinned_focus_loss_picks_the_view(
+    #[case::a_guarded_loss_from_the_full_view_writes_nothing(FULL_VIEW, true, None)]
+    #[case::a_loss_in_the_queue_view_writes_nothing(QUEUE_VIEW, false, None)]
+    fn pinned_focus_loss_picks_the_view_and_the_pick(
         #[case] state: PinState,
         #[case] guarded: bool,
-        #[case] expected: Option<PinnedView>,
+        #[case] expected: Option<PinState>,
     ) {
         assert_eq!(pinned_focus_loss_view(state, guarded), expected);
     }
 
-    /// Contract (gui-pin-window design D7 *Rail*): a collapse that turns on in
-    /// the pinned Full view moves the window to the Queue view first; the other
-    /// cases write nothing.
+    /// Contract (design D6 of `gui-pinned-mini-browse`): a collapse that turns
+    /// on in the pinned Full view shows the Queue view first, keeping the pick.
     #[rstest::rstest]
-    #[case::a_collapse_turning_on_in_the_full_view_takes_the_queue_view(
-        PinState::Pinned { view: PinnedView::Full },
+    #[case::a_collapse_turning_on_in_the_full_view_keeps_the_mini_browse(
+        FULL_VIEW_ON_LIBRARY,
         false,
         true,
-        Some(PinnedView::Queue)
+        Some(QUEUE_VIEW_ON_LIBRARY)
     )]
-    #[case::a_collapse_turning_on_in_the_queue_view_writes_nothing(
-        PinState::Pinned { view: PinnedView::Queue },
-        false,
-        true,
-        None
-    )]
-    #[case::an_expand_in_the_full_view_writes_nothing(
-        PinState::Pinned { view: PinnedView::Full },
-        true,
-        false,
-        None
-    )]
+    #[case::a_collapse_turning_on_in_the_queue_view_writes_nothing(QUEUE_VIEW, false, true, None)]
+    #[case::an_expand_in_the_full_view_writes_nothing(FULL_VIEW, true, false, None)]
     #[case::an_unpinned_collapse_writes_nothing(PinState::Unpinned, false, true, None)]
-    fn pinned_collapse_picks_the_view(
+    fn pinned_collapse_picks_the_view_and_the_pick(
         #[case] state: PinState,
         #[case] collapsed_before: bool,
         #[case] collapsed_after: bool,
-        #[case] expected: Option<PinnedView>,
+        #[case] expected: Option<PinState>,
     ) {
         assert_eq!(
             pinned_collapse_view(state, collapsed_before, collapsed_after),
@@ -664,6 +643,7 @@ mod toggle {
     use super::super::state::{PinState, PinnedView, toggle_pinned_window};
     use super::super::visibility::PanelVisibility;
     use super::{Call, RecordingHost};
+    use crate::window::app::views::MiniView;
 
     /// Contract (gui-pin-window design D12): a toggle while pinned reaches the
     /// host once, through the helper the window's drain calls.
@@ -673,6 +653,7 @@ mod toggle {
         let availability = PinAvailability::Available(Box::new(host.clone()));
         let state = PinState::Pinned {
             view: PinnedView::Queue,
+            pick: MiniView::Queue,
         };
 
         let answer = toggle_pinned_window(state, Some(&availability));
@@ -715,6 +696,7 @@ mod size_sync {
     use super::super::size_effect::{PinnedSizeSettings, SizeRequest, size_request, sync_size};
     use super::super::state::{PinState, PinnedView};
     use super::{Call, RecordingHost, dragged, no_gutters, toggles};
+    use crate::window::app::views::MiniView;
 
     fn settings() -> PinnedSizeSettings {
         PinnedSizeSettings {
@@ -726,11 +708,9 @@ mod size_sync {
 
     /// The request the Queue view makes at `collapsed`, with no drag and no
     /// output size.
-    fn queue_request(collapsed: bool) -> Option<SizeRequest> {
+    fn queue_request(collapsed: bool) -> SizeRequest {
         size_request(
-            PinState::Pinned {
-                view: PinnedView::Queue,
-            },
+            PinnedView::Queue,
             &toggles(collapsed),
             &dragged(None),
             None,
@@ -744,10 +724,10 @@ mod size_sync {
         let host = RecordingHost::default();
         let panel: Box<dyn PanelHost> = Box::new(host.clone());
         let mut sent = None;
-        sync_size(panel.as_ref(), &mut sent, queue_request(false))
+        sync_size(panel.as_ref(), &mut sent, Some(queue_request(false)))
             .expect("the mock accepts the expanded width");
 
-        sync_size(panel.as_ref(), &mut sent, queue_request(true))
+        sync_size(panel.as_ref(), &mut sent, Some(queue_request(true)))
             .expect("the mock accepts the rail width");
 
         assert_eq!(
@@ -771,8 +751,22 @@ mod size_sync {
     /// window only when the window is not already in the requested state.
     #[rstest::rstest]
     #[case::pin_while_unpinned_changes(PinState::Unpinned, true, true)]
-    #[case::unpin_while_pinned_changes(PinState::Pinned { view: PinnedView::Queue }, false, true)]
-    #[case::pin_while_pinned_does_nothing(PinState::Pinned { view: PinnedView::Full }, true, false)]
+    #[case::unpin_while_pinned_changes(
+        PinState::Pinned {
+            view: PinnedView::Queue,
+            pick: MiniView::Queue,
+        },
+        false,
+        true
+    )]
+    #[case::pin_while_pinned_does_nothing(
+        PinState::Pinned {
+            view: PinnedView::Full,
+            pick: MiniView::Queue,
+        },
+        true,
+        false
+    )]
     #[case::unpin_while_unpinned_does_nothing(PinState::Unpinned, false, false)]
     fn an_owner_pin_request_changes_the_window_only_when_it_differs(
         #[case] state: PinState,

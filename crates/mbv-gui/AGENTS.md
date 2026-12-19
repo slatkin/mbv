@@ -114,7 +114,13 @@ handshake refuses an Owner with a different build id.
   (`src/window/pin/start.rs`) arms the host in `can_create_surfaces`, before
   `View::init`, and the root's first build reads the accepted flag. A refusal
   logs one warning and the window opens unpinned. A pinned start takes the
-  Queue view (D10).
+  Queue view with the Queue pick (D10).
+- The pinned state holds the view and the Queue view's pick (`Pinned { view,
+  pick }`, `src/window/pin/state.rs`). A header press in the Queue view browses
+  in place and opens no Full view; only a drag of the inner edge past the Queue
+  view's maximum opens it (`SNAP_PULL_PX`, `src/window/pin/edge_handle.rs`). The
+  pick effects and the Find in Library reveal live in
+  `src/window/app/pinned_pick.rs`.
 - The Owner's pinned-surface toggle (D12) can hide and show this window: the
   core thread forwards `CtrlEvent::TogglePinnedWindow` as
   `WindowEvent::TogglePinnedWindow`, and the window calls `PanelHost::toggle`

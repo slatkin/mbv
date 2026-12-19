@@ -17,6 +17,7 @@ precise media item across every Service and destination shape.
 - [Workspace](../../../CONTEXT.md#workspace)
 - [Wide hero](../../../CONTEXT.md#wide-hero)
 - [Library Hero overlay](../../../CONTEXT.md#library-hero-overlay)
+- [Mini browse](../../../CONTEXT.md#mini-browse)
 - [emby-library-aggregation](../emby-library-aggregation/spec.md)
 - [subsonic-music-library](../subsonic-music-library/spec.md)
 - [grouped-music-tree-browser](../grouped-music-tree-browser/spec.md)
@@ -39,8 +40,10 @@ podcasts; and configured Feeds entries) SHALL offer "Find in Library"; Twitch
 items have no library and SHALL omit it. If the target library is a member of
 an aggregate destination whose filter excludes that member, settlement SHALL
 include that member. Any covering full-slot screen (Settings, Playlists,
-Snapcast) SHALL close, and a Pinned Queue view or Mini Queue view SHALL surface
-the Library panel. Each destination SHALL expand every enclosing collection or
+Snapcast) SHALL close, a Mini Queue view SHALL surface the Library panel, and a
+Pinned Queue view SHALL surface the Mini browse at its own width without opening
+the Full view. The Mini browse paints no Hero, so the parts below that name the
+Hero SHALL apply there only to the list. Each destination SHALL expand every enclosing collection or
 branch in its tree, clear any active list filter hiding the row, scroll the
 target row into view below any pinned band, and focus the precise media item:
 a Movie or generic Emby item focuses its movie row (expanding its letter band
@@ -103,6 +106,14 @@ unchanged.
   or typed a hiding filter, and then chooses "Find in Library"
 - **THEN** the filter clears, the target's owning ancestors open, and the target
   row scrolls into view again
+
+#### Scenario: A pinned Queue view finds the item in the Mini browse
+
+- **GIVEN** the window is pinned and shows the Queue view with the Queue showing
+- **WHEN** the user chooses "Find in Library" on a queued Episode
+- **THEN** the Shows list shows in the Mini browse with the episode row focused
+  and scrolled into view
+- **AND** the window keeps its width, opens no Full view, and paints no Hero
 
 ### Requirement: A navigated show opens its detail presentation
 

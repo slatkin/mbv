@@ -52,6 +52,10 @@ pub enum GuiSnapcastCommand {
     /// Open the screen, and close it while it shows: the top bar Snapcast
     /// icon's right-click.
     Toggle,
+    /// Close the screen. The pinned Queue view closes a screen its Queue pick
+    /// would leave unpainted, and its effect may run again while the screen
+    /// still reads open, so the close is not a `Toggle`.
+    Close,
     /// Open the Settings screen at the Snapcast Service's page under the
     /// Services header:
     /// the Not-configured screen's setup action.

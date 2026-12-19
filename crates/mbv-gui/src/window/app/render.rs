@@ -101,6 +101,7 @@ pub(super) fn library_column(
     has_library_list: bool,
     arrangement: GuiArrangement,
     widths: PanelWidths,
+    mini_browse: bool,
 ) -> Element {
     if visible && screen == Some(SlotScreen::Playlists) {
         // The Playlists screen takes the Library panel's slot, with the Queue
@@ -125,6 +126,7 @@ pub(super) fn library_column(
                 arrangement,
                 hero_width: widths.hero,
                 library_column: widths.library_column,
+                mini_browse,
             }
         }
     } else {

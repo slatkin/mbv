@@ -199,6 +199,7 @@ fn routed(key: &'static str, with_row: bool) -> (Option<KeyOutcome>, Option<GuiL
                 Some(&section),
                 &states,
                 &link,
+                false,
             ));
             rsx! {}
         },
@@ -209,15 +210,20 @@ fn routed(key: &'static str, with_row: bool) -> (Option<KeyOutcome>, Option<GuiL
 }
 
 /// Route one key over the fixture's summary panel inside a mounted scope, and
-/// report the map's outcome and the intent the core link received.
-fn routed_summary(key: &'static str) -> (Option<KeyOutcome>, Option<GuiListIntent>) {
+/// report the map's outcome and the intent the core link received. `mini_browse`
+/// is the window's Mini browse fact: while it holds the panel paints nothing.
+fn routed_summary(
+    key: &'static str,
+    mini_browse: bool,
+) -> (Option<KeyOutcome>, Option<GuiListIntent>) {
     let (tx, rx) = mpsc::channel::<CoreInput>();
     let outcome: Rc<Cell<Option<KeyOutcome>>> = Rc::new(Cell::new(None));
     let mut vdom = VirtualDom::new_with_props(
-        |(tx, outcome, key): (
+        |(tx, outcome, key, mini_browse): (
             mpsc::Sender<CoreInput>,
             Rc<Cell<Option<KeyOutcome>>>,
             &'static str,
+            bool,
         )| {
             let states = use_hook(ListStates::new);
             let link = use_hook(move || CoreLink::new(tx));
@@ -228,10 +234,11 @@ fn routed_summary(key: &'static str) -> (Option<KeyOutcome>, Option<GuiListInten
                 Some(&section),
                 &states,
                 &link,
+                mini_browse,
             ));
             rsx! {}
         },
-        (tx, Rc::clone(&outcome), key),
+        (tx, Rc::clone(&outcome), key, mini_browse),
     );
     vdom.rebuild_in_place();
     let sent = match rx.try_recv() {
@@ -252,7 +259,7 @@ fn a_row_key_over_a_summary_item_acts_on_the_panel_list(
     #[case] key: &'static str,
     #[case] act: GuiListAct,
 ) {
-    let (outcome, sent) = routed_summary(key);
+    let (outcome, sent) = routed_summary(key, false);
 
     assert_eq!(
         outcome,
@@ -271,7 +278,7 @@ fn a_row_key_over_a_summary_item_acts_on_the_panel_list(
 /// act, and leaves the main list under it alone.
 #[test]
 fn a_list_key_over_the_panel_acts_on_nothing() {
-    let (outcome, sent) = routed_summary("/");
+    let (outcome, sent) = routed_summary("/", false);
 
     assert_eq!(
         outcome,
@@ -279,6 +286,22 @@ fn a_list_key_over_the_panel_acts_on_nothing() {
         "the map left the panel's key to the router"
     );
     assert_eq!(sent, None, "the panel's key sent an act");
+}
+
+/// Contract (spec gui-library-summary-panel, *The Mini browse paints no summary
+/// panel*; design D9 of `gui-pinned-mini-browse`): while the Mini browse holds,
+/// a key whose pointer still marks the summary panel's list is not the map's — it
+/// falls through to the router instead of being consumed over a list the window
+/// does not paint.
+#[test]
+fn a_key_over_the_summary_panel_is_the_routers_while_the_mini_browse_holds() {
+    let (outcome, sent) = routed_summary("Enter", true);
+
+    assert_eq!(
+        outcome, None,
+        "the map claimed a key over the summary panel the Mini browse does not paint"
+    );
+    assert_eq!(sent, None, "the key sent an intent for no painted panel");
 }
 
 /// Contract (design D4, D7): a bare row key sends its act for the row the
@@ -410,6 +433,7 @@ fn routed_thumbnails(key: &'static str) -> (Option<KeyOutcome>, Option<GuiListAc
                 Some(&section),
                 &states,
                 &link,
+                false,
             ));
             top.set(states.scroll(&id).scroll_top);
             rsx! {}

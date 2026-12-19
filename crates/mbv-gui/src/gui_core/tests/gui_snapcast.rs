@@ -195,7 +195,9 @@ fn the_setup_action_opens_settings_at_the_snapcast_page() {
 
 /// Contract: the Snapcast icon's right-click opens the Snapcast screen, and a
 /// second one closes it; Playlists opening closes it (change
-/// `per-source-settings-pages`, revision 2026-12-05).
+/// `per-source-settings-pages`, revision 2026-12-05). A `Close` closes it, and
+/// repeating one changes nothing: the pinned Queue view's close effect may run
+/// again while the screen still reads open (code review of PR 1150, finding 3).
 #[test]
 fn the_toggle_command_opens_and_closes_the_snapcast_screen() {
     let mut core = crate::gui_core::GuiCore::new(make_app_stub());
@@ -208,5 +210,12 @@ fn the_toggle_command_opens_and_closes_the_snapcast_screen() {
 
     core.apply_gui_snapcast_command(GuiSnapcastCommand::Toggle);
     core.open_gui_playlists();
+    assert!(!core.gui_snapcast_frame().screen_open);
+
+    core.apply_gui_snapcast_command(GuiSnapcastCommand::Toggle);
+    core.apply_gui_snapcast_command(GuiSnapcastCommand::Close);
+    assert!(!core.gui_snapcast_frame().screen_open);
+
+    core.apply_gui_snapcast_command(GuiSnapcastCommand::Close);
     assert!(!core.gui_snapcast_frame().screen_open);
 }

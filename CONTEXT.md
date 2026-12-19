@@ -512,12 +512,16 @@ The pinned Client window abstraction: the GUI Client's *Pinned window* while the
 _Avoid_: pinned window (bare — reserved for the GUI's surface), pinned area, panel toggle
 
 ### Queue view
-The collapsed pinned state of the Pinned window. It shows the Queue column alone and follows the Queue column width; the collapse control shrinks the window to the 72 px rail inside it. With `[panel]` `reserve` on it pushes the tiled windows aside, and with it off it covers them. A play from the Library and a keyboard focus loss return to it from the Full view. It is GUI pinned state, not the Full view.
+The collapsed pinned state of the Pinned window. It shows the Queue column alone, or the *Mini browse* in its place, and it follows the Queue column width; the collapse control shrinks the window to the 72 px rail inside it. With `[panel]` `reserve` on it pushes the tiled windows aside, and with it off it covers them. It keeps its pick, the Queue or the Mini browse, while the Full view or the rail shows. A header destination press in it browses in place. An accepted play and a keyboard focus loss return to it from the Full view. It is GUI pinned state, not the Full view.
 _Avoid_: collapsed view, collapsed panel, queue mode, panel mode
 
 ### Full view
-The expanded pinned state of the Pinned window. It shows the Library and the Queue column, starts at the natural Wide width, and remembers the last width the user dragged on the window. It always covers the tiled windows, so a view change moves none. A destination press on the active destination and a play from the Library return to the Queue view.
+The expanded pinned state of the Pinned window. It shows the Library and the Queue column, starts at the natural Wide width, and remembers the last width the user dragged on the window. It always covers the tiled windows, so a view change moves none. A drag of the inner edge past the Queue view's maximum width opens it, and no header press opens it. A drag in past its minimum width, an accepted play, a collapse, a press outside the window, and a press on the active destination's tab return to the Queue view. A press outside the window is the keyboard focus loss.
 _Avoid_: expanded view, wide view, library view, panel mode
+
+### Mini browse
+The Queue view's other pick. In the Queue view a header destination pick shows that destination's list in the Queue panel's place, at the Queue view's width. It paints no Library summary panel and no Hero, and a row pick only selects the row. The dropdown's `Queue` row, a second press on the same destination, and an accepted play show the Queue again. Enqueue, a refused play, a remote-control Play, and a press outside the window keep the list. The pick holds while the Full view or the rail shows. It is GUI pinned state, not the Full view.
+_Avoid_: library view, mini library, mini mode, browse view
 
 ### Panel host
 The GUI Client's in-process panel host: pinwin's proxy, linked through pinwin's `embed` library, running on one thread in the `mbv` process ([ADR 0045](docs/adr/0045-the-gui-hosts-pinwin-in-its-own-process.md)). It docks the Pinned window and applies its width, edge, gutters, reserve mode, and focus accent. It is not the external `pinwin` program.
