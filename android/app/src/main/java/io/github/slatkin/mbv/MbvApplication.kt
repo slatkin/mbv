@@ -32,6 +32,10 @@ class MbvApplication : Application() {
         setEnv("XDG_RUNTIME_DIR", runtimeDir.absolutePath)
         setEnv("SSL_CERT_FILE", caBundle.absolutePath)
         deviceName()?.let { setEnv("HOSTNAME", it) }
+        // MpvService may never reach startSnapclient() when the foreground start
+        // is refused, but the UI still reads Snapclient.settings. init is
+        // idempotent, so the service call stays.
+        Snapclient.init(applicationContext)
     }
 
     private fun deviceName(): String? {

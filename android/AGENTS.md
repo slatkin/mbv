@@ -5,7 +5,10 @@ playback) built from `crates/mbv-android/` (Rust `cdylib` + JNI bridge) and its
 Kotlin/Compose app in `android/` (application id `io.github.slatkin.mbv`,
 launcher label `mbvd`). It hosts the in-process `mbvd` Player owner, displays
 Now Playing (or an idle receiver status screen), Queue, and Emby-only Settings
-with temporary LAN web setup; it does not browse libraries. The Gradle project
+with temporary LAN web setup; it does not browse libraries. It also runs an
+always-on snapclient, the Snapcast client
+([Snapclient process](../CONTEXT.md#snapclient-process)).
+The Gradle project
 sits outside the Cargo workspace; the cdylib is cross-compiled from it. Build
 with `make android-apk` from the repository root, never with `cargo` or
 `./gradlew` alone — the Makefile target owns the NDK toolchain environment and
@@ -13,6 +16,14 @@ the `.so` staging step.
 
 The NDK lives at `/opt/android-sdk/ndk/27.0.12077973`. `mbv-android` is outside
 `workspace.default-members`, so host builds never need the Android toolchain.
+
+The build also needs the snapclient sources, which are a git submodule:
+
+```
+git submodule update --init android/snapcast
+```
+
+It needs the Android SDK package `cmake;4.4.5` as well.
 
 ## Build
 
@@ -54,6 +65,7 @@ inside the emulator at `127.0.0.1:9876`.
 Other emulator targets and shortcuts:
 
 - `make android-emu-apk` — assemble the `x86_64` debug APK without installing.
+  It builds snapclient for `x86_64` only.
 - `make android-emu-install` — build and install onto an already-running emulator.
 - Kotlin/Compose-only edits (when `crates/mbv-android` has not changed and
   `jniLibs/x86_64/libmbv_android.so` is already staged):
@@ -72,7 +84,8 @@ TV need the user's approval first (`AGENTS.md`, Tests 5).
 
 For fast single-ABI debug iteration on the Shield TV (`192.168.0.106:5555` by
 default, override with `ANDROID_TV_HOST=<ip:port>`), detect the device ABI,
-build only that Rust target in debug mode, install, and launch in one command:
+build only that Rust target in debug mode, install, and launch in one command
+(snapclient is built for that one ABI only):
 
 ```
 make android-tv-run

@@ -2,6 +2,7 @@
   "Exclude": [
     "^\\.pi/",
     "^target/",
+    "^android/snapcast/",
     "^LICENSES/",
     "OFL",
     "(^|/)LICENSE$",
