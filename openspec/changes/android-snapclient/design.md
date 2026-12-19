@@ -43,7 +43,7 @@ with the environment variables `SAMPLE_RATE` and `FRAMES_PER_BUFFER` set from `A
 
 ### D2. The runner holds a partial wake lock and a Wi-Fi lock while snapclient runs
 
-Without them, the CPU and Wi-Fi go into power save and the audio drops out. The runner holds `PARTIAL_WAKE_LOCK` and a Wi-Fi lock (`WIFI_MODE_FULL_LOW_LATENCY` on API 29 and higher, `WIFI_MODE_FULL_HIGH_PERF` below) with no timeout, from process start to runner stop. cracklepop uses timeouts because a user stops its player. Here the snapclient is always on, so a timeout would only stop the audio at a random time. The manifest adds `android.permission.WAKE_LOCK`.
+Without them, the CPU and Wi-Fi go into power save and the audio drops out. The runner holds `PARTIAL_WAKE_LOCK` and a Wi-Fi lock (`WIFI_MODE_FULL_LOW_LATENCY` on API 29 and higher, `WIFI_MODE_FULL_HIGH_PERF` below) with no timeout, from process start to process stop (also released while the process is not running, for example during the 2 second restart delay). cracklepop uses timeouts because a user stops its player. Here the snapclient is always on, so a timeout would only stop the audio at a random time. The manifest adds `android.permission.WAKE_LOCK`.
 
 ### D3. Server selection: a saved host, else NSD discovery
 

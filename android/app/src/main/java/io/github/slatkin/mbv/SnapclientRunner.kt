@@ -167,6 +167,9 @@ class SnapclientRunner(context: Context) {
             builder.start()
         } catch (error: IOException) {
             Log.e(TAG, "could not start $binary", error)
+            // No process runs, so nothing needs the locks: drop them here, and
+            // the retry takes them again only when it starts a process.
+            releaseLocks()
             scheduleRestart()
             return
         }
