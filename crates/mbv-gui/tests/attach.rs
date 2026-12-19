@@ -11,7 +11,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use mbv_client_core::{App, OwnerState, exclusive_owner_refusal_text, stub_app_with_queue};
-use mbv_gui::attach::{AttachCampaign, CampaignEnd, OwnerSteps, OwnerWait};
+use mbv_gui::attach::{AttachCampaign, CampaignEnd, OwnerSteps, OwnerWait, ensure_owner};
 use mbv_gui::bridge::frame::GuiAttachState;
 use mbv_gui::bridge::keys::KeyTarget;
 use mbv_gui::bridge::layout::{LayoutReport, LayoutSize};
@@ -154,6 +154,18 @@ impl MockSteps {
         }
     }
 
+    /// A mock whose probe reports `state` and queues nothing else: the launch
+    /// check never attaches or waits.
+    fn probing(state: OwnerState) -> Self {
+        Self {
+            find_results: RefCell::new(VecDeque::from([Ok(state)])),
+            attach_results: RefCell::new(VecDeque::new()),
+            wait_ticks: RefCell::new(VecDeque::new()),
+            starts: Cell::new(0),
+            refusal: MOCK_REFUSAL.to_owned(),
+        }
+    }
+
     fn starts(&self) -> usize {
         self.starts.get()
     }
@@ -289,6 +301,24 @@ fn the_generic_attach_error_text_is_exact() {
         harness.attach_states(),
         vec![GuiAttachState::Failed(expected)]
     );
+}
+
+/// The launch check opens no window unless an Owner is there to attach to or
+/// has just started (a launch with a corrupt configuration or an Owner that
+/// would not start used to open a window stuck on "Attaching to the Owner
+/// process").
+#[rstest::rstest]
+#[case::live_owner(OwnerState::Attach, Ok(()), 0)]
+#[case::no_owner(OwnerState::Start, Ok(()), 1)]
+#[case::refusing_owner(OwnerState::Refuse, Err(MOCK_REFUSAL.to_owned()), 0)]
+fn the_launch_check_passes_only_with_an_owner_to_attach_to(
+    #[case] found: OwnerState,
+    #[case] expected: Result<(), String>,
+    #[case] starts: usize,
+) {
+    let steps = MockSteps::probing(found);
+    assert_eq!(ensure_owner(&steps), expected);
+    assert_eq!(steps.starts(), starts);
 }
 
 /// The refusal text comes from the shared `refusal_text` step, byte for byte.

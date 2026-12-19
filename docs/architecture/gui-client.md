@@ -2705,10 +2705,20 @@ to be declared in the app manifest and granted in the capability file, or the
 core never saw it. The window now calls `CoreLink` methods in the same process,
 so no command registry and no grant exist.
 
-## The attach states
+## The launch check and the attach states
+
+Before any window opens, `main` runs the launch check: the configuration must
+load, and `attach::ensure_owner` must find an Owner this Client attaches to or
+start one. A failure logs, reports the text (stderr when stdin is a terminal,
+else a desktop notification), and exits 1 with no window, so no window waits on
+an Owner that never comes. The check stops short of the handshake: an `App` is
+not `Send`, so the handshake runs on the core thread, and a throwaway attach
+could stop an Owner that runs without stay-alive.
 
 Before the attach there is no `App`, so `src/attach.rs` (`AttachCampaign`)
-owns the pre-attach phase on the core thread. It emits `GuiAttachState`
+owns the pre-attach phase on the core thread, for what the handshake
+alone reveals: an Owner that shuts down, a second exclusive Client, or a
+failed attach. It emits `GuiAttachState`
 states — the two refusal texts, the waiting state while an Owner shuts
 down, and the attach-failed text — the same
 texts `startup::run_local_instance` gives the TUI Client. The Owner's

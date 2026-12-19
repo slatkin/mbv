@@ -12,9 +12,9 @@ use std::thread::JoinHandle;
 
 use futures_channel::mpsc::{UnboundedSender, unbounded};
 use mbv_client_core::ACTIVATION_TOKEN_ENV;
-use mbv_config::PanelConfig;
 use mbv_ctrl::OwnerAction;
 use mbv_desktop::launch::notify;
+use mbv_gui::attach::{LibraryOwnerSteps, ensure_owner};
 use mbv_gui::core_thread::{
     CoreInput, FocusWindowSink, PinnedWindowRequest, PinnedWindowSink, QuitSink, SectionSink,
     StopVideoRouteSink, WindowVideoSink,
@@ -160,21 +160,20 @@ fn main() {
     // The startup state (`gui-pin-window` design D4 step 3), loaded once before
     // the event loop: the saved pinned bit, the saved widths, and the `[panel]`
     // settings a pinned window docks with. The core thread reads the same launch
-    // state file itself; that second read is intended. A configuration that
-    // fails to load leaves the panel defaults.
+    // state file itself; that second read is intended.
     let launch_state = mbv_config::load_gui_launch_state().unwrap_or_else(mbv_config::first_launch);
     let widths = mbv_config::load_gui_panel_widths();
-    let panel = match mbv_config::load_config() {
-        Ok(config) => config.panel,
-        Err(error) => {
-            tracing::warn!(
-                target: "gui_pin",
-                error = %error,
-                "configuration failed to load; the panel uses its defaults"
-            );
-            PanelConfig::default()
-        }
+    // The launch check (before any window): a configuration that loads, and an
+    // Owner this Client attaches to or starts. Either failing ends the launch
+    // with its text, so no window waits on an Owner that never comes.
+    let config = match mbv_config::load_config() {
+        Ok(config) => config,
+        Err(error) => refuse_launch(&format!("mbv: configuration failed to load: {error}")),
     };
+    if let Err(error) = ensure_owner(&LibraryOwnerSteps::new(&config)) {
+        refuse_launch(&error);
+    }
+    let panel = config.panel;
     // `--pin` starts the window pinned (the Owner's Tray Pin with no GUI attached
     // launches it so, `gui-pin-window` design D13). A saved pinned bit does the same.
     let pin_at_start = launch_state.pinned || std::env::args().skip(1).any(|arg| arg == "--pin");
@@ -251,6 +250,17 @@ fn focus_attached_gui_window() -> bool {
         unsafe { std::env::set_var(ACTIVATION_TOKEN_ENV, token) };
     }
     false
+}
+
+/// Report a launch that cannot open a window, log it, and exit 1.
+fn refuse_launch(message: &str) -> ! {
+    tracing::error!(
+        name: "gui_startup.launch_refused",
+        target: "gui_startup",
+        message,
+        "the launch check failed; no window opens"
+    );
+    report_owner_action_failure(message)
 }
 
 /// Report a failed Owner action and exit 1: stderr when stdin is a terminal,

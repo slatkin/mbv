@@ -39,6 +39,16 @@ const OWNER_WAIT_LIMIT: Duration = Duration::from_secs(10);
 /// outlives its deadline.
 const STILL_SHUTTING_DOWN: &str = "the local owner is still shutting down; stop the Owner with the Tray's Quit item, or end the `mbv-owner` process.";
 
+/// The text for an Owner program that did not start.
+fn start_failed_text(error: &RemotePlayerError) -> String {
+    format!("failed to start Owner process: {error}")
+}
+
+/// The text for a single-instance probe that failed.
+fn probe_failed_text(error: &io::Error) -> String {
+    format!("single-instance check failed: {error}")
+}
+
 /// One poll of a shutting-down Owner (design D9). Production checks the
 /// campaign's deadline and then probes; the tests inject the outcome. Every
 /// outcome resolves one campaign step, as the TUI's run returns the probe's
@@ -187,9 +197,7 @@ impl<'a> AttachCampaign<'a> {
             match state {
                 OwnerState::Start => {
                     if let Err(error) = self.steps.start(&program) {
-                        return self.park(&GuiAttachState::Failed(format!(
-                            "failed to start Owner process: {error}"
-                        )));
+                        return self.park(&GuiAttachState::Failed(start_failed_text(&error)));
                     }
                 }
                 // A live Owner accepts connections; attach alongside it.
@@ -218,9 +226,7 @@ impl<'a> AttachCampaign<'a> {
     fn initial_state(&mut self) -> Result<OwnerState, CampaignEnd> {
         match self.steps.find() {
             Ok(state) => Ok(state),
-            Err(error) => self.park(&GuiAttachState::Failed(format!(
-                "single-instance check failed: {error}"
-            ))),
+            Err(error) => self.park(&GuiAttachState::Failed(probe_failed_text(&error))),
         }
     }
 
@@ -296,9 +302,9 @@ impl<'a> AttachCampaign<'a> {
             OwnerWait::TimedOut => {
                 self.park(&GuiAttachState::Failed(STILL_SHUTTING_DOWN.to_owned()))
             }
-            OwnerWait::Probe(error) => self.park(&GuiAttachState::Failed(format!(
-                "single-instance check failed: {error}"
-            ))),
+            OwnerWait::Probe(error) => {
+                self.park(&GuiAttachState::Failed(probe_failed_text(&error)))
+            }
         }
     }
 
@@ -397,10 +403,27 @@ impl std::fmt::Debug for AttachCampaign<'_> {
     }
 }
 
+/// The launch check before the window opens: this machine has an Owner the
+/// Client can attach to, or this call started one. `Err` carries the text the
+/// launch reports before it exits, and no window opens. The handshake itself
+/// stays in the campaign on the core thread, because an `App` cannot cross
+/// threads and a throwaway attach could stop an Owner that runs without
+/// stay-alive.
+pub fn ensure_owner(steps: &dyn OwnerSteps) -> Result<(), String> {
+    match steps.find().map_err(|error| probe_failed_text(&error))? {
+        OwnerState::Attach => Ok(()),
+        OwnerState::Refuse => Err(steps.refusal_text()),
+        OwnerState::Start => steps
+            .start(&owner_program())
+            .map_err(|error| start_failed_text(&error)),
+    }
+}
+
 /// The campaign's production steps (design D9): the Client core's public
 /// Owner steps, with the TUI run's one wait deadline for a shutting-down
 /// Owner.
-pub(crate) struct LibraryOwnerSteps<'a> {
+#[derive(Debug)]
+pub struct LibraryOwnerSteps<'a> {
     config: &'a Config,
     /// The wait's deadline, set at the first poll and never reset — the TUI
     /// run's one deadline per launch (`startup::run_local_instance`'s
@@ -410,7 +433,8 @@ pub(crate) struct LibraryOwnerSteps<'a> {
 
 impl<'a> LibraryOwnerSteps<'a> {
     /// The production steps over the campaign's configuration.
-    pub(crate) fn new(config: &'a Config) -> Self {
+    #[must_use]
+    pub fn new(config: &'a Config) -> Self {
         Self {
             config,
             wait_deadline: Cell::new(None),
