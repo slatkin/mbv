@@ -26,7 +26,7 @@
 
 ## 5. Integration
 
-- [ ] 5.1 Run `make format`, `make checks`, and `make test`. Verify that all pass.
+- [x] 5.1 Run `make format`, `make checks`, and `make test`. Verify that all pass.
 
 ## Workflow follow-up
 
