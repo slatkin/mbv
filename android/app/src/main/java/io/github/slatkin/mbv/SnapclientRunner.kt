@@ -27,7 +27,9 @@ import java.util.concurrent.TimeUnit
  * discovery then runs until the runner stops or the user saves a server. When
  * the selected server changes, the runner stops the process and starts it again
  * for the new server. When the process exits, the runner starts it again after
- * a fixed delay of [RESTART_DELAY_SECONDS] seconds.
+ * a fixed delay of [RESTART_DELAY_SECONDS] seconds. When the APK has no
+ * `libsnapclient.so` for the device ABI, the runner runs nothing and keeps
+ * [Snapclient.status] at [SnapclientStatus.NoServer].
  *
  * [start] holds a partial wake lock and a Wi-Fi lock with no timeout, so that
  * the CPU and the Wi-Fi do not sleep while audio plays. [stop] kills the
@@ -56,6 +58,7 @@ class SnapclientRunner(context: Context) {
     // These fields belong to the control thread. The reader thread reads
     // process only to drop a line of a process that already stopped.
     private var started = false
+    private var available = false
     @Volatile
     private var process: Process? = null
     private var reader: Thread? = null
@@ -98,6 +101,15 @@ class SnapclientRunner(context: Context) {
     private fun begin() {
         if (started) return
         started = true
+        val binary = binary()
+        if (!binary.exists()) {
+            // A build without the Snapcast CMake target packs no binary, so the
+            // runner stays off instead of failing a start every 2 seconds.
+            Log.i(TAG, "no $BINARY_NAME for this ABI, snapclient stays off")
+            setStatus(SnapclientStatus.NoServer)
+            return
+        }
+        available = true
         acquireLocks()
         applySelection()
     }
@@ -107,7 +119,7 @@ class SnapclientRunner(context: Context) {
      * only when the selection changed, because a save can report itself twice.
      */
     private fun applySelection() {
-        if (!started) return
+        if (!started || !available) return
         val saved = Snapclient.settings.saved.value
         val wanted = if (saved.host.isNotEmpty()) {
             discovery.stop()
@@ -136,7 +148,7 @@ class SnapclientRunner(context: Context) {
     }
 
     private fun startProcess(server: Selection) {
-        val binary = File(appContext.applicationInfo.nativeLibraryDir, BINARY_NAME)
+        val binary = binary()
         val audio = audioProperties()
         val builder = ProcessBuilder(commandLine(binary, server, audio)).redirectErrorStream(true)
         if (audio != null) {
@@ -175,6 +187,9 @@ class SnapclientRunner(context: Context) {
             "tcp://${server.host}:${server.port}",
         )
     }
+
+    /** The executable that the APK puts in `nativeLibraryDir` (design D7). */
+    private fun binary(): File = File(appContext.applicationInfo.nativeLibraryDir, BINARY_NAME)
 
     /**
      * The device output sample rate and frames per buffer, or null when the
