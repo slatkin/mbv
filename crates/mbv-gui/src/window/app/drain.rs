@@ -15,6 +15,7 @@ use futures_util::StreamExt;
 use crate::bridge::sections::GuiSectionBatch;
 use crate::gui_core::GuiPinCommand;
 use crate::window::activate;
+use crate::window::app::views::MiniView;
 use crate::window::channel::{CoreLink, EventSlot, WindowEvent};
 use crate::window::clock::FiredTimers;
 use crate::window::components::art_image::ArtEvents;
@@ -155,8 +156,10 @@ impl Drain {
             // design D7 *Drawer*).
             WindowEvent::FocusLost { guarded } => {
                 let state = *self.pin_state.peek();
-                if let Some(view) = pinned_focus_loss_view(state, guarded) {
-                    self.pin_state.set(PinState::Pinned { view });
+                if let (PinState::Pinned { pick, .. }, Some(view)) =
+                    (state, pinned_focus_loss_view(state, guarded))
+                {
+                    self.pin_state.set(PinState::Pinned { view, pick });
                 }
             }
             // A re-dock the host accepted and the shell re-created commits the
@@ -165,6 +168,7 @@ impl Drain {
                 let state = if pinned {
                     PinState::Pinned {
                         view: PinnedView::Queue,
+                        pick: MiniView::Queue,
                     }
                 } else {
                     PinState::Unpinned
@@ -248,8 +252,8 @@ impl Drain {
                 let state = *self.pin_state.peek();
                 let view = pinned_play_view(state, played)
                     .or_else(|| pinned_collapse_view(state, collapsed_before, collapsed));
-                if let Some(view) = view {
-                    self.pin_state.set(PinState::Pinned { view });
+                if let (Some(view), PinState::Pinned { pick, .. }) = (view, state) {
+                    self.pin_state.set(PinState::Pinned { view, pick });
                 }
             }
         }

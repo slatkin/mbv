@@ -212,6 +212,7 @@ fn the_queue_row_selects_the_queue_view() {
     let (pin, _view) = mini_press(
         PinState::Pinned {
             view: PinnedView::Full,
+            pick: MiniView::Library,
         },
         MiniView::Library,
         HeaderPress::Queue,
@@ -219,7 +220,8 @@ fn the_queue_row_selects_the_queue_view() {
     assert_eq!(
         pin,
         PinState::Pinned {
-            view: PinnedView::Queue
+            view: PinnedView::Queue,
+            pick: MiniView::Library,
         }
     );
 }

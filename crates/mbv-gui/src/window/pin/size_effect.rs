@@ -67,7 +67,7 @@ pub fn size_request(
     output: Option<(u32, u32)>,
     settings: PinnedSizeSettings,
 ) -> Option<SizeRequest> {
-    let PinState::Pinned { view } = state else {
+    let PinState::Pinned { view, .. } = state else {
         return None;
     };
     let width = match view {
@@ -190,7 +190,8 @@ pub fn use_pinned_size(pin: Signal<PinState>, sections: &Sections, widths: &Pane
         let unknown = matches!(
             pin_state,
             PinState::Pinned {
-                view: PinnedView::Full
+                view: PinnedView::Full,
+                ..
             }
         ) && output.is_none();
         let next = settle_recheck(*recheck.peek(), pinned, unknown, &mut fired, &*clock);

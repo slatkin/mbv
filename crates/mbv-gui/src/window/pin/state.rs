@@ -8,16 +8,24 @@ use num_traits::ToPrimitive;
 
 use super::host::{Edge, Gutters, PanelError, PinAvailability, Reserve};
 use crate::bridge::frame::GuiPanelToggles;
+use crate::window::app::views::MiniView;
 use crate::window::arrangement::{
     LIBRARY_MINI_MAX_WIDTH_PX, LIBRARY_WIDE_MIN_WIDTH_PX, QUEUE_PANEL_WIDTH_PX, queue_column_width,
 };
 use crate::window::resize::DraggedWidths;
 
-/// Whether the window is pinned, and which view a pinned window shows.
+/// Whether the window is pinned, and which view and Queue pick a pinned window
+/// shows (design D1 of `gui-pinned-mini-browse`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PinState {
     Unpinned,
-    Pinned { view: PinnedView },
+    /// The view, and the Queue view's pick: the Queue column or the Mini
+    /// browse. The pick holds while the Full view shows, so a close or a rail
+    /// expand shows it again.
+    Pinned {
+        view: PinnedView,
+        pick: MiniView,
+    },
 }
 
 /// The view a pinned window shows: the Queue column alone, or the Queue and
@@ -35,13 +43,25 @@ pub struct PinnedColumns {
     pub library: bool,
 }
 
-/// The columns a pinned window paints for `view` (design D6). `MiniView` and
-/// the Playlists screen do not change the pick.
+/// The columns a pinned window paints for `view` and `pick` (design D2 of
+/// `gui-pinned-mini-browse`). The Queue view shows the Queue column alone on
+/// the Queue pick, and the Library column in its place on the Library pick.
+/// The Full view shows both columns on either pick.
 #[must_use]
-pub fn pinned_columns(view: PinnedView) -> PinnedColumns {
-    PinnedColumns {
-        queue: true,
-        library: view == PinnedView::Full,
+pub fn pinned_columns(view: PinnedView, pick: MiniView) -> PinnedColumns {
+    match (view, pick) {
+        (PinnedView::Queue, MiniView::Queue) => PinnedColumns {
+            queue: true,
+            library: false,
+        },
+        (PinnedView::Queue, MiniView::Library) => PinnedColumns {
+            queue: false,
+            library: true,
+        },
+        (PinnedView::Full, _) => PinnedColumns {
+            queue: true,
+            library: true,
+        },
     }
 }
 
@@ -93,6 +113,7 @@ fn full_to_queue(state: PinState, when: bool) -> Option<PinnedView> {
     match state {
         PinState::Pinned {
             view: PinnedView::Full,
+            ..
         } if when => Some(PinnedView::Queue),
         _ => None,
     }

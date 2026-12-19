@@ -13,6 +13,7 @@ use super::host::{Edge, Gutters, PanelHost, PinAvailability};
 use super::size_effect::{PinnedSizeSettings, size_request};
 use super::state::{PinState, PinnedView, full_view_width, pinned_reserve};
 use crate::bridge::layout::LayoutSize;
+use crate::window::app::views::MiniView;
 use crate::window::arrangement::{QUEUE_PANEL_MAX_WIDTH_PX, QUEUE_PANEL_WIDTH_PX};
 use crate::window::channel::CoreLink;
 use crate::window::components::panel::{pin_edge_attrs, pin_edge_style};
@@ -126,7 +127,10 @@ impl DragEnv {
         let start = {
             let panel = self.sections.panel.peek();
             size_request(
-                PinState::Pinned { view },
+                PinState::Pinned {
+                    view,
+                    pick: MiniView::Queue,
+                },
                 &panel,
                 &self.widths.dragged(),
                 self.widths.full_view(),

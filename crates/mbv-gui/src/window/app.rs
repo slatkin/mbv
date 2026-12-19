@@ -452,14 +452,14 @@ pub fn App() -> Element {
             return;
         }
         last_reveal_panel.set(next);
-        if matches!(
-            *reveal_pin.peek(),
-            PinState::Pinned {
-                view: PinnedView::Queue
-            }
-        ) {
+        if let PinState::Pinned {
+            view: PinnedView::Queue,
+            pick,
+        } = reveal_pin.cloned()
+        {
             reveal_pin.set(PinState::Pinned {
                 view: PinnedView::Full,
+                pick,
             });
         }
         if *reveal_mini.peek() == MiniView::Queue {
@@ -473,13 +473,13 @@ pub fn App() -> Element {
     // The inner-edge handle paints while the pinned window shows the Queue or
     // the Full view, never on the collapsed rail (design D8).
     let edge_view = match pin_state.cloned() {
-        PinState::Pinned { view } if !panel.collapsed => Some(view),
+        PinState::Pinned { view, .. } if !panel.collapsed => Some(view),
         PinState::Pinned { .. } | PinState::Unpinned => None,
     };
     let header_hidden = pinned && panel.collapsed;
     let (queue_visible, library_visible) = match pin_state.cloned() {
-        PinState::Pinned { view } => {
-            let columns = pinned_columns(view);
+        PinState::Pinned { view, pick } => {
+            let columns = pinned_columns(view, pick);
             (columns.queue, panel_shows && columns.library)
         }
         PinState::Unpinned => (
@@ -780,7 +780,7 @@ mod drain;
 mod pointer;
 mod render;
 mod reset;
-mod views;
+pub mod views;
 
 #[cfg(test)]
 mod tests;

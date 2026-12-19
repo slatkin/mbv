@@ -13,6 +13,7 @@ use super::host::{PanelHost, PanelOptions};
 use super::request::redock_options;
 use super::state::{PinState, PinnedView};
 use crate::bridge::frame::GuiPanelToggles;
+use crate::window::app::views::MiniView;
 use crate::window::resize::{DraggedWidths, saved_width_px};
 
 /// The startup pin context. It is cloneable so the launch and the root can hold
@@ -126,13 +127,14 @@ pub fn open_startup_pin(start: &PinStart, host: &dyn PanelHost) -> bool {
     }
 }
 
-/// The root's initial pin state (D10): the Queue view when the startup pin was
-/// accepted, otherwise unpinned.
+/// The root's initial pin state (D10): the Queue view with the Queue pick when
+/// the startup pin was accepted, otherwise unpinned.
 #[must_use]
 pub fn initial_pin_state(start: &PinStart) -> PinState {
     if start.accepted() {
         PinState::Pinned {
             view: PinnedView::Queue,
+            pick: MiniView::Queue,
         }
     } else {
         PinState::Unpinned

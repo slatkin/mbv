@@ -37,7 +37,7 @@ pub(crate) fn header_screen(
 /// on a destination tab shows the Library in its place. Every other
 /// arrangement shows both columns, so only Mini reads this value.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum MiniView {
+pub enum MiniView {
     /// The Queue column alone, the mounted value.
     #[default]
     Queue,
@@ -108,9 +108,10 @@ pub(crate) fn destination_pressed(
         HeaderPress::Destination(pressed) => current_tab == Some(pressed),
         HeaderPress::Playlists { screen_shows } => screen_shows,
         HeaderPress::Queue => {
-            if matches!(state, PinState::Pinned { .. }) {
+            if let PinState::Pinned { pick, .. } = state {
                 pin_state.set(PinState::Pinned {
                     view: PinnedView::Queue,
+                    pick,
                 });
             } else if arrangement == GuiArrangement::Mini {
                 view.set(MiniView::Queue);
@@ -118,9 +119,10 @@ pub(crate) fn destination_pressed(
             return;
         }
     };
-    if let PinState::Pinned { view: pinned } = state {
+    if let PinState::Pinned { view: pinned, pick } = state {
         pin_state.set(PinState::Pinned {
             view: pinned_destination_view(pinned, already_active),
+            pick,
         });
         return;
     }

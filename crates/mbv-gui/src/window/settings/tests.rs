@@ -21,6 +21,7 @@ use crate::bridge::frame::settings::{
 };
 use crate::bridge::keys::{DomKey, DomModifiers, KeyTarget};
 use crate::core_thread::CoreInput;
+use crate::window::app::views::MiniView;
 use crate::window::channel::CoreLink;
 use crate::window::pin::host::PinAvailability;
 use crate::window::pin::state::{PinState, PinnedView};
@@ -84,7 +85,10 @@ fn build_store(tx: mpsc::Sender<CoreInput>, pinned: Option<PinnedFixture>) -> Se
     let Some(pinned) = pinned else {
         return state;
     };
-    let pin = Signal::new(PinState::Pinned { view: pinned.view });
+    let pin = Signal::new(PinState::Pinned {
+        view: pinned.view,
+        pick: MiniView::Queue,
+    });
     let sections = Sections::with_panel_config(pinned.panel);
     state.with_pin(PinnedSettings::new(pin, sections, Some(pinned.host)))
 }
