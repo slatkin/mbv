@@ -762,7 +762,7 @@ Text SHALL use one family, Lexend Deca, which SHALL ship with the GUI Client, an
 
 ### Requirement: The GUI presents the Library panel beside the Queue panel
 
-The GUI Client SHALL present the Library panel and the Queue panel in one window. The Library panel's content, arrangement, and states SHALL follow the Library artboard of the design canvas, not the TUI Client. Neither panel SHALL hold a focus: a press in either panel SHALL act at once, and keys SHALL go to the pointer target (the requirement "Keys go to the pointer target"). While both panels show, the Library panel SHALL be at the left window edge and the Queue panel's column SHALL be at the right window edge. While the Queue panel is collapsed to its rail, the rail SHALL be at the right window edge.
+The GUI Client SHALL present the Library panel and the Queue panel in one window. The Library panel's content, arrangement, and states SHALL follow the Library artboard of the design canvas, not the TUI Client. Neither panel SHALL hold a focus: a press in either panel SHALL act at once, and keys SHALL go to the pointer target (the requirement "Keys go to the pointer target"). While both panels show, the Queue panel's column SHALL be at the left window edge and the Library panel SHALL be to its right, at the right window edge. While the Queue panel is collapsed to its rail, the rail SHALL be at the left window edge.
 
 #### Scenario: Both panels show
 
@@ -771,18 +771,18 @@ The GUI Client SHALL present the Library panel and the Queue panel in one window
 - **THEN** the Library panel and the Queue panel both show
 - **AND** neither panel shows as focused
 
-#### Scenario: The Queue column is at the right window edge
+#### Scenario: The Queue column is at the left window edge
 
 - **GIVEN** the window is wide enough for both panels
 - **WHEN** the GUI Client window is open
-- **THEN** the Library panel starts at the left window edge
-- **AND** the Queue panel's column ends at the right window edge, to the right of the Library panel
+- **THEN** the Queue panel's column starts at the left window edge
+- **AND** the Library panel is to its right and reaches the right window edge
 
-#### Scenario: The collapsed rail is at the right window edge
+#### Scenario: The collapsed rail is at the left window edge
 
 - **GIVEN** the window is wide enough for both panels
 - **WHEN** the user collapses the Queue panel to its rail
-- **THEN** the rail ends at the right window edge, to the right of the Library panel
+- **THEN** the rail starts at the left window edge, to the left of the Library panel
 - **AND** the rail's expand control points toward the Library panel
 
 #### Scenario: The GUI Client starts with configured Services
@@ -1511,7 +1511,7 @@ An Upcoming item in the Shows summary panel SHALL NOT select into the Hero, play
 
 ### Requirement: The panel widths persist across launches
 
-The Queue panel's column width and the Wide Hero pane's width that the user dragged SHALL persist across launches of the GUI Client, and a double-click SHALL reset a divider to its default and save the default. A saved width that is missing or unreadable SHALL fall back to the default. A drag of the Queue divider toward the left window edge SHALL make the Queue column wider. A drag of the Hero divider to the left SHALL make the Hero pane wider. A list width saved by an earlier GUI Client SHALL load as no width. A width saved before the columns changed sides SHALL load as the same column's width.
+The Queue panel's column width and the Wide Hero pane's width that the user dragged SHALL persist across launches of the GUI Client, and a double-click SHALL reset a divider to its default and save the default. A saved width that is missing or unreadable SHALL fall back to the default. A drag of the Queue divider to the right SHALL make the Queue column wider. A drag of the Hero divider to the left SHALL make the Hero pane wider. A list width saved by an earlier GUI Client SHALL load as no width. A width saved before the columns changed sides SHALL load as the same column's width.
 
 #### Scenario: A dragged divider survives a restart
 
@@ -1519,16 +1519,16 @@ The Queue panel's column width and the Wide Hero pane's width that the user drag
 - **WHEN** the GUI Client starts again
 - **THEN** the Hero pane opens at 300 px
 
-#### Scenario: A drag to the left widens the Queue column
+#### Scenario: A drag to the right widens the Queue column
 
 - **GIVEN** both panels show, the Queue panel is not collapsed, and a Queue column 50 px wider is inside the allowed width range
-- **WHEN** the user drags the Queue divider 50 px to the left
+- **WHEN** the user drags the Queue divider 50 px to the right
 - **THEN** the Queue column is 50 px wider and the Library column is 50 px narrower
 
-#### Scenario: A drag to the right widens the list
+#### Scenario: A drag to the left widens the list
 
 - **GIVEN** the Library column width is Wide, the height guard holds, the Hero pane shows, and the Queue column is 50 px wider than its minimum
-- **WHEN** the user drags the Queue divider 50 px to the right
+- **WHEN** the user drags the Queue divider 50 px to the left
 - **THEN** the Queue column is 50 px narrower, the list is 50 px wider, and the Hero pane keeps its width
 
 #### Scenario: A drag to the left widens the Hero pane
@@ -1547,7 +1547,7 @@ The Queue panel's column width and the Wide Hero pane's width that the user drag
 
 - **GIVEN** an earlier GUI Client saved a Queue column width of 460 px
 - **WHEN** the GUI Client starts
-- **THEN** the Queue column at the right window edge opens at 460 px
+- **THEN** the Queue column at the left window edge opens at 460 px
 
 ### Requirement: The GUI Client keeps its own launch location
 
@@ -3009,7 +3009,7 @@ No Hero SHALL show playback progress: no progress bar, no resume position, and n
 
 ### Requirement: The Hero pane width stays in its range
 
-The Wide Hero pane SHALL be 368 px wide by default and SHALL NOT be narrower: a drag SHALL hold its width between 368 px and 468 px, and never wider than the Library column width less 320 px, so a Library column too narrow for the pane and the list gives the pane its minimum. A double-click on the Hero divider SHALL reset the width to 368 px. A saved width SHALL be held in the same range again when the Library column narrows. The Playlists screen's tree column SHALL keep its own 260 px default and its 220 px to 368 px range on the Hero divider's saved width.
+The Wide Hero pane SHALL be 368 px wide by default and SHALL NOT be narrower: a drag SHALL hold its width between 368 px and 568 px, and never wider than the Library column width less 320 px, so a Library column too narrow for the pane and the list gives the pane its minimum. A double-click on the Hero divider SHALL reset the width to 368 px. A saved width SHALL be held in the same range again when the Library column narrows. The Playlists screen's tree column SHALL keep its own 260 px default and its 220 px to 368 px range on the Hero divider's saved width.
 
 #### Scenario: A double-click resets the Hero pane
 
@@ -3021,7 +3021,7 @@ The Wide Hero pane SHALL be 368 px wide by default and SHALL NOT be narrower: a 
 
 - **GIVEN** the Library column is 1100 px wide
 - **WHEN** the user drags the Hero divider so the pane widens
-- **THEN** the Hero pane stops at 468 px
+- **THEN** the Hero pane stops at 568 px
 
 #### Scenario: The Hero pane stops at its minimum
 

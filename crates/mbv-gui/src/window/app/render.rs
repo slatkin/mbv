@@ -100,7 +100,7 @@ pub(super) fn library_column(
 ) -> Element {
     if visible && screen == Some(SlotScreen::Playlists) {
         // The Playlists screen takes the Library panel's slot, with the Queue
-        // to its right.
+        // to its left.
         rsx! {
             PlaylistsScreen {
                 arrangement,
@@ -109,7 +109,7 @@ pub(super) fn library_column(
             }
         }
     } else if visible && screen == Some(SlotScreen::Snapcast) {
-        // The Snapcast screen takes the same slot, with the Queue to its right.
+        // The Snapcast screen takes the same slot, with the Queue to its left.
         rsx! {
             SnapcastScreen {
                 library_column: widths.library_column,

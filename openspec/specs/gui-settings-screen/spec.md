@@ -64,7 +64,7 @@ While the Settings screen is open, the GUI Client SHALL show the Settings sideba
 
 #### Scenario: The sidebar stays at the left window edge
 
-- **GIVEN** the window shows the Queue panel at the right window edge
+- **GIVEN** the window shows the Queue panel at the left window edge
 - **WHEN** the user opens the Settings screen
 - **THEN** the Settings sidebar starts at the left window edge
 - **AND** the section content is to the right of the sidebar

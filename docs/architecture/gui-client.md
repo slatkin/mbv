@@ -1020,7 +1020,7 @@ with `library_visible` or `pinned`, and `QueueFooter` paints its collapse
 control on the same condition): an unpinned queue-only window has nothing to
 give the freed width to, so the toggle stays in the core and paints nothing
 there. A pinned window's width is the rail's own. Beside the Library panel it wins over every size and paints
-the 72 px rail at the window's right edge: a progress ring around the
+the 72 px rail at the window's left edge: a progress ring around the
 artwork, play/pause, next, the
 remaining time, and a control that expands the panel again. A pinned
 window's rail also paints the quick toggle bar (user request 2026-12-14): a
@@ -1700,8 +1700,8 @@ collection dropdown.
 
 ## The Library panel
 
-The GUI paints a Library panel in the column at the left window edge,
-beside the Queue panel in the column at the right window edge
+The GUI paints a Library panel in the column at the right window edge,
+beside the Queue panel in the column at the left window edge
 (`src/window/components/library.rs`). It follows the design canvas's Library artboard, not
 the TUI: the GUI does not keep parity with the TUI, and the TUI does not change
 ([ADR 0036](../adr/0036-gui-library-panel-owns-its-interaction-state.md)). The panel's interaction state lives in the window content, and the
@@ -2352,7 +2352,7 @@ takes every pixel the pane leaves. The Queue column holds between its 400 px
 artboard and the bigger of 720 px and 40% of the window's width, and never past
 the width that leaves the Library column its 480 px Mini threshold (the pinned
 Queue view, with no Library column, keeps an 800 px cap), and the Hero pane
-holds between 368 px and 468 px, never wider than the room the list keeps at its
+holds between 368 px and 568 px, never wider than the room the list keeps at its
 320 px minimum, so a Library column too narrow for both gives the pane its
 minimum. The Playlists screen's tree column shares the Hero divider and its
 saved width, and holds its own 260 px default between 220 px and 368 px.
@@ -2520,7 +2520,7 @@ window never forms a chord string and the two Clients cannot disagree on one
 chord's spelling.
 
 The Playlists screen is not a Settings section. It is its own main-UI screen:
-it takes the Library panel's slot under the top bar, with the Queue to its right.
+it takes the Library panel's slot under the top bar, with the Queue to its left.
 The saved playlists paint as a tree (one open playlist at a time, as the core holds
 one), and the hero beside the tree is the picked row's control set — Play, Shuffle,
 Add, Rename, Refresh, and Delete for a playlist; Play, Shuffle, and Add for an

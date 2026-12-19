@@ -237,7 +237,7 @@ The pinned window SHALL dock at the `[panel] side` edge, left or right, with the
 
 - **GIVEN** `[panel] side` is `left`
 - **WHEN** the pinned window opens the Full view
-- **THEN** the Library is at the output's left edge and the Queue panel is to its right
+- **THEN** the Queue panel is at the output's left edge and the Library is to its right
 
 #### Scenario: Left dock changes in one step
 

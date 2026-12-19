@@ -23,7 +23,7 @@ The GUI Client SHALL show each presented toast as a card that floats at the bott
 
 - **GIVEN** the Library panel and the Queue column show
 - **WHEN** a toast is presented
-- **THEN** a card shows the toast at the bottom-right of the window, over the Queue column
+- **THEN** a card shows the toast at the bottom-right of the window, over the Library column
 - **AND** the Library list and the footer line do not move or change
 
 #### Scenario: A toast arrives while the Settings screen shows

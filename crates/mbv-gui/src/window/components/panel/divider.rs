@@ -39,7 +39,7 @@ pub enum DividerName {
     /// The Queue panel's column.
     Queue,
     /// The Wide arrangement's Hero pane (design D1 of
-    /// `gui-library-first-layout`): the column left of the list.
+    /// `gui-library-first-layout`): the pane right of the list.
     Hero,
 }
 
