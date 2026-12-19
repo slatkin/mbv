@@ -40,9 +40,9 @@ Note: during this group the app can compile without any screen that shows the st
 
 ## 6. Integration checks
 
-- [ ] 6.1 Run `make android-apk` and `make android-lint`. Verify that both pass and that `unzip -l` of the APK lists `libsnapclient.so` for `arm64-v8a`, `armeabi-v7a`, and `x86_64`.
-- [ ] 6.2 Run `make editorconfig`, `make format-check`, and `make docs-links`. Verify that all three pass.
-- [ ] 6.3 Check that the status markers of design D4 still exist in `android/snapcast/client/controller.cpp` with `rg -n "ServerSettings - buffer:|Reconnecting|Error receiving next message|Time sync request failed" android/snapcast/client/controller.cpp`. Verify that each marker matches at least one line.
+- [x] 6.1 Run `make android-apk` and `make android-lint`. Verify that both pass and that `unzip -l` of the APK lists `libsnapclient.so` for `arm64-v8a`, `armeabi-v7a`, and `x86_64`.
+- [x] 6.2 Run `make editorconfig`, `make format-check`, and `make docs-links`. Verify that all three pass.
+- [x] 6.3 Check that the status markers of design D4 still exist in `android/snapcast/client/controller.cpp` with `rg -n "ServerSettings - buffer:|Reconnecting|Error receiving next message|Time sync request failed" android/snapcast/client/controller.cpp`. Verify that each marker matches at least one line.
 
 ## Workflow follow-up
 
