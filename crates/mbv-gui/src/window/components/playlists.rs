@@ -43,7 +43,7 @@ use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::{ListStates, RenameDraft};
 use crate::window::menu_anchor::MenuAnchor;
-use crate::window::resize::PanelWidthsStore;
+use crate::window::resize::{PLAYLISTS_TREE_RANGE, PanelWidthsStore};
 use crate::window::sections::{SectionRef, Sections};
 
 /// The row the hero shows and a menu addresses: a playlist, or one item of the
@@ -315,7 +315,11 @@ pub fn PlaylistsScreen(props: PlaylistsScreenProps) -> Element {
                     name: DividerName::Hero,
                     width: props.list_width,
                     on_drag: move |width| {
-                        drag_widths.drag_hero_width(width, props.library_column);
+                        drag_widths.drag_hero_width(
+                            width,
+                            props.library_column,
+                            PLAYLISTS_TREE_RANGE,
+                        );
                     },
                     on_reset: move |()| {
                         reset_widths.reset_hero_width();

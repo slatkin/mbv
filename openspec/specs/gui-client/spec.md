@@ -1541,7 +1541,7 @@ The Queue panel's column width and the Wide Hero pane's width that the user drag
 
 - **GIVEN** an earlier GUI Client saved a list width of 420 px and no Hero pane width
 - **WHEN** the GUI Client starts
-- **THEN** the Hero pane opens at 260 px and the list fills the rest of the Library column
+- **THEN** the Hero pane opens at 368 px and the list fills the rest of the Library column
 
 #### Scenario: A saved Queue width keeps its column
 
@@ -3009,30 +3009,30 @@ No Hero SHALL show playback progress: no progress bar, no resume position, and n
 
 ### Requirement: The Hero pane width stays in its range
 
-The Wide Hero pane SHALL be 260 px wide by default. A drag SHALL hold its width between 220 px and 368 px, and never wider than the Library column width less 320 px, so the list keeps its 320 px in a narrow Library column. A double-click on the Hero divider SHALL reset the width to 260 px. A saved width SHALL be held in the same range again when the Library column narrows.
+The Wide Hero pane SHALL be 368 px wide by default and SHALL NOT be narrower: a drag SHALL hold its width between 368 px and 468 px, and never wider than the Library column width less 320 px, so a Library column too narrow for the pane and the list gives the pane its minimum. A double-click on the Hero divider SHALL reset the width to 368 px. A saved width SHALL be held in the same range again when the Library column narrows. The Playlists screen's tree column SHALL keep its own 260 px default and its 220 px to 368 px range on the Hero divider's saved width.
 
 #### Scenario: A double-click resets the Hero pane
 
-- **GIVEN** the user dragged the Hero pane to 340 px
+- **GIVEN** the user dragged the Hero pane to 420 px
 - **WHEN** the user double-clicks the Hero divider
-- **THEN** the Hero pane is 260 px wide and 260 px is saved
-
-#### Scenario: The Hero pane keeps the list its minimum
-
-- **GIVEN** the Library column is 660 px wide
-- **WHEN** the user drags the Hero divider far to the right
-- **THEN** the Hero pane stops at 340 px and the list keeps 320 px
+- **THEN** the Hero pane is 368 px wide and 368 px is saved
 
 #### Scenario: The Hero pane stops at its cap
 
-- **GIVEN** the Library column is 900 px wide
-- **WHEN** the user drags the Hero divider far to the right
-- **THEN** the Hero pane stops at 368 px
+- **GIVEN** the Library column is 1100 px wide
+- **WHEN** the user drags the Hero divider so the pane widens
+- **THEN** the Hero pane stops at 468 px
 
 #### Scenario: The Hero pane stops at its minimum
 
-- **WHEN** the user drags the Hero divider far to the left
-- **THEN** the Hero pane stops at 220 px
+- **WHEN** the user drags the Hero divider so the pane narrows
+- **THEN** the Hero pane stops at 368 px
+
+#### Scenario: The Playlists tree column keeps its range
+
+- **GIVEN** the Playlists screen paints in Wide
+- **WHEN** the user drags its divider so the tree column widens
+- **THEN** the tree column stops at 368 px and the saved width holds 368 px
 
 ### Requirement: The Hero pane is absent without a Hero
 

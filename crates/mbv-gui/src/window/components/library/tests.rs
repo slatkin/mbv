@@ -1,6 +1,6 @@
 //! Headless test of the Library composite's painted structure (design D1 of
-//! `gui-library-first-layout`): Wide paints the Hero region, its divider, then
-//! the list region, and the section's own Hero fact decides whether the pane
+//! `gui-library-first-layout`): Wide paints the list region, its divider, then
+//! the Hero region, and the section's own Hero fact decides whether the pane
 //! paints at all. The regions' looks are the stylesheet's work, so no test
 //! opens a window, sleeps, or reaches the core.
 
@@ -34,6 +34,13 @@ use crate::window::menu_anchor::MenuAnchor;
 use crate::window::resize::PanelWidthsStore;
 use crate::window::sections::{SectionRef, Sections};
 use crate::window::test_fixture::{MountedBoxes, attribute_values, marked_values, poll_until_idle};
+
+/// The Hero pane's painted width, in pixels: a width the user dragged it to.
+const HERO_WIDTH: f32 = 420.0;
+
+/// The Library column the panel paints in, in pixels: wide enough for the Hero
+/// pane and the list's minimum.
+const LIBRARY_COLUMN: f32 = 900.0;
 
 /// The one list the fixture's section carries: a flat list with no row, so the
 /// test reads the panel's regions and never a row's own structure.
@@ -143,7 +150,11 @@ fn panel(props: FixtureProps) -> Element {
         main {
             style: "display: flex; flex-direction: column; height: 800px;",
             div { class: "flex h-full min-h-0 w-full min-w-0 flex-col",
-                LibraryPanel { arrangement }
+                LibraryPanel {
+                    arrangement,
+                    hero_width: HERO_WIDTH,
+                    library_column: LIBRARY_COLUMN,
+                }
             }
         }
     }
@@ -226,19 +237,20 @@ impl Fixture {
 }
 
 /// Contract (user request 2026-12-15): the Wide Library panel paints the list
-/// region followed by the fixed-width, non-resizable Hero region on the right
-/// (with no divider); a section that carries no Hero paints the list alone.
+/// region, the Hero divider, then the Hero region on the right; a section that
+/// carries no Hero paints the list alone, with no pane and no divider.
 #[rstest]
-#[case::a_hero_paints_its_pane_after_the_list(true, &["list", "hero"])]
-#[case::no_hero_leaves_the_list_alone(false, &["list"])]
+#[case::a_hero_paints_its_pane_after_the_list(true, &["list", "hero"], &["hero"])]
+#[case::no_hero_leaves_the_list_alone(false, &["list"], &[])]
 fn the_wide_library_paints_the_hero_pane_after_the_list(
     #[case] hero: bool,
     #[case] regions: &'static [&'static str],
+    #[case] dividers: &'static [&'static str],
 ) {
     let fixture = Fixture::built(GuiArrangement::Wide, hero);
 
     assert_eq!(fixture.values("data-library-region"), regions);
-    assert_eq!(fixture.values("data-divider"), Vec::<String>::new());
+    assert_eq!(fixture.values("data-divider"), dividers);
 }
 
 /// Contract (user request 2026-12-08): the Wide Hero pane carries its own
@@ -295,6 +307,11 @@ fn the_hero_footer_collapses_the_pane_to_its_rail() {
         fixture.values("data-library-hero-collapsed"),
         Vec::<String>::new(),
         "the expanded pane did not drop the collapsed rail"
+    );
+    assert_eq!(
+        fixture.values("data-divider"),
+        ["hero"],
+        "the expanded pane did not mount its divider again"
     );
     assert_eq!(
         marked_values(&fixture.doc, "data-hero-footer-collapse", "aria-label"),

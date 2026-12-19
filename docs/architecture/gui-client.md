@@ -2347,14 +2347,16 @@ breakpoint changes because the store sits at the window root, and every drag is
 saved to `gui-panel-widths.toml` in the state directory, so the next launch
 reads the widths back; a corrupt value falls back to the defaults, and a `list`
 width an earlier window saved loads as no width, because it measured the other
-column. The Hero pane defaults to 260 px, and the list takes every pixel the
-pane leaves. The Queue column holds between its 400 px artboard and the bigger
-of 720 px and 40% of the window's width, and never past the width that leaves
-the Library column its 480 px Mini threshold (the pinned Queue view, with no
-Library column, keeps an 800 px cap), and the Hero pane holds between 220 px and
-368 px, never wider than the room the list keeps at its 320 px minimum, so a
-drag squeezes no pane away.
-`panelWidths` resolves the two painted widths and the Library column they
+column. The Hero pane defaults to 368 px and is never narrower, so the list
+takes every pixel the pane leaves. The Queue column holds between its 400 px
+artboard and the bigger of 720 px and 40% of the window's width, and never past
+the width that leaves the Library column its 480 px Mini threshold (the pinned
+Queue view, with no Library column, keeps an 800 px cap), and the Hero pane
+holds between 368 px and 468 px, never wider than the room the list keeps at its
+320 px minimum, so a Library column too narrow for both gives the pane its
+minimum. The Playlists screen's tree column shares the Hero divider and its
+saved width, and holds its own 260 px default between 220 px and 368 px.
+`panelWidths` resolves the three painted widths and the Library column they
 leave, and the arrangement classifies that same value, so a drag paints the
 geometry the thresholds measure and the two never disagree. A divider takes
 no width in the row: its 6 px grab band overlays the seam through negative

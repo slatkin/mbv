@@ -14,7 +14,10 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use mbv_config::GuiPanelWidths;
 use rstest::rstest;
 
-use super::{DraggedWidths, PanelWidthsStore, WidthsSaver, clamp_hero_width, panel_widths};
+use super::{
+    DraggedWidths, LIBRARY_HERO_RANGE, PLAYLISTS_TREE_RANGE, PaneRange, PanelWidthsStore,
+    WidthsSaver, clamp_hero_width, panel_widths,
+};
 use crate::bridge::frame::GuiPanelToggles;
 use crate::window::arrangement::{GuiArrangement, library_arrangement};
 use crate::window::layout::viewport_layout_size;
@@ -117,24 +120,24 @@ fn a_dragged_width_is_saved_and_read_back_on_the_next_start() {
     let mut store = fixture.store.clone();
     let _doc = &mut fixture.doc;
 
-    store.drag_hero_width(300.0, 1400.0);
+    store.drag_hero_width(420.0, 1400.0, LIBRARY_HERO_RANGE);
 
     assert_eq!(
         fixture.saved(),
         vec![GuiPanelWidths {
             queue: None,
-            hero: Some(300),
+            hero: Some(420),
             full_view: None,
         }]
     );
     // The next start reads the saved widths back (D14).
     let mut next_start = built_store(GuiPanelWidths {
         queue: None,
-        hero: Some(300),
+        hero: Some(420),
         full_view: None,
     });
     let _doc = &mut next_start.doc;
-    assert_eq!(next_start.store.dragged().hero, Some(300.0));
+    assert_eq!(next_start.store.dragged().hero, Some(420.0));
 }
 
 /// Contract 9 (the `gui-settings-screen` reset): a new `uiResetEpoch` — the
@@ -152,7 +155,7 @@ fn a_new_ui_reset_epoch_resets_both_widths() {
         "the first value only seeds it"
     );
     store.drag_queue_width(500.0, 1600.0);
-    store.drag_hero_width(500.0, 1200.0);
+    store.drag_hero_width(500.0, 1200.0, LIBRARY_HERO_RANGE);
     store.drag_full_view_width(960.0);
     assert_eq!(fixture.saved().last().and_then(|w| w.full_view), Some(960));
 
@@ -186,22 +189,29 @@ fn a_pinned_queue_drag_clamps_to_the_queue_panel_range(
     assert_eq!(store.dragged().queue, Some(expected));
 }
 
-/// Design D2, and user direction 2026-12-07: the Hero pane width is held
-/// between the pane's own minimum and its 368 px cap, and never past the room
-/// the list column keeps at its minimum, so a drag narrows neither pane away,
-/// and a wide window leaves the extra width to the list.
+/// Design D2, and the Hero divider's two consumers (user request 2026-12-15):
+/// a drag width is held between the ends of the range its pane names — the Wide
+/// Hero pane's 368 px default and minimum up to its 468 px cap, the Playlists
+/// tree column's 220..368 px — and never past the room the list column keeps at
+/// its minimum, so a drag squeezes no pane away and Playlists keeps its range.
 #[rstest]
-#[case::below_the_minimum(100.0, 1000.0, 220.0)]
-#[case::inside_the_range(300.0, 1000.0, 300.0)]
-#[case::above_the_fixed_cap(600.0, 1400.0, 368.0)]
-#[case::above_the_columns_room(300.0, 560.0, 240.0)]
-#[case::a_narrow_column(260.0, 500.0, 220.0)]
+#[case::the_hero_pane_below_its_minimum(LIBRARY_HERO_RANGE, 300.0, 1200.0, 368.0)]
+#[case::the_hero_pane_inside_its_range(LIBRARY_HERO_RANGE, 420.0, 1200.0, 420.0)]
+#[case::the_hero_pane_above_its_cap(LIBRARY_HERO_RANGE, 600.0, 1600.0, 468.0)]
+#[case::the_hero_pane_past_the_lists_room(LIBRARY_HERO_RANGE, 468.0, 700.0, 380.0)]
+#[case::the_hero_pane_in_a_narrow_column(LIBRARY_HERO_RANGE, 468.0, 600.0, 368.0)]
+#[case::the_playlists_tree_below_its_minimum(PLAYLISTS_TREE_RANGE, 100.0, 1000.0, 220.0)]
+#[case::the_playlists_tree_above_its_cap(PLAYLISTS_TREE_RANGE, 600.0, 1400.0, 368.0)]
 fn a_hero_drag_clamps_to_the_pane_range(
+    #[case] range: PaneRange,
     #[case] dragged_width: f32,
     #[case] library_column: f32,
     #[case] expected: f32,
 ) {
-    assert_eq!(clamp_hero_width(dragged_width, library_column), expected);
+    assert_eq!(
+        clamp_hero_width(dragged_width, library_column, range),
+        expected
+    );
 }
 
 /// Contract 10 (the live resize jerk of `e978b31aa`, D9): the size the launch

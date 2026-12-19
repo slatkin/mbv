@@ -104,7 +104,7 @@ pub(super) fn library_column(
         rsx! {
             PlaylistsScreen {
                 arrangement,
-                list_width: widths.hero,
+                list_width: widths.playlists_tree,
                 library_column: widths.library_column,
             }
         }
@@ -117,7 +117,11 @@ pub(super) fn library_column(
         }
     } else if visible && has_library_list {
         rsx! {
-            LibraryPanel { arrangement }
+            LibraryPanel {
+                arrangement,
+                hero_width: widths.hero,
+                library_column: widths.library_column,
+            }
         }
     } else {
         rsx! {}

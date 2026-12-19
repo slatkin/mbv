@@ -1,10 +1,11 @@
 //! The two dividers (`replace-tauri-with-blitz` D9, D14; the port of
 //! `lib/bridge/resize.ts`): the Queue panel's column and the Wide
-//! arrangement's Hero pane are resized by dragging. The widths persist
-//! across launches: a drag end and a double-click reset write them through
-//! `mbv-config`'s `gui-panel-widths.toml` (D14), and the next start reads them
-//! back. A width the user dragged also outlives tab and breakpoint changes,
-//! because the store lives at the root as a context value.
+//! arrangement's Hero pane are resized by dragging — the Hero divider sizes
+//! the Hero pane, or the Playlists screen's tree column in its place. The
+//! widths persist across launches: a drag end and a double-click reset write
+//! them through `mbv-config`'s `gui-panel-widths.toml` (D14), and the next
+//! start reads them back. A width the user dragged also outlives tab and
+//! breakpoint changes, because the store lives at the root as a context value.
 //!
 //! Every painted width resolves here, so the columns the window paints and
 //! the width the arrangement classifies are one value: a drag can never paint
@@ -28,19 +29,35 @@ use crate::window::arrangement::{
 };
 use crate::window::input::f32_from_f64;
 
-/// The Hero pane's default width: the pane the Wide arrangement paints to the
-/// left of the list.
-pub const HERO_PANE_DEFAULT_WIDTH_PX: f32 = 260.0;
+/// A divider's width range: the width its pane paints before a drag, and the
+/// range a drag holds it in. Two consumers share one stored width and one
+/// divider, so each names its own range.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PaneRange {
+    /// The width the pane paints before the user drags it, and after a reset.
+    pub default: f32,
+    /// The pane's narrowest dragged width.
+    pub min: f32,
+    /// The pane's widest dragged width.
+    pub max: f32,
+}
 
-/// The Hero pane's narrowest: 220 px, so the pane keeps its own column beside
-/// the list.
-pub const HERO_PANE_MIN_WIDTH_PX: f32 = 220.0;
+/// The Wide arrangement's Hero pane, the Library's: the 368 px it painted
+/// fixed (user direction 2026-12-07) is both its default and its narrowest, so
+/// a drag only widens it, and 468 px is its widest.
+pub const LIBRARY_HERO_RANGE: PaneRange = PaneRange {
+    default: 368.0,
+    min: 368.0,
+    max: 468.0,
+};
 
-/// The Hero pane's widest: 368 px, the width the list column started from
-/// before the Hero took its place (user direction 2026-12-07). The pane holds
-/// one image and one column of facts, so a wider pane only stretches them,
-/// and the list takes every pixel above this.
-pub const HERO_PANE_MAX_WIDTH_PX: f32 = 368.0;
+/// The Playlists screen's tree column, which shares the stored `hero` width:
+/// the canvas's 260 px until the user drags, held between 220 px and 368 px.
+pub const PLAYLISTS_TREE_RANGE: PaneRange = PaneRange {
+    default: 260.0,
+    min: 220.0,
+    max: 368.0,
+};
 
 /// The list column's narrowest: the canvas's 320 px index.
 pub const LIBRARY_LIST_MIN_WIDTH_PX: f32 = 320.0;
@@ -57,7 +74,9 @@ pub const DIVIDER_WIDTH_PX: f32 = 6.0;
 pub struct DraggedWidths {
     /// The Queue column's dragged width, `None` at its default.
     pub queue: Option<f32>,
-    /// The Hero pane's dragged width, `None` at its default.
+    /// The Hero divider's dragged width, which the Wide Hero pane and the
+    /// Playlists screen's tree column share: `None` while it holds the default
+    /// of whichever of them paints.
     pub hero: Option<f32>,
 }
 
@@ -80,14 +99,14 @@ pub fn clamp_queue_width(width: f32, container_width: f32) -> f32 {
     width.round().clamp(QUEUE_PANEL_WIDTH_PX, max)
 }
 
-/// A Hero pane width held between the pane's own minimum and its 368 px cap,
-/// and never wider than the room the list column keeps at its minimum. A
-/// Library column too narrow for both panes gives the Hero its minimum.
+/// A Hero divider's width held between the ends of `range`, and never wider
+/// than the room the list column keeps at its minimum: a Library column too
+/// narrow for the pane and the list gives the pane its minimum.
 #[must_use]
-pub fn clamp_hero_width(width: f32, library_column: f32) -> f32 {
+pub fn clamp_hero_width(width: f32, library_column: f32, range: PaneRange) -> f32 {
     let room = library_column.round() - LIBRARY_LIST_MIN_WIDTH_PX;
-    let max = HERO_PANE_MIN_WIDTH_PX.max(HERO_PANE_MAX_WIDTH_PX.min(room));
-    width.round().clamp(HERO_PANE_MIN_WIDTH_PX, max)
+    let max = range.min.max(range.max.min(room));
+    width.round().clamp(range.min, max)
 }
 
 /// The widths the window paints, and the Library column the Queue column
@@ -98,6 +117,10 @@ pub struct PanelWidths {
     pub queue: f32,
     /// The Hero pane's painted width, which only Wide paints.
     pub hero: f32,
+    /// The Playlists screen's painted tree-column width, which only Wide
+    /// paints. It shares the Hero divider's stored width and reads it in its
+    /// own range.
+    pub playlists_tree: f32,
     /// The Library column's width: the container minus the Queue column.
     pub library_column: f32,
 }
@@ -123,8 +146,14 @@ pub fn panel_widths(
     PanelWidths {
         queue,
         hero: clamp_hero_width(
-            dragged.hero.unwrap_or(HERO_PANE_DEFAULT_WIDTH_PX),
+            dragged.hero.unwrap_or(LIBRARY_HERO_RANGE.default),
             library_column,
+            LIBRARY_HERO_RANGE,
+        ),
+        playlists_tree: clamp_hero_width(
+            dragged.hero.unwrap_or(PLAYLISTS_TREE_RANGE.default),
+            library_column,
+            PLAYLISTS_TREE_RANGE,
         ),
         library_column,
     }
@@ -205,10 +234,13 @@ impl PanelWidthsStore {
         self.save();
     }
 
-    /// A drag on the Hero pane's divider: the pane's new width, held inside
-    /// the Library column the Queue panel leaves, and saved (D14).
-    pub fn drag_hero_width(&mut self, width: f32, library_column: f32) {
-        self.hero.set(Some(clamp_hero_width(width, library_column)));
+    /// A drag on the Hero pane's divider: the pane's new width, held in
+    /// `range` and inside the Library column the Queue panel leaves, and saved
+    /// (D14). The Playlists screen's tree column shares the stored width and
+    /// passes its own range.
+    pub fn drag_hero_width(&mut self, width: f32, library_column: f32, range: PaneRange) {
+        self.hero
+            .set(Some(clamp_hero_width(width, library_column, range)));
         self.save();
     }
 
