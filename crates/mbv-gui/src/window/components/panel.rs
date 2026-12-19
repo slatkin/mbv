@@ -130,6 +130,7 @@ pub fn Panel(props: PanelProps) -> Element {
                             snapcast: bar.snapcast,
                             on_destination_opened: bar.on_destination_opened,
                             mini: bar.mini,
+                            queue_active: bar.queue_active,
                         }
                     }
                 }
@@ -154,6 +155,7 @@ pub fn Panel(props: PanelProps) -> Element {
                             snapcast: bar.snapcast,
                             on_destination_opened: bar.on_destination_opened,
                             mini: bar.mini,
+                            queue_active: bar.queue_active,
                         }
                     }
                     div {

@@ -15,9 +15,10 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
 use super::{
-    BarSlot, HeaderScreen, LibraryTopBar, PLAYLISTS_DROPDOWN_KEY, close_available,
-    destination_rows, press_pins, settings_press, snapcast_toggle_icon,
+    BarSlot, HeaderPress, HeaderScreen, LibraryTopBar, PLAYLISTS_DROPDOWN_KEY, QUEUE_DROPDOWN_KEY,
+    close_available, destination_rows, press_pins, settings_press, snapcast_toggle_icon,
 };
+use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::bridge::settings::GuiSettingsCommand;
 use crate::core_thread::CoreInput;
 use crate::window::app::SnapcastToggleFacts;
@@ -85,6 +86,8 @@ struct FixtureProps {
     snapcast: SnapcastToggleFacts,
     /// Whether the Mini arrangement holds.
     mini: bool,
+    /// Whether the Queue view shows in Mini.
+    queue_active: bool,
 }
 
 /// The root: provides the contexts the header reads, then paints the header.
@@ -95,6 +98,7 @@ fn header_app(props: FixtureProps) -> Element {
         screen,
         snapcast,
         mini,
+        queue_active,
     } = props;
     let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
     let list_sender = sender.clone();
@@ -127,6 +131,7 @@ fn header_app(props: FixtureProps) -> Element {
             screen,
             snapcast,
             mini,
+            queue_active,
         }
     }
 }
@@ -171,6 +176,7 @@ fn built_with_snapcast_facts(
                 screen,
                 snapcast,
                 mini: false,
+                queue_active: false,
             },
         ),
         DocumentConfig {
@@ -374,6 +380,7 @@ fn mini_view_moves_playlists_into_dropdown_and_omits_search() {
                     play_here: false,
                 },
                 mini: true,
+                queue_active: false,
             },
         ),
         DocumentConfig::default(),
@@ -383,11 +390,158 @@ fn mini_view_moves_playlists_into_dropdown_and_omits_search() {
     assert!(!presents(&doc, "[data-library-search-control]"));
     assert!(presents(&doc, "[data-library-destinations-trigger]"));
 
-    let rows = destination_rows(&[], None, true);
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].label, "Playlists");
-    assert_eq!(rows[0].key.as_deref(), Some(PLAYLISTS_DROPDOWN_KEY));
-    assert_eq!(rows[0].mark, Some(super::MenuMark::Radio(true)));
+    let rows = destination_rows(&[], None, false, true);
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].label, "Queue");
+    assert_eq!(rows[0].key.as_deref(), Some(QUEUE_DROPDOWN_KEY));
+    assert_eq!(rows[0].mark, Some(super::MenuMark::Radio(false)));
+    assert_eq!(rows[1].label, "Playlists");
+    assert_eq!(rows[1].key.as_deref(), Some(PLAYLISTS_DROPDOWN_KEY));
+    assert_eq!(rows[1].mark, Some(super::MenuMark::Radio(true)));
+}
+
+/// Contract (user request 2026-12-19): the Mini destination dropdown lists
+/// QUEUE first, marks it while the Queue view shows, and names it in the
+/// trigger; the trigger and the rows display uppercase.
+#[test]
+fn mini_dropdown_marks_queue_first_and_names_it_while_the_queue_shows() {
+    const APP_CSS: &str = include_str!("../../../../assets/app.generated.css");
+    assert!(
+        APP_CSS.contains(
+            "[data-library-destinations-menu] [data-menu-row],[data-library-destinations-trigger]{text-transform:uppercase}"
+        ),
+        "the Mini destination menu and trigger are not uppercase in app.generated.css"
+    );
+
+    let tabs = vec![
+        GuiLibraryTabFrame {
+            position: 1,
+            label: "Music".to_owned(),
+        },
+        GuiLibraryTabFrame {
+            position: 2,
+            label: "Movies".to_owned(),
+        },
+    ];
+    let rows = destination_rows(&tabs, Some(1), true, true);
+    let labels: Vec<&str> = rows.iter().map(|row| row.label.as_str()).collect();
+    assert_eq!(labels, ["Queue", "Music", "Movies", "Playlists"]);
+    let selected: Vec<bool> = rows
+        .iter()
+        .map(|row| row.mark == Some(super::MenuMark::Radio(true)))
+        .collect();
+    assert_eq!(selected, [true, false, false, false]);
+
+    let (sender, _receiver) = mpsc::channel::<CoreInput>();
+    let mut doc = DioxusDocument::new(
+        VirtualDom::new_with_props(
+            header_app,
+            FixtureProps {
+                sender,
+                panel_host: false,
+                screen: None,
+                snapcast: SnapcastToggleFacts {
+                    enabled: true,
+                    configured: false,
+                    play_here: false,
+                },
+                mini: true,
+                queue_active: true,
+            },
+        ),
+        DocumentConfig::default(),
+    );
+    doc.initial_build();
+    assert_eq!(
+        text_of(
+            &doc,
+            "[data-library-destinations-trigger] [data-control-label]"
+        )
+        .as_deref(),
+        Some("Queue")
+    );
+}
+
+/// The text the first node matching `selector` paints, if any.
+fn text_of(doc: &DioxusDocument, selector: &str) -> Option<String> {
+    let dom = doc.inner();
+    let id = dom
+        .query_selector(selector)
+        .expect("the selector is valid")?;
+    dom.get_node(id).map(blitz_dom::Node::text_content)
+}
+
+/// The props of the destination-row selection harness.
+#[derive(Clone)]
+struct SelectProps {
+    key: &'static str,
+    press: mpsc::Sender<HeaderPress>,
+    facts: mpsc::Sender<(bool, Vec<CoreInput>)>,
+}
+
+/// One mounted dropdown selector: select `key` and report the header press, the
+/// closed state, and the core inputs it sent.
+fn select_app(props: SelectProps) -> Element {
+    let SelectProps { key, press, facts } = props;
+    let (core_tx, core_rx) = mpsc::channel::<CoreInput>();
+    let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
+    let state = use_hook(move || {
+        let state = LibraryState::new(
+            Sections::new(),
+            CoreLink::new(core_tx),
+            Memo::new(|| 0.0),
+            clock,
+        );
+        state.toggle_destinations_dropdown();
+        state
+    });
+    let state_after = state.clone();
+    use_hook(move || {
+        let press_for_cb = press.clone();
+        let on_press = Callback::new(move |value: HeaderPress| {
+            let _ = press_for_cb.send(value);
+        });
+        let menu = super::destinations_dropdown(&state, &[], None, false, false, Some(on_press));
+        (menu.dropdown.on_select)(key.to_owned());
+        let closed = !state_after.ui.peek().destinations.is_open();
+        let sent: Vec<CoreInput> = core_rx.try_iter().collect();
+        let _ = facts.send((closed, sent));
+    });
+    rsx! {
+        div { "selector" }
+    }
+}
+
+/// Contract (user request 2026-12-19): a QUEUE row press closes the destination
+/// dropdown, closes the Playlists screen, and reports the Queue press.
+#[test]
+fn the_queue_row_closes_the_dropdown_and_reports_the_queue_press() {
+    let (press_tx, press_rx) = mpsc::channel();
+    let (facts_tx, facts_rx) = mpsc::channel();
+    let mut doc = DioxusDocument::new(
+        VirtualDom::new_with_props(
+            select_app,
+            SelectProps {
+                key: QUEUE_DROPDOWN_KEY,
+                press: press_tx,
+                facts: facts_tx,
+            },
+        ),
+        DocumentConfig::default(),
+    );
+    doc.initial_build();
+    assert_eq!(press_rx.try_recv().ok(), Some(HeaderPress::Queue));
+    let (closed, sent) = facts_rx.try_recv().expect("the selector ran");
+    assert!(closed, "the destination dropdown stayed open");
+    assert!(
+        matches!(
+            sent.as_slice(),
+            [CoreInput::Playlists(
+                crate::gui_core::GuiPlaylistsCommand::Close
+            )]
+        ),
+        "the QUEUE press sent no Playlists close: {sent:?}"
+    );
 }
 
 /// The `attribute` an element matching `selector` paints, if it paints one.

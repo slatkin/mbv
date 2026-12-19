@@ -19,8 +19,9 @@
 //!
 //! In the Mini arrangement the destination tabs paint as one dropdown in the
 //! strip's place (user request 2026-11-25): the trigger names the current tab,
-//! and its rows are the same tabs in the same order. The Home and Playlists
-//! icons stay beside it.
+//! and its rows are the same tabs in the same order. QUEUE leads the rows, and
+//! the trigger and QUEUE row show while the Queue column shows (user request
+//! 2026-12-19). The Home and Playlists icons stay beside it.
 //!
 //! The Search control sits at the bar's right end, before the Settings
 //! control (user request 2026-11-19). It paints a Search icon at rest, and the
@@ -88,6 +89,8 @@ pub enum HeaderPress {
     Destination(usize),
     /// The Playlists icon, with whether its screen shows before the press.
     Playlists { screen_shows: bool },
+    /// The Mini destination dropdown's QUEUE row.
+    Queue,
 }
 
 /// A screen the window shows in place of the Library panel, which the bar
@@ -138,6 +141,10 @@ pub struct LibraryTopBarProps {
     /// Whether the Mini arrangement holds: the tabs paint as one dropdown.
     #[props(default)]
     pub mini: bool,
+    /// Whether the Queue view shows in Mini: the destination dropdown marks
+    /// QUEUE and its trigger names it.
+    #[props(default)]
+    pub queue_active: bool,
 }
 
 /// The destination dropdown's trigger label while no tab is current (Home,
@@ -147,57 +154,56 @@ const DESTINATIONS_LABEL: &str = "Libraries";
 /// Key for the Playlists entry inside the Mini destination dropdown.
 const PLAYLISTS_DROPDOWN_KEY: &str = "playlists";
 
-/// The destination dropdown's rows: one per tab in catalog order, plus
-/// Playlists (since the Playlists icon is hidden in Mini view).
-fn destination_rows(
-    tabs: &[GuiLibraryTabFrame],
-    current_tab: Option<usize>,
-    playlists_active: bool,
-) -> Vec<MenuEntry> {
-    let mut entries: Vec<MenuEntry> = tabs
-        .iter()
-        .map(|tab| {
-            let selected = !playlists_active && Some(tab.position) == current_tab;
-            MenuEntry {
-                label: tab.label.clone(),
-                key: Some(tab.position.to_string()),
-                mark: Some(MenuMark::Radio(selected)),
-                mark_attrs: vec![Attribute::new(
-                    "data-library-destinations-mark",
-                    "",
-                    None,
-                    false,
-                )],
-                flags: chosen_flags(selected),
-                attrs: vec![Attribute::new(
-                    "data-library-destinations-row",
-                    tab.position.to_string(),
-                    None,
-                    false,
-                )],
-                ..MenuEntry::default()
-            }
-        })
-        .collect();
-    entries.push(MenuEntry {
-        label: "Playlists".to_owned(),
-        key: Some(PLAYLISTS_DROPDOWN_KEY.to_owned()),
-        mark: Some(MenuMark::Radio(playlists_active)),
+/// Key for the Queue entry inside the Mini destination dropdown.
+const QUEUE_DROPDOWN_KEY: &str = "queue";
+
+/// One destination row, marked as the selected radio row.
+fn destination_row(label: String, key: String, selected: bool) -> MenuEntry {
+    let row_key = key.clone();
+    MenuEntry {
+        label,
+        key: Some(key),
+        mark: Some(MenuMark::Radio(selected)),
         mark_attrs: vec![Attribute::new(
             "data-library-destinations-mark",
             "",
             None,
             false,
         )],
-        flags: chosen_flags(playlists_active),
+        flags: chosen_flags(selected),
         attrs: vec![Attribute::new(
             "data-library-destinations-row",
-            PLAYLISTS_DROPDOWN_KEY,
+            row_key,
             None,
             false,
         )],
         ..MenuEntry::default()
-    });
+    }
+}
+
+/// The destination dropdown's rows: Queue first, then one per tab in catalog
+/// order, then Playlists (since the Playlists icon is hidden in Mini view).
+fn destination_rows(
+    tabs: &[GuiLibraryTabFrame],
+    current_tab: Option<usize>,
+    queue_active: bool,
+    playlists_active: bool,
+) -> Vec<MenuEntry> {
+    let mut entries = Vec::with_capacity(tabs.len() + 2);
+    entries.push(destination_row(
+        "Queue".to_owned(),
+        QUEUE_DROPDOWN_KEY.to_owned(),
+        queue_active,
+    ));
+    entries.extend(tabs.iter().map(|tab| {
+        let selected = !queue_active && !playlists_active && Some(tab.position) == current_tab;
+        destination_row(tab.label.clone(), tab.position.to_string(), selected)
+    }));
+    entries.push(destination_row(
+        "Playlists".to_owned(),
+        PLAYLISTS_DROPDOWN_KEY.to_owned(),
+        !queue_active && playlists_active,
+    ));
     entries
 }
 
@@ -207,10 +213,13 @@ fn destinations_dropdown(
     library: &LibraryState,
     tabs: &[GuiLibraryTabFrame],
     current_tab: Option<usize>,
+    queue_active: bool,
     playlists_active: bool,
     on_destination_opened: Option<Callback<HeaderPress>>,
 ) -> BarMenu {
-    let label = if playlists_active {
+    let label = if queue_active {
+        "Queue".to_owned()
+    } else if playlists_active {
         "Playlists".to_owned()
     } else {
         tabs.iter()
@@ -225,6 +234,15 @@ fn destinations_dropdown(
     let select_library = library.clone();
     let on_select = Callback::new(move |key: String| {
         select_library.close_destinations_dropdown();
+        if key == QUEUE_DROPDOWN_KEY {
+            // A destination row closes the Playlists screen before its view
+            // opens; QUEUE does the same.
+            select_library.link.playlists(GuiPlaylistsCommand::Close);
+            if let Some(opened) = on_destination_opened {
+                opened.call(HeaderPress::Queue);
+            }
+            return;
+        }
         if key == PLAYLISTS_DROPDOWN_KEY {
             open_playlists(&select_library, playlists_active, on_destination_opened);
             return;
@@ -237,7 +255,7 @@ fn destinations_dropdown(
     BarMenu::new(LibraryDropdownProps {
         label,
         open,
-        entries: destination_rows(tabs, current_tab, playlists_active),
+        entries: destination_rows(tabs, current_tab, queue_active, playlists_active),
         aria_label: "Library destination",
         trigger_attr: "data-library-destinations-trigger",
         menu_attr: "data-library-destinations-menu",
@@ -510,6 +528,7 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
     let playlists_library = library.clone();
     let playlists_opened = props.on_destination_opened;
     let playlists_active = props.screen == Some(HeaderScreen::Playlists);
+    let queue_active = props.queue_active && props.screen.is_none();
     let playlists = route_icon(
         ControlGlyph::Playlists,
         "Playlists",
@@ -526,6 +545,7 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
             &library,
             &props.tabs,
             props.current_tab,
+            queue_active,
             playlists_active,
             props.on_destination_opened,
         ))

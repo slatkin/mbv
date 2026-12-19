@@ -9,7 +9,7 @@ use mbv_core::service_runtime::ServiceState;
 use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::components::library_top_bar::{HOME_POSITION, HeaderPress, HeaderScreen};
-use crate::window::pin::state::{PinState, pinned_destination_view};
+use crate::window::pin::state::{PinState, PinnedView, pinned_destination_view};
 use crate::window::sections::Sections;
 
 /// The screen the window shows in place of the Library panel (design D2, D8):
@@ -89,9 +89,11 @@ pub(crate) fn library_column_shows(
 /// place: while the Library shows, a press on the already active destination's
 /// own control — its tab, or the Home icon while the Home content is present —
 /// puts the Queue back, so that control is the Queue/Library toggle there. The
-/// Playlists screen never moves the Mini pick (`painted_view` shows it), so its
-/// press leaves the pick alone, and closing the screen returns to it. Every
-/// other arrangement paints both columns, so the press leaves the view alone.
+/// Mini destination dropdown's QUEUE row selects the Queue view in both pinned
+/// and unpinned windows. The Playlists screen never moves the Mini pick
+/// (`painted_view` shows it), so its press leaves the pick alone, and closing
+/// the screen returns to it. Every other arrangement paints both columns, so
+/// the press leaves the view alone.
 pub(crate) fn destination_pressed(
     arrangement: GuiArrangement,
     pin_state: &mut Signal<PinState>,
@@ -100,12 +102,22 @@ pub(crate) fn destination_pressed(
     current_tab: Option<usize>,
     home_active: bool,
 ) {
+    let state = *pin_state.peek();
     let already_active = match press {
         HeaderPress::Destination(HOME_POSITION) => home_active,
         HeaderPress::Destination(pressed) => current_tab == Some(pressed),
         HeaderPress::Playlists { screen_shows } => screen_shows,
+        HeaderPress::Queue => {
+            if matches!(state, PinState::Pinned { .. }) {
+                pin_state.set(PinState::Pinned {
+                    view: PinnedView::Queue,
+                });
+            } else if arrangement == GuiArrangement::Mini {
+                view.set(MiniView::Queue);
+            }
+            return;
+        }
     };
-    let state = *pin_state.peek();
     if let PinState::Pinned { view: pinned } = state {
         pin_state.set(PinState::Pinned {
             view: pinned_destination_view(pinned, already_active),

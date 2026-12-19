@@ -33,6 +33,7 @@ pub(super) fn top_bar_props(
     header: HeaderFacts,
     screen: Option<HeaderScreen>,
     mini: bool,
+    queue_active: bool,
     on_destination_opened: Callback<HeaderPress>,
 ) -> LibraryTopBarProps {
     LibraryTopBarProps {
@@ -49,6 +50,7 @@ pub(super) fn top_bar_props(
         snapcast: header.snapcast,
         on_destination_opened: Some(on_destination_opened),
         mini,
+        queue_active: queue_active && screen.is_none(),
     }
 }
 
@@ -57,12 +59,13 @@ pub(super) fn top_bar(
     header: HeaderFacts,
     screen: Option<HeaderScreen>,
     mini: bool,
+    queue_active: bool,
     on_destination_opened: Callback<HeaderPress>,
 ) -> Element {
     if !visible {
         return rsx! {};
     }
-    let props = top_bar_props(header, screen, mini, on_destination_opened);
+    let props = top_bar_props(header, screen, mini, queue_active, on_destination_opened);
     rsx! {
         LibraryTopBar {
             tabs: props.tabs,
@@ -72,6 +75,7 @@ pub(super) fn top_bar(
             snapcast: props.snapcast,
             on_destination_opened: props.on_destination_opened,
             mini: props.mini,
+            queue_active: props.queue_active,
         }
     }
 }

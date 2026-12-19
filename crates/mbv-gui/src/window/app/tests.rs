@@ -13,7 +13,7 @@
 //! ([`note_panel_ui_reset`]). No test opens a window, sleeps, or reaches the
 //! core.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -24,9 +24,13 @@ use mbv_config::GuiPanelWidths;
 
 use super::drain::drain_queued;
 use super::reset::note_panel_ui_reset;
+use super::views::{MiniView, destination_pressed};
 use crate::bridge::frame::GuiPanelToggles;
 use crate::bridge::sections::GuiSectionBatch;
+use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::WindowEvent;
+use crate::window::components::library_top_bar::HeaderPress;
+use crate::window::pin::state::{PinState, PinnedView};
 use crate::window::resize::PanelWidthsStore;
 use crate::window::sections::Sections;
 
@@ -141,6 +145,83 @@ fn the_ui_reset_effect_settles() {
         config: mbv_config::PanelConfig::default(),
     });
     assert!(fixture.settles(), "the effect did not settle after a reset");
+}
+
+/// The props of the header-press harness.
+#[derive(Clone)]
+struct PressProps {
+    pin: PinState,
+    view: MiniView,
+    press: HeaderPress,
+    result: Rc<RefCell<Option<(PinState, MiniView)>>>,
+}
+
+/// One header press in a Mini window: reports the resulting pin and Mini view.
+fn press_app(props: PressProps) -> Element {
+    let PressProps {
+        pin,
+        view,
+        press,
+        result,
+    } = props;
+    let mut pin_signal = use_signal(move || pin);
+    let mut view_signal = use_signal(move || view);
+    use_hook(move || {
+        destination_pressed(
+            GuiArrangement::Mini,
+            &mut pin_signal,
+            &mut view_signal,
+            press,
+            None,
+            false,
+        );
+        result
+            .borrow_mut()
+            .replace((pin_signal.cloned(), view_signal.cloned()));
+    });
+    rsx! {
+        div { "press-harness" }
+    }
+}
+
+/// Run one header press in a Mini window and return the resulting state.
+fn mini_press(pin: PinState, view: MiniView, press: HeaderPress) -> (PinState, MiniView) {
+    let result = Rc::new(RefCell::new(None));
+    let mut vdom = VirtualDom::new_with_props(
+        press_app,
+        PressProps {
+            pin,
+            view,
+            press,
+            result: Rc::clone(&result),
+        },
+    );
+    vdom.rebuild_in_place();
+    result.borrow_mut().take().expect("the press harness ran")
+}
+
+/// Contract (user request 2026-12-19): the Mini destination dropdown's QUEUE
+/// row selects the Queue view in an unpinned Mini window, and the Queue view in
+/// a pinned window.
+#[test]
+fn the_queue_row_selects_the_queue_view() {
+    let (pin, view) = mini_press(PinState::Unpinned, MiniView::Library, HeaderPress::Queue);
+    assert_eq!(pin, PinState::Unpinned);
+    assert_eq!(view, MiniView::Queue);
+
+    let (pin, _view) = mini_press(
+        PinState::Pinned {
+            view: PinnedView::Full,
+        },
+        MiniView::Library,
+        HeaderPress::Queue,
+    );
+    assert_eq!(
+        pin,
+        PinState::Pinned {
+            view: PinnedView::Queue
+        }
+    );
 }
 
 /// The event's kind, for the drain tests' order assertions.

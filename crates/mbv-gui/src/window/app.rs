@@ -488,6 +488,7 @@ pub fn App() -> Element {
         ),
     };
     let two_columns = queue_visible && library_visible;
+    let queue_active = queue_visible && !library_visible;
     // The global header's facts (design D7) and its press (design D8): the
     // header reports which destination it opened, and the window flips the
     // same view the panel row reads. The active facts the press reads are this
@@ -570,8 +571,15 @@ pub fn App() -> Element {
     let top_bar_in_library = !settings_open && two_columns;
     let top_bar_in_queue = !settings_open && !two_columns && queue_visible;
     let mini_bar = arrangement == GuiArrangement::Mini;
-    let queue_mini_bar = (top_bar_in_queue && !header_hidden)
-        .then(|| top_bar_props(header.clone(), screen, true, on_destination_opened));
+    let queue_mini_bar = (top_bar_in_queue && !header_hidden).then(|| {
+        top_bar_props(
+            header.clone(),
+            screen,
+            true,
+            queue_active,
+            on_destination_opened,
+        )
+    });
 
     rsx! {
         {root_style_element()}
@@ -671,6 +679,7 @@ pub fn App() -> Element {
                             header.clone(),
                             screen,
                             mini_bar,
+                            queue_active,
                             on_destination_opened,
                         )}
                     }
@@ -715,6 +724,7 @@ pub fn App() -> Element {
                                         header,
                                         screen,
                                         false,
+                                        queue_active,
                                         on_destination_opened,
                                     )}
                                     {library_column(
