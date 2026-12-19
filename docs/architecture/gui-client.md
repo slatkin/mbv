@@ -193,8 +193,8 @@ pure rule `pinned_header_press` in `pin/state.rs`, and the edge handle writes
 it through `pinned_drag_snap` in `pin/edge_handle.rs`. The pick effects
 (`src/window/app/pinned_pick.rs`) write the Library pick when the Playlists or
 Snapcast screen opens, and the Find in Library reveal writes it in place. None
-of them touches the Mini pick (`MiniView`), so an unpin returns to the pre-pin
-Mini pick.
+of them touches the Mini pick (`MiniView`) while the window is pinned, so an
+unpin returns to the pre-pin Mini pick.
 
 The columns follow the view and the pick, through `pinned_columns`:
 

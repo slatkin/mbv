@@ -64,22 +64,33 @@ pub struct PinnedColumns {
 /// The columns a pinned window paints for `view` and `pick` (design D2 of
 /// `gui-pinned-mini-browse`). The Queue view shows the Queue column alone on
 /// the Queue pick, and the Library column in its place on the Library pick.
-/// The Full view shows both columns on either pick.
+/// The Full view shows both columns on either pick. `collapsed` is the
+/// `panel` section's collapse bit: the rail paints the Queue panel's rail
+/// whatever the pick, so the Queue column shows alone. `panel_shows` is the
+/// Library panel's presence fact: the Library column needs its content, and
+/// with none the Queue column shows alone, as the unpinned window's fallback
+/// does.
 #[must_use]
-pub fn pinned_columns(view: PinnedView, pick: MiniView) -> PinnedColumns {
-    match (view, pick) {
-        (PinnedView::Queue, MiniView::Queue) => PinnedColumns {
+pub fn pinned_columns(
+    view: PinnedView,
+    pick: MiniView,
+    collapsed: bool,
+    panel_shows: bool,
+) -> PinnedColumns {
+    if collapsed {
+        return PinnedColumns {
             queue: true,
             library: false,
-        },
-        (PinnedView::Queue, MiniView::Library) => PinnedColumns {
-            queue: false,
-            library: true,
-        },
-        (PinnedView::Full, _) => PinnedColumns {
-            queue: true,
-            library: true,
-        },
+        };
+    }
+    let (queue, library) = match (view, pick) {
+        (PinnedView::Queue, MiniView::Queue) => (true, false),
+        (PinnedView::Queue, MiniView::Library) => (false, true),
+        (PinnedView::Full, _) => (true, true),
+    };
+    PinnedColumns {
+        queue: queue || !panel_shows,
+        library: panel_shows && library,
     }
 }
 

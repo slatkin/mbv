@@ -5,7 +5,7 @@
 
 use rstest::rstest;
 
-use super::{ScreensOpen, pick_on_open, screen_close_needed};
+use super::{ScreensOpen, mini_pick_on_reveal, pick_on_open, screen_close_needed};
 use crate::window::app::render::SlotScreen;
 use crate::window::app::views::MiniView;
 use crate::window::pin::state::{PinState, PinnedView};
@@ -129,4 +129,18 @@ fn the_full_view_keeps_the_open_screen() {
         screen_close_needed(full_view(), playlists_open(), playlists_open()),
         None
     );
+}
+
+/// Contract (design D7): a Find in Library reveal moves the unpinned window's
+/// `MiniView` pick, and leaves the signal untouched while pinned, so the pick
+/// the window held before the pin returns on unpin (code review of PR 1150,
+/// finding 4).
+#[rstest]
+#[case::the_unpinned_window_takes_the_library_pick(PinState::Unpinned, Some(MiniView::Library))]
+#[case::the_pinned_window_leaves_the_mini_pick_alone(queue_view(), None)]
+fn a_reveal_moves_the_mini_pick_while_unpinned_only(
+    #[case] state: PinState,
+    #[case] expected: Option<MiniView>,
+) {
+    assert_eq!(mini_pick_on_reveal(state, MiniView::Queue), expected);
 }

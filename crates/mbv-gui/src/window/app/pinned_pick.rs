@@ -54,6 +54,18 @@ fn pick_on_open(state: PinState, opened: bool) -> Option<PinState> {
         .then_some(PinState::queue_view(MiniView::Library))
 }
 
+/// The unpinned `MiniView` pick a Find in Library reveal writes, if any (design
+/// D7): the Library, taken only from the Queue. A pinned window leaves the
+/// signal untouched, so the pick the window held before the pin returns when it
+/// unpins.
+#[must_use]
+fn mini_pick_on_reveal(state: PinState, current: MiniView) -> Option<MiniView> {
+    match (state, current) {
+        (PinState::Unpinned, MiniView::Queue) => Some(MiniView::Library),
+        (PinState::Unpinned, MiniView::Library) | (PinState::Pinned { .. }, _) => None,
+    }
+}
+
 /// The screen the pinned window closes this pass (design D4): the Queue view
 /// with the Queue pick paints no screen, so a screen that shows there stays
 /// hidden, the header still marks it active, and its next press would close it
@@ -89,7 +101,8 @@ pub(super) fn use_pinned_pick_effects(
     // Find in Library browses in place (design D7): the Queue view takes the
     // Library pick, so the destination's list shows in the Mini browse instead
     // of the Full view opening. A pinned Full view already shows the Library,
-    // and the unpinned window keeps its own `MiniView` rule.
+    // and the unpinned window keeps its own `MiniView` rule: the signal stays
+    // untouched while pinned, so the pre-pin pick returns on unpin.
     let mut last_reveal_panel = use_signal(|| 0u64);
     let reveal_library = sections.library;
     let mut reveal_pin = pin_state;
@@ -107,11 +120,12 @@ pub(super) fn use_pinned_pick_effects(
         }
         last_reveal_panel.set(next);
         let state = *reveal_pin.peek();
+        let mini_pick = *reveal_mini.peek();
         if let Some(pick) = pick_on_open(state, true) {
             reveal_pin.set(pick);
         }
-        if *reveal_mini.peek() == MiniView::Queue {
-            reveal_mini.set(MiniView::Library);
+        if let Some(pick) = mini_pick_on_reveal(state, mini_pick) {
+            reveal_mini.set(pick);
         }
     });
 
@@ -138,7 +152,10 @@ pub(super) fn use_pinned_pick_effects(
     // A screen the Queue pick hides closes (design D4): the Queue view paints
     // the Queue column alone, so the screen would stay open and unpainted. One
     // effect on the pin state and the screens' open facts covers the Queue row,
-    // a play, and each close of the Full view.
+    // a play, and each close of the Full view. Each send is a `Close`, never a
+    // `Toggle`: the effect runs again on a write to `sections.snapcast` or the
+    // pin state while the screen still reads open, and a second `Toggle` would
+    // reopen the screen.
     let close_pin = pin_state;
     let close_before = screens_before;
     let close_sections = sections.clone();
@@ -147,9 +164,7 @@ pub(super) fn use_pinned_pick_effects(
         let screen = screen_close_needed(close_pin.cloned(), now, *close_before.peek());
         match screen {
             Some(SlotScreen::Playlists) => link.playlists(GuiPlaylistsCommand::Close),
-            // The Snapcast screen has no `Close` of its own: its `Toggle` opens
-            // and closes, and this effect reads the open fact, so it closes.
-            Some(SlotScreen::Snapcast) => link.snapcast(GuiSnapcastCommand::Toggle),
+            Some(SlotScreen::Snapcast) => link.snapcast(GuiSnapcastCommand::Close),
             None => {}
         }
     });

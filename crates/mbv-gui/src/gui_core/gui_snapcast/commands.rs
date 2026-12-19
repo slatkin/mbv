@@ -25,6 +25,7 @@ impl GuiCore {
         let screen_wide = matches!(
             command,
             GuiSnapcastCommand::Toggle
+                | GuiSnapcastCommand::Close
                 | GuiSnapcastCommand::OpenSetup
                 | GuiSnapcastCommand::PlayHere { .. }
         );
@@ -41,6 +42,7 @@ impl GuiCore {
         }
         match command {
             GuiSnapcastCommand::Toggle => self.toggle_gui_snapcast(),
+            GuiSnapcastCommand::Close => self.close_gui_snapcast(),
             GuiSnapcastCommand::OpenSetup => {
                 // The Snapcast Service's settings live on its own page under
                 // the Services header (change `per-source-settings-pages`,

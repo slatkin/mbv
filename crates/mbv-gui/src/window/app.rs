@@ -443,7 +443,8 @@ pub fn App() -> Element {
     use_pinned_pick_effects(&sections, pin_state, mini_view, CoreLink::clone(&link));
     let mini = painted_view(mini_view.cloned(), playlists_open || snapcast_open);
     // While pinned, the pinned view picks the columns in place of the Mini
-    // pick (design D6). The Library column still needs its content.
+    // pick (design D6). The rail paints the Queue column alone whatever the
+    // pick, and the Library column still needs its content.
     let pin = pin_state.cloned();
     let pinned = matches!(pin, PinState::Pinned { .. });
     // The Mini browse (design D9 of `gui-pinned-mini-browse`): the pinned Queue
@@ -460,8 +461,8 @@ pub fn App() -> Element {
     let header_hidden = pinned && panel.collapsed;
     let (queue_visible, library_visible) = match pin {
         PinState::Pinned { view, pick } => {
-            let columns = pinned_columns(view, pick);
-            (columns.queue, panel_shows && columns.library)
+            let columns = pinned_columns(view, pick, panel.collapsed, panel_shows);
+            (columns.queue, columns.library)
         }
         PinState::Unpinned => (
             queue_column_shows(panel_shows, arrangement, mini),
