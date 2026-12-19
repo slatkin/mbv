@@ -147,7 +147,9 @@ class SnapclientRunner(context: Context) {
     }
 
     private fun onDiscovered(host: String, port: Int) {
-        if (!started) return
+        // A callback that was already posted arrives after the user saved a
+        // host: its server is stale and must not be used after a Clear.
+        if (!started || Snapclient.settings.saved.value.host.isNotEmpty()) return
         discovered = Selection(host, port)
         applySelection()
     }
