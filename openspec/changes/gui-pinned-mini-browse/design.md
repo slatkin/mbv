@@ -63,15 +63,17 @@ In the Queue view, an open Playlists or Snapcast screen paints in the Library sl
 
 `destination_pressed` calls the rule in its pinned branch, in place of today's `pinned_destination_view` call and the `HeaderPress::Queue` pinned arm.
 
-### D4: A Queue pick closes the covering screens; a screen opens under the Library pick
+### D4: The Queue pick closes the covering screens; a screen opens under the Library pick
 
-When the pinned Queue view's pick turns to the Queue through the Queue row or a play, the window sends `GuiPlaylistsCommand::Close` and the Snapcast screen's close command if either screen is open. Otherwise a later Playlists press would read `screen_shows` as true and close a screen that the user cannot see. The second Playlists press needs no extra close, because its own `Toggle` closes the screen.
+While the pinned window shows the Queue view with the Queue pick and the Playlists or Snapcast screen is open, the window sends `GuiPlaylistsCommand::Close` or the Snapcast screen's close command. One effect on the pin state and the screens' open facts does this. It covers every route to that state: the Queue row, a play, and each close of the Full view (a press outside the window, a collapse, the drag snap, the active tab). Otherwise the screen stays open and does not paint, the header marks Playlists as active, and the next Playlists press reads `screen_shows` as true. The press's own `Toggle` then closes the hidden screen, D3 keeps the Queue pick, and nothing visible happens (`open_playlists` in `library_top_bar.rs` sends `Toggle` and reports the screen's open fact). The second Playlists press in the Mini browse needs no extra close, because its own `Toggle` closes the screen.
+
+The open effect below fires only when a screen opens. The close effect fires only while the Queue pick holds. A Playlists press under the Queue pick sets the Library pick (D3) before its `Toggle` opens the screen, so the two effects do not conflict.
 
 When the Playlists or Snapcast screen opens while the pinned window shows the Queue view, the window sets the Library pick. One effect on the screens' open facts does this, beside the existing Find in Library reveal effect in `crates/mbv-gui/src/window/app.rs`. That covers the Playlists icon, the dropdown's Playlists row, and the Snapcast icon's right-click with one rule. A destination press already closes the Playlists screen first (`library_top_bar.rs`), so a list and a screen never both claim the Library pick.
 
 ### D5: A play sets the Queue view and the Queue pick
 
-`pinned_play_view(state, played)` returns `Pinned { view: Queue, pick: Queue }` when `played` holds and the state is pinned with the Full view or with the Library pick. It returns nothing for the Queue view with the Queue pick and for an unpinned window. The drain already compares `user_play_epoch` before and after each batch, and only accepted user plays advance it. So enqueue, a refused or cancelled play, and a remote-control Play change nothing (spec "A play shows the Queue"). The drain then applies D4's screen close.
+`pinned_play_view(state, played)` returns `Pinned { view: Queue, pick: Queue }` when `played` holds and the state is pinned with the Full view or with the Library pick. It returns nothing for the Queue view with the Queue pick and for an unpinned window. The drain already compares `user_play_epoch` before and after each batch, and only accepted user plays advance it. So enqueue, a refused or cancelled play, and a remote-control Play change nothing (spec "A play shows the Queue"). D4's close effect then closes an open screen.
 
 ### D6: Focus loss and collapse keep the pick
 
@@ -97,7 +99,7 @@ Alternative: keep resizing after the snap. Rejected: the Full view's learned wid
 
 The window passes one fact, `mini_browse` (pinned, Queue view, Library pick, and no covering screen), to the Library panel. While it holds, `crates/mbv-gui/src/window/components/library.rs` does not mount `LibrarySummaryPanel`. The list's own measured box then takes the panel's height. The summary panel's tab, mode, and window are core state, so they are not lost and paint again in the Full view.
 
-The Library key map (`crates/mbv-gui/src/window/components/list/library/keys.rs`) routes the summary panel as one of its levels. While `mini_browse` holds, that level must be absent: a key acts on the list, and a focus that was on the summary panel moves to the list. The Library panel passes the same fact into the key map. It does not change the section frame, so the Full view gets the summary panel back with no core round trip.
+The Library key map (`crates/mbv-gui/src/window/components/list/library/keys.rs`) routes a key to the list that the pointer marks (`pointer_list`), and `painted_caps` matches the summary panel's list id as one of the painted lists. The map has no focus. While `mini_browse` holds, `painted_caps` must not match the summary panel's id. Otherwise a pointer marker left on the unmounted panel uses up each key, and the key does nothing until the pointer moves. The Library panel passes the same fact into the key map. It does not change the section frame, so the Full view gets the summary panel back with no core round trip.
 
 ### D10: Docs
 

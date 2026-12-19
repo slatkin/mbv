@@ -13,7 +13,7 @@
 - [ ] 2.1 In `destination_pressed` (`crates/mbv-gui/src/window/app/views.rs`), call `pinned_header_press` in the pinned branch in place of `pinned_destination_view` and the pinned `HeaderPress::Queue` arm (design D3). Verify: `make checks PKG=mbv-gui`.
 - [ ] 2.2 In `crates/mbv-gui/src/window/app.rs`, compute the pinned columns from the view and the pick (design D2), and change the Find in Library reveal effect to set the Library pick for a pinned Queue view instead of the Full view (design D7). Move the reveal effect and the new D4 effect into a child module of `window/app` (for example `window/app/pinned_pick.rs`) so `app.rs` stays under 800 lines. Verify: `make checks PKG=mbv-gui` and `wc -l crates/mbv-gui/src/window/app.rs` below 800.
 - [ ] 2.3 Add the D4 effect: when the Playlists or Snapcast screen opens while the pinned window shows the Queue view, set the Library pick. Verify: `make checks PKG=mbv-gui`.
-- [ ] 2.4 Close the open Playlists and Snapcast screens when the pinned Queue view's pick turns to the Queue through the Queue row (in `destination_pressed`) or through a play (in the drain's batch arm, `crates/mbv-gui/src/window/app/drain.rs`) (design D4, D5). Verify: `make checks PKG=mbv-gui`.
+- [ ] 2.4 Add the D4 close effect in the same child module: while the pinned window shows the Queue view with the Queue pick and the Playlists or Snapcast screen is open, send that screen's close command. This one effect covers the Queue row, a play, and every close of the Full view, so `destination_pressed` and the drain send no close of their own (design D4, D5). Verify: `make checks PKG=mbv-gui`.
 
 ## 3. Inner-edge snap
 
@@ -23,7 +23,7 @@
 ## 4. Mini browse paints no summary panel
 
 - [ ] 4.1 Compute `mini_browse` in the window root (pinned, Queue view, Library pick, no covering screen) and pass it to the Library panel; while it holds, `crates/mbv-gui/src/window/components/library.rs` does not mount `LibrarySummaryPanel` (design D9). Fix the stale "Narrow and Mini" Hero overlay text in that file's module comment only if this edit touches that comment. Verify: `make checks PKG=mbv-gui`.
-- [ ] 4.2 Pass `mini_browse` into the Library key map (`crates/mbv-gui/src/window/components/list/library/keys.rs`) so the summary panel level is absent while it holds, and a focus on the summary panel moves to the list (design D9). Add one test in the key map's existing tests: with `mini_browse`, a list key acts on the list when the focus was on the summary panel (contract: spec `gui-library-summary-panel` "The Mini browse paints no summary panel"). Verify: `make test PKG=mbv-gui`.
+- [ ] 4.2 Pass `mini_browse` into the Library key map (`crates/mbv-gui/src/window/components/list/library/keys.rs`) so `painted_caps` does not match the summary panel's list id while it holds (design D9). Add one test in the key map's existing tests: with `mini_browse`, a key whose pointer marks the summary panel's list id returns `None` (contract: spec `gui-library-summary-panel` "The Mini browse paints no summary panel"). Verify: `make test PKG=mbv-gui`.
 
 ## 5. Docs and gates
 
