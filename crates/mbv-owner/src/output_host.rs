@@ -48,6 +48,9 @@ pub struct OutputHost {
     /// once (spec: local-audio-output, "An unreachable `PipeWire` disables the
     /// device part").
     failed: AtomicBool,
+    /// The state `state()` answered last, for the answers that carry none of
+    /// their own.
+    published: Mutex<Published>,
 }
 
 impl OutputHost {
@@ -77,6 +80,7 @@ impl OutputHost {
             watcher,
             notifier,
             failed: AtomicBool::new(false),
+            published: Mutex::new(Published::default()),
         })
     }
 
@@ -95,18 +99,21 @@ impl OutputDeviceHost for OutputHost {
         if !self.live() {
             return state_without_snapshot(&paired, pipewire_reach(true, false));
         }
-        match self.worker.snapshot() {
+        let state = match self.worker.snapshot() {
             Ok(Some(snapshot)) => state_from_snapshot(&snapshot, &paired),
             // No snapshot yet, or the worker thread holds the slot at this
-            // instant: both answer "keep what is shown", and `PipeWire` is up.
-            Ok(None) => state_without_snapshot(&paired, pipewire_reach(false, false)),
+            // instant: `PipeWire` is up, and a busy lock keeps the state the
+            // last answer carried instead of emptying the device list.
+            Ok(None) => return lock(&self.published).busy(&paired),
             // The worker reported a failure, so there is no state to report.
             // Latching it keeps the device part disabled until this Owner stops.
             Err(_) => {
                 self.failed.store(true, Ordering::Release);
                 state_without_snapshot(&paired, pipewire_reach(false, true))
             }
-        }
+        };
+        lock(&self.published).keep(&state);
+        state
     }
 
     fn choose(&self, sink_name: Option<String>) {
@@ -135,7 +142,7 @@ impl OutputDeviceHost for OutputHost {
     }
 
     fn subscribe(&self, notify: Box<dyn Fn() + Send + Sync>) {
-        *lock_slot(&self.notifier) = Some(Arc::from(notify));
+        *lock(&self.notifier) = Some(Arc::from(notify));
     }
 }
 
@@ -158,15 +165,38 @@ fn notify_on_change(notifier: NotifierSlot) -> impl Fn() + Send + 'static {
 
 /// Calls the installed notifier, and releases the slot before it runs.
 fn notify(slot: &NotifierSlot) {
-    let callback = lock_slot(slot).clone();
+    let callback = lock(slot).clone();
     if let Some(callback) = callback {
         callback();
     }
 }
 
-/// The notifier slot, even when a panicking writer poisoned it.
-fn lock_slot(slot: &NotifierSlot) -> MutexGuard<'_, Option<Notifier>> {
-    slot.lock().unwrap_or_else(PoisonError::into_inner)
+/// A mutex's guard, even when a panicking writer poisoned it.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The state `state()` answered last.
+///
+/// `AudioOutputWorker::snapshot` answers `Ok(None)` both before the first publish
+/// and while the worker thread holds the slot, so the host keeps its own answer:
+/// a Client that hears "no snapshot" at a busy instant must not lose the device
+/// list and the choice it paints.
+#[derive(Debug, Default)]
+struct Published(Option<OutputDevicesState>);
+
+impl Published {
+    /// Remember `state` as the answer a busy slot repeats.
+    fn keep(&mut self, state: &OutputDevicesState) {
+        self.0 = Some(state.clone());
+    }
+
+    /// The answer for a worker that published nothing at this instant.
+    fn busy(&self, paired: &[BluezPairedDevice]) -> OutputDevicesState {
+        self.0
+            .clone()
+            .unwrap_or_else(|| state_without_snapshot(paired, pipewire_reach(false, false)))
+    }
 }
 
 /// The state one published snapshot and the paired `BlueZ` list describe. Pure: a
@@ -311,6 +341,36 @@ mod tests {
                 pipewire: PipewireReach::Reachable,
             }
         );
+    }
+
+    /// Contract, spec "The dropdown lists the output devices of this machine":
+    /// the worker's `snapshot()` answers `None` while its thread holds the slot,
+    /// and that answer keeps the state the host published last, so a busy
+    /// instant never drops the sink list and the choice (review of PR 1097).
+    #[test]
+    fn a_busy_worker_slot_keeps_the_last_published_state() {
+        let paired = [BluezPairedDevice {
+            address: "F4:2B:7D:11:33:6D".to_string(),
+            name: "WH-1000XM3".to_string(),
+        }];
+        let snapshot = AudioOutputSnapshot {
+            sinks: vec![OutputDevice {
+                name: "bluez_output.F4_2B_7D_11_33_6D.1".to_string(),
+                description: "WH-1000XM3".to_string(),
+                bluetooth_address: Some("F4:2B:7D:11:33:6D".to_string()),
+            }],
+            default_sink: Some("alsa_output.pci-0000_00_1f.3.analog-stereo".to_string()),
+            chosen: Some(AudioChoice {
+                sink_name: "bluez_output.F4_2B_7D_11_33_6D.1".to_string(),
+                source: AudioChoiceSource::User,
+            }),
+        };
+        let mut published = Published::default();
+        let answered = state_from_snapshot(&snapshot, &paired);
+
+        published.keep(&answered);
+
+        assert_eq!(published.busy(&paired), answered);
     }
 
     /// Contract, spec "An unreachable `PipeWire` disables the device part": the
