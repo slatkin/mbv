@@ -17,13 +17,14 @@ use std::ptr;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
+use mbv_config::PriorityDevice;
 use pipewire as pw;
 
 use crate::placement::{
     MetadataWrite, Placement, Resolved, clear_writes, join_writes, place_writes,
     write_target_object,
 };
-use crate::{AudioOutputError, AudioOutputSnapshot, OutputDevice};
+use crate::{AudioOutputError, AudioOutputSnapshot, ChoiceSource, OutputChoice, OutputDevice};
 
 /// The `media.class` of a `PipeWire` output device.
 const SINK_CLASS: &str = "Audio/Sink";
@@ -74,6 +75,11 @@ pub(crate) struct RegistryState {
     default_sink: Option<String>,
     snapclient_match: bool,
     placement: Placement,
+    /// The Output priority ranking, first preferred; empty by default (design D2).
+    priority: Vec<PriorityDevice>,
+    /// Whether the first registry roundtrip completed. The rule applies nothing before it
+    /// (design D2).
+    applied: bool,
 }
 
 #[derive(Debug)]
@@ -204,18 +210,38 @@ impl RegistryState {
         }
     }
 
-    /// Fold a `Choose` command: hold the choice, and write it to every matching stream.
+    /// Fold a `Choose` command: hold the choice with its source, and write it to every matching
+    /// stream.
     ///
-    /// The writes resolve the sink to its `object.serial` now, so a sink that moves to another
-    /// serial gets the new one on the next choice. A choice the worker cannot place on now (a
-    /// sink that is not listed, or that has no serial) is no choice: the streams follow the
-    /// system default, so no key of the previous choice stays behind.
+    /// A command from a person is `ChoiceSource::User`. The writes resolve the sink to its
+    /// `object.serial` now, so a sink that moves to another serial gets the new one on the next
+    /// choice. A choice the worker cannot place on now (a sink that is not listed, or that has no
+    /// serial) is no choice: the streams follow the system default, so no key of the previous
+    /// choice stays behind, and no source either.
     pub(crate) fn choose(&mut self, sink_name: Option<String>) -> Vec<MetadataWrite> {
-        self.placement.hold(sink_name);
+        self.placement.hold(sink_name.map(|sink_name| OutputChoice {
+            sink_name,
+            source: ChoiceSource::User,
+        }));
         if self.resolved() == Resolved::Unlisted {
             self.placement.hold(None);
         }
         place_writes(self.resolved(), &self.matching_streams())
+    }
+
+    /// Fold a `SetPriority` command: keep the ranking.
+    ///
+    /// The rule does not apply it here: the session publishes the new state, and the rule sites
+    /// read the ranking when a later event arrives.
+    pub(crate) fn set_priority(&mut self, priority: Vec<PriorityDevice>) {
+        self.priority = priority;
+    }
+
+    /// Note that the first registry roundtrip completed, so the rule may apply from now on.
+    ///
+    /// Nothing else changes: the roundtrip is not an event the rule answers.
+    pub(crate) fn mark_applied_roundtrip(&mut self) {
+        self.applied = true;
     }
 
     /// Fold `SetSnapclientMatch`: match the streams again, and write the held choice to the ones
@@ -261,7 +287,7 @@ impl RegistryState {
         AudioOutputSnapshot {
             sinks: self.sinks.iter().map(|sink| sink.device.clone()).collect(),
             default_sink: self.default_sink.clone(),
-            chosen: self.placement.chosen().map(str::to_string),
+            chosen: self.placement.choice().cloned(),
         }
     }
 
@@ -443,6 +469,16 @@ impl Session {
     pub(crate) fn set_snapclient_match(&mut self, on: bool) {
         let writes = self.registry.borrow_mut().set_snapclient_match(on);
         self.apply_and_mark(&writes);
+    }
+
+    /// Fold a `SetPriority` command: keep the ranking and apply nothing yet.
+    pub(crate) fn set_priority(&mut self, priority: Vec<PriorityDevice>) {
+        self.registry.borrow_mut().set_priority(priority);
+    }
+
+    /// Note the first registry roundtrip: the rule may apply from now on.
+    pub(crate) fn mark_applied_roundtrip(&mut self) {
+        self.registry.borrow_mut().mark_applied_roundtrip();
     }
 
     /// Apply `writes` through the metadata proxy and mark what landed, so the

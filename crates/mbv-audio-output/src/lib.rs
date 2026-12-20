@@ -28,6 +28,8 @@ pub use priority::pick;
 
 const STARTUP_TIMEOUT: Duration = Duration::from_millis(500);
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(500);
+/// The sequence number of the `core.sync` call whose `done` event marks the state applied.
+const ROUNDTRIP_SEQ: i32 = 0;
 
 /// A `PipeWire` sink that mbv can place its streams on.
 ///
@@ -44,6 +46,24 @@ pub struct OutputDevice {
     pub bluetooth_address: Option<String>,
 }
 
+/// What set the held output choice (design D2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChoiceSource {
+    /// The Output priority rule placed mbv's streams.
+    Priority,
+    /// A person chose the sink, and the choice lasts until the next Output priority event.
+    User,
+}
+
+/// The sink mbv's streams are placed on, and what chose it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OutputChoice {
+    /// The sink's `node.name`.
+    pub sink_name: String,
+    /// What set this choice.
+    pub source: ChoiceSource,
+}
+
 /// The `PipeWire` output state the Client paints.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AudioOutputSnapshot {
@@ -52,7 +72,7 @@ pub struct AudioOutputSnapshot {
     /// The `node.name` of the system default sink, when `PipeWire` publishes one.
     pub default_sink: Option<String>,
     /// The sink mbv's streams are placed on, or `None` for the system default.
-    pub chosen: Option<String>,
+    pub chosen: Option<OutputChoice>,
 }
 
 /// A request for the worker, sent over the `pw::channel` command channel.
@@ -60,6 +80,8 @@ pub struct AudioOutputSnapshot {
 pub enum AudioOutputCommand {
     /// Place mbv's streams on `sink_name`; `None` restores the system default.
     Choose { sink_name: Option<String> },
+    /// Replace the Output priority ranking with `priority`, first preferred.
+    SetPriority(Vec<mbv_config::PriorityDevice>),
     /// Include `snapclient` streams in the placement writes.
     SetSnapclientMatch(bool),
 }
@@ -269,10 +291,15 @@ fn run_worker<C>(
         }
     };
 
+    let session = Rc::new(RefCell::new(registry::Session::new(Arc::clone(snapshot))));
+
     // A fatal core error — a dropped `PipeWire` connection reports one — goes
     // back to the App over the failure channel, so the App latches the failure
-    // instead of serving a stale snapshot (design D4). The listener lives as
-    // long as the worker runs.
+    // instead of serving a stale snapshot (design D4). The `done` handler is the
+    // roundtrip the worker asked for below: the listing is complete when it
+    // fires, so the state becomes applied there (design D2). The listener lives
+    // as long as the worker runs.
+    let roundtrip_session = Rc::clone(&session);
     let _core_listener = core
         .add_listener_local()
         .error(move |id, _seq, res, message| {
@@ -284,9 +311,13 @@ fn run_worker<C>(
                 ))),
             ));
         })
+        .done(move |id, seq| {
+            if id == pw::core::PW_ID_CORE && seq.seq() == ROUNDTRIP_SEQ {
+                roundtrip_session.borrow_mut().mark_applied_roundtrip();
+                roundtrip_session.borrow().publish();
+            }
+        })
         .register();
-
-    let session = Rc::new(RefCell::new(registry::Session::new(Arc::clone(snapshot))));
 
     let _control_listener = control_rx.attach(mainloop.loop_(), {
         let mainloop = mainloop.clone();
@@ -303,6 +334,17 @@ fn run_worker<C>(
             return;
         }
     };
+
+    // Ask for the roundtrip now that the registry listener is up: every sink that is present
+    // arrives before the `done` event, so the rule applies once, on the full device list.
+    if let Err(source) = core.sync(ROUNDTRIP_SEQ) {
+        tracing::warn!(
+            name: "audio_output.roundtrip.failed",
+            target: "audio_output",
+            error = %source,
+            "PipeWire core sync failed; the output priority rule stays unapplied"
+        );
+    }
 
     // Readiness means "the connection is up".
     let _ = startup_tx.send(Startup::Ready);
@@ -322,6 +364,10 @@ fn handle_control(
         Control::Stop => mainloop.quit(),
         Control::Command(AudioOutputCommand::Choose { sink_name }) => {
             session.borrow_mut().choose(sink_name);
+            session.borrow().publish();
+        }
+        Control::Command(AudioOutputCommand::SetPriority(priority)) => {
+            session.borrow_mut().set_priority(priority);
             session.borrow().publish();
         }
         Control::Command(AudioOutputCommand::SetSnapclientMatch(on)) => {

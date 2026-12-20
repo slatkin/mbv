@@ -31,6 +31,14 @@ fn mbv_stream<'a>() -> PropertyMap<'a> {
     map(&stream_entries(APPLICATION_NAME_KEY, MBV_APPLICATION_NAME))
 }
 
+/// The snapshot choice a `Choose` command holds.
+fn chosen_by_a_person(sink_name: &str) -> OutputChoice {
+    OutputChoice {
+        sink_name: sink_name.to_string(),
+        source: ChoiceSource::User,
+    }
+}
+
 const HEADSET: &str = "alsa_output.headset";
 
 /// A state with one sink carrying serial 4204 and two mbv streams.
@@ -182,7 +190,7 @@ fn choose_writes_one_key_per_mbv_stream() {
     let writes = state.choose(Some(HEADSET.to_string()));
 
     assert_eq!(writes, vec![place(11, "4204"), place(12, "4204")]);
-    assert_eq!(state.snapshot().chosen, Some(HEADSET.to_string()));
+    assert_eq!(state.snapshot().chosen, Some(chosen_by_a_person(HEADSET)));
     assert_eq!(
         state.snapshot().default_sink,
         Some("alsa_output.speakers".to_string()),
@@ -363,4 +371,17 @@ fn reapply_choice_reaches_only_the_streams_without_a_key() {
     state.add_stream(13, &mbv_stream());
 
     assert_eq!(state.reapply_choice(), vec![place(13, "4204")]);
+}
+
+/// The first registry roundtrip only permits the rule to write: it moves nothing and sets no
+/// choice.
+#[test]
+fn the_first_roundtrip_marks_the_state_applied() {
+    let mut state = placed();
+    let before = state.snapshot();
+
+    state.mark_applied_roundtrip();
+
+    assert!(state.applied);
+    assert_eq!(state.snapshot(), before);
 }
