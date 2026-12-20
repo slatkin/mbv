@@ -115,6 +115,17 @@ own rsx to a shared part. Every earlier partial migration passed through an
     pick, the two Snapclient picks, and the Rows pick use it.
   - **Rows to items**: `settings_rows.rs`'s `rows_items` builds the Rows
     sections' items and the Library section's.
+- The Shows and Movies letter-group trees have one owner for their accordion
+  mechanics. `gui_core/gui_library/tree_accordion.rs` holds the generic
+  `GuiTreeSection`, the one derivation of a section's trio — the stable key the
+  launch file saves, the `row_id` its section row carries, and the `title` it
+  paints — from the tree's own `AccordionTree` marker and its `SECTION_PREFIX`,
+  the one `band_row` that paints every section row of either tree, and the one
+  open-section store `GuiOpenSections`, whose `report`, `set`, `seed`, and
+  `clear` are the only writers of it. `gui_core/gui_library/launch/accordion.rs`
+  holds the launch entry against that same store: `accordion_entries` saves the
+  section each library's tree held open, and `restore_accordion_entry` restores
+  it. Each tree supplies only its own item rows.
 - The shared leaf parts keep one owner each: `ArtImage`, `TypedText`,
   `Truncate`, `PlayMark`/`RowPlay` (the one played-state derivation and
   mark), `RowHoverActions`, `TreeRail`, and `toast_stack`.
