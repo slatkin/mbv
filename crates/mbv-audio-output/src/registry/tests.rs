@@ -481,3 +481,42 @@ fn nothing_applies_before_the_first_roundtrip() {
         vec![place(11, "5100"), place(12, "5100")]
     );
 }
+
+/// Design D7: one publish calls the change hook once, and the hook runs with the session
+/// borrow and the snapshot lock released, so it may read the worker again.
+///
+/// The worker needs a `PipeWire` connection to start, so the seam is the publish helper that
+/// every publish site goes through.
+#[test]
+fn a_publish_calls_the_change_hook_once() {
+    let snapshot = Arc::new(Mutex::new(None));
+    let calls = Rc::new(RefCell::new(0_u32));
+    let published: Rc<RefCell<Option<Rc<RefCell<Session>>>>> = Rc::new(RefCell::new(None));
+
+    let hook_calls = Rc::clone(&calls);
+    let hook_published = Rc::clone(&published);
+    let hook_snapshot = Arc::clone(&snapshot);
+    let on_change: ChangeHook = Rc::new(move || {
+        *hook_calls.borrow_mut() += 1;
+        let session = hook_published
+            .borrow()
+            .clone()
+            .expect("the session is published");
+        assert!(
+            session.try_borrow().is_ok(),
+            "the hook runs with no session borrow held"
+        );
+        assert!(
+            hook_snapshot.try_lock().is_ok(),
+            "the hook runs with the snapshot lock released"
+        );
+    });
+
+    let session = Rc::new(RefCell::new(Session::new(Arc::clone(&snapshot), on_change)));
+    *published.borrow_mut() = Some(Rc::clone(&session));
+
+    publish_session(&session);
+
+    assert_eq!(*calls.borrow(), 1, "one publish calls the hook once");
+    *published.borrow_mut() = None;
+}

@@ -32,6 +32,13 @@ const SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(500);
 /// The sequence number of the `core.sync` call whose `done` event marks the state applied.
 const ROUNDTRIP_SEQ: i32 = 0;
 
+/// What the worker calls after each snapshot publish, so the Owner can push a state event
+/// instead of polling (design D7).
+///
+/// `Rc` is enough: only the worker thread calls it. The `on_change` argument stays `Send` so
+/// the caller's closure can cross into that thread.
+pub(crate) type ChangeHook = Rc<dyn Fn()>;
+
 /// A `PipeWire` sink that mbv can place its streams on.
 ///
 /// `name` is the node's `node.name`: stable across restarts, and the only key the
@@ -116,20 +123,30 @@ impl std::fmt::Debug for AudioOutputWorker {
 
 impl AudioOutputWorker {
     /// Connect to the local `PipeWire` instance on a worker thread.
-    pub fn start() -> Result<Self, AudioOutputError> {
-        Self::start_with(|context| {
-            context
-                .connect_rc(None)
-                .map_err(|error| Box::new(error) as Box<dyn Error + Send + Sync>)
-        })
+    ///
+    /// `on_change` runs after each snapshot publish, so the Owner pushes a state event instead
+    /// of polling (design D7). It runs on the worker thread, with no borrow and no lock held, so
+    /// it may read the worker again.
+    pub fn start(on_change: impl Fn() + Send + 'static) -> Result<Self, AudioOutputError> {
+        Self::start_with(
+            |context| {
+                context
+                    .connect_rc(None)
+                    .map_err(|error| Box::new(error) as Box<dyn Error + Send + Sync>)
+            },
+            on_change,
+        )
     }
 
     /// `start` with the connect step injected.
     ///
     /// A caller that supplies its own connect step starts the same thread, the same
-    /// handshake, and the same control channel. This is the seam a test uses to prove the
-    /// `Failed` startup path without a `PipeWire` daemon.
-    pub fn start_with<C>(connect: C) -> Result<Self, AudioOutputError>
+    /// handshake, the same control channel, and the same `on_change` callback. This is the seam
+    /// a test uses to prove the `Failed` startup path without a `PipeWire` daemon.
+    pub fn start_with<C>(
+        connect: C,
+        on_change: impl Fn() + Send + 'static,
+    ) -> Result<Self, AudioOutputError>
     where
         C: FnOnce(
                 &pw::context::ContextRc,
@@ -151,6 +168,7 @@ impl AudioOutputWorker {
                     failure_tx,
                     &worker_snapshot,
                     connect,
+                    on_change,
                 );
             })?;
 
@@ -261,6 +279,7 @@ fn run_worker<C>(
     failure_tx: Sender<AudioOutputError>,
     snapshot: &Arc<Mutex<Option<AudioOutputSnapshot>>>,
     connect: C,
+    on_change: impl Fn() + Send + 'static,
 ) where
     C: FnOnce(&pw::context::ContextRc) -> Result<pw::core::CoreRc, Box<dyn Error + Send + Sync>>,
 {
@@ -292,7 +311,12 @@ fn run_worker<C>(
         }
     };
 
-    let session = Rc::new(RefCell::new(registry::Session::new(Arc::clone(snapshot))));
+    // The hook becomes an `Rc` here: only this thread calls it, and `Send` got it across.
+    let on_change: ChangeHook = Rc::new(on_change);
+    let session = Rc::new(RefCell::new(registry::Session::new(
+        Arc::clone(snapshot),
+        on_change,
+    )));
 
     // A fatal core error — a dropped `PipeWire` connection reports one — goes
     // back to the App over the failure channel, so the App latches the failure
@@ -315,7 +339,7 @@ fn run_worker<C>(
         .done(move |id, seq| {
             if id == pw::core::PW_ID_CORE && seq.seq() == ROUNDTRIP_SEQ {
                 roundtrip_session.borrow_mut().mark_applied_roundtrip();
-                roundtrip_session.borrow().publish();
+                registry::publish_session(&roundtrip_session);
             }
         })
         .register();
@@ -365,15 +389,15 @@ fn handle_control(
         Control::Stop => mainloop.quit(),
         Control::Command(AudioOutputCommand::Choose { sink_name }) => {
             session.borrow_mut().choose(sink_name);
-            session.borrow().publish();
+            registry::publish_session(session);
         }
         Control::Command(AudioOutputCommand::SetPriority(priority)) => {
             session.borrow_mut().set_priority(priority);
-            session.borrow().publish();
+            registry::publish_session(session);
         }
         Control::Command(AudioOutputCommand::SetSnapclientMatch(on)) => {
             session.borrow_mut().set_snapclient_match(on);
-            session.borrow().publish();
+            registry::publish_session(session);
         }
     }
 }

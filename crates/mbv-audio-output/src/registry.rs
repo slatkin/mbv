@@ -28,7 +28,9 @@ use crate::placement::{
     write_target_object,
 };
 use crate::rule;
-use crate::{AudioOutputError, AudioOutputSnapshot, ChoiceSource, OutputChoice, OutputDevice};
+use crate::{
+    AudioOutputError, AudioOutputSnapshot, ChangeHook, ChoiceSource, OutputChoice, OutputDevice,
+};
 
 /// The `media.class` of a `PipeWire` output device.
 const SINK_CLASS: &str = "Audio/Sink";
@@ -472,14 +474,19 @@ pub(crate) fn default_sink_name(value: &str) -> Option<String> {
 pub(crate) struct Session {
     registry: Rc<RefCell<RegistryState>>,
     snapshot: Arc<Mutex<Option<AudioOutputSnapshot>>>,
+    on_change: ChangeHook,
     metadata: Option<DefaultMetadata>,
 }
 
 impl Session {
-    pub(crate) fn new(snapshot: Arc<Mutex<Option<AudioOutputSnapshot>>>) -> Self {
+    pub(crate) fn new(
+        snapshot: Arc<Mutex<Option<AudioOutputSnapshot>>>,
+        on_change: ChangeHook,
+    ) -> Self {
         Self {
             registry: Rc::new(RefCell::new(RegistryState::default())),
             snapshot,
+            on_change,
             metadata: None,
         }
     }
@@ -542,11 +549,6 @@ impl Session {
         self.registry.borrow_mut().mark_applied(&applied);
     }
 
-    /// Publish the current state for the Client to drain.
-    pub(crate) fn publish(&self) {
-        publish(&self.snapshot, &self.registry.borrow());
-    }
-
     /// Bind the `default` `Metadata` global, once.
     pub(crate) fn bind_metadata(
         &mut self,
@@ -568,11 +570,12 @@ impl Session {
 
         let property_state = Rc::clone(&self.registry);
         let property_snapshot = Arc::clone(&self.snapshot);
+        let property_change = Rc::clone(&self.on_change);
         let property_listener = metadata
             .add_listener_local()
             .property(move |_subject, key, _type, value| {
                 property_state.borrow_mut().apply_metadata(key, value);
-                publish(&property_snapshot, &property_state.borrow());
+                publish(&property_snapshot, &property_state, &property_change);
                 0
             })
             .register();
@@ -650,16 +653,16 @@ pub(crate) fn install(
             global_session
                 .borrow_mut()
                 .fold_global(bind, global.id, &props);
-            global_session.borrow().publish();
+            publish_session(&global_session);
         })
         .global_remove(move |id| {
             remove_session.borrow_mut().remove_global(id);
-            remove_session.borrow().publish();
+            publish_session(&remove_session);
         })
         .register();
 
     // Publish the empty state now, so the Client drains a snapshot before the first event.
-    session.borrow().publish();
+    publish_session(session);
 
     Ok(RegistryWatch {
         _listener: listener,
@@ -697,18 +700,44 @@ fn property_map(props: Option<&pw::spa::utils::dict::DictRef>) -> PropertyMap<'_
     props.map(|dict| dict.iter().collect()).unwrap_or_default()
 }
 
-/// Publish `state` for the Client to drain.
-fn publish(snapshot: &Mutex<Option<AudioOutputSnapshot>>, state: &RegistryState) {
-    match snapshot.lock() {
-        Ok(mut slot) => *slot = Some(state.snapshot()),
-        Err(_) => {
-            tracing::warn!(
-                name: "audio_output.registry.snapshot_poisoned",
-                target: "audio_output",
-                "PipeWire output snapshot lock was poisoned; snapshot not published"
-            );
-        }
+/// Publish the session's state for the Client to drain, then call the change hook.
+///
+/// The hook runs once the session borrow is dropped, so it may read the worker again
+/// (design D7).
+pub(crate) fn publish_session(session: &RefCell<Session>) {
+    let (registry, snapshot, on_change) = {
+        let session = session.borrow();
+        (
+            Rc::clone(&session.registry),
+            Arc::clone(&session.snapshot),
+            Rc::clone(&session.on_change),
+        )
+    };
+    publish(&snapshot, &registry, &on_change);
+}
+
+/// Publish `state` for the Client to drain, then call `on_change`.
+///
+/// Every publish site goes through here, so no snapshot leaves the worker without the hook
+/// hearing about it. The lock is released before the hook runs. A poisoned lock publishes
+/// nothing, so it calls nothing.
+fn publish(
+    snapshot: &Mutex<Option<AudioOutputSnapshot>>,
+    state: &RefCell<RegistryState>,
+    on_change: &ChangeHook,
+) {
+    let current = state.borrow().snapshot();
+    if let Ok(mut slot) = snapshot.lock() {
+        *slot = Some(current);
+    } else {
+        tracing::warn!(
+            name: "audio_output.registry.snapshot_poisoned",
+            target: "audio_output",
+            "PipeWire output snapshot lock was poisoned; snapshot not published"
+        );
+        return;
     }
+    on_change();
 }
 
 #[cfg(test)]
