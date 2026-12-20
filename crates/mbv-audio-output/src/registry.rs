@@ -95,6 +95,12 @@ struct DeviceRecord {
     serial: Option<String>,
 }
 
+impl std::borrow::Borrow<OutputDevice> for DeviceRecord {
+    fn borrow(&self) -> &OutputDevice {
+        &self.device
+    }
+}
+
 #[derive(Debug)]
 struct StreamRecord {
     id: u32,
@@ -322,8 +328,7 @@ impl RegistryState {
         if !self.applied {
             return Vec::new();
         }
-        let sinks: Vec<OutputDevice> = self.sinks.iter().map(|sink| sink.device.clone()).collect();
-        let choice = match rule::verdict(&self.priority, &sinks, self.placement.chosen()) {
+        let choice = match rule::verdict(&self.priority, &self.sinks, self.placement.chosen()) {
             rule::Verdict::Unchanged => return Vec::new(),
             rule::Verdict::Ranked(sink_name) => Some(OutputChoice {
                 sink_name,

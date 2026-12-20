@@ -4,6 +4,8 @@
 //! The registry state holds the ranking and calls these functions; neither one
 //! touches `PipeWire`.
 
+use std::borrow::Borrow;
+
 use mbv_config::PriorityDevice;
 
 use crate::OutputDevice;
@@ -55,13 +57,17 @@ pub(crate) fn matches(entry: &PriorityDevice, sink: &OutputDevice) -> bool {
 /// default.
 ///
 /// A `Bluetooth` entry takes the first registered sink that carries its address, and a `Sink`
-/// entry the sink with its `node.name`.
+/// entry the sink with its `node.name`. The sinks stay the registry's own records: a caller
+/// lends whatever borrows an [`OutputDevice`], so the rule never copies the device list.
 #[must_use]
-pub fn pick<'a>(ranking: &[PriorityDevice], sinks: &'a [OutputDevice]) -> Option<&'a str> {
+pub fn pick<'a, S: Borrow<OutputDevice>>(
+    ranking: &[PriorityDevice],
+    sinks: &'a [S],
+) -> Option<&'a str> {
     ranking
         .iter()
-        .find_map(|entry| sinks.iter().find(|sink| matches(entry, sink)))
-        .map(|sink| sink.name.as_str())
+        .find_map(|entry| sinks.iter().find(|sink| matches(entry, (**sink).borrow())))
+        .map(|sink| sink.borrow().name.as_str())
 }
 
 #[cfg(test)]

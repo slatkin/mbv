@@ -5,6 +5,8 @@
 //! the ranking, the choice, and the applied flag, and this module alone decides, so a test
 //! exercises every verdict without a `PipeWire` daemon.
 
+use std::borrow::Borrow;
+
 use mbv_config::PriorityDevice;
 
 use crate::OutputDevice;
@@ -31,9 +33,9 @@ pub(crate) fn is_ranked(ranking: &[PriorityDevice], sink: &OutputDevice) -> bool
 /// A verdict that names the current choice writes nothing. A ranking whose devices are absent
 /// asks for the system default, and a state with no choice has no key to clear.
 #[must_use]
-pub(crate) fn verdict(
+pub(crate) fn verdict<S: Borrow<OutputDevice>>(
     ranking: &[PriorityDevice],
-    sinks: &[OutputDevice],
+    sinks: &[S],
     choice: Option<&str>,
 ) -> Verdict {
     match pick(ranking, sinks) {
