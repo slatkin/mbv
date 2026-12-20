@@ -363,12 +363,17 @@ fn run_worker<C>(
     // Ask for the roundtrip now that the registry listener is up: every sink that is present
     // arrives before the `done` event, so the rule applies once, on the full device list.
     if let Err(source) = core.sync(ROUNDTRIP_SEQ) {
+        // No `done` is coming, so nothing else would set `applied`: the rule applies from now
+        // on, over each ranked sink as the registry adds it. `PipeWire` answered the connect,
+        // so the device part stays reachable and the Owner still applies the Output priority at
+        // start; waiting would leave the rule off for the whole run.
         tracing::warn!(
             name: "audio_output.roundtrip.failed",
             target: "audio_output",
             error = %source,
-            "PipeWire core sync failed; the output priority rule stays unapplied"
+            "PipeWire core sync failed; applying the output priority as each sink arrives"
         );
+        session.borrow_mut().mark_applied_roundtrip();
     }
 
     // Readiness means "the connection is up".
