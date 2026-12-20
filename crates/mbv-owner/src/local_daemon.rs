@@ -267,6 +267,14 @@ pub fn run_local_daemon_main() -> ! {
     // read only its path and inode.
     let held_gui = HeldProgram::open_beside_owner(GUI_PROGRAM);
 
+    // Start this machine's output worker and BlueZ watcher before the daemon
+    // runs (output-priority design D1): the Owner is the only process that
+    // writes the routing of mbv's streams. A worker that does not start leaves
+    // the hook `None`, and the Owner then reports PipeWire unreachable (design
+    // D6).
+    let output_devices = crate::output_host::OutputHost::start()
+        .map(|host| Box::new(host) as Box<dyn mbv_daemon::OutputDeviceHost>);
+
     // `Ok` is unreachable: the daemon loop never returns — shutdown always
     // ends in `process::exit`. Only a startup failure reaches this point.
     let Err(error) = mbv_daemon::run_local_with_options(
@@ -293,6 +301,7 @@ pub fn run_local_daemon_main() -> ! {
         mbv_daemon::LocalOutputHooks {
             cast_connector: mbv_daemon::local_cast_connector(),
             emby_session_output: true,
+            output_devices,
         },
     );
     eprintln!("mbv: local daemon: {error}");

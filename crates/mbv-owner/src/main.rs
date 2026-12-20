@@ -5,9 +5,12 @@
 //! attaches to it through the core's Owner link. It links no Client crate, so
 //! no terminal UI library and no GUI toolkit enters its dependency graph. The
 //! `local_daemon` module holds the run loop, the window launch, and the tray
-//! hooks.
+//! hooks. The `output_host` module holds this machine's `PipeWire` output
+//! worker and the Output priority host the daemon drives (output-priority
+//! design D1).
 
 mod local_daemon;
+mod output_host;
 
 use mimalloc::MiMalloc;
 

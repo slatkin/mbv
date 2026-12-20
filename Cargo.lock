@@ -3643,6 +3643,7 @@ name = "mbv-owner"
 version = "0.34.2"
 dependencies = [
  "libc",
+ "mbv-audio-output",
  "mbv-config",
  "mbv-core",
  "mbv-ctrl",
