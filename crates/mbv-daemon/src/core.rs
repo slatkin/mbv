@@ -134,6 +134,12 @@ pub(super) enum DaemonEvent {
     /// One Emby Session worker outcome (emby-session-owner-output design D4):
     /// poll results and, in later rows, load and transport outcomes.
     EmbySession(crate::emby_session::EmbySessionEvent),
+    /// One of this machine's output-device sources published a change: the
+    /// output worker after a `PipeWire` registry event, or the `BlueZ` watcher
+    /// after a list change (output-priority design D7). The host itself calls
+    /// the notify box the loop subscribed, so this event carries no state: the
+    /// loop asks the host for the newest one.
+    OutputDevicesChanged,
     Shutdown,
 }
 

@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 mod control_events;
 mod credential_rejection;
 mod open_launch;
+mod output_devices;
 mod owner_action;
 mod player_events;
 mod service_events;
@@ -116,6 +117,11 @@ pub(crate) struct DaemonLoop {
     /// Builds the worker an Emby Session output owns (design D4). `None` builds
     /// it from the owner's Emby client; tests substitute a recording fake.
     pub(super) emby_session_worker: Option<crate::emby_session::EmbySessionWorkerFactory>,
+    /// This machine's output worker and Output priority rule, when the Local
+    /// runtime started one (output-priority design D1). `None` keeps the Owner
+    /// reporting `PipeWire` unreachable. The loop subscribes it once at start
+    /// (`start_output_devices`) and asks it for the newest state on each change.
+    pub(super) output_devices: Option<Box<dyn crate::OutputDeviceHost>>,
     /// The Snapclient supervisor the Local role hosts (add-snapcast-service
     /// design D11/D12). `None` on the packaged role, which hosts no
     /// Snapclient output.
@@ -254,6 +260,7 @@ impl DaemonLoop {
                 super::cast::handle_cast_event(self, event);
                 EventOutcome::CONTINUE
             }
+            DaemonEvent::OutputDevicesChanged => self.handle_output_devices_changed(),
             DaemonEvent::EmbySession(event) => {
                 // The queue-end continuation's adoption appends a slot, so the
                 // outcome marks the owner queue dirty and persists it

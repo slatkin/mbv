@@ -129,6 +129,16 @@ pub trait OutputDeviceHost: Send {
     /// Apply or clear this machine's Snapclient match: whether the Snapclient
     /// this Owner hosts plays through the chosen sink (design D7).
     fn set_snapclient_match(&self, on: bool);
+
+    /// Subscribes `notify` to this host's changes: the output worker calls it
+    /// after each state publish, and the `BlueZ` watcher after each list change
+    /// (output-priority design D7). The daemon calls it once, when its run
+    /// starts, with a closure that sends `DaemonEvent::OutputDevicesChanged`
+    /// into the daemon's merged event channel; the host keeps the box and calls
+    /// it from its own threads, so it must be `Send + Sync`. A host that calls
+    /// it more often than its state changes costs one skipped send: the loop
+    /// sends nothing for a state equal to the last one it sent.
+    fn subscribe(&self, notify: Box<dyn Fn() + Send + Sync>);
 }
 
 /// The remote-output hooks only the Local process can supply. They ride on
@@ -167,6 +177,24 @@ impl std::fmt::Debug for LocalOutputHooks {
             )
             .finish()
     }
+}
+
+/// Takes this run's output-device host out of the Local entry's hooks, and
+/// answers the `output-devices` capability they imply (output-priority design
+/// D6). The capability follows the hooks, not the host: a host that failed to
+/// start is `None` and travels as an unreachable state in the event, so only a
+/// runtime that supplies no hooks at all — the packaged `mbvd` — advertises
+/// nothing.
+pub(crate) fn take_output_devices(
+    hooks: Option<&mut LocalOutputHooks>,
+) -> (crate::ctrl::Capability, Option<Box<dyn OutputDeviceHost>>) {
+    let Some(hooks) = hooks else {
+        return (crate::ctrl::Capability::Unsupported, None);
+    };
+    (
+        crate::ctrl::Capability::Supported,
+        hooks.output_devices.take(),
+    )
 }
 
 impl DaemonRuntimeHooks {

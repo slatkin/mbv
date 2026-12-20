@@ -10,6 +10,7 @@ use mbv_ctrl::{
 };
 use mbv_queue::NamedQueueId;
 
+mod output_devices;
 mod pinned_window;
 
 pub(crate) use pinned_window::{PinnedWindow, ReportedPinnedWindow};
@@ -59,6 +60,11 @@ pub(crate) struct CtrlClients {
     /// asks for is never handed out twice, and a reply for a run of a replaced
     /// route cannot answer the new route's request.
     next_window_video_run: Arc<std::sync::atomic::AtomicU64>,
+    /// The newest output-device state this Owner published, or `None` before
+    /// its first publish (output-priority design D7). The ctrl accept path
+    /// seeds a peer that advertised `output-devices` from it, so a peer that
+    /// attaches after a change still gets the current state once.
+    output_devices: Option<mbv_ctrl::OutputDevicesState>,
 }
 
 /// Which role a ctrl connection plays, classified from its Hello

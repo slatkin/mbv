@@ -664,12 +664,11 @@ fn run_with_owner_outputs(
     startup: DaemonStartupContext,
     audio_only: bool,
     hooks: DaemonRuntimeHooks,
-    local_outputs: Option<LocalOutputHooks>,
+    mut local_outputs: Option<LocalOutputHooks>,
 ) -> Result<(), OwnerLockError> {
-    // The Local entry supplies the output hooks, and their presence alone
-    // advertises `output-devices`: a worker that failed to start travels as an
-    // unreachable state in the event (output-priority design D6).
-    let output_devices = local_outputs.is_some();
+    // The Local entry's hooks alone advertise `output-devices` (output-priority
+    // design D6); a missing host travels as an unreachable state in the event.
+    let (output_devices, host) = crate::runtime_hooks::take_output_devices(local_outputs.as_mut());
     let started = start_daemon(startup, hooks, local_outputs)?;
     let DaemonStarted {
         config,
@@ -702,7 +701,7 @@ fn run_with_owner_outputs(
         audio_only,
         playback_output: cast_connector.is_some(),
         emby_session_output,
-        output_devices: crate::ctrl::Capability::of(output_devices),
+        output_devices,
     };
     // Restored queue items get the server's Service positions before clients attach.
     start_queue_enrichment(
@@ -759,6 +758,7 @@ fn run_with_owner_outputs(
         cast_connector,
         emby_session_output,
         emby_session_worker: None,
+        output_devices: host,
         snapclient,
         snapclient_tray,
     };
@@ -774,6 +774,7 @@ pub(crate) fn run_daemon_loop(
     daemon_loop: &mut DaemonLoop,
     merged_rx: &mpsc::Receiver<DaemonEvent>,
 ) {
+    daemon_loop.start_output_devices();
     loop {
         daemon_loop.tick(Instant::now());
         match merged_rx.recv_timeout(Duration::from_millis(25)) {

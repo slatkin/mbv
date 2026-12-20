@@ -575,6 +575,10 @@ impl CtrlClientSession {
         }
         seed_playback_output(&shared_queue, &hello, &ev_tx);
         seed_named_queue_list(&shared_queue, &hello, &ev_tx);
+        // A peer that advertised `output-devices` gets this machine's state
+        // once, before it can send a command (output-priority design D7). The
+        // seed is not subject to the equal-state skip of a later change.
+        clients.seed_output_devices(hello.capabilities.output_devices, &ev_tx);
         let reply_tx = ev_tx.clone();
         let client_id = clients.connect_with_role(
             ev_tx,
