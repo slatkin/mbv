@@ -39,6 +39,7 @@ mod runtime_hooks;
 #[doc(inline)]
 pub use crate::runtime_hooks::{
     DaemonArtworkHandle, DaemonPlayerHandle, DaemonRuntimeHooks, LaunchFlavor, LocalOutputHooks,
+    OutputDeviceHost,
 };
 #[cfg(test)]
 pub(crate) use core::PlaybackIntentState;

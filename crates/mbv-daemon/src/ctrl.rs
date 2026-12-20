@@ -160,6 +160,10 @@ pub(crate) struct PeerHelloCapabilities {
     /// (add-gui-inline-video design D16). A GUI Client marks its window with
     /// it, so the Owner keeps at most one attached and brings it forward.
     pub(crate) single_gui_window: Capability,
+    /// The `output-devices` capability the peer advertised (output-priority
+    /// design D6). Only such a peer receives this machine's output-device
+    /// state; the packaged `mbvd` never advertises it.
+    pub(crate) output_devices: Capability,
 }
 
 struct CtrlClient {

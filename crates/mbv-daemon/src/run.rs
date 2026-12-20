@@ -666,6 +666,10 @@ fn run_with_owner_outputs(
     hooks: DaemonRuntimeHooks,
     local_outputs: Option<LocalOutputHooks>,
 ) -> Result<(), OwnerLockError> {
+    // The Local entry supplies the output hooks, and their presence alone
+    // advertises `output-devices`: a worker that failed to start travels as an
+    // unreachable state in the event (output-priority design D6).
+    let output_devices = local_outputs.is_some();
     let started = start_daemon(startup, hooks, local_outputs)?;
     let DaemonStarted {
         config,
@@ -698,6 +702,7 @@ fn run_with_owner_outputs(
         audio_only,
         playback_output: cast_connector.is_some(),
         emby_session_output,
+        output_devices: crate::ctrl::Capability::of(output_devices),
     };
     // Restored queue items get the server's Service positions before clients attach.
     start_queue_enrichment(

@@ -5,11 +5,11 @@ use crate::ctrl::{ClientRegistry, CtrlConnectionRole, CtrlOutbound, CtrlTranspor
 use crate::{DaemonRole, OwnerSettingsReader};
 use mbv_ctrl::{
     CTRL_CAP_ABS_BOOK_PROGRESS, CTRL_CAP_ABS_BOOK_QUEUE, CTRL_CAP_ABS_PROGRESS, CTRL_CAP_ABS_QUEUE,
-    CTRL_CAP_EMBY_SESSION_OUTPUT, CTRL_CAP_NAMED_QUEUES, CTRL_CAP_OWNER_ACTION,
-    CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PINNED_WINDOW, CTRL_CAP_PLAYBACK_OUTPUT,
-    CTRL_CAP_SERVICE_SETUP_ADMIN, CTRL_CAP_SINGLE_GUI_WINDOW, CTRL_CAP_SUBSONIC_QUEUE,
-    CTRL_CAP_TWITCH_QUEUE, CTRL_CAP_WINDOW_VIDEO_HANDOFF, CTRL_CAP_WINDOW_VIDEO_ROUTE, CtrlCmd,
-    CtrlEvent, CtrlHello,
+    CTRL_CAP_EMBY_SESSION_OUTPUT, CTRL_CAP_NAMED_QUEUES, CTRL_CAP_OUTPUT_DEVICES,
+    CTRL_CAP_OWNER_ACTION, CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PINNED_WINDOW,
+    CTRL_CAP_PLAYBACK_OUTPUT, CTRL_CAP_SERVICE_SETUP_ADMIN, CTRL_CAP_SINGLE_GUI_WINDOW,
+    CTRL_CAP_SUBSONIC_QUEUE, CTRL_CAP_TWITCH_QUEUE, CTRL_CAP_WINDOW_VIDEO_HANDOFF,
+    CTRL_CAP_WINDOW_VIDEO_ROUTE, CtrlCmd, CtrlEvent, CtrlHello,
 };
 use mbv_net::stream::SocketStream;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
@@ -108,6 +108,10 @@ pub(crate) struct DaemonHelloCaps {
     pub(crate) audio_only: bool,
     pub(crate) playback_output: bool,
     pub(crate) emby_session_output: bool,
+    /// Whether this runtime supplies the Local output hooks, so that the Hello
+    /// advertises `output-devices` (output-priority design D6). A state rather
+    /// than a bool keeps this struct under the excessive-bools lint.
+    pub(crate) output_devices: crate::ctrl::Capability,
 }
 
 fn ctrl_client_capabilities(
@@ -138,6 +142,9 @@ fn ctrl_client_capabilities(
                     ),
                     single_gui_window: crate::ctrl::Capability::of(
                         info.supports(CTRL_CAP_SINGLE_GUI_WINDOW),
+                    ),
+                    output_devices: crate::ctrl::Capability::of(
+                        info.supports(CTRL_CAP_OUTPUT_DEVICES),
                     ),
                     queue_transport: crate::ctrl::QueueTransport {
                         abs_episode: info.supports(CTRL_CAP_ABS_QUEUE),
@@ -667,6 +674,16 @@ fn daemon_hello(
         daemon_hello
             .capabilities
             .push(mbv_ctrl::CTRL_CAP_EMBY_SESSION_OUTPUT.to_string());
+    }
+    // Only a runtime that supplies the Local output hooks holds this machine's
+    // output devices (output-priority design D6), so only it advertises them;
+    // the packaged `mbvd` has no `PipeWire` worker. It advertises the
+    // capability also when its host is `None`: the host failed to start, and
+    // the unreachable state travels in the event, not in the Hello.
+    if caps.output_devices.is_supported() {
+        daemon_hello
+            .capabilities
+            .push(CTRL_CAP_OUTPUT_DEVICES.to_string());
     }
     // A runtime that hosts a remote output can switch to it and hand nothing
     // off (switch-output-without-hand-off design D4). Packaged `mbvd` hosts
