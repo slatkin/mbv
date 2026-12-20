@@ -25,6 +25,9 @@ enum Target {
     RemotePlayerOwner,
     /// Local playback with this machine's `PipeWire` latched unreachable.
     LocalUnreachable,
+    /// Local playback with a local Owner that did not advertise
+    /// `output-devices`, so it sends no state and takes no device command.
+    LocalWithoutOutputDevices,
 }
 
 fn app_for(target: Target) -> App {
@@ -58,6 +61,7 @@ fn app_for(target: Target) -> App {
         Target::LocalUnreachable => {
             app_with_state(Some(state(Some(FIIO), PipewireReach::Unreachable)))
         }
+        Target::LocalWithoutOutputDevices => app_without_output_devices(),
     }
 }
 
@@ -68,6 +72,16 @@ fn app_with_state(state: Option<OutputDevicesState>) -> App {
     compat.set(mbv_ctrl::CTRL_CAP_OUTPUT_DEVICES, true);
     let (mut app, _cmd_rx) = make_local_daemon_app_stub_with_cmd_rx_and_compat(Vec::new(), compat);
     app.audio_output_state = state;
+    app
+}
+
+/// An App attached to a local Owner that did not advertise `output-devices`,
+/// so it sends no state and takes no device command (design D9).
+fn app_without_output_devices() -> App {
+    let (app, _cmd_rx) = make_local_daemon_app_stub_with_cmd_rx_and_compat(
+        Vec::new(),
+        mbv_ctrl::CtrlCompatibility::current(),
+    );
     app
 }
 
@@ -126,6 +140,10 @@ fn sink(name: &str, description: &str) -> OutputSink {
 )]
 #[case::an_unreachable_pipewire_is_unavailable(
     Target::LocalUnreachable,
+    AudioOutputAvailability::Unavailable
+)]
+#[case::an_owner_without_the_output_devices_claim_is_unavailable(
+    Target::LocalWithoutOutputDevices,
     AudioOutputAvailability::Unavailable
 )]
 fn the_availability_follows_the_playback_target_and_the_local_owner_state(

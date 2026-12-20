@@ -19,17 +19,24 @@ impl App {
     /// The choice itself belongs to the Owner, so this act keeps no copy and
     /// the state's `chosen` stays the one truth.
     ///
-    /// Row 8.3 sends `CtrlCmd::ChooseOutputDevice` to the local Owner from here.
+    /// The command goes to the local Owner link: the suspended home link while
+    /// this Client controls a peer, because the sinks are this machine's. The
+    /// send is best effort, like every other fire-and-forget player send.
     pub fn choose_audio_output(&mut self, sink_name: Option<String>) {
         let device_part_enabled = matches!(
             self.audio_output_availability(),
             AudioOutputAvailability::Local { .. }
         );
-        let named_sink_present = sink_name.is_none_or(|name| self.live_sink_named(&name));
-        if device_part_enabled && named_sink_present {
-            // Row 8.3 sends `CtrlCmd::ChooseOutputDevice` to the local Owner
-            // here.
+        let named_sink_present = sink_name
+            .as_deref()
+            .is_none_or(|name| self.live_sink_named(name));
+        if !(device_part_enabled && named_sink_present) {
+            return;
         }
+        let Some(owner) = self.local_owner_link() else {
+            return;
+        };
+        let _ = owner.send_ctrl_cmd(mbv_ctrl::CtrlCmd::ChooseOutputDevice { sink_name });
     }
 
     /// Whether the local Owner's newest state lists the sink `name` names.

@@ -18,6 +18,7 @@ mod core_api {
     mod gui_window;
     mod library_route;
     mod music_fetch;
+    mod output_priority;
     mod owner_restart;
     mod player_volume;
     mod queue_view;

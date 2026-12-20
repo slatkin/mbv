@@ -12,6 +12,18 @@ impl App {
         self.audio_output_state = Some(state);
     }
 
+    /// Hold `priority` as this Client's saved Output priority, as a load of
+    /// `[output_priority]` leaves it (design D8 of `output-priority`).
+    ///
+    /// # Panics
+    ///
+    /// Panics while writing the configuration when its lock is poisoned: a
+    /// writer panicked holding it.
+    #[cfg(any(test, feature = "test"))]
+    pub fn seed_output_priority_for_test(&mut self, priority: mbv_config::OutputPriority) {
+        self.config.lock().unwrap().output_priority = priority;
+    }
+
     /// Hold `volume` as the shown Player owner's reported volume, so a test
     /// reads the step the dropdown's Left and Right send.
     #[cfg(any(test, feature = "test"))]

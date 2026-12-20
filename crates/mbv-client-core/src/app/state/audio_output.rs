@@ -76,8 +76,9 @@ impl App {
     }
 
     /// Whether the local Owner advertised `output-devices`, which is the claim
-    /// that makes it send this machine's sinks (design D6 and D9).
-    fn local_owner_sends_output_devices(&self) -> bool {
+    /// that makes it send this machine's sinks and take the Output priority
+    /// commands (design D6 and D9).
+    pub(in crate::app) fn local_owner_sends_output_devices(&self) -> bool {
         self.local_owner_link()
             .is_some_and(|owner| owner.remote().supports(mbv_ctrl::CTRL_CAP_OUTPUT_DEVICES))
     }
