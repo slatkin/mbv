@@ -24,11 +24,11 @@ Groups 3 and 4 touch no config type, so they build once group 2 is done.
 
 ## 4. GUI: one launch entry builder and restore
 
-- [ ] 4.1 Add `launch/accordion.rs` with `accordion_entries` and `restore_accordion_entry` as in design D4 (including `names_moved_summary_band` and the keep-the-session's-section rule). Verify: it compiles with the two call sites of 4.2.
-- [ ] 4.2 Move Shows' `restore_shows_entry` and `gui_launch_shows_entries` out of `launch.rs`, and delete `launch/movies.rs` (`gui_launch_movies_entries`, `restore_gui_launch_movies_entry`). Call the shared functions from `gui_launch_state` and from the Shows and Movies arms of `restore_gui_launch_entry`. Keep the `is_movies_library` check in the Movies caller. Verify: `make test PKG=mbv-gui` passes the open-section launch tests (`launch/summary.rs`, `launch/movies.rs`, `tests/core_thread/launch.rs`), and `wc -l crates/mbv-gui/src/gui_core/gui_library/launch.rs` is below 800.
-- [ ] 4.3 Run `make format`, then `make checks`. Verify: both pass with no lint suppression added.
+- [x] 4.1 Add `launch/accordion.rs` with `accordion_entries` and `restore_accordion_entry` as in design D4 (including `names_moved_summary_band` and the keep-the-session's-section rule). Verify: it compiles with the two call sites of 4.2.
+- [x] 4.2 Move Shows' `restore_shows_entry` and `gui_launch_shows_entries` out of `launch.rs`, and delete `launch/movies.rs` (`gui_launch_movies_entries`, `restore_gui_launch_movies_entry`). Call the shared functions from `gui_launch_state` and from the Shows and Movies arms of `restore_gui_launch_entry`. Keep the `is_movies_library` check in the Movies caller. Verify: `make test PKG=mbv-gui` passes the open-section launch tests (`launch/summary.rs`, `launch/movies.rs`, `tests/core_thread/launch.rs`), and `wc -l crates/mbv-gui/src/gui_core/gui_library/launch.rs` is below 800.
+- [x] 4.3 Run `make format`, then `make checks`. Verify: both pass with no lint suppression added.
 
 ## 5. Docs
 
-- [ ] 5.1 Add one bullet to "How the code upholds it today" in `docs/invariants/38-repeated-gui-shapes-have-one-mechanics-owner.md`: the accordion section helper (`tree_accordion.rs` and `launch/accordion.rs`) owns the section trio, the section row, the open-section store, and the launch entry for the letter-group trees. Verify: `make docs-links` passes.
-- [ ] 5.2 Verify that no wiki page names a removed item: `rg "movies_view_modes|GuiLaunchMoviesMode|shows_open_sections|movies_open_sections" docs openspec/specs CONTEXT.md` returns no match outside `docs/plans/`.
+- [x] 5.1 Add one bullet to "How the code upholds it today" in `docs/invariants/38-repeated-gui-shapes-have-one-mechanics-owner.md`: the accordion section helper (`tree_accordion.rs` and `launch/accordion.rs`) owns the section trio, the section row, the open-section store, and the launch entry for the letter-group trees. Verify: `make docs-links` passes.
+- [x] 5.2 Verify that no wiki page names a removed item: `rg "movies_view_modes|GuiLaunchMoviesMode|shows_open_sections|movies_open_sections" docs openspec/specs CONTEXT.md` returns no match outside `docs/plans/`.
