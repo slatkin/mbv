@@ -14,5 +14,9 @@ readme = "../../README.md"
 workspace = true
 
 [dependencies]
+mbv-config = { path = "../mbv-config" }
 pipewire.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+rstest.workspace = true

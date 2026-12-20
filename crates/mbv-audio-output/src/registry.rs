@@ -355,6 +355,7 @@ pub(crate) fn output_device(props: &PropertyMap<'_>) -> Option<OutputDevice> {
     Some(OutputDevice {
         name: name.to_string(),
         description: description.to_string(),
+        bluetooth_address: crate::priority::bluetooth_address(name),
     })
 }
 

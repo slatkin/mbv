@@ -3294,7 +3294,9 @@ dependencies = [
 name = "mbv-audio-output"
 version = "0.34.2"
 dependencies = [
+ "mbv-config",
  "pipewire",
+ "rstest",
  "tracing",
 ]
 

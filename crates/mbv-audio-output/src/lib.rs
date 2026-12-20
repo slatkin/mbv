@@ -18,10 +18,13 @@ use pipewire as pw;
 
 mod error;
 mod placement;
+mod priority;
 mod registry;
 
 #[doc(inline)]
 pub use error::AudioOutputError;
+#[doc(inline)]
+pub use priority::pick;
 
 const STARTUP_TIMEOUT: Duration = Duration::from_millis(500);
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(500);
@@ -34,6 +37,11 @@ const SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(500);
 pub struct OutputDevice {
     pub name: String,
     pub description: String,
+    /// The `BlueZ` address of a Bluetooth sink, read from `node.name`.
+    ///
+    /// The registry event does not carry `api.bluez5.address`, so the name is the only
+    /// identity a ranked Bluetooth device can match.
+    pub bluetooth_address: Option<String>,
 }
 
 /// The `PipeWire` output state the Client paints.

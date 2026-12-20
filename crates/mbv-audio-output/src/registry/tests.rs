@@ -65,6 +65,7 @@ fn sink_appears_and_leaves() {
         vec![OutputDevice {
             name: "alsa_output.speakers".to_string(),
             description: "Speakers".to_string(),
+            bluetooth_address: None,
         }]
     );
 
