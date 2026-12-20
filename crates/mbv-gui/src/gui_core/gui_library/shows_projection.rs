@@ -315,12 +315,7 @@ impl GuiCore {
             series: self.gui_shows_series_tree(lib_idx),
             // The tree opens no section of its own, so a destination the user
             // never opened a section on shows every one closed.
-            open_section: self
-                .gui
-                .shows_open_sections
-                .get(&lib_idx)
-                .copied()
-                .flatten(),
+            open_section: self.gui.shows_open.open(lib_idx),
             picked_row,
             selected,
             picked_episode,

@@ -22,6 +22,7 @@ use crate::bridge::frame::list::{
 use crate::gui_core::gui_library::neutral_common::{
     child_count, child_count_segment, child_count_text, duration_segment,
 };
+use crate::gui_core::gui_library::tree_accordion::band_row;
 use crate::gui_core::{
     GuiShowsEpisodeRow, GuiShowsLetterGroup, GuiShowsProjection, GuiShowsSeasonNode,
     GuiShowsSection, GuiShowsSeries,
@@ -34,7 +35,7 @@ use super::super::keys::{ShowsBranch, episode_row_id, season_row_id, series_row_
 pub(super) fn tree_rows(projection: &GuiShowsProjection) -> Vec<GuiListRowFrame> {
     let mut rows = Vec::new();
     for (group, series) in by_group(&projection.series) {
-        rows.push(section_row(
+        rows.push(band_row(
             GuiShowsSection::new(group),
             child_count(series.len(), "show"),
         ));
@@ -57,14 +58,6 @@ fn by_group(series: &[GuiShowsSeries]) -> BTreeMap<GuiShowsLetterGroup, Vec<&Gui
             .push(node);
     }
     groups
-}
-
-/// One top-level section row: it opens and closes and does nothing else. It
-/// paints the trailing cell it is given. The row itself is the one both
-/// letter-group trees paint (change `share-tree-accordion-and-view-modes`
-/// design D3).
-fn section_row(section: GuiShowsSection, trailing: Option<GuiMetaSegmentFrame>) -> GuiListRowFrame {
-    crate::gui_core::gui_library::tree_accordion::band_row(section, trailing)
 }
 
 /// One series with its seasons and their loaded episodes, under one section. A

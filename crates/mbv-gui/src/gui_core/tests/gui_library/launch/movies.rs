@@ -39,7 +39,7 @@ fn painted_mode() -> GuiMoviesViewMode {
 
 /// The section the GUI holds open for the stub's one Movies library.
 fn held_section() -> Option<GuiMoviesSection> {
-    stub_gui_state(|gui| gui.movies_open_sections.get(&0).copied().flatten())
+    stub_gui_state(|gui| gui.movies_open.open(0))
 }
 
 /// Contract (design D7): the mode and the open section save under the
@@ -146,8 +146,8 @@ fn reset_ui_state_clears_the_movies_mode_and_open_section() {
         },
     );
     stub_gui_state(|gui| {
-        gui.movies_open_sections
-            .insert(0, GuiMoviesSection::from_key("group-a-c"));
+        gui.movies_open
+            .set(0, GuiMoviesSection::from_key("group-a-c"));
     });
 
     crate::gui_core::test_support::with_stub_gui(

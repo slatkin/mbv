@@ -19,16 +19,15 @@ use crate::gui_core::gui_library::tabs::GuiDestinationKind;
 impl GuiCore {
     /// The open section of each Movies destination the session holds one for.
     pub(super) fn gui_launch_movies_entries(&self) -> Vec<GuiDestinationCollections> {
-        presented_destinations(&self.app)
-            .into_iter()
-            .filter_map(|kind| {
-                let GuiDestinationKind::Library { lib_idx } = kind else {
-                    return None;
-                };
-                if !is_movies_library(&self.app, lib_idx) {
+        let presented = presented_destinations(&self.app);
+        self.gui
+            .movies_open
+            .entries()
+            .filter_map(|(lib_idx, section)| {
+                let kind = GuiDestinationKind::Library { lib_idx };
+                if !presented.contains(&kind) || !is_movies_library(&self.app, lib_idx) {
                     return None;
                 }
-                let section = (*self.gui.movies_open_sections.get(&lib_idx)?)?;
                 Some(GuiDestinationCollections {
                     destination: destination_identity(&self.app, kind)?,
                     target: GuiLaunchCollectionTarget::Movies,
@@ -61,9 +60,6 @@ impl GuiCore {
                 .first()
                 .and_then(|key| GuiMoviesSection::from_key(key))
         };
-        self.gui
-            .movies_open_sections
-            .entry(lib_idx)
-            .or_insert(section);
+        self.gui.movies_open.seed(lib_idx, section);
     }
 }

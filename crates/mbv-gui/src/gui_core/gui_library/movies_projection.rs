@@ -30,7 +30,7 @@ use super::log_ignored_library_command;
 use super::neutral_common::child_count;
 use super::projection::sort_letter;
 use super::tabs::GuiDestinationKind;
-use crate::bridge::frame::list::{GuiListRowFrame, GuiMetaSegmentFrame, GuiRowKey, GuiRowRole};
+use crate::bridge::frame::list::{GuiListRowFrame, GuiRowKey, GuiRowRole};
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 
@@ -104,7 +104,7 @@ pub(super) fn tree(app: &App, gui: &GuiClientState, lib_idx: usize) -> GuiMovies
         failed: catalog.failed,
         selected,
         picked_item,
-        open_section: gui.movies_open_sections.get(&lib_idx).copied().flatten(),
+        open_section: gui.movies_open.open(lib_idx),
         collections,
         collection_names,
     }
@@ -153,14 +153,6 @@ fn by_group<'a>(items: &[&'a EmbyItem]) -> BTreeMap<GuiLetterGroup, Vec<&'a Emby
     groups
 }
 
-/// One top-level Movies band (design D4): it opens and closes and nothing
-/// else, carrying its trailing count. The row itself is the one both
-/// letter-group trees paint (change `share-tree-accordion-and-view-modes`
-/// design D3).
-fn band_row(section: GuiMoviesSection, trailing: Option<GuiMetaSegmentFrame>) -> GuiListRowFrame {
-    super::tree_accordion::band_row(section, trailing)
-}
-
 /// One band and its movie rows (design D4): the band row with its count of
 /// `noun`, then each item's row keyed by `row_id`.
 fn push_band(
@@ -171,7 +163,10 @@ fn push_band(
     items: Vec<&EmbyItem>,
     row_id: fn(&str) -> String,
 ) {
-    rows.push(band_row(section, child_count(items.len(), noun)));
+    rows.push(super::tree_accordion::band_row(
+        section,
+        child_count(items.len(), noun),
+    ));
     for item in items {
         push_movie_row(app, rows, item, row_id(&item.id));
     }
