@@ -12,8 +12,11 @@
 //! A device row's press arms the window's one list drag ([`drag`]) over the two
 //! groups as one drop target, so a drop among the ranked rows ranks or reorders,
 //! and a drop past the "Not ranked" heading removes. The drop names the device,
-//! never a position ([`drop`]). The card shows no key hint: its keys are
-//! window-local and not rebindable (`output-priority` row 9.4).
+//! never a position ([`drop`]). While that drag hovers a position that changes the
+//! ranking, the card paints the Queue's own insertion line over its rows
+//! (`output-priority` design D8), in the card's frame, so the pane's scroll does
+//! not move it. The card shows no key hint: its keys are window-local and not
+//! rebindable (`output-priority` row 9.4).
 
 mod drag;
 mod drop;
@@ -53,6 +56,8 @@ pub(crate) fn item(card: &OutputPriorityCard, cursor_id: Option<&str>) -> Settin
 pub(crate) fn OutputPriorityCardView(card: OutputPriorityCard, cursor: Option<String>) -> Element {
     let rows: Rc<[CardRow]> = Rc::from(card_rows(&card));
     let drag = CardDrag::use_drag(&rows);
+    let mut frame = drag.frame();
+    let line = drag.insertion_style();
     let last = rows.len().saturating_sub(1);
     let body = rows
         .iter()
@@ -71,6 +76,16 @@ pub(crate) fn OutputPriorityCardView(card: OutputPriorityCard, cursor: Option<St
         })
         .collect();
     rsx! {
-        SettingsCard { data: card_data(body) }
+        div {
+            class: "relative flex flex-col",
+            onmounted: move |event: Event<MountedData>| frame.set(Some(event)),
+            SettingsCard { data: card_data(body) }
+            if let Some(style) = line {
+                div {
+                    style: style,
+                    "data-list-insertion": "",
+                }
+            }
+        }
     }
 }
