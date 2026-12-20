@@ -19,6 +19,7 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::settings::GuiSettingsSection;
 use crate::gui_core::GuiListLayout;
 use crate::window::brand_icons::{TargetBrand, TargetBrandIcon};
+use crate::window::icons::toast::CircleX;
 use crate::window::icons::{
     ArrowLeft, AudioLines, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsLeft,
     ChevronsRight, Clock, ClosedCaption, Eye, EyeOff, House, Keyboard, LayoutGrid, LayoutList,
@@ -73,6 +74,9 @@ pub enum ControlGlyph {
     SaveOff,
     /// A field's clear control.
     Close,
+    /// The pinned header's Close control: the circled x, so the window's own
+    /// close reads apart from a field's clear or a queue's close mark.
+    CloseWindow,
     /// A secret field's show control, while its text is masked (change
     /// `unify-service-setup-lifecycle`, design D6).
     Eye,
@@ -141,7 +145,7 @@ impl ControlGlyph {
             Self::RefreshTargets => {
                 rsx! { RefreshCcwDot { size, stroke_width: stroke, class } }
             }
-            Self::Close => rsx! { X { size, stroke_width: stroke, class } },
+            Self::Close | Self::CloseWindow => self.close_glyph(paint, class),
             Self::Mute => rsx! { VolumeX { size, stroke_width: stroke, class } },
             Self::Eye => rsx! { Eye { size, stroke_width: stroke, class } },
             Self::EyeOff => rsx! { EyeOff { size, stroke_width: stroke, class } },
@@ -206,6 +210,16 @@ impl ControlGlyph {
             Self::MonitorPlay => rsx! { MonitorPlay { size, stroke_width: stroke, class } },
             Self::ClosedCaption => rsx! { ClosedCaption { size, stroke_width: stroke, class } },
             _ => rsx! { Monitor { size, stroke_width: stroke, class } },
+        }
+    }
+
+    /// The close marks: a field's clear control and the pinned header's own
+    /// Close, which reads with a circle round it.
+    fn close_glyph(self, paint: GlyphPaint, class: &'static str) -> Element {
+        let GlyphPaint { size, stroke } = paint;
+        match self {
+            Self::CloseWindow => rsx! { CircleX { size, stroke_width: stroke, class } },
+            _ => rsx! { X { size, stroke_width: stroke, class } },
         }
     }
 

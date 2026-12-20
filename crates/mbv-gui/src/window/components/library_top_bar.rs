@@ -473,7 +473,7 @@ fn pin_slot(state: PinState, shell: Option<BlitzShellProxy>, inputs: Option<PinI
 /// the window's Quit takes. Without a shell proxy the press does nothing.
 fn close_slot(shell: Option<BlitzShellProxy>) -> BarSlot {
     BarSlot::Icon(BarIcon {
-        glyph: ControlGlyph::Close,
+        glyph: ControlGlyph::CloseWindow,
         label: "Close".to_owned(),
         tooltip: "Close".to_owned(),
         look: IconButtonLook::TopBarTrail,

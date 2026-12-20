@@ -140,6 +140,7 @@
 	--canvas-ghost-shadow: 0 8px 20px rgba(0, 0, 0, 0.5); /* the drag ghost's lift */
 	--canvas-insertion: #83c092; /* the drag's insertion line */
 	--canvas-destructive: #e67e80; /* the row menu's remove entry */
+	--canvas-pin-close: #e57e80; /* the pinned header's Close control fill */
 	--canvas-source: #7fbbb3; /* the sources' teal: a selected pill, a key hint, and the date hue */
 	--canvas-owner: #dbbc7f; /* the role-and-character hue: `--canvas-type-role` aliases it */
 	/* The Settings screen's values (`Settings.dc.html`, add-gui-settings-screen
@@ -672,6 +673,13 @@ button[data-control] {
 	--control-ink: var(--canvas-muted);
 	--control-justify: center;
 	--control-flex: none;
+}
+
+/* The pinned header's Close control is the bar's one filled icon: the same
+   34 px hover box as the trail icons, with the close's own red fill. Its ink
+   stays the trail icons' (`--control-ink`), so only the fill differs. */
+[data-control="icon"][data-control-kind="top-bar-trail"][data-library-close] {
+	--control-fill: var(--canvas-pin-close);
 }
 
 [data-control="icon"][data-control-kind="queue-header"] {
