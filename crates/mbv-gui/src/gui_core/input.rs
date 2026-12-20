@@ -26,7 +26,6 @@ use mbv_ui_msg::{
     ShellRequest,
 };
 
-use crate::bridge::keys::KeyTarget;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiOverlay;
 use mbv_client_core::RemoteControlTarget;
@@ -64,15 +63,6 @@ pub trait GuiSurfaceLeaf {
 }
 
 impl GuiCore {
-    /// Record the pointer target the key in hand named, as the core thread's
-    /// Panel-focus adapter records its panel: [`route_gui_input`](Self::route_gui_input)
-    /// reads it into the router's snapshot, so the bare arrows over a carousel
-    /// strip resolve as its steps and keep their own meaning over every other
-    /// target.
-    pub(crate) fn set_key_target(&mut self, target: KeyTarget) {
-        self.gui.set_key_target(target);
-    }
-
     /// Route one key chord through the shared keyboard router and apply the
     /// outcome to this `App` (row 6.3). `leaf` is the GUI's focused surface,
     /// or `None` when no surface holds the GUI's focus — then no leaf can
@@ -158,11 +148,6 @@ impl GuiCore {
             // route the canvas's `z`, `q`, and `c` here — the GUI Client
             // holds `TransportChipKeys` — and never in the TUI Client.
             client_capabilities: *self.app.client_capabilities(),
-            // The carousel strip the key's pointer target names (the bare
-            // arrows over a Library summary panel's strip): the core thread
-            // records it from the key's target, as it sets the Panel focus, so
-            // the router resolves over the pointer that sent this key.
-            summary_carousel: self.gui.key_target() == KeyTarget::Carousel,
         };
         // While the GUI's overlay is open it is the blocking overlay the
         // router arbitrates against: the chord's focused leaf is the overlay,
@@ -539,13 +524,6 @@ impl GuiCore {
             AppCommand::Panel(PanelIntent::ToggleQueueChooser) => self.toggle_gui_queue_chooser(),
             AppCommand::Panel(PanelIntent::ToggleTargetChooser) => {
                 self.toggle_gui_target_chooser();
-            }
-            // The carousel's step (the GUI-only bare arrows over the strip):
-            // the strip's offset is the window's, so the core holds the
-            // request and the summary frame carries it to the strip, which
-            // steps exactly as its `<` and `>` controls do.
-            AppCommand::Panel(PanelIntent::StepSummaryCarousel(forward)) => {
-                self.gui.raise_summary_carousel_step(*forward);
             }
             AppCommand::Playback(PlaybackIntent::ToggleTrackPopover(chip)) => {
                 self.toggle_gui_track_popover(*chip);

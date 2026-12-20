@@ -9,18 +9,11 @@
 //! ([`visible_cards`]). Every card keeps the still's one height whatever its
 //! width, because the height is design D2's and the width is the track's.
 //!
-//! Stepping is one item at a time, from the `<` and `>` controls, from the
-//! bare `Left` and `Right` the one Keyboard Router resolves while the pointer
-//! rests over the strip, or from the wheel over it: a playable tab steps the
-//! pick by one card and sends the [`GuiListAct::Press`] the core selects and
-//! shows in the Hero, while a display-only tab — Shows Upcoming, whose
-//! premieres take no selection — shifts the strip's window and sends nothing
-//! ([`Step`]).
-//!
-//! The strip's whole visible box carries the carousel's pointer marker
-//! ([`CAROUSEL_ATTRIBUTE`](crate::window::pointer_target::CAROUSEL_ATTRIBUTE)),
-//! gutters and track alike, so a hover anywhere over it is one fact: the two
-//! arrows are the strip's steps there and nowhere else. A card is one row of
+//! Stepping is one item at a time, from the `<` and `>` controls or from the
+//! wheel over the strip: a playable tab steps the pick by one card and sends
+//! the [`GuiListAct::Press`] the core selects and shows in the Hero, while a
+//! display-only tab — Shows Upcoming, whose premieres take no selection —
+//! shifts the strip's window and sends nothing ([`Step`]). A card is one row of
 //! the panel's list, painted by [`card`]: its press, double-click, right-press,
 //! hover Play/Enqueue, played mark, and resume run are the ones every other row
 //! paints, and its acts name the panel's own list identity.
@@ -38,7 +31,7 @@ use dioxus_native::prelude::dioxus_html::geometry::WheelDelta;
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiListRowFrame, GuiRowKey};
-use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryStep};
+use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame};
 use crate::bridge::intent::GuiListAct;
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook};
@@ -458,30 +451,6 @@ pub(super) fn SummaryCarousel(props: SummaryCarouselProps) -> Element {
     let step = use_callback(move |forward: bool| stepping.step(held, frame_key, forward));
     let on_prev = use_callback(move |()| step.call(false));
     let on_next = use_callback(move |()| step.call(true));
-
-    // The core's own step (spec "Carousel mode shows at least three cards
-    // responsively and steps one item at a time"): a bare Left or Right the
-    // router resolved over the strip arrives on the frame, and the strip
-    // applies each request it has not applied — exactly the step a `<` or `>`
-    // press runs. The value the strip started at is the last request it counts
-    // as applied, so a strip that mounts after a request steps nothing for it.
-    let mut applied = use_hook(|| CopyValue::new(frame.step.map(|request| request.seq)));
-    let request = frame.step;
-    let step_on_request = use_callback(move |request: GuiSummaryStep| {
-        let last = *applied.peek();
-        applied.set(Some(request.seq));
-        if last.is_none_or(|seq| request.seq > seq) {
-            step.call(request.forward);
-        }
-    });
-    use_effect(use_reactive(
-        &request,
-        move |request: Option<GuiSummaryStep>| {
-            if let Some(request) = request {
-                step_on_request.call(request);
-            }
-        },
-    ));
     // The wheel or trackpad gesture over the strip scrolls the visible cards
     // without moving selection: horizontal two-finger swipes and vertical
     // wheels both shift the strip window, accumulating pixel deltas so
@@ -550,10 +519,6 @@ pub(super) fn SummaryCarousel(props: SummaryCarouselProps) -> Element {
             // them, so a selected or played card reads the same as its row.
             style: "{LIST_TOKENS} height: 100%; display: flex; align-items: center;",
             "data-summary-carousel": "",
-            // The whole visible strip is the carousel's hover area: a Left or
-            // Right while the pointer rests on either gutter or on the track is
-            // the strip's step, resolved by the one Keyboard Router.
-            "data-pointer-carousel": "{frame.id}",
             div {
                 style: GUTTER_STYLE,
                 IconButton {

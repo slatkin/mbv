@@ -147,7 +147,6 @@ fn summary_section() -> GuiLibrarySection {
         selected: None,
         rows: Arc::from([row_frame()]),
         notice: None,
-        step: None,
     });
     section
 }
@@ -158,7 +157,6 @@ fn summary_pointer() -> PointerTarget {
         zone: None,
         list: Some(PointerList::Neutral(GuiListId::new(SUMMARY))),
         row: Some(ROW.to_owned()),
-        carousel: None,
     }
 }
 
@@ -168,7 +166,6 @@ fn pointer(with_row: bool) -> PointerTarget {
         zone: None,
         list: Some(PointerList::Neutral(GuiListId::new(LIST))),
         row: with_row.then(|| ROW.to_owned()),
-        carousel: None,
     }
 }
 

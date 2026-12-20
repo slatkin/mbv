@@ -163,7 +163,6 @@ fn frame(
         selected: None,
         rows: Arc::from(rows),
         notice: None,
-        step: None,
     }
 }
 

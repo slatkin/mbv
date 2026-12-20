@@ -10,13 +10,12 @@
 //! signal ([`PointerTargetStore`]) only when it changed.
 //!
 //! The DOM markers name the targets: [`ZONE_ATTRIBUTE`] on the Library column
-//! and the Queue list box, [`LIST_ATTRIBUTE`] on a list's scroller,
-//! [`ROW_ATTRIBUTE`] on a list row, and [`CAROUSEL_ATTRIBUTE`] on a Library
-//! summary panel's carousel strip. Every value is a fixed token except the
-//! list's, the carousel's, and the row's: the list's and the carousel's are the
-//! list instance's own id the level wrote, and the row's is the same row id the
-//! core's commands name. The walk is pure, over the ancestors' attribute
-//! values, so its contracts are unit tests; the launch copy is its only caller.
+//! and the Queue list box, [`LIST_ATTRIBUTE`] on a list's scroller, and
+//! [`ROW_ATTRIBUTE`] on a list row. Every value is a fixed token except the
+//! list's and the row's: the list's is the list instance's own id the level
+//! wrote, and the row's is the same row id the core's commands name. The walk
+//! is pure, over the ancestors' attribute values, so its contracts are unit
+//! tests; the launch copy is its only caller.
 //!
 //! The signal's readers peek only, and no component subscribes, so a hover
 //! change re-renders nothing: the hover paint stays the CSS `:hover` veil over
@@ -43,13 +42,6 @@ pub const LIST_ATTRIBUTE: &str = "data-pointer-list";
 /// The attribute that names the row under the pointer: the row's stable id,
 /// the value the core's own commands name.
 pub const ROW_ATTRIBUTE: &str = "data-pointer-row";
-
-/// The attribute that names a Library summary panel's carousel strip under the
-/// pointer: the panel's list instance id, on the strip's whole visible box —
-/// both stepping gutters and the track between them. It sits beside
-/// [`LIST_ATTRIBUTE`], which the strip's track carries too, so a card's row
-/// keys and the strip's own step are two facts of one hover.
-pub const CAROUSEL_ATTRIBUTE: &str = "data-pointer-carousel";
 
 /// The panel zone under the pointer (design D1): the Library column or the
 /// Queue list box. A key's target zone picks which panel's keys act.
@@ -132,16 +124,10 @@ pub struct PointerTarget {
     /// The hovered row's stable id, or `None` while the pointer is over no
     /// row.
     pub row: Option<String>,
-    /// The carousel strip under the pointer, or `None` while the pointer is
-    /// over no strip: a Library summary panel's list instance while the panel
-    /// paints Carousel mode. Its whole visible box marks it, so the stepping
-    /// gutters read as the strip and a `Left` or `Right` over them steps the
-    /// carousel.
-    pub carousel: Option<PointerList>,
 }
 
-/// One node of the hovered node's ancestor chain, as the marker values the
-/// walk reads.
+/// One node of the hovered node's ancestor chain, as the three marker values
+/// the walk reads.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PointerAncestor<'a> {
     /// The node's [`ZONE_ATTRIBUTE`] value.
@@ -150,8 +136,6 @@ pub struct PointerAncestor<'a> {
     pub list: Option<&'a str>,
     /// The node's [`ROW_ATTRIBUTE`] value.
     pub row: Option<&'a str>,
-    /// The node's [`CAROUSEL_ATTRIBUTE`] value.
-    pub carousel: Option<&'a str>,
 }
 
 impl<'a> PointerAncestor<'a> {
@@ -164,7 +148,6 @@ impl<'a> PointerAncestor<'a> {
             zone: node.attr(LocalName::from(ZONE_ATTRIBUTE)),
             list: node.attr(LocalName::from(LIST_ATTRIBUTE)),
             row: node.attr(LocalName::from(ROW_ATTRIBUTE)),
-            carousel: node.attr(LocalName::from(CAROUSEL_ATTRIBUTE)),
         }
     }
 }
@@ -203,9 +186,6 @@ pub fn pointer_target(chain: &[PointerAncestor<'_>]) -> PointerTarget {
         }
         if target.row.is_none() {
             target.row = ancestor.row.map(str::to_owned);
-        }
-        if target.carousel.is_none() {
-            target.carousel = ancestor.carousel.and_then(PointerList::from_token);
         }
     }
     target

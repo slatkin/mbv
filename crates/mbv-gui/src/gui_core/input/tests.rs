@@ -6,8 +6,6 @@ use mbv_ui_model::overlay::OverlayRequest;
 use mbv_ui_model::settings::PanelFocus;
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers, Msg, PlaybackRequest, ShellRequest, TrackChipKind};
 
-use crate::bridge::frame::summary::GuiSummaryStep;
-use crate::bridge::keys::KeyTarget;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::{GuiOverlay, GuiOverlayProjection};
 use mbv_client_core::{
@@ -713,49 +711,6 @@ fn unannounced_loss_raises_the_gui_daemon_lost_dialog() {
     // recovery choice is the only way out).
     core.dismiss_open_gui_overlay();
     assert!(core.gui.overlay_is_open());
-}
-
-// The contract this test owns: a bare Left or Right while the pointer rests
-// over a Library summary panel's carousel strip is the strip's own step, and
-// the one Keyboard Router is what resolves it there. The window reports only
-// the hover (the strip's pointer marker reaches the key's `KeyTarget`); the
-// step comes back on the summary frame, which the strip applies exactly as its
-// `<` or `>` control does. Off the strip neither key is the carousel's, so the
-// surface under the pointer keeps the meaning it had.
-#[test]
-fn a_bare_arrow_over_the_carousel_strip_steps_it() {
-    let mut core = GuiCore::new(make_app_stub());
-    let right = KeyEvent::new(Key::Right, KeyModifiers::NONE);
-    let left = KeyEvent::new(Key::Left, KeyModifiers::NONE);
-
-    core.set_key_target(KeyTarget::Carousel);
-    gui_key(&mut core, right);
-    assert_eq!(
-        core.gui.summary_carousel_step(),
-        Some(GuiSummaryStep {
-            seq: 1,
-            forward: true
-        })
-    );
-    gui_key(&mut core, left);
-    assert_eq!(
-        core.gui.summary_carousel_step(),
-        Some(GuiSummaryStep {
-            seq: 2,
-            forward: false
-        })
-    );
-
-    // The hover gone, the arrows are no longer the carousel's: no third step.
-    core.set_key_target(KeyTarget::None);
-    gui_key(&mut core, right);
-    assert_eq!(
-        core.gui.summary_carousel_step(),
-        Some(GuiSummaryStep {
-            seq: 2,
-            forward: false
-        })
-    );
 }
 
 mod destination_tabs;

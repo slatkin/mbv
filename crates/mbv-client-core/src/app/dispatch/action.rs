@@ -181,12 +181,6 @@ pub enum PanelIntent {
     /// GUI-only: the TUI moves a row by that surface chord, and no TUI chord
     /// resolves these actions.
     MoveQueueRow(QueueMove),
-    /// One step of the Library summary panel's carousel, in the direction the
-    /// flag names: `true` is the `>` control's step (one card later, the bare
-    /// `Right` over the strip), `false` the `<` control's (`Left`). GUI-only:
-    /// the strip is the window Client's, so its core half is a documented
-    /// no-op and the window Client raises the step on its carousel.
-    StepSummaryCarousel(bool),
 }
 
 impl From<ShellCommand> for Command {
@@ -427,11 +421,7 @@ impl App {
             | PanelIntent::ToggleQueueFold
             | PanelIntent::ToggleQueueChooser
             | PanelIntent::ToggleTargetChooser
-            | PanelIntent::MoveQueueRow(_)
-            // The carousel step's whole effect is the window's: the strip's
-            // offset and its pick are presented there, and the window Client
-            // raises the step the router resolved.
-            | PanelIntent::StepSummaryCarousel(_) => {}
+            | PanelIntent::MoveQueueRow(_) => {}
         }
     }
 

@@ -83,13 +83,6 @@ fn command_for_navigation_binding(binding: KeyPolicyBinding, key: KeyChord) -> O
             }
             _ => None,
         },
-        // The Library summary panel's carousel step: the bare arrows over the
-        // strip, `Right` forward as `>` steps and `Left` back. The intent's
-        // core half is a documented no-op — the strip's offset is the window's
-        // — and the window Client raises the step the router resolved.
-        KeyPolicyBinding::SummaryCarouselStep => {
-            Some(PanelIntent::StepSummaryCarousel(key.code == Key::Right).into())
-        }
         _ => None,
     }
 }

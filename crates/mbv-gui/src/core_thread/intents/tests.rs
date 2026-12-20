@@ -458,7 +458,6 @@ fn with_summary(section: GuiLibrarySection, id: &str) -> GuiLibrarySection {
             selected: None,
             rows: Vec::new().into(),
             notice: None,
-            step: None,
         }),
         ..section
     }
