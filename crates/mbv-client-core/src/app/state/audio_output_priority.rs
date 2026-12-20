@@ -29,16 +29,15 @@ impl App {
     /// trusted.
     #[must_use]
     pub fn output_priority_card(&self) -> OutputPriorityCard {
-        let priority = self.saved_output_priority();
+        let config = self.config.lock().unwrap();
+        let saved_devices = &config.output_priority.devices;
         let state = self.audio_output_state.as_ref();
         OutputPriorityCard {
-            ranked: priority
-                .devices
+            ranked: saved_devices
                 .iter()
                 .map(|saved| ranked_row(state, saved))
                 .collect(),
-            not_ranked: state
-                .map_or_else(Vec::new, |state| not_ranked_rows(state, &priority.devices)),
+            not_ranked: state.map_or_else(Vec::new, |state| not_ranked_rows(state, saved_devices)),
         }
     }
 
@@ -86,9 +85,7 @@ impl App {
     pub fn remove_output_device(&mut self, device: &OutputDeviceId) {
         let mut priority = self.saved_output_priority();
         let ranked = priority.devices.len();
-        priority
-            .devices
-            .retain(|saved| !same_device(&saved_device_id(saved), device));
+        unrank(&mut priority.devices, device);
         if priority.devices.len() == ranked {
             return;
         }
@@ -102,9 +99,7 @@ impl App {
     /// places it last.
     fn place_output_device(&mut self, device: &OutputDeviceId, position: usize, label: String) {
         let mut priority = self.saved_output_priority();
-        priority
-            .devices
-            .retain(|saved| !same_device(&saved_device_id(saved), device));
+        unrank(&mut priority.devices, device);
         let position = position.min(priority.devices.len());
         priority
             .devices
@@ -198,6 +193,11 @@ fn priority_device(device: OutputDeviceId, label: String) -> PriorityDevice {
         OutputDeviceId::Bluetooth(address) => PriorityDevice::Bluetooth { address, label },
         OutputDeviceId::Sink(name) => PriorityDevice::Sink { name, label },
     }
+}
+
+/// Drops `device`'s entry from a ranking, if one ranks it.
+fn unrank(devices: &mut Vec<PriorityDevice>, device: &OutputDeviceId) {
+    devices.retain(|saved| !same_device(&saved_device_id(saved), device));
 }
 
 /// Whether two identities name the same device (design D3): a Bluetooth
