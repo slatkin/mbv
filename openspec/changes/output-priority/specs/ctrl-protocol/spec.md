@@ -2,7 +2,7 @@
 
 ### Requirement: The output-devices capability is additively negotiated
 
-The local Owner SHALL advertise the `output-devices` capability in its ctrl hello, and so SHALL the GUI Client. Packaged `mbvd` SHALL NOT advertise it. The capability SHALL be additive within protocol version 10 and SHALL NOT bump the protocol version. A Client SHALL NOT send an output-device command to a peer that does not advertise it, and the Owner SHALL NOT send the output-device state to such a peer.
+The local Owner SHALL advertise the `output-devices` capability in its ctrl hello, and so SHALL the GUI Client on its link to the local Owner. The GUI Client SHALL NOT advertise it to a peer. Packaged `mbvd` SHALL NOT advertise it. The capability SHALL be additive within protocol version 10 and SHALL NOT bump the protocol version. A Client SHALL NOT send an output-device command to a peer that does not advertise it, and the Owner SHALL NOT send the output-device state to such a peer.
 
 #### Scenario: The local Owner greets a Client
 

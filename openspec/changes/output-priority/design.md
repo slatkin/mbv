@@ -26,10 +26,14 @@ whole-document `config.toml` writer holds the advisory lock in
 `mbv-desktop` already owns `zbus` 5.19.0 (feature `tokio`) for MPRIS, which runs
 on its own thread with a current-thread tokio runtime.
 
-Checked on the user's machine (read-only): the Bluetooth sink
-`bluez_output.F4_2B_7D_11_33_6D.1` carries `api.bluez5.address =
-F4:2B:7D:11:33:6D`. BlueZ reports the same address for that device. A paired
-Sony headset reports no `Class` and no `Icon`, but lists the A2DP Sink UUID.
+Checked on the user's machine (read-only): the Bluetooth sink is named
+`bluez_output.F4_2B_7D_11_33_6D.1`. Its full node properties carry
+`api.bluez5.address = F4:2B:7D:11:33:6D`, but the worker does not read them.
+The worker reads only the registry `global` event, and PipeWire puts a fixed
+list of keys in that event (`impl-node.c`, `global_keys[]`). `node.name` is in
+the list. `api.bluez5.address` is not. The address is therefore read from
+`node.name` (D3). BlueZ reports the same address for that device. A paired Sony
+headset reports no `Class` and no `Icon`, but lists the A2DP Sink UUID.
 
 ## Goals / Non-Goals
 
@@ -101,7 +105,13 @@ sets no source. `Choose` from a Client sets `ChoiceSource::User`. The rule sets
 ### D3: A Bluetooth sink matches by address
 
 `OutputDevice` gains `bluetooth_address: Option<String>`, read from the sink's
-`api.bluez5.address` property. `PriorityDevice` is
+`node.name`. The registry event does not carry `api.bluez5.address`, so the
+worker cannot read that key. A BlueZ sink is named
+`bluez_output.<address with _>.<n>` (or `bluez_input.` for a source). A pure
+function checks the prefix, takes the next dot-separated segment, checks that it
+is six hex pairs joined by `_`, and returns the address with `:`, for example
+`F4:2B:7D:11:33:6D`. Any other name gives `None`. A profile change alters the
+suffix and never the address segment. `PriorityDevice` is
 `Bluetooth { address } | Sink { name }`, plus the saved `label`. A `Bluetooth`
 entry matches the first registered sink that carries its address. A `Sink`
 entry matches by `node.name`. Addresses compare case-insensitively, because
@@ -153,8 +163,11 @@ Following the "Add a ctrl protocol variant" recipe, everything is additive in
 protocol version 10:
 
 - `CTRL_CAP_OUTPUT_DEVICES = "output-devices"`. The local Owner sets it through
-  `DaemonHelloCaps` when `LocalOutputHooks` is present. The GUI Client puts it
-  in its hello.
+  `DaemonHelloCaps` when `LocalOutputHooks` is present. The GUI Client claims it
+  only on its local Owner link, as `named_queues` is claimed in `hello_claims`
+  (`endpoint.is_local()`). It never claims it toward a peer. Another machine's
+  Owner would otherwise send its own sinks, and the Client would show them as
+  this machine's.
 - `CtrlEvent::OutputDevices(OutputDevicesState)`, tag `OutputDevices`.
   `OutputDevicesState { sinks: Vec<OutputSink { name, description,
   bluetooth_address }>, default_sink: Option<String>, chosen:
@@ -191,6 +204,13 @@ ranking that the core reads from config with the newest `OutputDevicesState`:
   against `sinks`.
 - Not-ranked rows: the present sinks that match no ranked entry, then the
   paired Bluetooth devices that match no ranked entry and are not present.
+
+The Client holds the local Owner on two links: the active link, and the
+suspended home link while it controls a peer. The newest `OutputDevicesState`
+is one field in `App`. Both the active-link handler (`handle_player_event`) and
+the home-link drain (`drain_home_event`, which ignores unknown events today)
+write it. A state that arrives while a peer is active therefore shows when the
+Client returns to local, although the Owner sends only on change.
 
 A row's name is the sink's description while it is present, else the BlueZ
 `Alias` while it is paired, else the saved `label`. With no state from the
