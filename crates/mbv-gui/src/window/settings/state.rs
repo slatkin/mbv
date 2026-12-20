@@ -33,9 +33,9 @@ use super::pin::PinnedSettings;
 use super::service_setup::{self, SetupCard};
 
 pub use ui::{
-    Capture, ChoiceMenu, FEED_KINDS, FEED_URL_RULE, FeedFormDraft, FieldAsk, SNAPCLIENT_MIXERS,
-    SNAPCLIENT_PLAYERS, SettingsForm, SettingsPane, SettingsState, SettingsUiState, SetupFields,
-    feed_kind_at, feed_name_rule, snapclient_choice_index,
+    Capture, ChoiceMenu, FEED_KINDS, FEED_URL_RULE, FeedFormDraft, FieldAsk, PendingCursor,
+    SNAPCLIENT_MIXERS, SNAPCLIENT_PLAYERS, SettingsForm, SettingsPane, SettingsState,
+    SettingsUiState, SetupFields, feed_kind_at, feed_name_rule, snapclient_choice_index,
 };
 
 mod ui;

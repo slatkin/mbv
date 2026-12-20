@@ -522,3 +522,55 @@ fn the_cards_keys_rank_and_remove_the_row_they_rest_on(
     assert_eq!(facts, vec![format!("{pressed}=Handled")]);
     assert_eq!(settings_commands(&rx), vec![sent]);
 }
+
+/// The Playback frame the act of the FIIO row brings: the DAC leaves the ranking,
+/// and its row sits after the headset's, one place below where it rested.
+fn card_after_the_remove() -> GuiSettingsFrame {
+    frame(
+        GuiSettingsSection::Playback,
+        &[GuiSettingsSection::Playback],
+        GuiSettingsContent::Playback {
+            rows: Vec::new(),
+            output_priority: OutputPriorityCard {
+                ranked: Vec::new(),
+                not_ranked: vec![card_row(HEADSET), card_row(FIIO)],
+            },
+        },
+    )
+}
+
+/// Contract (`output-priority` design D8): the content cursor lands on the card
+/// row an act moved in the frame that shows the move, and a frame that arrives
+/// first and still paints the ranking the act was sent over leaves the follow
+/// waiting (review of PR 1097).
+#[test]
+fn the_cursor_follows_its_row_on_the_frame_that_shows_the_act() {
+    let sent = card_settings();
+    let before = card_settings();
+    let moved = card_after_the_remove();
+    let device = OutputDeviceId::Sink(FIIO.to_owned());
+    let (facts, _rx) = run(move |state: &SettingsState, facts: &Facts| {
+        state.sync_settings_frame(Some(&sent));
+        cursor_on_card_row(state, &sent, &device);
+        let mut key = dom("j");
+        key.modifiers.alt_key = true;
+        press_key(state, facts, "j", &key, &sent);
+
+        state.sync_settings_frame(Some(&before));
+        facts.lock().expect("facts").push(format!(
+            "waiting={}",
+            state.ui.peek().pending_cursor.is_some()
+        ));
+
+        state.sync_settings_frame(Some(&moved));
+        facts.lock().expect("facts").push(format!(
+            "cursor={} pending={}",
+            state.ui.peek().content_cursor,
+            state.ui.peek().pending_cursor.is_some()
+        ));
+    });
+    assert_eq!(
+        facts,
+        vec!["j=Handled", "waiting=true", "cursor=1 pending=false"]
+    );
+}

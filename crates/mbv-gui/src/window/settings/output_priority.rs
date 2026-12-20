@@ -16,7 +16,7 @@ use mbv_ui_model::output_priority::{OutputDeviceId, OutputPriorityCard};
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::settings::GuiSettingsCommand;
 
-use super::state::SettingsState;
+use super::state::{PendingCursor, SettingsState};
 
 impl SettingsState {
     /// Enter on a card row: a device no entry ranks is ranked last, and a
@@ -30,7 +30,7 @@ impl SettingsState {
         let Some(card) = card(content) else {
             return;
         };
-        self.send_output_priority_act(id, Some(enter_act(card, device)));
+        self.send_output_priority_act(id, card, Some(enter_act(card, device)));
     }
 
     /// Alt+K (`step` -1) or Alt+J (`step` 1) on a card row: the row moves
@@ -45,20 +45,26 @@ impl SettingsState {
         let Some(card) = card(content) else {
             return;
         };
-        self.send_output_priority_act(id, step_act(card, device, step));
+        self.send_output_priority_act(id, card, step_act(card, device, step));
     }
 
     /// Send one card act, and keep the cursor on the row's device while the act
     /// holds no place: the frame it brings reorders the card, so the cursor
     /// follows the row's own entry id. An act that changes nothing leaves
     /// the cursor where it is and sends nothing.
-    fn send_output_priority_act(&self, id: &str, act: Option<GuiSettingsCommand>) {
+    fn send_output_priority_act(
+        &self,
+        id: &str,
+        card: &OutputPriorityCard,
+        act: Option<GuiSettingsCommand>,
+    ) {
         let Some(act) = act else {
             return;
         };
         self.link.settings(act);
+        let pending = PendingCursor::new(id, card);
         let mut ui = self.ui;
-        ui.with_mut(|ui| ui.pending_cursor = Some(id.to_owned()));
+        ui.with_mut(|ui| ui.pending_cursor = Some(pending));
     }
 }
 
