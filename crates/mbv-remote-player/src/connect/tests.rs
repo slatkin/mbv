@@ -1,3 +1,4 @@
+use super::events::apply_player_event;
 use super::handshake::{perform_handshake, perform_service_setup_admin_handshake};
 use super::owner_actions::{
     missing_setup_capability, run_owner_action_handshake, send_owner_action,
