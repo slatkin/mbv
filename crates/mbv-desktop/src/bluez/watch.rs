@@ -193,12 +193,17 @@ fn lock(cell: &Arc<Mutex<Vec<PairedAudioDevice>>>) -> MutexGuard<'_, Vec<PairedA
     cell.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The paired audio devices among `devices`.
+/// The paired audio devices among `devices`, sorted by address.
+///
+/// The sort keeps the published list independent of the map's iteration order,
+/// so a device added or removed elsewhere does not reorder it.
 fn audio_devices(devices: &Devices) -> Vec<PairedAudioDevice> {
-    devices
+    let mut audio: Vec<PairedAudioDevice> = devices
         .values()
         .filter_map(|state| paired_audio_device(&state.props()?))
-        .collect()
+        .collect();
+    audio.sort_by(|left, right| left.address.cmp(&right.address));
+    audio
 }
 
 /// Applies one bus message to the stored device states.
