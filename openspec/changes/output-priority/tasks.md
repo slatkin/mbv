@@ -27,8 +27,8 @@ group expects that state. The final group restores every gate.
 
 ## 5. ctrl vocabulary (`mbv-ctrl`)
 
-- [ ] 5.1 Follow `docs/recipes.md` "Add a ctrl protocol variant" steps 1 to 4 for design D6: `CTRL_CAP_OUTPUT_DEVICES`, `OutputDevicesState` and its member types, `CtrlEvent::OutputDevices`, `CtrlCmd::ChooseOutputDevice`, and `CtrlCmd::ApplyOutputPriority`, with pinned wire tags and arms in `requires_owner` (true) and `mutates_owner_queue` (false). Extend the pinned-tag and round-trip tests in `tests/ctrl/wire.rs` and add the handshake case in `tests/ctrl/handshake.rs`. Verify with `make test PKG=mbv-ctrl`.
-- [ ] 5.2 Add the fixtures for the new shapes under `protocol/ctrl/v10/` and regenerate the schemas (recipe step 8). Verify with `cargo nextest run -p mbv-ctrl conformance`.
+- [x] 5.1 Follow `docs/recipes.md` "Add a ctrl protocol variant" steps 1 to 4 for design D6: `CTRL_CAP_OUTPUT_DEVICES`, `OutputDevicesState` and its member types, `CtrlEvent::OutputDevices`, `CtrlCmd::ChooseOutputDevice`, and `CtrlCmd::ApplyOutputPriority`, with pinned wire tags and arms in `requires_owner` (true) and `mutates_owner_queue` (false). Extend the pinned-tag and round-trip tests in `tests/ctrl/wire.rs` and add the handshake case in `tests/ctrl/handshake.rs`. Verify with `make test PKG=mbv-ctrl`.
+- [x] 5.2 Add the fixtures for the new shapes under `protocol/ctrl/v10/` and regenerate the schemas (recipe step 8). Verify with `cargo nextest run -p mbv-ctrl conformance`.
 
 ## 6. Owner runtime (`mbv-daemon`)
 
