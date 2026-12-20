@@ -32,12 +32,15 @@ use crate::window::components::art_image::ArtImage;
 use crate::window::icons::{EighthNotes, MonitorPlay};
 use crate::window::theme::canvas_var;
 
-/// The Compact thumb box's width in logical pixels (design D3). The row width a
-/// flat list fits its Fact columns into reserves it through [`thumb_width`]
-/// (gui-library-first-layout design D8), so the host hands it to the level.
+/// The Compact thumb box's width in logical pixels (design D3), the box a flat
+/// row and a tree root row paint. The row width a flat list fits its Fact
+/// columns into reserves it through [`thumb_width`] (gui-library-first-layout
+/// design D8), so the host hands it to the level, and a tree's own fit reserves
+/// it as the box its root rows paint.
 pub(in crate::window::components::list) const THUMB_WIDTH_PX: f32 = 72.0;
 
-/// The thumb box's height in logical pixels (design D3).
+/// The Compact thumb box's height in logical pixels (design D3), which a tree
+/// root row paints too.
 const THUMB_HEIGHT_PX: f32 = 40.0;
 
 /// The Large layout's art box for a video item, in logical pixels: the item's
@@ -49,12 +52,6 @@ const LARGE_VIDEO_HEIGHT_PX: f32 = 96.0;
 /// square shape (gui-library-first-layout design D9).
 const LARGE_AUDIO_WIDTH_PX: f32 = 96.0;
 const LARGE_AUDIO_HEIGHT_PX: f32 = 96.0;
-
-/// A tree root row's art box, in logical pixels (change
-/// `tree-list-visual-hierarchy` design D2, D6): the tree's own landscape box,
-/// shorter than the Compact one so the root row's 44 px height holds it.
-pub(in crate::window::components::list) const TREE_THUMB_WIDTH_PX: f32 = 58.0;
-const TREE_THUMB_HEIGHT_PX: f32 = 32.0;
 
 /// The thumb box's corner radius (design D3), which the summary panel's card
 /// shares for its art box.
@@ -121,10 +118,10 @@ pub(super) fn row_thumb(
 }
 
 /// A tree root row's art thumb (change `tree-list-visual-hierarchy` design D2,
-/// D6): the tree's own 58 × 32 box, painted by the same internals as
-/// [`row_thumb`] — the image, the media kind's icon, and the resume run. The
-/// box is the item's landscape shape, so an image cover-fills it whatever shape
-/// it was fetched in, as a Large row's box does.
+/// D6): the Compact layout's 72 × 40 box, the same box a flat row paints,
+/// painted by the same internals as [`row_thumb`] — the image, the media kind's
+/// icon, and the resume run. The box is the item's landscape shape, so an image
+/// cover-fills it whatever shape it was fetched in, as a Large row's box does.
 pub(in crate::window::components::list) fn tree_row_thumb(
     thumb: Option<&GuiRowThumbFrame>,
     progress: Option<f32>,
@@ -133,8 +130,8 @@ pub(in crate::window::components::list) fn tree_row_thumb(
     let thumb = thumb?;
     Some(paint_thumb(
         thumb,
-        TREE_THUMB_WIDTH_PX,
-        TREE_THUMB_HEIGHT_PX,
+        THUMB_WIDTH_PX,
+        THUMB_HEIGHT_PX,
         false,
         progress,
         opacity,

@@ -76,7 +76,7 @@ pub(super) use cells::{
 };
 pub(super) use hover_actions::hover_actions;
 pub(super) use thumb::{
-    THUMB_ICON_PX, THUMB_PROGRESS_PX, THUMB_RADIUS_PX, TREE_THUMB_WIDTH_PX, media_of, thumb_icon,
+    THUMB_ICON_PX, THUMB_PROGRESS_PX, THUMB_RADIUS_PX, THUMB_WIDTH_PX, media_of, thumb_icon,
     thumb_width, tree_row_thumb,
 };
 
