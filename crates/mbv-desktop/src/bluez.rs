@@ -1,8 +1,9 @@
 //! The `BlueZ` side of the output picker (design D4): which paired Bluetooth
 //! devices can play audio.
 //!
-//! The filter is pure and takes plain values, so a test build never opens a
-//! D-Bus connection.
+//! The filter and the property state it reads are pure and take plain values.
+//! The bus side, the watcher thread in [`watch`], is compiled out of test
+//! builds, so no test opens a D-Bus connection.
 
 /// A paired Bluetooth device whose profiles include an audio sink.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,6 +58,62 @@ fn holds_audio_profile(uuids: &[String]) -> bool {
         uuid.eq_ignore_ascii_case(A2DP_SINK_UUID) || uuid.eq_ignore_ascii_case(LE_AUDIO_ASCS_UUID)
     })
 }
+
+/// The newest known `org.bluez.Device1` properties of one device object path.
+///
+/// The watcher keeps one per path and merges every `PropertiesChanged` delta
+/// onto it, so a change that carries only `UUIDs` keeps the `Paired` flag and
+/// the identity it does not repeat.
+#[derive(Debug, Default)]
+struct DeviceState {
+    address: Option<String>,
+    alias: Option<String>,
+    paired: bool,
+    uuids: Vec<String>,
+}
+
+/// The watched properties one `PropertiesChanged` signal carries.
+///
+/// `None` means the signal did not mention the property, so the stored value
+/// stays as it is.
+#[derive(Debug, Default)]
+struct DeviceDelta {
+    address: Option<String>,
+    alias: Option<String>,
+    paired: Option<bool>,
+    uuids: Option<Vec<String>>,
+}
+
+impl DeviceState {
+    /// Replaces the stored value of every property the delta carries.
+    fn merge(&mut self, delta: DeviceDelta) {
+        if let Some(address) = delta.address {
+            self.address = Some(address);
+        }
+        if let Some(alias) = delta.alias {
+            self.alias = Some(alias);
+        }
+        if let Some(paired) = delta.paired {
+            self.paired = paired;
+        }
+        if let Some(uuids) = delta.uuids {
+            self.uuids = uuids;
+        }
+    }
+
+    /// The filter input, once the identity properties are known.
+    fn props(&self) -> Option<DeviceProps> {
+        Some(DeviceProps {
+            address: self.address.clone()?,
+            alias: self.alias.clone()?,
+            paired: self.paired,
+            uuids: self.uuids.clone(),
+        })
+    }
+}
+
+#[cfg(not(test))]
+pub mod watch;
 
 #[cfg(test)]
 mod tests;
