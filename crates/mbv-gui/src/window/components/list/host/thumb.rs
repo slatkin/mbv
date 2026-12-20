@@ -16,7 +16,10 @@
 //! audio one, on every thumb state, so the box is the item's shape before its
 //! image arrives. The box never reads the loaded image's pixels: a Large image
 //! cover-fills the box even while the cached image was fetched for the Compact
-//! box (the row image sizes are design D10's own work).
+//! box (the row image sizes are design D10's own work), and the picture fills
+//! the box uncapped, so a rendition with fewer pixels of its own cannot paint a
+//! thumb smaller than the tile beside it (user report 2026-12-20: Thumbnails
+//! tiles shrank and expanded as the list scrolled).
 
 use std::fmt::Write as _;
 
@@ -269,8 +272,20 @@ pub(in crate::window::components::list) fn thumb_icon(
 /// The image an image-state thumb paints: a landscape image cover-fills the box,
 /// and a square or portrait image shows whole at the box's height, centred, on
 /// no fill, with rounded corners.
+///
+/// The image paints uncapped, so the box's pixels stay the layout's on every
+/// load state: the natural-size cap would shrink a rendition smaller than the
+/// box in either direction, and a Thumbnails tile or a Large row whose rendition
+/// is shorter than its media shape would paint a smaller picture than the tile
+/// beside it. `object-fit` crops or fits the image inside the box instead.
 fn thumb_image(art: GuiArtRef, class: &str, style: &str) -> Element {
     rsx! {
-        ArtImage { art: Some(art), alt: "", class: class.to_owned(), style: style.to_owned() }
+        ArtImage {
+            art: Some(art),
+            alt: "",
+            class: class.to_owned(),
+            style: style.to_owned(),
+            uncapped: true,
+        }
     }
 }
