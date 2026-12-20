@@ -3,8 +3,7 @@
 // rank. Only the GUI Client writes it; the Owner reads it at start and on
 // `ApplyOutputPriority`, and never writes it.
 
-use super::{ConfigError, save::read_config_doc, write_config_text_at};
-use crate::snapcast_setup::lock_config_at;
+use super::{ConfigError, save::rewrite_config_doc_at};
 
 /// One ranked output device: a Bluetooth device matched by address, or a
 /// `PipeWire` sink matched by node name, plus the label saved when the user
@@ -38,26 +37,12 @@ pub struct OutputPriority {
 }
 
 /// Write `priority` to the `[output_priority]` table of `path`, keeping every
-/// other table of the file. The shared config lock is held across the whole
-/// read-modify-write, so a save from another process commits before this read
-/// or after this write — never in between, where the stale document read here
-/// would put every other table back over it.
+/// other table of the file.
 pub fn save_output_priority_at(
     path: &std::path::Path,
     priority: &OutputPriority,
 ) -> Result<(), ConfigError> {
-    let _guard = lock_config_at(path)?;
-    let mut doc = read_config_doc(path)?;
-    let Some(table) = doc.as_table_mut() else {
-        return Err(ConfigError::save(format!(
-            "update {}: root is not a table",
-            path.display()
-        )));
-    };
-    write_output_priority_table(table, priority);
-    let text = toml::to_string(&doc)
-        .map_err(|e| ConfigError::save(format!("serialize {}: {e}", path.display())))?;
-    write_config_text_at(path, &text)
+    rewrite_config_doc_at(path, |table| write_output_priority_table(table, priority))
 }
 
 /// The `[output_priority]` table for `priority`: one entry per ranked device,

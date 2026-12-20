@@ -12,6 +12,30 @@ pub(super) fn read_config_doc(path: &std::path::Path) -> Result<toml::Value, Con
     Ok(read_config_doc_if_present(path)?.unwrap_or_else(empty_doc))
 }
 
+/// Rewrite the whole document at `path`, letting `edit` change its root table.
+///
+/// The shared config lock is held across the whole read-modify-write, so a save
+/// from another process commits before this read or after this write — never in
+/// between, where the stale document read here would put every other table back
+/// over it.
+pub(super) fn rewrite_config_doc_at(
+    path: &std::path::Path,
+    edit: impl FnOnce(&mut toml::map::Map<String, toml::Value>),
+) -> Result<(), ConfigError> {
+    let _guard = lock_config_at(path)?;
+    let mut doc = read_config_doc(path)?;
+    let Some(table) = doc.as_table_mut() else {
+        return Err(ConfigError::save(format!(
+            "update {}: root is not a table",
+            path.display()
+        )));
+    };
+    edit(table);
+    let text = toml::to_string(&doc)
+        .map_err(|e| ConfigError::save(format!("serialize {}: {e}", path.display())))?;
+    write_config_text_at(path, &text)
+}
+
 /// [`read_config_doc`] for the removal paths: an absent file is `None` rather
 /// than an empty document, because a removal with nothing to remove writes
 /// nothing — it must not create the config file to take a table out of it.
@@ -36,50 +60,35 @@ pub(super) fn save_config_settings_at(
     cfg: &Config,
     path: &std::path::Path,
 ) -> Result<(), ConfigError> {
-    // The whole read-modify-write holds the shared config lock, so a
-    // concurrent snapcast save or removal commits before this save reads
-    // or after it writes — never in between, where the stale doc read here
-    // would put the old `[snapcast]` table back over it.
-    let _guard = lock_config_at(path)?;
-    let mut doc = read_config_doc(path)?;
-    let Some(table) = doc.as_table_mut() else {
-        return Err(ConfigError::save(format!(
-            "update {}: root is not a table",
-            path.display()
-        )));
-    };
-
-    write_server_section(table, cfg);
-    write_audiobookshelf_section(table, cfg);
-    write_subsonic_section(table, cfg);
-    write_services_section(table, cfg);
-    // `[snapcast]` is NOT written here (add-snapcast-service): the record has
-    // its own save (`save_snapcast_setup`) and removal
-    // (`remove_snapcast_setup`) paths, so a settings save from a Client whose
-    // cached copy is stale never reverts a play-here flip the Tray or another
-    // window made, and never resurrects a removed setup. The lock taken at
-    // the top serializes this save against those paths instead.
-    write_session_section(table, cfg);
-    write_library_section(table, cfg);
-    write_display_section(table, cfg);
-    write_library_routes_section(table, cfg);
-    write_feeds_section(table, cfg);
-    write_queue_section(table, cfg);
-    write_mpv_section(table, cfg);
-    write_idle_feed_section(table, cfg);
-    // Remove the retired shared-data section when rewriting an existing config.
-    table.remove("shared_data");
-    write_mbvd_section(table, cfg);
-    write_playback_section(table, cfg);
-    // `[keys]` is NOT written here (add-gui-settings-screen D8): only the
-    // Keys editor's `ConfigSection::Keys` write touches it, so a settings
-    // save from a Client that loaded its bindings earlier never puts back
-    // its own copy over another Client's accepted edit.
-    write_panel_section(table, cfg);
-
-    let s = toml::to_string(&doc)
-        .map_err(|e| ConfigError::save(format!("serialize {}: {e}", path.display())))?;
-    write_config_text_at(path, &s)
+    rewrite_config_doc_at(path, |table| {
+        write_server_section(table, cfg);
+        write_audiobookshelf_section(table, cfg);
+        write_subsonic_section(table, cfg);
+        write_services_section(table, cfg);
+        // `[snapcast]` is NOT written here (add-snapcast-service): the record has
+        // its own save (`save_snapcast_setup`) and removal
+        // (`remove_snapcast_setup`) paths, so a settings save from a Client whose
+        // cached copy is stale never reverts a play-here flip the Tray or another
+        // window made, and never resurrects a removed setup. The lock taken at
+        // the top serializes this save against those paths instead.
+        write_session_section(table, cfg);
+        write_library_section(table, cfg);
+        write_display_section(table, cfg);
+        write_library_routes_section(table, cfg);
+        write_feeds_section(table, cfg);
+        write_queue_section(table, cfg);
+        write_mpv_section(table, cfg);
+        write_idle_feed_section(table, cfg);
+        // Remove the retired shared-data section when rewriting an existing config.
+        table.remove("shared_data");
+        write_mbvd_section(table, cfg);
+        write_playback_section(table, cfg);
+        // `[keys]` is NOT written here (add-gui-settings-screen D8): only the
+        // Keys editor's `ConfigSection::Keys` write touches it, so a settings
+        // save from a Client that loaded its bindings earlier never puts back
+        // its own copy over another Client's accepted edit.
+        write_panel_section(table, cfg);
+    })
 }
 
 pub(super) fn section<'a>(
@@ -717,27 +726,13 @@ pub(super) fn save_config_section_at(
     path: &std::path::Path,
     section: ConfigSection,
 ) -> Result<(), ConfigError> {
-    // The same shared lock as the settings save: a section save is a
-    // whole-doc read-modify-write too, and its stale doc must not revert a
-    // concurrent snapcast save or removal.
-    let _guard = lock_config_at(path)?;
-    let mut doc = read_config_doc(path)?;
-    let Some(table) = doc.as_table_mut() else {
-        return Err(ConfigError::save(format!(
-            "update {}: root is not a table",
-            path.display()
-        )));
-    };
-    match section {
+    rewrite_config_doc_at(path, |table| match section {
         ConfigSection::Playback => write_playback_section(table, cfg),
         ConfigSection::Library => write_library_section(table, cfg),
         ConfigSection::Feeds => write_feeds_section(table, cfg),
         ConfigSection::LibraryRoutes => write_library_routes_section(table, cfg),
         ConfigSection::Keys => write_keys_section(table, cfg),
-    }
-    let s = toml::to_string(&doc)
-        .map_err(|e| ConfigError::save(format!("serialize {}: {e}", path.display())))?;
-    write_config_text_at(path, &s)
+    })
 }
 
 /// The `[display]` keys a UI holds in its own state and saves on their own,
