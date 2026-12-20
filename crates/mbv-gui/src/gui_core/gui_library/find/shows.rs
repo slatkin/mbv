@@ -54,7 +54,7 @@ pub(super) fn settle(
     // Keep the series selected while we fetch its seasons/episodes if needed.
     gui.shows_open_sections.insert(
         lead,
-        Some(GuiShowsSection::Group(GuiLetterGroup::of(series_letter))),
+        Some(GuiShowsSection::new(GuiLetterGroup::of(series_letter))),
     );
 
     if season_id.is_some() || episode_id.is_some() {

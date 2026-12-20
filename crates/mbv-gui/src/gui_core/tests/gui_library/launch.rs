@@ -411,11 +411,11 @@ fn shows_launch_app() -> App {
 #[rstest]
 #[case::a_group(
     Some("shows-section:group-d-f"),
-    Some(crate::gui_core::GuiShowsSection::Group(crate::gui_core::GuiShowsLetterGroup::Df))
+    Some(crate::gui_core::GuiShowsSection::new(crate::gui_core::GuiShowsLetterGroup::Df))
 )]
 #[case::legacy_letter(
     Some("shows-section:letter-D"),
-    Some(crate::gui_core::GuiShowsSection::Group(crate::gui_core::GuiShowsLetterGroup::Df))
+    Some(crate::gui_core::GuiShowsSection::new(crate::gui_core::GuiShowsLetterGroup::Df))
 )]
 #[case::every_section_closed(None, None)]
 fn the_open_shows_section_survives_a_restart(

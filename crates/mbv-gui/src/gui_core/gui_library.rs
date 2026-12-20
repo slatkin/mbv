@@ -64,6 +64,7 @@ pub(crate) use self::aggregate::{GuiEmbyDestination, destination_of, emby_destin
 #[cfg(test)]
 pub(crate) use self::aggregate::{music_destination_of, music_members, subsonic_destinations};
 mod tabs;
+mod tree_accordion;
 mod tv;
 
 pub use self::artwork::{

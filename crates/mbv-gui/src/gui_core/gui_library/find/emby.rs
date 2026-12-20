@@ -67,7 +67,7 @@ fn settle_plain_or_movies(
             let row_key = movies_projection::keys::letter_row_id(item_id);
             selection.picked_band = Some(row_key.clone());
             gui.movies_open_sections
-                .insert(lead, Some(GuiMoviesSection::Group(group)));
+                .insert(lead, Some(GuiMoviesSection::new(group)));
             FindStep::Ready {
                 key: GuiRowKey::new(row_key),
                 expand: false,

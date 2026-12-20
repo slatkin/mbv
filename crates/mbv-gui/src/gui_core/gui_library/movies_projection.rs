@@ -30,10 +30,7 @@ use super::log_ignored_library_command;
 use super::neutral_common::child_count;
 use super::projection::sort_letter;
 use super::tabs::GuiDestinationKind;
-use crate::bridge::frame::list::{
-    GuiListRowFrame, GuiMetaSegmentFrame, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
-    GuiRowRole,
-};
+use crate::bridge::frame::list::{GuiListRowFrame, GuiMetaSegmentFrame, GuiRowKey, GuiRowRole};
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 
@@ -82,7 +79,7 @@ pub(super) fn tree(app: &App, gui: &GuiClientState, lib_idx: usize) -> GuiMovies
         push_band(
             app,
             &mut rows,
-            GuiMoviesSection::Group(group),
+            GuiMoviesSection::new(group),
             "movie",
             items,
             letter_row_id,
@@ -157,32 +154,11 @@ fn by_group<'a>(items: &[&'a EmbyItem]) -> BTreeMap<GuiLetterGroup, Vec<&'a Emby
 }
 
 /// One top-level Movies band (design D4): it opens and closes and nothing
-/// else, carrying its trailing count.
+/// else, carrying its trailing count. The row itself is the one both
+/// letter-group trees paint (change `share-tree-accordion-and-view-modes`
+/// design D3).
 fn band_row(section: GuiMoviesSection, trailing: Option<GuiMetaSegmentFrame>) -> GuiListRowFrame {
-    GuiListRowFrame {
-        key: GuiRowKey::new(section.row_id()),
-        role: GuiRowRole::Collection,
-        depth: 0,
-        cells: GuiRowCellsFrame {
-            number: None,
-            title: section.title(),
-            subtitle: None,
-            facts: Vec::new(),
-            trailing,
-        },
-        columns: Vec::new(),
-        description: None,
-        play: None,
-        playing: false,
-        span: None,
-        art: None,
-        expandable: true,
-        date_added: None,
-        hover_actions: GuiRowActionsFrame {
-            actions: Vec::new(),
-            toggle: true,
-        },
-    }
+    super::tree_accordion::band_row(section, trailing)
 }
 
 /// One band and its movie rows (design D4): the band row with its count of

@@ -4,6 +4,7 @@
 //! same time, so each place has its own key prefix.
 
 use super::super::letter_group::GuiLetterGroup;
+use super::super::tree_accordion::{GuiTreeSection, ShowsTree};
 
 /// One three-letter range (or `#`) of the Shows tree's series sections: the
 /// shared grouping the Movies tree buckets by too (invariant 38).
@@ -12,14 +13,9 @@ pub type GuiShowsLetterGroup = GuiLetterGroup;
 /// A top-level row of the Shows tree: one row for each three-letter group (and
 /// `#`) that holds a series. The Recent, Upcoming, and Favourites categories
 /// paint in the summary panel above the tree (change `library-summary-panel`
-/// design D4).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GuiShowsSection {
-    /// The series of one three-letter group (`A-C`..`Y-Z`) or `#`.
-    Group(GuiShowsLetterGroup),
-}
-
-const SECTION_PREFIX: &str = "shows-section:";
+/// design D4). The section type is the one both letter-group trees share
+/// (change `share-tree-accordion-and-view-modes` design D1).
+pub type GuiShowsSection = GuiTreeSection<ShowsTree>;
 
 /// The prefix a series Hero body's season section row key carries (change
 /// `shows-hero-season-sections` design D3): the mint and the read share it, so
@@ -28,45 +24,6 @@ const SEASON_SECTION_PREFIX: &str = "shows-season:";
 const RECENT_PREFIX: &str = "shows-recent:";
 const UPCOMING_PREFIX: &str = "shows-upcoming:";
 const FAVOURITE_EPISODE_PREFIX: &str = "shows-fav-ep:";
-
-impl GuiShowsSection {
-    /// The stable name the launch file saves.
-    #[must_use]
-    pub fn key(self) -> String {
-        match self {
-            Self::Group(group) => group.key().to_owned(),
-        }
-    }
-
-    /// The section a saved name names, `None` for any other text. Older
-    /// single-letter keys (`letter-A`..`letter-Z`, `letter-#`) migrate to their
-    /// containing three-letter group, and the categories the summary panel
-    /// paints now name no tree section.
-    #[must_use]
-    pub fn from_key(key: &str) -> Option<Self> {
-        GuiShowsLetterGroup::from_key(key).map(Self::Group)
-    }
-
-    /// The section row's own key.
-    #[must_use]
-    pub fn row_id(self) -> String {
-        format!("{SECTION_PREFIX}{}", self.key())
-    }
-
-    /// The section a row key names, `None` for a row that is no section.
-    #[must_use]
-    pub fn from_row_id(row: &str) -> Option<Self> {
-        Self::from_key(row.strip_prefix(SECTION_PREFIX)?)
-    }
-
-    /// The title the section row paints.
-    #[must_use]
-    pub fn title(self) -> String {
-        match self {
-            Self::Group(group) => group.title().to_owned(),
-        }
-    }
-}
 
 /// Which copy of a series' subtree a row belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
