@@ -113,7 +113,7 @@ The summary panel's content area SHALL maintain one fixed height regardless of w
 
 ### Requirement: Carousel mode shows at least three cards responsively and steps one item at a time
 
-In Carousel mode, the summary panel SHALL show a horizontal strip of media-shaped cards displaying at least three cards at a time and adding more cards as panel width grows. The previous and next controls, the mouse wheel over the carousel, and the bare `Left` and `Right` arrows while the pointer rests anywhere over the strip SHALL step one item at a time and SHALL advance the selected item and Hero accordingly, while clicking any visible card SHALL select it directly. The strip's pointer marker SHALL cover its whole visible area, both stepping gutters included, and each gesture SHALL be one step.
+In Carousel mode, the summary panel SHALL show a horizontal strip of media-shaped cards displaying at least three cards at a time and adding more cards as panel width grows. The previous and next controls, the mouse wheel over the carousel, and the bare `Left` and `Right` arrows while the pointer rests anywhere over the strip SHALL step one item at a time and SHALL advance the selected item and Hero accordingly, while clicking any visible card SHALL select it directly. Each step SHALL move the strip's cards one card over, so a step is always visible, and SHALL keep the selected card in view. The strip's pointer marker SHALL cover its whole visible area, both stepping gutters included, and each gesture SHALL be one step.
 
 #### Scenario: Carousel fits at least three cards and expands with width
 
@@ -128,6 +128,7 @@ In Carousel mode, the summary panel SHALL show a horizontal strip of media-shape
 - **GIVEN** a Movies summary panel in Carousel mode with the first recent movie selected
 - **WHEN** the user presses the next carousel control
 - **THEN** selection advances by one item to the second recent movie and the Hero updates to that movie
+- **AND** the strip's cards move one card over, with the picked movie still in view
 
 #### Scenario: Mouse wheel steps one card and changes selection
 
@@ -139,7 +140,7 @@ In Carousel mode, the summary panel SHALL show a horizontal strip of media-shape
 
 - **GIVEN** a Movies summary panel in Carousel mode with the pointer resting on the strip's leading gutter, and the pointer in no other place on the strip
 - **WHEN** the user presses the Right arrow key
-- **THEN** the carousel steps one card forward and the Hero shows the newly selected movie
+- **THEN** the carousel steps one card forward, its cards move one card over, and the Hero shows the newly selected movie
 - **AND** the same arrow keeps the meaning the surface under the pointer has while the pointer rests off the strip
 
 #### Scenario: Clicking a visible card selects it into the Hero

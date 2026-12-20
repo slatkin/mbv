@@ -11,10 +11,11 @@
 //!
 //! Stepping is one item at a time, from the `<` and `>` controls, from the
 //! bare `Left` and `Right` the one Keyboard Router resolves while the pointer
-//! rests over the strip, or from the wheel over it: a playable tab steps the
-//! pick by one card and sends the [`GuiListAct::Press`] the core selects and
-//! shows in the Hero, while a display-only tab — Shows Upcoming, whose
-//! premieres take no selection — shifts the strip's window and sends nothing
+//! rests over the strip, or from the wheel over it. Every step moves the strip's
+//! cards one card over, so the press is always visible: a playable tab also
+//! steps the pick by that one card and sends the [`GuiListAct::Press`] the core
+//! selects and shows in the Hero, while a display-only tab — Shows Upcoming,
+//! whose premieres take no selection — shifts the strip alone and sends nothing
 //! ([`Step`]).
 //!
 //! The strip's whole visible box carries the carousel's pointer marker
@@ -162,10 +163,14 @@ struct Step {
 }
 
 impl Step {
-    /// The step `forward` or backward from `offset` (design D3). A playable
-    /// strip moves its pick one card and moves the window only as far as it
-    /// must to hold that card; a display-only strip shifts its window by one
-    /// card and selects nothing, because its items take no selection.
+    /// The step `forward` or backward from `offset` (design D3). Every step
+    /// moves the strip's window one card in its direction — the visible motion
+    /// a `<` press, a `>` press, a bare arrow, and a wheel tick all share, so a
+    /// press never leaves the cards standing still. A playable strip also
+    /// moves its pick one card on and keeps that card in view; a strip at the
+    /// end of its window holds the window and walks the pick through the cards
+    /// it shows. A display-only strip selects nothing, because its items take
+    /// no selection.
     ///
     /// `selected` is the picked row's index, computed once per paint: the rules
     /// compare indexes, so a step clones no key.
@@ -179,14 +184,14 @@ impl Step {
     ) -> Self {
         let max = max_offset(len, cols);
         let offset = offset.min(max);
+        let shifted = if forward {
+            (offset + 1).min(max)
+        } else {
+            offset.saturating_sub(1)
+        };
         if !playable {
-            let offset = if forward {
-                (offset + 1).min(max)
-            } else {
-                offset.saturating_sub(1)
-            };
             return Self {
-                offset,
+                offset: shifted,
                 target: None,
             };
         }
@@ -194,19 +199,14 @@ impl Step {
         let next = match (selected, forward) {
             (Some(index), true) => (index + 1).min(last),
             (Some(index), false) => index.saturating_sub(1),
-            // Nothing is picked: a forward step takes the strip's first visible
-            // card, and a backward one the one the window starts at (design D3).
-            (None, true) => {
-                if offset == 0 {
-                    0
-                } else {
-                    (offset + 1).min(last)
-                }
-            }
+            // Nothing is picked: a forward step picks the card its window leads
+            // with after the shift, and a backward one the card the window
+            // leads with now, so the step picks the card it shows first.
+            (None, true) => shifted,
             (None, false) => offset,
         };
         Self {
-            offset: window_after(offset, next, cols),
+            offset: window_after(shifted, next, cols),
             target: Some(next),
         }
     }
@@ -218,8 +218,11 @@ impl Step {
     }
 }
 
-/// The window that paints card `index` after a step (design D3): the offset
-/// moves only as far as the card it must hold needs.
+/// The window that paints card `index` after a step shifted to `offset` (design
+/// D3): the shift stands while the card the step picked is inside the window,
+/// and a pick that lay outside it — the destination's pick, made in the list or
+/// on another tab — pulls the window to hold that card instead of leaving the
+/// strip showing cards the step does not name.
 ///
 /// The viewport's reveal helpers (`scroll_top_to_show_span` and the pick and
 /// cursor reveals over them) work in scroll pixels over a row layout, so an

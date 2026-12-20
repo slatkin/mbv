@@ -722,6 +722,12 @@ fn unannounced_loss_raises_the_gui_daemon_lost_dialog() {
 // step comes back on the summary frame, which the strip applies exactly as its
 // `<` or `>` control does. Off the strip neither key is the carousel's, so the
 // surface under the pointer keeps the meaning it had.
+//
+// The visible half is the strip's own: a step raised here that moves only the
+// pick leaves the cards standing still, which is the failure the arrows showed
+// live (commit 5715261b1). The strip's painter owns that contract in
+// `summary_panel::tests::a_step_scrolls_the_strip_and_picks_the_card_it_lands_on`,
+// over the same frame `step` this test asserts.
 #[test]
 fn a_bare_arrow_over_the_carousel_strip_steps_it() {
     let mut core = GuiCore::new(make_app_stub());
