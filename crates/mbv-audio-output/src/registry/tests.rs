@@ -482,6 +482,29 @@ fn nothing_applies_before_the_first_roundtrip() {
     );
 }
 
+/// Design D2, the chosen sink that leaves before the first roundtrip: the removal
+/// clears the keys the choice wrote, and the roundtrip's own rule run still lands
+/// the streams on the ranked sink that is present (review of PR 1097: the removal
+/// must not leave the streams on the system default with a ranked device up).
+#[test]
+fn a_removal_before_the_first_roundtrip_still_falls_to_the_ranked_sink() {
+    let mut state = placed();
+    state.add_sink(8, &map(&serial_sink_entries(SPEAKERS, "Speakers", "5100")));
+    let writes = state.choose(Some(HEADSET.to_string()));
+    state.mark_applied(&writes);
+    state.set_priority(vec![ranked_sink(HEADSET), ranked_sink(SPEAKERS)]);
+
+    let removal = state.remove_global(7);
+
+    assert_eq!(removal.writes, vec![clear(11), clear(12)]);
+    assert!(!state.applied, "no roundtrip has run yet");
+    assert_eq!(
+        state.mark_applied_roundtrip(),
+        vec![place(11, "5100"), place(12, "5100")]
+    );
+    assert_eq!(state.snapshot().chosen, Some(chosen_by_the_rule(SPEAKERS)));
+}
+
 /// Design D7: one publish calls the change hook once, and the hook runs with the session
 /// borrow and the snapshot lock released, so it may read the worker again.
 ///
