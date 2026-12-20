@@ -75,12 +75,18 @@ pub(super) fn card(content: &GuiSettingsContent) -> Option<&OutputPriorityCard> 
 }
 
 /// The act Enter sends over the row of `device` (design D8): a ranked device
-/// leaves the ranking, and a device no entry ranks is ranked last.
+/// leaves the ranking, and a device no entry ranks is ranked last — past the end
+/// of the ranked group, the one position that is last whatever the group holds.
 #[must_use]
 fn enter_act(card: &OutputPriorityCard, device: &OutputDeviceId) -> GuiSettingsCommand {
     match ranked_index(card, device) {
-        Some(_) => remove(device),
-        None => rank_last(card, device),
+        Some(_) => GuiSettingsCommand::RemoveOutputDevice {
+            device: device.clone(),
+        },
+        None => GuiSettingsCommand::RankOutputDevice {
+            device: device.clone(),
+            position: card.ranked.len(),
+        },
     }
 }
 
@@ -100,7 +106,9 @@ fn step_act(
             return None;
         }
         if target >= card.ranked.len() {
-            return Some(remove(device));
+            return Some(GuiSettingsCommand::RemoveOutputDevice {
+                device: device.clone(),
+            });
         }
         return Some(GuiSettingsCommand::MoveOutputDevice {
             device: device.clone(),
@@ -111,7 +119,10 @@ fn step_act(
         .not_ranked
         .first()
         .is_some_and(|row| &row.device == device);
-    (step < 0 && first).then(|| rank_last(card, device))
+    (step < 0 && first).then(|| GuiSettingsCommand::RankOutputDevice {
+        device: device.clone(),
+        position: card.ranked.len(),
+    })
 }
 
 /// The index of `device` in the ranked group, `None` while no saved entry ranks
@@ -119,22 +130,4 @@ fn step_act(
 #[must_use]
 fn ranked_index(card: &OutputPriorityCard, device: &OutputDeviceId) -> Option<usize> {
     card.ranked.iter().position(|row| &row.device == device)
-}
-
-/// The act that removes `device` from the ranking.
-#[must_use]
-fn remove(device: &OutputDeviceId) -> GuiSettingsCommand {
-    GuiSettingsCommand::RemoveOutputDevice {
-        device: device.clone(),
-    }
-}
-
-/// The act that ranks `device` last: past the end of the ranked group, the one
-/// position that is last whatever the group holds.
-#[must_use]
-fn rank_last(card: &OutputPriorityCard, device: &OutputDeviceId) -> GuiSettingsCommand {
-    GuiSettingsCommand::RankOutputDevice {
-        device: device.clone(),
-        position: card.ranked.len(),
-    }
 }
