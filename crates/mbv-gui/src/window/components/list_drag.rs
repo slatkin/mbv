@@ -29,6 +29,7 @@ use std::fmt;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use dioxus_html::input_data::MouseButton;
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiListId, GuiRowKey};
@@ -45,6 +46,19 @@ pub mod resolve;
 pub mod session;
 
 pub use session::{DragHover, DragKind, DragPreview, DragSource};
+
+/// Whether `press` is a plain primary press (design D3): the primary button, and
+/// no Ctrl, Shift, or Meta held. Those three are the selection's own presses — a
+/// toggle and a range — and never start a move. Every source level reads its
+/// press through this, so one rule decides which presses drag.
+#[must_use]
+pub fn plain_primary(press: &PointerEvent) -> bool {
+    matches!(press.data.trigger_button(), Some(MouseButton::Primary))
+        && !press
+            .data
+            .modifiers()
+            .intersects(Modifiers::CONTROL | Modifiers::SHIFT | Modifiers::META)
+}
 
 /// One list's drop target (design D4): what the list takes, the signals its
 /// view reporters write, and the level's own no-op rule on an `Onto` target. The
@@ -68,8 +82,10 @@ pub struct DropTargetSpec {
     /// Every row's box in paint order, over every row the level paints, not only
     /// the mounted ones.
     pub boxes: Signal<RowBoxes>,
-    /// The level's own no-op rule, `None` on a `Between` target, which uses the
-    /// session's own rule (design D6).
+    /// The level's own no-op rule: a `Between` target that paints no list of
+    /// its own states its positions here (`output-priority` design D8), and an
+    /// `Onto` target states which group a drop would move. `None` on a `Between`
+    /// list, which uses the session's own rule (design D6).
     pub noop: Option<Callback<(Vec<GuiRowKey>, GuiRowAnchor), bool>>,
 }
 

@@ -27,6 +27,7 @@
 //! same block and inline positions (`components/cursor_reveal.rs`).
 
 use dioxus_native::prelude::*;
+use mbv_ui_model::output_priority::OutputPriorityCard;
 
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
 use crate::window::arrangement::{GuiArrangement, SETTINGS_SIDEBAR_WIDTH_PX};
@@ -34,6 +35,7 @@ use crate::window::components::control::pill::{Pill, PillKind};
 use crate::window::components::settings_feeds::SettingsFeeds;
 use crate::window::components::settings_keys::SettingsKeys;
 use crate::window::components::settings_library::SettingsLibrary;
+use crate::window::components::settings_output_priority;
 use crate::window::components::settings_row::{
     SettingsCard, SettingsCardData, SettingsCheckboxGrid, SettingsGridData,
 };
@@ -165,6 +167,10 @@ pub(crate) enum SettingsPageItemContent {
     Card(SettingsCardData),
     /// One checkbox-grid card.
     Grid(SettingsGridData),
+    /// One card whose own component paints it, because its rows take a pointer
+    /// drag (`output-priority` design D8): the page places it and the card's
+    /// component runs the hooks.
+    DraggableCard(OutputPriorityCard),
 }
 
 impl SettingsPageItem {
@@ -183,6 +189,16 @@ impl SettingsPageItem {
             key: key.into(),
             full_row: false,
             content: SettingsPageItemContent::Grid(data),
+        }
+    }
+
+    /// The card at `key` whose own component paints it (`output-priority` design
+    /// D8): a card whose rows take a pointer drag owns the hooks that drag runs.
+    pub(crate) fn output_priority(key: impl Into<String>, card: OutputPriorityCard) -> Self {
+        Self {
+            key: key.into(),
+            full_row: false,
+            content: SettingsPageItemContent::DraggableCard(card),
         }
     }
 
@@ -227,6 +243,9 @@ pub(crate) fn SettingsPage(props: SettingsPageProps) -> Element {
                         SettingsPageItemContent::Card(data) => rsx! { SettingsCard { key: "{key}", data } },
                         SettingsPageItemContent::Grid(data) => rsx! {
                             SettingsCheckboxGrid { key: "{key}", data }
+                        },
+                        SettingsPageItemContent::DraggableCard(card) => rsx! {
+                            settings_output_priority::OutputPriorityCardView { key: "{key}", card }
                         },
                     };
                     if item.full_row {

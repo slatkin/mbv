@@ -97,9 +97,18 @@ pub struct SettingsRowData {
     pub cursor: bool,
     /// The row's look.
     pub look: SettingsRowLook,
+    /// A press anywhere in the row (`output-priority` design D8), with the row's
+    /// mounted handle so the consumer reads the row's own box. `None` on a row
+    /// that takes no press.
+    pub onpress: Option<SettingsRowPress>,
     /// The consumer's own attributes: the row's markers.
     pub attrs: Vec<Attribute>,
 }
+
+/// A press on one card row (`output-priority` design D8): the press event, and
+/// the handle the row paints, which names the row's place on screen. The
+/// consumer keeps the act; the row only reports the press.
+pub type SettingsRowPress = Callback<(PointerEvent, Event<MountedData>)>;
 
 impl SettingsRowData {
     /// The row at `label`, in every other way the card's own: heading ink, the
@@ -113,6 +122,7 @@ impl SettingsRowData {
             divider: true,
             cursor: false,
             look: SettingsRowLook::Setting,
+            onpress: None,
             attrs: Vec::new(),
         }
     }
@@ -149,6 +159,13 @@ impl SettingsRowData {
     #[must_use]
     pub fn divider(mut self, divider: bool) -> Self {
         self.divider = divider;
+        self
+    }
+
+    /// The row with its press fact.
+    #[must_use]
+    pub fn onpress(mut self, onpress: SettingsRowPress) -> Self {
+        self.onpress = Some(onpress);
         self
     }
 
@@ -499,6 +516,8 @@ pub struct SettingsRowProps {
 pub fn SettingsRow(props: SettingsRowProps) -> Element {
     let data = props.data;
     let mut reveal = cursor_reveal(data.cursor);
+    let handle = reveal;
+    let press = data.onpress;
     let attrs = style::row_attrs(RowAttrs {
         look: data.look.name(),
         cursor: data.cursor,
@@ -512,6 +531,11 @@ pub fn SettingsRow(props: SettingsRowProps) -> Element {
         div {
             style: "{row_style}",
             onmounted: move |event: Event<MountedData>| reveal.set(Some(event)),
+            onpointerdown: move |event: PointerEvent| {
+                if let (Some(onpress), Some(mounted)) = (press, handle.cloned()) {
+                    onpress.call((event, mounted));
+                }
+            },
             ..attrs,
             Truncate {
                 text: label,
