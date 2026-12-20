@@ -601,7 +601,7 @@ fn a_set_value_sets_a_listed_value_and_refuses_an_unlisted_one() {
     open_settings_at(&mut test, mbv_gui::gui_core::GuiSettingsSection::Playback);
 
     let frame = newest_frame(&mut test);
-    let mbv_gui::bridge::frame::settings::GuiSettingsContent::Rows { rows } =
+    let mbv_gui::bridge::frame::settings::GuiSettingsContent::Playback { rows, .. } =
         settings_content(&frame)
     else {
         panic!("the Playback section carries the F2 rows");
@@ -648,5 +648,82 @@ fn a_set_value_sets_a_listed_value_and_refuses_an_unlisted_one() {
         test.core.app_mut().settings_config_for_test().subtitle_lang,
         "Chinese",
         "a value outside the list changes nothing"
+    );
+}
+
+/// A rank act names its device, never an index, and reaches the core intent
+/// (design D8 of `output-priority`): the device leaves the not-ranked group and
+/// enters the ranked group at the position the act carries, and the frame
+/// carries the result.
+#[test]
+fn a_rank_act_ranks_the_device_at_its_position() {
+    use mbv_config::{OutputPriority, PriorityDevice};
+    use mbv_ui_model::output_priority::OutputDeviceId;
+
+    /// The `node.name` of the ranked USB DAC.
+    const FIIO: &str = "alsa_output.usb-fiio";
+    /// The `node.name` of the present sink no entry ranks.
+    const BUILT_IN: &str = "alsa_output.pci-built-in";
+
+    let _guard = mbv_config::TestStateDirGuard::new();
+    let mut test = test_core_with(stub_app_with_queue(2));
+    test.core
+        .app_mut()
+        .seed_output_priority_for_test(OutputPriority {
+            devices: vec![PriorityDevice::Sink {
+                name: FIIO.to_owned(),
+                label: "FiiO K7".to_owned(),
+            }],
+        });
+    test.core
+        .app_mut()
+        .seed_audio_output_snapshot_for_test(mbv_ctrl::OutputDevicesState {
+            sinks: vec![
+                mbv_ctrl::OutputSink {
+                    name: FIIO.to_owned(),
+                    description: "FiiO K7".to_owned(),
+                    bluetooth_address: None,
+                },
+                mbv_ctrl::OutputSink {
+                    name: BUILT_IN.to_owned(),
+                    description: "Built-in Audio".to_owned(),
+                    bluetooth_address: None,
+                },
+            ],
+            default_sink: Some(BUILT_IN.to_owned()),
+            chosen: None,
+            paired_bluetooth: Vec::new(),
+            pipewire: mbv_ctrl::PipewireReach::Reachable,
+        });
+    open_settings_at(&mut test, mbv_gui::gui_core::GuiSettingsSection::Playback);
+
+    send_settings(
+        &mut test,
+        mbv_gui::gui_core::GuiSettingsCommand::RankOutputDevice {
+            device: OutputDeviceId::Sink(BUILT_IN.to_owned()),
+            position: 0,
+        },
+    );
+
+    let frame = newest_frame(&mut test);
+    let mbv_gui::bridge::frame::settings::GuiSettingsContent::Playback {
+        output_priority, ..
+    } = settings_content(&frame)
+    else {
+        panic!("the Playback section carries the Output priority card");
+    };
+    let ranked: Vec<&str> = output_priority
+        .ranked
+        .iter()
+        .map(|row| row.name.as_str())
+        .collect();
+    assert_eq!(
+        ranked,
+        ["Built-in Audio", "FiiO K7"],
+        "the rank act reached the core intent at the position it named"
+    );
+    assert!(
+        output_priority.not_ranked.is_empty(),
+        "the ranked device left the not-ranked group"
     );
 }

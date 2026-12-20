@@ -362,3 +362,133 @@ fn the_snapcast_card_carries_the_local_snapclient_options() {
     );
     assert_eq!(card.snapclient_latency_ms, Some(250));
 }
+
+/// The Bluetooth address of the ranked headset the frame test seeds.
+const HEADSET: &str = "F4:2B:7D:11:33:6D";
+
+/// The Bluetooth address of a paired device no entry ranks.
+const SOUNDBAR: &str = "38:18:4C:06:A8:BD";
+
+/// The `node.name` of the ranked USB DAC.
+const FIIO: &str = "alsa_output.usb-fiio";
+
+/// The `node.name` of the present sink no entry ranks.
+const BUILT_IN: &str = "alsa_output.pci-built-in";
+
+/// One present sink.
+fn sink(name: &str, description: &str) -> mbv_ctrl::OutputSink {
+    mbv_ctrl::OutputSink {
+        name: name.to_owned(),
+        description: description.to_owned(),
+        bluetooth_address: None,
+    }
+}
+
+/// The Playback section carries the Output priority card after its F2 rows
+/// (design D8 of `output-priority`, the spec's *The Playback section edits the
+/// Output priority*): the ranked group follows the saved ranking with its off
+/// fact, and the not-ranked group lists the present sinks no entry ranks
+/// before the paired Bluetooth devices that no entry ranks and that are not
+/// present.
+#[test]
+fn the_playback_section_carries_the_output_priority_card() {
+    use mbv_config::{OutputPriority, PriorityDevice};
+    use mbv_ui_model::output_priority::OutputDeviceId;
+
+    let _guard = mbv_config::TestStateDirGuard::new();
+    let mut app = mbv_client_core::stub_app_with_queue(0);
+    app.seed_output_priority_for_test(OutputPriority {
+        devices: vec![
+            PriorityDevice::Bluetooth {
+                address: HEADSET.to_owned(),
+                label: "Sonys".to_owned(),
+            },
+            PriorityDevice::Sink {
+                name: FIIO.to_owned(),
+                label: "FiiO K7".to_owned(),
+            },
+        ],
+    });
+    app.seed_audio_output_snapshot_for_test(mbv_ctrl::OutputDevicesState {
+        sinks: vec![sink(FIIO, "FiiO K7"), sink(BUILT_IN, "Built-in Audio")],
+        default_sink: Some(BUILT_IN.to_owned()),
+        chosen: None,
+        paired_bluetooth: vec![mbv_ctrl::PairedAudioDevice {
+            address: SOUNDBAR.to_owned(),
+            name: "Soundbar".to_owned(),
+        }],
+        pipewire: mbv_ctrl::PipewireReach::Reachable,
+    });
+    open_settings_at(&mut app, mbv_gui::gui_core::GuiSettingsSection::Playback);
+
+    let frame = frame_after_tick(&mut app);
+    let settings = frame
+        .settings()
+        .expect("the open screen carries its section");
+    assert_eq!(settings.section, Wire::Playback);
+    let GuiSettingsContent::Playback {
+        rows,
+        output_priority,
+    } = &settings.content
+    else {
+        panic!("the Playback section carries its F2 rows and the Output priority card")
+    };
+    assert!(
+        !rows.is_empty(),
+        "the section keeps its F2 rows before the card"
+    );
+
+    let ranked: Vec<OutputDeviceId> = output_priority
+        .ranked
+        .iter()
+        .map(|row| row.device.clone())
+        .collect();
+    assert_eq!(
+        ranked,
+        [
+            OutputDeviceId::Bluetooth(HEADSET.to_owned()),
+            OutputDeviceId::Sink(FIIO.to_owned()),
+        ],
+        "the ranked group follows the saved ranking"
+    );
+    let names: Vec<&str> = output_priority
+        .ranked
+        .iter()
+        .map(|row| row.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        ["Sonys", "FiiO K7"],
+        "an absent ranked device keeps its saved label"
+    );
+    let present: Vec<Option<bool>> = output_priority
+        .ranked
+        .iter()
+        .map(|row| row.present)
+        .collect();
+    assert_eq!(
+        present,
+        [Some(false), Some(true)],
+        "the off fact rides the row"
+    );
+
+    let not_ranked: Vec<OutputDeviceId> = output_priority
+        .not_ranked
+        .iter()
+        .map(|row| row.device.clone())
+        .collect();
+    assert_eq!(
+        not_ranked,
+        [
+            OutputDeviceId::Sink(BUILT_IN.to_owned()),
+            OutputDeviceId::Bluetooth(SOUNDBAR.to_owned()),
+        ],
+        "the present sinks come before the paired devices that are off"
+    );
+    let names: Vec<&str> = output_priority
+        .not_ranked
+        .iter()
+        .map(|row| row.name.as_str())
+        .collect();
+    assert_eq!(names, ["Built-in Audio", "Soundbar"]);
+}

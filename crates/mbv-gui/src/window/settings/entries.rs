@@ -352,6 +352,13 @@ pub fn settings_entries(
             .iter()
             .flat_map(|row| row_entries(row, marks))
             .collect(),
+        // The Playback section's Output priority card paints no entry until its
+        // keys arrive (`output-priority` rows 9.3, 9.4), so the section's F2
+        // rows are its entries.
+        GuiSettingsContent::Playback { rows, .. } => rows
+            .iter()
+            .flat_map(|row| row_entries(row, marks))
+            .collect(),
         GuiSettingsContent::Library {
             rows,
             routes,

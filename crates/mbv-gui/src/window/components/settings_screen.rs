@@ -414,7 +414,9 @@ pub fn SettingsScreen(props: SettingsScreenProps) -> Element {
 /// reading the section stores itself.
 fn content_pane(frame: &GuiSettingsFrame) -> Element {
     match &frame.content {
-        GuiSettingsContent::Rows { .. } => rsx! { SettingsRows {} },
+        GuiSettingsContent::Rows { .. } | GuiSettingsContent::Playback { .. } => {
+            rsx! { SettingsRows {} }
+        }
         GuiSettingsContent::Library { .. } => rsx! { SettingsLibrary {} },
         GuiSettingsContent::ServiceEmby { .. }
         | GuiSettingsContent::ServiceAudiobookshelf { .. }

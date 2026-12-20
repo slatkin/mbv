@@ -6,6 +6,7 @@
 //! window addresses what that window painted or nothing.
 
 use mbv_ui_model::context_menu::MultiSelectKind;
+use mbv_ui_model::output_priority::OutputDeviceId;
 use mbv_ui_model::settings::SettingKey;
 
 use crate::bridge::frame::settings::GuiSettingsSection;
@@ -105,6 +106,22 @@ pub enum GuiSettingsCommand {
     KeysClear { target: String },
     /// Reset the GUI's UI state.
     ResetUiState,
+    /// Rank a device at `position` in the Output priority (design D8 of
+    /// `output-priority`): `device` is the row's identity, never a row index,
+    /// and `position` indexes the ranked group with the device's own row
+    /// already removed — `0` places it first, past the end places it last.
+    RankOutputDevice {
+        device: OutputDeviceId,
+        position: usize,
+    },
+    /// Move a ranked device to `position` in the Output priority (design D8):
+    /// a device no saved entry ranks moves nothing.
+    MoveOutputDevice {
+        device: OutputDeviceId,
+        position: usize,
+    },
+    /// Remove a device from the Output priority (design D8).
+    RemoveOutputDevice { device: OutputDeviceId },
     /// Step one Panel row by `delta` (`add-gui-pin-window` design D9): `setting`
     /// is the row's stable setting name.
     PanelStep { setting: String, delta: i32 },
@@ -213,6 +230,13 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
         },
         GuiSettingsCommand::KeysReset { action } => Core::KeysReset { action },
         GuiSettingsCommand::KeysClear { target } => Core::KeysClear { target },
+        GuiSettingsCommand::RankOutputDevice { device, position } => {
+            Core::RankOutputDevice { device, position }
+        }
+        GuiSettingsCommand::MoveOutputDevice { device, position } => {
+            Core::MoveOutputDevice { device, position }
+        }
+        GuiSettingsCommand::RemoveOutputDevice { device } => Core::RemoveOutputDevice { device },
         GuiSettingsCommand::ResetUiState => Core::ResetUiState,
         GuiSettingsCommand::PanelStep { setting, delta } => Core::PanelStep {
             setting: SettingKey::from_name(&setting)?,

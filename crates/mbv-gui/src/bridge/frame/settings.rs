@@ -4,7 +4,8 @@
 //! while the screen is closed, so the window mounts it only for a `Some` value.
 //!
 //! The content is a tagged union with one variant per section kind: the F2
-//! rows, Library, the five Service pages, and Keys. No variant
+//! rows, the Playback section with its Output priority card, Library, the five
+//! Service pages, and Keys. No variant
 //! carries a password, an API key, or any other Service credential.
 
 pub mod feeds;
@@ -14,6 +15,7 @@ pub mod rows;
 pub mod services;
 
 use crate::gui_core::{GuiCore, GuiSettingsSection as CoreSettingsSection};
+use mbv_ui_model::output_priority::OutputPriorityCard;
 use mbv_ui_model::settings::ServiceEntry;
 
 use self::feeds::GuiSettingsFeed;
@@ -147,9 +149,16 @@ impl From<GuiSettingsSection> for CoreSettingsSection {
 /// D5).
 #[derive(Debug, Clone, PartialEq)]
 pub enum GuiSettingsContent {
-    /// The F2 rows of a settings page (Playback, Display, Session, Queue,
-    /// Mpv, Actions).
+    /// The F2 rows of a settings page (Display, Session, Queue, Mpv, Actions).
     Rows { rows: Vec<GuiSettingRow> },
+    /// The Playback section (design D8 of `output-priority`): its F2 rows,
+    /// then the Output priority card the section paints after them. The card
+    /// merges the saved ranking with the local Owner's newest state, so a row
+    /// carries the present or off fact when that state names its device.
+    Playback {
+        rows: Vec<GuiSettingRow>,
+        output_priority: OutputPriorityCard,
+    },
     /// The Library section: its choice rows, the routable libraries, the
     /// selected library, and that library's candidate devices (design D9).
     Library {
@@ -287,10 +296,10 @@ impl GuiSettingsContent {
             CoreSettingsSection::ServiceSubsonic => Self::service_subsonic(core),
             CoreSettingsSection::ServiceFeeds => Self::service_feeds(core),
             CoreSettingsSection::ServiceSnapcast => Self::service_snapcast(core),
+            CoreSettingsSection::Playback => Self::playback(core),
             CoreSettingsSection::Library => Self::library(core),
             CoreSettingsSection::Keys => Self::keys(core),
             CoreSettingsSection::Services
-            | CoreSettingsSection::Playback
             | CoreSettingsSection::Display
             | CoreSettingsSection::Panel
             | CoreSettingsSection::Session
@@ -303,6 +312,19 @@ impl GuiSettingsContent {
                     .map(GuiSettingRow::from)
                     .collect(),
             },
+        }
+    }
+
+    /// The Playback section's content (design D8 of `output-priority`): the F2
+    /// rows the section lists before its cards, then the Output priority card.
+    fn playback(core: &GuiCore) -> Self {
+        Self::Playback {
+            rows: core
+                .gui_settings_rows()
+                .iter()
+                .map(GuiSettingRow::from)
+                .collect(),
+            output_priority: core.app().output_priority_card(),
         }
     }
 
