@@ -12,6 +12,7 @@ The GUI Client SHALL show the Settings screen in its own top-level window, the S
 - **WHEN** the user opens the Settings screen
 - **THEN** a Settings window opens and shows the Settings sidebar and the section content
 - **AND** the main window still shows the Queue panel and the Library panel
+- **AND** the main window's header does not change
 - **AND** the item keeps playing
 
 #### Scenario: A pinned window opens Settings in its own window
@@ -41,6 +42,17 @@ While the Settings window is open, the main window SHALL take no pointer input a
 - **GIVEN** the Settings window is open and the main window has the keyboard focus
 - **WHEN** the user presses Space
 - **THEN** the main window takes no action for the key
+
+### Requirement: Confirm dialogs show in the Settings window
+
+While the Settings window is open, a confirm dialog or the daemon-lost dialog SHALL show in the Settings window, and the main window SHALL show none. The user SHALL be able to answer it by pointer and by key in the Settings window.
+
+#### Scenario: Removing a feed asks in the Settings window
+
+- **GIVEN** the Settings window shows the Feeds section
+- **WHEN** the user removes a feed
+- **THEN** the confirm dialog shows in the Settings window, and the main window shows no dialog
+- **AND** a press on Confirm in the Settings window removes the feed
 
 ### Requirement: The Settings window has a fixed size
 

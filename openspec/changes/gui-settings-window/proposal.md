@@ -12,7 +12,7 @@ The GUI Client shows all its screens in one window, as a single-page web app or 
 - The Settings window has a fixed size: 760 x 560 logical pixels, and the user cannot resize it. When the output is smaller, the window opens at a size that fits the output.
 - The Settings window has its own Wayland app id, `io.github.slatkin.mbv-gui.settings`, and the title `mbv — Settings`. A compositor rule can match it alone.
 - The compositor's close of the Settings window closes Settings, as Back does. When the main window closes, the Settings window closes with it.
-- While Settings is open, toasts show only in the Settings window. The main window shows no toasts until Settings closes.
+- While Settings is open, toasts and confirm dialogs show only in the Settings window. The main window shows none until Settings closes.
 - In the pinned Full view, the Settings window takes the keyboard focus. This is a normal focus loss, so the pinned window goes back to the Queue view.
 - The Settings content does not change. It keeps its sections, its controls, its key paths, and its layout rules. The layout rules now measure the Settings window, not the main window. A redesign of the Settings layout is a separate, later change.
 - **Accepted limit:** winit-wayland sends no `xdg_toplevel` parent. Thus mbv cannot tell the compositor that the window is a dialog. A tiling compositor can tile it. The fixed size and the separate app id give the compositor a way to float it, but mbv cannot make it float.
