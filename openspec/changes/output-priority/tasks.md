@@ -22,8 +22,8 @@ group expects that state. The final group restores every gate.
 
 ## 4. BlueZ watcher (`mbv-desktop`)
 
-- [ ] 4.1 Add `mbv_desktop::bluez` with `PairedAudioDevice { address, name }` and the pure filter of design D4: keep a device when `Paired` is true and `UUIDs` holds the A2DP Sink or the LE Audio ASCS UUID; ignore `Class` and `Icon`. Test the filter with one `#[case]` table: A2DP Sink with no class (kept), LE Audio only (kept), Handsfree only (dropped), unpaired with A2DP Sink (dropped). Verify with `make test PKG=mbv-desktop`.
-- [ ] 4.2 Add the watcher thread, compiled out of test builds like the MPRIS publisher: a current-thread tokio runtime, a system-bus `zbus::Connection` (zbus 5.19.0, the existing dependency), `GetManagedObjects` on `org.bluez` `/`, then `InterfacesAdded`, `InterfacesRemoved`, and `PropertiesChanged` on `org.bluez.Device1`. Publish the filtered list through a shared cell and call an `on_change` callback. No bus or no `org.bluez` gives an empty list and one warn log. Verify with `make checks PKG=mbv-desktop`.
+- [x] 4.1 Add `mbv_desktop::bluez` with `PairedAudioDevice { address, name }` and the pure filter of design D4: keep a device when `Paired` is true and `UUIDs` holds the A2DP Sink or the LE Audio ASCS UUID; ignore `Class` and `Icon`. Test the filter with one `#[case]` table: A2DP Sink with no class (kept), LE Audio only (kept), Handsfree only (dropped), unpaired with A2DP Sink (dropped). Verify with `make test PKG=mbv-desktop`.
+- [x] 4.2 Add the watcher thread, compiled out of test builds like the MPRIS publisher: a current-thread tokio runtime, a system-bus `zbus::Connection` (zbus 5.19.0, the existing dependency), `GetManagedObjects` on `org.bluez` `/`, then `InterfacesAdded`, `InterfacesRemoved`, and `PropertiesChanged` on `org.bluez.Device1`. Publish the filtered list through a shared cell and call an `on_change` callback. No bus or no `org.bluez` gives an empty list and one warn log. Verify with `make checks PKG=mbv-desktop`.
 
 ## 5. ctrl vocabulary (`mbv-ctrl`)
 
