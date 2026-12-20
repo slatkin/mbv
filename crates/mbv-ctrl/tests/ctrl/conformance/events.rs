@@ -12,11 +12,12 @@ use mbv_queue::ServiceKind;
 use strum::IntoEnumIterator;
 
 pub(crate) use super::builders::{
-    ABS_BOOK_ITEM_ID, ABS_EPISODE_ID, ABS_LIBRARY_ITEM_ID, ACTIVATION_TOKEN, CAST_NAME,
-    CAST_RECEIVER_ID, EMBY_DEVICE_ID, EMBY_DEVICE_NAME, EMBY_ITEM_ID, EMBY_ITEM_NAME,
-    EMBY_SERIES_ID, GENERATION, POSITION_TICKS, REQUEST_ID, REVISION, WINDOW_VIDEO_RUN,
-    WINDOW_VIDEO_SOCKET_PATH, named_queue_entries, named_queue_id, named_queue_state,
-    player_status, resting_queue_id, unified_queue_state,
+    ABS_BOOK_ITEM_ID, ABS_EPISODE_ID, ABS_LIBRARY_ITEM_ID, ACTIVATION_TOKEN, BLUETOOTH_ADDRESS,
+    BLUETOOTH_NAME, CAST_NAME, CAST_RECEIVER_ID, EMBY_DEVICE_ID, EMBY_DEVICE_NAME, EMBY_ITEM_ID,
+    EMBY_ITEM_NAME, EMBY_SERIES_ID, GENERATION, OUTPUT_SINK_DESCRIPTION, OUTPUT_SINK_NAME,
+    POSITION_TICKS, REQUEST_ID, REVISION, WINDOW_VIDEO_RUN, WINDOW_VIDEO_SOCKET_PATH,
+    named_queue_entries, named_queue_id, named_queue_state, player_status, resting_queue_id,
+    unified_queue_state,
 };
 use super::*;
 use player::PlayerShape;
@@ -77,6 +78,7 @@ enum EventShape {
     GuiWindowFocused,
     NoGuiWindow,
     FocusWindow,
+    OutputDevices,
 }
 
 impl EventShape {
@@ -130,7 +132,8 @@ impl EventShape {
                 | EventShape::WindowVideoCoreStop
                 | EventShape::GuiWindowFocused
                 | EventShape::NoGuiWindow
-                | EventShape::FocusWindow => shapes.push(shape),
+                | EventShape::FocusWindow
+                | EventShape::OutputDevices => shapes.push(shape),
             }
         }
         shapes
@@ -173,6 +176,7 @@ impl EventShape {
             EventShape::GuiWindowFocused => "GuiWindowFocused".into(),
             EventShape::NoGuiWindow => "NoGuiWindow".into(),
             EventShape::FocusWindow => "FocusWindow".into(),
+            EventShape::OutputDevices => "OutputDevices".into(),
         }
     }
 
@@ -253,6 +257,23 @@ impl EventShape {
                 queue: resting_queue_id(),
                 data: named_queue_state(),
             },
+            EventShape::OutputDevices => CtrlEvent::OutputDevices(OutputDevicesState {
+                sinks: vec![OutputSink {
+                    name: OUTPUT_SINK_NAME.to_owned(),
+                    description: OUTPUT_SINK_DESCRIPTION.to_owned(),
+                    bluetooth_address: Some(BLUETOOTH_ADDRESS.to_owned()),
+                }],
+                default_sink: Some(OUTPUT_SINK_NAME.to_owned()),
+                chosen: Some(OutputChoice {
+                    sink_name: OUTPUT_SINK_NAME.to_owned(),
+                    source: ChoiceSource::User,
+                }),
+                paired_bluetooth: vec![PairedAudioDevice {
+                    address: BLUETOOTH_ADDRESS.to_owned(),
+                    name: BLUETOOTH_NAME.to_owned(),
+                }],
+                pipewire: PipewireReach::Reachable,
+            }),
         }
     }
 }
@@ -299,6 +320,7 @@ fn shape_of(event: &CtrlEvent) -> EventShape {
         CtrlEvent::GuiWindowFocused => EventShape::GuiWindowFocused,
         CtrlEvent::NoGuiWindow => EventShape::NoGuiWindow,
         CtrlEvent::FocusWindow { .. } => EventShape::FocusWindow,
+        CtrlEvent::OutputDevices(_) => EventShape::OutputDevices,
     }
 }
 

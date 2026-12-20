@@ -71,6 +71,14 @@ pub(crate) fn resting_queue_id() -> NamedQueueId {
 pub(crate) const NAMED_QUEUE_NAME: &str = "Conformance Queue";
 /// The start slot the resting-queue snapshot carries.
 pub(crate) const START_SLOT_ID: u64 = 1;
+/// The Bluetooth sink the output-device fixtures carry.
+pub(crate) const OUTPUT_SINK_NAME: &str = "bluez_output.F4_2B_7D_11_33_6D.1";
+/// The sink description the output-device fixtures carry.
+pub(crate) const OUTPUT_SINK_DESCRIPTION: &str = "WH-1000XM5 Stereo";
+/// The `BlueZ` address the output-device fixtures carry.
+pub(crate) const BLUETOOTH_ADDRESS: &str = "F4:2B:7D:11:33:6D";
+/// The `BlueZ` alias the output-device fixtures carry.
+pub(crate) const BLUETOOTH_NAME: &str = "WH-1000XM5";
 
 // ── Queue payload builders ───────────────────────────────────────────────
 

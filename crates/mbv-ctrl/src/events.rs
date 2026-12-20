@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::output::OutputState;
+use crate::output_devices::OutputDevicesState;
 use crate::player::{PlayerEvent, PlayerStatus};
 use crate::{CtrlHello, PlaybackGeneration, PlaybackRequestId, QueueOpId, UnifiedQueueStateData};
 use mbv_queue::{NamedQueueId, ServiceKind};
@@ -173,6 +174,13 @@ pub enum CtrlEvent {
         queue: NamedQueueId,
         data: UnifiedQueueStateData,
     },
+
+    // ── Output device events (require `output-devices`) ─────────────────
+    /// The Owner's output-device state. Sent to each peer that advertised
+    /// `output-devices`: once after the handshake, and again after each
+    /// change (design D6). Additive — no protocol-version bump.
+    #[serde(rename = "OutputDevices")]
+    OutputDevices(OutputDevicesState),
 }
 
 /// The Named-queue traffic a Client that negotiated `named-queues` receives,
