@@ -10,8 +10,8 @@ group expects that state. The final group restores every gate.
 
 ## 2. Configuration (`mbv-config`)
 
-- [ ] 2.1 Add the `OutputPriority` type (`Vec<PriorityDevice>`, where `PriorityDevice` is `Bluetooth { address } | Sink { name }` plus `label`) and parse the `[output_priority]` table as design D5 states: array order is rank; an entry with both or neither key is dropped with a warn log; an absent table is empty. Add one `#[case]` table test in the crate's `tests/` binary for the parse contract: valid entries keep order, a malformed entry is dropped, an absent table is empty. Verify with `make test PKG=mbv-config`.
-- [ ] 2.2 Add `save_output_priority_at(path, &OutputPriority)`, which holds the shared config lock (`lock_config_at`) across its read-modify-write and keeps every other table. Test the contract that a save keeps a `[snapcast]` table that is already in the file. Verify with `make test PKG=mbv-config`.
+- [x] 2.1 Add the `OutputPriority` type (`Vec<PriorityDevice>`, where `PriorityDevice` is `Bluetooth { address } | Sink { name }` plus `label`) and parse the `[output_priority]` table as design D5 states: array order is rank; an entry with both or neither key is dropped with a warn log; an absent table is empty. Add one `#[case]` table test in the crate's `tests/` binary for the parse contract: valid entries keep order, a malformed entry is dropped, an absent table is empty. Verify with `make test PKG=mbv-config`.
+- [x] 2.2 Add `save_output_priority_at(path, &OutputPriority)`, which holds the shared config lock (`lock_config_at`) across its read-modify-write and keeps every other table. Test the contract that a save keeps a `[snapcast]` table that is already in the file. Verify with `make test PKG=mbv-config`.
 
 ## 3. Output worker rule (`mbv-audio-output`)
 
