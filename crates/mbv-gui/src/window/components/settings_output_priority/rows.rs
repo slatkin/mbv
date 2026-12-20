@@ -15,6 +15,7 @@ use crate::window::components::settings_row::{
     SettingsCardBlock, SettingsCardData, SettingsInk, SettingsRowData, SettingsRowSlot,
     SettingsRowText,
 };
+use crate::window::settings::entries::entry_id;
 
 /// The card's title, the ranked group's heading.
 pub(super) const CARD_TITLE: &str = "Output priority";
@@ -25,16 +26,8 @@ const NOT_RANKED: &str = "Not ranked";
 /// The status text a device that the local Owner reports off carries.
 const OFF: &str = "off";
 
-/// The key prefix a sink row names its device with: the sink's `node.name`
-/// follows it.
-const SINK: &str = "sink:";
-
-/// The key prefix a Bluetooth row names its device with: the `BlueZ` address
-/// follows it.
-const BLUETOOTH: &str = "bluetooth:";
-
-/// The heading row's key. No device key can collide with it: every device key
-/// starts with a prefix.
+/// The heading row's key. No device key can collide with it: every device key is
+/// an entry id, and no entry id is bare.
 const HEADING: &str = "not-ranked";
 
 /// One row of the card, in paint order (`output-priority` design D8): the key a
@@ -90,13 +83,12 @@ pub(super) fn card_rows(card: &OutputPriorityCard) -> Vec<CardRow> {
 }
 
 /// The key a device row is named by, and the identity the act sends back: the
-/// `BlueZ` address of a Bluetooth device, else the sink's `node.name`.
+/// entry id grammar's name for the device — the `BlueZ` address of a Bluetooth
+/// device, else the sink's `node.name` — so the row the cursor rests on and the
+/// row a press names are one string.
 #[must_use]
 pub(super) fn row_key(device: &OutputDeviceId) -> GuiRowKey {
-    match device {
-        OutputDeviceId::Bluetooth(address) => GuiRowKey::new(format!("{BLUETOOTH}{address}")),
-        OutputDeviceId::Sink(name) => GuiRowKey::new(format!("{SINK}{name}")),
-    }
+    GuiRowKey::new(entry_id::output_priority_row(device))
 }
 
 /// The card's data over a body of `blocks`, in the canvas's row-list look.
@@ -111,11 +103,14 @@ pub(super) fn card_data(blocks: Vec<SettingsCardBlock>) -> SettingsCardData {
 }
 
 /// One row's paint, its divider painted unless it is the card's last row: the
-/// rank number or the name it carries, and the "off" status text while the local
-/// Owner reports it absent.
+/// rank number or the name it carries, the "off" status text while the local
+/// Owner reports it absent, and the cursor fill while the content cursor rests
+/// on it.
 #[must_use]
-pub(super) fn row_data(row: &CardRow, divider: bool) -> SettingsRowData {
-    let mut data = SettingsRowData::new(row.label.clone()).divider(divider);
+pub(super) fn row_data(row: &CardRow, divider: bool, cursor: bool) -> SettingsRowData {
+    let mut data = SettingsRowData::new(row.label.clone())
+        .divider(divider)
+        .cursor(cursor);
     if row.present == Some(false) {
         data = data.slot(SettingsRowSlot::Text(SettingsRowText::new(
             OFF,

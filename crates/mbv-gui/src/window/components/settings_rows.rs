@@ -64,7 +64,10 @@ pub fn SettingsRows() -> Element {
         output_priority, ..
     } = &frame.content
     {
-        items.push(settings_output_priority::item(output_priority));
+        items.push(settings_output_priority::item(
+            output_priority,
+            cursor_id.as_deref(),
+        ));
     }
     rsx! {
         SettingsPage {

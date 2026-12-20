@@ -39,16 +39,18 @@ const CARD_KEY: &str = "outputPriority";
 
 /// The card's item, after the Playback section's other cards (row 9.2): the
 /// card's data and its own key, painted through its own component because its
-/// rows arm the window's drag (`output-priority` design D8).
+/// rows arm the window's drag (`output-priority` design D8). `cursor_id` is the
+/// entry id the content cursor rests on, which the card paints on its own row.
 #[must_use]
-pub(crate) fn item(card: &OutputPriorityCard) -> SettingsPageItem {
-    SettingsPageItem::output_priority(CARD_KEY, card.clone())
+pub(crate) fn item(card: &OutputPriorityCard, cursor_id: Option<&str>) -> SettingsPageItem {
+    SettingsPageItem::output_priority(CARD_KEY, card.clone(), cursor_id)
 }
 
 /// The one Output priority card: the rows the section's frame carries, with the
-/// press each device row starts its drag with (design D8).
+/// press each device row starts its drag with and the cursor fill on the row the
+/// content cursor rests on (design D8).
 #[component]
-pub(crate) fn OutputPriorityCardView(card: OutputPriorityCard) -> Element {
+pub(crate) fn OutputPriorityCardView(card: OutputPriorityCard, cursor: Option<String>) -> Element {
     let rows: Rc<[CardRow]> = Rc::from(card_rows(&card));
     let drag = CardDrag::use_drag(&rows);
     let last = rows.len().saturating_sub(1);
@@ -56,7 +58,11 @@ pub(crate) fn OutputPriorityCardView(card: OutputPriorityCard) -> Element {
         .iter()
         .enumerate()
         .map(|(index, row)| {
-            let data = row_data(row, index < last);
+            let data = row_data(
+                row,
+                index < last,
+                cursor.as_deref() == Some(row.key.as_str()),
+            );
             let data = match drag.press(&rows, index) {
                 Some(press) => data.onpress(press),
                 None => data,

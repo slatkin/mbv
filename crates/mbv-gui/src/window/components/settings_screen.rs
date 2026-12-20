@@ -169,8 +169,12 @@ pub(crate) enum SettingsPageItemContent {
     Grid(SettingsGridData),
     /// One card whose own component paints it, because its rows take a pointer
     /// drag (`output-priority` design D8): the page places it and the card's
-    /// component runs the hooks.
-    DraggableCard(OutputPriorityCard),
+    /// component runs the hooks. The cursor id rides with it, so the card paints
+    /// the content cursor on its own row.
+    DraggableCard {
+        card: OutputPriorityCard,
+        cursor_id: Option<String>,
+    },
 }
 
 impl SettingsPageItem {
@@ -194,11 +198,19 @@ impl SettingsPageItem {
 
     /// The card at `key` whose own component paints it (`output-priority` design
     /// D8): a card whose rows take a pointer drag owns the hooks that drag runs.
-    pub(crate) fn output_priority(key: impl Into<String>, card: OutputPriorityCard) -> Self {
+    /// `cursor_id` is the entry id the content cursor rests on.
+    pub(crate) fn output_priority(
+        key: impl Into<String>,
+        card: OutputPriorityCard,
+        cursor_id: Option<&str>,
+    ) -> Self {
         Self {
             key: key.into(),
             full_row: false,
-            content: SettingsPageItemContent::DraggableCard(card),
+            content: SettingsPageItemContent::DraggableCard {
+                card,
+                cursor_id: cursor_id.map(str::to_owned),
+            },
         }
     }
 
@@ -244,8 +256,12 @@ pub(crate) fn SettingsPage(props: SettingsPageProps) -> Element {
                         SettingsPageItemContent::Grid(data) => rsx! {
                             SettingsCheckboxGrid { key: "{key}", data }
                         },
-                        SettingsPageItemContent::DraggableCard(card) => rsx! {
-                            settings_output_priority::OutputPriorityCardView { key: "{key}", card }
+                        SettingsPageItemContent::DraggableCard { card, cursor_id } => rsx! {
+                            settings_output_priority::OutputPriorityCardView {
+                                key: "{key}",
+                                card,
+                                cursor: cursor_id,
+                            }
                         },
                     };
                     if item.full_row {

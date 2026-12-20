@@ -8,6 +8,7 @@
 pub mod entries;
 pub mod focus;
 pub mod keys;
+pub mod output_priority;
 pub mod pick_menu;
 pub mod pin;
 pub mod service_setup;

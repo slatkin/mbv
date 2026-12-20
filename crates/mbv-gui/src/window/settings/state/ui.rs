@@ -223,6 +223,12 @@ pub struct SettingsUiState {
     pub sidebar_cursor: usize,
     /// The content pane's cursor, an index into the section's entries.
     pub content_cursor: usize,
+    /// The entry id the content cursor follows into the next frame
+    /// (`output-priority` design D8): an act that moves the Output priority
+    /// card's row changes the row's index, so the cursor keeps the device by its
+    /// id, and the frame it brought lands the cursor on that id. `None` while no
+    /// act waits for a frame.
+    pub pending_cursor: Option<String>,
     /// Whether the cursor paints: a screen key shows it and a pointer press
     /// hides it, like `:focus-visible`. A pointer user sees no row that looks
     /// picked.
@@ -284,6 +290,7 @@ impl SettingsUiState {
             pane: SettingsPane::Sidebar,
             sidebar_cursor: 0,
             content_cursor: 0,
+            pending_cursor: None,
             keyboard: false,
             section: None,
             capture: None,

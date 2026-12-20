@@ -105,7 +105,8 @@ pub fn entry_id_string(entry: &SettingsEntry) -> String {
         | SettingsEntry::FeedRemove { id, .. }
         | SettingsEntry::KeyTarget { id, .. }
         | SettingsEntry::KeyReset { id, .. }
-        | SettingsEntry::KeyClear { id, .. } => id.clone(),
+        | SettingsEntry::KeyClear { id, .. }
+        | SettingsEntry::OutputPriority { id, .. } => id.clone(),
     }
 }
 
@@ -452,6 +453,9 @@ impl SettingsState {
                 self.link.settings(GuiSettingsCommand::KeysClear {
                     target: target.clone(),
                 });
+            }
+            SettingsEntry::OutputPriority { id, device } => {
+                self.activate_output_priority_row(id, device, content);
             }
         }
     }
