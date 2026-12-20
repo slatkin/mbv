@@ -141,6 +141,7 @@
 	--canvas-insertion: #83c092; /* the drag's insertion line */
 	--canvas-destructive: #e67e80; /* the row menu's remove entry */
 	--canvas-pin-close: #e57e80; /* the pinned header's Close control ink */
+	--canvas-pin-ink: #dabd80; /* the pinned header's Pin and Unpin control ink */
 	--canvas-source: #7fbbb3; /* the sources' teal: a selected pill, a key hint, and the date hue */
 	--canvas-owner: #dbbc7f; /* the role-and-character hue: `--canvas-type-role` aliases it */
 	/* The Settings screen's values (`Settings.dc.html`, add-gui-settings-screen
@@ -681,6 +682,13 @@ button[data-control] {
 [data-control="icon"][data-control-kind="top-bar-trail"][data-library-close] {
 	--control-fill: transparent;
 	--control-ink: var(--canvas-pin-close);
+}
+
+/* The pinned header's Pin (and Unpin) control keeps the trail icons' own box
+   and fill, and paints only its glyph: the ink (`--control-ink`) is the pin's
+   gold in both states, so nothing but the icon's colour differs. */
+[data-control="icon"][data-control-kind="top-bar-trail"][data-library-pin] {
+	--control-ink: var(--canvas-pin-ink);
 }
 
 [data-control="icon"][data-control-kind="queue-header"] {
