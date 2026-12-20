@@ -55,8 +55,8 @@ group expects that state. The final group restores every gate.
 
 ## 10. Integration
 
-- [ ] 10.1 Run `make format`, `make checks`, and `make test` for the whole workspace and fix every failure.
-- [ ] 10.2 Run `make docs-links` and fix every broken link or anchor.
+- [x] 10.1 Run `make format`, `make checks`, and `make test` for the whole workspace and fix every failure.
+- [x] 10.2 Run `make docs-links` and fix every broken link or anchor.
 
 ## Workflow follow-up
 
