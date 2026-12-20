@@ -2348,7 +2348,10 @@ With no Settings frame, the Library chain runs. The order is:
    marker, so those two keys reach the core's one router, which resolves them
    as the strip's steps while the marker holds and leaves their meaning
    everywhere else alone. The step they raise comes back on the summary frame
-   and the strip applies it exactly as its `<` or `>` press does.
+   and the strip applies it exactly as its `<` or `>` press does: one step
+   moves the cards one card over and, on a playable tab, picks the card it
+   moves onto, so a press is never a pick that leaves the strip standing
+   still.
 7. Every other key goes to the core's keyboard router with the target the
    pointer resolved: a key over the Queue list box names the `Queue`
    target, one over a carousel strip names the strip's, and every other key
