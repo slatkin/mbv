@@ -155,7 +155,7 @@ kurbo = { version = "=0.13.1" }
 # renderer's own adapter, so the fact it reads is the one the renderer decides
 # on. The version `wgpu_context` 0.11.0 builds with, so the `Surface`, the
 # `Adapter` and the mode types are one copy.
-wgpu = { version = "=30.0.2" }
+wgpu = { version = "=31.0.1" }
 # The render thread's EGL display, GL context and window surface
 # (`add-gui-inline-video` design D9, D14): `dynamic` loads `libEGL.so.1` at
 # runtime, so the window links no EGL and a machine without it fails one route
