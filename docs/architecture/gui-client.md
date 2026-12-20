@@ -2341,11 +2341,18 @@ With no Settings frame, the Library chain runs. The order is:
    focus, so the dropdown answers a press only. Over the summary panel the
    same one map reads the panel's list: Enter and `a` act on the card or row
    the pointer marks, and the list keys that list turns no capability on for —
-   the movement keys, `/`, and Right and Left — are the panel's and act on
-   nothing, so none of them reaches the list behind it.
+   the movement keys and `/` — are the panel's and act on nothing, so none of
+   them reaches the list behind it. Over the carousel strip the bare Right and
+   Left are no longer the map's: the strip's whole visible box — both stepping
+   gutters and the track between them — carries the carousel's own pointer
+   marker, so those two keys reach the core's one router, which resolves them
+   as the strip's steps while the marker holds and leaves their meaning
+   everywhere else alone. The step they raise comes back on the summary frame
+   and the strip applies it exactly as its `<` or `>` press does.
 7. Every other key goes to the core's keyboard router with the target the
    pointer resolved: a key over the Queue list box names the `Queue`
-   target, and every other key names none. So `[` and `]` seek, and the
+   target, one over a carousel strip names the strip's, and every other key
+   names none. So `[` and `]` seek, and the
    GUI-only chords `z`, `q`, and `c` and every `[keys]` binding keep their
    effect.
 

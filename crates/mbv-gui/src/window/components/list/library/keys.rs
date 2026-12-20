@@ -40,9 +40,11 @@
 //! (`library-summary-panel` design D7), and this one map routes it too: its rows
 //! answer the row keys on the item the pointer marks, through the panel's own
 //! list id, and every list key its level turns no capability on for — the
-//! movement keys, `/`, and Left and Right — is the panel's, so nothing reaches
-//! the main list behind it. The Mini browse paints no panel at all, so its list
-//! is not the map's while it holds (design D9 of `gui-pinned-mini-browse`).
+//! movement keys and `/` — is the panel's, so nothing reaches the main list
+//! behind it. Its carousel strip is the exception: the two bare arrows over the
+//! strip's whole visible box are the strip's own steps, so the map leaves them
+//! to the one Keyboard Router. The Mini browse paints no panel at all, so its
+//! list is not the map's while it holds (design D9 of `gui-pinned-mini-browse`).
 
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{
@@ -173,6 +175,14 @@ pub fn route_library_list_key(
     if frame.is_some_and(|frame| frame.header.layout == Some(GuiListLayout::Thumbnails))
         && matches!(key.key.as_str(), "ArrowLeft" | "ArrowRight")
     {
+        return None;
+    }
+    // The summary panel's carousel strip: the two bare arrows are the strip's
+    // steps while the pointer rests anywhere over its visible box, and the one
+    // keyboard router owns them — the key's pointer target names the strip, so
+    // it falls through here and the router resolves the step. Every other list
+    // key over a card keeps this map's behaviour.
+    if pointer.carousel.is_some() && matches!(key.key.as_str(), "ArrowLeft" | "ArrowRight") {
         return None;
     }
     let row = pointer.row.as_deref().map(GuiRowKey::new);

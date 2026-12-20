@@ -130,6 +130,13 @@ pub struct RouterSnapshot {
     /// binding on those chords does not follow into the GUI, and the TUI's
     /// default bindings stay unchanged.
     pub client_capabilities: ClientCapabilities,
+    /// Whether the pointer rests over a Library summary panel's carousel
+    /// strip. The one router resolves `Left` and `Right` as the strip's steps
+    /// while it holds, and every other surface's meaning of those two keys is
+    /// unchanged where it does not. The window Client reports the fact with
+    /// each key it sends, from the strip's own hover marker; the TUI Client
+    /// paints no carousel and never sets it.
+    pub summary_carousel: bool,
 }
 
 /// What the router needs to know about the input it is resolving, beyond the

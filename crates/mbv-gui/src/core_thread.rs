@@ -511,16 +511,20 @@ impl CoreThread {
     ///
     /// The Panel-focus adapter runs first (design D3 of
     /// `gui-pointer-target-interaction`): the key's [`KeyTarget`] sets the
-    /// stack's Panel focus — `Queue` for a Queue target, `Library` for none —
-    /// so the Queue leaf is built only while the stack's focus is the Queue.
-    /// `ComponentId::Library` stays mounted, so a key with no Queue target
-    /// meets only the leafless global and transport chords.
+    /// stack's Panel focus — `Queue` for a Queue target, `Library` for a
+    /// carousel strip or none — so the Queue leaf is built only while the
+    /// stack's focus is the Queue. `ComponentId::Library` stays mounted, so a
+    /// key with no Queue target meets only the leafless global and transport
+    /// chords. The carousel target also reaches the router's snapshot, so the
+    /// bare arrows resolve as the strip's steps over it and as their own keys
+    /// everywhere else.
     fn route_key(&mut self, key: KeyEvent, target: KeyTarget) -> bool {
         let focus = match target {
             KeyTarget::Queue => PanelFocus::Queue,
-            KeyTarget::None => PanelFocus::Library,
+            KeyTarget::Carousel | KeyTarget::None => PanelFocus::Library,
         };
         self.apply_panel_focus(focus);
+        self.core.set_key_target(target);
         if self.focus.focused().as_ref() != Some(&ComponentId::Queue) {
             return self.core.route_gui_input(key, None);
         }

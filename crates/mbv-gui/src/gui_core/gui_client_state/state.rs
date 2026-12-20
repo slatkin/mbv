@@ -11,7 +11,8 @@
 //! implementor, so the core's library-event seam reaches the state through
 //! that trait and nothing else.
 
-use crate::bridge::frame::summary::{GuiSummaryMode, GuiSummaryTab};
+use crate::bridge::frame::summary::{GuiSummaryMode, GuiSummaryStep, GuiSummaryTab};
+use crate::bridge::keys::KeyTarget;
 use crate::gui_core::gui_client_state::GuiOverlay;
 use crate::gui_core::gui_client_state::marks::ListMarks;
 use crate::gui_core::gui_library::GuiLibraryMenuRow;
@@ -338,6 +339,16 @@ pub struct GuiClientState {
     pub(crate) pending_find: Option<crate::gui_core::gui_library::find::PendingFind>,
     /// Settled row reveal request carried on the matching destination's list frame.
     pub(crate) active_list_reveal: Option<crate::gui_core::gui_library::find::ActiveListReveal>,
+    /// The latest Library summary carousel step the one Keyboard Router
+    /// resolved over the strip (see [`GuiSummaryStep`]): carried on the
+    /// summary frame, so the strip applies it once and its offset stays the
+    /// window's.
+    pub(crate) carousel_step: Option<GuiSummaryStep>,
+    /// The pointer target the key in hand named (the Queue list box, a
+    /// carousel strip, or none). The core thread sets it per key, from the
+    /// target the window sent, so the router's snapshot reads the pointer that
+    /// named the key and never a stale one.
+    pub(crate) key_target: KeyTarget,
 }
 
 impl std::fmt::Debug for GuiClientState {
@@ -457,6 +468,8 @@ impl GuiClientState {
             find_panel_reveal: 0,
             pending_find: None,
             active_list_reveal: None,
+            carousel_step: None,
+            key_target: KeyTarget::None,
         }
     }
 

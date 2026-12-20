@@ -42,6 +42,24 @@ pub struct GuiSummaryFrame {
     pub rows: Arc<[GuiListRowFrame]>,
     /// The optional loading or empty notice, painted while `rows` is empty.
     pub notice: Option<GuiListNoticeFrame>,
+    /// The latest step the one Keyboard Router resolved over the strip: a bare
+    /// `Left` or `Right` the pointer rested on the carousel for. `None` until
+    /// the strip's first step. The strip applies each request it has not
+    /// applied, and its offset stays the window's.
+    pub step: Option<GuiSummaryStep>,
+}
+
+/// One carousel step request on the frame (see [`GuiSummaryFrame::step`]): the
+/// request's ordinal and the direction it names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GuiSummaryStep {
+    /// The request's ordinal, rising by one per request: a strip applies a
+    /// request whose ordinal it has not applied, so a repaint of the same
+    /// request steps nothing and one request is never two steps.
+    pub seq: u64,
+    /// The direction: `true` steps forward, one card later — the `>` control's
+    /// step and the bare `Right`; `false` steps back.
+    pub forward: bool,
 }
 
 /// One tab of the panel's tab bar (design D3): the category the tab opens, the
