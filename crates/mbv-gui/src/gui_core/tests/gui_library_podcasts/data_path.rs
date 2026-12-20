@@ -631,7 +631,7 @@ fn the_presented_tabs_include_a_podcast_library_and_a_saved_location_applies_no_
         playlists_pick: None,
         incoming_windows: Vec::new(),
         summary_prefs: Vec::new(),
-        movies_view_modes: Vec::new(),
+        view_modes: Vec::new(),
     };
     let crate::gui_core::GuiLaunchOpen::Opened(opened) =
         crate::gui_core::test_support::open_launch_destination(&mut app, &saved)
