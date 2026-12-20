@@ -54,7 +54,7 @@ impl GuiCore {
     #[must_use]
     pub fn gui_launch_state(&self) -> GuiLaunchState {
         let presented = presented_destinations(&self.app);
-        let mut collections = self.gui_launch_collections();
+        let mut collections = self.gui_launch_collections(&presented);
         collections.extend(accordion_entries(
             &self.app,
             &presented,
@@ -69,7 +69,7 @@ impl GuiCore {
             GuiLaunchCollectionTarget::Movies,
             movies_lib_idx,
         ));
-        self.append_retained_launch_collections(&mut collections);
+        self.append_retained_launch_collections(&presented, &mut collections);
         GuiLaunchState {
             version: GUI_LAUNCH_STATE_VERSION,
             destination: self.gui_launch_destination(),
@@ -87,11 +87,16 @@ impl GuiCore {
 
     /// Carry forward saved collection/section entries for destinations not
     /// currently presented so an early save before a Service connects never
-    /// drops another Service's saved state.
-    fn append_retained_launch_collections(&self, collections: &mut Vec<GuiDestinationCollections>) {
-        let presented_ids: Vec<TabIdentity> = presented_destinations(&self.app)
-            .into_iter()
-            .filter_map(|kind| destination_identity(&self.app, kind))
+    /// drops another Service's saved state. The caller hands it the presented
+    /// destinations it read once.
+    fn append_retained_launch_collections(
+        &self,
+        presented: &[GuiDestinationKind],
+        collections: &mut Vec<GuiDestinationCollections>,
+    ) {
+        let presented_ids: Vec<TabIdentity> = presented
+            .iter()
+            .filter_map(|kind| destination_identity(&self.app, *kind))
             .collect();
         for retained in &self.gui.retained_launch_collections {
             if !presented_ids.contains(&retained.destination)
@@ -412,10 +417,15 @@ impl GuiCore {
     /// Music destination reads its open collection and its kept album (change
     /// `tree-accordion-library-roots` design D9), so the destinations share one
     /// save path. The file keeps the list shape, and each entry holds the
-    /// checked ids (an empty list is All), so the saved file is stable.
-    fn gui_launch_collections(&self) -> Vec<GuiDestinationCollections> {
-        presented_destinations(&self.app)
-            .into_iter()
+    /// checked ids (an empty list is All), so the saved file is stable. The
+    /// caller hands it the presented destinations it read once.
+    fn gui_launch_collections(
+        &self,
+        presented: &[GuiDestinationKind],
+    ) -> Vec<GuiDestinationCollections> {
+        presented
+            .iter()
+            .copied()
             .filter_map(|kind| {
                 let destination = destination_identity(&self.app, kind)?;
                 if let GuiDestinationKind::Music { dest } = kind {
