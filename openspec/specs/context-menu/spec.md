@@ -240,9 +240,20 @@ list Shuffle entry (capability `queue-content-shuffle`) is a different entry:
 it reorders the existing queue instead of replacing it, and it appears on every
 Queue row.
 
+A collection row's Shuffle SHALL start playback exactly as its Play All does,
+on every screen that paints the row: it replaces the queue with the row's
+playable items and starts the first one. The row's own library SHALL supply the
+fetch and the route, never whichever destination a Client shows last, and a
+screen whose destination names no library — Home, Feeds — SHALL still shuffle
+the row. Enqueue SHALL NOT start playback and SHALL NOT replace the queue.
+
 #### Scenario: Single book has no Shuffle
 - **WHEN** the user opens the context menu on one Audiobookshelf book
 - **THEN** the menu does not offer Shuffle
+
+#### Scenario: A collection row's Shuffle plays from any screen
+- **WHEN** the user chooses Shuffle on a BoxSet row the Home list paints
+- **THEN** the queue is replaced with the BoxSet's playable items in random order and the first starts
 
 #### Scenario: Audiobookshelf multi-selection shuffles
 - **WHEN** two Audiobookshelf podcast episodes are selected and the user chooses Shuffle

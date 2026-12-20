@@ -351,12 +351,23 @@ fn run_single_menu_entry(
                 None,
             );
         }
-        // The Continue Watching removal needs the row's item, as the TUI's
-        // own Home menu passes it; every other Home action carries its own
-        // targets. The stores ride the dispatch so a favourite write's landing
-        // flips this Client's own copies (emby-favourites design D4).
+        // The row's own library rides the shared executor (the folder Play All,
+        // the folder Shuffle, and every other entry it carries): the library
+        // the row was painted from decides the fetch and the route, never the
+        // tab the window shows last, so the row menu runs one action on every
+        // screen — the Library panel, the pinned Queue view's Mini browse, and
+        // the Hero's menu.
+        (action, GuiLibraryMenuTarget::Library { lib_idx, .. }) => {
+            app.execute_context_action_for_library(action, None, Some(*lib_idx), Some(gui));
+        }
+        // A Home row names no library: its folder actions run with the broad
+        // playable fetch and the navigation context's route, and the Continue
+        // Watching removal needs the row's item, as the TUI's own Home menu
+        // passes it. Every other Home action carries its own targets. The
+        // stores ride the dispatch so a favourite write's landing flips this
+        // Client's own copies (emby-favourites design D4).
         (action, GuiLibraryMenuTarget::Home { item, .. }) => {
-            app.execute_context_action_with_stores(action, Some(item.clone()), Some(gui));
+            app.execute_context_action_for_library(action, Some(item.clone()), None, Some(gui));
         }
         (action, _) => app.execute_context_action_with_stores(action, None, Some(gui)),
     }

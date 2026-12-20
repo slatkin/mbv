@@ -81,7 +81,7 @@ impl App {
         // fetched zero items and reported "Nothing to shuffle" even though
         // the album had playable tracks, while the context menu (already on
         // `get_all_playable_recursive`, which includes Audio) worked fine.
-        self.shuffle_folder(lib_idx, &parent_id);
+        self.shuffle_folder(Some(lib_idx), &parent_id);
     }
 
     /// Expands the focused artist's ordered album leaves into one playable
@@ -266,18 +266,25 @@ impl App {
         lib_idx < self.libs.len() && self.is_tvshows_library(lib_idx)
     }
 
+    /// Shuffle `folder_id`'s playable items into the queue. `lib_idx` is the
+    /// library the folder was reached through when the caller knows it: a row
+    /// menu passes the row's own library, so one row menu runs one action on
+    /// every screen. `None` is a row whose screen names no library (Home,
+    /// Feeds), which keeps the broad playable-items fetch and the navigation
+    /// context's route. An unknown library never makes the shuffle a no-op: a
+    /// menu entry that plays must reach the epoch the pinned window reads.
     ///
     /// # Panics
     ///
     /// Panics when the Emby client lock is poisoned.
-    pub(in crate::app) fn shuffle_folder(&mut self, lib_idx: usize, folder_id: &str) {
+    pub(in crate::app) fn shuffle_folder(&mut self, lib_idx: Option<usize>, folder_id: &str) {
         // TV libraries shuffle from a video-only fetch (Episode/Movie/Video)
         // so a season/series shuffle can't pull in stray Audio items (e.g.
         // theme songs); every other library type keeps the broader
         // playable-items fetch used for enqueue/play-all, which does
         // include Audio (needed for music libraries -- see the bug this
         // replaced).
-        let is_tvshows = self.active_lib_is_tvshows(lib_idx);
+        let is_tvshows = lib_idx.is_some_and(|lib_idx| self.active_lib_is_tvshows(lib_idx));
         let Some(client) = self.emby_client() else {
             self.flash(
                 "Emby is unavailable".into(),
@@ -309,7 +316,7 @@ impl App {
                     },
                     ReplacementExecutor::Routed(
                         RoutedReplacementPrep::ShuffleFolder,
-                        PlayOrigin::Library(lib_idx),
+                        PlayOrigin::from_library(lib_idx),
                     ),
                 );
             }

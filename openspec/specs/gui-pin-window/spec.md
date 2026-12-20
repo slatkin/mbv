@@ -469,6 +469,12 @@ When a user action in the Full view or in the Mini browse starts playback now, t
 - **WHEN** the user plays a movie from its row
 - **THEN** playback starts and the Queue shows in the Queue view
 
+#### Scenario: Shuffle from the Mini browse
+
+- **GIVEN** the Mini browse shows Home
+- **WHEN** the user shuffles a BoxSet row from its row menu
+- **THEN** playback starts and the Queue shows in the Queue view
+
 #### Scenario: Enqueue keeps the Full view
 
 - **GIVEN** the pinned window shows the Full view

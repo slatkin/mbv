@@ -246,9 +246,13 @@ An accepted user play raises the core's neutral `user_play_epoch`
 (`advance_user_play_epoch`, which every user play tail calls). The
 `panel` section carries the epoch, so a change in one batch is the play. The
 websocket Play handler and enqueue never move it, so a remote-control action
-does not change the pinned view or the pick. The collapse is applied in the
-queue-only window too; the Full view takes the Queue view first, keeping its
-pick, so the rail never sits beside an open Library column.
+does not change the pinned view or the pick. Every row menu entry that plays
+reaches a play tail from every screen, so a row menu's Shuffle shows the Queue
+as its Play All does
+([invariant 46](../invariants/46-a-row-menu-play-reaches-a-play-tail.md)). The
+collapse is applied in the queue-only window too; the Full view takes the Queue
+view first, keeping its pick, so the rail never sits beside an open Library
+column.
 
 The pin size effect (`src/window/pin/size_effect.rs`, `use_pinned_size`) sends
 one `set_size` per changed request. The Queue view's width is the Queue

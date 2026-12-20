@@ -94,15 +94,37 @@ impl App {
     /// its [`ClientLibraryEffect`] through them, so a Client that keeps its own
     /// copies of the item takes the new value. A Client that keeps none (the
     /// TUI) passes `None`, exactly as it does for a library event.
+    ///
+    /// The library is the one the selected destination names, which suits the
+    /// surfaces that address a cursor. A caller that drew the menu over its own
+    /// row states that row's library through
+    /// [`App::execute_context_action_for_library`] instead.
     pub fn execute_context_action_with_stores(
         &mut self,
         action: Option<ContextAction>,
         cw_item: Option<EmbyItem>,
+        stores: Option<&mut dyn ClientLibraryStores>,
+    ) {
+        let lib_idx = self.context_menu_lib_idx();
+        self.execute_context_action_for_library(action, cw_item, lib_idx, stores);
+    }
+
+    /// The same dispatch for a right-clicked row whose own library the caller
+    /// resolved (the GUI Library panel's row menu): `lib_idx` is the library
+    /// the row was painted from, or `None` when its screen names none (Home,
+    /// Feeds). The row's folder actions resolve that library — never the tab
+    /// the Client shows last — so one gesture runs one action on every screen,
+    /// and a row no library tab names still plays and still moves the
+    /// user-play epoch the pinned window reads.
+    pub fn execute_context_action_for_library(
+        &mut self,
+        action: Option<ContextAction>,
+        cw_item: Option<EmbyItem>,
+        lib_idx: Option<usize>,
         mut stores: Option<&mut dyn ClientLibraryStores>,
     ) {
         // The shell dismisses the mounted ContextMenu component; this only
         // dispatches the chosen action (task 5.3c).
-        let lib_idx = self.context_menu_lib_idx();
         let action = self.execute_context_visual_action(action);
         let action = self.execute_context_selection_action(action, lib_idx, &mut stores);
         let action = self.execute_context_library_action(action, cw_item, lib_idx, &mut stores);
@@ -271,9 +293,7 @@ impl App {
                 None
             }
             Some(ContextAction::ShuffleFolder(id)) => {
-                if let Some(lib_idx) = lib_idx {
-                    self.shuffle_folder(lib_idx, &id);
-                }
+                self.shuffle_folder(lib_idx, &id);
                 None
             }
             Some(ContextAction::Enqueue) => {
