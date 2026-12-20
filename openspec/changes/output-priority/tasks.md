@@ -38,7 +38,7 @@ group expects that state. The final group restores every gate.
 
 ## 7. Owner program (`mbv-owner`)
 
-- [ ] 7.1 Add the `mbv-audio-output` dependency (path) to `mbv-owner`. Build the `OutputDeviceHost` from `AudioOutputWorker::start` and the BlueZ watcher, convert their output into `OutputDevicesState` (design D6), and wire both `on_change` callbacks to send `DaemonEvent::OutputDevicesChanged`. A failed worker start passes `None`. Verify with `make checks PKG=mbv-owner`.
+- [x] 7.1 Add the `mbv-audio-output` dependency (path) to `mbv-owner`. Build the `OutputDeviceHost` from `AudioOutputWorker::start` and the BlueZ watcher, convert their output into `OutputDevicesState` (design D6), and wire both `on_change` callbacks to send `DaemonEvent::OutputDevicesChanged`. A failed worker start passes `None`. Verify with `make checks PKG=mbv-owner`.
 
 ## 8. Client core (`mbv-client-core`)
 
