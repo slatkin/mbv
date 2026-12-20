@@ -113,10 +113,11 @@ impl OutputDeviceHost for OutputHost {
         if !self.live() {
             return;
         }
-        let snapshot = self.worker.snapshot().ok().flatten();
-        if let Some(command) = choose_command(snapshot.as_ref(), sink_name) {
-            self.worker.send(command);
-        }
+        // The choice goes out as it came: `snapshot()` answers `None` while the
+        // worker thread holds the slot, so a check here would drop a choice the
+        // worker could have placed. The worker alone decides that a sink it does
+        // not list holds no choice.
+        self.worker.send(AudioOutputCommand::Choose { sink_name });
     }
 
     fn set_priority(&self, ranking: Vec<mbv_config::PriorityDevice>) {
@@ -247,27 +248,6 @@ fn choice_source(source: AudioChoiceSource) -> ChoiceSource {
     }
 }
 
-/// The command a requested choice becomes, or `None` for a name that is not a
-/// present sink: the Owner ignores such a name, so the worker is told to write
-/// nothing. `None` as the request itself means the system default, which is
-/// always a valid command.
-#[must_use]
-fn choose_command(
-    snapshot: Option<&AudioOutputSnapshot>,
-    sink_name: Option<String>,
-) -> Option<AudioOutputCommand> {
-    match sink_name {
-        None => Some(AudioOutputCommand::Choose { sink_name: None }),
-        Some(name) => {
-            let present = snapshot
-                .is_some_and(|snapshot| snapshot.sinks.iter().any(|sink| sink.name == name));
-            present.then_some(AudioOutputCommand::Choose {
-                sink_name: Some(name),
-            })
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -346,27 +326,5 @@ mod tests {
         assert_eq!(pipewire_reach(true, true), PipewireReach::Unreachable);
         // No failure reported: the device part stays active.
         assert_eq!(pipewire_reach(false, false), PipewireReach::Reachable);
-    }
-
-    /// Contract, ctrl spec: the Owner ignores a name that names no present
-    /// sink, so a Client choice that outlived its device writes nothing.
-    #[test]
-    fn a_choice_of_a_sink_that_is_not_present_sends_no_command() {
-        let snapshot = AudioOutputSnapshot {
-            sinks: vec![OutputDevice {
-                name: "alsa_output.pci-0000_00_1f.3.analog-stereo".to_string(),
-                description: "Built-in Audio".to_string(),
-                bluetooth_address: None,
-            }],
-            ..AudioOutputSnapshot::default()
-        };
-
-        assert_eq!(
-            choose_command(
-                Some(&snapshot),
-                Some("bluez_output.F4_2B_7D_11_33_6D.1".to_string())
-            ),
-            None
-        );
     }
 }
