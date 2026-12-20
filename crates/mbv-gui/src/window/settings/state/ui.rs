@@ -7,6 +7,7 @@
 
 use dioxus_native::prelude::*;
 use mbv_client_core::forms::{FormFieldRule, FormRefusal, Requirement};
+use mbv_ui_model::output_priority::{OutputDeviceId, OutputPriorityCard};
 
 use crate::window::channel::CoreLink;
 use crate::window::settings::pick_menu::PickMenuState;
@@ -213,6 +214,45 @@ pub struct Capture {
     pub sent: bool,
 }
 
+/// The content cursor's follow into a later frame (`output-priority` design D8):
+/// the Output priority card row an act moved, by its entry id, and the ranked
+/// group the act was sent over.
+///
+/// The frame an act brings is the one whose ranked group differs from this one,
+/// so a frame that arrives first and still paints the old ranking leaves the
+/// follow waiting instead of landing the cursor on the row's old place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingCursor {
+    /// The entry id the content cursor lands on: the row's device identity.
+    pub id: String,
+    /// The device ids the ranked group held when the act was sent, in rank order.
+    pub ranked: Vec<OutputDeviceId>,
+}
+
+impl PendingCursor {
+    /// The follow the act of `id` leaves over `card`.
+    #[must_use]
+    pub fn new(id: &str, card: &OutputPriorityCard) -> Self {
+        Self {
+            id: id.to_owned(),
+            ranked: ranked_devices(card),
+        }
+    }
+
+    /// Whether `card` shows the act: its ranked group is no longer the one the
+    /// act was sent over. Every act that sends changes that group.
+    #[must_use]
+    pub fn shows_act(&self, card: &OutputPriorityCard) -> bool {
+        self.ranked != ranked_devices(card)
+    }
+}
+
+/// The device ids of `card`'s ranked group, in rank order.
+#[must_use]
+fn ranked_devices(card: &OutputPriorityCard) -> Vec<OutputDeviceId> {
+    card.ranked.iter().map(|row| row.device.clone()).collect()
+}
+
 /// The Settings screen's interaction state (`state.ts`'s `SettingsUiState`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct SettingsUiState {
@@ -223,6 +263,12 @@ pub struct SettingsUiState {
     pub sidebar_cursor: usize,
     /// The content pane's cursor, an index into the section's entries.
     pub content_cursor: usize,
+    /// The entry id the content cursor follows into the next frame
+    /// (`output-priority` design D8): an act that moves the Output priority
+    /// card's row changes the row's index, so the cursor keeps the device by its
+    /// id, and the frame the act brings lands the cursor on that id. `None` while
+    /// no act waits for its frame.
+    pub pending_cursor: Option<PendingCursor>,
     /// Whether the cursor paints: a screen key shows it and a pointer press
     /// hides it, like `:focus-visible`. A pointer user sees no row that looks
     /// picked.
@@ -284,6 +330,7 @@ impl SettingsUiState {
             pane: SettingsPane::Sidebar,
             sidebar_cursor: 0,
             content_cursor: 0,
+            pending_cursor: None,
             keyboard: false,
             section: None,
             capture: None,

@@ -94,6 +94,7 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
     // A refusal the form reports moves the content cursor and the keyboard to
     // the field it names, once per refusal (design D11 *Timing*).
     next = move_to_refusal(next, settings);
+    next = follow_pending_cursor(next, settings);
     if !hosts_setup_well(&settings.content) {
         // Another page shows: no setup field holds the keyboard.
         if matches!(
@@ -187,6 +188,42 @@ fn move_to_refusal(mut next: SettingsUiState, settings: &GuiSettingsFrame) -> Se
     next.text_field = Some(card.form());
     next.focus_request = Some(FieldAsk::new(card.form(), refusal.field));
     next.focused_refusal = Some(refusal.clone());
+    next
+}
+
+/// Land the content cursor on the row an act moved, once (`output-priority`
+/// design D8): the Output priority card's row changes its index when the act
+/// that moved it lands, so the cursor follows the row's entry id — the device's
+/// identity — and not the index the row had before the move. A row the act's
+/// frame no longer lists keeps the cursor where it is.
+///
+/// The act's frame is the one whose ranked group differs from the group the act
+/// was sent over: a frame that arrives first and still paints that group is not
+/// the act's, so the follow keeps waiting for the frame that moves the row.
+#[must_use]
+fn follow_pending_cursor(
+    mut next: SettingsUiState,
+    settings: &GuiSettingsFrame,
+) -> SettingsUiState {
+    let Some(pending) = next.pending_cursor.clone() else {
+        return next;
+    };
+    let Some(shown) = crate::window::settings::output_priority::card(&settings.content) else {
+        return next;
+    };
+    if !pending.shows_act(shown) {
+        return next;
+    }
+    next.pending_cursor = None;
+    let form_player = next
+        .setup_list(SetupCard::Snapcast)
+        .map(|list| service_setup::snapclient_player(&list.values));
+    if let Some(index) = settings_entries(&settings.content, &next.choice_marks, form_player)
+        .iter()
+        .position(|entry| entry_id_string(entry) == pending.id)
+    {
+        next.content_cursor = index;
+    }
     next
 }
 

@@ -14,12 +14,13 @@
 //! column's top and the room a card needs is under it, in MENU's chooser look.
 //! Its rows are the frame's live list:
 //! the volume range row, the mute row, a paint-only separator, the "System
-//! default" row, and one row per sink of this machine with the checked and
-//! system-default marks. Each row sends its own `GuiPointerAct` — a device row
-//! its sink's stable `node.name`, never a position — and the core resolves it
-//! against the live snapshot. A row the core disables paints dimmed and takes
-//! no press. The window holds no open, cursor, or hover state: the core holds
-//! the open fact, the cursor, and the key rules.
+//! default" row, and one row per sink of this machine with the checked,
+//! system-default, and Output priority marks. Each row sends its own
+//! `GuiPointerAct` — a device row its sink's stable `node.name`, never a
+//! position — and the core resolves it against the live state. A row the core
+//! disables paints dimmed and takes no press. The window holds no open,
+//! cursor, or hover state: the core holds the open fact, the cursor, and the
+//! key rules.
 
 use dioxus_native::prelude::*;
 use mbv_client_core::AudioOutputAvailability;
@@ -112,21 +113,26 @@ fn dropdown_entries(speaker: &GuiSpeaker) -> Vec<MenuEntry> {
                 (
                     "System default".to_owned(),
                     Some("default".to_owned()),
-                    Some(MenuMark::Check(row.checked)),
+                    Some(MenuMark::Check(row.marks.checked)),
                     Vec::new(),
                     Some(SpeakerTargetId::SystemDefault),
                 )
             }
             GuiSpeakerRowKind::Device(name) => {
-                let trails = if row.system_default {
-                    vec![MenuTrail::Default]
-                } else {
-                    Vec::new()
-                };
+                // The Output priority's mark rides beside the system default
+                // sink's while the ranking, not the user, chose this device
+                // (`output-priority` design D9).
+                let mut trails = Vec::new();
+                if row.marks.auto {
+                    trails.push(MenuTrail::Auto);
+                }
+                if row.marks.system_default {
+                    trails.push(MenuTrail::Default);
+                }
                 (
                     row.label.clone().unwrap_or_else(|| name.clone()),
                     Some(name.clone()),
-                    Some(MenuMark::Check(row.checked)),
+                    Some(MenuMark::Check(row.marks.checked)),
                     trails,
                     Some(SpeakerTargetId::Device(name.clone())),
                 )

@@ -5,12 +5,14 @@
 //! builds the frame again from the same open dropdown and reads what the window
 //! would paint next.
 
-use mbv_audio_output::{AudioOutputSnapshot, OutputDevice};
 use mbv_client_core::{
     App, AudioOutputAvailability, stub_app_for_gui_client, stub_app_with_playing_queue,
     stub_app_with_queue,
 };
-use mbv_ctrl::{OutputConnection, OutputState};
+use mbv_ctrl::{
+    ChoiceSource, OutputChoice, OutputConnection, OutputDevicesState, OutputSink, OutputState,
+    PipewireReach,
+};
 use mbv_gui::bridge::frame::overlay::GuiOverlayFrame;
 use mbv_gui::bridge::frame::playback::GuiTargetKey;
 use mbv_gui::bridge::frame::speaker::{GuiSpeaker, GuiSpeakerRow, GuiSpeakerRowKind};
@@ -25,32 +27,41 @@ const BUILT_IN: &str = "alsa_output.pci-built-in";
 const HEADSET: &str = "bluez_output.headset";
 
 /// This machine's two sinks, the built-in card the system default, and mbv's
-/// own device choice when it made one.
-fn snapshot(chosen: Option<&str>) -> AudioOutputSnapshot {
-    AudioOutputSnapshot {
-        sinks: vec![
-            OutputDevice {
-                name: FIIO.to_string(),
-                description: "FiiO K7".to_string(),
-            },
-            OutputDevice {
-                name: BUILT_IN.to_string(),
-                description: "Built-in Audio".to_string(),
-            },
-        ],
+/// own device choice when the Output priority or the user made one.
+fn snapshot(chosen: Option<(&str, ChoiceSource)>) -> OutputDevicesState {
+    OutputDevicesState {
+        sinks: vec![sink(FIIO, "FiiO K7"), sink(BUILT_IN, "Built-in Audio")],
         default_sink: Some(BUILT_IN.to_string()),
-        chosen: chosen.map(str::to_string),
+        chosen: chosen.map(|(name, source)| OutputChoice {
+            sink_name: name.to_string(),
+            source,
+        }),
+        paired_bluetooth: Vec::new(),
+        pipewire: PipewireReach::Reachable,
+    }
+}
+
+/// The same machine while the Owner reaches no `PipeWire`.
+fn unreachable_snapshot(chosen: Option<(&str, ChoiceSource)>) -> OutputDevicesState {
+    OutputDevicesState {
+        pipewire: PipewireReach::Unreachable,
+        ..snapshot(chosen)
+    }
+}
+
+fn sink(name: &str, description: &str) -> OutputSink {
+    OutputSink {
+        name: name.to_string(),
+        description: description.to_string(),
+        bluetooth_address: None,
     }
 }
 
 /// The same machine after a Bluetooth headset connected: the sink `PipeWire`
 /// added while the dropdown was open.
-fn snapshot_with_headset(chosen: Option<&str>) -> AudioOutputSnapshot {
+fn snapshot_with_headset(chosen: Option<(&str, ChoiceSource)>) -> OutputDevicesState {
     let mut snapshot = snapshot(chosen);
-    snapshot.sinks.push(OutputDevice {
-        name: HEADSET.to_string(),
-        description: "WH-1000XM5".to_string(),
-    });
+    snapshot.sinks.push(sink(HEADSET, "WH-1000XM5"));
     snapshot
 }
 
@@ -68,9 +79,13 @@ enum Output {
 }
 
 impl Output {
-    /// Seed `app` with this situation.
+    /// Seed `app` with this situation: a local Owner that advertises
+    /// `output-devices` and holds the two sinks.
     fn seed(self, app: &mut App) {
-        app.seed_audio_output_snapshot_for_test(snapshot(Some(FIIO)));
+        let mut compat = mbv_ctrl::CtrlCompatibility::current();
+        compat.set(mbv_ctrl::CTRL_CAP_OUTPUT_DEVICES, true);
+        let _commands = app.set_player_with_compatibility_for_test(compat);
+        app.seed_audio_output_snapshot_for_test(snapshot(Some((FIIO, ChoiceSource::User))));
         match self {
             Self::Local => {}
             Self::Cast => app.seed_playback_output_for_test(Some(OutputState::Cast {
@@ -78,7 +93,9 @@ impl Output {
                 name: "Living Room".to_string(),
                 connection: OutputConnection::Connected,
             })),
-            Self::Unavailable => app.seed_audio_output_failure_for_test(),
+            Self::Unavailable => app.seed_audio_output_snapshot_for_test(unreachable_snapshot(
+                Some((FIIO, ChoiceSource::User)),
+            )),
         }
     }
 }
@@ -117,7 +134,7 @@ fn device_index(speaker: &GuiSpeaker, name: &str) -> usize {
 
 /// The one checked row's index, if any row is checked.
 fn checked_index(speaker: &GuiSpeaker) -> Option<usize> {
-    speaker.rows.iter().position(|row| row.checked)
+    speaker.rows.iter().position(|row| row.marks.checked)
 }
 
 /// Spec "The dropdown lists the output devices of this machine": the rows are
@@ -158,13 +175,19 @@ fn the_rows_follow_the_live_snapshot_without_a_reopen() {
     );
 }
 
-/// Spec "The dropdown lists the output devices of this machine": the checked
-/// row is the device mbv's audio streams use — "System default" while mbv made
-/// no choice, else the chosen sink.
+/// Specs "The dropdown lists the output devices of this machine" and "The
+/// dropdown marks a device the Output priority chose": the checked row is the
+/// device mbv's audio streams use — "System default" while mbv made no choice,
+/// else the chosen sink — and the automatic mark rides the checked device row
+/// only while the Output priority, not the user, chose it (design D9).
 #[rstest]
 #[case(None, 2)]
-#[case(Some(FIIO), 3)]
-fn the_checked_row_is_the_device_mbv_uses(#[case] chosen: Option<&str>, #[case] checked: usize) {
+#[case(Some((FIIO, ChoiceSource::User)), 3)]
+#[case(Some((FIIO, ChoiceSource::Priority)), 3)]
+fn the_checked_row_is_the_device_mbv_uses(
+    #[case] chosen: Option<(&str, ChoiceSource)>,
+    #[case] checked: usize,
+) {
     let mut app = stub_app_with_queue(1);
     app.seed_audio_output_snapshot_for_test(snapshot(chosen));
     let mut core = GuiCore::new(app);
@@ -172,6 +195,21 @@ fn the_checked_row_is_the_device_mbv_uses(#[case] chosen: Option<&str>, #[case] 
     let speaker = open_speaker(&mut core);
 
     assert_eq!(checked_index(&speaker), Some(checked));
+    let marked: Vec<usize> = speaker
+        .rows
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| row.marks.auto)
+        .map(|(index, _)| index)
+        .collect();
+    assert_eq!(
+        marked,
+        match chosen {
+            Some((_, ChoiceSource::Priority)) => vec![checked],
+            Some((_, ChoiceSource::User)) | None => Vec::new(),
+        },
+        "the Output priority's mark rides the checked device row only"
+    );
 }
 
 /// Spec "The dropdown lists the output devices of this machine": the system
@@ -180,14 +218,20 @@ fn the_checked_row_is_the_device_mbv_uses(#[case] chosen: Option<&str>, #[case] 
 #[test]
 fn the_default_sink_row_carries_the_default_mark_and_its_description() {
     let mut app = stub_app_with_queue(1);
-    app.seed_audio_output_snapshot_for_test(snapshot(Some(FIIO)));
+    app.seed_audio_output_snapshot_for_test(snapshot(Some((FIIO, ChoiceSource::User))));
     let mut core = GuiCore::new(app);
 
     let speaker = open_speaker(&mut core);
     let built_in: &GuiSpeakerRow = &speaker.rows[device_index(&speaker, BUILT_IN)];
 
-    assert!(built_in.system_default, "the system default sink's mark");
-    assert!(!built_in.checked, "mbv chose the FiiO, not the built-in");
+    assert!(
+        built_in.marks.system_default,
+        "the system default sink's mark"
+    );
+    assert!(
+        !built_in.marks.checked,
+        "mbv chose the FiiO, not the built-in"
+    );
     assert_eq!(built_in.label.as_deref(), Some("Built-in Audio"));
     // The rows whose label the window owns paint none.
     assert!(

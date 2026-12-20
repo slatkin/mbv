@@ -71,6 +71,14 @@ pub(crate) fn resting_queue_id() -> NamedQueueId {
 pub(crate) const NAMED_QUEUE_NAME: &str = "Conformance Queue";
 /// The start slot the resting-queue snapshot carries.
 pub(crate) const START_SLOT_ID: u64 = 1;
+/// The Bluetooth sink the output-device fixtures carry.
+pub(crate) const OUTPUT_SINK_NAME: &str = "bluez_output.F4_2B_7D_11_33_6D.1";
+/// The sink description the output-device fixtures carry.
+pub(crate) const OUTPUT_SINK_DESCRIPTION: &str = "WH-1000XM5 Stereo";
+/// The `BlueZ` address the output-device fixtures carry.
+pub(crate) const BLUETOOTH_ADDRESS: &str = "F4:2B:7D:11:33:6D";
+/// The `BlueZ` alias the output-device fixtures carry.
+pub(crate) const BLUETOOTH_NAME: &str = "WH-1000XM5";
 
 // ── Queue payload builders ───────────────────────────────────────────────
 
@@ -260,6 +268,29 @@ pub(crate) fn player_status() -> PlayerStatus {
         video_height: 1080,
         audio_codec: String::new(),
         video_is_image: false,
+    }
+}
+
+/// The canonical `OutputDevicesState` the output-device fixtures carry: one
+/// present Bluetooth sink that is both the system default and the chosen sink,
+/// one paired device, and a reachable `PipeWire`.
+pub(crate) fn output_devices_state() -> OutputDevicesState {
+    OutputDevicesState {
+        sinks: vec![OutputSink {
+            name: OUTPUT_SINK_NAME.to_owned(),
+            description: OUTPUT_SINK_DESCRIPTION.to_owned(),
+            bluetooth_address: Some(BLUETOOTH_ADDRESS.to_owned()),
+        }],
+        default_sink: Some(OUTPUT_SINK_NAME.to_owned()),
+        chosen: Some(OutputChoice {
+            sink_name: OUTPUT_SINK_NAME.to_owned(),
+            source: ChoiceSource::User,
+        }),
+        paired_bluetooth: vec![PairedAudioDevice {
+            address: BLUETOOTH_ADDRESS.to_owned(),
+            name: BLUETOOTH_NAME.to_owned(),
+        }],
+        pipewire: PipewireReach::Reachable,
     }
 }
 

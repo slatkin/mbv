@@ -9,6 +9,10 @@
 //! edge of the row an `After` lands below, and the table's length for the
 //! list's end. The line keeps the `--list-row-insertion` token and the size
 //! constants the old reorder's line painted with.
+//!
+//! The Settings screen's Output priority card paints this same line over its own
+//! rows (`settings_output_priority` design D8), so the card and the Queue show
+//! one insertion position.
 
 use crate::bridge::frame::list::GuiListId;
 use crate::bridge::intent::GuiRowAnchor;
@@ -30,7 +34,7 @@ const INSERTION_INSET_PX: f32 = 8.0;
 /// under way, the hovered position belongs to another list, or it names no row
 /// (design D7).
 #[must_use]
-pub(super) fn insertion_y(
+pub(in crate::window::components) fn insertion_y(
     session: Option<&ListDragSession>,
     list: &GuiListId,
     boxes: Option<&RowBoxes>,
@@ -46,7 +50,10 @@ pub(super) fn insertion_y(
 /// `After` lands below, the table's length for the list's end, and nothing for
 /// an `Onto` anchor, which a `Between` list never shows.
 #[must_use]
-pub(super) fn anchor_content_y(boxes: &[RowBox], anchor: &GuiRowAnchor) -> Option<f32> {
+pub(in crate::window::components) fn anchor_content_y(
+    boxes: &[RowBox],
+    anchor: &GuiRowAnchor,
+) -> Option<f32> {
     match anchor {
         GuiRowAnchor::Before(key) => boxes.iter().find(|row| &row.key == key).map(|row| row.top),
         GuiRowAnchor::After(key) => boxes
@@ -62,7 +69,7 @@ pub(super) fn anchor_content_y(boxes: &[RowBox], anchor: &GuiRowAnchor) -> Optio
 /// positioned across the scroll content at `y`, with the token's colour, and
 /// taking no pointer input, so a press under it stays the row's.
 #[must_use]
-pub(super) fn insertion_line_style(y: f32) -> String {
+pub(in crate::window::components) fn insertion_line_style(y: f32) -> String {
     format!(
         "position: absolute; left: 0; right: 0; top: {y}px; height: {INSERTION_HEIGHT_PX}px; \
          margin: 0 {INSERTION_INSET_PX}px; border-radius: {INSERTION_RADIUS_PX}px; \

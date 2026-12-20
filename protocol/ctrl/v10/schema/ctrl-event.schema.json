@@ -201,6 +201,14 @@
       ],
       "type": "object"
     },
+    "ChoiceSource": {
+      "description": "Who chose the current output: the Output priority rule or the user.",
+      "enum": [
+        "Priority",
+        "User"
+      ],
+      "type": "string"
+    },
     "CtrlHello": {
       "properties": {
         "activation_token": {
@@ -795,6 +803,23 @@
       "minimum": 0,
       "type": "integer"
     },
+    "OutputChoice": {
+      "description": "The sink the Owner writes playback to, and who chose it.",
+      "properties": {
+        "sink_name": {
+          "description": "The chosen sink's `node.name`.",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/ChoiceSource"
+        }
+      },
+      "required": [
+        "sink_name",
+        "source"
+      ],
+      "type": "object"
+    },
     "OutputConnection": {
       "description": "Connection state of the Owner's remote playback output.",
       "enum": [
@@ -803,6 +828,81 @@
         "Disconnected"
       ],
       "type": "string"
+    },
+    "OutputDevicesState": {
+      "description": "The Owner's output-device state: the sinks it holds, the system default,\nthe chosen sink and who chose it, the paired Bluetooth devices, and whether\n`PipeWire` is reachable.",
+      "properties": {
+        "chosen": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OutputChoice"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The chosen sink and its source, or `None` while the system default is\nthe answer."
+        },
+        "default_sink": {
+          "default": null,
+          "description": "The system default sink (the `default.audio.sink` the Owner follows),\nor `None` when it names no present sink.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "paired_bluetooth": {
+          "default": [],
+          "description": "The paired Bluetooth devices that support media audio output.",
+          "items": {
+            "$ref": "#/$defs/PairedAudioDevice"
+          },
+          "type": "array"
+        },
+        "pipewire": {
+          "$ref": "#/$defs/PipewireReach",
+          "description": "Whether the Owner reaches `PipeWire` at all."
+        },
+        "sinks": {
+          "description": "The sinks the Owner's `PipeWire` registry holds, present now.",
+          "items": {
+            "$ref": "#/$defs/OutputSink"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "sinks",
+        "pipewire"
+      ],
+      "type": "object"
+    },
+    "OutputSink": {
+      "description": "One present sink, identified by its `node.name` like every output-device\nfield.",
+      "properties": {
+        "bluetooth_address": {
+          "default": null,
+          "description": "The `BlueZ` address when the sink is a Bluetooth output, else `None`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "description": "The sink's human-readable description, as `PipeWire` reports it.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The sink's `node.name`: the identity a chosen sink is reported under.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "description"
+      ],
+      "type": "object"
     },
     "OutputState": {
       "description": "The Owner's active playback output, carried by `CtrlEvent::PlaybackOutput`\non cold seed and on every change (design D3). Slot, position, and pause\nstate keep travelling on `UnifiedQueueState` and `StatusOnly`, which have\nno output-specific shape.",
@@ -886,6 +986,24 @@
         }
       ]
     },
+    "PairedAudioDevice": {
+      "description": "One paired Bluetooth device that supports media audio output.",
+      "properties": {
+        "address": {
+          "description": "The `BlueZ` device address, for example `F4:2B:7D:11:33:6D`.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The device's `BlueZ` `Alias`, the name the user sees.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "address",
+        "name"
+      ],
+      "type": "object"
+    },
     "PipePlaybackPhase": {
       "oneOf": [
         {
@@ -934,6 +1052,14 @@
         "phase"
       ],
       "type": "object"
+    },
+    "PipewireReach": {
+      "description": "Whether the Owner reaches `PipeWire` on this machine.",
+      "enum": [
+        "Reachable",
+        "Unreachable"
+      ],
+      "type": "string"
     },
     "PlaybackIntentEvent": {
       "properties": {
@@ -1476,6 +1602,19 @@
           },
           "required": [
             "PlaybackOutput"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The Owner's output-device state, forwarded from\n`CtrlEvent::OutputDevices` (output-priority design D6). Sent on cold\nseed and on every change, only to a peer that negotiated\n`output-devices`; the Client core reads it for the Settings ranking\ncard and the Speaker dropdown (design D8, D9).",
+          "properties": {
+            "OutputDevices": {
+              "$ref": "#/$defs/OutputDevicesState"
+            }
+          },
+          "required": [
+            "OutputDevices"
           ],
           "type": "object"
         },
@@ -2814,6 +2953,19 @@
       },
       "required": [
         "NamedQueueSnapshot"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "The Owner's output-device state. Sent to each peer that advertised\n`output-devices`: once after the handshake, and again after each\nchange (design D6). Additive — no protocol-version bump.",
+      "properties": {
+        "OutputDevices": {
+          "$ref": "#/$defs/OutputDevicesState"
+        }
+      },
+      "required": [
+        "OutputDevices"
       ],
       "type": "object"
     }

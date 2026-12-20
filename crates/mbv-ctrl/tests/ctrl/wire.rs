@@ -157,6 +157,13 @@ fn queue_item_person_payload_without_image_fields_decodes_empty() {
     },
     false
 )]
+#[case::choose_output_device(
+    CtrlCmd::ChooseOutputDevice {
+        sink_name: Some("bluez_output.F4_2B_7D_11_33_6D.1".to_owned()),
+    },
+    false
+)]
+#[case::apply_output_priority(CtrlCmd::ApplyOutputPriority, false)]
 fn owner_persists_only_after_queue_edits(#[case] cmd: CtrlCmd, #[case] persists: bool) {
     assert_eq!(cmd.mutates_owner_queue(), persists);
 }
@@ -414,4 +421,119 @@ fn single_gui_window_events_keep_their_pinned_tags(#[case] event: CtrlEvent, #[c
         serde_json::to_string(&decoded).expect("the decoded event encodes"),
         wire
     );
+}
+
+// output-priority task 5.1: the output-device commands are additive within
+// protocol version 10 (design D6), so each tag is pinned by an explicit
+// `serde(rename)` and round-trips, with and without a chosen sink.
+#[rstest::rstest]
+#[case(
+    CtrlCmd::ChooseOutputDevice {
+        sink_name: Some("bluez_output.F4_2B_7D_11_33_6D.1".to_owned()),
+    },
+    r#"{"ChooseOutputDevice":{"sink_name":"bluez_output.F4_2B_7D_11_33_6D.1"}}"#
+)]
+#[case(
+    CtrlCmd::ChooseOutputDevice { sink_name: None },
+    r#"{"ChooseOutputDevice":{"sink_name":null}}"#
+)]
+#[case(CtrlCmd::ApplyOutputPriority, r#""ApplyOutputPriority""#)]
+fn output_device_commands_keep_their_pinned_tags(#[case] cmd: CtrlCmd, #[case] wire: &str) {
+    assert_eq!(
+        serde_json::to_string(&cmd).expect("the command encodes"),
+        wire
+    );
+    let decoded: CtrlCmd = serde_json::from_str(wire).expect("the command decodes");
+    assert_eq!(
+        serde_json::to_string(&decoded).expect("the decoded command encodes"),
+        wire
+    );
+}
+
+// output-priority task 5.1: the `OutputDevices` event is additive within
+// protocol version 10 (design D6), so the event tag and every nested tag are
+// pinned — `User` and `Priority` on the choice source, `Reachable` and
+// `Unreachable` on the PipeWire reach — and a state with no choice and no
+// paired device encodes its optional members as `null`.
+#[rstest::rstest]
+#[case(
+    OutputDevicesState {
+        sinks: vec![OutputSink {
+            name: "bluez_output.F4_2B_7D_11_33_6D.1".to_owned(),
+            description: "WH-1000XM5 Stereo".to_owned(),
+            bluetooth_address: Some("F4:2B:7D:11:33:6D".to_owned()),
+        }],
+        default_sink: Some("bluez_output.F4_2B_7D_11_33_6D.1".to_owned()),
+        chosen: Some(OutputChoice {
+            sink_name: "bluez_output.F4_2B_7D_11_33_6D.1".to_owned(),
+            source: ChoiceSource::User,
+        }),
+        paired_bluetooth: vec![PairedAudioDevice {
+            address: "F4:2B:7D:11:33:6D".to_owned(),
+            name: "WH-1000XM5".to_owned(),
+        }],
+        pipewire: PipewireReach::Reachable,
+    },
+    r#"{"OutputDevices":{"sinks":[{"name":"bluez_output.F4_2B_7D_11_33_6D.1","description":"WH-1000XM5 Stereo","bluetooth_address":"F4:2B:7D:11:33:6D"}],"default_sink":"bluez_output.F4_2B_7D_11_33_6D.1","chosen":{"sink_name":"bluez_output.F4_2B_7D_11_33_6D.1","source":"User"},"paired_bluetooth":[{"address":"F4:2B:7D:11:33:6D","name":"WH-1000XM5"}],"pipewire":"Reachable"}}"#
+)]
+#[case(
+    OutputDevicesState {
+        sinks: Vec::new(),
+        default_sink: None,
+        chosen: None,
+        paired_bluetooth: Vec::new(),
+        pipewire: PipewireReach::Unreachable,
+    },
+    r#"{"OutputDevices":{"sinks":[],"default_sink":null,"chosen":null,"paired_bluetooth":[],"pipewire":"Unreachable"}}"#
+)]
+#[case(
+    OutputDevicesState {
+        sinks: Vec::new(),
+        default_sink: None,
+        chosen: Some(OutputChoice {
+            sink_name: "alsa_output.pci-0000_00_1f.3.analog-stereo".to_owned(),
+            source: ChoiceSource::Priority,
+        }),
+        paired_bluetooth: Vec::new(),
+        pipewire: PipewireReach::Reachable,
+    },
+    r#"{"OutputDevices":{"sinks":[],"default_sink":null,"chosen":{"sink_name":"alsa_output.pci-0000_00_1f.3.analog-stereo","source":"Priority"},"paired_bluetooth":[],"pipewire":"Reachable"}}"#
+)]
+fn output_devices_event_keeps_its_pinned_tags_and_round_trips(
+    #[case] state: OutputDevicesState,
+    #[case] wire: &str,
+) {
+    let event = CtrlEvent::OutputDevices(state);
+    assert_eq!(
+        serde_json::to_string(&event).expect("the event encodes"),
+        wire
+    );
+    let decoded: CtrlEvent = serde_json::from_str(wire).expect("the event decodes");
+    assert_eq!(
+        serde_json::to_string(&decoded).expect("the decoded event encodes"),
+        wire
+    );
+}
+
+// output-priority task 5.1: the optional members of both new shapes are
+// additive decodes (design D6), so a payload from a peer that predates them
+// still decodes.
+#[test]
+fn output_device_payloads_without_optional_members_decode() {
+    let selected: CtrlCmd =
+        serde_json::from_str(r#"{"ChooseOutputDevice":{}}"#).expect("the command decodes");
+    assert!(matches!(
+        selected,
+        CtrlCmd::ChooseOutputDevice { sink_name: None }
+    ));
+
+    let decoded: CtrlEvent =
+        serde_json::from_str(r#"{"OutputDevices":{"sinks":[],"pipewire":"Reachable"}}"#)
+            .expect("the event decodes");
+    let CtrlEvent::OutputDevices(state) = decoded else {
+        panic!("decoded to another event")
+    };
+    assert_eq!(state.default_sink, None);
+    assert_eq!(state.chosen, None);
+    assert_eq!(state.paired_bluetooth, Vec::new());
 }

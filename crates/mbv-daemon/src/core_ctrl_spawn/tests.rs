@@ -262,6 +262,30 @@ fn only_the_packaged_owner_advertises_queue_credentials() {
     assert!(!local.supports(CTRL_CAP_QUEUE_CREDENTIALS));
 }
 
+/// Contract: output-priority design D6 — only a runtime that supplies the
+/// Local output hooks advertises `output-devices`, and it advertises the
+/// capability also when those hooks hold no host: a Client never asks the
+/// packaged `mbvd` for this machine's output devices.
+#[test]
+fn only_the_local_output_hooks_advertise_output_devices() {
+    let with_hooks = daemon_hello(
+        DaemonHelloCaps {
+            output_devices: crate::ctrl::Capability::Supported,
+            ..Default::default()
+        },
+        DaemonRole::Local,
+        Some("control-token"),
+    );
+    let without_hooks = daemon_hello(
+        DaemonHelloCaps::default(),
+        DaemonRole::Local,
+        Some("control-token"),
+    );
+
+    assert!(with_hooks.supports(CTRL_CAP_OUTPUT_DEVICES));
+    assert!(!without_hooks.supports(CTRL_CAP_OUTPUT_DEVICES));
+}
+
 /// Contract: add-subsonic-service design D10 — `subsonic-queue` is a static
 /// transport capability of the build, so every role advertises it, with no
 /// stored Subsonic setup and no runtime hook. A Client never meets a current

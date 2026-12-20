@@ -223,7 +223,7 @@ fn reject_command(ctx: &RejectContext<'_>, reason: &str) {
 /// Sends the rejection reply for a command whose owner-role gate
 /// (`CtrlCmd::requires_owner`) failed. Reply shape/event and reason text are
 /// kept per-command, matching what each arm sent before the gate moved here.
-/// Matches `OwnerGateRejection` exhaustively: its 2 variants are exactly the
+/// Matches `OwnerGateRejection` exhaustively: its variants are exactly the
 /// gated commands, so there is no wildcard/unreachable arm to fall into.
 fn send_role_gate_rejection(rejection: &mbv_ctrl::OwnerGateRejection, ctx: &RejectContext<'_>) {
     match rejection {
@@ -249,6 +249,10 @@ fn send_role_gate_rejection(rejection: &mbv_ctrl::OwnerGateRejection, ctx: &Reje
         mbv_ctrl::OwnerGateRejection::SingleGuiWindow => reject_command(
             ctx,
             "a single GUI window is supported only by the Stay-alive owner",
+        ),
+        mbv_ctrl::OwnerGateRejection::OutputDevices => reject_command(
+            ctx,
+            "output devices are supported only by the Stay-alive owner",
         ),
     }
 }
@@ -513,6 +517,15 @@ fn dispatch_ctrl_command(
         // this dispatcher (`control_events::handle_ctrl_event`, add-gui-pin-window
         // D12); a direct caller has no registry to record it in, so it is a no-op here.
         CtrlCmd::ApplyServiceSetup { .. } | CtrlCmd::ReportPinnedWindow { .. } => {}
+        // The Local Owner's host sits on the event loop, so the two commands
+        // are checked against the peer's `output-devices` capability here and
+        // handed to the loop as one event (output-priority design D1, D6).
+        CtrlCmd::ChooseOutputDevice { sink_name } => {
+            crate::output_devices_control::choose_output_device(ctx, sink_name);
+        }
+        CtrlCmd::ApplyOutputPriority => {
+            crate::output_devices_control::apply_output_priority(ctx);
+        }
         CtrlCmd::ApplySnapclientSetup { revision } => {
             crate::snapclient::handle_apply_snapclient_setup(ctx, revision);
         }

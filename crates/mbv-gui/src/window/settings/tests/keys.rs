@@ -8,20 +8,25 @@
 
 use dioxus_native::prelude::*;
 use mbv_config::Mixer;
+use mbv_ui_model::output_priority::{OutputDeviceId, OutputPriorityCard, OutputPriorityRow};
 use mbv_ui_msg::{Key, KeyModifiers};
+use rstest::rstest;
 
 use crate::bridge::frame::settings::rows::GuiSettingRow;
 use crate::bridge::frame::settings::services::{
     GuiSettingsSetup, GuiSettingsSnapcast, GuiSettingsSnapcastSetup,
 };
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
+use crate::gui_core::GuiSettingsCommand;
 use crate::window::settings::entries::{entry_id, settings_entries};
 use crate::window::settings::service_setup::{
     SNAPCLIENT_MIXER_FIELD, SNAPCLIENT_PLAYER_FIELD, SetupCard,
 };
-use crate::window::settings::state::{SettingsPane, SettingsState, entry_id_string};
+use crate::window::settings::state::{
+    SettingsPane, SettingsState, current_settings_entries, entry_id_string,
+};
 
-use super::{Facts, frame, press, run, settings_commands, toggle_row};
+use super::{Facts, dom, frame, press, press_key, run, settings_commands, toggle_row};
 
 /// A Services-section Snapcast card with no saved setup.
 fn snapcast() -> GuiSettingsSnapcast {
@@ -416,4 +421,177 @@ fn esc_closes_the_menu_and_sends_nothing() {
         settings_commands(&rx),
         [] as [crate::gui_core::GuiSettingsCommand; 0]
     );
+}
+
+/// The `node.name` of the ranked DAC the card's key cases act on.
+const FIIO: &str = "alsa_output.usb-fiio";
+
+/// The `node.name` of the present sink no saved entry ranks.
+const HEADSET: &str = "alsa_output.usb-headset";
+
+/// One card row naming the sink `name`, this machine present.
+fn card_row(name: &str) -> OutputPriorityRow {
+    OutputPriorityRow {
+        device: OutputDeviceId::Sink(name.to_owned()),
+        name: name.to_owned(),
+        present: Some(true),
+    }
+}
+
+/// The Playback frame the card's key cases run over: the DAC ranked, and the
+/// headset present and not ranked. One ranked row makes the end of the ranked
+/// group the second place, so a rank-last act names position 1.
+fn card_settings() -> GuiSettingsFrame {
+    frame(
+        GuiSettingsSection::Playback,
+        &[GuiSettingsSection::Playback],
+        GuiSettingsContent::Playback {
+            rows: Vec::new(),
+            output_priority: OutputPriorityCard {
+                ranked: vec![card_row(FIIO)],
+                not_ranked: vec![card_row(HEADSET)],
+            },
+        },
+    )
+}
+
+/// Put the content cursor on the card row of `device`: the row Up and Down walk
+/// to, named by the device's identity and never by its position.
+fn cursor_on_card_row(state: &SettingsState, carried: &GuiSettingsFrame, device: &OutputDeviceId) {
+    let ui = state.ui.peek().clone();
+    let id = entry_id::output_priority_row(device);
+    let index = current_settings_entries(&carried.content, &ui)
+        .iter()
+        .position(|entry| entry_id_string(entry) == id)
+        .expect("the card's row is a content entry");
+    let mut signal = state.ui;
+    signal.with_mut(|ui| {
+        ui.pane = SettingsPane::Content;
+        ui.content_cursor = index;
+    });
+}
+
+/// The act one table case expects, in the row's own device terms.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Act {
+    /// The row's device leaves the ranking.
+    Remove,
+    /// The row's device is ranked last.
+    RankLast,
+}
+
+impl Act {
+    /// The command the act sends for `device`.
+    fn command(self, device: &OutputDeviceId) -> GuiSettingsCommand {
+        match self {
+            Self::Remove => GuiSettingsCommand::RemoveOutputDevice {
+                device: device.clone(),
+            },
+            Self::RankLast => GuiSettingsCommand::RankOutputDevice {
+                device: device.clone(),
+                position: 1,
+            },
+        }
+    }
+}
+
+/// Contract (`output-priority` design D8, the spec's *Removing a device by key*
+/// and *The card ranks, reorders, and removes devices by pointer and key*):
+/// Alt+J on the last ranked row removes it from the ranking, Enter on a
+/// not-ranked row ranks it last, and Enter on a ranked row removes it. Every act
+/// names the row's device.
+#[rstest]
+#[case::alt_j_on_the_last_ranked_row("j", true, FIIO, Act::Remove)]
+#[case::enter_on_a_not_ranked_row("Enter", false, HEADSET, Act::RankLast)]
+#[case::enter_on_a_ranked_row("Enter", false, FIIO, Act::Remove)]
+fn the_cards_keys_rank_and_remove_the_row_they_rest_on(
+    #[case] pressed: &'static str,
+    #[case] alt: bool,
+    #[case] addressed: &'static str,
+    #[case] expected: Act,
+) {
+    let carried = card_settings();
+    let device = OutputDeviceId::Sink(addressed.to_owned());
+    let sent = expected.command(&device);
+    let (facts, rx) = run(move |state: &SettingsState, facts: &Facts| {
+        cursor_on_card_row(state, &carried, &device);
+        let mut key = dom(pressed);
+        key.modifiers.alt_key = alt;
+        press_key(state, facts, pressed, &key, &carried);
+    });
+    assert_eq!(facts, vec![format!("{pressed}=Handled")]);
+    assert_eq!(settings_commands(&rx), vec![sent]);
+}
+
+/// The Playback frame the act of the FIIO row brings: the DAC leaves the ranking,
+/// and its row sits after the headset's, one place below where it rested.
+fn card_after_the_remove() -> GuiSettingsFrame {
+    frame(
+        GuiSettingsSection::Playback,
+        &[GuiSettingsSection::Playback],
+        GuiSettingsContent::Playback {
+            rows: Vec::new(),
+            output_priority: OutputPriorityCard {
+                ranked: Vec::new(),
+                not_ranked: vec![card_row(HEADSET), card_row(FIIO)],
+            },
+        },
+    )
+}
+
+/// Contract (`output-priority` design D8): the content cursor lands on the card
+/// row an act moved in the frame that shows the move, and a frame that arrives
+/// first and still paints the ranking the act was sent over leaves the follow
+/// waiting (review of PR 1097).
+#[test]
+fn the_cursor_follows_its_row_on_the_frame_that_shows_the_act() {
+    let sent = card_settings();
+    let before = card_settings();
+    let moved = card_after_the_remove();
+    let device = OutputDeviceId::Sink(FIIO.to_owned());
+    let (facts, _rx) = run(move |state: &SettingsState, facts: &Facts| {
+        state.sync_settings_frame(Some(&sent));
+        cursor_on_card_row(state, &sent, &device);
+        let mut key = dom("j");
+        key.modifiers.alt_key = true;
+        press_key(state, facts, "j", &key, &sent);
+
+        state.sync_settings_frame(Some(&before));
+        facts.lock().expect("facts").push(format!(
+            "waiting={}",
+            state.ui.peek().pending_cursor.is_some()
+        ));
+
+        state.sync_settings_frame(Some(&moved));
+        facts.lock().expect("facts").push(format!(
+            "cursor={} pending={}",
+            state.ui.peek().content_cursor,
+            state.ui.peek().pending_cursor.is_some()
+        ));
+    });
+    assert_eq!(
+        facts,
+        vec!["j=Handled", "waiting=true", "cursor=1 pending=false"]
+    );
+}
+
+/// Contract (`output-priority` design D8): a card act waits for its frame, so a
+/// repeat press sends nothing instead of naming the same position twice (review
+/// of PR 1097).
+#[test]
+fn a_repeat_press_while_the_first_act_is_pending_sends_nothing() {
+    let carried = card_settings();
+    let device = OutputDeviceId::Sink(FIIO.to_owned());
+    let act = GuiSettingsCommand::RemoveOutputDevice {
+        device: device.clone(),
+    };
+    let (facts, rx) = run(move |state: &SettingsState, facts: &Facts| {
+        cursor_on_card_row(state, &carried, &device);
+        let mut key = dom("j");
+        key.modifiers.alt_key = true;
+        press_key(state, facts, "first", &key, &carried);
+        press_key(state, facts, "second", &key, &carried);
+    });
+    assert_eq!(facts, vec!["first=Handled", "second=Handled"]);
+    assert_eq!(settings_commands(&rx), vec![act]);
 }

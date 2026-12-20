@@ -2580,7 +2580,8 @@ and scroll, the form drafts, the capture, and the Mini pane
 frame's section is `GuiSettingsFrame`: the shown `section`, the `sections` the
 sidebar lists (the five Service pages, each naming the Services heading it
 nests under, then the other sections; the heading itself is not a slot), and
-`content`, a tagged union with `rows` (an F2 page's rows), `library`, a page
+`content`, a tagged union with `rows` (an F2 page's rows), `playback` (the
+Playback section's rows, then its Output priority card), `library`, a page
 per Service (`emby`, `audiobookshelf`, `subsonic`, `feeds`, `snapcast`), and `keys`. Each F2 row carries
 its stable setting name, its label, its kind (toggle, cycle, pick with its value list, choice list,
 action, or info), its value text, its toggle flag, and its choices once the section's
@@ -2599,6 +2600,17 @@ the loading flags. No variant carries a password, an API key, or any other
 Service credential. The `settings` section is absent while the screen is
 closed,
 so the window mounts the screen only for a batch that carries it.
+
+The Playback section's Output priority card paints the ranked devices in rank
+order with their rank numbers, then the devices it can rank but has not, and a
+row reads present or off from the newest output-device state the local Owner
+sent, which the Client core receives as `PlayerEvent::OutputDevices`
+([ADR 0052](../adr/0052-the-owner-holds-the-output-worker.md)). A row press arms
+the window's one *List drag*, so a drop among the ranked rows ranks or reorders
+and a drop past the "Not ranked" heading removes. Its keys are window-local and
+not rebindable: Up and Down move the content cursor, Alt+K and Alt+J move the
+cursor's row one place, and Enter ranks an unranked device last or unranks a
+ranked one.
 
 Every Service page's setup is one form, and one field-value list per setup
 card is all the window holds (`EMBY_SETUP_RULES`, `AUDIOBOOKSHELF_SETUP_RULES`,
@@ -2735,12 +2747,13 @@ attach" and exits 1. It does not call `join_core` first, because that path
 exits 1 on a panicked thread before any report runs, and the thread has
 already ended.
 
-The handshake stays on the core thread for two reasons. First, an `App` is not
-`Send` (`Box<dyn AudioOutputHandle>`), so the `App` the handshake makes must
-stay on the thread that made it. Second, a throwaway attach on the main
-thread, followed by the real attach on the core thread, is unsafe: with
-stay-alive off the Owner can exit when its last Client leaves, so the first
-detach could stop the Owner that the second attach needs.
+The handshake stays on the core thread, and the `App` it makes stays on the
+thread that made it. A throwaway attach on the main thread, followed by the
+real attach on the core thread, is unsafe: with stay-alive off the Owner can
+exit when its last Client leaves, so the first detach could stop the Owner
+that the second attach needs. The `App` holds no audio output worker, because
+the PipeWire worker runs in the local Owner
+([ADR 0052](../adr/0052-the-owner-holds-the-output-worker.md)).
 
 The spawn order in `main` does not change: `start_panel_host` →
 `create_event_loop` → `core_thread::spawn` → the wait → `launch`. Every

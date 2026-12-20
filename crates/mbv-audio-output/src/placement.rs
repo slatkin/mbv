@@ -10,6 +10,8 @@
 
 use pipewire as pw;
 
+use crate::OutputChoice;
+
 /// The metadata key that names a stream's output target.
 pub(crate) const TARGET_OBJECT_KEY: &str = "target.object";
 /// The metadata value type of `target.object`: the sink's `object.serial` as a SPA id.
@@ -35,28 +37,35 @@ pub(crate) enum Resolved<'a> {
     Unlisted,
 }
 
-/// The session choice, held by sink `node.name`, and the streams it wrote a key on.
+/// The session choice, held by sink `node.name` with its source, and the streams it wrote a key
+/// on.
 ///
 /// The written set is what a removed sink must clear: the worker never clears a key it did not
 /// write.
 #[derive(Debug, Default)]
 pub(crate) struct Placement {
-    chosen: Option<String>,
+    chosen: Option<OutputChoice>,
     written: Vec<u32>,
 }
 
 impl Placement {
     /// The chosen sink's `node.name`, or `None` for the system default.
     pub(crate) fn chosen(&self) -> Option<&str> {
-        self.chosen.as_deref()
+        self.chosen.as_ref().map(|choice| choice.sink_name.as_str())
     }
 
-    /// Hold `sink_name` as the choice.
+    /// The held choice and its source, or `None` for the system default.
+    pub(crate) fn choice(&self) -> Option<&OutputChoice> {
+        self.chosen.as_ref()
+    }
+
+    /// Hold `choice`.
     ///
-    /// The ledger starts again from what the new choice writes: a placement write overwrites the
-    /// key, and the system default clears it, so no key of the previous choice stays behind.
-    pub(crate) fn hold(&mut self, sink_name: Option<String>) {
-        self.chosen = sink_name;
+    /// `None` is no choice, so it carries no source either. The ledger starts again from what the
+    /// new choice writes: a placement write overwrites the key, and the system default clears it,
+    /// so no key of the previous choice stays behind.
+    pub(crate) fn hold(&mut self, choice: Option<OutputChoice>) {
+        self.chosen = choice;
         self.written.clear();
     }
 

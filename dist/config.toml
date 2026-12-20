@@ -45,6 +45,17 @@ audio_pipe_bitdepth   = 16
 # server-side per-Snapclient latency the Snapcast section's slider controls.
 # snapclient_latency_ms = 200
 
+# [output_priority]
+# This machine's output devices in rank order, first preferred. The GUI's
+# Settings > Playback card writes it. Each entry names one Bluetooth address
+# or one PipeWire sink name, plus the label saved when the device was ranked.
+# [[output_priority.devices]]
+# bluetooth = "AA:BB:CC:DD:EE:FF"
+# label = "WH-1000XM3"
+# [[output_priority.devices]]
+# sink = "alsa_output.pci-0000_00_1f.3.analog-stereo"
+# label = "Built-in Audio"
+
 [daemon]
 show_systray_icon = true
 # F2 is the normal way to select a friendly device and save its routable endpoint.

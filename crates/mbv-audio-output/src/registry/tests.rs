@@ -31,7 +31,33 @@ fn mbv_stream<'a>() -> PropertyMap<'a> {
     map(&stream_entries(APPLICATION_NAME_KEY, MBV_APPLICATION_NAME))
 }
 
+/// The snapshot choice a `Choose` command holds.
+fn chosen_by_a_person(sink_name: &str) -> OutputChoice {
+    OutputChoice {
+        sink_name: sink_name.to_string(),
+        source: ChoiceSource::User,
+    }
+}
+
+/// The snapshot choice the rule holds.
+fn chosen_by_the_rule(sink_name: &str) -> OutputChoice {
+    OutputChoice {
+        sink_name: sink_name.to_string(),
+        source: ChoiceSource::Priority,
+    }
+}
+
+/// The ranking entry that names `sink_name`; the label plays no part in the rule.
+fn ranked_sink(sink_name: &str) -> PriorityDevice {
+    PriorityDevice::Sink {
+        name: sink_name.to_string(),
+        label: sink_name.to_string(),
+    }
+}
+
 const HEADSET: &str = "alsa_output.headset";
+const SPEAKERS: &str = "alsa_output.speakers";
+const MONITOR: &str = "alsa_output.monitor";
 
 /// A state with one sink carrying serial 4204 and two mbv streams.
 fn placed() -> RegistryState {
@@ -59,12 +85,13 @@ fn sink_appears_and_leaves() {
     let mut state = RegistryState::default();
 
     assert_eq!(bind_decision(&ObjectType::Node, &props), Bind::Sink);
-    assert!(state.add_sink(7, &props));
+    assert_eq!(state.add_sink(7, &props), Vec::new());
     assert_eq!(
         state.snapshot().sinks,
         vec![OutputDevice {
             name: "alsa_output.speakers".to_string(),
             description: "Speakers".to_string(),
+            bluetooth_address: None,
         }]
     );
 
@@ -89,7 +116,7 @@ fn sink_without_name_is_no_device() {
     let props = map(&[(MEDIA_CLASS_KEY, SINK_CLASS)]);
     let mut state = RegistryState::default();
 
-    assert!(!state.add_sink(7, &props));
+    assert_eq!(state.add_sink(7, &props), Vec::new());
     assert_eq!(state.snapshot().sinks, Vec::new());
 }
 
@@ -181,7 +208,7 @@ fn choose_writes_one_key_per_mbv_stream() {
     let writes = state.choose(Some(HEADSET.to_string()));
 
     assert_eq!(writes, vec![place(11, "4204"), place(12, "4204")]);
-    assert_eq!(state.snapshot().chosen, Some(HEADSET.to_string()));
+    assert_eq!(state.snapshot().chosen, Some(chosen_by_a_person(HEADSET)));
     assert_eq!(
         state.snapshot().default_sink,
         Some("alsa_output.speakers".to_string()),
@@ -255,7 +282,7 @@ fn reappearing_sink_keeps_the_choice_cleared() {
     state.choose(Some(HEADSET.to_string()));
     state.remove_global(7);
 
-    assert!(state.add_sink(8, &props));
+    assert_eq!(state.add_sink(8, &props), Vec::new());
     assert_eq!(state.snapshot().chosen, None);
     assert_eq!(state.add_stream(13, &mbv_stream()), Vec::new());
 }
@@ -362,4 +389,157 @@ fn reapply_choice_reaches_only_the_streams_without_a_key() {
     state.add_stream(13, &mbv_stream());
 
     assert_eq!(state.reapply_choice(), vec![place(13, "4204")]);
+}
+
+/// The first registry roundtrip sets `applied`: with an empty ranking the rule has nothing to
+/// move and sets no choice.
+#[test]
+fn the_first_roundtrip_marks_the_state_applied() {
+    let mut state = placed();
+    let before = state.snapshot();
+
+    let writes = state.mark_applied_roundtrip();
+
+    assert!(state.applied);
+    assert_eq!(state.snapshot(), before);
+    assert_eq!(writes, Vec::new(), "an empty ranking asks for no move");
+}
+
+/// Design D2, the ranked sink that arrives: it takes over from a manual pick.
+#[test]
+fn a_ranked_sink_added_after_a_manual_pick_takes_over() {
+    let mut state = placed();
+    state.mark_applied_roundtrip();
+    state.set_priority(vec![ranked_sink(SPEAKERS)]);
+    state.choose(Some(HEADSET.to_string()));
+
+    let writes = state.add_sink(8, &map(&serial_sink_entries(SPEAKERS, "Speakers", "5100")));
+
+    assert_eq!(writes, vec![place(11, "5100"), place(12, "5100")]);
+    assert_eq!(state.snapshot().chosen, Some(chosen_by_the_rule(SPEAKERS)));
+}
+
+/// Design D2, the unranked sink that arrives: it is not an event the rule answers.
+#[test]
+fn an_unranked_sink_added_applies_nothing() {
+    let mut state = placed();
+    state.add_sink(8, &map(&serial_sink_entries(SPEAKERS, "Speakers", "5100")));
+    state.mark_applied_roundtrip();
+    state.set_priority(vec![ranked_sink(HEADSET)]);
+    state.choose(Some(SPEAKERS.to_string()));
+
+    let writes = state.add_sink(9, &map(&serial_sink_entries(MONITOR, "Monitor", "6100")));
+
+    assert_eq!(writes, Vec::new());
+    assert_eq!(state.snapshot().chosen, Some(chosen_by_a_person(SPEAKERS)));
+}
+
+/// Design D2, the chosen sink that leaves: the rule falls to the next ranked sink that is present.
+#[test]
+fn removal_of_the_chosen_sink_falls_to_the_next_ranked_sink() {
+    let mut state = placed();
+    state.add_sink(8, &map(&serial_sink_entries(SPEAKERS, "Speakers", "5100")));
+    state.choose(Some(HEADSET.to_string()));
+    state.mark_applied_roundtrip();
+    state.set_priority(vec![ranked_sink(HEADSET), ranked_sink(SPEAKERS)]);
+
+    let removal = state.remove_global(7);
+
+    assert_eq!(removal.writes, vec![place(11, "5100"), place(12, "5100")]);
+    assert_eq!(state.snapshot().chosen, Some(chosen_by_the_rule(SPEAKERS)));
+}
+
+/// Design D2, the chosen sink that leaves with no ranked sink left: the streams follow the system
+/// default, and no source is held.
+#[test]
+fn removal_of_the_chosen_sink_with_no_ranked_sink_left_chooses_the_default() {
+    let mut state = placed();
+    state.choose(Some(HEADSET.to_string()));
+    state.mark_applied_roundtrip();
+    state.set_priority(vec![ranked_sink(HEADSET)]);
+
+    let removal = state.remove_global(7);
+
+    assert_eq!(removal.writes, vec![clear(11), clear(12)]);
+    assert_eq!(state.snapshot().chosen, None);
+}
+
+/// Design D2: the rule waits for the first `core.sync` roundtrip, so the start applies it once on
+/// the full device list instead of moving the streams through each ranked sink in turn.
+#[test]
+fn nothing_applies_before_the_first_roundtrip() {
+    let mut state = placed();
+
+    let stored = state.set_priority(vec![ranked_sink(SPEAKERS)]);
+    let arrival = state.add_sink(8, &map(&serial_sink_entries(SPEAKERS, "Speakers", "5100")));
+
+    assert_eq!(stored, Vec::new());
+    assert_eq!(arrival, Vec::new());
+    assert_eq!(state.snapshot().chosen, None);
+    assert_eq!(
+        state.mark_applied_roundtrip(),
+        vec![place(11, "5100"), place(12, "5100")]
+    );
+}
+
+/// Design D2, the chosen sink that leaves before the first roundtrip: the removal
+/// clears the keys the choice wrote, and the roundtrip's own rule run still lands
+/// the streams on the ranked sink that is present (review of PR 1097: the removal
+/// must not leave the streams on the system default with a ranked device up).
+#[test]
+fn a_removal_before_the_first_roundtrip_still_falls_to_the_ranked_sink() {
+    let mut state = placed();
+    state.add_sink(8, &map(&serial_sink_entries(SPEAKERS, "Speakers", "5100")));
+    let writes = state.choose(Some(HEADSET.to_string()));
+    state.mark_applied(&writes);
+    state.set_priority(vec![ranked_sink(HEADSET), ranked_sink(SPEAKERS)]);
+
+    let removal = state.remove_global(7);
+
+    assert_eq!(removal.writes, vec![clear(11), clear(12)]);
+    assert!(!state.applied, "no roundtrip has run yet");
+    assert_eq!(
+        state.mark_applied_roundtrip(),
+        vec![place(11, "5100"), place(12, "5100")]
+    );
+    assert_eq!(state.snapshot().chosen, Some(chosen_by_the_rule(SPEAKERS)));
+}
+
+/// Design D7: one publish calls the change hook once, and the hook runs with the session
+/// borrow and the snapshot lock released, so it may read the worker again.
+///
+/// The worker needs a `PipeWire` connection to start, so the seam is the publish helper that
+/// every publish site goes through.
+#[test]
+fn a_publish_calls_the_change_hook_once() {
+    let snapshot = Arc::new(Mutex::new(None));
+    let calls = Rc::new(RefCell::new(0_u32));
+    let published: Rc<RefCell<Option<Rc<RefCell<Session>>>>> = Rc::new(RefCell::new(None));
+
+    let hook_calls = Rc::clone(&calls);
+    let hook_published = Rc::clone(&published);
+    let hook_snapshot = Arc::clone(&snapshot);
+    let on_change: ChangeHook = Rc::new(move || {
+        *hook_calls.borrow_mut() += 1;
+        let session = hook_published
+            .borrow()
+            .clone()
+            .expect("the session is published");
+        assert!(
+            session.try_borrow().is_ok(),
+            "the hook runs with no session borrow held"
+        );
+        assert!(
+            hook_snapshot.try_lock().is_ok(),
+            "the hook runs with the snapshot lock released"
+        );
+    });
+
+    let session = Rc::new(RefCell::new(Session::new(Arc::clone(&snapshot), on_change)));
+    *published.borrow_mut() = Some(Rc::clone(&session));
+
+    publish_session(&session);
+
+    assert_eq!(*calls.borrow(), 1, "one publish calls the hook once");
+    *published.borrow_mut() = None;
 }

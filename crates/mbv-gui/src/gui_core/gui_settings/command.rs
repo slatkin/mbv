@@ -7,6 +7,7 @@
 use mbv_config::PanelConfig;
 use mbv_queue::FeedKind;
 use mbv_ui_model::context_menu::MultiSelectKind;
+use mbv_ui_model::output_priority::OutputDeviceId;
 use mbv_ui_model::settings::ServiceActionIntent;
 use mbv_ui_msg::KeyEvent;
 
@@ -162,6 +163,21 @@ pub enum GuiSettingsCommand {
     KeysClear { target: String },
     /// Reset the GUI's UI state (row 5.6, design D10).
     ResetUiState,
+    /// Rank a device at `position` through `App::rank_output_device` (design
+    /// D8 of `output-priority`). `device` names the identity the frame's row
+    /// carries; `position` indexes the ranked group with that row removed.
+    RankOutputDevice {
+        device: OutputDeviceId,
+        position: usize,
+    },
+    /// Move a ranked device to `position` through `App::move_output_device`
+    /// (design D8). A device no saved entry ranks moves nothing.
+    MoveOutputDevice {
+        device: OutputDeviceId,
+        position: usize,
+    },
+    /// Remove a device through `App::remove_output_device` (design D8).
+    RemoveOutputDevice { device: OutputDeviceId },
     /// Step one Panel row by `delta` through `App::apply_panel_setting` (`add-gui-pin-window`
     /// design D9). The window sends it while the window is not pinned.
     PanelStep {
@@ -254,6 +270,15 @@ impl GuiCore {
             }
             GuiSettingsCommand::KeysReset { action } => self.apply_gui_settings_keys_reset(&action),
             GuiSettingsCommand::KeysClear { target } => self.apply_gui_settings_keys_clear(&target),
+            GuiSettingsCommand::RankOutputDevice { device, position } => {
+                self.app.rank_output_device(&device, position);
+            }
+            GuiSettingsCommand::MoveOutputDevice { device, position } => {
+                self.app.move_output_device(&device, position);
+            }
+            GuiSettingsCommand::RemoveOutputDevice { device } => {
+                self.app.remove_output_device(&device);
+            }
             GuiSettingsCommand::PanelStep { setting, delta } => {
                 self.apply_gui_settings_panel_step(setting, delta);
             }

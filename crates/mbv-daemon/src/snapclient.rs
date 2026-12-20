@@ -134,6 +134,22 @@ pub(crate) fn committed_enabled() -> bool {
     }
 }
 
+/// The Snapclient match the committed config implies (output-priority design
+/// D7): the `on` of the setting every path here applies, for the Owner's output
+/// worker. `None` when the config cannot be read, so the host keeps the match it
+/// holds: an unreadable file is no evidence that the Snapclient stopped, and a
+/// cleared match would reroute playback on a transient failure.
+pub(crate) fn committed_match() -> Option<bool> {
+    let setup = match mbv_config::committed_snapcast_setup() {
+        Ok(setup) => setup,
+        Err(error) => {
+            tracing::warn!(name: "daemon.snapclient_match_config_load.failed", target = "daemon", error = %error, "failed to read the committed Snapcast setup for the output worker's Snapclient match");
+            return None;
+        }
+    };
+    Some(effective_setting(setup.as_ref(), committed_enabled()).on)
+}
+
 /// The play-here setting a saved Snapcast setup implies: play-here off with
 /// no endpoint and no launch options when the `[snapcast]` table is absent.
 /// The saved local options ride on the setting (change

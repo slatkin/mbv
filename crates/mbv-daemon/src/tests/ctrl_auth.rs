@@ -27,6 +27,7 @@ fn start_ctrl_auth_test_peer(
             audio_only,
             playback_output: false,
             emby_session_output: false,
+            ..Default::default()
         },
         role,
         crate::owner_settings::fixed_reader(false),

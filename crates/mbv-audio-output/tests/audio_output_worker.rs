@@ -7,9 +7,13 @@ use mbv_audio_output::AudioOutputWorker;
 /// `PipeWire` daemon is involved: the injected step returns its own error.
 #[test]
 fn connect_failure_reports_failed_startup() {
-    let result = AudioOutputWorker::start_with(|_context| {
-        Err(Box::new(io::Error::other("injected connect failure")) as Box<dyn Error + Send + Sync>)
-    });
+    let result = AudioOutputWorker::start_with(
+        |_context| {
+            Err(Box::new(io::Error::other("injected connect failure"))
+                as Box<dyn Error + Send + Sync>)
+        },
+        || {},
+    );
 
     let error = result.unwrap_err();
 

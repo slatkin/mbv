@@ -1,7 +1,8 @@
 #[cfg(test)]
 use super::TEST_DEFAULT_STATE_DIR;
 use super::{
-    AudiobookshelfSetup, EmbySetup, FeedSubscription, PanelConfig, SnapcastSetup, SubsonicSetup,
+    AudiobookshelfSetup, EmbySetup, FeedSubscription, OutputPriority, PanelConfig, SnapcastSetup,
+    SubsonicSetup,
 };
 #[cfg(any(test, feature = "test"))]
 use super::{TEST_CACHE_DIR_OVERRIDE, TEST_CONFIG_DIR_OVERRIDE, TEST_STATE_DIR_OVERRIDE};
@@ -24,6 +25,10 @@ pub struct Config {
     /// `add-snapcast-service`, design D7). There is no secret file: the
     /// Snapcast API is unauthenticated.
     pub snapcast_setup: Option<SnapcastSetup>,
+    /// The saved Output priority ranking from `[output_priority]` (change
+    /// `output-priority`, design D5). The GUI Client is its only writer; the
+    /// Owner reads it and never writes it.
+    pub output_priority: OutputPriority,
     /// Singleton Subsonic setup from `[subsonic]` (change
     /// `add-subsonic-service`, design D8). Its password lives only in the
     /// Subsonic Service secret file.
@@ -154,6 +159,7 @@ impl Default for Config {
             emby_setup: None,
             audiobookshelf_setup: None,
             snapcast_setup: None,
+            output_priority: OutputPriority::default(),
             subsonic_setup: None,
             subsonic_music: SubsonicMusicSettings::default(),
             services: ServicesEnabled::default(),

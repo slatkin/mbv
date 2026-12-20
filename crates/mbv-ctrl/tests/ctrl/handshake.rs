@@ -531,6 +531,27 @@ fn single_gui_window_capability_is_advertised_only_on_request() {
     );
 }
 
+// output-priority task 5.1: the output-devices capability is additive within
+// protocol version 10 (design D6). Only the local Owner and the GUI Client on
+// its link to that Owner advertise it, so the default hello never carries it;
+// a peer that advertises it through the builder is seen as supporting it.
+#[test]
+fn output_devices_capability_is_advertised_only_on_request() {
+    assert_eq!(CTRL_PROTOCOL_VERSION, 10);
+    assert_eq!(CTRL_CAP_OUTPUT_DEVICES, "output-devices");
+    assert!(!CtrlHello::current().supports(CTRL_CAP_OUTPUT_DEVICES));
+
+    let advertising = CtrlHello::current().with_output_devices();
+    advertising.validate_peer().unwrap();
+    assert!(advertising.supports(CTRL_CAP_OUTPUT_DEVICES));
+    assert!(
+        advertising
+            .compatibility()
+            .unwrap()
+            .supports(CTRL_CAP_OUTPUT_DEVICES)
+    );
+}
+
 // add-gui-inline-video task 10.1: the activation token is an additive hello
 // field (recipe step 1), so it round-trips and a peer that predates the field
 // decodes `None`.

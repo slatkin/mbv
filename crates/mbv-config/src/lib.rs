@@ -128,6 +128,9 @@ pub use panel::{
     DEFAULT_PANEL_ACCENT_COLOR, DEFAULT_PANEL_ACCENT_WIDTH, PanelAccentColor, PanelConfig,
     PanelSide,
 };
+mod output_priority;
+#[doc(inline)]
+pub use output_priority::{OutputPriority, PriorityDevice, save_output_priority_at};
 mod parse;
 #[doc(inline)]
 pub use parse::{load_config, parse_config, parse_feeds};

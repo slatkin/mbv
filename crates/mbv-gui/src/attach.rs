@@ -277,7 +277,12 @@ impl OwnerSteps for LibraryOwnerSteps<'_> {
                 .with(ClientCapability::WindowVideoRoute)
                 // This Client is the one GUI window: the Owner refuses a
                 // second one over it (`add-gui-inline-video` design D16).
-                .with(ClientCapability::SingleGuiWindow),
+                .with(ClientCapability::SingleGuiWindow)
+                // This Client shows this machine's output devices and moves
+                // mbv's streams between them (`output-priority` design D6,
+                // D9): the claim reaches the local Owner link only, so another
+                // machine's Owner never sends its own sinks.
+                .with(ClientCapability::OutputDevices),
         )
     }
 

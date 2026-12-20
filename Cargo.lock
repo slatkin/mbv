@@ -3294,7 +3294,9 @@ dependencies = [
 name = "mbv-audio-output"
 version = "0.34.2"
 dependencies = [
+ "mbv-config",
  "pipewire",
+ "rstest",
  "tracing",
 ]
 
@@ -3337,7 +3339,6 @@ dependencies = [
  "image",
  "indexmap",
  "libc",
- "mbv-audio-output",
  "mbv-audiobookshelf",
  "mbv-cast",
  "mbv-client-core",
@@ -3541,7 +3542,6 @@ dependencies = [
  "khronos-egl",
  "kurbo",
  "libmpv2",
- "mbv-audio-output",
  "mbv-audiobookshelf",
  "mbv-cast",
  "mbv-client-core",
@@ -3641,6 +3641,7 @@ name = "mbv-owner"
 version = "0.34.2"
 dependencies = [
  "libc",
+ "mbv-audio-output",
  "mbv-config",
  "mbv-core",
  "mbv-ctrl",

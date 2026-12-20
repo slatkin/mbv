@@ -79,6 +79,8 @@ mod emby_session_support;
 mod emby_session_transport;
 mod r#loop;
 mod named_queues;
+mod output_devices;
+mod output_devices_control;
 mod queue_credentials;
 mod snapclient_setup;
 mod stop_release;

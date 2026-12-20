@@ -18,6 +18,7 @@ use crate::bridge::frame::settings::library::{GuiSettingsRoute, GuiSettingsRoute
 use crate::bridge::frame::settings::rows::{GuiSettingChoice, GuiSettingRow, GuiSettingRowKind};
 use crate::bridge::frame::settings::services::{GuiServiceEntry, GuiSettingsSnapcast};
 use crate::bridge::settings::GuiChoicesKind;
+use mbv_ui_model::output_priority::{OutputDeviceId, OutputPriorityCard};
 
 use mbv_client_core::forms::{
     AUDIOBOOKSHELF_SETUP_RULES, EMBY_SETUP_RULES, FormFieldRule, Requirement, SNAPCAST_SETUP_RULES,
@@ -49,7 +50,7 @@ pub fn step_delta(direction: StepDirection, shift: bool) -> i32 {
 /// entries builder and every section component name the same control with
 /// these builders.
 pub mod entry_id {
-    use super::{FooterAction, GuiServiceEntry, SetupCard, StepDirection};
+    use super::{FooterAction, GuiServiceEntry, OutputDeviceId, SetupCard, StepDirection};
 
     /// The wire name of one Service entry, as the settings command names it.
     fn service_entry_name(entry: GuiServiceEntry) -> &'static str {
@@ -171,6 +172,17 @@ pub mod entry_id {
     pub fn key_clear(target: &str) -> String {
         format!("keyClear:{target}")
     }
+
+    /// One row of the Output priority card (`output-priority` design D8): the
+    /// device's identity, which the card's own row key carries too, so a key
+    /// and a press name the row across the frame a move brings.
+    #[must_use]
+    pub fn output_priority_row(device: &OutputDeviceId) -> String {
+        match device {
+            OutputDeviceId::Bluetooth(address) => format!("outputPriority:bluetooth:{address}"),
+            OutputDeviceId::Sink(name) => format!("outputPriority:sink:{name}"),
+        }
+    }
 }
 
 /// One activatable control of the content pane (`entries.ts`'s
@@ -267,6 +279,11 @@ pub enum SettingsEntry {
     /// One prefix-namespace clear control (a prefix assignment or the
     /// prefix chord).
     KeyClear { id: String, target: String },
+    /// One row of the Output priority card (`output-priority` design D8): Enter
+    /// ranks a device no entry ranks last, or removes a ranked one, and Alt+K
+    /// and Alt+J move it one place. The act names [`Self::device`], never a
+    /// position.
+    OutputPriority { id: String, device: OutputDeviceId },
 }
 
 /// The marked ids a row's choice list holds, seeded from the frame's
@@ -352,6 +369,21 @@ pub fn settings_entries(
             .iter()
             .flat_map(|row| row_entries(row, marks))
             .collect(),
+        // The Playback section's F2 rows, then the Output priority card's
+        // device rows (`output-priority` design D8): the card's rows are stops
+        // too, so Up and Down walk the card after the rows and Enter acts on
+        // the device a row names.
+        GuiSettingsContent::Playback {
+            rows,
+            output_priority,
+        } => {
+            let mut entries: Vec<SettingsEntry> = rows
+                .iter()
+                .flat_map(|row| row_entries(row, marks))
+                .collect();
+            entries.extend(output_priority_entries(output_priority));
+            entries
+        }
         GuiSettingsContent::Library {
             rows,
             routes,
@@ -423,6 +455,21 @@ pub fn settings_entries(
         ),
         GuiSettingsContent::Keys { prefix, rows, .. } => keys_entries(prefix.as_deref(), rows),
     }
+}
+
+/// The Output priority card's rows as entries, in paint order (`output-priority`
+/// design D8): the ranked devices, then the devices no saved entry ranks. The
+/// "Not ranked" heading between the two groups is no stop, and each entry names
+/// its device, never a position.
+fn output_priority_entries(card: &OutputPriorityCard) -> Vec<SettingsEntry> {
+    card.ranked
+        .iter()
+        .chain(&card.not_ranked)
+        .map(|row| SettingsEntry::OutputPriority {
+            id: entry_id::output_priority_row(&row.device),
+            device: row.device.clone(),
+        })
+        .collect()
 }
 
 /// One Service page's entries, in the page's paint order: the Enable toggle

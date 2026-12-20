@@ -318,6 +318,11 @@ impl App {
             PlayerEvent::PlaybackOutput(_) => {
                 tracing::debug!(name: "home_link.playback_output.ignored", target: "shell", "ignoring playback-output event from the suspended home link");
             }
+            // The local Owner sends its output-device state only on change
+            // (design D8 of `output-priority`), so a state that arrives while a
+            // peer holds the active link must be kept here: the Owner will not
+            // send it again when the Client returns to local.
+            PlayerEvent::OutputDevices(state) => self.audio_output_state = Some(state),
             // The suspended home link is the local Owner's link too, so the
             // Named-queue traffic a GUI Client negotiated arrives here while a
             // peer holds the active link (gui-named-queues design D7).

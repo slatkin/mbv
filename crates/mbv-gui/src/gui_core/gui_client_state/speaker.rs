@@ -1,18 +1,21 @@
 //! The Speaker dropdown's held state and its row rules (design D8 of
-//! `local-audio-output`): the logical rows its cursor moves through, the open
-//! toggle, and the key rules the router's fall-through reaches.
+//! `local-audio-output`, design D9 of `output-priority`): the logical rows its
+//! cursor moves through, the open toggle, and the key rules the router's
+//! fall-through reaches.
 //!
-//! The row list is computed at use time from the live output snapshot and the
-//! availability, so this module keeps no copy: a sink that appears or leaves
-//! the list is visible on the next frame, and the cursor clamps against what
-//! the frame paints.
+//! The row list is computed at use time from the local Owner's live
+//! output-device state and the availability, so this module keeps no copy: a
+//! sink that appears or leaves the list is visible on the next frame, and the
+//! cursor clamps against what the frame paints.
 
-use mbv_audio_output::AudioOutputSnapshot;
 use mbv_client_core::{AudioOutputAvailability, IDLE_VOLUME_MAX, LocalPlaybackTarget};
+use mbv_ctrl::{ChoiceSource, OutputDevicesState};
 use mbv_ui_msg::{Key, KeyEvent};
 
 use super::overlay::{GuiOverlay, GuiSpeakerDropdown, OverlayKeyOutcome};
-use crate::bridge::frame::speaker::{GuiSpeaker, GuiSpeakerRow, GuiSpeakerRowKind};
+use crate::bridge::frame::speaker::{
+    GuiSpeaker, GuiSpeakerRow, GuiSpeakerRowKind, GuiSpeakerRowMarks,
+};
 use crate::gui_core::GuiCore;
 
 /// One step of the dropdown's Left and Right, in percentage points.
@@ -32,20 +35,20 @@ pub(crate) enum SpeakerRow {
     Device(String),
 }
 
-/// The dropdown's logical rows for one snapshot: the volume and mute rows, the
+/// The dropdown's logical rows for one state: the volume and mute rows, the
 /// system default row, and each live sink. The device rows paint in every
 /// availability — a disabled device part paints them dimmed and takes no press
 /// — so the list always names this machine's devices; [`row_takes_cursor`]
 /// decides which rows the cursor and Enter reach.
-pub(super) fn speaker_rows(snapshot: Option<&AudioOutputSnapshot>) -> Vec<SpeakerRow> {
+pub(super) fn speaker_rows(state: Option<&OutputDevicesState>) -> Vec<SpeakerRow> {
     let mut rows = vec![
         SpeakerRow::Volume,
         SpeakerRow::Mute,
         SpeakerRow::SystemDefault,
     ];
-    if let Some(snapshot) = snapshot {
+    if let Some(state) = state {
         rows.extend(
-            snapshot
+            state
                 .sinks
                 .iter()
                 .map(|sink| SpeakerRow::Device(sink.name.clone())),
@@ -99,16 +102,16 @@ fn move_speaker_cursor(cursor: &mut usize, down: bool, rows: &[SpeakerRow], devi
 }
 
 /// The index of the checked row, where the dropdown opens with local audio:
-/// the chosen sink's row while the snapshot holds that sink, else the system
+/// the chosen sink's row while the state holds that sink, else the system
 /// default row, which is checked while mbv has made no choice. `None` while no
-/// snapshot names a device and while the chosen sink has left the list, so the
+/// state names a device and while the chosen sink has left the list, so the
 /// cursor then opens on the volume row.
-fn checked_row(snapshot: Option<&AudioOutputSnapshot>, rows: &[SpeakerRow]) -> Option<usize> {
-    let snapshot = snapshot?;
-    match snapshot.chosen.as_deref() {
-        Some(name) => rows
+fn checked_row(state: Option<&OutputDevicesState>, rows: &[SpeakerRow]) -> Option<usize> {
+    let state = state?;
+    match state.chosen.as_ref() {
+        Some(choice) => rows
             .iter()
-            .position(|row| matches!(row, SpeakerRow::Device(sink) if sink == name)),
+            .position(|row| matches!(row, SpeakerRow::Device(sink) if *sink == choice.sink_name)),
         None => rows
             .iter()
             .position(|row| matches!(row, SpeakerRow::SystemDefault)),
@@ -116,57 +119,69 @@ fn checked_row(snapshot: Option<&AudioOutputSnapshot>, rows: &[SpeakerRow]) -> O
 }
 
 /// One logical row as the frame carries it: the row, its device description,
-/// the two marks the dropdown paints, and whether it takes a press (design D8
-/// of `local-audio-output`). The checked row is the one mbv's streams use — the
-/// chosen sink's, or the system default row while mbv has made no choice — and
-/// the system default mark names the sink the streams follow with no choice.
+/// the marks the dropdown paints, and whether it takes a press (design D8 of
+/// `local-audio-output`, design D9 of `output-priority`). The checked row is
+/// the one mbv's streams use — the chosen sink's, or the system default row
+/// while mbv has made no choice — and the system default mark names the sink
+/// the streams follow with no choice. The output priority's mark rides the
+/// checked device row only while the ranking chose it.
 fn speaker_frame_row(
     row: SpeakerRow,
-    snapshot: Option<&AudioOutputSnapshot>,
+    state: Option<&OutputDevicesState>,
     device_part: bool,
 ) -> GuiSpeakerRow {
-    let chosen = snapshot.and_then(|snapshot| snapshot.chosen.as_deref());
+    let choice = state.and_then(|state| state.chosen.as_ref());
+    let chosen = choice.map(|choice| choice.sink_name.as_str());
     match row {
         SpeakerRow::Volume => GuiSpeakerRow {
             row: GuiSpeakerRowKind::Volume,
             label: None,
-            checked: false,
-            system_default: false,
+            marks: GuiSpeakerRowMarks::default(),
             disabled: false,
         },
         SpeakerRow::Mute => GuiSpeakerRow {
             row: GuiSpeakerRowKind::Mute,
             label: None,
-            checked: false,
-            system_default: false,
+            marks: GuiSpeakerRowMarks::default(),
             disabled: false,
         },
         SpeakerRow::SystemDefault => GuiSpeakerRow {
             row: GuiSpeakerRowKind::SystemDefault,
             label: None,
-            checked: chosen.is_none(),
-            system_default: false,
+            marks: GuiSpeakerRowMarks {
+                checked: chosen.is_none(),
+                system_default: false,
+                // A `None` choice has no source, so "System default" never
+                // carries the output priority's mark (design D9).
+                auto: false,
+            },
             disabled: !device_part,
         },
         SpeakerRow::Device(name) => {
-            let default_sink = snapshot.and_then(|snapshot| snapshot.default_sink.as_deref());
-            // The description is the sink's own; a name the snapshot no longer
+            let default_sink = state.and_then(|state| state.default_sink.as_deref());
+            // The description is the sink's own; a name the state no longer
             // lists paints as itself, so a row built from a stale list still
             // names a device instead of a blank line.
-            let label = snapshot
-                .and_then(|snapshot| {
-                    snapshot
+            let label = state
+                .and_then(|state| {
+                    state
                         .sinks
                         .iter()
                         .find(|sink| sink.name == name)
                         .map(|sink| sink.description.clone())
                 })
                 .unwrap_or_else(|| name.clone());
+            let auto = choice.is_some_and(|choice| {
+                choice.source == ChoiceSource::Priority && choice.sink_name == name
+            });
             GuiSpeakerRow {
                 row: GuiSpeakerRowKind::Device(name.clone()),
                 label: Some(label),
-                checked: chosen == Some(name.as_str()),
-                system_default: default_sink == Some(name.as_str()),
+                marks: GuiSpeakerRowMarks {
+                    checked: chosen == Some(name.as_str()),
+                    system_default: default_sink == Some(name.as_str()),
+                    auto,
+                },
                 disabled: !device_part,
             }
         }

@@ -25,8 +25,10 @@ const ACTIVATION_TOKEN: &str = "activation-token-4c81";
     crate::ClientHelloClaims {
         named_queues: true,
         swap_token: None,
-        pinned_window: false,
-        window_video_route: false,
+        window: crate::WindowClaims {
+            pinned: false,
+            video_route: false,
+        },
         ..crate::ClientHelloClaims::default()
     },
     (true, false, false, false, false)
@@ -35,8 +37,10 @@ const ACTIVATION_TOKEN: &str = "activation-token-4c81";
     crate::ClientHelloClaims {
         named_queues: true,
         swap_token: Some(OPEN_LAUNCH_TOKEN.to_string()),
-        pinned_window: false,
-        window_video_route: false,
+        window: crate::WindowClaims {
+            pinned: false,
+            video_route: false,
+        },
         ..crate::ClientHelloClaims::default()
     },
     (true, true, false, false, false)
@@ -45,8 +49,10 @@ const ACTIVATION_TOKEN: &str = "activation-token-4c81";
     crate::ClientHelloClaims {
         named_queues: false,
         swap_token: None,
-        pinned_window: true,
-        window_video_route: false,
+        window: crate::WindowClaims {
+            pinned: true,
+            video_route: false,
+        },
         ..crate::ClientHelloClaims::default()
     },
     (false, false, true, false, false)
@@ -55,8 +61,10 @@ const ACTIVATION_TOKEN: &str = "activation-token-4c81";
     crate::ClientHelloClaims {
         named_queues: false,
         swap_token: None,
-        pinned_window: false,
-        window_video_route: true,
+        window: crate::WindowClaims {
+            pinned: false,
+            video_route: true,
+        },
         ..crate::ClientHelloClaims::default()
     },
     (false, false, false, true, false)

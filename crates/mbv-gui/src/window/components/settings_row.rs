@@ -42,7 +42,8 @@ pub use entry::{SettingsEntryData, SettingsEntryRow};
 pub use grid::{CheckboxOption, SettingsCheckboxGrid, SettingsGridData};
 pub use row::{
     SettingsInk, SettingsRow, SettingsRowButton, SettingsRowData, SettingsRowLook, SettingsRowPick,
-    SettingsRowSlot, SettingsRowSwitch, SettingsRowText, SettingsRowWord, pick_entries,
+    SettingsRowPress, SettingsRowSlot, SettingsRowSwitch, SettingsRowText, SettingsRowWord,
+    pick_entries,
 };
 pub use well::{
     SettingsWell, SettingsWellBlock, SettingsWellChoice, SettingsWellData, SettingsWellField,

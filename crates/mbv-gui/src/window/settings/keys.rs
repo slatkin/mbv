@@ -10,14 +10,14 @@
 //! keyboard takes the key (Esc cancels and gives
 //! the keyboard back, Enter submits, the rest types), an open pick menu takes
 //! its own keys (Up and Down walk it, Enter sets the value, Esc closes it),
-//! then the screen keys run — the movements in the focused pane, Tab and
-//! Shift+Tab between the panes, Enter opens or
-//! activates, Space activates a toggle or a choice mark, and Esc walks the
-//! ladder — and every other key goes to the core, so the playback chords
-//! keep working behind the screen. A field holds the keyboard only once the
-//! user puts it there — a click into the form, or Enter on the content
-//! cursor's field entry, which asks for that one field and nothing else — so
-//! entering the Services section swallows no screen key.
+//! then the screen keys run — the movements in the focused pane, the Output
+//! priority card's own Alt+K and Alt+J chords, Tab and Shift+Tab between the
+//! panes, Enter opens or activates, Space activates a toggle or a choice mark,
+//! and Esc walks the ladder — and every other key goes to the core, so the
+//! playback chords keep working behind the screen. A field holds the keyboard
+//! only once the user puts it there — a click into the form, or Enter on the
+//! content cursor's field entry, which asks for that one field and nothing
+//! else — so entering the Services section swallows no screen key.
 
 use dioxus_native::prelude::*;
 
@@ -69,6 +69,9 @@ pub fn route_settings_key(
     }
     // (6) The screen keys run.
     if let Some(outcome) = navigation_key(key, &ui, settings, state) {
+        return outcome;
+    }
+    if let Some(outcome) = output_priority_key(key, &ui, settings, state) {
         return outcome;
     }
     if let Some(outcome) = activation_key(key, &ui, settings, state) {
@@ -237,6 +240,44 @@ fn activation_key(
         return Some(KeyOutcome::Handled);
     }
     None
+}
+
+/// (6) The Output priority card's window-local move chords (`output-priority`
+/// design D8): Alt+K and Alt+J move the card row the content cursor rests on one
+/// place, with the Queue's default move chords. The chord is the card's only
+/// while that row is a card row, so the core's own queue move keeps working on
+/// every other row. `None` for every other key, and for a chord the row has
+/// nowhere to go in — the key is still the screen's, so the card never moves the
+/// queue behind the screen.
+fn output_priority_key(
+    key: &DomKey,
+    ui: &SettingsUiState,
+    settings: &GuiSettingsFrame,
+    state: &SettingsState,
+) -> Option<KeyOutcome> {
+    let step = card_move_chord(key)?;
+    if ui.pane != SettingsPane::Content {
+        return None;
+    }
+    let SettingsEntry::OutputPriority { id, device } =
+        focused_settings_entry(&settings.content, ui)?
+    else {
+        return None;
+    };
+    state.step_output_priority_row(&id, &device, &settings.content, step);
+    Some(KeyOutcome::Handled)
+}
+
+/// The step Alt+K and Alt+J name: up one place, or down one.
+fn card_move_chord(key: &DomKey) -> Option<isize> {
+    if !key.modifiers.alt_key || key.modifiers.ctrl_key || key.meta_key || key.modifiers.shift_key {
+        return None;
+    }
+    match key.key.as_str() {
+        "k" => Some(-1),
+        "j" => Some(1),
+        _ => None,
+    }
 }
 
 /// The sidebar section slot under the cursor, clamped to the last section.

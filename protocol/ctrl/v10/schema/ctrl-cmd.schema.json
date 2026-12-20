@@ -2513,6 +2513,33 @@
         "NamedQueueShow"
       ],
       "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Pick one output sink, or `None` for the system default. The Owner\nignores a sink name that names no present sink (design D6). Requires\nthe `output-devices` capability; additive — no protocol-version bump.",
+      "properties": {
+        "ChooseOutputDevice": {
+          "properties": {
+            "sink_name": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "ChooseOutputDevice"
+      ],
+      "type": "object"
+    },
+    {
+      "const": "ApplyOutputPriority",
+      "description": "Reread the saved Output priority and apply it. The command carries no\nranking: the ranking is owner-local configuration (design D6).\nRequires the `output-devices` capability; additive — no\nprotocol-version bump.",
+      "type": "string"
     }
   ],
   "title": "mbv ctrl command (protocol version 10)"

@@ -24,6 +24,7 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::rows::{GuiSettingRow, GuiSettingRowKind};
 use crate::window::components::control::button::ButtonKind;
+use crate::window::components::settings_output_priority;
 use crate::window::components::settings_row::{
     CheckboxOption, SettingsActionData, SettingsCardBlock, SettingsCardData, SettingsGridData,
     SettingsInk, SettingsRowButton, SettingsRowData, SettingsRowPick, SettingsRowSlot,
@@ -51,7 +52,7 @@ pub fn SettingsRows() -> Element {
     else {
         return rsx! {};
     };
-    let items = rows_items(
+    let mut items = rows_items(
         content_rows(&frame.content),
         &settings,
         onpress,
@@ -59,6 +60,15 @@ pub fn SettingsRows() -> Element {
         cursor_id.as_deref(),
         section_label(frame.section),
     );
+    if let GuiSettingsContent::Playback {
+        output_priority, ..
+    } = &frame.content
+    {
+        items.push(settings_output_priority::item(
+            output_priority,
+            cursor_id.as_deref(),
+        ));
+    }
     rsx! {
         SettingsPage {
             items,
@@ -356,10 +366,13 @@ fn pick_slot(
 }
 
 /// The F2 rows the content carries:
-/// a rows content's own rows, or the Library section's choice rows.
+/// a rows content's own rows, the Playback section's F2 rows, or the Library
+/// section's choice rows.
 fn content_rows(content: &GuiSettingsContent) -> &[GuiSettingRow] {
     match content {
-        GuiSettingsContent::Rows { rows } | GuiSettingsContent::Library { rows, .. } => rows,
+        GuiSettingsContent::Rows { rows }
+        | GuiSettingsContent::Playback { rows, .. }
+        | GuiSettingsContent::Library { rows, .. } => rows,
         _ => &[],
     }
 }

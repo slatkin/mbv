@@ -9,6 +9,7 @@ mod build_info;
 mod commands;
 mod events;
 mod output;
+mod output_devices;
 mod owner_action;
 mod protocol;
 mod queue_credential;
@@ -39,13 +40,17 @@ pub use events::{
 #[doc(inline)]
 pub use output::{OutputConnection, OutputSelection, OutputState, SessionNowPlaying};
 #[doc(inline)]
+pub use output_devices::{
+    ChoiceSource, OutputChoice, OutputDevicesState, OutputSink, PairedAudioDevice, PipewireReach,
+};
+#[doc(inline)]
 pub use owner_action::OwnerAction;
 #[doc(inline)]
 pub use protocol::{
     CTRL_CAP_ABS_BOOK_PROGRESS, CTRL_CAP_ABS_BOOK_QUEUE, CTRL_CAP_ABS_PROGRESS, CTRL_CAP_ABS_QUEUE,
     CTRL_CAP_ANSWERED_QUEUE_OPS, CTRL_CAP_AUDIO_ONLY, CTRL_CAP_CONTROL_AUTH,
     CTRL_CAP_EMBY_PERSON_IMAGES, CTRL_CAP_EMBY_SESSION_OUTPUT, CTRL_CAP_LIFECYCLE_SHUTDOWN,
-    CTRL_CAP_NAMED_QUEUES, CTRL_CAP_OUTPUT_SWITCH, CTRL_CAP_OWNER_ACTION,
+    CTRL_CAP_NAMED_QUEUES, CTRL_CAP_OUTPUT_DEVICES, CTRL_CAP_OUTPUT_SWITCH, CTRL_CAP_OWNER_ACTION,
     CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PINNED_WINDOW, CTRL_CAP_PLAYBACK_OUTPUT,
     CTRL_CAP_QUEUE_CREDENTIALS, CTRL_CAP_QUEUE_MOVE_SLOTS, CTRL_CAP_QUEUE_REPLACE_START_POSITION,
     CTRL_CAP_QUEUE_SHUFFLE, CTRL_CAP_QUEUE_STATE, CTRL_CAP_SERVICE_SETUP_ADMIN,

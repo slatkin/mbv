@@ -20,7 +20,7 @@ use mbv_client_core::AudioOutputAvailability;
 use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::frame::queue::{GuiQueueHeaderFacts, GuiQueueSummary};
 use crate::bridge::frame::speaker::{
-    GuiSpeaker, GuiSpeakerControl, GuiSpeakerRow, GuiSpeakerRowKind,
+    GuiSpeaker, GuiSpeakerControl, GuiSpeakerRow, GuiSpeakerRowKind, GuiSpeakerRowMarks,
 };
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
@@ -325,30 +325,34 @@ fn rows(chosen: Option<&str>, disabled: bool) -> Vec<GuiSpeakerRow> {
     let device = |name: &str, label: &str, system_default: bool| GuiSpeakerRow {
         row: GuiSpeakerRowKind::Device(name.to_owned()),
         label: Some(label.to_owned()),
-        checked: chosen == Some(name),
-        system_default,
+        marks: GuiSpeakerRowMarks {
+            checked: chosen == Some(name),
+            system_default,
+            auto: false,
+        },
         disabled,
     };
     vec![
         GuiSpeakerRow {
             row: GuiSpeakerRowKind::Volume,
             label: None,
-            checked: false,
-            system_default: false,
+            marks: GuiSpeakerRowMarks::default(),
             disabled: false,
         },
         GuiSpeakerRow {
             row: GuiSpeakerRowKind::Mute,
             label: None,
-            checked: false,
-            system_default: false,
+            marks: GuiSpeakerRowMarks::default(),
             disabled: false,
         },
         GuiSpeakerRow {
             row: GuiSpeakerRowKind::SystemDefault,
             label: None,
-            checked: chosen.is_none(),
-            system_default: false,
+            marks: GuiSpeakerRowMarks {
+                checked: chosen.is_none(),
+                system_default: false,
+                auto: false,
+            },
             disabled,
         },
         device(FIIO, "FiiO K7", false),
@@ -721,8 +725,11 @@ fn the_pinned_dropdown_stays_within_the_window_with_long_device_names() {
     speaker.rows.push(GuiSpeakerRow {
         row: GuiSpeakerRowKind::Device("alsa_output.pci-long".to_owned()),
         label: Some(long_device.to_owned()),
-        checked: true,
-        system_default: true,
+        marks: GuiSpeakerRowMarks {
+            checked: true,
+            system_default: true,
+            auto: false,
+        },
         disabled: false,
     });
     let mut fixture = Fixture::with_author_sheet(

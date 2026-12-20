@@ -39,6 +39,7 @@ mod runtime_hooks;
 #[doc(inline)]
 pub use crate::runtime_hooks::{
     DaemonArtworkHandle, DaemonPlayerHandle, DaemonRuntimeHooks, LaunchFlavor, LocalOutputHooks,
+    OutputDeviceHost,
 };
 #[cfg(test)]
 pub(crate) use core::PlaybackIntentState;
@@ -97,6 +98,7 @@ pub(crate) use audiobookshelf::{
 mod subsonic;
 pub(crate) use subsonic::install_daemon_subsonic_context;
 mod control;
+mod output_devices_control;
 pub(crate) mod snapclient;
 pub(crate) use control::{
     CtrlContext, finish_queue_command, handle_ctrl_for_role, owner_admin_transport_allowed,

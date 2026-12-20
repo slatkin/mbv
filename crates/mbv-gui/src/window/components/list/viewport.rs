@@ -30,7 +30,7 @@
 
 mod box_drag;
 mod cached;
-mod drop_line;
+pub(in crate::window::components) mod drop_line;
 pub(in crate::window::components) mod heights;
 mod press;
 mod scroll;

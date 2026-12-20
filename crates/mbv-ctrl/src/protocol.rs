@@ -191,6 +191,13 @@ pub const CTRL_CAP_WINDOW_VIDEO_ROUTE: &str = "window-video-route";
 /// `NoGuiWindow` / `FocusWindow`, and `DisconnectReason::GuiWindowAlreadyOpen`).
 /// Additive — no protocol-version bump.
 pub const CTRL_CAP_SINGLE_GUI_WINDOW: &str = "single-gui-window";
+/// Peer exchanges the output-device vocabulary:
+/// `CtrlEvent::OutputDevices`, `CtrlCmd::ChooseOutputDevice`, and
+/// `CtrlCmd::ApplyOutputPriority`. Only the local Owner advertises it, and the
+/// GUI Client advertises it only on its link to that Owner: another machine's
+/// Owner would otherwise send its own sinks, and the Client would show them as
+/// this machine's. Additive — no protocol-version bump.
+pub const CTRL_CAP_OUTPUT_DEVICES: &str = "output-devices";
 
 pub type PlaybackRequestId = u64;
 pub type PlaybackGeneration = u64;

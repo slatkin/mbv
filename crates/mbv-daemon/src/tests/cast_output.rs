@@ -237,6 +237,7 @@ fn daemon_caps(playback_output: bool, emby_session_output: bool) -> crate::Daemo
         audio_only: false,
         playback_output,
         emby_session_output,
+        ..Default::default()
     }
 }
 

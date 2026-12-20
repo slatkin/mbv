@@ -97,6 +97,10 @@ During the initial enumeration, sinks arrive one by one. Waiting for the
 roundtrip means the start applies the rule once, on the full device list,
 instead of moving streams through each ranked sink in turn.
 
+A `core.sync` that fails is not an unreachable `PipeWire`: the connect already
+answered, so the worker marks the state applied at start and applies the rule
+as each ranked sink arrives. Waiting would leave the rule off for the whole run.
+
 A rule result that equals the current device writes nothing. A rule result of
 `None` clears mbv's `target.object` keys, as "System default" does today, and
 sets no source. `Choose` from a Client sets `ChoiceSource::User`. The rule sets
@@ -146,6 +150,10 @@ devices = [
 ]
 ```
 
+The saved file holds the entries as `[[output_priority.devices]]`
+array-of-tables, because the `toml` crate cannot write an inline table. The
+parse accepts both forms.
+
 The array order is the rank. An entry with both or neither of `bluetooth` and
 `sink` is dropped on parse with a warn log. An absent table is an empty
 ranking. `mbv-config` gains the type, the parse, and
@@ -180,7 +188,8 @@ protocol version 10:
 Both commands answer `requires_owner` true and `mutates_owner_queue` false.
 Any Controller connection that advertised `output-devices` may send them. The
 Owner ignores them from other peers. These types live in `mbv-ctrl`, so the
-Client never names a `pipewire` type.
+Client never names a `pipewire` type. The Client core receives the state as
+`PlayerEvent::OutputDevices`.
 
 ### D7: Change delivery is a daemon event, not a timer
 

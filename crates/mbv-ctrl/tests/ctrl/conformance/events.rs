@@ -16,7 +16,7 @@ pub(crate) use super::builders::{
     CAST_RECEIVER_ID, EMBY_DEVICE_ID, EMBY_DEVICE_NAME, EMBY_ITEM_ID, EMBY_ITEM_NAME,
     EMBY_SERIES_ID, GENERATION, POSITION_TICKS, REQUEST_ID, REVISION, WINDOW_VIDEO_RUN,
     WINDOW_VIDEO_SOCKET_PATH, named_queue_entries, named_queue_id, named_queue_state,
-    player_status, resting_queue_id, unified_queue_state,
+    output_devices_state, player_status, resting_queue_id, unified_queue_state,
 };
 use super::*;
 use player::PlayerShape;
@@ -77,6 +77,7 @@ enum EventShape {
     GuiWindowFocused,
     NoGuiWindow,
     FocusWindow,
+    OutputDevices,
 }
 
 impl EventShape {
@@ -130,7 +131,8 @@ impl EventShape {
                 | EventShape::WindowVideoCoreStop
                 | EventShape::GuiWindowFocused
                 | EventShape::NoGuiWindow
-                | EventShape::FocusWindow => shapes.push(shape),
+                | EventShape::FocusWindow
+                | EventShape::OutputDevices => shapes.push(shape),
             }
         }
         shapes
@@ -173,6 +175,7 @@ impl EventShape {
             EventShape::GuiWindowFocused => "GuiWindowFocused".into(),
             EventShape::NoGuiWindow => "NoGuiWindow".into(),
             EventShape::FocusWindow => "FocusWindow".into(),
+            EventShape::OutputDevices => "OutputDevices".into(),
         }
     }
 
@@ -253,6 +256,7 @@ impl EventShape {
                 queue: resting_queue_id(),
                 data: named_queue_state(),
             },
+            EventShape::OutputDevices => CtrlEvent::OutputDevices(output_devices_state()),
         }
     }
 }
@@ -299,6 +303,7 @@ fn shape_of(event: &CtrlEvent) -> EventShape {
         CtrlEvent::GuiWindowFocused => EventShape::GuiWindowFocused,
         CtrlEvent::NoGuiWindow => EventShape::NoGuiWindow,
         CtrlEvent::FocusWindow { .. } => EventShape::FocusWindow,
+        CtrlEvent::OutputDevices(_) => EventShape::OutputDevices,
     }
 }
 

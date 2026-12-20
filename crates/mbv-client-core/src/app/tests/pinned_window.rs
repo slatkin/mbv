@@ -21,7 +21,7 @@ fn the_pinned_window_claim_is_made_on_the_local_endpoint_only(
     let capabilities = ClientCapabilities::empty().with(ClientCapability::PinnedWindow);
 
     assert_eq!(
-        hello_claims(capabilities, &endpoint).pinned_window,
+        hello_claims(capabilities, &endpoint).window.pinned,
         expected
     );
 }

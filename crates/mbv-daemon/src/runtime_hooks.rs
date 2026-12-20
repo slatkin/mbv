@@ -106,11 +106,46 @@ pub struct DaemonRuntimeHooks {
     pub on_started: Box<dyn FnOnce(Result<(), String>)>,
 }
 
+/// This machine's `PipeWire` output worker and its Output priority rule,
+/// behind one trait (output-priority design D1). `mbv-daemon` names no
+/// `mbv-audio-output` or `pipewire` type, so `mbvd` links no `libpipewire`
+/// and the packaged entry cannot supply a host at all.
+///
+/// `Send`, because the daemon thread owns the host once the run starts.
+pub trait OutputDeviceHost: Send {
+    /// The newest state of this machine's output devices, as the
+    /// `output-devices` event carries it (design D6).
+    #[must_use]
+    fn state(&self) -> mbv_ctrl::OutputDevicesState;
+
+    /// Play through `sink_name`, or the system default when it is `None`
+    /// (design D2). The worker ignores a name that names no present sink.
+    fn choose(&self, sink_name: Option<String>);
+
+    /// Apply `ranking` as the Output priority, highest rank first (design
+    /// D5). The worker keeps it until the next call.
+    fn set_priority(&self, ranking: Vec<mbv_config::PriorityDevice>);
+
+    /// Apply or clear this machine's Snapclient match: whether the Snapclient
+    /// this Owner hosts plays through the chosen sink (design D7).
+    fn set_snapclient_match(&self, on: bool);
+
+    /// Subscribes `notify` to this host's changes: the output worker calls it
+    /// after each state publish, and the `BlueZ` watcher after each list change
+    /// (output-priority design D7). The daemon calls it once, when its run
+    /// starts, with a closure that sends `DaemonEvent::OutputDevicesChanged`
+    /// into the daemon's merged event channel; the host keeps the box and calls
+    /// it from its own threads, so it must be `Send + Sync`. A host that calls
+    /// it more often than its state changes costs one skipped send: the loop
+    /// sends nothing for a state equal to the last one it sent.
+    fn subscribe(&self, notify: Box<dyn Fn() + Send + Sync>);
+}
+
 /// The remote-output hooks only the Local process can supply. They ride on
 /// the Local run entry point, not on [`DaemonRuntimeHooks`], so the packaged
-/// entry's signature cannot name a Cast connector or an Emby Session output:
-/// a packaged owner has no way to express a remote output, and local
-/// playback stays its only output by construction.
+/// entry's signature cannot name a Cast connector, an Emby Session output, or
+/// an [`OutputDeviceHost`]: a packaged owner has no way to express a remote
+/// output, and local playback stays its only output by construction.
 pub struct LocalOutputHooks {
     /// Cast connector for the runtime (cast-owner-output design D2): the
     /// Local daemon is the only Cast-output host and always supplies one.
@@ -121,17 +156,45 @@ pub struct LocalOutputHooks {
     /// It gates the `emby-session-output` capability in the Hello and the
     /// Emby Session arms of the output selection.
     pub emby_session_output: bool,
+    /// The `PipeWire` output worker and the Output priority rule, when the
+    /// runtime started one (output-priority design D1). `None` means the
+    /// worker failed to start: the Owner then reports `PipeWire` unreachable
+    /// in the state it sends (design D6).
+    pub output_devices: Option<Box<dyn OutputDeviceHost>>,
 }
 
 impl std::fmt::Debug for LocalOutputHooks {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         // The connector is a boxed callback with no Debug form; presence is
-        // always `Some` on the Local entry (design D2).
+        // always `Some` on the Local entry (design D2). The host has no Debug
+        // form either, so only its presence shows.
         f.debug_struct("LocalOutputHooks")
             .field("cast_connector", &"<callback>")
             .field("emby_session_output", &self.emby_session_output)
+            .field(
+                "output_devices",
+                &self.output_devices.as_ref().map(|_| "<host>"),
+            )
             .finish()
     }
+}
+
+/// Takes this run's output-device host out of the Local entry's hooks, and
+/// answers the `output-devices` capability they imply (output-priority design
+/// D6). The capability follows the hooks, not the host: a host that failed to
+/// start is `None` and travels as an unreachable state in the event, so only a
+/// runtime that supplies no hooks at all — the packaged `mbvd` — advertises
+/// nothing.
+pub(crate) fn take_output_devices(
+    hooks: Option<&mut LocalOutputHooks>,
+) -> (crate::ctrl::Capability, Option<Box<dyn OutputDeviceHost>>) {
+    let Some(hooks) = hooks else {
+        return (crate::ctrl::Capability::Unsupported, None);
+    };
+    (
+        crate::ctrl::Capability::Supported,
+        hooks.output_devices.take(),
+    )
 }
 
 impl DaemonRuntimeHooks {

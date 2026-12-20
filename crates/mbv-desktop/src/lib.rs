@@ -10,6 +10,7 @@
 //! processes, which show the tray while Stay-alive is enabled or the `Show systray
 //! icon` preference is on.
 
+pub mod bluez;
 pub mod launch;
 pub mod mpris;
 pub mod tray;

@@ -49,6 +49,7 @@ pub mod media_list;
 pub mod meta;
 pub mod music_grouping;
 pub mod now_playing;
+pub mod output_priority;
 pub mod overlay;
 pub mod panel_targets;
 pub mod playback;

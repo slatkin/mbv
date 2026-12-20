@@ -194,7 +194,8 @@ pub struct TargetFacts {
     pub scroll_top: f32,
     /// Every row's box, in paint order.
     pub boxes: RowBoxes,
-    /// The level's own no-op rule, `None` on a `Between` target, which uses the
+    /// The level's own no-op rule: the `Onto` level's, and the `Between` level's
+    /// that paints no list of its own. `None` on a `Between` list, which uses the
     /// session's own rule.
     pub noop: Option<NoopRule>,
 }
@@ -237,17 +238,19 @@ impl TargetFacts {
 
     /// Whether a release at `anchor` changes nothing (design D6): the carried
     /// rows of this list's own reorder are one contiguous run that gathers back
-    /// where it was, or the `Onto` level's own rule says the drop moves nothing.
+    /// where it was, or the level states its own rule — the `Onto` level's, and
+    /// the `Between` level that paints no list of its own and so resolves its
+    /// positions itself (`output-priority` design D8).
     fn drops_nothing(&self, source: &DragSource, anchor: &GuiRowAnchor) -> bool {
         match self.kind {
-            DropKind::Between if self.is_own_reorder(source) => {
-                is_no_op(&self.boxes, &source.rows, anchor)
-            }
             DropKind::Onto => self
                 .noop
                 .as_ref()
                 .is_some_and(|noop| noop.holds(&source.rows, anchor)),
-            DropKind::Between => false,
+            DropKind::Between => match &self.noop {
+                Some(noop) => noop.holds(&source.rows, anchor),
+                None => self.is_own_reorder(source) && is_no_op(&self.boxes, &source.rows, anchor),
+            },
         }
     }
 }

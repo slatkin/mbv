@@ -20,7 +20,6 @@
 //! (`gui-native-drag-and-drop` design D2), so a source list that unmounts
 //! mid-drag keeps its drag.
 
-use dioxus_html::input_data::MouseButton;
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiListId, GuiRowKey, GuiRowThumbFrame};
@@ -29,19 +28,8 @@ use crate::window::components::list::ListRow;
 use crate::window::components::list::role_takes_press;
 use crate::window::components::list_drag::resolve::{ListBox, RowBoxes};
 use crate::window::components::list_drag::{
-    DragPreview, DragSource, DragSourceSpec, ListDragSession,
+    DragPreview, DragSource, DragSourceSpec, ListDragSession, plain_primary,
 };
-
-/// Whether `press` is a plain primary press (design D3): the primary button, and
-/// no Ctrl, Shift, or Meta held. Those three are the selection's own presses — a
-/// toggle and a range — and never start a move.
-fn plain_primary(press: &PointerEvent) -> bool {
-    matches!(press.data.trigger_button(), Some(MouseButton::Primary))
-        && !press
-            .data
-            .modifiers()
-            .intersects(Modifiers::CONTROL | Modifiers::SHIFT | Modifiers::META)
-}
 
 /// The list's own facts a row press arms a drag with (design D3): the window's
 /// session, the level's source, the list's identity, its measured box, its every

@@ -1,5 +1,15 @@
 use super::*;
 
+use crate::ChoiceSource;
+
+/// The choice a `Choose` command holds for the headset sink.
+fn headset_choice() -> OutputChoice {
+    OutputChoice {
+        sink_name: "alsa_output.headset".to_string(),
+        source: ChoiceSource::User,
+    }
+}
+
 fn place(subject: u32, serial: &str) -> MetadataWrite {
     MetadataWrite::Place {
         subject,
@@ -48,7 +58,7 @@ fn stream_that_appears_under_a_choice_gets_the_serial() {
 #[test]
 fn release_forgets_the_choice_and_returns_its_streams() {
     let mut placement = Placement::default();
-    placement.hold(Some("alsa_output.headset".to_string()));
+    placement.hold(Some(headset_choice()));
     placement.mark_written(&[11, 12]);
 
     assert_eq!(placement.release(), vec![11, 12]);
@@ -58,7 +68,7 @@ fn release_forgets_the_choice_and_returns_its_streams() {
 #[test]
 fn unmatched_written_streams_are_returned_for_clearing() {
     let mut placement = Placement::default();
-    placement.hold(Some("alsa_output.headset".to_string()));
+    placement.hold(Some(headset_choice()));
     placement.mark_written(&[11, 12]);
 
     assert_eq!(placement.take_unmatched(&[11]), vec![12]);
@@ -69,7 +79,7 @@ fn unmatched_written_streams_are_returned_for_clearing() {
 #[test]
 fn forgotten_stream_is_no_longer_written() {
     let mut placement = Placement::default();
-    placement.hold(Some("alsa_output.headset".to_string()));
+    placement.hold(Some(headset_choice()));
     placement.mark_written(&[11, 12]);
 
     placement.forget_stream(12);

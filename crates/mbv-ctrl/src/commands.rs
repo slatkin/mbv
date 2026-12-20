@@ -342,6 +342,22 @@ pub enum CtrlCmd {
     NamedQueueShow {
         queue: NamedQueueId,
     },
+
+    // ── Output device commands (require `output-devices`) ───────────────
+    /// Pick one output sink, or `None` for the system default. The Owner
+    /// ignores a sink name that names no present sink (design D6). Requires
+    /// the `output-devices` capability; additive — no protocol-version bump.
+    #[serde(rename = "ChooseOutputDevice")]
+    ChooseOutputDevice {
+        #[serde(default)]
+        sink_name: Option<String>,
+    },
+    /// Reread the saved Output priority and apply it. The command carries no
+    /// ranking: the ranking is owner-local configuration (design D6).
+    /// Requires the `output-devices` capability; additive — no
+    /// protocol-version bump.
+    #[serde(rename = "ApplyOutputPriority")]
+    ApplyOutputPriority,
 }
 
 /// Reply a gated command's `OwnerGate` failure sends. Carried by
@@ -365,6 +381,10 @@ pub enum OwnerGateRejection {
     /// One GUI window is a local-Owner rule: a packaged `mbvd` has no desktop
     /// window to bring forward, so it refuses `FocusGuiWindow`.
     SingleGuiWindow,
+    /// Output devices are a local-Owner feature: a packaged `mbvd` links no
+    /// `PipeWire` and has no desktop sinks to choose from, so it refuses the
+    /// output-device commands.
+    OutputDevices,
 }
 
 /// Owner-role gate for a ctrl command: whether acceptance depends on the
@@ -411,6 +431,9 @@ impl CtrlCmd {
             }
             CtrlCmd::FocusGuiWindow { .. } => {
                 OwnerGate::OwnerOnly(OwnerGateRejection::SingleGuiWindow)
+            }
+            CtrlCmd::ChooseOutputDevice { .. } | CtrlCmd::ApplyOutputPriority => {
+                OwnerGate::OwnerOnly(OwnerGateRejection::OutputDevices)
             }
             CtrlCmd::Hello(_)
             | CtrlCmd::PlayerCmd(_)
@@ -485,7 +508,11 @@ impl CtrlCmd {
             | CtrlCmd::WindowVideoCoreReady { .. }
             | CtrlCmd::WindowVideoCoreFailed { .. }
             // Bringing a window forward edits no queue state.
-            | CtrlCmd::FocusGuiWindow { .. } => false,
+            | CtrlCmd::FocusGuiWindow { .. }
+            // Choosing a sink and rereading the Output priority write the
+            // owner's output, not its queue (design D2).
+            | CtrlCmd::ChooseOutputDevice { .. }
+            | CtrlCmd::ApplyOutputPriority => false,
         }
     }
 

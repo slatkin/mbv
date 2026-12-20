@@ -231,6 +231,7 @@ fn run_local_with_options_refuses_a_packaged_startup() {
         LocalOutputHooks {
             cast_connector: local_cast_connector(),
             emby_session_output: false,
+            output_devices: None,
         },
     )
     .expect_err("a packaged startup is refused on the Local entry");
