@@ -97,6 +97,10 @@ During the initial enumeration, sinks arrive one by one. Waiting for the
 roundtrip means the start applies the rule once, on the full device list,
 instead of moving streams through each ranked sink in turn.
 
+A `core.sync` that fails is not an unreachable `PipeWire`: the connect already
+answered, so the worker marks the state applied at start and applies the rule
+as each ranked sink arrives. Waiting would leave the rule off for the whole run.
+
 A rule result that equals the current device writes nothing. A rule result of
 `None` clears mbv's `target.object` keys, as "System default" does today, and
 sets no source. `Choose` from a Client sets `ChoiceSource::User`. The rule sets
