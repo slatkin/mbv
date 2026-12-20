@@ -6,12 +6,11 @@
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_config::{OutputPriority, PriorityDevice};
 use mbv_ctrl::{OutputDevicesState, OutputSink, PipewireReach};
-use mbv_ui_model::output_priority::OutputDeviceId;
+use mbv_ui_model::output_priority::{OutputDeviceId, OutputPriorityRow};
 
 use super::drag::table;
 use super::drop;
 use super::rows::{CardRow, card_rows, row_key};
-use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::intent::GuiRowAnchor;
 use crate::bridge::settings::neutral;
 use crate::gui_core::{GuiCore, GuiSettingsSection};
@@ -77,30 +76,23 @@ fn a_drop_above_the_first_ranked_row_ranks_the_device_first() {
 #[test]
 fn a_position_above_the_first_ranked_row_is_the_first_rows_top_edge() {
     let rows = [
-        CardRow {
-            key: GuiRowKey::new("alsa_output.fiio_k7"),
-            device: None,
-            label: "1. FiiO K7".to_owned(),
-            present: None,
-            ranked: true,
+        CardRow::Ranked {
+            rank: 1,
+            row: OutputPriorityRow {
+                device: OutputDeviceId::Sink(FIIO.to_owned()),
+                name: "FiiO K7".to_owned(),
+                present: None,
+            },
         },
-        CardRow {
-            key: GuiRowKey::new("not-ranked"),
-            device: None,
-            label: "Not ranked".to_owned(),
+        CardRow::Heading,
+        CardRow::NotRanked(OutputPriorityRow {
+            device: OutputDeviceId::Sink(HEADSET.to_owned()),
+            name: "Headset".to_owned(),
             present: None,
-            ranked: false,
-        },
-        CardRow {
-            key: GuiRowKey::new("alsa_output.usb-headset"),
-            device: None,
-            label: "Headset".to_owned(),
-            present: None,
-            ranked: false,
-        },
+        }),
     ];
     let boxes = table(&rows, ROW_HEIGHT_PX);
-    let above = GuiRowAnchor::Before(GuiRowKey::new("alsa_output.fiio_k7"));
+    let above = GuiRowAnchor::Before(row_key(&OutputDeviceId::Sink(FIIO.to_owned())));
     assert_eq!(
         anchor_content_y(&boxes, &above),
         Some(0.0),

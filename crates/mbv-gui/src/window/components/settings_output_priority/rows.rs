@@ -3,12 +3,12 @@
 //! entry ranks — and the key each device row is named by, so a press and a drop
 //! address the device and never a position.
 //!
-//! One table serves the paint and the drop's positions: a row is a device row or
-//! the heading, which separates the card's two groups (design D8's *two
-//! regions*). The heading's own edges are the end of the ranked group and the
+//! One table serves the paint and the drop's positions: a row is a ranked row, a
+//! row no saved entry ranks, or the heading between the two groups (design D8's
+//! *two regions*). The heading's own edges are the end of the ranked group and the
 //! start of the not-ranked one.
 
-use mbv_ui_model::output_priority::{OutputDeviceId, OutputPriorityCard};
+use mbv_ui_model::output_priority::{OutputDeviceId, OutputPriorityCard, OutputPriorityRow};
 
 use crate::bridge::frame::list::GuiRowKey;
 use crate::window::components::settings_row::{
@@ -30,23 +30,67 @@ const OFF: &str = "off";
 /// an entry id, and no entry id is bare.
 const HEADING: &str = "not-ranked";
 
-/// One row of the card, in paint order (`output-priority` design D8): the key a
-/// press and a drop name it by, the device it acts on, the name it paints, and
-/// the group it belongs to.
+/// One row of the card, in paint order (`output-priority` design D8): a row of
+/// the ranked group with the number it paints, the heading, or a row that no
+/// saved entry ranks.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct CardRow {
-    /// The row's key: the device's identity, or the heading's own key.
-    pub(super) key: GuiRowKey,
+pub(super) enum CardRow {
+    /// A row of the card's ranked group.
+    Ranked {
+        /// The rank number the row paints.
+        rank: usize,
+        row: OutputPriorityRow,
+    },
+    /// The heading that separates the card's two groups.
+    Heading,
+    /// A row of the card's not-ranked group.
+    NotRanked(OutputPriorityRow),
+}
+
+impl CardRow {
     /// The device this row acts on, `None` on the heading.
-    pub(super) device: Option<OutputDeviceId>,
-    /// The name the row paints.
-    pub(super) label: String,
-    /// Whether this machine reports the device present: `Some(false)` while the
-    /// newest state omits it, and `None` while no state arrived or the row is
-    /// the heading.
-    pub(super) present: Option<bool>,
+    #[must_use]
+    pub(super) fn device(&self) -> Option<&OutputDeviceId> {
+        match self {
+            Self::Ranked { row, .. } | Self::NotRanked(row) => Some(&row.device),
+            Self::Heading => None,
+        }
+    }
+
     /// Whether the row belongs to the ranked group.
-    pub(super) ranked: bool,
+    #[must_use]
+    pub(super) fn ranked(&self) -> bool {
+        matches!(self, Self::Ranked { .. })
+    }
+
+    /// The name the row paints: the rank number and the name on a ranked row,
+    /// the saved name on a row no entry ranks, and the heading's own text.
+    #[must_use]
+    pub(super) fn label(&self) -> String {
+        match self {
+            Self::Ranked { rank, row } => format!("{rank}. {}", row.name),
+            Self::NotRanked(row) => row.name.clone(),
+            Self::Heading => NOT_RANKED.to_owned(),
+        }
+    }
+
+    /// Whether this machine reports the row's device present: `Some(false)` while
+    /// the newest state omits it, and `None` while no state arrived or the row is
+    /// the heading.
+    #[must_use]
+    fn present(&self) -> Option<bool> {
+        match self {
+            Self::Ranked { row, .. } | Self::NotRanked(row) => row.present,
+            Self::Heading => None,
+        }
+    }
+
+    /// The key a press and a drop name this row by.
+    #[must_use]
+    pub(super) fn key(&self) -> GuiRowKey {
+        self.device()
+            .map_or_else(|| GuiRowKey::new(HEADING), row_key)
+    }
 }
 
 /// The card's rows, in paint order (design D8): the ranked rows with their rank
@@ -57,28 +101,13 @@ pub(super) fn card_rows(card: &OutputPriorityCard) -> Vec<CardRow> {
         .ranked
         .iter()
         .enumerate()
-        .map(|(index, row)| CardRow {
-            key: row_key(&row.device),
-            device: Some(row.device.clone()),
-            label: format!("{}. {}", index + 1, row.name),
-            present: row.present,
-            ranked: true,
+        .map(|(index, row)| CardRow::Ranked {
+            rank: index + 1,
+            row: row.clone(),
         })
         .collect();
-    rows.push(CardRow {
-        key: GuiRowKey::new(HEADING),
-        device: None,
-        label: NOT_RANKED.to_owned(),
-        present: None,
-        ranked: false,
-    });
-    rows.extend(card.not_ranked.iter().map(|row| CardRow {
-        key: row_key(&row.device),
-        device: Some(row.device.clone()),
-        label: row.name.clone(),
-        present: row.present,
-        ranked: false,
-    }));
+    rows.push(CardRow::Heading);
+    rows.extend(card.not_ranked.iter().cloned().map(CardRow::NotRanked));
     rows
 }
 
@@ -108,16 +137,16 @@ pub(super) fn card_data(blocks: Vec<SettingsCardBlock>) -> SettingsCardData {
 /// on it.
 #[must_use]
 pub(super) fn row_data(row: &CardRow, divider: bool, cursor: bool) -> SettingsRowData {
-    let mut data = SettingsRowData::new(row.label.clone())
+    let mut data = SettingsRowData::new(row.label())
         .divider(divider)
         .cursor(cursor);
-    if row.present == Some(false) {
+    if row.present() == Some(false) {
         data = data.slot(SettingsRowSlot::Text(SettingsRowText::new(
             OFF,
             SettingsInk::Muted,
         )));
     }
-    if row.device.is_none() {
+    if row.device().is_none() {
         data = data.ink(SettingsInk::Muted);
     }
     data

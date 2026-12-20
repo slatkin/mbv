@@ -133,7 +133,7 @@ impl CardDrag {
     /// The press of the card's row at `index` (design D8), `None` on a row that
     /// names no device: the "Not ranked" heading takes no press.
     pub(super) fn press(&self, rows: &Rc<[CardRow]>, index: usize) -> Option<SettingsRowPress> {
-        rows.get(index)?.device.as_ref()?;
+        rows.get(index)?.device()?;
         let drag = self.clone();
         let rows = Rc::clone(rows);
         Some(Callback::new(
@@ -160,8 +160,8 @@ impl CardDrag {
         if !plain_primary(event) {
             return;
         }
-        let pressed = row.key.clone();
-        let preview = DragPreview::of(None, row.label.clone(), None, 1);
+        let pressed = row.key();
+        let preview = DragPreview::of(None, row.label(), None, 1);
         let sender: Rc<dyn Fn(GuiListDrop)> = {
             let drag = self.clone();
             let carried_rows = Rc::clone(rows);
@@ -235,12 +235,8 @@ pub(super) fn table(rows: &[CardRow], height: f32) -> RowBoxes {
     rows.iter()
         .enumerate()
         .map(|(index, row)| {
-            RowBox::new(
-                row.key.clone(),
-                span(index) * height,
-                height,
-                Some(row.key.clone()),
-            )
+            let key = row.key();
+            RowBox::new(key.clone(), span(index) * height, height, Some(key))
         })
         .collect::<Vec<_>>()
         .into()

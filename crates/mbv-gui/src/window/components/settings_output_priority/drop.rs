@@ -23,16 +23,19 @@ pub(super) fn act(
     pressed: &GuiRowKey,
     anchor: &GuiRowAnchor,
 ) -> Option<GuiSettingsCommand> {
-    let pressed_row = rows.iter().find(|row| &row.key == pressed)?;
-    let device = pressed_row.device.clone()?;
+    let pressed_row = rows.iter().find(|row| row.key() == *pressed)?;
+    let device = pressed_row.device()?.clone();
     let edge = edge_of(rows, anchor)?;
-    let ranked = rows.iter().filter(|row| row.ranked).count();
+    let ranked = rows.iter().filter(|row| row.ranked()).count();
     if edge > ranked {
         return pressed_row
-            .ranked
+            .ranked()
             .then_some(GuiSettingsCommand::RemoveOutputDevice { device });
     }
-    let own = rows.iter().take(ranked).position(|row| &row.key == pressed);
+    let own = rows
+        .iter()
+        .take(ranked)
+        .position(|row| row.key() == *pressed);
     let position = own.map_or(edge, |own| edge - usize::from(edge > own));
     if own == Some(position) {
         return None;
@@ -57,5 +60,5 @@ fn edge_of(rows: &[CardRow], anchor: &GuiRowAnchor) -> Option<usize> {
 
 /// The table's index of the row at `key`.
 fn index_of(rows: &[CardRow], key: &GuiRowKey) -> Option<usize> {
-    rows.iter().position(|row| &row.key == key)
+    rows.iter().position(|row| row.key() == *key)
 }

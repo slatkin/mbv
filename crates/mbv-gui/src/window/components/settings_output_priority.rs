@@ -66,7 +66,7 @@ pub(crate) fn OutputPriorityCardView(card: OutputPriorityCard, cursor: Option<St
             let data = row_data(
                 row,
                 index < last,
-                cursor.as_deref() == Some(row.key.as_str()),
+                cursor.as_deref() == Some(row.key().as_str()),
             );
             let data = match drag.press(&rows, index) {
                 Some(press) => data.onpress(press),
