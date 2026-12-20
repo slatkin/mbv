@@ -517,11 +517,14 @@ fn dispatch_ctrl_command(
         // this dispatcher (`control_events::handle_ctrl_event`, add-gui-pin-window
         // D12); a direct caller has no registry to record it in, so it is a no-op here.
         CtrlCmd::ApplyServiceSetup { .. } | CtrlCmd::ReportPinnedWindow { .. } => {}
-        // The Local Owner handles both output-device commands in the event
-        // loop, next to the output-device host they drive (output-priority
-        // task 6.3, design D1).
-        CtrlCmd::ChooseOutputDevice { .. } | CtrlCmd::ApplyOutputPriority => {
-            log_output_devices_outside_loop();
+        // The Local Owner's host sits on the event loop, so the two commands
+        // are checked against the peer's `output-devices` capability here and
+        // handed to the loop as one event (output-priority design D1, D6).
+        CtrlCmd::ChooseOutputDevice { sink_name } => {
+            crate::output_devices_control::choose_output_device(ctx, sink_name);
+        }
+        CtrlCmd::ApplyOutputPriority => {
+            crate::output_devices_control::apply_output_priority(ctx);
         }
         CtrlCmd::ApplySnapclientSetup { revision } => {
             crate::snapclient::handle_apply_snapclient_setup(ctx, revision);
@@ -750,13 +753,6 @@ fn log_owner_action_outside_loop() {
 /// `CtrlContext` does not carry.
 fn log_output_selection_outside_loop() {
     tracing::debug!(name: "daemon.ctrl_select_output.ignored", target: "daemon", "ignoring an output selection outside the event-loop selection path");
-}
-
-/// Documented no-op: the output-device host lives on the event loop, which
-/// `CtrlContext` does not carry, so both output-device commands wait for it
-/// (output-priority task 6.3, design D1).
-fn log_output_devices_outside_loop() {
-    tracing::debug!(name: "daemon.ctrl_output_devices.ignored", target: "daemon", "ignoring an output-device command outside the event-loop output path");
 }
 
 /// Documented no-op: a route switch hands an active run to another playback

@@ -140,6 +140,14 @@ pub(super) enum DaemonEvent {
     /// the notify box the loop subscribed, so this event carries no state: the
     /// loop asks the host for the newest one.
     OutputDevicesChanged,
+    /// A peer's `CtrlCmd::ChooseOutputDevice` request, carrying the sink it
+    /// chose (output-priority design D6). The command arrives at the loop for
+    /// the reason `OutputDevicesChanged` does: the host sits there, and the
+    /// ctrl dispatcher does not hold it.
+    ChooseOutputDevice(Option<String>),
+    /// A peer's `CtrlCmd::ApplyOutputPriority` request (output-priority design
+    /// D5): the loop rereads the committed ranking and hands it to the host.
+    ApplyOutputPriority,
     Shutdown,
 }
 

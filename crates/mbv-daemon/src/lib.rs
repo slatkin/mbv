@@ -98,6 +98,7 @@ pub(crate) use audiobookshelf::{
 mod subsonic;
 pub(crate) use subsonic::install_daemon_subsonic_context;
 mod control;
+mod output_devices_control;
 pub(crate) mod snapclient;
 pub(crate) use control::{
     CtrlContext, finish_queue_command, handle_ctrl_for_role, owner_admin_transport_allowed,

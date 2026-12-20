@@ -4,9 +4,22 @@
 //! Split from `ctrl.rs` so the registry stays under the file-length bound; the
 //! methods reach the registry's own fields, which its submodules share.
 
-use super::{Capability, CtrlClients, CtrlEvent, CtrlSender, send_to, serialize_ctrl_event};
+use super::{
+    Capability, CtrlClientId, CtrlClients, CtrlEvent, CtrlSender, send_to, serialize_ctrl_event,
+};
 
 impl CtrlClients {
+    /// Whether the peer `id` advertised `output-devices` at its `Hello`
+    /// (output-priority design D6): only such a peer may send
+    /// `ChooseOutputDevice` or `ApplyOutputPriority`, and only such a peer
+    /// receives this machine's state.
+    pub(crate) fn supports_output_devices(&self, id: CtrlClientId) -> bool {
+        self.connection
+            .iter()
+            .find(|client| client.id == id)
+            .is_some_and(|client| client.capabilities.output_devices.is_supported())
+    }
+
     /// Stores `state` as the newest output-device state and sends it to every
     /// peer that advertised `output-devices`, skipping a state equal to the
     /// stored one: the output worker publishes on every registry event, so the

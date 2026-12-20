@@ -19,6 +19,9 @@ impl DaemonLoop {
     /// that started no host publishes the unreachable state once instead, so a
     /// peer that attaches still learns that `PipeWire` is unreachable.
     pub(crate) fn start_output_devices(&mut self) {
+        // The saved settings the run starts on (design D5, D7), handed over
+        // before the first state is published.
+        self.start_output_settings();
         if let Some(host) = &self.output_devices {
             // The merged sender is `Send` but not `Sync`, and the one box the
             // host keeps must be both: the worker calls it from its own

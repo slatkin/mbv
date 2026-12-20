@@ -261,6 +261,14 @@ impl DaemonLoop {
                 EventOutcome::CONTINUE
             }
             DaemonEvent::OutputDevicesChanged => self.handle_output_devices_changed(),
+            DaemonEvent::ChooseOutputDevice(sink_name) => {
+                self.apply_chosen_sink(sink_name);
+                EventOutcome::CONTINUE
+            }
+            DaemonEvent::ApplyOutputPriority => {
+                self.apply_saved_priority();
+                EventOutcome::CONTINUE
+            }
             DaemonEvent::EmbySession(event) => {
                 // The queue-end continuation's adoption appends a slot, so the
                 // outcome marks the owner queue dirty and persists it
@@ -325,6 +333,10 @@ impl DaemonLoop {
                 if let Some(state) = crate::snapclient::toggle_play_here(self.snapclient.as_deref())
                 {
                     self.snapclient_tray.publish(state);
+                    // The toggle just applied the supervisor's setting, so the
+                    // output worker's Snapclient match follows it
+                    // (output-priority design D7).
+                    self.sync_snapclient_match();
                 }
             }
             mbv_ctrl::TransportCommand::Step(direction) => {

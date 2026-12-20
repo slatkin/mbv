@@ -16,33 +16,50 @@ use crate::ctrl::{Capability, CtrlConnectionRole, PeerHelloCapabilities};
 /// The one notify box the daemon subscribes, held until a test fires it.
 type NotifyBox = Arc<Mutex<Option<Box<dyn Fn() + Send + Sync>>>>;
 
-/// A stub output-device host (design D1): the state a test sets, and the one
-/// notify box the daemon hands it. It starts no worker and reaches no audio
-/// server.
-struct StubHost {
+/// One call the daemon made on the stub host, in the order it made it
+/// (output-priority row 6.3).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum HostCall {
+    Choose(Option<String>),
+    SetPriority(Vec<mbv_config::PriorityDevice>),
+    SetSnapclientMatch(bool),
+}
+
+/// A stub output-device host (design D1): the state a test sets, the one
+/// notify box the daemon hands it, and the calls it received. It starts no
+/// worker and reaches no audio server.
+pub(super) struct StubHost {
     state: Arc<Mutex<OutputDevicesState>>,
     notify: NotifyBox,
+    calls: Arc<Mutex<Vec<HostCall>>>,
 }
 
 /// The test side of a [`StubHost`]: changes the state the next read reports,
-/// and fires the notify box the daemon subscribed.
+/// fires the notify box the daemon subscribed, and reads the calls it received.
 #[derive(Clone)]
-struct StubHandle {
+pub(super) struct StubHandle {
     state: Arc<Mutex<OutputDevicesState>>,
     notify: NotifyBox,
+    calls: Arc<Mutex<Vec<HostCall>>>,
 }
 
 impl StubHost {
     /// A host that reports `state`, and the handle that drives it.
-    fn new(state: OutputDevicesState) -> (Self, StubHandle) {
+    pub(super) fn new(state: OutputDevicesState) -> (Self, StubHandle) {
         let state = Arc::new(Mutex::new(state));
         let notify = Arc::default();
+        let calls = Arc::default();
         (
             Self {
                 state: Arc::clone(&state),
                 notify: Arc::clone(&notify),
+                calls: Arc::clone(&calls),
             },
-            StubHandle { state, notify },
+            StubHandle {
+                state,
+                notify,
+                calls,
+            },
         )
     }
 }
@@ -56,11 +73,23 @@ impl OutputDeviceHost for StubHost {
         *self.notify.lock().unwrap() = Some(notify);
     }
 
-    fn choose(&self, _sink_name: Option<String>) {}
+    fn choose(&self, sink_name: Option<String>) {
+        self.calls.lock().unwrap().push(HostCall::Choose(sink_name));
+    }
 
-    fn set_priority(&self, _ranking: Vec<mbv_config::PriorityDevice>) {}
+    fn set_priority(&self, ranking: Vec<mbv_config::PriorityDevice>) {
+        self.calls
+            .lock()
+            .unwrap()
+            .push(HostCall::SetPriority(ranking));
+    }
 
-    fn set_snapclient_match(&self, _on: bool) {}
+    fn set_snapclient_match(&self, on: bool) {
+        self.calls
+            .lock()
+            .unwrap()
+            .push(HostCall::SetSnapclientMatch(on));
+    }
 }
 
 impl StubHandle {
@@ -75,11 +104,16 @@ impl StubHandle {
         let notify = notify.as_ref().expect("the daemon subscribed the host");
         notify();
     }
+
+    /// The calls the daemon made on the host, in the order it made them.
+    pub(super) fn calls(&self) -> Vec<HostCall> {
+        self.calls.lock().unwrap().clone()
+    }
 }
 
 /// A state with these sinks present, the first one default, and `PipeWire`
 /// reachable.
-fn state_with(sinks: &[&str]) -> OutputDevicesState {
+pub(super) fn state_with(sinks: &[&str]) -> OutputDevicesState {
     OutputDevicesState {
         sinks: sinks
             .iter()
@@ -97,10 +131,13 @@ fn state_with(sinks: &[&str]) -> OutputDevicesState {
 }
 
 /// A ctrl peer that advertised `output-devices` per `capability` at its Hello,
-/// as the accept path records it.
-fn connect_peer(clients: &ClientRegistry, capability: Capability) -> mpsc::Receiver<CtrlOutbound> {
+/// as the accept path records it, and its connection id.
+pub(super) fn connect_peer(
+    clients: &ClientRegistry,
+    capability: Capability,
+) -> (CtrlClientId, mpsc::Receiver<CtrlOutbound>) {
     let (tx, rx) = mpsc::channel();
-    clients.lock().unwrap().connect_with_role(
+    let id = clients.lock().unwrap().connect_with_role(
         tx,
         CtrlTransport::Local,
         true,
@@ -111,7 +148,7 @@ fn connect_peer(clients: &ClientRegistry, capability: Capability) -> mpsc::Recei
         },
         CtrlConnectionRole::Client,
     );
-    rx
+    (id, rx)
 }
 
 /// Spawns a ctrl session over a socket pair, as the ctrl accept path does, with
@@ -182,6 +219,9 @@ fn seeded_state(reader: &mut BufReader<UnixStream>) -> OutputDevicesState {
 /// after one change, and nothing when a change repeats the state it holds.
 #[test]
 fn a_capable_peer_gets_the_state_on_handshake_and_on_change() {
+    // The start reads the saved ranking and Snapclient match from the scratch
+    // config, not from a real one (output-priority row 6.3).
+    let _guard = mbv_config::TestStateDirGuard::new();
     let mut t = test_loop_with_queue(crate::DaemonRole::Local, Vec::new(), 0);
     let (host, stub) = StubHost::new(state_with(&["sink-a"]));
     t.event_loop.output_devices = Some(Box::new(host));
@@ -203,7 +243,7 @@ fn a_capable_peer_gets_the_state_on_handshake_and_on_change() {
         "the handshake seeds the current state"
     );
     // Change: a peer that is already attached receives the new state.
-    let attached = connect_peer(&t.event_loop.ctrl_clients, Capability::Supported);
+    let (_attached_id, attached) = connect_peer(&t.event_loop.ctrl_clients, Capability::Supported);
     stub.set_state(state_with(&["sink-a", "sink-b"]));
     assert_eq!(
         t.event_loop.handle_event(DaemonEvent::OutputDevicesChanged),
@@ -227,12 +267,16 @@ fn a_capable_peer_gets_the_state_on_handshake_and_on_change() {
 /// receives the change.
 #[test]
 fn a_peer_without_the_capability_gets_nothing() {
+    // The start reads the saved ranking and Snapclient match from the scratch
+    // config, not from a real one (output-priority row 6.3).
+    let _guard = mbv_config::TestStateDirGuard::new();
     let mut t = test_loop_with_queue(crate::DaemonRole::Local, Vec::new(), 0);
     let (host, stub) = StubHost::new(state_with(&["sink-a"]));
     t.event_loop.output_devices = Some(Box::new(host));
     t.event_loop.start_output_devices();
-    let incapable = connect_peer(&t.event_loop.ctrl_clients, Capability::Unsupported);
-    let capable = connect_peer(&t.event_loop.ctrl_clients, Capability::Supported);
+    let (_incapable_id, incapable) =
+        connect_peer(&t.event_loop.ctrl_clients, Capability::Unsupported);
+    let (_capable_id, capable) = connect_peer(&t.event_loop.ctrl_clients, Capability::Supported);
     stub.set_state(state_with(&["sink-a", "sink-b"]));
     assert_eq!(
         t.event_loop.handle_event(DaemonEvent::OutputDevicesChanged),

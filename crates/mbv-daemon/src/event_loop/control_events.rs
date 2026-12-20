@@ -113,6 +113,10 @@ impl DaemonLoop {
         }
         if refresh_snapclient_tray {
             crate::snapclient::publish_saved_state(&self.snapclient_tray);
+            // The command reread the committed config, the same read the
+            // supervisor's setting comes from, so the output worker's
+            // Snapclient match follows it (output-priority design D7).
+            self.sync_snapclient_match();
         }
         if persist_after_command {
             return EventOutcome::DIRTY;
