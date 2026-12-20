@@ -5,8 +5,10 @@
 //! because `zbus` is asynchronous. The watcher reads
 //! `org.freedesktop.DBus.ObjectManager.GetManagedObjects` once, follows
 //! `InterfacesAdded`, `InterfacesRemoved`, and `PropertiesChanged`, and
-//! publishes the filtered list through [`BluezWatcher`]. A missing system bus
-//! or a bus without `org.bluez` publishes an empty list and logs one warning.
+//! publishes the filtered list through [`BluezWatcher`]. A watch that cannot
+//! open, and one that ends or errors, publishes an empty list and opens again
+//! after a bounded backoff: `org.bluez` may start after this process, restart, or
+//! leave the bus, and the thread lives for the whole run.
 //!
 //! Non-test builds only, as the MPRIS publisher is: no test may touch the real
 //! system bus. The filter and the property merge this module feeds are plain
@@ -16,6 +18,7 @@ use std::collections::HashMap;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
+use std::time::Duration;
 
 use zbus::export::futures_core::Stream;
 use zbus::message::Message;
@@ -36,6 +39,17 @@ const OBJECT_MANAGER: &str = "org.freedesktop.DBus.ObjectManager";
 /// The interface that announces one object's changed properties.
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
+/// The bus driver, which announces the owners of the names on the bus.
+const BUS_DAEMON: &str = "org.freedesktop.DBus";
+
+/// The path of the bus driver's own object.
+const BUS_PATH: &str = "/org/freedesktop/DBus";
+
+/// How long the watcher waits before it opens the watch again, and the longest
+/// wait the doubling backoff reaches.
+const RECONNECT_DELAY: Duration = Duration::from_secs(1);
+const MAX_RECONNECT_DELAY: Duration = Duration::from_secs(60);
+
 /// One object's property values, as the bus delivers them.
 type PropertyMap = HashMap<String, OwnedValue>;
 
@@ -48,8 +62,13 @@ type ManagedObjects = HashMap<OwnedObjectPath, Interfaces>;
 /// The newest state of each device, keyed by its object path.
 type Devices = HashMap<String, DeviceState>;
 
-/// The signal stream and the device states it describes, once the watch opens.
-type Opened = (MessageStream, Devices);
+/// One open watch: the bus signals, the `org.bluez` owner changes, and the
+/// device states the signals have built.
+struct Watch {
+    signals: MessageStream,
+    owner: MessageStream,
+    devices: Devices,
+}
 
 /// A live handle to the watcher's published device list.
 ///
@@ -98,29 +117,51 @@ pub fn spawn_watcher(on_change: impl Fn() + Send + 'static) -> BluezWatcher {
     BluezWatcher { devices }
 }
 
-/// Follows `org.bluez` until the bus drops, publishing after each message.
+/// Follows `org.bluez` for the life of the process.
+///
+/// A watch that cannot open, and one that ends or errors, publishes an empty
+/// list and opens again after a doubling backoff of up to
+/// [`MAX_RECONNECT_DELAY`]: the system bus may come up after this process, and
+/// `org.bluez` may start, restart, or leave with the devices it described.
 async fn run(cell: Arc<Mutex<Vec<PairedAudioDevice>>>, on_change: impl Fn()) {
-    match open().await {
-        Ok((mut stream, devices)) => follow(&mut stream, devices, &cell, &on_change).await,
-        Err(error) => {
-            publish(&cell, Vec::new(), &on_change);
-            tracing::warn!(
-                name: "bluez.watch.unavailable",
-                target: "bluez",
-                error = %error,
-                "no BlueZ on the system bus; publishing no Bluetooth devices"
-            );
+    let mut wait = RECONNECT_DELAY;
+    loop {
+        match open().await {
+            Ok(mut watch) => {
+                // A watch that opened reached the bus: the next one starts over.
+                wait = RECONNECT_DELAY;
+                follow(&mut watch, &cell, &on_change).await;
+                tracing::warn!(
+                    name: "bluez.watch.ended",
+                    target: "bluez",
+                    "the BlueZ watch ended; opening it again"
+                );
+            }
+            Err(error) => {
+                tracing::warn!(
+                    name: "bluez.watch.unavailable",
+                    target: "bluez",
+                    error = %error,
+                    "no BlueZ on the system bus; publishing no Bluetooth devices"
+                );
+            }
         }
+        // No watch: the list describes a service that is gone, so it is empty
+        // until the watch opens again.
+        publish(&cell, Vec::new(), &on_change);
+        tokio::time::sleep(wait).await;
+        wait = (wait * 2).min(MAX_RECONNECT_DELAY);
     }
 }
 
-/// Opens the watch: the signal stream first, then the objects it describes.
+/// Opens the watch: the streams first, then the objects they describe.
 ///
-/// The stream is created before the initial call, so a change made while the
+/// The streams are created before the initial call, so a change made while the
 /// two run is queued rather than missed.
-async fn open() -> zbus::Result<Opened> {
+async fn open() -> zbus::Result<Watch> {
     let connection = zbus::Connection::system().await?;
-    let stream = MessageStream::for_match_rule(bluez_signals()?, &connection, None).await?;
+    let signals = MessageStream::for_match_rule(bluez_signals()?, &connection, None).await?;
+    let owner = MessageStream::for_match_rule(owner_changes()?, &connection, None).await?;
     let reply = connection
         .call_method(
             Some(BLUEZ),
@@ -138,7 +179,11 @@ async fn open() -> zbus::Result<Opened> {
             Some((path.as_str().to_owned(), state))
         })
         .collect();
-    Ok((stream, devices))
+    Ok(Watch {
+        signals,
+        owner,
+        devices,
+    })
 }
 
 /// The one match rule that selects every signal `org.bluez` emits.
@@ -150,20 +195,40 @@ fn bluez_signals() -> zbus::Result<zbus::OwnedMatchRule> {
         .into())
 }
 
-/// Applies every message to `devices` and publishes the filtered list.
+/// The one match rule that selects `org.bluez` taking or losing its name: with no
+/// owner, the devices the watch holds describe a service that is gone.
+fn owner_changes() -> zbus::Result<zbus::OwnedMatchRule> {
+    Ok(MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .sender(BUS_DAEMON)?
+        .interface(BUS_DAEMON)?
+        .member("NameOwnerChanged")?
+        .path(BUS_PATH)?
+        .arg(0, BLUEZ)?
+        .build()
+        .into())
+}
+
+/// Applies every message to the watch's devices and publishes the filtered list,
+/// until the bus closes or `org.bluez` changes owner.
 async fn follow(
-    stream: &mut MessageStream,
-    mut devices: Devices,
+    watch: &mut Watch,
     cell: &Arc<Mutex<Vec<PairedAudioDevice>>>,
     on_change: &impl Fn(),
 ) {
-    publish(cell, audio_devices(&devices), on_change);
-    while let Some(message) = next_message(stream).await {
-        let Ok(message) = message else {
-            break;
+    publish(cell, audio_devices(&watch.devices), on_change);
+    loop {
+        let next = tokio::select! {
+            message = next_message(&mut watch.signals) => message,
+            // Either `org.bluez` left the bus or it took the name again: its
+            // devices are re-read, so this watch is done.
+            _ = next_message(&mut watch.owner) => return,
         };
-        apply_message(&mut devices, &message);
-        publish(cell, audio_devices(&devices), on_change);
+        let Some(Ok(message)) = next else {
+            return;
+        };
+        apply_message(&mut watch.devices, &message);
+        publish(cell, audio_devices(&watch.devices), on_change);
     }
 }
 
