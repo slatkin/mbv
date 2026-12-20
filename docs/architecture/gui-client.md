@@ -266,10 +266,12 @@ The inner edge (`src/window/pin/edge_handle.rs`) resizes the pinned window and
 switches its view. A Queue view drag holds to 400..800 px, and a pointer past
 800 px plus `SNAP_PULL_PX` (48 px) switches to the Full view. A Full view drag
 holds to the Full view's width range, and a pointer below the Full view's
-minimum less 48 px switches to the Queue view. A snap keeps the pick and spends
-the drag, so the rest of that press changes no width, and the release saves the
-last accepted width for the view the drag started in. The size effect then
-sends the new view's width.
+minimum less 48 px switches to the Queue view. A snap keeps the pick, saves the
+drag's last accepted width for the view it started in, and only then switches
+the view, so the view that shows next reads the width the drag reached instead
+of the one the store held before it. A snap also spends the drag, so the rest of
+that press changes no width, and the release saves only a drag no snap spent.
+The size effect then sends the new view's width.
 
 ## The Tray's Pin and Unpin
 

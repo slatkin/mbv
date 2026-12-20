@@ -217,6 +217,33 @@ fn a_move_that_clamps_to_the_last_accepted_width_sends_no_set_size() {
 }
 
 /// Contract (spec gui-pin-window, *The inner edge resizes the pinned window*;
+/// design D8): a Queue drag past the pull saves the 800 px the host accepted
+/// before the pin switches to the Full view, so the Full view reads the width
+/// the drag reached instead of the one the store held before it. Nothing is
+/// released here.
+#[test]
+fn a_snap_saves_the_accepted_width_before_the_view_switches() {
+    let host = RecordingHost::default();
+    let mut fixture = built(host.clone());
+    let (x, y) = fixture.centre();
+    fixture.pointer(PointerKind::Down, x, y);
+    fixture.poll_until_idle();
+    fixture.pointer(PointerKind::Move, x + 400.0, y);
+    fixture.poll_until_idle();
+    fixture.pointer(PointerKind::Move, x + 500.0, y);
+    fixture.poll_until_idle();
+
+    assert_eq!(
+        fixture.pin_state(),
+        PinState::Pinned {
+            view: PinnedView::Full,
+            pick: MiniView::Queue
+        }
+    );
+    assert_eq!(fixture.saved_queue_width(), Some(800.0));
+}
+
+/// Contract (spec gui-pin-window, *The inner edge resizes the pinned window*;
 /// design D8): a Queue drag past the pull switches the pin state to the Full
 /// view with the pick unchanged and spends the drag, so the rest of that press
 /// sends no width and the release saves the 800 px the drag accepted before the

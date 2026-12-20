@@ -202,9 +202,11 @@ impl DragEnv {
     }
 
     /// Snaps the drag under way to the view `raw` pulls to, when it pulls to one
-    /// (design D8). The pin state switches view with the pick unchanged, and the
-    /// drag turns spent, so every later move of the press changes nothing while
-    /// the last accepted width stays for the release to save.
+    /// (design D8). The last accepted width saves for the view the drag resized
+    /// before the pin state switches view, so the view that shows next reads the
+    /// width the drag reached instead of the width the store held before it. The
+    /// pin state switches view with the pick unchanged, and the drag turns
+    /// spent, so every later move of the press changes nothing.
     fn snap(&self, active: &mut ActiveDrag, raw: f32, dragged: &DraggedWidths) -> bool {
         let Some(view) = pinned_drag_snap(active.view, raw, dragged) else {
             return false;
@@ -213,11 +215,26 @@ impl DragEnv {
         let PinState::Pinned { pick, .. } = state else {
             return false;
         };
+        self.save_width(*active);
         active.spent = true;
         self.set_drag(Some(*active));
         let mut pin = self.pin;
         pin.set(PinState::Pinned { view, pick });
         true
+    }
+
+    /// Saves the drag's last accepted width for the view it resized (design D8),
+    /// unless no move changed it. A release saves through here, and so does a
+    /// snap, before it switches the view.
+    fn save_width(&self, active: ActiveDrag) {
+        if active.last_accepted.to_bits() == active.start_width.to_bits() {
+            return;
+        }
+        let mut widths = self.widths.clone();
+        match active.view {
+            PinnedView::Queue => widths.drag_pinned_queue_width(active.last_accepted),
+            PinnedView::Full => widths.drag_full_view_width(active.last_accepted),
+        }
     }
 
     /// Sends one raw target to the host, clamped first (design D8). A target
@@ -269,8 +286,9 @@ impl DragEnv {
 
     /// Ends the drag on a release or a capture the system takes. A target the
     /// moves left pending goes to the host once more, then the last accepted
-    /// width saves through the store for the view it resized (design D8). A
-    /// width no move changed saves nothing.
+    /// width saves for the view it resized (design D8). A width no move changed
+    /// saves nothing, and a snap already saved its width, so the release saves
+    /// it no second time.
     fn finish(&self) {
         if self.drag.peek().is_none() {
             return;
@@ -281,12 +299,8 @@ impl DragEnv {
         let Some(active) = *self.drag.peek() else {
             return;
         };
-        if active.last_accepted.to_bits() != active.start_width.to_bits() {
-            let mut widths = self.widths.clone();
-            match active.view {
-                PinnedView::Queue => widths.drag_pinned_queue_width(active.last_accepted),
-                PinnedView::Full => widths.drag_full_view_width(active.last_accepted),
-            }
+        if !active.spent {
+            self.save_width(active);
         }
         self.set_drag(None);
     }
