@@ -1,0 +1,23 @@
+{
+  "OutputDevices": {
+    "chosen": {
+      "sink_name": "bluez_output.F4_2B_7D_11_33_6D.1",
+      "source": "User"
+    },
+    "default_sink": "bluez_output.F4_2B_7D_11_33_6D.1",
+    "paired_bluetooth": [
+      {
+        "address": "F4:2B:7D:11:33:6D",
+        "name": "WH-1000XM5"
+      }
+    ],
+    "pipewire": "Reachable",
+    "sinks": [
+      {
+        "bluetooth_address": "F4:2B:7D:11:33:6D",
+        "description": "WH-1000XM5 Stereo",
+        "name": "bluez_output.F4_2B_7D_11_33_6D.1"
+      }
+    ]
+  }
+}
