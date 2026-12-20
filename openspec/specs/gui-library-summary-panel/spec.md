@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the fixed, always-open tabbed summary panel mounted at the top of eligible GUI Library destinations: its summary tabs, fixed height across Carousel and List modes, mouse-driven single-card stepping carousel, scrollable five-row list view, toolbar controls, item actions, and per-library persistence.
+Defines the fixed, always-open tabbed summary panel mounted at the top of eligible GUI Library destinations: its summary tabs, fixed height across Carousel and List modes, single-card stepping carousel, scrollable five-row list view, toolbar controls, item actions, and per-library persistence.
 
 ## Related
 
@@ -113,7 +113,7 @@ The summary panel's content area SHALL maintain one fixed height regardless of w
 
 ### Requirement: Carousel mode shows at least three cards responsively and steps one item at a time
 
-In Carousel mode, the summary panel SHALL show a horizontal strip of media-shaped cards displaying at least three cards at a time and adding more cards as panel width grows. Navigation SHALL be mouse-driven: previous and next controls and mouse wheel over the carousel SHALL step one item at a time and SHALL advance the selected item and Hero accordingly, while clicking any visible card SHALL select it directly.
+In Carousel mode, the summary panel SHALL show a horizontal strip of media-shaped cards displaying at least three cards at a time and adding more cards as panel width grows. The previous and next controls, the mouse wheel over the carousel, and the bare `Left` and `Right` arrows while the pointer rests anywhere over the strip SHALL step one item at a time and SHALL advance the selected item and Hero accordingly, while clicking any visible card SHALL select it directly. The strip's pointer marker SHALL cover its whole visible area, both stepping gutters included, and each gesture SHALL be one step.
 
 #### Scenario: Carousel fits at least three cards and expands with width
 
@@ -134,6 +134,13 @@ In Carousel mode, the summary panel SHALL show a horizontal strip of media-shape
 - **GIVEN** a Homevideos summary panel in Carousel mode with the pointer over the carousel
 - **WHEN** the user scrolls the mouse wheel forward by one step
 - **THEN** selection advances by one item and the Hero updates to the newly selected video
+
+#### Scenario: A bare arrow anywhere over the strip steps one card
+
+- **GIVEN** a Movies summary panel in Carousel mode with the pointer resting on the strip's leading gutter, and the pointer in no other place on the strip
+- **WHEN** the user presses the Right arrow key
+- **THEN** the carousel steps one card forward and the Hero shows the newly selected movie
+- **AND** the same arrow keeps the meaning the surface under the pointer has while the pointer rests off the strip
 
 #### Scenario: Clicking a visible card selects it into the Hero
 

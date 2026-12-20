@@ -10,17 +10,22 @@
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
 
 /// The panel whose keys a GUI key names (design D2, D3): the Queue list box
-/// under the pointer, or no Queue target — the Library column is under the
-/// pointer, or nothing is.
+/// under the pointer, a Library summary panel's carousel strip under it, or no
+/// target — the Library column is under the pointer, or nothing is.
 ///
 /// The window resolves it from the pointer target ([`crate::window::pointer_target`])
 /// at every point where it sends a key to the core, and the core sets its
 /// Panel focus from it per key: `Queue` routes the key with the Queue leaf,
-/// and `None` leaves only the leafless global and transport chords.
+/// `Carousel` keeps the Library Panel focus and opens the carousel's own
+/// steps, and `None` leaves only the leafless global and transport chords.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyTarget {
     /// The Queue list box is under the pointer: the Queue's keys act.
     Queue,
+    /// A Library summary panel's carousel strip is under the pointer: the
+    /// strip takes the two bare arrows as its steps, and every other key acts
+    /// as the Library column's.
+    Carousel,
     /// No Queue target: the pointer is over the Library column, over neither
     /// panel, or outside the window.
     None,

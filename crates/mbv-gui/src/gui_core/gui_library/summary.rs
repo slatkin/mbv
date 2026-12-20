@@ -22,7 +22,8 @@ use crate::bridge::frame::list::{
     GuiRowSwitchOptionFrame,
 };
 use crate::bridge::frame::summary::{
-    GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryMode, GuiSummaryTab, GuiSummaryTabFrame,
+    GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryMode, GuiSummaryStep, GuiSummaryTab,
+    GuiSummaryTabFrame,
 };
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_config::TabIdentity;
@@ -45,6 +46,11 @@ pub(in crate::gui_core::gui_library) struct State {
     pub mode: GuiSummaryMode,
     /// Whether the panel hides its played rows.
     pub hide_played: bool,
+    /// The latest carousel step the one Keyboard Router resolved over the
+    /// strip, `None` until the first. It names no destination on its own: a
+    /// strip reads the request once and never steps on a request it has
+    /// applied.
+    pub step: Option<GuiSummaryStep>,
 }
 
 /// The panel state `destination` holds (design D6): every store keyed by the
@@ -59,6 +65,7 @@ pub(in crate::gui_core::gui_library) fn state(
         tab: gui.summary_tab(destination),
         mode: gui.summary_mode(destination),
         hide_played: gui.summary_hide_played(destination),
+        step: gui.summary_carousel_step(),
     }
 }
 
@@ -197,6 +204,7 @@ fn build(
         selected,
         rows,
         notice: None,
+        step: state.step,
     }
 }
 

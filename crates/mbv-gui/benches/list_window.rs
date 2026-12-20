@@ -164,6 +164,7 @@ fn pointer() -> PointerTarget {
         zone: None,
         list: Some(PointerList::Neutral(GuiListId::new(LIST))),
         row: None,
+        carousel: None,
     }
 }
 

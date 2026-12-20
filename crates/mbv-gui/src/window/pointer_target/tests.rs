@@ -11,7 +11,12 @@ fn ancestor<'a>(
     list: Option<&'a str>,
     row: Option<&'a str>,
 ) -> PointerAncestor<'a> {
-    PointerAncestor { zone, list, row }
+    PointerAncestor {
+        zone,
+        list,
+        row,
+        carousel: None,
+    }
 }
 
 /// An ancestor that carries no marker.
@@ -37,6 +42,7 @@ fn a_row_inside_a_list_inside_the_library_zone_names_all_three() {
             zone: Some(PointerZone::Library),
             list: Some(PointerList::Neutral(GuiListId::new("music-1"))),
             row: Some("artist-1".to_owned()),
+            carousel: None,
         }
     );
 }
@@ -55,6 +61,7 @@ fn a_node_inside_the_queue_zone_names_the_queue_alone() {
             zone: Some(PointerZone::Queue),
             list: None,
             row: None,
+            carousel: None,
         }
     );
     assert_eq!(pointer_target(&player_block), PointerTarget::default());
@@ -87,6 +94,7 @@ fn a_row_chrome_child_resolves_to_its_row() {
             zone: Some(PointerZone::Library),
             list: Some(PointerList::Neutral(GuiListId::new("album-1-tracks"))),
             row: Some("track-2".to_owned()),
+            carousel: None,
         }
     );
 }

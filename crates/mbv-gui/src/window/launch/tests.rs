@@ -328,6 +328,7 @@ fn a_pointer_target_writes_only_when_it_changes() {
         zone: Some(PointerZone::Library),
         list: Some(PointerList::Neutral(GuiListId::new("music-1"))),
         row: Some("artist-1".to_owned()),
+        carousel: None,
     };
     store.set(&doc.vdom, target.clone());
     poll_until_idle(&mut doc);
