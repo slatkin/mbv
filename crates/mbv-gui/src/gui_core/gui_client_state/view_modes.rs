@@ -43,6 +43,14 @@ impl GuiViewModes {
         }
     }
 
+    /// Install `destination`'s view unless the session already holds one: the
+    /// launch restore, where the user's own choice wins.
+    pub(crate) fn seed(&mut self, destination: TabIdentity, mode: &str) {
+        if self.get(&destination).is_none() {
+            self.set(destination, mode);
+        }
+    }
+
     /// Every entry, in first-set order.
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&TabIdentity, &str)> {
         self.entries

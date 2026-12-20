@@ -32,11 +32,9 @@ impl GuiCore {
     /// the store keeps it for a later build that knows it.
     pub(super) fn restore_gui_launch_view_modes(&mut self, state: &GuiLaunchState) {
         for saved in &state.view_modes {
-            if self.gui.view_modes.get(&saved.destination).is_none() {
-                self.gui
-                    .view_modes
-                    .set(saved.destination.clone(), &saved.mode);
-            }
+            self.gui
+                .view_modes
+                .seed(saved.destination.clone(), &saved.mode);
         }
     }
 }

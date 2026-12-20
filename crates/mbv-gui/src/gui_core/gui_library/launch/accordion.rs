@@ -13,7 +13,7 @@
 use mbv_client_core::App;
 use mbv_config::{GuiDestinationCollections, GuiLaunchCollectionTarget};
 
-use super::destinations::{destination_identity, presented_destinations};
+use super::destinations::destination_identity;
 use super::summary::names_moved_summary_band;
 use crate::gui_core::gui_library::movies_projection::is_movies_library;
 use crate::gui_core::gui_library::tabs::GuiDestinationKind;
@@ -44,16 +44,23 @@ pub(super) fn movies_lib_idx(app: &App, kind: GuiDestinationKind) -> Option<usiz
 /// The open section of each destination the tree `T` serves, under `target`
 /// (design D4): one entry per destination the session holds a section for, in
 /// catalog order — the saved file's order, never the store's — so a destination
-/// the session never opened saves nothing and opens every section closed.
+/// the session never opened saves nothing and opens every section closed. The
+/// caller hands it the presented destinations it read once, and a store that
+/// holds no open section walks none of them.
 #[must_use]
 pub(super) fn accordion_entries<T: AccordionTree>(
     app: &App,
+    presented: &[GuiDestinationKind],
     store: &GuiOpenSections<T>,
     target: GuiLaunchCollectionTarget,
     lib_of: fn(&App, GuiDestinationKind) -> Option<usize>,
 ) -> Vec<GuiDestinationCollections> {
-    presented_destinations(app)
-        .into_iter()
+    if !store.has_open() {
+        return Vec::new();
+    }
+    presented
+        .iter()
+        .copied()
         .filter_map(|kind| {
             let section = store.open(lib_of(app, kind)?)?;
             Some(GuiDestinationCollections {

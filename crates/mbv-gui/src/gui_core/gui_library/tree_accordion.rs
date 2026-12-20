@@ -15,8 +15,9 @@ use crate::bridge::frame::list::{
 };
 
 /// One letter-group tree's sections (design D1): the marker names the tree and
-/// carries the prefix its section row ids mint.
-pub trait AccordionTree {
+/// carries the prefix its section row ids mint. The `Clone + Copy` bound lets a
+/// section and its store derive their impls without bounding the marker again.
+pub trait AccordionTree: Clone + Copy {
     /// The prefix the tree's section row ids carry.
     const SECTION_PREFIX: &'static str;
 }
@@ -38,21 +39,11 @@ impl AccordionTree for MoviesTree {
 }
 
 /// One three-letter group (`A-C`..`Y-Z`) or `#` of the tree `T` holds (design
-/// D1). `Copy` and `Clone` are hand-written: the derived impls carry a
-/// `T: Copy` bound, and a section copies whatever its marker is, so the generic
-/// code that holds a section in a map reads one back.
-#[derive(Debug, PartialEq, Eq)]
+/// D1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GuiTreeSection<T: AccordionTree> {
     group: GuiLetterGroup,
     tree: PhantomData<T>,
-}
-
-impl<T: AccordionTree> Copy for GuiTreeSection<T> {}
-
-impl<T: AccordionTree> Clone for GuiTreeSection<T> {
-    fn clone(&self) -> Self {
-        *self
-    }
 }
 
 impl<T: AccordionTree> GuiTreeSection<T> {
@@ -63,12 +54,6 @@ impl<T: AccordionTree> GuiTreeSection<T> {
             group,
             tree: PhantomData,
         }
-    }
-
-    /// The three-letter group (or `#`) the section holds.
-    #[must_use]
-    pub const fn group(self) -> GuiLetterGroup {
-        self.group
     }
 
     /// The stable name the launch file saves.
@@ -89,9 +74,7 @@ impl<T: AccordionTree> GuiTreeSection<T> {
     /// The section row's own key.
     #[must_use]
     pub fn row_id(self) -> String {
-        let prefix = T::SECTION_PREFIX;
-        let key = self.key();
-        format!("{prefix}{key}")
+        format!("{}{}", T::SECTION_PREFIX, self.group.key())
     }
 
     /// The section a row key names, `None` for a row that is no section and for
@@ -113,20 +96,12 @@ impl<T: AccordionTree> GuiTreeSection<T> {
 /// every section. A library with no entry shows every section closed, which is
 /// how the tree opens.
 ///
-/// `Clone` and `Default` are hand-written: the derived impls carry a bound on
-/// the marker, and a store clones and defaults whatever tree it holds.
-#[derive(Debug)]
+/// `Default` is hand-written: a derived one would bound the marker on
+/// `Default`, and a store defaults whatever tree it holds.
+#[derive(Clone, Debug)]
 pub struct GuiOpenSections<T: AccordionTree> {
     /// The open section of each library index.
     entries: HashMap<usize, Option<GuiTreeSection<T>>>,
-}
-
-impl<T: AccordionTree> Clone for GuiOpenSections<T> {
-    fn clone(&self) -> Self {
-        Self {
-            entries: self.entries.clone(),
-        }
-    }
 }
 
 impl<T: AccordionTree> Default for GuiOpenSections<T> {
@@ -143,6 +118,13 @@ impl<T: AccordionTree> GuiOpenSections<T> {
     #[must_use]
     pub fn open(&self, lib_idx: usize) -> Option<GuiTreeSection<T>> {
         self.entries.get(&lib_idx).copied().flatten()
+    }
+
+    /// Whether any library's tree holds a section open, so the save writes an
+    /// entry and a store that holds none skips the walk.
+    #[must_use]
+    pub fn has_open(&self) -> bool {
+        self.entries.values().any(Option::is_some)
     }
 
     /// Open `section` for `lib_idx`, or every section closed when it is `None`:

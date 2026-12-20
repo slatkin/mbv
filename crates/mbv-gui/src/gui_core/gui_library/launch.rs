@@ -53,15 +53,18 @@ impl GuiCore {
     /// Hide played, or window change; nothing writes it while the window is open.
     #[must_use]
     pub fn gui_launch_state(&self) -> GuiLaunchState {
+        let presented = presented_destinations(&self.app);
         let mut collections = self.gui_launch_collections();
         collections.extend(accordion_entries(
             &self.app,
+            &presented,
             &self.gui.shows_open,
             GuiLaunchCollectionTarget::Shows,
             shows_lib_idx,
         ));
         collections.extend(accordion_entries(
             &self.app,
+            &presented,
             &self.gui.movies_open,
             GuiLaunchCollectionTarget::Movies,
             movies_lib_idx,
@@ -266,7 +269,7 @@ impl GuiCore {
         // A Shows tree's open section restores beside the dropdown entry an
         // aggregate destination also holds.
         if entry.target == GuiLaunchCollectionTarget::Shows {
-            if let GuiDestinationKind::Shows { lib_idx } = kind {
+            if let Some(lib_idx) = shows_lib_idx(&self.app, kind) {
                 restore_accordion_entry(&mut self.gui.shows_open, lib_idx, entry);
             }
             return true;
