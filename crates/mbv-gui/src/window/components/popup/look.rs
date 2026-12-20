@@ -20,9 +20,6 @@ pub(in crate::window::components::popup) enum PopupLook {
     Popover,
     /// A window-modal dialog's scrim.
     Modal,
-    /// The attach screen: the window's own pre-attach surface, with no scrim and
-    /// no card chrome.
-    Screen,
 }
 
 impl PopupLook {
@@ -34,7 +31,6 @@ impl PopupLook {
             Self::Chooser => "chooser",
             Self::Popover => "popover",
             Self::Modal => "modal",
-            Self::Screen => "screen",
         }
     }
 }

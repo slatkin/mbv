@@ -220,8 +220,9 @@ pub fn use_layout_reporter() -> LayoutReporter {
 
 impl LayoutReporter {
     /// The panel container's last reported painted size (D9): the measured
-    /// size the window picks the panel state from. Zero while no container
-    /// has reported — the pre-attach states paint no panel.
+    /// size the window picks the panel state from. Zero until the container
+    /// reports its measurement — the window opens only after the attach, so
+    /// the panel is painted on the window's first frame.
     #[must_use]
     pub fn container_size(&self) -> LayoutSize {
         self.container_size.cloned()

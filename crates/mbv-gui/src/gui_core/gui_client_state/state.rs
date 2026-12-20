@@ -67,6 +67,10 @@ pub(crate) struct HeldPin {
     /// held only so the orderly exit saves it in the GUI launch location. It is
     /// not the Client core's TUI pin state, which the TUI Client owns.
     pub(crate) pinned: bool,
+    /// Whether the window has sent its pin fact (the startup fact or an accepted
+    /// re-dock). The saved seed is not a window fact, so it is never reported to
+    /// the Owner before the window decides.
+    pub(crate) window_reported: bool,
     /// Whether the window's panel is hidden, as the window last reported it
     /// (`gui-pin-window` D12). The core reports it with the pinned fact, so the
     /// Owner's Tray can read Show or Hide.

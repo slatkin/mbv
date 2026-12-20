@@ -1,17 +1,14 @@
 //! The Owner attach campaign (design D9 of the archived `add-tauri-gui-client`): the core
-//! thread's pre-attach phase. It finds the Owner, starts one from the
-//! `mbv-owner` program when none runs, and attaches — and for every outcome
-//! that cannot attach immediately, it shows the window state that
-//! `startup::run_local_instance` gives the TUI Client, and it follows a
-//! shutting-down Owner up and parks the window on any dead end. The campaign
-//! ends when the attach succeeds or the window closes — the close arrives as
-//! a [`CoreInput::Close`], because the App's waker keeps the channel
-//! connected for the core thread's whole life.
+//! thread's phase before any window exists. It finds the Owner, starts one
+//! from the `mbv-owner` program when none runs, and attaches, and it follows a
+//! shutting-down Owner up. The campaign ends with the `App`, or with an
+//! [`AttachFailure`] that carries the report text the launch prints before it
+//! exits (`gui-attach-before-window` design D3).
 
 use std::cell::Cell;
+use std::fmt;
 use std::io;
 use std::path::Path;
-use std::sync::mpsc::{Receiver, RecvError, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use mbv_client_core::{
@@ -20,22 +17,15 @@ use mbv_client_core::{
 };
 use mbv_remote_player::RemotePlayerError;
 
-use crate::bridge::frame::GuiAttachState;
-use crate::bridge::frame::theme::GuiTheme;
-use crate::bridge::sections::{GuiSection, GuiSectionBatch};
-use crate::core_thread::{CoreInput, SectionSink};
-use crate::gui_core::GuiPinCommand;
-use crate::sections::SentRevisions;
-
 /// The wait between the shutting-down Owner's polls, as the TUI's run waits
 /// (`startup::run_local_instance`).
 const OWNER_WAIT_POLL: Duration = Duration::from_millis(100);
 
-/// How long the wait for a shutting-down Owner lasts before the window shows
-/// the still-shutting-down state, as the TUI's run waits.
+/// How long the wait for a shutting-down Owner lasts before the campaign
+/// reports the still-shutting-down text, as the TUI's run waits.
 const OWNER_WAIT_LIMIT: Duration = Duration::from_secs(10);
 
-/// The still-shutting-down state's text, as the TUI's run answers a wait that
+/// The still-shutting-down text, as the TUI's run answers a wait that
 /// outlives its deadline.
 const STILL_SHUTTING_DOWN: &str = "the local owner is still shutting down; stop the Owner with the Tray's Quit item, or end the `mbv-owner` process.";
 
@@ -48,6 +38,34 @@ fn start_failed_text(error: &RemotePlayerError) -> String {
 fn probe_failed_text(error: &io::Error) -> String {
     format!("single-instance check failed: {error}")
 }
+
+/// How the campaign ended without an `App` (`gui-attach-before-window` design
+/// D3): the report text the launch prints before it exits. It is the text the
+/// campaign's terminal state carried — the refusal text, the exclusive-owner
+/// text, the still-shutting-down text, or a start, probe, or attach failure's
+/// text.
+#[derive(Debug)]
+pub struct AttachFailure {
+    text: String,
+}
+
+impl AttachFailure {
+    /// The failure over its report text. The core thread reports its own
+    /// pre-campaign failures with it too: a runtime directory that is
+    /// missing and a configuration that does not load
+    /// (`gui-attach-before-window` design D1).
+    pub(crate) fn new(text: impl Into<String>) -> Self {
+        Self { text: text.into() }
+    }
+}
+
+impl fmt::Display for AttachFailure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+impl std::error::Error for AttachFailure {}
 
 /// One poll of a shutting-down Owner (design D9). Production checks the
 /// campaign's deadline and then probes; the tests inject the outcome. Every
@@ -67,7 +85,7 @@ pub enum OwnerWait {
     /// state verbatim.
     Attachable,
     /// The probe sees a live Owner that refuses connections: the campaign
-    /// parks the window on the refusal text, as the TUI's run does.
+    /// reports the refusal text, as the TUI's run does.
     Refused,
     /// The wait's deadline passed while the Owner still ran.
     TimedOut,
@@ -92,112 +110,45 @@ pub trait OwnerSteps {
     fn refusal_text(&self) -> String;
 }
 
-/// How the campaign ended without an `App` (design D9). The window's close
-/// arrives as a [`CoreInput::Close`]; a channel that ends without one means
-/// the same.
-#[derive(Debug)]
-pub enum CampaignEnd {
-    /// The window closed: the close arrived as a [`CoreInput::Close`], or the
-    /// channel ended.
-    Closed,
-}
-
-/// The campaign (design D9): the pre-attach states the window shows and the
-/// Owner steps that resolve them. It runs on the core thread until the attach
-/// succeeds or the window's channel disconnects.
+/// The campaign (`gui-attach-before-window` design D3): the Owner steps that
+/// resolve an attach outcome. It runs in the core thread before any window
+/// exists, so it holds no channel and no section sink, and it reports a
+/// failure as text rather than as a window state.
 pub struct AttachCampaign<'a> {
-    rx: &'a Receiver<CoreInput>,
-    sink: &'a SectionSink,
     steps: &'a dyn OwnerSteps,
     /// The wait between the shutting-down Owner's polls. Production keeps
     /// `OWNER_WAIT_POLL`; the tests zero it, so a poll step never blocks.
     poll_interval: Duration,
-    /// The revisions the campaign has sent (design D4): the attach revision
-    /// steps on each state change, and the theme revision steps when the
-    /// palette differs from the last one sent.
-    sent: SentRevisions,
-    /// The palette the last theme section carried.
-    theme_value: Option<GuiTheme>,
-    /// The window's startup pinned fact, when it arrived before the attach
-    /// (row 12.5 of `add-gui-pin-window`). The attached core applies it.
-    pinned_fact: Option<bool>,
-    /// The route availability the window reported before the attach
-    /// (`add-gui-inline-video` design D7, D8). The attached core applies it, so
-    /// a window that opened while the campaign ran still offers the route.
-    video_route_fact: Option<bool>,
 }
 
 impl<'a> AttachCampaign<'a> {
-    /// A campaign over the window's channel and section sink, with the Owner
-    /// steps that resolve its states (design D9).
+    /// A campaign over the Owner steps that resolve its outcomes (design D9).
     #[must_use]
-    pub fn new(
-        rx: &'a Receiver<CoreInput>,
-        sink: &'a SectionSink,
-        steps: &'a dyn OwnerSteps,
-    ) -> Self {
+    pub fn new(steps: &'a dyn OwnerSteps) -> Self {
         Self {
-            rx,
-            sink,
             steps,
             poll_interval: OWNER_WAIT_POLL,
-            sent: SentRevisions::default(),
-            theme_value: None,
-            pinned_fact: None,
-            video_route_fact: None,
         }
     }
 
     /// Adopts the poll wait a test pins; production keeps `OWNER_WAIT_POLL`.
-    /// A zeroed wait makes a poll's channel read non-blocking.
+    /// A zeroed wait makes the shutting-down wait's sleep return at once.
     pub fn set_poll_interval_for_test(&mut self, interval: Duration) {
         self.poll_interval = interval;
     }
 
-    /// The revisions the campaign sent, for the attached core to continue from
-    /// (design D4).
-    #[must_use]
-    pub fn sent_revisions(&self) -> SentRevisions {
-        self.sent
-    }
-
-    /// The pinned fact the window sent before the attach, if any (row 12.5 of
-    /// `add-gui-pin-window`). The attached core applies it before any queued
-    /// input.
-    #[must_use]
-    pub fn pinned_fact(&self) -> Option<bool> {
-        self.pinned_fact
-    }
-
-    /// Holds a pin fact the window sent before the attach. Only the pinned
-    /// state is kept: the other pin commands need an `App` to act on, so they
-    /// resolve to nothing, as a key does in these states.
-    fn note_pin(&mut self, command: &GuiPinCommand) {
-        if let GuiPinCommand::Pinned(pinned) = command {
-            self.pinned_fact = Some(*pinned);
-        }
-    }
-
-    /// The route availability the window reported before the attach, if any
-    /// (`add-gui-inline-video` design D7, D8). The attached core applies it, so
-    /// the window offers the route on the connection the campaign made.
-    #[must_use]
-    pub fn video_route_fact(&self) -> Option<bool> {
-        self.video_route_fact
-    }
-
     /// Runs the campaign to an attached `App` (design D9). The loop is
     /// `startup::run_local_instance`'s: probe, start an Owner when none runs,
-    /// attach, and follow the attach error up. Every terminal outcome parks
-    /// the window in its state until the window closes.
-    pub fn run(&mut self) -> Result<App, CampaignEnd> {
+    /// attach, and follow the attach error up. Every terminal outcome returns
+    /// the text of the state the TUI Client shows for it.
+    pub fn run(&self) -> Result<App, AttachFailure> {
         let program = owner_program();
         let mut state = self.initial_state()?;
         loop {
             match state {
                 OwnerState::Start => {
                     if let Err(error) = self.steps.start(&program) {
-                        return self.park(&GuiAttachState::Failed(start_failed_text(&error)));
+                        return Err(AttachFailure::new(start_failed_text(&error)));
                     }
                 }
                 // A live Owner accepts connections; attach alongside it.
@@ -209,7 +160,7 @@ impl<'a> AttachCampaign<'a> {
                     );
                 }
                 OwnerState::Refuse => {
-                    return self.park(&GuiAttachState::Refusal(self.steps.refusal_text()));
+                    return Err(AttachFailure::new(self.steps.refusal_text()));
                 }
             }
             match self.steps.attach(&program) {
@@ -221,175 +172,45 @@ impl<'a> AttachCampaign<'a> {
         }
     }
 
-    /// The first single-instance probe (design D9). A probe failure parks the
-    /// window on the TUI's single-instance text, as `find_owner_or_fatal` does.
-    fn initial_state(&mut self) -> Result<OwnerState, CampaignEnd> {
-        match self.steps.find() {
-            Ok(state) => Ok(state),
-            Err(error) => self.park(&GuiAttachState::Failed(probe_failed_text(&error))),
-        }
+    /// The first single-instance probe (design D9). A probe failure reports the
+    /// TUI's single-instance text, as `find_owner_or_fatal` does.
+    fn initial_state(&self) -> Result<OwnerState, AttachFailure> {
+        self.steps
+            .find()
+            .map_err(|error| AttachFailure::new(probe_failed_text(&error)))
     }
 
-    /// The response an attach error gets (design D9), the window form of
+    /// The response an attach error gets (design D9), the outcome form of
     /// `startup::run_local_instance`'s follow-up: wait for a shutting-down
-    /// Owner, refuse a second exclusive Client with the shared text, and park
-    /// on anything else with the exact attach-failed text. Returns the state
-    /// the loop re-runs with.
-    fn follow_up(&mut self, error: &RemotePlayerError) -> Result<OwnerState, CampaignEnd> {
+    /// Owner, refuse a second exclusive Client with the shared text, and
+    /// report anything else with the exact attach-failed text. Returns the
+    /// state the loop re-runs with.
+    fn follow_up(&self, error: &RemotePlayerError) -> Result<OwnerState, AttachFailure> {
         if error.is_owner_shutting_down() {
             return self.wait_for_owner_exit();
         }
         if error.is_exclusive_owner() {
-            return self.park(&GuiAttachState::ExclusiveRefusal(
-                exclusive_owner_refusal_text(error),
-            ));
+            return Err(AttachFailure::new(exclusive_owner_refusal_text(error)));
         }
-        self.park(&GuiAttachState::Failed(format!(
+        Err(AttachFailure::new(format!(
             "failed to attach to Owner process: {error}"
         )))
     }
 
-    /// Shows the waiting state and runs one paced poll of the shutting-down
-    /// Owner (design D9). The paced channel read comes first, as the TUI's
-    /// wait sleeps before it probes: a sync re-sends the state, a close ends
-    /// the wait, and the poll's outcome resolves one campaign step. The campaign loop re-enters the wait on the wind-down's
-    /// next shutting-down failure, so the wind-down's repeated attach
-    /// attempts pace one probe per entry, exactly as the TUI's loop re-runs
-    /// its state.
-    fn wait_for_owner_exit(&mut self) -> Result<OwnerState, CampaignEnd> {
-        let waiting = GuiAttachState::Waiting;
-        self.show(&waiting);
-        match self.rx.recv_timeout(self.poll_interval) {
-            Ok(CoreInput::Sync) => self.send(&waiting),
-            Ok(CoreInput::Close) | Err(RecvTimeoutError::Disconnected) => {
-                return Err(CampaignEnd::Closed);
-            }
-            // The pre-attach window has no App, so a Library or Settings
-            // command has nothing to apply: it is served and dropped as a key
-            // is. A layout report marks nothing and re-sends nothing. An art
-            // request answers `Missing` (design D7), so no responder is left
-            // open before the attach.
-            Ok(CoreInput::Art(request)) => (request.reply)(crate::art::ArtResponse::Missing),
-            Ok(CoreInput::Pin(command)) => self.note_pin(&command),
-            // The window's route availability is held for the attached core
-            // (`add-gui-inline-video` design D7); its answer to a run needs an
-            // `App` to send on, so it resolves to nothing here.
-            Ok(CoreInput::WindowVideoRoute { available }) => {
-                self.video_route_fact = Some(available);
-            }
-            Ok(
-                CoreInput::Layout(_)
-                | CoreInput::Key { .. }
-                | CoreInput::Wake
-                | CoreInput::PointerActivity
-                | CoreInput::OutsidePress
-                | CoreInput::Library(_)
-                | CoreInput::Settings(_)
-                | CoreInput::Playlists(_)
-                | CoreInput::Snapcast(_)
-                | CoreInput::List(_)
-                | CoreInput::Hero(_)
-                | CoreInput::Summary(_)
-                | CoreInput::PointerAct(_)
-                | CoreInput::WindowVideoCoreReply { .. },
-            )
-            | Err(RecvTimeoutError::Timeout) => {}
-        }
+    /// One paced poll of the shutting-down Owner (design D3, D9). The sleep
+    /// comes first, as the TUI's wait sleeps before it probes; a zeroed poll
+    /// interval returns at once, so no test sleeps. The campaign loop re-enters
+    /// the wait on the wind-down's next shutting-down failure, so the
+    /// wind-down's repeated attach attempts pace one probe per entry, exactly
+    /// as the TUI's loop re-runs its state.
+    fn wait_for_owner_exit(&self) -> Result<OwnerState, AttachFailure> {
+        std::thread::sleep(self.poll_interval);
         match self.steps.wait_tick() {
             OwnerWait::Exited => Ok(OwnerState::Start),
             OwnerWait::Attachable => Ok(OwnerState::Attach),
-            OwnerWait::Refused => self.park(&GuiAttachState::Refusal(self.steps.refusal_text())),
-            OwnerWait::TimedOut => {
-                self.park(&GuiAttachState::Failed(STILL_SHUTTING_DOWN.to_owned()))
-            }
-            OwnerWait::Probe(error) => {
-                self.park(&GuiAttachState::Failed(probe_failed_text(&error)))
-            }
-        }
-    }
-
-    /// Parks the window in a state that answers nothing (design D9): the run
-    /// ends only when the window closes — the close arrives as a
-    /// [`CoreInput::Close`], and a channel that ends without one means the
-    /// same. A sync re-sends the state with its theme; keys, pointer events,
-    /// and layout reports resolve to nothing. The `Ok` type is the caller's, and no call site can reach it:
-    /// the loop only ends through the close.
-    fn park<T>(&mut self, state: &GuiAttachState) -> Result<T, CampaignEnd> {
-        tracing::warn!(
-            name: "gui_core.attach_parked",
-            target: "gui_core",
-            "the attach parked the window in a dead-end state"
-        );
-        self.show(state);
-        loop {
-            match self.rx.recv() {
-                Ok(CoreInput::Sync) => self.send(state),
-                // The pre-attach window has no App, so a Library or Settings
-                // command has nothing to apply: it is served and dropped as a
-                // key is. The dead end paints no button, so a layout report
-                // carries no region the campaign resolves. An art request
-                // answers `Missing` (design D7), so no responder is left open.
-                Ok(CoreInput::Art(request)) => (request.reply)(crate::art::ArtResponse::Missing),
-                Ok(CoreInput::Pin(command)) => self.note_pin(&command),
-                Ok(CoreInput::WindowVideoRoute { available }) => {
-                    self.video_route_fact = Some(available);
-                }
-                Ok(
-                    CoreInput::Layout(_)
-                    | CoreInput::Key { .. }
-                    | CoreInput::Wake
-                    | CoreInput::PointerActivity
-                    | CoreInput::OutsidePress
-                    | CoreInput::Library(_)
-                    | CoreInput::Settings(_)
-                    | CoreInput::Playlists(_)
-                    | CoreInput::Snapcast(_)
-                    | CoreInput::List(_)
-                    | CoreInput::Hero(_)
-                    | CoreInput::Summary(_)
-                    | CoreInput::PointerAct(_)
-                    | CoreInput::WindowVideoCoreReply { .. },
-                ) => {}
-                Ok(CoreInput::Close) | Err(RecvError) => {
-                    return Err(CampaignEnd::Closed);
-                }
-            }
-        }
-    }
-
-    /// Shows a new state (design D9): the attach revision steps, so the window
-    /// replaces its attach state, and the batch goes out through `send`.
-    fn show(&mut self, state: &GuiAttachState) {
-        self.sent.attach = self.sent.attach.wrapping_add(1);
-        self.send(state);
-    }
-
-    /// Sends `state` with the theme (design D4) at its current revisions. A
-    /// state change sends it after `show` steps the attach revision; a `sync`
-    /// answers with the same revisions.
-    fn send(&mut self, state: &GuiAttachState) {
-        let theme = self.theme_section();
-        (self.sink)(GuiSectionBatch {
-            attach: Some(GuiSection {
-                revision: self.sent.attach,
-                value: Some(state.clone()),
-            }),
-            theme: Some(theme),
-            ..GuiSectionBatch::default()
-        });
-    }
-
-    /// The theme section at its current revision (design D2's compare rule):
-    /// the revision steps only when the palette differs from the last one sent.
-    fn theme_section(&mut self) -> GuiSection<GuiTheme> {
-        let value = GuiTheme::current();
-        if self.theme_value.as_ref() != Some(&value) {
-            self.sent.theme = self.sent.theme.wrapping_add(1);
-            self.theme_value = Some(value.clone());
-        }
-        GuiSection {
-            revision: self.sent.theme,
-            value,
+            OwnerWait::Refused => Err(AttachFailure::new(self.steps.refusal_text())),
+            OwnerWait::TimedOut => Err(AttachFailure::new(STILL_SHUTTING_DOWN)),
+            OwnerWait::Probe(error) => Err(AttachFailure::new(probe_failed_text(&error))),
         }
     }
 }
@@ -398,24 +219,7 @@ impl std::fmt::Debug for AttachCampaign<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AttachCampaign")
             .field("poll_interval", &self.poll_interval)
-            .field("sent", &self.sent)
             .finish_non_exhaustive()
-    }
-}
-
-/// The launch check before the window opens: this machine has an Owner the
-/// Client can attach to, or this call started one. `Err` carries the text the
-/// launch reports before it exits, and no window opens. The handshake itself
-/// stays in the campaign on the core thread, because an `App` cannot cross
-/// threads and a throwaway attach could stop an Owner that runs without
-/// stay-alive.
-pub fn ensure_owner(steps: &dyn OwnerSteps) -> Result<(), String> {
-    match steps.find().map_err(|error| probe_failed_text(&error))? {
-        OwnerState::Attach => Ok(()),
-        OwnerState::Refuse => Err(steps.refusal_text()),
-        OwnerState::Start => steps
-            .start(&owner_program())
-            .map_err(|error| start_failed_text(&error)),
     }
 }
 
@@ -423,7 +227,7 @@ pub fn ensure_owner(steps: &dyn OwnerSteps) -> Result<(), String> {
 /// Owner steps, with the TUI run's one wait deadline for a shutting-down
 /// Owner.
 #[derive(Debug)]
-pub struct LibraryOwnerSteps<'a> {
+pub(crate) struct LibraryOwnerSteps<'a> {
     config: &'a Config,
     /// The wait's deadline, set at the first poll and never reset — the TUI
     /// run's one deadline per launch (`startup::run_local_instance`'s
@@ -434,7 +238,7 @@ pub struct LibraryOwnerSteps<'a> {
 impl<'a> LibraryOwnerSteps<'a> {
     /// The production steps over the campaign's configuration.
     #[must_use]
-    pub fn new(config: &'a Config) -> Self {
+    pub(crate) fn new(config: &'a Config) -> Self {
         Self {
             config,
             wait_deadline: Cell::new(None),

@@ -9,10 +9,10 @@ use mbv_client_core::{
 use mbv_emby_model::EmbyItem;
 use mbv_emby_model::test_support::make_item;
 use mbv_gui::bridge::library::GuiLibraryCommand;
-use mbv_gui::bridge::sections::{GuiSection, GuiSectionBatch};
+use mbv_gui::bridge::sections::GuiSectionBatch;
 use mbv_gui::core_thread::CoreInput;
 use mbv_gui::gui_core::test_support::GuiStateSeams;
-use mbv_gui::sections::{Section, SentRevisions};
+use mbv_gui::sections::Section;
 use mbv_music_model::{MusicAlbum, MusicLibraryRef};
 use mbv_net::mock_http::MockHttp;
 use mbv_queue::ServiceKind;
@@ -23,37 +23,6 @@ use crate::{TestCore, queue_key, test_core, test_core_with, test_emby_client};
 
 /// The Music library the fixtures seed (`seed_gui_music_library_for_test`).
 const MUSIC_LIB: &str = "lib-music";
-
-/// The attached core's first batch carries `attach: null` (design D4): the
-/// window's pre-attach state clears.
-#[test]
-fn the_first_batch_clears_the_attach_state() {
-    let mut test = test_core(2);
-    assert!(test.core.step());
-    assert_eq!(
-        test.next_batch().attach,
-        Some(GuiSection {
-            revision: 1,
-            value: None,
-        })
-    );
-}
-
-/// The attached core's attach and theme sections mint past the revisions the
-/// campaign sent (design D4), so the window never skips the `null` for a
-/// revision it already holds.
-#[test]
-fn the_attached_core_continues_the_campaign_revisions() {
-    let mut test = test_core(2);
-    test.core.resume_after_attach(SentRevisions {
-        attach: 4,
-        theme: 2,
-    });
-    assert!(test.core.step());
-    let batch = test.next_batch();
-    assert_eq!(batch.attach.map(|section| section.revision), Some(5));
-    assert_eq!(batch.theme.map(|section| section.revision), Some(3));
-}
 
 /// After a batch, `sync` re-sends every present section at the revision it
 /// held (design D4) — except the playhead (design D5): its value is a

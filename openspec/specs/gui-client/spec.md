@@ -129,7 +129,7 @@ mbv SHALL ship the GUI Client as the `mbv` program, the default app, separate fr
 
 ### Requirement: The GUI program ships beside the terminal program
 
-Every release artifact (the tarball, the `.deb`, and the Arch packages) SHALL install the `mbv` program beside the `mbv-tui` program and the `mbv-owner` program, and SHALL declare the Vulkan loader and fontconfig runtime dependencies. No artifact SHALL declare a WebKitGTK dependency. The GUI Client finds and starts its Owner from the sibling `mbv-owner` program, and the version and wire handshake refuses a mismatched pair, so all three programs SHALL come from one build.
+Every release artifact (the tarball, the `.deb`, and the Arch packages) SHALL install the `mbv` program beside the `mbv-tui` program and the `mbv-owner` program, and SHALL declare the Vulkan loader and fontconfig runtime dependencies. No artifact SHALL declare a WebKitGTK dependency. The GUI Client finds and starts its Owner from the sibling `mbv-owner` program, and the ctrl protocol version handshake refuses a mismatched pair, so all three programs SHALL come from one build.
 
 #### Scenario: A package installs both programs
 
@@ -162,14 +162,15 @@ The GUI Client SHALL be a Client of the Owner process under the same rules as a 
 
 - **GIVEN** Stay-alive is disabled and a TUI Client is attached
 - **WHEN** the GUI Client starts
-- **THEN** the GUI Client refuses to start with the same explanation a second TUI Client gets
+- **THEN** the GUI Client opens no window and exits with a failure status
+- **AND** it reports the same explanation a second TUI Client gets
 
-#### Scenario: The Owner process is from a different build
+#### Scenario: The Owner process speaks an incompatible ctrl protocol version
 
-- **GIVEN** a running Owner process from a different build
+- **GIVEN** a running Owner process whose ctrl protocol version is incompatible with the GUI Client's
 - **WHEN** the GUI Client starts
-- **THEN** the window shows the mismatch and offers Restart and Quit, each on a key
-- **AND** Restart stops that Owner process, starts a new one from the `mbv-owner` program, and attaches to it
+- **THEN** the GUI Client opens no window, leaves that Owner process running, and exits with a failure status
+- **AND** it reports the attach failure
 
 #### Scenario: Unannounced Owner loss presents the recovery dialog
 
@@ -2276,20 +2277,21 @@ The Library panel's interaction state (hover, scroll, open tree nodes, filter an
 
 ### Requirement: A window that opens receives every section
 
-When the window content mounts, it SHALL ask the Client core for its sections. The Client core SHALL answer with one update that carries every section that is present. Before the Owner attach completes, the answer SHALL carry the attach state and the theme.
+When the window content mounts, it SHALL ask the Client core for its sections. The Client core SHALL answer with one update that carries every section that is present. Until that update arrives, the window SHALL paint no content.
 
 #### Scenario: The window opens on an attached Owner
 
 - **GIVEN** the Owner holds queue slots and the GUI launch location names a picked album
-- **WHEN** the GUI Client window opens and the attach completes
+- **WHEN** the GUI Client window opens
 - **THEN** the window asks for its sections once when it mounts
 - **AND** the window paints the theme, the queue, the playback panel, the Library list, and the Hero as the core holds them
 
 #### Scenario: The window mounts during the attach
 
 - **GIVEN** the Owner attach waits for an Owner that shuts down
-- **WHEN** the window content mounts
-- **THEN** the window paints the waiting state in the theme
+- **WHEN** the GUI Client starts
+- **THEN** no window content mounts until the attach completes
+- **AND** once it mounts, the window paints no content until its first update arrives
 
 #### Scenario: A layout report changes nothing
 
@@ -3307,3 +3309,47 @@ Each Movies library SHALL persist its chosen view mode (`Grouped` or `Flat`) by 
 - **GIVEN** a Movies library saved in Flat mode
 - **WHEN** the user runs Reset UI State
 - **THEN** the Movies library returns to Grouped mode with all sections closed
+
+### Requirement: The GUI Client opens its window only after the attach completes
+
+The GUI Client SHALL complete the Owner attach before it opens a window. When the attach cannot complete, the GUI Client SHALL open no window, SHALL report the reason, and SHALL exit with a failure status.
+
+#### Scenario: The window opens after the attach
+
+- **WHEN** the GUI Client starts and the attach completes
+- **THEN** the window opens after the attach, not before it
+
+#### Scenario: The configuration does not load
+
+- **GIVEN** the configuration file does not parse
+- **WHEN** the GUI Client starts
+- **THEN** the GUI Client opens no window, starts no Owner process, and exits with a failure status
+- **AND** it reports the parse error
+
+#### Scenario: The Owner process does not start
+
+- **GIVEN** no Owner process is running and the `mbv-owner` program does not start
+- **WHEN** the GUI Client starts
+- **THEN** the GUI Client opens no window and exits with a failure status
+- **AND** it reports why the Owner process did not start
+
+#### Scenario: The Owner process refuses connections
+
+- **GIVEN** an Owner process holds the owner lock and accepts no connections
+- **WHEN** the GUI Client starts
+- **THEN** the GUI Client opens no window and exits with a failure status
+- **AND** it reports the Owner process's PID and how to stop it
+
+#### Scenario: The Owner process is shutting down
+
+- **GIVEN** the running Owner process is shutting down
+- **WHEN** the GUI Client starts
+- **THEN** the GUI Client opens no window while it waits for that Owner process to exit
+- **AND** when it exits within the wait, the GUI Client starts a new Owner process, attaches, and then opens the window
+- **AND** when it is still running at the end of the wait, the GUI Client opens no window, reports that the Owner process is still shutting down, and exits with a failure status
+
+#### Scenario: A failure is reported where the user can see it
+
+- **WHEN** the attach fails and the GUI Client was started from a terminal
+- **THEN** the reason goes to standard error
+- **AND** when the GUI Client was started with no terminal, the reason goes to a desktop notification

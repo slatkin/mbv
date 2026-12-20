@@ -1,7 +1,10 @@
 //! The pin command half of the core-thread contract (design D10 of
 //! `add-gui-pin-window`): a refused pin reports the host's reason to the user.
 
-use mbv_client_core::{stub_app_with_local_daemon_events, stub_app_with_queue_and_cmd_rx};
+use mbv_client_core::{
+    ClientTickHost, stub_app_with_local_daemon_events, stub_app_with_queue_and_cmd_rx,
+};
+use mbv_config::{GuiLaunchState, TestStateDirGuard, first_launch, save_gui_launch_state};
 use mbv_gui::bridge::frame::chrome::GuiToastSeverity;
 use mbv_gui::core_thread::{CoreInput, PinnedWindowRequest};
 use mbv_gui::gui_core::GuiPinCommand;
@@ -52,6 +55,60 @@ fn a_pinned_fact_reports_the_pinned_state_to_the_local_owner() {
     test.tx
         .send(CoreInput::Pin(GuiPinCommand::Pinned(true)))
         .unwrap();
+    assert!(test.core.step());
+    assert!(cmd_rx.try_iter().any(|command| matches!(
+        command,
+        mbv_ctrl::CtrlCmd::ReportPinnedWindow { pinned: true, .. }
+    )));
+}
+
+/// The core holds a saved pin for the launch-state save but reports nothing to
+/// the Owner until the window sends its startup fact (`gui-pin-window` D10,
+/// `gui-attach-before-window` D1). A refused startup pin then reports `false`.
+#[test]
+fn a_seeded_saved_pin_is_not_reported_before_the_window_startup_fact() {
+    let _guard = TestStateDirGuard::new();
+    save_gui_launch_state(&GuiLaunchState {
+        pinned: true,
+        ..first_launch()
+    })
+    .unwrap();
+    let (mut app, cmd_rx) = stub_app_with_queue_and_cmd_rx(2);
+    app.set_local_owner_connections_for_test(1);
+    let mut test = test_core_with(app);
+
+    assert!(test.core.step(), "the core ticks before the window exists");
+    assert!(
+        !cmd_rx
+            .try_iter()
+            .any(|command| matches!(command, mbv_ctrl::CtrlCmd::ReportPinnedWindow { .. })),
+        "the saved pin seed must not reach the Owner before the window decides"
+    );
+
+    test.tx
+        .send(CoreInput::Pin(GuiPinCommand::Pinned(false)))
+        .unwrap();
+    assert!(test.core.step());
+    assert!(cmd_rx.try_iter().any(|command| matches!(
+        command,
+        mbv_ctrl::CtrlCmd::ReportPinnedWindow { pinned: false, .. }
+    )));
+}
+
+/// After the window reports its startup pin, a new local Owner connection
+/// re-reports the held pinned fact (`gui-pin-window` D12).
+#[test]
+fn a_pinned_fact_re_reports_on_a_new_local_owner_connection() {
+    let (mut app, cmd_rx) = stub_app_with_queue_and_cmd_rx(2);
+    app.set_local_owner_connections_for_test(1);
+    let mut test = test_core_with(app);
+    test.tx
+        .send(CoreInput::Pin(GuiPinCommand::Pinned(true)))
+        .unwrap();
+    assert!(test.core.step());
+    for _ in cmd_rx.try_iter() {}
+
+    test.core.app_mut().set_local_owner_connections_for_test(2);
     assert!(test.core.step());
     assert!(cmd_rx.try_iter().any(|command| matches!(
         command,

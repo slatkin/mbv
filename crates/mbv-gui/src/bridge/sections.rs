@@ -8,7 +8,6 @@
 //! The Library section and its row menu ride the batch as two gated sections,
 //! built in one Library pass (design D6, D7).
 
-use super::frame::GuiAttachState;
 use super::frame::GuiPanelToggles;
 use super::frame::chrome::{GuiQueueFooter, GuiStatusBar, GuiToasts};
 use super::frame::library::{GuiLibraryRowMenuFrame, GuiLibrarySection};
@@ -39,8 +38,6 @@ pub struct GuiSection<T> {
 /// leaves the window's section as it is.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct GuiSectionBatch {
-    /// The pre-attach state the window shows, `null` once the attach succeeds.
-    pub attach: Option<GuiSection<Option<GuiAttachState>>>,
     /// The role-to-colour map.
     pub theme: Option<GuiSection<GuiTheme>>,
     /// The Queue rows inside the viewport, with the cursor, marks, and the

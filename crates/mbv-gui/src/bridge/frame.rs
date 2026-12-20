@@ -1,6 +1,5 @@
 //! The window's section facts that the section ledger builds (design D1 of
-//! `gui-change-driven-sections`): the attach state the window shows before the
-//! attach succeeds and the panel toggles.
+//! `gui-change-driven-sections`): the panel toggles.
 //!
 //! The full-frame snapshot (`GuiFrame`, `GuiWindowFrame`, `GuiFrame::build`)
 //! is gone: each section is built and sent on its own (`crate::sections`).
@@ -21,23 +20,6 @@ pub mod snapcast;
 pub mod speaker;
 pub mod summary;
 pub mod theme;
-
-/// Why the window has no slice yet (design D9): one variant per Owner attach
-/// outcome, with the text `startup::run_local_instance` gives the TUI Client.
-/// Every state answers nothing.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum GuiAttachState {
-    /// The Owner holds the lock but does not accept connections
-    /// (`OwnerState::Refuse`).
-    Refusal(String),
-    /// Stay-alive is off and another Client holds the Owner exclusively.
-    ExclusiveRefusal(String),
-    /// An Owner is shutting down; the window waits while the core thread
-    /// polls for its exit, then starts an Owner and attaches.
-    Waiting,
-    /// The attach failed with no recovery path; the text says why.
-    Failed(String),
-}
 
 /// The canvas panel's collapse and queue-fold facts (design D10), mirroring
 /// `PanelTogglesProjection`, with the UI-reset counter the window resets its

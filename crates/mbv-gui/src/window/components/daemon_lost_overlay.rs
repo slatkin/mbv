@@ -19,7 +19,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::overlay::{GuiConfirmButton, GuiConfirmButtonTone};
 use crate::bridge::layout::{DaemonLostTargetId, RegionTarget};
-use crate::window::components::popup::dialog::body::{DialogBody, DialogLine, DialogLineTone};
+use crate::window::components::popup::dialog::body::{DialogLine, DialogLineTone};
 use crate::window::components::popup::dialog::button::{DialogButton, DialogButtonTone};
 use crate::window::components::popup::dialog::{Dialog, DialogLook};
 
@@ -54,7 +54,7 @@ impl std::fmt::Debug for DaemonLostOverlayProps {
 
 /// The dialog's body lines, in paint order: the heading, the was-playing line,
 /// the log path, and the last failure.
-fn lines(props: &DaemonLostOverlayProps) -> DialogBody {
+fn lines(props: &DaemonLostOverlayProps) -> Vec<DialogLine> {
     let mut lines = vec![DialogLine {
         text: "The local daemon connection was lost unexpectedly.".to_owned(),
         tone: DialogLineTone::Heading,
@@ -75,7 +75,7 @@ fn lines(props: &DaemonLostOverlayProps) -> DialogBody {
             tone: DialogLineTone::Destructive,
         });
     }
-    DialogBody::Lines(lines)
+    lines
 }
 
 /// The choices the dialog paints: the core's label, key hint, and tone, with the

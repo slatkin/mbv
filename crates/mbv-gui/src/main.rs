@@ -1,20 +1,21 @@
 //! The `mbv` program: the GUI Client's window process on Dioxus Native
 //! and Blitz (D3, D4 of `replace-tauri-with-blitz`). The core thread attaches
-//! to the Owner and runs behind the window; the window channel (D4) carries
-//! its batches and the quit edge to the root, and `CoreLink` carries the
-//! window's commands back. The window shares this process, so this is the only
-//! GUI program.
+//! to the Owner before the window exists, and then runs behind it; the window
+//! channel (D4) carries its batches and the quit edge to the root, and
+//! `CoreLink` carries the window's commands back. The window shares this
+//! process, so this is the only GUI program.
 
 use std::io::IsTerminal;
 use std::os::fd::IntoRawFd;
 use std::sync::Arc;
+use std::sync::mpsc::Receiver;
 use std::thread::JoinHandle;
 
 use futures_channel::mpsc::{UnboundedSender, unbounded};
 use mbv_client_core::ACTIVATION_TOKEN_ENV;
 use mbv_ctrl::OwnerAction;
 use mbv_desktop::launch::notify;
-use mbv_gui::attach::{LibraryOwnerSteps, ensure_owner};
+use mbv_gui::attach::AttachFailure;
 use mbv_gui::core_thread::{
     CoreInput, FocusWindowSink, PinnedWindowRequest, PinnedWindowSink, QuitSink, SectionSink,
     StopVideoRouteSink, WindowVideoSink,
@@ -163,16 +164,16 @@ fn main() {
     // state file itself; that second read is intended.
     let launch_state = mbv_config::load_gui_launch_state().unwrap_or_else(mbv_config::first_launch);
     let widths = mbv_config::load_gui_panel_widths();
-    // The launch check (before any window): a configuration that loads, and an
-    // Owner this Client attaches to or starts. Either failing ends the launch
-    // with its text, so no window waits on an Owner that never comes.
+    // The configuration load before any window: the panel host needs
+    // `config.panel`, and a corrupt configuration ends the launch with its
+    // text here, so the core thread never starts on one. The Owner check
+    // that used to sit beside it is gone (`gui-attach-before-window` design
+    // D2): the core thread attaches, and this launch waits for its outcome
+    // below.
     let config = match mbv_config::load_config() {
         Ok(config) => config,
         Err(error) => refuse_launch(&format!("mbv: configuration failed to load: {error}")),
     };
-    if let Err(error) = ensure_owner(&LibraryOwnerSteps::new(&config)) {
-        refuse_launch(&error);
-    }
     let panel = config.panel;
     // `--pin` starts the window pinned (the Owner's Tray Pin with no GUI attached
     // launches it so, `gui-pin-window` design D13). A saved pinned bit does the same.
@@ -189,7 +190,7 @@ fn main() {
         "gui.startup.event_loop",
         "the process start, launch state, and event loop are ready"
     );
-    let (core, core_handle) = mbv_gui::core_thread::spawn(
+    let core = mbv_gui::core_thread::spawn(
         sinks.batches,
         sinks.quit,
         sinks.pin_toggle,
@@ -197,6 +198,10 @@ fn main() {
         sinks.focus_window,
         sinks.stop_video_route,
     );
+    // The attach outcome (`gui-attach-before-window` design D1, D2): the core
+    // thread attaches before any window exists, and this launch blocks for it
+    // here, before the clock and the window.
+    wait_for_attach(&core.attach);
     // The window's clocks (D10): the timer thread and the frame gate. The
     // root's drain task routes a passed timer to the surface that asked for
     // it, and the playhead gates its frames.
@@ -204,7 +209,7 @@ fn main() {
     launch(
         App,
         event_loop,
-        core.clone(),
+        core.input.clone(),
         events,
         event_receiver,
         clock,
@@ -216,8 +221,29 @@ fn main() {
     // persists its state, and the join would otherwise let the process exit
     // under a teardown still in flight. The core may have ended already, so a
     // failed send is expected.
-    let _ = core.send(CoreInput::Close);
-    join_core(core_handle);
+    let _ = core.input.send(CoreInput::Close);
+    join_core(core.join);
+}
+
+/// Block on the attach the core thread ran (`gui-attach-before-window` design
+/// D1, D2): the wait sits after every `set_var` and after the event loop
+/// exists, so the attach reads no environment variable concurrently. A
+/// failure reports the campaign's own text and exits 1, so no window waits on
+/// an Owner that never comes; a closed channel means the thread panicked,
+/// which its panic hook already reported. Neither path joins the thread
+/// (design D1): `join_core` exits 1 on a panicked thread before any report
+/// runs.
+fn wait_for_attach(outcome: &Receiver<Result<(), AttachFailure>>) {
+    match outcome.recv() {
+        Ok(Ok(())) => {
+            startup_mark!(
+                "gui.startup.attached",
+                "the core thread holds the App; the window opens"
+            );
+        }
+        Ok(Err(failure)) => refuse_launch(&failure.to_string()),
+        Err(_) => refuse_launch("the core thread ended before the attach"),
+    }
 }
 
 /// The launch check before the window (`add-gui-inline-video` design D17): ask

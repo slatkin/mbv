@@ -471,9 +471,9 @@ impl ApplicationHandler for MbvApplication {
             // The attributes are decided before `View::init` and `initial_build`,
             // so a startup pin opens the panel before the first build (D10).
             let attributes = startup_attributes(&pending.start, &self.pin);
-            // The startup pinned fact (row 12.5 of `add-gui-pin-window`): the pin
-            // state the host accepted, sent once. A refused or unsaved pin sends
-            // `false`, so the core never reports a saved pin the host did not take.
+            // The startup pinned fact (row 12.5 of `add-gui-pin-window`): the accepted
+            // pin state, sent once before the window exists. The core keeps the seed
+            // unreported until it arrives; a refused or unsaved pin sends `false`.
             self.core
                 .pin(GuiPinCommand::Pinned(pending.start.accepted()));
             self.window_pinned = pending.start.accepted();

@@ -118,7 +118,8 @@ pub struct CoreLink {
 }
 
 impl CoreLink {
-    /// A link over `core`, the sender [`crate::core_thread::spawn`] returned.
+    /// A link over `core`, the [`crate::core_thread::spawn`] handle's input
+    /// sender.
     #[must_use]
     pub fn new(core: Sender<CoreInput>) -> Self {
         Self { core }

@@ -2026,11 +2026,11 @@ button[data-control] {
 
 /* The popup's look tokens (gui-component-architecture design D10, D1): one
    name per anchored-card mechanic, so POPUP BASE paints one placement, one
-   chrome, and one inside press for every menu, dialog, and screen in the window,
+   chrome, and one inside press for every menu and dialog in the window,
    and each look sets only these values at its own `data-popup` root. The
    defaults are the canvas menu card — the row menu, the Library dropdown, and
-   the two dialogs — and the `dropdown`, `chooser`, `popover`, `modal`, and
-   `screen` looks below override them. The card's inline style
+   the two dialogs — and the `dropdown`, `chooser`, `popover`, and `modal` looks
+   below override them. The card's inline style
    (`popup/style.rs`) names no colour, size, or radius of its own: it reads these
    tokens. */
 :root {
@@ -2143,21 +2143,6 @@ button[data-control] {
 	--popup-align: center;
 	--popup-justify: center;
 	--popup-fill: var(--canvas-modal-scrim);
-	--popup-border: 0;
-	--popup-radius: 0;
-	--popup-shadow: none;
-}
-
-/* The Owner attach screen: the window's own surface in place of the panels,
-   with no scrim and no card chrome. */
-[data-popup='screen'] {
-	--popup-position: static;
-	--popup-width: 100%;
-	--popup-height: 100%;
-	--popup-direction: row;
-	--popup-align: center;
-	--popup-justify: center;
-	--popup-fill: none;
 	--popup-border: 0;
 	--popup-radius: 0;
 	--popup-shadow: none;
@@ -2497,8 +2482,8 @@ button[data-control] {
 }
 
 /* The dialog's look tokens: one name per dialog mechanic, so DIALOG paints one
-   card, one body, and one button row for the two modals and the attach screen,
-   and each look sets only these values at its own `data-dialog` root. */
+   card, one body, and one button row for the two modals, and each look sets only
+   these values at its own `data-dialog` root. */
 :root {
 	--dialog-card-width: auto; /* the card's width */
 	--dialog-card-height: auto; /* the card's height */
@@ -2514,17 +2499,11 @@ button[data-control] {
 	--dialog-body-gap: var(--dialog-card-gap); /* the body lines' gap */
 	--dialog-heading-size: 14px; /* the heading line's size */
 	--dialog-body-size: 12px; /* a secondary line's size */
-	--dialog-plain-size: 14px; /* a plain or error line's size */
 	--dialog-error-size: 12px; /* a failure line's size */
 	--dialog-line-text-align: left; /* a line's alignment */
 	--dialog-line-max-width: none; /* a line's greatest width */
 	--dialog-line-leading: normal; /* a line's leading */
 	--dialog-line-whitespace: normal; /* a line's wrapping */
-	--dialog-wait-gap: 0; /* the wait's glyph-to-text gap */
-	--dialog-wait-ink: var(--mbv-textSecondary); /* the wait's text ink */
-	--dialog-wait-size: 14px; /* the wait's text size */
-	--dialog-wait-weight: 500; /* the wait's text weight */
-	--dialog-wait-glyph-ink: var(--mbv-textMuted); /* the wait's glyph ink */
 	--dialog-actions-gap: 9px; /* the choices' gap */
 	--dialog-actions-justify: flex-end; /* the choices' alignment */
 	--dialog-button-width: auto; /* a choice's width */
@@ -2577,41 +2556,7 @@ button[data-control] {
 	--dialog-button-keys-size: 11px;
 }
 
-/* The Owner attach screen: the window's own surface, its content centred in it,
-   and its pill choices. */
-[data-dialog='screen'] {
-	--dialog-card-width: 100%;
-	--dialog-card-height: 100%;
-	--dialog-card-padding: 0 calc(var(--mbv-cell-col) * 2);
-	--dialog-card-gap: var(--mbv-cell-col);
-	--dialog-card-max-width: none;
-	--dialog-card-align: center;
-	--dialog-card-justify: center;
-	--dialog-card-fill: none;
-	--dialog-card-border: 0;
-	--dialog-card-radius: 0;
-	--dialog-card-shadow: none;
-	--dialog-body-gap: var(--mbv-cell-col);
-	--dialog-line-text-align: center;
-	--dialog-line-max-width: 65ch;
-	--dialog-line-leading: 1.625;
-	--dialog-line-whitespace: pre-line;
-	--dialog-wait-gap: var(--mbv-cell-col);
-	--dialog-actions-gap: calc(var(--mbv-cell-col) / 2);
-	--dialog-actions-justify: center;
-	--dialog-button-padding: 6px 12px;
-	--dialog-button-gap: 6px;
-	--dialog-button-border: 1px solid var(--mbv-border);
-	--dialog-button-radius: 9999px;
-	--dialog-button-fill: var(--mbv-secondary);
-	--dialog-button-ink: var(--mbv-textPrimary);
-	--dialog-button-font-size: 12px;
-	--dialog-button-font-weight: 500;
-	--dialog-button-keys-size: 12px;
-	--dialog-button-keys-ink: var(--mbv-textMuted);
-}
-
-/* A dialog's body: the wait's column, or the lines in the look's gap. */
+/* A dialog's body: the lines in the look's gap. */
 [data-dialog-body] {
 	display: flex;
 	flex-direction: column;
@@ -2638,22 +2583,6 @@ button[data-control] {
 [data-dialog-line='destructive'] {
 	font-size: var(--dialog-error-size);
 	color: var(--canvas-destructive);
-}
-
-[data-dialog-line='error'] {
-	font-size: var(--dialog-plain-size);
-	color: var(--mbv-statusError);
-}
-
-[data-dialog-line='plain'] {
-	font-size: var(--dialog-plain-size);
-	color: var(--mbv-textPrimary);
-}
-
-[data-dialog-wait-text] {
-	font-size: var(--dialog-wait-size);
-	font-weight: var(--dialog-wait-weight);
-	color: var(--dialog-wait-ink);
 }
 
 /* The dialog's button row and one choice's chrome. */

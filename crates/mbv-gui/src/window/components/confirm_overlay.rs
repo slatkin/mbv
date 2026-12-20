@@ -14,7 +14,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::overlay::{GuiConfirmButton, GuiConfirmButtonTone};
 use crate::bridge::layout::{ConfirmTargetId, RegionTarget};
-use crate::window::components::popup::dialog::body::{DialogBody, DialogLine, DialogLineTone};
+use crate::window::components::popup::dialog::body::{DialogLine, DialogLineTone};
 use crate::window::components::popup::dialog::button::{DialogButton, DialogButtonTone};
 use crate::window::components::popup::dialog::{Dialog, DialogLook};
 
@@ -69,10 +69,10 @@ pub fn ConfirmOverlay(props: ConfirmOverlayProps) -> Element {
     let targets: Vec<RegionTarget> = (0..props.buttons.len())
         .map(|index| RegionTarget::Confirm(ConfirmTargetId::Button(index)))
         .collect();
-    let body = DialogBody::Lines(vec![DialogLine {
+    let body = vec![DialogLine {
         text: props.message.clone(),
         tone: DialogLineTone::Heading,
-    }]);
+    }];
 
     rsx! {
         Dialog {

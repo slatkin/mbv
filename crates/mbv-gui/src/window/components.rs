@@ -2,7 +2,6 @@
 //! under `lib/components/`.
 
 pub mod art_image;
-pub mod attach_screen;
 pub mod bar;
 pub mod confirm_overlay;
 pub mod control;
