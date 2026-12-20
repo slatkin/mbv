@@ -5,8 +5,8 @@ group expects that state. The final group restores every gate.
 
 ## 1. Domain docs
 
-- [ ] 1.1 Add the `### Output priority` term to `CONTEXT.md`: the ranked, saved list of this machine's output devices, the four events, the system-default fallback, and that it overrides a manual pick. Give it an *Avoid* line. Update `### Output device` (Bluetooth identity is the address; the Owner holds the choice; a manual pick lasts until the next Output priority event and is never saved) and `### Speaker control` (state comes from the local Owner; the automatic mark). Verify with `make docs-links`.
-- [ ] 1.2 Read `docs/adr/README.md`, then write `docs/adr/0052-the-owner-holds-the-output-worker.md`: the PipeWire output worker and the Output priority rule run in the local Owner behind a Local hook, never in a Client and never in packaged `mbvd`, and why (one writer of mbv's stream routing; switching with no window). Link it from `CONTEXT.md#output-priority`. Verify with `make docs-links`.
+- [x] 1.1 Add the `### Output priority` term to `CONTEXT.md`: the ranked, saved list of this machine's output devices, the four events, the system-default fallback, and that it overrides a manual pick. Give it an *Avoid* line. Update `### Output device` (Bluetooth identity is the address; the Owner holds the choice; a manual pick lasts until the next Output priority event and is never saved) and `### Speaker control` (state comes from the local Owner; the automatic mark). Verify with `make docs-links`.
+- [x] 1.2 Read `docs/adr/README.md`, then write `docs/adr/0052-the-owner-holds-the-output-worker.md`: the PipeWire output worker and the Output priority rule run in the local Owner behind a Local hook, never in a Client and never in packaged `mbvd`, and why (one writer of mbv's stream routing; switching with no window). Link it from `CONTEXT.md#output-priority`. Verify with `make docs-links`.
 
 ## 2. Configuration (`mbv-config`)
 
