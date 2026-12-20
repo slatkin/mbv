@@ -112,19 +112,33 @@ pub struct ClientHelloClaims {
     /// D7). Only the GUI Client's link to the local Owner claims it; the TUI
     /// Client shows the current queue by its connection rule and never does.
     pub named_queues: bool,
-    /// Advertise `pinned-window`: this Client owns a pinned window the Owner
-    /// can show or hide (add-gui-pin-window D12). Only the Client role's Hello
-    /// carries it; restricted-role hellos stay plain.
-    pub pinned_window: bool,
-    /// Advertise `window-video-route`: this Client's window can host the mpv
-    /// core of a video playback run (add-gui-inline-video D6, D7). Only the GUI
-    /// Client's link to the local Owner claims it; the TUI never does, so the
-    /// Owner keeps spawning its own mpv child there.
-    pub window_video_route: bool,
+    /// The window claims this Client's Hello carries (add-gui-pin-window D12,
+    /// add-gui-inline-video D6, D7).
+    pub window: WindowClaims,
+    /// Advertise `output-devices`: this Client shows this machine's output
+    /// devices and moves mbv's streams between them (output-priority D6, D9).
+    /// Only a Client's link to the local Owner claims it, so another machine's
+    /// Owner never sends its own sinks as this machine's.
+    pub output_devices: bool,
     /// The GUI window this Client claims: the TUI Client claims none, and only
     /// the GUI Client's link to the local Owner claims `single-gui-window`
     /// (add-gui-inline-video D16).
     pub gui_window: GuiWindowClaim,
+}
+
+/// The window claims a Client's Hello carries (`add-gui-pin-window` D12,
+/// `add-gui-inline-video` D6, D7).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct WindowClaims {
+    /// Advertise `pinned-window`: this Client owns a pinned window the Owner
+    /// can show or hide. Only the Client role's Hello carries it; a
+    /// restricted-role hello stays plain.
+    pub pinned: bool,
+    /// Advertise `window-video-route`: this Client's window can host the mpv
+    /// core of a video playback run. Only the GUI Client's link to the local
+    /// Owner claims it; the TUI never does, so the Owner keeps spawning its own
+    /// mpv child there.
+    pub video_route: bool,
 }
 
 /// The window a Client's hello claims (`add-gui-inline-video` D16, D17).

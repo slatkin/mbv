@@ -175,7 +175,9 @@ pub fn attach_owner(
 /// one that reports its pinned window claims `pinned-window` there too, one
 /// whose window can host a video run's mpv core claims `window-video-route`
 /// there as well (design D7 of `add-gui-inline-video`), and the one GUI window
-/// claims `single-gui-window` (design D16).
+/// claims `single-gui-window` (design D16). A Client that shows this machine's
+/// output devices claims `output-devices` there too (design D6 of
+/// `output-priority`): another machine's Owner must never send its own sinks.
 /// Every Client presents the window-launch token it was started with, so an
 /// Owner Open launch of the GUI Client completes. The one GUI window also
 /// presents the activation token its launch carried, so the Owner can hand it
@@ -190,9 +192,12 @@ pub(in crate::app) fn hello_claims(
     ClientHelloClaims {
         swap_token: crate::app::open_token::swap_token(),
         named_queues: endpoint.is_local() && capabilities.has(ClientCapability::ShownQueueEntries),
-        pinned_window: endpoint.is_local() && capabilities.has(ClientCapability::PinnedWindow),
-        window_video_route: endpoint.is_local()
-            && capabilities.has(ClientCapability::WindowVideoRoute),
+        window: mbv_remote_player::WindowClaims {
+            pinned: endpoint.is_local() && capabilities.has(ClientCapability::PinnedWindow),
+            video_route: endpoint.is_local()
+                && capabilities.has(ClientCapability::WindowVideoRoute),
+        },
+        output_devices: endpoint.is_local() && capabilities.has(ClientCapability::OutputDevices),
         gui_window: if single_gui_window {
             mbv_remote_player::GuiWindowClaim::Single(activation_token())
         } else {

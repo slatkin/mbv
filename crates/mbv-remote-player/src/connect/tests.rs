@@ -108,8 +108,10 @@ fn connected_pair_for_disconnect_test() -> (RemotePlayer, mpsc::Receiver<PlayerE
         SocketStream::Unix(client),
         &crate::ClientHelloClaims {
             named_queues: false,
-            pinned_window: false,
-            window_video_route: false,
+            window: crate::WindowClaims {
+                pinned: false,
+                video_route: false,
+            },
             swap_token: None,
             ..crate::ClientHelloClaims::default()
         },
@@ -412,8 +414,10 @@ fn connect_with_advertised_hello(
         SocketStream::Unix(client),
         &crate::ClientHelloClaims {
             named_queues: false,
-            pinned_window: false,
-            window_video_route: false,
+            window: crate::WindowClaims {
+                pinned: false,
+                video_route: false,
+            },
             swap_token: None,
             ..crate::ClientHelloClaims::default()
         },
@@ -575,8 +579,10 @@ fn a_late_partial_seed_line_is_never_consumed() {
         SocketStream::Unix(client),
         &crate::ClientHelloClaims {
             named_queues: false,
-            pinned_window: false,
-            window_video_route: false,
+            window: crate::WindowClaims {
+                pinned: false,
+                video_route: false,
+            },
             swap_token: None,
             ..crate::ClientHelloClaims::default()
         },
@@ -652,8 +658,10 @@ fn the_window_video_core_request_decodes_to_the_player_event() {
         SocketStream::Unix(client),
         &crate::ClientHelloClaims {
             named_queues: false,
-            pinned_window: false,
-            window_video_route: true,
+            window: crate::WindowClaims {
+                pinned: false,
+                video_route: true,
+            },
             swap_token: None,
             ..crate::ClientHelloClaims::default()
         },

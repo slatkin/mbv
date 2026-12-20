@@ -31,6 +31,11 @@ pub enum ClientCapability {
     /// on the local Owner link, so the Owner refuses a second one over it and
     /// forwards a launch's focus request to it (add-gui-inline-video D16).
     SingleGuiWindow,
+    /// The Client shows this machine's output devices and moves mbv's streams
+    /// between them. Its Hello claims `output-devices` on the local Owner link
+    /// only (output-priority D6, D9), so another machine's Owner never sends
+    /// its own sinks as this machine's.
+    OutputDevices,
 }
 
 impl ClientCapability {
@@ -44,6 +49,7 @@ impl ClientCapability {
             Self::PinnedWindow => 1 << 4,
             Self::WindowVideoRoute => 1 << 5,
             Self::SingleGuiWindow => 1 << 6,
+            Self::OutputDevices => 1 << 7,
         }
     }
 }

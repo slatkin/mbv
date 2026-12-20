@@ -198,15 +198,21 @@ where
         }
         // `pinned-window` (add-gui-pin-window D12): only a Client that owns a
         // pinned window claims it, so the Owner can toggle that window.
-        if claims.pinned_window {
+        if claims.window.pinned {
             client_hello = client_hello.with_pinned_window();
         }
         // `window-video-route` (add-gui-inline-video D6, D7): only a Client
         // whose window can host the mpv core of a video run advertises it, so
         // the Owner offers that window the route and keeps spawning its own
         // mpv child everywhere else.
-        if claims.window_video_route {
+        if claims.window.video_route {
             client_hello = client_hello.with_window_video_route();
+        }
+        // `output-devices` (output-priority D6, D9): only a Client's link to
+        // the local Owner claims it, so the Owner sends this machine's sinks
+        // there and never a peer's.
+        if claims.output_devices {
+            client_hello = client_hello.with_output_devices();
         }
         // `single-gui-window` (add-gui-inline-video D16): only the Client that
         // is the one GUI window claims it, so the Owner refuses a second one

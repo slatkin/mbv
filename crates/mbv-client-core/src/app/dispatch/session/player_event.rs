@@ -55,8 +55,7 @@ impl App {
             // (gui-named-queues design D7), never a playback observation, and
             // a queue snapshot's late answer changes no playhead.
             PlayerEvent::UnifiedQueueUpdated(unified) => {
-                let link = self.active_queue_link();
-                flow_after(self.handle_unified_queue_updated(link, &unified))
+                self.handle_active_unified_queue_updated(&unified)
             }
             PlayerEvent::QueueOpResult { op, outcome } => {
                 flow_after(self.route_queue_op_answer(self.active_queue_link(), op, outcome))
@@ -80,11 +79,10 @@ impl App {
             }
             // No action: next-up thresholds are presentation-only and intro
             // completion needs no handling. A pipe-output phase is progress, not
-            // a failure: the output itself is the feedback, so the Client shows
-            // nothing. A mute change needs no core action either: it exists so
-            // the new value reaches this Client's mirror of the owner's status
-            // at once, which `RemotePlayer` does before the drain sees it, and
-            // the mute reconcile runs on the status adoptions (invariant 42).
+            // a failure. A mute change needs no core action either: its value
+            // reaches this Client's mirror at once, which `RemotePlayer` does
+            // before the drain sees it, and the mute reconcile runs on the
+            // status adoptions (invariant 42).
             PlayerEvent::NextUpThreshold { .. }
             | PlayerEvent::IntroEnded
             | PlayerEvent::PipePlaybackStatus(_)
@@ -147,6 +145,7 @@ impl App {
                 PlayerEventFlow::Proceed
             }
             PlayerEvent::PlaybackOutput(state) => self.apply_playback_output(state),
+            PlayerEvent::OutputDevices(state) => self.apply_output_devices(state),
             PlayerEvent::NamedQueue(event) => {
                 self.adopt_named_queue_event(event);
                 PlayerEventFlow::Proceed
@@ -216,6 +215,25 @@ impl App {
     /// output; the reset paths own clearing it.
     fn apply_playback_output(&mut self, state: mbv_ctrl::OutputState) -> PlayerEventFlow {
         self.playback_output = Some(state);
+        PlayerEventFlow::Proceed
+    }
+
+    /// Adopt one `UnifiedQueueUpdated` from the active link, which is the link
+    /// a tick's drain reads, and report whether its generation fence ended the
+    /// tick early.
+    fn handle_active_unified_queue_updated(
+        &mut self,
+        unified: &mbv_ctrl::UnifiedQueueStateData,
+    ) -> PlayerEventFlow {
+        let link = self.active_queue_link();
+        flow_after(self.handle_unified_queue_updated(link, unified))
+    }
+
+    /// Store the newest output-device state the local Owner sent (design D8 of
+    /// `output-priority`): the Speaker control reads this one field, and the
+    /// Owner sends only on change, so a lost state would never come back.
+    fn apply_output_devices(&mut self, state: mbv_ctrl::OutputDevicesState) -> PlayerEventFlow {
+        self.audio_output_state = Some(state);
         PlayerEventFlow::Proceed
     }
 

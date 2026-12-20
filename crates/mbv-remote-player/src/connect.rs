@@ -789,8 +789,10 @@ pub fn connect_stub_daemon_pair() -> Result<
         SocketStream::Unix(client),
         &crate::ClientHelloClaims {
             named_queues: false,
-            pinned_window: false,
-            window_video_route: false,
+            window: crate::WindowClaims {
+                pinned: false,
+                video_route: false,
+            },
             swap_token: None,
             ..crate::ClientHelloClaims::default()
         },
