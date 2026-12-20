@@ -37,27 +37,31 @@ fn address_from_segment(segment: &str) -> Option<String> {
     address.then(|| octets.join(":").to_ascii_uppercase())
 }
 
+/// Whether `sink` is the device `entry` names.
+///
+/// A `Bluetooth` entry names the sink that carries its address, and addresses compare
+/// case-insensitively. A `Sink` entry names the sink whose `node.name` it holds.
+pub(crate) fn matches(entry: &PriorityDevice, sink: &OutputDevice) -> bool {
+    match entry {
+        PriorityDevice::Bluetooth { address, .. } => sink
+            .bluetooth_address
+            .as_deref()
+            .is_some_and(|sink_address| sink_address.eq_ignore_ascii_case(address)),
+        PriorityDevice::Sink { name, .. } => sink.name == *name,
+    }
+}
+
 /// The `node.name` of the highest-ranked sink that is present, or `None` for the system
 /// default.
 ///
-/// A `Bluetooth` entry matches the first registered sink that carries its address, and
-/// addresses compare case-insensitively. A `Sink` entry matches by `node.name`.
+/// A `Bluetooth` entry takes the first registered sink that carries its address, and a `Sink`
+/// entry the sink with its `node.name`.
 #[must_use]
 pub fn pick<'a>(ranking: &[PriorityDevice], sinks: &'a [OutputDevice]) -> Option<&'a str> {
-    ranking.iter().find_map(|device| match device {
-        PriorityDevice::Bluetooth { address, .. } => sinks
-            .iter()
-            .find(|sink| {
-                sink.bluetooth_address
-                    .as_deref()
-                    .is_some_and(|sink_address| sink_address.eq_ignore_ascii_case(address))
-            })
-            .map(|sink| sink.name.as_str()),
-        PriorityDevice::Sink { name, .. } => sinks
-            .iter()
-            .find(|sink| sink.name == *name)
-            .map(|sink| sink.name.as_str()),
-    })
+    ranking
+        .iter()
+        .find_map(|entry| sinks.iter().find(|sink| matches(entry, sink)))
+        .map(|sink| sink.name.as_str())
 }
 
 #[cfg(test)]

@@ -20,6 +20,7 @@ mod error;
 mod placement;
 mod priority;
 mod registry;
+mod rule;
 
 #[doc(inline)]
 pub use error::AudioOutputError;

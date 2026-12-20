@@ -4,6 +4,9 @@
 //! `Stream/Output/Audio` (stream candidates). It also binds the `default` `Metadata` global and
 //! reads `default.audio.sink` from it. `global_remove` drops a node again.
 //!
+//! The Output priority rule (design D2) answers four of these events: `rule` decides, and this
+//! module holds the state it reads and writes it out.
+//!
 //! Every output stream stays a candidate, matched or not: the `Snapcast` match can turn on after
 //! the stream appears, and `SetSnapclientMatch(true)` must then reach it. The match decides
 //! which candidates the placement writes address.
@@ -24,6 +27,7 @@ use crate::placement::{
     MetadataWrite, Placement, Resolved, clear_writes, join_writes, place_writes,
     write_target_object,
 };
+use crate::rule;
 use crate::{AudioOutputError, AudioOutputSnapshot, ChoiceSource, OutputChoice, OutputDevice};
 
 /// The `media.class` of a `PipeWire` output device.
@@ -120,26 +124,34 @@ impl Applications {
 pub(crate) struct Removal {
     /// The removed global was the `default` Metadata object: its proxy is gone with it.
     pub(crate) metadata_removed: bool,
-    /// The clears for the keys the removed sink's choice wrote.
+    /// The writes the removal asks for: the rule's new choice after the chosen sink left, or,
+    /// before the first roundtrip, the clears for the keys that choice wrote.
     pub(crate) writes: Vec<MetadataWrite>,
 }
 
 impl RegistryState {
     /// Fold one `Audio/Sink` global into the device list.
     ///
-    /// Returns `false` for a sink that has no `node.name`: nothing can address it. A sink that
-    /// comes back after its removal writes nothing: the choice it belonged to is gone with it.
-    pub(crate) fn add_sink(&mut self, id: u32, props: &PropertyMap<'_>) -> bool {
+    /// A sink that has no `node.name` is not a device: nothing can address it. A sink the ranking
+    /// names runs the rule, which may move the streams and hold a `ChoiceSource::Priority` choice;
+    /// any other sink writes nothing.
+    pub(crate) fn add_sink(&mut self, id: u32, props: &PropertyMap<'_>) -> Vec<MetadataWrite> {
         let Some(device) = output_device(props) else {
-            return false;
+            return Vec::new();
         };
-        if self.sinks.iter().all(|sink| sink.id != id) {
-            let serial = props
-                .get(OBJECT_SERIAL_KEY)
-                .map(|serial| (*serial).to_string());
-            self.sinks.push(DeviceRecord { id, device, serial });
+        if self.sinks.iter().any(|sink| sink.id == id) {
+            return Vec::new();
         }
-        true
+        let ranked = rule::is_ranked(&self.priority, &device);
+        let serial = props
+            .get(OBJECT_SERIAL_KEY)
+            .map(|serial| (*serial).to_string());
+        self.sinks.push(DeviceRecord { id, device, serial });
+        if ranked {
+            self.apply_rule()
+        } else {
+            Vec::new()
+        }
     }
 
     /// Fold one output stream candidate.
@@ -169,11 +181,19 @@ impl RegistryState {
 
     /// Fold one `global_remove`: drop the node, whether it is a device or a stream.
     ///
-    /// The removal of the chosen sink clears the choice and the keys it wrote (design D2).
+    /// The removal of the chosen sink runs the rule, which moves the streams to the next ranked
+    /// sink that is present, or to the system default (design D2). With no choice, the removal of
+    /// the system default sink runs the rule too. The rule writes nothing before the first
+    /// roundtrip, which still clears the keys of the choice that left.
     pub(crate) fn remove_global(&mut self, id: u32) -> Removal {
-        let chosen_removed = self.sinks.iter().any(|sink| {
-            sink.id == id && self.placement.chosen() == Some(sink.device.name.as_str())
-        });
+        let removed_name = self
+            .sinks
+            .iter()
+            .find(|sink| sink.id == id)
+            .map(|sink| sink.device.name.as_str());
+        let chosen_removed = removed_name.is_some_and(|name| self.placement.chosen() == Some(name));
+        let default_removed =
+            removed_name.is_some_and(|name| self.default_sink.as_deref() == Some(name));
 
         self.sinks.retain(|sink| sink.id != id);
         self.streams.retain(|stream| stream.id != id);
@@ -187,8 +207,12 @@ impl RegistryState {
             false
         };
 
-        let writes = if chosen_removed {
+        let writes = if chosen_removed && self.applied {
+            self.apply_rule()
+        } else if chosen_removed {
             clear_writes(&self.placement.release())
+        } else if default_removed && self.placement.chosen().is_none() {
+            self.apply_rule()
         } else {
             Vec::new()
         };
@@ -215,33 +239,28 @@ impl RegistryState {
     ///
     /// A command from a person is `ChoiceSource::User`. The writes resolve the sink to its
     /// `object.serial` now, so a sink that moves to another serial gets the new one on the next
-    /// choice. A choice the worker cannot place on now (a sink that is not listed, or that has no
-    /// serial) is no choice: the streams follow the system default, so no key of the previous
-    /// choice stays behind, and no source either.
+    /// choice.
     pub(crate) fn choose(&mut self, sink_name: Option<String>) -> Vec<MetadataWrite> {
-        self.placement.hold(sink_name.map(|sink_name| OutputChoice {
+        self.set_choice(sink_name.map(|sink_name| OutputChoice {
             sink_name,
             source: ChoiceSource::User,
-        }));
-        if self.resolved() == Resolved::Unlisted {
-            self.placement.hold(None);
-        }
-        place_writes(self.resolved(), &self.matching_streams())
+        }))
     }
 
-    /// Fold a `SetPriority` command: keep the ranking.
-    ///
-    /// The rule does not apply it here: the session publishes the new state, and the rule sites
-    /// read the ranking when a later event arrives.
-    pub(crate) fn set_priority(&mut self, priority: Vec<PriorityDevice>) {
+    /// Fold a `SetPriority` command: keep the ranking, and apply it once the rule may apply.
+    pub(crate) fn set_priority(&mut self, priority: Vec<PriorityDevice>) -> Vec<MetadataWrite> {
         self.priority = priority;
+        self.apply_rule()
     }
 
-    /// Note that the first registry roundtrip completed, so the rule may apply from now on.
+    /// Note that the first registry roundtrip completed, and apply the rule once on the full
+    /// device list.
     ///
-    /// Nothing else changes: the roundtrip is not an event the rule answers.
-    pub(crate) fn mark_applied_roundtrip(&mut self) {
+    /// The rule applies nothing before this point, so the start moves the streams once instead of
+    /// through each ranked sink in turn (design D2).
+    pub(crate) fn mark_applied_roundtrip(&mut self) -> Vec<MetadataWrite> {
         self.applied = true;
+        self.apply_rule()
     }
 
     /// Fold `SetSnapclientMatch`: match the streams again, and write the held choice to the ones
@@ -289,6 +308,42 @@ impl RegistryState {
             default_sink: self.default_sink.clone(),
             chosen: self.placement.choice().cloned(),
         }
+    }
+
+    /// Run the Output priority rule over the current device list (design D2).
+    ///
+    /// The rule applies nothing before the first roundtrip. A verdict for the current choice
+    /// writes nothing; a verdict for a sink holds it with `ChoiceSource::Priority` and writes the
+    /// placement for every matching stream, as `choose` does; a verdict for the system default
+    /// clears the keys and holds no source.
+    fn apply_rule(&mut self) -> Vec<MetadataWrite> {
+        if !self.applied {
+            return Vec::new();
+        }
+        let sinks: Vec<OutputDevice> = self.sinks.iter().map(|sink| sink.device.clone()).collect();
+        let choice = match rule::verdict(&self.priority, &sinks, self.placement.chosen()) {
+            rule::Verdict::Unchanged => return Vec::new(),
+            rule::Verdict::Ranked(sink_name) => Some(OutputChoice {
+                sink_name,
+                source: ChoiceSource::Priority,
+            }),
+            rule::Verdict::Default => None,
+        };
+        self.set_choice(choice)
+    }
+
+    /// Hold `choice` and write it to every matching stream; `None` is the system default, which
+    /// clears the keys and sets no source.
+    ///
+    /// A choice the worker cannot place on now (a sink that is not listed, or that has no serial)
+    /// is no choice: the streams follow the system default, so no key of the previous choice
+    /// stays behind, and no source either.
+    fn set_choice(&mut self, choice: Option<OutputChoice>) -> Vec<MetadataWrite> {
+        self.placement.hold(choice);
+        if self.resolved() == Resolved::Unlisted {
+            self.placement.hold(None);
+        }
+        place_writes(self.resolved(), &self.matching_streams())
     }
 
     /// The ids of the streams the placement writes address.
@@ -435,10 +490,7 @@ impl Session {
         let writes = {
             let mut registry = self.registry.borrow_mut();
             match bind {
-                Bind::Sink => {
-                    registry.add_sink(id, props);
-                    Vec::new()
-                }
+                Bind::Sink => registry.add_sink(id, props),
                 Bind::OutputStream => registry.add_stream(id, props),
                 Bind::DefaultMetadata => {
                     registry.add_metadata(id);
@@ -471,14 +523,16 @@ impl Session {
         self.apply_and_mark(&writes);
     }
 
-    /// Fold a `SetPriority` command: keep the ranking and apply nothing yet.
+    /// Fold a `SetPriority` command: keep the ranking, and apply the rule if it may apply.
     pub(crate) fn set_priority(&mut self, priority: Vec<PriorityDevice>) {
-        self.registry.borrow_mut().set_priority(priority);
+        let writes = self.registry.borrow_mut().set_priority(priority);
+        self.apply_and_mark(&writes);
     }
 
-    /// Note the first registry roundtrip: the rule may apply from now on.
+    /// Note the first registry roundtrip: the rule applies from now on.
     pub(crate) fn mark_applied_roundtrip(&mut self) {
-        self.registry.borrow_mut().mark_applied_roundtrip();
+        let writes = self.registry.borrow_mut().mark_applied_roundtrip();
+        self.apply_and_mark(&writes);
     }
 
     /// Apply `writes` through the metadata proxy and mark what landed, so the
