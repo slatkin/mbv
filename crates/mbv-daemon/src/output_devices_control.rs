@@ -13,42 +13,43 @@ use crate::event_loop::DaemonLoop;
 use crate::{DaemonEvent, OutputDeviceHost};
 
 /// `CtrlCmd::ChooseOutputDevice` (design D6): plays through `sink_name`, or the
-/// system default when it is `None`. A peer that did not advertise
-/// `output-devices` is dropped here, so it reaches no host and queues no event.
+/// system default when it is `None`.
 pub(crate) fn choose_output_device(ctx: &CtrlContext<'_>, sink_name: Option<String>) {
-    if peer_holds_the_capability(ctx) {
-        let _ = ctx
-            .merged_tx
-            .send(DaemonEvent::ChooseOutputDevice(sink_name));
-    }
+    send_if_capable(ctx, DaemonEvent::ChooseOutputDevice(sink_name));
 }
 
 /// `CtrlCmd::ApplyOutputPriority` (design D5): the GUI Client saves the
 /// `[output_priority]` table and sends this command after the save, so the
-/// Owner rereads the table instead of trusting a payload. Dropped like
-/// [`choose_output_device`].
+/// Owner rereads the table instead of trusting a payload.
 pub(crate) fn apply_output_priority(ctx: &CtrlContext<'_>) {
-    if peer_holds_the_capability(ctx) {
-        let _ = ctx.merged_tx.send(DaemonEvent::ApplyOutputPriority);
-    }
+    send_if_capable(ctx, DaemonEvent::ApplyOutputPriority);
 }
 
-/// Whether the sending peer advertised `output-devices` at its `Hello` (design
-/// D6). The loop checks the other half — whether this runtime started a host.
-fn peer_holds_the_capability(ctx: &CtrlContext<'_>) -> bool {
-    ctx.ctrl_clients
+/// Queues `event` for the loop, unless the sending peer did not advertise
+/// `output-devices` at its `Hello`: such a peer reaches no host, as the loop
+/// checks the other half — whether this runtime started a host.
+fn send_if_capable(ctx: &CtrlContext<'_>, event: DaemonEvent) {
+    if ctx
+        .ctrl_clients
         .lock()
         .unwrap()
         .supports_output_devices(ctx.client_id)
+    {
+        let _ = ctx.merged_tx.send(event);
+    }
 }
 
 impl DaemonLoop {
+    /// The host this runtime started, or `None` when it started none.
+    fn host(&self) -> Option<&dyn OutputDeviceHost> {
+        self.output_devices.as_deref()
+    }
+
     /// Hands the host the settings this run starts on (design D5, D7): the
     /// saved ranking, then the Snapclient match the supervisor started with.
-    /// Called once, beside `start_output_devices`; a runtime that started no
-    /// host has nothing to hand.
+    /// Called once, beside `start_output_devices`.
     pub(crate) fn start_output_settings(&self) {
-        let Some(host) = self.output_devices.as_deref() else {
+        let Some(host) = self.host() else {
             return;
         };
         reread_priority(host);
@@ -59,7 +60,7 @@ impl DaemonLoop {
     /// `sink_name`, or the system default. The worker ignores a name that names
     /// no present sink, so the Owner does not check it here.
     pub(crate) fn apply_chosen_sink(&self, sink_name: Option<String>) {
-        if let Some(host) = self.output_devices.as_deref() {
+        if let Some(host) = self.host() {
             host.choose(sink_name);
         }
     }
@@ -67,16 +68,16 @@ impl DaemonLoop {
     /// `DaemonEvent::ApplyOutputPriority` (design D5): rereads the committed
     /// ranking and hands it to the host.
     pub(crate) fn apply_saved_priority(&self) {
-        if let Some(host) = self.output_devices.as_deref() {
+        if let Some(host) = self.host() {
             reread_priority(host);
         }
     }
 
-    /// Applies the Snapclient match the committed config implies (design D7).
-    /// Runs after a path applied the supervisor's setting, so the match never
-    /// outlives the setting it describes.
+    /// Applies the Snapclient match the committed config implies. Runs after a
+    /// path applied the supervisor's setting, so the match never outlives the
+    /// setting it describes.
     pub(crate) fn sync_snapclient_match(&self) {
-        if let Some(host) = self.output_devices.as_deref() {
+        if let Some(host) = self.host() {
             apply_committed_snapclient_match(host);
         }
     }
