@@ -1580,10 +1580,9 @@ button[data-control] {
 	padding-left: 8px;
 }
 
-/* The Mini arrangement's destination menu rows read in the same uppercase as
-   the top bar tabs they replace, and the trigger names the selected value in
-   the same uppercase. */
-[data-library-destinations-menu] [data-menu-row],
+/* The Mini arrangement's destination trigger names the selected value in the
+   same uppercase as the top bar tabs it replaces. Its menu rows keep the case
+   the labels carry, as every other menu's rows do. */
 [data-library-destinations-trigger] {
 	text-transform: uppercase;
 }

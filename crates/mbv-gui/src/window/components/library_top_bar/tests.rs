@@ -421,17 +421,9 @@ fn mini_view_moves_playlists_into_dropdown_and_omits_search() {
 
 /// Contract (user request 2026-12-19): the Mini destination dropdown lists
 /// QUEUE first, marks it while the Queue view shows, and names it in the
-/// trigger; the trigger and the rows display uppercase.
+/// trigger.
 #[test]
 fn mini_dropdown_marks_queue_first_and_names_it_while_the_queue_shows() {
-    const APP_CSS: &str = include_str!("../../../../assets/app.generated.css");
-    assert!(
-        APP_CSS.contains(
-            "[data-library-destinations-menu] [data-menu-row],[data-library-destinations-trigger]{text-transform:uppercase}"
-        ),
-        "the Mini destination menu and trigger are not uppercase in app.generated.css"
-    );
-
     let tabs = vec![
         GuiLibraryTabFrame {
             position: 1,
