@@ -1422,7 +1422,10 @@ The menu a multi-row selection opens is not the per-row menu: the gesture
 names the marked slots, and `App::build_queue_selection_menu` returns the
 entries the TUI's right-click builds from the same `build_selection_menu`
 builder, over capabilities intersected across the marked items, with no
-raise of the TUI's `pending_overlay`. Its `Remove` names every marked slot
+raise of the TUI's `pending_overlay`. The marked slots resolve in the queue the
+panel shows, as the per-row menu's row does, so a selection shown on a resting
+Named queue marks and removes that queue's rows
+([invariant 47](../invariants/47-a-queue-slot-resolves-in-the-shown-queue.md)). Its `Remove` names every marked slot
 and the core applies it as one Owner `UnifiedQueueRemoveSlots` edit; a
 selection that holds the now-playing slot defers to the confirmation modal,
 whose answer carries the removal. The menu anchors on the first marked

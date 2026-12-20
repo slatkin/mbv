@@ -313,15 +313,22 @@ impl App {
     /// anchors the menu on the first selected slot itself. The TUI's
     /// multi-selection right-click takes it too and sets the pointer anchor
     /// itself before the raise.
+    ///
+    /// The slots resolve in the queue the Queue panel shows, never in the
+    /// current queue alone: while a resting Named queue is shown the selection
+    /// names that queue's slots, and both queues number their slots from one,
+    /// so the current queue's view would resolve every slot to another item and
+    /// the mark would land on rows the user never selected. It is the same
+    /// queue the removal names (`App::queue_edit_target`).
     pub fn build_queue_selection_menu(
         &mut self,
         slot_ids: &[mbv_queue::QueueSlotId],
     ) -> Option<ContextMenu> {
-        let link = self.playing_queue_link();
+        let shown = self.displayed_queue();
         let (items, remove_targets, capabilities) = slot_ids
             .iter()
             .filter_map(|sid| {
-                let slot = self.queue_for_link(link).slot(*sid)?;
+                let slot = shown.slot(*sid)?;
                 let item = slot.item.as_emby().cloned();
                 let remove = mbv_ui_model::context_menu::BulkRemoveTarget::Queue(*sid);
                 let capability =

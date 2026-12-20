@@ -142,3 +142,42 @@ fn watched_toggle_unmarks_a_played_item_through_emby() {
     );
     assert_eq!(app.newest_toast_severity(), severity);
 }
+
+/// The Queue multi-selection menu resolves each selected slot in the queue the
+/// Queue panel shows (spec `media-list-multi-select`, "Played state is set in
+/// bulk"; spec `gui-queue-chooser`, "Queue edits name their queue"). While a
+/// resting Named queue is shown, the mark names that queue's rows: resolving
+/// the current queue's view instead marked the playing queue's items at the
+/// same slot numbers, so no selected row changed — the reported bug this
+/// guards.
+#[test]
+fn queue_selection_mark_played_names_the_shown_queues_rows() {
+    let (mut app, _cmd_rx) = crate::app::app_stub::app_with_adopted_named_queues();
+    let mut shown_items = crate::app::app_stub::make_items(2);
+    shown_items[0].id = "shown-a".into();
+    shown_items[1].id = "shown-b".into();
+    app.show_named_queue(crate::app::app_stub::resting());
+    app.adopt_named_queue_snapshot(
+        crate::app::app_stub::resting(),
+        &crate::app::app_stub::resting_snapshot(&shown_items),
+    );
+    let slots: Vec<_> = app
+        .displayed_queue()
+        .slots()
+        .iter()
+        .map(|slot| slot.slot_id)
+        .collect();
+
+    let entry = app
+        .build_queue_selection_menu(&slots)
+        .expect("the selection menu lists an entry")
+        .entries
+        .into_iter()
+        .find(|entry| matches!(entry.action, Some(ContextAction::MarkPlayedSelection(_))))
+        .expect("the mark played entry lists");
+    let Some(ContextAction::MarkPlayedSelection(ids)) = entry.action else {
+        panic!("the mark played entry carries its ids");
+    };
+
+    assert_eq!(ids, vec!["shown-a".to_string(), "shown-b".to_string()]);
+}
