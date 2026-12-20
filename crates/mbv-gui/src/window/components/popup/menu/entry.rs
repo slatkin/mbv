@@ -50,6 +50,9 @@ pub enum MenuTrail {
     /// mbv made no choice (the Speaker dropdown, design D8 of
     /// `local-audio-output`).
     Default,
+    /// The Output priority's mark: the device row the ranking chose (the
+    /// Speaker dropdown, design D9 of `output-priority`).
+    Auto,
 }
 
 /// A leading icon a menu entry paints, after its mark: a playback target's mark,
@@ -312,15 +315,22 @@ fn trail_element(trail: MenuTrail) -> Element {
         MenuTrail::Brand(brand) => rsx! {
             span { "data-menu-trail": "brand", TargetBrandIcon { brand, size: 16 } }
         },
-        MenuTrail::Default => rsx! {
-            span {
-                "data-menu-trail": "default",
-                title: "System default",
-                class: "font-mono",
-                style: "flex: none; font-size: var(--menu-entry-tag-size); color: var(--menu-entry-tag-ink);",
-                "default"
-            }
-        },
+        MenuTrail::Default => trail_tag("default", "System default", "default"),
+        MenuTrail::Auto => trail_tag("auto", "Chosen by the Output priority", "Auto"),
+    }
+}
+
+/// A trailing tag in the look's tag type: the system default sink's mark and
+/// the Output priority's.
+fn trail_tag(name: &'static str, title: &'static str, text: &'static str) -> Element {
+    rsx! {
+        span {
+            "data-menu-trail": name,
+            title,
+            class: "font-mono",
+            style: "flex: none; font-size: var(--menu-entry-tag-size); color: var(--menu-entry-tag-ink);",
+            "{text}"
+        }
     }
 }
 

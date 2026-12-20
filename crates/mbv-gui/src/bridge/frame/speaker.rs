@@ -68,16 +68,28 @@ pub struct GuiSpeakerRow {
     /// The description a device row paints. `None` for the rows whose label
     /// the window owns: the volume, mute, and "System default" rows.
     pub label: Option<String>,
+    /// The marks this row paints.
+    pub marks: GuiSpeakerRowMarks,
+    /// Whether the row takes no press: the device part is disabled while
+    /// mbv's audio is not local, and while `PipeWire` is unreachable. The row
+    /// still paints, so the list names this machine's devices.
+    pub disabled: bool,
+}
+
+/// The marks one Speaker dropdown row paints.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct GuiSpeakerRowMarks {
     /// Whether this row is the device mbv's audio streams use: the chosen
     /// sink's row, or the "System default" row while mbv has made no choice.
     pub checked: bool,
     /// Whether this row is the system default sink: the second mark a device
     /// row paints, so the sink the streams follow with no choice is visible.
     pub system_default: bool,
-    /// Whether the row takes no press: the device part is disabled while
-    /// mbv's audio is not local, and while `PipeWire` is unreachable. The row
-    /// still paints, so the list names this machine's devices.
-    pub disabled: bool,
+    /// Whether the Output priority chose this device: the mark the checked
+    /// device row carries while the ranking, not the user, moved mbv's streams
+    /// to it. "System default" never carries it, because a `None` choice has no
+    /// source (`output-priority` design D9).
+    pub auto: bool,
 }
 
 /// What one Speaker dropdown row is (design D8 of `local-audio-output`).

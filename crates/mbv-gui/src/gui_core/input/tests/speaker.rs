@@ -5,12 +5,12 @@
 //! against the live sink list.
 
 use std::sync::mpsc::Receiver;
-use std::sync::{Arc, Mutex};
 
-use mbv_audio_output::{AudioOutputCommand, AudioOutputSnapshot, OutputDevice};
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_client_core::stub_app_for_gui_client;
-use mbv_ctrl::{CtrlCmd, WireCommand};
+use mbv_ctrl::{
+    ChoiceSource, CtrlCmd, OutputChoice, OutputDevicesState, OutputSink, PipewireReach, WireCommand,
+};
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers, Msg, PlaybackRequest};
 use rstest::rstest;
 
@@ -25,42 +25,42 @@ fn gui_key(core: &mut GuiCore, key: Key) {
     core.route_gui_input(KeyEvent::new(key, KeyModifiers::NONE), None);
 }
 
-/// A GUI core whose recording output worker receives what its device acts
-/// send, over an isolated state directory: the volume intent saves its
-/// preference, and no test reaches the user's own files.
-fn speaker_core(
-    chosen: Option<&str>,
-) -> (
-    GuiCore,
-    Receiver<CtrlCmd>,
-    Arc<Mutex<Vec<AudioOutputCommand>>>,
-    TestStateDirGuard,
-) {
+/// A GUI core whose local Owner advertises `output-devices` and receives what
+/// its device acts send, over an isolated state directory: the volume intent
+/// saves its preference, and no test reaches the user's own files.
+fn speaker_core(chosen: Option<&str>) -> (GuiCore, Receiver<CtrlCmd>, TestStateDirGuard) {
     let guard = TestStateDirGuard::new();
-    let (app, cmd_rx, _events) = stub_app_for_gui_client(1);
-    let mut core = GuiCore::new(app);
-    core.app_mut()
-        .seed_audio_output_snapshot_for_test(snapshot(chosen));
-    let commands = core.app_mut().install_audio_output_worker_for_test();
-    (core, cmd_rx, commands, guard)
+    let (mut app, _commands, _events) = stub_app_for_gui_client(1);
+    let mut compat = mbv_ctrl::CtrlCompatibility::current();
+    compat.set(mbv_ctrl::CTRL_CAP_OUTPUT_DEVICES, true);
+    let cmd_rx = app.set_player_with_compatibility_for_test(compat);
+    app.seed_audio_output_snapshot_for_test(snapshot(chosen));
+    (GuiCore::new(app), cmd_rx, guard)
 }
 
 /// This machine's two sinks, with the built-in one the system default: the
-/// List the dropdown paints beside its volume and mute rows.
-fn snapshot(chosen: Option<&str>) -> AudioOutputSnapshot {
-    AudioOutputSnapshot {
+/// list the dropdown paints beside its volume and mute rows.
+fn snapshot(chosen: Option<&str>) -> OutputDevicesState {
+    OutputDevicesState {
         sinks: vec![
-            OutputDevice {
+            OutputSink {
                 name: FIIO.to_string(),
                 description: "FiiO K7".to_string(),
+                bluetooth_address: None,
             },
-            OutputDevice {
+            OutputSink {
                 name: BUILT_IN.to_string(),
                 description: "Built-in Audio".to_string(),
+                bluetooth_address: None,
             },
         ],
         default_sink: Some(BUILT_IN.to_string()),
-        chosen: chosen.map(str::to_string),
+        chosen: chosen.map(|name| OutputChoice {
+            sink_name: name.to_string(),
+            source: ChoiceSource::User,
+        }),
+        paired_bluetooth: Vec::new(),
+        pipewire: PipewireReach::Reachable,
     }
 }
 
@@ -94,15 +94,13 @@ fn mutes(cmd_rx: &Receiver<CtrlCmd>) -> Vec<bool> {
         .collect()
 }
 
-/// The device choices the output worker received, in arrival order.
-fn choices(commands: &Arc<Mutex<Vec<AudioOutputCommand>>>) -> Vec<Option<String>> {
-    commands
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .iter()
-        .filter_map(|command| match command {
-            AudioOutputCommand::Choose { sink_name } => Some(sink_name.clone()),
-            AudioOutputCommand::SetSnapclientMatch(_) => None,
+/// The device choices the local Owner received, in arrival order.
+fn choices(cmd_rx: &Receiver<CtrlCmd>) -> Vec<Option<String>> {
+    cmd_rx
+        .try_iter()
+        .filter_map(|cmd| match cmd {
+            CtrlCmd::ChooseOutputDevice { sink_name } => Some(sink_name),
+            _ => None,
         })
         .collect()
 }
@@ -111,7 +109,7 @@ fn choices(commands: &Arc<Mutex<Vec<AudioOutputCommand>>>) -> Vec<Option<String>
 // dropdown, and a second press closes it.
 #[test]
 fn the_icon_press_toggles_the_dropdown() {
-    let (mut core, _cmd_rx, _commands, _guard) = speaker_core(None);
+    let (mut core, _cmd_rx, _guard) = speaker_core(None);
 
     core.toggle_gui_speaker_dropdown();
     assert!(matches!(
@@ -133,7 +131,7 @@ fn the_cursor_opens_on_the_checked_device_row(
     #[case] chosen: Option<&str>,
     #[case] expected: usize,
 ) {
-    let (mut core, _cmd_rx, _commands, _guard) = speaker_core(chosen);
+    let (mut core, _cmd_rx, _guard) = speaker_core(chosen);
 
     core.toggle_gui_speaker_dropdown();
 
@@ -144,7 +142,7 @@ fn the_cursor_opens_on_the_checked_device_row(
 // they wrap at both ends.
 #[test]
 fn up_and_down_wrap_over_the_focusable_rows() {
-    let (mut core, _cmd_rx, _commands, _guard) = speaker_core(Some(FIIO));
+    let (mut core, _cmd_rx, _guard) = speaker_core(Some(FIIO));
     core.toggle_gui_speaker_dropdown();
 
     gui_key(&mut core, Key::Down);
@@ -160,7 +158,7 @@ fn up_and_down_wrap_over_the_focusable_rows() {
 // the volume and mute rows only.
 #[test]
 fn the_device_rows_take_no_cursor_while_the_audio_is_remote() {
-    let (mut core, _cmd_rx, _commands, _guard) = speaker_core(Some(FIIO));
+    let (mut core, _cmd_rx, _guard) = speaker_core(Some(FIIO));
     core.app_mut()
         .seed_playback_output_for_test(Some(mbv_ctrl::OutputState::Cast {
             receiver_id: "receiver-1".to_string(),
@@ -187,7 +185,7 @@ fn the_device_rows_take_no_cursor_while_the_audio_is_remote() {
 // asked for (the stub applies no command to its own status).
 #[test]
 fn left_and_right_step_the_volume_by_five() {
-    let (mut core, cmd_rx, _commands, _guard) = speaker_core(None);
+    let (mut core, cmd_rx, _guard) = speaker_core(None);
     core.app_mut().seed_played_volume_for_test(40);
     core.toggle_gui_speaker_dropdown();
 
@@ -205,7 +203,7 @@ fn left_and_right_step_the_volume_by_five() {
 // 1097: the row read 0, so a step changed nothing the user could see).
 #[test]
 fn left_and_right_step_the_level_while_the_owner_is_muted() {
-    let (mut core, cmd_rx, _commands, _guard) = speaker_core(None);
+    let (mut core, cmd_rx, _guard) = speaker_core(None);
     core.app_mut().seed_played_volume_for_test(40);
     core.app_mut().seed_played_mute_for_test(true);
     core.toggle_gui_speaker_dropdown();
@@ -220,7 +218,7 @@ fn left_and_right_step_the_level_while_the_owner_is_muted() {
 // overlay's key entry itself.
 #[test]
 fn m_toggles_the_mute_through_the_dropdown_path() {
-    let (mut core, cmd_rx, _commands, _guard) = speaker_core(None);
+    let (mut core, cmd_rx, _guard) = speaker_core(None);
     core.toggle_gui_speaker_dropdown();
 
     core.apply_gui_overlay_key(KeyEvent::new(Key::Char('m'), KeyModifiers::NONE));
@@ -238,7 +236,7 @@ fn m_toggles_the_mute_through_the_dropdown_path() {
 // overlay's chord.
 #[test]
 fn the_routed_mute_key_reaches_the_owner_while_the_dropdown_is_open() {
-    let (mut core, cmd_rx, _commands, _guard) = speaker_core(None);
+    let (mut core, cmd_rx, _guard) = speaker_core(None);
     core.toggle_gui_speaker_dropdown();
 
     gui_key(&mut core, Key::Char('m'));
@@ -250,12 +248,12 @@ fn the_routed_mute_key_reaches_the_owner_while_the_dropdown_is_open() {
 // its stable `node.name` and closes the dropdown.
 #[test]
 fn enter_chooses_the_device_and_closes() {
-    let (mut core, _cmd_rx, commands, _guard) = speaker_core(Some(FIIO));
+    let (mut core, cmd_rx, _guard) = speaker_core(Some(FIIO));
     core.toggle_gui_speaker_dropdown();
 
     gui_key(&mut core, Key::Enter);
 
-    assert_eq!(choices(&commands), vec![Some(FIIO.to_string())]);
+    assert_eq!(choices(&cmd_rx), vec![Some(FIIO.to_string())]);
     assert!(core.gui.overlay.is_none());
 }
 
@@ -264,7 +262,7 @@ fn enter_chooses_the_device_and_closes() {
 // nothing, and the dropdown stays open.
 #[test]
 fn enter_on_the_volume_and_mute_rows_does_nothing() {
-    let (mut core, _cmd_rx, commands, _guard) = speaker_core(None);
+    let (mut core, cmd_rx, _guard) = speaker_core(None);
     core.app_mut()
         .seed_playback_output_for_test(Some(mbv_ctrl::OutputState::Cast {
             receiver_id: "receiver-1".to_string(),
@@ -277,7 +275,7 @@ fn enter_on_the_volume_and_mute_rows_does_nothing() {
     gui_key(&mut core, Key::Down);
     gui_key(&mut core, Key::Enter);
 
-    assert_eq!(choices(&commands), Vec::new());
+    assert_eq!(choices(&cmd_rx), Vec::new());
     assert!(matches!(
         core.gui.overlay,
         Some(GuiOverlay::SpeakerDropdown(_))
@@ -291,7 +289,7 @@ fn enter_on_the_volume_and_mute_rows_does_nothing() {
 // applies.
 #[test]
 fn enter_over_a_stranded_device_row_does_nothing() {
-    let (mut core, _cmd_rx, commands, _guard) = speaker_core(Some(FIIO));
+    let (mut core, cmd_rx, _guard) = speaker_core(Some(FIIO));
     core.toggle_gui_speaker_dropdown();
     core.app_mut()
         .seed_playback_output_for_test(Some(mbv_ctrl::OutputState::Cast {
@@ -307,7 +305,7 @@ fn enter_over_a_stranded_device_row_does_nothing() {
     );
     gui_key(&mut core, Key::Enter);
 
-    assert_eq!(choices(&commands), Vec::new());
+    assert_eq!(choices(&cmd_rx), Vec::new());
     assert!(
         matches!(core.gui.overlay, Some(GuiOverlay::SpeakerDropdown(_))),
         "the dropdown stays open"
@@ -317,7 +315,7 @@ fn enter_over_a_stranded_device_row_does_nothing() {
 // Esc closes the dropdown, as it closes the playback-target chooser.
 #[test]
 fn esc_closes_the_dropdown() {
-    let (mut core, _cmd_rx, _commands, _guard) = speaker_core(None);
+    let (mut core, _cmd_rx, _guard) = speaker_core(None);
     core.toggle_gui_speaker_dropdown();
 
     gui_key(&mut core, Key::Esc);
@@ -329,18 +327,20 @@ fn esc_closes_the_dropdown() {
 // then chooses the row it clamped to, never the device that disappeared.
 #[test]
 fn the_cursor_clamps_when_the_sink_list_shrinks() {
-    let (mut core, _cmd_rx, commands, _guard) = speaker_core(Some(FIIO));
+    let (mut core, cmd_rx, _guard) = speaker_core(Some(FIIO));
     core.toggle_gui_speaker_dropdown();
     core.app_mut()
-        .seed_audio_output_snapshot_for_test(AudioOutputSnapshot {
+        .seed_audio_output_snapshot_for_test(OutputDevicesState {
             sinks: Vec::new(),
             default_sink: None,
             chosen: None,
+            paired_bluetooth: Vec::new(),
+            pipewire: PipewireReach::Reachable,
         });
 
     gui_key(&mut core, Key::Enter);
 
-    assert_eq!(choices(&commands), vec![None]);
+    assert_eq!(choices(&cmd_rx), vec![None]);
 }
 
 /// One window act, delivered through the GUI's message dispatch, as a painted
@@ -353,7 +353,7 @@ fn gui_act(core: &mut GuiCore, request: PlaybackRequest) {
 // second act closes it, exactly as the control's own toggle does.
 #[test]
 fn the_toggle_act_opens_and_closes_the_dropdown() {
-    let (mut core, _cmd_rx, _commands, _guard) = speaker_core(None);
+    let (mut core, _cmd_rx, _guard) = speaker_core(None);
 
     gui_act(&mut core, PlaybackRequest::ToggleSpeakerDropdown);
     assert!(matches!(
@@ -370,7 +370,7 @@ fn the_toggle_act_opens_and_closes_the_dropdown() {
 // through the same `SetVolume` the volume keys send.
 #[test]
 fn the_volume_act_sends_the_absolute_volume() {
-    let (mut core, cmd_rx, _commands, _guard) = speaker_core(None);
+    let (mut core, cmd_rx, _guard) = speaker_core(None);
     core.toggle_gui_speaker_dropdown();
 
     gui_act(&mut core, PlaybackRequest::SetPlayerVolume(70));
@@ -383,7 +383,7 @@ fn the_volume_act_sends_the_absolute_volume() {
 // as Enter does.
 #[test]
 fn the_device_act_chooses_the_named_sink_and_closes() {
-    let (mut core, _cmd_rx, commands, _guard) = speaker_core(Some(FIIO));
+    let (mut core, cmd_rx, _guard) = speaker_core(Some(FIIO));
     core.toggle_gui_speaker_dropdown();
 
     gui_act(
@@ -391,16 +391,16 @@ fn the_device_act_chooses_the_named_sink_and_closes() {
         PlaybackRequest::ChooseAudioOutput(Some(FIIO.to_string())),
     );
 
-    assert_eq!(choices(&commands), vec![Some(FIIO.to_string())]);
+    assert_eq!(choices(&cmd_rx), vec![Some(FIIO.to_string())]);
     assert!(core.gui.overlay.is_none());
 }
 
 // Spec "The device part is disabled when the audio is not local": a device act
 // while a Cast receiver plays moves nothing, so a stale row cannot reach the
-// worker of a session that is not playing here.
+// local Owner of a session that is not playing here.
 #[test]
 fn the_device_act_sends_nothing_while_the_audio_is_remote() {
-    let (mut core, _cmd_rx, commands, _guard) = speaker_core(Some(FIIO));
+    let (mut core, cmd_rx, _guard) = speaker_core(Some(FIIO));
     core.app_mut()
         .seed_playback_output_for_test(Some(mbv_ctrl::OutputState::Cast {
             receiver_id: "receiver-1".to_string(),
@@ -414,5 +414,5 @@ fn the_device_act_sends_nothing_while_the_audio_is_remote() {
         PlaybackRequest::ChooseAudioOutput(Some(FIIO.to_string())),
     );
 
-    assert_eq!(choices(&commands), Vec::new());
+    assert_eq!(choices(&cmd_rx), Vec::new());
 }
