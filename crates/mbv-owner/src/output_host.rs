@@ -11,6 +11,7 @@
 //! That is no failure of the host: the Output priority rule still matches a
 //! Bluetooth device by address once it connects.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use mbv_audio_output::{
@@ -43,6 +44,11 @@ pub struct OutputHost {
     watcher: BluezWatcher,
     /// The callback the daemon installs when its run starts.
     notifier: NotifierSlot,
+    /// Set when the worker reported a `PipeWire` failure. It stays set for the
+    /// rest of this Owner's run, because the worker's failure channel answers
+    /// once (spec: local-audio-output, "An unreachable `PipeWire` disables the
+    /// device part").
+    failed: AtomicBool,
 }
 
 impl OutputHost {
@@ -71,24 +77,43 @@ impl OutputHost {
             worker,
             watcher,
             notifier,
+            failed: AtomicBool::new(false),
         })
+    }
+
+    /// Whether the worker still reaches `PipeWire` and therefore still takes a
+    /// command. A latched failure answers `false` for the rest of the run.
+    fn live(&self) -> bool {
+        !self.failed.load(Ordering::Acquire)
     }
 }
 
 impl OutputDeviceHost for OutputHost {
     fn state(&self) -> OutputDevicesState {
         let paired = self.watcher.devices();
+        // A latched failure answers without the worker: its failure channel
+        // answers once, so a later snapshot would report the dead state as up.
+        if !self.live() {
+            return state_without_snapshot(&paired, pipewire_reach(true, false));
+        }
         match self.worker.snapshot() {
             Ok(Some(snapshot)) => state_from_snapshot(&snapshot, &paired),
             // No snapshot yet, or the worker thread holds the slot at this
             // instant: both answer "keep what is shown", and `PipeWire` is up.
-            Ok(None) => state_without_snapshot(&paired, PipewireReach::Reachable),
+            Ok(None) => state_without_snapshot(&paired, pipewire_reach(false, false)),
             // The worker reported a failure, so there is no state to report.
-            Err(_) => state_without_snapshot(&paired, PipewireReach::Unreachable),
+            // Latching it keeps the device part disabled until this Owner stops.
+            Err(_) => {
+                self.failed.store(true, Ordering::Release);
+                state_without_snapshot(&paired, pipewire_reach(false, true))
+            }
         }
     }
 
     fn choose(&self, sink_name: Option<String>) {
+        if !self.live() {
+            return;
+        }
         let snapshot = self.worker.snapshot().ok().flatten();
         if let Some(command) = choose_command(snapshot.as_ref(), sink_name) {
             self.worker.send(command);
@@ -96,10 +121,16 @@ impl OutputDeviceHost for OutputHost {
     }
 
     fn set_priority(&self, ranking: Vec<mbv_config::PriorityDevice>) {
+        if !self.live() {
+            return;
+        }
         self.worker.send(AudioOutputCommand::SetPriority(ranking));
     }
 
     fn set_snapclient_match(&self, on: bool) {
+        if !self.live() {
+            return;
+        }
         self.worker.send(AudioOutputCommand::SetSnapclientMatch(on));
     }
 
@@ -162,6 +193,20 @@ fn state_from_snapshot(
         }),
         paired_bluetooth: paired_devices(paired),
         pipewire: PipewireReach::Reachable,
+    }
+}
+
+/// The `PipeWire` reach to report for one answer of the worker's `snapshot`,
+/// given whether the failure is already latched and whether this answer is the
+/// failure. A latched failure stays unreachable, whatever the worker answers
+/// later, because its failure channel answers once (spec: local-audio-output,
+/// "An unreachable `PipeWire` disables the device part").
+#[must_use]
+fn pipewire_reach(latched: bool, answer_failed: bool) -> PipewireReach {
+    if latched || answer_failed {
+        PipewireReach::Unreachable
+    } else {
+        PipewireReach::Reachable
     }
 }
 
@@ -288,6 +333,21 @@ mod tests {
                 pipewire: PipewireReach::Reachable,
             }
         );
+    }
+
+    /// Contract, spec "An unreachable `PipeWire` disables the device part": the
+    /// worker reports a failure once, so a later answer must not revive the
+    /// device part as reachable.
+    #[test]
+    fn a_latched_pipewire_failure_stays_unreachable() {
+        // The answer that reports the failure.
+        assert_eq!(pipewire_reach(false, true), PipewireReach::Unreachable);
+        // The answer after it: the worker answers again, and the device part
+        // stays disabled.
+        assert_eq!(pipewire_reach(true, false), PipewireReach::Unreachable);
+        assert_eq!(pipewire_reach(true, true), PipewireReach::Unreachable);
+        // No failure reported: the device part stays active.
+        assert_eq!(pipewire_reach(false, false), PipewireReach::Reachable);
     }
 
     /// Contract, ctrl spec: the Owner ignores a name that names no present
