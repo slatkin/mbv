@@ -9,19 +9,11 @@
 //! ([`visible_cards`]). Every card keeps the still's one height whatever its
 //! width, because the height is design D2's and the width is the track's.
 //!
-//! Stepping is one item at a time, from the `<` and `>` controls, from the
-//! bare `Left` and `Right` the one Keyboard Router resolves while the pointer
-//! rests over the strip, or from the wheel over it. Every step moves the strip's
-//! cards one card over, so the press is always visible: a playable tab also
-//! steps the pick by that one card and sends the [`GuiListAct::Press`] the core
-//! selects and shows in the Hero, while a display-only tab — Shows Upcoming,
-//! whose premieres take no selection — shifts the strip alone and sends nothing
-//! ([`Step`]).
-//!
-//! The strip's whole visible box carries the carousel's pointer marker
-//! ([`CAROUSEL_ATTRIBUTE`](crate::window::pointer_target::CAROUSEL_ATTRIBUTE)),
-//! gutters and track alike, so a hover anywhere over it is one fact: the two
-//! arrows are the strip's steps there and nowhere else. A card is one row of
+//! Stepping is one item at a time, from the `<` and `>` controls or from the
+//! wheel over the strip: a playable tab steps the pick by one card and sends
+//! the [`GuiListAct::Press`] the core selects and shows in the Hero, while a
+//! display-only tab — Shows Upcoming, whose premieres take no selection —
+//! shifts the strip's window and sends nothing ([`Step`]). A card is one row of
 //! the panel's list, painted by [`card`]: its press, double-click, right-press,
 //! hover Play/Enqueue, played mark, and resume run are the ones every other row
 //! paints, and its acts name the panel's own list identity.
@@ -39,7 +31,7 @@ use dioxus_native::prelude::dioxus_html::geometry::WheelDelta;
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiListRowFrame, GuiRowKey};
-use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryStep};
+use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame};
 use crate::bridge::intent::GuiListAct;
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook};
@@ -163,14 +155,10 @@ struct Step {
 }
 
 impl Step {
-    /// The step `forward` or backward from `offset` (design D3). Every step
-    /// moves the strip's window one card in its direction — the visible motion
-    /// a `<` press, a `>` press, a bare arrow, and a wheel tick all share, so a
-    /// press never leaves the cards standing still. A playable strip also
-    /// moves its pick one card on and keeps that card in view; a strip at the
-    /// end of its window holds the window and walks the pick through the cards
-    /// it shows. A display-only strip selects nothing, because its items take
-    /// no selection.
+    /// The step `forward` or backward from `offset` (design D3). A playable
+    /// strip moves its pick one card and moves the window only as far as it
+    /// must to hold that card; a display-only strip shifts its window by one
+    /// card and selects nothing, because its items take no selection.
     ///
     /// `selected` is the picked row's index, computed once per paint: the rules
     /// compare indexes, so a step clones no key.
@@ -184,14 +172,14 @@ impl Step {
     ) -> Self {
         let max = max_offset(len, cols);
         let offset = offset.min(max);
-        let shifted = if forward {
-            (offset + 1).min(max)
-        } else {
-            offset.saturating_sub(1)
-        };
         if !playable {
+            let offset = if forward {
+                (offset + 1).min(max)
+            } else {
+                offset.saturating_sub(1)
+            };
             return Self {
-                offset: shifted,
+                offset,
                 target: None,
             };
         }
@@ -199,14 +187,19 @@ impl Step {
         let next = match (selected, forward) {
             (Some(index), true) => (index + 1).min(last),
             (Some(index), false) => index.saturating_sub(1),
-            // Nothing is picked: a forward step picks the card its window leads
-            // with after the shift, and a backward one the card the window
-            // leads with now, so the step picks the card it shows first.
-            (None, true) => shifted,
+            // Nothing is picked: a forward step takes the strip's first visible
+            // card, and a backward one the one the window starts at (design D3).
+            (None, true) => {
+                if offset == 0 {
+                    0
+                } else {
+                    (offset + 1).min(last)
+                }
+            }
             (None, false) => offset,
         };
         Self {
-            offset: window_after(shifted, next, cols),
+            offset: window_after(offset, next, cols),
             target: Some(next),
         }
     }
@@ -218,11 +211,8 @@ impl Step {
     }
 }
 
-/// The window that paints card `index` after a step shifted to `offset` (design
-/// D3): the shift stands while the card the step picked is inside the window,
-/// and a pick that lay outside it — the destination's pick, made in the list or
-/// on another tab — pulls the window to hold that card instead of leaving the
-/// strip showing cards the step does not name.
+/// The window that paints card `index` after a step (design D3): the offset
+/// moves only as far as the card it must hold needs.
 ///
 /// The viewport's reveal helpers (`scroll_top_to_show_span` and the pick and
 /// cursor reveals over them) work in scroll pixels over a row layout, so an
@@ -461,30 +451,6 @@ pub(super) fn SummaryCarousel(props: SummaryCarouselProps) -> Element {
     let step = use_callback(move |forward: bool| stepping.step(held, frame_key, forward));
     let on_prev = use_callback(move |()| step.call(false));
     let on_next = use_callback(move |()| step.call(true));
-
-    // The core's own step (spec "Carousel mode shows at least three cards
-    // responsively and steps one item at a time"): a bare Left or Right the
-    // router resolved over the strip arrives on the frame, and the strip
-    // applies each request it has not applied — exactly the step a `<` or `>`
-    // press runs. The value the strip started at is the last request it counts
-    // as applied, so a strip that mounts after a request steps nothing for it.
-    let mut applied = use_hook(|| CopyValue::new(frame.step.map(|request| request.seq)));
-    let request = frame.step;
-    let step_on_request = use_callback(move |request: GuiSummaryStep| {
-        let last = *applied.peek();
-        applied.set(Some(request.seq));
-        if last.is_none_or(|seq| request.seq > seq) {
-            step.call(request.forward);
-        }
-    });
-    use_effect(use_reactive(
-        &request,
-        move |request: Option<GuiSummaryStep>| {
-            if let Some(request) = request {
-                step_on_request.call(request);
-            }
-        },
-    ));
     // The wheel or trackpad gesture over the strip scrolls the visible cards
     // without moving selection: horizontal two-finger swipes and vertical
     // wheels both shift the strip window, accumulating pixel deltas so
@@ -553,10 +519,6 @@ pub(super) fn SummaryCarousel(props: SummaryCarouselProps) -> Element {
             // them, so a selected or played card reads the same as its row.
             style: "{LIST_TOKENS} height: 100%; display: flex; align-items: center;",
             "data-summary-carousel": "",
-            // The whole visible strip is the carousel's hover area: a Left or
-            // Right while the pointer rests on either gutter or on the track is
-            // the strip's step, resolved by the one Keyboard Router.
-            "data-pointer-carousel": "{frame.id}",
             div {
                 style: GUTTER_STYLE,
                 IconButton {

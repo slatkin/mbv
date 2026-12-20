@@ -77,7 +77,6 @@ fn panel_state(tab: GuiSummaryTab) -> State {
         tab,
         mode: GuiSummaryMode::Carousel,
         hide_played: true,
-        step: None,
     }
 }
 

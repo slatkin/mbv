@@ -11,7 +11,6 @@
 //! router resolves the chord first (the overlay's focus fact closes the
 //! global bindings), and these rules — not a surface's — consume or drop it.
 
-mod carousel;
 mod confirm;
 mod daemon_lost;
 mod marks;

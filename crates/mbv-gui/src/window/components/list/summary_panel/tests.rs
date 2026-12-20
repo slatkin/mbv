@@ -33,15 +33,13 @@ use crate::bridge::frame::list::{
     GuiRowRole,
 };
 use crate::bridge::frame::summary::{
-    GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryMode, GuiSummaryStep, GuiSummaryTab,
-    GuiSummaryTabFrame,
+    GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryMode, GuiSummaryTab, GuiSummaryTabFrame,
 };
 use crate::bridge::intent::{GuiListAct, GuiListIntent, GuiSummaryAct};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::input::f32_from_f64;
 use crate::window::list_states::ListStates;
-use crate::window::pointer_target::{PointerList, hover_chain, pointer_target};
 use crate::window::sections::SectionRef;
 use crate::window::test_fixture::{
     MountedBoxes, PointerKind, attribute_values, pointer, poll_until_idle,
@@ -165,7 +163,6 @@ fn frame(
         selected: None,
         rows: Arc::from(rows),
         notice: None,
-        step: None,
     }
 }
 
@@ -581,163 +578,5 @@ fn scrolling_the_carousel_shifts_the_strip_without_changing_selection() {
             .map(String::as_str),
         Some("item-1"),
         "scrolling the carousel did not shift the visible cards"
-    );
-}
-
-/// The root of a panel whose frame a test rewrites: a new frame arrives as a new
-/// paint, exactly as the core's next Library revision hands the strip's section
-/// over with the step it carries.
-#[derive(Clone)]
-struct SteppingProps {
-    first: GuiSummaryFrame,
-    frame: Rc<RefCell<Option<Signal<GuiSummaryFrame>>>>,
-    core: mpsc::Sender<CoreInput>,
-}
-
-fn stepping_app(props: SteppingProps) -> Element {
-    let section = use_signal(|| props.first.clone());
-    props.frame.borrow_mut().replace(section);
-    provide_context(use_hook(ListStates::new));
-    provide_context(use_hook(move || CoreLink::new(props.core)));
-    rsx! {
-        div {
-            style: "display: flex; flex-direction: column; height: 400px;",
-            LibrarySummaryPanel { section: SectionRef::new(section()), drag: false }
-        }
-    }
-}
-
-/// The mounted panel a test can hand a new frame to, and the acts the strip
-/// sent.
-struct SteppedPanel {
-    doc: DioxusDocument,
-    frame: Signal<GuiSummaryFrame>,
-    core: mpsc::Receiver<CoreInput>,
-}
-
-/// The panel painting `first`, laid out once.
-fn steppable(first: GuiSummaryFrame) -> SteppedPanel {
-    let (core, received) = mpsc::channel();
-    let handle = Rc::new(RefCell::new(None));
-    let mut doc = DioxusDocument::new(
-        VirtualDom::new_with_props(
-            stepping_app,
-            SteppingProps {
-                first,
-                frame: Rc::clone(&handle),
-                core,
-            },
-        ),
-        DocumentConfig {
-            viewport: Some(Viewport::new(NARROW_WIDTH, 500, 1.0, ColorScheme::Light)),
-            ua_stylesheets: vec![
-                UserAgentStylesheet::default_sheet(),
-                UserAgentStylesheet::parse(FIXTURE_CSS),
-            ],
-            ..DocumentConfig::default()
-        },
-    );
-    doc.initial_build();
-    doc.lay_out();
-    doc.lay_out();
-    let frame = handle
-        .borrow_mut()
-        .take()
-        .expect("the root handed its frame over");
-    SteppedPanel {
-        doc,
-        frame,
-        core: received,
-    }
-}
-
-impl SteppedPanel {
-    /// Paint `frame` as the next summary revision.
-    fn repaint(&mut self, frame: GuiSummaryFrame) {
-        let mut signal = self.frame;
-        self.doc.vdom.in_runtime(move || signal.set(frame));
-        self.doc.lay_out();
-    }
-
-    /// The keys of the painted cards, in paint order.
-    fn cards(&self) -> Vec<String> {
-        attribute_values(&self.doc, "data-pointer-row")
-    }
-
-    /// The rows the strip pressed, in order: the acts the core selects and
-    /// shows in the Hero.
-    fn presses(&self) -> Vec<GuiRowKey> {
-        self.core
-            .try_iter()
-            .filter_map(|input| match input {
-                CoreInput::List(GuiListIntent {
-                    act: GuiListAct::Press(key),
-                    ..
-                }) => Some(key),
-                _ => None,
-            })
-            .collect()
-    }
-}
-
-/// Contract (spec "Carousel mode shows at least three cards responsively and
-/// steps one item at a time"): one step moves the strip's cards one card over,
-/// so the press is always visible — the same motion a `<` or `>` press takes,
-/// because all three run this one step — and it picks the card it lands on. The
-/// step used to move the pick alone, so a playable tab's strip stood still while
-/// the pick walked the cards it already showed (regression: commit 5715261b1,
-/// the bare arrows over the strip).
-#[test]
-fn a_step_scrolls_the_strip_and_picks_the_card_it_lands_on() {
-    let mut first = frame(GuiSummaryMode::Carousel, Some(false), rows(TEN_ITEMS));
-    first.selected = Some(GuiRowKey::new("item-0"));
-    let mut panel = steppable(first);
-
-    let mut next = frame(GuiSummaryMode::Carousel, Some(false), rows(TEN_ITEMS));
-    next.selected = Some(GuiRowKey::new("item-0"));
-    next.step = Some(GuiSummaryStep {
-        seq: 1,
-        forward: true,
-    });
-    panel.repaint(next);
-
-    assert_eq!(
-        panel.cards(),
-        ["item-1", "item-2", "item-3"],
-        "one step did not move the strip's cards one card over"
-    );
-    assert_eq!(
-        panel.presses(),
-        [GuiRowKey::new("item-1")],
-        "one step did not pick the card it moved the strip onto"
-    );
-}
-
-/// Contract (spec "A bare arrow anywhere over the strip steps one card"): the
-/// strip's whole visible box carries the carousel's pointer marker, so a hover
-/// on either stepping gutter or on the track between them names the same
-/// carousel for the key the pointer sends.
-#[rstest]
-#[case::leading_gutter("[data-summary-prev]")]
-#[case::track("[data-summary-track]")]
-#[case::trailing_gutter("[data-summary-next]")]
-fn a_hover_anywhere_over_the_strip_names_the_carousel(#[case] part: &str) {
-    let fixture = painted(frame(
-        GuiSummaryMode::Carousel,
-        Some(false),
-        rows(TEN_ITEMS),
-    ));
-    let (x, y) = fixture.centre(part);
-    let mut doc = fixture.doc;
-    doc.handle_ui_event(pointer(PointerKind::Move, x, y, MouseEventButtons::None));
-    doc.lay_out();
-
-    let dom = doc.inner();
-    let target = pointer_target(&hover_chain(&dom));
-
-    assert_eq!(
-        target.carousel,
-        Some(PointerList::Neutral(panel_id())),
-        "a hover over {part} named no carousel strip"
     );
 }

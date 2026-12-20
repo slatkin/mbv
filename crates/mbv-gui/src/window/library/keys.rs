@@ -24,17 +24,12 @@ use crate::window::arrangement::GuiArrangement;
 
 /// The panel a key's core answer names (design D2 of
 /// `gui-pointer-target-interaction`): the Queue list box when the pointer is
-/// over it, the carousel strip when the pointer is over a Library summary
-/// panel's strip, and no Queue target otherwise — the Library column, neither
-/// panel, or outside the window.
+/// over it, and no Queue target otherwise — the Library column, neither panel,
+/// or outside the window.
 #[must_use]
 pub(crate) fn core_target(pointer: &PointerTarget) -> KeyTarget {
     match pointer.zone {
         Some(PointerZone::Queue) => KeyTarget::Queue,
-        // The strip is the Library column's, so its keys keep the Library's
-        // Panel focus; the fact names the one surface that takes the bare
-        // arrows as its own.
-        Some(PointerZone::Library) | None if pointer.carousel.is_some() => KeyTarget::Carousel,
         Some(PointerZone::Library) | None => KeyTarget::None,
     }
 }

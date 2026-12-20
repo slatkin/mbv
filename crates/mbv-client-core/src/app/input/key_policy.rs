@@ -135,9 +135,6 @@ pub(in crate::app) enum KeyPolicyBinding {
     OpenAudioPopover,
     /// The subtitle chip's popover action, gated as `OpenAudioPopover` is.
     OpenSubtitlePopover,
-    /// The Library summary panel's carousel steps: the bare `Left` and `Right`
-    /// arrows over the strip, one card each way as its `<` and `>` controls do.
-    SummaryCarouselStep,
 }
 
 impl KeyPolicyBinding {
@@ -175,9 +172,6 @@ impl KeyPolicyBinding {
             Self::TransportQueueFilterOpen => chord.mods.is_empty() && chord.code == Key::Char('/'),
             Self::TransportOpenTargetChooser => {
                 chord.mods.is_empty() && chord.code == Key::Char('r')
-            }
-            Self::SummaryCarouselStep => {
-                chord.mods.is_empty() && matches!(chord.code, Key::Left | Key::Right)
             }
             _ => false,
         }
@@ -237,9 +231,6 @@ pub(in crate::app) enum KeyPolicyGate {
     /// box — that Client's core sets its Panel focus from the key's pointer
     /// target before every key.
     TransportChipQueueTarget,
-    /// The carousel's steps: the bare arrows are the strip's own only while
-    /// the pointer rests over it. Elsewhere they keep their surface's meaning.
-    SummaryCarousel,
 }
 
 impl KeyPolicyGate {
@@ -289,9 +280,6 @@ impl KeyPolicyGate {
                     && snapshot.panel_focus == PanelFocus::Queue
                     && !snapshot.overlays.focus.blocking()
                     && !snapshot.overlays.text_entry_focused
-            }
-            Self::SummaryCarousel => {
-                snapshot.summary_carousel && Self::PlaybackUngated.allows(chord, snapshot)
             }
         }
     }
@@ -452,13 +440,6 @@ pub(in crate::app) const KEY_POLICY: &[KeyPolicyEntry] = &[
         global: true,
         binding: KeyPolicyBinding::TransportOpenTargetChooser,
         gate: KeyPolicyGate::TransportChipKeys,
-        blocking: false,
-    },
-    KeyPolicyEntry {
-        name: "summary_carousel_step",
-        global: true,
-        binding: KeyPolicyBinding::SummaryCarouselStep,
-        gate: KeyPolicyGate::SummaryCarousel,
         blocking: false,
     },
     // The canvas queue's row moves (add-tauri-gui-client row 6.5): declared
