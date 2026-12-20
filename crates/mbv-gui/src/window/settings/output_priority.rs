@@ -1,7 +1,6 @@
-//! The Output priority card's window-local key acts (`output-priority` design
-//! D8; the spec's *The card ranks, reorders, and removes devices by pointer and
-//! key*): what Enter, Alt+K, and Alt+J send over the card row the content cursor
-//! rests on.
+//! The Output priority card's window-local key acts (the spec's *The card ranks,
+//! reorders, and removes devices by pointer and key*): what Enter, Alt+K, and
+//! Alt+J send over the card row the content cursor rests on.
 //!
 //! These keys are not rebindable — no keybind action carries them — and they
 //! read the ranking the shown frame paints, not a copy of it: the position an
@@ -20,8 +19,8 @@ use crate::bridge::settings::GuiSettingsCommand;
 use super::state::SettingsState;
 
 impl SettingsState {
-    /// Enter on a card row (design D8): a device no entry ranks is ranked last,
-    /// and a ranked device leaves the ranking. The cursor follows the device.
+    /// Enter on a card row: a device no entry ranks is ranked last, and a
+    /// ranked device leaves the ranking. The cursor follows the device.
     pub fn activate_output_priority_row(
         &self,
         id: &str,
@@ -34,8 +33,8 @@ impl SettingsState {
         self.send_output_priority_act(id, Some(enter_act(card, device)));
     }
 
-    /// Alt+K (`step` -1) or Alt+J (`step` 1) on a card row (design D8): the row
-    /// moves one place, and the cursor follows the device.
+    /// Alt+K (`step` -1) or Alt+J (`step` 1) on a card row: the row moves
+    /// one place, and the cursor follows the device.
     pub fn step_output_priority_row(
         &self,
         id: &str,
@@ -50,8 +49,8 @@ impl SettingsState {
     }
 
     /// Send one card act, and keep the cursor on the row's device while the act
-    /// holds no place (design D8): the frame it brings reorders the card, so the
-    /// cursor follows the row's own entry id. An act that changes nothing leaves
+    /// holds no place: the frame it brings reorders the card, so the cursor
+    /// follows the row's own entry id. An act that changes nothing leaves
     /// the cursor where it is and sends nothing.
     fn send_output_priority_act(&self, id: &str, act: Option<GuiSettingsCommand>) {
         let Some(act) = act else {
@@ -74,7 +73,7 @@ pub(super) fn card(content: &GuiSettingsContent) -> Option<&OutputPriorityCard> 
     }
 }
 
-/// The act Enter sends over the row of `device` (design D8): a ranked device
+/// The act Enter sends over the row of `device`: a ranked device
 /// leaves the ranking, and a device no entry ranks is ranked last — past the end
 /// of the ranked group, the one position that is last whatever the group holds.
 #[must_use]
@@ -90,8 +89,8 @@ fn enter_act(card: &OutputPriorityCard, device: &OutputDeviceId) -> GuiSettingsC
     }
 }
 
-/// The act Alt+K (`step` -1) or Alt+J (`step` 1) sends over the row of `device`
-/// (design D8). A ranked device moves one place, and past the group's end it
+/// The act Alt+K (`step` -1) or Alt+J (`step` 1) sends over the row of
+/// `device`. A ranked device moves one place, and past the group's end it
 /// leaves the ranking. The first not-ranked row is ranked last on a step up; the
 /// not-ranked group keeps no order of its own, so every other row stays.
 #[must_use]

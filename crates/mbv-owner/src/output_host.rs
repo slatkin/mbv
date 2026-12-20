@@ -1,5 +1,5 @@
 //! The Owner's `PipeWire` output worker and `BlueZ` watcher, behind the
-//! daemon's [`OutputDeviceHost`] (output-priority design D1, D6, D7).
+//! daemon's [`OutputDeviceHost`].
 //!
 //! The Owner is the only process that writes the routing of mbv's streams, so
 //! the worker starts here, before the daemon runs, and the daemon reaches it
@@ -24,7 +24,7 @@ use mbv_daemon::OutputDeviceHost;
 use mbv_desktop::bluez::PairedAudioDevice as BluezPairedDevice;
 use mbv_desktop::bluez::watch::{BluezWatcher, spawn_watcher};
 
-/// The callback `subscribe` installs (design D7).
+/// The callback `subscribe` installs.
 ///
 /// An `Arc` rather than the box itself: a notification clones it out of the
 /// slot and releases the slot before it runs, so a callback that reads the
@@ -35,8 +35,7 @@ type Notifier = Arc<dyn Fn() + Send + Sync>;
 /// Calling it before the daemon subscribes is a no-op.
 type NotifierSlot = Arc<Mutex<Option<Notifier>>>;
 
-/// This machine's output devices, as the `output-devices` event reports them
-/// (design D1, D6).
+/// This machine's output devices, as the `output-devices` event reports them.
 pub struct OutputHost {
     /// The `PipeWire` side: the present sinks, the system default, the choice.
     worker: AudioOutputWorker,
@@ -52,10 +51,10 @@ pub struct OutputHost {
 }
 
 impl OutputHost {
-    /// Starts the output worker and the `BlueZ` watcher (design D1, D4).
+    /// Starts the output worker and the `BlueZ` watcher.
     ///
     /// `None` means the worker did not start: the Owner then supplies no host,
-    /// and the daemon reports `PipeWire` unreachable (design D6). The watcher
+    /// and the daemon reports `PipeWire` unreachable. The watcher
     /// cannot fail: a missing system bus only empties its list.
     #[must_use]
     pub fn start() -> Option<Self> {
@@ -169,8 +168,8 @@ fn lock_slot(slot: &NotifierSlot) -> MutexGuard<'_, Option<Notifier>> {
     slot.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The state one published snapshot and the paired `BlueZ` list describe
-/// (design D6). Pure: a test needs neither `PipeWire` nor a bus.
+/// The state one published snapshot and the paired `BlueZ` list describe. Pure: a
+/// test needs neither `PipeWire` nor a bus.
 #[must_use]
 fn state_from_snapshot(
     snapshot: &AudioOutputSnapshot,
@@ -274,10 +273,9 @@ mod tests {
     use super::*;
     use mbv_audio_output::{OutputChoice as AudioChoice, OutputDevice};
 
-    /// Contract, design D6: a published snapshot becomes the ctrl state the
-    /// `output-devices` event carries. The Bluetooth sink keeps its address, a
-    /// wired sink carries none, and a `Priority` choice arrives as the ctrl
-    /// source of the same name.
+    /// Contract: a published snapshot becomes the ctrl state the `output-devices`
+    /// event carries. The Bluetooth sink keeps its address, a wired sink carries
+    /// none, and a `Priority` choice arrives as the ctrl source of the same name.
     #[test]
     fn a_published_snapshot_becomes_the_ctrl_state() {
         let bluetooth_sink = "bluez_output.F4_2B_7D_11_33_6D.1";

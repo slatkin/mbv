@@ -1,7 +1,7 @@
-//! The Output priority card's drop contract (`output-priority` design D8; the
-//! spec's *The card ranks, reorders, and removes devices by pointer and key*):
-//! the act a release in the ranked group sends, the ranking the core holds after
-//! it, and the y the card's own row table gives the shared drop line.
+//! The Output priority card's drop contract (the spec's *The card ranks,
+//! reorders, and removes devices by pointer and key*): the act a release in the
+//! ranked group sends, the ranking the core holds after it, and the y the card's
+//! own row table gives the shared drop line.
 
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_config::{OutputPriority, PriorityDevice};

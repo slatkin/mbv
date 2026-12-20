@@ -1,5 +1,4 @@
-//! This Owner's output-device commands and the settings its host starts on
-//! (output-priority design D1, D5, D7).
+//! This Owner's output-device commands and the settings its host starts on.
 //!
 //! The host lives on the loop, so the two output-device commands reach it
 //! there: the `control.rs` arms check that the sending peer advertised
@@ -12,15 +11,15 @@ use crate::control::CtrlContext;
 use crate::event_loop::DaemonLoop;
 use crate::{DaemonEvent, OutputDeviceHost};
 
-/// `CtrlCmd::ChooseOutputDevice` (design D6): plays through `sink_name`, or the
-/// system default when it is `None`.
+/// `CtrlCmd::ChooseOutputDevice`: plays through `sink_name`, or the system
+/// default when it is `None`.
 pub(crate) fn choose_output_device(ctx: &CtrlContext<'_>, sink_name: Option<String>) {
     send_if_capable(ctx, DaemonEvent::ChooseOutputDevice(sink_name));
 }
 
-/// `CtrlCmd::ApplyOutputPriority` (design D5): the GUI Client saves the
-/// `[output_priority]` table and sends this command after the save, so the
-/// Owner rereads the table instead of trusting a payload.
+/// `CtrlCmd::ApplyOutputPriority`: the GUI Client saves the `[output_priority]`
+/// table and sends this command after the save, so the Owner rereads the table
+/// instead of trusting a payload.
 pub(crate) fn apply_output_priority(ctx: &CtrlContext<'_>) {
     send_if_capable(ctx, DaemonEvent::ApplyOutputPriority);
 }
@@ -45,9 +44,9 @@ impl DaemonLoop {
         self.output_devices.as_deref()
     }
 
-    /// Hands the host the settings this run starts on (design D5, D7): the
-    /// saved ranking, then the Snapclient match the supervisor started with.
-    /// Called once, beside `start_output_devices`.
+    /// Hands the host the settings this run starts on: the saved ranking, then the
+    /// Snapclient match the supervisor started with. Called once, beside
+    /// `start_output_devices`.
     pub(crate) fn start_output_settings(&self) {
         let Some(host) = self.host() else {
             return;
@@ -56,7 +55,7 @@ impl DaemonLoop {
         apply_committed_snapclient_match(host);
     }
 
-    /// `DaemonEvent::ChooseOutputDevice` (design D1): the host plays through
+    /// `DaemonEvent::ChooseOutputDevice`: the host plays through
     /// `sink_name`, or the system default. The worker ignores a name that names
     /// no present sink, so the Owner does not check it here.
     pub(crate) fn apply_chosen_sink(&self, sink_name: Option<String>) {
@@ -65,7 +64,7 @@ impl DaemonLoop {
         }
     }
 
-    /// `DaemonEvent::ApplyOutputPriority` (design D5): rereads the committed
+    /// `DaemonEvent::ApplyOutputPriority`: rereads the committed
     /// ranking and hands it to the host.
     pub(crate) fn apply_saved_priority(&self) {
         if let Some(host) = self.host() {
@@ -84,7 +83,7 @@ impl DaemonLoop {
 }
 
 /// Rereads `[output_priority]` from this machine's `config.toml` and hands it to
-/// `host` (design D5). The read is the committed-config read the Snapclient
+/// `host`. The read is the committed-config read the Snapclient
 /// reread makes: only the GUI Client writes the table, and it sends the command
 /// after the save. A config that cannot be read leaves the ranking the worker
 /// holds in place, because an unreadable file is no evidence that it changed.
@@ -100,7 +99,7 @@ fn reread_priority(host: &dyn OutputDeviceHost) {
     }
 }
 
-/// Hands `host` the Snapclient match the committed config implies (design D7):
+/// Hands `host` the Snapclient match the committed config implies:
 /// the `on` of the setting every supervisor path applies. A config that cannot
 /// be read changes nothing: an unreadable file is no evidence that the
 /// Snapclient stopped.

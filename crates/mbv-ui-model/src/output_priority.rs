@@ -1,11 +1,11 @@
-//! The Output priority card's rows (change `output-priority`, design D8): the
-//! ranked devices in rank order, then the devices that are not ranked.
+//! The Output priority card's rows: the ranked devices in rank order, then the
+//! devices that are not ranked.
 //!
 //! Plain data: the core builds it from the saved ranking and the local Owner's
 //! newest state, and a Client paints it. A row names its device by identity,
 //! never by its position, because every other row's move changes a position.
 
-/// What names one output device (design D8), never a position.
+/// What names one output device, never a position.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OutputDeviceId {
     /// A Bluetooth device, by its `BlueZ` address.
@@ -14,8 +14,8 @@ pub enum OutputDeviceId {
     Sink(String),
 }
 
-/// One row of the Output priority card (design D8): the device it names, the
-/// name to paint, and whether this machine reports it.
+/// One row of the Output priority card: the device it names, the name to paint,
+/// and whether this machine reports it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OutputPriorityRow {
     /// The device this row acts on.
@@ -29,8 +29,8 @@ pub struct OutputPriorityRow {
     pub present: Option<bool>,
 }
 
-/// The Output priority card (design D8): the saved ranking, then the devices
-/// that no saved entry ranks.
+/// The Output priority card: the saved ranking, then the devices that no saved
+/// entry ranks.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OutputPriorityCard {
     /// The ranked devices, first preferred.

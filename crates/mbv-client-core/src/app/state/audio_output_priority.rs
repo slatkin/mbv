@@ -1,12 +1,11 @@
-//! The Output priority card's read and its three intents (change
-//! `output-priority`, design D8): the saved ranking merged with the newest
-//! state from the local Owner, and the edits that save the ranking and ask the
-//! Owner to reread it.
+//! The Output priority card's read and its three intents: the saved ranking
+//! merged with the newest state from the local Owner, and the edits that save the
+//! ranking and ask the Owner to reread it.
 //!
 //! A device is named by its identity, never by a position: a position only says
 //! where in the ranked group an edit lands, because every other row's move
 //! changes it. Only the Client writes `[output_priority]`; the Owner reads it
-//! at start and on `ApplyOutputPriority` (design D5).
+//! at start and on `ApplyOutputPriority`.
 
 use crate::app::App;
 use mbv_config::{OutputPriority, PriorityDevice};
@@ -14,8 +13,8 @@ use mbv_ctrl::{OutputDevicesState, OutputSink};
 use mbv_ui_model::output_priority::{OutputDeviceId, OutputPriorityCard, OutputPriorityRow};
 
 impl App {
-    /// The Output priority card (design D8 of `output-priority`): the saved
-    /// ranking in rank order, then the devices that no saved entry ranks.
+    /// The Output priority card: the saved ranking in rank order, then the devices
+    /// that no saved entry ranks.
     ///
     /// A ranked row takes the sink's description while the device is present,
     /// else the `BlueZ` alias while it is paired, else the label saved when it
@@ -41,12 +40,12 @@ impl App {
         }
     }
 
-    /// Rank `device` at `position` in the saved Output priority (design D8):
+    /// Rank `device` at `position` in the saved Output priority:
     /// the card's rank act, and the drop that lands a not-ranked device among
     /// the ranked rows.
     ///
     /// The entry's label is the sink's description while the device is
-    /// present, else the `BlueZ` paired name (design D5). A device that is
+    /// present, else the `BlueZ` paired name. A device that is
     /// already ranked keeps one entry: the ranking moves it, it never lists it
     /// twice.
     ///
@@ -59,9 +58,9 @@ impl App {
         self.place_output_device(device, position, label);
     }
 
-    /// Move the ranked `device` to `position` in the saved Output priority
-    /// (design D8). A device that no saved entry ranks moves nothing: its row
-    /// is ranked through [`App::rank_output_device`] instead.
+    /// Move the ranked `device` to `position` in the saved Output priority. A
+    /// device that no saved entry ranks moves nothing: its row is ranked through
+    /// [`App::rank_output_device`] instead.
     ///
     /// # Panics
     ///
@@ -74,9 +73,9 @@ impl App {
         self.place_output_device(device, position, label);
     }
 
-    /// Remove `device` from the saved Output priority (design D8): the card's
-    /// unrank act, and the drop in the not-ranked group. A device that no
-    /// saved entry ranks changes nothing and saves nothing.
+    /// Remove `device` from the saved Output priority: the card's unrank act, and
+    /// the drop in the not-ranked group. A device that no saved entry ranks
+    /// changes nothing and saves nothing.
     ///
     /// # Panics
     ///
@@ -108,8 +107,8 @@ impl App {
     }
 
     /// Save `priority` as this machine's Output priority, then ask the local
-    /// Owner to reread it (design D8). The Owner applies what the file holds,
-    /// so a failed save sends nothing and leaves the held ranking as it was.
+    /// Owner to reread it. The Owner applies what the file holds, so a failed
+    /// save sends nothing and leaves the held ranking as it was.
     ///
     /// # Panics
     ///
@@ -141,8 +140,8 @@ impl App {
         self.config.lock().unwrap().output_priority.clone()
     }
 
-    /// The label a new entry saves (design D5): the sink's description while
-    /// the device is present, else the `BlueZ` paired name, else nothing.
+    /// The label a new entry saves: the sink's description while the device is
+    /// present, else the `BlueZ` paired name, else nothing.
     fn output_device_label(&self, device: &OutputDeviceId) -> String {
         let Some(state) = self.audio_output_state.as_ref() else {
             return String::new();
@@ -163,8 +162,8 @@ impl App {
     }
 }
 
-/// The identity a present sink ranks under (design D8): its `BlueZ` address
-/// for a Bluetooth sink, else its `node.name`.
+/// The identity a present sink ranks under: its `BlueZ` address for a
+/// Bluetooth sink, else its `node.name`.
 fn output_device_id(sink: &OutputSink) -> OutputDeviceId {
     match &sink.bluetooth_address {
         Some(address) => OutputDeviceId::Bluetooth(address.clone()),
@@ -172,7 +171,6 @@ fn output_device_id(sink: &OutputSink) -> OutputDeviceId {
     }
 }
 
-/// The identity a saved entry ranks under.
 fn saved_device_id(saved: &PriorityDevice) -> OutputDeviceId {
     match saved {
         PriorityDevice::Bluetooth { address, .. } => OutputDeviceId::Bluetooth(address.clone()),
@@ -180,7 +178,6 @@ fn saved_device_id(saved: &PriorityDevice) -> OutputDeviceId {
     }
 }
 
-/// The label a saved entry holds.
 fn saved_label(saved: &PriorityDevice) -> &str {
     match saved {
         PriorityDevice::Bluetooth { label, .. } | PriorityDevice::Sink { label, .. } => label,
@@ -200,7 +197,7 @@ fn unrank(devices: &mut Vec<PriorityDevice>, device: &OutputDeviceId) {
     devices.retain(|saved| !same_device(&saved_device_id(saved), device));
 }
 
-/// Whether two identities name the same device (design D3): a Bluetooth
+/// Whether two identities name the same device: a Bluetooth
 /// address matches case-insensitively, a sink by its exact `node.name`.
 fn same_device(one: &OutputDeviceId, other: &OutputDeviceId) -> bool {
     match (one, other) {
@@ -213,8 +210,7 @@ fn same_device(one: &OutputDeviceId, other: &OutputDeviceId) -> bool {
     }
 }
 
-/// The present sink `device` names, matched as design D3 matches a saved
-/// entry.
+/// The present sink `device` names, matched like a saved entry.
 fn present_sink<'a>(
     state: &'a OutputDevicesState,
     device: &OutputDeviceId,
@@ -238,7 +234,7 @@ fn paired_name<'a>(state: &'a OutputDevicesState, device: &OutputDeviceId) -> Op
 }
 
 /// One ranked row: present or off while a state exists, and named by the live
-/// name first (design D8).
+/// name first.
 fn ranked_row(state: Option<&OutputDevicesState>, saved: &PriorityDevice) -> OutputPriorityRow {
     let device = saved_device_id(saved);
     let sink = state.and_then(|state| present_sink(state, &device));
@@ -257,7 +253,7 @@ fn ranked_row(state: Option<&OutputDevicesState>, saved: &PriorityDevice) -> Out
     }
 }
 
-/// The devices that no saved entry ranks (design D8): this machine's present
+/// The devices that no saved entry ranks: this machine's present
 /// sinks, then its paired Bluetooth devices that are not present.
 fn not_ranked_rows(
     state: &OutputDevicesState,

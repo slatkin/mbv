@@ -1,4 +1,4 @@
-//! Output-device change delivery (output-priority design D7).
+//! Output-device change delivery.
 //!
 //! The Owner pushes this machine's state to the peers that advertised
 //! `output-devices`: once on such a peer's handshake (the ctrl accept path
@@ -13,13 +13,13 @@ use std::sync::Mutex;
 
 impl DaemonLoop {
     /// Subscribes the runtime's host to the merged event channel and publishes
-    /// the state the run starts with (output-priority design D7). Called once,
+    /// the state the run starts with. Called once,
     /// as the run starts: the host calls the boxed closure after each of its
     /// publishes, and the loop then asks it for the newest state. A runtime
     /// that started no host publishes the unreachable state once instead, so a
     /// peer that attaches still learns that `PipeWire` is unreachable.
     pub(crate) fn start_output_devices(&mut self) {
-        // The saved settings the run starts on (design D5, D7), handed over
+        // The saved settings the run starts on, handed over
         // before the first state is published.
         self.start_output_settings();
         if let Some(host) = &self.output_devices {
@@ -39,14 +39,14 @@ impl DaemonLoop {
 
     /// Publishes the newest state after one of the host's sources reported a
     /// change. A state equal to the last published one sends nothing: the
-    /// worker publishes on every registry event (design D7).
+    /// worker publishes on every registry event.
     pub(crate) fn handle_output_devices_changed(&mut self) -> EventOutcome {
         self.publish_output_devices();
         EventOutcome::CONTINUE
     }
 
     /// The newest state this machine reports: the host's, or the state of a
-    /// runtime that started no host (design D6).
+    /// runtime that started no host.
     fn output_devices_state(&self) -> OutputDevicesState {
         self.output_devices
             .as_ref()
@@ -64,8 +64,8 @@ impl DaemonLoop {
     }
 }
 
-/// The state a runtime with no output worker reports (design D6): no sink, and
-/// `PipeWire` unreachable, which a Client reads as unavailable (design D9).
+/// The state a runtime with no output worker reports: no sink, and
+/// `PipeWire` unreachable, which a Client reads as unavailable.
 fn no_host_state() -> OutputDevicesState {
     OutputDevicesState {
         sinks: Vec::new(),

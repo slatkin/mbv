@@ -1,6 +1,5 @@
-//! The Output priority card's pointer drag (`output-priority` design D8): the
-//! card's rows as the source of the window's one list drag, and the card's two
-//! groups as one drop target of it.
+//! The Output priority card's pointer drag: the card's rows as the source of the
+//! window's one list drag, and the card's two groups as one drop target of it.
 //!
 //! Nothing here is a second drag engine. A row press arms `ListDragSession` with
 //! a `DragSource` that carries that one row, and the card registers one
@@ -45,9 +44,9 @@ use crate::window::settings::state::SettingsState;
 /// window names it, as the Snapcast screen names its list.
 const LIST: &str = "settings.output-priority";
 
-/// The card's drag (`output-priority` design D8): the window's session, the one
-/// drop target the card registers for its two groups, the signals that target
-/// resolves against, and the link the drop's act goes through.
+/// The card's drag: the window's session, the one drop target the card registers
+/// for its two groups, the signals that target resolves against, and the link the
+/// drop's act goes through.
 #[derive(Clone)]
 pub(super) struct CardDrag {
     /// The window's drag session, `None` in a tree that provides none.
@@ -72,7 +71,7 @@ pub(super) struct CardDrag {
 }
 
 impl CardDrag {
-    /// The card's drag over the window's session (design D8): its signals, its
+    /// The card's drag over the window's session: its signals, its
     /// own no-op rule, and its one drop target for the two groups. Called once
     /// from the card's component, so every hook runs in the card's own scope and
     /// a card that leaves the screen registers no target.
@@ -86,7 +85,7 @@ impl CardDrag {
         let mut current: Signal<Rc<[CardRow]>> = use_signal(|| first_paint);
         use_effect(use_reactive(rows, move |rows| current.set(rows)));
         // The level's own no-op rule: a position whose release would leave the
-        // ranking as it is shows no line and sends no act (design D8).
+        // ranking as it is shows no line and sends no act.
         let noop = use_callback(move |(carried, anchor): (Vec<GuiRowKey>, GuiRowAnchor)| {
             let Some(pressed) = carried.first() else {
                 return true;
@@ -114,13 +113,13 @@ impl CardDrag {
         }
     }
 
-    /// The card's own box, which the card's component mounts onto its frame
-    /// (design D8): the press reads it to place the drop line in the card.
+    /// The card's own box, which the card's component mounts onto its frame: the
+    /// press reads it to place the drop line in the card.
     pub(super) fn frame(&self) -> Signal<Option<Event<MountedData>>> {
         self.frame
     }
 
-    /// The drop line the card paints (design D8), `None` while it paints none:
+    /// The drop line the card paints, `None` while it paints none:
     /// the shared line's style at the hovered position's content y, counted from
     /// the card's own top edge. The position is `None` on another list's drag, on
     /// a position that changes nothing, and after Esc or a drop, so no line
@@ -130,7 +129,7 @@ impl CardDrag {
         Some(insertion_line_style(*self.head.read() + y))
     }
 
-    /// The press of the card's row at `index` (design D8), `None` on a row that
+    /// The press of the card's row at `index`, `None` on a row that
     /// names no device: the "Not ranked" heading takes no press.
     pub(super) fn press(&self, rows: &Rc<[CardRow]>, index: usize) -> Option<SettingsRowPress> {
         rows.get(index)?.device()?;
@@ -143,10 +142,10 @@ impl CardDrag {
         ))
     }
 
-    /// Arm the window's drag with the row at `index` (design D8): the carried
-    /// row, the card it shows, and the offset the press grabbed it at. The rows
-    /// area is measured after the arm, so the press starts the drag and the drop
-    /// positions land once the box is read.
+    /// Arm the window's drag with the row at `index`: the carried row, the card
+    /// it shows, and the offset the press grabbed it at. The rows area is measured
+    /// after the arm, so the press starts the drag and the drop positions land
+    /// once the box is read.
     fn arm(
         &self,
         rows: &Rc<[CardRow]>,
@@ -182,11 +181,11 @@ impl CardDrag {
         self.measure(Rc::clone(rows), index, mounted);
     }
 
-    /// The rows area and every row's box, from the pressed row's own box (design
-    /// D8): the rows are equal, so one measured row names the top of every other
-    /// and the table follows from it. The card's own box is read beside it, so the
-    /// drop line lands in the card's frame and not in the pane's; a card whose
-    /// frame reports no box still drags, and paints no line.
+    /// The rows area and every row's box, from the pressed row's own box: the
+    /// rows are equal, so one measured row names the top of every other and the
+    /// table follows from it. The card's own box is read beside it, so the drop
+    /// line lands in the card's frame and not in the pane's; a card whose frame
+    /// reports no box still drags, and paints no line.
     fn measure(&self, rows: Rc<[CardRow]>, index: usize, mounted: Event<MountedData>) {
         let mut boxes = self.boxes;
         let mut viewport = self.viewport;
@@ -219,7 +218,7 @@ impl CardDrag {
         });
     }
 
-    /// Send the act a release at `drop`'s position means (design D8). A position
+    /// Send the act a release at `drop`'s position means. A position
     /// that changes nothing sends nothing, so no save and no apply run.
     fn send(&self, rows: &[CardRow], pressed: &GuiRowKey, drop: &GuiListDrop) {
         if let Some(command) = drop::act(rows, pressed, &drop.anchor) {
@@ -229,8 +228,8 @@ impl CardDrag {
 }
 
 /// Every row's box in one stack of `rows`, the card's first row at content y
-/// `0` (design D8): the position a release lands at is one edge of this table,
-/// and the target's box turns a pointer into that content y.
+/// `0`: the position a release lands at is one edge of this table, and the
+/// target's box turns a pointer into that content y.
 pub(super) fn table(rows: &[CardRow], height: f32) -> RowBoxes {
     rows.iter()
         .enumerate()
@@ -242,14 +241,14 @@ pub(super) fn table(rows: &[CardRow], height: f32) -> RowBoxes {
         .into()
 }
 
-/// A count of rows as the pixels those rows step (design D8): one settings card
+/// A count of rows as the pixels those rows step: one settings card
 /// holds far fewer rows than an `f32` states exactly, and a count past `u16`
 /// names no row of a card.
 fn span(count: usize) -> f32 {
     u16::try_from(count).map_or(0.0, f32::from)
 }
 
-/// The offset the press grabbed the row at (design D8): the pointer's place
+/// The offset the press grabbed the row at: the pointer's place
 /// inside the row it pressed, so the preview keeps that offset while the drag
 /// runs.
 fn grab_of(press: &PointerEvent) -> DragPoint {

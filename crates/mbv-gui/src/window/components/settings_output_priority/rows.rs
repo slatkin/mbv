@@ -1,12 +1,12 @@
-//! The Output priority card's rows (`output-priority` design D8): the ranked
-//! devices in rank order, the "Not ranked" heading, then the devices no saved
-//! entry ranks — and the key each device row is named by, so a press and a drop
-//! address the device and never a position.
+//! The Output priority card's rows: the ranked devices in rank order, the "Not
+//! ranked" heading, then the devices no saved entry ranks — and the key each
+//! device row is named by, so a press and a drop address the device and never a
+//! position.
 //!
 //! One table serves the paint and the drop's positions: a row is a ranked row, a
-//! row no saved entry ranks, or the heading between the two groups (design D8's
-//! *two regions*). The heading's own edges are the end of the ranked group and the
-//! start of the not-ranked one.
+//! row no saved entry ranks, or the heading that separates the card's two regions.
+//! The heading's own edges are the end of the ranked group and the start of the
+//! not-ranked one.
 
 use mbv_ui_model::output_priority::{OutputDeviceId, OutputPriorityCard, OutputPriorityRow};
 
@@ -20,7 +20,6 @@ use crate::window::settings::entries::entry_id;
 /// The card's title, the ranked group's heading.
 pub(super) const CARD_TITLE: &str = "Output priority";
 
-/// The second group's heading.
 const NOT_RANKED: &str = "Not ranked";
 
 /// The status text a device that the local Owner reports off carries.
@@ -30,9 +29,8 @@ const OFF: &str = "off";
 /// an entry id, and no entry id is bare.
 const HEADING: &str = "not-ranked";
 
-/// One row of the card, in paint order (`output-priority` design D8): a row of
-/// the ranked group with the number it paints, the heading, or a row that no
-/// saved entry ranks.
+/// One row of the card, in paint order: a row of the ranked group with the number
+/// it paints, the heading, or a row that no saved entry ranks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum CardRow {
     /// A row of the card's ranked group.
@@ -93,7 +91,7 @@ impl CardRow {
     }
 }
 
-/// The card's rows, in paint order (design D8): the ranked rows with their rank
+/// The card's rows, in paint order: the ranked rows with their rank
 /// numbers, the "Not ranked" heading, then the rows no saved entry ranks.
 #[must_use]
 pub(super) fn card_rows(card: &OutputPriorityCard) -> Vec<CardRow> {

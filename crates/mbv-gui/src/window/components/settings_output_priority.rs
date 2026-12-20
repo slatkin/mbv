@@ -1,7 +1,6 @@
-//! The Output priority card (`output-priority` design D8; the spec's *The card
-//! ranks, reorders, and removes devices by pointer and key*): the ranked devices
-//! in rank order with their numbers, then the devices that can be ranked but are
-//! not.
+//! The Output priority card (the spec's *The card ranks, reorders, and removes
+//! devices by pointer and key*): the ranked devices in rank order with their
+//! numbers, then the devices that can be ranked but are not.
 //!
 //! The card takes its rows as data. Every row's name paints through the row
 //! base's `Truncate`, so a long name ends in the shared ellipsis, and a device
@@ -13,10 +12,9 @@
 //! groups as one drop target, so a drop among the ranked rows ranks or reorders,
 //! and a drop past the "Not ranked" heading removes. The drop names the device,
 //! never a position ([`drop`]). While that drag hovers a position that changes the
-//! ranking, the card paints the Queue's own insertion line over its rows
-//! (`output-priority` design D8), in the card's frame, so the pane's scroll does
-//! not move it. The card shows no key hint: its keys are window-local and not
-//! rebindable (`output-priority` row 9.4).
+//! ranking, the card paints the Queue's own insertion line over its rows, in the
+//! card's frame, so the pane's scroll does not move it. The card shows no key
+//! hint: its keys are window-local and not rebindable (`output-priority` row 9.4).
 
 mod drag;
 mod drop;
@@ -42,8 +40,8 @@ const CARD_KEY: &str = "outputPriority";
 
 /// The card's item, after the Playback section's other cards (row 9.2): the
 /// card's data and its own key, painted through its own component because its
-/// rows arm the window's drag (`output-priority` design D8). `cursor_id` is the
-/// entry id the content cursor rests on, which the card paints on its own row.
+/// rows arm the window's drag. `cursor_id` is the entry id the content cursor
+/// rests on, which the card paints on its own row.
 #[must_use]
 pub(crate) fn item(card: &OutputPriorityCard, cursor_id: Option<&str>) -> SettingsPageItem {
     SettingsPageItem::output_priority(CARD_KEY, card.clone(), cursor_id)
@@ -51,7 +49,7 @@ pub(crate) fn item(card: &OutputPriorityCard, cursor_id: Option<&str>) -> Settin
 
 /// The one Output priority card: the rows the section's frame carries, with the
 /// press each device row starts its drag with and the cursor fill on the row the
-/// content cursor rests on (design D8).
+/// content cursor rests on.
 #[component]
 pub(crate) fn OutputPriorityCardView(card: OutputPriorityCard, cursor: Option<String>) -> Element {
     let rows: Rc<[CardRow]> = Rc::from(card_rows(&card));

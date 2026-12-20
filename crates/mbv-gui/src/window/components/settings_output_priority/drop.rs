@@ -46,9 +46,9 @@ pub(super) fn act(
     })
 }
 
-/// The edge a drop's anchor names in this table (design D8): the row it lands
-/// above, the edge below the row it lands after, and the table's end. An `Onto`
-/// anchor names no edge of a card.
+/// The edge a drop's anchor names in this table: the row it lands above, the edge
+/// below the row it lands after, and the table's end. An `Onto` anchor names no
+/// edge of a card.
 fn edge_of(rows: &[CardRow], anchor: &GuiRowAnchor) -> Option<usize> {
     match anchor {
         GuiRowAnchor::Before(key) => index_of(rows, key),
