@@ -146,6 +146,10 @@ devices = [
 ]
 ```
 
+The saved file holds the entries as `[[output_priority.devices]]`
+array-of-tables, because the `toml` crate cannot write an inline table. The
+parse accepts both forms.
+
 The array order is the rank. An entry with both or neither of `bluetooth` and
 `sink` is dropped on parse with a warn log. An absent table is an empty
 ranking. `mbv-config` gains the type, the parse, and
@@ -180,7 +184,8 @@ protocol version 10:
 Both commands answer `requires_owner` true and `mutates_owner_queue` false.
 Any Controller connection that advertised `output-devices` may send them. The
 Owner ignores them from other peers. These types live in `mbv-ctrl`, so the
-Client never names a `pipewire` type.
+Client never names a `pipewire` type. The Client core receives the state as
+`PlayerEvent::OutputDevices`.
 
 ### D7: Change delivery is a daemon event, not a timer
 
