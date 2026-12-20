@@ -1607,6 +1607,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "The Owner's output-device state, forwarded from\n`CtrlEvent::OutputDevices` (output-priority design D6). Sent on cold\nseed and on every change, only to a peer that negotiated\n`output-devices`; the Client core reads it for the Settings ranking\ncard and the Speaker dropdown (design D8, D9).",
+          "properties": {
+            "OutputDevices": {
+              "$ref": "#/$defs/OutputDevicesState"
+            }
+          },
+          "required": [
+            "OutputDevices"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "The Named-queue traffic a Client that negotiated `named-queues` receives,\nforwarded from `CtrlEvent::NamedQueueList` and\n`CtrlEvent::NamedQueueSnapshot` (gui-named-queues design D3, D7). The\nClient core adopts it; this enum keeps both shapes on one variant so the\nplayback dispatch stays one arm.",
           "properties": {
             "NamedQueue": {

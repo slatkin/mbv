@@ -271,6 +271,29 @@ pub(crate) fn player_status() -> PlayerStatus {
     }
 }
 
+/// The canonical `OutputDevicesState` the output-device fixtures carry: one
+/// present Bluetooth sink that is both the system default and the chosen sink,
+/// one paired device, and a reachable `PipeWire`.
+pub(crate) fn output_devices_state() -> OutputDevicesState {
+    OutputDevicesState {
+        sinks: vec![OutputSink {
+            name: OUTPUT_SINK_NAME.to_owned(),
+            description: OUTPUT_SINK_DESCRIPTION.to_owned(),
+            bluetooth_address: Some(BLUETOOTH_ADDRESS.to_owned()),
+        }],
+        default_sink: Some(OUTPUT_SINK_NAME.to_owned()),
+        chosen: Some(OutputChoice {
+            sink_name: OUTPUT_SINK_NAME.to_owned(),
+            source: ChoiceSource::User,
+        }),
+        paired_bluetooth: vec![PairedAudioDevice {
+            address: BLUETOOTH_ADDRESS.to_owned(),
+            name: BLUETOOTH_NAME.to_owned(),
+        }],
+        pipewire: PipewireReach::Reachable,
+    }
+}
+
 /// The canonical `UnifiedQueueStateData`: four slots, one per
 /// `QueueItem` kind (Emby episode, feed entry, Audiobookshelf episode,
 /// Audiobookshelf book), so the snapshot shape covers every kind inside a

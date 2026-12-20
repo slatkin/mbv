@@ -414,6 +414,12 @@ pub enum PlayerEvent {
     /// `playback-output`; the TUI reads it for the connection mark, the output
     /// indicator, and the idle keep-panel rule.
     PlaybackOutput(crate::OutputState),
+    /// The Owner's output-device state, forwarded from
+    /// `CtrlEvent::OutputDevices` (output-priority design D6). Sent on cold
+    /// seed and on every change, only to a peer that negotiated
+    /// `output-devices`; the Client core reads it for the Settings ranking
+    /// card and the Speaker dropdown (design D8, D9).
+    OutputDevices(crate::OutputDevicesState),
     /// The Named-queue traffic a Client that negotiated `named-queues` receives,
     /// forwarded from `CtrlEvent::NamedQueueList` and
     /// `CtrlEvent::NamedQueueSnapshot` (gui-named-queues design D3, D7). The

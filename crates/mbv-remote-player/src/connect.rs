@@ -72,6 +72,13 @@ fn apply_ctrl_event(
         CtrlEvent::PlaybackOutput(state) => {
             send_if_notifying(notify, event_tx, PlayerEvent::PlaybackOutput(state));
         }
+        // The Owner's output-device state reaches only a link that negotiated
+        // `output-devices`. This read loop keeps no device state: the Client
+        // core stores it and reads it for the Settings ranking card and the
+        // Speaker dropdown (output-priority design D8, D9).
+        CtrlEvent::OutputDevices(state) => {
+            send_if_notifying(notify, event_tx, PlayerEvent::OutputDevices(state));
+        }
         // Shutdown replies are handled by RemotePlayer's request-completion path.
         CtrlEvent::ShutdownAccepted | CtrlEvent::ShutdownRejected { .. } => {}
         // The pinned-window toggle is a neutral Client fact: this read loop keeps
