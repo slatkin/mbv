@@ -165,14 +165,6 @@ impl<T: AccordionTree> GuiOpenSections<T> {
         self.entries.entry(lib_idx).or_insert(section);
     }
 
-    /// The open section of each library the session holds one for: the launch
-    /// save.
-    pub fn entries(&self) -> impl Iterator<Item = (usize, GuiTreeSection<T>)> + '_ {
-        self.entries
-            .iter()
-            .filter_map(|(lib_idx, section)| Some((*lib_idx, (*section)?)))
-    }
-
     /// Close every library's tree: Reset UI State.
     pub fn clear(&mut self) {
         self.entries.clear();

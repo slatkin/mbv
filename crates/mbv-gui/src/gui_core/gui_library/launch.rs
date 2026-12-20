@@ -367,15 +367,13 @@ impl GuiCore {
     /// The open section of each Shows destination the session holds one for,
     /// beside the dropdown entries.
     fn gui_launch_shows_entries(&self) -> Vec<GuiDestinationCollections> {
-        let presented = presented_destinations(&self.app);
-        self.gui
-            .shows_open
-            .entries()
-            .filter_map(|(lib_idx, section)| {
-                let kind = GuiDestinationKind::Shows { lib_idx };
-                if !presented.contains(&kind) {
+        presented_destinations(&self.app)
+            .into_iter()
+            .filter_map(|kind| {
+                let GuiDestinationKind::Shows { lib_idx } = kind else {
                     return None;
-                }
+                };
+                let section = self.gui.shows_open.open(lib_idx)?;
                 Some(GuiDestinationCollections {
                     destination: destination_identity(&self.app, kind)?,
                     target: GuiLaunchCollectionTarget::Shows,
