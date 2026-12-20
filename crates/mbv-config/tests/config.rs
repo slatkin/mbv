@@ -14,6 +14,7 @@ mod config {
     mod keybinds;
     mod library;
     mod named_queues;
+    mod output_priority;
     mod paths_env;
     mod script_source;
     mod settings;

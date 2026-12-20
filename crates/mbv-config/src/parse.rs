@@ -6,6 +6,7 @@ mod feeds;
 mod keybinds;
 mod library;
 mod mpv;
+mod output_priority;
 mod panel;
 mod sections;
 mod service_sections;
@@ -19,6 +20,7 @@ use library::{
     warn_legacy_library_keys,
 };
 use mpv::parse_mpv_section;
+use output_priority::parse_output_priority_section;
 use panel::parse_panel_section;
 use sections::{
     parse_display_section, parse_idle_feed_section, parse_mbvd_section, parse_playback_section,
@@ -69,6 +71,7 @@ pub fn parse_config(text: &str) -> Result<Config, ConfigError> {
     let subsonic_setup = parse_subsonic_section(doc.get("subsonic"));
     let subsonic_music = parse_subsonic_music_section(doc.get("subsonic"));
     let snapcast_setup = parse_snapcast_section(doc.get("snapcast"));
+    let output_priority = parse_output_priority_section(doc.get("output_priority"));
     let services = parse_services_section(doc.get("services"));
     let library_routes = parse_library_routes_section(doc.get("library_routes"));
 
@@ -91,6 +94,7 @@ pub fn parse_config(text: &str) -> Result<Config, ConfigError> {
         subsonic_setup,
         subsonic_music,
         snapcast_setup,
+        output_priority,
         services,
         server_url,
         username: String::new(),
