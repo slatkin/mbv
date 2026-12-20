@@ -574,3 +574,24 @@ fn the_cursor_follows_its_row_on_the_frame_that_shows_the_act() {
         vec!["j=Handled", "waiting=true", "cursor=1 pending=false"]
     );
 }
+
+/// Contract (`output-priority` design D8): a card act waits for its frame, so a
+/// repeat press sends nothing instead of naming the same position twice (review
+/// of PR 1097).
+#[test]
+fn a_repeat_press_while_the_first_act_is_pending_sends_nothing() {
+    let carried = card_settings();
+    let device = OutputDeviceId::Sink(FIIO.to_owned());
+    let act = GuiSettingsCommand::RemoveOutputDevice {
+        device: device.clone(),
+    };
+    let (facts, rx) = run(move |state: &SettingsState, facts: &Facts| {
+        cursor_on_card_row(state, &carried, &device);
+        let mut key = dom("j");
+        key.modifiers.alt_key = true;
+        press_key(state, facts, "first", &key, &carried);
+        press_key(state, facts, "second", &key, &carried);
+    });
+    assert_eq!(facts, vec!["first=Handled", "second=Handled"]);
+    assert_eq!(settings_commands(&rx), vec![act]);
+}

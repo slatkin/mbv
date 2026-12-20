@@ -52,12 +52,19 @@ impl SettingsState {
     /// holds no place: the frame it brings reorders the card, so the cursor
     /// follows the row's own entry id. An act that changes nothing leaves
     /// the cursor where it is and sends nothing.
+    ///
+    /// While an act waits for its frame the card shows the ranking that act was
+    /// sent over, so a second press would name the same position again: the
+    /// waiting follow takes no second act.
     fn send_output_priority_act(
         &self,
         id: &str,
         card: &OutputPriorityCard,
         act: Option<GuiSettingsCommand>,
     ) {
+        if self.ui.peek().pending_cursor.is_some() {
+            return;
+        }
         let Some(act) = act else {
             return;
         };
