@@ -41,7 +41,7 @@ impl GuiCore {
         self.gui.incoming_windows.clear();
         self.gui.home_selection.clear();
         self.gui.shows_open_sections.clear();
-        self.gui.movies_view_modes.clear();
+        self.gui.view_modes.clear();
         self.gui.movies_open_sections.clear();
         self.gui.tv_shows.clear();
         self.gui.emby_libs.clear();

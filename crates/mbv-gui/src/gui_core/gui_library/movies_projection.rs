@@ -26,7 +26,6 @@ use super::launch::destinations::destination_identity;
 use super::letter_group::GuiLetterGroup;
 use super::library_presentation::LibraryPresentation;
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
-use super::list_sort::{install_by_identity, stored_by_identity};
 use super::log_ignored_library_command;
 use super::neutral_common::child_count;
 use super::projection::sort_letter;
@@ -286,8 +285,10 @@ pub(in crate::gui_core::gui_library) fn hero_layout(
     }
 }
 
-/// The view mode a Movies library paints: the stored mode by destination
-/// identity, else Grouped (design D2).
+/// The view mode a Movies library paints: the stored key by destination
+/// identity read back through [`GuiMoviesViewMode::from_key`], else Grouped
+/// (design D2, D5). A key this build does not know reads as Grouped and stays
+/// in the store.
 #[must_use]
 pub(in crate::gui_core::gui_library) fn movies_view_mode(
     app: &App,
@@ -295,7 +296,11 @@ pub(in crate::gui_core::gui_library) fn movies_view_mode(
     lib_idx: usize,
 ) -> GuiMoviesViewMode {
     destination_identity(app, GuiDestinationKind::Library { lib_idx })
-        .and_then(|identity| stored_by_identity(&gui.movies_view_modes, &identity))
+        .and_then(|identity| {
+            gui.view_modes
+                .get(&identity)
+                .and_then(GuiMoviesViewMode::from_key)
+        })
         .unwrap_or_default()
 }
 
@@ -322,7 +327,7 @@ pub(in crate::gui_core::gui_library) fn apply_movies_view_mode(
         );
         return;
     };
-    install_by_identity(&mut gui.movies_view_modes, identity, mode);
+    gui.view_modes.set(identity, mode.key());
     app.drop_pending_row_fetches();
     super::rows_in_view::queue_in_view_row_fetches(app, gui);
 }

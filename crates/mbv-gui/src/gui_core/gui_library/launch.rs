@@ -18,6 +18,7 @@ mod movies;
 mod picks;
 pub(super) mod podcasts;
 mod summary;
+mod view_modes;
 
 use mbv_config::{
     GUI_LAUNCH_STATE_VERSION, GuiDestinationCollections, GuiLaunchCollectionTarget,
@@ -68,7 +69,7 @@ impl GuiCore {
             playlists_pick: self.gui.playlists_pick.saved().cloned(),
             incoming_windows: self.gui_launch_incoming_windows(),
             summary_prefs: self.gui_launch_summary_prefs(),
-            movies_view_modes: self.gui_launch_movies_view_modes(),
+            view_modes: self.gui_launch_view_modes(),
         }
     }
 
@@ -106,7 +107,7 @@ impl GuiCore {
         // a retry cannot clobber them either.
         self.restore_gui_launch_sorts(state);
         self.restore_gui_launch_layouts(state);
-        self.restore_gui_launch_movies_view_modes(state);
+        self.restore_gui_launch_view_modes(state);
         self.restore_immediate_launch_picks(state);
         self.restore_gui_launch_summary_prefs(state);
         self.restore_gui_launch_windows(state);
