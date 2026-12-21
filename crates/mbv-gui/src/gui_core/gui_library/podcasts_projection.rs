@@ -15,7 +15,7 @@ pub(in crate::gui_core::gui_library) mod keys;
 pub(super) mod neutral;
 pub(super) mod resolve;
 
-use std::fmt::Write as _;
+use std::fmt;
 
 use mbv_audiobookshelf::AudiobookshelfProgress;
 use mbv_emby_model::{TICKS_PER_SECOND, seconds_to_ticks};
@@ -86,16 +86,31 @@ impl GuiPodcastEpisodeId {
     /// run together — the whole string into one buffer sized for it.
     #[must_use]
     pub fn encode_parts(show: &str, episode: &str) -> String {
+        let mut encoded = String::with_capacity(Self::parts_len(show, episode));
+        // Writing into a `String` cannot fail.
+        let _ = Self::write_parts(&mut encoded, show, episode);
+        encoded
+    }
+
+    /// [`encode_parts`](Self::encode_parts)'s bytes, appended to `out`: the one
+    /// writer of the identity's encoding, so a key that carries it writes its
+    /// own prefix and this encoding into one buffer instead of two.
+    pub fn write_parts(out: &mut impl fmt::Write, show: &str, episode: &str) -> fmt::Result {
+        write!(out, "{}:{show}{episode}", show.len())
+    }
+
+    /// The length of [`encode_parts`](Self::encode_parts)'s bytes: the one
+    /// buffer size for the identity, and the room a key that carries it reserves
+    /// after its prefix.
+    #[must_use]
+    pub fn parts_len(show: &str, episode: &str) -> usize {
         // The prefix is the show id's byte length in decimal: at most 20 digits
         // for a `usize`, and the `:` after it.
         let digits = show
             .len()
             .checked_ilog10()
             .map_or(1, |digits| digits as usize + 1);
-        let mut encoded = String::with_capacity(digits + 1 + show.len() + episode.len());
-        // Writing into a `String` cannot fail.
-        let _ = write!(encoded, "{}:{show}{episode}", show.len());
-        encoded
+        digits + 1 + show.len() + episode.len()
     }
 
     /// The identity the frame's row id names, or `None` when the string is no

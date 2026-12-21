@@ -17,6 +17,11 @@
 //! a key on a separator of its own or re-reads the show a row already names.
 //! They reach the GUI core so that a test builds a row's key from the type, as
 //! the production callers do, and never from a literal of its bytes.
+//!
+//! A row build that already holds an episode's ids mints its key from them
+//! alone — [`PodcastRowKey::show_row`], [`PodcastRowKey::recent_row`], and
+//! [`PodcastGroupKey::row_of`] (design D5) — through the same writer the typed
+//! keys print with, so one format owns every form and a mint clones no id.
 
 use std::fmt;
 use std::str::FromStr;
@@ -58,17 +63,14 @@ pub(in crate::gui_core) enum PodcastRowKey {
 
 impl fmt::Display for PodcastRowKey {
     /// The row key: the branch's prefix and the episode's one encoding, both
-    /// into the formatter's buffer.
+    /// into the formatter's buffer through the same writer the borrowed mints
+    /// use, so the typed and the borrowed form cannot drift.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (prefix, episode) = match self {
             Self::Show(episode) => (SHOW_EPISODE, episode),
             Self::Recent(episode) => (RECENT_EPISODE, episode),
         };
-        f.write_str(prefix)?;
-        f.write_str(&GuiPodcastEpisodeId::encode_parts(
-            episode.library_item_id(),
-            episode.episode_id(),
-        ))
+        Self::write(f, prefix, episode.library_item_id(), episode.episode_id())
     }
 }
 
@@ -114,6 +116,44 @@ impl PodcastRowKey {
             Self::Show(episode) | Self::Recent(episode) => episode,
         }
     }
+
+    /// One episode row's key under its show's band, from the two ids alone: the
+    /// row build that already holds the episode's ids clones neither of them
+    /// into a [`GuiPodcastEpisodeId`] first.
+    #[must_use]
+    pub(in crate::gui_core) fn show_row(show_id: &str, episode_id: &str) -> String {
+        Self::mint(SHOW_EPISODE, show_id, episode_id)
+    }
+
+    /// One episode row's key on the summary panel's `Recent` card, from the two
+    /// ids alone.
+    #[must_use]
+    pub(in crate::gui_core) fn recent_row(show_id: &str, episode_id: &str) -> String {
+        Self::mint(RECENT_EPISODE, show_id, episode_id)
+    }
+
+    /// A row key's one writer: the branch's prefix, then the episode's encoding
+    /// as [`GuiPodcastEpisodeId`] writes it. [`Display`] and the borrowed mints
+    /// both write through it, so one format owns the bytes.
+    fn write(
+        row: &mut impl fmt::Write,
+        prefix: &str,
+        show_id: &str,
+        episode_id: &str,
+    ) -> fmt::Result {
+        row.write_str(prefix)?;
+        GuiPodcastEpisodeId::write_parts(row, show_id, episode_id)
+    }
+
+    /// [`write`](Self::write)'s bytes in one buffer sized for them.
+    fn mint(prefix: &str, show_id: &str, episode_id: &str) -> String {
+        let mut row = String::with_capacity(
+            prefix.len() + GuiPodcastEpisodeId::parts_len(show_id, episode_id),
+        );
+        // Writing into a `String` cannot fail.
+        let _ = Self::write(&mut row, prefix, show_id, episode_id);
+        row
+    }
 }
 
 /// One show band's typed key (change `unify-tree-group-state-and-podcast-keys`,
@@ -141,7 +181,17 @@ impl PodcastGroupKey {
     /// The band's tree row key.
     #[must_use]
     pub(in crate::gui_core) fn row(&self) -> String {
-        format!("{SHOW_GROUP}{}", self.0)
+        Self::row_of(&self.0)
+    }
+
+    /// The tree row key of the show `show_id`, from the id alone: the row build
+    /// that already holds the show's id clones no key type to mint it.
+    #[must_use]
+    pub(in crate::gui_core) fn row_of(show_id: &str) -> String {
+        let mut row = String::with_capacity(SHOW_GROUP.len() + show_id.len());
+        row.push_str(SHOW_GROUP);
+        row.push_str(show_id);
+        row
     }
 
     /// The band either form in `key` names. `None` for a key of another form —

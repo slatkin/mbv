@@ -74,10 +74,7 @@ use crate::gui_core::{GuiCore, GuiPodcastsHero};
 
 use self::summary::frame as summary_frame;
 use super::super::podcasts::open_group;
-use super::GuiPodcastEpisodeId;
 use super::keys::{PodcastGroupKey, PodcastRowKey};
-use crate::gui_core::gui_library::launch::podcasts::PodcastTree;
-use crate::gui_core::gui_library::tree_group::row_key;
 
 pub(super) mod summary;
 
@@ -165,7 +162,7 @@ fn list_frame(
         letters: None,
         notice: list_notice(app, lib_idx),
         open_seed: open_group(gui, lib_idx)
-            .map(row_key::<PodcastTree>)
+            .map(PodcastGroupKey::row)
             .map(GuiRowKey::new),
         reveal: None,
     }
@@ -242,7 +239,7 @@ pub(in crate::gui_core::gui_library) fn tree_rows(
     let mut rows = Vec::new();
     for (show, count) in shows {
         rows.push(band_row(
-            PodcastGroupKey::new(show.library_item_id.clone()).row(),
+            PodcastGroupKey::row_of(&show.library_item_id),
             &show.title,
             count.and_then(|count| child_count(count, EPISODE_NOUN)),
         ));
@@ -259,7 +256,10 @@ pub(in crate::gui_core::gui_library) fn tree_rows(
                             art: art.clone(),
                             show: Some(show),
                             episode,
-                            key: PodcastRowKey::Show(episode_identity(episode)).to_string(),
+                            key: PodcastRowKey::show_row(
+                                &episode.library_item_id,
+                                &episode.episode_id,
+                            ),
                             place: EpisodePlace::Band,
                         },
                     )
@@ -267,12 +267,6 @@ pub(in crate::gui_core::gui_library) fn tree_rows(
         );
     }
     rows
-}
-
-/// One episode's stable identity (design D3, D5): the pair its row key carries,
-/// so the key names the episode once and the show not at all.
-pub(super) fn episode_identity(episode: &AudiobookshelfDownloadedEpisode) -> GuiPodcastEpisodeId {
-    GuiPodcastEpisodeId::new(episode.library_item_id.clone(), episode.episode_id.clone())
 }
 
 /// The cached episodes of the show `show_id` (design D3): none while that

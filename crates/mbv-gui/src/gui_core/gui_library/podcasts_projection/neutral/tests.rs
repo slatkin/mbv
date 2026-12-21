@@ -14,6 +14,7 @@ use crate::bridge::frame::hero::GuiHeroMetaFrame;
 use crate::bridge::frame::library::{GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame};
 use crate::bridge::frame::list::{GuiRowMediaKind, GuiRowThumbFrame};
 use crate::gui_core::GuiDestinationKind;
+use crate::gui_core::GuiPodcastEpisodeId;
 use crate::gui_core::gui_library::launch::destinations::destination_identity;
 use crate::gui_core::gui_library::list_layout::{GuiListLayout, summary_row_layout};
 use crate::gui_core::test_support::{gui_podcast_select, stub_gui_state, with_stub_gui};

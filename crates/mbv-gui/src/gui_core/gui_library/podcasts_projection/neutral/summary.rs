@@ -35,7 +35,7 @@ use crate::gui_core::gui_library::podcasts::podcast_window;
 use crate::gui_core::gui_library::summary::{self, Category};
 
 use super::super::keys::PodcastRowKey;
-use super::{EpisodePlace, EpisodeRow, episode_identity, episode_row, episodes_of, newest_first};
+use super::{EpisodePlace, EpisodeRow, episode_row, episodes_of, newest_first};
 
 /// The Podcasts summary panel (design D4): `Recent`, carrying the destination's
 /// rolling-window switch. `None` while the destination names no library, which
@@ -71,7 +71,7 @@ pub(super) fn frame(app: &App, gui: &GuiClientState, lib_idx: usize) -> Option<G
                     art: art.clone(),
                     show,
                     episode,
-                    key: PodcastRowKey::Recent(episode_identity(episode)).to_string(),
+                    key: PodcastRowKey::recent_row(&episode.library_item_id, &episode.episode_id),
                     place: EpisodePlace::Card,
                 },
             )
