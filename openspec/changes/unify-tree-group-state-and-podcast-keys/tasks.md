@@ -16,9 +16,9 @@ asserts a font, a colour, or any style.
 
 ## 2. One writer of the Podcasts detail scope (item 4)
 
-- [ ] 2.1 In `crates/mbv-ui-model/src/audiobookshelf_browse/podcast.rs`, delete the `show_scope_present` block from the catalog commit, delete the test that asserts the reset, and rewrite the `PodcastDetailScope` docs so they say the GUI commits the scope and the core only reads it. Verify: a model test shows a committed `Show(id)` scope is left unchanged when the catalog replacement drops that show.
-- [ ] 2.2 In `podcasts.rs`, rewrite the `commit_podcast_group_scope` and module docs so they no longer say the core reset the scope. Keep its vanish test. Verify: a GUI test shows a show that leaves the landed catalog closes the open group and the saved entry stops naming it, while the scope stays `AllShows`; and that a pending catalog closes nothing.
-- [ ] 2.3 Fix the docs in `crates/mbv-client-core/src/app/state/client_writes.rs` (`set_audiobookshelf_podcast_scope`) and `crates/mbv-client-core/src/app/dispatch/audiobookshelf/browse.rs` (`podcast_scope_required_shows`) that name an `Incoming` group or a core reset. Verify: `make checks PKG=mbv-client-core` and `make checks PKG=mbv-ui-model` pass.
+- [x] 2.1 In `crates/mbv-ui-model/src/audiobookshelf_browse/podcast.rs`, delete the `show_scope_present` block from the catalog commit, delete the test that asserts the reset, and rewrite the `PodcastDetailScope` docs so they say the GUI commits the scope and the core only reads it. Verify: a model test shows a committed `Show(id)` scope is left unchanged when the catalog replacement drops that show.
+- [x] 2.2 In `podcasts.rs`, rewrite the `commit_podcast_group_scope` and module docs so they no longer say the core reset the scope. Keep its vanish test. Verify: a GUI test shows a show that leaves the landed catalog closes the open group and the saved entry stops naming it, while the scope stays `AllShows`; and that a pending catalog closes nothing.
+- [x] 2.3 Fix the docs in `crates/mbv-client-core/src/app/state/client_writes.rs` (`set_audiobookshelf_podcast_scope`) and `crates/mbv-client-core/src/app/dispatch/audiobookshelf/browse.rs` (`podcast_scope_required_shows`) that name an `Incoming` group or a core reset. Verify: `make checks PKG=mbv-client-core` and `make checks PKG=mbv-ui-model` pass.
 
 ## 3. One open-group store and one launch codec (item 2)
 
