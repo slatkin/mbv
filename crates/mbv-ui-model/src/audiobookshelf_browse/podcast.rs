@@ -32,19 +32,23 @@ impl AudiobookshelfEpisodeFilter {
     }
 }
 
-/// Which shows' episodes the lazy per-show fan-out fetches, committed from the
-/// component's resolved open group and read by the fan-out scheduler — never a
-/// mirror of the owner's painted selection. One value covers every tree shape:
-/// no open group (`None`), the every-show `Incoming` group (`AllShows`), and a
-/// single open show (`Show`). The tree opens with every group closed, so the
-/// default is `None`: only a group open commits `AllShows` or `Show`.
+/// Which shows' episodes the lazy per-show fan-out fetches, read by the
+/// fan-out scheduler — never a mirror of the owner's painted selection. One
+/// value covers every tree shape: no open group (`None`), every listed show
+/// (`AllShows`), and a single open show (`Show`). The tree opens with every
+/// group closed, so the default is `None`.
+///
+/// The GUI Client is its one writer, through the `App` method that commits the
+/// scope: the core never derives or repairs the committed value against the
+/// catalog, so a `Show` whose show has left the catalog keeps naming it until
+/// the GUI's own write closes it (a UI reset closes it with the tree).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum PodcastDetailScope {
     /// No per-show episode fetches should run (every tree group closed).
     #[default]
     None,
-    /// Fetch every listed show's downloaded episodes (the `Incoming` group
-    /// is open).
+    /// Fetch every listed show's downloaded episodes (the summary panel's
+    /// `Recent` card paints them all).
     AllShows,
     /// Fetch only this show's episodes (by the show's provider-native
     /// `library_item_id`): its group is the only open one.
@@ -101,8 +105,9 @@ pub struct AudiobookshelfBrowseState {
     pub next_detail_request: u64,
     /// The committed per-show detail scope for the lazy episode fan-out
     /// (design D5, D2 of `podcasts-grouped-tree-view`): a single open show
-    /// needs that show's episodes only, the `Incoming` group needs every
-    /// listed show, and a fully closed tree needs none.
+    /// needs that show's episodes only, the summary panel's `Recent` card
+    /// needs every listed show, and a fully closed tree needs none. The GUI
+    /// Client commits it and this state only reads it.
     pub detail_scope: PodcastDetailScope,
     /// Show ids whose per-show episode fetch failed, so the fan-out neither
     /// retries them on every repaint nor mistakes the failure for an empty
@@ -385,9 +390,10 @@ impl AudiobookshelfBrowseState {
 
     /// Publishes the staged replacement once traversal completed (design D2):
     /// the published list becomes the authoritative result, so changed
-    /// metadata is updated and deleted shows are removed. The selected show,
-    /// committed detail scope and selected episode are reconciled against that
-    /// complete result only — never against a partial page. Returns whether a
+    /// metadata is updated and deleted shows are removed. The selected show
+    /// and selected episode are reconciled against that complete result only —
+    /// never against a partial page. The committed detail scope is the GUI
+    /// Client's own write, so this commit leaves it alone. Returns whether a
     /// batch was published.
     pub fn commit_catalog_replacement(&mut self, request: u64) -> bool {
         if self.catalog_request != request {
@@ -407,15 +413,6 @@ impl AudiobookshelfBrowseState {
             .is_some_and(|id| self.shows.iter().any(|show| show.library_item_id == id));
         if !selected_still_present {
             self.selected_id = self.shows.first().map(|show| show.library_item_id.clone());
-        }
-        let show_scope_present = match &self.detail_scope {
-            PodcastDetailScope::Show(id) => {
-                self.shows.iter().any(|show| &show.library_item_id == id)
-            }
-            PodcastDetailScope::None | PodcastDetailScope::AllShows => true,
-        };
-        if !show_scope_present {
-            self.detail_scope = PodcastDetailScope::None;
         }
         if self
             .selected_episode

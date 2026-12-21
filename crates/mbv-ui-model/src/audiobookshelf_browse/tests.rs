@@ -94,7 +94,6 @@ fn catalog_replacement_stages_until_commit_reconciles() {
     let mut state = AudiobookshelfBrowseState::new(library());
     state.append_page(1, 20, 2, vec![show("a", "A"), show("b", "B")]);
     state.selected_episode = Some(("b".into(), "b-one".into()));
-    state.detail_scope = PodcastDetailScope::Show("b".into());
 
     // Staging keeps the published catalog and selection while loading, and a
     // partial page is never treated as proof that an identity is gone.
@@ -140,11 +139,6 @@ fn catalog_replacement_stages_until_commit_reconciles() {
         "a still-present selection is kept"
     );
     assert_eq!(
-        state.detail_scope,
-        PodcastDetailScope::None,
-        "a vanished show's scope resets to closed"
-    );
-    assert_eq!(
         state.selected_episode, None,
         "a removed show's selected episode is reconciled away at commit"
     );
@@ -169,10 +163,9 @@ fn catalog_replacement_stages_until_commit_reconciles() {
 }
 
 #[test]
-fn commit_reconciles_the_detail_scope_and_failure_marks() {
+fn commit_prunes_failure_marks_to_surviving_shows() {
     let mut state = AudiobookshelfBrowseState::new(library());
     state.append_page(1, 20, 2, vec![show("a", "A"), show("b", "B")]);
-    state.detail_scope = PodcastDetailScope::Show("b".into());
     state.detail_failed_ids = HashSet::from(["a".to_owned(), "b".to_owned()]);
 
     let request = state.begin_catalog_replacement();
@@ -180,14 +173,29 @@ fn commit_reconciles_the_detail_scope_and_failure_marks() {
     assert!(state.commit_catalog_replacement(request));
 
     assert_eq!(
-        state.detail_scope,
-        PodcastDetailScope::None,
-        "a show scope whose show disappeared resets to closed"
-    );
-    assert_eq!(
         state.detail_failed_ids,
         HashSet::from(["a".to_owned()]),
         "failure marks are pruned to the surviving shows"
+    );
+}
+
+#[test]
+fn a_committed_show_scope_outlives_its_show() {
+    let mut state = AudiobookshelfBrowseState::new(library());
+    state.append_page(1, 20, 2, vec![show("a", "A"), show("b", "B")]);
+    // One writer (change `unify-tree-group-state-and-podcast-keys` design D4):
+    // the GUI Client commits the scope, so the catalog commit reads it and
+    // never closes it.
+    state.detail_scope = PodcastDetailScope::Show("b".into());
+
+    let request = state.begin_catalog_replacement();
+    assert!(state.append_replacement_page(request, 0, 20, 1, vec![show("a", "A")]));
+    assert!(state.commit_catalog_replacement(request));
+
+    assert_eq!(
+        state.detail_scope,
+        PodcastDetailScope::Show("b".into()),
+        "a catalog that dropped the show leaves the committed scope alone"
     );
 }
 

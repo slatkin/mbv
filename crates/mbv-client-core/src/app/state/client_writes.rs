@@ -74,12 +74,17 @@ impl App {
         }
     }
 
-    /// Commit the podcast tree's open-group scope for the browse state at
-    /// `index` (design D2 of `podcasts-grouped-tree-view`): `None` while every
-    /// group is closed (zero per-show episode fetches), `AllShows` while the
-    /// `Incoming` group is open, and `Show(id)` while that show's group is the
-    /// only open one. The scope is a value the fan-out reads; committing it
-    /// fetches nothing by itself.
+    /// Commit the podcast tree's detail scope for the browse state at `index`
+    /// (design D2 of `podcasts-grouped-tree-view`): `None` while every group is
+    /// closed (zero per-show episode fetches), `AllShows` while every listed
+    /// show's episodes are needed (the summary panel's `Recent` card paints them
+    /// all), and `Show(id)` while that show's group is the only open one. The
+    /// scope is a value the fan-out reads; committing it fetches nothing by
+    /// itself. The GUI Client is its one writer (design D4 of
+    /// `unify-tree-group-state-and-podcast-keys`): the core never derives or
+    /// repairs the committed value against the catalog, so it stays what the
+    /// GUI committed until the GUI's next write (a UI reset closes it with the
+    /// tree).
     pub fn set_audiobookshelf_podcast_scope(&mut self, index: usize, scope: PodcastDetailScope) {
         if let Some(state) = self.audiobookshelf_browse.get_mut(index)
             && state.detail_scope != scope

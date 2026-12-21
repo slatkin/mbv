@@ -22,10 +22,13 @@ pub(in crate::app) const MAX_PODCAST_DETAILS_IN_FLIGHT: usize = 4;
 /// The shows the committed detail scope requires a per-show episode fetch for
 /// (design D2 of `podcasts-grouped-tree-view`): none while every tree group is
 /// closed, one show while that show's group is open, and every listed show
-/// while the `Incoming` group is open — a show the catalog reports as empty
-/// (`num_episodes == Some(0)`) has nothing to fetch. One resolution serves the
-/// fan-out, the tab-activation refresh, and F5, so the closed-tree rule holds
-/// on every path.
+/// while every listed show's episodes are needed (the summary panel's `Recent`
+/// card paints them all) — a show the catalog reports as empty
+/// (`num_episodes == Some(0)`) has nothing to fetch. It reads only the value
+/// the GUI Client committed (design D4 of
+/// `unify-tree-group-state-and-podcast-keys`) and never changes it. One
+/// resolution serves the fan-out, the tab-activation refresh, and F5, so the
+/// closed-tree rule holds on every path.
 pub(in crate::app) fn podcast_scope_required_shows(
     state: &mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseState,
 ) -> Vec<String> {
@@ -194,7 +197,8 @@ impl App {
     /// The lazy episode fan-out (design D5, task 3.3; design D2 of
     /// `podcasts-grouped-tree-view`): the committed detail scope decides the
     /// required shows — a closed tree needs none, a show group needs that
-    /// show, and the `Incoming` group needs every listed non-empty show.
+    /// show, and the summary panel's `Recent` scope needs every listed
+    /// non-empty show.
     /// Shows already cached, in flight, or failed are skipped, so each show is
     /// fetched at most once per session and re-arming after an arrival is
     /// idempotent; the in-flight cap bounds the batch. Only the active tab's
@@ -250,8 +254,9 @@ impl App {
             let request = state.begin_catalog_replacement();
             // The committed scope bounds the episode refetch (design D2/D5):
             // a closed tree re-requests nothing, a show group refetches that
-            // show, and the `Incoming` group the non-empty listed shows. Their
-            // old episodes stay published until each fresh result lands.
+            // show, and the summary panel's `Recent` scope the non-empty
+            // listed shows. Their old episodes stay published until each
+            // fresh result lands.
             let required = podcast_scope_required_shows(state);
             state.begin_detail_refresh(required);
             (

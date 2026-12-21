@@ -46,6 +46,22 @@ fn podcast_picked_row() -> Option<String> {
     })
 }
 
+/// The launch state the stub's destinations would save: the entry each
+/// presented destination builds from its open group (change
+/// `podcasts-grouped-tree-view` design D5).
+fn saved_launch_state(app: &mut App) -> GuiLaunchState {
+    crate::gui_core::test_support::with_stub_gui(app, |core| core.gui_launch_state())
+}
+
+/// Whether `saved` holds an entry naming `show_id`'s band as its open group.
+fn names_saved_show(saved: &GuiLaunchState, show_id: &str) -> bool {
+    let saved_key = PodcastGroupKey::new(show_id.to_owned()).saved();
+    saved
+        .collections
+        .iter()
+        .any(|entry| entry.group_ids.contains(&saved_key))
+}
+
 /// Open one show band of library 1's Podcasts tree — or close every band — over
 /// a stub `App` a test holds: the tree's open control's one write (change
 /// `podcasts-grouped-tree-view` design D4).
@@ -273,10 +289,12 @@ fn a_failed_show_list_load_is_not_retried_by_a_repaint_but_an_open_retries_it() 
 }
 
 /// A catalog replacement that removes the open show closes its band (change
-/// `podcasts-grouped-tree-view` design D2): the destination's next load pass
-/// reads the landed catalog and closes the GUI's open band, so the open seed and
-/// the saved `show:{id}` entry never name a show the catalog dropped, and the
-/// panel keeps the scope its `Recent` card needs.
+/// `podcasts-grouped-tree-view` design D2; change
+/// `unify-tree-group-state-and-podcast-keys` design D4): the destination's next
+/// load pass reads the landed catalog and closes the GUI's open band, so the
+/// open seed and the saved `show:{id}` entry never name a show the catalog
+/// dropped, and the panel keeps the scope its `Recent` card needs. The scope
+/// has one writer, so the pass commits it instead of the core's catalog commit.
 #[test]
 fn a_catalog_commit_that_removes_the_open_show_closes_its_band() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -287,6 +305,11 @@ fn a_catalog_commit_that_removes_the_open_show_closes_its_band() {
     });
     open_show(&mut app, "show-a");
     consume_detail_completions(&mut app, 1);
+    let saved = saved_launch_state(&mut app);
+    assert!(
+        names_saved_show(&saved, "show-a"),
+        "the open band saves the show it names"
+    );
 
     let request = app.edit_audiobookshelf_browse_state_for_test(
         1,
@@ -317,10 +340,40 @@ fn a_catalog_commit_that_removes_the_open_show_closes_its_band() {
         None,
         "the removed show's band closes with the landed catalog"
     );
+    assert!(
+        !names_saved_show(&saved_launch_state(&mut app), "show-a"),
+        "the saved launch entry stops naming the removed show"
+    );
     assert_eq!(
         podcast_state(&app).detail_scope,
         PodcastDetailScope::AllShows,
         "the pass commits the panel's scope, not the removed show"
+    );
+}
+
+/// A show band opens while the show catalog has not landed (change
+/// `unify-tree-group-state-and-podcast-keys` design D4): the vanish rule needs a
+/// landed catalog to read a show as gone, so an empty, error-free list closes
+/// nothing and the band the user opened stays open.
+#[test]
+fn a_pending_show_catalog_closes_no_band() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = podcast_app();
+    app.edit_audiobookshelf_browse_state_for_test(1, |state| {
+        state.shows = Vec::new();
+        state.total = 0;
+    });
+
+    open_show(&mut app, "show-a");
+
+    assert_eq!(
+        crate::gui_core::test_support::stub_gui_state(|gui| gui
+            .podcast_open_groups
+            .get(&1)
+            .cloned()
+            .flatten()),
+        Some("show-a".to_owned()),
+        "a catalog that has not landed leaves the open band open"
     );
 }
 

@@ -11,9 +11,10 @@
 //! loads the TUI's own loaders run. The TUI never reads any of it.
 //!
 //! The summary panel's `Recent` card always paints, so a Podcasts library
-//! needs every subscribed show's episodes whether or not a band is open: a
-//! closed tree commits the all-shows scope, and opening a band narrows it to
-//! that show ([`commit_podcast_group_scope`]).
+//! needs every subscribed show's episodes whether or not a band is open: every
+//! write commits the all-shows scope, and no App-side step changes it back. The
+//! GUI Client is the detail scope's one writer (change
+//! `unify-tree-group-state-and-podcast-keys` design D4).
 
 use mbv_ui_model::audiobookshelf_browse::{AudiobookshelfBrowseKind, PodcastDetailScope};
 use mbv_ui_model::feed::IncomingWindow;
@@ -196,9 +197,10 @@ pub(crate) fn open_group(gui: &GuiClientState, lib_idx: usize) -> Option<&String
 /// design D4): the summary panel's `Recent` card paints every subscribed
 /// show's episodes, so the destination needs every listed show's whichever band
 /// is open. A show the landed catalog no longer lists closes its own band first
-/// (design D2): the core's catalog commit already reset the scope, so the open
-/// band, the frame's open seed, and the saved launch entry close with it instead
-/// of naming a show no row holds.
+/// (design D2): the scope has one writer (change
+/// `unify-tree-group-state-and-podcast-keys` design D4), so the open band, the
+/// frame's open seed, and the saved launch entry close here instead of naming a
+/// show no row holds.
 pub(crate) fn commit_podcast_group_scope(app: &mut App, gui: &mut GuiClientState, lib_idx: usize) {
     let vanished = open_group(gui, lib_idx).is_some_and(|show_id| {
         !show_listed(app, lib_idx, show_id) && !show_catalog_pending(app, lib_idx)
