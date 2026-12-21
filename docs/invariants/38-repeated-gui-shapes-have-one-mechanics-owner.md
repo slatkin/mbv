@@ -126,6 +126,17 @@ own rsx to a shared part. Every earlier partial migration passed through an
   holds the launch entry against that same store: `accordion_entries` saves the
   section each library's tree held open, and `restore_accordion_entry` restores
   it. Each tree supplies only its own item rows.
+- The two group trees have one owner for their open-band mechanics.
+  `gui_core/gui_library/tree_group.rs` holds the one store `OpenGroups<K>`, the
+  one launch entry builder `entry`, the one restore `restore`, whose "the user's
+  own open wins" guard returns before a library the session decided changes,
+  the one-key rule, and the `prefix:{id}` codec that builds a band's row and
+  saved keys, behind the `TreeGroupKind` trait. Each Service keeps only what
+  differs on purpose: how a saved band is checked against the landed listing
+  (`listing` — Podcasts retries while its show catalog is pending, the feed tree
+  lets a saved folder stand until its root listing has landed), what an open
+  does (`open`), how a vanished item closes its band, and the legacy saved forms
+  it migrates before it calls `restore`.
 - The shared leaf parts keep one owner each: `ArtImage`, `TypedText`,
   `Truncate`, `PlayMark`/`RowPlay` (the one played-state derivation and
   mark), `RowHoverActions`, `TreeRail`, and `toast_stack`.
