@@ -12,7 +12,8 @@
 
 use super::*;
 use crate::gui_core::gui_library::podcasts::podcast_window;
-use crate::gui_core::gui_library::{PodcastGroupKey, PodcastRowKey};
+use crate::gui_core::gui_library::tree_group::saved_key;
+use crate::gui_core::gui_library::{PodcastGroupKey, PodcastRowKey, PodcastTree};
 use mbv_ui_model::feed::IncomingWindow;
 use rstest::rstest;
 
@@ -37,7 +38,11 @@ fn podcasts_launch_app() -> App {
 
 /// The open show band the GUI holds for the stub's podcast library.
 fn open_podcast_group() -> Option<String> {
-    stub_gui_state(|gui| gui.podcast_open_groups.get(&1).cloned().flatten())
+    stub_gui_state(|gui| {
+        gui.podcast_open_groups
+            .open(1)
+            .map(|band| band.show_id().to_owned())
+    })
 }
 
 /// The `Recent` window the GUI holds for the stub's podcast library.
@@ -95,7 +100,8 @@ fn a_saved_podcast_open_group_restores() {
     let mut source = podcasts_launch_app();
     source.seed_active_tab_for_test(TabSelection::library(ServiceKind::Audiobookshelf, 1));
     stub_gui_state(|gui| {
-        gui.podcast_open_groups.insert(1, Some("show-b".to_owned()));
+        gui.podcast_open_groups
+            .set(1, Some(PodcastGroupKey::new("show-b".to_owned())));
     });
 
     let saved =
@@ -108,7 +114,9 @@ fn a_saved_podcast_open_group_restores() {
     );
     assert_eq!(
         entry.group_ids,
-        [PodcastGroupKey::new("show-b".to_owned()).saved()]
+        [saved_key::<PodcastTree>(&PodcastGroupKey::new(
+            "show-b".to_owned()
+        ))]
     );
 
     mbv_config::save_gui_launch_state(&saved).expect("the snapshot is written");
@@ -205,7 +213,7 @@ fn a_saved_show_waits_for_the_show_catalog() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = make_app_stub();
     app.seed_gui_abs_libraries_for_test();
-    let saved = PodcastGroupKey::new("show-b".to_owned()).saved();
+    let saved = saved_key::<PodcastTree>(&PodcastGroupKey::new("show-b".to_owned()));
     let state = podcasts_location(&[saved.as_str()], mbv_config::GuiLaunchIncomingDays::Days7);
 
     assert!(

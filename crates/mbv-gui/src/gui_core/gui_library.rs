@@ -133,9 +133,12 @@ pub(crate) use self::played::apply_played_change;
 
 pub(crate) use self::pick::Pick;
 
-pub use self::podcasts::GuiPodcastsSelection;
 #[cfg(test)]
-pub(in crate::gui_core) use self::podcasts_projection::keys::{PodcastGroupKey, PodcastRowKey};
+pub(in crate::gui_core) use self::launch::podcasts::PodcastTree;
+pub use self::podcasts::GuiPodcastsSelection;
+pub(in crate::gui_core) use self::podcasts_projection::keys::PodcastGroupKey;
+#[cfg(test)]
+pub(in crate::gui_core) use self::podcasts_projection::keys::PodcastRowKey;
 pub use self::podcasts_projection::{GuiPodcastEpisodeId, GuiPodcastsHero, GuiPodcastsProjection};
 #[cfg(test)]
 pub(crate) use self::projection::music_artist_row_art;

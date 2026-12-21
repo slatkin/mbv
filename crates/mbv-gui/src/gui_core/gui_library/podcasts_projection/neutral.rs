@@ -75,6 +75,8 @@ use self::summary::frame as summary_frame;
 use super::super::podcasts::open_group;
 use super::GuiPodcastEpisodeId;
 use super::keys::{PodcastGroupKey, PodcastRowKey};
+use crate::gui_core::gui_library::launch::podcasts::PodcastTree;
+use crate::gui_core::gui_library::tree_group::row_key;
 
 pub(super) mod summary;
 
@@ -162,7 +164,7 @@ fn list_frame(
         letters: None,
         notice: list_notice(app, lib_idx),
         open_seed: open_group(gui, lib_idx)
-            .map(|show_id| PodcastGroupKey::new(show_id.clone()).row())
+            .map(row_key::<PodcastTree>)
             .map(GuiRowKey::new),
         reveal: None,
     }

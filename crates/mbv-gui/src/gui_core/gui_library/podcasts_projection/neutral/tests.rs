@@ -408,7 +408,8 @@ fn the_frame_opens_the_group_the_core_holds_open() {
     let mut app = podcast_app();
     let closed = section_of(&mut app).list;
     stub_gui_state(|gui| {
-        gui.podcast_open_groups.insert(1, Some("show-b".to_owned()));
+        gui.podcast_open_groups
+            .set(1, Some(PodcastGroupKey::new("show-b".to_owned())));
     });
 
     let opened = section_of(&mut app).list;

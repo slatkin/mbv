@@ -222,7 +222,7 @@ fn a_mid_restore_destination_switch_applies_no_saved_set() {
     assert!(
         !crate::gui_core::test_support::stub_gui_state(|state| state
             .podcast_open_groups
-            .contains_key(&1)),
+            .decided(1)),
         "the saved show never opens a group under the destination the user moved to"
     );
 }

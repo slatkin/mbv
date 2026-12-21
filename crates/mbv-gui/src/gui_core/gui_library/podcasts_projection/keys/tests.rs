@@ -61,16 +61,16 @@ fn a_show_row_key_prints_the_bytes_it_parses() {
 }
 
 /// Contract (change `unify-tree-group-state-and-podcast-keys`, task 1.2): one
-/// typed key owns both of a band's forms — the tree row that opens the show and
+/// typed key owns both of a band's bytes — the tree row that opens the show and
 /// the saved entry that reopens it — and reads either back to the show it
-/// names.
+/// names. The shared group codec writes the saved form from this key's id, so
+/// the test names that form's bytes and reads them back through the type.
 #[test]
 fn a_band_key_owns_both_of_its_forms() {
     let band = PodcastGroupKey::new("show-a".to_owned());
 
     assert_eq!(band.row(), "podcast-group:show:show-a");
-    assert_eq!(band.saved(), "show:show-a");
     assert_eq!(PodcastGroupKey::parse(&band.row()), Some(band.clone()));
-    assert_eq!(PodcastGroupKey::parse(&band.saved()), Some(band.clone()));
+    assert_eq!(PodcastGroupKey::parse("show:show-a"), Some(band.clone()));
     assert_eq!(band.show_id(), "show-a");
 }

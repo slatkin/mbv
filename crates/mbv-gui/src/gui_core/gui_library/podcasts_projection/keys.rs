@@ -22,14 +22,18 @@ use std::fmt;
 use std::str::FromStr;
 
 use super::GuiPodcastEpisodeId;
+use crate::gui_core::gui_library::tree_group::GroupKey;
 
-/// The prefix a show band's key carries, before the show's `library_item_id`.
-const SHOW_GROUP: &str = "podcast-group:show:";
+/// The prefix a show band's key carries, before the show's `library_item_id`:
+/// the band's row key, and the Podcasts tree's saved kind prefix (change
+/// `unify-tree-group-state-and-podcast-keys` design D2), so the one codec reads
+/// this constant's bytes and no literal is written twice.
+pub(in crate::gui_core) const SHOW_GROUP: &str = "podcast-group:show:";
 
 /// The prefix a show band's saved key carries, before the show's
 /// `library_item_id`: the `[panel]` entry that reopens the band, whose bytes
-/// predate the row keys.
-const SHOW_SAVED: &str = "show:";
+/// predate the row keys, and the tree's saved kind prefix.
+pub(in crate::gui_core) const SHOW_SAVED: &str = "show:";
 
 /// The prefix a show band's episode rows carry, before the episode's encoding.
 const SHOW_EPISODE: &str = "podcast-show:";
@@ -114,9 +118,10 @@ impl PodcastRowKey {
 
 /// One show band's typed key (change `unify-tree-group-state-and-podcast-keys`,
 /// task 1.2): the tree row that opens the show and the saved `[panel]` entry
-/// that reopens it, both naming the same band. [`row`](Self::row) and
-/// [`saved`](Self::saved) mint the two forms, and [`parse`](Self::parse) reads
-/// either back, so a band is one key whatever surface stored it.
+/// that reopens it, both naming the same band. [`row`](Self::row) mints the row
+/// form, the shared group codec mints the saved one from the same two prefixes,
+/// and [`parse`](Self::parse) reads either back, so a band is one key whatever
+/// surface stored it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::gui_core) struct PodcastGroupKey(String);
 
@@ -139,12 +144,6 @@ impl PodcastGroupKey {
         format!("{SHOW_GROUP}{}", self.0)
     }
 
-    /// The band's saved key.
-    #[must_use]
-    pub(in crate::gui_core) fn saved(&self) -> String {
-        format!("{SHOW_SAVED}{}", self.0)
-    }
-
     /// The band either form in `key` names. `None` for a key of another form —
     /// an episode row carries neither band prefix.
     #[must_use]
@@ -153,6 +152,17 @@ impl PodcastGroupKey {
             .strip_prefix(SHOW_GROUP)
             .or_else(|| key.strip_prefix(SHOW_SAVED))?;
         Some(Self(show_id.to_owned()))
+    }
+}
+
+impl GroupKey for PodcastGroupKey {
+    /// The show the band opens: the id both of the band's forms carry.
+    fn id(&self) -> &str {
+        self.show_id()
+    }
+
+    fn from_id(id: String) -> Self {
+        Self::new(id)
     }
 }
 

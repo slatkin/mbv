@@ -283,7 +283,7 @@ fn resolved(app: &mut App, act: &GuiListAct) -> Option<GuiLibraryCommand> {
 
 /// The show band library 1's tree has open, as the frame seeds it.
 fn open_group_of(gui: &GuiClientState) -> Option<String> {
-    crate::gui_core::gui_library::podcasts::open_group(gui, 1).cloned()
+    crate::gui_core::gui_library::podcasts::open_group(gui, 1).map(|band| band.show_id().to_owned())
 }
 
 /// Contract (design D4): the tree's open act stores the band's show, and only
