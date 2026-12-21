@@ -14,6 +14,9 @@
 pub(in crate::gui_core::gui_library) mod keys;
 pub(super) mod neutral;
 pub(super) mod resolve;
+
+use std::fmt::Write as _;
+
 use mbv_audiobookshelf::AudiobookshelfProgress;
 use mbv_emby_model::{TICKS_PER_SECOND, seconds_to_ticks};
 use mbv_queue::{AudiobookshelfEpisodeCatalog, AudiobookshelfQueueItem};
@@ -74,12 +77,24 @@ impl GuiPodcastEpisodeId {
     /// its only reader.
     #[must_use]
     pub fn encode(&self) -> String {
-        format!(
-            "{}:{}{}",
-            self.library_item_id.len(),
-            self.library_item_id,
-            self.episode_id
-        )
+        Self::encode_parts(&self.library_item_id, &self.episode_id)
+    }
+
+    /// The row id [`encode`](Self::encode) writes, from the two ids alone: the
+    /// byte length of the show id, a `:`, then the show id and the episode id
+    /// run together — the whole string into one buffer sized for it.
+    #[must_use]
+    pub fn encode_parts(show: &str, episode: &str) -> String {
+        // The prefix is the show id's byte length in decimal: at most 20 digits
+        // for a `usize`, and the `:` after it.
+        let digits = show
+            .len()
+            .checked_ilog10()
+            .map_or(1, |digits| digits as usize + 1);
+        let mut encoded = String::with_capacity(digits + 1 + show.len() + episode.len());
+        // Writing into a `String` cannot fail.
+        let _ = write!(encoded, "{}:{show}{episode}", show.len());
+        encoded
     }
 
     /// The identity the frame's row id names, or `None` when the string is no
