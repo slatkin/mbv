@@ -217,6 +217,53 @@ fn episode_by_identity_resolves_across_shows_and_requires_both_ids() {
     assert!(state.episode_by_identity("c", "shared").is_none());
 }
 
+fn progress(
+    show: &str,
+    id: &str,
+    current_time_seconds: f64,
+    is_finished: bool,
+) -> AudiobookshelfProgress {
+    AudiobookshelfProgress {
+        library_item_id: show.into(),
+        episode_id: id.into(),
+        current_time_seconds,
+        is_finished,
+    }
+}
+
+#[test]
+fn episode_progress_keeps_one_episode_id_apart_per_show() {
+    let mut state = AudiobookshelfBrowseState::new(library());
+    state.set_episode_progress(
+        "a".into(),
+        "shared".into(),
+        progress("a", "shared", 60.0, false),
+    );
+    state.set_episode_progress(
+        "b".into(),
+        "shared".into(),
+        progress("b", "shared", 120.0, true),
+    );
+
+    assert_eq!(
+        state
+            .episode_progress("a", "shared")
+            .map(|progress| progress.current_time_seconds),
+        Some(60.0),
+        "the same episode id on two shows stays isolated by show identity"
+    );
+    assert_eq!(
+        state
+            .episode_progress("b", "shared")
+            .map(|progress| progress.current_time_seconds),
+        Some(120.0)
+    );
+    assert!(state.has_episode_progress("a", "shared"));
+    assert!(state.has_episode_progress("b", "shared"));
+    assert!(state.episode_progress("c", "shared").is_none());
+    assert!(!state.has_episode_progress("c", "shared"));
+}
+
 #[test]
 fn filters_completed_progress_and_treats_partial_as_unplayed() {
     let mut state = AudiobookshelfBrowseState::new(library());
@@ -229,8 +276,9 @@ fn filters_completed_progress_and_treats_partial_as_unplayed() {
             episode("a", "missing"),
         ],
     );
-    state.progress.insert(
-        ("a".into(), "finished".into()),
+    state.set_episode_progress(
+        "a".into(),
+        "finished".into(),
         AudiobookshelfProgress {
             library_item_id: "a".into(),
             episode_id: "finished".into(),
@@ -238,8 +286,9 @@ fn filters_completed_progress_and_treats_partial_as_unplayed() {
             is_finished: true,
         },
     );
-    state.progress.insert(
-        ("a".into(), "partial".into()),
+    state.set_episode_progress(
+        "a".into(),
+        "partial".into(),
         AudiobookshelfProgress {
             library_item_id: "a".into(),
             episode_id: "partial".into(),

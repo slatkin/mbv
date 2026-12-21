@@ -9,11 +9,9 @@ impl App {
         library_item_id: &str,
         episode_id: &str,
     ) -> Option<&mbv_audiobookshelf::AudiobookshelfProgress> {
-        self.audiobookshelf_browse.iter().find_map(|state| {
-            state
-                .progress
-                .get(&(library_item_id.to_string(), episode_id.to_string()))
-        })
+        self.audiobookshelf_browse
+            .iter()
+            .find_map(|state| state.episode_progress(library_item_id, episode_id))
     }
 
     /// Cached book progress for a library item, if any browse state holds one.
@@ -37,8 +35,9 @@ impl App {
         is_finished: bool,
     ) {
         for state in &mut self.audiobookshelf_browse {
-            state.progress.insert(
-                (library_item_id.to_string(), episode_id.to_string()),
+            state.set_episode_progress(
+                library_item_id.to_string(),
+                episode_id.to_string(),
                 mbv_audiobookshelf::AudiobookshelfProgress {
                     library_item_id: library_item_id.to_string(),
                     episode_id: episode_id.to_string(),

@@ -118,7 +118,11 @@ pub struct AudiobookshelfBrowseState {
     /// identity — the same identity as the progress map. A refresh that
     /// removes the episode from the views clears it.
     pub selected_episode: Option<(String, String)>,
-    pub progress: HashMap<(String, String), AudiobookshelfProgress>,
+    /// The fetched per-episode progress, nested by show and then episode id so
+    /// a per-row read borrows its own lookup keys. Read and written only
+    /// through `episode_progress`, `set_episode_progress`, and
+    /// `has_episode_progress`.
+    progress: HashMap<String, HashMap<String, AudiobookshelfProgress>>,
     /// The staged replacement catalog, `Some` only while a refresh batch is
     /// collecting. `append_replacement_page`/`replacement_needs_page` stage
     /// and drive it; the published `shows` list is untouched until
@@ -195,14 +199,42 @@ impl AudiobookshelfBrowseState {
             .find(|episode| episode.episode_id == episode_id)
     }
 
+    /// The fetched progress for one episode of one show, by the same
+    /// `(library_item_id, episode_id)` identity as the episode cache. The
+    /// lookup borrows its keys, so a per-row read allocates nothing.
+    #[must_use]
+    pub fn episode_progress(&self, show: &str, episode: &str) -> Option<&AudiobookshelfProgress> {
+        self.progress.get(show)?.get(episode)
+    }
+
+    /// Records one episode's fetched progress under its show.
+    pub fn set_episode_progress(
+        &mut self,
+        show: String,
+        episode: String,
+        progress: AudiobookshelfProgress,
+    ) {
+        self.progress
+            .entry(show)
+            .or_default()
+            .insert(episode, progress);
+    }
+
+    /// Whether the state caches progress for this episode of this show.
+    #[must_use]
+    pub fn has_episode_progress(&self, show: &str, episode: &str) -> bool {
+        self.episode_progress(show, episode).is_some()
+    }
+
     /// The episode's resume state from the fetched progress, or not-started.
     #[must_use]
     pub fn episode_resume(&self, library_item_id: &str, episode_id: &str) -> EpisodeResume {
-        self.progress
-            .get(&(library_item_id.to_owned(), episode_id.to_owned()))
-            .map_or(EpisodeResume::NOT_STARTED, |progress| {
+        self.episode_progress(library_item_id, episode_id).map_or(
+            EpisodeResume::NOT_STARTED,
+            |progress| {
                 EpisodeResume::from_seconds(progress.current_time_seconds, progress.is_finished)
-            })
+            },
+        )
     }
 
     /// The flat episode view: every fetched show's downloaded episodes,
@@ -239,12 +271,10 @@ impl AudiobookshelfBrowseState {
             .filter(|episode| match filter {
                 AudiobookshelfEpisodeFilter::All => true,
                 AudiobookshelfEpisodeFilter::Played => self
-                    .progress
-                    .get(&(episode.library_item_id.clone(), episode.episode_id.clone()))
+                    .episode_progress(&episode.library_item_id, &episode.episode_id)
                     .is_some_and(|progress| progress.is_finished),
                 AudiobookshelfEpisodeFilter::Unplayed => !self
-                    .progress
-                    .get(&(episode.library_item_id.clone(), episode.episode_id.clone()))
+                    .episode_progress(&episode.library_item_id, &episode.episode_id)
                     .is_some_and(|progress| progress.is_finished),
             })
             .collect::<Vec<_>>();

@@ -376,9 +376,12 @@ impl App {
             // Podcast libraries reconcile the episode progress map; book libraries the book progress map.
             match book_kind {
                 mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseKind::Podcast => {
-                    self.audiobookshelf_browse[index]
-                        .progress
-                        .clone_from(progress);
+                    // The catalog commit rebuilt these states a moment ago, so
+                    // the per-entry inserts fill an empty map.
+                    let state = &mut self.audiobookshelf_browse[index];
+                    for ((show, episode), entry) in progress {
+                        state.set_episode_progress(show.clone(), episode.clone(), entry.clone());
+                    }
                 }
                 mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseKind::Book => {
                     self.audiobookshelf_book_browse[index]

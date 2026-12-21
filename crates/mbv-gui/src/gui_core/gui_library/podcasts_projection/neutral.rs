@@ -374,10 +374,7 @@ pub(super) fn episode_row(
     state: &AudiobookshelfBrowseState,
     row: EpisodeRow<'_>,
 ) -> GuiListRowFrame {
-    let progress = state.progress.get(&(
-        row.episode.library_item_id.clone(),
-        row.episode.episode_id.clone(),
-    ));
+    let progress = state.episode_progress(&row.episode.library_item_id, &row.episode.episode_id);
     let row_state = super::episode_row_state(progress, row.episode.duration_seconds);
     let subtitle = match row.place {
         EpisodePlace::Band => {
