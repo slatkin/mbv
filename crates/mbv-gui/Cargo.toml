@@ -149,7 +149,7 @@ peniko = { version = "=0.6.1" }
 # The scene's geometry (`add-gui-inline-video` design D11) and the paint tests'
 # paths, as the window stack already builds them (`Cargo.lock`), so the widget's
 # scene and the renderer's painter are one set of types.
-kurbo = { version = "=0.13.1" }
+kurbo = { version = "=0.13.2" }
 # The window surface's alpha capability (`add-gui-inline-video` design D10,
 # D14): the route reads the modes a surface on this window offers the
 # renderer's own adapter, so the fact it reads is the one the renderer decides
