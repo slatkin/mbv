@@ -35,9 +35,9 @@ asserts a font, a colour, or any style.
 
 ## 5. Docs and gates
 
-- [ ] 5.1 In `docs/architecture/performance.md`, add the section from design D7 (the frame keeps every band's children; why the filter and `RowsInView` need them; what D5 trims). Verify: `make docs-links` passes.
-- [ ] 5.2 Run `make format`, then `make checks`, `make format-check`, and `make test` for `mbv-gui`, `mbv-client-core`, and `mbv-ui-model` (`PKG=` each). Fix every red gate whoever introduced it. Verify: all three pass.
-- [ ] 5.3 Run `make check-code-file-lines` and split any file over 800 lines along its responsibility seam. Verify: the target passes.
+- [x] 5.1 In `docs/architecture/performance.md`, add the section from design D7 (the frame keeps every band's children; why the filter and `RowsInView` need them; what D5 trims). Verify: `make docs-links` passes.
+- [x] 5.2 Run `make format`, then `make checks`, `make format-check`, and `make test` for `mbv-gui`, `mbv-client-core`, and `mbv-ui-model` (`PKG=` each). Fix every red gate whoever introduced it. Verify: all three pass.
+- [x] 5.3 Run `make check-code-file-lines` and split any file over 800 lines along its responsibility seam. Verify: the target passes.
 
 ## Workflow follow-up
 
