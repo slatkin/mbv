@@ -11,6 +11,12 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # The window stack (`wgpu_context`) fixes the wgpu version; the pin in
+      # crates/mbv-gui/Cargo.toml must match it. Bump by hand when it moves.
+      - dependency-name: wgpu
+        update-types:
+          - version-update:semver-major
 
   - package-ecosystem: github-actions
     directory: /
