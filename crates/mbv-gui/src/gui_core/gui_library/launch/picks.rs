@@ -12,7 +12,7 @@ use crate::gui_core::gui_library::music::{
     GuiMusicArtistPagePick, album_row_id, artist_row_id, in_collection, parse_artist_row_id,
     row_in_collection,
 };
-use crate::gui_core::gui_library::podcasts_projection::saved_row;
+use crate::gui_core::gui_library::podcasts_projection::keys::PodcastRowKey;
 use crate::gui_core::gui_library::shows_projection::keys::{ShowsPick, row_pick};
 use crate::gui_core::gui_library::tabs::{GuiDestinationKind, MusicDestination};
 use crate::gui_core::gui_library::tv::GuiTvSectionSeed;
@@ -241,11 +241,14 @@ impl GuiCore {
                 }
             }
             GuiDestinationKind::Podcasts { lib_idx } => {
+                // A pick whose string names no episode row is a form this build
+                // dropped (change `unify-tree-group-state-and-podcast-keys`
+                // design D3), so it restores nothing.
                 let slot = self.gui.podcast_libs.entry(lib_idx).or_default();
                 if slot.picked_row.saved().is_none()
-                    && let Some(row) = saved_row(&pick.item_key)
+                    && pick.item_key.parse::<PodcastRowKey>().is_ok()
                 {
-                    slot.picked_row.set(row);
+                    slot.picked_row.set(pick.item_key.clone());
                 }
             }
         }

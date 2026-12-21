@@ -4,7 +4,8 @@ use crate::bridge::frame::list::GuiRowKey;
 use crate::gui_core::gui_client_state::GuiClientState;
 use crate::gui_core::gui_library::collection::GuiCollectionSet;
 use crate::gui_core::gui_library::feeds_projection::GuiFeedEntryId;
-use crate::gui_core::gui_library::podcasts_projection::{self, GuiPodcastEpisodeId};
+use crate::gui_core::gui_library::podcasts_projection::GuiPodcastEpisodeId;
+use crate::gui_core::gui_library::podcasts_projection::keys::PodcastRowKey;
 use mbv_client_core::App;
 use mbv_client_core::state::events::LibraryFindTarget;
 
@@ -93,8 +94,8 @@ pub(super) fn settle_podcasts(
         if !episodes.iter().any(|ep| ep.episode_id == episode_id) {
             return FindStep::Failed("Podcast episode is no longer in its show".into());
         }
-        let encoded = GuiPodcastEpisodeId::new(show_id.clone(), episode_id).encode();
-        let row_key = podcasts_projection::keys::show_episode(&show_id, &encoded);
+        let row_key =
+            PodcastRowKey::Show(GuiPodcastEpisodeId::new(show_id, episode_id)).to_string();
         gui.podcast_libs
             .entry(lib_idx)
             .or_default()

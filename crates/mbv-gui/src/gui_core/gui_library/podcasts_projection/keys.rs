@@ -29,57 +29,11 @@ const SHOW_GROUP: &str = "podcast-group:show:";
 /// predate the row keys.
 const SHOW_SAVED: &str = "show:";
 
-/// The prefix a show band's episode rows carry, before the show id.
+/// The prefix a show band's episode rows carry, before the episode's encoding.
 const SHOW_EPISODE: &str = "podcast-show:";
 
 /// The prefix the summary panel's `Recent` episode rows carry.
 const RECENT_EPISODE: &str = "podcast-recent:";
-
-/// The row key of the band that opens the show `show_id`.
-#[must_use]
-pub(in crate::gui_core::gui_library) fn group_row(show_id: &str) -> String {
-    format!("{SHOW_GROUP}{show_id}")
-}
-
-/// The show whose band row key `row` opens. `None` for a row that is no band.
-#[must_use]
-pub(in crate::gui_core::gui_library) fn group_of(row: &str) -> Option<&str> {
-    row.strip_prefix(SHOW_GROUP)
-}
-
-/// The row key of one episode under the band of the show `show_id`.
-#[must_use]
-pub(in crate::gui_core::gui_library) fn show_episode(show_id: &str, encoded: &str) -> String {
-    format!("{SHOW_EPISODE}{show_id}:{encoded}")
-}
-
-/// The row key of one episode on the summary panel's `Recent` card.
-#[must_use]
-pub(in crate::gui_core::gui_library) fn recent_episode(encoded: &str) -> String {
-    format!("{RECENT_EPISODE}{encoded}")
-}
-
-/// The episode identity a row key carries: the canonical
-/// [`GuiPodcastEpisodeId::encode`] string the row was keyed with, which names
-/// the episode the row paints, on the `Recent` card or under a show band.
-/// `None` for a band, and for an episode key no mint of this module wrote.
-///
-/// A show row names its show twice — once bare and once inside the encoded
-/// identity's length prefix — so the split merges only where those two agree,
-/// and an id that holds a `:` still reads back to itself.
-#[must_use]
-pub(in crate::gui_core::gui_library) fn episode_of(row: &str) -> Option<&str> {
-    if let Some(encoded) = row.strip_prefix(RECENT_EPISODE) {
-        return GuiPodcastEpisodeId::decode(encoded).map(|_| encoded);
-    }
-    let rest = row.strip_prefix(SHOW_EPISODE)?;
-    rest.match_indices(':').find_map(|(at, _)| {
-        let (show_id, encoded) = (&rest[..at], &rest[at + 1..]);
-        GuiPodcastEpisodeId::decode(encoded)
-            .is_some_and(|episode| episode.library_item_id() == show_id)
-            .then_some(encoded)
-    })
-}
 
 /// One episode row's typed key (change `unify-tree-group-state-and-podcast-keys`,
 /// task 1.2): the branch the row paints on and the episode it names, once. The
@@ -142,6 +96,17 @@ impl FromStr for PodcastRowKey {
         GuiPodcastEpisodeId::decode(encoded)
             .map(branch)
             .ok_or(PodcastRowKeyError::NotAnEpisodeId)
+    }
+}
+
+impl PodcastRowKey {
+    /// The episode the row names, on either branch: the subject every act on
+    /// the row addresses, which the branch does not change.
+    #[must_use]
+    pub(in crate::gui_core::gui_library) fn episode(&self) -> &GuiPodcastEpisodeId {
+        match self {
+            Self::Show(episode) | Self::Recent(episode) => episode,
+        }
     }
 }
 

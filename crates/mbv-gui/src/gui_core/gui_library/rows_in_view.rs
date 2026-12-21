@@ -29,6 +29,7 @@ use super::home::GuiHomeRowId;
 use super::library_presentation::{LibraryPresentation, library_presentation};
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
 use super::podcasts_projection::GuiPodcastEpisodeId;
+use super::podcasts_projection::keys::PodcastRowKey;
 use super::shows_projection::keys::{ShowsPick, premiere_key, row_pick};
 use crate::bridge::frame::summary::GuiSummaryMode;
 use crate::gui_core::GuiCore;
@@ -358,8 +359,8 @@ fn podcast_row_source(app: &App, id: &str) -> Option<GuiRowSource> {
 /// show's cover, as the tree's episode rows read it.
 fn podcast_summary_row_source(app: &App, row: &str) -> Option<GuiRowSource> {
     let lib_idx = active_podcast_library_index(app)?;
-    let episode = super::podcasts_projection::episode_of_row(row)?;
-    podcast_episode_row_source(app, lib_idx, &episode)
+    let row: PodcastRowKey = row.parse().ok()?;
+    podcast_episode_row_source(app, lib_idx, row.episode())
 }
 
 /// The row art source of the episode `episode` of the Podcasts library

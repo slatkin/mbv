@@ -33,7 +33,7 @@ use crate::gui_core::gui_library::launch::destinations::destination_identity;
 use crate::gui_core::gui_library::podcasts::podcast_window;
 use crate::gui_core::gui_library::summary::{self, Category};
 
-use super::super::keys;
+use super::super::keys::PodcastRowKey;
 use super::{EpisodePlace, EpisodeRow, episode_identity, episode_row, episodes_of, newest_first};
 
 /// The Podcasts summary panel (design D4): `Recent`, carrying the destination's
@@ -61,7 +61,7 @@ pub(super) fn frame(app: &App, gui: &GuiClientState, lib_idx: usize) -> Option<G
                 EpisodeRow {
                     show: shows_by_id.get(episode.library_item_id.as_str()).copied(),
                     episode,
-                    key: keys::recent_episode(&episode_identity(episode)),
+                    key: PodcastRowKey::Recent(episode_identity(episode)).to_string(),
                     place: EpisodePlace::Card,
                     layout,
                 },

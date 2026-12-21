@@ -23,6 +23,7 @@ use super::ensure::catalog_unloaded;
 use super::launch::destinations::destination_identity;
 use super::launch::podcasts::{show_catalog_pending, show_listed};
 use super::pick::Pick;
+use super::podcasts_projection::keys::PodcastRowKey;
 use super::tabs::GuiDestinationKind;
 
 use crate::gui_core::GuiCore;
@@ -71,18 +72,18 @@ impl GuiCore {
 
     /// Select the Podcasts episode a row key names (design D3, D12): the tree
     /// stores the pressed row's branch-scoped key, so the list marks that row
-    /// and the Hero describes its episode. A key that names no episode row is a
-    /// stale frame's row and changes nothing.
+    /// and the Hero describes its episode. A string that names no episode row is
+    /// a stale frame's row and changes nothing.
     pub(in crate::gui_core::gui_library) fn select_gui_podcast_row(
         &mut self,
         lib_idx: usize,
         row: &str,
     ) {
-        let Some(episode) = super::podcasts_projection::episode_of_row(row) else {
+        let Ok(row_key) = row.parse::<PodcastRowKey>() else {
             super::log_stale_library_item("podcastSelect", row);
             return;
         };
-        if !select_podcast(&mut self.app, lib_idx, &episode.target()) {
+        if !select_podcast(&mut self.app, lib_idx, &row_key.episode().target()) {
             return;
         }
         self.gui
@@ -95,36 +96,34 @@ impl GuiCore {
 
     /// Play the Podcasts episode a row key names (design D12, row 10.1): Enter
     /// on the row, or the double-click a window sends with this same
-    /// command. The row key is the tree's branch-scoped one or the episode's
-    /// legacy identity; a string that names no episode changes nothing.
+    /// command. A string that names no episode row changes nothing.
     pub(in crate::gui_core::gui_library) fn play_gui_podcast_row(
         &mut self,
         lib_idx: usize,
         item_id: &str,
     ) {
-        let Some(episode) = super::podcasts_projection::episode_of_row(item_id) else {
+        let Ok(row_key) = item_id.parse::<PodcastRowKey>() else {
             super::log_stale_library_item("podcastPlay", item_id);
             return;
         };
-        play_podcast_episode(&mut self.app, lib_idx, &episode.target());
+        play_podcast_episode(&mut self.app, lib_idx, &row_key.episode().target());
     }
 
     /// Add the Podcasts episode a row key names to the queue (design D12, row
     /// 10.1): `a` on the row, ahead of the resolved `before` anchor
-    /// (`gui-native-drag-and-drop` design D12). The row key is the tree's
-    /// branch-scoped one or the episode's legacy identity; a string that names
-    /// no episode changes nothing.
+    /// (`gui-native-drag-and-drop` design D12). A string that names no episode
+    /// row changes nothing.
     pub(in crate::gui_core::gui_library) fn enqueue_gui_podcast_row(
         &mut self,
         lib_idx: usize,
         item_id: &str,
         before: Option<u64>,
     ) {
-        let Some(episode) = super::podcasts_projection::episode_of_row(item_id) else {
+        let Ok(row_key) = item_id.parse::<PodcastRowKey>() else {
             super::log_stale_library_item("podcastQueue", item_id);
             return;
         };
-        enqueue_podcast_episode(&mut self.app, lib_idx, &episode.target(), before);
+        enqueue_podcast_episode(&mut self.app, lib_idx, &row_key.episode().target(), before);
     }
 }
 
