@@ -251,6 +251,10 @@ private fun MbvApp(
                 }
             }
         }
+        DisplaySleepOverlay(
+            enabled = !isActive,
+            userInteractionNonce = userInteractionNonce,
+        )
     }
 }
 
