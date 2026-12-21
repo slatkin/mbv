@@ -73,6 +73,48 @@ While playback is active, the Android TV app SHALL present the active bound vide
 - **WHEN** the user presses Back while watching playback
 - **THEN** the app SHALL NOT intercept Back to open or dismiss playback controls, and playback SHALL continue according to the Player owner's state
 
+### Requirement: Receiver display sleeps after inactivity and wakes on remote input
+
+The Android TV app SHALL fade its entire display out until nothing is visible
+after a fixed interval with no remote input, and SHALL restore the display on
+the next remote input. The interval and the fade SHALL be fixed constants that
+no setting or web setup surface exposes. Display sleep SHALL NOT alter playback
+state.
+
+#### Scenario: Idle receiver display sleeps and wakes
+
+- **GIVEN** the receiver shows the idle shell with no active playback
+- **WHEN** no remote input arrives for the display-sleep interval
+- **THEN** the entire display fades out until nothing is visible
+- **AND** the next remote input restores the display
+
+#### Scenario: Display sleep while a snapclient stream plays
+
+- **GIVEN** the receiver shows the idle shell and the snapclient process is connected to a Snapserver
+- **WHEN** no remote input arrives for the display-sleep interval
+- **THEN** the entire display fades out until nothing is visible
+- **AND** the snapclient stream keeps playing
+
+#### Scenario: Display sleep during audio-only playback
+
+- **GIVEN** the receiver shows the full-screen render of an audio-only item
+- **WHEN** no remote input arrives for the display-sleep interval
+- **THEN** the entire display fades out until nothing is visible
+- **AND** the audio item keeps playing
+
+#### Scenario: Real video never sleeps
+
+- **GIVEN** the receiver shows the bound video surface of a playing item
+- **WHEN** no remote input arrives for longer than the display-sleep interval
+- **THEN** the display stays visible and the video is never hidden
+
+#### Scenario: Remote input restarts the interval
+
+- **GIVEN** the display has faded out
+- **WHEN** a remote input arrives
+- **THEN** the display returns immediately
+- **AND** the interval starts again from that input
+
 ### Requirement: Settings screen manages Emby discovery and exposes remote ctrl connection details
 
 The Android TV app SHALL provide a Settings destination where the user can configure or remove Emby credentials via the Rust bridge or a temporary LAN web setup server, and view the local `mbvd` TCP `ctrl` listen address so remote desktop Clients can attach.

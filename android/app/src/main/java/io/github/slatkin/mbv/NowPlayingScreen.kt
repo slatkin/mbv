@@ -1,8 +1,6 @@
 package io.github.slatkin.mbv
 
 import android.graphics.BitmapFactory
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,18 +37,11 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** Deep Everforest backdrop for audio-only playback without visible art. */
 private val PLAYER_BACKDROP_COLOR = Color(0xFF15191B)
-
-/** Inactivity duration before audio playback fades the TV display to black. */
-private const val AUDIO_DISPLAY_SLEEP_MS = 5L * 60L * 1000L
-
-/** Fade duration when entering or waking from audio display sleep. */
-private const val DISPLAY_SLEEP_FADE_MS = 600
 
 /**
  * The full-screen playback destination on a dumb receiver: only the video
@@ -72,20 +63,6 @@ fun PlaybackScreen(
     val hasSurfaceVideo = (status?.videoHeight ?: 0L) > 0L
     val isRealVideo = hasSurfaceVideo && !(status?.videoIsImage ?: false)
     val sequenceGeneration = status?.sequenceGeneration ?: 0L
-
-    var displayAsleep by remember { mutableStateOf(false) }
-    LaunchedEffect(isRealVideo, userInteractionNonce) {
-        displayAsleep = false
-        if (!isRealVideo) {
-            delay(AUDIO_DISPLAY_SLEEP_MS)
-            displayAsleep = true
-        }
-    }
-    val sleepOverlayAlpha by animateFloatAsState(
-        targetValue = if (displayAsleep && !isRealVideo) 1f else 0f,
-        animationSpec = tween(durationMillis = DISPLAY_SLEEP_FADE_MS),
-        label = "audioDisplaySleep",
-    )
 
     var artwork by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(activeSlotId, sequenceGeneration, isRealVideo) {
@@ -123,13 +100,10 @@ fun PlaybackScreen(
             )
             !hasSurfaceVideo -> AudioArtworkView(modifier = Modifier.align(Alignment.Center))
         }
-        if (sleepOverlayAlpha > 0f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = sleepOverlayAlpha)),
-            )
-        }
+        DisplaySleepOverlay(
+            enabled = !isRealVideo,
+            userInteractionNonce = userInteractionNonce,
+        )
     }
 }
 
