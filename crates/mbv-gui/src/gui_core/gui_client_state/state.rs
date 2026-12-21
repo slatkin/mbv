@@ -221,11 +221,12 @@ pub struct GuiClientState {
     /// `emby_feed_open_groups`.
     pub(crate) emby_libs: std::collections::HashMap<usize, GuiEmbyLibrarySelection>,
     /// The tree group a feed-view Emby library has open, by library
-    /// index (change `homevideos-grouped-tree-view` design D5): the tree's one
+    /// index (change `homevideos-grouped-tree-view` design D5; change
+    /// `unify-tree-group-state-and-podcast-keys` design D2): the tree's one
     /// open category band, and `None` after the user closed every group. A
     /// library with no entry shows every group closed, which is how the tree
     /// opens.
-    pub(crate) emby_feed_open_groups: std::collections::HashMap<usize, Option<GuiEmbyFeedGroup>>,
+    pub(crate) emby_feed_open_groups: OpenGroups<GuiEmbyFeedGroup>,
     /// The rolling window each destination's summary `Recent` tab covers, by
     /// destination identity (change `homevideos-grouped-tree-view` design D3,
     /// D6; changes `library-summary-panel` and `podcasts-grouped-tree-view`
@@ -432,7 +433,7 @@ impl GuiClientState {
             favourites_refreshing: std::collections::HashSet::new(),
             tv_shows: std::collections::HashMap::new(),
             emby_libs: std::collections::HashMap::new(),
-            emby_feed_open_groups: std::collections::HashMap::new(),
+            emby_feed_open_groups: OpenGroups::default(),
             incoming_windows: Vec::new(),
             summary_tabs: Vec::new(),
             summary_modes: Vec::new(),

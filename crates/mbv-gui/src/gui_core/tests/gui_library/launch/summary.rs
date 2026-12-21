@@ -244,7 +244,7 @@ fn a_moved_summary_band_opens_no_tree_group() {
         (
             gui.shows_open.open(0),
             gui.movies_open.open(1),
-            gui.emby_feed_open_groups.get(&2).cloned().flatten(),
+            gui.emby_feed_open_groups.open(2).cloned(),
         )
     });
     assert_eq!(

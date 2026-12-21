@@ -117,6 +117,7 @@ pub use self::item_menu::{GuiLibraryMenuItem, GuiLibraryMenuRow, GuiLibraryRowMe
 pub use self::launch::GuiLaunchOpen;
 #[cfg(test)]
 pub(crate) use self::launch::destinations::presented_destinations;
+pub(in crate::gui_core) use self::launch::feed::FeedTree;
 #[cfg(test)]
 pub(crate) use self::list_layout::list_layout;
 pub(crate) use self::list_layout::offered_layout;

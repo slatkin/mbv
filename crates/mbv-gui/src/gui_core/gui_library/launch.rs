@@ -14,7 +14,7 @@
 
 mod accordion;
 pub(super) mod destinations;
-mod feed;
+pub(super) mod feed;
 mod picks;
 pub(super) mod podcasts;
 mod summary;

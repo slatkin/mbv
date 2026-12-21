@@ -10,7 +10,9 @@
 //! presentation*).
 
 use crate::gui_core::GuiCore;
+use crate::gui_core::gui_library::FeedTree;
 use crate::gui_core::gui_library::podcasts::close_podcast_groups;
+use crate::gui_core::gui_library::tree_group::{OpenGroups, TreeGroupKind};
 use mbv_client_core::dispatch::notify::ToastSeverity;
 
 impl GuiCore {
@@ -30,7 +32,7 @@ impl GuiCore {
         // the reset is presentation only, and no refetch follows it, as the
         // TUI's reset keeps its fetched content too.
         self.gui.clear_all_destination_selections();
-        self.gui.emby_feed_open_groups.clear();
+        FeedTree::store(&mut self.gui, OpenGroups::clear);
         // The summary panel's per-destination state (change
         // `library-summary-panel` design D6): every destination opens on its
         // Recent tab, the carousel, with played rows shown, and the seven-day

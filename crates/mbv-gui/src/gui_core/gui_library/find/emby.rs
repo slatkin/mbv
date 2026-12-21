@@ -3,6 +3,7 @@
 
 use crate::bridge::frame::list::GuiRowKey;
 use crate::gui_core::gui_client_state::GuiClientState;
+use crate::gui_core::gui_library::FeedTree;
 use crate::gui_core::gui_library::emby::GuiEmbyRootItems;
 use crate::gui_core::gui_library::emby_feed::GuiEmbyFeedGroup;
 use crate::gui_core::gui_library::emby_projection;
@@ -12,6 +13,7 @@ use crate::gui_core::gui_library::library_presentation::{
 };
 use crate::gui_core::gui_library::movies_projection::{self, GuiMoviesSection};
 use crate::gui_core::gui_library::projection::sort_letter;
+use crate::gui_core::gui_library::tree_group::TreeGroupKind;
 use mbv_client_core::App;
 use mbv_client_core::state::events::LibraryFindTarget;
 use mbv_ui_model::feed::FeedHomeVideoSelection;
@@ -98,7 +100,7 @@ fn settle_homevideo(
     };
     let group = GuiEmbyFeedGroup::Folder(folder.to_owned());
     let selection_key = FeedHomeVideoSelection::Folder(folder.to_owned());
-    gui.emby_feed_open_groups.insert(lib_idx, Some(group));
+    FeedTree::store(gui, |groups| groups.set(lib_idx, Some(group)));
     if pending.started_loads.insert(format!("hv-folder:{folder}")) {
         if let Some(claim) = gui
             .emby_libs
@@ -173,8 +175,9 @@ fn settle_homevideo_without_folder(
         return FindStep::Failed("This video's folder is no longer listed in this library".into());
     };
     let row_key = emby_projection::feed_tree::keys::folder_video(&folder, item_id);
-    gui.emby_feed_open_groups
-        .insert(lib_idx, Some(GuiEmbyFeedGroup::Folder(folder)));
+    FeedTree::store(gui, |groups| {
+        groups.set(lib_idx, Some(GuiEmbyFeedGroup::Folder(folder)));
+    });
     gui.emby_libs
         .entry(lib_idx)
         .or_default()
