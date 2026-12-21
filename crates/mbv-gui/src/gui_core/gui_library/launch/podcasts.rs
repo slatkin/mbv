@@ -4,15 +4,18 @@
 //!
 //! The tree replaced the library's collection dropdown, so the saved entry keeps
 //! the dropdown entry's shape: its one `group_ids` key names the open show band
-//! (`show:{library_item_id}`), and no key means every band is closed, which is
+//! ([`PodcastGroupKey::saved`]), and no key means every band is closed, which is
 //! how the tree opens. A restore is a user's open, so it runs the tree's own
 //! open ([`open_podcast_group`]) and the band's content loads from there (design
 //! D4).
 //!
-//! A saved `incoming` key names the library-wide band this change retired into
-//! the summary panel's `Recent` tab, so it opens no band and the tree restores
-//! all-closed (design D6). The panel paints that stream above the tree, on
-//! every start, whatever the entry says.
+//! A restore reads only the key this build writes (change
+//! `unify-tree-group-state-and-podcast-keys` design D3): every other form — the
+//! retired `incoming` band the summary panel's `Recent` tab supersedes (design
+//! D6), the single raw show id an older build saved as the dropdown's checked
+//! show, and a several-show set — opens no band, so the tree restores
+//! all-closed. The summary panel paints its stream above the tree on every
+//! start, whatever the entry says.
 //!
 //! A saved show id names a show the landed catalog must still list, so the
 //! restore retries while that catalog can still arrive (design D5, Risks): a
@@ -24,13 +27,7 @@ use mbv_config::{GuiDestinationCollections, GuiLaunchCollectionTarget, TabIdenti
 
 use super::GuiCore;
 use crate::gui_core::gui_library::podcasts::{open_group, open_podcast_group};
-
-/// The key the library-wide `Incoming` band saved as its open group, which the
-/// summary panel's `Recent` tab supersedes (design D6).
-const INCOMING_KEY: &str = "incoming";
-
-/// The prefix a show's saved key carries, before its `library_item_id`.
-const SHOW_KEY: &str = "show:";
+use crate::gui_core::gui_library::podcasts_projection::keys::PodcastGroupKey;
 
 impl GuiCore {
     /// One Podcasts library's saved entry: the show band its tree has open, and
@@ -45,18 +42,18 @@ impl GuiCore {
         Some(GuiDestinationCollections {
             destination,
             target: GuiLaunchCollectionTarget::Podcasts,
-            group_ids: vec![saved_key(show_id)],
+            group_ids: vec![PodcastGroupKey::new(show_id.clone()).saved()],
             order: None,
             picks: Vec::new(),
         })
     }
 
     /// Apply one saved Podcasts entry to the library it resolved to (design D5,
-    /// D6): a saved show id opens its band, and a saved set that names no show —
-    /// the retired `incoming`, the old `All`, or several checked shows — leaves
-    /// every band closed. The user's own open wins, as it does for every
-    /// dropdown. Returns `false` while the show catalog can still land, so the
-    /// caller retries rather than reading a saved show as gone.
+    /// D6): a saved show key opens its band, and a saved set that names no show
+    /// — the retired `incoming`, an older build's raw show id, several shows, or
+    /// no key at all — leaves every band closed. The user's own open wins, as it
+    /// does for every dropdown. Returns `false` while the show catalog can still
+    /// land, so the caller retries rather than reading a saved show as gone.
     pub(super) fn restore_gui_launch_podcasts_entry(
         &mut self,
         lib_idx: usize,
@@ -85,21 +82,17 @@ impl GuiCore {
     }
 }
 
-/// The show band `keys` names (design D5, D6): one `show:{id}`, or the single
-/// raw show id an older build saved as the dropdown's checked show. `None` for
-/// every entry that opens no band — the retired `incoming`, the old `All`,
-/// several checked shows, and no key at all — which restores the tree
-/// all-closed.
+/// The show band `keys` names (design D5, D6; change
+/// `unify-tree-group-state-and-podcast-keys` task 1.4): the one saved key
+/// [`PodcastGroupKey`] reads back, which is the only form this build writes.
+/// `None` for every entry that opens no band — no key, several keys, and a key
+/// of a form this build does not write, the retired `incoming` and an older
+/// build's raw show id included — which restores the tree all-closed.
 fn saved_show(keys: &[String]) -> Option<String> {
     match keys {
-        [key] if key != INCOMING_KEY => Some(key.strip_prefix(SHOW_KEY).unwrap_or(key).to_owned()),
+        [key] => PodcastGroupKey::parse(key).map(|band| band.show_id().to_owned()),
         [..] => None,
     }
-}
-
-/// The key the show band `show_id` saves as (design D5).
-fn saved_key(show_id: &str) -> String {
-    format!("{SHOW_KEY}{show_id}")
 }
 
 /// Whether `lib_idx`'s show catalog can still land (design D5, Risks): the list

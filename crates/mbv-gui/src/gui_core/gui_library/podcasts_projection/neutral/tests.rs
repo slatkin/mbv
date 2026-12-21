@@ -186,11 +186,16 @@ fn tree_rows_of(app: &App) -> Vec<GuiListRowFrame> {
     tree_rows(app, 1)
 }
 
+/// The row key of one show's band.
+fn band_key(show: &str) -> String {
+    PodcastGroupKey::new(show.to_owned()).row()
+}
+
 /// The band rows' keys, in paint order.
-fn band_keys(rows: &[GuiListRowFrame]) -> Vec<&str> {
+fn band_keys(rows: &[GuiListRowFrame]) -> Vec<String> {
     rows.iter()
         .filter(|row| row.role == GuiRowRole::Collection)
-        .map(|row| row.key.as_str())
+        .map(|row| row.key.as_str().to_owned())
         .collect()
 }
 
@@ -251,11 +256,7 @@ fn the_tree_orders_its_show_bands_and_hides_a_show_holding_no_episode() {
 
     assert_eq!(
         band_keys(&rows),
-        [
-            "podcast-group:show:show-a",
-            "podcast-group:show:show-b",
-            "podcast-group:show:show-d",
-        ],
+        [band_key("show-a"), band_key("show-b"), band_key("show-d")],
         "the bands follow the show list's title order with no band for the empty \
          show, and no library-wide band opens the tree"
     );
@@ -296,7 +297,7 @@ fn a_show_band_orders_its_episodes_newest_first() {
     let rows = tree_rows_of(&app);
 
     assert_eq!(
-        episodes_under(&rows, "podcast-group:show:show-a"),
+        episodes_under(&rows, &band_key("show-a")),
         [
             show_band_key("show-a", "a-3d"),
             show_band_key("show-a", "a-10d"),
@@ -326,22 +327,22 @@ fn a_show_band_counts_the_cached_episodes_or_else_the_catalogs_count() {
     let landed = tree_rows_of(&app);
 
     assert_eq!(
-        trailing_text(&landed, "podcast-group:show:show-a").as_deref(),
+        trailing_text(&landed, &band_key("show-a")).as_deref(),
         Some("4 episodes"),
         "a landed show counts its cached episodes"
     );
     assert_eq!(
-        trailing_text(&landed, "podcast-group:show:show-b").as_deref(),
+        trailing_text(&landed, &band_key("show-b")).as_deref(),
         Some("1 episode"),
         "one episode reads in the singular"
     );
     assert_eq!(
-        trailing_text(&unlanded, "podcast-group:show:show-d"),
+        trailing_text(&unlanded, &band_key("show-d")),
         None,
         "a show whose count has not landed paints no cell"
     );
     assert_eq!(
-        trailing_text(&landed, "podcast-group:show:show-d").as_deref(),
+        trailing_text(&landed, &band_key("show-d")).as_deref(),
         Some("3 episodes"),
         "an unlanded show paints the count its catalog declares"
     );
@@ -415,7 +416,7 @@ fn the_frame_opens_the_group_the_core_holds_open() {
     assert_eq!(closed.open_seed, None, "a closed tree opens no band");
     assert_eq!(
         opened.open_seed.as_ref().map(GuiRowKey::as_str),
-        Some("podcast-group:show:show-b"),
+        Some(band_key("show-b").as_str()),
         "the frame opens the band the core holds open"
     );
 }

@@ -15,6 +15,8 @@
 //! `unify-tree-group-state-and-podcast-keys`, tasks 1.1, 1.2): each mints its
 //! own forms and reads every one of them back in one parse, so no caller splits
 //! a key on a separator of its own or re-reads the show a row already names.
+//! They reach the GUI core so that a test builds a row's key from the type, as
+//! the production callers do, and never from a literal of its bytes.
 
 use std::fmt;
 use std::str::FromStr;
@@ -43,7 +45,7 @@ const RECENT_EPISODE: &str = "podcast-recent:";
 /// `Recent` card — so the show id appears once instead of once bare and again
 /// inside the encoding, and [`FromStr`] reads the key back in one step.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(in crate::gui_core::gui_library) enum PodcastRowKey {
+pub(in crate::gui_core) enum PodcastRowKey {
     /// One episode row under the band of the show its episode belongs to.
     Show(GuiPodcastEpisodeId),
     /// One episode row on the summary panel's `Recent` card.
@@ -69,7 +71,7 @@ impl fmt::Display for PodcastRowKey {
 /// Why a string is no [`PodcastRowKey`]: it names no branch, or what follows
 /// the branch is no episode identity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::gui_core::gui_library) enum PodcastRowKeyError {
+pub(in crate::gui_core) enum PodcastRowKeyError {
     /// The string carries neither branch prefix.
     UnknownBranch,
     /// The branch's payload is no [`GuiPodcastEpisodeId`] encoding.
@@ -103,7 +105,7 @@ impl PodcastRowKey {
     /// The episode the row names, on either branch: the subject every act on
     /// the row addresses, which the branch does not change.
     #[must_use]
-    pub(in crate::gui_core::gui_library) fn episode(&self) -> &GuiPodcastEpisodeId {
+    pub(in crate::gui_core) fn episode(&self) -> &GuiPodcastEpisodeId {
         match self {
             Self::Show(episode) | Self::Recent(episode) => episode,
         }
@@ -116,37 +118,37 @@ impl PodcastRowKey {
 /// [`saved`](Self::saved) mint the two forms, and [`parse`](Self::parse) reads
 /// either back, so a band is one key whatever surface stored it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(in crate::gui_core::gui_library) struct PodcastGroupKey(String);
+pub(in crate::gui_core) struct PodcastGroupKey(String);
 
 impl PodcastGroupKey {
     /// The band of the show `show_id`.
     #[must_use]
-    pub(in crate::gui_core::gui_library) fn new(show_id: String) -> Self {
+    pub(in crate::gui_core) fn new(show_id: String) -> Self {
         Self(show_id)
     }
 
     /// The show the band opens.
     #[must_use]
-    pub(in crate::gui_core::gui_library) fn show_id(&self) -> &str {
+    pub(in crate::gui_core) fn show_id(&self) -> &str {
         &self.0
     }
 
     /// The band's tree row key.
     #[must_use]
-    pub(in crate::gui_core::gui_library) fn row(&self) -> String {
+    pub(in crate::gui_core) fn row(&self) -> String {
         format!("{SHOW_GROUP}{}", self.0)
     }
 
     /// The band's saved key.
     #[must_use]
-    pub(in crate::gui_core::gui_library) fn saved(&self) -> String {
+    pub(in crate::gui_core) fn saved(&self) -> String {
         format!("{SHOW_SAVED}{}", self.0)
     }
 
     /// The band either form in `key` names. `None` for a key of another form —
     /// an episode row carries neither band prefix.
     #[must_use]
-    pub(in crate::gui_core::gui_library) fn parse(key: &str) -> Option<Self> {
+    pub(in crate::gui_core) fn parse(key: &str) -> Option<Self> {
         let show_id = key
             .strip_prefix(SHOW_GROUP)
             .or_else(|| key.strip_prefix(SHOW_SAVED))?;

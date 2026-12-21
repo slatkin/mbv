@@ -16,11 +16,27 @@
 use super::*;
 use crate::bridge::frame::list::{GuiChoiceKey, GuiRowKey};
 use crate::bridge::intent::{GuiListAct, GuiListHeaderAct};
+use crate::gui_core::gui_library::{PodcastGroupKey, PodcastRowKey};
 use mbv_queue::ServiceKind;
 use mbv_ui_model::audiobookshelf_browse::{AudiobookshelfBrowseState, PodcastDetailScope};
 use mbv_ui_msg::QueueInsertAt;
 mod data_path;
 mod summary;
+
+/// The row key the tree paints the episode `episode` of the show `show` under
+/// (design D3).
+fn podcast_row(show: &str, episode: &str) -> String {
+    PodcastRowKey::Show(GuiPodcastEpisodeId::new(
+        show.to_owned(),
+        episode.to_owned(),
+    ))
+    .to_string()
+}
+
+/// The row key the tree paints the show `show`'s band under (design D3).
+fn band_key(show: &str) -> String {
+    PodcastGroupKey::new(show.to_owned()).row()
+}
 
 /// A stub `App` whose Audiobookshelf catalog holds one book library and one
 /// podcast library, with the podcast destination active and a resolvable
@@ -109,7 +125,7 @@ fn the_play_and_queue_commands_replace_and_append_under_the_admission() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = projection_app();
     let cmd_rx = super::live_owner_channel(&mut app);
-    let row = GuiPodcastEpisodeId::new("show-a".into(), "a-old".into()).encode();
+    let row = podcast_row("show-a", "a-old");
 
     apply_gui_library_command(
         &mut app,
@@ -169,7 +185,7 @@ fn a_denied_podcast_owner_flashes_the_owner_unavailable_toast() {
     let mut app = projection_app();
     let cmd_rx = super::live_owner_channel(&mut app);
     app.set_abs_admission_for_test(false);
-    let row = GuiPodcastEpisodeId::new("show-a".into(), "a-old".into()).encode();
+    let row = podcast_row("show-a", "a-old");
 
     apply_gui_library_command(
         &mut app,
@@ -207,7 +223,7 @@ fn stale_podcast_ids_change_nothing() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = projection_app();
     let cmd_rx = super::live_owner_channel(&mut app);
-    let picked = GuiPodcastEpisodeId::new("show-a".into(), "a-old".into()).encode();
+    let picked = podcast_row("show-a", "a-old");
     apply_gui_library_command(
         &mut app,
         crate::gui_core::gui_library::GuiLibraryCommand::Row {
@@ -216,7 +232,7 @@ fn stale_podcast_ids_change_nothing() {
             id: picked.clone(),
         },
     );
-    let gone = GuiPodcastEpisodeId::new("show-a".into(), "gone".into()).encode();
+    let gone = podcast_row("show-a", "gone");
 
     apply_gui_library_command(
         &mut app,
@@ -281,7 +297,7 @@ fn the_open_act_stores_the_podcast_show_it_names() {
     assert_eq!(
         resolved(
             &mut app,
-            &GuiListAct::OpenCollection(Some(GuiRowKey::new("podcast-group:show:show-a")))
+            &GuiListAct::OpenCollection(Some(GuiRowKey::new(band_key("show-a"))))
         ),
         None,
         "the open runs the destination's own write and no command"
@@ -294,13 +310,13 @@ fn the_open_act_stores_the_podcast_show_it_names() {
 
     resolved(
         &mut app,
-        &GuiListAct::OpenCollection(Some(GuiRowKey::new("podcast-group:incoming"))),
+        &GuiListAct::OpenCollection(Some(GuiRowKey::new(podcast_row("show-a", "a-old")))),
     );
     assert_eq!(
         crate::gui_core::test_support::stub_gui_state(|gui| open_group_of(gui)),
         Some("show-a".to_owned()),
-        "a key that names no band, the retired library-wide one included, leaves \
-         the open band as it was"
+        "a key that names no band, an episode row included, leaves the open band \
+         as it was"
     );
 
     resolved(&mut app, &GuiListAct::OpenCollection(None));

@@ -27,9 +27,13 @@ fn generation() -> mbv_core::service_runtime::SetupGeneration {
     mbv_core::service_runtime::SetupGeneration::default()
 }
 
-/// The canonical encoding of one episode target (design D3).
-fn encoded(target: &PodcastEpisodeTarget) -> String {
-    crate::gui_core::gui_library::GuiPodcastEpisodeId::from(target).encode()
+/// The branch-scoped row key the tree paints one episode target under, its
+/// show's band (design D3).
+fn show_row(target: &PodcastEpisodeTarget) -> String {
+    PodcastRowKey::Show(crate::gui_core::gui_library::GuiPodcastEpisodeId::from(
+        target,
+    ))
+    .to_string()
 }
 
 /// The branch-scoped row key the stub `App`'s GUI holds as picked (design D3).
@@ -570,7 +574,7 @@ fn selecting_an_episode_stores_the_pick_and_ignores_a_stale_one() {
     gui_podcast_select(&mut app, 1, &target);
     assert_eq!(
         podcast_picked_row(),
-        Some(format!("podcast-show:show-a:{}", encoded(&target))),
+        Some(show_row(&target)),
         "the picked row is the select command's, under its own show band"
     );
 
@@ -581,7 +585,7 @@ fn selecting_an_episode_stores_the_pick_and_ignores_a_stale_one() {
     );
     assert_eq!(
         podcast_picked_row(),
-        Some(format!("podcast-show:show-a:{}", encoded(&target))),
+        Some(show_row(&target)),
         "a stale episode id changes nothing"
     );
 }

@@ -8,6 +8,7 @@ use super::*;
 use crate::bridge::frame::hero::GuiHeroBodyFrame;
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{GuiListReveal, GuiRowKey};
+use crate::gui_core::gui_library::PodcastRowKey;
 use crate::gui_core::gui_library::emby::GuiEmbyRootItems;
 use mbv_audiobookshelf::AudiobookshelfBook;
 use mbv_client_core::state::events::LibraryFindTarget;
@@ -582,8 +583,9 @@ fn audiobooks_podcasts_and_feeds_reveal_their_exact_rows_and_close_covering_scre
             episode_id: "ep-9".into(),
         });
     let pod_sec = core.gui_library_section().expect("Podcasts paints");
-    let encoded = GuiPodcastEpisodeId::new("sh-1".into(), "ep-9".into()).encode();
-    assert_reveal_in_painted_rows(&pod_sec, &format!("podcast-show:sh-1:{encoded}"), false);
+    let episode =
+        PodcastRowKey::Show(GuiPodcastEpisodeId::new("sh-1".into(), "ep-9".into())).to_string();
+    assert_reveal_in_painted_rows(&pod_sec, &episode, false);
 
     // 3. Feed re-includes filtered-out Feed B and reveals its entry.
     core.app
