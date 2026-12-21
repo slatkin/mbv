@@ -13,16 +13,17 @@
 
 use crate::bridge::frame::summary::{GuiSummaryMode, GuiSummaryTab};
 use crate::gui_core::gui_client_state::GuiOverlay;
+use crate::gui_core::gui_client_state::GuiViewModes;
 use crate::gui_core::gui_client_state::marks::ListMarks;
 use crate::gui_core::gui_library::GuiLibraryMenuRow;
 use crate::gui_core::gui_library::Pick;
 use crate::gui_core::gui_library::emby_feed_wants_target_in_set;
+use crate::gui_core::gui_library::tree_accordion::{GuiOpenSections, MoviesTree, ShowsTree};
 use crate::gui_core::gui_library::{
     GuiAudiobooksSelection, GuiCollectionSelection, GuiCollections, GuiEmbyFeedClaim,
     GuiEmbyFeedGroup, GuiEmbyLibrarySelection, GuiEmbyRootItems, GuiFeedsSelection, GuiGroupAlbums,
-    GuiHomeRowId, GuiListLayout, GuiListSort, GuiMoviesSection, GuiMoviesViewMode,
-    GuiMusicArtistPagePick, GuiPodcastsSelection, GuiSearchStore, GuiSectionRequest,
-    GuiShowsOpenInView, GuiShowsSection, GuiTvShowsSelection, MusicDestination,
+    GuiHomeRowId, GuiListLayout, GuiListSort, GuiMusicArtistPagePick, GuiPodcastsSelection,
+    GuiSearchStore, GuiSectionRequest, GuiShowsOpenInView, GuiTvShowsSelection, MusicDestination,
 };
 
 /// The rows an open library row menu covers (spec `media-list-multi-select`,
@@ -174,10 +175,11 @@ pub struct GuiClientState {
     /// The Home surface's selected row: the stored pick while the list it
     /// paints still carries the row ([`Pick::resolve`]).
     pub(crate) home_selection: Pick<GuiHomeRowId>,
-    /// The top-level row each Shows tree has open, by library index: `None`
-    /// after the user closed every one. A library with no entry shows every
-    /// section closed, which is how the tree opens.
-    pub(crate) shows_open_sections: std::collections::HashMap<usize, Option<GuiShowsSection>>,
+    /// The top-level row each Shows tree has open, by library index (change
+    /// `share-tree-accordion-and-view-modes` design D2): `None` after the user
+    /// closed every one. A library with no entry shows every section closed,
+    /// which is how the tree opens.
+    pub(crate) shows_open: GuiOpenSections<ShowsTree>,
     /// The open Shows rows the list last reported in view (gui-list-header-
     /// buttons design D5): the loader's report. Each report replaces the last,
     /// so a row that left the view leaves the report with it.
@@ -287,14 +289,18 @@ pub struct GuiClientState {
     /// stable identity and held in the order the destinations were first laid
     /// out.
     pub(crate) list_layouts: Vec<(TabIdentity, GuiListLayout)>,
-    /// The chosen Movies view mode per Movies destination, keyed by the
-    /// destination's stable identity (change `movies-grouped-tree-view` design
-    /// D2), so a saved mode installs before any catalog lands.
-    pub(crate) movies_view_modes: Vec<(TabIdentity, GuiMoviesViewMode)>,
-    /// The top-level row each Movies grouped tree has open, by library index:
-    /// `None` after the user closed every one. A library with no entry shows
-    /// every section closed, which is how the tree opens.
-    pub(crate) movies_open_sections: std::collections::HashMap<usize, Option<GuiMoviesSection>>,
+    /// The chosen view mode per destination, keyed by the destination's stable
+    /// identity and held in the order the destinations were first switched
+    /// (change `share-tree-accordion-and-view-modes` design D5). A mode is the
+    /// switch option's own key, so a saved mode installs before any catalog
+    /// lands and a mode of a destination this session does not present stays in
+    /// the store for the next save.
+    pub(crate) view_modes: GuiViewModes,
+    /// The top-level row each Movies grouped tree has open, by library index
+    /// (change `share-tree-accordion-and-view-modes` design D2): `None` after
+    /// the user closed every one. A library with no entry shows every section
+    /// closed, which is how the tree opens.
+    pub(crate) movies_open: GuiOpenSections<MoviesTree>,
     /// The search store the GUI fills through `App::drain_gui_search_results`.
     pub(crate) search: GuiSearchStore,
     /// The canvas panel's `z` and `q` toggles.
@@ -412,7 +418,7 @@ impl GuiClientState {
             library_row_menu_target: None,
             rows_in_view: std::collections::HashMap::new(),
             home_selection: Pick::default(),
-            shows_open_sections: std::collections::HashMap::new(),
+            shows_open: GuiOpenSections::default(),
             shows_open_in_view: None,
             music_open_albums_in_view: Vec::new(),
             shows_open_series_loads: std::collections::HashSet::new(),
@@ -439,8 +445,8 @@ impl GuiClientState {
             feeds_platform: None,
             list_sorts: Vec::new(),
             list_layouts: Vec::new(),
-            movies_view_modes: Vec::new(),
-            movies_open_sections: std::collections::HashMap::new(),
+            view_modes: GuiViewModes::default(),
+            movies_open: GuiOpenSections::default(),
             search: GuiSearchStore::default(),
             panel_toggles: PanelToggles::default(),
             overlay: None,

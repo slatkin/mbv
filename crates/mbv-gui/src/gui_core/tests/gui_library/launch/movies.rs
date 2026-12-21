@@ -1,5 +1,6 @@
 //! A Movies library's launch entries (change `movies-grouped-tree-view` design
-//! D7): the view mode saves in `movies_view_modes` and the grouped tree's open
+//! D7, and change `share-tree-accordion-and-view-modes` design D6): the view
+//! mode saves in the shared `view_modes` entry and the grouped tree's open
 //! section under the `Movies` collection target, both keyed by the
 //! destination's stable identity, and both restore on the next start. Reset UI
 //! State clears the session's mode and open section.
@@ -23,14 +24,49 @@ fn movies_launch_app() -> App {
     app
 }
 
-/// The view mode the GUI holds for the stub's one Movies library.
-fn held_mode() -> Option<GuiMoviesViewMode> {
-    stub_gui_state(|gui| gui.movies_view_modes.first().map(|(_, mode)| *mode))
+/// The second stub's Movies library id, a library of the same kind.
+const MOVIES_B: &str = "lib-movies-b";
+
+/// A stub `App` whose two Movies libraries present destinations of their own,
+/// so one save holds two open sections to order. Aggregation off keeps one
+/// destination per library (change `aggregate-libraries` design D2).
+fn two_movies_launch_app() -> App {
+    let mut app = make_app_stub();
+    app.config_for_test(|config| {
+        config.library_aggregation.insert(
+            "movies".to_string(),
+            mbv_config::LibraryAggregation {
+                aggregate_libraries: false,
+                aggregate_name: None,
+            },
+        );
+    });
+    for (id, name) in [(MOVIES, "Movies"), (MOVIES_B, "Movies B")] {
+        let mut library = make_item(name, "CollectionFolder");
+        library.id = id.into();
+        library.collection_type = "movies".into();
+        library.is_folder = true;
+        app.push_library_for_test(LibraryTab::new(library));
+    }
+    app
+}
+
+/// The mode the Movies view paints for the stub's one library: the store's
+/// saved key read back the way the projection reads it, and Grouped when the
+/// store holds no key or a key no view offers.
+fn painted_mode() -> GuiMoviesViewMode {
+    let identity = emby_library_identity(MOVIES);
+    stub_gui_state(|gui| {
+        gui.view_modes
+            .get(&identity)
+            .and_then(GuiMoviesViewMode::from_key)
+    })
+    .unwrap_or_default()
 }
 
 /// The section the GUI holds open for the stub's one Movies library.
 fn held_section() -> Option<GuiMoviesSection> {
-    stub_gui_state(|gui| gui.movies_open_sections.get(&0).copied().flatten())
+    stub_gui_state(|gui| gui.movies_open.open(0))
 }
 
 /// Contract (design D7): the mode and the open section save under the
@@ -56,10 +92,10 @@ fn a_saved_movies_mode_and_open_section_restore() {
     let saved =
         crate::gui_core::test_support::with_stub_gui(&mut source, |core| core.gui_launch_state());
     assert_eq!(
-        saved.movies_view_modes,
-        vec![mbv_config::GuiLaunchMoviesViewMode {
+        saved.view_modes,
+        vec![mbv_config::GuiLaunchViewMode {
             destination: emby_library_identity(MOVIES),
-            mode: mbv_config::GuiLaunchMoviesMode::Flat,
+            mode: "flat".to_owned(),
         }]
     );
     let entry = saved.collections.first().expect("the open section saves");
@@ -84,7 +120,7 @@ fn a_saved_movies_mode_and_open_section_restore() {
         &loaded.destination
     ));
 
-    assert_eq!(held_mode(), Some(GuiMoviesViewMode::Flat));
+    assert_eq!(painted_mode(), GuiMoviesViewMode::Flat);
     assert_eq!(held_section(), GuiMoviesSection::from_key("group-a-c"));
 }
 
@@ -99,7 +135,29 @@ fn a_launch_file_without_movies_entries_restores_none() {
         GuiLaunchOpen::Opened(_)
     ));
 
-    assert_eq!((held_mode(), held_section()), (None, None));
+    assert_eq!(
+        (painted_mode(), held_section()),
+        (GuiMoviesViewMode::Grouped, None)
+    );
+}
+
+/// Contract (change `share-tree-accordion-and-view-modes`, spec delta
+/// `gui-client`, regression for issue #1143): a saved key that no Movies view
+/// offers installs as the file holds it, so the library opens Grouped.
+#[test]
+fn a_saved_mode_no_movies_view_offers_opens_grouped() {
+    let mut app = movies_launch_app();
+    let mut state = mbv_config::first_launch();
+    state.view_modes = vec![mbv_config::GuiLaunchViewMode {
+        destination: emby_library_identity(MOVIES),
+        mode: "carousel".to_owned(),
+    }];
+    assert!(matches!(
+        crate::gui_core::test_support::open_launch_destination(&mut app, &state),
+        GuiLaunchOpen::Opened(_)
+    ));
+
+    assert_eq!(painted_mode(), GuiMoviesViewMode::Grouped);
 }
 
 /// Contract (design D2): Reset UI State clears the session's Movies mode and
@@ -115,8 +173,8 @@ fn reset_ui_state_clears_the_movies_mode_and_open_section() {
         },
     );
     stub_gui_state(|gui| {
-        gui.movies_open_sections
-            .insert(0, GuiMoviesSection::from_key("group-a-c"));
+        gui.movies_open
+            .set(0, GuiMoviesSection::from_key("group-a-c"));
     });
 
     crate::gui_core::test_support::with_stub_gui(
@@ -124,5 +182,41 @@ fn reset_ui_state_clears_the_movies_mode_and_open_section() {
         crate::gui_core::GuiCore::reset_gui_ui_state,
     );
 
-    assert_eq!((held_mode(), held_section()), (None, None));
+    assert_eq!(
+        (painted_mode(), held_section()),
+        (GuiMoviesViewMode::Grouped, None)
+    );
+}
+
+/// Contract (change `share-tree-accordion-and-view-modes`, regression for the
+/// shared open-section store of commit 06961fd40): the save walks the presented
+/// destinations in catalog order and reads each one's open section, so two
+/// Movies trees that hold one save in the order the catalog and the file's
+/// reader agree on, whatever order the store's hash put them in.
+#[test]
+fn the_saved_open_sections_follow_catalog_order() {
+    let mut app = two_movies_launch_app();
+    stub_gui_state(|gui| {
+        gui.movies_open
+            .set(1, GuiMoviesSection::from_key("group-a-c"));
+        gui.movies_open
+            .set(0, GuiMoviesSection::from_key("group-d-f"));
+    });
+
+    let saved =
+        crate::gui_core::test_support::with_stub_gui(&mut app, |core| core.gui_launch_state());
+
+    let destinations: Vec<_> = saved
+        .collections
+        .iter()
+        .map(|entry| entry.destination.clone())
+        .collect();
+    assert_eq!(
+        destinations,
+        vec![
+            emby_library_identity(MOVIES),
+            emby_library_identity(MOVIES_B),
+        ],
+        "the second library opens last in the store and still saves last"
+    );
 }

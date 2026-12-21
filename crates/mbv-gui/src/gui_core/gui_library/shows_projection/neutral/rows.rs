@@ -22,6 +22,7 @@ use crate::bridge::frame::list::{
 use crate::gui_core::gui_library::neutral_common::{
     child_count, child_count_segment, child_count_text, duration_segment,
 };
+use crate::gui_core::gui_library::tree_accordion::band_row;
 use crate::gui_core::{
     GuiShowsEpisodeRow, GuiShowsLetterGroup, GuiShowsProjection, GuiShowsSeasonNode,
     GuiShowsSection, GuiShowsSeries,
@@ -34,8 +35,8 @@ use super::super::keys::{ShowsBranch, episode_row_id, season_row_id, series_row_
 pub(super) fn tree_rows(projection: &GuiShowsProjection) -> Vec<GuiListRowFrame> {
     let mut rows = Vec::new();
     for (group, series) in by_group(&projection.series) {
-        rows.push(section_row(
-            GuiShowsSection::Group(group),
+        rows.push(band_row(
+            GuiShowsSection::new(group),
             child_count(series.len(), "show"),
         ));
         for node in series {
@@ -57,35 +58,6 @@ fn by_group(series: &[GuiShowsSeries]) -> BTreeMap<GuiShowsLetterGroup, Vec<&Gui
             .push(node);
     }
     groups
-}
-
-/// One top-level section row: it opens and closes and does nothing else. It
-/// paints the trailing cell it is given.
-fn section_row(section: GuiShowsSection, trailing: Option<GuiMetaSegmentFrame>) -> GuiListRowFrame {
-    GuiListRowFrame {
-        key: GuiRowKey::new(section.row_id()),
-        role: GuiRowRole::Collection,
-        depth: 0,
-        cells: GuiRowCellsFrame {
-            number: None,
-            title: section.title(),
-            subtitle: None,
-            facts: Vec::new(),
-            trailing,
-        },
-        columns: Vec::new(),
-        description: None,
-        play: None,
-        playing: false,
-        span: None,
-        art: None,
-        expandable: true,
-        date_added: None,
-        hover_actions: GuiRowActionsFrame {
-            actions: Vec::new(),
-            toggle: true,
-        },
-    }
 }
 
 /// One series with its seasons and their loaded episodes, under one section. A

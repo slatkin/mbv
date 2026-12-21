@@ -92,11 +92,13 @@ pub struct GuiLaunchState {
     /// and each destination opens the carousel with played rows shown.
     #[serde(default)]
     pub summary_prefs: Vec<GuiLaunchSummaryPrefs>,
-    /// One entry per Movies destination whose view mode the session changed. An
-    /// older file without the field loads as no saved mode, and each Movies
-    /// destination opens Grouped.
-    #[serde(default)]
-    pub movies_view_modes: Vec<GuiLaunchMoviesViewMode>,
+    /// One entry per destination whose view mode the session changed, in the
+    /// store's order. An older file without the field loads as no saved mode,
+    /// and each destination opens on its own default view. The field was
+    /// `movies_view_modes`, and that name still loads: an older file's
+    /// `{destination, mode: "grouped"|"flat"}` entries land here.
+    #[serde(default, alias = "movies_view_modes")]
+    pub view_modes: Vec<GuiLaunchViewMode>,
 }
 
 /// Which view of a destination a saved row pick belongs to: the destination's
@@ -240,23 +242,14 @@ pub struct GuiGroupPick {
     pub album_id: String,
 }
 
-/// The view a Movies destination paints. The saved value names the mode only;
-/// an absent entry opens Grouped.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum GuiLaunchMoviesMode {
-    /// The grouped Recent, Favourites, and letter tree.
-    Grouped,
-    /// The full flat movie list.
-    Flat,
-}
-
-/// The saved view mode of one Movies destination: its stable identity, never a
-/// tab or a library position, and the mode that identity held.
+/// The saved view mode of one destination: its stable identity, never a tab or
+/// a library position, and the mode name that identity held. The names and each
+/// destination's default are the Client's, so a name this build no longer
+/// offers falls back to that destination's default.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct GuiLaunchMoviesViewMode {
+pub struct GuiLaunchViewMode {
     pub destination: TabIdentity,
-    pub mode: GuiLaunchMoviesMode,
+    pub mode: String,
 }
 
 /// The saved `Incoming` window of one destination: its stable identity, never
@@ -356,7 +349,7 @@ pub fn first_launch() -> GuiLaunchState {
         playlists_pick: None,
         incoming_windows: Vec::new(),
         summary_prefs: Vec::new(),
-        movies_view_modes: Vec::new(),
+        view_modes: Vec::new(),
     }
 }
 

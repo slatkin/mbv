@@ -3063,8 +3063,8 @@ Large layout: 64 × 96 for video and 96 × 96 for audio. A landscape image
 cover-fills the Compact box, a square or portrait image shows whole at the box's
 height, centred, on no fill, with rounded corners, and a Large box always
 cover-fills. A row with no image paints the media kind's `EighthNotes` or
-`MonitorPlay` icon on `--canvas-muted`. A tree root's thumb is the tree's own
-58 × 32 box (`tree_row_thumb`), which always cover-fills the image whatever
+`MonitorPlay` icon on `--canvas-muted`. A tree root's thumb is the Compact
+72 × 40 box (`tree_row_thumb`), which always cover-fills the image whatever
 shape it was fetched in. The row's resume percent paints in 3 px along the box's
 bottom edge, on `--canvas-thumb-track` under `--canvas-partial`, and no row
 paints a progress run under itself. A top-level tree node — a Music collection

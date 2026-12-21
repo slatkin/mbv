@@ -26,7 +26,7 @@ use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::GuiRowArtScope;
 use crate::gui_core::{
     GuiCore, GuiLibraryMenuRow, GuiRowDestination, GuiRowVerb, GuiShowsEpisodeRow, GuiShowsHero,
-    GuiShowsProjection, GuiShowsRow, GuiShowsSeasonNode, GuiShowsSection, GuiShowsSeries,
+    GuiShowsProjection, GuiShowsRow, GuiShowsSeasonNode, GuiShowsSeries,
 };
 use mbv_ui_msg::QueueInsertAt;
 
@@ -65,10 +65,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
     // The open-section report needs no projection: the core keeps the section
     // the tree left open, and nothing the list shows changes with it.
     if let GuiListAct::OpenCollection(key) = act {
-        let section = key
-            .as_ref()
-            .and_then(|key| GuiShowsSection::from_row_id(key.as_str()));
-        core.gui.shows_open_sections.insert(lib_idx, section);
+        core.gui.shows_open.report(lib_idx, key.as_ref());
         return None;
     }
     let projection = core.gui_shows_projection(lib_idx);

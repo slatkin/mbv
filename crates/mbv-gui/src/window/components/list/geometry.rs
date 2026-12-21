@@ -11,9 +11,10 @@
 //! list's rows are [`library::heights`](super::library::heights).
 
 /// A tree's top-level row height, in logical pixels (change
-/// `tree-list-visual-hierarchy` design D2): the row's 32 px thumbnail inside
-/// the padding either side of it. The summary panel's List mode rows paint at
-/// it too, so a card and its list row read as one row.
+/// `tree-list-visual-hierarchy` design D2): the row's 40 px thumbnail inside the
+/// 2 px either side of it, so the row is the box and the least padding that
+/// holds it. The summary panel's List mode rows paint at it too, so a card and
+/// its list row read as one row.
 pub(super) const TREE_ROOT_ROW_HEIGHT: f32 = 44.0;
 
 /// A collection band's height, in logical pixels (change

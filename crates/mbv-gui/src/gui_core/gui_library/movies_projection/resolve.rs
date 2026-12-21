@@ -8,7 +8,7 @@ use super::super::super::GuiLibraryCommand;
 use super::super::emby_projection::neutral::COLLECTIONS_CHOICE_ID;
 use super::super::emby_projection::resolve::{hero_action, row_act};
 use super::super::emby_projection::{GuiHeroHeart, emby_item, hero_item};
-use super::keys::{GuiMoviesSection, GuiMoviesViewMode, VIEW_MODE_CHOICE_ID, movies_item_id};
+use super::keys::{GuiMoviesViewMode, VIEW_MODE_CHOICE_ID, movies_item_id};
 use super::{picked_item, tree};
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
@@ -22,10 +22,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
     act: &GuiListAct,
 ) -> Option<GuiLibraryCommand> {
     if let GuiListAct::OpenCollection(key) = act {
-        let section = key
-            .as_ref()
-            .and_then(|key| GuiMoviesSection::from_row_id(key.as_str()));
-        core.gui.movies_open_sections.insert(lib_idx, section);
+        core.gui.movies_open.report(lib_idx, key.as_ref());
         return None;
     }
     match act {

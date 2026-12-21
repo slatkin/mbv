@@ -94,9 +94,9 @@ fn the_measured_row_width_holds_the_first_columns_that_fit(
 
 /// The width a tree `Root` row spends before its first Fact column, in logical
 /// pixels (change `movies-grouped-tree-view` design D5): the 30 px banded inset,
-/// the 14 px right inset, the 58 px tree thumb, the title's 200 px minimum, the
+/// the 14 px right inset, the 72 px tree thumb, the title's 200 px minimum, the
 /// 12 px mark place, and the two 12 px gaps.
-const TREE_BASE_ROW_PX: f32 = 30.0 + 14.0 + 58.0 + 200.0 + 12.0 + 2.0 * 12.0;
+const TREE_BASE_ROW_PX: f32 = 30.0 + 14.0 + 72.0 + 200.0 + 12.0 + 2.0 * 12.0;
 
 /// Contract (change `movies-grouped-tree-view` design D5): a tree root's fit
 /// takes its columns from the front of the header's order, drops the ones the

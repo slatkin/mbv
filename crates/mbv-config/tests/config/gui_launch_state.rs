@@ -9,8 +9,7 @@
 
 use mbv_config::{
     GuiDestinationCollections, GuiLaunchCollectionTarget, GuiLaunchIncomingDays,
-    GuiLaunchIncomingWindow, GuiLaunchMoviesMode, GuiLaunchMoviesViewMode, GuiLaunchState,
-    TabIdentity, first_launch,
+    GuiLaunchIncomingWindow, GuiLaunchState, GuiLaunchViewMode, TabIdentity, first_launch,
 };
 use mbv_queue::ServiceKind;
 
@@ -146,14 +145,14 @@ fn gui_launch_state_loads_windows_written_under_the_old_field_name() {
     assert_eq!(loaded.incoming_windows, state.incoming_windows);
 }
 
-/// A location holding one saved Movies view mode and one open Movies section
+/// A location holding one saved view mode and one open Movies section
 /// (`movies-grouped-tree-view` design D7).
 fn location_with_movies_state() -> GuiLaunchState {
     let destination = homevideos_destination("lib-movies");
     GuiLaunchState {
-        movies_view_modes: vec![GuiLaunchMoviesViewMode {
+        view_modes: vec![GuiLaunchViewMode {
             destination: destination.clone(),
-            mode: GuiLaunchMoviesMode::Flat,
+            mode: "flat".to_string(),
         }],
         collections: vec![GuiDestinationCollections {
             destination,
@@ -166,27 +165,47 @@ fn location_with_movies_state() -> GuiLaunchState {
     }
 }
 
-/// The Movies view mode and the Movies collection target round-trip under
-/// their `snake_case` on-disk names (design D7).
+/// The view mode and the Movies collection target round-trip under their
+/// `snake_case` on-disk names (design D7).
 #[test]
-fn gui_launch_state_round_trips_movies_view_mode_and_collection_target() {
+fn gui_launch_state_round_trips_view_mode_and_collection_target() {
     let state = location_with_movies_state();
 
     let written = serde_json::to_value(&state).expect("the location serializes");
-    assert_eq!(written["movies_view_modes"][0]["mode"], "flat");
+    assert_eq!(written["view_modes"][0]["mode"], "flat");
     assert_eq!(written["collections"][0]["target"], "movies");
 
     let loaded: GuiLaunchState = serde_json::from_value(written).expect("the location loads");
     assert_eq!(loaded, state);
 }
 
-/// A file an earlier build wrote without `movies_view_modes` still loads, as
-/// no saved mode (design D7: the version is not bumped).
+/// A file an earlier build wrote without `view_modes` still loads, as no saved
+/// mode (design D7: the version is not bumped).
 #[test]
-fn gui_launch_state_without_movies_view_modes_loads_as_no_saved_mode() {
+fn gui_launch_state_without_view_modes_loads_as_no_saved_mode() {
     let loaded: GuiLaunchState =
         serde_json::from_str(r#"{"version":1,"destination":{"type":"home"}}"#)
             .expect("an older launch file loads");
 
-    assert_eq!(loaded.movies_view_modes, Vec::new());
+    assert_eq!(loaded.view_modes, Vec::new());
+}
+
+/// A launch file an earlier build wrote under the field's old
+/// `movies_view_modes` name still restores its view mode into `view_modes`
+/// (design D6, issue #1143).
+#[test]
+fn gui_launch_state_loads_view_modes_written_under_the_old_field_name() {
+    let state = location_with_movies_state();
+    let mut old_file = serde_json::to_value(&state).expect("the location serializes");
+    let modes = old_file
+        .as_object_mut()
+        .and_then(|fields| fields.remove("view_modes"))
+        .expect("the location writes its view modes under the current name");
+    old_file["movies_view_modes"] = modes;
+
+    let loaded: GuiLaunchState =
+        serde_json::from_value(old_file).expect("a launch file written under the old key loads");
+
+    assert_eq!(loaded.view_modes, state.view_modes);
+    assert_eq!(loaded.view_modes.len(), 1);
 }

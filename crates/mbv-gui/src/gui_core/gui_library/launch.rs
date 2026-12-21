@@ -12,12 +12,13 @@
 //! identities: the catalog reads the restore, the tabs, and the sort and layout
 //! targets share.
 
+mod accordion;
 pub(super) mod destinations;
 mod feed;
-mod movies;
 mod picks;
 pub(super) mod podcasts;
 mod summary;
+mod view_modes;
 
 use mbv_config::{
     GUI_LAUNCH_STATE_VERSION, GuiDestinationCollections, GuiLaunchCollectionTarget,
@@ -27,14 +28,13 @@ use mbv_config::{
 use mbv_queue::ServiceKind;
 use mbv_ui_model::tab_selection::TabSelection;
 
+use self::accordion::{accordion_entries, movies_lib_idx, restore_accordion_entry, shows_lib_idx};
 use self::destinations::{destination_identity, presented_destinations};
-use self::summary::names_moved_summary_band;
 use super::collection::{GuiCollectionSet, GuiCollectionTarget};
 use super::collection_command::{CollectionOp, GuiCollectionSite};
 use super::emby_aggregate::is_member_aggregate;
 use super::list_layout::{GuiListLayout, install_list_layout, list_layout_stored};
 use super::list_sort::GuiListSort;
-use super::shows_projection::GuiShowsSection;
 use super::tabs::{GuiDestinationKind, MusicDestination};
 use super::{GuiEmbyAggregateCollectionSite, GuiFeedsCollectionSite};
 use crate::gui_core::GuiCore;
@@ -53,10 +53,23 @@ impl GuiCore {
     /// Hide played, or window change; nothing writes it while the window is open.
     #[must_use]
     pub fn gui_launch_state(&self) -> GuiLaunchState {
-        let mut collections = self.gui_launch_collections();
-        collections.extend(self.gui_launch_shows_entries());
-        collections.extend(self.gui_launch_movies_entries());
-        self.append_retained_launch_collections(&mut collections);
+        let presented = presented_destinations(&self.app);
+        let mut collections = self.gui_launch_collections(&presented);
+        collections.extend(accordion_entries(
+            &self.app,
+            &presented,
+            &self.gui.shows_open,
+            GuiLaunchCollectionTarget::Shows,
+            shows_lib_idx,
+        ));
+        collections.extend(accordion_entries(
+            &self.app,
+            &presented,
+            &self.gui.movies_open,
+            GuiLaunchCollectionTarget::Movies,
+            movies_lib_idx,
+        ));
+        self.append_retained_launch_collections(&presented, &mut collections);
         GuiLaunchState {
             version: GUI_LAUNCH_STATE_VERSION,
             destination: self.gui_launch_destination(),
@@ -68,17 +81,22 @@ impl GuiCore {
             playlists_pick: self.gui.playlists_pick.saved().cloned(),
             incoming_windows: self.gui_launch_incoming_windows(),
             summary_prefs: self.gui_launch_summary_prefs(),
-            movies_view_modes: self.gui_launch_movies_view_modes(),
+            view_modes: self.gui_launch_view_modes(),
         }
     }
 
     /// Carry forward saved collection/section entries for destinations not
     /// currently presented so an early save before a Service connects never
-    /// drops another Service's saved state.
-    fn append_retained_launch_collections(&self, collections: &mut Vec<GuiDestinationCollections>) {
-        let presented_ids: Vec<TabIdentity> = presented_destinations(&self.app)
-            .into_iter()
-            .filter_map(|kind| destination_identity(&self.app, kind))
+    /// drops another Service's saved state. The caller hands it the presented
+    /// destinations it read once.
+    fn append_retained_launch_collections(
+        &self,
+        presented: &[GuiDestinationKind],
+        collections: &mut Vec<GuiDestinationCollections>,
+    ) {
+        let presented_ids: Vec<TabIdentity> = presented
+            .iter()
+            .filter_map(|kind| destination_identity(&self.app, *kind))
             .collect();
         for retained in &self.gui.retained_launch_collections {
             if !presented_ids.contains(&retained.destination)
@@ -106,7 +124,7 @@ impl GuiCore {
         // a retry cannot clobber them either.
         self.restore_gui_launch_sorts(state);
         self.restore_gui_launch_layouts(state);
-        self.restore_gui_launch_movies_view_modes(state);
+        self.restore_gui_launch_view_modes(state);
         self.restore_immediate_launch_picks(state);
         self.restore_gui_launch_summary_prefs(state);
         self.restore_gui_launch_windows(state);
@@ -256,16 +274,17 @@ impl GuiCore {
         // A Shows tree's open section restores beside the dropdown entry an
         // aggregate destination also holds.
         if entry.target == GuiLaunchCollectionTarget::Shows {
-            if let GuiDestinationKind::Shows { lib_idx } = kind {
-                self.restore_shows_entry(lib_idx, entry);
+            if let Some(lib_idx) = shows_lib_idx(&self.app, kind) {
+                restore_accordion_entry(&mut self.gui.shows_open, lib_idx, entry);
             }
             return true;
         }
         // A Movies tree's open section restores beside the dropdown entry an
-        // aggregate destination also holds.
+        // aggregate destination also holds. A library the Movies projection
+        // does not paint installs nothing.
         if entry.target == GuiLaunchCollectionTarget::Movies {
-            if let GuiDestinationKind::Library { lib_idx } = kind {
-                self.restore_gui_launch_movies_entry(lib_idx, entry);
+            if let Some(lib_idx) = movies_lib_idx(&self.app, kind) {
+                restore_accordion_entry(&mut self.gui.movies_open, lib_idx, entry);
             }
             return true;
         }
@@ -347,46 +366,6 @@ impl GuiCore {
         super::store::restore_music_picks(&mut self.gui, dest, &entry.picks);
     }
 
-    /// Apply one saved Shows entry: its one key is the section to open, and no
-    /// key means the user closed every section. A section the session already
-    /// holds wins, and an entry naming a band the summary panel paints now
-    /// opens every section closed (change `library-summary-panel` design D6).
-    fn restore_shows_entry(&mut self, lib_idx: usize, entry: &GuiDestinationCollections) {
-        let section = if names_moved_summary_band(entry) {
-            None
-        } else {
-            entry
-                .group_ids
-                .first()
-                .and_then(|key| GuiShowsSection::from_key(key))
-        };
-        self.gui
-            .shows_open_sections
-            .entry(lib_idx)
-            .or_insert(section);
-    }
-
-    /// The open section of each Shows destination the session holds one for,
-    /// beside the dropdown entries.
-    fn gui_launch_shows_entries(&self) -> Vec<GuiDestinationCollections> {
-        presented_destinations(&self.app)
-            .into_iter()
-            .filter_map(|kind| {
-                let GuiDestinationKind::Shows { lib_idx } = kind else {
-                    return None;
-                };
-                let section = (*self.gui.shows_open_sections.get(&lib_idx)?)?;
-                Some(GuiDestinationCollections {
-                    destination: destination_identity(&self.app, kind)?,
-                    target: GuiLaunchCollectionTarget::Shows,
-                    group_ids: vec![section.key()],
-                    order: None,
-                    picks: Vec::new(),
-                })
-            })
-            .collect()
-    }
-
     /// The identity of the active destination (design D9), as the saved file
     /// carries it: a stable Service library id, never a tab position.
     fn gui_launch_destination(&self) -> TabIdentity {
@@ -438,10 +417,15 @@ impl GuiCore {
     /// Music destination reads its open collection and its kept album (change
     /// `tree-accordion-library-roots` design D9), so the destinations share one
     /// save path. The file keeps the list shape, and each entry holds the
-    /// checked ids (an empty list is All), so the saved file is stable.
-    fn gui_launch_collections(&self) -> Vec<GuiDestinationCollections> {
-        presented_destinations(&self.app)
-            .into_iter()
+    /// checked ids (an empty list is All), so the saved file is stable. The
+    /// caller hands it the presented destinations it read once.
+    fn gui_launch_collections(
+        &self,
+        presented: &[GuiDestinationKind],
+    ) -> Vec<GuiDestinationCollections> {
+        presented
+            .iter()
+            .copied()
             .filter_map(|kind| {
                 let destination = destination_identity(&self.app, kind)?;
                 if let GuiDestinationKind::Music { dest } = kind {

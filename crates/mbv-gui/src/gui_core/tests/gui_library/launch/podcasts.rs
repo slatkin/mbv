@@ -65,7 +65,7 @@ fn podcasts_location(
         playlists_pick: None,
         incoming_windows: vec![mbv_config::GuiLaunchIncomingWindow { destination, days }],
         summary_prefs: Vec::new(),
-        movies_view_modes: Vec::new(),
+        view_modes: Vec::new(),
     }
 }
 

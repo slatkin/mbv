@@ -26,15 +26,11 @@ use super::launch::destinations::destination_identity;
 use super::letter_group::GuiLetterGroup;
 use super::library_presentation::LibraryPresentation;
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
-use super::list_sort::{install_by_identity, stored_by_identity};
 use super::log_ignored_library_command;
 use super::neutral_common::child_count;
 use super::projection::sort_letter;
 use super::tabs::GuiDestinationKind;
-use crate::bridge::frame::list::{
-    GuiListRowFrame, GuiMetaSegmentFrame, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey,
-    GuiRowRole,
-};
+use crate::bridge::frame::list::{GuiListRowFrame, GuiRowKey, GuiRowRole};
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 
@@ -83,7 +79,7 @@ pub(super) fn tree(app: &App, gui: &GuiClientState, lib_idx: usize) -> GuiMovies
         push_band(
             app,
             &mut rows,
-            GuiMoviesSection::Group(group),
+            GuiMoviesSection::new(group),
             "movie",
             items,
             letter_row_id,
@@ -108,7 +104,7 @@ pub(super) fn tree(app: &App, gui: &GuiClientState, lib_idx: usize) -> GuiMovies
         failed: catalog.failed,
         selected,
         picked_item,
-        open_section: gui.movies_open_sections.get(&lib_idx).copied().flatten(),
+        open_section: gui.movies_open.open(lib_idx),
         collections,
         collection_names,
     }
@@ -157,35 +153,6 @@ fn by_group<'a>(items: &[&'a EmbyItem]) -> BTreeMap<GuiLetterGroup, Vec<&'a Emby
     groups
 }
 
-/// One top-level Movies band (design D4): it opens and closes and nothing
-/// else, carrying its trailing count.
-fn band_row(section: GuiMoviesSection, trailing: Option<GuiMetaSegmentFrame>) -> GuiListRowFrame {
-    GuiListRowFrame {
-        key: GuiRowKey::new(section.row_id()),
-        role: GuiRowRole::Collection,
-        depth: 0,
-        cells: GuiRowCellsFrame {
-            number: None,
-            title: section.title(),
-            subtitle: None,
-            facts: Vec::new(),
-            trailing,
-        },
-        columns: Vec::new(),
-        description: None,
-        play: None,
-        playing: false,
-        span: None,
-        art: None,
-        expandable: true,
-        date_added: None,
-        hover_actions: GuiRowActionsFrame {
-            actions: Vec::new(),
-            toggle: true,
-        },
-    }
-}
-
 /// One band and its movie rows (design D4): the band row with its count of
 /// `noun`, then each item's row keyed by `row_id`.
 fn push_band(
@@ -196,7 +163,10 @@ fn push_band(
     items: Vec<&EmbyItem>,
     row_id: fn(&str) -> String,
 ) {
-    rows.push(band_row(section, child_count(items.len(), noun)));
+    rows.push(super::tree_accordion::band_row(
+        section,
+        child_count(items.len(), noun),
+    ));
     for item in items {
         push_movie_row(app, rows, item, row_id(&item.id));
     }
@@ -286,8 +256,10 @@ pub(in crate::gui_core::gui_library) fn hero_layout(
     }
 }
 
-/// The view mode a Movies library paints: the stored mode by destination
-/// identity, else Grouped (design D2).
+/// The view mode a Movies library paints: the stored key by destination
+/// identity read back through [`GuiMoviesViewMode::from_key`], else Grouped
+/// (design D2, D5). A key this build does not know reads as Grouped and stays
+/// in the store.
 #[must_use]
 pub(in crate::gui_core::gui_library) fn movies_view_mode(
     app: &App,
@@ -295,7 +267,11 @@ pub(in crate::gui_core::gui_library) fn movies_view_mode(
     lib_idx: usize,
 ) -> GuiMoviesViewMode {
     destination_identity(app, GuiDestinationKind::Library { lib_idx })
-        .and_then(|identity| stored_by_identity(&gui.movies_view_modes, &identity))
+        .and_then(|identity| {
+            gui.view_modes
+                .get(&identity)
+                .and_then(GuiMoviesViewMode::from_key)
+        })
         .unwrap_or_default()
 }
 
@@ -322,7 +298,7 @@ pub(in crate::gui_core::gui_library) fn apply_movies_view_mode(
         );
         return;
     };
-    install_by_identity(&mut gui.movies_view_modes, identity, mode);
+    gui.view_modes.set(identity, mode.key());
     app.drop_pending_row_fetches();
     super::rows_in_view::queue_in_view_row_fetches(app, gui);
 }

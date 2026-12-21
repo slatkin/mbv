@@ -7,7 +7,10 @@ See proposal.md for the reason for this change.
 - The GUI runs one Dioxus document in one blitz `View`. `window/launch.rs` is the crate's own copy of the blitz-shell app handler. It owns `inner.windows: HashMap<WindowId, View>`. It already makes a `View` by hand: the re-dock for a pin or an unpin (`launch.rs:316`).
 - One `View` holds one document, and one document holds one `VirtualDom`. dioxus-native `=0.8.0-alpha.4` has no API that opens a second window for one `VirtualDom`.
 - The core thread sends `WindowEvent`s on one window channel. The root's drain (`window/app/drain.rs`) applies each `GuiSectionBatch` to the `Sections` store. A batch carries only the sections that changed.
-- The Settings content (`components/settings_screen.rs`, `settings_sidebar.rs`, `settings_rows.rs`, `settings_status_bar.rs`, `components/field/*`, `window/settings/*`) reads two contexts: `Sections` and `SettingsState`. It sends `GuiSettingsCommand` through `CoreLink`. Its key steps run through `window/screen_gate.rs`, and then the core's one Keyboard Router takes the key. The setup fields use the hover tooltip.
+- The Settings content (`components/settings_screen.rs`, `settings_sidebar.rs`, `settings_rows.rs`, `settings_status_bar.rs`, `components/field/*`, `window/settings/*`) reads `Sections` and `SettingsState`. It sends `GuiSettingsCommand` through `CoreLink`. Its key steps run through `window/screen_gate.rs`, and then the core's one Keyboard Router takes the key. The setup fields use the hover tooltip.
+- The Settings content also leans on pieces that the main root hosts. The Output priority card's drag-to-reorder finds a `ListDragSession` with `try_consume_context` (`settings_output_priority/drag.rs`), and the main root drives that drag (its pointer move, release, and capture handlers). With no session, the drag silently does nothing. Removing a feed or a Service raises a core confirm dialog (`ask_confirm`), and only the main root's `overlay_layer` paints it. The daemon-lost dialog paints there too.
+- `window_event` in `launch.rs` runs several hooks after the shell takes an event, for every window id, and they write into the main document: `apply_viewport` writes the window's size into the one `ViewportSize` and sends `WindowEvent::Viewport`; `apply_pointer_target` writes the main root's pointer-target signal; `Focused(false)` sends `focus_lost`; `restore_root_focus` finds the root by `ROOT_ELEMENT_ID`.
+- In the main root, `settings_open` drives more than the panel row: the top-bar placement (`top_bar_in_library`, `top_bar_in_queue`), the header's screen mark (`header_screen`), and the pinned Mini browse (`mini_browse`).
 - In the main root, `settings_open` (the `sections.settings` section is present) replaces the panel row with `SettingsScreen`. `SettingsState::sync_settings_frame(None)` resets the interaction state when Settings closes.
 - winit-wayland `0.31.0-beta.4` reads a parent window only for its scale factor. It never calls `xdg_toplevel.set_parent`. `Window::focus_window` does nothing on Wayland (`common.rs:209`).
 - blitz-shell's `CloseRequested` handling removes the window and ends the loop only when no window is left.
@@ -32,7 +35,7 @@ See proposal.md for the reason for this change.
 
 ### D1. A second `View` with its own `VirtualDom`
 
-The Settings window is a second blitz `View`. Its document is a new `DioxusDocument` with a new `VirtualDom` whose root is a new `SettingsWindowRoot` component. That root provides `Sections`, `SettingsState`, `CoreLink`, the theme, and the toasts. It renders `SettingsScreen` and the toast stack, and nothing more. It shows no global header. The document uses the same stylesheets and fonts as the main document (`launch/document.rs`).
+The Settings window is a second blitz `View`. Its document is a new `DioxusDocument` with a new `VirtualDom` whose root is a new `SettingsWindowRoot` component. That root provides `Sections`, `SettingsState`, `CoreLink`, the theme, the toasts, its own `ViewportSize`, and its own `DragGesture` and `ListDragSession` with the root drag handlers from the main root (`app/drag.rs`), so the Output priority reorder keeps working. It renders `SettingsScreen`, the overlay layer (`overlay_layer(sections.overlay)`), and the toast stack, and nothing more. It shows no global header. Its root element carries `ROOT_ELEMENT_ID` and takes focus on mount, as the main root does, so `restore_root_focus` gives the keyboard back after a click. The document uses the same stylesheets and fonts as the main document (`launch/document.rs`).
 
 *Alternative:* one `VirtualDom` that paints into two windows. blitz does not support this, because each `View` owns its document. *Alternative:* a winit `xdg_popup` (`WindowType::Popup`). A popup is fixed inside its parent's area, and the user cannot move it. A pinned parent is a layer surface, and winit's popup needs a winit parent toplevel.
 
@@ -40,7 +43,7 @@ The Settings window is a second blitz `View`. Its document is a new `DioxusDocum
 
 The main drain watches `sections.settings`. When it changes from absent to present, the drain sends `ShellCommand::OpenSettingsWindow` to the app handler as an embedder event. When it changes from present to absent, the drain sends `ShellCommand::CloseSettingsWindow`. The app handler keeps `settings_window: Option<WindowId>`. An open when a window already exists does nothing. A close when no window exists does nothing. The core keeps its open state, its section, and its commands. `Open`, `Close`, Back, Esc, `settings_open`, `playlists_open`, Reset UI State, and the first-start open all go through the core, as they do now.
 
-The main root no longer mounts `SettingsScreen`, and it no longer builds or provides a `SettingsState`. Its panel row always shows the panels. Its key route passes `None` for the Settings store to `screen_gate.rs`. The gate (D4) keeps every key from the main document while Settings is open, so the main route never meets a Settings key. The Settings window root owns the one `SettingsState`. It builds that state with `PinnedSettings` over its own `Sections`, its pin-state mirror (D3), and the `Rc<PinAvailability>` that the launch already provides to the main root. When the window closes, its document drops, and the interaction state goes with it. This is the same result as `sync_settings_frame(None)` now.
+The main root no longer mounts `SettingsScreen`, and it no longer builds or provides a `SettingsState`. Its panel row always shows the panels. `settings_open` no longer feeds the top-bar placement, `header_screen`, or `mini_browse`, so the main window's header, its screen mark, and the pinned Mini browse stay as they were when Settings opens. Its key route passes `None` for the Settings store to `screen_gate.rs`. The gate (D4) keeps every key from the main document while Settings is open, so the main route never meets a Settings key. The Settings window root owns the one `SettingsState`. It builds that state with `PinnedSettings` over its own `Sections`, its pin-state mirror (D3), and the `Rc<PinAvailability>` that the launch already provides to the main root. When the window closes, its document drops, and the interaction state goes with it. This is the same result as `sync_settings_frame(None)` now.
 
 *Alternative:* the app handler opens the window when it sees an `Open` command. A first-start open and a `settings_open` chord do not go through that path, so the section is the one trigger that covers all opens.
 
@@ -64,7 +67,7 @@ The gate is a pure function `gated(event) -> bool` over the event kind, so tests
 
 ### D5. Keys in the Settings window
 
-`SettingsWindowRoot` has the same keydown forward as the main root (`window/input.rs`: `on_keydown` with a `KeyRoute`). Its route runs the Settings steps of `screen_gate.rs` with the Settings window's `SettingsState`. A key that those steps leave goes to the core's one Keyboard Router through `CoreLink`, as it does now. No new routing site comes into use. The Settings content's key behaviour does not change.
+`SettingsWindowRoot` has the same keydown forward as the main root (`window/input.rs`: `on_keydown` with a `KeyRoute`). Its route runs `screen_gate.rs` with the Settings window's `SettingsState`: the overlay and prefix step first, so Enter and Esc still answer a confirm dialog, then the Settings steps. A key that those steps leave goes to the core's one Keyboard Router through `CoreLink`, as it does now. No new routing site comes into use. The Settings content's key behaviour does not change.
 
 ### D6. Window attributes and size
 
@@ -80,11 +83,11 @@ The gate is a pure function `gated(event) -> bool` over the event kind, so tests
 
 ### D7. The Settings content's layout rules
 
-`SettingsScreen` takes its `arrangement` prop, as it does now. The Settings window root measures its own root container minus the fixed 260 px sidebar, with the same function that the main root uses for `settings_screen_arrangement`. No layout rule, token, or component changes.
+`SettingsScreen` takes its `arrangement` prop, as it does now. The Settings window root measures its own root container minus the fixed 260 px sidebar, with the same function that the main root uses for `settings_screen_arrangement`. That container reads the Settings window's own `ViewportSize` (D11). No layout rule, token, or component changes.
 
-### D8. Toasts
+### D8. Toasts and confirm dialogs
 
-The Settings window root mounts the same toast stack component over its content. While `sections.settings` is present, the main root does not mount the toast stack. Both documents get the `toasts` section, so a toast that lives on after Settings closes shows in the main window.
+The Settings window root mounts the same toast stack component and the same overlay layer over its content. While `sections.settings` is present, the main root mounts neither the toast stack nor the overlay layer. A confirm dialog that a Settings action raises (removing a feed or a Service), and the daemon-lost dialog, then show in the Settings window, where the user can answer them. Both documents get the `toasts` section, so a toast that lives on after Settings closes shows in the main window.
 
 ### D9. Closing
 
@@ -98,9 +101,11 @@ The Settings window root mounts the same toast stack component over its content.
 - The main window gets `Focused(false)` when the Settings window takes the focus. The current `focused_out` path then moves a Full view to the Queue view (`pinned_focus_loss_view`). No new code is needed. The redock guard does not mark this focus change, so it counts as a focus loss.
 - A `FocusWindow` from a second launch (`activate.rs`) while Settings is open activates the Settings window, and not the blocked main window. This follows from D4: the main window takes no input while Settings is open.
 
-### D11. Tooltips per window
+### D11. Per-window hooks in `window_event`
 
 The app handler's tooltip state (`self.tooltip`, `self.tooltip_hold`) serves the main document only. It becomes a per-window state keyed by `WindowId`, and each document provides its own tooltip signals. The Settings fields then show their tooltips in the Settings window.
+
+The other hooks that run after the shell takes an event serve the main document, and they run only for the main window id: `apply_viewport` into the main `ViewportSize` and `WindowEvent::Viewport`, `apply_pointer_target`, `focus_lost`, and the video stage. For the Settings window id, a resize or scale change writes the size into the Settings document's own `ViewportSize`, and nothing reaches the core. Otherwise the Settings window's first `SurfaceResized` would lay the main window out at 760 x 560 and report that capacity to the core. `restore_root_focus` runs for both windows.
 
 ### D12. No new dependency
 
