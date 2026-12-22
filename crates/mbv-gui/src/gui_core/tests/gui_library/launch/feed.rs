@@ -83,6 +83,7 @@ fn feed_location(
         incoming_windows: vec![mbv_config::GuiLaunchIncomingWindow { destination, days }],
         summary_prefs: Vec::new(),
         view_modes: Vec::new(),
+        rail_pins: Vec::new(),
     }
 }
 

@@ -82,6 +82,7 @@ impl GuiCore {
             incoming_windows: self.gui_launch_incoming_windows(),
             summary_prefs: self.gui_launch_summary_prefs(),
             view_modes: self.gui_launch_view_modes(),
+            rail_pins: Vec::new(),
         }
     }
 

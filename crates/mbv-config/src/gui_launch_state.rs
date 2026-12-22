@@ -38,6 +38,22 @@ pub enum TabIdentity {
     },
 }
 
+/// One pin of the pinned window's navigation rail, in the order the rail paints
+/// it (`add-miniview-navigation-rail` design D5): the Queue, the Playlists
+/// screen, or a destination's stable identity. The rail resolves a destination
+/// against the launched catalog, and a pin that resolves to no presented
+/// destination stays saved and paints nothing.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "pin", rename_all = "snake_case")]
+pub enum GuiRailPin {
+    /// The Queue section.
+    Queue,
+    /// The Playlists section.
+    Playlists,
+    /// A destination section, keyed by its stable identity.
+    Destination { destination: TabIdentity },
+}
+
 /// One GUI launch location: the active destination and the selected
 /// collections of each destination. Written only at orderly GUI exit, and read
 /// once at start.
@@ -99,6 +115,12 @@ pub struct GuiLaunchState {
     /// `{destination, mode: "grouped"|"flat"}` entries land here.
     #[serde(default, alias = "movies_view_modes")]
     pub view_modes: Vec<GuiLaunchViewMode>,
+    /// The pinned window's navigation rail, in rail order (change
+    /// `add-miniview-navigation-rail` design D5). An older file without the
+    /// field loads as no saved pin, and the rail shows the Queue and Playlists
+    /// only.
+    #[serde(default)]
+    pub rail_pins: Vec<GuiRailPin>,
 }
 
 /// Which view of a destination a saved row pick belongs to: the destination's
@@ -350,6 +372,7 @@ pub fn first_launch() -> GuiLaunchState {
         incoming_windows: Vec::new(),
         summary_prefs: Vec::new(),
         view_modes: Vec::new(),
+        rail_pins: Vec::new(),
     }
 }
 

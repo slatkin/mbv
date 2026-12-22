@@ -45,9 +45,9 @@ pub use gui_launch_state::{
     GUI_LAUNCH_STATE_VERSION, GuiDestinationCollections, GuiGroupPick, GuiLaunchCollectionTarget,
     GuiLaunchDateOrder, GuiLaunchIncomingDays, GuiLaunchIncomingWindow, GuiLaunchLayout,
     GuiLaunchListLayout, GuiLaunchListPick, GuiLaunchListSort, GuiLaunchPickScope, GuiLaunchSort,
-    GuiLaunchState, GuiLaunchSummaryMode, GuiLaunchSummaryPrefs, GuiLaunchViewMode, TabIdentity,
-    clear_gui_launch_state, first_launch, gui_launch_state_path, load_gui_launch_state,
-    save_gui_launch_state,
+    GuiLaunchState, GuiLaunchSummaryMode, GuiLaunchSummaryPrefs, GuiLaunchViewMode, GuiRailPin,
+    TabIdentity, clear_gui_launch_state, first_launch, gui_launch_state_path,
+    load_gui_launch_state, save_gui_launch_state,
 };
 mod test_support;
 #[cfg(test)]

@@ -152,6 +152,7 @@ fn a_saved_entry_of_a_destination_that_was_not_active_restores() {
         incoming_windows: Vec::new(),
         summary_prefs: Vec::new(),
         view_modes: Vec::new(),
+        rail_pins: Vec::new(),
     };
 
     assert!(crate::gui_core::test_support::restore_launch_collections(
@@ -204,6 +205,7 @@ fn a_mid_restore_destination_switch_applies_no_saved_set() {
         incoming_windows: Vec::new(),
         summary_prefs: Vec::new(),
         view_modes: Vec::new(),
+        rail_pins: Vec::new(),
     };
 
     assert!(
@@ -332,6 +334,7 @@ fn a_saved_non_lead_member_identity_restores_no_selection() {
         incoming_windows: Vec::new(),
         summary_prefs: Vec::new(),
         view_modes: Vec::new(),
+        rail_pins: Vec::new(),
     };
 
     assert_eq!(
@@ -378,6 +381,7 @@ fn a_saved_member_no_longer_a_member_restores_as_all() {
         incoming_windows: Vec::new(),
         summary_prefs: Vec::new(),
         view_modes: Vec::new(),
+        rail_pins: Vec::new(),
     };
 
     assert!(crate::gui_core::test_support::restore_launch_collections(
