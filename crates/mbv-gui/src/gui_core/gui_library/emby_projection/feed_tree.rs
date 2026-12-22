@@ -137,6 +137,7 @@ pub(super) fn section(
         home_active: false,
         summary,
         reveal_panel: 0,
+        rail_pins: Vec::new(),
     }
 }
 

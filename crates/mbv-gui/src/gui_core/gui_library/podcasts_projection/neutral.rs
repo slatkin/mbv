@@ -139,6 +139,7 @@ pub(in crate::gui_core::gui_library) fn section(
         home_active: false,
         summary: summary_frame(&core.app, &core.gui, lib_idx),
         reveal_panel: 0,
+        rail_pins: Vec::new(),
     }
 }
 

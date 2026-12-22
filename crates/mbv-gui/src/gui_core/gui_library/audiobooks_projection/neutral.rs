@@ -182,6 +182,7 @@ pub(in crate::gui_core::gui_library) fn section(
         home_active: false,
         summary: None,
         reveal_panel: 0,
+        rail_pins: Vec::new(),
     }
 }
 

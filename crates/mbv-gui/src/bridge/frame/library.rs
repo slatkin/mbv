@@ -5,15 +5,17 @@
 //! and [`GuiHeroFrame`] in `crate::gui_core::gui_library`, so no
 //! per-destination frame type lives here.
 //!
-//! The section carries the shown list and Hero, and the top bar's destination
-//! tabs. Each is a neutral value: a list frame names no destination, a Hero
-//! frame names no destination, and a tab is a position, a label, and the icon
-//! the core resolved for its destination.
+//! The section carries the shown list and Hero, the top bar's destination
+//! tabs, and the navigation rail's pinned sections. Each is a neutral value: a
+//! list frame names no destination, a Hero frame names no destination, a tab is
+//! a position, a label, and the icon the core resolved for its destination, and
+//! a pin is the saved pin with the tab it resolved to.
 
 use crate::gui_core::{
     GuiArtShape, GuiLibraryArtwork, GuiLibraryIcon, GuiLibraryMenuItem, GuiLibraryTab, GuiRowArt,
     GuiRowMediaKind,
 };
+use mbv_config::GuiRailPin;
 
 use crate::art::{GuiArtRef, PLACEHOLDER_PATH, art_url, card_path};
 
@@ -54,6 +56,11 @@ pub struct GuiLibrarySection {
     /// window to surface the Library panel (expanding a Pinned Queue view to
     /// Full view, or switching Mini Queue view to Library view).
     pub reveal_panel: u64,
+    /// The navigation rail's pinned sections, in pin order (design D5 of
+    /// `add-miniview-navigation-rail`): the Queue and Playlists pins, and each
+    /// destination pin that resolves to a presented tab. A pin that resolves to
+    /// no presented destination is left out here and stays in the core's store.
+    pub rail_pins: Vec<GuiLibraryPinFrame>,
 }
 
 /// One destination tab of the top bar (design D2).
@@ -77,6 +84,19 @@ impl From<GuiLibraryTab> for GuiLibraryTabFrame {
             icon: tab.icon,
         }
     }
+}
+
+/// One pinned section of the navigation rail (design D5 of
+/// `add-miniview-navigation-rail`): the saved pin, with the presented tab it
+/// resolved to. The core leaves out a pin that resolves to no presented
+/// destination, so every entry the rail paints names a section it can show.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiLibraryPinFrame {
+    /// The pin itself, so a right press unpins the section it paints.
+    pub pin: GuiRailPin,
+    /// The presented tab a destination pin resolved to, with the position its
+    /// press takes; `None` for the Queue and Playlists pins, which name no tab.
+    pub tab: Option<GuiLibraryTabFrame>,
 }
 
 /// The Library's right-click item menu (the row-menu command): the row the

@@ -9,13 +9,15 @@
 //! the difference between destinations lives here and in each destination's
 //! own projection module.
 
-use crate::bridge::frame::library::{GuiLibrarySection, GuiLibraryTabFrame};
+use crate::bridge::frame::library::{GuiLibraryPinFrame, GuiLibrarySection, GuiLibraryTabFrame};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiSummaryAct};
+use mbv_config::{GuiRailPin, TabIdentity};
 
-use super::launch::destinations::destination_identity;
+use super::launch::destinations::{destination_identity, presented_destinations};
 use super::neutral_common::window_choice;
+use super::tabs::destination_position;
 use super::{
-    GuiDestinationKind, GuiLibraryCommand, audiobooks_projection, emby_projection,
+    GuiDestinationKind, GuiLibraryCommand, GuiLibraryTab, audiobooks_projection, emby_projection,
     feeds_projection, home, music, podcasts_projection, shows_projection,
 };
 use crate::gui_core::GuiCore;
@@ -37,6 +39,7 @@ impl GuiCore {
             .iter()
             .find(|tab| Some(tab.position) == tabs.current)
             .map(|tab| tab.label.clone());
+        let rail_pins = self.rail_pin_frames(&tabs.tabs);
         let mut frames = self.destination_section(destination, label.as_deref());
         frames.list.reveal = self.active_list_reveal(destination);
         Some(GuiLibrarySection {
@@ -51,7 +54,56 @@ impl GuiCore {
             list: frames.list,
             hero: frames.hero,
             summary: frames.summary,
+            rail_pins,
         })
+    }
+
+    /// The rail's pinned sections the frame carries (design D5 of
+    /// `add-miniview-navigation-rail`): the store's pins in pin order, each
+    /// destination pin resolved to the presented tab it names. A pin that
+    /// resolves to no presented destination is left out of the frame and stays
+    /// in the store, as a saved sort does.
+    fn rail_pin_frames(&self, tabs: &[GuiLibraryTab]) -> Vec<GuiLibraryPinFrame> {
+        self.gui
+            .rail_pins
+            .saved()
+            .iter()
+            .filter_map(|pin| self.rail_pin_frame(pin, tabs))
+            .collect()
+    }
+
+    /// One saved pin's entry, `None` while its destination is not presented.
+    fn rail_pin_frame(
+        &self,
+        pin: &GuiRailPin,
+        tabs: &[GuiLibraryTab],
+    ) -> Option<GuiLibraryPinFrame> {
+        let tab = match pin {
+            GuiRailPin::Queue | GuiRailPin::Playlists => None,
+            GuiRailPin::Destination { destination } => Some(self.pinned_tab(tabs, destination)?),
+        };
+        Some(GuiLibraryPinFrame {
+            pin: pin.clone(),
+            tab,
+        })
+    }
+
+    /// The presented tab one destination pin names, `None` while the pin's
+    /// library is not presented: the one read that turns a saved pin's stable
+    /// identity into the tab the rail paints.
+    fn pinned_tab(
+        &self,
+        tabs: &[GuiLibraryTab],
+        identity: &TabIdentity,
+    ) -> Option<GuiLibraryTabFrame> {
+        let position = presented_destinations(&self.app)
+            .into_iter()
+            .filter(|kind| destination_identity(&self.app, *kind).as_ref() == Some(identity))
+            .find_map(|kind| destination_position(&self.app, kind))?;
+        tabs.iter()
+            .find(|tab| tab.position == position)
+            .cloned()
+            .map(GuiLibraryTabFrame::from)
     }
 
     /// The active destination's frames (design D6): the destination's own
