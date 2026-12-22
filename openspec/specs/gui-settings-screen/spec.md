@@ -9,6 +9,7 @@ The GUI Client's one Settings screen: the window arrangement that replaces the p
 - [ADR 0037: The GUI Settings Screen Owns Its Interaction State](../../../docs/adr/0037-gui-settings-screen-owns-its-interaction-state.md)
 - [ADR 0038: The GUI Window Receives Change-Driven Sections](../../../docs/adr/0038-gui-window-receives-change-driven-sections.md)
 - [ADR 0039: The GUI Client Renders With Dioxus Native on Blitz](../../../docs/adr/0039-gui-client-renders-with-dioxus-native-on-blitz.md)
+- [ADR 0052: The Owner Holds the Output Worker](../../../docs/adr/0052-the-owner-holds-the-output-worker.md)
 - [Service](../../../CONTEXT.md#service)
 - [Remote Service](../../../CONTEXT.md#remote-service)
 - [Subsonic Service](../../../CONTEXT.md#subsonic-service)
@@ -31,6 +32,9 @@ The GUI Client's one Settings screen: the window arrangement that replaces the p
 - [Pinned window](../../../CONTEXT.md#pinned-window)
 - [Library panel](../../../CONTEXT.md#library-panel)
 - [Settings screen](../../../CONTEXT.md#settings-screen)
+- [Output priority](../../../CONTEXT.md#output-priority)
+- [List drag](../../../CONTEXT.md#list-drag)
+- [Insertion position](../../../CONTEXT.md#insertion-position)
 - [Status bar panel](../../../CONTEXT.md#status-bar-panel)
 - [Keyboard Router](../../../CONTEXT.md#keyboard-router)
 - [Global chord](../../../CONTEXT.md#global-chord)
@@ -47,6 +51,7 @@ The GUI Client's one Settings screen: the window arrangement that replaces the p
 - [snapcast-snapclient](../snapcast-snapclient/spec.md)
 - [subsonic-music-library](../subsonic-music-library/spec.md)
 - [window-video-route](../window-video-route/spec.md)
+- [output-priority](../output-priority/spec.md)
 - [38 A repeated GUI shape has one mechanics owner](../../../docs/invariants/38-repeated-gui-shapes-have-one-mechanics-owner.md)
 
 ## Requirements
@@ -853,3 +858,18 @@ The Settings screen's `Mpv` section SHALL NOT show a `Video in window` row. The 
 
 - **WHEN** the user opens the `Mpv` section of the Settings screen
 - **THEN** no `Video in window` row is shown
+
+### Requirement: The Playback section shows the Output priority card
+
+The Playback section SHALL show the Output priority card after its other cards. The card's content and edits SHALL be the ones `output-priority` defines. A row drag in the card SHALL use the same preview, insertion position, and cancel rules as a Queue row drag. The card SHALL save without a TUI counterpart, because the TUI has no Output priority setting.
+
+#### Scenario: Opening the Playback section
+
+- **WHEN** the user opens the Playback section
+- **THEN** the Output priority card shows after the section's other cards
+
+#### Scenario: Cancelling a drag in the card
+
+- **GIVEN** the user drags the headset's row in the Output priority card
+- **WHEN** the user presses Esc
+- **THEN** the drag ends, and the ranking is unchanged and not saved
