@@ -908,6 +908,19 @@ paints it before its name, in the tab's own ink, at 16 px with an 8 px gap, and
 the tab's measured width adds those 24 px, so the strip's overflow stays right.
 The navigation rail's section buttons paint the same icon.
 
+The user may choose another icon for one library. Every icon carries a stable
+text key, and a choice is saved by library identity in the `[library_icons]`
+table of `config.toml` as `"<service>:<library id>" = "<icon key>"`. The value
+is text, so an icon key this build does not know stays saved and paints the
+automatic icon. The choice is a Settings value: it survives a restart, and
+Reset UI State does not clear it. An aggregate destination is one entry, keyed
+by its lead library's identity. `App::set_library_icon` is the one intent that
+sets or clears an entry and saves the table, and the tab projection
+(`src/gui_core/gui_library/tabs.rs`) reads it through `destination_icon`, so one
+choice paints the rail's section button and the tab alike. The Settings card
+and the tab projection mint the key with one function, `library_icon_key`, so
+the choice one writes is the key the other reads.
+
 ## Hover tooltips
 
 Blitz paints no browser tooltip for the HTML `title` attribute, so the window
@@ -2640,7 +2653,8 @@ do. `src/bridge/settings.rs` translates the wire variants and
 each one through the existing `App` method, so the TUI's own paths do not
 change. The variants are `open`, `close`, `selectSection` (`section`), `activate`
 (`setting`, the `SettingKey` name), `setValue` (`setting`, `value`), `applyChoices` (`kind`, `selected`),
-`assignRoute` (`library`, `endpoint` or none), `setupSave` (`service`,
+`assignRoute` (`library`, `endpoint` or none), `setLibraryIcon` (`library`,
+`icon` or none), `setupSave` (`service`,
 `fields`), `setupTest` (`service`, `fields`), `serviceAction` (`action`),
 `feedAdd` (`name`, `url`, `kind`), `feedEdit` (`url`, `name`, `kind`),
 `feedRemove` (`url`),
@@ -2706,6 +2720,16 @@ and a drop past the "Not ranked" heading removes. Its keys are window-local and
 not rebindable: Up and Down move the content cursor, Alt+K and Alt+J move the
 cursor's row one place, and Enter ranks an unranked device last or unranks a
 ranked one.
+
+The Library section's Library icons card lists each presented library with the
+icon it shows before its name. A press on a library lists its choices in place:
+Automatic first, then every icon in `GuiLibraryIcon::ALL` — the type and
+section icons, the general icons, and the Service marks — with the library's
+current choice marked, and a second press closes the list.
+One list is open at a time. A choice sends `setLibraryIcon`, applies at once to
+the rail and the tab bar, and Automatic clears the saved entry. An aggregate
+destination is one row, and Queue, Playlists, and Feeds paint no row. The card
+paints nothing while no library is presented.
 
 Every Service page's setup is one form, and one field-value list per setup
 card is all the window holds (`EMBY_SETUP_RULES`, `AUDIOBOOKSHELF_SETUP_RULES`,
