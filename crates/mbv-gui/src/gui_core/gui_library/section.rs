@@ -11,11 +11,10 @@
 
 use crate::bridge::frame::library::{GuiLibraryPinFrame, GuiLibrarySection, GuiLibraryTabFrame};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiSummaryAct};
-use mbv_config::{GuiRailPin, TabIdentity};
+use mbv_config::GuiRailPin;
 
-use super::launch::destinations::{destination_identity, presented_destinations};
+use super::launch::destinations::destination_identity;
 use super::neutral_common::window_choice;
-use super::tabs::destination_position;
 use super::{
     GuiDestinationKind, GuiLibraryCommand, GuiLibraryTab, audiobooks_projection, emby_projection,
     feeds_projection, home, music, podcasts_projection, shows_projection,
@@ -68,42 +67,26 @@ impl GuiCore {
             .rail_pins
             .saved()
             .iter()
-            .filter_map(|pin| self.rail_pin_frame(pin, tabs))
+            .filter_map(|pin| Self::rail_pin_frame(pin, tabs))
             .collect()
     }
 
-    /// One saved pin's entry, `None` while its destination is not presented.
-    fn rail_pin_frame(
-        &self,
-        pin: &GuiRailPin,
-        tabs: &[GuiLibraryTab],
-    ) -> Option<GuiLibraryPinFrame> {
+    /// One saved pin's entry, `None` while its destination is not presented: the
+    /// one read that turns a saved pin's stable identity into the tab the rail
+    /// paints. The tab the section carries holds the identity the pin is keyed
+    /// by, so the two resolve against one value.
+    fn rail_pin_frame(pin: &GuiRailPin, tabs: &[GuiLibraryTab]) -> Option<GuiLibraryPinFrame> {
         let tab = match pin {
             GuiRailPin::Queue | GuiRailPin::Playlists => None,
-            GuiRailPin::Destination { destination } => Some(self.pinned_tab(tabs, destination)?),
+            GuiRailPin::Destination { destination } => {
+                let tab = tabs.iter().find(|tab| tab.identity == *destination)?;
+                Some(GuiLibraryTabFrame::from(tab.clone()))
+            }
         };
         Some(GuiLibraryPinFrame {
             pin: pin.clone(),
             tab,
         })
-    }
-
-    /// The presented tab one destination pin names, `None` while the pin's
-    /// library is not presented: the one read that turns a saved pin's stable
-    /// identity into the tab the rail paints.
-    fn pinned_tab(
-        &self,
-        tabs: &[GuiLibraryTab],
-        identity: &TabIdentity,
-    ) -> Option<GuiLibraryTabFrame> {
-        let position = presented_destinations(&self.app)
-            .into_iter()
-            .filter(|kind| destination_identity(&self.app, *kind).as_ref() == Some(identity))
-            .find_map(|kind| destination_position(&self.app, kind))?;
-        tabs.iter()
-            .find(|tab| tab.position == position)
-            .cloned()
-            .map(GuiLibraryTabFrame::from)
     }
 
     /// The active destination's frames (design D6): the destination's own

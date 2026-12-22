@@ -8,14 +8,15 @@
 //! The section carries the shown list and Hero, the top bar's destination
 //! tabs, and the navigation rail's pinned sections. Each is a neutral value: a
 //! list frame names no destination, a Hero frame names no destination, a tab is
-//! a position, a label, and the icon the core resolved for its destination, and
-//! a pin is the saved pin with the tab it resolved to.
+//! a position, a label, the icon the core resolved for its destination, and the
+//! destination's stable identity, and a pin is the saved pin with the tab it
+//! resolved to.
 
 use crate::gui_core::{
     GuiArtShape, GuiLibraryArtwork, GuiLibraryIcon, GuiLibraryMenuItem, GuiLibraryTab, GuiRowArt,
     GuiRowMediaKind,
 };
-use mbv_config::GuiRailPin;
+use mbv_config::{GuiRailPin, TabIdentity};
 
 use crate::art::{GuiArtRef, PLACEHOLDER_PATH, art_url, card_path};
 
@@ -74,6 +75,10 @@ pub struct GuiLibraryTabFrame {
     /// `add-miniview-navigation-rail`): the core minted it, so no window file
     /// names a destination or a collection type.
     pub icon: GuiLibraryIcon,
+    /// The destination's stable identity (design D5 of
+    /// `add-miniview-navigation-rail`): the value a rail pin names, so a right
+    /// press on an unpinned tab pins the destination the next launch restores.
+    pub identity: TabIdentity,
 }
 
 impl From<GuiLibraryTab> for GuiLibraryTabFrame {
@@ -82,6 +87,7 @@ impl From<GuiLibraryTab> for GuiLibraryTabFrame {
             position: tab.position,
             label: tab.label,
             icon: tab.icon,
+            identity: tab.identity,
         }
     }
 }

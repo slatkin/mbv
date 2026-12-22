@@ -266,6 +266,10 @@ fn the_section_carries_the_pins_in_pin_order() {
             position: 1,
             label: "Music".to_string(),
             icon: GuiLibraryIcon::Music,
+            identity: TabIdentity::ServiceLibrary {
+                kind: ServiceKind::Emby,
+                library_id: MUSIC_LIB.to_string(),
+            },
         }),
         "the Music pin carries the tab the top bar paints"
     );

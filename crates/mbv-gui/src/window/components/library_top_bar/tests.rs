@@ -14,6 +14,9 @@ use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
+use mbv_config::TabIdentity;
+use mbv_queue::ServiceKind;
+
 use super::{
     BarSlot, HeaderPress, HeaderScreen, LibraryTopBar, PLAYLISTS_DROPDOWN_KEY, QUEUE_DROPDOWN_KEY,
     close_available, destination_rows, press_pins, settings_press, snapcast_toggle_icon,
@@ -194,6 +197,14 @@ fn built_with_snapcast_facts(
     );
     doc.initial_build();
     (doc, receiver)
+}
+
+/// The identity a fixture tab carries: its own Emby library.
+fn tab_identity(library_id: &str) -> TabIdentity {
+    TabIdentity::ServiceLibrary {
+        kind: ServiceKind::Emby,
+        library_id: library_id.to_owned(),
+    }
 }
 
 /// Build the header with `tabs` in the full bar's strip.
@@ -452,11 +463,13 @@ fn mini_dropdown_marks_queue_first_and_names_it_while_the_queue_shows() {
             position: 1,
             label: "Music".to_owned(),
             icon: GuiLibraryIcon::Music,
+            identity: tab_identity("lib-music"),
         },
         GuiLibraryTabFrame {
             position: 2,
             label: "Movies".to_owned(),
             icon: GuiLibraryIcon::Movies,
+            identity: tab_identity("lib-movies"),
         },
     ];
     let rows = destination_rows(&tabs, Some(1), true, true);
@@ -644,6 +657,7 @@ fn a_destination_tab_paints_its_icon_before_its_name() {
         position: 1,
         label: "Music".to_owned(),
         icon: GuiLibraryIcon::Music,
+        identity: tab_identity("lib-music"),
     }];
     let (doc, _receiver) = built_with_tabs(tabs);
     assert!(

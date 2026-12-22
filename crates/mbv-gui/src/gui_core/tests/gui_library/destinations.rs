@@ -12,9 +12,10 @@ use super::*;
 use crate::gui_core::gui_library::{
     GuiEmbyDestination, collections_for_test, destination_of, emby_destinations, members,
 };
-use mbv_config::LibraryAggregation;
+use mbv_config::{LibraryAggregation, TabIdentity};
 use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient};
 use mbv_ui_model::music_grouping::ArtistKey;
+use rstest::rstest;
 
 /// A stub `App` whose catalog holds `libraries` in order, each as a
 /// collection folder of the given collection type (`""` for a typeless one).
@@ -232,6 +233,16 @@ fn aggregation_off_keeps_one_destination_per_library() {
     assert_eq!(destinations[1].label, "Music B");
 }
 
+/// The identity an Emby fixture library carries: `make_item` gives every
+/// library the same id, so one helper names the identity the tabs of this
+/// file's fixtures present.
+fn emby_identity() -> TabIdentity {
+    TabIdentity::ServiceLibrary {
+        kind: ServiceKind::Emby,
+        library_id: "id".to_string(),
+    }
+}
+
 /// A stub `App` whose catalog holds two Grouped Music libraries around a
 /// Movies library, so the tabs present every Emby library in catalog order
 /// (row 8.1 presents the plain Emby libraries beside Music). No Service
@@ -269,11 +280,13 @@ fn an_aggregate_presents_one_frame_with_its_name_at_its_first_members_position()
                 position: 1,
                 label: "music".to_string(),
                 icon: GuiLibraryIcon::Music,
+                identity: emby_identity(),
             },
             GuiLibraryTab {
                 position: 2,
                 label: "Movies".to_string(),
                 icon: GuiLibraryIcon::Movies,
+                identity: emby_identity(),
             },
         ],
         "one aggregate frame named by the type at the first member's position"
@@ -306,16 +319,19 @@ fn the_tabs_present_every_emby_library_in_catalog_order() {
                 position: 1,
                 label: "Music A".to_string(),
                 icon: GuiLibraryIcon::Music,
+                identity: emby_identity(),
             },
             GuiLibraryTab {
                 position: 2,
                 label: "Movies".to_string(),
                 icon: GuiLibraryIcon::Movies,
+                identity: emby_identity(),
             },
             GuiLibraryTab {
                 position: 3,
                 label: "Music B".to_string(),
                 icon: GuiLibraryIcon::Music,
+                identity: emby_identity(),
             },
         ],
         "every Emby library presents a tab, and the positions are the open command's"
@@ -412,6 +428,39 @@ fn every_tab_carries_its_destinations_icon() {
             ("Feeds", GuiLibraryIcon::Feeds),
         ],
         "every tab paints the icon of the destination it names"
+    );
+}
+
+/// Contract (design D5 of `add-miniview-navigation-rail`): each tab carries the
+/// destination's stable identity — the value the launch file saves for that
+/// destination — so a right press on an unpinned tab pins the destination the
+/// next launch restores. Every presented kind is one case, because the core
+/// mints the identity per Service: an Emby aggregate, a plain Emby library, an
+/// Audiobookshelf book and podcast library, a Subsonic folder, and Feeds.
+#[rstest]
+#[case::music(TabSelection::library(ServiceKind::Emby, 0), "music")]
+#[case::movies(TabSelection::library(ServiceKind::Emby, 1), "Movies")]
+#[case::audiobooks(TabSelection::library(ServiceKind::Audiobookshelf, 0), "Audiobooks")]
+#[case::podcasts(TabSelection::library(ServiceKind::Audiobookshelf, 1), "Podcasts")]
+#[case::subsonic(TabSelection::library(ServiceKind::Subsonic, 0), "Music folder-a")]
+#[case::feeds(TabSelection::Feeds, "Feeds")]
+fn a_tab_carries_the_identity_the_launch_file_saves(
+    #[case] active: TabSelection,
+    #[case] label: &str,
+) {
+    let mut app = app_with_one_destination_per_service();
+    app.seed_active_tab_for_test(active);
+
+    let saved = with_stub_gui(&mut app, |core| core.gui_launch_state()).destination;
+    let tab = gui_library_tabs(&app)
+        .tabs
+        .into_iter()
+        .find(|tab| tab.label == label)
+        .expect("the destination presents its tab");
+
+    assert_eq!(
+        tab.identity, saved,
+        "the tab carries the identity the launch file saves for its destination"
     );
 }
 
