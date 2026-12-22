@@ -1,5 +1,5 @@
 //! The `[emby]` library settings, their per-type aggregation sub-tables, the
-//! legacy `[library]` fallback, and `[library_routes]`.
+//! legacy `[library]` fallback, `[library_routes]`, and `[library_icons]`.
 use super::LibrarySettings;
 use crate::LibraryAggregation;
 
@@ -187,6 +187,24 @@ pub(super) fn parse_library_routes_section(
             table
                 .iter()
                 .filter_map(|(k, v)| v.as_str().map(|s| (k.to_lowercase(), s.to_string())))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Reads `[library_icons]`: `"<service>:<library id>"` to an icon key. Both the
+/// key and the value stay exactly as written, so an icon key this build does not
+/// know stays saved and acts as the automatic icon. A non-string value is
+/// dropped, as in `[library_routes]`.
+pub(super) fn parse_library_icons_section(
+    value: Option<&toml::Value>,
+) -> std::collections::BTreeMap<String, String> {
+    value
+        .and_then(|v| v.as_table())
+        .map(|table| {
+            table
+                .iter()
+                .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string())))
                 .collect()
         })
         .unwrap_or_default()

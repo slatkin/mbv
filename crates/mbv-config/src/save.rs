@@ -2,9 +2,12 @@ use super::{Config, ConfigError, LibraryAggregation, Service, config_path};
 use crate::atomic_replace::write_bytes_atomically;
 use crate::snapcast_setup::lock_config_at;
 
+mod library_icons;
 mod setup;
 mod subsonic;
 
+pub use library_icons::save_library_icons_at;
+use library_icons::write_library_icons_table;
 pub(crate) use setup::write_setup_url_and_revision;
 use subsonic::write_subsonic_section;
 
@@ -75,6 +78,7 @@ pub(super) fn save_config_settings_at(
         write_library_section(table, cfg);
         write_display_section(table, cfg);
         write_library_routes_section(table, cfg);
+        write_library_icons_table(table, &cfg.library_icons);
         write_feeds_section(table, cfg);
         write_queue_section(table, cfg);
         write_mpv_section(table, cfg);

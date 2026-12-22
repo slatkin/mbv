@@ -13,6 +13,7 @@ mod config {
     mod gui_launch_state;
     mod keybinds;
     mod library;
+    mod library_icons;
     mod named_queues;
     mod output_priority;
     mod paths_env;
