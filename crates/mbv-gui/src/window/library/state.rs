@@ -194,12 +194,20 @@ impl LibraryState {
     /// D4 of `add-miniview-navigation-rail`): `sets` is the set count the paint
     /// resolved, so the index stays within it and the first set follows the
     /// last. No set at all leaves the index where it is.
+    ///
+    /// The press starts from the set the paint shows, which is the stored index
+    /// held within `sets` (PR 1164 review): a stored index above the set count,
+    /// left there by a window that grew taller and lost sets, would otherwise
+    /// advance to the very set it already shows.
     pub fn advance_rail_set(&self, sets: usize) {
         if sets == 0 {
             return;
         }
         let mut ui = self.ui;
-        ui.with_mut(|ui| ui.rail_set_index = (ui.rail_set_index + 1) % sets);
+        ui.with_mut(|ui| {
+            let shown = ui.rail_set_index.min(sets - 1);
+            ui.rail_set_index = (shown + 1) % sets;
+        });
     }
 
     /// Expand the top bar's Search control (user request 2026-11-30): the

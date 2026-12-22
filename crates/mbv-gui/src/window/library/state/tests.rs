@@ -156,6 +156,30 @@ fn advancing_the_rail_set_wraps_past_the_last_set() {
     );
 }
 
+/// Contract (design D4 of `add-miniview-navigation-rail`, PR 1164 review): the
+/// press advances the set the paint shows, so a stored index above the set
+/// count — a taller window lost sets — moves to the next painted set instead of
+/// showing the same one again.
+#[test]
+fn a_stale_rail_set_above_the_set_count_moves_to_the_next_painted_set() {
+    let store = Store::built();
+    store.state.advance_rail_set(4);
+    store.state.advance_rail_set(4);
+    assert_eq!(
+        store.rail_set_index(),
+        2,
+        "the setup left the rail on set 2"
+    );
+
+    store.state.advance_rail_set(2);
+
+    assert_eq!(
+        store.rail_set_index(),
+        0,
+        "the press stayed on the set the paint showed"
+    );
+}
+
 /// Contract (design D4 of `add-miniview-navigation-rail`): Reset UI State
 /// returns the rail to its first set.
 #[test]
