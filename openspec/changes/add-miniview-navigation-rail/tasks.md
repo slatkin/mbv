@@ -35,8 +35,8 @@ Paths are under `crates/mbv-gui/src/` unless they start with `crates/`. Run `mak
 - [x] 5.1 Add `[library_icons]` to `Config` (`crates/mbv-config/src/types_paths.rs`, `parse/library.rs`, a new `save/library_icons.rs`). Tests: a round trip, and an unknown icon key stays after a save.
 - [x] 5.2 Add one intent method on `App` that sets or clears an override and saves it, beside `assign_library_route` in `crates/mbv-client-core/src/app/dispatch/`. Test: a clear removes the entry.
 - [x] 5.3 Read the override in the tab projection (`gui_core/gui_library/library_icon.rs`, `tabs.rs`). Tests: an override wins; an unknown key gives the type's icon.
-- [ ] 5.4 Add the libraries with their icons to the Library settings content, and a `SetLibraryIcon` command (`gui_core/gui_settings/command.rs`, a new `gui_core/gui_settings/library_icons.rs`, `bridge/settings.rs`, `bridge/frame/settings/library.rs`). Test: an aggregate is one entry, and Queue, Playlists, and Feeds are none.
-- [ ] 5.5 Paint the card with a leading glyph per row, its choices in place, and its keyboard entries (`window/components/settings_library.rs`, `settings_row/entry.rs`, `window/settings/entries.rs`, `state.rs`, `state/ui.rs`). Tests: Enter on a library opens its choices; a choice sends its command; Automatic sends a clear.
+- [x] 5.4 Add the libraries with their icons to the Library settings content, and a `SetLibraryIcon` command (`gui_core/gui_settings/command.rs`, a new `gui_core/gui_settings/library_icons.rs`, `bridge/settings.rs`, `bridge/frame/settings/library.rs`). Test: an aggregate is one entry, and Queue, Playlists, and Feeds are none.
+- [x] 5.5 Paint the card with a leading glyph per row, its choices in place, and its keyboard entries (`window/components/settings_library.rs`, `settings_row/entry.rs`, `window/settings/entries.rs`, `state.rs`, `state/ui.rs`). Tests: Enter on a library opens its choices; a choice sends its command; Automatic sends a clear.
 
 ## 6. Integration
 
