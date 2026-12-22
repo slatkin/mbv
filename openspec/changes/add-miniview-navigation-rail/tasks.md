@@ -16,10 +16,10 @@ Paths are under `crates/mbv-gui/src/` unless they start with `crates/`. Run `mak
 
 ## 3. Pins
 
-- [ ] 3.1 Add `rail_pins` to `GuiLaunchState` (`crates/mbv-config/src/gui_launch_state.rs`, `lib.rs`). Test in the crate's public-API tests: order survives a round trip, and a file without the field loads.
-- [ ] 3.2 Add the pin store and `GuiLibraryCommand::ToggleRailPin` (`gui_core/gui_client_state/rail_pins.rs`, `gui_core/gui_library/command.rs`, `dispatch.rs`, `bridge/library.rs`), and clear it in `gui_core/gui_settings/reset.rs`. Tests: pin appends and unpin removes; reset empties.
-- [ ] 3.3 Save and restore the pins in a new `gui_core/gui_library/launch/rail.rs`. Tests: a pin of an absent library stays saved and gives no frame entry; a second restore does not undo an unpin.
-- [ ] 3.4 Carry the resolved pins on `GuiLibrarySection` (`bridge/frame/library.rs`, `gui_core/gui_library/section.rs`). Test: the frame holds the pins in pin order.
+- [x] 3.1 Add `rail_pins` to `GuiLaunchState` (`crates/mbv-config/src/gui_launch_state.rs`, `lib.rs`). Test in the crate's public-API tests: order survives a round trip, and a file without the field loads.
+- [x] 3.2 Add the pin store and `GuiLibraryCommand::ToggleRailPin` (`gui_core/gui_client_state/rail_pins.rs`, `gui_core/gui_library/command.rs`, `dispatch.rs`, `bridge/library.rs`), and clear it in `gui_core/gui_settings/reset.rs`. Tests: pin appends and unpin removes; reset empties.
+- [x] 3.3 Save and restore the pins in a new `gui_core/gui_library/launch/rail.rs`. Tests: a pin of an absent library stays saved and gives no frame entry; a second restore does not undo an unpin.
+- [x] 3.4 Carry the resolved pins on `GuiLibrarySection` (`bridge/frame/library.rs`, `gui_core/gui_library/section.rs`). Test: the frame holds the pins in pin order.
 
 ## 4. The rail
 
