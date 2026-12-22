@@ -450,12 +450,10 @@ impl SectionLedger {
         let snapcast = core.gui_snapcast_frame();
         core.gui_snapcast_request_stream_art(&snapcast);
         let app = core.app();
-        // The GUI-only facts (gui-art-player-overlay design D5, D7): the
-        // auto-hide preference the core owns, and whether the shown local
-        // queue can start while nothing plays. Both are core reads.
+        // The GUI-only fact (gui-art-player-overlay design D5): the auto-hide
+        // preference the core owns. A core read.
         let controls = GuiPlayerControls {
             auto_hide: core.gui_player_auto_hide(),
-            can_start: app.shown_queue_can_start(),
         };
         self.playback.adopt(GuiQueuePlayback {
             artwork,

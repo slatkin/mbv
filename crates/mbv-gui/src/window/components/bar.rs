@@ -52,7 +52,7 @@ pub use field::BarField;
 pub use paint::{
     BarFilter, BarGap, BarGlyph, BarGroup, BarHint, BarIcon, BarInk, BarMark, BarPill, BarText,
 };
-pub use popup::{BarMenu, BarMenuKind, BarSwitcher};
+pub use popup::{BarMenu, BarSwitcher};
 pub use tabs::{BarSegmentProps, BarTab, BarTabsProps};
 
 /// One bar's look: the band values the stylesheet sets at the bar's `data-bar`

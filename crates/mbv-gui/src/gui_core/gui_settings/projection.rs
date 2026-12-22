@@ -19,6 +19,7 @@ use mbv_client_core::state::shell_reads::SetupFormDraft;
 use mbv_core::service_runtime::ServiceState;
 
 use super::GuiSettingsState;
+use super::library_icons::GuiSettingsLibraryIconProjection;
 
 /// The value settings the GUI picks from a list (`add-gui-settings-screen`
 /// design D13): the subtitle mode and the two language preferences. This is the
@@ -143,17 +144,19 @@ impl From<(String, Option<String>)> for GuiSettingsRouteDeviceProjection {
     }
 }
 
-/// The Library section's content (design D9): its F2 choice rows, the routable
-/// libraries with their assigned devices, the selected library, and that
-/// library's candidate devices once `routeDevices` ran for it. The
-/// `LibraryRoutes` F2 row is absent: its TUI popup's work lives inline here,
-/// and its activation would raise an overlay the GUI drops.
+/// The Library section's content (design D9, and `add-miniview-navigation-rail`
+/// design D6 for the icons): its F2 choice rows, the routable libraries with
+/// their assigned devices, the selected library, that library's candidate
+/// devices once `routeDevices` ran for it, and the presented libraries with
+/// their icons. The `LibraryRoutes` F2 row is absent: its TUI popup's work lives
+/// inline here, and its activation would raise an overlay the GUI drops.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiSettingsLibraryProjection {
     pub rows: Vec<GuiSettingsRowProjection>,
     pub routes: Option<Vec<GuiSettingsRouteProjection>>,
     pub selected: Option<String>,
     pub devices: Option<Vec<GuiSettingsRouteDeviceProjection>>,
+    pub icons: Vec<GuiSettingsLibraryIconProjection>,
 }
 
 /// The attempt a setup form runs (change `unify-service-setup-lifecycle`,
@@ -635,10 +638,12 @@ impl GuiCore {
         })
     }
 
-    /// The Library section's content (design D9): its F2 choice rows, the
-    /// routable libraries, the selected library, and that library's candidate
-    /// devices. The front end sends `routeDevices` when the user selects a
-    /// library, and `assignRoute` for the device the user picks.
+    /// The Library section's content (design D9, design D6 of
+    /// `add-miniview-navigation-rail`): its F2 choice rows, the routable
+    /// libraries, the selected library, that library's candidate devices, and
+    /// the presented libraries with their icons. The front end sends
+    /// `routeDevices` when the user selects a library, `assignRoute` for the
+    /// device the user picks, and `setLibraryIcon` for an icon choice.
     #[must_use]
     pub fn gui_settings_library(&self) -> GuiSettingsLibraryProjection {
         let state = self.gui_settings();
@@ -647,6 +652,7 @@ impl GuiCore {
             routes: state.and_then(|state| state.routes.clone()),
             selected: state.and_then(|state| state.route_selection.clone()),
             devices: state.and_then(|state| state.route_devices.clone()),
+            icons: self.gui_settings_library_icons(),
         }
     }
 }

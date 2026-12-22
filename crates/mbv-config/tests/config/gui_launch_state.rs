@@ -8,8 +8,9 @@
 //! name still loads.
 
 use mbv_config::{
-    GuiDestinationCollections, GuiLaunchCollectionTarget, GuiLaunchIncomingDays,
-    GuiLaunchIncomingWindow, GuiLaunchState, GuiLaunchViewMode, TabIdentity, first_launch,
+    GUI_LAUNCH_STATE_VERSION, GuiDestinationCollections, GuiLaunchCollectionTarget,
+    GuiLaunchIncomingDays, GuiLaunchIncomingWindow, GuiLaunchState, GuiLaunchViewMode, GuiRailPin,
+    TabIdentity, first_launch,
 };
 use mbv_queue::ServiceKind;
 
@@ -208,4 +209,48 @@ fn gui_launch_state_loads_view_modes_written_under_the_old_field_name() {
 
     assert_eq!(loaded.view_modes, state.view_modes);
     assert_eq!(loaded.view_modes.len(), 1);
+}
+
+/// The pins a rail holds, in rail order: the Queue first, then a destination,
+/// then Playlists (`add-miniview-navigation-rail` design D5).
+fn rail_pins() -> Vec<GuiRailPin> {
+    vec![
+        GuiRailPin::Queue,
+        GuiRailPin::Destination {
+            destination: homevideos_destination("lib-pinned"),
+        },
+        GuiRailPin::Playlists,
+    ]
+}
+
+/// A launch location holding a pinned window's rail.
+fn location_with_rail_pins() -> GuiLaunchState {
+    GuiLaunchState {
+        rail_pins: rail_pins(),
+        ..first_launch()
+    }
+}
+
+/// The rail paints its pins in the order the file saved them, so a round trip
+/// of Queue, a destination, and Playlists keeps that order (design D5).
+#[test]
+fn gui_launch_state_round_trips_rail_pins_in_saved_order() {
+    let state = location_with_rail_pins();
+
+    let written = serde_json::to_value(&state).expect("the location serializes");
+    let loaded: GuiLaunchState = serde_json::from_value(written).expect("the location loads");
+
+    assert_eq!(loaded.rail_pins, rail_pins());
+}
+
+/// A file an earlier build wrote without `rail_pins` still loads, as no saved
+/// pin (design D5: the version is not bumped).
+#[test]
+fn gui_launch_state_without_rail_pins_loads_as_no_saved_pin() {
+    let loaded: GuiLaunchState =
+        serde_json::from_str(r#"{"version":1,"destination":{"type":"home"}}"#)
+            .expect("an older launch file loads");
+
+    assert_eq!(loaded.rail_pins, Vec::new());
+    assert_eq!(loaded.version, GUI_LAUNCH_STATE_VERSION);
 }

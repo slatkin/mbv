@@ -336,9 +336,8 @@ impl std::fmt::Debug for ControlRowProps {
 /// left and the elapsed and `−remaining` clocks at its right. The stage's
 /// bottom layer paints the rows over the artwork at the measured
 /// `--player-scale`, and the no-image column paints them under its chips
-/// line at full size (design D3, D6). The stopped state paints them alone
-/// (design D7); the scrubber then paints its empty track, because the
-/// playhead predicts no progress.
+/// line at full size (design D3, D6). A loaded item the shown queue cannot name
+/// paints them alone, with no title.
 #[component]
 pub fn ControlRow(props: ControlRowProps) -> Element {
     let playhead = consume_context::<Playhead>();

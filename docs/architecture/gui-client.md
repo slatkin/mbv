@@ -195,7 +195,7 @@ writes the state when a re-create commits (`WindowEvent::PinCommitted`: a pin
 sets the Queue view with the Queue pick, an unpin sets `Unpinned`), when a
 section batch carries an accepted user play (Queue view, Queue pick) or a
 collapse turned on (Queue view, pick kept), and on an unguarded focus loss
-(Queue view, pick kept). The header destination press writes it through the
+(Queue view, pick kept). The header or rail press writes it through the
 pure rule `pinned_header_press` in `pin/state.rs`, and the edge handle writes
 it through `pinned_drag_snap` in `pin/edge_handle.rs`. The pick effects
 (`src/window/app/pinned_pick.rs`) write the Library pick when the Playlists or
@@ -230,7 +230,7 @@ The transitions, as the drain, the header, and the edge handle apply them:
 | Re-create commit, unpin | Any | `Unpinned` |
 | Header destination press | Queue view | Queue view, Library pick |
 | Header destination press on the browsed destination | Queue view | Queue view, Queue pick |
-| Dropdown's `Queue` row press | Queue view | Queue view, Queue pick |
+| Rail's Queue section press | Queue view | Queue view, Queue pick |
 | Playlists or Snapcast screen opens | Queue view, Queue pick | Queue view, Library pick |
 | Header destination press, active destination | Full view | Queue view, pick kept |
 | Header destination press, other destination | Full view | Full view |
@@ -897,6 +897,32 @@ text. The autosave and dirty pills map to their Lucide icons in the
 component (`SaveCheck` and `SaveOff`); the queue's source text paints plain
 label text with no leading icon, as the canvas draws it.
 
+The Library icons have one owner. `GuiLibraryIcon`
+(`src/gui_core/gui_library/library_icon.rs`) is one enum over the Library types,
+the app's sections, and the Service marks. The GUI's core mints it from the
+collection type or from the destination, so no window file names a destination
+or a collection type, and the Library section's tab frame carries it
+(`GuiLibraryTabFrame.icon`). CONTROL paints it as one `ControlGlyph::Library`,
+over the same Lucide and simple-icons paths as the rest. The top bar's tab
+paints it before its name, in the tab's own ink, at 16 px with an 8 px gap, and
+the tab's measured width adds those 24 px, so the strip's overflow stays right.
+The navigation rail's section buttons paint the same icon.
+
+The user may choose another icon for one library. Every icon carries a stable
+text key, and a choice is saved by library identity in the `[library_icons]`
+table of `config.toml` as `"<service>:<library id>" = "<icon key>"`. The value
+is text, so an icon key this build does not know stays saved and paints the
+automatic icon. The choice is a Settings value: it survives a restart, and
+Reset UI State does not clear it. An aggregate destination is one entry, keyed
+by its lead library's identity. `App::set_library_icon` is the one intent that
+sets or clears an entry, and it saves that one entry merged into the table the
+file holds, so two windows that each choose a library's icon keep both choices.
+The tab projection
+(`src/gui_core/gui_library/tabs.rs`) reads it through `destination_icon`, so one
+choice paints the rail's section button and the tab alike. The Settings card
+and the tab projection mint the key with one function, `library_icon_key`, so
+the choice one writes is the key the other reads.
+
 ## Hover tooltips
 
 Blitz paints no browser tooltip for the HTML `title` attribute, so the window
@@ -1077,19 +1103,96 @@ height below 520 px paints the compact strip: the 96×54 still, the title,
 the parent line, play/pause, next, and a thin progress line. Its next-item
 line reads `GuiQueueSummary.nextTitle`, which the core resolves from the
 queue rather than from the painted rows, because the strip paints no queue
-list. The `q` toggle (`GuiPanelToggles.queueFolded`) paints the expanded
-artboard with the queue replaced by its one-line summary. A height of zero
-reads as "not measured yet" and paints the expanded artboard, so a restart
-does not flash a strip. `src/window/components/panel.rs` holds the artwork
-above the state branches, because a frame re-carries it only when it
-changed: a state that mounts on a later frame paints the value the expanded
-artboard already adopted.
+list. The strip is the player panel's block, so it paints only while the
+player holds an item (`painted_state`, `src/window/components/panel.rs`).
+With nothing playing — idle, stopped, finished, or no current item — the panel
+paints the expanded artboard instead and the queue takes the rows the strip
+would hold, as the idle collapse of `queue-playback-panel` requires in a
+queue-visible layout. The
+`q` toggle (`GuiPanelToggles.queueFolded`) paints the expanded artboard with
+the queue replaced by its one-line summary. A height of zero reads as "not
+measured yet" and paints the expanded artboard, so a restart does not flash
+a strip. `src/window/components/panel.rs` holds the artwork above the state
+branches, because a frame re-carries it only when it changed: a state that
+mounts on a later frame paints the value the expanded artboard already
+adopted.
 
 The window sets a 400×200 logical-pixel floor, the Tauri build's
 `minWidth`/`minHeight` (`tauri.conf.json`): `window/launch.rs` builds the
 window attributes with `with_min_surface_size`, so a floating window cannot be
 dragged below the size at which the compact strip lays out. A tiling manager
 may impose a larger floor; that floor is the compositor's, not the window's.
+
+## The navigation rail
+
+The miniview's navigation rail
+(`src/window/components/navigation_rail.rs`) is the one column of icon buttons
+at the left of the shown panel, under the toolbar: the
+[*Navigation rail*](../../CONTEXT.md#navigation-rail). It reaches every section,
+keeps the pinned sections in view, and holds the sections that do not fit in
+rotating sets.
+
+A mount names where the rail sits and how tall it is. The paint reads no layout
+of its own. The rail mounts in three places, always left of the content:
+
+| State | Mount |
+| --- | --- |
+| Queue, or the folded queue | beside the queue box, under the toolbar and above the footer (`src/window/components/panel.rs`) |
+| Compact strip | beside the strip and the toolbar, at full height (the same file) |
+| Mini Library view and *Mini browse* | beside the Library column, under the toolbar (`src/window/app/render.rs`) |
+
+The window root's gate decides the mount (`library_rail_shows` and
+`queue_rail_shows`, `src/window/app/views.rs`): the rail shows in the Mini
+arrangement and in the pinned Queue view, and it shows in no other place — not
+in the Narrow or Wide arrangements, not in the Full view, not on the Settings
+screen, and not while the panel is collapsed to its own rail. A height that
+moves by half a pixel or less writes nothing, as on every measured box in the
+window. The rail takes 52 px of the column at all times, so no rail press
+changes the Queue's size.
+
+The sections are the Queue, then each presented destination in tab order, then
+Playlists. They come from the tabs the top bar already holds, with the Library
+section's own active tab and pins (`RailFacts`, `rail_facts`), so the bar and
+the rail cannot name different destinations, and a
+section press runs the shared path in
+`src/window/components/library_section.rs` and reports as the bar's own press
+does. The 52 px column holds no text, so each button carries the section's full
+name as its accessible name and as its tooltip. A press shows the section. A
+right press pins the section, or unpins it, and sends the core's
+`GuiLibraryCommand::ToggleRailPin`; the press stops at the button, so the root
+receives none. A press opens no menu, panel, or list outside the rail. The
+button of the shown section carries the current mark, and while the shown
+section is in a set that is out of view, the overflow button carries it
+instead.
+
+Pinned sections lead the rail in pin order, each with a pin mark, and a divider
+separates them from the rest. No divider shows while no pinned section shows. A
+pin change returns the rail to its first set and changes no shown section. A
+pin survives a restart: the core saves it by stable library identity in the
+launch file's `rail_pins` (`GuiRailPin`,
+`crates/mbv-config/src/gui_launch_state.rs`), which keeps the file's version,
+and a Reset UI State clears the pins. A pin that names no presented destination
+paints nothing and stays saved, as a saved sort does.
+
+`overflow.rs` holds the rail's arithmetic as pure functions with no layout read.
+The slot height is a third of the rail's height, held between 28 px and 46 px,
+and a rail always holds at least two slots. The count reads three numbers: the
+sections T, the slots N, and the pins K. While T is at most N, every section
+shows and no overflow button shows. Otherwise the last slot is the overflow
+button, the first min(K, N - 2) pinned sections show, and the other sections
+rotate through sets. A pinned section that does not fit leads the rotating
+group, and the pinned sections that show keep their place. A press on the
+overflow button shows the next set and wraps to the first. The shown set index
+is the window's (`LibraryUiState.rail_set_index`,
+`src/window/library/state.rs`), because the rail unmounts when the Queue and a
+library swap, and each paint holds the index within the set count the paint
+resolved.
+
+The colours are theme tokens: `--canvas-library-column` for the fill,
+`--canvas-text` for the symbol, `--canvas-accent` with `--canvas-dim` for the
+current section, and `--ef-bg4` for the divider. The pointer fill is solid,
+because a transparent veil over the rail's own fill leaves an icon on an empty
+column unread. The rail carries the Library pointer zone, as the top bar does.
 
 ## The player panel and the queue
 
@@ -1252,21 +1355,24 @@ next at its left and the elapsed and `−remaining` clocks at its right, all
 as solid Lucide shapes with the availability that the colour carries. The top layer's
 chips line holds the video stream's resolved label, and the audio and
 subtitle chips, each opening its `trackPopover` overlay with the choices and
-the chosen one marked. The control rows paint while the title shows, and the
-stopped state paints them without one (below).
+the chosen one marked. The control rows paint while the player holds an item,
+with the title above them or without one (below).
 
 The stage and the no-image column are the panel's two arrangements (design
 D6). When the active item's art is `Placeholder` or absent, the panel paints
 no artwork box at all: under the header it shows the chips line, then the
 control rows at scale 1.0 — always visible, whatever the auto-hide setting —
 then the title. The panel's right-click menu still carries the auto-hide
-entry and its setting. The stopped state (design D7) shows the control rows
-without a title: while a shown local queue holds slots and nothing plays,
-the frame's `can_start` fact is true while `now_playing_title` is `None`,
-and the panel paints, under the header, only the control rows at scale 1.0 —
-no stage, no chips line, no title — with the scrubber's empty track, which
-resolves no seek while nothing plays. A shown peer queue and an empty shown
-local queue leave `can_start` false, so no control rows paint.
+entry and its setting. A loaded item the shown queue cannot name paints the
+control rows without a title: the block then shows, under the header, only the
+control rows at scale 1.0 — no stage, no chips line, no title.
+
+The block paints nothing at all while the player holds no item, in every view
+and every layout: the panel mounts it only while the frame's `shown` fact holds
+(`Panel`, `src/window/components/panel.rs`), so a stopped, finished, or empty
+player paints no seek bar, no transport, no clocks, no still, and no title, and
+the queue takes those rows (user report 2026-12-22; `queue-playback-panel` *Idle
+collapse in queue-visible layouts*). A paused item keeps the block.
 
 The Queue panel's recessed box sits below the player block on the
 `queuePanel` fill, with its header row, its rows, and its bottom spacer. The
@@ -1788,7 +1894,10 @@ paints in the panel row below it, so no screen of the window hides the bar. It
 paints the Home icon and
 one tab per presented Service library destination — its Home icon opens
 Home — and the Settings control at its right end; it carries the Library
-pointer zone, so a key pressed over it routes as over the Library column.
+pointer zone, so a key pressed over it routes as over the Library column. In the
+Mini arrangement the bar's title slot carries the name of the shown section in
+the tab strip's place, and the [*Navigation rail*](../../CONTEXT.md#navigation-rail)
+lists the sections (*The arrangement* below).
 A destination press closes the Settings screen if it shows
 (`GuiCore::open_gui_library_position`), so the screen a tab names shows instead
 of a window the user cannot see.
@@ -2370,11 +2479,13 @@ destination active and shows the Library in place of the Queue; while the
 Library shows, a press on the already active destination's own control — its
 tab, or the Home icon while the Home content is present — puts the Queue
 back, and a press on a different destination keeps the Library showing.
-In Mini the header paints the destination tabs as one dropdown in the tab
-strip's place (`LibraryTopBar`'s `mini` prop, over the shared
-`LibraryDropdown` with the radio marker; its open fact is
-`LibraryUiState.destinations`): a row press is the tab's press, so the view
-switch above applies unchanged, and the Home and Playlists icons stay.
+In Mini the header paints no tab strip and no dropdown: the bar's title slot
+carries the name of the section the panel shows (`LibraryTopBar`'s `mini`
+prop). The title names the Queue while the Queue column shows, the Playlists
+screen while it shows, and the active destination's label, or `Libraries` while
+none of them does. The Home icon stays beside it. Every section is one press
+away on the [*Navigation rail*](../../CONTEXT.md#navigation-rail), whose
+section press is the tab's press, so the view switch above applies unchanged.
 Outside Mini the view is unaffected: every other arrangement paints both
 columns. Narrow mounts both panels, and
 the row menu's View Detail entry opens the Hero as an overlay over the list;
@@ -2554,7 +2665,8 @@ do. `src/bridge/settings.rs` translates the wire variants and
 each one through the existing `App` method, so the TUI's own paths do not
 change. The variants are `open`, `close`, `selectSection` (`section`), `activate`
 (`setting`, the `SettingKey` name), `setValue` (`setting`, `value`), `applyChoices` (`kind`, `selected`),
-`assignRoute` (`library`, `endpoint` or none), `setupSave` (`service`,
+`assignRoute` (`library`, `endpoint` or none), `setLibraryIcon` (`library`,
+`icon` or none), `setupSave` (`service`,
 `fields`), `setupTest` (`service`, `fields`), `serviceAction` (`action`),
 `feedAdd` (`name`, `url`, `kind`), `feedEdit` (`url`, `name`, `kind`),
 `feedRemove` (`url`),
@@ -2620,6 +2732,16 @@ and a drop past the "Not ranked" heading removes. Its keys are window-local and
 not rebindable: Up and Down move the content cursor, Alt+K and Alt+J move the
 cursor's row one place, and Enter ranks an unranked device last or unranks a
 ranked one.
+
+The Library section's Library icons card lists each presented library with the
+icon it shows before its name. A press on a library lists its choices in place:
+Automatic first, then every icon in `GuiLibraryIcon::ALL` — the type and
+section icons, the general icons, and the Service marks — with the library's
+current choice marked, and a second press closes the list.
+One list is open at a time. A choice sends `setLibraryIcon`, applies at once to
+the rail and the tab bar, and Automatic clears the saved entry. An aggregate
+destination is one row, and Queue, Playlists, and Feeds paint no row. The card
+paints nothing while no library is presented.
 
 Every Service page's setup is one form, and one field-value list per setup
 card is all the window holds (`EMBY_SETUP_RULES`, `AUDIOBOOKSHELF_SETUP_RULES`,

@@ -588,3 +588,21 @@ fn the_window_paints_no_non_finite_geometry(#[case] screen: Screen) {
         scene.commands.len()
     );
 }
+
+/// Contract (`add-miniview-navigation-rail` spec *The miniview shows a
+/// navigation rail*, its absence rule): the Settings screen paints no
+/// navigation rail. The root paints no panel column while a screen takes the
+/// row, so this reads the screen's own markup — the part the fixture composes.
+#[test]
+fn the_settings_screen_paints_no_navigation_rail() {
+    let mut fixture = Fixture::built(Screen::Settings);
+    fixture.settle();
+
+    assert!(
+        matches!(
+            fixture.doc.inner().query_selector("[data-navigation-rail]"),
+            Ok(None)
+        ),
+        "the Settings screen painted a navigation rail"
+    );
+}

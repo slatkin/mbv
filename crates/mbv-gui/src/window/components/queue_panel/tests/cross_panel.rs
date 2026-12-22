@@ -22,10 +22,7 @@ fn the_stage_carries_the_auto_hide_and_playing_attributes_only_while_they_hold()
     let mut playhead = fixture.playhead.clone();
     let mut sections = fixture.sections.clone();
     let mut playing_frame = playing();
-    playing_frame.controls = GuiPlayerControls {
-        auto_hide: true,
-        can_start: false,
-    };
+    playing_frame.controls = GuiPlayerControls { auto_hide: true };
     fixture.in_runtime(move || {
         sections.playback.set(playing_frame);
         playhead.stamp(anchor);
@@ -48,10 +45,7 @@ fn the_stage_carries_the_auto_hide_and_playing_attributes_only_while_they_hold()
     placeholder.artwork = Some(GuiArtRef::Placeholder {
         src: "mbv-art://localhost/card/k".to_owned(),
     });
-    placeholder.controls = GuiPlayerControls {
-        auto_hide: true,
-        can_start: false,
-    };
+    placeholder.controls = GuiPlayerControls { auto_hide: true };
     fixture.in_runtime(move || sections.playback.set(placeholder));
 
     assert!(!fixture.presents("[data-target='visualSlot']"));

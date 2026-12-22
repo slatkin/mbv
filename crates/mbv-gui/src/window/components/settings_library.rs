@@ -8,6 +8,12 @@
 //! device with no direct-connect endpoint paints disabled: it is not currently
 //! routable, so a press on it assigns nothing.
 //!
+//! The icon card follows (`add-miniview-navigation-rail` design D6): each
+//! presented library with its icon before its label, and, while its row's list
+//! is open, Automatic and then every icon choice in place — the card opens a
+//! library's choices as the routes card opens a library's devices, and the
+//! open row is window state.
+//!
 //! The rows are SETTINGS ROW entry data and the choice rows its grid; this
 //! component keeps the frame and the press. The rows items come from
 //! `settings_rows::rows_items` — the same function the Playback and Display
@@ -18,6 +24,9 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::GuiSettingsContent;
+use crate::bridge::frame::settings::library::GuiSettingsLibraryIcon;
+use crate::gui_core::GuiLibraryIcon;
+use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::settings_row::{
     SettingsCardBlock, SettingsCardData, SettingsEntryAction, SettingsEntryData,
 };
@@ -47,10 +56,12 @@ pub fn SettingsLibrary() -> Element {
         routes,
         selected,
         devices,
+        icons,
     } = &frame.content
     else {
         return rsx! {};
     };
+    let open_icons = settings.ui.cloned().open_library_icons;
 
     let mut items = rows_items(
         rows,
@@ -120,6 +131,45 @@ pub fn SettingsLibrary() -> Element {
         );
     }
 
+    // The icon card (`add-miniview-navigation-rail` design D6): every presented
+    // library with its icon before its label, then — while its own list is open
+    // — Automatic and every icon choice in place, the current one marked.
+    let mut icon_body: Vec<SettingsCardBlock> = Vec::new();
+    for entry in icons {
+        let id = entry_id::library_icon(&entry.library);
+        let row = SettingsEntryData::new(id.clone(), entry.label.clone(), onpress)
+            .glyph(ControlGlyph::Library(entry.icon))
+            .cursor(cursor_id.as_deref() == Some(id.as_str()));
+        icon_body.push(SettingsCardBlock::Entry(SettingsEntryAction {
+            entry: row,
+            action: None,
+        }));
+        if open_icons.as_deref() != Some(entry.library.as_str()) {
+            continue;
+        }
+        icon_body.push(icon_choice_row(None, entry, onpress, cursor_id.as_deref()));
+        icon_body.extend(
+            GuiLibraryIcon::ALL
+                .iter()
+                .map(|icon| icon_choice_row(Some(*icon), entry, onpress, cursor_id.as_deref())),
+        );
+    }
+
+    if !icons.is_empty() {
+        items.push(
+            SettingsPageItem::card(
+                "icons",
+                SettingsCardData {
+                    title: Some("Library icons".to_owned()),
+                    rows: true,
+                    body: icon_body,
+                    ..SettingsCardData::default()
+                },
+            )
+            .full_row(),
+        );
+    }
+
     rsx! {
         SettingsPage {
             items,
@@ -127,4 +177,37 @@ pub fn SettingsLibrary() -> Element {
             attrs: vec![Attribute::new("data-settings-library", "", None, false)],
         }
     }
+}
+
+/// One choice of `library`'s open icon list (`add-miniview-navigation-rail`
+/// design D6): the icon's glyph and its name — the key text Settings saves,
+/// which the row also names itself with, as the window's icon buttons do — or
+/// Automatic's text alone, marked while the library shows that choice.
+fn icon_choice_row(
+    icon: Option<GuiLibraryIcon>,
+    library: &GuiSettingsLibraryIcon,
+    onpress: Callback<String>,
+    cursor_id: Option<&str>,
+) -> SettingsCardBlock {
+    let id = entry_id::library_icon_choice(&library.library, icon.map(GuiLibraryIcon::key));
+    let current = if library.saved {
+        Some(library.icon) == icon
+    } else {
+        icon.is_none()
+    };
+    let label = icon.map_or_else(|| "Automatic".to_owned(), |icon| icon.key().to_owned());
+    let mut row = SettingsEntryData::new(id.clone(), label, onpress)
+        .indent(true)
+        .marked(current)
+        .cursor(cursor_id == Some(id.as_str()));
+    if let Some(icon) = icon {
+        row = row.glyph(ControlGlyph::Library(icon)).attrs(vec![
+            Attribute::new("aria-label", icon.key(), None, false),
+            Attribute::new("data-tooltip", icon.key(), None, false),
+        ]);
+    }
+    SettingsCardBlock::Entry(SettingsEntryAction {
+        entry: row,
+        action: None,
+    })
 }

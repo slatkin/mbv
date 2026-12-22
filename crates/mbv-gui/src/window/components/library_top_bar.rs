@@ -17,11 +17,13 @@
 //! shows the Library in place of the Queue while the Mini arrangement holds
 //! (design D8).
 //!
-//! In the Mini arrangement the destination tabs paint as one dropdown in the
-//! strip's place (user request 2026-11-25): the trigger names the current tab,
-//! and its rows are the same tabs in the same order. QUEUE leads the rows, and
-//! the trigger and QUEUE row show while the Queue column shows (user request
-//! 2026-12-19). The Home and Playlists icons stay beside it.
+//! In the Mini arrangement the strip's place shows the title instead: the name
+//! of the section the panel shows, while the navigation rail lists the sections
+//! (`add-miniview-navigation-rail` design D3). The title names Queue while the
+//! Queue column shows, the Playlists screen while it shows, and the active
+//! destination's tab, or `Libraries` while none of them does. The Home icon
+//! stays beside it, and Mini paints no Playlists icon: the rail presses every
+//! section there.
 //!
 //! The Search control sits at the bar's right end, before the Settings
 //! control (user request 2026-11-19). It paints a Search icon at rest, and the
@@ -40,9 +42,8 @@
 //!
 //! Every part of the bar is BAR BASE data: the Home, Playlists, and Settings
 //! routes and the Snapcast shortcut are icon controls, the tab strip is the
-//! bar's tab slot with its
-//! overflow window, the Mini dropdown is a menu slot, and the Search control is
-//! the bar's one stateful content slot.
+//! bar's tab slot with its overflow window, the Mini title is the bar's title
+//! slot, and the Search control is the bar's one stateful content slot.
 //!
 //! The Pin control sits beside the Settings control while a panel host is in
 //! context (`gui-pin-window` design D7). Its press sends the re-dock request
@@ -59,17 +60,15 @@ use blitz_shell::{BlitzShellEvent, BlitzShellProxy};
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::GuiLibraryTabFrame;
-use crate::bridge::playlists::GuiPlaylistsCommand;
 use crate::bridge::settings::GuiSettingsCommand;
-use crate::gui_core::GuiSnapcastCommand;
+use crate::gui_core::{GuiLibraryIcon, GuiSnapcastCommand};
 use crate::window::app::SnapcastToggleFacts;
 use crate::window::components::bar::{
-    Bar, BarIcon, BarLook, BarMenu, BarMenuKind, BarSlot, BarTab, BarTabsProps,
+    Bar, BarIcon, BarLook, BarSlot, BarTab, BarTabsProps, BarText,
 };
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
-use crate::window::components::library_dropdown::LibraryDropdownProps;
-use crate::window::components::popup::menu::entry::{MenuEntry, MenuMark, chosen_flags};
+use crate::window::components::library_section::{open_destination, open_playlists};
 use crate::window::components::snapcast::CONNECT_TO_SNAPSERVER_LABEL;
 use crate::window::launch::ShellCommand;
 use crate::window::library::state::LibraryState;
@@ -85,11 +84,13 @@ use crate::window::sections::Sections;
 /// before the press, which is the active fact its press reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HeaderPress {
-    /// A destination tab, or the Home icon at [`HOME_POSITION`].
+    /// A destination tab, the navigation rail's destination section, or the
+    /// Home icon at [`HOME_POSITION`].
     Destination(usize),
-    /// The Playlists icon, with whether its screen shows before the press.
+    /// The Playlists icon or the rail's Playlists section, with whether the
+    /// screen shows before the press.
     Playlists { screen_shows: bool },
-    /// The Mini destination dropdown's QUEUE row.
+    /// The Queue column, which the navigation rail's Queue section presses.
     Queue,
 }
 
@@ -138,163 +139,42 @@ pub struct LibraryTopBarProps {
     /// the Mini arrangement holds, and the active control puts the Queue back.
     #[props(default)]
     pub on_destination_opened: Option<Callback<HeaderPress>>,
-    /// Whether the Mini arrangement holds: the tabs paint as one dropdown.
+    /// Whether the Mini arrangement holds: the tabs' place shows the title.
     #[props(default)]
     pub mini: bool,
-    /// Whether the Queue view shows in Mini: the destination dropdown marks
-    /// QUEUE and its trigger names it.
+    /// Whether the Queue column shows in Mini: the title names Queue. The rail
+    /// marks the section.
     #[props(default)]
     pub queue_active: bool,
 }
 
-/// The destination dropdown's trigger label while no tab is current (Home,
-/// or a screen other than Playlists).
-const DESTINATIONS_LABEL: &str = "Libraries";
+/// The Mini title's name while no supported section shows: Home, or a screen
+/// other than Playlists.
+const LIBRARIES_LABEL: &str = "Libraries";
 
-/// Key for the Playlists entry inside the Mini destination dropdown.
-const PLAYLISTS_DROPDOWN_KEY: &str = "playlists";
-
-/// Key for the Queue entry inside the Mini destination dropdown.
-const QUEUE_DROPDOWN_KEY: &str = "queue";
-
-/// One destination row, marked as the selected radio row.
-fn destination_row(label: String, key: String, selected: bool) -> MenuEntry {
-    let row_key = key.clone();
-    MenuEntry {
-        label,
-        key: Some(key),
-        mark: Some(MenuMark::Radio(selected)),
-        mark_attrs: vec![Attribute::new(
-            "data-library-destinations-mark",
-            "",
-            None,
-            false,
-        )],
-        flags: chosen_flags(selected),
-        attrs: vec![Attribute::new(
-            "data-library-destinations-row",
-            row_key,
-            None,
-            false,
-        )],
-        ..MenuEntry::default()
+/// The Mini arrangement's title (design D3): the section the pane behind the
+/// rail shows, named as the rail's own button names it.
+fn section_title(
+    tabs: &[GuiLibraryTabFrame],
+    current_tab: Option<usize>,
+    queue_active: bool,
+    playlists_active: bool,
+) -> String {
+    if queue_active {
+        return "Queue".to_owned();
     }
-}
-
-/// The destination dropdown's rows: Queue first, then one per tab in catalog
-/// order, then Playlists (since the Playlists icon is hidden in Mini view).
-fn destination_rows(
-    tabs: &[GuiLibraryTabFrame],
-    current_tab: Option<usize>,
-    queue_active: bool,
-    playlists_active: bool,
-) -> Vec<MenuEntry> {
-    let mut entries = Vec::with_capacity(tabs.len() + 2);
-    entries.push(destination_row(
-        "Queue".to_owned(),
-        QUEUE_DROPDOWN_KEY.to_owned(),
-        queue_active,
-    ));
-    entries.extend(tabs.iter().map(|tab| {
-        let selected = !queue_active && !playlists_active && Some(tab.position) == current_tab;
-        destination_row(tab.label.clone(), tab.position.to_string(), selected)
-    }));
-    entries.push(destination_row(
-        "Playlists".to_owned(),
-        PLAYLISTS_DROPDOWN_KEY.to_owned(),
-        !queue_active && playlists_active,
-    ));
-    entries
-}
-
-/// The Mini arrangement's destination dropdown, in the tab strip's place: a
-/// row press opens that destination (or Playlists), and closes the popover.
-fn destinations_dropdown(
-    library: &LibraryState,
-    tabs: &[GuiLibraryTabFrame],
-    current_tab: Option<usize>,
-    queue_active: bool,
-    playlists_active: bool,
-    on_destination_opened: Option<Callback<HeaderPress>>,
-) -> BarMenu {
-    let label = if queue_active {
-        "Queue".to_owned()
-    } else if playlists_active {
-        "Playlists".to_owned()
-    } else {
-        tabs.iter()
-            .find(|tab| Some(tab.position) == current_tab)
-            .map_or_else(|| DESTINATIONS_LABEL.to_owned(), |tab| tab.label.clone())
-    };
-    let open = library.ui.cloned().destinations.is_open();
-    let toggle_library = library.clone();
-    let on_toggle = Callback::new(move |()| toggle_library.toggle_destinations_dropdown());
-    let inside_library = library.clone();
-    let on_inside_press = Callback::new(move |()| inside_library.close_library_row_menu());
-    let select_library = library.clone();
-    let on_select = Callback::new(move |key: String| {
-        select_library.close_destinations_dropdown();
-        if key == QUEUE_DROPDOWN_KEY {
-            // A destination row closes the Playlists screen before its view
-            // opens; QUEUE does the same.
-            select_library.link.playlists(GuiPlaylistsCommand::Close);
-            if let Some(opened) = on_destination_opened {
-                opened.call(HeaderPress::Queue);
-            }
-            return;
-        }
-        if key == PLAYLISTS_DROPDOWN_KEY {
-            open_playlists(&select_library, playlists_active, on_destination_opened);
-            return;
-        }
-        let Ok(position) = key.parse::<usize>() else {
-            return;
-        };
-        open_destination(&select_library, position, on_destination_opened);
-    });
-    BarMenu::new(LibraryDropdownProps {
-        label,
-        open,
-        entries: destination_rows(tabs, current_tab, queue_active, playlists_active),
-        aria_label: "Library destination",
-        trigger_attr: "data-library-destinations-trigger",
-        menu_attr: "data-library-destinations-menu",
-        filter: None,
-        on_toggle,
-        on_select,
-        on_inside_press,
-        align_end: false,
-    })
-    .kind(BarMenuKind::Tabs)
-    .attrs(vec![Attribute::new(
-        "data-library-tabs-menu",
-        "",
-        None,
-        false,
-    )])
+    if playlists_active {
+        return "Playlists".to_owned();
+    }
+    tabs.iter()
+        .find(|tab| Some(tab.position) == current_tab)
+        .map_or_else(|| LIBRARIES_LABEL.to_owned(), |tab| tab.label.clone())
 }
 
 /// Home's own position in the destination order (design D2): the Home icon
 /// opens it, and the window reads the position to tell a Home press from a tab
 /// press.
 pub(crate) const HOME_POSITION: usize = 0;
-
-/// Open the destination tab at `position` (design D2): the Home icon opens
-/// [`HOME_POSITION`]. The window's own report follows the command and carries
-/// the pressed position (design D8).
-fn open_destination(
-    library: &LibraryState,
-    position: usize,
-    on_destination_opened: Option<Callback<HeaderPress>>,
-) {
-    // A destination opens over the Playlists screen: the screen closes first
-    // (a close with the screen shut changes nothing).
-    library.link.playlists(GuiPlaylistsCommand::Close);
-    library.open_destination(position);
-    if let Some(on_destination_opened) = on_destination_opened {
-        on_destination_opened.call(HeaderPress::Destination(position));
-    }
-}
 
 /// The command a Settings press sends: open the screen at Services
 /// (design D11 *Mouse-centric*), or close it while it already shows, so the
@@ -321,20 +201,6 @@ fn settings_attrs(active: bool) -> Vec<Attribute> {
         attrs.push(Attribute::new("aria-current", "page", None, false));
     }
     attrs
-}
-
-/// Open the Playlists screen, and close it while it shows — the
-/// `playlists_open` action's toggle: the icon beside Home is the screen's
-/// route. The root hears the press with the screen's state before it.
-fn open_playlists(
-    library: &LibraryState,
-    screen_shows: bool,
-    on_destination_opened: Option<Callback<HeaderPress>>,
-) {
-    library.link.playlists(GuiPlaylistsCommand::Toggle);
-    if let Some(on_destination_opened) = on_destination_opened {
-        on_destination_opened.call(HeaderPress::Playlists { screen_shows });
-    }
 }
 
 /// The bar's route icon at `glyph`: the Home and Playlists marks share one
@@ -530,7 +396,7 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
     let playlists_active = props.screen == Some(HeaderScreen::Playlists);
     let queue_active = props.queue_active && props.screen.is_none();
     let playlists = route_icon(
-        ControlGlyph::Playlists,
+        ControlGlyph::Library(GuiLibraryIcon::Playlists),
         "Playlists",
         playlists_active,
         "data-library-playlists",
@@ -539,16 +405,14 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
         }),
     );
 
-    // The tab strip, or the Mini arrangement's destination dropdown.
+    // The tab strip, or the Mini arrangement's title.
     let title = if props.mini {
-        BarSlot::Menu(destinations_dropdown(
-            &library,
+        BarSlot::Text(BarText::new(section_title(
             &props.tabs,
             props.current_tab,
             queue_active,
             playlists_active,
-            props.on_destination_opened,
-        ))
+        )))
     } else {
         BarSlot::Tabs(BarTabsProps {
             tabs: props
@@ -562,6 +426,7 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
                         label: tab.label.clone(),
                         current: Some(tab.position) == props.current_tab,
                         glyph: None,
+                        lead: Some(ControlGlyph::Library(tab.icon)),
                         onpress: Callback::new(move |()| {
                             open_destination(&tab_library, position, tab_opened);
                         }),

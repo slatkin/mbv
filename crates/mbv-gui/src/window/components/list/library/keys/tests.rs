@@ -130,6 +130,7 @@ fn section(with_row: bool) -> GuiLibrarySection {
         home_active: false,
         summary: None,
         reveal_panel: 0,
+        rail_pins: Vec::new(),
     }
 }
 

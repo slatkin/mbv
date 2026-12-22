@@ -240,7 +240,7 @@ fn walk_snapclient_pick(
     state: &SettingsState,
 ) {
     state.sync_settings_frame(Some(carried));
-    let entries = settings_entries(&carried.content, &[], None);
+    let entries = settings_entries(&carried.content, &[], None, None);
     let id = entry_id::service_field(SetupCard::Snapcast, field);
     let index = entries
         .iter()

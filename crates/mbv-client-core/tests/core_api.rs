@@ -16,6 +16,7 @@ mod core_api {
     mod feeds_manage;
     mod forms;
     mod gui_window;
+    mod library_icons;
     mod library_route;
     mod music_fetch;
     mod output_priority;

@@ -112,6 +112,7 @@ pub(in crate::gui_core::gui_library) fn section(core: &mut GuiCore) -> GuiLibrar
         home_active: true,
         summary: None,
         reveal_panel: 0,
+        rail_pins: Vec::new(),
     }
 }
 

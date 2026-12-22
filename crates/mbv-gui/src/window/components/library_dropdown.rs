@@ -1,11 +1,10 @@
 //! The Library dropdown's shared presentation (gui-collection-dropdown design
 //! D6, D8): the borderless trigger in CONTROL BASE's trigger pill and the
-//! MENU popover under it. The collection dropdown, the view dropdown, and the
-//! Mini arrangement's destination dropdown supply the label, the entries, the
-//! hooks, and the callbacks; this component owns no destination vocabulary and
-//! no selection rule. The collection
-//! dropdown keeps its filter; the others omit it, so a view press replaces the
-//! active entry and closes the popover.
+//! MENU popover under it. The collection dropdown and the view dropdown supply
+//! the label, the entries, the hooks, and the callbacks; this component owns no
+//! destination vocabulary and no selection rule. The collection dropdown keeps
+//! its filter; the other omits it, so a view press replaces the active entry and
+//! closes the popover.
 //!
 //! The trigger measures itself so a trailing-anchored popover shifts right when
 //! its leading edge would leave the window; the measured shift rides the MENU's

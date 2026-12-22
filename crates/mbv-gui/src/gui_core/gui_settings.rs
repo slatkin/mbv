@@ -13,6 +13,7 @@
 mod command;
 mod feeds;
 mod keys;
+mod library_icons;
 mod projection;
 mod reset;
 mod sections;
@@ -20,6 +21,7 @@ mod services;
 mod snapcast;
 
 pub use self::command::{GuiSettingsCommand, GuiSetupService, SetupSecret};
+pub use self::library_icons::GuiSettingsLibraryIconProjection;
 pub(crate) use self::projection::snapcast_state_label;
 pub use self::projection::{
     GuiSettingsChoiceProjection, GuiSettingsFeedProjection, GuiSettingsFeedsProjection,

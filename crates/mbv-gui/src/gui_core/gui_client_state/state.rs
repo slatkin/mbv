@@ -13,6 +13,7 @@
 
 use crate::bridge::frame::summary::{GuiSummaryMode, GuiSummaryTab};
 use crate::gui_core::gui_client_state::GuiOverlay;
+use crate::gui_core::gui_client_state::GuiRailPins;
 use crate::gui_core::gui_client_state::GuiViewModes;
 use crate::gui_core::gui_client_state::marks::ListMarks;
 use crate::gui_core::gui_library::GuiLibraryMenuRow;
@@ -334,6 +335,11 @@ pub struct GuiClientState {
     /// write it, and the window paints the marked rows from the section the
     /// ledger builds over it.
     pub(crate) list_marks: ListMarks,
+    /// The pinned window's navigation rail, in pin order (change
+    /// `add-miniview-navigation-rail` design D5): the sections the user pinned,
+    /// which the Library section resolves against the launched catalog. A pin
+    /// that resolves to no presented destination stays here and paints nothing.
+    pub(crate) rail_pins: GuiRailPins,
     /// The GUI pin facts the core holds (`gui-pin-window` D10, D12).
     pub(crate) pin: HeldPin,
     /// The UI-reset counter the GUI frame carries: the front end resets its
@@ -461,6 +467,7 @@ impl GuiClientState {
             retained_launch_picks: Vec::new(),
             playlists_screen_open: false,
             snapcast_screen_open: false,
+            rail_pins: GuiRailPins::default(),
             pin: HeldPin::default(),
             ui_reset_epoch: 0,
             find_nonce: 0,

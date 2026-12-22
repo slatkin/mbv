@@ -10,11 +10,12 @@ use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::GuiSettingsFrame;
 
 use crate::bridge::frame::settings::services::GuiSettingsSetup;
-use crate::window::settings::entries::{entry_id, settings_entries};
+use crate::window::settings::entries::entry_id;
 use crate::window::settings::service_setup::{self, SetupCard};
 
 use super::{
-    FieldAsk, SettingsForm, SettingsPane, SettingsState, SettingsUiState, entry_id_string,
+    FieldAsk, SettingsForm, SettingsPane, SettingsState, SettingsUiState, current_settings_entries,
+    entry_id_string,
 };
 
 impl SettingsState {
@@ -95,6 +96,7 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
     // the field it names, once per refusal (design D11 *Timing*).
     next = move_to_refusal(next, settings);
     next = follow_pending_cursor(next, settings);
+    next = close_absent_library_icons(next, settings);
     if !hosts_setup_well(&settings.content) {
         // Another page shows: no setup field holds the keyboard.
         if matches!(
@@ -176,10 +178,8 @@ fn move_to_refusal(mut next: SettingsUiState, settings: &GuiSettingsFrame) -> Se
         return next;
     }
     let wanted = entry_id::service_field(card, refusal.field);
-    let form_player = next
-        .setup_list(SetupCard::Snapcast)
-        .map(|list| service_setup::snapclient_player(&list.values));
-    if let Some(index) = settings_entries(&settings.content, &next.choice_marks, form_player)
+    let entries = current_settings_entries(&settings.content, &next);
+    if let Some(index) = entries
         .iter()
         .position(|entry| entry_id_string(entry) == wanted)
     {
@@ -215,14 +215,36 @@ fn follow_pending_cursor(
         return next;
     }
     next.pending_cursor = None;
-    let form_player = next
-        .setup_list(SetupCard::Snapcast)
-        .map(|list| service_setup::snapclient_player(&list.values));
-    if let Some(index) = settings_entries(&settings.content, &next.choice_marks, form_player)
+    let entries = current_settings_entries(&settings.content, &next);
+    if let Some(index) = entries
         .iter()
         .position(|entry| entry_id_string(entry) == pending.id)
     {
         next.content_cursor = index;
+    }
+    next
+}
+
+/// Close the open icon list the frame no longer lists (`add-miniview-navigation-rail`
+/// design D6): the Library section's *Hidden libraries* card can take a library
+/// away under its open list, and the key would otherwise paint the list open
+/// again — with no press — when the library returns, on the cursor of a row the
+/// card does not show. A frame of another section lists no library either, so
+/// its key is dropped too.
+#[must_use]
+fn close_absent_library_icons(
+    mut next: SettingsUiState,
+    settings: &GuiSettingsFrame,
+) -> SettingsUiState {
+    let open = next.open_library_icons.as_deref();
+    let listed = match &settings.content {
+        GuiSettingsContent::Library { icons, .. } => {
+            icons.iter().any(|icon| Some(icon.library.as_str()) == open)
+        }
+        _ => false,
+    };
+    if !listed {
+        next.open_library_icons = None;
     }
     next
 }

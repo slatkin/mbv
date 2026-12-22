@@ -17,6 +17,7 @@ pub(super) mod destinations;
 pub(super) mod feed;
 mod picks;
 pub(super) mod podcasts;
+mod rail;
 mod summary;
 mod view_modes;
 
@@ -82,6 +83,7 @@ impl GuiCore {
             incoming_windows: self.gui_launch_incoming_windows(),
             summary_prefs: self.gui_launch_summary_prefs(),
             view_modes: self.gui_launch_view_modes(),
+            rail_pins: self.gui_launch_rail_pins(),
         }
     }
 
@@ -125,6 +127,7 @@ impl GuiCore {
         self.restore_gui_launch_sorts(state);
         self.restore_gui_launch_layouts(state);
         self.restore_gui_launch_view_modes(state);
+        self.restore_gui_launch_rail_pins(state);
         self.restore_immediate_launch_picks(state);
         self.restore_gui_launch_summary_prefs(state);
         self.restore_gui_launch_windows(state);

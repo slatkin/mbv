@@ -11,7 +11,8 @@
 //! The dropdown itself is the shared [`LibraryDropdown`] presentation, which
 //! measures its trigger and shifts a trailing popover so its leading edge stays
 //! on screen; the switcher's chooser hangs under its switcher's own anchor, with
-//! no measurement, as the Queue canvas places it.
+//! no measurement, as the Queue canvas places it. A dropdown slot paints in the
+//! bar's own box, wherever the bar puts it.
 
 use dioxus_native::prelude::*;
 
@@ -22,68 +23,23 @@ use crate::window::components::library_dropdown::{LibraryDropdown, LibraryDropdo
 use crate::window::components::popup::menu::entry::MenuEntry;
 use crate::window::components::popup::menu::{Menu, MenuLook};
 
-/// The box a menu slot paints in: its own wrapping box, or the top bar's tab
-/// strip place.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum BarMenuKind {
-    /// A dropdown in a bar's trailing group.
-    #[default]
-    Plain,
-    /// The Mini arrangement's destination dropdown, in the tab strip's place.
-    Tabs,
-}
-
-impl BarMenuKind {
-    /// The kind's `data-bar-menu` value.
-    const fn name(self) -> &'static str {
-        match self {
-            Self::Plain => "plain",
-            Self::Tabs => "tabs",
-        }
-    }
-}
-
-/// A dropdown slot: the shared Library dropdown's data, in the bar's wrapping
-/// box.
+/// A dropdown slot: the shared Library dropdown's data.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BarMenu {
     /// The dropdown's trigger, rows, filter, and callbacks.
     pub dropdown: LibraryDropdownProps,
-    /// The box the dropdown paints in.
-    pub kind: BarMenuKind,
-    /// The box's own attributes: its markers.
-    pub attrs: Vec<Attribute>,
 }
 
 impl BarMenu {
-    /// The dropdown in the plain box.
+    /// The dropdown.
     #[must_use]
     pub fn new(dropdown: LibraryDropdownProps) -> Self {
-        Self {
-            dropdown,
-            kind: BarMenuKind::Plain,
-            attrs: Vec::new(),
-        }
-    }
-
-    /// The dropdown in `kind`'s box.
-    #[must_use]
-    pub fn kind(self, kind: BarMenuKind) -> Self {
-        Self { kind, ..self }
-    }
-
-    /// The box's own attributes.
-    #[must_use]
-    pub fn attrs(self, attrs: Vec<Attribute>) -> Self {
-        Self { attrs, ..self }
+        Self { dropdown }
     }
 
     pub(super) fn paint(self) -> Element {
-        let kind = self.kind.name();
         rsx! {
-            div { "data-bar-menu": kind, ..self.attrs,
-                LibraryDropdown { ..self.dropdown }
-            }
+            LibraryDropdown { ..self.dropdown }
         }
     }
 }

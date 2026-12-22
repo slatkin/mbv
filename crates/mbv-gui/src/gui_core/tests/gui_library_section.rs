@@ -6,7 +6,9 @@
 //! stub `App` alone, so no Service, worker, or mock transport runs.
 
 use super::*;
+use crate::bridge::frame::library::{GuiLibraryPinFrame, GuiLibrarySection};
 use crate::gui_core::gui_library::{GuiEmbyRootItems, GuiGroupAlbums};
+use mbv_config::{GuiRailPin, TabIdentity};
 use mbv_queue::ServiceKind;
 use rstest::rstest;
 
@@ -141,9 +143,37 @@ fn destinations_app() -> App {
 }
 
 /// The section the core mints for the active destination over the stub `App`.
-fn section_of(app: &mut App) -> crate::bridge::frame::library::GuiLibrarySection {
+fn section_of(app: &mut App) -> GuiLibrarySection {
     crate::gui_core::test_support::with_stub_gui(app, GuiCore::gui_library_section)
         .expect("the presented destination paints its section")
+}
+
+/// The section the core mints for the active destination with `pins` in the
+/// rail store, in that order.
+fn section_with_pins(app: &mut App, pins: &[GuiRailPin]) -> GuiLibrarySection {
+    stub_gui_state(|gui| gui.rail_pins.seed(pins));
+    section_of(app)
+}
+
+/// The pin of the Grouped Music destination the fixtures seed at Emby library
+/// index 0: its stable library identity.
+fn music_pin() -> GuiRailPin {
+    GuiRailPin::Destination {
+        destination: TabIdentity::ServiceLibrary {
+            kind: ServiceKind::Emby,
+            library_id: MUSIC_LIB.to_string(),
+        },
+    }
+}
+
+/// A pin of an Emby library the stub `App` does not present.
+fn absent_pin() -> GuiRailPin {
+    GuiRailPin::Destination {
+        destination: TabIdentity::ServiceLibrary {
+            kind: ServiceKind::Emby,
+            library_id: "lib-gone".to_string(),
+        },
+    }
 }
 
 /// Contract (task 13.10, design D6): switching to a presented destination
@@ -202,5 +232,58 @@ fn the_shows_section_carries_its_summary_frame() {
         summary.id.to_string(),
         "summary:shows:1",
         "the section paints the Shows summary list, not another destination's"
+    );
+}
+
+/// Contract (design D5 of `add-miniview-navigation-rail`): the painted Library
+/// section carries the rail's pins in pin order, and a destination pin carries
+/// the presented tab the rail paints for it, so a pin the catalog presents
+/// shows its section.
+#[test]
+fn the_section_carries_the_pins_in_pin_order() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = destinations_app();
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
+
+    let section = section_with_pins(
+        &mut app,
+        &[GuiRailPin::Queue, music_pin(), GuiRailPin::Playlists],
+    );
+
+    let pinned: Vec<GuiRailPin> = section
+        .rail_pins
+        .iter()
+        .map(|entry| entry.pin.clone())
+        .collect();
+    assert_eq!(
+        pinned,
+        vec![GuiRailPin::Queue, music_pin(), GuiRailPin::Playlists],
+        "the rail paints the pins in the order the user made them"
+    );
+    assert_eq!(
+        section.rail_pins[1].position,
+        Some(1),
+        "the Music pin carries the tab position the top bar paints"
+    );
+}
+
+/// Contract (design D5 of `add-miniview-navigation-rail`): a pin that resolves
+/// to no presented destination is left out of the section, and the pins after
+/// it keep their order.
+#[test]
+fn a_pin_whose_library_is_not_presented_is_left_out() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = destinations_app();
+    app.seed_active_tab_for_test(TabSelection::Home);
+
+    let section = section_with_pins(&mut app, &[absent_pin(), GuiRailPin::Queue]);
+
+    assert_eq!(
+        section.rail_pins,
+        vec![GuiLibraryPinFrame {
+            pin: GuiRailPin::Queue,
+            position: None,
+        }],
+        "the absent library's pin paints nothing, and the Queue pin follows"
     );
 }

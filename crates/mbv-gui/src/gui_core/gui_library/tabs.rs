@@ -5,12 +5,14 @@
 //! same presented list, so the top bar, the restore, and the content
 //! projection agree on one set of destinations.
 
+use mbv_client_core::App;
+use mbv_config::TabIdentity;
 use mbv_music_model::MusicLibraryRef;
 use mbv_queue::ServiceKind;
 use mbv_ui_model::tab_selection::TabSelection;
 
+use super::GuiLibraryIcon;
 use crate::gui_core::GuiCore;
-use mbv_client_core::App;
 
 /// The library one Music destination names (add-subsonic-service design D3):
 /// the Service that owns it and that Service's own library index. The Music
@@ -166,6 +168,15 @@ pub struct GuiLibraryTab {
     pub position: usize,
     /// The tab's label: the library's display name.
     pub label: String,
+    /// The icon the tab paints (design D1 of `add-miniview-navigation-rail`):
+    /// the icon of the destination the tab names, resolved here so no window
+    /// file names a destination or a collection type.
+    pub icon: GuiLibraryIcon,
+    /// The destination's stable identity (design D5 of
+    /// `add-miniview-navigation-rail`): the value `destination_identity` mints
+    /// for it, which the launch file saves and a rail pin names, so a right
+    /// press on an unpinned tab pins the destination the next launch restores.
+    pub identity: TabIdentity,
 }
 
 /// The destination tabs the Library panel's frame carries (design D2): the
@@ -397,8 +408,10 @@ fn destination_label(app: &App, kind: GuiDestinationKind) -> Option<String> {
 /// one tab per Grouped Music and Shows library, per plain Emby library, per
 /// Audiobookshelf library of either kind, and the Feeds tab — and the active
 /// tab's position when the active destination is one of them. The presented
-/// list is the launch restore's (`presented_destinations`), so the top bar and
-/// the restore cannot disagree.
+/// list is the launch restore's (`presented_destinations`), and each tab's
+/// identity is the launch restore's identity for its destination (design D3 of
+/// `add-miniview-navigation-rail`), so the top bar, the rail's pins, and the
+/// restore cannot disagree.
 #[must_use]
 pub(crate) fn library_tabs(app: &App) -> GuiLibraryTabs {
     let tabs = super::launch::destinations::presented_destinations(app)
@@ -406,7 +419,14 @@ pub(crate) fn library_tabs(app: &App) -> GuiLibraryTabs {
         .filter_map(|kind| {
             let position = destination_position(app, kind)?;
             let label = destination_label(app, kind)?;
-            Some(GuiLibraryTab { position, label })
+            let identity = super::launch::destinations::destination_identity(app, kind)?;
+            let icon = super::library_icon::destination_icon(app, kind, &identity)?;
+            Some(GuiLibraryTab {
+                position,
+                label,
+                icon,
+                identity,
+            })
         })
         .collect();
     let current = active_destination(app).and_then(|kind| destination_position(app, kind));

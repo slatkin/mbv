@@ -6,10 +6,10 @@
 use dioxus_native::prelude::*;
 use mbv_core::service_runtime::ServiceState;
 
-use crate::bridge::frame::library::GuiLibraryTabFrame;
+use crate::bridge::frame::library::{GuiLibraryPinFrame, GuiLibraryTabFrame};
 use crate::window::arrangement::GuiArrangement;
 use crate::window::components::library_top_bar::{HOME_POSITION, HeaderPress, HeaderScreen};
-use crate::window::pin::state::{PinState, pinned_header_press};
+use crate::window::pin::state::{PinState, PinnedView, pinned_header_press};
 use crate::window::sections::Sections;
 
 /// The screen the window shows in place of the Library panel (design D2, D8):
@@ -79,6 +79,63 @@ pub(crate) fn library_column_shows(
     panel_shows && (arrangement != GuiArrangement::Mini || view == MiniView::Library)
 }
 
+/// Whether the pinned window shows the Full view, which paints no rail beside
+/// either column (design D3 of `add-miniview-navigation-rail`).
+#[must_use]
+fn full_view(pin: PinState) -> bool {
+    matches!(
+        pin,
+        PinState::Pinned {
+            view: PinnedView::Full,
+            ..
+        }
+    )
+}
+
+/// Whether the navigation rail mounts beside the Library column (design D3 of
+/// `add-miniview-navigation-rail`; spec *The miniview shows a navigation
+/// rail*): in the miniview, while that column shows, and never on the Full view
+/// or while the panel is collapsed to its own rail. The rail takes 52 px of the
+/// column at all times, so no rail action changes the queue's size.
+///
+/// `queue_visible` is the Queue column's own fact, and it is what decides
+/// whether the collapsed rail paints at all: that rail is the Queue panel's, so
+/// a window collapsed with no Queue column beside it paints no rail to be hidden
+/// for. Hiding our rail on the bare collapse toggle would leave the Mini Library
+/// view — no tab strip there — with no way back to the Queue.
+#[must_use]
+pub(crate) fn library_rail_shows(
+    arrangement: GuiArrangement,
+    pin: PinState,
+    library_visible: bool,
+    queue_visible: bool,
+    collapsed: bool,
+) -> bool {
+    // The panel's own collapse gate (`library_visible || pinned`) holds whenever
+    // this rail mounts, so the toggle alone decides beside a mounted Queue
+    // column.
+    let collapsed_rail_paints = collapsed && queue_visible;
+    arrangement == GuiArrangement::Mini
+        && library_visible
+        && !full_view(pin)
+        && !collapsed_rail_paints
+}
+
+/// Whether the navigation rail mounts beside the Queue column (the same
+/// requirement): in the miniview or in the pinned Queue view, whichever
+/// arrangement the column resolves, and never on the Full view, which has no
+/// rail even while no Library content stands beside the Queue. The unpinned
+/// Narrow and Wide arrangements show the Queue column alone only while no
+/// Library content stands beside it, and that bare column still shows no rail.
+/// The column's other mounting fact — the toolbar sits in it — is the root's
+/// `mini_bar`, read apart from this one, because the Full view keeps that
+/// toolbar and the bare unpinned column keeps it too.
+#[must_use]
+pub(crate) fn queue_rail_shows(arrangement: GuiArrangement, pin: PinState) -> bool {
+    let pinned = matches!(pin, PinState::Pinned { .. });
+    !full_view(pin) && (arrangement == GuiArrangement::Mini || pinned)
+}
+
 /// The window's answer to a header press (design D8, D7 *Header*). A
 /// destination tab or the Home icon names its position, and the Playlists icon
 /// names its screen's state. `already_active` is the press's own active fact:
@@ -90,7 +147,7 @@ pub(crate) fn library_column_shows(
 /// the Queue column's place: while the Library shows, a press on the already
 /// active destination's own control — its tab, or the Home icon while the Home
 /// content is present — puts the Queue back, so that control is the
-/// Queue/Library toggle there. The Mini destination dropdown's QUEUE row selects
+/// Queue/Library toggle there. The navigation rail's Queue section selects
 /// the Queue view in both pinned and unpinned windows. The Playlists screen
 /// never moves the Mini pick (`painted_view` shows it), so its press leaves the
 /// pick alone, and closing the screen returns to it. Every other arrangement
@@ -206,5 +263,56 @@ pub(crate) fn header_facts(sections: &Sections) -> HeaderFacts {
         current_tab: section.as_ref().and_then(|section| section.current_tab),
         home_active: section.as_ref().is_some_and(|section| section.home_active),
         snapcast: snapcast_facts(sections),
+    }
+}
+
+/// The navigation rail's data (`add-miniview-navigation-rail` design D3): the
+/// sections it lists in rail order, the active one, the pins that lead it
+/// (design D5), and the screen and Queue facts its current mark reads. The rail's
+/// own set index is the Library store's, which its presses move, so the mount
+/// hands it no copy of it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct RailFacts {
+    /// The presented destination tabs in catalog order.
+    pub tabs: Vec<GuiLibraryTabFrame>,
+    /// The active tab's position, `None` while no tab is active.
+    pub current_tab: Option<usize>,
+    /// The pinned sections in pin order, as the core resolved them: a pin that
+    /// names no presented destination is absent here.
+    pub pins: Vec<GuiLibraryPinFrame>,
+    /// The screen that shows in place of the Library panel (design D2, D8): the
+    /// Playlists section marks itself current on it, and no tab does on the
+    /// Playlists screen.
+    pub screen: Option<HeaderScreen>,
+    /// Whether the Queue column shows: the Queue section marks itself current on
+    /// it.
+    pub queue_active: bool,
+    /// A section press reported to the root, which shows the Library in place of
+    /// the Queue while the Mini arrangement holds (design D8).
+    pub on_destination_opened: Option<Callback<HeaderPress>>,
+}
+
+/// Read the navigation rail's data, with `tabs` the presented destinations the
+/// caller already holds (design D7 of `move-playback-header-into-queue-footer`):
+/// the section's own active tab and pins (design D5), so the rail and the
+/// toolbar cannot name different destinations.
+#[must_use]
+pub(crate) fn rail_facts(
+    sections: &Sections,
+    tabs: Vec<GuiLibraryTabFrame>,
+    screen: Option<HeaderScreen>,
+    queue_active: bool,
+    on_destination_opened: Option<Callback<HeaderPress>>,
+) -> RailFacts {
+    let section = sections.library.cloned();
+    RailFacts {
+        tabs,
+        current_tab: section.as_ref().and_then(|section| section.current_tab),
+        pins: section
+            .map(|section| section.rail_pins.clone())
+            .unwrap_or_default(),
+        screen,
+        queue_active,
+        on_destination_opened,
     }
 }

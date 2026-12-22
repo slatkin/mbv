@@ -16,8 +16,8 @@ pub(crate) use service_sections::{parse_services_section, parse_snapcast_section
 
 use keybinds::parse_raw_keybinds;
 use library::{
-    parse_library_aggregation, parse_library_routes_section, parse_library_section,
-    warn_legacy_library_keys,
+    parse_library_aggregation, parse_library_icons_section, parse_library_routes_section,
+    parse_library_section, warn_legacy_library_keys,
 };
 use mpv::parse_mpv_section;
 use output_priority::parse_output_priority_section;
@@ -74,6 +74,7 @@ pub fn parse_config(text: &str) -> Result<Config, ConfigError> {
     let output_priority = parse_output_priority_section(doc.get("output_priority"));
     let services = parse_services_section(doc.get("services"));
     let library_routes = parse_library_routes_section(doc.get("library_routes"));
+    let library_icons = parse_library_icons_section(doc.get("library_icons"));
 
     // `[keys]`: parsed into the raw
     // section-outer shape, then compiled through the keybind registry so
@@ -133,6 +134,7 @@ pub fn parse_config(text: &str) -> Result<Config, ConfigError> {
         feed_view_libraries: library.feed_view_libraries,
         library_aggregation,
         library_routes,
+        library_icons,
         progress_interval_secs: session.progress_interval_secs,
         quit_timeout_secs: session.quit_timeout_secs,
         daemon_broadcast_ms: mbvd.broadcast_ms,

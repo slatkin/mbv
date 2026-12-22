@@ -735,6 +735,42 @@ button[data-control] {
 	--control-flex: none;
 }
 
+/* The navigation rail's section buttons (change `add-miniview-navigation-rail`,
+   design D3): the section's mark alone in the rail's 52 px column, sharing the
+   rail's height with the 28 px to 46 px slot the count reads. The current
+   section takes the accent fill with the dim symbol on it, so the rail's mark
+   is its own and not the top bar's tab hue; a pinned section carries the pin's
+   gold ring, so the pinned run reads as pinned above the divider that follows
+   it. The pointer fill is solid: the rail silences the shared veil, because a
+   veil over the rail's own fill leaves an icon on an empty column unread. */
+[data-control="icon"][data-control-kind="navigation-rail"] {
+	--control-width: 100%;
+	--control-height: auto;
+	--control-padding: 0;
+	--control-radius: 0;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--canvas-text);
+	--control-justify: center;
+	--control-flex: 1 1 0;
+	min-height: 28px;
+	max-height: 46px;
+}
+
+[data-control="icon"][data-control-kind="navigation-rail"]:not(:disabled):hover {
+	--control-fill: var(--ef-bg3);
+}
+
+[data-control="icon"][data-control-kind="navigation-rail"][data-control-tone="selected"],
+[data-control="icon"][data-control-kind="navigation-rail"][data-control-tone="selected"]:not(:disabled):hover {
+	--control-fill: var(--canvas-accent);
+	--control-ink: var(--canvas-dim);
+}
+
+[data-control="icon"][data-control-kind="navigation-rail"][data-rail-pin] {
+	box-shadow: inset 0 0 0 1px var(--canvas-pin-ink);
+}
+
 /* The icon tones live after every `[data-control="icon"][data-control-kind=...]`
    rule: both carry the same selector specificity, so placing the tones last
    lets an explicit tone override any look's default `--control-ink`. */
@@ -771,15 +807,21 @@ button[data-control] {
 }
 
 /* The tab: a destination tab on the top bar, and a segment of a segmented
-   control. The current bar tab carries the canvas's two underline strokes
-   around its label; the current segment takes the selected fill and the
-   heading tone, and every segment after the first draws the divider its
-   neighbour needs. */
+   control. A destination tab is a 6 px pill on the bar: the quiet ones take the
+   raised fill a control on the canvas's dim bar takes, in the muted ink, and the
+   current one takes the accent fill around its icon and its name together, in
+   the dim ink the navigation rail's current section takes (user request
+   2026-12-22, the drawing's *Full tab bar*), so no tab of the strip paints an
+   underline. The current segment takes the selected fill and the heading tone,
+   and every segment after the first draws the divider its neighbour needs. A
+   destination tab's lead icon sits before its label, in the tab's own ink, 8 px
+   from it (design D2 of `add-miniview-navigation-rail`). */
 [data-control="tab"][data-control-kind="bar"] {
 	--control-height: var(--top-bar-control-height, 34px);
 	--control-padding: 0 10px;
+	--control-gap: 8px;
 	--control-radius: 6px;
-	--control-fill: none;
+	--control-fill: var(--canvas-library-panel);
 	--control-border: 0;
 	--control-ink: var(--canvas-muted);
 	--control-font-family: var(--font-mono);
@@ -790,15 +832,8 @@ button[data-control] {
 }
 
 [data-control="tab"][data-control-kind="bar"][data-control-current] {
-	--control-ink: var(--canvas-heading);
-}
-
-[data-control="tab"][data-control-kind="bar"][data-control-current] [data-control-run] {
-	display: block;
-	padding: 3px 1px 2px;
-	line-height: 1;
-	border-top: 2px solid var(--mbv-tabSelectedUnderline);
-	border-bottom: 2px solid var(--mbv-tabSelectedUnderline);
+	--control-fill: var(--canvas-accent);
+	--control-ink: var(--canvas-dim);
 }
 
 [data-control="tab"][data-control-kind="segment"] {
@@ -1457,6 +1492,29 @@ button[data-control] {
 	--top-bar-control-height: 34px;
 }
 
+/* The miniview's navigation rail (change `add-miniview-navigation-rail` design
+   D3): the one column at the shown panel's left, under the toolbar. It takes
+   52 px of the column at all times, so no rail action changes the queue's size,
+   and it takes the height its mount gives it, which its buttons share. It
+   paints on the Library column's own fill, so it reads as part of the column
+   rather than as a second surface, and the pinned run closes with a 1 px
+   `--ef-bg4` rule over the sections that follow it. */
+[data-navigation-rail] {
+	--hover-veil: transparent;
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	width: 52px;
+	height: 100%;
+	background: var(--canvas-library-column);
+}
+
+[data-navigation-rail] [data-rail-divider] {
+	flex: none;
+	height: 1px;
+	background: var(--ef-bg4);
+}
+
 /* The Library list's heading line: the destination's mark or title at the
    leading edge, the `/` filter field in the middle, and its trailing control
    group at the other. The heading text is the
@@ -1578,32 +1636,17 @@ button[data-control] {
 }
 
 /* The Library top bar's tab strip: the tabs that fit the strip's measured
-   width, with a chevron at each edge that hides some. */
+   width, with a chevron at each edge that hides some. Its gap is the space
+   between the tabs' 6 px pills, which the tab measure counts
+   (`TAB_CHROME`, `bar/tabs.rs`). */
 [data-bar-tabs] {
 	display: flex;
 	align-items: center;
 	flex: 1 1 0;
 	min-width: 120px;
 	height: 56px;
-	gap: 2px;
+	gap: 6px;
 	overflow: hidden;
-}
-
-/* The Mini arrangement's destination dropdown, in the tab strip's place. */
-[data-bar-menu="tabs"] {
-	display: flex;
-	align-items: center;
-	flex: 1 1 0;
-	min-width: 0;
-	height: 56px;
-	padding-left: 8px;
-}
-
-/* The Mini arrangement's destination trigger names the selected value in the
-   same uppercase as the top bar tabs it replaces. Its menu rows keep the case
-   the labels carry, as every other menu's rows do. */
-[data-library-destinations-trigger] {
-	text-transform: uppercase;
 }
 
 /* The Queue header's filter control: the magnifier with the filter's text and

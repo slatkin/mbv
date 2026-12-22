@@ -57,16 +57,6 @@ fn types_into_filter(key: &DomKey) -> bool {
             && key.key.chars().count() == 1)
 }
 
-/// Route a key while the top bar's destination dropdown is open: Esc closes
-/// it. The popover mounts no filter field, so every other key passes on.
-fn route_destinations_open_key(state: &LibraryState, key: &DomKey) -> Option<KeyOutcome> {
-    if key.key == "Escape" && bare(key) {
-        state.close_destinations_dropdown();
-        return Some(KeyOutcome::Handled);
-    }
-    None
-}
-
 /// The painted lists whose header dropdowns route their keys (design D6):
 /// the shown list, and a Hero's body list when one paints.
 fn painted_dropdown_lists(section: &GuiLibrarySection) -> impl Iterator<Item = &GuiListFrame> {
@@ -120,10 +110,9 @@ fn route_neutral_choice_key(
 
 /// Route a key while an open text field of the panel holds the keyboard (design
 /// D3, step 2; gui-collection-dropdown design D7, D8): the list's `/` filter
-/// takes every key, a neutral header dropdown's filter takes the typed keys,
-/// Backspace, and Esc, and the destination popover takes Esc — everywhere the
-/// pointer is. `None` while no field or popover of the panel is open, so the
-/// rest of the routing answers the key.
+/// takes every key, and a neutral header dropdown's filter takes the typed keys,
+/// Backspace, and Esc — everywhere the pointer is. `None` while no field of the
+/// panel is open, so the rest of the routing answers the key.
 fn route_open_field_key(
     state: &LibraryState,
     lists: &ListStates,
@@ -141,16 +130,7 @@ fn route_open_field_key(
     }
     // A neutral header dropdown's popover (task 6.4): its open fact is the one
     // list map's, so its filter types wherever the pointer is and Esc closes it.
-    if let Some(outcome) = route_neutral_choice_key(state, lists, key) {
-        return Some(outcome);
-    }
-    // The fact is copied out of the store: a route may write it, and a held
-    // read would meet that write.
-    let destinations_open = state.ui.peek().destinations.is_open();
-    if destinations_open {
-        return route_destinations_open_key(state, key);
-    }
-    None
+    route_neutral_choice_key(state, lists, key)
 }
 
 /// Close the window's open menu or overlay with Esc (design D2, step 1): the

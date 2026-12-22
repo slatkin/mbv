@@ -97,6 +97,7 @@ fn section(hero: bool) -> GuiLibrarySection {
         home_active: false,
         summary: None,
         reveal_panel: 0,
+        rail_pins: Vec::new(),
     }
 }
 

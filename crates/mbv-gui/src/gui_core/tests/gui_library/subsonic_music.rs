@@ -13,6 +13,7 @@ use crate::gui_core::gui_library::{
     music_destination_of, music_members, presented_destinations, subsonic_destinations,
     sync_destination_members,
 };
+use mbv_config::TabIdentity;
 use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient};
 
 const FOLDER_A: &str = "folder-a";
@@ -128,6 +129,11 @@ fn one_subsonic_folder_presents_one_music_destination() {
             tabs: vec![GuiLibraryTab {
                 position: 1,
                 label: format!("Music {FOLDER_A}"),
+                icon: GuiLibraryIcon::Music,
+                identity: TabIdentity::ServiceLibrary {
+                    kind: ServiceKind::Subsonic,
+                    library_id: FOLDER_A.to_string(),
+                },
             }],
             current: None,
         },

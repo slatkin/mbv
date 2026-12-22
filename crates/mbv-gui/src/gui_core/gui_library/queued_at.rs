@@ -77,7 +77,8 @@ impl GuiLibraryCommand {
             | GuiLibraryCommand::SearchClose
             | GuiLibraryCommand::FindInLibrary(_)
             | GuiLibraryCommand::RowsInView { .. }
-            | GuiLibraryCommand::OpenUrl { .. } => None,
+            | GuiLibraryCommand::OpenUrl { .. }
+            | GuiLibraryCommand::ToggleRailPin { .. } => None,
         }
     }
 }

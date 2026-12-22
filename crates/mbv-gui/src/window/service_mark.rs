@@ -220,12 +220,10 @@ impl MarkPaint {
     }
 }
 
-/// The Snapcast mark as a control glyph (`ControlGlyph::Snapcast`), `size`
-/// CSS pixels square: the traced disc in the control's ink, so the top bar's
-/// current tone tints it as it tints the Home and Playlists routes. The
-/// Library header's brand-coloured mark stays [`ServiceMarkIcon`].
-#[component]
-pub fn SnapcastGlyph(size: u16) -> Element {
+/// One simple-icons `path` on a 24 × 24 view box, `size` CSS pixels square and
+/// filled with the control's ink: the shell every mark painter draws, `class`
+/// naming the svg where the painter paints one.
+pub(crate) fn ink_mark_svg(path: &'static str, size: u16, class: Option<&'static str>) -> Element {
     rsx! {
         svg {
             xmlns: "http://www.w3.org/2000/svg",
@@ -233,9 +231,19 @@ pub fn SnapcastGlyph(size: u16) -> Element {
             width: "{size}",
             height: "{size}",
             fill: "currentColor",
-            path { d: SNAPCAST_PATH }
+            class: class,
+            path { d: path }
         }
     }
+}
+
+/// The Snapcast mark as a control glyph (`ControlGlyph::Snapcast`), `size`
+/// CSS pixels square: the traced disc in the control's ink, so the top bar's
+/// current tone tints it as it tints the Home and Playlists routes. The
+/// Library header's brand-coloured mark stays [`ServiceMarkIcon`].
+#[component]
+pub fn SnapcastGlyph(size: u16) -> Element {
+    ink_mark_svg(SNAPCAST_PATH, size, None)
 }
 
 /// The mark of `mark`, `size` CSS pixels square.
@@ -287,6 +295,8 @@ pub fn ServiceMarkIcon(mark: ServiceMark, #[props(default = 18)] size: u16) -> E
         },
     }
 }
+
+pub mod library_marks;
 
 #[cfg(test)]
 mod tests;

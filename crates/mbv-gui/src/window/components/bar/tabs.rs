@@ -5,9 +5,9 @@
 //! The strip holds one run of whole tabs. A tab that does not fit is not painted;
 //! a chevron at the strip's edge steps the first painted tab by one, as the TUI's
 //! tab bar scrolls its anchor (`mbv-render`'s `visible_tab_range`). The widths are
-//! text measures, so the math is pure and needs no layout pass. The strip's own
-//! measured width and its first painted tab are presentation state of this slot,
-//! so the bar that mounts it holds neither.
+//! text measures plus each tab's lead glyph, so the math is pure and needs no
+//! layout pass. The strip's own measured width and its first painted tab are
+//! presentation state of this slot, so the bar that mounts it holds neither.
 //!
 //! The tabs paint through CONTROL BASE's [`Tab`]: the bar kind is the destination
 //! tab, and the segment kind is one radio of a segmented control.
@@ -23,9 +23,15 @@ use crate::window::truncate::{TextStyle, text_width};
 /// The width a chevron button takes in the strip, in CSS pixels.
 pub const CHEVRON_WIDTH: f32 = 24.0;
 
-/// The tab's horizontal padding (both sides), the current tab's underline run
-/// padding, and the strip's gap, in CSS pixels.
-const TAB_CHROME: f32 = 12.0 * 2.0 + 2.0 + 2.0;
+/// The tab's horizontal padding (both sides) and the strip's gap between two
+/// tabs' pills, in CSS pixels: the values `assets/app.css` sets on the tab and
+/// on `[data-bar-tabs]`.
+const TAB_CHROME: f32 = 10.0 * 2.0 + 6.0;
+
+/// The width a lead glyph adds to a tab, in CSS pixels (design D2 of
+/// `add-miniview-navigation-rail`): its 16 px box and the 8 px the tab's
+/// content gap puts before the label.
+const TAB_LEAD_WIDTH: f32 = 24.0;
 
 /// The run of tabs the strip paints and the chevrons it needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,6 +57,9 @@ pub struct BarTab {
     /// The glyph the tab paints in place of its visible label, which stays its
     /// accessible name; the label paints when this is `None`.
     pub glyph: Option<ControlGlyph>,
+    /// The glyph the tab paints before its visible label, in the tab's ink; the
+    /// tab's measure counts it, and a tab without one paints its label alone.
+    pub lead: Option<ControlGlyph>,
     /// A press on the tab.
     pub onpress: Callback<()>,
     /// The tab's own attributes: its position marker and its accessible name.
@@ -72,7 +81,12 @@ pub struct BarTabsProps {
 /// change of the current tab never moves the window.
 fn tab_width(tab: &BarTab) -> f32 {
     let style = TextStyle::sans(14.0, 400.0).tracking(0.14);
-    text_width(&tab.label.to_uppercase(), &style) + TAB_CHROME
+    let lead = if tab.lead.is_some() {
+        TAB_LEAD_WIDTH
+    } else {
+        0.0
+    };
+    text_width(&tab.label.to_uppercase(), &style) + TAB_CHROME + lead
 }
 
 /// The widths of `tabs`, in order.
@@ -175,6 +189,7 @@ pub fn BarTabs(props: BarTabsProps) -> Element {
                     let current = tab.current;
                     let label = tab.label.clone();
                     let glyph = tab.glyph;
+                    let lead = tab.lead;
                     let attrs = tab.attrs.clone();
                     let onpress = tab.onpress;
                     rsx! {
@@ -183,6 +198,7 @@ pub fn BarTabs(props: BarTabsProps) -> Element {
                             current,
                             kind: TabKind::Bar,
                             glyph,
+                            lead,
                             attrs,
                             onpress,
                         }
@@ -241,6 +257,7 @@ pub fn BarSegment(props: BarSegmentProps) -> Element {
                             current,
                             kind: TabKind::Segment,
                             glyph,
+                            lead: None,
                             attrs,
                             onpress,
                         }
@@ -250,3 +267,6 @@ pub fn BarSegment(props: BarSegmentProps) -> Element {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

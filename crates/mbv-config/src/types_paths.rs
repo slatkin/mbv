@@ -116,6 +116,12 @@ pub struct Config {
     /// via the F2 Settings "Library routes" row, and hand-editable in
     /// `config.toml`.
     pub library_routes: std::collections::BTreeMap<String, String>,
+    /// `"<service>:<library id>"` -> chosen icon key, from `[library_icons]`
+    /// (change `add-miniview-navigation-rail`, design D6), for example
+    /// `"emby:1234" = "trophy"`. The value is kept as text: an icon key this
+    /// build does not know stays saved and reads as the automatic icon. Only
+    /// the GUI Client reads and writes it; Reset UI State does not touch it.
+    pub library_icons: std::collections::BTreeMap<String, String>,
     pub progress_interval_secs: u64, // how often to report playback progress to Emby (seconds)
     pub quit_timeout_secs: u64,      // how long quit waits for local player teardown (seconds)
     pub daemon_broadcast_ms: u64, // how often the daemon broadcasts status to connected TUIs (ms)
@@ -200,6 +206,7 @@ impl Default for Config {
             feed_view_libraries: vec![],
             library_aggregation: std::collections::BTreeMap::new(),
             library_routes: std::collections::BTreeMap::new(),
+            library_icons: std::collections::BTreeMap::new(),
             progress_interval_secs: 10,
             quit_timeout_secs: 5,
             daemon_broadcast_ms: 500,

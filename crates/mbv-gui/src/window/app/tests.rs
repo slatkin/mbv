@@ -35,6 +35,7 @@ use crate::window::resize::PanelWidthsStore;
 use crate::window::sections::Sections;
 
 mod paint;
+mod rail;
 
 /// The pass bound for the idle assertion: a settling effect goes `Pending`
 /// within a few passes; a self-triggering one never does.
@@ -201,7 +202,8 @@ fn mini_press(pin: PinState, view: MiniView, press: HeaderPress) -> (PinState, M
 }
 
 /// Contract (user request 2026-12-19, design D3 of `gui-pinned-mini-browse`):
-/// the Mini destination dropdown's QUEUE row selects the Queue view in an
+/// the Queue press — the navigation rail's Queue section since
+/// `add-miniview-navigation-rail` row 4.5 — selects the Queue view in an
 /// unpinned Mini window, and the Queue view on the Queue pick in a pinned one.
 #[test]
 fn the_queue_row_selects_the_queue_view() {

@@ -32,6 +32,7 @@ use crate::window::settings::state::SettingsState;
 mod feeds;
 mod fill;
 mod keys;
+mod library_icons;
 mod pin;
 mod rows;
 mod services;

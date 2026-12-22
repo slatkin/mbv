@@ -66,7 +66,7 @@ pub(super) fn painted_and_walked(
 ) -> (Vec<String>, Vec<String>) {
     let painted = painted_entry_ids(fixture);
     let form_player = snapclient_player(&fixture.state.setup_field_values(SetupCard::Snapcast));
-    let walked = settings_entries(content, &[], Some(form_player))
+    let walked = settings_entries(content, &[], Some(form_player), None)
         .iter()
         .map(entry_id_string)
         .collect();
@@ -248,7 +248,7 @@ fn a_page_toggle_press_sends_the_other_flag() {
     let content = carried.content.clone();
     fixture.doc.vdom.in_runtime(move || {
         state.press_settings_entry(
-            &settings_entries(&content, &[], None),
+            &settings_entries(&content, &[], None, None),
             &entry_id::service_toggle(GuiServiceEntry::Emby),
             &content,
         );
@@ -314,7 +314,7 @@ fn a_disabled_service_page_paints_its_settings_inactive() {
     let content = carried.content.clone();
     fixture.doc.vdom.in_runtime(move || {
         state.press_settings_entry(
-            &settings_entries(&content, &[], None),
+            &settings_entries(&content, &[], None, None),
             &entry_id::service_footer(SetupCard::Emby, FooterAction::Save),
             &content,
         );

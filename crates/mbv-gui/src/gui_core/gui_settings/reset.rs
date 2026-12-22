@@ -44,6 +44,9 @@ impl GuiCore {
         self.gui.home_selection.clear();
         self.gui.shows_open.clear();
         self.gui.view_modes.clear();
+        // The rail's pins go with them (change `add-miniview-navigation-rail`
+        // design D5, spec `gui-navigation-rail`, "Pins persist").
+        self.gui.rail_pins.clear();
         self.gui.movies_open.clear();
         self.gui.tv_shows.clear();
         self.gui.emby_libs.clear();

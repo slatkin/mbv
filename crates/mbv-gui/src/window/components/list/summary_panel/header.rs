@@ -7,7 +7,7 @@
 //! typography (`12 px` uppercase mono label at `0.14 em` tracking with an
 //! `11 px` mono count beside it). The active tab highlights its label in the
 //! tree band's open green tone (`--ef-green`) rather than adopting the top
-//! destination tab bar's underline chrome. The frame carries no label, so the
+//! destination tab bar's accent pill. The frame carries no label, so the
 //! window derives it from the category ([`tab_word`]) — one word per category,
 //! the same on every destination.
 //!
@@ -217,6 +217,7 @@ fn segment_control(
             label: choice_label.clone(),
             current,
             glyph: None,
+            lead: None,
             attrs: vec![
                 Attribute::new(choice_hook, hook, None, false),
                 Attribute::new("aria-label", choice_label, None, false),

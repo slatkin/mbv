@@ -39,6 +39,10 @@ pub enum GuiLibraryCommand {
     /// from the window — only an http or https url reaches the opener, and
     /// any other scheme changes nothing.
     OpenUrl { url: String },
+    /// Pin or unpin a navigation-rail section (change
+    /// `add-miniview-navigation-rail` design D5): the rail's right press on
+    /// `pin`.
+    ToggleRailPin { pin: mbv_config::GuiRailPin },
 }
 
 impl From<GuiLibraryCommand> for crate::gui_core::GuiLibraryCommand {
@@ -51,6 +55,7 @@ impl From<GuiLibraryCommand> for crate::gui_core::GuiLibraryCommand {
             G::SearchQuery { query } => Self::SearchQuery { query },
             G::SearchClose => Self::SearchClose,
             G::OpenUrl { url } => Self::OpenUrl { url },
+            G::ToggleRailPin { pin } => Self::ToggleRailPin { pin },
         }
     }
 }

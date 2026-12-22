@@ -61,6 +61,7 @@ fn music_location(keys: &[&str], picks: &[(&str, &str)]) -> mbv_config::GuiLaunc
         incoming_windows: Vec::new(),
         summary_prefs: Vec::new(),
         view_modes: Vec::new(),
+        rail_pins: Vec::new(),
     }
 }
 

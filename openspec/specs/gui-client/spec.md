@@ -45,6 +45,7 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window, w
 - [Pinned window](../../../CONTEXT.md#pinned-window)
 - [Queue view](../../../CONTEXT.md#queue-view)
 - [Mini browse](../../../CONTEXT.md#mini-browse)
+- [Navigation rail](../../../CONTEXT.md#navigation-rail)
 - [Full view](../../../CONTEXT.md#full-view)
 - [Queue list](../../../CONTEXT.md#queue-list)
 - [Library panel](../../../CONTEXT.md#library-panel)
@@ -88,6 +89,7 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window, w
 - [gui-drag-and-drop](../gui-drag-and-drop/spec.md)
 - [gui-library-summary-panel](../gui-library-summary-panel/spec.md)
 - [gui-library-layouts](../gui-library-layouts/spec.md)
+- [gui-navigation-rail](../gui-navigation-rail/spec.md)
 - [gui-pin-window](../gui-pin-window/spec.md)
 - [gui-queue-chooser](../gui-queue-chooser/spec.md)
 - [gui-settings-screen](../gui-settings-screen/spec.md)
@@ -375,27 +377,34 @@ When the active item has no image, the expanded panel SHALL paint no artwork box
 - **WHEN** an item plays and the pointer is away from the panel
 - **THEN** the player controls show, and the panel's menu entry still marks auto-hide on
 
-### Requirement: The stopped player shows its buttons
+### Requirement: The stopped player shows no control row
 
-While a shown local queue holds slots and nothing plays, the expanded panel SHALL show the control row under the global header, with an empty scrubber that resolves no seek. The panel SHALL show no artwork, no title, and no track chips. A press on play/pause SHALL start the shown queue.
+While nothing plays — no item loaded by the player, whether the shown queue is the local Client's, a peer's, or empty — the player panel SHALL paint no playback block in any layout: no scrubber, no transport, no clocks, no artwork, and no title, in the expanded panel, in the compact strip, in the Mini view, in the pinned Queue view, and at every window width. The queue SHALL take the rows the block would hold. A loaded item that is paused SHALL keep the block.
 
-#### Scenario: Play from the stopped state
+#### Scenario: A stopped player paints no block
 
-- **GIVEN** a shown local queue holds slots and nothing plays
-- **WHEN** the user presses play/pause in the player controls
-- **THEN** the shown queue starts from its start slot
+- **GIVEN** the player holds no item while the shown local queue holds slots
+- **WHEN** the player panel paints
+- **THEN** no scrubber, no transport, no clocks, no artwork, and no title paint
+- **AND** the queue takes the rows the block would hold
+
+#### Scenario: A paused item keeps the block
+
+- **GIVEN** the player holds an item and playback is paused
+- **WHEN** the player panel paints
+- **THEN** the scrubber, the transport, the clocks, the artwork, and the title paint
 
 #### Scenario: A shown peer queue is stopped
 
 - **GIVEN** the shown queue is a peer's queue and nothing plays
-- **WHEN** the expanded panel paints
-- **THEN** the panel paints no control rows
+- **WHEN** the player panel paints
+- **THEN** the panel paints no playback block
 
 #### Scenario: An empty shown local queue is stopped
 
 - **GIVEN** a shown local queue holds no slots and nothing plays
-- **WHEN** the expanded panel paints
-- **THEN** the panel paints no control rows
+- **WHEN** the player panel paints
+- **THEN** the panel paints no playback block
 
 ### Requirement: GUI keyboard interaction matches the TUI Client
 
@@ -806,7 +815,7 @@ The GUI Client SHALL present the Library panel and the Queue panel in one window
 
 ### Requirement: The window arrangement follows the Library column width
 
-The GUI Client SHALL arrange the panels from the measured Library column width (the window width minus the Queue panel's current width), with thresholds from the canvas sizes: Mini below 480 px, Narrow from 480 px, and Wide from 880 px with at least 600 px of height. The Queue panel SHALL keep its own four states inside each arrangement. In Mini one panel SHALL show at a time: the Queue panel, or the Library panel in its place by "The top bar shows the destination tabs and Search" and, in a pinned window, by `gui-pin-window` "The header browses in place in the Queue view". In Wide the list SHALL be at the left edge of the Library panel and the Hero pane SHALL be to its right, and the list SHALL take every width the Hero pane leaves.
+The GUI Client SHALL arrange the panels from the measured Library column width (the window width minus the Queue panel's current width), with thresholds from the canvas sizes: Mini below 480 px, Narrow from 480 px, and Wide from 880 px with at least 600 px of height. The Queue panel SHALL keep its own four states inside each arrangement. In Mini one panel SHALL show at a time: the Queue panel, or the Library panel in its place by "The top bar shows the sections and Search" and, in a pinned window, by `gui-pin-window` "A section press browses in place in the Queue view". In Wide the list SHALL be at the left edge of the Library panel and the Hero pane SHALL be to its right, and the list SHALL take every width the Hero pane leaves.
 
 #### Scenario: The window is Mini
 
@@ -1881,57 +1890,57 @@ The Hero SHALL show the picked album with its square artwork, its title, its met
 - **WHEN** the user presses the Hero's More actions control
 - **THEN** the item's menu opens in the row-menu look, and each entry runs its action for that item
 
-### Requirement: The top bar shows the destination tabs and Search
+### Requirement: The top bar shows the sections and Search
 
-The window SHALL show a top bar with a Home icon and the destination tabs as its global header. Once Search is presented, the top bar SHALL show the Search control at its right end, and a press on the control SHALL open the Search field there. A press on a tab SHALL make its destination active. In Mini the destination tabs SHALL show as one dropdown in the tab strip's place: its trigger SHALL name Queue while the Queue shows, otherwise the current tab (or `Libraries` while no tab is current); its first row SHALL be Queue and the tabs SHALL follow in their order; a Queue row press SHALL show the Queue, any other row press SHALL act as a press on that tab, and either SHALL close the dropdown. The Home and Playlists icons SHALL stay beside it. Esc and a press outside SHALL close the dropdown. The Search field SHALL search all libraries, show the results above the field, and activate a result by Enter or a press. In a pinned window, a destination press SHALL follow `gui-pin-window` "The header browses in place in the Queue view".
+The window SHALL show a top bar with a Home icon and the destination tabs as its global header. Once Search is presented, the top bar SHALL show the Search control at its right end, and a press on the control SHALL open the Search field there. A press on a tab SHALL make its destination active. In Mini the top bar SHALL show no tab strip, no dropdown, and no Playlists icon: the tab strip's place SHALL show a title that names Queue while the Queue shows, otherwise the current tab or Playlists (or `Libraries` while none of them is current), and the navigation rail (`gui-navigation-rail`) SHALL list the sections. A press on the rail's Queue section SHALL show the Queue, and a press on any other section SHALL act as a press on that tab or on the Playlists icon. The Home icon SHALL stay beside the title. The Search field SHALL search all libraries, show the results above the field, and activate a result by Enter or a press. In a pinned window, a destination press SHALL follow `gui-pin-window` "A section press browses in place in the Queue view".
 
 #### Scenario: A tab is pressed
 
 - **WHEN** the user presses the Music tab
 - **THEN** Music becomes the active destination and its tab is marked current
 
-#### Scenario: The tabs are a dropdown in Mini
+#### Scenario: The rail holds the tabs in Mini
 
 - **GIVEN** the arrangement is Mini and the Library shows Shows in the Queue's place
 - **WHEN** the window paints the top bar
-- **THEN** the Home and Playlists icons show, then one dropdown named Shows, and no tab strip
-- **AND** opening the dropdown lists Queue first, then the destination tabs in order, with Shows marked
+- **THEN** the Home icon shows, then the title Shows, and no tab strip and no dropdown
+- **AND** the rail marks Shows
 
-#### Scenario: The dropdown names Queue while the Queue shows
+#### Scenario: The title names Queue while the Queue shows
 
 - **GIVEN** the arrangement is Mini and the Queue shows
 - **WHEN** the window paints the top bar
-- **THEN** the dropdown is named Queue
-- **AND** opening the dropdown marks the Queue row
+- **THEN** the title is Queue
+- **AND** the rail marks Queue
 
-#### Scenario: The Queue row shows the Queue
+#### Scenario: The Queue section shows the Queue
 
 - **GIVEN** the window is not pinned, the arrangement is Mini, and the Library shows
-- **WHEN** the user picks Queue in the dropdown
+- **WHEN** the user presses Queue in the rail
 - **THEN** the Queue shows in the Library's place
 
 #### Scenario: A tab is pressed in Mini while the Queue shows
 
 - **GIVEN** the window is not pinned, the arrangement is Mini, and the Queue shows
-- **WHEN** the user presses a destination tab
+- **WHEN** the user presses a destination in the rail
 - **THEN** that destination becomes active and the Library shows in place of the Queue
 
 #### Scenario: The active destination's tab is pressed again in Mini while the Library shows
 
 - **GIVEN** the window is not pinned, the arrangement is Mini, and the Library shows for an active destination
-- **WHEN** the user presses that destination's tab again, or the Home icon while the Home content is present
+- **WHEN** the user presses that destination in the rail again, or the Home icon while the Home content is present
 - **THEN** the Library's press flips the view back to the Queue
 
 #### Scenario: A different destination's tab is pressed in Mini while the Library shows
 
 - **GIVEN** the window is not pinned, the arrangement is Mini, and the Library shows
-- **WHEN** the user presses a destination tab whose destination is not active
+- **WHEN** the user presses a rail destination that is not active
 - **THEN** that destination becomes active and the Library stays showing
 
 #### Scenario: A tab is pressed in a pinned Queue view
 
 - **GIVEN** the window is pinned and shows the Queue view with the Queue showing
-- **WHEN** the user presses a destination tab
+- **WHEN** the user presses a destination in the rail
 - **THEN** that destination becomes active and its list shows in the Queue column's place
 - **AND** the window keeps its width and does not open the Full view
 

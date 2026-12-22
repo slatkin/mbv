@@ -10,7 +10,9 @@
 //! a colour, size, or radius. The look's own facts — a section row's picked
 //! fill, a choice box's checked fill, an entry row's cursor fill — are state
 //! values of those same tokens. The leading mark paints through
-//! [`RowLead`]: an entry row's check mark or the checkbox grid's box. The state is data (`current`, `cursor`, `disabled`): the row holds no
+//! [`RowLead`]: an entry row's check mark or the checkbox grid's box. A row
+//! that leads with a glyph paints it in [`glyph_box`] after that mark, so a
+//! library's icon and an icon choice's mark stand side by side. The state is data (`current`, `cursor`, `disabled`): the row holds no
 //! signal of its own.
 //!
 //! A row that paints the Settings cursor reveals itself through
@@ -27,6 +29,14 @@ use crate::window::truncate::{TextStyle, Truncate};
 /// The entry row's mark box and stroke.
 const ENTRY_GLYPH: GlyphPaint = GlyphPaint {
     size: 14,
+    stroke: 2.0,
+};
+
+/// The row's leading glyph box and stroke (`add-miniview-navigation-rail`
+/// design D6): the 16 px mark a library's row paints before its label, the box
+/// a destination tab paints its own lead in.
+const ROW_GLYPH: GlyphPaint = GlyphPaint {
+    size: 16,
     stroke: 2.0,
 };
 
@@ -103,6 +113,10 @@ pub struct RowProps {
     /// The row's leading mark, where it paints one.
     #[props(default)]
     pub lead: Option<RowLead>,
+    /// The row's leading glyph, where it paints one: a library's icon before
+    /// its label.
+    #[props(default)]
+    pub glyph: Option<ControlGlyph>,
     /// The row's trailing value, where it paints one.
     #[props(default)]
     pub trailing: Option<String>,
@@ -139,6 +153,9 @@ pub fn Row(props: RowProps) -> Element {
     let cursor = props.state.cursor;
     let onpress = props.onpress;
     let lead = props.lead.map(lead_box);
+    let glyph = props
+        .glyph
+        .map(|glyph| glyph_box(glyph.paint(ROW_GLYPH, "")));
     let label = props.label;
     let trailing = props.trailing;
     // The row that paints the cursor reveals itself, as every cursor row does.
@@ -183,6 +200,7 @@ pub fn Row(props: RowProps) -> Element {
             onclick: move |_| press(disabled, onpress),
             ..attrs,
             {lead}
+            {glyph}
             {label_box}
             {trailing_box}
         }

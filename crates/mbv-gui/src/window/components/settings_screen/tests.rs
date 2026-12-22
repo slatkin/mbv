@@ -649,6 +649,7 @@ fn the_mixer_pick_paints_the_cursor_face_when_the_cursor_rests_on_it() {
     );
 }
 
+mod library_icons;
 mod services;
 mod setup_secrets;
 mod snapcast_page;

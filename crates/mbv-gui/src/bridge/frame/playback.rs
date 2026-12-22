@@ -22,7 +22,13 @@ pub struct GuiQueuePlayback {
     pub host_is_remote: bool,
     /// The kind of the attached playback output. It picks the target icon.
     pub attached_target: AttachedTargetKind,
-    /// Whether the transport section paints. Idle collapses it.
+    /// Whether the player holds an item. The panel paints its playback block —
+    /// the seek bar, the transport, the clocks, the still, and the title — while
+    /// this holds, and paints nothing where the block would be while it does
+    /// not, so the queue takes those rows (design D4, `queue-playback-panel`
+    /// *Idle collapse in queue-visible layouts*). A paused item keeps the block;
+    /// a stopped, finished, or empty player and a player with no current item
+    /// paint none.
     pub shown: bool,
     /// Whether the controls and seekbar carry playback.
     pub show_controls: bool,
@@ -66,19 +72,14 @@ pub struct GuiQueuePlayback {
 }
 
 /// The player panel's GUI-only control facts (gui-art-player-overlay design
-/// D5, D7). Both decide how the transport controls paint, and neither rides
-/// the shared `QueuePlaybackProjection`: the core owns them for the GUI
-/// Client alone.
+/// D5). It decides how the transport controls paint, and it does not ride the
+/// shared `QueuePlaybackProjection`: the core owns it for the GUI Client alone.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct GuiPlayerControls {
     /// Whether the panel hides its transport controls until the pointer
     /// enters the stage (design D5): the core-owned preference, read from the
     /// App.
     pub auto_hide: bool,
-    /// Whether the transport can start the shown queue (design D7): true
-    /// only for a shown local queue that holds slots while nothing plays. The
-    /// panel paints its control rows then, even with no title.
-    pub can_start: bool,
 }
 
 /// One status indicator of the queue band's cluster, mirroring

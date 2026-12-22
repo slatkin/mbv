@@ -56,6 +56,7 @@ fn two_group_location() -> GuiLaunchState {
         incoming_windows: Vec::new(),
         summary_prefs: Vec::new(),
         view_modes: Vec::new(),
+        rail_pins: Vec::new(),
     }
 }
 
@@ -157,6 +158,7 @@ fn gui_launch_state_round_trips_an_aggregate_member_selection() {
         incoming_windows: Vec::new(),
         summary_prefs: Vec::new(),
         view_modes: Vec::new(),
+        rail_pins: Vec::new(),
     };
 
     save_gui_launch_state_at(&path, &state).unwrap();

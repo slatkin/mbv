@@ -45,9 +45,9 @@ pub use gui_launch_state::{
     GUI_LAUNCH_STATE_VERSION, GuiDestinationCollections, GuiGroupPick, GuiLaunchCollectionTarget,
     GuiLaunchDateOrder, GuiLaunchIncomingDays, GuiLaunchIncomingWindow, GuiLaunchLayout,
     GuiLaunchListLayout, GuiLaunchListPick, GuiLaunchListSort, GuiLaunchPickScope, GuiLaunchSort,
-    GuiLaunchState, GuiLaunchSummaryMode, GuiLaunchSummaryPrefs, GuiLaunchViewMode, TabIdentity,
-    clear_gui_launch_state, first_launch, gui_launch_state_path, load_gui_launch_state,
-    save_gui_launch_state,
+    GuiLaunchState, GuiLaunchSummaryMode, GuiLaunchSummaryPrefs, GuiLaunchViewMode, GuiRailPin,
+    TabIdentity, clear_gui_launch_state, first_launch, gui_launch_state_path,
+    load_gui_launch_state, save_gui_launch_state,
 };
 mod test_support;
 #[cfg(test)]
@@ -139,9 +139,12 @@ pub(crate) use save::write_config_text_at;
 #[doc(inline)]
 pub use save::{
     ConfigSection, UiDisplay, save_config_section, save_config_settings, save_display_settings,
+    save_library_icon,
 };
 #[cfg(test)]
-pub(crate) use save::{save_config_section_at, save_config_settings_at, save_display_settings_at};
+pub(crate) use save::{
+    save_config_section_at, save_config_settings_at, save_display_settings_at, save_library_icon_at,
+};
 mod audiobookshelf_lifecycle;
 #[cfg(test)]
 pub(crate) use audiobookshelf_lifecycle::{
