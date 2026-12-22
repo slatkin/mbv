@@ -10,7 +10,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use blitz_dom::Document as _;
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
-use mbv_client_core::NowPlayingMediaKind;
+use mbv_client_core::{AttachedTargetKind, NowPlayingMediaKind};
 
 use super::QueueTargetControl;
 use crate::bridge::frame::overlay::GuiOverlayFrame;
@@ -73,6 +73,7 @@ impl Fixture {
         let playback = GuiQueuePlayback {
             host: "This machine".to_owned(),
             host_is_remote: false,
+            attached_target: AttachedTargetKind::default(),
             shown: true,
             show_controls: true,
             now_playing_title: None,

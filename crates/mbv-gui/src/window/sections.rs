@@ -16,7 +16,7 @@
 use dioxus_native::prelude::*;
 
 use mbv_client_core::AudioOutputAvailability;
-use mbv_client_core::NowPlayingMediaKind;
+use mbv_client_core::{AttachedTargetKind, NowPlayingMediaKind};
 
 use crate::bridge::frame::GuiPanelToggles;
 use crate::bridge::frame::chrome::{GuiFooterPill, GuiQueueFooter, GuiStatusBar, GuiToasts};
@@ -363,6 +363,7 @@ fn fresh_playback() -> GuiQueuePlayback {
     GuiQueuePlayback {
         host: String::new(),
         host_is_remote: false,
+        attached_target: AttachedTargetKind::default(),
         shown: false,
         show_controls: false,
         now_playing_title: None,

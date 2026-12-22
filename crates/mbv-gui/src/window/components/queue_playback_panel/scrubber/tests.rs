@@ -19,7 +19,7 @@ use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 
 use dioxus_native::{DioxusDocument, DocumentConfig};
-use mbv_client_core::NowPlayingMediaKind;
+use mbv_client_core::{AttachedTargetKind, NowPlayingMediaKind};
 use mbv_surfaces::HitRegion;
 use rstest::rstest;
 
@@ -70,6 +70,7 @@ fn playing() -> GuiQueuePlayback {
     GuiQueuePlayback {
         host: String::new(),
         host_is_remote: false,
+        attached_target: AttachedTargetKind::default(),
         shown: true,
         show_controls: true,
         now_playing_title: None,

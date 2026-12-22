@@ -95,6 +95,24 @@ pub enum NowPlayingMediaKind {
     Audio,
 }
 
+/// The kind of the Owner's attached playback output: the fact the playback
+/// target control paints its icon from (user request 2026-12-22). It reads the
+/// same output state as the host label, never the discovered target list, so
+/// the icon names the selected output even while discovery has not listed it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AttachedTargetKind {
+    /// This machine's own output.
+    #[default]
+    Local,
+    /// A Google Cast receiver.
+    Cast,
+    /// A plain Emby Session.
+    EmbySession,
+    /// A peer device that owns a Player with a direct endpoint: an `mbvd`, or
+    /// another mbv.
+    DirectPeer,
+}
+
 /// The Queue playback band's facts for one tick. The header row paints in
 /// every state, idle included. The transport section collapses while idle
 /// (task 3.6): `shown` is false, and the section reserves no rows and reports
@@ -109,6 +127,8 @@ pub struct QueuePlaybackProjection {
     pub host: String,
     /// Whether the playback target is remote. The flag picks the icon's colour.
     pub host_is_remote: bool,
+    /// The kind of the attached playback output. It picks the target icon.
+    pub attached_target: AttachedTargetKind,
     /// Whether the transport section paints. Idle collapses it.
     pub shown: bool,
     /// The displayed playback state: the seek row's position, runtime, and
@@ -199,6 +219,7 @@ impl App {
             status,
             host,
             host_is_remote,
+            attached_target: self.attached_target_kind(),
             shown: status != NowPlayingStatus::Idle,
             playback,
             elapsed_clock: fmt_duration_short(playback.position_ticks / TICKS_PER_SECOND),
@@ -218,6 +239,33 @@ impl App {
                 .map(|data| status_indicator_items(&data)),
             track_chips: self.track_chips(),
             target_choices: self.playback_target_choices(),
+        }
+    }
+
+    /// The kind of the attached playback output, read from the same state as
+    /// the host label: a Cast receiver or an Emby Session output (an Emby
+    /// Session with a direct Player-owner endpoint reads as a direct peer),
+    /// else a direct remote link, else this machine.
+    fn attached_target_kind(&self) -> AttachedTargetKind {
+        match &self.playback_output {
+            Some(mbv_ctrl::OutputState::Cast { .. }) => AttachedTargetKind::Cast,
+            Some(mbv_ctrl::OutputState::EmbySession { device_id, .. }) => {
+                let direct_peer = self.sessions.iter().any(|session| {
+                    &session.device_id == device_id && self.session_has_direct_endpoint(session)
+                });
+                if direct_peer {
+                    AttachedTargetKind::DirectPeer
+                } else {
+                    AttachedTargetKind::EmbySession
+                }
+            }
+            Some(mbv_ctrl::OutputState::Local) | None => {
+                if self.can_disconnect_remote() {
+                    AttachedTargetKind::DirectPeer
+                } else {
+                    AttachedTargetKind::Local
+                }
+            }
         }
     }
 

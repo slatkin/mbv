@@ -4,8 +4,8 @@
 //! the window predicts from between anchors.
 
 use mbv_client_core::{
-    NowPlayingMediaKind, PlaybackTargetChoice, QueueCardArtwork, QueuePlaybackProjection,
-    TrackChip, TrackChips, TrackChoice,
+    AttachedTargetKind, NowPlayingMediaKind, PlaybackTargetChoice, QueueCardArtwork,
+    QueuePlaybackProjection, TrackChip, TrackChips, TrackChoice,
 };
 use mbv_surfaces::queue::QueueSurface;
 use mbv_ui_model::panel_targets::{ChooserTargetKey, SessionTargetKey};
@@ -20,6 +20,8 @@ pub struct GuiQueuePlayback {
     pub host: String,
     /// Whether the playback target is remote. The flag picks the icon's colour.
     pub host_is_remote: bool,
+    /// The kind of the attached playback output. It picks the target icon.
+    pub attached_target: AttachedTargetKind,
     /// Whether the transport section paints. Idle collapses it.
     pub shown: bool,
     /// Whether the controls and seekbar carry playback.
@@ -110,6 +112,7 @@ impl From<&QueuePlaybackProjection> for GuiQueuePlayback {
         Self {
             host: projection.host.clone(),
             host_is_remote: projection.host_is_remote,
+            attached_target: projection.attached_target,
             shown: projection.shown,
             show_controls: projection.show_controls,
             now_playing_title: projection.now_playing_title.clone(),

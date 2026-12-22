@@ -18,14 +18,14 @@ mod app;
 pub mod forms;
 
 pub use self::app::{
-    App, AppCommand, AudioOutputAvailability, CLIENT_IDLE_CADENCE, CardImageDrain, ClientCore,
-    ClientLifecycle, ClientTickHost, ClientWaker, Command, FooterPill, HomeContent, HomeEventDrain,
-    NavigationIntent, NowPlayingMediaKind, OverlayFocus, PanelIntent, PlayOrigin, PlaybackIntent,
-    PlaybackTargetChoice, PlayerEventDrain, QueueCardArtwork, QueueEndOffsets,
-    QueueFooterProjection, QueuePlaybackProjection, QueueSummaryProjection, QueueSurfaceProjection,
-    RemoteControlTarget, RouterNow, RouterOutcome, RouterOverlayState, RouterPlaybackState,
-    RouterSnapshot, ShellCommand, SnapClientView, SnapGroupView, SnapStreamView,
-    SnapcastMoveTarget, SnapcastView, StartupWorkerDrain, StatusBarProjection,
+    App, AppCommand, AttachedTargetKind, AudioOutputAvailability, CLIENT_IDLE_CADENCE,
+    CardImageDrain, ClientCore, ClientLifecycle, ClientTickHost, ClientWaker, Command, FooterPill,
+    HomeContent, HomeEventDrain, NavigationIntent, NowPlayingMediaKind, OverlayFocus, PanelIntent,
+    PlayOrigin, PlaybackIntent, PlaybackTargetChoice, PlayerEventDrain, QueueCardArtwork,
+    QueueEndOffsets, QueueFooterProjection, QueuePlaybackProjection, QueueSummaryProjection,
+    QueueSurfaceProjection, RemoteControlTarget, RouterNow, RouterOutcome, RouterOverlayState,
+    RouterPlaybackState, RouterSnapshot, ShellCommand, SnapClientView, SnapGroupView,
+    SnapStreamView, SnapcastMoveTarget, SnapcastView, StartupWorkerDrain, StatusBarProjection,
     StreamControlCommand, TickOutcome, TrackChip, TrackChips, TrackChoice, VisualIntent,
     WindowFocusRequest, WindowVideoCoreRequest, WorkspaceRelayout,
 };

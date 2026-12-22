@@ -1518,8 +1518,10 @@ filter narrows no total. The footer names no Player owner and paints no
 liveness dot: the shown queue's owner reads from the playback target in the
 Queue header. The playback target control leads the Queue header, to the left
 of the Queue switcher (`queue_target_control.rs`, user request 2026-11-20): its
-glyph is the one the chooser paints for the attached choice (the local
-monitor, or the Cast, Emby, or direct-peer mark), never a fixed Cast glyph. Its
+glyph follows the kind of the Owner's attached output (`attached_target`, read
+from the same output state as the host label, never the discovered target list):
+the local monitor, or the Cast, Emby, or direct-peer mark, never a fixed Cast
+glyph and never the local monitor for a remote output. Its
 press opens the target chooser as a popover hung under the control: a press
 on a popover row sends the row's own target, and a press no popover control
 claimed closes it (D4); the collapse control's press runs the same toggle as

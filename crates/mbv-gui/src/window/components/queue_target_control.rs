@@ -3,10 +3,12 @@
 //! output and opens the core's target chooser, and the chooser's popover. It
 //! leads the header, to the left of the Queue switcher.
 //!
-//! The button's glyph is the glyph the chooser paints for the same choice —
-//! the local monitor, the Cast mark, the Emby mark, or the direct-peer mark —
-//! read from the attached choice the frame carries, so the control never paints
-//! a fixed Cast icon. Its label is the playback host, and its colour the local
+//! The button's glyph is the glyph the chooser paints for the same kind of
+//! choice — the local monitor, the Cast mark, the Emby mark, or the direct-peer
+//! mark — read from the attached output's kind the frame carries (the fact the
+//! host label reads, not the discovered target list), so the control never
+//! paints a fixed icon and never falls back to the local monitor for a remote
+//! output. Its label is the playback host, and its colour the local
 //! or remote role.
 //!
 //! The popover hangs under the button (`top`), as the Queue chooser's dropdown
@@ -20,6 +22,7 @@
 //! elsewhere close the popover through the core's key and pointer paths.
 
 use dioxus_native::prelude::*;
+use mbv_client_core::AttachedTargetKind;
 
 use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::frame::playback::{GuiTargetChoice, GuiTargetKey};
@@ -42,6 +45,17 @@ fn target_glyph(choice: &GuiTargetChoice) -> ControlGlyph {
             ControlGlyph::Brand(TargetBrand::DirectPeer)
         }
         GuiTargetKey::Emby(_) => ControlGlyph::Brand(TargetBrand::Emby),
+    }
+}
+
+/// The button's glyph for the attached output's kind: the glyph the chooser
+/// paints for the same kind of choice.
+fn attached_glyph(kind: AttachedTargetKind) -> ControlGlyph {
+    match kind {
+        AttachedTargetKind::Local => ControlGlyph::Monitor,
+        AttachedTargetKind::Cast => ControlGlyph::Brand(TargetBrand::Cast),
+        AttachedTargetKind::EmbySession => ControlGlyph::Brand(TargetBrand::Emby),
+        AttachedTargetKind::DirectPeer => ControlGlyph::Brand(TargetBrand::DirectPeer),
     }
 }
 
@@ -71,15 +85,10 @@ pub fn QueueTargetControl() -> Element {
     } else {
         PillTone::Local
     };
-    // The attached output's choice: its glyph is the chooser's glyph for it.
-    // The local output is always the list's first choice, so it stands in while
-    // the frame names no attached one.
-    let attached = playback
-        .target_choices
-        .iter()
-        .find(|choice| choice.is_active)
-        .or_else(|| playback.target_choices.first())
-        .cloned();
+    // The attached output's kind picks the glyph. It is the Owner's output
+    // state, the fact the host label reads, never the discovered target list:
+    // an attached output the list has not (yet) named keeps its own icon.
+    let glyph = attached_glyph(playback.attached_target);
 
     rsx! {
         div {
@@ -98,7 +107,7 @@ pub fn QueueTargetControl() -> Element {
                 // measured cut would shrink the box and ratchet the name down
                 // to `…` on the next session switch (b3c8d874b's rule, kept on
                 // the control's moves).
-                glyph: attached.as_ref().map(target_glyph),
+                glyph: Some(glyph),
                 trail: Some(ControlGlyph::ChevronDown),
                 target: Some(RegionTarget::QueuePlayback(
                     QueuePlaybackTargetId::PlaybackTarget,

@@ -94,8 +94,8 @@ pub use self::input::router::RouterOutcome;
 pub use self::queue_card_artwork::QueueCardArtwork;
 pub use self::queue_footer_projection::{FooterPill, QueueFooterProjection};
 pub use self::queue_playback_projection::{
-    NowPlayingMediaKind, PlaybackTargetChoice, QueuePlaybackProjection, TrackChip, TrackChips,
-    TrackChoice,
+    AttachedTargetKind, NowPlayingMediaKind, PlaybackTargetChoice, QueuePlaybackProjection,
+    TrackChip, TrackChips, TrackChoice,
 };
 pub use self::queue_summary_projection::{QueueEndOffsets, QueueSummaryProjection};
 pub use self::queue_surface::QueueSurfaceProjection;

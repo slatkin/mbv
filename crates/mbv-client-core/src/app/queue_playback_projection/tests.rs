@@ -92,6 +92,30 @@ fn target_choices_mark_the_attached_output() {
     );
 }
 
+/// The target control's icon follows the Owner's attached output, not the
+/// discovered target list (user report 2026-12-22: the control named a remote
+/// output but painted the local icon while discovery had not listed it).
+#[test]
+fn the_attached_target_kind_follows_the_output_state_when_discovery_lists_nothing() {
+    let mut app = make_app_stub();
+    assert_eq!(
+        app.queue_playback_projection().attached_target,
+        AttachedTargetKind::Local
+    );
+
+    app.playback_output = Some(mbv_ctrl::OutputState::Cast {
+        receiver_id: "receiver-9".to_string(),
+        name: "Den TV".to_string(),
+        connection: mbv_ctrl::OutputConnection::Connected,
+    });
+
+    assert!(app.panel_targets.is_empty(), "discovery lists no target");
+    assert_eq!(
+        app.queue_playback_projection().attached_target,
+        AttachedTargetKind::Cast
+    );
+}
+
 /// The episode badge joins the season and episode with the canvas's middle
 /// dot (`main` audit 7): `S4 · E1`, never a space.
 #[test]

@@ -27,7 +27,7 @@ use dioxus_native::prelude::*;
 
 use dioxus_native::{DioxusDocument, DocumentConfig};
 use kurbo::{Affine, PathEl, Vec2};
-use mbv_client_core::NowPlayingMediaKind;
+use mbv_client_core::{AttachedTargetKind, NowPlayingMediaKind};
 use mbv_config::GuiPanelWidths;
 use rstest::rstest;
 
@@ -180,6 +180,7 @@ fn playing(art: GuiArtRef) -> GuiQueuePlayback {
     GuiQueuePlayback {
         host: "poo".to_owned(),
         host_is_remote: true,
+        attached_target: AttachedTargetKind::EmbySession,
         shown: true,
         show_controls: true,
         now_playing_title: Some("Track title".to_owned()),
