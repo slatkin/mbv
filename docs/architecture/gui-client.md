@@ -915,7 +915,9 @@ is text, so an icon key this build does not know stays saved and paints the
 automatic icon. The choice is a Settings value: it survives a restart, and
 Reset UI State does not clear it. An aggregate destination is one entry, keyed
 by its lead library's identity. `App::set_library_icon` is the one intent that
-sets or clears an entry and saves the table, and the tab projection
+sets or clears an entry, and it saves that one entry merged into the table the
+file holds, so two windows that each choose a library's icon keep both choices.
+The tab projection
 (`src/gui_core/gui_library/tabs.rs`) reads it through `destination_icon`, so one
 choice paints the rail's section button and the tab alike. The Settings card
 and the tab projection mint the key with one function, `library_icon_key`, so

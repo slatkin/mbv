@@ -6,7 +6,7 @@ use crate::{
     load_last_remote_connection, load_last_remote_connection_at, load_queue_state, mpv_ipc_path,
     parse_config, queue_state_path, save_config_section_at, save_config_settings_at,
     save_home_latest_launch, save_last_remote_connection, save_last_remote_connection_at,
-    save_queue_state, write_config_text_at,
+    save_library_icon_at, save_queue_state, write_config_text_at,
 };
 #[cfg(test)]
 use mbv_queue::{QueueSource, QueueState};
@@ -299,6 +299,30 @@ fn save_config_section_preserves_sections_written_by_another_client() {
     assert!(
         saved.contains("subtitle_mode = \"Always\""),
         "missing own write: {saved}"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+// Two windows each choose one library's icon, and the second save must keep the
+// first window's key: the write is one key merged into the table the file
+// holds, not a whole snapshot (PR 1164 review).
+#[test]
+fn save_library_icon_keeps_the_keys_another_window_wrote() {
+    let dir = std::env::temp_dir().join(format!("mbv-library-icons-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("config.toml");
+
+    save_library_icon_at("emby:1234", Some("trophy"), &path).unwrap();
+    save_library_icon_at("audiobookshelf:books", Some("audiobooks"), &path).unwrap();
+
+    let saved = parse_config(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(
+        saved.library_icons,
+        std::collections::BTreeMap::from([
+            ("audiobookshelf:books".to_string(), "audiobooks".to_string()),
+            ("emby:1234".to_string(), "trophy".to_string()),
+        ]),
+        "the second save erased the first window's key"
     );
     std::fs::remove_dir_all(dir).unwrap();
 }

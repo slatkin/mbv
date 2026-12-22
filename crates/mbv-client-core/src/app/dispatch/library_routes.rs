@@ -6,8 +6,9 @@
 //!
 //! The same Settings save shape carries a library's icon choice
 //! (`add-miniview-navigation-rail` design D6): the override is one
-//! `[library_icons]` entry per stable Service library, written through its own
-//! `ConfigSection` save, so a settings save never rewrites the table.
+//! `[library_icons]` entry per stable Service library, written as one key
+//! merged into the table on disk, so a settings save and another window's
+//! choice never rewrite it.
 
 use super::super::App;
 use super::notify::ToastSeverity;
@@ -256,19 +257,21 @@ impl App {
     }
 
     /// Set `library_key`'s icon override to `icon_key`, or clear the entry
-    /// when `icon_key` is `None`, and write the `[library_icons]` section
-    /// (`add-miniview-navigation-rail` design D6). The key is the stable
-    /// Service library identity the session mints, and the icon is saved as
-    /// text, so a key this build does not know stays saved and paints as the
-    /// automatic icon.
+    /// when `icon_key` is `None`, and write that one `[library_icons]` entry
+    /// (`add-miniview-navigation-rail` design D6; PR 1164 review). The key is
+    /// the stable Service library identity the session mints, and the icon is
+    /// saved as text, so a key this build does not know stays saved and paints
+    /// as the automatic icon.
     ///
-    /// The choice is a Settings value, so it has its own `ConfigSection` save
-    /// as the Keys editor has: it survives a restart, Reset UI State does not
-    /// touch it, and a settings save from a stale snapshot never rewrites it.
-    /// Returns whether the save succeeded; the override itself stays written
-    /// either way, and a failed save flashes a toast here as the route's save
-    /// does. A projection reads the table on its next build, so the caller's
-    /// mark is what repaints the rail, the tabs, and the Settings card.
+    /// The write merges this one key into the table the file holds, so two
+    /// windows that each choose a different library's icon keep both choices.
+    /// The choice is a Settings value: it survives a restart, Reset UI State
+    /// does not touch it, and a settings save from a stale snapshot never
+    /// rewrites it. Returns whether the save succeeded; the override itself
+    /// stays written either way, and a failed save flashes a toast here as the
+    /// route's save does. A projection reads the table on its next build, so
+    /// the caller's mark is what repaints the rail, the tabs, and the Settings
+    /// card.
     ///
     /// # Panics
     ///
@@ -283,10 +286,16 @@ impl App {
             cfg.library_icons.remove(library_key);
         }
         tracing::info!(name: "library_icon.choice.saved", target: "library_icon", library = %library_key, icon = ?icon_key, "library icon choice saved");
-        self.save_config_section_reporting(
-            &cfg,
-            mbv_config::ConfigSection::LibraryIcons,
-            "Library icon changed but config save failed",
-        )
+        match mbv_config::save_library_icon(library_key, icon_key) {
+            Ok(()) => true,
+            Err(e) => {
+                tracing::warn!(name: "config.save.failed", target: "config", error = %e, "config save failed");
+                self.flash(
+                    format!("⚠ Library icon changed but config save failed ({e})"),
+                    ToastSeverity::Error,
+                );
+                false
+            }
+        }
     }
 }

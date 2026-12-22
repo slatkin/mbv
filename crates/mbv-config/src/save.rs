@@ -7,7 +7,7 @@ mod string_table;
 mod subsonic;
 
 pub(crate) use setup::write_setup_url_and_revision;
-use string_table::write_string_table;
+use string_table::{write_string_table, write_string_table_entry};
 use subsonic::write_subsonic_section;
 
 pub(super) fn read_config_doc(path: &std::path::Path) -> Result<toml::Value, ConfigError> {
@@ -78,10 +78,11 @@ pub(super) fn save_config_settings_at(
         write_display_section(table, cfg);
         write_string_table(table, "library_routes", &cfg.library_routes);
         // `[library_icons]` is NOT written here (design D6 of
-        // `add-miniview-navigation-rail`): only `App::set_library_icon`'s
-        // `ConfigSection::LibraryIcons` write touches it, so a settings save
-        // from a Client whose cached copy is stale never rewrites a choice
-        // another window made, and never erases the table with an empty map.
+        // `add-miniview-navigation-rail`): only `save_library_icon`, which
+        // `App::set_library_icon` calls, touches it, and that write merges one
+        // key into the table on disk. A settings save from a Client whose
+        // cached copy is stale therefore never rewrites a choice another window
+        // made, and never erases the table with an empty map.
         write_feeds_section(table, cfg);
         write_queue_section(table, cfg);
         write_mpv_section(table, cfg);
@@ -702,9 +703,6 @@ pub enum ConfigSection {
     Library,
     Feeds,
     LibraryRoutes,
-    /// The `[library_icons]` table, written by `App::set_library_icon` (design
-    /// D6 of `add-miniview-navigation-rail`). A settings save never writes it.
-    LibraryIcons,
     /// The `[keys]` table, written by the Keys editor's accepted edit
     /// (`add-gui-settings-screen` D8). A settings save never writes it.
     Keys,
@@ -728,10 +726,28 @@ pub(super) fn save_config_section_at(
         ConfigSection::LibraryRoutes => {
             write_string_table(table, "library_routes", &cfg.library_routes);
         }
-        ConfigSection::LibraryIcons => {
-            write_string_table(table, "library_icons", &cfg.library_icons);
-        }
         ConfigSection::Keys => write_keys_section(table, cfg),
+    })
+}
+
+/// Set `key`'s `[library_icons]` entry to `icon`, or remove that one key when
+/// `icon` is `None` (design D6 of `add-miniview-navigation-rail`; PR 1164
+/// review).
+///
+/// Two windows may each choose a different library's icon, so the write merges
+/// this one key into the table the file holds under the shared config lock,
+/// rather than writing a whole snapshot back over the other window's key.
+pub fn save_library_icon(key: &str, icon: Option<&str>) -> Result<(), ConfigError> {
+    save_library_icon_at(key, icon, &config_path())
+}
+
+pub(super) fn save_library_icon_at(
+    key: &str,
+    icon: Option<&str>,
+    path: &std::path::Path,
+) -> Result<(), ConfigError> {
+    rewrite_config_doc_at(path, |table| {
+        write_string_table_entry(table, "library_icons", key, icon);
     })
 }
 

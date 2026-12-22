@@ -139,9 +139,12 @@ pub(crate) use save::write_config_text_at;
 #[doc(inline)]
 pub use save::{
     ConfigSection, UiDisplay, save_config_section, save_config_settings, save_display_settings,
+    save_library_icon,
 };
 #[cfg(test)]
-pub(crate) use save::{save_config_section_at, save_config_settings_at, save_display_settings_at};
+pub(crate) use save::{
+    save_config_section_at, save_config_settings_at, save_display_settings_at, save_library_icon_at,
+};
 mod audiobookshelf_lifecycle;
 #[cfg(test)]
 pub(crate) use audiobookshelf_lifecycle::{
