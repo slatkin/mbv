@@ -377,27 +377,34 @@ When the active item has no image, the expanded panel SHALL paint no artwork box
 - **WHEN** an item plays and the pointer is away from the panel
 - **THEN** the player controls show, and the panel's menu entry still marks auto-hide on
 
-### Requirement: The stopped player shows its buttons
+### Requirement: The stopped player shows no control row
 
-While a shown local queue holds slots and nothing plays, the expanded panel SHALL show the control row under the global header, with an empty scrubber that resolves no seek. The panel SHALL show no artwork, no title, and no track chips. A press on play/pause SHALL start the shown queue.
+While nothing plays — no item loaded by the player, whether the shown queue is the local Client's, a peer's, or empty — the player panel SHALL paint no playback block in any layout: no scrubber, no transport, no clocks, no artwork, and no title, in the expanded panel, in the compact strip, in the Mini view, in the pinned Queue view, and at every window width. The queue SHALL take the rows the block would hold. A loaded item that is paused SHALL keep the block.
 
-#### Scenario: Play from the stopped state
+#### Scenario: A stopped player paints no block
 
-- **GIVEN** a shown local queue holds slots and nothing plays
-- **WHEN** the user presses play/pause in the player controls
-- **THEN** the shown queue starts from its start slot
+- **GIVEN** the player holds no item while the shown local queue holds slots
+- **WHEN** the player panel paints
+- **THEN** no scrubber, no transport, no clocks, no artwork, and no title paint
+- **AND** the queue takes the rows the block would hold
+
+#### Scenario: A paused item keeps the block
+
+- **GIVEN** the player holds an item and playback is paused
+- **WHEN** the player panel paints
+- **THEN** the scrubber, the transport, the clocks, the artwork, and the title paint
 
 #### Scenario: A shown peer queue is stopped
 
 - **GIVEN** the shown queue is a peer's queue and nothing plays
-- **WHEN** the expanded panel paints
-- **THEN** the panel paints no control rows
+- **WHEN** the player panel paints
+- **THEN** the panel paints no playback block
 
 #### Scenario: An empty shown local queue is stopped
 
 - **GIVEN** a shown local queue holds no slots and nothing plays
-- **WHEN** the expanded panel paints
-- **THEN** the panel paints no control rows
+- **WHEN** the player panel paints
+- **THEN** the panel paints no playback block
 
 ### Requirement: GUI keyboard interaction matches the TUI Client
 

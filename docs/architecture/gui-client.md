@@ -1102,11 +1102,11 @@ the parent line, play/pause, next, and a thin progress line. Its next-item
 line reads `GuiQueueSummary.nextTitle`, which the core resolves from the
 queue rather than from the painted rows, because the strip paints no queue
 list. The strip is the player panel's block, so it paints only while the
-player has one — a now-playing title, or a transport that can start the
-shown queue (`painted_state`, `src/window/components/panel.rs`). With
-nothing playing and nothing to start, the panel paints the expanded artboard
-instead and the queue takes the rows the strip would hold, as the idle
-collapse of `queue-playback-panel` requires in a queue-visible layout. The
+player holds an item (`painted_state`, `src/window/components/panel.rs`).
+With nothing playing — idle, stopped, finished, or no current item — the panel
+paints the expanded artboard instead and the queue takes the rows the strip
+would hold, as the idle collapse of `queue-playback-panel` requires in a
+queue-visible layout. The
 `q` toggle (`GuiPanelToggles.queueFolded`) paints the expanded artboard with
 the queue replaced by its one-line summary. A height of zero reads as "not
 measured yet" and paints the expanded artboard, so a restart does not flash
@@ -1353,21 +1353,24 @@ next at its left and the elapsed and `−remaining` clocks at its right, all
 as solid Lucide shapes with the availability that the colour carries. The top layer's
 chips line holds the video stream's resolved label, and the audio and
 subtitle chips, each opening its `trackPopover` overlay with the choices and
-the chosen one marked. The control rows paint while the title shows, and the
-stopped state paints them without one (below).
+the chosen one marked. The control rows paint while the player holds an item,
+with the title above them or without one (below).
 
 The stage and the no-image column are the panel's two arrangements (design
 D6). When the active item's art is `Placeholder` or absent, the panel paints
 no artwork box at all: under the header it shows the chips line, then the
 control rows at scale 1.0 — always visible, whatever the auto-hide setting —
 then the title. The panel's right-click menu still carries the auto-hide
-entry and its setting. The stopped state (design D7) shows the control rows
-without a title: while a shown local queue holds slots and nothing plays,
-the frame's `can_start` fact is true while `now_playing_title` is `None`,
-and the panel paints, under the header, only the control rows at scale 1.0 —
-no stage, no chips line, no title — with the scrubber's empty track, which
-resolves no seek while nothing plays. A shown peer queue and an empty shown
-local queue leave `can_start` false, so no control rows paint.
+entry and its setting. A loaded item the shown queue cannot name paints the
+control rows without a title: the block then shows, under the header, only the
+control rows at scale 1.0 — no stage, no chips line, no title.
+
+The block paints nothing at all while the player holds no item, in every view
+and every layout: the panel mounts it only while the frame's `shown` fact holds
+(`Panel`, `src/window/components/panel.rs`), so a stopped, finished, or empty
+player paints no seek bar, no transport, no clocks, no still, and no title, and
+the queue takes those rows (user report 2026-12-22; `queue-playback-panel` *Idle
+collapse in queue-visible layouts*). A paused item keeps the block.
 
 The Queue panel's recessed box sits below the player block on the
 `queuePanel` fill, with its header row, its rows, and its bottom spacer. The

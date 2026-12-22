@@ -201,7 +201,7 @@ output, ending its session on a remote server, and SHALL NOT merely pause.
 - **GIVEN** the shown queue is playing or paused
 - **WHEN** the user presses the Stop control
 - **THEN** playback on the shown queue's output stops and its session ends
-- **AND** the panel then shows the stopped state
+- **AND** the panel then paints no playback block, as it does for every stopped player
 
 #### Scenario: Stop differs from pause
 
