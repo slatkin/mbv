@@ -6,7 +6,7 @@
 //! listed.
 
 use crate::gui_core::GuiCore;
-use crate::gui_core::gui_library::{GuiLibraryIcon, library_icon_key};
+use crate::gui_core::gui_library::{GuiLibraryIcon, library_icon_key, saved_icon};
 
 /// One library the Library section lists with its icon (design D6): `library`
 /// is the `<service>:<library id>` key the `setLibraryIcon` command names,
@@ -38,7 +38,7 @@ impl GuiCore {
             .filter_map(|tab| {
                 let library = library_icon_key(&tab.identity)?;
                 Some(GuiSettingsLibraryIconProjection {
-                    saved: self.saved_library_icon(&library).is_some(),
+                    saved: saved_icon(self.app(), &tab.identity).is_some(),
                     library,
                     label: tab.label,
                     icon: tab.icon,
@@ -67,20 +67,12 @@ impl GuiCore {
             .set_library_icon(library, icon.map(GuiLibraryIcon::key));
     }
 
-    /// Whether the Library section lists `library`.
+    /// Whether the Library section lists `library`: the section's entries are
+    /// the tabs that mint a config key, so a tab's key is the test.
     fn lists_library(&self, library: &str) -> bool {
-        self.gui_settings_library_icons()
+        self.gui_library_tabs()
+            .tabs
             .iter()
-            .any(|entry| entry.library == library)
-    }
-
-    /// The override saved for `library` that this build knows: `None` when none
-    /// is saved, and for saved text that names no icon, which acts as automatic
-    /// (design D6).
-    fn saved_library_icon(&self, library: &str) -> Option<GuiLibraryIcon> {
-        let text = self
-            .app()
-            .with_config(|config| config.library_icons.get(library).cloned())?;
-        GuiLibraryIcon::from_key(&text)
+            .any(|tab| library_icon_key(&tab.identity).as_deref() == Some(library))
     }
 }

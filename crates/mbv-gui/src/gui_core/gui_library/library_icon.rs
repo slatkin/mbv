@@ -16,7 +16,6 @@ use mbv_config::TabIdentity;
 use mbv_queue::ServiceKind;
 
 use super::GuiDestinationKind;
-use super::launch::destinations::destination_identity;
 
 /// The icon one Library, one app section, or one Service mark paints (design
 /// D1): the type and section icons, then the general icons the user may choose,
@@ -346,26 +345,34 @@ pub(crate) fn library_icon_key(identity: &TabIdentity) -> Option<String> {
     }
 }
 
+/// The icon `identity`'s saved choice names, when this build knows it: one
+/// config read for the key it is saved under, and `None` when no choice is
+/// saved or the saved text names no icon (design D6). An aggregate is keyed by
+/// its destination identity, so its own choice is the one read here.
+#[must_use]
+pub(crate) fn saved_icon(app: &App, identity: &TabIdentity) -> Option<GuiLibraryIcon> {
+    app.with_config(|config| {
+        let key = library_icon_key(identity)?;
+        GuiLibraryIcon::from_key(config.library_icons.get(&key)?)
+    })
+}
+
 /// The icon a presented destination paints (design D1, D6): the choice the
 /// user saved for its library when this build knows that icon, and the type's
-/// icon otherwise.
+/// icon otherwise. `identity` is the destination's own tab identity, so the
+/// choice is the one its tab is saved under.
 ///
 /// An aggregate destination presents as one library and one tab, saved under
 /// its own destination identity, so a choice made on it paints the aggregate's
 /// tab; with no choice, or a text this build knows no icon for, the members'
 /// type's icon stays.
 #[must_use]
-pub(crate) fn destination_icon(app: &App, kind: GuiDestinationKind) -> Option<GuiLibraryIcon> {
-    chosen_icon(app, kind).or_else(|| GuiLibraryIcon::for_destination(app, kind))
-}
-
-/// The choice the user saved for the destination, or `None` when it paints its
-/// type's icon: no choice is saved, the saved text names no icon this build
-/// knows, or it names no Service library.
-fn chosen_icon(app: &App, kind: GuiDestinationKind) -> Option<GuiLibraryIcon> {
-    let key = library_icon_key(&destination_identity(app, kind)?)?;
-    let text = app.with_config(|config| config.library_icons.get(&key).cloned())?;
-    GuiLibraryIcon::from_key(&text)
+pub(crate) fn destination_icon(
+    app: &App,
+    kind: GuiDestinationKind,
+    identity: &TabIdentity,
+) -> Option<GuiLibraryIcon> {
+    saved_icon(app, identity).or_else(|| GuiLibraryIcon::for_destination(app, kind))
 }
 
 #[cfg(test)]
