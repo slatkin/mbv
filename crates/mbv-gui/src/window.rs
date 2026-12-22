@@ -9,6 +9,7 @@ pub mod arrangement;
 pub mod brand_icons;
 pub mod cells;
 pub mod channel;
+pub mod chrome;
 pub mod clock;
 pub mod components;
 pub mod icons;

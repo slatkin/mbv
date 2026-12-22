@@ -19,6 +19,7 @@ use crate::gui_core::GuiSnapcastCommand;
 use crate::window::arrangement::{GuiArrangement, library_arrangement, settings_arrangement};
 use crate::window::cells::cell_unit_rule;
 use crate::window::channel::{CoreLink, EventSlot};
+use crate::window::chrome::chrome_rule;
 use crate::window::clock::{Clock, FiredTimers};
 use crate::window::components::art_image::ArtEvents;
 use crate::window::components::gesture::DragGesture;
@@ -68,12 +69,18 @@ use views::{
 /// `assets/app.css` over the Rust sources, and the output is committed.
 const APP_GENERATED_CSS: &str = include_str!("../../assets/app.generated.css");
 
-/// The root's one style element: the cell-unit rule first, then the
-/// stylesheet (D6). The crate is its reader: a geometry test lays its boxes
-/// out with the CSS the window ships, so the fixture cannot drift from
+/// The root's one style element: the cell-unit and chrome-height rules first,
+/// then the stylesheet (D6). The crate is its reader: a geometry test lays its
+/// boxes out with the CSS the window ships, so the fixture cannot drift from
 /// `assets/app.css`.
-pub(crate) static ROOT_STYLE: LazyLock<String> =
-    LazyLock::new(|| format!("{}\n{}", cell_unit_rule(), APP_GENERATED_CSS));
+pub(crate) static ROOT_STYLE: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "{}\n{}\n{}",
+        cell_unit_rule(),
+        chrome_rule(),
+        APP_GENERATED_CSS
+    )
+});
 
 /// The root's `style` element (D6). The CSS reaches the document as the
 /// element's own text child, never through `dangerous_inner_html`: the

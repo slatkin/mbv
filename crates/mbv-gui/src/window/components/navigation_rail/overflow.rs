@@ -9,21 +9,26 @@
 //! paint above it decides what a section is and this module only decides what
 //! the user sees.
 //!
-//! Three rules shape the arithmetic. The rail's slots are a third of its height,
-//! held between [`SLOT_MIN_PX`] and [`SLOT_MAX_PX`], so a tall rail gains slots
-//! and a short one keeps two. When the sections outgrow the slots, the last
-//! slot becomes the overflow button, the pinned sections keep the first slots,
-//! and each set holds a slice of the rest. And the rail order puts the pins
-//! first, in the order the user pinned them, so the current mark is a lookup of
-//! the shown section.
+//! Three rules shape the arithmetic. The rail's slots take the Queue header
+//! bar's height — the row the rail leads — narrowed to a third of the rail
+//! while fewer than three of those fit, so a slot and the bar beside it cannot
+//! drift apart. When the sections outgrow the slots, the last slot becomes the
+//! overflow button, the pinned sections keep the first slots, and each set holds
+//! a slice of the rest. And the rail order puts the pins first, in the order the
+//! user pinned them, so the current mark is a lookup of the shown section.
 
 use mbv_emby_model::saturating_i64_from_f64;
 
-/// The shortest slot the rail paints, in CSS pixels (design D4).
+use crate::window::chrome::QUEUE_HEADER_HEIGHT_PX;
+
+/// The shortest slot the rail paints, in CSS pixels (design D4): the height it
+/// narrows to while fewer than three full slots fit.
 const SLOT_MIN_PX: f32 = 28.0;
 
-/// The tallest slot the rail paints, in CSS pixels (design D4).
-const SLOT_MAX_PX: f32 = 46.0;
+/// The tallest slot the rail paints, in CSS pixels (design D4): the Queue header
+/// bar's height, the row the rail leads, so a button and that bar share one
+/// size. [`crate::window::chrome`] writes it for the stylesheet too.
+const SLOT_FULL_PX: f32 = QUEUE_HEADER_HEIGHT_PX;
 
 /// The height the divider between the pinned and the rotating sections takes,
 /// in CSS pixels, which comes off the rail's height before the slots are
@@ -34,13 +39,26 @@ const DIVIDER_PX: f32 = 1.0;
 /// so two slots always have room.
 const SLOTS_MIN: usize = 2;
 
+/// The height one slot takes in a rail `height` CSS pixels tall (design D4; spec
+/// *Overflow stays inside the rail*): the Queue header bar's height while three
+/// of those fit, and a third of the rail while fewer do — the rule that keeps
+/// the rail usable on a short row.
+#[must_use]
+pub fn slot_height(height: f32) -> f32 {
+    let room = (height - DIVIDER_PX).max(0.0);
+    if room >= SLOT_FULL_PX * 3.0 {
+        SLOT_FULL_PX
+    } else {
+        (room / 3.0).max(SLOT_MIN_PX)
+    }
+}
+
 /// The slots a rail `height` CSS pixels tall holds (design D4; spec *Overflow
 /// stays inside the rail*).
 #[must_use]
 pub fn slots(height: f32) -> usize {
     let room = (height - DIVIDER_PX).max(0.0);
-    let slot = (room / 3.0).clamp(SLOT_MIN_PX, SLOT_MAX_PX);
-    let fit = (room / slot).floor();
+    let fit = (room / slot_height(height)).floor();
     usize::try_from(saturating_i64_from_f64(f64::from(fit)))
         .unwrap_or(SLOTS_MIN)
         .max(SLOTS_MIN)

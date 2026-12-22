@@ -11,9 +11,10 @@
 //! The rail counts its slots from its own height, which its mount measures and
 //! passes as the `height` prop: the paint reads no layout of its own, so a
 //! caller decides where the rail sits and how tall it is, and the paint only
-//! decides what the user sees. The stylesheet sizes each button to a share of
-//! that height with the same 28 px to 46 px clamp the count reads, so the slots
-//! that paint are the slots that fit.
+//! decides what the user sees. It paints the slot's height as
+//! `--nav-rail-slot-height`, which the stylesheet sizes each button with, so the
+//! buttons, the count, and the Queue header bar beside them take one value
+//! ([`crate::window::chrome`]).
 //!
 //! A press shows its section through the fns the top bar's own routes call
 //! ([`crate::window::components::library_section`]), and it opens nothing
@@ -28,7 +29,7 @@ mod tests;
 use dioxus_native::prelude::*;
 use mbv_config::GuiRailPin;
 
-use self::overflow::{RailMark, RailRow, RailSection, rail_row, slots, window};
+use self::overflow::{RailMark, RailRow, RailSection, rail_row, slot_height, slots, window};
 use crate::bridge::frame::library::{GuiLibraryPinFrame, GuiLibraryTabFrame};
 use crate::bridge::library::GuiLibraryCommand;
 use crate::gui_core::GuiLibraryIcon;
@@ -344,6 +345,10 @@ pub fn NavigationRail(props: NavigationRailProps) -> Element {
     let window = window(sections.len(), slots(props.height), pins.len());
     let set = library.ui.read().rail_set_index;
     let row = rail_row(&sections, &pins, window, set);
+    // The height each button paints (design D4): the count above and the paint
+    // here read the same number, so the slots that show are the slots that fit,
+    // and a button is the Queue header bar's height while three of those fit.
+    let slot_style = format!("--nav-rail-slot-height: {}px;", slot_height(props.height));
 
     let mut cells = Vec::with_capacity(row.shown.len() + 2);
     for (index, key) in row.shown.iter().enumerate() {
@@ -369,6 +374,7 @@ pub fn NavigationRail(props: NavigationRailProps) -> Element {
             "aria-label": RAIL_LABEL,
             "data-navigation-rail": "",
             "data-pointer-zone": PointerZone::Library.token(),
+            style: "{slot_style}",
             for cell in cells {
                 {cell}
             }

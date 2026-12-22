@@ -88,13 +88,20 @@ A right-click on a section SHALL pin it, or unpin it when it is pinned. Pinned s
 
 Let N be the slots that fit, T the sections, and K the pinned sections. When T is at most N, the rail SHALL show every section and no overflow button. Otherwise the last slot SHALL be the overflow button, the rail SHALL show the first min(K, N - 2) pinned sections, and each set SHALL hold N - 1 less that number of the other sections. Pinned sections that do not fit SHALL stay pinned and SHALL lead the rotating sections. A press on the overflow button SHALL show the next set and wrap to the first; the pinned sections that show SHALL NOT move. No rail action SHALL open a panel, a menu, or a list outside the rail.
 
-The rail SHALL always have at least two slots. It SHALL make its slots shorter when fewer than three fit at full height. It SHALL count again when its height or the sections change, and SHALL keep the shown set within the sets that exist.
+The rail SHALL always have at least two slots. A slot SHALL be as tall as the Queue header bar, so a rail button and the bar it leads share one height, and the rail SHALL make its slots shorter only while fewer than three of those fit. It SHALL count again when its height or the sections change, and SHALL keep the shown set within the sets that exist.
 
 #### Scenario: Everything fits
 
 - **GIVEN** 9 sections, 3 pinned, and 9 slots
 - **WHEN** the rail paints
 - **THEN** all 9 sections show and no overflow button shows
+
+#### Scenario: A button is as tall as the Queue header bar
+
+- **GIVEN** the pinned Queue view shows the Queue column
+- **WHEN** the rail paints its sections
+- **THEN** each button is as tall as the queue header bar
+- **AND** the first button's top edge is flush with the bar's top edge
 
 #### Scenario: Three pins and seven slots
 

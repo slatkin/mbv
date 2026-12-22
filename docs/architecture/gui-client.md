@@ -1188,9 +1188,15 @@ and a Reset UI State clears the pins. A pin that names no presented destination
 paints nothing and stays saved, as a saved sort does.
 
 `overflow.rs` holds the rail's arithmetic as pure functions with no layout read.
-The slot height is a third of the rail's height, held between 28 px and 46 px,
-and a rail always holds at least two slots. The count reads three numbers: the
-sections T, the slots N, and the pins K. While T is at most N, every section
+The slot height is the Queue header bar's height, so a rail button and the bar
+it leads share one size — the same value the rail's first button sits beside in
+the Queue view. `chrome.rs` is its one owner: `QUEUE_HEADER_HEIGHT_PX` is
+written as `--canvas-queue-header-height` by the root's `chrome_rule`, the queue
+header bar's `--bar-height` reads that property, and the rail paints its own
+`--nav-rail-slot-height` from the same constant, narrower only while fewer than
+three full slots fit. A rail always holds at least two slots. The count reads
+three numbers: the sections T, the slots N, and the pins K. While T is at most
+N, every section
 shows and no overflow button shows. Otherwise the last slot is the overflow
 button, the first min(K, N - 2) pinned sections show, and the other sections
 rotate through sets. A pinned section that does not fit leads the rotating

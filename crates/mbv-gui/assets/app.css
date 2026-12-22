@@ -192,8 +192,10 @@
 	   each answer the pointer in their own colour. */
 	--canvas-hover-veil: color-mix(in srgb, #d3c6aa 14%, transparent);
 	/* The Queue header bar's height (gui-queue-panel-redesign design D7): one
-	   row of 32 px controls in a 48 px bar. */
-	--canvas-queue-header-height: 48px;
+	   row of 32 px controls in a 48 px bar. It is not written here: the window's
+	   `chrome_rule` writes `--canvas-queue-header-height` from `chrome.rs`, so
+	   the bar and the navigation rail's slot read one value and cannot drift
+	   apart. */
 	/* The GUI's data types (add-gui-settings-screen design D14): weight and size
 	   carry hierarchy and colour carries the type. Each type names one token
 	   that aliases the hue the palette already carried, except the secondary
@@ -736,25 +738,27 @@ button[data-control] {
 }
 
 /* The navigation rail's section buttons (change `add-miniview-navigation-rail`,
-   design D3): the section's mark alone in the rail's 52 px column, sharing the
-   rail's height with the 28 px to 46 px slot the count reads. The current
-   section takes the accent fill with the dim symbol on it, so the rail's mark
-   is its own and not the top bar's tab hue; a pinned section carries the pin's
-   gold ring, so the pinned run reads as pinned above the divider that follows
-   it. The pointer fill is solid: the rail silences the shared veil, because a
-   veil over the rail's own fill leaves an icon on an empty column unread. */
+   design D3; user report 2026-12-22: the buttons were shorter than the row they
+   lead): the section's mark alone in the rail's 52 px column, each button as
+   tall as the Queue header bar it sits beside. `navigation_rail.rs` paints the
+   slot's height — the bar's height while three of those fit, a third of the rail
+   while fewer do — and this rule reads it, so the count, the buttons, and the
+   bar take one size. The current section takes the accent fill with the dim
+   symbol on it, so the rail's mark is its own and not the top bar's tab hue; a
+   pinned section carries the pin's gold ring, so the pinned run reads as pinned
+   above the divider that follows it. The pointer fill is solid: the rail
+   silences the shared veil, because a veil over the rail's own fill leaves an
+   icon on an empty column unread. */
 [data-control="icon"][data-control-kind="navigation-rail"] {
 	--control-width: 100%;
-	--control-height: auto;
+	--control-height: var(--nav-rail-slot-height);
 	--control-padding: 0;
 	--control-radius: 0;
 	--control-fill: none;
 	--control-border: 0;
 	--control-ink: var(--canvas-text);
 	--control-justify: center;
-	--control-flex: 1 1 0;
-	min-height: 28px;
-	max-height: 46px;
+	--control-flex: none;
 }
 
 [data-control="icon"][data-control-kind="navigation-rail"]:not(:disabled):hover {
