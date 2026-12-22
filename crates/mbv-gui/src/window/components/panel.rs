@@ -19,6 +19,14 @@
 //! shape paints with its [`style::PanelLook`] name (design D10): each look sets
 //! only the panel tokens' values at its own root, and the level's inline styles
 //! name no colour, size, or radius but read those tokens through [`style`].
+//!
+//! Two of the miniview's three rail mounts are this level's (design D3 of
+//! `add-miniview-navigation-rail`): beside the queue box, under the toolbar and
+//! above the footer, and beside the whole compact strip at full height. The
+//! rail mounts exactly while the toolbar itself sits in this column
+//! (`mini_bar`), because that is the fact that puts the queue in the miniview;
+//! it takes its sections from the toolbar's own facts, and its height from the
+//! row its mount measures, so the slots it counts are the slots that fit.
 
 mod divider;
 mod rail;
@@ -32,11 +40,15 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::GuiPanelToggles;
 use crate::bridge::layout::LayoutSize;
+use crate::window::app::views::rail_facts;
 use crate::window::components::folded_queue::FoldedQueue;
 use crate::window::components::library_top_bar::{LibraryTopBar, LibraryTopBarProps};
+use crate::window::components::navigation_rail::NavigationRail;
 use crate::window::components::queue_footer::QueueFooter;
 use crate::window::components::queue_panel::QueuePanel;
 use crate::window::components::queue_playback_panel::QueuePlaybackPanel;
+use crate::window::input::f32_from_f64;
+use crate::window::layout::length_moved;
 use crate::window::panel::{self, GuiPanelState};
 use crate::window::sections::Sections;
 
@@ -80,6 +92,43 @@ fn painted_toggles(
     }
 }
 
+/// The navigation rail beside one panel box (design D3 of
+/// `add-miniview-navigation-rail`): the sections the toolbar's own facts name
+/// (design D7 of `move-playback-header-into-queue-footer`), the pins the Library
+/// section resolved (design D5), and the height its mount measured. A section
+/// press reports to the root through the toolbar's own report, so the rail and
+/// the bar answer one section-press path.
+fn rail(sections: &Sections, bar: &LibraryTopBarProps, height: f32) -> Element {
+    let facts = rail_facts(sections);
+    rsx! {
+        NavigationRail {
+            tabs: facts.tabs,
+            pins: facts.pins,
+            current_tab: facts.current_tab,
+            screen: bar.screen,
+            queue_active: bar.queue_active,
+            height,
+            on_destination_opened: bar.on_destination_opened,
+        }
+    }
+}
+
+/// The queue row's `onresize` handler (design D3): the row the rail runs beside
+/// is the rail's whole height, so its border box is the height the slots count
+/// from. A height that moves by half a pixel or less writes nothing, as on every
+/// measured box in the window (design D5).
+fn rail_height_resize(mut height: Signal<Option<f32>>) -> impl FnMut(Event<ResizeData>) + 'static {
+    move |event: Event<ResizeData>| {
+        let Ok(border) = event.data().get_border_box_size() else {
+            return;
+        };
+        let measured = f32_from_f64(border.height);
+        if length_moved(height.cloned(), measured) {
+            height.set(Some(measured));
+        }
+    }
+}
+
 /// The player panel (task 5.1). The panel reads the `panel`, `summary`, and
 /// `playback` sections; the state the panel paints follows the container size
 /// prop and the `panel` section's toggles.
@@ -91,6 +140,14 @@ pub fn Panel(props: PanelProps) -> Element {
     // D10).
     let toggles = painted_toggles(sections.panel.cloned(), props.library_visible, props.pinned);
     let layout = panel::panel_state(props.container, &toggles);
+
+    // The height the rail beside the queue box counts its slots from (design D3
+    // of `add-miniview-navigation-rail`): the row's own measurement, and the
+    // panel's measured height until that row reports one — a height above the
+    // row's, so the first frame holds every section rather than dropping one.
+    let queue_row_height: Signal<Option<f32>> = use_signal(|| None);
+    let rail_resize = rail_height_resize(queue_row_height);
+    let queue_rail_height = queue_row_height.cloned().unwrap_or(props.container.height);
 
     // The compact strip's next-item title: the core's summary names the
     // slot after the playhead independently of the painted viewport (review
@@ -114,23 +171,35 @@ pub fn Panel(props: PanelProps) -> Element {
         GuiPanelState::CompactStrip => {
             // The compact strip: the container is shorter than 520 px. The
             // strip paints from the playback and summary sections; the queue
-            // and the footer are absent, and the core keeps their state.
+            // and the footer are absent, and the core keeps their state. The
+            // miniview's rail takes the whole column height beside the strip
+            // and the toolbar (design D3).
             let attrs = style::frame_attrs(layout);
+            let bar = props.mini_bar.as_ref();
             rsx! {
                 div {
                     style: style::panel_style(),
                     ..attrs,
-                    strip::CompactStrip { next, art }
-                    if let Some(bar) = props.mini_bar {
-                        LibraryTopBar {
-                            tabs: bar.tabs,
-                            current_tab: bar.current_tab,
-                            home_active: bar.home_active,
-                            screen: bar.screen,
-                            snapcast: bar.snapcast,
-                            on_destination_opened: bar.on_destination_opened,
-                            mini: bar.mini,
-                            queue_active: bar.queue_active,
+                    div {
+                        class: "flex min-h-0 min-w-0 flex-1",
+                        if let Some(bar) = bar {
+                            {rail(&sections, bar, props.container.height)}
+                        }
+                        div {
+                            class: "flex min-h-0 min-w-0 flex-1 flex-col",
+                            strip::CompactStrip { next, art }
+                            if let Some(bar) = bar {
+                                LibraryTopBar {
+                                    tabs: bar.tabs.clone(),
+                                    current_tab: bar.current_tab,
+                                    home_active: bar.home_active,
+                                    screen: bar.screen,
+                                    snapcast: bar.snapcast,
+                                    on_destination_opened: bar.on_destination_opened,
+                                    mini: bar.mini,
+                                    queue_active: bar.queue_active,
+                                }
+                            }
                         }
                     }
                 }
@@ -139,16 +208,19 @@ pub fn Panel(props: PanelProps) -> Element {
         state => {
             // The expanded artboard, with the optional Mini tab bar below the
             // title bar and above the queue toolbar, then the queue rows or
-            // (`q`) their one-line summary.
+            // (`q`) their one-line summary. The miniview's rail runs beside the
+            // queue box, under the toolbar and above the footer, so its height
+            // is this row's (design D3).
             let attrs = style::frame_attrs(state);
+            let bar = props.mini_bar.as_ref();
             rsx! {
                 div {
                     style: style::panel_style(),
                     ..attrs,
                     QueuePlaybackPanel {}
-                    if let Some(bar) = props.mini_bar {
+                    if let Some(bar) = bar {
                         LibraryTopBar {
-                            tabs: bar.tabs,
+                            tabs: bar.tabs.clone(),
                             current_tab: bar.current_tab,
                             home_active: bar.home_active,
                             screen: bar.screen,
@@ -159,11 +231,18 @@ pub fn Panel(props: PanelProps) -> Element {
                         }
                     }
                     div {
-                        class: "min-h-0 flex-1",
-                        if state == GuiPanelState::ExpandedWithoutQueue {
-                            FoldedQueue {}
-                        } else {
-                            QueuePanel {}
+                        class: "flex min-h-0 min-w-0 flex-1",
+                        onresize: rail_resize,
+                        if let Some(bar) = bar {
+                            {rail(&sections, bar, queue_rail_height)}
+                        }
+                        div {
+                            class: "flex min-h-0 min-w-0 flex-1 flex-col",
+                            if state == GuiPanelState::ExpandedWithoutQueue {
+                                FoldedQueue {}
+                            } else {
+                                QueuePanel {}
+                            }
                         }
                     }
                     QueueFooter {

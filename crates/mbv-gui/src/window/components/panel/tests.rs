@@ -22,14 +22,20 @@ use mbv_client_core::AudioOutputAvailability;
 use mbv_config::GuiPanelWidths;
 
 use super::rail::CollapsedRail;
-use super::{DividerName, DividerSide, PanelDivider, painted_toggles};
+use super::{DividerName, DividerSide, Panel, PanelDivider, painted_toggles};
 use crate::bridge::frame::GuiPanelToggles;
 use crate::bridge::frame::speaker::GuiSpeakerControl;
 use crate::bridge::layout::LayoutSize;
 use crate::core_thread::CoreInput;
+use crate::window::app::SnapcastToggleFacts;
 use crate::window::channel::CoreLink;
-use crate::window::clock::{Clock, RecordingClock};
+use crate::window::clock::{Clock, FiredTimers, RecordingClock};
+use crate::window::components::art_image::ArtEvents;
+use crate::window::components::library_top_bar::LibraryTopBarProps;
 use crate::window::input::f32_from_f64;
+use crate::window::layout::use_layout_reporter;
+use crate::window::library::state::LibraryState;
+use crate::window::list_states::ListStates;
 use crate::window::panel::{GuiPanelState, panel_state};
 use crate::window::playhead::{Playhead, Times};
 use crate::window::resize::PanelWidthsStore;
@@ -375,4 +381,147 @@ fn a_divider_drag_leaves_the_window(#[case] side: DividerSide, #[case] expected:
     fixture.poll_until_idle();
 
     assert_eq!(fixture.saved_queue_width(), Some(expected));
+}
+
+/// A container short enough for the compact strip, so the size picks it.
+const SHORT: LayoutSize = LayoutSize {
+    width: 640.0,
+    height: 400.0,
+};
+
+/// The props of the rail-mount fixture's root: the container the panel measures,
+/// and whether the toolbar sits in the queue column.
+#[derive(Clone, Copy)]
+struct MountProps {
+    container: LayoutSize,
+    toolbar: bool,
+}
+
+/// The toolbar's props as the root hands them to the panel while it sits in the
+/// queue column: the Mini arrangement with the Queue showing, and no report the
+/// fixture reads.
+fn bar_props() -> LibraryTopBarProps {
+    LibraryTopBarProps {
+        tabs: Vec::new(),
+        current_tab: None,
+        home_active: false,
+        screen: None,
+        snapcast: SnapcastToggleFacts {
+            enabled: false,
+            configured: false,
+            play_here: false,
+        },
+        on_destination_opened: None,
+        mini: true,
+        queue_active: true,
+    }
+}
+
+/// The root of the rail-mount fixture: the panel over the contexts `App`
+/// provides it, with the toolbar's own props mounted or not.
+fn mount_app(props: MountProps) -> Element {
+    let MountProps { container, toolbar } = props;
+    let (sender, _core) = mpsc::channel::<CoreInput>();
+    let link = CoreLink::new(sender);
+    provide_context(CoreLink::clone(&link));
+    provide_context(use_layout_reporter());
+    let sections = use_hook(Sections::new);
+    provide_context(sections.clone());
+    provide_context(ListStates::new());
+    let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
+    let times: Arc<dyn Times> = Arc::new(FrozenTimes);
+    let playhead_clock = Arc::clone(&clock);
+    let playhead = use_hook(move || Playhead::new(playhead_clock, times));
+    provide_context(playhead.clone());
+    provide_context(use_hook(ArtEvents::new));
+    provide_context(use_hook(FiredTimers::new));
+    provide_context(Arc::clone(&clock));
+    provide_context(use_hook(|| {
+        PanelWidthsStore::new(GuiPanelWidths::default(), Arc::new(|_| {}))
+    }));
+    provide_context(use_hook(|| {
+        LibraryState::new(
+            sections.clone(),
+            CoreLink::clone(&link),
+            playhead.position,
+            Arc::clone(&clock),
+        )
+    }));
+    rsx! {
+        div { class: "flex h-full min-h-0 w-full min-w-0",
+            Panel {
+                container,
+                mini_bar: toolbar.then(bar_props),
+            }
+        }
+    }
+}
+
+/// One mounted panel over a `container`-sized row, with the toolbar's props
+/// mounted or not.
+fn built_panel(container: LayoutSize, toolbar: bool) -> DioxusDocument {
+    let mut doc = DioxusDocument::new(
+        VirtualDom::new_with_props(mount_app, MountProps { container, toolbar }),
+        DocumentConfig {
+            viewport: Some(Viewport::new(1280, 800, 1.0, ColorScheme::Light)),
+            ..DocumentConfig::default()
+        },
+    );
+    doc.initial_build();
+    poll_until_idle(&mut doc);
+    doc.inner.borrow_mut().resolve(0.0);
+    poll_until_idle(&mut doc);
+    doc
+}
+
+/// Whether the selector names a node in the painted panel.
+fn presents(doc: &DioxusDocument, selector: &str) -> bool {
+    matches!(doc.inner().query_selector(selector), Ok(Some(_)))
+}
+
+/// Whether the rail paints immediately left of the box `selector` names: the
+/// column that box paints in follows the rail in the row they share.
+fn rail_leads(doc: &DioxusDocument, selector: &str) -> bool {
+    presents(doc, &format!("[data-navigation-rail] + div {selector}"))
+}
+
+/// Contract (`add-miniview-navigation-rail` spec *The miniview shows a
+/// navigation rail*, its Queue scenario; design D3): while the toolbar sits in
+/// the queue column, the rail paints beside the queue box — the box's column
+/// follows the rail in the row they share, so no rail action changes the queue's
+/// size.
+#[test]
+fn the_rail_paints_beside_the_queue_box() {
+    let doc = built_panel(TALL, true);
+
+    assert!(
+        rail_leads(&doc, "[data-queue-box]"),
+        "the Queue view painted no rail beside the queue box"
+    );
+}
+
+/// Contract (the same requirement's compact-strip sentence; design D3): in the
+/// compact strip the rail takes the full column height beside the strip and the
+/// toolbar.
+#[test]
+fn the_rail_paints_beside_the_compact_strip() {
+    let doc = built_panel(SHORT, true);
+
+    assert!(
+        rail_leads(&doc, "[data-panel=\"strip\"]"),
+        "the compact strip painted no rail beside it"
+    );
+}
+
+/// Contract (the same requirement's absence rule): the rail shows in the
+/// miniview alone, so a panel column without the toolbar — the Narrow and Wide
+/// arrangements — paints none.
+#[test]
+fn the_rail_does_not_paint_without_the_toolbar() {
+    let doc = built_panel(TALL, false);
+
+    assert!(
+        !presents(&doc, "[data-navigation-rail]"),
+        "the panel painted a rail while the toolbar sat outside the queue column"
+    );
 }

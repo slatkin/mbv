@@ -6,7 +6,7 @@
 use dioxus_native::prelude::*;
 use mbv_core::service_runtime::ServiceState;
 
-use crate::bridge::frame::library::GuiLibraryTabFrame;
+use crate::bridge::frame::library::{GuiLibraryPinFrame, GuiLibraryTabFrame};
 use crate::window::arrangement::GuiArrangement;
 use crate::window::components::library_top_bar::{HOME_POSITION, HeaderPress, HeaderScreen};
 use crate::window::pin::state::{PinState, pinned_header_press};
@@ -206,5 +206,37 @@ pub(crate) fn header_facts(sections: &Sections) -> HeaderFacts {
         current_tab: section.as_ref().and_then(|section| section.current_tab),
         home_active: section.as_ref().is_some_and(|section| section.home_active),
         snapcast: snapcast_facts(sections),
+    }
+}
+
+/// The navigation rail's data (`add-miniview-navigation-rail` design D3): the
+/// sections it lists in rail order, the active one, and the pins that lead it
+/// (design D5). The rail's own set index is the Library store's, which its
+/// presses move, so the mount hands it no copy of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RailFacts {
+    /// The presented destination tabs in catalog order.
+    pub tabs: Vec<GuiLibraryTabFrame>,
+    /// The active tab's position, `None` while no tab is active.
+    pub current_tab: Option<usize>,
+    /// The pinned sections in pin order, as the core resolved them: a pin that
+    /// names no presented destination is absent here.
+    pub pins: Vec<GuiLibraryPinFrame>,
+}
+
+/// Read the navigation rail's data from the sections the frame carries: the top
+/// bar's own header facts (design D7) plus the section's pins (design D5), so
+/// the rail and the toolbar cannot name different destinations.
+#[must_use]
+pub(crate) fn rail_facts(sections: &Sections) -> RailFacts {
+    let header = header_facts(sections);
+    RailFacts {
+        tabs: header.tabs,
+        current_tab: header.current_tab,
+        pins: sections
+            .library
+            .cloned()
+            .map(|section| section.rail_pins.clone())
+            .unwrap_or_default(),
     }
 }
