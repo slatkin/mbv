@@ -63,9 +63,6 @@ pub struct BarSwitcher {
     pub entries: Vec<MenuEntry>,
     /// The painted rows' targets, in row order: each row sends its own act.
     pub row_targets: Vec<RegionTarget>,
-    /// The painted rows' double-click targets, in row order: the entries
-    /// whose name opens for edit on the gesture.
-    pub row_double_targets: Vec<RegionTarget>,
     /// The switcher's own attributes: its markers and its tooltip.
     pub attrs: Vec<Attribute>,
     /// The dropdown's own attributes: its markers.
@@ -89,7 +86,6 @@ impl BarSwitcher {
             menu_label: "Queue chooser".to_owned(),
             entries,
             row_targets: Vec::new(),
-            row_double_targets: Vec::new(),
             attrs: Vec::new(),
             menu_attrs: Vec::new(),
         }
@@ -106,15 +102,6 @@ impl BarSwitcher {
     pub fn row_targets(self, row_targets: Vec<RegionTarget>) -> Self {
         Self {
             row_targets,
-            ..self
-        }
-    }
-
-    /// The chooser's double-click row targets.
-    #[must_use]
-    pub fn row_double_targets(self, row_double_targets: Vec<RegionTarget>) -> Self {
-        Self {
-            row_double_targets,
             ..self
         }
     }
@@ -165,7 +152,6 @@ impl BarSwitcher {
                     label: Some(self.menu_label),
                     entries: self.entries,
                     row_targets: self.row_targets,
-                    row_double_targets: self.row_double_targets,
                     attrs: self.menu_attrs,
                 }
             }

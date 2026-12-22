@@ -28,20 +28,20 @@ its controls, and what follows the shown queue.
 
 ### Requirement: The queue header holds the chooser and its controls
 
-The GUI queue header SHALL show, in this order from its leading edge: the playback target control, the Queue chooser, the control that makes a new queue, and the control that closes the shown entry. The header's trailing edge SHALL hold the Queue filter control, the video-in-window toggle (when the compositor supports the window video route), and the Speaker control. The Queue chooser SHALL be a dropdown list, not a row of tabs. The chooser SHALL show at all times, also while the list holds exactly one entry. It SHALL show the name of the shown entry and the shown entry's slot count, and SHALL NOT show a label of its own in place of the name. When the Owner's first queue list arrives and no entry is shown, the current queue SHALL become the shown entry. The header SHALL show nothing else.
+The GUI queue header SHALL show, in this order from its leading edge: the playback target control, the Queue chooser, and the control that makes a new queue. The header's trailing edge SHALL hold the Queue filter control, the video-in-window toggle (when the compositor supports the window video route), and the Speaker control. The Queue chooser SHALL be a dropdown list, not a row of tabs. The chooser SHALL show at all times, also while the list holds exactly one entry. It SHALL show the name of the shown entry and the shown entry's slot count, and SHALL NOT show a label of its own in place of the name. When the Owner's first queue list arrives and no entry is shown, the current queue SHALL become the shown entry. The header SHALL show nothing else.
 
 #### Scenario: One queue and no peer
 
 - **GIVEN** the local Owner holds only `Default` with 26 slots, the GUI Client is connected to no peer, and the compositor supports the window video route
 - **WHEN** the queue header paints
-- **THEN** it shows the playback target control, the chooser with `Default` and the count 26, the new-queue control, the disabled close control, and at the trailing edge the Queue filter control, the video-in-window toggle, and the Speaker control
+- **THEN** it shows the playback target control, the chooser with `Default` and the count 26, the new-queue control, and at the trailing edge the Queue filter control, the video-in-window toggle, and the Speaker control
 - **AND** a press on the chooser opens the dropdown with the one entry
 
 #### Scenario: Several entries
 
 - **GIVEN** the local Owner holds `Default` and `Kids`, and `Kids` is shown
 - **WHEN** the queue header paints
-- **THEN** it shows the chooser with `Kids` and its slot count, the enabled close control, and the trailing edge controls
+- **THEN** it shows the chooser with `Kids` and its slot count, the new-queue control, and the trailing edge controls
 
 #### Scenario: The filter narrows the rows
 
@@ -51,7 +51,7 @@ The GUI queue header SHALL show, in this order from its leading edge: the playba
 
 ### Requirement: The chooser lists local queues and connected peers
 
-The Queue chooser SHALL list every Named queue of the local Owner in queue order, then one entry for each peer Player owner the GUI Client is connected to, named by the peer's device name. Each entry SHALL show its queue's slot count. The list SHALL mark the shown entry and the current queue, and SHALL mark a peer entry as a peer. While the local Owner plays the current queue, its entry SHALL carry a playing mark in place of the current mark; a stopped or paused current queue keeps the current mark. Choosing an entry SHALL show it and SHALL NOT start, stop, or move playback. A press on an entry SHALL keep the chooser open and SHALL put its cursor on that entry, because the entry row carries the second press of a double click.
+The Queue chooser SHALL list every Named queue of the local Owner in queue order, then one entry for each peer Player owner the GUI Client is connected to, named by the peer's device name. Each entry SHALL show its queue's slot count. The list SHALL mark the shown entry and the current queue, and SHALL mark a peer entry as a peer. While the local Owner plays the current queue, its entry SHALL carry a playing mark in place of the current mark; a stopped or paused current queue keeps the current mark. Choosing an entry SHALL show it and SHALL NOT start, stop, or move playback. A press on an entry row SHALL close the chooser, and a press on the row's own controls SHALL act inside it and SHALL NOT close it.
 
 #### Scenario: Choose a resting queue
 
@@ -77,22 +77,36 @@ The Queue chooser SHALL list every Named queue of the local Owner in queue order
 - **WHEN** the user removes one slot from `Default` and opens the chooser
 - **THEN** `Default` shows 25
 
-### Requirement: A double click on a local entry opens its name
+### Requirement: A row carries its own close and rename
 
-A double click on a local queue's row in the Queue chooser SHALL open that queue's name for edit in the chooser's inline draft. The draft SHALL hold the queue's current name with the whole text selected. The draft SHALL name the queue that the row paints, also when the panel shows another queue, and the shown entry SHALL NOT change. The chooser SHALL stay open. A peer entry SHALL answer no double click, because it has no name to edit.
+Each local entry of the Queue chooser SHALL paint its own rename control and its own close control at its trailing end, in the glyphs and the tooltips the Queue header's bar held before. A peer entry SHALL paint neither, because it owns no Named queue. A press on a row's control SHALL act on that row's queue and SHALL NOT show that queue or any other; the press SHALL stop at the control, so the row's own show SHALL NOT run beside it.
 
-#### Scenario: Rename a resting queue with the mouse
+The rename control SHALL open the queue's name for edit in the chooser's inline draft, with the queue's current name and the whole text selected, and the chooser SHALL stay open. The close control SHALL close the queue by name through the close path the `Ctrl+W` chord reaches, with the same confirmation and the same refusals. The close control SHALL be disabled on the only local queue, and SHALL act on every local queue while the local Owner holds two or more.
+
+#### Scenario: Rename a resting queue from its row
 
 - **GIVEN** `Default` is shown and `Kids` rests
-- **WHEN** the user double-clicks the `Kids` row of the chooser
+- **WHEN** the user presses the rename control on the `Kids` row
 - **THEN** the chooser stays open with the name `Kids` in its inline draft, the whole text selected, and `Default` still shown
 - **AND** Enter sends one rename of `Kids` to the typed name
 
-#### Scenario: Double-click the peer entry
+#### Scenario: Close a resting queue from its row
+
+- **GIVEN** `Default` is shown and plays, and `Kids` rests
+- **WHEN** the user presses the close control on the `Kids` row
+- **THEN** one close of `Kids` reaches the Owner with no prompt, `Kids` leaves the chooser, and `Default` stays shown and playing
+
+#### Scenario: The only local queue's close does not act
+
+- **GIVEN** the local Owner holds only `Default` and the chooser lists a connected peer
+- **WHEN** the chooser paints
+- **THEN** every local row's close control is disabled, and the peer row paints no control
+
+#### Scenario: The peer row carries no controls
 
 - **GIVEN** the chooser lists the connected peer
-- **WHEN** the user double-clicks the peer entry
-- **THEN** the peer entry becomes the shown entry and no name opens for edit
+- **WHEN** the chooser paints
+- **THEN** the peer row paints its brand mark and its slot count, and no rename or close control
 
 ### Requirement: A connect adds a peer entry
 
@@ -160,31 +174,31 @@ The new-queue control SHALL ask the local Owner for a new Named queue, SHALL sho
 - **WHEN** the user presses the new-queue control
 - **THEN** the Queue panel shows a new empty queue and its name is open for edit
 
-### Requirement: The close control closes the shown entry
+### Requirement: The close chord closes the shown entry
 
-The close control SHALL act on the shown entry. It SHALL ask for confirmation only on the current queue while it plays, naming the queue and saying that playback stops. Every other local queue SHALL close with no confirmation, and a peer entry SHALL disconnect. The control SHALL be disabled on the only local queue. After a close the Queue panel SHALL show the current local queue.
+The `Ctrl+W` chord SHALL close the shown entry. It SHALL ask for confirmation only on the current queue while it plays, naming the queue and saying that playback stops. Every other local queue SHALL close with no confirmation, and a peer entry SHALL disconnect. A row's close control SHALL reach the same close of its own queue, and SHALL do nothing on the only local queue. After a close the Queue panel SHALL show the current local queue.
 
 #### Scenario: Close the playing queue
 
 - **GIVEN** `Kids` is current and plays
-- **WHEN** the user presses the close control and confirms
+- **WHEN** the user presses the close control of the `Kids` row and confirms
 - **THEN** playback stops, `Kids` is gone, and the Queue panel shows the new current queue
 
 #### Scenario: Close the stopped current queue
 
 - **GIVEN** `Kids` is current and stopped, and `Default` rests
-- **WHEN** the user presses the close control
+- **WHEN** the user presses `Ctrl+W`
 - **THEN** `Kids` is gone with no confirmation and `Default` becomes current without playing
 
 #### Scenario: Cancel the close
 
 - **GIVEN** `Kids` is current and plays
-- **WHEN** the user presses the close control and cancels
+- **WHEN** the user presses `Ctrl+W` and cancels
 - **THEN** nothing changes
 
 #### Scenario: Close a peer entry
 
-- **WHEN** the user presses the close control on a shown peer entry
+- **WHEN** the user presses `Ctrl+W` on a shown peer entry
 - **THEN** the GUI Client disconnects from the peer and the peer keeps playing
 
 ### Requirement: The Queue filter covers only the shown queue
@@ -209,7 +223,7 @@ Showing another entry SHALL clear the marks and SHALL make the shown queue's sta
 
 ### Requirement: The chooser and its controls are reachable from the keyboard
 
-While the pointer target is the Queue list box, the GUI-only key context SHALL bind `t` to open and close the Queue chooser, `Ctrl+T` to the new-queue control, and `Ctrl+W` to the close control. The TUI Client's bindings SHALL NOT change.
+While the pointer target is the Queue list box, the GUI-only key context SHALL bind `t` to open and close the Queue chooser, `Ctrl+T` to the new-queue control, and `Ctrl+W` to the close of the shown entry. The TUI Client's bindings SHALL NOT change.
 
 #### Scenario: Open the chooser by key
 

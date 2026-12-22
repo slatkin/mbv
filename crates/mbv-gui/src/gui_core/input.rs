@@ -312,7 +312,7 @@ impl GuiCore {
             | PlaybackRequest::ActivateQueueFilter
             | PlaybackRequest::NewQueue
             | PlaybackRequest::RenameQueue(_)
-            | PlaybackRequest::CloseQueue
+            | PlaybackRequest::CloseQueue(_)
             | PlaybackRequest::ToggleVideoInWindow => {}
         }
     }
@@ -541,7 +541,8 @@ impl GuiCore {
                 | PanelIntent::FocusPanel(_)
                 | PanelIntent::ActivateQueueFilter
                 | PanelIntent::RequestNewQueue
-                | PanelIntent::RequestCloseQueue
+                | PanelIntent::RequestCloseQueue(_)
+                | PanelIntent::RequestCloseShownEntry
                 | PanelIntent::RequestRenameQueue(_)
                 | PanelIntent::MoveQueueRow(_),
             )

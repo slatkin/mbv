@@ -309,6 +309,18 @@ pub struct GuiQueueChooserEntry {
     /// The queue's slot count, painted at the entry's trailing end (design D8
     /// of `gui-queue-panel-redesign`).
     pub len: usize,
+    /// The row's own controls, and whether each acts.
+    pub controls: GuiQueueChooserControls,
+}
+
+/// The controls a Queue chooser entry paints at its trailing end, and whether
+/// each acts: the row's own rename and close (spec `gui-queue-chooser` "A row's
+/// own controls close and rename its queue"). It mirrors the projection's
+/// `QueueChooserControls`, as the transport's availability mirrors its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GuiQueueChooserControls {
+    /// Whether the entry's close control acts.
+    pub close: bool,
 }
 
 impl From<&QueueChooserEntryProjection> for GuiQueueChooserEntry {
@@ -320,6 +332,9 @@ impl From<&QueueChooserEntryProjection> for GuiQueueChooserEntry {
             current: entry.current,
             playing: entry.playing,
             len: entry.len,
+            controls: GuiQueueChooserControls {
+                close: entry.controls.close,
+            },
         }
     }
 }

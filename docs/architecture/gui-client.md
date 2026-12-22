@@ -1399,9 +1399,9 @@ header is a 48 px bar on `--ef-bg1` with a 1 px `--ef-bg3` bottom border
 (`--canvas-queue-header-height`), padding `0 12px`, and gap 4 px
 (`gui-queue-panel-redesign` design D7). Its controls paint in the design's
 order and nothing else: the `QUEUE` label — an 11 px letter-spaced small
-caption — the switcher, the new-queue control, the close control, a flex
-spacer, and, at the trailing edge, the filter control, the video-in-window
-toggle while the window can host video, and the Speaker control; no remaining
+caption — the switcher, the new-queue control, a flex spacer, and, at the
+trailing edge, the filter control, the video-in-window toggle while the
+window can host video, and the Speaker control; no remaining
 count and no queue finish clock ride the bar (the folded line keeps both). The
 switcher is always a button, with no plain-title branch and no two-entry
 gate: it carries the list glyph, the shown entry's name (never a label of its
@@ -1412,12 +1412,11 @@ filter narrows the painted rows, never the count. The icon buttons are
 26×26 with the muted glyph; the playback-target control and the switcher
 paint one control height (user request 2026-11-24), and the target control
 keeps an 8 px trailing gap to the switcher so the two dropdowns do not
-crowd. A hover raises the fill and brightens the glyph, the enabled close
-control hovers the destructive fill and glyph, and the disabled close
-control keeps its opacity and claims no pointer. The header's controls and
-each row name their own target: the switcher, the filter, the new control,
-and the close control send their `QueueChooser`, `Filter`, `NewQueue`, and
-`CloseQueue` acts, and the video-in-window toggle sends
+crowd. A hover raises the fill and brightens the glyph. The header's controls
+and each row name their own target: the switcher, the filter, and the new
+control send their `QueueChooser`, `Filter`, and `NewQueue` acts, each of the
+chooser's local rows sends its own rename and close acts, and the
+video-in-window toggle sends
 `ToggleVideoInWindow`, which runs the Client core's own toggle described below
 under *The window's video route*.
 
@@ -1450,16 +1449,22 @@ Choosing an entry — a press on its row, or Enter on the chooser's cursor —
 shows it and starts, stops, and moves no playback; a press sends
 `PlaybackRequest::QueueChooserEntry` with the entry's own identity (the
 local queue's `NamedQueueId`, or none for the peer), never a painted row. A
-press keeps the chooser open and puts its cursor on the entry it showed, so
-the row can take the second press of a double click; Enter closes it.
+press on a row closes the chooser.
 
-A double click on a local entry's row sends `PlaybackRequest::RenameQueue`
-with that queue's own `NamedQueueId`, and the core leaves the draft for the
-chooser to present, so the name opens for edit on the queue the row painted
-and not only on the shown queue. The row carries the gesture through the
-window's `ondoubleclick`, as every list row does, and reports no region for
-it. A peer entry answers no double click, because it has no name to edit —
-nor has the Queue header a rename control.
+Each local row paints its own rename and close controls at its trailing end,
+in the glyphs and the tooltips the Queue header's bar held before the row
+took them; the peer row paints neither. The two controls are the row
+button's siblings inside the row's host, because a button nests in no
+button, and each sends its own target — `QueueChooserEntryRename` or
+`QueueChooserEntryClose`, carrying the queue's `NamedQueueId::raw` — so a
+press acts on the queue the row named and never on the row its position holds
+now. Both stop their own press, so the row's show does not run beside them,
+and the chooser stays open. The rename sends `PlaybackRequest::RenameQueue`,
+which leaves the draft for the chooser to present, so the name opens for edit
+on that queue and not only on the shown one. The close sends
+`PlaybackRequest::CloseQueue` with the same queue, and the core closes it
+through the path the `Ctrl+W` chord reaches. The Queue header's bar carries
+neither control.
 
 While the chooser is open it owns the keyboard: the arrow keys move its
 wrapping cursor, Enter shows the entry under the cursor, `r` opens the name
@@ -1488,15 +1493,16 @@ shown queue's start slot on the Queue's active row, or its first row when
 it has no start slot.
 
 The `t` chord opens and closes the chooser, `Ctrl+T` runs the new-queue
-control, and `Ctrl+W` runs the close control. The three chords are GUI-only
+control, and `Ctrl+W` closes the shown entry. The three chords are GUI-only
 key-context bindings (`mbv_client_core::input::key_policy`) gated on the Queue
 list box pointer target: they run only while the pointer target is the
 Queue list box, and the TUI Client's bindings do not change. The new-queue
 control asks the local Owner for a new Named queue; the Owner answers with
 the new queue's own snapshot, the panel shows it, and its given name opens
-for edit in the chooser. The close control acts on the shown entry: a peer
-entry disconnects and the peer keeps playing; a local queue closes, with a
-confirmation only on the playing current queue, because closing it stops
+for edit in the chooser. A close acts on the entry it names: a row's own
+close control closes that row's queue, and `Ctrl+W` closes the shown entry. A
+peer entry disconnects and the peer keeps playing; a local queue closes, with
+a confirmation only on the playing current queue, because closing it stops
 playback; and after a close the panel shows the current local queue.
 
 The item rows carry no zebra stripe and no leading accent edge

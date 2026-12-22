@@ -17,6 +17,7 @@ use crate::bridge::layout::RegionTarget;
 use crate::window::brand_icons::{TargetBrand, TargetBrandIcon};
 use crate::window::components::control::checkbox::Checkbox;
 use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint};
+use crate::window::components::control::icon_button::{IconButton, IconButtonLook};
 use crate::window::components::popup::menu::MenuLook;
 use crate::window::icons::{AudioLines, Check, ChevronsRight};
 use crate::window::truncate::{TextStyle, Truncate};
@@ -125,6 +126,26 @@ pub enum MenuFlag {
     SeparatorBefore,
 }
 
+/// A trailing control a menu row paints: a small icon press at the row's end,
+/// beside the row and never inside it, because a button nests in no button.
+/// The control carries the target it reports, and it stops its own press, so
+/// the row's act never runs beside it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MenuRowButton {
+    /// The glyph the control paints.
+    pub glyph: ControlGlyph,
+    /// The control's accessible name, and its tooltip: the short action label
+    /// the pointer's hover paints (design D1 of `gui-tooltips`).
+    pub label: String,
+    /// The target the control's press sends as a pointer act.
+    pub target: RegionTarget,
+    /// Whether the control acts. A disabled control paints dimmed and takes no
+    /// press.
+    pub disabled: bool,
+    /// The consumer's own attributes on the control: its hooks.
+    pub attrs: Vec<Attribute>,
+}
+
 /// One menu entry: the data a menu row paints. Every field but the label has a
 /// default, so a plain entry is `MenuEntry { label, ..MenuEntry::default() }`.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -171,6 +192,10 @@ pub struct MenuEntry {
     /// owner's `row_targets`; a disabled row carries none, so its press sends
     /// nothing.
     pub target: Option<RegionTarget>,
+    /// The controls the row paints at its trailing end, after its marks, its
+    /// count, and its shortcut: the row's own rename and close, on the Queue
+    /// chooser's local entries.
+    pub buttons: Vec<MenuRowButton>,
 }
 
 impl MenuEntry {
@@ -451,14 +476,12 @@ fn row_attrs(look: MenuLook, entry: &MenuEntry, position: usize, index: usize) -
 /// One menu row: the look's chrome, the leading mark and icon, the label block,
 /// the shortcut, the trailing marks, and a submenu chevron. The row's press
 /// sends its own act where the owner named a target, the entry's own index
-/// otherwise. A row the owner gave a double-click act sends that one on the
-/// gesture, so a row whose act differs by gesture names both.
+/// otherwise.
 pub(in crate::window::components::popup) fn entry_row(
     look: MenuLook,
     entry: &MenuEntry,
     position: usize,
     act: Option<Callback<()>>,
-    double: Option<Callback<()>>,
     on_select: Option<Callback<usize>>,
 ) -> Element {
     let index = entry.index.unwrap_or(position);
@@ -498,26 +521,12 @@ pub(in crate::window::components::popup) fn entry_row(
             on_select.call(index);
         }
     };
-    // The row's double-click is its own act: it stops at the row as the press
-    // does, because the row reports no region. A disabled row answers neither
-    // gesture, so a double-click on it neither acts nor dismisses the menu.
-    let on_double_click = move |event: MouseEvent| {
-        if disabled {
-            event.stop_propagation();
-            return;
-        }
-        if let Some(double) = &double {
-            event.stop_propagation();
-            double.call(());
-        }
-    };
-    rsx! {
+    let row = rsx! {
         button {
             "type": "button",
             "data-menu-row": "",
             onpointerdown: on_press,
             onclick: select,
-            ondoubleclick: on_double_click,
             ..attrs,
             if let Some(mark) = entry.mark {
                 { mark_element(look, mark, &entry.mark_attrs) }
@@ -553,6 +562,40 @@ pub(in crate::window::components::popup) fn entry_row(
             }
             if entry.has(MenuFlag::Submenu) {
                 span { "data-menu-submenu": "", ChevronsRight { size: 12 } }
+            }
+        }
+    };
+    if entry.buttons.is_empty() {
+        return row;
+    }
+    // The row keeps its own box and its controls sit beside it, on its line,
+    // because a button nests in no button (design D1 of `gui-tooltips`: the
+    // controls a row carries are the row button's siblings). Each control
+    // reports the target it painted and stops its own press, so a press on it
+    // never shows, picks, or activates the row. The host carries the row's own
+    // identity, so the stylesheet and the window's tests name the controls
+    // through the row they serve.
+    let host_key = entry
+        .key
+        .clone()
+        .unwrap_or_else(|| entry.index.unwrap_or(position).to_string());
+    rsx! {
+        div {
+            "data-menu-row-host": host_key,
+            { row }
+            span {
+                "data-menu-row-buttons": "",
+                for button in entry.buttons.iter() {
+                    IconButton {
+                        glyph: button.glyph,
+                        label: button.label.clone(),
+                        tooltip: button.label.clone(),
+                        look: IconButtonLook::QueueHeader,
+                        disabled: button.disabled,
+                        target: Some(button.target.clone()),
+                        attrs: button.attrs.clone(),
+                    }
+                }
             }
         }
     }

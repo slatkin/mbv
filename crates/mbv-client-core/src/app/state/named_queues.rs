@@ -210,12 +210,11 @@ impl App {
         self.pending_queue_rename = Some((queue, name));
     }
 
-    /// The close control (design D8, spec `gui-queue-chooser` "The close
-    /// control closes the shown entry"): it acts on the shown entry. A peer
-    /// entry disconnects without touching the peer's playback, and a local
-    /// queue closes. The GUI-only `Ctrl+W` chord and the header's close press
-    /// both run this one path. Only a Client that paints the transport chips
-    /// sends a close.
+    /// The close of the shown entry (design D8, spec `gui-queue-chooser` "The
+    /// close chord closes the shown entry"): the GUI-only `Ctrl+W` chord runs
+    /// it. A peer entry disconnects without touching the peer's playback, and a
+    /// local queue closes. Only a Client that paints the transport chips sends
+    /// a close.
     pub(in crate::app) fn request_close_shown_queue(&mut self) {
         if !self
             .client_capabilities
@@ -260,10 +259,29 @@ impl App {
         op
     }
 
-    /// Close one local Named queue from the close control (spec "The close
-    /// control closes the shown entry"): the only local queue never closes, and
-    /// the current queue asks the shared confirmation while it plays, because
-    /// closing it stops playback. Every other local queue closes at once.
+    /// Close one local Named queue by name (spec `gui-queue-chooser` "A row's
+    /// own controls close and rename its queue"): a press on that queue's close
+    /// control in the Queue chooser. It closes the queue the control named and
+    /// shows no queue, so a resting queue closes while the panel keeps showing
+    /// what it showed. A queue the Owner no longer holds leaves nothing to
+    /// close.
+    pub(in crate::app) fn request_close_queue(&mut self, queue: NamedQueueId) {
+        if !self
+            .client_capabilities
+            .has(ClientCapability::TransportChipKeys)
+        {
+            return;
+        }
+        if !self.named_queues.holds(queue) {
+            return;
+        }
+        self.request_close_local_queue(queue);
+    }
+
+    /// Close one local Named queue from a close (spec "The close chord closes
+    /// the shown entry"): the only local queue never closes, and the current
+    /// queue asks the shared confirmation while it plays, because closing it
+    /// stops playback. Every other local queue closes at once.
     ///
     /// The playback that decides is the local Owner's own, read from its link
     /// and never from the shown entry's: a peer's playback is not something

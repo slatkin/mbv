@@ -91,6 +91,8 @@ impl RegionTarget {
                 QueueTargetId::RowMenuEntry(_)
                 | QueueTargetId::QueueChooser
                 | QueueTargetId::QueueChooserEntry(_)
+                | QueueTargetId::QueueChooserEntryRename(_)
+                | QueueTargetId::QueueChooserEntryClose(_)
                 | QueueTargetId::QueueChooserPeer,
             )
             | Self::Confirm(_)
@@ -112,7 +114,6 @@ impl RegionTarget {
                 | QueueTargetId::PlaylistPill
                 | QueueTargetId::Filter
                 | QueueTargetId::NewQueue
-                | QueueTargetId::CloseQueue
                 | QueueTargetId::ToggleVideoInWindow,
             )
             | Self::QueuePlayback(_) => false,
@@ -182,10 +183,6 @@ pub enum QueueTargetId {
     /// The queue header's new-queue control (gui-named-queues design D9): a
     /// press asks the local Owner for a new Named queue, as `Ctrl+T` does.
     NewQueue,
-    /// The queue header's close control (gui-named-queues design D9): a press
-    /// closes the shown entry, as `Ctrl+W` does. The control reports no region
-    /// while it is disabled — the only local queue has no close.
-    CloseQueue,
     /// The queue header's video-in-window control (design D5 of
     /// `toggle-video-in-window`): a press toggles `[mpv] video_in_window` and
     /// states the route on the local Owner. The control paints only while the
@@ -201,6 +198,17 @@ pub enum QueueTargetId {
     /// does. The entry carries no queue id of its own, so it needs its own
     /// target.
     QueueChooserPeer,
+    /// One local Queue chooser entry's rename control: the number is
+    /// `NamedQueueId::raw`. A press opens that queue's name for edit, and shows
+    /// no queue — the control stops the press, so the row's own target never
+    /// runs.
+    QueueChooserEntryRename(u64),
+    /// One local Queue chooser entry's close control: the number is
+    /// `NamedQueueId::raw`. A press closes that queue through the same path the
+    /// close chord reaches, and shows no queue. A control the row disables — the
+    /// only local queue has no close — reports no region, so a press never
+    /// reaches this target.
+    QueueChooserEntryClose(u64),
 }
 
 /// The Queue playback target ids, mirroring `QueuePlaybackHitTarget`.

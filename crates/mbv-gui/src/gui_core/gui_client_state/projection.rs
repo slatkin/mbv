@@ -12,7 +12,6 @@ use super::popover::track_popover_choices;
 use crate::bridge::frame::speaker::GuiSpeaker;
 use crate::gui_core::GuiCore;
 use mbv_client_core::queue_playback_projection::{PlaybackTargetChoice, QueuePlaybackProjection};
-use mbv_client_core::state::playback::ShownEntry;
 
 /// The Queue header's chooser facts for one read (spec `gui-queue-chooser`
 /// "The queue header holds the chooser and its controls"): the name the
@@ -29,10 +28,6 @@ pub struct QueueHeaderProjection {
     /// `gui-queue-panel-redesign`). It counts every slot of the shown queue,
     /// because the Queue filter never narrows the queue itself.
     pub shown_len: usize,
-    /// Whether the close control is disabled: the only local queue has no
-    /// close, and no entry has arrived to close yet. A shown peer entry is
-    /// always closable, because closing it disconnects.
-    pub close_disabled: bool,
 }
 
 /// The canvas panel's collapse and queue-fold facts (design D10): the front
@@ -185,6 +180,21 @@ pub struct QueueChooserEntryProjection {
     /// view, the current queue's snapshot, another resting queue's published
     /// length, or the peer's own view.
     pub len: usize,
+    /// The row's own controls, and whether each acts.
+    pub controls: QueueChooserControls,
+}
+
+/// The controls one Queue chooser entry paints at its trailing end, and whether
+/// each acts (spec `gui-queue-chooser` "A row's own controls close and rename
+/// its queue"). The rename always acts; the close acts while the local Owner
+/// holds another local queue beside this one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QueueChooserControls {
+    /// Whether the entry's close control acts. The count is the Owner's own
+    /// list, never the chooser's, which carries the peer entry too — so a
+    /// connected peer never disables the only local queue's close. The peer
+    /// entry paints no control, so it reads `true`.
+    pub close: bool,
 }
 
 /// The rename draft an open Queue chooser holds, as the frame carries it: the
@@ -233,23 +243,6 @@ impl GuiCore {
                 .map(|entry| entry.label.clone())
                 .unwrap_or_default(),
             shown_len: self.app.displayed_queue().total_queue_len(),
-            close_disabled: self.gui_close_disabled(),
-        }
-    }
-
-    /// Whether the close control is disabled for the entry the panel shows
-    /// (spec `gui-queue-chooser` "The close control closes the shown entry"):
-    /// a shown local queue closes only while the local Owner holds another one
-    /// beside it, a shown peer entry always disconnects, and with no entry
-    /// shown the control has nothing to close. The local count is the Owner's
-    /// own list, never the chooser's, which carries the peer entry too — so a
-    /// connected peer never disables the only local queue's close.
-    #[must_use]
-    fn gui_close_disabled(&self) -> bool {
-        match self.app.shown_entry() {
-            Some(ShownEntry::Peer) => false,
-            Some(ShownEntry::Local(_)) => self.app.named_queue_count() < 2,
-            None => true,
         }
     }
 

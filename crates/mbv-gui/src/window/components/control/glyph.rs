@@ -30,8 +30,8 @@ use crate::window::icons::{
     ChevronsRight, Clock, ClosedCaption, EighthNotes, Ellipsis, Eye, EyeOff, Heart, House,
     IconProps, Keyboard, LayoutGrid, LayoutList, Library, List, ListOrdered, ListVideo, Monitor,
     MonitorPlay, Pause, Pin, PinOff, Play, Plus, RefreshCcw, RefreshCcwDot, Rss, SaveCheck,
-    SaveOff, Search, Server, Settings, Shuffle, SkipBack, SkipForward, Speaker, Square, SquarePlay,
-    VolumeX, X, Zap,
+    SaveOff, Search, Server, Settings, Shuffle, SkipBack, SkipForward, Speaker, Square, SquarePen,
+    SquarePlay, VolumeX, X, Zap,
 };
 use crate::window::service_mark::library_marks;
 use crate::window::service_mark::{SnapcastGlyph, ink_mark_svg};
@@ -65,6 +65,8 @@ pub enum ControlGlyph {
     PinOff,
     /// A text field's or the Queue filter's magnifier.
     Search,
+    /// The Queue chooser entry's rename control.
+    Rename,
     /// A single left chevron: a tab strip's previous-tabs control.
     ChevronStepLeft,
     /// A single right chevron: a tab strip's next-tabs control.
@@ -198,6 +200,7 @@ impl ControlGlyph {
             | Self::Pin
             | Self::PinOff
             | Self::Search
+            | Self::Rename
             | Self::ChevronStepLeft
             | Self::ChevronStepRight
             | Self::List
@@ -239,6 +242,7 @@ impl ControlGlyph {
             Self::Pin => rsx! { Pin { size, stroke_width: stroke, class } },
             Self::PinOff => rsx! { PinOff { size, stroke_width: stroke, class } },
             Self::Search => rsx! { Search { size, stroke_width: stroke, class } },
+            Self::Rename => rsx! { SquarePen { size, stroke_width: stroke, class } },
             Self::ChevronStepLeft => rsx! { ChevronLeft { size, stroke_width: stroke, class } },
             Self::ChevronStepRight => rsx! { ChevronRight { size, stroke_width: stroke, class } },
             Self::List => rsx! { ListOrdered { size, stroke_width: stroke, class } },

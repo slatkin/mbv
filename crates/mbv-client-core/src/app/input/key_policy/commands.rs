@@ -55,7 +55,7 @@ fn command_for_simple_binding(binding: KeyPolicyBinding) -> Option<Command> {
             Some(PanelIntent::ToggleQueueChooser.into())
         }
         KeyPolicyBinding::TransportNewQueue => Some(PanelIntent::RequestNewQueue.into()),
-        KeyPolicyBinding::TransportCloseQueue => Some(PanelIntent::RequestCloseQueue.into()),
+        KeyPolicyBinding::TransportCloseQueue => Some(PanelIntent::RequestCloseShownEntry.into()),
         KeyPolicyBinding::TransportQueueFilterOpen => Some(PanelIntent::ActivateQueueFilter.into()),
         KeyPolicyBinding::TransportOpenTargetChooser => {
             Some(PanelIntent::ToggleTargetChooser.into())

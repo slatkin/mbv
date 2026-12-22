@@ -29,7 +29,7 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::layout::RegionTarget;
-use crate::window::channel::{CoreLink, double_click_act, press_act};
+use crate::window::channel::{CoreLink, press_act};
 use crate::window::components::control::checkbox::CheckboxLook;
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
@@ -156,14 +156,6 @@ pub struct MenuProps {
     /// row rather than to a position needs no list here.
     #[props(default)]
     pub row_targets: Vec<RegionTarget>,
-    /// The target each painted row sends its double-click as, in paint order.
-    /// A row with one sends it on the gesture and reports no region, exactly
-    /// as it sends its press; a row without one answers no double-click, so
-    /// the gesture reaches nothing. Only a menu whose gesture pair differs
-    /// names these — the Queue chooser, whose entry's press shows the queue
-    /// and whose double-click opens its name.
-    #[props(default)]
-    pub row_double_targets: Vec<RegionTarget>,
     /// The filter row a dropdown paints above its entries.
     #[props(default)]
     pub filter: Option<MenuFilter>,
@@ -270,24 +262,17 @@ pub fn Menu(props: MenuProps) -> Element {
                         div { "data-menu-divider": "", }
                     }
                     {
-                        {
-                            let target = entry
+                        entry::entry_row(
+                            look,
+                            entry,
+                            position,
+                            entry
                                 .target
                                 .clone()
-                                .or_else(|| props.row_targets.get(position).cloned());
-                            entry::entry_row(
-                                look,
-                                entry,
-                                position,
-                                target.clone().and_then(|target| press_act(link.clone(), target)),
-                                props
-                                    .row_double_targets
-                                    .get(position)
-                                    .cloned()
-                                    .and_then(|target| double_click_act(link.clone(), target)),
-                                props.on_select,
-                            )
-                        }
+                                .or_else(|| props.row_targets.get(position).cloned())
+                                .and_then(|target| press_act(link.clone(), target)),
+                            props.on_select,
+                        )
                     }
                 }
             }

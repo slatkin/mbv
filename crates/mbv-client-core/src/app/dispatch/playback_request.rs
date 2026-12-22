@@ -119,7 +119,12 @@ impl App {
             PlaybackRequest::RenameQueue(queue) => {
                 self.dispatch_panel(PanelIntent::RequestRenameQueue(*queue));
             }
-            PlaybackRequest::CloseQueue => self.dispatch_panel(PanelIntent::RequestCloseQueue),
+            // The Queue chooser's entry row (spec `gui-queue-chooser` "A row's
+            // own controls close and rename its queue"): the row's close names
+            // its own queue, so it closes that queue and not only the shown one.
+            PlaybackRequest::CloseQueue(queue) => {
+                self.dispatch_panel(PanelIntent::RequestCloseQueue(*queue));
+            }
             // The Queue header's video-in-window control (design D5 of
             // `toggle-video-in-window`): the whole effect is the App's own
             // toggle — the flag, its save, and the route the local Owner link

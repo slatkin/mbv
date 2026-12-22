@@ -12,7 +12,6 @@ use mbv_ctrl::{CtrlCmd, NamedQueueEntry, UnifiedQueueStateData};
 use mbv_queue::NamedQueueId;
 use mbv_ui_model::overlay::OverlayRequest;
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers, Msg, PlaybackRequest};
-use rstest::rstest;
 
 /// One GUI surface message, delivered through the GUI entry.
 fn gui_msg(core: &mut GuiCore, msg: Msg) {
@@ -66,7 +65,7 @@ fn answer_key(code: Key) -> KeyEvent {
 
 /// The close request the frame's control sends: the shown entry's close.
 fn request_close(app: &mut App) {
-    app.dispatch(&AppCommand::Panel(PanelIntent::RequestCloseQueue));
+    app.dispatch(&AppCommand::Panel(PanelIntent::RequestCloseShownEntry));
 }
 
 /// The `op` of the next `NamedQueueCreate` in `rx`, or `None` when the Owner is
@@ -463,49 +462,81 @@ fn a_resting_queue_shown_closes_without_a_prompt() {
     assert_eq!(sent_close(&cmd_rx), Some(resting()));
 }
 
-/// Show the only local queue in the Queue panel, as a chooser press does.
-fn show_the_only_local_queue(app: &mut App) {
-    app.show_local_current_entry();
-}
+/// A press on a resting row's close control closes that queue and shows nothing
+/// (spec `gui-queue-chooser` "A row's own controls close and rename its queue"):
+/// the row names its queue in its target, so the close reaches the queue the row
+/// painted while the panel keeps showing the current queue, and it asks nothing,
+/// because a resting queue stops no playback.
+#[test]
+fn a_chooser_rows_close_closes_that_queue_without_showing_it() {
+    let (app, cmd_rx) = app_with_adopted_named_queues();
+    let mut core = GuiCore::new(app);
+    core.app.show_local_current_entry();
+    core.toggle_gui_queue_chooser();
+    while cmd_rx.try_recv().is_ok() {}
 
-/// Show the connected peer's entry in the Queue panel, as a connect does.
-fn show_the_peer_entry(app: &mut App) {
-    app.show_peer_entry();
-}
-
-/// The header's close control follows the shown entry, not the chooser's entry
-/// count (spec `gui-queue-chooser` "The close control closes the shown entry":
-/// "The control SHALL be disabled on the only local queue"). With one local
-/// queue and a connected peer the chooser lists two entries, and the control is
-/// still disabled while that only local queue is shown — the close would send
-/// nothing. A shown peer entry stays closable, because closing it disconnects.
-#[rstest]
-#[case::only_local_queue_shown(show_the_only_local_queue, true)]
-#[case::peer_entry_shown(show_the_peer_entry, false)]
-fn the_close_control_follows_the_shown_entry_beside_a_peer(
-    #[case] show: fn(&mut App),
-    #[case] disabled: bool,
-) {
-    let (mut app, _home_cmd_rx, _peer_cmd_rx) = app_with_connected_peer();
-    app.seed_named_queue_list_for_test(vec![named_queue_list()[0].clone()], current());
-    show(&mut app);
-
-    let core = GuiCore::new(app);
-    let header = core.gui_queue_header_projection();
+    gui_msg(
+        &mut core,
+        Msg::Playback(PlaybackRequest::CloseQueue(resting())),
+    );
 
     assert_eq!(
-        chooser_entries(&core).len(),
-        2,
-        "one local queue and the peer entry"
+        core.app.shown_entry(),
+        Some(ShownEntry::Local(current())),
+        "the close shows no queue"
     );
-    assert_eq!(header.close_disabled, disabled);
+    assert!(
+        core.app.pending_overlay_is_none_for_test(),
+        "a resting queue asks nothing"
+    );
+    assert_eq!(
+        sent_close(&cmd_rx),
+        Some(resting()),
+        "the close names the row's queue, not the shown one"
+    );
 }
 
-/// A press on a Queue chooser entry shows the entry the window painted, and
-/// starts, stops, and moves no playback (spec `gui-queue-chooser` "The chooser
-/// lists local queues and connected peers"). The region carries the entry's own
-/// queue, so the press shows what the window painted rather than whatever the
-/// list's row holds now.
+/// A row's close control follows the Owner's local queues, not the chooser's
+/// entry count (spec `gui-queue-chooser` "A row's own controls close and rename
+/// its queue": the close does nothing on the only local queue). With one local
+/// queue and a connected peer the chooser lists two entries, and that one
+/// queue's close is still disabled — the close would send nothing.
+#[test]
+fn the_close_control_follows_the_local_queues_beside_a_peer() {
+    let (mut app, _home_cmd_rx, _peer_cmd_rx) = app_with_connected_peer();
+    app.seed_named_queue_list_for_test(vec![named_queue_list()[0].clone()], current());
+    app.show_local_current_entry();
+
+    let core = GuiCore::new(app);
+    let entries = chooser_entries(&core);
+
+    assert_eq!(entries.len(), 2, "one local queue and the peer entry");
+    assert!(
+        !entries[0].controls.close,
+        "the only local queue's close is disabled"
+    );
+}
+
+/// Two local queues enable both rows' close controls: either one closes while
+/// the Owner holds another.
+#[test]
+fn two_local_queues_enable_every_rows_close() {
+    let (app, _cmd_rx) = app_with_adopted_named_queues();
+    let core = GuiCore::new(app);
+
+    let enabled: Vec<bool> = chooser_entries(&core)
+        .iter()
+        .map(|entry| entry.controls.close)
+        .collect();
+
+    assert_eq!(enabled, [true, true]);
+}
+
+/// A press on a Queue chooser entry shows the entry the window painted and
+/// dismisses the chooser on it, and starts, stops, and moves no playback (spec
+/// `gui-queue-chooser` "The chooser lists local queues and connected peers").
+/// The region carries the entry's own queue, so the press shows what the
+/// window painted rather than whatever the list's row holds now.
 #[test]
 fn a_chooser_entry_press_shows_the_painted_queue() {
     let (app, cmd_rx) = app_with_adopted_named_queues();
@@ -525,6 +556,10 @@ fn a_chooser_entry_press_shows_the_painted_queue() {
         core.app.shown_entry(),
         Some(ShownEntry::Local(resting())),
         "the press shows the entry it painted"
+    );
+    assert!(
+        !core.gui_overlay_is_open(),
+        "the chooser dismisses on the entry it showed"
     );
     assert!(
         matches!(cmd_rx.try_recv(), Ok(CtrlCmd::NamedQueueShow { queue }) if queue == resting()),
@@ -560,6 +595,10 @@ fn a_chooser_entry_press_on_a_closed_queue_shows_the_current_queue() {
         core.app.shown_entry(),
         Some(ShownEntry::Local(current())),
         "the panel falls back to the current local queue"
+    );
+    assert!(
+        !core.gui_overlay_is_open(),
+        "the chooser dismisses on the entry it pressed"
     );
     assert!(
         cmd_rx.try_recv().is_err(),

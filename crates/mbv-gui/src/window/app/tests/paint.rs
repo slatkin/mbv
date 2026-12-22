@@ -169,7 +169,6 @@ fn summary() -> GuiQueueSummary {
         header: GuiQueueHeaderFacts {
             shown_name: "Default".to_owned(),
             shown_len: 26,
-            close_disabled: true,
         },
     }
 }

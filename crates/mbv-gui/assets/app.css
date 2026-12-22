@@ -2325,6 +2325,29 @@ button[data-control] {
 	cursor: default;
 }
 
+/* A row that carries its own controls: the row keeps its box and only reserves
+   the room, and the controls sit beside it on the same line — a button nests in
+   no button, so they are the row's siblings, inside the host. */
+[data-menu-row-host] {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	width: 100%;
+}
+
+[data-menu-row-host] > [data-menu-row] {
+	width: auto;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+[data-menu-row-buttons] {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	flex: none;
+}
+
 /* A menu's heading: the line above its range and rows that names what the menu
    shows. It takes no press and no cursor (the Speaker dropdown's output or the
    place the audio plays). */

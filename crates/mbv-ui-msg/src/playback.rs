@@ -70,10 +70,10 @@ pub enum PlaybackRequest {
     /// `gui-named-queues`): the `Ctrl+T` chord's request, pressed on the header
     /// control. GUI-painted only.
     NewQueue,
-    /// The canvas queue header's close control (design D8 of `gui-named-queues`):
-    /// the `Ctrl+W` chord's request, pressed on the header control.
-    /// GUI-painted only.
-    CloseQueue,
+    /// A local Queue chooser entry's close control: closes that queue through
+    /// the path the `Ctrl+W` chord reaches for the shown entry, and shows no
+    /// queue — the row's control stops the press. GUI-painted only.
+    CloseQueue(NamedQueueId),
     /// A local Queue chooser entry's rename: opens that queue's name for edit
     /// in the chooser's rename draft, whichever queue is shown — a
     /// double-click on the entry row reports it. GUI-painted only.

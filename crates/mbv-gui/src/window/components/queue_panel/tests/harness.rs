@@ -21,7 +21,8 @@ use mbv_client_core::{AttachedTargetKind, NowPlayingMediaKind};
 use super::super::QueuePanel;
 use crate::art::GuiArtRef;
 use crate::bridge::frame::overlay::{
-    GuiOverlayFrame, GuiQueueChooserEntry, GuiQueueChooserRename, GuiRowMenuEntry,
+    GuiOverlayFrame, GuiQueueChooserControls, GuiQueueChooserEntry, GuiQueueChooserRename,
+    GuiRowMenuEntry,
 };
 use crate::bridge::frame::playback::{
     GuiPlayerControls, GuiPlayhead, GuiQueuePlayback, GuiTransportAvailability,
@@ -79,7 +80,6 @@ pub(super) fn summary() -> GuiQueueSummary {
         header: GuiQueueHeaderFacts {
             shown_name: "Default".to_owned(),
             shown_len: 26,
-            close_disabled: true,
         },
     }
 }
@@ -92,7 +92,6 @@ pub(super) fn chooser_summary() -> GuiQueueSummary {
         header: GuiQueueHeaderFacts {
             shown_name: "Kids".to_owned(),
             shown_len: 4,
-            close_disabled: false,
         },
         ..summary()
     }
@@ -114,6 +113,9 @@ pub(super) fn chooser_entry(
         current,
         playing: false,
         len,
+        controls: GuiQueueChooserControls {
+            close: queue.is_some(),
+        },
     }
 }
 

@@ -36,9 +36,11 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::overlay::{GuiOverlayFrame, GuiQueueChooserEntry, GuiQueueChooserRename};
+use crate::bridge::layout::{QueueTargetId, RegionTarget};
 use crate::window::brand_icons::TargetBrand;
+use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::popup::menu::entry::{
-    MenuDraft, MenuEntry, MenuFlag, MenuMark, MenuTrail,
+    MenuDraft, MenuEntry, MenuFlag, MenuMark, MenuRowButton, MenuTrail,
 };
 
 /// The open Queue chooser's dropdown facts, as the frame's overlay carries
@@ -103,6 +105,34 @@ fn entry_key(entry: &GuiQueueChooserEntry) -> String {
         .map_or_else(|| "peer".to_owned(), |raw| raw.to_string())
 }
 
+/// The controls one entry paints at its trailing end (spec `gui-queue-chooser`
+/// "A row's own controls close and rename its queue"): a local queue carries its
+/// own rename and close, in the glyphs, the tooltips, and the Queue header's own
+/// control look that the bar held before the row took them. Each control names
+/// its own queue in its target, so a press acts on the row the pointer named.
+/// The peer entry carries none, because it owns no Named queue.
+fn row_buttons(entry: &GuiQueueChooserEntry) -> Vec<MenuRowButton> {
+    let Some(raw) = entry.queue else {
+        return Vec::new();
+    };
+    vec![
+        MenuRowButton {
+            glyph: ControlGlyph::Rename,
+            label: "Rename queue".to_owned(),
+            target: RegionTarget::Queue(QueueTargetId::QueueChooserEntryRename(raw)),
+            disabled: false,
+            attrs: vec![Attribute::new("data-chooser-rename", "", None, false)],
+        },
+        MenuRowButton {
+            glyph: ControlGlyph::Close,
+            label: "Close queue".to_owned(),
+            target: RegionTarget::Queue(QueueTargetId::QueueChooserEntryClose(raw)),
+            disabled: !entry.controls.close,
+            attrs: vec![Attribute::new("data-chooser-close", "", None, false)],
+        },
+    ]
+}
+
 /// The Queue chooser's rows: one entry per queue in the shared menu card and row,
 /// the cursor row filled, the shown entry checked, the current queue dotted, the
 /// playing queue marked in aqua, the peer entry brand-marked, each with its slot
@@ -151,6 +181,7 @@ pub fn chooser_entries(state: &QueueChooserMenuState) -> Vec<MenuEntry> {
                 } else {
                     Vec::new()
                 },
+                buttons: row_buttons(entry),
                 ..MenuEntry::default()
             }
         })

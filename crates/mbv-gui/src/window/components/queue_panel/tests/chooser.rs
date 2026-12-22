@@ -64,6 +64,42 @@ fn the_chooser_marks_the_queue_that_plays_in_place_of_the_current_dot() {
     );
 }
 
+/// Contract (spec `gui-queue-chooser` "A row's own controls close and rename its
+/// queue"): each local row paints its own rename and close controls at its
+/// trailing end, and the peer row paints none, because it owns no Named queue.
+#[test]
+fn a_local_row_paints_its_own_controls_and_the_peer_paints_none() {
+    let fixture = built_with_frame(
+        queue_panel_app,
+        queue(Vec::new()),
+        chooser_summary(),
+        Some(queue_chooser(None)),
+    );
+
+    for key in ["1", "2"] {
+        assert!(
+            fixture.presents(&format!(
+                "[data-menu-row-host=\"{key}\"] [data-chooser-rename]"
+            )),
+            "the {key} row paints its rename"
+        );
+        assert!(
+            fixture.presents(&format!(
+                "[data-menu-row-host=\"{key}\"] [data-chooser-close]"
+            )),
+            "the {key} row paints its close"
+        );
+    }
+    assert!(
+        !fixture.presents("[data-menu-row-host=\"peer\"] [data-chooser-rename]"),
+        "the peer row paints no rename"
+    );
+    assert!(
+        !fixture.presents("[data-menu-row-host=\"peer\"] [data-chooser-close]"),
+        "the peer row paints no close"
+    );
+}
+
 /// Contract (spec `gui-queue-chooser` "The chooser lists local queues and
 /// connected peers"): the list marks the shown entry, marks the current queue,
 /// and marks the peer entry as a peer.

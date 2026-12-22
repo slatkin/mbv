@@ -12,9 +12,8 @@ use super::QueueHeader;
 use crate::bridge::frame::queue::{GuiQueueHeaderFacts, GuiQueueSummary};
 use crate::window::sections::Sections;
 
-/// The queue summary the header reads: a named `Default` queue whose close and
-/// video-in-window controls both act, so the band paints every icon design D5
-/// lists.
+/// The queue summary the header reads: a named `Default` queue and the
+/// video-in-window toggle, so the band paints every icon design D5 lists.
 fn summary() -> GuiQueueSummary {
     GuiQueueSummary {
         remaining: 2,
@@ -30,7 +29,6 @@ fn summary() -> GuiQueueSummary {
         header: GuiQueueHeaderFacts {
             shown_name: "Default".to_owned(),
             shown_len: 26,
-            close_disabled: false,
         },
     }
 }
@@ -47,7 +45,6 @@ fn built() -> DioxusDocument {
                     QueueHeader {
                         summary,
                         chooser_open: false,
-                        close_enabled: true,
                         chooser_state: None,
                         chooser_targets: Vec::new(),
                     }
@@ -76,7 +73,6 @@ fn attribute_of(doc: &DioxusDocument, selector: &str, attribute: &str) -> Option
 /// short action, never the keybind chord that runs the same act.
 #[rstest]
 #[case::new_queue("[data-new-queue]", "New queue")]
-#[case::close_queue("[data-close-queue]", "Close queue")]
 #[case::filter_queue("[data-filter]", "Filter queue")]
 #[case::inline_video("[data-video-in-window]", "Inline video")]
 fn a_header_icon_carries_its_short_action_tooltip(#[case] selector: &str, #[case] tooltip: &str) {

@@ -3,12 +3,12 @@
 //! `gui-component-architecture` task 4.12): the 48 px bar over the Queue rows.
 //! It paints one row of controls in the design's order — the playback target
 //! control (user request 2026-11-20), the Queue switcher, the
-//! new-queue control, the close control, a spacer, and, at the trailing edge,
-//! the filter control, the video-in-window toggle (design D5 of
-//! `toggle-video-in-window`), and then the Speaker control (user decision
-//! 2026-12-06) — and nothing else (spec `gui-queue-chooser` "The queue header
-//! holds the chooser and its controls"). A queue's name opens for edit on a
-//! double-click of its chooser entry, not through a control here.
+//! new-queue control, a spacer, and, at the trailing edge, the filter control,
+//! the video-in-window toggle (design D5 of `toggle-video-in-window`), and then
+//! the Speaker control (user decision 2026-12-06) — and nothing else (spec
+//! `gui-queue-chooser` "The queue header holds the chooser and its controls").
+//! A queue's own rename and close controls belong to its chooser row, so the
+//! bar keeps no room for them.
 //!
 //! The switcher always paints (design D7): it is not a row of tabs and it does
 //! not wait for a second entry. It carries the list glyph, the shown entry's
@@ -41,26 +41,20 @@
 //! and the card paints over the queue rows.
 //!
 //! Each control carries a pointer target, and the control and the matching
-//! GUI-only chord run one path. The filter, the new-queue control, and the
-//! close control send their own act (design D8, task 10.4) naming the target
-//! they painted — `filter`, `newQueue`, `closeQueue` — so the core runs the
-//! per-target handling without resolving a point. They report no region: the
-//! core has no dedupe, so a region beside the act would let the hit map
-//! dispatch the same press twice.
+//! GUI-only chord run one path. The filter and the new-queue control send their
+//! own act (design D8, task 10.4) naming the target they painted — `filter`,
+//! `newQueue` — so the core runs the per-target handling without resolving a
+//! point. They report no region: the core has no dedupe, so a region beside the
+//! act would let the hit map dispatch the same press twice.
 //!
 //! The switcher and the chooser's rows send their own acts naming the target
 //! they painted, like every other control here: a press on either reaches the
 //! core once, and the press stops at the trigger or the row (design D8). A
-//! row also names its double-click, which opens that queue's name for edit
-//! (spec `gui-queue-chooser` "A double click on a local entry opens its
-//! name").
+//! row's own rename and close controls belong to the row, not to this bar.
 //!
 //! The video-in-window toggle is the one control here with no chord: it names
 //! its own target and the press runs the Client core's toggle, which flips and
 //! saves `[mpv] video_in_window` and states the route on the local Owner.
-//!
-//! The close control paints disabled while it acts on nothing — the only local
-//! queue has no close — and a disabled control answers no pointer.
 
 use dioxus_native::prelude::*;
 
@@ -72,8 +66,8 @@ use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
 use crate::window::components::queue_chooser_menu::{QueueChooserMenuState, chooser_entries};
 
-/// The props of the Queue header: the summary its controls read, the Queue
-/// chooser's open fact and rows, and whether the close control acts.
+/// The props of the Queue header: the summary its controls read, and the Queue
+/// chooser's open fact and rows.
 #[derive(Props, Debug, Clone, PartialEq)]
 pub struct QueueHeaderProps {
     /// The queue summary the header's controls read.
@@ -81,9 +75,6 @@ pub struct QueueHeaderProps {
     /// Whether the Queue chooser's dropdown is open: the switcher's chevron
     /// points up while it is (design D7).
     pub chooser_open: bool,
-    /// Whether the close control acts. The panel passes `false` on the only
-    /// local queue — there is nothing to close.
-    pub close_enabled: bool,
     /// The open Queue chooser's facts, built by `QueuePanel`
     /// (`queue_chooser_menu.rs`), and the targets of its painted rows, in row
     /// order. `None` while the chooser is closed.
@@ -93,8 +84,8 @@ pub struct QueueHeaderProps {
 }
 
 /// The Queue header: the playback target and the switcher on the leading edge,
-/// the new-queue and close controls beside it, and the filter and the Speaker
-/// control at the trailing edge.
+/// the new-queue control beside it, and the filter and the Speaker control at
+/// the trailing edge.
 #[component]
 pub fn QueueHeader(props: QueueHeaderProps) -> Element {
     // The window's link, the edge a control's press leaves through (design
@@ -106,7 +97,6 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
         .chooser_state
         .as_ref()
         .map_or_else(Vec::new, chooser_entries);
-    let chooser_targets = props.chooser_targets.clone();
     let switcher = BarSwitcher::new(
         title,
         summary.header.shown_len.to_string(),
@@ -114,10 +104,7 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
         chooser_rows,
     )
     .open(props.chooser_open)
-    // A press shows the entry and a double-click opens its name, so the
-    // painted rows carry the one target list for both gestures.
-    .row_targets(chooser_targets.clone())
-    .row_double_targets(chooser_targets)
+    .row_targets(props.chooser_targets.clone())
     .attrs(vec![
         Attribute::new("data-queue-chooser", "", None, false),
         Attribute::new("aria-label", "Queue chooser", None, false),
@@ -142,22 +129,6 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
         onpress: press_act(link.clone(), RegionTarget::Queue(QueueTargetId::NewQueue)),
         onsecondary: None,
         attrs: vec![Attribute::new("data-new-queue", "", None, false)],
-    });
-    // The close control: a press closes the shown entry, the same request
-    // `Ctrl+W` dispatches. It is disabled on the only local queue — there is
-    // nothing to close — and a disabled control reports no region and answers
-    // no pointer.
-    let close = BarSlot::Icon(BarIcon {
-        glyph: ControlGlyph::Close,
-        label: "Close queue".to_owned(),
-        tooltip: "Close queue".to_owned(),
-        look: IconButtonLook::QueueHeader,
-        tone: IconButtonTone::Look,
-        disabled: !props.close_enabled,
-        spin: false,
-        onpress: press_act(link.clone(), RegionTarget::Queue(QueueTargetId::CloseQueue)),
-        onsecondary: None,
-        attrs: vec![Attribute::new("data-close-queue", "", None, false)],
     });
     // A press on the filter sends the `filter` act, and the core runs the `/`
     // chord's text entry with it.
@@ -212,7 +183,6 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
                 BarSlot::PlaybackTarget,
                 BarSlot::Switcher(switcher),
                 new_queue,
-                close,
             ],
             spacer: true,
             trail: trail,

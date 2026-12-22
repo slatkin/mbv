@@ -49,11 +49,17 @@ fn emitted(leaf: Leaf, target: &RegionTarget, gesture: GuiPointerGesture) -> Opt
     GuiPointerGesture::Press,
     Msg::Playback(PlaybackRequest::QueueChooserEntry(Some(NamedQueueId::from_raw(7))))
 )]
-#[case::queue_chooser_entry_double_click(
+#[case::queue_chooser_entry_rename(
     Leaf::Queue,
-    RegionTarget::Queue(QueueTargetId::QueueChooserEntry(7)),
-    GuiPointerGesture::DoubleClick,
+    RegionTarget::Queue(QueueTargetId::QueueChooserEntryRename(7)),
+    GuiPointerGesture::Press,
     Msg::Playback(PlaybackRequest::RenameQueue(NamedQueueId::from_raw(7)))
+)]
+#[case::queue_chooser_entry_close(
+    Leaf::Queue,
+    RegionTarget::Queue(QueueTargetId::QueueChooserEntryClose(7)),
+    GuiPointerGesture::Press,
+    Msg::Playback(PlaybackRequest::CloseQueue(NamedQueueId::from_raw(7)))
 )]
 #[case::queue_video_in_window(
     Leaf::Queue,

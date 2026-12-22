@@ -234,10 +234,6 @@ pub struct GuiQueueHeaderFacts {
     /// `gui-queue-panel-redesign`). The Queue filter narrows no count, so it
     /// counts every slot of the shown queue.
     pub shown_len: usize,
-    /// Whether the close control is disabled: the only local queue has no
-    /// close (spec `gui-queue-chooser` "The close control closes the shown
-    /// entry").
-    pub close_disabled: bool,
 }
 
 impl GuiQueueSummary {
@@ -268,7 +264,6 @@ impl GuiQueueSummary {
             header: GuiQueueHeaderFacts {
                 shown_name: header.shown_name.clone(),
                 shown_len: header.shown_len,
-                close_disabled: header.close_disabled,
             },
         }
     }

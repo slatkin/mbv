@@ -174,20 +174,20 @@ fn a_queue_renames_by_key_from_the_chooser() {
     assert!(core.gui.overlay.is_none(), "the confirmed rename closes it");
 }
 
-/// A double-click on a local Queue chooser entry opens that queue's name for
-/// edit, on the queue the row painted and not only on the shown one (spec
-/// `gui-queue-chooser` "A double click on a local entry opens its name"): the
-/// draft holds the queue's current name with the whole text selected, the
-/// cursor rests on that entry, and Enter renames that queue — while the shown
-/// queue never changes. The entry keeps the chooser open, because its row must
-/// live to see the gesture's second press.
+/// A press on a local row's rename control opens that queue's name for edit, on
+/// the queue the row painted and not only on the shown one (spec
+/// `gui-queue-chooser` "A row's own controls close and rename its queue"): the
+/// draft holds the queue's current name with the whole text selected, the cursor
+/// rests on that entry, and Enter renames that queue — while the shown queue
+/// never changes, because the control stops its press.
 #[test]
-fn a_chooser_entry_double_click_opens_that_queues_name() {
+fn a_chooser_rows_rename_opens_that_queues_draft() {
     let (mut core, cmd_rx) = app_with_queues();
     core.app.show_local_current_entry();
     press(&mut core, letter('t'));
+    while cmd_rx.try_recv().is_ok() {}
 
-    // The leaves report the entry's gesture with the queue its row painted.
+    // The leaves report the control's press with the queue its row painted.
     gui_msg(
         &mut core,
         Msg::Playback(PlaybackRequest::RenameQueue(resting())),
@@ -198,20 +198,20 @@ fn a_chooser_entry_double_click_opens_that_queues_name() {
     );
 
     let Some(GuiOverlay::QueueChooser(chooser)) = &core.gui.overlay else {
-        panic!("the chooser stays open on the entry it renames");
+        panic!("the chooser stays open on the row it renames");
     };
     let draft = chooser.renaming.as_ref().expect("the name is open");
-    assert_eq!(draft.queue, resting(), "the draft names the clicked queue");
+    assert_eq!(draft.queue, resting(), "the draft names the row's queue");
     assert_eq!(draft.text, "Kids", "the draft holds the queue's name");
     assert!(draft.selected, "the whole name is selected");
     assert_eq!(
         chooser.cursor, 1,
-        "the cursor rests on the entry the gesture named"
+        "the cursor rests on the entry the control named"
     );
     assert_eq!(
         core.app.shown_entry(),
         Some(ShownEntry::Local(current())),
-        "the gesture shows no queue"
+        "the control shows no queue"
     );
 
     press(&mut core, KeyEvent::new(Key::Enter, KeyModifiers::NONE));
@@ -221,7 +221,7 @@ fn a_chooser_entry_double_click_opens_that_queues_name() {
             Ok(CtrlCmd::NamedQueueRename { queue, name, .. })
                 if queue == resting() && name == "Kids"
         ),
-        "Enter renames the clicked queue to its own name"
+        "Enter renames the row's queue to its own name"
     );
 }
 

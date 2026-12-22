@@ -163,10 +163,15 @@ pub enum PanelIntent {
     /// header's new-queue press, which run one core path: ask the local Owner
     /// for a new Named queue and open the queue its answer names for rename.
     RequestNewQueue,
-    /// The close control (design D8): the GUI-only `Ctrl+W` chord and the
-    /// header's close press, which run one core path: close the shown entry,
-    /// with the confirmation only the playing current queue asks for.
-    RequestCloseQueue,
+    /// The close of one local Named queue (spec `gui-queue-chooser` "A row's
+    /// own controls close and rename its queue"): a press on that queue's
+    /// close control in the Queue chooser, which closes the queue the control
+    /// named whether or not the panel shows it.
+    RequestCloseQueue(NamedQueueId),
+    /// The close of the shown entry: the GUI-only `Ctrl+W` chord, which closes
+    /// the shown entry with the confirmation only the playing current queue
+    /// asks for.
+    RequestCloseShownEntry,
     /// One local Named queue's rename (spec `gui-queue-chooser` "A double
     /// click on a local entry opens its name"): a double-click on the Queue
     /// chooser's entry row, which opens that queue's name for edit in the
@@ -407,7 +412,8 @@ impl App {
             PanelIntent::RequestNewQueue => {
                 let _ = self.request_new_queue();
             }
-            PanelIntent::RequestCloseQueue => self.request_close_shown_queue(),
+            PanelIntent::RequestCloseQueue(queue) => self.request_close_queue(queue),
+            PanelIntent::RequestCloseShownEntry => self.request_close_shown_queue(),
             PanelIntent::RequestRenameQueue(queue) => self.request_rename_queue(queue),
             // The GUI no-ops, listed one by one (design D4a (a)). The four
             // panel actions above: the collapse and queue-fold toggles, the

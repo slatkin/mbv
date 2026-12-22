@@ -340,7 +340,6 @@ fn fresh_summary() -> GuiQueueSummary {
         header: GuiQueueHeaderFacts {
             shown_name: String::new(),
             shown_len: 0,
-            close_disabled: true,
         },
     }
 }
