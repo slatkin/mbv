@@ -2,18 +2,20 @@
 //! height holds, the window a section count, slot count and pin count give, and
 //! the row one set paints.
 //!
-//! Both are pure. A height in CSS pixels, three counts and a set index go in;
-//! numbers, a rail order and a mark placement come out. No function reads a
+//! All three are pure. A height in CSS pixels, three counts and a set index go
+//! in; numbers, a rail order and a mark placement come out. No function reads a
 //! layout, holds a signal, or names a destination: the rail's sections are an
 //! ordered list of [`RailSection`] carrying a caller-chosen identity key, so the
 //! paint above it decides what a section is and this module only decides what
 //! the user sees.
 //!
-//! Two rules shape the arithmetic. The rail's slots are a third of its height,
+//! Three rules shape the arithmetic. The rail's slots are a third of its height,
 //! held between [`SLOT_MIN_PX`] and [`SLOT_MAX_PX`], so a tall rail gains slots
-//! and a short one keeps two. And when the sections outgrow the slots, the last
+//! and a short one keeps two. When the sections outgrow the slots, the last
 //! slot becomes the overflow button, the pinned sections keep the first slots,
-//! and each set holds a slice of the rest.
+//! and each set holds a slice of the rest. And the rail order puts the pins
+//! first, in the order the user pinned them, so the current mark is a lookup of
+//! the shown section.
 
 use mbv_emby_model::saturating_i64_from_f64;
 
@@ -81,6 +83,112 @@ pub fn window(sections: usize, slots: usize, pins: usize) -> RailWindow {
         pinned,
         per_set,
         sets: rest.div_ceil(per_set),
+    }
+}
+
+/// One section of the rail as the paint above it lists it (design D3): the
+/// section's identity, and whether the rail shows it now.
+///
+/// The key is the caller's: the rail never reads it beyond carrying it through,
+/// so a destination tab, the Queue and Playlists compare and paint as their own
+/// type names them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RailSection<K> {
+    /// The section's identity, which a press on it shows.
+    pub key: K,
+    /// Whether the rail shows this section now.
+    pub current: bool,
+}
+
+/// Where the current section's mark paints (spec *The rail marks the shown
+/// section*).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RailMark {
+    /// On the section at this index of [`RailRow::shown`].
+    Section(usize),
+    /// On the overflow button: the current section is in a set that is not
+    /// shown, or is a pinned section that did not fit.
+    Overflow,
+    /// Nowhere, because no section of the rail shows.
+    None,
+}
+
+/// The rail's row (design D3, D4): the sections one set shows, in rail order,
+/// and where the current mark paints.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RailRow<K> {
+    /// The section keys that show, in rail order: the pinned run first, then
+    /// the set's rotating sections.
+    pub shown: Vec<K>,
+    /// The leading entries of `shown` the user pinned: each paints a pin mark,
+    /// and the divider follows the last of them when there are any.
+    pub pinned: usize,
+    /// The set the row paints, held within the sets that exist.
+    pub set: usize,
+    /// Whether the last slot is the overflow button, because the sections take
+    /// more than one set.
+    pub overflow: bool,
+    /// Where the current mark paints.
+    pub mark: RailMark,
+}
+
+/// The rail's row for `set` (design D4; spec *Overflow stays inside the rail*
+/// and *The rail marks the shown section*).
+///
+/// The rail order is the pins in the order the user pinned them, then the
+/// sections in section order. The window's pinned count of them shows as one
+/// run, the set's slice of what follows places behind it, and `set` past the
+/// last set paints the last set. A pin past the shown run therefore leads the
+/// rotating sections, and a pin whose section is not listed shows nothing. The
+/// mark paints on the shown section, on the overflow button when the current
+/// section is out of view, and nowhere when no section is current.
+#[must_use]
+pub fn rail_row<K: Clone + PartialEq>(
+    sections: &[RailSection<K>],
+    pins: &[K],
+    window: RailWindow,
+    set: usize,
+) -> RailRow<K> {
+    let mut ordered: Vec<&RailSection<K>> = pins
+        .iter()
+        .filter_map(|pin| sections.iter().find(|section| section.key == *pin))
+        .collect();
+    let pinned_run = ordered.len();
+    ordered.extend(
+        sections
+            .iter()
+            .filter(|section| !pins.contains(&section.key)),
+    );
+    let pinned = window.pinned.min(pinned_run);
+    let set = set.min(window.sets.saturating_sub(1));
+    let start = pinned.saturating_add(set.saturating_mul(window.per_set));
+    let mut shown: Vec<K> = ordered
+        .iter()
+        .take(pinned)
+        .map(|section| section.key.clone())
+        .collect();
+    shown.extend(
+        ordered
+            .iter()
+            .skip(start)
+            .take(window.per_set)
+            .map(|section| section.key.clone()),
+    );
+    let overflow = window.sets > 1;
+    let mark = match sections.iter().find(|section| section.current) {
+        None => RailMark::None,
+        Some(current) => match shown.iter().position(|key| *key == current.key) {
+            Some(index) => RailMark::Section(index),
+            None if overflow => RailMark::Overflow,
+            None => RailMark::None,
+        },
+    };
+    RailRow {
+        shown,
+        pinned,
+        set,
+        overflow,
+        mark,
     }
 }
 
