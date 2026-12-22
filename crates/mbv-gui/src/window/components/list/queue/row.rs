@@ -60,8 +60,12 @@ pub(super) const RIGHT_COL_PX: u16 = 96;
 const CELL_GAP_PX: u16 = 10;
 
 /// The row's inset from its leading and trailing edges, in logical pixels
-/// (design D3): the level root's `--queue-row-pad-end` value.
-pub(super) const ROW_INSET_PX: u16 = 10;
+/// (design D3): the level root's `--queue-row-pad-end` value. The user found
+/// the row's side space too wide in every view, the miniview's most of all,
+/// where the 52 px rail takes the column's width (user request 2026-12-22), so
+/// it holds the nearest step under the list's own 8 px heading inset: 6 px,
+/// where the row painted 10 px.
+pub(super) const ROW_INSET_PX: u16 = 6;
 
 /// The trailing pad a hovered row takes, in logical pixels: its own inset, the
 /// Play control's square, and the cell gap before the control, so the row's
