@@ -178,34 +178,36 @@ fn aggregation_str(
     }
 }
 
-pub(super) fn parse_library_routes_section(
+/// Read one `[name]` table of string keys to string values, with `key` mapping
+/// a written key to the key the map is looked up by: `[library_routes]`
+/// lowercases its library names and `[library_icons]` keeps its keys exactly as
+/// written. A non-string value is dropped.
+fn parse_string_table(
     value: Option<&toml::Value>,
+    key: impl Fn(&str) -> String,
 ) -> std::collections::BTreeMap<String, String> {
     value
         .and_then(|v| v.as_table())
         .map(|table| {
             table
                 .iter()
-                .filter_map(|(k, v)| v.as_str().map(|s| (k.to_lowercase(), s.to_string())))
+                .filter_map(|(k, v)| v.as_str().map(|s| (key(k), s.to_string())))
                 .collect()
         })
         .unwrap_or_default()
 }
 
+pub(super) fn parse_library_routes_section(
+    value: Option<&toml::Value>,
+) -> std::collections::BTreeMap<String, String> {
+    parse_string_table(value, str::to_lowercase)
+}
+
 /// Reads `[library_icons]`: `"<service>:<library id>"` to an icon key. Both the
 /// key and the value stay exactly as written, so an icon key this build does not
-/// know stays saved and acts as the automatic icon. A non-string value is
-/// dropped, as in `[library_routes]`.
+/// know stays saved and acts as the automatic icon.
 pub(super) fn parse_library_icons_section(
     value: Option<&toml::Value>,
 ) -> std::collections::BTreeMap<String, String> {
-    value
-        .and_then(|v| v.as_table())
-        .map(|table| {
-            table
-                .iter()
-                .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string())))
-                .collect()
-        })
-        .unwrap_or_default()
+    parse_string_table(value, str::to_string)
 }

@@ -2,11 +2,9 @@ use super::{Config, ConfigError, LibraryAggregation, Service, config_path};
 use crate::atomic_replace::write_bytes_atomically;
 use crate::snapcast_setup::lock_config_at;
 
-mod library_icons;
 mod setup;
 mod subsonic;
 
-use library_icons::write_library_icons_table;
 pub(crate) use setup::write_setup_url_and_revision;
 use subsonic::write_subsonic_section;
 
@@ -76,7 +74,7 @@ pub(super) fn save_config_settings_at(
         write_session_section(table, cfg);
         write_library_section(table, cfg);
         write_display_section(table, cfg);
-        write_library_routes_section(table, cfg);
+        write_string_table(table, "library_routes", &cfg.library_routes);
         // `[library_icons]` is NOT written here (design D6 of
         // `add-miniview-navigation-rail`): only `App::set_library_icon`'s
         // `ConfigSection::LibraryIcons` write touches it, so a settings save
@@ -107,6 +105,26 @@ pub(super) fn section<'a>(
         .or_insert_with(|| toml::Value::Table(toml::map::Map::new()))
         .as_table_mut()
         .unwrap()
+}
+
+/// Write one `[name]` table of string keys to string values, or remove it when
+/// `entries` is empty: an empty map leaves no table behind. Every key and value
+/// stays the text it is, so `[library_routes]` and `[library_icons]` write the
+/// same way and differ only in the keys they read.
+fn write_string_table(
+    table: &mut toml::map::Map<String, toml::Value>,
+    name: &str,
+    entries: &std::collections::BTreeMap<String, String>,
+) {
+    if entries.is_empty() {
+        table.remove(name);
+        return;
+    }
+    let mut entries_table = toml::map::Map::new();
+    for (key, value) in entries {
+        entries_table.insert(key.clone(), toml::Value::String(value.clone()));
+    }
+    table.insert(name.to_string(), toml::Value::Table(entries_table));
 }
 
 fn write_server_section(table: &mut toml::map::Map<String, toml::Value>, cfg: &Config) {
@@ -391,21 +409,6 @@ fn write_ui_display_section(
         display_table.remove("card_image_protocol");
     }
     Ok(())
-}
-
-fn write_library_routes_section(table: &mut toml::map::Map<String, toml::Value>, cfg: &Config) {
-    if cfg.library_routes.is_empty() {
-        table.remove("library_routes");
-    } else {
-        let mut routes_table = toml::map::Map::new();
-        for (library, device) in &cfg.library_routes {
-            routes_table.insert(library.clone(), toml::Value::String(device.clone()));
-        }
-        table.insert(
-            "library_routes".to_string(),
-            toml::Value::Table(routes_table),
-        );
-    }
 }
 
 fn write_feeds_section(table: &mut toml::map::Map<String, toml::Value>, cfg: &Config) {
@@ -740,8 +743,12 @@ pub(super) fn save_config_section_at(
         ConfigSection::Playback => write_playback_section(table, cfg),
         ConfigSection::Library => write_library_section(table, cfg),
         ConfigSection::Feeds => write_feeds_section(table, cfg),
-        ConfigSection::LibraryRoutes => write_library_routes_section(table, cfg),
-        ConfigSection::LibraryIcons => write_library_icons_table(table, &cfg.library_icons),
+        ConfigSection::LibraryRoutes => {
+            write_string_table(table, "library_routes", &cfg.library_routes);
+        }
+        ConfigSection::LibraryIcons => {
+            write_string_table(table, "library_icons", &cfg.library_icons);
+        }
         ConfigSection::Keys => write_keys_section(table, cfg),
     })
 }
