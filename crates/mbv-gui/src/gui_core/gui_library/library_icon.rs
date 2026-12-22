@@ -7,9 +7,9 @@
 //! Every icon carries a stable text key, which the config file and Settings
 //! carry, and [`GuiLibraryIcon::from_key`] is its inverse: a key the GUI does
 //! not know reads `None`, so a saved choice it does not know acts as automatic.
-//! The keys of the Service marks are the simple-icons slugs the mark table in
-//! `window/service_mark/library_marks.rs` is keyed by, and the keys of the other
-//! two groups are the Lucide names design D1's table lists.
+//! The keys of the Service marks are the simple-icons slugs the path consts in
+//! `window/service_mark/library_marks.rs` are named for, and the keys of the
+//! other two groups are the Lucide names design D1's table lists.
 
 use mbv_client_core::App;
 use mbv_config::TabIdentity;

@@ -33,8 +33,8 @@ use crate::window::icons::{
     SaveOff, Search, Server, Settings, Shuffle, SkipBack, SkipForward, Speaker, Square, SquarePen,
     SquarePlay, VolumeX, X, Zap,
 };
-use crate::window::service_mark::SnapcastGlyph;
-use crate::window::service_mark::library_marks::{self, LibraryMark};
+use crate::window::service_mark::library_marks;
+use crate::window::service_mark::{SnapcastGlyph, ink_mark_svg};
 
 /// A glyph's box and stroke: the svg attributes an icon paints.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -313,46 +313,54 @@ fn library_glyph(icon: GuiLibraryIcon, paint: GlyphPaint, class: &'static str) -
         GuiLibraryIcon::Plane => lucide_glyph(Plane, paint, class),
         GuiLibraryIcon::Ghost => lucide_glyph(Ghost, paint, class),
         GuiLibraryIcon::Palette => lucide_glyph(Palette, paint, class),
-        GuiLibraryIcon::YouTube => library_mark_glyph(library_marks::YOUTUBE, paint, class),
-        GuiLibraryIcon::SoundCloud => library_mark_glyph(library_marks::SOUNDCLOUD, paint, class),
-        GuiLibraryIcon::Spotify => library_mark_glyph(library_marks::SPOTIFY, paint, class),
-        GuiLibraryIcon::Patreon => library_mark_glyph(library_marks::PATREON, paint, class),
-        GuiLibraryIcon::Emby => library_mark_glyph(library_marks::EMBY, paint, class),
+        GuiLibraryIcon::YouTube => library_mark_glyph(library_marks::YOUTUBE_PATH, paint, class),
+        GuiLibraryIcon::SoundCloud => {
+            library_mark_glyph(library_marks::SOUNDCLOUD_PATH, paint, class)
+        }
+        GuiLibraryIcon::Spotify => library_mark_glyph(library_marks::SPOTIFY_PATH, paint, class),
+        GuiLibraryIcon::Patreon => library_mark_glyph(library_marks::PATREON_PATH, paint, class),
+        GuiLibraryIcon::Emby => library_mark_glyph(library_marks::EMBY_PATH, paint, class),
         GuiLibraryIcon::Audiobookshelf => {
-            library_mark_glyph(library_marks::AUDIOBOOKSHELF, paint, class)
+            library_mark_glyph(library_marks::AUDIOBOOKSHELF_PATH, paint, class)
         }
-        GuiLibraryIcon::Twitch => library_mark_glyph(library_marks::TWITCH, paint, class),
-        GuiLibraryIcon::Kick => library_mark_glyph(library_marks::KICK, paint, class),
-        GuiLibraryIcon::Vimeo => library_mark_glyph(library_marks::VIMEO, paint, class),
-        GuiLibraryIcon::Dailymotion => library_mark_glyph(library_marks::DAILYMOTION, paint, class),
-        GuiLibraryIcon::TikTok => library_mark_glyph(library_marks::TIKTOK, paint, class),
-        GuiLibraryIcon::Netflix => library_mark_glyph(library_marks::NETFLIX, paint, class),
-        GuiLibraryIcon::HboMax => library_mark_glyph(library_marks::HBO_MAX, paint, class),
+        GuiLibraryIcon::Twitch => library_mark_glyph(library_marks::TWITCH_PATH, paint, class),
+        GuiLibraryIcon::Kick => library_mark_glyph(library_marks::KICK_PATH, paint, class),
+        GuiLibraryIcon::Vimeo => library_mark_glyph(library_marks::VIMEO_PATH, paint, class),
+        GuiLibraryIcon::Dailymotion => {
+            library_mark_glyph(library_marks::DAILYMOTION_PATH, paint, class)
+        }
+        GuiLibraryIcon::TikTok => library_mark_glyph(library_marks::TIKTOK_PATH, paint, class),
+        GuiLibraryIcon::Netflix => library_mark_glyph(library_marks::NETFLIX_PATH, paint, class),
+        GuiLibraryIcon::HboMax => library_mark_glyph(library_marks::HBO_MAX_PATH, paint, class),
         GuiLibraryIcon::ParamountPlus => {
-            library_mark_glyph(library_marks::PARAMOUNT_PLUS, paint, class)
+            library_mark_glyph(library_marks::PARAMOUNT_PLUS_PATH, paint, class)
         }
-        GuiLibraryIcon::AppleTv => library_mark_glyph(library_marks::APPLE_TV, paint, class),
-        GuiLibraryIcon::Crunchyroll => library_mark_glyph(library_marks::CRUNCHYROLL, paint, class),
-        GuiLibraryIcon::Plex => library_mark_glyph(library_marks::PLEX, paint, class),
-        GuiLibraryIcon::Jellyfin => library_mark_glyph(library_marks::JELLYFIN, paint, class),
-        GuiLibraryIcon::AppleMusic => library_mark_glyph(library_marks::APPLE_MUSIC, paint, class),
+        GuiLibraryIcon::AppleTv => library_mark_glyph(library_marks::APPLE_TV_PATH, paint, class),
+        GuiLibraryIcon::Crunchyroll => {
+            library_mark_glyph(library_marks::CRUNCHYROLL_PATH, paint, class)
+        }
+        GuiLibraryIcon::Plex => library_mark_glyph(library_marks::PLEX_PATH, paint, class),
+        GuiLibraryIcon::Jellyfin => library_mark_glyph(library_marks::JELLYFIN_PATH, paint, class),
+        GuiLibraryIcon::AppleMusic => {
+            library_mark_glyph(library_marks::APPLE_MUSIC_PATH, paint, class)
+        }
         GuiLibraryIcon::ApplePodcasts => {
-            library_mark_glyph(library_marks::APPLE_PODCASTS, paint, class)
+            library_mark_glyph(library_marks::APPLE_PODCASTS_PATH, paint, class)
         }
         GuiLibraryIcon::YouTubeMusic => {
-            library_mark_glyph(library_marks::YOUTUBE_MUSIC, paint, class)
+            library_mark_glyph(library_marks::YOUTUBE_MUSIC_PATH, paint, class)
         }
-        GuiLibraryIcon::Bandcamp => library_mark_glyph(library_marks::BANDCAMP, paint, class),
-        GuiLibraryIcon::Tidal => library_mark_glyph(library_marks::TIDAL, paint, class),
-        GuiLibraryIcon::Deezer => library_mark_glyph(library_marks::DEEZER, paint, class),
-        GuiLibraryIcon::Mixcloud => library_mark_glyph(library_marks::MIXCLOUD, paint, class),
-        GuiLibraryIcon::LastFm => library_mark_glyph(library_marks::LAST_FM, paint, class),
+        GuiLibraryIcon::Bandcamp => library_mark_glyph(library_marks::BANDCAMP_PATH, paint, class),
+        GuiLibraryIcon::Tidal => library_mark_glyph(library_marks::TIDAL_PATH, paint, class),
+        GuiLibraryIcon::Deezer => library_mark_glyph(library_marks::DEEZER_PATH, paint, class),
+        GuiLibraryIcon::Mixcloud => library_mark_glyph(library_marks::MIXCLOUD_PATH, paint, class),
+        GuiLibraryIcon::LastFm => library_mark_glyph(library_marks::LAST_FM_PATH, paint, class),
         GuiLibraryIcon::PocketCasts => {
-            library_mark_glyph(library_marks::POCKET_CASTS, paint, class)
+            library_mark_glyph(library_marks::POCKET_CASTS_PATH, paint, class)
         }
-        GuiLibraryIcon::Overcast => library_mark_glyph(library_marks::OVERCAST, paint, class),
-        GuiLibraryIcon::Audible => library_mark_glyph(library_marks::AUDIBLE, paint, class),
-        GuiLibraryIcon::Audacity => library_mark_glyph(library_marks::AUDACITY, paint, class),
+        GuiLibraryIcon::Overcast => library_mark_glyph(library_marks::OVERCAST_PATH, paint, class),
+        GuiLibraryIcon::Audible => library_mark_glyph(library_marks::AUDIBLE_PATH, paint, class),
+        GuiLibraryIcon::Audacity => library_mark_glyph(library_marks::AUDACITY_PATH, paint, class),
     }
 }
 
@@ -360,19 +368,8 @@ fn library_glyph(icon: GuiLibraryIcon, paint: GlyphPaint, class: &'static str) -
 /// `add-miniview-navigation-rail`): the mark fills with the control's own
 /// colour, so no brand colour reaches the window and the bar's tone tints the
 /// mark as it tints every other glyph.
-fn library_mark_glyph(mark: LibraryMark, paint: GlyphPaint, class: &'static str) -> Element {
-    let GlyphPaint { size, .. } = paint;
-    rsx! {
-        svg {
-            xmlns: "http://www.w3.org/2000/svg",
-            view_box: "0 0 24 24",
-            width: "{size}",
-            height: "{size}",
-            fill: "currentColor",
-            class: "{class}",
-            path { d: mark.path }
-        }
-    }
+fn library_mark_glyph(path: &'static str, paint: GlyphPaint, class: &'static str) -> Element {
+    ink_mark_svg(path, paint.size, Some(class))
 }
 
 /// A glyph as a control paints it: the svg in the box the control gives it.
