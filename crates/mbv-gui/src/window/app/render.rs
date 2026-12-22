@@ -6,7 +6,7 @@
 
 use dioxus_native::prelude::*;
 
-use super::views::HeaderFacts;
+use super::views::{HeaderFacts, RailFacts};
 use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::layout::LayoutSize;
 use crate::window::arrangement::GuiArrangement;
@@ -16,7 +16,9 @@ use crate::window::components::library::LibraryPanel;
 use crate::window::components::library_top_bar::{
     HeaderPress, HeaderScreen, LibraryTopBar, LibraryTopBarProps,
 };
-use crate::window::components::panel::{DividerName, DividerSide, Panel, PanelDivider};
+use crate::window::components::panel::{
+    DividerName, DividerSide, Panel, PanelDivider, rail, rail_height_resize,
+};
 use crate::window::components::playlists::PlaylistsScreen;
 use crate::window::components::snapcast::SnapcastScreen;
 use crate::window::resize::{PanelWidths, PanelWidthsStore};
@@ -91,10 +93,27 @@ pub(super) enum SlotScreen {
     Snapcast,
 }
 
-/// The Library panel's slot (design D8): the Playlists or Snapcast screen
-/// while one shows, the active destination's Library panel while the window
-/// holds one, and nothing otherwise. The Queue divider and the Queue column
-/// mount after it.
+/// The navigation rail's mount beside the Library column (design D3 of
+/// `add-miniview-navigation-rail`): the sections the toolbar's own facts name,
+/// the toolbar facts its section presses report through, and the height its row
+/// measured.
+#[derive(Clone)]
+pub(super) struct LibraryRail {
+    pub(super) facts: RailFacts,
+    pub(super) bar: LibraryTopBarProps,
+    /// The height the column's row last measured, the rail's whole height.
+    pub(super) height: Signal<Option<f32>>,
+    /// The height the rail counts its slots from until the row reports one: the
+    /// panel row's own, which is above the column's, so the first frame holds
+    /// every section rather than dropping one.
+    pub(super) fallback_height: f32,
+}
+
+/// The Library panel's slot (design D8): the Playlists or Snapcast screen while
+/// one shows, the active destination's Library panel while the window holds one,
+/// and nothing otherwise. The Queue divider and the Queue column mount after it.
+/// The miniview's rail mounts at its left edge (design D3), inside the row the
+/// column measures, so the 52 px it takes never reaches the queue.
 pub(super) fn library_column(
     visible: bool,
     screen: Option<SlotScreen>,
@@ -102,8 +121,12 @@ pub(super) fn library_column(
     arrangement: GuiArrangement,
     widths: PanelWidths,
     mini_browse: bool,
+    mount: Option<LibraryRail>,
 ) -> Element {
-    if visible && screen == Some(SlotScreen::Playlists) {
+    if !visible {
+        return rsx! {};
+    }
+    let column = if screen == Some(SlotScreen::Playlists) {
         // The Playlists screen takes the Library panel's slot, with the Queue
         // to its left.
         rsx! {
@@ -113,14 +136,14 @@ pub(super) fn library_column(
                 library_column: widths.library_column,
             }
         }
-    } else if visible && screen == Some(SlotScreen::Snapcast) {
+    } else if screen == Some(SlotScreen::Snapcast) {
         // The Snapcast screen takes the same slot, with the Queue to its left.
         rsx! {
             SnapcastScreen {
                 library_column: widths.library_column,
             }
         }
-    } else if visible && has_library_list {
+    } else if has_library_list {
         rsx! {
             LibraryPanel {
                 arrangement,
@@ -131,6 +154,19 @@ pub(super) fn library_column(
         }
     } else {
         rsx! {}
+    };
+    let Some(mount) = mount else {
+        return column;
+    };
+    let height = mount.height.cloned().unwrap_or(mount.fallback_height);
+    let resize = rail_height_resize(mount.height);
+    rsx! {
+        div {
+            class: "flex min-h-0 min-w-0 flex-1",
+            onresize: resize,
+            {rail(mount.facts, &mount.bar, height)}
+            div { class: "flex min-h-0 min-w-0 flex-1 flex-col", {column} }
+        }
     }
 }
 

@@ -23,7 +23,8 @@
 //! Two of the miniview's three rail mounts are this level's (design D3 of
 //! `add-miniview-navigation-rail`): beside the queue box, under the toolbar and
 //! above the footer, and beside the whole compact strip at full height. The
-//! rail mounts exactly while the toolbar itself sits in this column
+//! third, beside the Library column, paints the same [`rail`] from the window
+//! root. The rail mounts exactly while the toolbar itself sits in this column
 //! (`mini_bar`), because that is the fact that puts the queue in the miniview;
 //! it takes its sections from the toolbar's own facts, and its height from the
 //! row its mount measures, so the slots it counts are the slots that fit.
@@ -40,7 +41,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::GuiPanelToggles;
 use crate::bridge::layout::LayoutSize;
-use crate::window::app::views::rail_facts;
+use crate::window::app::views::{RailFacts, rail_facts};
 use crate::window::components::folded_queue::FoldedQueue;
 use crate::window::components::library_top_bar::{LibraryTopBar, LibraryTopBarProps};
 use crate::window::components::navigation_rail::NavigationRail;
@@ -97,9 +98,9 @@ fn painted_toggles(
 /// (design D7 of `move-playback-header-into-queue-footer`), the pins the Library
 /// section resolved (design D5), and the height its mount measured. A section
 /// press reports to the root through the toolbar's own report, so the rail and
-/// the bar answer one section-press path.
-fn rail(sections: &Sections, bar: &LibraryTopBarProps, height: f32) -> Element {
-    let facts = rail_facts(sections);
+/// the bar answer one section-press path. The window root's third mount, beside
+/// the Library column, paints this same rail (`app/render.rs`).
+pub(crate) fn rail(facts: RailFacts, bar: &LibraryTopBarProps, height: f32) -> Element {
     rsx! {
         NavigationRail {
             tabs: facts.tabs,
@@ -117,7 +118,9 @@ fn rail(sections: &Sections, bar: &LibraryTopBarProps, height: f32) -> Element {
 /// is the rail's whole height, so its border box is the height the slots count
 /// from. A height that moves by half a pixel or less writes nothing, as on every
 /// measured box in the window (design D5).
-fn rail_height_resize(mut height: Signal<Option<f32>>) -> impl FnMut(Event<ResizeData>) + 'static {
+pub(crate) fn rail_height_resize(
+    mut height: Signal<Option<f32>>,
+) -> impl FnMut(Event<ResizeData>) + 'static {
     move |event: Event<ResizeData>| {
         let Ok(border) = event.data().get_border_box_size() else {
             return;
@@ -183,7 +186,7 @@ pub fn Panel(props: PanelProps) -> Element {
                     div {
                         class: "flex min-h-0 min-w-0 flex-1",
                         if let Some(bar) = bar {
-                            {rail(&sections, bar, props.container.height)}
+                            {rail(rail_facts(&sections), bar, props.container.height)}
                         }
                         div {
                             class: "flex min-h-0 min-w-0 flex-1 flex-col",
@@ -234,7 +237,7 @@ pub fn Panel(props: PanelProps) -> Element {
                         class: "flex min-h-0 min-w-0 flex-1",
                         onresize: rail_resize,
                         if let Some(bar) = bar {
-                            {rail(&sections, bar, queue_rail_height)}
+                            {rail(rail_facts(&sections), bar, queue_rail_height)}
                         }
                         div {
                             class: "flex min-h-0 min-w-0 flex-1 flex-col",

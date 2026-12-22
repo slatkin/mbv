@@ -56,12 +56,12 @@ use crate::window::{input, resize};
 use drain::{Drain, use_window_drain};
 use pinned_pick::use_pinned_pick_effects;
 use render::{
-    QueueFacts, SlotScreen, library_column, overlay_layer, queue_column, queue_divider, top_bar,
-    top_bar_props,
+    LibraryRail, QueueFacts, SlotScreen, library_column, overlay_layer, queue_column,
+    queue_divider, top_bar, top_bar_props,
 };
 use views::{
-    MiniView, destination_pressed, header_facts, header_screen, library_column_shows, painted_view,
-    queue_column_shows,
+    MiniView, destination_pressed, header_facts, header_screen, library_column_shows,
+    library_rail_shows, painted_view, queue_column_shows, rail_facts,
 };
 
 /// The generated stylesheet (D11): `make gui-css` builds it from
@@ -560,6 +560,28 @@ pub fn App() -> Element {
             on_destination_opened,
         )
     });
+    // The rail beside the Library column (design D3 of
+    // `add-miniview-navigation-rail`): the Mini Library view and the pinned Queue
+    // view's Mini browse, and never the Full view or the collapsed rail. The
+    // column sits under the window header, which the window state does not
+    // measure, so the row this mounts measures its own height; the panel row's
+    // measured height stands in until the first measurement lands.
+    let library_rail_height: Signal<Option<f32>> = use_signal(|| None);
+    let library_rail =
+        library_rail_shows(arrangement, pin, library_visible, panel.collapsed).then(|| {
+            LibraryRail {
+                facts: rail_facts(&sections),
+                bar: top_bar_props(
+                    header.clone(),
+                    screen,
+                    true,
+                    queue_active,
+                    on_destination_opened,
+                ),
+                height: library_rail_height,
+                fallback_height: container_size.height,
+            }
+        });
 
     rsx! {
         {root_style_element()}
@@ -718,6 +740,7 @@ pub fn App() -> Element {
                                         arrangement,
                                         widths,
                                         mini_browse,
+                                        library_rail,
                                     )}
                                 }
                             } else {
@@ -728,6 +751,7 @@ pub fn App() -> Element {
                                     arrangement,
                                     widths,
                                     mini_browse,
+                                    library_rail.clone(),
                                 )}
                             }
                             if let Some(view) = edge_view {

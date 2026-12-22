@@ -35,6 +35,7 @@ use crate::window::resize::PanelWidthsStore;
 use crate::window::sections::Sections;
 
 mod paint;
+mod rail;
 
 /// The pass bound for the idle assertion: a settling effect goes `Pending`
 /// within a few passes; a self-triggering one never does.

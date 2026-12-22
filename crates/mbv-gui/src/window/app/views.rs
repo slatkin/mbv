@@ -9,7 +9,7 @@ use mbv_core::service_runtime::ServiceState;
 use crate::bridge::frame::library::{GuiLibraryPinFrame, GuiLibraryTabFrame};
 use crate::window::arrangement::GuiArrangement;
 use crate::window::components::library_top_bar::{HOME_POSITION, HeaderPress, HeaderScreen};
-use crate::window::pin::state::{PinState, pinned_header_press};
+use crate::window::pin::state::{PinState, PinnedView, pinned_header_press};
 use crate::window::sections::Sections;
 
 /// The screen the window shows in place of the Library panel (design D2, D8):
@@ -77,6 +77,28 @@ pub(crate) fn library_column_shows(
     view: MiniView,
 ) -> bool {
     panel_shows && (arrangement != GuiArrangement::Mini || view == MiniView::Library)
+}
+
+/// Whether the navigation rail mounts beside the Library column (design D3 of
+/// `add-miniview-navigation-rail`; spec *The miniview shows a navigation
+/// rail*): in the miniview, while that column shows, and never on the Full view
+/// or while the panel is collapsed to its own rail. The rail takes 52 px of the
+/// column at all times, so no rail action changes the queue's size.
+#[must_use]
+pub(crate) fn library_rail_shows(
+    arrangement: GuiArrangement,
+    pin: PinState,
+    library_visible: bool,
+    collapsed: bool,
+) -> bool {
+    let full_view = matches!(
+        pin,
+        PinState::Pinned {
+            view: PinnedView::Full,
+            ..
+        }
+    );
+    arrangement == GuiArrangement::Mini && library_visible && !full_view && !collapsed
 }
 
 /// The window's answer to a header press (design D8, D7 *Header*). A
