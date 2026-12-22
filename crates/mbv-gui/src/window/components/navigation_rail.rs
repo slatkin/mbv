@@ -196,12 +196,6 @@ fn pin_section(library: &LibraryState, pin: GuiRailPin) {
     library.reset_rail_set();
 }
 
-/// Show the rail's next set (spec *Overflow stays inside the rail*): `sets` is
-/// the set count the paint resolved, so the first set follows the last.
-fn press_overflow(library: &LibraryState, sets: usize) {
-    library.advance_rail_set(sets);
-}
-
 /// One shown section's button, as the paint builds it (design D3).
 #[derive(Debug)]
 struct SectionCell {
@@ -261,25 +255,46 @@ impl SectionCell {
         if self.pinned {
             attrs.push(Attribute::new("data-rail-pin", "", None, false));
         }
-        if self.current {
-            attrs.push(Attribute::new("aria-current", "page", None, false));
-        }
-        let tone = if self.current {
-            IconButtonTone::Selected
-        } else {
-            IconButtonTone::Look
-        };
-        rsx! {
-            IconButton {
-                glyph: self.glyph,
-                label: self.label.clone(),
-                tooltip: self.label.clone(),
-                look: IconButtonLook::NavigationRail,
-                tone,
-                onpress: Some(onpress),
-                onsecondary,
-                attrs,
-            }
+        rail_button(
+            self.glyph,
+            &self.label,
+            self.current,
+            onpress,
+            onsecondary,
+            attrs,
+        )
+    }
+}
+
+/// One rail button (design D3): `glyph` under the `label` the button carries as
+/// its accessible name and its tooltip, the current mark while `current`, and
+/// the acts and markers the caller built.
+fn rail_button(
+    glyph: ControlGlyph,
+    label: &str,
+    current: bool,
+    onpress: Callback<()>,
+    onsecondary: Option<Callback<()>>,
+    mut attrs: Vec<Attribute>,
+) -> Element {
+    if current {
+        attrs.push(Attribute::new("aria-current", "page", None, false));
+    }
+    let tone = if current {
+        IconButtonTone::Selected
+    } else {
+        IconButtonTone::Look
+    };
+    rsx! {
+        IconButton {
+            glyph,
+            label: label.to_owned(),
+            tooltip: label.to_owned(),
+            look: IconButtonLook::NavigationRail,
+            tone,
+            onpress: Some(onpress),
+            onsecondary,
+            attrs,
         }
     }
 }
@@ -295,31 +310,22 @@ fn divider() -> Element {
 /// one set, carrying the current mark while the shown section is out of view
 /// (spec *The rail marks the shown section*).
 fn overflow_button(library: &LibraryState, sets: usize, current: bool) -> Element {
+    // Show the rail's next set (spec *Overflow stays inside the rail*): `sets`
+    // is the set count the paint resolved, so the first set follows the last.
     let overflow_library = library.clone();
-    let onpress = Callback::new(move |()| press_overflow(&overflow_library, sets));
-    let mut attrs = vec![
+    let onpress = Callback::new(move |()| overflow_library.advance_rail_set(sets));
+    let attrs = vec![
         Attribute::new("data-rail-button", "", None, false),
         Attribute::new("data-rail-overflow", "", None, false),
     ];
-    if current {
-        attrs.push(Attribute::new("aria-current", "page", None, false));
-    }
-    let tone = if current {
-        IconButtonTone::Selected
-    } else {
-        IconButtonTone::Look
-    };
-    rsx! {
-        IconButton {
-            glyph: ControlGlyph::Library(GuiLibraryIcon::Overflow),
-            label: OVERFLOW_LABEL.to_owned(),
-            tooltip: OVERFLOW_LABEL.to_owned(),
-            look: IconButtonLook::NavigationRail,
-            tone,
-            onpress: Some(onpress),
-            attrs,
-        }
-    }
+    rail_button(
+        ControlGlyph::Library(GuiLibraryIcon::Overflow),
+        OVERFLOW_LABEL,
+        current,
+        onpress,
+        None,
+        attrs,
+    )
 }
 
 /// The miniview's navigation rail.

@@ -17,10 +17,7 @@ use mbv_config::{GuiRailPin, TabIdentity};
 use mbv_queue::ServiceKind;
 use rstest::rstest;
 
-use super::{
-    NavigationRail, OVERFLOW_LABEL, RailKey, pin_section, press_overflow, press_section,
-    section_pin,
-};
+use super::{NavigationRail, OVERFLOW_LABEL, RailKey, pin_section, press_section, section_pin};
 use crate::bridge::frame::library::{GuiLibraryPinFrame, GuiLibraryTabFrame};
 use crate::core_thread::CoreInput;
 use crate::gui_core::{GuiLibraryCommand, GuiLibraryIcon, GuiPlaylistsCommand};
@@ -274,13 +271,15 @@ fn the_pinned_sections_lead_the_rail_in_pin_order() {
 }
 
 /// Contract (spec *Overflow stays inside the rail*): the overflow press shows the
-/// next set. A set is the six sections in the five slots the fixture's height
-/// holds, so two sets exist and the second holds the last two sections.
+/// next set. The button's press is the store's `advance_rail_set` with the set
+/// count the paint resolved, which the fixture calls here. A set is the six
+/// sections in the five slots the fixture's height holds, so two sets exist and
+/// the second holds the last two sections.
 #[test]
 fn the_overflow_press_shows_the_next_set() {
     let mut fixture = built(tabs(), Vec::new());
 
-    press_overflow(&fixture.state, 2);
+    fixture.state.advance_rail_set(2);
     poll_until_idle(&mut fixture.doc);
 
     assert_eq!(
@@ -298,7 +297,7 @@ fn the_rails_sets_hold_every_section() {
     let mut fixture = built(tabs(), Vec::new());
     let first = rail_names(&fixture.doc);
 
-    press_overflow(&fixture.state, 2);
+    fixture.state.advance_rail_set(2);
     poll_until_idle(&mut fixture.doc);
     let second = rail_names(&fixture.doc);
 
