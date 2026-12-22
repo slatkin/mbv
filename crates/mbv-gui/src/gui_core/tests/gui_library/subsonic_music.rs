@@ -128,6 +128,7 @@ fn one_subsonic_folder_presents_one_music_destination() {
             tabs: vec![GuiLibraryTab {
                 position: 1,
                 label: format!("Music {FOLDER_A}"),
+                icon: GuiLibraryIcon::Music,
             }],
             current: None,
         },

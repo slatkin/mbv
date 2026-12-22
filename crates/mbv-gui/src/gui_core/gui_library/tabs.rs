@@ -9,6 +9,7 @@ use mbv_music_model::MusicLibraryRef;
 use mbv_queue::ServiceKind;
 use mbv_ui_model::tab_selection::TabSelection;
 
+use super::GuiLibraryIcon;
 use crate::gui_core::GuiCore;
 use mbv_client_core::App;
 
@@ -166,6 +167,10 @@ pub struct GuiLibraryTab {
     pub position: usize,
     /// The tab's label: the library's display name.
     pub label: String,
+    /// The icon the tab paints (design D1 of `add-miniview-navigation-rail`):
+    /// the icon of the destination the tab names, resolved here so no window
+    /// file names a destination or a collection type.
+    pub icon: GuiLibraryIcon,
 }
 
 /// The destination tabs the Library panel's frame carries (design D2): the
@@ -406,7 +411,12 @@ pub(crate) fn library_tabs(app: &App) -> GuiLibraryTabs {
         .filter_map(|kind| {
             let position = destination_position(app, kind)?;
             let label = destination_label(app, kind)?;
-            Some(GuiLibraryTab { position, label })
+            let icon = GuiLibraryIcon::for_destination(app, kind)?;
+            Some(GuiLibraryTab {
+                position,
+                label,
+                icon,
+            })
         })
         .collect();
     let current = active_destination(app).and_then(|kind| destination_position(app, kind));

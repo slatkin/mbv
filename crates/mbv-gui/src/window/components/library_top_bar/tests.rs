@@ -21,6 +21,7 @@ use super::{
 use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::bridge::settings::GuiSettingsCommand;
 use crate::core_thread::CoreInput;
+use crate::gui_core::GuiLibraryIcon;
 use crate::window::app::SnapcastToggleFacts;
 use crate::window::app::views::MiniView;
 use crate::window::channel::CoreLink;
@@ -428,10 +429,12 @@ fn mini_dropdown_marks_queue_first_and_names_it_while_the_queue_shows() {
         GuiLibraryTabFrame {
             position: 1,
             label: "Music".to_owned(),
+            icon: GuiLibraryIcon::Music,
         },
         GuiLibraryTabFrame {
             position: 2,
             label: "Movies".to_owned(),
+            icon: GuiLibraryIcon::Movies,
         },
     ];
     let rows = destination_rows(&tabs, Some(1), true, true);

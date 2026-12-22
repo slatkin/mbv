@@ -7,10 +7,12 @@
 //!
 //! The section carries the shown list and Hero, and the top bar's destination
 //! tabs. Each is a neutral value: a list frame names no destination, a Hero
-//! frame names no destination, and a tab is a position and a label.
+//! frame names no destination, and a tab is a position, a label, and the icon
+//! the core resolved for its destination.
 
 use crate::gui_core::{
-    GuiArtShape, GuiLibraryArtwork, GuiLibraryMenuItem, GuiLibraryTab, GuiRowArt, GuiRowMediaKind,
+    GuiArtShape, GuiLibraryArtwork, GuiLibraryIcon, GuiLibraryMenuItem, GuiLibraryTab, GuiRowArt,
+    GuiRowMediaKind,
 };
 
 use crate::art::{GuiArtRef, PLACEHOLDER_PATH, art_url, card_path};
@@ -61,6 +63,10 @@ pub struct GuiLibraryTabFrame {
     pub position: usize,
     /// The tab's label: the library's display name.
     pub label: String,
+    /// The destination's resolved icon (design D1 of
+    /// `add-miniview-navigation-rail`): the core minted it, so no window file
+    /// names a destination or a collection type.
+    pub icon: GuiLibraryIcon,
 }
 
 impl From<GuiLibraryTab> for GuiLibraryTabFrame {
@@ -68,6 +74,7 @@ impl From<GuiLibraryTab> for GuiLibraryTabFrame {
         Self {
             position: tab.position,
             label: tab.label,
+            icon: tab.icon,
         }
     }
 }

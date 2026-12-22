@@ -13,6 +13,7 @@ use crate::gui_core::gui_library::{
     GuiEmbyDestination, collections_for_test, destination_of, emby_destinations, members,
 };
 use mbv_config::LibraryAggregation;
+use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient};
 use mbv_ui_model::music_grouping::ArtistKey;
 
 /// A stub `App` whose catalog holds `libraries` in order, each as a
@@ -267,10 +268,12 @@ fn an_aggregate_presents_one_frame_with_its_name_at_its_first_members_position()
             GuiLibraryTab {
                 position: 1,
                 label: "music".to_string(),
+                icon: GuiLibraryIcon::Music,
             },
             GuiLibraryTab {
                 position: 2,
                 label: "Movies".to_string(),
+                icon: GuiLibraryIcon::Movies,
             },
         ],
         "one aggregate frame named by the type at the first member's position"
@@ -302,14 +305,17 @@ fn the_tabs_present_every_emby_library_in_catalog_order() {
             GuiLibraryTab {
                 position: 1,
                 label: "Music A".to_string(),
+                icon: GuiLibraryIcon::Music,
             },
             GuiLibraryTab {
                 position: 2,
                 label: "Movies".to_string(),
+                icon: GuiLibraryIcon::Movies,
             },
             GuiLibraryTab {
                 position: 3,
                 label: "Music B".to_string(),
+                icon: GuiLibraryIcon::Music,
             },
         ],
         "every Emby library presents a tab, and the positions are the open command's"
@@ -355,6 +361,57 @@ fn count_aware_positions_keep_aggregates_audiobookshelf_and_feeds_apart() {
             (6, "Feeds"),
         ],
         "the positions follow the Emby count, so no two destinations collide"
+    );
+}
+
+/// A stub `App` presenting one destination per Service and kind: two Music
+/// libraries that aggregate, a Movies library, an Audiobookshelf book and
+/// podcast library, one Subsonic music folder, and a feed subscription.
+fn app_with_one_destination_per_service() -> App {
+    let http = MockHttp::new();
+    let mut app = app_with_two_music_libraries();
+    app.seed_gui_abs_libraries_for_test();
+    app.seed_gui_feeds_for_test(&[("Feed", "http://feed")]);
+    app.install_subsonic_music_for_test(
+        vec![MusicFolder {
+            id: "folder-a".to_string(),
+            name: Some("Music folder-a".to_string()),
+        }],
+        SubsonicClient::new(
+            "http://127.0.0.1:1",
+            "reader",
+            &SubsonicAuth::Password("secret".into()),
+        )
+        .expect("the client builds")
+        .with_test_agent(http.agent()),
+    );
+    app
+}
+
+/// Contract (design D1 of `add-miniview-navigation-rail`; spec *Each library
+/// type has one icon*): every tab carries the icon of the destination it names
+/// — the Emby library's collection type, the Audiobookshelf library's kind, the
+/// Subsonic folder's music icon, and the Feeds section's icon — and an aggregate
+/// carries its members' type's icon.
+#[test]
+fn every_tab_carries_its_destinations_icon() {
+    let app = app_with_one_destination_per_service();
+
+    assert_eq!(
+        gui_library_tabs(&app)
+            .tabs
+            .iter()
+            .map(|tab| (tab.label.as_str(), tab.icon))
+            .collect::<Vec<_>>(),
+        [
+            ("music", GuiLibraryIcon::Music),
+            ("Movies", GuiLibraryIcon::Movies),
+            ("Audiobooks", GuiLibraryIcon::Audiobooks),
+            ("Podcasts", GuiLibraryIcon::Podcasts),
+            ("Music folder-a", GuiLibraryIcon::Music),
+            ("Feeds", GuiLibraryIcon::Feeds),
+        ],
+        "every tab paints the icon of the destination it names"
     );
 }
 
