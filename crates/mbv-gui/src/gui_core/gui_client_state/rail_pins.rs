@@ -7,6 +7,11 @@
 //! catalog does not present stays in the store and paints nothing. The store
 //! holds no resolution: the Library section resolves the pins the catalog does
 //! present, and the window paints the frame's list.
+//!
+//! The launch restore runs more than once, because the catalog lands after the
+//! first one, so it installs a saved pin only while the session has not changed
+//! the pins: an unpin the user made between the two restores stays unpinned,
+//! and an emptied list counts as a change.
 
 use mbv_config::GuiRailPin;
 
@@ -16,9 +21,19 @@ use mbv_config::GuiRailPin;
 pub(crate) struct GuiRailPins {
     /// The pinned sections, in the order the user pinned them.
     entries: Vec<GuiRailPin>,
+    /// Whether the session changed the pins, so a launch restore installs them
+    /// only until the first one: the user's own pin and unpin win over the
+    /// saved file, including an emptied list.
+    session_changed: bool,
 }
 
 impl GuiRailPins {
+    /// The pinned sections, in rail order: what the launch file saves.
+    #[must_use]
+    pub(crate) fn saved(&self) -> &[GuiRailPin] {
+        &self.entries
+    }
+
     /// Pin `pin`, or unpin it when it is already pinned (spec
     /// `gui-navigation-rail`, "The user pins sections"): an absent pin appends,
     /// so the rail shows the pins in the order the user made them, and a
@@ -30,12 +45,25 @@ impl GuiRailPins {
             }
             None => self.entries.push(pin),
         }
+        self.session_changed = true;
+    }
+
+    /// Install the saved pins in their order unless the session already changed
+    /// them (spec `gui-navigation-rail`, "Pins persist"; design D5): the launch
+    /// restore, where the user's own pin and unpin win, and where a pin of a
+    /// library this session does not present stays for the next save.
+    pub(crate) fn seed(&mut self, saved: &[GuiRailPin]) {
+        if self.session_changed {
+            return;
+        }
+        self.entries = saved.to_vec();
     }
 
     /// Drop every pin (spec `gui-navigation-rail`, "Pins persist": Reset UI
     /// State removes the pins).
     pub(crate) fn clear(&mut self) {
         self.entries.clear();
+        self.session_changed = true;
     }
 }
 
@@ -91,6 +119,6 @@ mod tests {
 
         core.reset_gui_ui_state();
 
-        assert_eq!(core.gui.rail_pins, GuiRailPins::default());
+        assert_eq!(core.gui.rail_pins.saved(), [], "no pin is left");
     }
 }

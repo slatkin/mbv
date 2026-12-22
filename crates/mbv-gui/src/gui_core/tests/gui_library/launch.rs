@@ -14,6 +14,7 @@ mod feed;
 mod movies;
 mod music;
 mod podcasts;
+mod rail;
 mod summary;
 
 const FEED_A: &str = "https://example.test/a";
