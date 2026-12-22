@@ -419,7 +419,7 @@ pub(crate) fn library_tabs(app: &App) -> GuiLibraryTabs {
         .filter_map(|kind| {
             let position = destination_position(app, kind)?;
             let label = destination_label(app, kind)?;
-            let icon = GuiLibraryIcon::for_destination(app, kind)?;
+            let icon = super::library_icon::destination_icon(app, kind)?;
             let identity = super::launch::destinations::destination_identity(app, kind)?;
             Some(GuiLibraryTab {
                 position,

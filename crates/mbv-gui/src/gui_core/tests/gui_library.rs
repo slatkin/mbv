@@ -34,6 +34,7 @@ mod branch_facts;
 mod destinations;
 mod find_in_library;
 mod home_emby_resolve;
+mod icons;
 mod launch;
 mod movies_grouped;
 mod music_resolve;
