@@ -6,6 +6,11 @@
 //! through `--mbv-<name>` properties only (design D7), but for the two
 //! media-kind icons: their accent sand is a fixed paint no role names.
 //!
+//! The block paints nothing at all while the player holds no item: `Panel`
+//! mounts it only while an item is loaded, so a stopped player paints no
+//! transport, no seek bar, and no clocks (`queue-playback-panel` *Idle
+//! collapse in queue-visible layouts*).
+//!
 //! The stage is the block's topmost content: the panel paints no header row
 //! above it (`move-playback-header-into-queue-footer` D6), so the column's top
 //! edge under the window's global header is the stage itself. The playback
@@ -167,41 +172,34 @@ pub fn QueuePlaybackPanel() -> Element {
     let video = try_consume_context::<VideoStage>().is_some_and(|stage| stage.get().is_some());
     let title = playback.now_playing_title.as_ref();
     let stage = stage_art(playback.artwork.as_ref());
-    // The block paints no control row when neither a title block nor a
-    // startable transport paints.
-    let controls_paint = title.is_some() || playback.controls.can_start;
     // The stage's resize handler, kept for the control row's scale alone: the
     // block reports no region, so the stage sends no mark.
     let stage_resize = EventHandler::new(stage_resize);
-    let rows = if controls_paint {
-        ControlRowHandles {
-            play_pause: press_act(
-                link.clone(),
-                RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlayPause),
-            ),
-            stop: press_act(
-                link.clone(),
-                RegionTarget::QueuePlayback(QueuePlaybackTargetId::Stop),
-            ),
-            previous: press_act(
-                link.clone(),
-                RegionTarget::QueuePlayback(QueuePlaybackTargetId::Previous),
-            ),
-            seek_back: press_act(
-                link.clone(),
-                RegionTarget::QueuePlayback(QueuePlaybackTargetId::SeekBack),
-            ),
-            seek_forward: press_act(
-                link.clone(),
-                RegionTarget::QueuePlayback(QueuePlaybackTargetId::SeekForward),
-            ),
-            next: press_act(
-                link.clone(),
-                RegionTarget::QueuePlayback(QueuePlaybackTargetId::Next),
-            ),
-        }
-    } else {
-        ControlRowHandles::default()
+    let rows = ControlRowHandles {
+        play_pause: press_act(
+            link.clone(),
+            RegionTarget::QueuePlayback(QueuePlaybackTargetId::PlayPause),
+        ),
+        stop: press_act(
+            link.clone(),
+            RegionTarget::QueuePlayback(QueuePlaybackTargetId::Stop),
+        ),
+        previous: press_act(
+            link.clone(),
+            RegionTarget::QueuePlayback(QueuePlaybackTargetId::Previous),
+        ),
+        seek_back: press_act(
+            link.clone(),
+            RegionTarget::QueuePlayback(QueuePlaybackTargetId::SeekBack),
+        ),
+        seek_forward: press_act(
+            link.clone(),
+            RegionTarget::QueuePlayback(QueuePlaybackTargetId::SeekForward),
+        ),
+        next: press_act(
+            link.clone(),
+            RegionTarget::QueuePlayback(QueuePlaybackTargetId::Next),
+        ),
     };
     // The two arrangements (design D6): the stage for a media box, and the
     // no-image column — the chips-and-badge line, then the control row —
@@ -272,9 +270,9 @@ pub fn QueuePlaybackPanel() -> Element {
         // reference). The canvas paints no outer pad and no gutter between
         // these blocks: the stage is full-bleed at the column's top edge
         // (D6), and the title carries its own 16 px insets.
-        // The no-image column and the stopped state paint their rows at full
-        // size (design D6, D7): the panel's own `--player-scale` is 1.0, and
-        // only the stage's bottom layer overrides it with the measured value.
+        // The no-image column and the title-less row paint their rows at full
+        // size (design D6): the panel's own `--player-scale` is 1.0, and only
+        // the stage's bottom layer overrides it with the measured value.
         div {
             class: "flex flex-col",
             style: "--player-scale: 1;",
@@ -348,11 +346,11 @@ pub fn QueuePlaybackPanel() -> Element {
                         }
                     }
                 }
-            } else if playback.controls.can_start {
-                // The stopped state (design D7): the control row alone,
-                // with no stage, no chips line, and no title. The scrubber
-                // paints its empty track, because the playhead predicts no
-                // progress.
+            } else {
+                // An item is loaded and nothing names it: the control row
+                // alone, with no stage, no chips line, and no title. The panel
+                // paints this block only while the player holds an item
+                // (`Panel`), so the row never paints over a stopped player.
                 ControlRow {
                     paused,
                     availability: playback.availability,

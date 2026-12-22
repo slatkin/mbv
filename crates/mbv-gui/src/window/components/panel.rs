@@ -89,11 +89,11 @@ pub struct PanelProps {
 /// short for the expanded artboard paints the compact strip only while the panel
 /// has a playback block to carry there. The strip is that block in a short
 /// column — the still, the title, the transport, and the progress line — and
-/// with no item playing and no transport that can start the shown queue it would
-/// paint an empty still and a bare transport (`queue-playback-panel` *Idle
-/// collapse in queue-visible layouts*: while nothing plays, the queue takes the
-/// rows the block would hold). The collapse still wins over the size, and the
-/// queue fold still folds the column that takes those rows.
+/// with no item loaded it would paint an empty still and a bare transport
+/// (`queue-playback-panel` *Idle collapse in queue-visible layouts*: while
+/// nothing plays, the queue takes the rows the block would hold). The collapse
+/// still wins over the size, and the queue fold still folds the column that
+/// takes those rows.
 fn painted_state(
     container: LayoutSize,
     toggles: &GuiPanelToggles,
@@ -160,12 +160,14 @@ pub fn Panel(props: PanelProps) -> Element {
     // to carry.
     let toggles = painted_toggles(sections.panel.cloned(), props.library_visible, props.pinned);
     let playback = sections.playback.cloned();
-    // Whether the panel has a playback block at all (`queue-playback-panel`
-    // *Idle collapse in queue-visible layouts*): a title block, or a transport
-    // that can start the shown queue. The expanded artboard's block reads the
-    // same two facts inside `QueuePlaybackPanel`; the size branch reads them
-    // here, so a short column paints no strip while nothing plays.
-    let playback_block = playback.now_playing_title.is_some() || playback.controls.can_start;
+    // Whether the panel has a playback block to paint (`queue-playback-panel`
+    // *Idle collapse in queue-visible layouts*): the block is the seek bar, the
+    // transport, the clocks, the still, and the title, and the panel paints it
+    // while the player holds an item — playing or paused. Nothing playing —
+    // idle, stopped, finished, or no current item — paints no block in any
+    // layout, in either size arm, so the queue takes its rows. One rule, read
+    // here, and every layout mounts this panel.
+    let playback_block = playback.shown;
     let layout = painted_state(props.container, &toggles, playback_block);
 
     // The height the rail beside the queue box counts its slots from (design D3
@@ -255,7 +257,12 @@ pub fn Panel(props: PanelProps) -> Element {
                 div {
                     style: style::panel_style(),
                     ..attrs,
-                    QueuePlaybackPanel {}
+                    // The playback block paints while the player holds an item,
+                    // and nothing else does: with nothing playing the column's
+                    // first row is the queue box.
+                    if playback_block {
+                        QueuePlaybackPanel {}
+                    }
                     if let Some(bar) = bar {
                         LibraryTopBar { ..bar.clone() }
                     }

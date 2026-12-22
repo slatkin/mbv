@@ -25,9 +25,10 @@ use mbv_config::GuiPanelWidths;
 
 use super::rail::CollapsedRail;
 use super::{DividerName, DividerSide, Panel, PanelDivider, painted_toggles};
+use crate::art::GuiArtRef;
 use crate::bridge::frame::GuiPanelToggles;
 use crate::bridge::frame::playback::{
-    GuiPlayerControls, GuiQueuePlayback, GuiTransportAvailability,
+    GuiPlayerControls, GuiPlayhead, GuiQueuePlayback, GuiTransportAvailability,
 };
 use crate::bridge::frame::speaker::GuiSpeakerControl;
 use crate::bridge::layout::LayoutSize;
@@ -395,38 +396,95 @@ const SHORT: LayoutSize = LayoutSize {
 };
 
 /// The props of the rail-mount fixture's root: the container the panel measures,
-/// whether the toolbar sits in the queue column, and whether an item plays (so
-/// the panel has a playback block to paint).
+/// whether the toolbar sits in the queue column, and what the player holds.
 #[derive(Clone, Copy)]
 struct MountProps {
     container: LayoutSize,
     toolbar: bool,
-    playing: bool,
+    frame: Frame,
 }
 
-/// The playback section an item plays: a title, so the panel's block has
-/// something to carry.
-fn playing_frame() -> GuiQueuePlayback {
-    GuiQueuePlayback {
-        host: String::new(),
-        host_is_remote: false,
-        attached_target: AttachedTargetKind::default(),
-        shown: true,
-        show_controls: true,
-        now_playing_title: Some("Track title".to_owned()),
-        now_playing_media: NowPlayingMediaKind::default(),
-        parent_line: None,
-        episode_badge: None,
-        availability: GuiTransportAvailability {
-            stop: true,
-            next: true,
-            previous: false,
-        },
-        status_indicators: None,
-        artwork: None,
-        track_chips: None,
-        target_choices: Vec::new(),
-        controls: GuiPlayerControls::default(),
+/// What the player holds for one fixture (the `playback` section and the
+/// playhead anchor the window stamps from it).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Frame {
+    /// Nothing loaded: the fresh frame a window starts with.
+    NothingLoaded,
+    /// Nothing is loaded, while the player still carries the last item's
+    /// position and runtime. This is the frame the user reported (2026-12-22):
+    /// a seek bar with its knob near the end, a pause control, and two clocks —
+    /// the stopped player's leftovers.
+    Stopped,
+    /// An item plays.
+    Playing,
+    /// An item is loaded and paused.
+    Paused,
+    /// An item is loaded and nothing names it: an active transport whose title
+    /// the shown queue cannot resolve.
+    Untitled,
+}
+
+impl Frame {
+    /// The `playback` section for this frame.
+    fn playback(self) -> GuiQueuePlayback {
+        let (title, shown, artwork) = match self {
+            Self::NothingLoaded | Self::Stopped => (None, false, None),
+            Self::Untitled => (
+                None,
+                true,
+                Some(GuiArtRef::Image {
+                    src: "mbv-art://localhost/card/k".to_owned(),
+                }),
+            ),
+            Self::Playing | Self::Paused => (
+                Some("Track title"),
+                true,
+                Some(GuiArtRef::Image {
+                    src: "mbv-art://localhost/card/k".to_owned(),
+                }),
+            ),
+        };
+        GuiQueuePlayback {
+            host: String::new(),
+            host_is_remote: false,
+            attached_target: AttachedTargetKind::default(),
+            shown,
+            show_controls: shown,
+            now_playing_title: title.map(str::to_owned),
+            now_playing_media: NowPlayingMediaKind::default(),
+            parent_line: None,
+            episode_badge: None,
+            availability: GuiTransportAvailability {
+                stop: shown,
+                next: true,
+                previous: true,
+            },
+            status_indicators: None,
+            artwork,
+            track_chips: None,
+            target_choices: Vec::new(),
+            controls: GuiPlayerControls::default(),
+        }
+    }
+
+    /// The playhead anchor the window stamps for this frame, `None` while no
+    /// anchor holds.
+    fn anchor(self) -> Option<GuiPlayhead> {
+        let (active, paused, position_secs, runtime_secs) = match self {
+            Self::NothingLoaded => return None,
+            // The reported clocks: 20:35 played of 22:34, and a transport that
+            // is not paused (the pause control), with nothing loaded.
+            Self::Stopped => (false, false, 1235, 1354),
+            Self::Playing | Self::Untitled => (true, false, 12, 240),
+            Self::Paused => (true, true, 12, 240),
+        };
+        Some(GuiPlayhead {
+            active,
+            active_slot: None,
+            position_ticks: mbv_emby_model::TICKS_PER_SECOND * position_secs,
+            runtime_ticks: mbv_emby_model::TICKS_PER_SECOND * runtime_secs,
+            paused,
+        })
     }
 }
 
@@ -456,7 +514,7 @@ fn mount_app(props: MountProps) -> Element {
     let MountProps {
         container,
         toolbar,
-        playing,
+        frame,
     } = props;
     let (sender, _core) = mpsc::channel::<CoreInput>();
     let link = CoreLink::new(sender);
@@ -464,19 +522,22 @@ fn mount_app(props: MountProps) -> Element {
     provide_context(use_layout_reporter());
     let sections = use_hook(Sections::new);
     provide_context(sections.clone());
-    // The item the fixture plays, written before the panel's first read.
-    let mut seeding = sections.clone();
-    use_hook(move || {
-        if playing {
-            seeding.playback.set(playing_frame());
-        }
-    });
-    provide_context(ListStates::new());
     let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
     let times: Arc<dyn Times> = Arc::new(FrozenTimes);
     let playhead_clock = Arc::clone(&clock);
     let playhead = use_hook(move || Playhead::new(playhead_clock, times));
+    // The player's facts the fixture paints, written before the panel's first
+    // read.
+    let mut seeding = sections.clone();
+    let mut seeding_playhead = playhead.clone();
+    use_hook(move || {
+        seeding.playback.set(frame.playback());
+        if let Some(anchor) = frame.anchor() {
+            seeding_playhead.stamp(anchor);
+        }
+    });
     provide_context(playhead.clone());
+    provide_context(ListStates::new());
     provide_context(use_hook(ArtEvents::new));
     provide_context(use_hook(FiredTimers::new));
     provide_context(Arc::clone(&clock));
@@ -503,15 +564,15 @@ fn mount_app(props: MountProps) -> Element {
 }
 
 /// One mounted panel over a `container`-sized row, with the toolbar's props
-/// mounted or not and the fixture's item playing or not.
-fn built_panel(container: LayoutSize, toolbar: bool, playing: bool) -> DioxusDocument {
+/// mounted or not and the fixture's player holding `frame`.
+fn built_panel(container: LayoutSize, toolbar: bool, frame: Frame) -> DioxusDocument {
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
             mount_app,
             MountProps {
                 container,
                 toolbar,
-                playing,
+                frame,
             },
         ),
         DocumentConfig {
@@ -544,7 +605,7 @@ fn rail_leads(doc: &DioxusDocument, selector: &str) -> bool {
 /// size.
 #[test]
 fn the_rail_paints_beside_the_queue_box() {
-    let doc = built_panel(TALL, true, false);
+    let doc = built_panel(TALL, true, Frame::NothingLoaded);
 
     assert!(
         rail_leads(&doc, "[data-queue-box]"),
@@ -558,7 +619,7 @@ fn the_rail_paints_beside_the_queue_box() {
 /// while it has a playback block to carry there.
 #[test]
 fn the_rail_paints_beside_the_compact_strip() {
-    let doc = built_panel(SHORT, true, true);
+    let doc = built_panel(SHORT, true, Frame::Playing);
 
     assert!(
         rail_leads(&doc, "[data-panel=\"strip\"]"),
@@ -571,7 +632,7 @@ fn the_rail_paints_beside_the_compact_strip() {
 /// arrangements — paints none.
 #[test]
 fn the_rail_does_not_paint_without_the_toolbar() {
-    let doc = built_panel(TALL, false, false);
+    let doc = built_panel(TALL, false, Frame::NothingLoaded);
 
     assert!(
         !presents(&doc, "[data-navigation-rail]"),
@@ -581,18 +642,23 @@ fn the_rail_does_not_paint_without_the_toolbar() {
 
 /// Contract (user report 2026-12-22: the player block painted with nothing
 /// playing; `queue-playback-panel` *Idle collapse in queue-visible layouts*):
-/// the panel paints no playback block while the player has no item and the shown
-/// queue cannot start — neither the expanded artboard's title block nor the
-/// compact strip's still, transport, and progress line. A column too short for
-/// the artboard paints the queue, which takes the rows the strip would hold.
-/// The two cases are the panel's size arms, which are the whole of the rule: the
-/// Mini view and the pinned Queue view hand the same arms their own toolbar and
-/// pin facts, and a pin with nothing collapsed paints no other state.
+/// the panel paints no playback block while the player holds no item — no seek
+/// bar, no transport, no clocks, no still, and no title — and the queue takes
+/// the rows the block would hold. The frame is the one reported: nothing is
+/// loaded, the player still carries the last position and runtime. The two
+/// cases are the panel's size arms, which are the whole of the rule: the Mini
+/// view and the pinned Queue view hand the same arms their own toolbar and pin
+/// facts, and a pin with nothing collapsed paints no other state.
 #[rstest::rstest]
-#[case::the_expanded_artboard(TALL)]
-#[case::the_compact_strip(SHORT)]
-fn the_panel_paints_no_playback_block_while_nothing_plays(#[case] container: LayoutSize) {
-    let doc = built_panel(container, true, false);
+#[case::the_idle_expanded_artboard(TALL, Frame::NothingLoaded)]
+#[case::the_idle_compact_strip(SHORT, Frame::NothingLoaded)]
+#[case::the_reported_expanded_artboard(TALL, Frame::Stopped)]
+#[case::the_reported_compact_strip(SHORT, Frame::Stopped)]
+fn the_panel_paints_no_playback_block_while_no_item_is_loaded(
+    #[case] container: LayoutSize,
+    #[case] frame: Frame,
+) {
+    let doc = built_panel(container, true, frame);
 
     assert!(
         !presents(&doc, "[data-target=\"visualSlot\"]"),
@@ -603,24 +669,62 @@ fn the_panel_paints_no_playback_block_while_nothing_plays(#[case] container: Lay
         "the idle panel painted the block's transport"
     );
     assert!(
+        !presents(&doc, "[data-clocks]"),
+        "the idle panel painted the block's clocks"
+    );
+    assert!(
         !presents(&doc, "[data-now-playing-title]"),
         "the idle panel painted the block's title"
     );
+    assert!(
+        presents(&doc, "[data-queue-box]"),
+        "the idle panel left the block's rows to nothing instead of the queue"
+    );
 }
 
-/// Contract (the same rule's other side): while an item plays, a column too
-/// short for the artboard paints the compact strip, so the block the rule hides
-/// on an idle player is not hidden always.
-#[test]
-fn the_compact_strip_paints_the_block_while_an_item_plays() {
-    let doc = built_panel(SHORT, true, true);
+/// Contract (the same rule's other side; `queue-playback-panel` *Idle collapse
+/// in queue-visible layouts*: "Paused playback counts as active"): while the
+/// player holds an item, the panel paints the block — in a column too short for
+/// the artboard as in the expanded one — and a paused item keeps it, so the
+/// rule is the loaded item and not the transport's play state.
+#[rstest::rstest]
+#[case::a_playing_expanded_artboard(TALL, Frame::Playing)]
+#[case::a_playing_compact_strip(SHORT, Frame::Playing)]
+#[case::a_paused_expanded_artboard(TALL, Frame::Paused)]
+#[case::a_paused_compact_strip(SHORT, Frame::Paused)]
+fn the_panel_paints_the_block_while_an_item_is_loaded(
+    #[case] container: LayoutSize,
+    #[case] frame: Frame,
+) {
+    let doc = built_panel(container, true, frame);
 
     assert!(
         presents(&doc, "[data-target=\"visualSlot\"]"),
-        "the playing panel painted no still in the compact strip"
+        "the loaded panel painted no still"
     );
     assert!(
         presents(&doc, "[data-target=\"playPause\"]"),
-        "the playing panel painted no transport in the compact strip"
+        "the loaded panel painted no transport"
+    );
+}
+
+/// Contract (the same rule, read off the loaded item and never off the title
+/// text): an item whose title the shown queue cannot resolve still paints the
+/// block, and the arrangement is the control row alone — no stage and no title.
+#[test]
+fn the_panel_paints_the_control_row_while_a_loaded_item_has_no_title() {
+    let doc = built_panel(TALL, true, Frame::Untitled);
+
+    assert!(
+        presents(&doc, "[data-target=\"playPause\"]"),
+        "the loaded panel painted no transport"
+    );
+    assert!(
+        !presents(&doc, "[data-target=\"visualSlot\"]"),
+        "the untitled panel painted a still the rule does not give it"
+    );
+    assert!(
+        !presents(&doc, "[data-now-playing-title]"),
+        "the untitled panel painted a title it has none of"
     );
 }

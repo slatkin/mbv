@@ -139,10 +139,7 @@ fn playing() -> GuiQueuePlayback {
         }),
         track_chips: None,
         target_choices: Vec::new(),
-        controls: GuiPlayerControls {
-            auto_hide: false,
-            can_start: false,
-        },
+        controls: GuiPlayerControls { auto_hide: false },
     }
 }
 
