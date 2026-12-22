@@ -807,17 +807,21 @@ button[data-control] {
 }
 
 /* The tab: a destination tab on the top bar, and a segment of a segmented
-   control. The current bar tab carries the canvas's two underline strokes
-   around its label; the current segment takes the selected fill and the
-   heading tone, and every segment after the first draws the divider its
-   neighbour needs. A destination tab's lead icon sits before its label, 8 px
+   control. A destination tab is a 6 px pill on the bar: the quiet ones take the
+   raised fill a control on the canvas's dim bar takes, in the muted ink, and the
+   current one takes the accent fill around its icon and its name together, in
+   the dim ink the navigation rail's current section takes (user request
+   2026-12-22, the drawing's *Full tab bar*), so no tab of the strip paints an
+   underline. The current segment takes the selected fill and the heading tone,
+   and every segment after the first draws the divider its neighbour needs. A
+   destination tab's lead icon sits before its label, in the tab's own ink, 8 px
    from it (design D2 of `add-miniview-navigation-rail`). */
 [data-control="tab"][data-control-kind="bar"] {
 	--control-height: var(--top-bar-control-height, 34px);
 	--control-padding: 0 10px;
 	--control-gap: 8px;
 	--control-radius: 6px;
-	--control-fill: none;
+	--control-fill: var(--canvas-library-panel);
 	--control-border: 0;
 	--control-ink: var(--canvas-muted);
 	--control-font-family: var(--font-mono);
@@ -828,15 +832,8 @@ button[data-control] {
 }
 
 [data-control="tab"][data-control-kind="bar"][data-control-current] {
-	--control-ink: var(--canvas-heading);
-}
-
-[data-control="tab"][data-control-kind="bar"][data-control-current] [data-control-run] {
-	display: block;
-	padding: 3px 1px 2px;
-	line-height: 1;
-	border-top: 2px solid var(--mbv-tabSelectedUnderline);
-	border-bottom: 2px solid var(--mbv-tabSelectedUnderline);
+	--control-fill: var(--canvas-accent);
+	--control-ink: var(--canvas-dim);
 }
 
 [data-control="tab"][data-control-kind="segment"] {
@@ -1639,14 +1636,16 @@ button[data-control] {
 }
 
 /* The Library top bar's tab strip: the tabs that fit the strip's measured
-   width, with a chevron at each edge that hides some. */
+   width, with a chevron at each edge that hides some. Its gap is the space
+   between the tabs' 6 px pills, which the tab measure counts
+   (`TAB_CHROME`, `bar/tabs.rs`). */
 [data-bar-tabs] {
 	display: flex;
 	align-items: center;
 	flex: 1 1 0;
 	min-width: 120px;
 	height: 56px;
-	gap: 2px;
+	gap: 6px;
 	overflow: hidden;
 }
 

@@ -1,10 +1,10 @@
 //! The control level's tab (`gui-component-architecture` design D1, D10): the
 //! control that picks one of a set, in the two kinds the window paints. The
-//! bar kind is a destination tab: the mono uppercase label on the top bar,
-//! with the current tab's two underline strokes around it. The segment kind is
-//! a segment of a segmented control: the current segment takes the selected
-//! fill and the heading tone, and every segment after the first draws the
-//! divider its neighbour needs.
+//! bar kind is a destination tab: the mono uppercase label on the top bar, in
+//! the pill the stylesheet paints, which the current tab fills around its lead
+//! icon and its label together. The segment kind is a segment of a segmented
+//! control: the current segment takes the selected fill and the heading tone,
+//! and every segment after the first draws the divider its neighbour needs.
 //!
 //! The kind carries the semantics: a bar tab marks itself `aria-current`, and
 //! a segment is one `radio` of its group. A consumer composes the tabs' group

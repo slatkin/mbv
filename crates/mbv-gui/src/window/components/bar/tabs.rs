@@ -23,9 +23,10 @@ use crate::window::truncate::{TextStyle, text_width};
 /// The width a chevron button takes in the strip, in CSS pixels.
 pub const CHEVRON_WIDTH: f32 = 24.0;
 
-/// The tab's horizontal padding (both sides), the current tab's underline run
-/// padding, and the strip's gap, in CSS pixels.
-const TAB_CHROME: f32 = 12.0 * 2.0 + 2.0 + 2.0;
+/// The tab's horizontal padding (both sides) and the strip's gap between two
+/// tabs' pills, in CSS pixels: the values `assets/app.css` sets on the tab and
+/// on `[data-bar-tabs]`.
+const TAB_CHROME: f32 = 10.0 * 2.0 + 6.0;
 
 /// The width a lead glyph adds to a tab, in CSS pixels (design D2 of
 /// `add-miniview-navigation-rail`): its 16 px box and the 8 px the tab's
