@@ -4,10 +4,10 @@ Paths are under `crates/mbv-gui/src/` unless they start with `crates/`. Run `mak
 
 ## 1. Icons
 
-- [ ] 1.1 Add the Lucide 1.70.0 icons of design D1 that the app lacks, and their `Debug` props through `lucide_icons!`, in a new `window/icons/library.rs`. Update the count in the `window/icons.rs` header. Verify: `make checks PKG=mbv-gui`.
-- [ ] 1.2 Add the 24 new service-mark paths from Simple Icons 16.41.0 in a new `window/service_mark/library_marks.rs`, and share the 6 present paths from `window/service_mark.rs`. Verify: `make checks PKG=mbv-gui`.
-- [ ] 1.3 Add `GuiLibraryIcon` in `gui_core/gui_library/library_icon.rs`: the three groups, the collection-type map, the destination map, and the text keys (design D1). Tests: a `#[case]` table of each collection type, a missing one, and an unknown one; one test that every icon's key reads back to the same icon.
-- [ ] 1.4 Add `ControlGlyph::Library` in `window/components/control/glyph.rs`, and give the top bar's Playlists control the Playlists icon. Verify: a headless paint of each icon yields one `svg` with content.
+- [x] 1.1 Add the Lucide 1.70.0 icons of design D1 that the app lacks, and their `Debug` props through `lucide_icons!`, in a new `window/icons/library.rs`. Update the count in the `window/icons.rs` header. Verify: `make checks PKG=mbv-gui`.
+- [x] 1.2 Add the 24 new service-mark paths from Simple Icons 16.41.0 in a new `window/service_mark/library_marks.rs`, and share the 6 present paths from `window/service_mark.rs`. Verify: `make checks PKG=mbv-gui`.
+- [x] 1.3 Add `GuiLibraryIcon` in `gui_core/gui_library/library_icon.rs`: the three groups, the collection-type map, the destination map, and the text keys (design D1). Tests: a `#[case]` table of each collection type, a missing one, and an unknown one; one test that every icon's key reads back to the same icon.
+- [x] 1.4 Add `ControlGlyph::Library` in `window/components/control/glyph.rs`, and give the top bar's Playlists control the Playlists icon. Verify: a headless paint of each icon yields one `svg` with content.
 
 ## 2. Full tab bar
 
