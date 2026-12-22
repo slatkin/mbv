@@ -32,6 +32,12 @@
 //! view with no Library content keeps the toolbar here and paints no rail. The
 //! rail takes its sections from the toolbar's own facts, and its height from the
 //! row its mount measures, so the slots it counts are the slots that fit.
+//!
+//! The strip has a second mount for the same reason the rail has a third: the
+//! Library column paints [`LibraryPlaybackPanel`] above its content while the
+//! Queue column is hidden, so the miniview keeps the now-playing panel when a
+//! section press takes the Queue away. It is this level's strip, not a copy of
+//! it.
 
 mod divider;
 mod rail;
@@ -145,6 +151,33 @@ pub(crate) fn rail(facts: RailFacts, height: f32) -> Element {
             on_destination_opened: facts.on_destination_opened,
             height,
         }
+    }
+}
+
+/// The Library playback panel (`queue-playback-panel` *The Library playback
+/// panel renders exactly when the queue column is hidden*): the compact strip
+/// above the Library column's content while the Queue column is hidden, so a
+/// section press in the miniview keeps the now-playing panel where the Queue
+/// column had it (user report 2026-12-22).
+///
+/// It reads the sections it paints, so only this panel re-renders when the
+/// player's facts move, and it paints nothing while the player holds no item:
+/// the library content then takes the rows the strip would hold, as the Queue
+/// column's panel leaves them to the queue.
+#[component]
+pub(crate) fn LibraryPlaybackPanel() -> Element {
+    let sections = consume_context::<Sections>();
+    let playback = sections.playback.cloned();
+    if !playback.shown {
+        return rsx! {};
+    }
+    // The strip's own trailing facts: the next item's title, and the artwork
+    // the still adopts. The title, the parent line, and the availability are
+    // the playback section the strip reads itself.
+    let next = sections.summary.cloned().next_title;
+    let art = playback.artwork;
+    rsx! {
+        strip::CompactStrip { next, art }
     }
 }
 

@@ -83,6 +83,7 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window, w
 - [FeedSubscription](../../../CONTEXT.md#feedsubscription)
 - [Feed platform](../../../CONTEXT.md#feed-platform)
 - [Library summary panel](../../../CONTEXT.md#library-summary-panel)
+- [Library playback panel](../../../CONTEXT.md#library-playback-panel)
 - [daemon-disconnect-handling](../daemon-disconnect-handling/spec.md)
 - [emby-favourites](../emby-favourites/spec.md)
 - [global-search-sidebar](../global-search-sidebar/spec.md)
@@ -97,6 +98,7 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window, w
 - [gui-tree-navigation](../gui-tree-navigation/spec.md)
 - [library-hero-overlay](../library-hero-overlay/spec.md)
 - [library-row-artwork](../library-row-artwork/spec.md)
+- [queue-playback-panel](../queue-playback-panel/spec.md)
 - [23 A freely scrolled viewport re-anchors only through the origin-carrying operation vocabulary](../../../docs/invariants/23-viewport-re-anchor.md)
 - [30 Shared UI is never bent to fit a consumer](../../../docs/invariants/30-shared-ui-is-never-bent-to-fit-a-consumer.md)
 - [32 A section mark covers every source that can change the section](../../../docs/invariants/32-section-marks-cover-their-sources.md)
@@ -606,6 +608,35 @@ The panel SHALL pick one of four states from its own size, not from the window s
 - **WHEN** the user opens the panel
 - **THEN** the footer line shows the collapse control
 - **AND** a press on it shrinks the window to the rail
+
+### Requirement: The Library column paints the playback panel while the Queue column is hidden
+
+While the window paints the Library column and no Queue column — the Mini arrangement's Library view, and the pinned Queue view's Mini browse — the Library column SHALL paint the playback panel above its content, and that content SHALL start below the panel. The panel SHALL be the player panel's compact strip: the 96×54 still, the title, the parent line with the next item, play/pause, next, and the thin progress line, carrying the content the Queue column's panel carries for the same playback. A press on either control SHALL run the transport action it runs in the Queue column, and the navigation rail SHALL take its full height beside the panel where that rail mounts.
+
+The panel SHALL paint only while the player holds an item. While nothing plays it SHALL paint nothing, so the library content takes the rows it would hold. No layout that paints the Queue column SHALL paint it.
+
+#### Scenario: A library section press keeps the panel
+
+- **GIVEN** the pinned Queue view shows the Queue column while an item is loaded
+- **WHEN** the user presses a library section of the navigation rail
+- **THEN** the Mini browse shows that library's list below the playback panel, which keeps the still, the title, and its transport
+
+#### Scenario: The Queue section keeps the panel
+
+- **GIVEN** the Mini browse shows a library while an item is loaded
+- **WHEN** the user presses the Queue section of the navigation rail
+- **THEN** the Queue column paints the playback panel and the queue below it
+
+#### Scenario: Nothing plays
+
+- **GIVEN** the Library column is the window's only column and no item is loaded
+- **WHEN** the Library column paints
+- **THEN** no playback panel paints, and the library content takes the rows the panel would hold
+
+#### Scenario: Both columns show
+
+- **WHEN** the window paints the Queue column beside the Library column
+- **THEN** the Library column paints no playback panel
 
 ### Requirement: The scrubber seeks and previews
 

@@ -1123,6 +1123,19 @@ window attributes with `with_min_surface_size`, so a floating window cannot be
 dragged below the size at which the compact strip lays out. A tiling manager
 may impose a larger floor; that floor is the compositor's, not the window's.
 
+The strip has a second mount, which is how the miniview keeps its now-playing
+panel across a section press. While the Library column is the window's only
+column — the Mini arrangement's Library view and the pinned Queue view's Mini
+browse — `library_column` (`src/window/app/render.rs`) paints
+`LibraryPlaybackPanel` above the column's content, and the list starts below
+it. It is the same `CompactStrip` from the same playback section, so the two
+mounts cannot drift, and its two controls send the Queue playback targets, so a
+press runs the same core arms wherever it paints. It paints nothing while the
+player holds no item, and no layout that paints the Queue column paints it
+([`queue-playback-panel`](../../openspec/specs/queue-playback-panel/spec.md)
+*The Library playback panel renders exactly when the queue column is hidden*:
+the [*Library playback panel*](../../CONTEXT.md#library-playback-panel)).
+
 ## The navigation rail
 
 The miniview's navigation rail

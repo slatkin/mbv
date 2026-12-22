@@ -9,6 +9,13 @@
 //! control brings the panel back. Both controls send the `QueuePlayback` target
 //! ids, so a press runs the same core arms as the expanded header's controls.
 //!
+//! The strip has a second mount in the panel level (`super::LibraryPlaybackPanel`):
+//! the Library column paints it while the Queue column is hidden, so the miniview
+//! keeps its now-playing panel when a section press takes the Queue away
+//! (`queue-playback-panel` *The Library playback panel renders exactly when the
+//! queue column is hidden*). It paints this same strip, so the two panels carry
+//! one content and one transport.
+//!
 //! A press on one of the strip's two transport controls sends its own act
 //! (design D8, task 10.4): the control names the target it painted and the core
 //! runs the per-target handling, so no point is resolved for it. The still

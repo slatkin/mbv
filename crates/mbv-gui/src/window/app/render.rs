@@ -16,7 +16,9 @@ use crate::window::components::library::LibraryPanel;
 use crate::window::components::library_top_bar::{
     HeaderPress, HeaderScreen, LibraryTopBar, LibraryTopBarProps,
 };
-use crate::window::components::panel::{DividerName, DividerSide, Panel, PanelDivider, rail};
+use crate::window::components::panel::{
+    DividerName, DividerSide, LibraryPlaybackPanel, Panel, PanelDivider, rail,
+};
 use crate::window::components::playlists::PlaylistsScreen;
 use crate::window::components::snapcast::SnapcastScreen;
 use crate::window::layout::height_resize;
@@ -106,11 +108,27 @@ pub(super) struct LibraryRail {
     pub(super) fallback_height: f32,
 }
 
+/// Which column paints the playback panel (`queue-playback-panel` *The Library
+/// playback panel renders exactly when the queue column is hidden*): the Queue
+/// column paints it whenever it shows, and the Library column paints it while it
+/// is the window's only column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum PlaybackPanel {
+    /// A Queue column shows beside this one, and paints the panel itself.
+    QueueColumn,
+    /// No Queue column shows: this column paints the panel above its content.
+    LibraryColumn,
+}
+
 /// The Library panel's slot (design D8): the Playlists or Snapcast screen while
 /// one shows, the active destination's Library panel while the window holds one,
 /// and nothing otherwise. The Queue divider and the Queue column mount after it.
 /// The miniview's rail mounts at its left edge (design D3), inside the row the
 /// column measures, so the 52 px it takes never reaches the queue.
+///
+/// The playback panel mounts above the slot when this column paints it: the
+/// Queue column paints the same content, so a section press of the miniview never
+/// takes the now-playing panel away.
 pub(super) fn library_column(
     visible: bool,
     screen: Option<SlotScreen>,
@@ -119,11 +137,12 @@ pub(super) fn library_column(
     widths: PanelWidths,
     mini_browse: bool,
     mount: Option<LibraryRail>,
+    playback_panel: PlaybackPanel,
 ) -> Element {
     if !visible {
         return rsx! {};
     }
-    let column = if screen == Some(SlotScreen::Playlists) {
+    let pane = if screen == Some(SlotScreen::Playlists) {
         // The Playlists screen takes the Library panel's slot, with the Queue
         // to its left.
         rsx! {
@@ -152,6 +171,17 @@ pub(super) fn library_column(
     } else {
         rsx! {}
     };
+    // The column's own box: the playback panel over the slot, so the library
+    // content starts below it while a section of the miniview shows.
+    let column = rsx! {
+        div {
+            class: "flex min-h-0 min-w-0 flex-1 flex-col",
+            if playback_panel == PlaybackPanel::LibraryColumn {
+                LibraryPlaybackPanel {}
+            }
+            {pane}
+        }
+    };
     let Some(mount) = mount else {
         return column;
     };
@@ -162,7 +192,7 @@ pub(super) fn library_column(
             class: "flex min-h-0 min-w-0 flex-1",
             onresize: resize,
             {rail(mount.facts, height)}
-            div { class: "flex min-h-0 min-w-0 flex-1 flex-col", {column} }
+            {column}
         }
     }
 }

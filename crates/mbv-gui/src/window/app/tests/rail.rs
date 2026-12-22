@@ -10,11 +10,16 @@ use blitz_dom::Document as _;
 use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
+use mbv_client_core::{AttachedTargetKind, NowPlayingMediaKind};
 use mbv_config::GuiPanelWidths;
 
 use super::super::SnapcastToggleFacts;
-use super::super::render::{LibraryRail, QueueFacts, library_column, queue_column};
+use super::super::render::{LibraryRail, PlaybackPanel, QueueFacts, library_column, queue_column};
 use super::super::views::{MiniView, RailFacts, library_rail_shows, queue_rail_shows};
+use crate::art::GuiArtRef;
+use crate::bridge::frame::playback::{
+    GuiPlayerControls, GuiQueuePlayback, GuiTransportAvailability,
+};
 use crate::bridge::layout::LayoutSize;
 use crate::core_thread::CoreInput;
 use crate::window::arrangement::GuiArrangement;
@@ -132,6 +137,34 @@ impl Times for FrozenTimes {
     }
 }
 
+/// The playback section the fixture's player holds: nothing loaded, or an item
+/// the strip paints.
+fn playback_frame(playing: bool) -> GuiQueuePlayback {
+    GuiQueuePlayback {
+        host: String::new(),
+        host_is_remote: false,
+        attached_target: AttachedTargetKind::default(),
+        shown: playing,
+        show_controls: playing,
+        now_playing_title: playing.then(|| "Track title".to_owned()),
+        now_playing_media: NowPlayingMediaKind::default(),
+        parent_line: None,
+        episode_badge: None,
+        availability: GuiTransportAvailability {
+            stop: playing,
+            next: playing,
+            previous: false,
+        },
+        status_indicators: None,
+        artwork: playing.then(|| GuiArtRef::Image {
+            src: "mbv-art://localhost/card/1".to_owned(),
+        }),
+        track_chips: None,
+        target_choices: Vec::new(),
+        controls: GuiPlayerControls::default(),
+    }
+}
+
 /// The widths a Mini window resolves: the Queue column the arrangement measures
 /// against, and the Library column the miniview gives it.
 fn widths() -> PanelWidths {
@@ -198,18 +231,25 @@ fn window_contexts() -> Sections {
 }
 
 /// The fixture root's props: whether the root mounts the rail beside the column,
-/// as its own gate decides, and whether the column paints the pinned Queue
-/// view's Library pick.
+/// as its own gate decides, whether the column paints the pinned Queue view's
+/// Library pick, which column paints the playback panel, and whether the player
+/// holds an item.
 #[derive(Clone, Copy)]
 struct ColumnProps {
     mount: bool,
     mini_browse: bool,
+    playback_panel: PlaybackPanel,
+    playing: bool,
 }
 
 /// The root of the Library column fixture: the Library column over the contexts
 /// `App` provides it, with the rail's mount or without it.
 fn column_app(props: ColumnProps) -> Element {
-    window_contexts();
+    let sections = window_contexts();
+    let mut seeding = sections.clone();
+    use_hook(move || {
+        seeding.playback.set(playback_frame(props.playing));
+    });
     let height = use_signal(|| None);
     let mount = props.mount.then(|| LibraryRail {
         facts: RailFacts {
@@ -233,6 +273,7 @@ fn column_app(props: ColumnProps) -> Element {
                 widths(),
                 props.mini_browse,
                 mount,
+                props.playback_panel,
             )}
         }
     }
@@ -240,11 +281,8 @@ fn column_app(props: ColumnProps) -> Element {
 
 /// One mounted Library column in the miniview, with the rail's mount or
 /// without it, over the panel row's height.
-fn built_column(mount: bool, mini_browse: bool) -> DioxusDocument {
-    built(VirtualDom::new_with_props(
-        column_app,
-        ColumnProps { mount, mini_browse },
-    ))
+fn built_column(props: ColumnProps) -> DioxusDocument {
+    built(VirtualDom::new_with_props(column_app, props))
 }
 
 /// The fixture root's props: the pin state the root's rail gate reads.
@@ -316,11 +354,45 @@ fn presents(doc: &DioxusDocument, selector: &str) -> bool {
 /// both and hands it the same mount.
 #[test]
 fn the_rail_paints_beside_the_library_column() {
-    let doc = built_column(true, true);
+    let doc = built_column(ColumnProps {
+        mount: true,
+        mini_browse: true,
+        playback_panel: PlaybackPanel::LibraryColumn,
+        playing: false,
+    });
 
     assert!(
         presents(&doc, "[data-navigation-rail] + div [data-library-panel]"),
         "the Library column painted no rail at its left edge"
+    );
+}
+
+/// Contract (`queue-playback-panel` *The Library playback panel renders exactly
+/// when the queue column is hidden*; user report 2026-12-22: a section press in
+/// the miniview took the now-playing panel away): the Library column paints the
+/// strip above the slot its content mounts in while it is the window's only
+/// column, and paints none while nothing is loaded or while the Queue column
+/// paints the panel.
+#[rstest::rstest]
+#[case::the_only_column(PlaybackPanel::LibraryColumn, true, true)]
+#[case::nothing_loaded(PlaybackPanel::LibraryColumn, false, false)]
+#[case::the_queue_column_paints_it(PlaybackPanel::QueueColumn, true, false)]
+fn the_library_column_paints_the_playback_panel_while_the_queue_column_is_hidden(
+    #[case] playback_panel: PlaybackPanel,
+    #[case] playing: bool,
+    #[case] expected: bool,
+) {
+    let doc = built_column(ColumnProps {
+        mount: true,
+        mini_browse: true,
+        playback_panel,
+        playing,
+    });
+
+    assert_eq!(
+        presents(&doc, "[data-panel=\"strip\"]"),
+        expected,
+        "the Library column's playback panel"
     );
 }
 
