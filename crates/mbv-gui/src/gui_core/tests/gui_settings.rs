@@ -6,6 +6,8 @@ use super::*;
 use crate::gui_core::gui_settings::{GuiSettingsGroup, GuiSettingsSection};
 use rstest::rstest;
 
+mod library_icons;
+
 /// The toggle rule the open actions follow (design D2): with the screen
 /// closed the action opens it at the group's section; with the screen showing
 /// a section of the same group the action closes it; otherwise the screen

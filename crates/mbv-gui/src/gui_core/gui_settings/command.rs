@@ -14,6 +14,7 @@ use mbv_ui_msg::KeyEvent;
 use super::GuiSettingsSection;
 use super::snapcast::SnapcastSettingsCommand;
 use crate::gui_core::GuiCore;
+use crate::gui_core::gui_library::GuiLibraryIcon;
 
 /// One Service whose setup form a command carries (change
 /// `unify-service-setup-lifecycle`, design D2): the Emby form, the
@@ -104,6 +105,14 @@ pub enum GuiSettingsCommand {
     /// Load the candidate devices of `library` for the Library section's
     /// routes list (row 5.1, design D9).
     RouteDevices { library: String },
+    /// Save `library`'s icon choice through `App::set_library_icon`, `None` for
+    /// Automatic (`add-miniview-navigation-rail` design D6, row 5.4).
+    /// `library` is the `<service>:<library id>` key the Library section's list
+    /// carries.
+    SetLibraryIcon {
+        library: String,
+        icon: Option<GuiLibraryIcon>,
+    },
     /// Fill `service`'s setup form with every field the form holds, in the
     /// order its field rules declare, and submit it (row 5.2, change
     /// `unify-service-setup-lifecycle` design D2).
@@ -239,6 +248,9 @@ impl GuiCore {
             }
             GuiSettingsCommand::RouteDevices { library } => {
                 self.apply_gui_settings_route_devices(&library);
+            }
+            GuiSettingsCommand::SetLibraryIcon { library, icon } => {
+                self.apply_gui_settings_library_icon(&library, icon);
             }
             GuiSettingsCommand::SetupSave { service, fields } => {
                 self.apply_gui_settings_setup_save(service, fields);

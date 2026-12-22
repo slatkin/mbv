@@ -389,6 +389,7 @@ pub fn settings_entries(
             routes,
             selected,
             devices,
+            ..
         } => library_entries(
             rows,
             routes.as_deref(),

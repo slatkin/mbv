@@ -120,6 +120,7 @@ pub use self::launch::GuiLaunchOpen;
 pub(crate) use self::launch::destinations::presented_destinations;
 pub(in crate::gui_core) use self::launch::feed::FeedTree;
 pub use self::library_icon::GuiLibraryIcon;
+pub(crate) use self::library_icon::library_icon_key;
 #[cfg(test)]
 pub(crate) use self::list_layout::list_layout;
 pub(crate) use self::list_layout::offered_layout;

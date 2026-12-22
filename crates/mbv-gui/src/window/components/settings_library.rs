@@ -47,6 +47,7 @@ pub fn SettingsLibrary() -> Element {
         routes,
         selected,
         devices,
+        ..
     } = &frame.content
     else {
         return rsx! {};

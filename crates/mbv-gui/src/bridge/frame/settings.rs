@@ -20,7 +20,7 @@ use mbv_ui_model::settings::ServiceEntry;
 
 use self::feeds::GuiSettingsFeed;
 use self::keys::{GuiSettingsKeyRefusal, GuiSettingsKeyRow};
-use self::library::{GuiSettingsRoute, GuiSettingsRouteDevice};
+use self::library::{GuiSettingsLibraryIcon, GuiSettingsRoute, GuiSettingsRouteDevice};
 use self::rows::GuiSettingRow;
 use self::services::{GuiSettingsSetup, GuiSettingsSnapcast, SavedSetup};
 
@@ -160,12 +160,15 @@ pub enum GuiSettingsContent {
         output_priority: OutputPriorityCard,
     },
     /// The Library section: its choice rows, the routable libraries, the
-    /// selected library, and that library's candidate devices (design D9).
+    /// selected library, that library's candidate devices (design D9), and the
+    /// presented libraries with their icons (`add-miniview-navigation-rail`
+    /// design D6).
     Library {
         rows: Vec<GuiSettingRow>,
         routes: Option<Vec<GuiSettingsRoute>>,
         selected: Option<String>,
         devices: Option<Vec<GuiSettingsRouteDevice>>,
+        icons: Vec<GuiSettingsLibraryIcon>,
     },
     /// The Emby page (design D5): the Service's state, its connection form's
     /// facts, and its enabled flag. The form never carries a
@@ -328,8 +331,10 @@ impl GuiSettingsContent {
         }
     }
 
-    /// The Library section's content (design D9): the choice rows, the
-    /// routable libraries, the selected library, and its candidate devices.
+    /// The Library section's content (design D9, design D6 of
+    /// `add-miniview-navigation-rail`): the choice rows, the routable
+    /// libraries, the selected library, its candidate devices, and the
+    /// presented libraries with their icons.
     fn library(core: &GuiCore) -> Self {
         let projection = core.gui_settings_library();
         Self::Library {
@@ -343,6 +348,7 @@ impl GuiSettingsContent {
                 .devices
                 .as_ref()
                 .map(|devices| devices.iter().map(GuiSettingsRouteDevice::from).collect()),
+            icons: projection.icons.iter().map(Into::into).collect(),
         }
     }
 

@@ -12,6 +12,7 @@ use mbv_ui_model::settings::SettingKey;
 use crate::bridge::frame::settings::GuiSettingsSection;
 use crate::bridge::frame::settings::services::{GuiServiceActionIntent, GuiSetupService};
 use crate::bridge::keys::{DomKey, neutral_key};
+use crate::gui_core::GuiLibraryIcon;
 use crate::gui_core::GuiSettingsCommand as Core;
 use crate::gui_core::SetupSecret;
 use crate::gui_core::SnapcastSettingsCommand as CoreSnapcast;
@@ -49,6 +50,13 @@ pub enum GuiSettingsCommand {
     /// Load the candidate devices of `library` for the Library section's
     /// routes list.
     RouteDevices { library: String },
+    /// Save a library's icon choice (`add-miniview-navigation-rail` design D6):
+    /// `library` is the `<service>:<library id>` key the Library section's list
+    /// carries, and `icon` the chosen icon's key, absent for Automatic.
+    SetLibraryIcon {
+        library: String,
+        icon: Option<String>,
+    },
     /// Fill `service`'s setup form with every field the form holds, in the
     /// order its field rules declare, and submit it (change
     /// `unify-service-setup-lifecycle` design D2).
@@ -202,6 +210,16 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
             Core::AssignRoute { library, endpoint }
         }
         GuiSettingsCommand::RouteDevices { library } => Core::RouteDevices { library },
+        GuiSettingsCommand::SetLibraryIcon { library, icon } => Core::SetLibraryIcon {
+            library,
+            // Absent is Automatic; a key this build knows no icon for is a
+            // request it cannot address, so a stale window's edit reaches
+            // nothing (design D6 of `add-miniview-navigation-rail`).
+            icon: match icon {
+                Some(key) => Some(GuiLibraryIcon::from_key(&key)?),
+                None => None,
+            },
+        },
         GuiSettingsCommand::SetupSave { service, fields } => Core::SetupSave {
             service: service.into(),
             fields: neutral_setup_fields(fields),

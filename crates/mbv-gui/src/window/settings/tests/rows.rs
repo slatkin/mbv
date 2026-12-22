@@ -245,6 +245,7 @@ fn library_frame(
             routes: Some(routes),
             selected: selected.map(str::to_owned),
             devices,
+            icons: Vec::new(),
         },
     )
 }
@@ -366,6 +367,7 @@ fn library_entries_paint_in_frame_order() {
         routes: Some(vec![route("movies", "Movies", None)]),
         selected: Some("movies".to_owned()),
         devices: Some(vec![device("Living Room", None)]),
+        icons: Vec::new(),
     };
     let ids: Vec<String> = settings_entries(&content, &[], None)
         .iter()
