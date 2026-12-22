@@ -29,7 +29,7 @@ See proposal.md for the motivation and the owner decisions. This section holds t
 
 - `add-filesystem-service` adds a Music destination kind and a Settings page. Whichever lands second gives a Filesystem library the music icon; the exhaustive match in D1 makes that a compile error, not a silent gap.
 - `gui-settings-window` moves the Settings root and edits `window/app.rs`. The new Settings card sits in the section content, which that change does not alter.
-- `unify-tree-group-state-and-podcast-keys` merged as PR #1162 but is not in the local `main`. Update `main` before the work starts; it touches the launch layer.
+- `unify-tree-group-state-and-podcast-keys` merged as PR #1162. It changed the launch layer that D5 extends, after the code read for this section.
 
 ## Goals / Non-Goals
 
