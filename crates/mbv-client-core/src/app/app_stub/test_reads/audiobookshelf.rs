@@ -249,8 +249,9 @@ impl App {
         is_finished: bool,
     ) {
         if let Some(state) = self.audiobookshelf_browse.get_mut(lib_idx) {
-            state.progress.insert(
-                (show_id.to_string(), episode_id.to_string()),
+            state.set_episode_progress(
+                show_id.to_string(),
+                episode_id.to_string(),
                 mbv_audiobookshelf::AudiobookshelfProgress {
                     library_item_id: show_id.to_string(),
                     episode_id: episode_id.to_string(),

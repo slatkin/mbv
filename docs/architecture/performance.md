@@ -22,6 +22,23 @@ a fix with no gain beyond noise is reverted.
   The key step measures the layout the view publishes once per revision, so no
   key press walks the frame.
 
+## The Podcasts tree frame
+
+The Podcasts tree frame carries every episode row of every band, open or closed
+(`crates/mbv-gui/src/gui_core/gui_library/podcasts_projection/neutral.rs`): the
+window's `/` filter and its open nodes run over the frame's rows, and the window
+owns the filter text, so a filter that matches an episode title under a closed
+band needs that band's children in the frame — the core cannot build the open
+band's children alone.
+
+`RowsInView` reports only the row ids the window painted, so it never asks for a
+closed band's rows; a saved pick that names a row under a closed band resolves
+against the frame's rows. What the frame trims instead: one thumbnail per show,
+cloned to that show's rows and the panel's `Recent` card; a row key minted from
+borrowed ids into one buffer; and each row's progress read from a map nested by
+show then episode, so a per-row lookup allocates no key
+(`crates/mbv-ui-model/src/audiobookshelf_browse/podcast.rs`).
+
 ## Running the benches
 
 ```sh

@@ -14,6 +14,9 @@
 pub(in crate::gui_core::gui_library) mod keys;
 pub(super) mod neutral;
 pub(super) mod resolve;
+
+use std::fmt;
+
 use mbv_audiobookshelf::AudiobookshelfProgress;
 use mbv_emby_model::{TICKS_PER_SECOND, seconds_to_ticks};
 use mbv_queue::{AudiobookshelfEpisodeCatalog, AudiobookshelfQueueItem};
@@ -23,6 +26,7 @@ use mbv_ui_model::media_list::MediaSemanticState;
 use mbv_ui_model::ui_util::fmt_duration_short;
 use mbv_ui_msg::PodcastEpisodeTarget;
 
+use self::keys::PodcastRowKey;
 use super::GuiLibraryArtwork;
 use super::hero_facts::{GuiHeroFacts, hero_facts_abs_episode};
 use super::home::{GuiArtShape, artwork_shape};
@@ -74,12 +78,39 @@ impl GuiPodcastEpisodeId {
     /// its only reader.
     #[must_use]
     pub fn encode(&self) -> String {
-        format!(
-            "{}:{}{}",
-            self.library_item_id.len(),
-            self.library_item_id,
-            self.episode_id
-        )
+        Self::encode_parts(&self.library_item_id, &self.episode_id)
+    }
+
+    /// The row id [`encode`](Self::encode) writes, from the two ids alone: the
+    /// byte length of the show id, a `:`, then the show id and the episode id
+    /// run together — the whole string into one buffer sized for it.
+    #[must_use]
+    pub fn encode_parts(show: &str, episode: &str) -> String {
+        let mut encoded = String::with_capacity(Self::parts_len(show, episode));
+        // Writing into a `String` cannot fail.
+        let _ = Self::write_parts(&mut encoded, show, episode);
+        encoded
+    }
+
+    /// [`encode_parts`](Self::encode_parts)'s bytes, appended to `out`: the one
+    /// writer of the identity's encoding, so a key that carries it writes its
+    /// own prefix and this encoding into one buffer instead of two.
+    pub fn write_parts(out: &mut impl fmt::Write, show: &str, episode: &str) -> fmt::Result {
+        write!(out, "{}:{show}{episode}", show.len())
+    }
+
+    /// The length of [`encode_parts`](Self::encode_parts)'s bytes: the one
+    /// buffer size for the identity, and the room a key that carries it reserves
+    /// after its prefix.
+    #[must_use]
+    pub fn parts_len(show: &str, episode: &str) -> usize {
+        // The prefix is the show id's byte length in decimal: at most 20 digits
+        // for a `usize`, and the `:` after it.
+        let digits = show
+            .len()
+            .checked_ilog10()
+            .map_or(1, |digits| digits as usize + 1);
+        digits + 1 + show.len() + episode.len()
     }
 
     /// The identity the frame's row id names, or `None` when the string is no
@@ -200,8 +231,8 @@ fn projection(
         .filter(|picked| rows.iter().any(|row| row.key.as_str() == picked));
     let hero = picked_row
         .as_deref()
-        .and_then(episode_of_row)
-        .and_then(|episode| podcast_hero(app, lib_idx, &episode));
+        .and_then(|picked| picked.parse::<PodcastRowKey>().ok())
+        .and_then(|row| podcast_hero(app, lib_idx, row.episode()));
     GuiPodcastsProjection {
         picked_row,
         selected,
@@ -214,28 +245,6 @@ fn projection(
 /// row no surface still paints keeps it stored ([`Pick`]).
 fn podcast_pick(gui: &GuiClientState, lib_idx: usize) -> Option<String> {
     gui.podcast_libs.get(&lib_idx)?.picked_row.saved().cloned()
-}
-
-/// The episode a row key names (design D3): the tree's branch-scoped key, or a
-/// legacy unprefixed [`GuiPodcastEpisodeId::encode`] string a saved pick still
-/// carries. `None` while the key names no episode.
-pub(in crate::gui_core::gui_library) fn episode_of_row(row: &str) -> Option<GuiPodcastEpisodeId> {
-    keys::episode_of(row)
-        .and_then(GuiPodcastEpisodeId::decode)
-        .or_else(|| GuiPodcastEpisodeId::decode(row))
-}
-
-/// The branch-scoped row key a saved pick names (change
-/// `podcasts-grouped-tree-view` design D5): a key this tree paints reads back as
-/// itself, and a legacy raw [`GuiPodcastEpisodeId::encode`] string an older
-/// build saved normalizes to the row under its show's band, so a pick from
-/// before the tree still resolves. `None` while the string names no episode row.
-pub(in crate::gui_core::gui_library) fn saved_row(row: &str) -> Option<String> {
-    if keys::episode_of(row).is_some() {
-        return Some(row.to_owned());
-    }
-    let episode = GuiPodcastEpisodeId::decode(row)?;
-    Some(keys::show_episode(episode.library_item_id(), row))
 }
 
 /// The selected episode's Hero (row 10.1): the shared

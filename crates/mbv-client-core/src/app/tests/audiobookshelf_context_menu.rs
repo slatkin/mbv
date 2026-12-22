@@ -62,8 +62,9 @@ fn audiobookshelf_menu_follows_the_standard_action_set_for(
     #[case] expected: &[&str],
 ) {
     let mut app = super::podcast::audiobookshelf_app();
-    app.audiobookshelf_browse[0].progress.insert(
-        ("show-a".into(), "episode-a".into()),
+    app.audiobookshelf_browse[0].set_episode_progress(
+        "show-a".into(),
+        "episode-a".into(),
         mbv_audiobookshelf::AudiobookshelfProgress {
             library_item_id: "show-a".into(),
             episode_id: "episode-a".into(),

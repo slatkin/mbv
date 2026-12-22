@@ -222,7 +222,7 @@ fn a_mid_restore_destination_switch_applies_no_saved_set() {
     assert!(
         !crate::gui_core::test_support::stub_gui_state(|state| state
             .podcast_open_groups
-            .contains_key(&1)),
+            .decided(1)),
         "the saved show never opens a group under the destination the user moved to"
     );
 }
@@ -529,11 +529,10 @@ fn all_lists_launch_app(http: &MockHttp) -> App {
 /// The branch-scoped row key the Podcasts tree paints one episode under, its
 /// show's band (change `podcasts-grouped-tree-view` design D3).
 fn podcast_row(target: &mbv_ui_msg::PodcastEpisodeTarget) -> String {
-    format!(
-        "podcast-show:{}:{}",
-        target.library_item_id(),
-        crate::gui_core::GuiPodcastEpisodeId::from(target).encode()
-    )
+    crate::gui_core::gui_library::PodcastRowKey::Show(crate::gui_core::GuiPodcastEpisodeId::from(
+        target,
+    ))
+    .to_string()
 }
 
 struct AllListsPicks {

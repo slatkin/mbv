@@ -339,9 +339,9 @@ impl App {
     /// single request: stripping its mark here would re-request it and let
     /// the orphaned response clear the new request's mark, multiplying
     /// requests across tab ping-pong — the in-flight response lands into the
-    /// cache instead. A closed tree re-requests nothing, a show group
-    /// re-requests that show only, and the `Incoming` group every listed
-    /// non-empty show.
+    /// cache instead. A `None` scope re-requests nothing, a `Show` scope
+    /// re-requests that show only, and `AllShows` — the every-show scope the
+    /// summary panel's `Recent` card reads — every listed non-empty show.
     fn refresh_audiobookshelf_podcast_scope_shows(&mut self, index: usize) {
         let Some(state) = self.audiobookshelf_browse.get_mut(index) else {
             return;

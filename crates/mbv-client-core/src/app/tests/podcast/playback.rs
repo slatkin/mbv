@@ -23,8 +23,9 @@ fn make_socket_merge_ready_app() -> (App, std::sync::mpsc::Receiver<mbv_ctrl::Ct
     app.player = mbv_player::PlayerProxy::from_remote(remote, false);
     app.player_rx = player_rx;
     app.audiobookshelf_socket_generation = Some(app.audiobookshelf_runtime.generation());
-    app.audiobookshelf_browse[0].progress.insert(
-        ("show-a".into(), "episode-a".into()),
+    app.audiobookshelf_browse[0].set_episode_progress(
+        "show-a".into(),
+        "episode-a".into(),
         mbv_audiobookshelf::AudiobookshelfProgress {
             library_item_id: "show-a".into(),
             episode_id: "episode-a".into(),
@@ -125,7 +126,9 @@ fn clients_hold_no_editable_queue_socket_progress_relays_and_updates_browse_stat
     );
 
     // Browse map updated directly while the queue awaits its owner's snapshot.
-    let progress = &app.audiobookshelf_browse[0].progress[&("show-a".into(), "episode-a".into())];
+    let progress = app.audiobookshelf_browse[0]
+        .episode_progress("show-a", "episode-a")
+        .expect("the episode's progress is cached");
     assert!((progress.current_time_seconds - 42.5).abs() < f64::EPSILON);
     assert!(progress.is_finished);
 }

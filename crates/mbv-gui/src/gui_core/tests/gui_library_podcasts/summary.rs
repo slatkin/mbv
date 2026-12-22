@@ -21,8 +21,11 @@ fn days_ago(days: u64) -> u64 {
 
 /// The row key of one episode on the panel's `Recent` card.
 fn recent_key(show: &str, episode: &str) -> String {
-    let encoded = GuiPodcastEpisodeId::new(show.to_owned(), episode.to_owned()).encode();
-    format!("podcast-recent:{encoded}")
+    PodcastRowKey::Recent(GuiPodcastEpisodeId::new(
+        show.to_owned(),
+        episode.to_owned(),
+    ))
+    .to_string()
 }
 
 /// The row keys the panel paints, in paint order.
@@ -247,15 +250,14 @@ fn a_card_press_shows_the_hero_and_leaves_the_tree_unmarked() {
     let play = with_stub_gui(&mut app, |core| {
         core.resolve_library_hero(&GuiHeroAct::Action(GuiHeroActionId::new("play")))
     });
-    let identity = GuiPodcastEpisodeId::new("show-b".to_owned(), "b-new".to_owned());
     assert_eq!(
         play,
         Some(GuiLibraryCommand::Row {
             dest: GuiRowDestination::Podcasts { lib_idx: 1 },
             verb: GuiRowVerb::Play,
-            id: identity.encode(),
+            id: key,
         }),
-        "the Hero's Play names the card's episode"
+        "the Hero's Play names the card's episode by the row key it picked"
     );
 }
 

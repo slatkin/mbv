@@ -27,7 +27,7 @@
 //! picked episode.
 
 use super::super::GuiLibraryCommand;
-use super::keys;
+use super::keys::{PodcastGroupKey, PodcastRowKey};
 use super::neutral::{HERO_ENQUEUE, HERO_PLAY};
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
@@ -57,7 +57,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
         // changes nothing: only `None` means close-all.
         GuiListAct::OpenCollection(key) => {
             let show_id = match key {
-                Some(key) => Some(keys::group_of(key.as_str())?.to_owned()),
+                Some(key) => Some(PodcastGroupKey::parse(key.as_str())?.show_id().to_owned()),
                 None => None,
             };
             open_podcast_group(&mut core.app, &mut core.gui, lib_idx, show_id);
@@ -94,20 +94,23 @@ pub(in crate::gui_core::gui_library) fn resolve(
 /// surface marks that row — the tree its band's row, the panel its card. A
 /// category band picks nothing.
 fn press(lib_idx: usize, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
-    episode_of(key).map(|_| row_act(lib_idx, GuiRowVerb::Select, key.as_str().to_owned()))
+    podcast_row(key).map(|_| row_act(lib_idx, GuiRowVerb::Select, key.as_str().to_owned()))
 }
 
-/// An episode row's play, add, or select (design D3, D12): the episode's own
-/// `(show, episode)` identity, which the destination's row command resolves.
+/// An episode row's play, add, or select (design D3, D12): the row's own key,
+/// which the destination's row command reads back to the episode it names.
 fn episode_act(lib_idx: usize, key: &GuiRowKey, verb: GuiRowVerb) -> Option<GuiLibraryCommand> {
-    episode_of(key).map(|id| row_act(lib_idx, verb, id))
+    podcast_row(key).map(|_| row_act(lib_idx, verb, key.as_str().to_owned()))
 }
 
 /// The context menu's press names the row's episode (design D8, D15): the core
 /// builds the row's entries, and the window keeps the position it paints the
 /// menu at. A category band opens no menu.
 fn menu(key: &GuiRowKey) -> Option<GuiLibraryCommand> {
-    episode_of(key).map(|id| GuiLibraryCommand::row_menu(GuiLibraryMenuRow::Audiobookshelf(id)))
+    let row = podcast_row(key)?;
+    Some(GuiLibraryCommand::row_menu(
+        GuiLibraryMenuRow::Audiobookshelf(row.episode().encode()),
+    ))
 }
 
 /// A hover control's press (gui-row-hover-actions design D3, D4): Play and
@@ -127,8 +130,7 @@ fn row_action(
 }
 
 /// The row act the destination's own paths send (design D12): `id` is the row's
-/// branch-scoped key for a select and the episode's identity for a play or an
-/// add.
+/// branch-scoped key.
 fn row_act(lib_idx: usize, verb: GuiRowVerb, id: String) -> GuiLibraryCommand {
     GuiLibraryCommand::Row {
         dest: GuiRowDestination::Podcasts { lib_idx },
@@ -140,11 +142,11 @@ fn row_act(lib_idx: usize, verb: GuiRowVerb, id: String) -> GuiLibraryCommand {
 /// The rows in view the tree paints (design D3, D4): each painted episode row's
 /// canonical identity, which the row-art fetch matches. A band paints no thumb,
 /// so it carries no fetch.
-fn rows_in_view(keys: &[GuiRowKey]) -> GuiLibraryCommand {
-    let ids = keys
+fn rows_in_view(rows: &[GuiRowKey]) -> GuiLibraryCommand {
+    let ids = rows
         .iter()
-        .filter_map(|key| keys::episode_of(key.as_str()))
-        .map(str::to_owned)
+        .filter_map(podcast_row)
+        .map(|row| row.episode().encode())
         .collect();
     GuiLibraryCommand::RowsInView {
         scope: GuiRowArtScope::Podcasts,
@@ -152,12 +154,11 @@ fn rows_in_view(keys: &[GuiRowKey]) -> GuiLibraryCommand {
     }
 }
 
-/// The episode identity a row key carries (design D3): the canonical
-/// `GuiPodcastEpisodeId::encode` string the row was keyed with, on either
-/// surface. `None` while the key names no episode — a category band, or a key a
-/// repaint no longer holds.
-fn episode_of(key: &GuiRowKey) -> Option<String> {
-    keys::episode_of(key.as_str()).map(str::to_owned)
+/// The typed key a row key string names (design D3), on either surface. `None`
+/// while the string names no episode row — a category band, a key of a form
+/// this build dropped, or a key a repaint no longer holds.
+fn podcast_row(key: &GuiRowKey) -> Option<PodcastRowKey> {
+    key.as_str().parse().ok()
 }
 
 /// The header's presses (design D3): Refresh refetches the summary panel's
@@ -214,8 +215,8 @@ fn hero_action(
     }
 }
 
-/// The picked row's episode the Hero's controls name (design D3): the episode
-/// the picked branch-scoped row key carries, only while the frame also carries a
+/// The picked row's key the Hero's controls name (design D3): the row the pick
+/// stores, only while it names an episode row and the frame also carries a
 /// Hero. The pick is the one the Hero follows, so a card's pick drives the
 /// Hero's controls as a band row's does.
 fn selected_episode(
@@ -223,5 +224,7 @@ fn selected_episode(
     hero: Option<&GuiPodcastsHero>,
 ) -> Option<String> {
     hero?;
-    keys::episode_of(list.picked_row.as_deref()?).map(str::to_owned)
+    let picked = list.picked_row.as_deref()?;
+    picked.parse::<PodcastRowKey>().ok()?;
+    Some(picked.to_owned())
 }

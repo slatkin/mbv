@@ -16,6 +16,8 @@
 //! line ceiling.
 
 use super::*;
+use crate::gui_core::gui_library::PodcastTree;
+use crate::gui_core::gui_library::tree_group::saved_key;
 use mbv_audiobookshelf::{
     AudiobookshelfDownloadedEpisode, AudiobookshelfShow, AudiobookshelfShowPage,
 };
@@ -27,9 +29,13 @@ fn generation() -> mbv_core::service_runtime::SetupGeneration {
     mbv_core::service_runtime::SetupGeneration::default()
 }
 
-/// The canonical encoding of one episode target (design D3).
-fn encoded(target: &PodcastEpisodeTarget) -> String {
-    crate::gui_core::gui_library::GuiPodcastEpisodeId::from(target).encode()
+/// The branch-scoped row key the tree paints one episode target under, its
+/// show's band (design D3).
+fn show_row(target: &PodcastEpisodeTarget) -> String {
+    PodcastRowKey::Show(crate::gui_core::gui_library::GuiPodcastEpisodeId::from(
+        target,
+    ))
+    .to_string()
 }
 
 /// The branch-scoped row key the stub `App`'s GUI holds as picked (design D3).
@@ -40,6 +46,23 @@ fn podcast_picked_row() -> Option<String> {
             .and_then(|selection| selection.picked_row.saved())
             .cloned()
     })
+}
+
+/// The launch state the stub's destinations would save: the entry each
+/// presented destination builds from its open group (change
+/// `podcasts-grouped-tree-view` design D5).
+fn saved_launch_state(app: &mut App) -> GuiLaunchState {
+    crate::gui_core::test_support::with_stub_gui(app, |core| core.gui_launch_state())
+}
+
+/// Whether `saved` holds an entry naming `show_id`'s band as its open group.
+fn names_saved_show(saved: &GuiLaunchState, show_id: &str) -> bool {
+    let band = PodcastGroupKey::new(show_id.to_owned());
+    let saved_key = saved_key::<PodcastTree>(&band);
+    saved
+        .collections
+        .iter()
+        .any(|entry| entry.group_ids.contains(&saved_key))
 }
 
 /// Open one show band of library 1's Podcasts tree — or close every band — over
@@ -269,10 +292,12 @@ fn a_failed_show_list_load_is_not_retried_by_a_repaint_but_an_open_retries_it() 
 }
 
 /// A catalog replacement that removes the open show closes its band (change
-/// `podcasts-grouped-tree-view` design D2): the destination's next load pass
-/// reads the landed catalog and closes the GUI's open band, so the open seed and
-/// the saved `show:{id}` entry never name a show the catalog dropped, and the
-/// panel keeps the scope its `Recent` card needs.
+/// `podcasts-grouped-tree-view` design D2; change
+/// `unify-tree-group-state-and-podcast-keys` design D4): the destination's next
+/// load pass reads the landed catalog and closes the GUI's open band, so the
+/// open seed and the saved `show:{id}` entry never name a show the catalog
+/// dropped, and the panel keeps the scope its `Recent` card needs. The scope
+/// has one writer, so the pass commits it instead of the core's catalog commit.
 #[test]
 fn a_catalog_commit_that_removes_the_open_show_closes_its_band() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -283,6 +308,11 @@ fn a_catalog_commit_that_removes_the_open_show_closes_its_band() {
     });
     open_show(&mut app, "show-a");
     consume_detail_completions(&mut app, 1);
+    let saved = saved_launch_state(&mut app);
+    assert!(
+        names_saved_show(&saved, "show-a"),
+        "the open band saves the show it names"
+    );
 
     let request = app.edit_audiobookshelf_browse_state_for_test(
         1,
@@ -305,18 +335,48 @@ fn a_catalog_commit_that_removes_the_open_show_closes_its_band() {
     );
 
     assert_eq!(
-        crate::gui_core::test_support::stub_gui_state(|gui| gui
-            .podcast_open_groups
-            .get(&1)
-            .cloned()
-            .flatten()),
+        crate::gui_core::test_support::stub_gui_state(|gui| {
+            gui.podcast_open_groups
+                .open(1)
+                .map(|band| band.show_id().to_owned())
+        }),
         None,
         "the removed show's band closes with the landed catalog"
+    );
+    assert!(
+        !names_saved_show(&saved_launch_state(&mut app), "show-a"),
+        "the saved launch entry stops naming the removed show"
     );
     assert_eq!(
         podcast_state(&app).detail_scope,
         PodcastDetailScope::AllShows,
         "the pass commits the panel's scope, not the removed show"
+    );
+}
+
+/// A show band opens while the show catalog has not landed (change
+/// `unify-tree-group-state-and-podcast-keys` design D4): the vanish rule needs a
+/// landed catalog to read a show as gone, so an empty, error-free list closes
+/// nothing and the band the user opened stays open.
+#[test]
+fn a_pending_show_catalog_closes_no_band() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = podcast_app();
+    app.edit_audiobookshelf_browse_state_for_test(1, |state| {
+        state.shows = Vec::new();
+        state.total = 0;
+    });
+
+    open_show(&mut app, "show-a");
+
+    assert_eq!(
+        crate::gui_core::test_support::stub_gui_state(|gui| {
+            gui.podcast_open_groups
+                .open(1)
+                .map(|band| band.show_id().to_owned())
+        }),
+        Some("show-a".to_owned()),
+        "a catalog that has not landed leaves the open band open"
     );
 }
 
@@ -478,7 +538,8 @@ fn resetting_the_ui_state_closes_the_core_podcast_state() {
         state.detail_failed_ids.insert("show-a".into());
     });
     crate::gui_core::test_support::stub_gui_state(|gui| {
-        gui.podcast_open_groups.insert(1, Some("show-a".to_owned()));
+        gui.podcast_open_groups
+            .set(1, Some(PodcastGroupKey::new("show-a".to_owned())));
     });
 
     crate::gui_core::test_support::with_stub_gui(
@@ -497,11 +558,11 @@ fn resetting_the_ui_state_closes_the_core_podcast_state() {
         "the reset clears the group's failure marks"
     );
     assert_eq!(
-        crate::gui_core::test_support::stub_gui_state(|gui| gui
-            .podcast_open_groups
-            .get(&1)
-            .cloned()
-            .flatten()),
+        crate::gui_core::test_support::stub_gui_state(|gui| {
+            gui.podcast_open_groups
+                .open(1)
+                .map(|band| band.show_id().to_owned())
+        }),
         None,
         "the reset closes the GUI's open group too"
     );
@@ -570,7 +631,7 @@ fn selecting_an_episode_stores_the_pick_and_ignores_a_stale_one() {
     gui_podcast_select(&mut app, 1, &target);
     assert_eq!(
         podcast_picked_row(),
-        Some(format!("podcast-show:show-a:{}", encoded(&target))),
+        Some(show_row(&target)),
         "the picked row is the select command's, under its own show band"
     );
 
@@ -581,7 +642,7 @@ fn selecting_an_episode_stores_the_pick_and_ignores_a_stale_one() {
     );
     assert_eq!(
         podcast_picked_row(),
-        Some(format!("podcast-show:show-a:{}", encoded(&target))),
+        Some(show_row(&target)),
         "a stale episode id changes nothing"
     );
 }
@@ -644,7 +705,9 @@ fn the_presented_tabs_include_a_podcast_library_and_a_saved_location_applies_no_
     );
     assert_eq!(
         crate::gui_core::test_support::stub_gui_state(|gui| {
-            gui.podcast_open_groups.get(&1).cloned().flatten()
+            gui.podcast_open_groups
+                .open(1)
+                .map(|band| band.show_id().to_owned())
         }),
         None,
         "a saved location with no Podcasts entry opens no group"

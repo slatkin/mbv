@@ -92,7 +92,9 @@ fn local_daemon_app_keeps_live_abs_queue_and_reconciles_browse_on_adoption() {
         },
     ));
 
-    let progress = &app.audiobookshelf_browse[0].progress[&("show-a".into(), "episode-a".into())];
+    let progress = app.audiobookshelf_browse[0]
+        .episode_progress("show-a", "episode-a")
+        .expect("browse caches the adopted episode's progress");
     assert!(
         (progress.current_time_seconds - 30.0).abs() < f64::EPSILON,
         "browse must reflect the adopted acknowledged position"

@@ -48,7 +48,7 @@ fn feed_launch_app() -> App {
 
 /// The open band the GUI holds for the stub's one feed-view library.
 fn open_feed_band() -> Option<GuiEmbyFeedGroup> {
-    stub_gui_state(|gui| gui.emby_feed_open_groups.get(&0).cloned().flatten())
+    stub_gui_state(|gui| gui.emby_feed_open_groups.open(0).cloned())
 }
 
 /// The rolling window the GUI holds for the stub's one feed-view library, in
@@ -111,7 +111,7 @@ fn a_saved_feed_open_group_and_window_restore() {
     source.seed_active_tab_for_test(TabSelection::library(ServiceKind::Emby, 0));
     stub_gui_state(|gui| {
         gui.emby_feed_open_groups
-            .insert(0, Some(GuiEmbyFeedGroup::Folder("folder-1".into())));
+            .set(0, Some(GuiEmbyFeedGroup::Folder("folder-1".into())));
         gui.set_incoming_window(emby_library_identity(FEED), IncomingWindow::Days14);
     });
 

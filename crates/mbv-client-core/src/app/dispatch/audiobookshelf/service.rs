@@ -331,18 +331,16 @@ impl App {
         // queue (the socket spec says unmatched episodes SHALL apply
         // no change — no browse-map insert, unlike the daemon route).
         let known = self.audiobookshelf_browse.iter().any(|state| {
-            state.progress.contains_key(&(
-                progress.library_item_id.clone(),
-                progress.episode_id.clone(),
-            )) || state
-                .detail_cache
-                .get(&progress.library_item_id)
-                .is_some_and(|eps| {
-                    eps.iter().any(|ep| {
-                        ep.library_item_id == progress.library_item_id
-                            && ep.episode_id == progress.episode_id
+            state.has_episode_progress(&progress.library_item_id, &progress.episode_id)
+                || state
+                    .detail_cache
+                    .get(&progress.library_item_id)
+                    .is_some_and(|eps| {
+                        eps.iter().any(|ep| {
+                            ep.library_item_id == progress.library_item_id
+                                && ep.episode_id == progress.episode_id
+                        })
                     })
-                })
         }) || self.local_view.slots().iter().any(|slot| {
             slot.item.as_audiobookshelf().is_some_and(|ep| {
                 ep.library_item_id == progress.library_item_id

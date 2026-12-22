@@ -601,7 +601,7 @@ fn a_failed_group_paints_no_load_line() {
     with_stub_gui(&mut app, |core| {
         core.gui
             .emby_feed_open_groups
-            .insert(0, Some(GuiEmbyFeedGroup::Folder("folder-1".to_owned())));
+            .set(0, Some(GuiEmbyFeedGroup::Folder("folder-1".to_owned())));
         core.gui.emby_libs.entry(0).or_default().feed_claim = Some(GuiEmbyFeedClaim {
             failed: [FeedHomeVideoSelection::Folder("folder-1".to_owned())]
                 .into_iter()

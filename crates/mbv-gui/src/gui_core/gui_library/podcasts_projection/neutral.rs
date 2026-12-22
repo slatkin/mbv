@@ -59,8 +59,9 @@ use crate::bridge::frame::list::{
 };
 use crate::gui_core::GuiListSort;
 use crate::gui_core::gui_client_state::GuiClientState;
-use crate::gui_core::gui_library::artwork::{GuiRowMediaKind, catalog_show_row_source, row_art};
-use crate::gui_core::gui_library::list_layout::GuiListLayout;
+use crate::gui_core::gui_library::artwork::{
+    GuiRowArt, GuiRowMediaKind, catalog_show_row_source, row_art,
+};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::neutral_common::child_count;
 use crate::gui_core::gui_library::neutral_common::heading_mark;
@@ -73,7 +74,7 @@ use crate::gui_core::{GuiCore, GuiPodcastsHero};
 
 use self::summary::frame as summary_frame;
 use super::super::podcasts::open_group;
-use super::{GuiPodcastEpisodeId, keys};
+use super::keys::{PodcastGroupKey, PodcastRowKey};
 
 pub(super) mod summary;
 
@@ -161,7 +162,7 @@ fn list_frame(
         letters: None,
         notice: list_notice(app, lib_idx),
         open_seed: open_group(gui, lib_idx)
-            .map(|show_id| keys::group_row(show_id))
+            .map(PodcastGroupKey::row)
             .map(GuiRowKey::new),
         reveal: None,
     }
@@ -238,38 +239,34 @@ pub(in crate::gui_core::gui_library) fn tree_rows(
     let mut rows = Vec::new();
     for (show, count) in shows {
         rows.push(band_row(
-            keys::group_row(&show.library_item_id),
+            PodcastGroupKey::row_of(&show.library_item_id),
             &show.title,
             count.and_then(|count| child_count(count, EPISODE_NOUN)),
         ));
+        // Every row under the band paints the band's own art, so the band reads
+        // it once and clones it to each of its episodes (design D5).
+        let art = row_art(app, None, catalog_show_row_source(show).as_ref());
         rows.extend(
             newest_first(episodes_of(state, &show.library_item_id))
                 .into_iter()
                 .map(|episode| {
                     episode_row(
-                        app,
                         state,
                         EpisodeRow {
+                            art: art.clone(),
                             show: Some(show),
                             episode,
-                            key: keys::show_episode(
-                                &show.library_item_id,
-                                &episode_identity(episode),
+                            key: PodcastRowKey::show_row(
+                                &episode.library_item_id,
+                                &episode.episode_id,
                             ),
                             place: EpisodePlace::Band,
-                            layout: None,
                         },
                     )
                 }),
         );
     }
     rows
-}
-
-/// One episode's canonical identity string (design D3): the value every
-/// branch-scoped row key carries.
-pub(super) fn episode_identity(episode: &AudiobookshelfDownloadedEpisode) -> String {
-    GuiPodcastEpisodeId::new(episode.library_item_id.clone(), episode.episode_id.clone()).encode()
 }
 
 /// The cached episodes of the show `show_id` (design D3): none while that
@@ -351,12 +348,15 @@ pub(super) enum EpisodePlace {
     Card,
 }
 
-/// One episode row's inputs (design D3; change `library-summary-panel` design
-/// D4): the episode, the show it belongs to, the row key its surface mints, and
-/// the layout its art is read at.
+/// One episode row's inputs (design D3, D5; change `library-summary-panel` design
+/// D4): the episode, the art its surface already read for the episode's show, the
+/// show it belongs to, and the row key its surface mints.
 pub(super) struct EpisodeRow<'a> {
-    /// The episode's parent show, when the catalog still lists it: its cover is
-    /// the row's art.
+    /// The row art the surface read for the show (design D5): the band's own
+    /// read, or the `Recent` card's read of the card's show.
+    pub(super) art: GuiRowArt,
+    /// The episode's parent show, when the catalog still lists it: a card names
+    /// it in its subtitle, and a band's rows never read it.
     pub(super) show: Option<&'a AudiobookshelfShow>,
     /// The episode the row paints.
     pub(super) episode: &'a AudiobookshelfDownloadedEpisode,
@@ -364,24 +364,17 @@ pub(super) struct EpisodeRow<'a> {
     pub(super) key: String,
     /// The surface the row paints on.
     pub(super) place: EpisodePlace,
-    /// The List layout the row's art is read at, so a card's read and its
-    /// in-flight fetch address one image cache key (design D5 of
-    /// `library-summary-panel`).
-    pub(super) layout: Option<GuiListLayout>,
 }
 
-/// One episode row (design D3): its subtitle from the surface it paints on, its
-/// publish date as the trail and as the card's line under the art, the parent
-/// show's cover, and the played or resume mark the episode's progress gives it.
+/// One episode row (design D3, D5): its subtitle from the surface it paints on,
+/// its publish date as the trail and as the card's line under the art, the art
+/// its surface already read for the show, and the played or resume mark the
+/// episode's progress gives it.
 pub(super) fn episode_row(
-    app: &App,
     state: &AudiobookshelfBrowseState,
     row: EpisodeRow<'_>,
 ) -> GuiListRowFrame {
-    let progress = state.progress.get(&(
-        row.episode.library_item_id.clone(),
-        row.episode.episode_id.clone(),
-    ));
+    let progress = state.episode_progress(&row.episode.library_item_id, &row.episode.episode_id);
     let row_state = super::episode_row_state(progress, row.episode.duration_seconds);
     let subtitle = match row.place {
         EpisodePlace::Band => {
@@ -395,11 +388,7 @@ pub(super) fn episode_row(
         subtitle,
         row_date(row.episode.published_at),
         Some(GuiHomeRowStateFrame::from(&row_state)),
-        &row_art(
-            app,
-            row.layout,
-            row.show.and_then(catalog_show_row_source).as_ref(),
-        ),
+        &row.art,
         GuiRowMediaKind::Audio,
         vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
     );

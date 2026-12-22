@@ -19,11 +19,13 @@ use crate::gui_core::gui_library::GuiLibraryMenuRow;
 use crate::gui_core::gui_library::Pick;
 use crate::gui_core::gui_library::emby_feed_wants_target_in_set;
 use crate::gui_core::gui_library::tree_accordion::{GuiOpenSections, MoviesTree, ShowsTree};
+use crate::gui_core::gui_library::tree_group::OpenGroups;
 use crate::gui_core::gui_library::{
     GuiAudiobooksSelection, GuiCollectionSelection, GuiCollections, GuiEmbyFeedClaim,
     GuiEmbyFeedGroup, GuiEmbyLibrarySelection, GuiEmbyRootItems, GuiFeedsSelection, GuiGroupAlbums,
     GuiHomeRowId, GuiListLayout, GuiListSort, GuiMusicArtistPagePick, GuiPodcastsSelection,
     GuiSearchStore, GuiSectionRequest, GuiShowsOpenInView, GuiTvShowsSelection, MusicDestination,
+    PodcastGroupKey,
 };
 
 /// The rows an open library row menu covers (spec `media-list-multi-select`,
@@ -219,11 +221,12 @@ pub struct GuiClientState {
     /// `emby_feed_open_groups`.
     pub(crate) emby_libs: std::collections::HashMap<usize, GuiEmbyLibrarySelection>,
     /// The tree group a feed-view Emby library has open, by library
-    /// index (change `homevideos-grouped-tree-view` design D5): the tree's one
+    /// index (change `homevideos-grouped-tree-view` design D5; change
+    /// `unify-tree-group-state-and-podcast-keys` design D2): the tree's one
     /// open category band, and `None` after the user closed every group. A
     /// library with no entry shows every group closed, which is how the tree
     /// opens.
-    pub(crate) emby_feed_open_groups: std::collections::HashMap<usize, Option<GuiEmbyFeedGroup>>,
+    pub(crate) emby_feed_open_groups: OpenGroups<GuiEmbyFeedGroup>,
     /// The rolling window each destination's summary `Recent` tab covers, by
     /// destination identity (change `homevideos-grouped-tree-view` design D3,
     /// D6; changes `library-summary-panel` and `podcasts-grouped-tree-view`
@@ -268,12 +271,13 @@ pub struct GuiClientState {
     /// The podcast library selection, by library index.
     pub(crate) podcast_libs: std::collections::HashMap<usize, GuiPodcastsSelection>,
     /// The show band a Podcasts library has open, by library index (change
-    /// `podcasts-grouped-tree-view` design D4): the band's show id, and `None`
-    /// after the user closed every band. A library with no entry shows every
-    /// band closed, which is how the tree opens; the summary panel's `Recent`
-    /// card needs every show's episodes either way (change
+    /// `podcasts-grouped-tree-view` design D4; change
+    /// `unify-tree-group-state-and-podcast-keys` design D2): the band's typed
+    /// show key, and `None` after the user closed every band. A library with no
+    /// entry shows every band closed, which is how the tree opens; the summary
+    /// panel's `Recent` card needs every show's episodes either way (change
     /// `library-summary-panel` design D4).
-    pub(crate) podcast_open_groups: std::collections::HashMap<usize, Option<String>>,
+    pub(in crate::gui_core) podcast_open_groups: OpenGroups<PodcastGroupKey>,
     /// The Feeds surface's selection.
     pub(crate) feeds_selection: GuiFeedsSelection,
     /// The Feeds platform's memo (issue #1042): the collection set the cached
@@ -429,7 +433,7 @@ impl GuiClientState {
             favourites_refreshing: std::collections::HashSet::new(),
             tv_shows: std::collections::HashMap::new(),
             emby_libs: std::collections::HashMap::new(),
-            emby_feed_open_groups: std::collections::HashMap::new(),
+            emby_feed_open_groups: OpenGroups::default(),
             incoming_windows: Vec::new(),
             summary_tabs: Vec::new(),
             summary_modes: Vec::new(),
@@ -440,7 +444,7 @@ impl GuiClientState {
             emby_roots_refreshing: std::collections::HashSet::new(),
             abs_libs: std::collections::HashMap::new(),
             podcast_libs: std::collections::HashMap::new(),
-            podcast_open_groups: std::collections::HashMap::new(),
+            podcast_open_groups: OpenGroups::default(),
             feeds_selection: GuiFeedsSelection::default(),
             feeds_platform: None,
             list_sorts: Vec::new(),

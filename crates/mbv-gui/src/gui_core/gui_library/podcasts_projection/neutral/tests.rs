@@ -11,13 +11,19 @@
 use super::*;
 use crate::art::{art_url, card_path};
 use crate::bridge::frame::hero::GuiHeroMetaFrame;
+use crate::bridge::frame::library::{GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame};
 use crate::bridge::frame::list::{GuiRowMediaKind, GuiRowThumbFrame};
+use crate::gui_core::GuiDestinationKind;
+use crate::gui_core::GuiPodcastEpisodeId;
+use crate::gui_core::gui_library::launch::destinations::destination_identity;
+use crate::gui_core::gui_library::list_layout::{GuiListLayout, summary_row_layout};
 use crate::gui_core::test_support::{gui_podcast_select, stub_gui_state, with_stub_gui};
 use mbv_audiobookshelf::AudiobookshelfLibrary;
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_client_core::make_app_stub;
 use mbv_emby_model::test_support::make_item;
 use mbv_images::{RowSize, abs_row_cache_key};
+use mbv_ui_model::feed::IncomingWindow;
 
 use crate::gui_core::gui_library::emby_projection::neutral::{
     PLAIN_COLUMNS, item_row as emby_item_row,
@@ -27,11 +33,6 @@ use crate::gui_core::gui_library::emby_projection::rows::plain_row;
 /// The Podcasts section's neutral frames over the stub `App` a test holds.
 fn section_of(app: &mut App) -> GuiLibrarySection {
     with_stub_gui(app, |core| section(core, 1, Some("Podcasts")))
-}
-
-/// The row id one episode's frame carries: its encoded identity.
-fn episode_key(show: &str, episode: &str) -> String {
-    GuiPodcastEpisodeId::new(show.to_owned(), episode.to_owned()).encode()
 }
 
 /// The text of each Hero meta entry, in paint order: the entry's segments
@@ -134,7 +135,8 @@ fn days_ago(days: u64) -> u64 {
 /// twenty days old plus an undated one (the three-day-old one resuming),
 /// `show-b` with one finished two-day-old episode, `show-c` landed holding no
 /// episode, and `show-d` whose episode fetch has not landed and whose catalog
-/// declares no count.
+/// declares no count. `show-a` and `show-b` declare a cover, so a row of theirs
+/// reads its show's art.
 fn podcast_tree_app() -> App {
     let mut app = make_app_stub();
     app.seed_gui_abs_libraries_for_test();
@@ -154,7 +156,7 @@ fn podcast_tree_app() -> App {
     app.seed_gui_podcast_episodes_for_test(
         1,
         "show-a",
-        None,
+        Some("show-a-cover"),
         &[
             ("a-3d", "Three days", None, Some(days_ago(3)), Some(600.0)),
             ("a-10d", "Ten days", None, Some(days_ago(10)), Some(600.0)),
@@ -171,7 +173,7 @@ fn podcast_tree_app() -> App {
     app.seed_gui_podcast_episodes_for_test(
         1,
         "show-b",
-        None,
+        Some("show-b-cover"),
         &[(
             "b-finished",
             "Finished",
@@ -191,11 +193,16 @@ fn tree_rows_of(app: &App) -> Vec<GuiListRowFrame> {
     tree_rows(app, 1)
 }
 
+/// The row key of one show's band.
+fn band_key(show: &str) -> String {
+    PodcastGroupKey::new(show.to_owned()).row()
+}
+
 /// The band rows' keys, in paint order.
-fn band_keys(rows: &[GuiListRowFrame]) -> Vec<&str> {
+fn band_keys(rows: &[GuiListRowFrame]) -> Vec<String> {
     rows.iter()
         .filter(|row| row.role == GuiRowRole::Collection)
-        .map(|row| row.key.as_str())
+        .map(|row| row.key.as_str().to_owned())
         .collect()
 }
 
@@ -236,7 +243,80 @@ fn trailing_text(rows: &[GuiListRowFrame], key: &str) -> Option<String> {
 
 /// The row key of one episode under its show's band.
 fn show_band_key(show: &str, episode: &str) -> String {
-    keys::show_episode(show, &episode_key(show, episode))
+    PodcastRowKey::Show(GuiPodcastEpisodeId::new(
+        show.to_owned(),
+        episode.to_owned(),
+    ))
+    .to_string()
+}
+
+/// The row key of one episode on the summary panel's `Recent` card.
+fn recent_card_key(show: &str, episode: &str) -> String {
+    PodcastRowKey::Recent(GuiPodcastEpisodeId::new(
+        show.to_owned(),
+        episode.to_owned(),
+    ))
+    .to_string()
+}
+
+/// The art the per-row build read for the show `show` at `layout`: the value
+/// every row of that show carries (design D5).
+fn show_art(app: &App, show: &str, layout: Option<GuiListLayout>) -> GuiRowArt {
+    let show = app
+        .audiobookshelf_browse_state(1)
+        .and_then(|state| {
+            state
+                .shows
+                .iter()
+                .find(|candidate| candidate.library_item_id == show)
+        })
+        .expect("the stub catalog lists the show");
+    row_art(app, layout, catalog_show_row_source(show).as_ref())
+}
+
+/// The thumb such a row paints: the one `item_row` wraps the art in.
+fn show_thumb(art: &GuiRowArt) -> GuiRowThumbFrame {
+    row_thumb_frame(&GuiRowArtFrame::from(art), GuiRowMediaKindFrame::Audio)
+}
+
+/// Every episode row's key and painted thumb, in paint order: the tree's rows
+/// with its band rows left out, or the panel's cards.
+fn episode_thumbs(rows: &[GuiListRowFrame]) -> Vec<(String, Option<GuiRowThumbFrame>)> {
+    rows.iter()
+        .filter(|row| row.role != GuiRowRole::Collection)
+        .map(|row| (row.key.as_str().to_owned(), row.art.clone()))
+        .collect()
+}
+
+/// Seed both row-size classes' cached images for the tree fixture's covered
+/// shows, so a row's art names the show it paints.
+fn seed_show_images(app: &mut App) {
+    let server = app
+        .audiobookshelf_server_url()
+        .expect("the app names its Audiobookshelf server");
+    for (show, size) in [
+        ("show-a", RowSize::Compact),
+        ("show-a", RowSize::Tile),
+        ("show-b", RowSize::Compact),
+        ("show-b", RowSize::Tile),
+    ] {
+        app.seed_card_image_for_test(
+            abs_row_cache_key(&server, show, 0, size),
+            image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+                72,
+                72,
+                image::Rgba([20, 40, 60, 255]),
+            )),
+        );
+    }
+}
+
+/// Widen the Podcasts panel's rolling window to thirty days in the stub state,
+/// so every dated episode of the tree fixture lands on the `Recent` card.
+fn widen_recent_window(app: &App) {
+    let identity = destination_identity(app, GuiDestinationKind::Podcasts { lib_idx: 1 })
+        .expect("the stub names one Podcasts destination");
+    stub_gui_state(|gui| gui.set_incoming_window(identity, IncomingWindow::Days30));
 }
 
 /// Contract (design D3; change `library-summary-panel` design D4): the tree
@@ -252,11 +332,7 @@ fn the_tree_orders_its_show_bands_and_hides_a_show_holding_no_episode() {
 
     assert_eq!(
         band_keys(&rows),
-        [
-            "podcast-group:show:show-a",
-            "podcast-group:show:show-b",
-            "podcast-group:show:show-d",
-        ],
+        [band_key("show-a"), band_key("show-b"), band_key("show-d")],
         "the bands follow the show list's title order with no band for the empty \
          show, and no library-wide band opens the tree"
     );
@@ -297,7 +373,7 @@ fn a_show_band_orders_its_episodes_newest_first() {
     let rows = tree_rows_of(&app);
 
     assert_eq!(
-        episodes_under(&rows, "podcast-group:show:show-a"),
+        episodes_under(&rows, &band_key("show-a")),
         [
             show_band_key("show-a", "a-3d"),
             show_band_key("show-a", "a-10d"),
@@ -327,22 +403,22 @@ fn a_show_band_counts_the_cached_episodes_or_else_the_catalogs_count() {
     let landed = tree_rows_of(&app);
 
     assert_eq!(
-        trailing_text(&landed, "podcast-group:show:show-a").as_deref(),
+        trailing_text(&landed, &band_key("show-a")).as_deref(),
         Some("4 episodes"),
         "a landed show counts its cached episodes"
     );
     assert_eq!(
-        trailing_text(&landed, "podcast-group:show:show-b").as_deref(),
+        trailing_text(&landed, &band_key("show-b")).as_deref(),
         Some("1 episode"),
         "one episode reads in the singular"
     );
     assert_eq!(
-        trailing_text(&unlanded, "podcast-group:show:show-d"),
+        trailing_text(&unlanded, &band_key("show-d")),
         None,
         "a show whose count has not landed paints no cell"
     );
     assert_eq!(
-        trailing_text(&landed, "podcast-group:show:show-d").as_deref(),
+        trailing_text(&landed, &band_key("show-d")).as_deref(),
         Some("3 episodes"),
         "an unlanded show paints the count its catalog declares"
     );
@@ -385,6 +461,48 @@ fn an_episode_row_shows_the_parent_shows_cover() {
     );
 }
 
+/// Contract (design D5): one art read serves a whole show, so every episode row
+/// under the show's band and every `Recent` card of that show paints the art the
+/// per-row build read for that show, and each band keeps its children's keys and
+/// order.
+#[test]
+fn a_shows_art_serves_every_row_of_that_show() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = podcast_tree_app();
+    seed_show_images(&mut app);
+    widen_recent_window(&app);
+
+    let section = section_of(&mut app);
+    let panel = section.summary.as_ref().expect("the Podcasts panel paints");
+    let layout = summary_row_layout(panel.mode);
+    let a_band = Some(show_thumb(&show_art(&app, "show-a", None)));
+    let b_band = Some(show_thumb(&show_art(&app, "show-b", None)));
+    let a_card = Some(show_thumb(&show_art(&app, "show-a", layout)));
+    let b_card = Some(show_thumb(&show_art(&app, "show-b", layout)));
+
+    assert_eq!(
+        episode_thumbs(&section.list.rows),
+        [
+            (show_band_key("show-a", "a-3d"), a_band.clone()),
+            (show_band_key("show-a", "a-10d"), a_band.clone()),
+            (show_band_key("show-a", "a-20d"), a_band.clone()),
+            (show_band_key("show-a", "a-undated"), a_band),
+            (show_band_key("show-b", "b-finished"), b_band),
+        ],
+        "every episode row of a band paints the band's show art, in the band's order"
+    );
+    assert_eq!(
+        episode_thumbs(&panel.rows),
+        [
+            (recent_card_key("show-b", "b-finished"), b_card),
+            (recent_card_key("show-a", "a-3d"), a_card.clone()),
+            (recent_card_key("show-a", "a-10d"), a_card.clone()),
+            (recent_card_key("show-a", "a-20d"), a_card),
+        ],
+        "every Recent card of one show paints that show's art"
+    );
+}
+
 /// Contract (design D3): the Podcasts list is a tree with its own identity, so
 /// its window state — the open set, the scroll, the filter — is the tree's and
 /// not the retired flat list's, and it paints no letter rail.
@@ -408,7 +526,8 @@ fn the_frame_opens_the_group_the_core_holds_open() {
     let mut app = podcast_app();
     let closed = section_of(&mut app).list;
     stub_gui_state(|gui| {
-        gui.podcast_open_groups.insert(1, Some("show-b".to_owned()));
+        gui.podcast_open_groups
+            .set(1, Some(PodcastGroupKey::new("show-b".to_owned())));
     });
 
     let opened = section_of(&mut app).list;
@@ -416,8 +535,41 @@ fn the_frame_opens_the_group_the_core_holds_open() {
     assert_eq!(closed.open_seed, None, "a closed tree opens no band");
     assert_eq!(
         opened.open_seed.as_ref().map(GuiRowKey::as_str),
-        Some("podcast-group:show:show-b"),
+        Some(band_key("show-b").as_str()),
         "the frame opens the band the core holds open"
+    );
+}
+
+/// Contract (design D7): the frame carries every band's child rows whatever band
+/// is open. The window's `/` filter and its open nodes both run over the frame's
+/// rows, and the core cannot see the filter text, so a closed band's episodes
+/// reach the window through the frame alone: with one band open, a closed band
+/// keeps its children, newest first.
+#[test]
+fn an_open_band_keeps_every_closed_bands_children_in_the_frame() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = podcast_tree_app();
+    stub_gui_state(|gui| {
+        gui.podcast_open_groups
+            .set(1, Some(PodcastGroupKey::new("show-b".to_owned())));
+    });
+
+    let list = section_of(&mut app).list;
+
+    assert_eq!(
+        list.open_seed.as_ref().map(GuiRowKey::as_str),
+        Some(band_key("show-b").as_str()),
+        "the core holds show B's band open"
+    );
+    assert_eq!(
+        episodes_under(&list.rows, &band_key("show-a")),
+        [
+            show_band_key("show-a", "a-3d"),
+            show_band_key("show-a", "a-10d"),
+            show_band_key("show-a", "a-20d"),
+            show_band_key("show-a", "a-undated"),
+        ],
+        "the closed band's children stay in the frame, newest first"
     );
 }
 
@@ -473,7 +625,7 @@ fn the_header_offers_no_flat_list_control() {
 fn the_frame_marks_the_picked_episode_row() {
     let _guard = TestStateDirGuard::new();
     let mut app = podcast_app();
-    let encoded = GuiPodcastEpisodeId::new("show-b".to_owned(), "b-new".to_owned()).encode();
+    let row_key = show_band_key("show-b", "b-new");
     let closed = section_of(&mut app).list.selected;
     gui_podcast_select(
         &mut app,
@@ -486,7 +638,7 @@ fn the_frame_marks_the_picked_episode_row() {
     assert_eq!(closed, None, "nothing is picked on open");
     assert_eq!(
         painted.as_ref().map(GuiRowKey::as_str),
-        Some(keys::show_episode("show-b", &encoded).as_str()),
+        Some(row_key.as_str()),
         "the frame marks the row the select command picked"
     );
 }
@@ -520,14 +672,13 @@ fn the_card_row_carries_each_services_own_date() {
         media_type: "podcast".into(),
     });
     let podcast_card = episode_row(
-        &app,
         &state,
         EpisodeRow {
+            art: GuiRowArt::NoSource,
             show: None,
             episode: &episode,
             key: "card".into(),
             place: EpisodePlace::Card,
-            layout: None,
         },
     );
 

@@ -65,6 +65,7 @@ pub(crate) use self::aggregate::{GuiEmbyDestination, destination_of, emby_destin
 pub(crate) use self::aggregate::{music_destination_of, music_members, subsonic_destinations};
 mod tabs;
 pub(crate) mod tree_accordion;
+pub(crate) mod tree_group;
 mod tv;
 
 pub use self::artwork::{
@@ -116,6 +117,7 @@ pub use self::item_menu::{GuiLibraryMenuItem, GuiLibraryMenuRow, GuiLibraryRowMe
 pub use self::launch::GuiLaunchOpen;
 #[cfg(test)]
 pub(crate) use self::launch::destinations::presented_destinations;
+pub(in crate::gui_core) use self::launch::feed::FeedTree;
 #[cfg(test)]
 pub(crate) use self::list_layout::list_layout;
 pub(crate) use self::list_layout::offered_layout;
@@ -132,7 +134,12 @@ pub(crate) use self::played::apply_played_change;
 
 pub(crate) use self::pick::Pick;
 
+#[cfg(test)]
+pub(in crate::gui_core) use self::launch::podcasts::PodcastTree;
 pub use self::podcasts::GuiPodcastsSelection;
+pub(in crate::gui_core) use self::podcasts_projection::keys::PodcastGroupKey;
+#[cfg(test)]
+pub(in crate::gui_core) use self::podcasts_projection::keys::PodcastRowKey;
 pub use self::podcasts_projection::{GuiPodcastEpisodeId, GuiPodcastsHero, GuiPodcastsProjection};
 #[cfg(test)]
 pub(crate) use self::projection::music_artist_row_art;

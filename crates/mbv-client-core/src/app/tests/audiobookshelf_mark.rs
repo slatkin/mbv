@@ -73,8 +73,9 @@ fn seed_episode_progress(
     current_time_seconds: f64,
     is_finished: bool,
 ) {
-    app.audiobookshelf_browse[0].progress.insert(
-        ("show-a".into(), episode_id.into()),
+    app.audiobookshelf_browse[0].set_episode_progress(
+        "show-a".into(),
+        episode_id.into(),
         mbv_audiobookshelf::AudiobookshelfProgress {
             library_item_id: "show-a".into(),
             episode_id: episode_id.into(),
@@ -117,7 +118,9 @@ fn mark_unplayed_completion_resets_a_finished_episode_to_unplayed_at_zero() {
         "an accepted completion must be reported"
     );
 
-    let progress = &app.audiobookshelf_browse[0].progress[&("show-a".into(), "episode-a".into())];
+    let progress = app.audiobookshelf_browse[0]
+        .episode_progress("show-a", "episode-a")
+        .expect("the episode's progress is cached");
     assert!(!progress.is_finished, "the episode resets to unplayed");
     assert_eq!(
         progress.current_time_seconds, 0.0,
@@ -155,7 +158,9 @@ fn bulk_mark_unplayed_leaves_an_in_progress_episode_position_alone() {
     );
     assert!(app.drain_audiobookshelf_events());
 
-    let progress_b = &app.audiobookshelf_browse[0].progress[&("show-a".into(), "episode-b".into())];
+    let progress_b = app.audiobookshelf_browse[0]
+        .episode_progress("show-a", "episode-b")
+        .expect("the episode's progress is cached");
     assert!((progress_b.current_time_seconds - 600.0).abs() < f64::EPSILON);
     assert!(!progress_b.is_finished);
     assert!(
@@ -194,7 +199,9 @@ fn bulk_mark_unplayed_with_a_leading_in_progress_target_reconciles_each_target_w
     );
     assert!(app.drain_audiobookshelf_events());
 
-    let progress_b = &app.audiobookshelf_browse[0].progress[&("show-a".into(), "episode-b".into())];
+    let progress_b = app.audiobookshelf_browse[0]
+        .episode_progress("show-a", "episode-b")
+        .expect("the episode's progress is cached");
     assert!(
         (progress_b.current_time_seconds - 600.0).abs() < f64::EPSILON,
         "the in-progress episode keeps its saved position"
@@ -204,7 +211,9 @@ fn bulk_mark_unplayed_with_a_leading_in_progress_target_reconciles_each_target_w
         "the in-progress episode stays unplayed"
     );
 
-    let progress_a = &app.audiobookshelf_browse[0].progress[&("show-a".into(), "episode-a".into())];
+    let progress_a = app.audiobookshelf_browse[0]
+        .episode_progress("show-a", "episode-a")
+        .expect("the episode's progress is cached");
     assert!(
         !progress_a.is_finished,
         "the finished episode resets to unplayed"
@@ -259,7 +268,9 @@ fn mark_played_on_the_active_slot_updates_browse_and_leaves_that_slot_out() {
     );
     assert!(app.drain_audiobookshelf_events());
 
-    let progress = &app.audiobookshelf_browse[0].progress[&("show-a".into(), "episode-a".into())];
+    let progress = app.audiobookshelf_browse[0]
+        .episode_progress("show-a", "episode-a")
+        .expect("the episode's progress is cached");
     assert!(progress.is_finished, "browse progress still updates");
     assert!((progress.current_time_seconds - 300.0).abs() < f64::EPSILON);
     assert!(
@@ -289,7 +300,9 @@ fn mark_completion_from_a_superseded_generation_changes_nothing() {
         "a superseded completion produces no work"
     );
 
-    let progress = &app.audiobookshelf_browse[0].progress[&("show-a".into(), "episode-a".into())];
+    let progress = app.audiobookshelf_browse[0]
+        .episode_progress("show-a", "episode-a")
+        .expect("the episode's progress is cached");
     assert!(progress.is_finished);
     assert!((progress.current_time_seconds - 2400.0).abs() < f64::EPSILON);
     assert!(
@@ -366,7 +379,9 @@ fn failed_mark_completion_leaves_progress_unchanged() {
     );
     assert!(app.drain_audiobookshelf_events());
 
-    let progress = &app.audiobookshelf_browse[0].progress[&("show-a".into(), "episode-a".into())];
+    let progress = app.audiobookshelf_browse[0]
+        .episode_progress("show-a", "episode-a")
+        .expect("the episode's progress is cached");
     assert!(
         progress.is_finished,
         "a failed mark changes no played state"
@@ -428,7 +443,9 @@ fn a_second_mark_while_one_is_in_flight_is_refused() {
         app.drain_audiobookshelf_events(),
         "the original mark's completion still applies"
     );
-    let progress = &app.audiobookshelf_browse[0].progress[&("show-a".into(), "episode-a".into())];
+    let progress = app.audiobookshelf_browse[0]
+        .episode_progress("show-a", "episode-a")
+        .expect("the episode's progress is cached");
     assert!(!progress.is_finished, "the original mark was applied");
     assert!(
         matches!(cmd_rx.try_recv(), Ok(mbv_ctrl::CtrlCmd::UnifiedQueueApplyProgress { updates, .. })

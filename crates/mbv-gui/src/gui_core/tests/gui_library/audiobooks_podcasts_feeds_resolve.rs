@@ -8,6 +8,7 @@
 use super::*;
 use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::intent::GuiListAct;
+use crate::gui_core::gui_library::PodcastGroupKey;
 
 /// The command the active destination resolves `act` to over `app`.
 fn resolved(app: &mut App, act: &GuiListAct) -> Option<GuiLibraryCommand> {
@@ -91,14 +92,12 @@ fn an_audiobooks_book_row_activate_plays_the_book() {
 
 /// Contract (design D3, D7): a press on an episode row selects the row's
 /// branch-scoped key, and a double-click plays the episode the row names,
-/// addressed by its `(show, episode)` identity — an episode id alone names no
-/// row across shows.
+/// addressed by that same key — an episode id alone names no row across shows.
 #[test]
 fn a_podcasts_episode_row_selects_its_key_and_plays_the_episode_by_its_identity() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = podcasts_app();
     let key = episode_row_key(&mut app, "A Old");
-    let identity = GuiPodcastEpisodeId::new("show-a".to_string(), "a-old".to_string());
 
     assert_eq!(
         resolved(&mut app, &GuiListAct::Press(GuiRowKey::new(key.clone()))),
@@ -110,14 +109,19 @@ fn a_podcasts_episode_row_selects_its_key_and_plays_the_episode_by_its_identity(
         "a press picks the row by its branch-scoped key"
     );
     assert_eq!(
-        resolved(&mut app, &GuiListAct::Activate(GuiRowKey::new(key))),
+        resolved(&mut app, &GuiListAct::Activate(GuiRowKey::new(key.clone()))),
         Some(GuiLibraryCommand::Row {
             dest: GuiRowDestination::Podcasts { lib_idx: 1 },
             verb: GuiRowVerb::Play,
-            id: identity.encode(),
+            id: key,
         }),
-        "a double-click plays the episode the row names"
+        "a double-click plays the episode the row key names"
     );
+}
+
+/// The band row key the tree paints the show `show` under (design D3).
+fn band_key(show: &str) -> GuiRowKey {
+    GuiRowKey::new(PodcastGroupKey::new(show.to_owned()).row())
 }
 
 /// Contract (design D3): a category band names no episode, so a press and a
@@ -126,7 +130,7 @@ fn a_podcasts_episode_row_selects_its_key_and_plays_the_episode_by_its_identity(
 fn a_podcast_band_takes_no_press_and_no_menu() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = podcasts_app();
-    let band = GuiRowKey::new("podcast-group:show:show-a");
+    let band = band_key("show-a");
 
     assert_eq!(
         resolved(&mut app, &GuiListAct::Press(band.clone())),
@@ -153,10 +157,7 @@ fn the_podcast_rows_in_view_map_a_tree_row_to_its_canonical_identity() {
     assert_eq!(
         resolved(
             &mut app,
-            &GuiListAct::RowsInView(vec![
-                GuiRowKey::new(key),
-                GuiRowKey::new("podcast-group:show:show-a"),
-            ])
+            &GuiListAct::RowsInView(vec![GuiRowKey::new(key), band_key("show-a")])
         ),
         Some(GuiLibraryCommand::RowsInView {
             scope: GuiRowArtScope::Podcasts,

@@ -49,9 +49,9 @@ fn loading(state: &mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseStat
     ids
 }
 
-/// Commit the `Incoming` band's scope, the tree's open of every listed show
-/// (design D4 of `podcasts-grouped-tree-view`): a fresh state is closed, so a
-/// test that needs the every-show fan-out commits this first.
+/// Commit the every-show scope, the tree's open of every listed show (design
+/// D4 of `podcasts-grouped-tree-view`): a fresh state is closed, so a test that
+/// needs the every-show fan-out commits this first.
 fn open_incoming(app: &mut App) {
     app.set_audiobookshelf_podcast_scope(0, PodcastDetailScope::AllShows);
 }

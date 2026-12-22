@@ -4,7 +4,10 @@ use crate::bridge::frame::list::GuiRowKey;
 use crate::gui_core::gui_client_state::GuiClientState;
 use crate::gui_core::gui_library::collection::GuiCollectionSet;
 use crate::gui_core::gui_library::feeds_projection::GuiFeedEntryId;
-use crate::gui_core::gui_library::podcasts_projection::{self, GuiPodcastEpisodeId};
+use crate::gui_core::gui_library::launch::podcasts::PodcastTree;
+use crate::gui_core::gui_library::podcasts_projection::GuiPodcastEpisodeId;
+use crate::gui_core::gui_library::podcasts_projection::keys::{PodcastGroupKey, PodcastRowKey};
+use crate::gui_core::gui_library::tree_group::TreeGroupKind;
 use mbv_client_core::App;
 use mbv_client_core::state::events::LibraryFindTarget;
 
@@ -78,8 +81,9 @@ pub(super) fn settle_podcasts(
     }
 
     // Open the show's band and trigger its episode load if uncached.
-    gui.podcast_open_groups
-        .insert(lib_idx, Some(show_id.clone()));
+    PodcastTree::store(gui, |groups| {
+        groups.set(lib_idx, Some(PodcastGroupKey::new(show_id.clone())));
+    });
     if pending.started_loads.insert(format!("podcast:{show_id}")) {
         app.clear_audiobookshelf_detail_failed(lib_idx, Some(&show_id));
         crate::gui_core::gui_library::podcasts::commit_podcast_group_scope(app, gui, lib_idx);
@@ -93,8 +97,8 @@ pub(super) fn settle_podcasts(
         if !episodes.iter().any(|ep| ep.episode_id == episode_id) {
             return FindStep::Failed("Podcast episode is no longer in its show".into());
         }
-        let encoded = GuiPodcastEpisodeId::new(show_id.clone(), episode_id).encode();
-        let row_key = podcasts_projection::keys::show_episode(&show_id, &encoded);
+        let row_key =
+            PodcastRowKey::Show(GuiPodcastEpisodeId::new(show_id, episode_id)).to_string();
         gui.podcast_libs
             .entry(lib_idx)
             .or_default()

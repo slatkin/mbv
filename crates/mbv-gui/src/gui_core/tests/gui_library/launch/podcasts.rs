@@ -1,16 +1,21 @@
 //! A Podcasts library's launch entry (change `podcasts-grouped-tree-view` design
-//! D5; change `library-summary-panel` design D6): the tree's one open show band
-//! saves under the launch file's `Podcasts` collection target and the summary
-//! panel's rolling window in `incoming_windows`, an entry an older build wrote
-//! migrates to the show it checked, the retired `incoming` band opens nothing, a
-//! saved show waits for the show catalog, and a legacy raw episode pick
-//! normalizes to the branch-scoped row it names. The fixtures hold no
-//! Audiobookshelf client, so a restore's lazy load starts no request: that load
-//! is the data path's contract, and the restore runs the tree's own open.
+//! D5; change `library-summary-panel` design D6; change
+//! `unify-tree-group-state-and-podcast-keys` design D3): the tree's one open
+//! show band saves under the launch file's `Podcasts` collection target and the
+//! summary panel's rolling window in `incoming_windows`, a saved show waits for
+//! the show catalog, and a restore reads only the keys the current build writes.
+//! An entry an earlier build wrote restores nothing: its raw show id opens no
+//! band, and its raw or doubled-show episode pick picks no episode. The fixtures
+//! hold no Audiobookshelf client, so a restore's lazy load starts no request:
+//! that load is the data path's contract, and the restore runs the tree's own
+//! open.
 
 use super::*;
 use crate::gui_core::gui_library::podcasts::podcast_window;
+use crate::gui_core::gui_library::tree_group::saved_key;
+use crate::gui_core::gui_library::{PodcastGroupKey, PodcastRowKey, PodcastTree};
 use mbv_ui_model::feed::IncomingWindow;
+use rstest::rstest;
 
 /// The stub's podcast library id, the second Audiobookshelf library.
 const PODCASTS: &str = "lib-abs-podcasts";
@@ -33,7 +38,11 @@ fn podcasts_launch_app() -> App {
 
 /// The open show band the GUI holds for the stub's podcast library.
 fn open_podcast_group() -> Option<String> {
-    stub_gui_state(|gui| gui.podcast_open_groups.get(&1).cloned().flatten())
+    stub_gui_state(|gui| {
+        gui.podcast_open_groups
+            .open(1)
+            .map(|band| band.show_id().to_owned())
+    })
 }
 
 /// The `Recent` window the GUI holds for the stub's podcast library.
@@ -91,7 +100,8 @@ fn a_saved_podcast_open_group_restores() {
     let mut source = podcasts_launch_app();
     source.seed_active_tab_for_test(TabSelection::library(ServiceKind::Audiobookshelf, 1));
     stub_gui_state(|gui| {
-        gui.podcast_open_groups.insert(1, Some("show-b".to_owned()));
+        gui.podcast_open_groups
+            .set(1, Some(PodcastGroupKey::new("show-b".to_owned())));
     });
 
     let saved =
@@ -102,7 +112,12 @@ fn a_saved_podcast_open_group_restores() {
         entry.target,
         mbv_config::GuiLaunchCollectionTarget::Podcasts
     );
-    assert_eq!(entry.group_ids, ["show:show-b".to_string()].as_slice());
+    assert_eq!(
+        entry.group_ids,
+        [saved_key::<PodcastTree>(&PodcastGroupKey::new(
+            "show-b".to_owned()
+        ))]
+    );
 
     mbv_config::save_gui_launch_state(&saved).expect("the snapshot is written");
     let loaded = mbv_config::load_gui_launch_state().expect("the snapshot is read");
@@ -160,75 +175,34 @@ fn a_saved_podcast_incoming_window_restores() {
     );
 }
 
-/// Contract (design D5): the single raw show id an older build saved — the
-/// collection dropdown's one checked show — restores as that show open.
-#[test]
-fn a_legacy_checked_show_restores_as_that_show_open() {
+/// Contract (design D5, D6; change `unify-tree-group-state-and-podcast-keys`
+/// design D3): a restore opens the band only the saved key this build writes
+/// names, and every other shape opens none — an older build's raw show id, the
+/// retired library-wide `incoming` band the summary panel's `Recent` tab paints
+/// now, a several-show set, and no key at all, which is how the tree opens. A
+/// stale set therefore never opens a show the user did not pick.
+#[rstest]
+#[case::the_saved_show_key(&["show:show-b"], Some("show-b"))]
+#[case::an_earlier_builds_raw_show_id(&["show-b"], None)]
+#[case::the_retired_incoming_band(&["incoming"], None)]
+#[case::several_shows(&["show:show-a", "show:show-b"], None)]
+#[case::no_key(&[], None)]
+fn a_restore_opens_the_band_the_saved_key_names(
+    #[case] keys: &[&str],
+    #[case] expected: Option<&str>,
+) {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = podcasts_launch_app();
 
     assert!(restore_location(
         &mut app,
-        &podcasts_location(&["show-b"], mbv_config::GuiLaunchIncomingDays::Days7)
+        &podcasts_location(keys, mbv_config::GuiLaunchIncomingDays::Days7)
     ));
 
     assert_eq!(
         open_podcast_group(),
-        Some("show-b".to_owned()),
-        "the legacy checked show opens as its own band"
-    );
-}
-
-/// Contract (design D6): the retired `incoming` key names the library-wide band
-/// the summary panel paints now, so it opens no band and the tree restores
-/// all-closed — the panel paints that stream above the tree whatever the entry
-/// says.
-#[test]
-fn a_saved_incoming_band_restores_all_closed() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = podcasts_launch_app();
-
-    assert!(restore_location(
-        &mut app,
-        &podcasts_location(&["incoming"], mbv_config::GuiLaunchIncomingDays::Days7)
-    ));
-
-    assert_eq!(
-        open_podcast_group(),
-        None,
-        "the retired library-wide band opens no band"
-    );
-}
-
-/// Contract (design D5): the old `All` and an old several-show check restore
-/// every band closed, so a stale multi-show set never opens a show the user did
-/// not pick.
-#[test]
-fn an_old_all_or_multi_show_set_restores_all_closed() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut all = podcasts_launch_app();
-
-    assert!(restore_location(
-        &mut all,
-        &podcasts_location(&[], mbv_config::GuiLaunchIncomingDays::Days7)
-    ));
-    assert_eq!(open_podcast_group(), None, "the old All opens no band");
-
-    stub_gui_state(|state| {
-        *state = crate::gui_core::GuiClientState::new(false);
-    });
-    let mut several = podcasts_launch_app();
-    assert!(restore_location(
-        &mut several,
-        &podcasts_location(
-            &["show-a", "show-b"],
-            mbv_config::GuiLaunchIncomingDays::Days7
-        )
-    ));
-    assert_eq!(
-        open_podcast_group(),
-        None,
-        "several checked shows open no band"
+        expected.map(ToOwned::to_owned),
+        "the saved key opens its own band and no other shape opens one"
     );
 }
 
@@ -239,7 +213,8 @@ fn a_saved_show_waits_for_the_show_catalog() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = make_app_stub();
     app.seed_gui_abs_libraries_for_test();
-    let state = podcasts_location(&["show:show-b"], mbv_config::GuiLaunchIncomingDays::Days7);
+    let saved = saved_key::<PodcastTree>(&PodcastGroupKey::new("show-b".to_owned()));
+    let state = podcasts_location(&[saved.as_str()], mbv_config::GuiLaunchIncomingDays::Days7);
 
     assert!(
         !restore_location(&mut app, &state),
@@ -259,31 +234,62 @@ fn a_saved_show_waits_for_the_show_catalog() {
     );
 }
 
-/// Contract (design D5): a legacy raw episode pick normalizes to the
-/// branch-scoped row under its show's band, so a pick from before the tree keeps
-/// resolving.
-#[test]
-fn a_legacy_raw_episode_pick_normalizes_to_its_show_row() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let encoded =
-        crate::gui_core::GuiPodcastEpisodeId::new("show-a".into(), "ep-1".into()).encode();
-    let mut app = podcasts_launch_app();
-    let mut state = podcasts_location(&[], mbv_config::GuiLaunchIncomingDays::Days7);
-    state.picks = vec![mbv_config::GuiLaunchListPick {
+/// The episode pick a launch file holds for the stub's podcast library.
+fn podcast_pick(item_key: String) -> mbv_config::GuiLaunchListPick {
+    mbv_config::GuiLaunchListPick {
         destination: podcasts_identity(),
         scope: mbv_config::GuiLaunchPickScope::Primary,
-        item_key: encoded.clone(),
-    }];
+        item_key,
+    }
+}
+
+/// The row the stub `App`'s GUI holds picked for its podcast library.
+fn picked_podcast_row() -> Option<String> {
+    stub_gui_state(|gui| {
+        gui.podcast_libs
+            .get(&1)
+            .and_then(|selection| selection.picked_row.saved())
+            .cloned()
+    })
+}
+
+/// The episode both dropped-form picks name.
+fn episode() -> GuiPodcastEpisodeId {
+    GuiPodcastEpisodeId::new("show-a".into(), "ep-1".into())
+}
+
+/// The pick key an earlier build wrote for `episode` under `show`: the episode
+/// row's branch prefix, then the show id a second time, then the episode's
+/// encoding. This build writes no such key, so a saved pick holding one is a
+/// dropped form.
+fn an_earlier_builds_key(show: &str, episode: &GuiPodcastEpisodeId) -> String {
+    format!("podcast-show:{show}:{}", episode.encode())
+}
+
+/// Contract (change `unify-tree-group-state-and-podcast-keys` design D3): a
+/// Podcasts library restores only the episode pick the current build writes, its
+/// branch-scoped row key, so that pick restores and neither form an earlier
+/// build wrote does — the bare encoded identity and the key that doubled the
+/// show id before it. A dropped pick leaves the library as one with no saved
+/// pick, so the Hero shows no episode.
+#[rstest]
+#[case::the_current_row_key(PodcastRowKey::Show(episode()).to_string(), true)]
+#[case::an_earlier_builds_raw_identity(episode().encode(), false)]
+#[case::an_earlier_builds_doubled_show_key(an_earlier_builds_key("show-a", &episode()), false)]
+fn a_restore_installs_the_episode_pick_only_in_the_current_form(
+    #[case] item_key: String,
+    #[case] restored: bool,
+) {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = podcasts_launch_app();
+    let mut state = podcasts_location(&[], mbv_config::GuiLaunchIncomingDays::Days7);
+    state.picks = vec![podcast_pick(item_key.clone())];
 
     assert!(restore_location(&mut app, &state));
 
     assert_eq!(
-        stub_gui_state(|gui| gui
-            .podcast_libs
-            .get(&1)
-            .and_then(|selection| selection.picked_row.saved())
-            .cloned()),
-        Some(format!("podcast-show:show-a:{encoded}")),
-        "the legacy raw pick installs as its show's row key"
+        picked_podcast_row(),
+        restored.then_some(item_key),
+        "only the row key this build writes restores as the pick"
     );
 }

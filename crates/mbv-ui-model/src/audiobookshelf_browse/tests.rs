@@ -94,7 +94,6 @@ fn catalog_replacement_stages_until_commit_reconciles() {
     let mut state = AudiobookshelfBrowseState::new(library());
     state.append_page(1, 20, 2, vec![show("a", "A"), show("b", "B")]);
     state.selected_episode = Some(("b".into(), "b-one".into()));
-    state.detail_scope = PodcastDetailScope::Show("b".into());
 
     // Staging keeps the published catalog and selection while loading, and a
     // partial page is never treated as proof that an identity is gone.
@@ -140,11 +139,6 @@ fn catalog_replacement_stages_until_commit_reconciles() {
         "a still-present selection is kept"
     );
     assert_eq!(
-        state.detail_scope,
-        PodcastDetailScope::None,
-        "a vanished show's scope resets to closed"
-    );
-    assert_eq!(
         state.selected_episode, None,
         "a removed show's selected episode is reconciled away at commit"
     );
@@ -169,10 +163,9 @@ fn catalog_replacement_stages_until_commit_reconciles() {
 }
 
 #[test]
-fn commit_reconciles_the_detail_scope_and_failure_marks() {
+fn commit_prunes_failure_marks_to_surviving_shows() {
     let mut state = AudiobookshelfBrowseState::new(library());
     state.append_page(1, 20, 2, vec![show("a", "A"), show("b", "B")]);
-    state.detail_scope = PodcastDetailScope::Show("b".into());
     state.detail_failed_ids = HashSet::from(["a".to_owned(), "b".to_owned()]);
 
     let request = state.begin_catalog_replacement();
@@ -180,14 +173,29 @@ fn commit_reconciles_the_detail_scope_and_failure_marks() {
     assert!(state.commit_catalog_replacement(request));
 
     assert_eq!(
-        state.detail_scope,
-        PodcastDetailScope::None,
-        "a show scope whose show disappeared resets to closed"
-    );
-    assert_eq!(
         state.detail_failed_ids,
         HashSet::from(["a".to_owned()]),
         "failure marks are pruned to the surviving shows"
+    );
+}
+
+#[test]
+fn a_committed_show_scope_outlives_its_show() {
+    let mut state = AudiobookshelfBrowseState::new(library());
+    state.append_page(1, 20, 2, vec![show("a", "A"), show("b", "B")]);
+    // One writer (change `unify-tree-group-state-and-podcast-keys` design D4):
+    // the GUI Client commits the scope, so the catalog commit reads it and
+    // never closes it.
+    state.detail_scope = PodcastDetailScope::Show("b".into());
+
+    let request = state.begin_catalog_replacement();
+    assert!(state.append_replacement_page(request, 0, 20, 1, vec![show("a", "A")]));
+    assert!(state.commit_catalog_replacement(request));
+
+    assert_eq!(
+        state.detail_scope,
+        PodcastDetailScope::Show("b".into()),
+        "a catalog that dropped the show leaves the committed scope alone"
     );
 }
 
@@ -209,6 +217,53 @@ fn episode_by_identity_resolves_across_shows_and_requires_both_ids() {
     assert!(state.episode_by_identity("c", "shared").is_none());
 }
 
+fn progress(
+    show: &str,
+    id: &str,
+    current_time_seconds: f64,
+    is_finished: bool,
+) -> AudiobookshelfProgress {
+    AudiobookshelfProgress {
+        library_item_id: show.into(),
+        episode_id: id.into(),
+        current_time_seconds,
+        is_finished,
+    }
+}
+
+#[test]
+fn episode_progress_keeps_one_episode_id_apart_per_show() {
+    let mut state = AudiobookshelfBrowseState::new(library());
+    state.set_episode_progress(
+        "a".into(),
+        "shared".into(),
+        progress("a", "shared", 60.0, false),
+    );
+    state.set_episode_progress(
+        "b".into(),
+        "shared".into(),
+        progress("b", "shared", 120.0, true),
+    );
+
+    assert_eq!(
+        state
+            .episode_progress("a", "shared")
+            .map(|progress| progress.current_time_seconds),
+        Some(60.0),
+        "the same episode id on two shows stays isolated by show identity"
+    );
+    assert_eq!(
+        state
+            .episode_progress("b", "shared")
+            .map(|progress| progress.current_time_seconds),
+        Some(120.0)
+    );
+    assert!(state.has_episode_progress("a", "shared"));
+    assert!(state.has_episode_progress("b", "shared"));
+    assert!(state.episode_progress("c", "shared").is_none());
+    assert!(!state.has_episode_progress("c", "shared"));
+}
+
 #[test]
 fn filters_completed_progress_and_treats_partial_as_unplayed() {
     let mut state = AudiobookshelfBrowseState::new(library());
@@ -221,8 +276,9 @@ fn filters_completed_progress_and_treats_partial_as_unplayed() {
             episode("a", "missing"),
         ],
     );
-    state.progress.insert(
-        ("a".into(), "finished".into()),
+    state.set_episode_progress(
+        "a".into(),
+        "finished".into(),
         AudiobookshelfProgress {
             library_item_id: "a".into(),
             episode_id: "finished".into(),
@@ -230,8 +286,9 @@ fn filters_completed_progress_and_treats_partial_as_unplayed() {
             is_finished: true,
         },
     );
-    state.progress.insert(
-        ("a".into(), "partial".into()),
+    state.set_episode_progress(
+        "a".into(),
+        "partial".into(),
         AudiobookshelfProgress {
             library_item_id: "a".into(),
             episode_id: "partial".into(),

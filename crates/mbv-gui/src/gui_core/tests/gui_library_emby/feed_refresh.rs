@@ -100,7 +100,7 @@ fn requests_carrying(http: &MockHttp, needles: &[&str]) -> usize {
 fn open_painted_group(folder_id: &str) {
     crate::gui_core::test_support::stub_gui_state(|gui| {
         gui.emby_feed_open_groups
-            .insert(0, Some(GuiEmbyFeedGroup::Folder(folder_id.to_string())));
+            .set(0, Some(GuiEmbyFeedGroup::Folder(folder_id.to_string())));
     });
 }
 

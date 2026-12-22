@@ -17,8 +17,9 @@ fn shelf_cache_hit_carries_browse_progress() {
             cover_path: None,
         }],
     );
-    app.audiobookshelf_browse[0].progress.insert(
-        ("show-a".into(), "episode-1".into()),
+    app.audiobookshelf_browse[0].set_episode_progress(
+        "show-a".into(),
+        "episode-1".into(),
         mbv_audiobookshelf::AudiobookshelfProgress {
             library_item_id: "show-a".into(),
             episode_id: "episode-1".into(),

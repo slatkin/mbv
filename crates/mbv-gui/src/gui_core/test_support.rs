@@ -368,8 +368,10 @@ pub(crate) fn gui_podcast_select(
     lib_idx: usize,
     target: &mbv_ui_msg::PodcastEpisodeTarget,
 ) {
-    let encoded = crate::gui_core::gui_library::GuiPodcastEpisodeId::from(target).encode();
-    let row = format!("podcast-show:{}:{encoded}", target.library_item_id());
+    let row = crate::gui_core::gui_library::PodcastRowKey::Show(
+        crate::gui_core::gui_library::GuiPodcastEpisodeId::from(target),
+    )
+    .to_string();
     apply_gui_library_command(
         app,
         crate::gui_core::GuiLibraryCommand::Row {

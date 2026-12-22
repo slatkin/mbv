@@ -16,28 +16,19 @@
 //! Every step is a free function over the `App` the GUI core owns and the GUI
 //! Client's own state beside it, with the `GuiCore` entry as a one-line call
 //! (design D4 of `add-gui-library-panel`).
+//!
+//! The store, the launch entry, and the restore guard are the shared open-group
+//! lifecycle's (change `unify-tree-group-state-and-podcast-keys` design D2), run
+//! over [`FeedTree`]; this module keeps the tree's own open and reads.
 
 use mbv_client_core::App;
 use mbv_ui_model::feed::FeedHomeVideoSelection;
 
+use super::FeedTree;
 use super::favourites;
 use super::request::GuiSectionRequest;
+use super::tree_group::{GroupKey, TreeGroupKind, row_key, row_of, saved_key};
 use crate::gui_core::gui_client_state::GuiClientState;
-
-/// The prefix every folder band's row key carries.
-pub(in crate::gui_core::gui_library) const FOLDER_KEY_PREFIX: &str = "emby-feed-group:folder:";
-
-/// The `Incoming` band's key in the GUI launch file: a band the summary panel
-/// paints now, which restores every band closed (change `library-summary-panel`
-/// design D6).
-const SAVED_INCOMING: &str = "incoming";
-
-/// The `Favourites` band's key in the GUI launch file, which restores every
-/// band closed for the same reason.
-const SAVED_FAVOURITES: &str = "favourites";
-
-/// The prefix every saved folder band's key carries.
-const SAVED_FOLDER_PREFIX: &str = "folder:";
 
 /// One top-level category band of a feed-view library's tree (change
 /// `homevideos-grouped-tree-view` design D5; change `library-summary-panel`
@@ -54,9 +45,7 @@ impl GuiEmbyFeedGroup {
     /// category band (a video row).
     #[must_use]
     pub fn from_key(key: &str) -> Option<Self> {
-        key.strip_prefix(FOLDER_KEY_PREFIX)
-            .filter(|id| !id.is_empty())
-            .map(|id| Self::Folder(id.to_string()))
+        row_of::<FeedTree>(key)
     }
 
     /// The band's tree row key (change `homevideos-grouped-tree-view` design
@@ -64,9 +53,7 @@ impl GuiEmbyFeedGroup {
     /// band row it opens are one key.
     #[must_use]
     pub fn row_key(&self) -> String {
-        match self {
-            Self::Folder(id) => format!("{FOLDER_KEY_PREFIX}{id}"),
-        }
+        row_key::<FeedTree>(self)
     }
 
     /// The band's key in the GUI launch file (change
@@ -76,9 +63,7 @@ impl GuiEmbyFeedGroup {
     /// depends on the tree's key grammar.
     #[must_use]
     pub fn saved_key(&self) -> String {
-        match self {
-            Self::Folder(id) => format!("{SAVED_FOLDER_PREFIX}{id}"),
-        }
+        saved_key::<FeedTree>(self)
     }
 
     /// The feed cache target the band paints: that folder's list.
@@ -90,46 +75,26 @@ impl GuiEmbyFeedGroup {
     }
 }
 
-/// The group `lib_idx` has open (change `homevideos-grouped-tree-view` design
-/// D5): `None` while every group is closed, which is how the tree opens.
-#[must_use]
-pub(crate) fn open_group(gui: &GuiClientState, lib_idx: usize) -> Option<&GuiEmbyFeedGroup> {
-    gui.emby_feed_open_groups.get(&lib_idx)?.as_ref()
-}
+impl GroupKey for GuiEmbyFeedGroup {
+    /// The root folder's stable Service id: the id both of the band's forms
+    /// carry.
+    fn id(&self) -> &str {
+        match self {
+            Self::Folder(id) => id,
+        }
+    }
 
-/// The group a saved launch entry names (change `homevideos-grouped-tree-view`
-/// design D6), migrating an entry an older build wrote: the dropdown this tree
-/// replaced saved the library's checked root folders, `[raw_id]` when exactly
-/// one folder was checked and nothing when `All` or several were, so a single
-/// root folder this build still knows opens that folder and every other saved
-/// set opens every group closed. An entry naming `incoming` or `favourites`
-/// names a band the summary panel paints now, so it opens no band either
-/// (change `library-summary-panel` design D6).
-#[must_use]
-pub(crate) fn saved_group(app: &App, lib_idx: usize, keys: &[String]) -> Option<GuiEmbyFeedGroup> {
-    let [key] = keys else {
-        // An empty set was the old `All`, and a set of two or more was the old
-        // multi-folder check: both open no group.
-        return None;
-    };
-    match key.as_str() {
-        SAVED_INCOMING | SAVED_FAVOURITES => None,
-        // An entry written before this tree holds the raw root folder id.
-        saved => saved_folder(
-            app,
-            lib_idx,
-            saved.strip_prefix(SAVED_FOLDER_PREFIX).unwrap_or(saved),
-        ),
+    fn from_id(id: String) -> Self {
+        Self::Folder(id)
     }
 }
 
-/// The folder band `id` opens, or nothing when the library's landed root
-/// listing no longer names it (design D6). A listing that has not landed names
-/// nothing stale, so the saved folder stands, and the tree's own fetch gate
-/// drops it if the listing later loses it.
-fn saved_folder(app: &App, lib_idx: usize, id: &str) -> Option<GuiEmbyFeedGroup> {
-    (!id.is_empty() && super::emby::emby_folder_known(app, lib_idx, id))
-        .then(|| GuiEmbyFeedGroup::Folder(id.to_owned()))
+/// The group `lib_idx` has open (change `homevideos-grouped-tree-view` design
+/// D5; change `unify-tree-group-state-and-podcast-keys` design D2): `None` while
+/// every group is closed, which is how the tree opens.
+#[must_use]
+pub(crate) fn open_group(gui: &GuiClientState, lib_idx: usize) -> Option<&GuiEmbyFeedGroup> {
+    gui.emby_feed_open_groups.open(lib_idx)
 }
 
 /// Open `group` in `lib_idx`'s tree, or close every group (change
@@ -150,7 +115,7 @@ pub(crate) fn open_emby_feed_group(
     if let Some(target) = group.as_ref().map(GuiEmbyFeedGroup::target) {
         clear_feed_claim_failure(gui, lib_idx, &target);
     }
-    gui.emby_feed_open_groups.insert(lib_idx, group);
+    FeedTree::store(gui, |groups| groups.set(lib_idx, group));
     super::emby::ensure_emby_feed_fetch(app, gui, lib_idx);
 }
 

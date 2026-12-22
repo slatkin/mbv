@@ -29,12 +29,13 @@ use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryTab};
 use crate::gui_core::GuiDestinationKind;
 use crate::gui_core::gui_client_state::GuiClientState;
+use crate::gui_core::gui_library::artwork::{GuiRowArt, catalog_show_row_source, row_art};
 use crate::gui_core::gui_library::launch::destinations::destination_identity;
 use crate::gui_core::gui_library::podcasts::podcast_window;
 use crate::gui_core::gui_library::summary::{self, Category};
 
-use super::super::keys;
-use super::{EpisodePlace, EpisodeRow, episode_identity, episode_row, episodes_of, newest_first};
+use super::super::keys::PodcastRowKey;
+use super::{EpisodePlace, EpisodeRow, episode_row, episodes_of, newest_first};
 
 /// The Podcasts summary panel (design D4): `Recent`, carrying the destination's
 /// rolling-window switch. `None` while the destination names no library, which
@@ -45,25 +46,33 @@ pub(super) fn frame(app: &App, gui: &GuiClientState, lib_idx: usize) -> Option<G
     let layout = summary::row_layout(state);
     let window = podcast_window(app, gui, lib_idx);
     let browse = app.audiobookshelf_browse_state(lib_idx)?;
-    // The parent show of every card: built one time, so a card reads its show
-    // rather than scanning the published show list.
-    let shows_by_id: HashMap<&str, &AudiobookshelfShow> = browse
+    // The parent show of every card and the art that show reads, one entry per
+    // show: built one time, so no card scans the published show list and every
+    // card of one show paints the show's one art value (design D5).
+    let shows: HashMap<&str, (&AudiobookshelfShow, GuiRowArt)> = browse
         .shows
         .iter()
-        .map(|show| (show.library_item_id.as_str(), show))
+        .map(|show| {
+            let art = row_art(app, layout, catalog_show_row_source(show).as_ref());
+            (show.library_item_id.as_str(), (show, art))
+        })
         .collect();
+    // A card whose show the catalog no longer lists reads no source (design D5).
+    let unlisted: (Option<&AudiobookshelfShow>, GuiRowArt) = (None, row_art(app, layout, None));
     let rows = recent_episodes(browse, window, current_time_secs())
         .into_iter()
         .map(|episode| {
+            let (show, art) = shows
+                .get(episode.library_item_id.as_str())
+                .map_or((unlisted.0, &unlisted.1), |(show, art)| (Some(*show), art));
             episode_row(
-                app,
                 browse,
                 EpisodeRow {
-                    show: shows_by_id.get(episode.library_item_id.as_str()).copied(),
+                    art: art.clone(),
+                    show,
                     episode,
-                    key: keys::recent_episode(&episode_identity(episode)),
+                    key: PodcastRowKey::recent_row(&episode.library_item_id, &episode.episode_id),
                     place: EpisodePlace::Card,
-                    layout,
                 },
             )
         })
