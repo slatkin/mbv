@@ -109,6 +109,27 @@ pub(super) struct LibraryRail {
     pub(super) fallback_height: f32,
 }
 
+/// The rail's mount beside the Library column (design D3 of
+/// `add-miniview-navigation-rail`), while the window root's gate says the
+/// miniview paints one, and none otherwise. `library_column` below takes it as
+/// the row it mounts the rail in; the rail's section presses report through
+/// `bar`, the toolbar's own facts.
+#[must_use]
+pub(super) fn library_rail_mount(
+    mounts: bool,
+    facts: RailFacts,
+    bar: LibraryTopBarProps,
+    height: Signal<Option<f32>>,
+    fallback_height: f32,
+) -> Option<LibraryRail> {
+    mounts.then_some(LibraryRail {
+        facts,
+        bar,
+        height,
+        fallback_height,
+    })
+}
+
 /// The Library panel's slot (design D8): the Playlists or Snapcast screen while
 /// one shows, the active destination's Library panel while the window holds one,
 /// and nothing otherwise. The Queue divider and the Queue column mount after it.
@@ -199,13 +220,15 @@ pub(super) fn queue_divider(
 }
 
 /// The window facts the Queue panel's mount takes from the root (design D7
-/// *Rail*, D10): whether the Library panel shows beside the Queue, and whether
-/// the window is pinned.
+/// *Rail*, D10): whether the Library panel shows beside the Queue, whether the
+/// window is pinned, the reduced Mini tab bar while the toolbar sits here, and
+/// whether the miniview's rail mounts in this column.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct QueueFacts {
     pub(super) library_visible: bool,
     pub(super) pinned: bool,
     pub(super) mini_bar: Option<LibraryTopBarProps>,
+    pub(super) rail: bool,
 }
 
 /// The Queue column's mount (design D8): the Player panel over the measured
@@ -236,6 +259,7 @@ pub(super) fn queue_column(
                 library_visible: facts.library_visible,
                 pinned: facts.pinned,
                 mini_bar: facts.mini_bar,
+                rail: facts.rail,
             }
         }
     }

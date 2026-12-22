@@ -24,9 +24,10 @@
 //! `add-miniview-navigation-rail`): beside the queue box, under the toolbar and
 //! above the footer, and beside the whole compact strip at full height. The
 //! third, beside the Library column, paints the same [`rail`] from the window
-//! root. The rail mounts exactly while the toolbar itself sits in this column
-//! (`mini_bar`), because that is the fact that puts the queue in the miniview;
-//! it takes its sections from the toolbar's own facts, and its height from the
+//! root. The rail mounts while the toolbar sits in this column (`mini_bar`) and
+//! the window root's gate says the miniview paints it (`rail`): the pinned Full
+//! view with no Library content keeps the toolbar here and paints no rail. The
+//! rail takes its sections from the toolbar's own facts, and its height from the
 //! row its mount measures, so the slots it counts are the slots that fit.
 
 mod divider;
@@ -74,6 +75,12 @@ pub struct PanelProps {
     /// alone in Mini view so the artwork stays flush with the window border.
     #[props(default)]
     pub mini_bar: Option<LibraryTopBarProps>,
+    /// Whether the miniview's navigation rail mounts in this column (design D3
+    /// of `add-miniview-navigation-rail`), as the window root's gate decides. It
+    /// stays apart from `mini_bar`, which keeps the toolbar: the pinned Full
+    /// view with no Library content paints the toolbar here and no rail.
+    #[props(default)]
+    pub rail: bool,
 }
 
 /// The toggles the panel paints: the collapse applies while the Library panel
@@ -161,6 +168,13 @@ pub fn Panel(props: PanelProps) -> Element {
     // The art the panel's states adopt (design D7).
     let art = sections.playback.cloned().artwork;
 
+    // The bar the rail mounts on: the toolbar's own props, while the window
+    // root's gate mounts the rail in this column. The collapsed state paints no
+    // rail at all (`rail::CollapsedRail` takes no bar), so the collapse wins
+    // over this mount by construction.
+    let bar = props.mini_bar.as_ref();
+    let rail_bar = if props.rail { bar } else { None };
+
     match layout {
         GuiPanelState::Rail => {
             // The collapsed rail (`z`): the ring, the transport, the
@@ -178,14 +192,13 @@ pub fn Panel(props: PanelProps) -> Element {
             // miniview's rail takes the whole column height beside the strip
             // and the toolbar (design D3).
             let attrs = style::frame_attrs(layout);
-            let bar = props.mini_bar.as_ref();
             rsx! {
                 div {
                     style: style::panel_style(),
                     ..attrs,
                     div {
                         class: "flex min-h-0 min-w-0 flex-1",
-                        if let Some(bar) = bar {
+                        if let Some(bar) = rail_bar {
                             {rail(rail_facts(&sections), bar, props.container.height)}
                         }
                         div {
@@ -215,7 +228,6 @@ pub fn Panel(props: PanelProps) -> Element {
             // queue box, under the toolbar and above the footer, so its height
             // is this row's (design D3).
             let attrs = style::frame_attrs(state);
-            let bar = props.mini_bar.as_ref();
             rsx! {
                 div {
                     style: style::panel_style(),
@@ -236,7 +248,7 @@ pub fn Panel(props: PanelProps) -> Element {
                     div {
                         class: "flex min-h-0 min-w-0 flex-1",
                         onresize: rail_resize,
-                        if let Some(bar) = bar {
+                        if let Some(bar) = rail_bar {
                             {rail(rail_facts(&sections), bar, queue_rail_height)}
                         }
                         div {

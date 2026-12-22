@@ -452,6 +452,7 @@ fn mount_app(props: MountProps) -> Element {
             Panel {
                 container,
                 mini_bar: toolbar.then(bar_props),
+                rail: toolbar,
             }
         }
     }

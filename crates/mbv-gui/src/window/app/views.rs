@@ -79,26 +79,56 @@ pub(crate) fn library_column_shows(
     panel_shows && (arrangement != GuiArrangement::Mini || view == MiniView::Library)
 }
 
-/// Whether the navigation rail mounts beside the Library column (design D3 of
-/// `add-miniview-navigation-rail`; spec *The miniview shows a navigation
-/// rail*): in the miniview, while that column shows, and never on the Full view
-/// or while the panel is collapsed to its own rail. The rail takes 52 px of the
-/// column at all times, so no rail action changes the queue's size.
+/// Whether the pinned window shows the Full view, which paints no rail beside
+/// either column (design D3 of `add-miniview-navigation-rail`).
 #[must_use]
-pub(crate) fn library_rail_shows(
-    arrangement: GuiArrangement,
-    pin: PinState,
-    library_visible: bool,
-    collapsed: bool,
-) -> bool {
-    let full_view = matches!(
+fn full_view(pin: PinState) -> bool {
+    matches!(
         pin,
         PinState::Pinned {
             view: PinnedView::Full,
             ..
         }
-    );
-    arrangement == GuiArrangement::Mini && library_visible && !full_view && !collapsed
+    )
+}
+
+/// Whether the navigation rail mounts beside the Library column (design D3 of
+/// `add-miniview-navigation-rail`; spec *The miniview shows a navigation
+/// rail*): in the miniview, while that column shows, and never on the Full view
+/// or while the panel is collapsed to its own rail. The rail takes 52 px of the
+/// column at all times, so no rail action changes the queue's size.
+///
+/// `queue_visible` is the Queue column's own fact, and it is what decides
+/// whether the collapsed rail paints at all: that rail is the Queue panel's, so
+/// a window collapsed with no Queue column beside it paints no rail to be hidden
+/// for. Hiding our rail on the bare collapse toggle would leave the Mini Library
+/// view — no tab strip there — with no way back to the Queue.
+#[must_use]
+pub(crate) fn library_rail_shows(
+    arrangement: GuiArrangement,
+    pin: PinState,
+    library_visible: bool,
+    queue_visible: bool,
+    collapsed: bool,
+) -> bool {
+    // The panel's own collapse gate (`library_visible || pinned`) holds whenever
+    // this rail mounts, so the toggle alone decides beside a mounted Queue
+    // column.
+    let collapsed_rail_paints = collapsed && queue_visible;
+    arrangement == GuiArrangement::Mini
+        && library_visible
+        && !full_view(pin)
+        && !collapsed_rail_paints
+}
+
+/// Whether the navigation rail mounts beside the Queue column (the same
+/// requirement): in the miniview, and never on the Full view, which has no rail
+/// even while no Library content stands beside the Queue. The column's other
+/// mounting fact — the toolbar sits in it — is the root's `mini_bar`, read
+/// apart from this one, because the Full view keeps that toolbar.
+#[must_use]
+pub(crate) fn queue_rail_shows(pin: PinState) -> bool {
+    !full_view(pin)
 }
 
 /// The window's answer to a header press (design D8, D7 *Header*). A

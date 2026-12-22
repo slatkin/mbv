@@ -56,12 +56,12 @@ use crate::window::{input, resize};
 use drain::{Drain, use_window_drain};
 use pinned_pick::use_pinned_pick_effects;
 use render::{
-    LibraryRail, QueueFacts, SlotScreen, library_column, overlay_layer, queue_column,
+    QueueFacts, SlotScreen, library_column, library_rail_mount, overlay_layer, queue_column,
     queue_divider, top_bar, top_bar_props,
 };
 use views::{
     MiniView, destination_pressed, header_facts, header_screen, library_column_shows,
-    library_rail_shows, painted_view, queue_column_shows, rail_facts,
+    library_rail_shows, painted_view, queue_column_shows, queue_rail_shows, rail_facts,
 };
 
 /// The generated stylesheet (D11): `make gui-css` builds it from
@@ -540,14 +540,10 @@ pub fn App() -> Element {
         drag_session.hover().is_some(),
     );
 
-    // Keep the Queue artwork flush with the top window border in every mode:
-    // - In wider two-column modes (Wide/Narrow with Queue + Library), the tab
-    //   bar sits only above the Library & Hero column.
-    // - In Mini / single-column Queue view, the reduced Mini tab bar sits
-    //   inside the Queue panel below the playback/title block and above the
-    //   queue toolbar.
-    // - In Settings or Mini Library view, the tab bar spans the top of the
-    //   window.
+    // Keep the Queue artwork flush with the top window border: two columns put
+    // the tab bar only above the Library & Hero column, the Queue alone puts the
+    // reduced Mini tab bar inside the Queue panel above the queue toolbar, and
+    // Settings or the Mini Library view spans it across the top of the window.
     let top_bar_in_library = !settings_open && two_columns;
     let top_bar_in_queue = !settings_open && !two_columns && queue_visible;
     let mini_bar = arrangement == GuiArrangement::Mini;
@@ -562,26 +558,27 @@ pub fn App() -> Element {
     });
     // The rail beside the Library column (design D3 of
     // `add-miniview-navigation-rail`): the Mini Library view and the pinned Queue
-    // view's Mini browse, and never the Full view or the collapsed rail. The
-    // column sits under the window header, which the window state does not
-    // measure, so the row this mounts measures its own height; the panel row's
-    // measured height stands in until the first measurement lands.
+    // view's Mini browse, never the Full view or a painted collapsed rail.
     let library_rail_height: Signal<Option<f32>> = use_signal(|| None);
-    let library_rail =
-        library_rail_shows(arrangement, pin, library_visible, panel.collapsed).then(|| {
-            LibraryRail {
-                facts: rail_facts(&sections),
-                bar: top_bar_props(
-                    header.clone(),
-                    screen,
-                    true,
-                    queue_active,
-                    on_destination_opened,
-                ),
-                height: library_rail_height,
-                fallback_height: container_size.height,
-            }
-        });
+    let library_rail = library_rail_mount(
+        library_rail_shows(
+            arrangement,
+            pin,
+            library_visible,
+            queue_visible,
+            panel.collapsed,
+        ),
+        rail_facts(&sections),
+        top_bar_props(
+            header.clone(),
+            screen,
+            true,
+            queue_active,
+            on_destination_opened,
+        ),
+        library_rail_height,
+        container_size.height,
+    );
 
     rsx! {
         {root_style_element()}
@@ -717,6 +714,7 @@ pub fn App() -> Element {
                                     library_visible,
                                     pinned,
                                     mini_bar: queue_mini_bar,
+                                    rail: queue_rail_shows(pin),
                                 },
                             )}
                             if two_columns && !panel.collapsed {

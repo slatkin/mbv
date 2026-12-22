@@ -1,8 +1,7 @@
-//! Headless tests of the miniview's rail beside the Library column
-//! (`add-miniview-navigation-rail` design D3): the gate that mounts it, and the
-//! row it paints in beside the column. The other two mounts are PANEL BASE's
-//! tests (`components/panel/tests.rs`). No test opens a window, sleeps, or
-//! reaches the core.
+//! Headless tests of the miniview's rail (`add-miniview-navigation-rail` design
+//! D3): the two gates that mount it beside a column, the row it paints in
+//! beside each, and the three states the requirement says paint none. No test
+//! opens a window, sleeps, or reaches the core.
 
 use std::sync::Arc;
 use std::sync::mpsc;
@@ -14,8 +13,9 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use mbv_config::GuiPanelWidths;
 
 use super::super::SnapcastToggleFacts;
-use super::super::render::{LibraryRail, library_column};
-use super::super::views::{MiniView, RailFacts, library_rail_shows};
+use super::super::render::{LibraryRail, QueueFacts, library_column, queue_column};
+use super::super::views::{MiniView, RailFacts, library_rail_shows, queue_rail_shows};
+use crate::bridge::layout::LayoutSize;
 use crate::core_thread::CoreInput;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
@@ -36,6 +36,13 @@ use crate::window::test_fixture::poll_until_idle;
 /// column's row reports its own.
 const ROW_HEIGHT: f32 = 800.0;
 
+/// The Queue column's container as the root measures it: the expanded
+/// artboard's size, so the panel paints the queue box the rail mounts beside.
+const QUEUE_COLUMN_CONTAINER: LayoutSize = LayoutSize {
+    width: 400.0,
+    height: 800.0,
+};
+
 /// The pinned window's Full view: both columns under the header, so no rail
 /// mounts beside either.
 const FULL_VIEW: PinState = PinState::Pinned {
@@ -46,24 +53,58 @@ const FULL_VIEW: PinState = PinState::Pinned {
 /// Contract (`add-miniview-navigation-rail` spec *The miniview shows a
 /// navigation rail*; design D3): the rail mounts beside the Library column in
 /// the miniview alone — the Narrow and Wide arrangements paint neither column's
-/// rail, the Full view paints none, and the collapsed rail paints none.
+/// rail, the Full view paints none, and it hides only beside a painted collapsed
+/// rail. The collapse toggle alone hides nothing: the Mini Library view has no
+/// tab strip, so a hidden rail there would leave the Queue unreachable
+/// (commits 64d44b2aa, db546d356).
 #[rstest::rstest]
-#[case::the_mini_library_view(GuiArrangement::Mini, PinState::Unpinned, true, false, true)]
-#[case::the_narrow_arrangement(GuiArrangement::Narrow, PinState::Unpinned, true, false, false)]
-#[case::the_full_view(GuiArrangement::Mini, FULL_VIEW, true, false, false)]
-#[case::the_collapsed_rail(GuiArrangement::Mini, PinState::Unpinned, true, true, false)]
-#[case::the_queue_view(GuiArrangement::Mini, PinState::Unpinned, false, false, false)]
+#[case::the_mini_library_view(GuiArrangement::Mini, PinState::Unpinned, true, false, false, true)]
+#[case::the_narrow_arrangement(
+    GuiArrangement::Narrow,
+    PinState::Unpinned,
+    true,
+    true,
+    false,
+    false
+)]
+#[case::the_full_view(GuiArrangement::Mini, FULL_VIEW, true, true, false, false)]
+#[case::the_collapsed_rail(GuiArrangement::Mini, PinState::Unpinned, true, true, true, false)]
+#[case::the_collapsed_toggle_beside_no_queue_column(
+    GuiArrangement::Mini,
+    PinState::Unpinned,
+    true,
+    false,
+    true,
+    true
+)]
+#[case::the_queue_view(GuiArrangement::Mini, PinState::Unpinned, false, true, false, false)]
 fn the_rail_mounts_beside_the_library_column_in_the_miniview_alone(
     #[case] arrangement: GuiArrangement,
     #[case] pin: PinState,
     #[case] library_visible: bool,
+    #[case] queue_visible: bool,
     #[case] collapsed: bool,
     #[case] expected: bool,
 ) {
     assert_eq!(
-        library_rail_shows(arrangement, pin, library_visible, collapsed),
+        library_rail_shows(arrangement, pin, library_visible, queue_visible, collapsed),
         expected
     );
+}
+
+/// Contract (the same requirement, its Full view scenario; design D3): the rail
+/// mounts beside the Queue column in the miniview alone, so the pinned Full view
+/// — which still paints the toolbar inside that column while no Library content
+/// stands beside it — mounts no rail there.
+#[rstest::rstest]
+#[case::the_pinned_full_view(FULL_VIEW, false)]
+#[case::the_pinned_queue_view(PinState::queue_view(MiniView::Queue), true)]
+#[case::the_unpinned_window(PinState::Unpinned, true)]
+fn the_queue_rail_mounts_outside_the_pinned_full_view(
+    #[case] pin: PinState,
+    #[case] expected: bool,
+) {
+    assert_eq!(queue_rail_shows(pin), expected);
 }
 
 /// The times the fixture drives: a frozen monotonic clock.
@@ -109,18 +150,11 @@ fn bar_props() -> LibraryTopBarProps {
     }
 }
 
-/// The fixture root's props: whether the root mounts the rail beside the column,
-/// as its own gate decides, and whether the column paints the pinned Queue
-/// view's Library pick.
-#[derive(Clone, Copy)]
-struct ColumnProps {
-    mount: bool,
-    mini_browse: bool,
-}
-
-/// The root of the column fixture: the Library column over the contexts `App`
-/// provides it, with the rail's mount or without it.
-fn column_app(props: ColumnProps) -> Element {
+/// The contexts `App` provides its columns before it paints them: the core
+/// link, the layout reporter, the sections, the list map, the menu anchor, the
+/// clock, the playhead, the art events, the timers, the widths, and the Library
+/// store. It hands back the sections, which the Library store shares.
+fn window_contexts() -> Sections {
     let (sender, _core) = mpsc::channel::<CoreInput>();
     let link = CoreLink::new(sender);
     provide_context(CoreLink::clone(&link));
@@ -148,6 +182,22 @@ fn column_app(props: ColumnProps) -> Element {
             Arc::clone(&clock),
         )
     }));
+    sections
+}
+
+/// The fixture root's props: whether the root mounts the rail beside the column,
+/// as its own gate decides, and whether the column paints the pinned Queue
+/// view's Library pick.
+#[derive(Clone, Copy)]
+struct ColumnProps {
+    mount: bool,
+    mini_browse: bool,
+}
+
+/// The root of the Library column fixture: the Library column over the contexts
+/// `App` provides it, with the rail's mount or without it.
+fn column_app(props: ColumnProps) -> Element {
+    window_contexts();
     let height = use_signal(|| None);
     let mount = props.mount.then(|| LibraryRail {
         facts: RailFacts {
@@ -177,8 +227,56 @@ fn column_app(props: ColumnProps) -> Element {
 /// One mounted Library column in the miniview, with the rail's mount or
 /// without it, over the panel row's height.
 fn built_column(mount: bool, mini_browse: bool) -> DioxusDocument {
+    built(VirtualDom::new_with_props(
+        column_app,
+        ColumnProps { mount, mini_browse },
+    ))
+}
+
+/// The fixture root's props: the pin state the root's rail gate reads.
+#[derive(Clone, Copy)]
+struct QueueProps {
+    pin: PinState,
+}
+
+/// The root of the Queue column fixture: the pinned window's Queue column, over
+/// the same contexts, with the facts the pinned Full view hands it while no
+/// Library content stands beside it — the toolbar inside the column, and the
+/// root's rail gate.
+fn queue_app(props: QueueProps) -> Element {
+    window_contexts();
+    let container = use_signal(|| QUEUE_COLUMN_CONTAINER);
+    let facts = QueueFacts {
+        library_visible: false,
+        pinned: true,
+        mini_bar: Some(bar_props()),
+        rail: queue_rail_shows(props.pin),
+    };
+    rsx! {
+        div { class: "flex h-full min-h-0 w-full min-w-0",
+            {queue_column(
+                true,
+                false,
+                super::super::queue_column_class(false),
+                400.0,
+                container,
+                facts,
+            )}
+        }
+    }
+}
+
+/// One mounted Queue column of the pinned window under `pin`, over the panel's
+/// container height.
+fn built_queue(pin: PinState) -> DioxusDocument {
+    built(VirtualDom::new_with_props(queue_app, QueueProps { pin }))
+}
+
+/// One fixture root's document, resolved and laid out as the renderer's frame
+/// does before it paints.
+fn built(vdom: VirtualDom) -> DioxusDocument {
     let mut doc = DioxusDocument::new(
-        VirtualDom::new_with_props(column_app, ColumnProps { mount, mini_browse }),
+        vdom,
         DocumentConfig {
             viewport: Some(Viewport::new(1280, 800, 1.0, ColorScheme::Light)),
             ..DocumentConfig::default()
@@ -208,5 +306,23 @@ fn the_rail_paints_beside_the_library_column() {
     assert!(
         presents(&doc, "[data-navigation-rail] + div [data-library-panel]"),
         "the Library column painted no rail at its left edge"
+    );
+}
+
+/// Contract (the same requirement, its Full view scenario; design D3): the
+/// pinned Full view with no Library content keeps the toolbar inside the Queue
+/// column and paints no navigation rail beside the queue box (commits
+/// 64d44b2aa, db546d356).
+#[test]
+fn the_pinned_full_view_paints_its_toolbar_and_no_rail() {
+    let doc = built_queue(FULL_VIEW);
+
+    assert!(
+        presents(&doc, "[data-library-region=\"topBar\"]"),
+        "the pinned Full view painted no toolbar inside the Queue column"
+    );
+    assert!(
+        !presents(&doc, "[data-navigation-rail]"),
+        "the pinned Full view painted a navigation rail"
     );
 }
