@@ -59,7 +59,6 @@ use blitz_shell::{BlitzShellEvent, BlitzShellProxy};
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::library::GuiLibraryTabFrame;
-use crate::bridge::playlists::GuiPlaylistsCommand;
 use crate::bridge::settings::GuiSettingsCommand;
 use crate::gui_core::{GuiLibraryIcon, GuiSnapcastCommand};
 use crate::window::app::SnapcastToggleFacts;
@@ -69,6 +68,7 @@ use crate::window::components::bar::{
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
 use crate::window::components::library_dropdown::LibraryDropdownProps;
+use crate::window::components::library_section::{open_destination, open_playlists, open_queue};
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuMark, chosen_flags};
 use crate::window::components::snapcast::CONNECT_TO_SNAPSERVER_LABEL;
 use crate::window::launch::ShellCommand;
@@ -235,12 +235,7 @@ fn destinations_dropdown(
     let on_select = Callback::new(move |key: String| {
         select_library.close_destinations_dropdown();
         if key == QUEUE_DROPDOWN_KEY {
-            // A destination row closes the Playlists screen before its view
-            // opens; QUEUE does the same.
-            select_library.link.playlists(GuiPlaylistsCommand::Close);
-            if let Some(opened) = on_destination_opened {
-                opened.call(HeaderPress::Queue);
-            }
+            open_queue(&select_library, on_destination_opened);
             return;
         }
         if key == PLAYLISTS_DROPDOWN_KEY {
@@ -279,23 +274,6 @@ fn destinations_dropdown(
 /// press.
 pub(crate) const HOME_POSITION: usize = 0;
 
-/// Open the destination tab at `position` (design D2): the Home icon opens
-/// [`HOME_POSITION`]. The window's own report follows the command and carries
-/// the pressed position (design D8).
-fn open_destination(
-    library: &LibraryState,
-    position: usize,
-    on_destination_opened: Option<Callback<HeaderPress>>,
-) {
-    // A destination opens over the Playlists screen: the screen closes first
-    // (a close with the screen shut changes nothing).
-    library.link.playlists(GuiPlaylistsCommand::Close);
-    library.open_destination(position);
-    if let Some(on_destination_opened) = on_destination_opened {
-        on_destination_opened.call(HeaderPress::Destination(position));
-    }
-}
-
 /// The command a Settings press sends: open the screen at Services
 /// (design D11 *Mouse-centric*), or close it while it already shows, so the
 /// one control both enters and leaves the screen the pointer can see beneath
@@ -321,20 +299,6 @@ fn settings_attrs(active: bool) -> Vec<Attribute> {
         attrs.push(Attribute::new("aria-current", "page", None, false));
     }
     attrs
-}
-
-/// Open the Playlists screen, and close it while it shows — the
-/// `playlists_open` action's toggle: the icon beside Home is the screen's
-/// route. The root hears the press with the screen's state before it.
-fn open_playlists(
-    library: &LibraryState,
-    screen_shows: bool,
-    on_destination_opened: Option<Callback<HeaderPress>>,
-) {
-    library.link.playlists(GuiPlaylistsCommand::Toggle);
-    if let Some(on_destination_opened) = on_destination_opened {
-        on_destination_opened.call(HeaderPress::Playlists { screen_shows });
-    }
 }
 
 /// The bar's route icon at `glyph`: the Home and Playlists marks share one
