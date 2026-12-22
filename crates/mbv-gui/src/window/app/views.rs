@@ -122,13 +122,18 @@ pub(crate) fn library_rail_shows(
 }
 
 /// Whether the navigation rail mounts beside the Queue column (the same
-/// requirement): in the miniview, and never on the Full view, which has no rail
-/// even while no Library content stands beside the Queue. The column's other
-/// mounting fact — the toolbar sits in it — is the root's `mini_bar`, read
-/// apart from this one, because the Full view keeps that toolbar.
+/// requirement): in the miniview or in the pinned Queue view, whichever
+/// arrangement the column resolves, and never on the Full view, which has no
+/// rail even while no Library content stands beside the Queue. The unpinned
+/// Narrow and Wide arrangements show the Queue column alone only while no
+/// Library content stands beside it, and that bare column still shows no rail.
+/// The column's other mounting fact — the toolbar sits in it — is the root's
+/// `mini_bar`, read apart from this one, because the Full view keeps that
+/// toolbar and the bare unpinned column keeps it too.
 #[must_use]
-pub(crate) fn queue_rail_shows(pin: PinState) -> bool {
-    !full_view(pin)
+pub(crate) fn queue_rail_shows(arrangement: GuiArrangement, pin: PinState) -> bool {
+    let pinned = matches!(pin, PinState::Pinned { .. });
+    !full_view(pin) && (arrangement == GuiArrangement::Mini || pinned)
 }
 
 /// The window's answer to a header press (design D8, D7 *Header*). A

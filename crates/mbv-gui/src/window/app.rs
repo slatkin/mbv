@@ -714,7 +714,7 @@ pub fn App() -> Element {
                                     library_visible,
                                     pinned,
                                     mini_bar: queue_mini_bar,
-                                    rail: queue_rail_shows(pin),
+                                    rail: queue_rail_shows(arrangement, pin),
                                 },
                             )}
                             if two_columns && !panel.collapsed {

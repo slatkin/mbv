@@ -92,19 +92,31 @@ fn the_rail_mounts_beside_the_library_column_in_the_miniview_alone(
     );
 }
 
-/// Contract (the same requirement, its Full view scenario; design D3): the rail
-/// mounts beside the Queue column in the miniview alone, so the pinned Full view
-/// — which still paints the toolbar inside that column while no Library content
-/// stands beside it — mounts no rail there.
+/// Contract (`add-miniview-navigation-rail` spec *The miniview shows a
+/// navigation rail*; design D3): the rail mounts beside the Queue column in the
+/// Mini arrangement or in the pinned Queue view, whichever arrangement that view
+/// resolves, and never on the Full view — which still paints the toolbar inside
+/// that column while no Library content stands beside it. The unpinned Narrow
+/// and Wide window shows the Queue column alone only while it holds no Library
+/// content, and that bare column paints no rail either (commit 92f6208ed).
 #[rstest::rstest]
-#[case::the_pinned_full_view(FULL_VIEW, false)]
-#[case::the_pinned_queue_view(PinState::queue_view(MiniView::Queue), true)]
-#[case::the_unpinned_window(PinState::Unpinned, true)]
-fn the_queue_rail_mounts_outside_the_pinned_full_view(
+#[case::the_mini_arrangement(GuiArrangement::Mini, PinState::Unpinned, true)]
+#[case::the_narrow_arrangement(GuiArrangement::Narrow, PinState::Unpinned, false)]
+#[case::the_wide_arrangement(GuiArrangement::Wide, PinState::Unpinned, false)]
+#[case::the_pinned_queue_view(GuiArrangement::Mini, PinState::queue_view(MiniView::Queue), true)]
+#[case::the_pinned_queue_view_in_the_narrow_arrangement(
+    GuiArrangement::Narrow,
+    PinState::queue_view(MiniView::Queue),
+    true
+)]
+#[case::the_pinned_full_view(GuiArrangement::Mini, FULL_VIEW, false)]
+#[case::the_pinned_full_view_in_the_wide_arrangement(GuiArrangement::Wide, FULL_VIEW, false)]
+fn the_queue_rail_mounts_in_the_miniview_or_the_pinned_queue_view(
+    #[case] arrangement: GuiArrangement,
     #[case] pin: PinState,
     #[case] expected: bool,
 ) {
-    assert_eq!(queue_rail_shows(pin), expected);
+    assert_eq!(queue_rail_shows(arrangement, pin), expected);
 }
 
 /// The times the fixture drives: a frozen monotonic clock.
@@ -242,7 +254,8 @@ struct QueueProps {
 /// The root of the Queue column fixture: the pinned window's Queue column, over
 /// the same contexts, with the facts the pinned Full view hands it while no
 /// Library content stands beside it — the toolbar inside the column, and the
-/// root's rail gate.
+/// root's rail gate as the Mini arrangement resolves it (a pin's gate does not
+/// read the arrangement).
 fn queue_app(props: QueueProps) -> Element {
     window_contexts();
     let container = use_signal(|| QUEUE_COLUMN_CONTAINER);
@@ -250,7 +263,7 @@ fn queue_app(props: QueueProps) -> Element {
         library_visible: false,
         pinned: true,
         mini_bar: Some(bar_props()),
-        rail: queue_rail_shows(props.pin),
+        rail: queue_rail_shows(GuiArrangement::Mini, props.pin),
     };
     rsx! {
         div { class: "flex h-full min-h-0 w-full min-w-0",
