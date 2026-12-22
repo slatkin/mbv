@@ -290,6 +290,34 @@ fn the_overflow_press_shows_the_next_set() {
     );
 }
 
+/// Contract (spec *The rail lists every section*): the rail's sets together hold
+/// every section once — the Queue, every presented destination, and Playlists —
+/// so a section that no single set fits still shows through the overflow button.
+#[test]
+fn the_rails_sets_hold_every_section() {
+    let mut fixture = built(tabs(), Vec::new());
+    let first = rail_names(&fixture.doc);
+
+    press_overflow(&fixture.state, 2);
+    poll_until_idle(&mut fixture.doc);
+    let second = rail_names(&fixture.doc);
+
+    assert_eq!(
+        [first, second].concat(),
+        [
+            "Queue",
+            "Movies",
+            "Music",
+            "Books",
+            OVERFLOW_LABEL,
+            "Games",
+            "Playlists",
+            OVERFLOW_LABEL
+        ],
+        "the rail's sets did not hold every section"
+    );
+}
+
 /// Contract (spec *The rail lists every section*): a press shows its section —
 /// the Queue column, the destination at the tab's own position, or the Playlists
 /// screen — and reports it to the root as the top bar does.

@@ -11,7 +11,6 @@ use crate::window::channel::CoreLink;
 use crate::window::components::gesture::DragGesture;
 use crate::window::components::list_drag::ListDragSession;
 use crate::window::components::snapcast::SnapcastControls;
-use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
 
@@ -20,7 +19,6 @@ use crate::window::menu_anchor::MenuAnchor;
 pub(super) fn press(
     gesture: &mut DragGesture,
     session: ListDragSession,
-    library: &LibraryState,
     lists: &ListStates,
     anchor: MenuAnchor,
     snapcast: &SnapcastControls,
@@ -48,14 +46,13 @@ pub(super) fn press(
     // A press outside the collection dropdown closes it and clears its filter
     // text, a press outside the view popover closes it,
     // wherever in the window the press lands (gui-collection-dropdown design
-    // D7, D8; gtds design D15). The Search control is not a popover, so an
-    // outside press leaves its expansion as it is (user request 2026-11-30).
-    // The close changes no pointer fact, so the press still reaches the core.
-    library.close_popovers();
-    // The neutral header dropdowns keep their open fact in the list map, so the
-    // same press closes the one that is open and clears its filter text. The
-    // dropdown's own surface stops the root's handler, so a press on it acts on
-    // it.
+    // D7, D8; gtds design D15). The neutral header dropdowns keep their open
+    // fact in the list map, so the same press closes the one that is open and
+    // clears its filter text; the dropdown's own surface stops the root's
+    // handler, so a press on it acts on it. The Search control is not a popover,
+    // so an outside press leaves its expansion as it is (user request
+    // 2026-11-30), and the close changes no pointer fact: the press still
+    // reaches the core.
     lists.close_choices();
     // A press anywhere closes the pointer-anchored menu: the press that opens
     // one is its row's own context press, which runs after this handler.

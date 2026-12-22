@@ -495,10 +495,6 @@ pub fn App() -> Element {
     // Every handler holds its own link to the core (D4).
     let key_link = CoreLink::clone(&link);
     let press_link = CoreLink::clone(&link);
-    // The press path's Library store (gui-collection-dropdown design D7): a
-    // press anywhere in the window outside the collection dropdown closes it,
-    // and the dropdown's own region stops the presses that land on it.
-    let press_library = library.clone();
     // The press path's list map: the neutral header dropdowns hold their open
     // fact in `ListStates`, so the same press closes them (design D6).
     let press_lists = list_states.clone();
@@ -621,7 +617,6 @@ pub fn App() -> Element {
                 pointer::press(
                     &mut gesture_press,
                     session_press.clone(),
-                    &press_library,
                     &press_lists,
                     press_anchor,
                     &press_snapcast,

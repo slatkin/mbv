@@ -18,8 +18,8 @@ use mbv_config::TabIdentity;
 use mbv_queue::ServiceKind;
 
 use super::{
-    BarSlot, HeaderPress, HeaderScreen, LibraryTopBar, PLAYLISTS_DROPDOWN_KEY, QUEUE_DROPDOWN_KEY,
-    close_available, destination_rows, press_pins, settings_press, snapcast_toggle_icon,
+    BarSlot, HeaderScreen, LibraryTopBar, close_available, press_pins, settings_press,
+    snapcast_toggle_icon,
 };
 use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::bridge::settings::GuiSettingsCommand;
@@ -93,6 +93,8 @@ struct FixtureProps {
     mini: bool,
     /// Whether the Queue view shows in Mini.
     queue_active: bool,
+    /// The active tab's position, or `None` while no tab is active.
+    current_tab: Option<usize>,
     /// The destination tabs the full bar's strip paints.
     tabs: Vec<GuiLibraryTabFrame>,
 }
@@ -106,6 +108,7 @@ fn header_app(props: FixtureProps) -> Element {
         snapcast,
         mini,
         queue_active,
+        current_tab,
         tabs,
     } = props;
     let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
@@ -134,7 +137,7 @@ fn header_app(props: FixtureProps) -> Element {
     rsx! {
         LibraryTopBar {
             tabs,
-            current_tab: None,
+            current_tab,
             home_active: false,
             screen,
             snapcast,
@@ -187,6 +190,7 @@ fn built_with_snapcast_facts(
                 snapcast,
                 mini: false,
                 queue_active: false,
+                current_tab: None,
                 tabs,
             },
         ),
@@ -413,103 +417,96 @@ fn the_close_control_shows_only_while_pinned(#[case] state: PinState, #[case] sh
     assert_eq!(close_available(state), shown);
 }
 
-/// Contract (user request 2026-12-15): in Mini view the Playlists button and
-/// global Search control are hidden from the bar, and Playlists appears as an
-/// entry in the destinations dropdown instead.
-#[test]
-fn mini_view_moves_playlists_into_dropdown_and_omits_search() {
-    let (sender, _receiver) = mpsc::channel::<CoreInput>();
+/// Build the Mini header over `tabs`, with `current_tab` active and the Queue
+/// column or `screen` in the strip's place.
+fn built_mini(
+    tabs: Vec<GuiLibraryTabFrame>,
+    current_tab: Option<usize>,
+    queue_active: bool,
+    screen: Option<HeaderScreen>,
+) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
+    let (sender, receiver) = mpsc::channel::<CoreInput>();
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
             header_app,
             FixtureProps {
                 sender,
                 panel_host: false,
-                screen: None,
+                screen,
                 snapcast: SnapcastToggleFacts {
                     enabled: true,
                     configured: false,
                     play_here: false,
                 },
                 mini: true,
-                queue_active: false,
-                tabs: Vec::new(),
+                queue_active,
+                current_tab,
+                tabs,
             },
         ),
         DocumentConfig::default(),
     );
     doc.initial_build();
-    assert!(!presents(&doc, "[data-library-playlists]"));
-    assert!(!presents(&doc, "[data-library-search-control]"));
-    assert!(presents(&doc, "[data-library-destinations-trigger]"));
-
-    let rows = destination_rows(&[], None, false, true);
-    assert_eq!(rows.len(), 2);
-    assert_eq!(rows[0].label, "Queue");
-    assert_eq!(rows[0].key.as_deref(), Some(QUEUE_DROPDOWN_KEY));
-    assert_eq!(rows[0].mark, Some(super::MenuMark::Radio(false)));
-    assert_eq!(rows[1].label, "Playlists");
-    assert_eq!(rows[1].key.as_deref(), Some(PLAYLISTS_DROPDOWN_KEY));
-    assert_eq!(rows[1].mark, Some(super::MenuMark::Radio(true)));
+    (doc, receiver)
 }
 
-/// Contract (user request 2026-12-19): the Mini destination dropdown lists
-/// QUEUE first, marks it while the Queue view shows, and names it in the
-/// trigger.
-#[test]
-fn mini_dropdown_marks_queue_first_and_names_it_while_the_queue_shows() {
-    let tabs = vec![
-        GuiLibraryTabFrame {
-            position: 1,
-            label: "Music".to_owned(),
-            icon: GuiLibraryIcon::Music,
-            identity: tab_identity("lib-music"),
-        },
-        GuiLibraryTabFrame {
-            position: 2,
-            label: "Movies".to_owned(),
-            icon: GuiLibraryIcon::Movies,
-            identity: tab_identity("lib-movies"),
-        },
-    ];
-    let rows = destination_rows(&tabs, Some(1), true, true);
-    let labels: Vec<&str> = rows.iter().map(|row| row.label.as_str()).collect();
-    assert_eq!(labels, ["Queue", "Music", "Movies", "Playlists"]);
-    let selected: Vec<bool> = rows
-        .iter()
-        .map(|row| row.mark == Some(super::MenuMark::Radio(true)))
-        .collect();
-    assert_eq!(selected, [true, false, false, false]);
+/// The one presented destination the Mini title names: Shows, at its position.
+fn shows_tab() -> Vec<GuiLibraryTabFrame> {
+    vec![GuiLibraryTabFrame {
+        position: 1,
+        label: "Shows".to_owned(),
+        icon: GuiLibraryIcon::Tv,
+        identity: tab_identity("lib-shows"),
+    }]
+}
 
-    let (sender, _receiver) = mpsc::channel::<CoreInput>();
-    let mut doc = DioxusDocument::new(
-        VirtualDom::new_with_props(
-            header_app,
-            FixtureProps {
-                sender,
-                panel_host: false,
-                screen: None,
-                snapcast: SnapcastToggleFacts {
-                    enabled: true,
-                    configured: false,
-                    play_here: false,
-                },
-                mini: true,
-                queue_active: true,
-                tabs: Vec::new(),
-            },
-        ),
-        DocumentConfig::default(),
+/// Contract (the spec's *The top bar shows the sections and Search*; design D3):
+/// the Mini top bar paints the Home icon and the title in the strip's place,
+/// and no tab strip, dropdown, Playlists route, or Search control beside them.
+#[test]
+fn the_mini_top_bar_paints_the_home_icon_and_the_title_alone() {
+    let (doc, _receiver) = built_mini(Vec::new(), None, false, None);
+
+    assert!(
+        presents(&doc, "[data-library-home]"),
+        "the Mini bar painted no Home icon"
     );
-    doc.initial_build();
-    assert_eq!(
-        text_of(
-            &doc,
-            "[data-library-destinations-trigger] [data-control-label]"
-        )
-        .as_deref(),
-        Some("Queue")
+    assert!(
+        presents(&doc, "[data-bar-title]"),
+        "the Mini bar painted no title"
     );
+    assert!(
+        !presents(&doc, "[data-library-tabs]"),
+        "the Mini bar painted a tab strip"
+    );
+    assert!(
+        !presents(&doc, "[data-library-playlists]"),
+        "the Mini bar painted the Playlists route"
+    );
+    assert!(
+        !presents(&doc, "[data-library-search-control]"),
+        "the Mini bar painted the Search control"
+    );
+}
+
+/// Contract (the spec's *The top bar shows the sections and Search*, its Mini
+/// scenarios; design D3): the Mini title names the section the pane behind the
+/// rail shows — Queue while the Queue column shows, the Playlists screen while
+/// it shows, the active destination, and `Libraries` while none of them does.
+#[rstest]
+#[case::queue(true, None, None, "Queue")]
+#[case::destination(false, None, Some(1), "Shows")]
+#[case::playlists(false, Some(HeaderScreen::Playlists), None, "Playlists")]
+#[case::no_section(false, None, None, "Libraries")]
+fn the_mini_title_names_the_shown_section(
+    #[case] queue_active: bool,
+    #[case] screen: Option<HeaderScreen>,
+    #[case] current_tab: Option<usize>,
+    #[case] title: &str,
+) {
+    let (doc, _receiver) = built_mini(shows_tab(), current_tab, queue_active, screen);
+
+    assert_eq!(text_of(&doc, "[data-bar-title]").as_deref(), Some(title));
 }
 
 /// The text the first node matching `selector` paints, if any.
@@ -519,79 +516,6 @@ fn text_of(doc: &DioxusDocument, selector: &str) -> Option<String> {
         .query_selector(selector)
         .expect("the selector is valid")?;
     dom.get_node(id).map(blitz_dom::Node::text_content)
-}
-
-/// The props of the destination-row selection harness.
-#[derive(Clone)]
-struct SelectProps {
-    key: &'static str,
-    press: mpsc::Sender<HeaderPress>,
-    facts: mpsc::Sender<(bool, Vec<CoreInput>)>,
-}
-
-/// One mounted dropdown selector: select `key` and report the header press, the
-/// closed state, and the core inputs it sent.
-fn select_app(props: SelectProps) -> Element {
-    let SelectProps { key, press, facts } = props;
-    let (core_tx, core_rx) = mpsc::channel::<CoreInput>();
-    let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
-    let state = use_hook(move || {
-        let state = LibraryState::new(
-            Sections::new(),
-            CoreLink::new(core_tx),
-            Memo::new(|| 0.0),
-            clock,
-        );
-        state.toggle_destinations_dropdown();
-        state
-    });
-    let state_after = state.clone();
-    use_hook(move || {
-        let press_for_cb = press.clone();
-        let on_press = Callback::new(move |value: HeaderPress| {
-            let _ = press_for_cb.send(value);
-        });
-        let menu = super::destinations_dropdown(&state, &[], None, false, false, Some(on_press));
-        (menu.dropdown.on_select)(key.to_owned());
-        let closed = !state_after.ui.peek().destinations.is_open();
-        let sent: Vec<CoreInput> = core_rx.try_iter().collect();
-        let _ = facts.send((closed, sent));
-    });
-    rsx! {
-        div { "selector" }
-    }
-}
-
-/// Contract (user request 2026-12-19): a QUEUE row press closes the destination
-/// dropdown, closes the Playlists screen, and reports the Queue press.
-#[test]
-fn the_queue_row_closes_the_dropdown_and_reports_the_queue_press() {
-    let (press_tx, press_rx) = mpsc::channel();
-    let (facts_tx, facts_rx) = mpsc::channel();
-    let mut doc = DioxusDocument::new(
-        VirtualDom::new_with_props(
-            select_app,
-            SelectProps {
-                key: QUEUE_DROPDOWN_KEY,
-                press: press_tx,
-                facts: facts_tx,
-            },
-        ),
-        DocumentConfig::default(),
-    );
-    doc.initial_build();
-    assert_eq!(press_rx.try_recv().ok(), Some(HeaderPress::Queue));
-    let (closed, sent) = facts_rx.try_recv().expect("the selector ran");
-    assert!(closed, "the destination dropdown stayed open");
-    assert!(
-        matches!(
-            sent.as_slice(),
-            [CoreInput::Playlists(
-                crate::gui_core::GuiPlaylistsCommand::Close
-            )]
-        ),
-        "the QUEUE press sent no Playlists close: {sent:?}"
-    );
 }
 
 /// The `attribute` an element matching `selector` paints, if it paints one.

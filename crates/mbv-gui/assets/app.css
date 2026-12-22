@@ -1650,23 +1650,6 @@ button[data-control] {
 	overflow: hidden;
 }
 
-/* The Mini arrangement's destination dropdown, in the tab strip's place. */
-[data-bar-menu="tabs"] {
-	display: flex;
-	align-items: center;
-	flex: 1 1 0;
-	min-width: 0;
-	height: 56px;
-	padding-left: 8px;
-}
-
-/* The Mini arrangement's destination trigger names the selected value in the
-   same uppercase as the top bar tabs it replaces. Its menu rows keep the case
-   the labels carry, as every other menu's rows do. */
-[data-library-destinations-trigger] {
-	text-transform: uppercase;
-}
-
 /* The Queue header's filter control: the magnifier with the filter's text and
    the block caret while the entry holds the keyboard. */
 [data-bar-filter] {

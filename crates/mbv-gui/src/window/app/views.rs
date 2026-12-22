@@ -147,7 +147,7 @@ pub(crate) fn queue_rail_shows(arrangement: GuiArrangement, pin: PinState) -> bo
 /// the Queue column's place: while the Library shows, a press on the already
 /// active destination's own control — its tab, or the Home icon while the Home
 /// content is present — puts the Queue back, so that control is the
-/// Queue/Library toggle there. The Mini destination dropdown's QUEUE row selects
+/// Queue/Library toggle there. The navigation rail's Queue section selects
 /// the Queue view in both pinned and unpinned windows. The Playlists screen
 /// never moves the Mini pick (`painted_view` shows it), so its press leaves the
 /// pick alone, and closing the screen returns to it. Every other arrangement

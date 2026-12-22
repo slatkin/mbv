@@ -8,8 +8,7 @@
 //! item), so nothing here mirrors it: a press on a neutral header dropdown's
 //! entry sends the command the frame names, and the frame carries the choice
 //! back. A neutral dropdown's open fact and filter text live in the window's
-//! list map (`ListStates::choice`); only the Mini arrangement's destination
-//! dropdown keeps its open fact here.
+//! list map (`ListStates::choice`).
 
 use dioxus_native::prelude::*;
 
@@ -41,10 +40,6 @@ pub struct RowMenu {
 /// The Library panel's interaction state (`state.ts`'s `LibraryUiState`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct LibraryUiState {
-    /// The top bar's destination dropdown's open fact (user request
-    /// 2026-11-25): in the Mini arrangement the destination tabs paint as one
-    /// dropdown. The popover mounts no filter field.
-    pub destinations: DropdownState,
     /// The navigation rail's set index (design D4 of
     /// `add-miniview-navigation-rail`): which of the rail's sets paints, held
     /// here because the rail unmounts when the Queue and a library swap. A pin
@@ -79,7 +74,6 @@ impl LibraryUiState {
     #[must_use]
     pub fn initial() -> Self {
         Self {
-            destinations: DropdownState::default(),
             // The rail paints its first set until a press advances it.
             rail_set_index: 0,
             search_expanded: false,
@@ -184,46 +178,6 @@ impl LibraryState {
             .is_some_and(|section| section.hero.is_some())
     }
 
-    /// Open or close the top bar's destination dropdown (the Mini
-    /// arrangement's tabs): a press on the trigger opens it when it is closed
-    /// and closes it when it is open.
-    pub fn toggle_destinations_dropdown(&self) {
-        self.write_dropdown(
-            |ui| &mut ui.destinations,
-            |d| if d.is_open() { d.close() } else { d.open() },
-        );
-    }
-
-    /// Close the top bar's destination dropdown. A close while closed writes
-    /// nothing, as the other dropdowns' closes do.
-    pub fn close_destinations_dropdown(&self) {
-        if self.ui.peek().destinations.is_open() {
-            self.write_dropdown(|ui| &mut ui.destinations, DropdownState::close);
-        }
-    }
-
-    /// Close every popover the window's every-press path closes: the
-    /// destination dropdown alone. The top bar's Search control is not a
-    /// popover, so an outside press never collapses it (user request
-    /// 2026-11-30): a blur with an empty query collapses it (`blur_search_field`),
-    /// and an unfocused expansion with a query stays open as the user's search
-    /// context. A new popover joins here, and the root press and a destination
-    /// change pick it up. The neutral header dropdowns hold their open fact in
-    /// the list map, not here, so their close rides beside this call
-    /// (`ListStates::close_choices`).
-    pub fn close_popovers(&self) {
-        self.close_destinations_dropdown();
-    }
-
-    fn write_dropdown(
-        &self,
-        pick: impl FnOnce(&mut LibraryUiState) -> &mut DropdownState,
-        write: impl FnOnce(&mut DropdownState),
-    ) {
-        let mut ui = self.ui;
-        ui.with_mut(|ui| write(pick(ui)));
-    }
-
     /// Return the navigation rail to its first set (design D4 of
     /// `add-miniview-navigation-rail`): a pin change lands here, so the sections
     /// the change made fill the rail's first set. A write while the index is
@@ -307,18 +261,16 @@ impl LibraryState {
     /// Reset the state an open leaves behind (design D2 of
     /// `gui-pointer-target-interaction`): the core's default row is not a
     /// pick, so the Narrow arrangement shows the new destination's list and
-    /// paints no overlay Hero, and an open row menu, destination dropdown, or
-    /// neutral header dropdown closes
-    /// (gui-collection-dropdown design D7, D8: a destination change closes the
-    /// dropdown and clears its filter). The neutral dropdowns' open fact is the
-    /// window list map's, so `lists` closes those.
+    /// paints no overlay Hero, and an open row menu or neutral header dropdown
+    /// closes (gui-collection-dropdown design D7, D8: a destination change
+    /// closes the dropdown and clears its filter). The neutral dropdowns' open
+    /// fact is the window list map's, so `lists` closes those.
     pub fn reset_for_destination(&self, lists: &ListStates) {
         let mut ui = self.ui;
         ui.with_mut(|ui| {
             ui.hero_dismissed = true;
             ui.row_menu = None;
         });
-        self.close_popovers();
         lists.close_choices();
     }
 
@@ -435,10 +387,6 @@ impl LibraryState {
             .library(GuiLibraryCommand::MenuEntry { row, index });
     }
 }
-
-mod dropdown;
-
-pub use dropdown::DropdownState;
 
 #[cfg(test)]
 mod tests;

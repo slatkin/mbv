@@ -1,11 +1,8 @@
 //! The Library's section presses (`add-miniview-navigation-rail` design D3): the
 //! one path a press on the Queue, a presented destination, or the Playlists
 //! screen takes. The Library top bar's Home route, its destination tabs, and the
-//! Mini arrangement's destination dropdown press through here today, and the
-//! navigation rail presses through the same functions from this change on, so
-//! the two lists cannot drift apart while both are mounted. The dropdown's own
-//! code goes when the rail's mounts land (row 4.5); these functions stay the one
-//! section-press path.
+//! navigation rail's sections press through here, so the two lists cannot drift
+//! apart.
 //!
 //! A press shows its section and reports it to the root, which shows the Library
 //! in place of the Queue while the Mini arrangement holds (design D8). The

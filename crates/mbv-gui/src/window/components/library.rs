@@ -89,15 +89,14 @@ pub struct LibraryPanelProps {
 
 /// A press inside the panel (design D8, D15; gui-collection-dropdown design
 /// D7): the press closes the right-click item menu — the outside-press rule —
-/// the destination dropdown, and the neutral header dropdowns, whose open fact
-/// lives in the list map (design D6), so their next open starts with an empty
-/// filter. The menu's and the dropdowns' own handlers stop this one from
-/// running, so a press on either surface acts on it instead of closing it.
+/// and the neutral header dropdowns, whose open fact lives in the list map
+/// (design D6), so their next open starts with an empty filter. The menu's and
+/// the dropdowns' own handlers stop this one from running, so a press on either
+/// surface acts on it instead of closing it.
 fn press_in_panel(library: &LibraryState, lists: &ListStates) {
     if library.ui.peek().row_menu.is_some() {
         library.close_library_row_menu();
     }
-    library.close_destinations_dropdown();
     lists.close_choices();
 }
 
