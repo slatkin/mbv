@@ -87,24 +87,35 @@ impl GuiCore {
     /// Show one Queue chooser entry from a press (task 8.3 of
     /// `gui-named-queues`): the entry's painted identity, never its painted
     /// row, because the list is live and a queue can close between the paint
-    /// and the press. It runs the same show the chooser's Enter applies and
-    /// dismisses the chooser on the entry it showed, so a press and Enter leave
-    /// one state; the show starts, stops, and moves no playback (spec
-    /// `gui-queue-chooser` "The chooser lists local queues and connected
-    /// peers"). A queue the Owner no longer holds — another Client closed it
-    /// between the paint and the press — is not shown: the panel falls back to
-    /// the current queue, as it does after a close, so the shown entry never
-    /// names a queue with no label and no edits.
+    /// and the press. It runs the same show the chooser's Enter applies; the
+    /// show starts, stops, and moves no playback (spec `gui-queue-chooser` "The
+    /// chooser lists local queues and connected peers"). A queue the Owner no
+    /// longer holds — another Client closed it between the paint and the press
+    /// — is not shown: the panel falls back to the current queue, as it does
+    /// after a close, so the shown entry never names a queue with no label and
+    /// no edits.
+    ///
+    /// The chooser stays open, with its cursor on the pressed entry (spec
+    /// `gui-queue-chooser` "A double click on a local entry opens its name"):
+    /// the row must live to see the second press of a double-click, which opens
+    /// its queue's name for edit. Enter still closes it, because the execution
+    /// takes the overlay before it shows the entry.
     pub(crate) fn show_gui_queue_chooser_entry(&mut self, queue: Option<NamedQueueId>) {
-        if matches!(self.gui.overlay, Some(GuiOverlay::QueueChooser(_))) {
-            self.gui.overlay = None;
-        }
+        let cursor = self
+            .queue_chooser_entries()
+            .iter()
+            .position(|entry| entry.queue == queue);
         match queue {
             Some(queue) if !self.app.named_queue_holds(queue) => {
                 self.app.show_local_current_entry();
             }
             Some(queue) => self.app.show_named_queue(queue),
             None => self.app.show_peer_entry(),
+        }
+        if let (Some(cursor), Some(GuiOverlay::QueueChooser(chooser))) =
+            (cursor, &mut self.gui.overlay)
+        {
+            chooser.cursor = cursor;
         }
     }
 

@@ -311,7 +311,7 @@ impl GuiCore {
             | PlaybackRequest::CycleSubtitle
             | PlaybackRequest::ActivateQueueFilter
             | PlaybackRequest::NewQueue
-            | PlaybackRequest::RenameQueue
+            | PlaybackRequest::RenameQueue(_)
             | PlaybackRequest::CloseQueue
             | PlaybackRequest::ToggleVideoInWindow => {}
         }
@@ -542,7 +542,7 @@ impl GuiCore {
                 | PanelIntent::ActivateQueueFilter
                 | PanelIntent::RequestNewQueue
                 | PanelIntent::RequestCloseQueue
-                | PanelIntent::RequestRenameQueue
+                | PanelIntent::RequestRenameQueue(_)
                 | PanelIntent::MoveQueueRow(_),
             )
             | AppCommand::Playback(

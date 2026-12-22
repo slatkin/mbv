@@ -112,7 +112,13 @@ impl App {
                 self.dispatch_panel(PanelIntent::ToggleQueueChooser);
             }
             PlaybackRequest::NewQueue => self.dispatch_panel(PanelIntent::RequestNewQueue),
-            PlaybackRequest::RenameQueue => self.dispatch_panel(PanelIntent::RequestRenameQueue),
+            // The Queue chooser's entry row (spec `gui-queue-chooser` "A double
+            // click on a local entry opens its name"): the entry names its own
+            // queue, so the draft opens on the clicked queue and not only on
+            // the shown one.
+            PlaybackRequest::RenameQueue(queue) => {
+                self.dispatch_panel(PanelIntent::RequestRenameQueue(*queue));
+            }
             PlaybackRequest::CloseQueue => self.dispatch_panel(PanelIntent::RequestCloseQueue),
             // The Queue header's video-in-window control (design D5 of
             // `toggle-video-in-window`): the whole effect is the App's own

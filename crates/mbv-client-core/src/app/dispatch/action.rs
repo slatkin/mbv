@@ -24,7 +24,7 @@ use crate::app::dispatch::queue::QueueOpEdit;
 use crate::app::input::resolver::KeyChord;
 use mbv_ctrl::Direction;
 use mbv_ctrl::player::PlayerCommand;
-use mbv_queue::QueueSlotId;
+use mbv_queue::{NamedQueueId, QueueSlotId};
 use mbv_ui_msg::{QueueMove, TrackChipKind};
 
 /// A UI command: the seam between key-event translation (`input.rs`) and
@@ -167,9 +167,11 @@ pub enum PanelIntent {
     /// header's close press, which run one core path: close the shown entry,
     /// with the confirmation only the playing current queue asks for.
     RequestCloseQueue,
-    /// The rename control: the header's rename press, which opens the shown
-    /// local queue's name for edit in the Queue chooser's rename draft.
-    RequestRenameQueue,
+    /// One local Named queue's rename (spec `gui-queue-chooser` "A double
+    /// click on a local entry opens its name"): a double-click on the Queue
+    /// chooser's entry row, which opens that queue's name for edit in the
+    /// chooser's rename draft, whichever queue is shown.
+    RequestRenameQueue(NamedQueueId),
     /// The playback-target chooser (add-tauri-gui-client row 6.4): the GUI-
     /// only `r` chord's open/close of the Client-core overlay the header's
     /// target press also toggles. GUI-only: the TUI's counterpart is the
@@ -406,7 +408,7 @@ impl App {
                 let _ = self.request_new_queue();
             }
             PanelIntent::RequestCloseQueue => self.request_close_shown_queue(),
-            PanelIntent::RequestRenameQueue => self.request_rename_shown_queue(),
+            PanelIntent::RequestRenameQueue(queue) => self.request_rename_queue(queue),
             // The GUI no-ops, listed one by one (design D4a (a)). The four
             // panel actions above: the collapse and queue-fold toggles, the
             // queue chooser, and the playback-target chooser are GUI

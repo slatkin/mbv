@@ -50,15 +50,48 @@ impl<'a> QueueLeaf<'a> {
     pub(crate) fn act(target: &RegionTarget, gesture: GuiPointerGesture) -> Option<Msg> {
         match gesture {
             GuiPointerGesture::Press => Self::press(target),
-            // No painted queue target activates or opens a menu, and the Queue
-            // paints no scrubber: the QUEUE list sends a row's activation and
-            // menu as a `GuiListIntent`, and a seek names no queue region. A
-            // slider's slide names the Speaker dropdown's volume row, never a
-            // queue target.
-            GuiPointerGesture::DoubleClick
-            | GuiPointerGesture::Context
+            GuiPointerGesture::DoubleClick => Self::double_click(target),
+            // No painted queue target opens a menu, and the Queue paints no
+            // scrubber: the QUEUE list sends a row's menu as a `GuiListIntent`,
+            // and a seek names no queue region. A slider's slide names the
+            // Speaker dropdown's volume row, never a queue target.
+            GuiPointerGesture::Context
             | GuiPointerGesture::Seek(_)
             | GuiPointerGesture::Slide(_) => None,
+        }
+    }
+
+    /// The double-click a queue target takes (spec `gui-queue-chooser` "A
+    /// double click on a local entry opens its name"): a local chooser entry
+    /// opens that queue's name for edit, whichever queue the panel shows.
+    /// Every other target answers nothing — the peer entry owns no Named
+    /// queue, so it has no name to edit, and no header control, row menu
+    /// entry, or row carries a double-click of its own.
+    fn double_click(target: &RegionTarget) -> Option<Msg> {
+        match target {
+            RegionTarget::Queue(QueueTargetId::QueueChooserEntry(raw)) => Some(Msg::Playback(
+                PlaybackRequest::RenameQueue(NamedQueueId::from_raw(*raw)),
+            )),
+            RegionTarget::Queue(
+                QueueTargetId::QueueChooserPeer
+                | QueueTargetId::QueueChooser
+                | QueueTargetId::Filter
+                | QueueTargetId::NewQueue
+                | QueueTargetId::CloseQueue
+                | QueueTargetId::ToggleVideoInWindow
+                | QueueTargetId::RowMenuEntry(_)
+                | QueueTargetId::Slot(_)
+                | QueueTargetId::RowPlay(_)
+                | QueueTargetId::PlaylistPill,
+            )
+            // The transport band's and the Speaker control's regions resolve
+            // in their own leaf, which reads a double-click as the press it
+            // pairs with, and the overlay buttons resolve in the core's own
+            // arm.
+            | RegionTarget::QueuePlayback(_)
+            | RegionTarget::Speaker(_)
+            | RegionTarget::Confirm(_)
+            | RegionTarget::DaemonLost(_) => None,
         }
     }
 
@@ -95,9 +128,6 @@ impl<'a> QueueLeaf<'a> {
             // The queue header's close control (design D9): the same request
             // `Ctrl+W` dispatches. A disabled control reports no region, so a
             // press never reaches this arm.
-            RegionTarget::Queue(QueueTargetId::RenameQueue) => {
-                Some(Msg::Playback(PlaybackRequest::RenameQueue))
-            }
             RegionTarget::Queue(QueueTargetId::CloseQueue) => {
                 Some(Msg::Playback(PlaybackRequest::CloseQueue))
             }

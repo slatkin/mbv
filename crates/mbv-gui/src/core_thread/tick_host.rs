@@ -32,14 +32,16 @@ use crate::sections::{DrainHook, marks_for_hook};
 /// press dismisses an open overlay whether or not it lands on a region, so
 /// every press marks. A release, a move, a drag, a wheel step, and a cancel
 /// mark none.
-/// Whether a pointer act marks the gated sections (design D3 rule 1): a press
-/// or a right press, the two gestures an input marks. A wheel and a seek
-/// change only the value the surface paints, exactly as a scroll or a scrub's
-/// motion marks none.
+/// Whether a pointer act marks the gated sections (design D3 rule 1): a press,
+/// a right press, and a double-click, the gestures that run an input. A
+/// double-click opens the Queue chooser's rename draft, which is gated
+/// presentation, so it marks as the press it pairs with does. A wheel and a
+/// seek change only the value the surface paints, exactly as a scroll or a
+/// scrub's motion marks none.
 fn pointer_act_marks_gated(gesture: GuiPointerGesture) -> bool {
     matches!(
         gesture,
-        GuiPointerGesture::Press | GuiPointerGesture::Context
+        GuiPointerGesture::Press | GuiPointerGesture::Context | GuiPointerGesture::DoubleClick
     )
 }
 

@@ -501,11 +501,11 @@ fn the_close_control_follows_the_shown_entry_beside_a_peer(
     assert_eq!(header.close_disabled, disabled);
 }
 
-/// A press on a Queue chooser entry shows the entry the window painted and
-/// dismisses the chooser on it, and starts, stops, and moves no playback (spec
-/// `gui-queue-chooser` "The chooser lists local queues and connected peers").
-/// The region carries the entry's own queue, so the press shows what the
-/// window painted rather than whatever the list's row holds now.
+/// A press on a Queue chooser entry shows the entry the window painted, and
+/// starts, stops, and moves no playback (spec `gui-queue-chooser` "The chooser
+/// lists local queues and connected peers"). The region carries the entry's own
+/// queue, so the press shows what the window painted rather than whatever the
+/// list's row holds now.
 #[test]
 fn a_chooser_entry_press_shows_the_painted_queue() {
     let (app, cmd_rx) = app_with_adopted_named_queues();
@@ -525,10 +525,6 @@ fn a_chooser_entry_press_shows_the_painted_queue() {
         core.app.shown_entry(),
         Some(ShownEntry::Local(resting())),
         "the press shows the entry it painted"
-    );
-    assert!(
-        !core.gui_overlay_is_open(),
-        "the chooser dismisses on the entry it showed"
     );
     assert!(
         matches!(cmd_rx.try_recv(), Ok(CtrlCmd::NamedQueueShow { queue }) if queue == resting()),
@@ -564,10 +560,6 @@ fn a_chooser_entry_press_on_a_closed_queue_shows_the_current_queue() {
         core.app.shown_entry(),
         Some(ShownEntry::Local(current())),
         "the panel falls back to the current local queue"
-    );
-    assert!(
-        !core.gui_overlay_is_open(),
-        "the chooser dismisses on the entry it pressed"
     );
     assert!(
         cmd_rx.try_recv().is_err(),

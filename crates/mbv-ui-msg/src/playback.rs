@@ -74,9 +74,10 @@ pub enum PlaybackRequest {
     /// the `Ctrl+W` chord's request, pressed on the header control.
     /// GUI-painted only.
     CloseQueue,
-    /// The canvas queue header's rename control: opens the shown local queue's
-    /// name for edit in the Queue chooser's rename draft. GUI-painted only.
-    RenameQueue,
+    /// A local Queue chooser entry's rename: opens that queue's name for edit
+    /// in the chooser's rename draft, whichever queue is shown — a
+    /// double-click on the entry row reports it. GUI-painted only.
+    RenameQueue(NamedQueueId),
     /// The canvas queue header's video-in-window control (design D5 of
     /// `toggle-video-in-window`): the click-only toggle of `[mpv]
     /// video_in_window`, which flips the flag, persists it, and states the

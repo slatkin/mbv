@@ -273,7 +273,6 @@ pub fn QueuePanel() -> Element {
                     summary: summary.clone(),
                     chooser_open: chooser_menu.is_some(),
                     close_enabled: !summary.header.close_disabled,
-                    rename_enabled: !summary.header.rename_disabled,
                     chooser_state: chooser_menu,
                     chooser_targets,
                 }

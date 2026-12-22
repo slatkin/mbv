@@ -192,19 +192,22 @@ impl App {
         true
     }
 
-    /// The rename control: open the shown local queue's name for edit, in the
-    /// draft a new queue's name opens in. The peer entry has no name to edit,
-    /// so it does nothing there, as the disabled control does.
-    pub(in crate::app) fn request_rename_shown_queue(&mut self) {
+    /// The rename of one local Named queue: open its name for edit, in the
+    /// draft a new queue's name opens in, and show no queue — the press that
+    /// named the queue already showed it. A queue the Owner no longer holds
+    /// leaves no name to edit, so it opens nothing. Only a Client that paints
+    /// the transport chips sends one.
+    pub(in crate::app) fn request_rename_queue(&mut self, queue: NamedQueueId) {
         if !self
             .client_capabilities
             .has(ClientCapability::TransportChipKeys)
         {
             return;
         }
-        if let Some(ShownEntry::Local(queue)) = self.shown_entry {
-            self.open_new_queue_rename(queue);
-        }
+        let Some(name) = self.named_queues.name_of(queue) else {
+            return;
+        };
+        self.pending_queue_rename = Some((queue, name));
     }
 
     /// The close control (design D8, spec `gui-queue-chooser` "The close

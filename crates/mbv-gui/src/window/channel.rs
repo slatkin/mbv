@@ -277,6 +277,25 @@ pub(in crate::window) fn press_act(
     }))
 }
 
+/// The double-click one painted control sends (spec `gui-queue-chooser` "A
+/// double click on a local entry opens its name"): the control names the
+/// target it painted, as its press does, and the gesture says which of the
+/// two landed. A control that carries one takes no region for the gesture
+/// either, for the same reason its press reports none. A tree with no link —
+/// a headless test paints none — sends nothing.
+pub(in crate::window) fn double_click_act(
+    link: Option<CoreLink>,
+    target: RegionTarget,
+) -> Option<Callback<()>> {
+    let link = link?;
+    Some(Callback::new(move |()| {
+        link.pointer_act(GuiPointerAct {
+            target: target.clone(),
+            gesture: GuiPointerGesture::DoubleClick,
+        });
+    }))
+}
+
 /// The slide one painted slider sends: the target it painted and the absolute
 /// value the pointer named on the slider's own range, so the core runs the
 /// per-target handling the press path runs. A tree with no link sends nothing.

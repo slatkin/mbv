@@ -113,7 +113,6 @@ impl RegionTarget {
                 | QueueTargetId::Filter
                 | QueueTargetId::NewQueue
                 | QueueTargetId::CloseQueue
-                | QueueTargetId::RenameQueue
                 | QueueTargetId::ToggleVideoInWindow,
             )
             | Self::QueuePlayback(_) => false,
@@ -187,10 +186,6 @@ pub enum QueueTargetId {
     /// closes the shown entry, as `Ctrl+W` does. The control reports no region
     /// while it is disabled — the only local queue has no close.
     CloseQueue,
-    /// The queue header's rename control: a press opens the shown local
-    /// queue's name for edit, as a new queue's name opens. The control reports
-    /// no region while the shown entry is not a local queue.
-    RenameQueue,
     /// The queue header's video-in-window control (design D5 of
     /// `toggle-video-in-window`): a press toggles `[mpv] video_in_window` and
     /// states the route on the local Owner. The control paints only while the

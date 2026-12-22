@@ -89,7 +89,6 @@ fn header_app(props: FixtureProps) -> Element {
                 summary: summary(),
                 chooser_open: false,
                 close_enabled: false,
-                rename_enabled: false,
                 chooser_state: None,
                 chooser_targets: Vec::new(),
             }
@@ -116,7 +115,6 @@ fn summary() -> GuiQueueSummary {
             shown_name: "Default".to_owned(),
             shown_len: 26,
             close_disabled: true,
-            rename_disabled: true,
         },
     }
 }

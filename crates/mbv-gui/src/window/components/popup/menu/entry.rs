@@ -451,12 +451,14 @@ fn row_attrs(look: MenuLook, entry: &MenuEntry, position: usize, index: usize) -
 /// One menu row: the look's chrome, the leading mark and icon, the label block,
 /// the shortcut, the trailing marks, and a submenu chevron. The row's press
 /// sends its own act where the owner named a target, the entry's own index
-/// otherwise.
+/// otherwise. A row the owner gave a double-click act sends that one on the
+/// gesture, so a row whose act differs by gesture names both.
 pub(in crate::window::components::popup) fn entry_row(
     look: MenuLook,
     entry: &MenuEntry,
     position: usize,
     act: Option<Callback<()>>,
+    double: Option<Callback<()>>,
     on_select: Option<Callback<usize>>,
 ) -> Element {
     let index = entry.index.unwrap_or(position);
@@ -496,12 +498,26 @@ pub(in crate::window::components::popup) fn entry_row(
             on_select.call(index);
         }
     };
+    // The row's double-click is its own act: it stops at the row as the press
+    // does, because the row reports no region. A disabled row answers neither
+    // gesture, so a double-click on it neither acts nor dismisses the menu.
+    let on_double_click = move |event: MouseEvent| {
+        if disabled {
+            event.stop_propagation();
+            return;
+        }
+        if let Some(double) = &double {
+            event.stop_propagation();
+            double.call(());
+        }
+    };
     rsx! {
         button {
             "type": "button",
             "data-menu-row": "",
             onpointerdown: on_press,
             onclick: select,
+            ondoubleclick: on_double_click,
             ..attrs,
             if let Some(mark) = entry.mark {
                 { mark_element(look, mark, &entry.mark_attrs) }

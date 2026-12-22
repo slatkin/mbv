@@ -7,7 +7,8 @@
 //! the filter control, the video-in-window toggle (design D5 of
 //! `toggle-video-in-window`), and then the Speaker control (user decision
 //! 2026-12-06) — and nothing else (spec `gui-queue-chooser` "The queue header
-//! holds the chooser and its controls").
+//! holds the chooser and its controls"). A queue's name opens for edit on a
+//! double-click of its chooser entry, not through a control here.
 //!
 //! The switcher always paints (design D7): it is not a row of tabs and it does
 //! not wait for a second entry. It carries the list glyph, the shown entry's
@@ -40,24 +41,26 @@
 //! and the card paints over the queue rows.
 //!
 //! Each control carries a pointer target, and the control and the matching
-//! GUI-only chord run one path. The filter, the new-queue control, the close
-//! control, and the rename control send their own act (design D8, task 10.4)
-//! naming the target they painted — `filter`, `newQueue`, `closeQueue`,
-//! `renameQueue` — so the core runs the per-target handling without resolving
-//! a point. They report no region: the core has no dedupe, so a region beside
-//! the act would let the hit map dispatch the same press twice.
+//! GUI-only chord run one path. The filter, the new-queue control, and the
+//! close control send their own act (design D8, task 10.4) naming the target
+//! they painted — `filter`, `newQueue`, `closeQueue` — so the core runs the
+//! per-target handling without resolving a point. They report no region: the
+//! core has no dedupe, so a region beside the act would let the hit map
+//! dispatch the same press twice.
 //!
 //! The switcher and the chooser's rows send their own acts naming the target
 //! they painted, like every other control here: a press on either reaches the
-//! core once, and the press stops at the trigger or the row (design D8).
+//! core once, and the press stops at the trigger or the row (design D8). A
+//! row also names its double-click, which opens that queue's name for edit
+//! (spec `gui-queue-chooser` "A double click on a local entry opens its
+//! name").
 //!
 //! The video-in-window toggle is the one control here with no chord: it names
 //! its own target and the press runs the Client core's toggle, which flips and
 //! saves `[mpv] video_in_window` and states the route on the local Owner.
 //!
-//! The close and rename controls paint disabled while they act on nothing (the
-//! only local queue has no close, and the peer has no name to edit), and a
-//! disabled control answers no pointer.
+//! The close control paints disabled while it acts on nothing — the only local
+//! queue has no close — and a disabled control answers no pointer.
 
 use dioxus_native::prelude::*;
 
@@ -70,8 +73,7 @@ use crate::window::components::control::icon_button::{IconButtonLook, IconButton
 use crate::window::components::queue_chooser_menu::{QueueChooserMenuState, chooser_entries};
 
 /// The props of the Queue header: the summary its controls read, the Queue
-/// chooser's open fact and rows, and whether the close and rename controls
-/// act.
+/// chooser's open fact and rows, and whether the close control acts.
 #[derive(Props, Debug, Clone, PartialEq)]
 pub struct QueueHeaderProps {
     /// The queue summary the header's controls read.
@@ -82,9 +84,6 @@ pub struct QueueHeaderProps {
     /// Whether the close control acts. The panel passes `false` on the only
     /// local queue — there is nothing to close.
     pub close_enabled: bool,
-    /// Whether the rename control acts. The panel passes `false` while the
-    /// shown entry is the peer, which has no name to edit.
-    pub rename_enabled: bool,
     /// The open Queue chooser's facts, built by `QueuePanel`
     /// (`queue_chooser_menu.rs`), and the targets of its painted rows, in row
     /// order. `None` while the chooser is closed.
@@ -94,8 +93,8 @@ pub struct QueueHeaderProps {
 }
 
 /// The Queue header: the playback target and the switcher on the leading edge,
-/// the new-queue, close, and rename controls beside it, and the filter and the
-/// Speaker control at the trailing edge.
+/// the new-queue and close controls beside it, and the filter and the Speaker
+/// control at the trailing edge.
 #[component]
 pub fn QueueHeader(props: QueueHeaderProps) -> Element {
     // The window's link, the edge a control's press leaves through (design
@@ -107,6 +106,7 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
         .chooser_state
         .as_ref()
         .map_or_else(Vec::new, chooser_entries);
+    let chooser_targets = props.chooser_targets.clone();
     let switcher = BarSwitcher::new(
         title,
         summary.header.shown_len.to_string(),
@@ -114,7 +114,10 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
         chooser_rows,
     )
     .open(props.chooser_open)
-    .row_targets(props.chooser_targets)
+    // A press shows the entry and a double-click opens its name, so the
+    // painted rows carry the one target list for both gestures.
+    .row_targets(chooser_targets.clone())
+    .row_double_targets(chooser_targets)
     .attrs(vec![
         Attribute::new("data-queue-chooser", "", None, false),
         Attribute::new("aria-label", "Queue chooser", None, false),
@@ -155,24 +158,6 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
         onpress: press_act(link.clone(), RegionTarget::Queue(QueueTargetId::CloseQueue)),
         onsecondary: None,
         attrs: vec![Attribute::new("data-close-queue", "", None, false)],
-    });
-    // The rename control: a press opens the shown local queue's name for edit,
-    // in the draft a new queue's name opens in. It is disabled while the shown
-    // entry is the peer, which has no name to edit.
-    let rename = BarSlot::Icon(BarIcon {
-        glyph: ControlGlyph::Rename,
-        label: "Rename queue".to_owned(),
-        tooltip: "Rename queue".to_owned(),
-        look: IconButtonLook::QueueHeader,
-        tone: IconButtonTone::Look,
-        disabled: !props.rename_enabled,
-        spin: false,
-        onpress: press_act(
-            link.clone(),
-            RegionTarget::Queue(QueueTargetId::RenameQueue),
-        ),
-        onsecondary: None,
-        attrs: vec![Attribute::new("data-rename-queue", "", None, false)],
     });
     // A press on the filter sends the `filter` act, and the core runs the `/`
     // chord's text entry with it.
@@ -228,7 +213,6 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
                 BarSlot::Switcher(switcher),
                 new_queue,
                 close,
-                rename,
             ],
             spacer: true,
             trail: trail,

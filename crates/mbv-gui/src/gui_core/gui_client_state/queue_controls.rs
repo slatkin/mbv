@@ -15,12 +15,12 @@ use crate::gui_core::gui_client_state::overlay::{GuiOverlay, QueueChooserState, 
 
 impl GuiCore {
     /// Present the Queue chooser with `queue`'s name open for edit (design D8):
-    /// the GUI Client's half of a new queue's or the rename control's request.
-    /// The core computes the draft text, because it reads core-owned queue
-    /// state, and this resolves the entry's cursor against the chooser's live
-    /// list — the same list the chooser paints. The overlay itself is GUI
-    /// presentation, so its construction stays here rather than in the core's
-    /// Named-queue state.
+    /// the GUI Client's half of a new queue's request and of the chooser
+    /// entry's double-click. The core computes the draft text, because it reads
+    /// core-owned queue state, and this resolves the entry's cursor against the
+    /// chooser's live list — the same list the chooser paints. The overlay
+    /// itself is GUI presentation, so its construction stays here rather than
+    /// in the core's Named-queue state.
     pub(crate) fn present_gui_queue_rename(&mut self, queue: NamedQueueId, text: String) {
         let cursor = self
             .queue_chooser_entries()

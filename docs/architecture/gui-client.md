@@ -1449,7 +1449,18 @@ view's slot count.
 Choosing an entry — a press on its row, or Enter on the chooser's cursor —
 shows it and starts, stops, and moves no playback; a press sends
 `PlaybackRequest::QueueChooserEntry` with the entry's own identity (the
-local queue's `NamedQueueId`, or none for the peer), never a painted row.
+local queue's `NamedQueueId`, or none for the peer), never a painted row. A
+press keeps the chooser open and puts its cursor on the entry it showed, so
+the row can take the second press of a double click; Enter closes it.
+
+A double click on a local entry's row sends `PlaybackRequest::RenameQueue`
+with that queue's own `NamedQueueId`, and the core leaves the draft for the
+chooser to present, so the name opens for edit on the queue the row painted
+and not only on the shown queue. The row carries the gesture through the
+window's `ondoubleclick`, as every list row does, and reports no region for
+it. A peer entry answers no double click, because it has no name to edit —
+nor has the Queue header a rename control.
+
 While the chooser is open it owns the keyboard: the arrow keys move its
 wrapping cursor, Enter shows the entry under the cursor, `r` opens the name
 of the local queue under the cursor for edit, and `t` or Esc closes it. A

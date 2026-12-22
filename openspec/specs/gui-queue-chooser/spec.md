@@ -28,13 +28,13 @@ its controls, and what follows the shown queue.
 
 ### Requirement: The queue header holds the chooser and its controls
 
-The GUI queue header SHALL show, in this order from its leading edge: the playback target control, the Queue chooser, the control that makes a new queue, the control that closes the shown entry, and the rename control. The header's trailing edge SHALL hold the Queue filter control, the video-in-window toggle (when the compositor supports the window video route), and the Speaker control. The Queue chooser SHALL be a dropdown list, not a row of tabs. The chooser SHALL show at all times, also while the list holds exactly one entry. It SHALL show the name of the shown entry and the shown entry's slot count, and SHALL NOT show a label of its own in place of the name. When the Owner's first queue list arrives and no entry is shown, the current queue SHALL become the shown entry. The header SHALL show nothing else.
+The GUI queue header SHALL show, in this order from its leading edge: the playback target control, the Queue chooser, the control that makes a new queue, and the control that closes the shown entry. The header's trailing edge SHALL hold the Queue filter control, the video-in-window toggle (when the compositor supports the window video route), and the Speaker control. The Queue chooser SHALL be a dropdown list, not a row of tabs. The chooser SHALL show at all times, also while the list holds exactly one entry. It SHALL show the name of the shown entry and the shown entry's slot count, and SHALL NOT show a label of its own in place of the name. When the Owner's first queue list arrives and no entry is shown, the current queue SHALL become the shown entry. The header SHALL show nothing else.
 
 #### Scenario: One queue and no peer
 
 - **GIVEN** the local Owner holds only `Default` with 26 slots, the GUI Client is connected to no peer, and the compositor supports the window video route
 - **WHEN** the queue header paints
-- **THEN** it shows the playback target control, the chooser with `Default` and the count 26, the new-queue control, the disabled close control, the rename control, and at the trailing edge the Queue filter control, the video-in-window toggle, and the Speaker control
+- **THEN** it shows the playback target control, the chooser with `Default` and the count 26, the new-queue control, the disabled close control, and at the trailing edge the Queue filter control, the video-in-window toggle, and the Speaker control
 - **AND** a press on the chooser opens the dropdown with the one entry
 
 #### Scenario: Several entries
@@ -51,7 +51,7 @@ The GUI queue header SHALL show, in this order from its leading edge: the playba
 
 ### Requirement: The chooser lists local queues and connected peers
 
-The Queue chooser SHALL list every Named queue of the local Owner in queue order, then one entry for each peer Player owner the GUI Client is connected to, named by the peer's device name. Each entry SHALL show its queue's slot count. The list SHALL mark the shown entry and the current queue, and SHALL mark a peer entry as a peer. While the local Owner plays the current queue, its entry SHALL carry a playing mark in place of the current mark; a stopped or paused current queue keeps the current mark. Choosing an entry SHALL show it and SHALL NOT start, stop, or move playback.
+The Queue chooser SHALL list every Named queue of the local Owner in queue order, then one entry for each peer Player owner the GUI Client is connected to, named by the peer's device name. Each entry SHALL show its queue's slot count. The list SHALL mark the shown entry and the current queue, and SHALL mark a peer entry as a peer. While the local Owner plays the current queue, its entry SHALL carry a playing mark in place of the current mark; a stopped or paused current queue keeps the current mark. Choosing an entry SHALL show it and SHALL NOT start, stop, or move playback. A press on an entry SHALL keep the chooser open and SHALL put its cursor on that entry, because the entry row carries the second press of a double click.
 
 #### Scenario: Choose a resting queue
 
@@ -76,6 +76,23 @@ The Queue chooser SHALL list every Named queue of the local Owner in queue order
 - **GIVEN** `Default` is the current queue with 26 slots
 - **WHEN** the user removes one slot from `Default` and opens the chooser
 - **THEN** `Default` shows 25
+
+### Requirement: A double click on a local entry opens its name
+
+A double click on a local queue's row in the Queue chooser SHALL open that queue's name for edit in the chooser's inline draft. The draft SHALL hold the queue's current name with the whole text selected. The draft SHALL name the queue that the row paints, also when the panel shows another queue, and the shown entry SHALL NOT change. The chooser SHALL stay open. A peer entry SHALL answer no double click, because it has no name to edit.
+
+#### Scenario: Rename a resting queue with the mouse
+
+- **GIVEN** `Default` is shown and `Kids` rests
+- **WHEN** the user double-clicks the `Kids` row of the chooser
+- **THEN** the chooser stays open with the name `Kids` in its inline draft, the whole text selected, and `Default` still shown
+- **AND** Enter sends one rename of `Kids` to the typed name
+
+#### Scenario: Double-click the peer entry
+
+- **GIVEN** the chooser lists the connected peer
+- **WHEN** the user double-clicks the peer entry
+- **THEN** the peer entry becomes the shown entry and no name opens for edit
 
 ### Requirement: A connect adds a peer entry
 
@@ -206,7 +223,7 @@ While the pointer target is the Queue list box, the GUI-only key context SHALL b
 
 ### Requirement: The open chooser takes its keys
 
-While the Queue chooser is open, the arrow keys SHALL move its cursor, Enter SHALL show the entry under the cursor, `r` SHALL open the name of the local queue under the cursor for edit, and Esc SHALL close the chooser. While a name is open for edit, Enter SHALL confirm it and Esc SHALL cancel it.
+While the Queue chooser is open, the arrow keys SHALL move its cursor, Enter SHALL show the entry under the cursor and close the chooser, `r` SHALL open the name of the local queue under the cursor for edit, and Esc SHALL close the chooser. While a name is open for edit, Enter SHALL confirm it and Esc SHALL cancel it.
 
 #### Scenario: Rename by key
 
