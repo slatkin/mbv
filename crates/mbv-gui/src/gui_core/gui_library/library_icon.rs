@@ -350,9 +350,10 @@ pub(crate) fn library_icon_key(identity: &TabIdentity) -> Option<String> {
 /// user saved for its library when this build knows that icon, and the type's
 /// icon otherwise.
 ///
-/// An aggregate destination merges several libraries into one tab, and the
-/// spec gives it the icon of its members' type, so it never takes one
-/// library's choice: it paints what an automatic choice paints.
+/// An aggregate destination presents as one library and one tab, saved under
+/// its own destination identity, so a choice made on it paints the aggregate's
+/// tab; with no choice, or a text this build knows no icon for, the members'
+/// type's icon stays.
 #[must_use]
 pub(crate) fn destination_icon(app: &App, kind: GuiDestinationKind) -> Option<GuiLibraryIcon> {
     chosen_icon(app, kind).or_else(|| GuiLibraryIcon::for_destination(app, kind))
@@ -360,33 +361,11 @@ pub(crate) fn destination_icon(app: &App, kind: GuiDestinationKind) -> Option<Gu
 
 /// The choice the user saved for the destination, or `None` when it paints its
 /// type's icon: no choice is saved, the saved text names no icon this build
-/// knows, the destination merges several libraries, or it names no Service
-/// library.
+/// knows, or it names no Service library.
 fn chosen_icon(app: &App, kind: GuiDestinationKind) -> Option<GuiLibraryIcon> {
-    if is_aggregate(app, kind) {
-        return None;
-    }
     let key = library_icon_key(&destination_identity(app, kind)?)?;
     let text = app.with_config(|config| config.library_icons.get(&key).cloned())?;
     GuiLibraryIcon::from_key(&text)
-}
-
-/// Whether `kind` merges several libraries into one tab (design D1, D6).
-fn is_aggregate(app: &App, kind: GuiDestinationKind) -> bool {
-    match kind {
-        // Home, Feeds, and an Audiobookshelf library each name one destination
-        // of their own, whatever its kind.
-        GuiDestinationKind::Home
-        | GuiDestinationKind::Feeds
-        | GuiDestinationKind::Audiobooks { .. }
-        | GuiDestinationKind::Podcasts { .. } => false,
-        GuiDestinationKind::Music { dest } => {
-            super::aggregate::music_aggregate_members(app, dest).is_some()
-        }
-        GuiDestinationKind::Shows { lib_idx } | GuiDestinationKind::Library { lib_idx } => {
-            super::aggregate::aggregate_members(app, lib_idx).is_some()
-        }
-    }
 }
 
 #[cfg(test)]

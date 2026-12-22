@@ -1,8 +1,9 @@
 //! The tab bar's icon choice (`add-miniview-navigation-rail` design D6, row
 //! 5.3): a library's saved choice paints before the icon of its type, an icon
 //! key this build does not know acts as automatic, and an aggregate
-//! destination keeps its members' type's icon. The tests read the frame's tabs
-//! and open no window.
+//! destination is one library, so its own choice paints its tab and its
+//! members' type's icon stands in when it has none. The tests read the frame's
+//! tabs and open no window.
 
 use super::*;
 use mbv_config::LibraryAggregation;
@@ -89,18 +90,24 @@ fn a_librarys_saved_choice_paints_its_tab(
     );
 }
 
-/// Contract (design D1, D6; spec `gui-library-icons` *Each library type has one
-/// icon*): an aggregate destination paints its members' type's icon even while
-/// its lead library holds a saved choice, because the choice is saved by one
-/// library's identity and the aggregate names several.
-#[test]
-fn an_aggregate_paints_its_members_type_icon() {
+/// Contract (design D1, D6; spec `gui-library-icons` *The user can override a
+/// library's icon* and `gui-settings-screen` *The Library section lists each
+/// library*): an aggregate destination is one library, saved under its own
+/// destination identity, so a choice made on it paints the aggregate's tab and
+/// no choice leaves its members' type's icon.
+#[rstest]
+#[case::a_saved_choice_wins(Some("trophy"), GuiLibraryIcon::Trophy)]
+#[case::no_saved_choice_paints_the_members_type(None, GuiLibraryIcon::Movies)]
+fn an_aggregate_paints_its_saved_choice_before_its_members_type_icon(
+    #[case] saved: Option<&str>,
+    #[case] icon: GuiLibraryIcon,
+) {
     let mut app = app_with_aggregated_movie_libraries();
-    save_films_choice(&mut app, Some("trophy"));
+    save_films_choice(&mut app, saved);
 
     assert_eq!(
         tab_icon(&app, "movies"),
-        Some(GuiLibraryIcon::Movies),
-        "the aggregate destination took one member's saved choice"
+        Some(icon),
+        "the aggregate destination painted neither its saved choice nor its members' type's icon"
     );
 }
