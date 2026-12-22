@@ -138,7 +138,7 @@ fn a_snapcast_frame_keeps_the_snapcast_hold() {
 /// router walks.
 fn cursor_on(state: &SettingsState, content: &GuiSettingsContent, id: &str) {
     let form_player = snapclient_player(&state.setup_field_values(SetupCard::Snapcast));
-    let entries = settings_entries(content, &[], Some(form_player));
+    let entries = settings_entries(content, &[], Some(form_player), None);
     let index = entries
         .iter()
         .position(|entry| entry_id_string(entry) == id)
@@ -159,7 +159,7 @@ fn enter_on_a_footer_button_sends_what_its_press_sends() {
     let (_, pressed) = run(move |state: &SettingsState, _facts: &Facts| {
         let content = snapcast_content(Some("music.local"));
         state.sync_settings_frame(Some(&snapcast_frame(content.clone())));
-        let entries = settings_entries(&content, &[], None);
+        let entries = settings_entries(&content, &[], None, None);
         state.press_settings_entry(&entries, &press_id, &content);
     });
     let (facts, entered) = run(move |state: &SettingsState, facts: &Facts| {
@@ -209,7 +209,7 @@ fn enter_on_a_footer_button_sends_what_its_press_sends() {
 fn test_runs_with_no_saved_setup() {
     let (_, rx) = run(|state: &SettingsState, _facts: &Facts| {
         let content = snapcast_content(None);
-        let entries = settings_entries(&content, &[], None);
+        let entries = settings_entries(&content, &[], None, None);
         state.press_settings_entry(
             &entries,
             &entry_id::service_footer(SetupCard::Snapcast, FooterAction::Test),
@@ -240,7 +240,7 @@ fn a_disabled_footer_button_refuses_activation() {
         let id = entry_id::service_footer(SetupCard::Snapcast, FooterAction::Remove);
         cursor_on(state, &content, &id);
         press(state, facts, "enter", "Enter", &carried);
-        let entries = settings_entries(&content, &[], None);
+        let entries = settings_entries(&content, &[], None, None);
         state.press_settings_entry(&entries, &id, &content);
     });
 
@@ -268,7 +268,7 @@ fn a_running_test_disables_save_and_test() {
         let test_id = entry_id::service_footer(SetupCard::Snapcast, FooterAction::Test);
         cursor_on(state, &content, &save_id);
         press(state, facts, "enter", "Enter", &carried);
-        let entries = settings_entries(&content, &[], None);
+        let entries = settings_entries(&content, &[], None, None);
         state.press_settings_entry(&entries, &test_id, &content);
         facts.lock().expect("facts").push(format!(
             "save={} test={} remove={}",
@@ -295,7 +295,7 @@ fn a_running_test_disables_save_and_test() {
 /// The entries builder's view of `content`: the ids the content cursor walks,
 /// in the order it walks them.
 fn entry_ids(content: &GuiSettingsContent) -> Vec<String> {
-    settings_entries(content, &[], None)
+    settings_entries(content, &[], None, None)
         .iter()
         .map(entry_id_string)
         .collect()
@@ -699,7 +699,7 @@ fn a_reported_refusal_moves_the_cursor_once() {
         state.sync_settings_frame(Some(&carried));
         // The cursor's entry, not its index: a page that grows a control moves
         // every index below it.
-        let entries = settings_entries(&content, &[], None);
+        let entries = settings_entries(&content, &[], None, None);
         let cursor = state.ui.peek().content_cursor.min(entries.len() - 1);
         facts
             .lock()

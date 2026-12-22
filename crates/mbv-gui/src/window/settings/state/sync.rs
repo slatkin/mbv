@@ -179,9 +179,14 @@ fn move_to_refusal(mut next: SettingsUiState, settings: &GuiSettingsFrame) -> Se
     let form_player = next
         .setup_list(SetupCard::Snapcast)
         .map(|list| service_setup::snapclient_player(&list.values));
-    if let Some(index) = settings_entries(&settings.content, &next.choice_marks, form_player)
-        .iter()
-        .position(|entry| entry_id_string(entry) == wanted)
+    if let Some(index) = settings_entries(
+        &settings.content,
+        &next.choice_marks,
+        form_player,
+        next.open_library_icons.as_deref(),
+    )
+    .iter()
+    .position(|entry| entry_id_string(entry) == wanted)
     {
         next.content_cursor = index;
     }
@@ -218,9 +223,14 @@ fn follow_pending_cursor(
     let form_player = next
         .setup_list(SetupCard::Snapcast)
         .map(|list| service_setup::snapclient_player(&list.values));
-    if let Some(index) = settings_entries(&settings.content, &next.choice_marks, form_player)
-        .iter()
-        .position(|entry| entry_id_string(entry) == pending.id)
+    if let Some(index) = settings_entries(
+        &settings.content,
+        &next.choice_marks,
+        form_player,
+        next.open_library_icons.as_deref(),
+    )
+    .iter()
+    .position(|entry| entry_id_string(entry) == pending.id)
     {
         next.content_cursor = index;
     }

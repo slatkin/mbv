@@ -22,7 +22,7 @@ use crate::bridge::frame::settings::rows::{GuiSettingChoice, GuiSettingRow, GuiS
 use crate::bridge::frame::settings::services::GuiServiceActionIntent;
 use crate::bridge::keys::DomKey;
 use crate::bridge::settings::{GuiChoicesKind, GuiSettingsCommand};
-use crate::gui_core::{GuiPinCommand, is_gui_panel_row};
+use crate::gui_core::{GuiLibraryIcon, GuiPinCommand, is_gui_panel_row};
 use crate::window::channel::CoreLink;
 use crate::window::components::list::viewport::ListMove;
 use crate::window::library::list::move_index;
@@ -58,7 +58,12 @@ pub fn current_settings_entries(
     let form_player = ui
         .setup_list(SetupCard::Snapcast)
         .map(|list| service_setup::snapclient_player(&list.values));
-    settings_entries(content, &ui.choice_marks, form_player)
+    settings_entries(
+        content,
+        &ui.choice_marks,
+        form_player,
+        ui.open_library_icons.as_deref(),
+    )
 }
 
 /// The entry the content cursor rests on, or `None` while the section lists
@@ -96,6 +101,8 @@ pub fn entry_id_string(entry: &SettingsEntry) -> String {
         | SettingsEntry::Route { id, .. }
         | SettingsEntry::RouteClear { id, .. }
         | SettingsEntry::RouteDevice { id, .. }
+        | SettingsEntry::LibraryIcon { id, .. }
+        | SettingsEntry::LibraryIconChoice { id, .. }
         | SettingsEntry::ServiceToggle { id, .. }
         | SettingsEntry::ServiceFooter { id, .. }
         | SettingsEntry::ServiceField { id, .. }
@@ -413,6 +420,10 @@ impl SettingsState {
                     });
                 }
             }
+            SettingsEntry::LibraryIcon { library, .. } => self.toggle_library_icons(library),
+            SettingsEntry::LibraryIconChoice { library, icon, .. } => {
+                self.set_library_icon(library, *icon);
+            }
             SettingsEntry::ServiceToggle {
                 service, enabled, ..
             } => {
@@ -472,6 +483,31 @@ impl SettingsState {
             return;
         }
         self.ask_settings_field(form, field);
+    }
+
+    /// Open one library's icon choices, or close the list it shows (the spec's
+    /// Library section: a press lists them, and a second press closes the list).
+    /// One list is open at a time, so a press on another library's row closes
+    /// this one and opens that one's.
+    fn toggle_library_icons(&self, library: &str) {
+        let mut ui = self.ui;
+        ui.with_mut(|ui| {
+            ui.open_library_icons = match ui.open_library_icons.as_deref() {
+                Some(open) if open == library => None,
+                _ => Some(library.to_owned()),
+            };
+        });
+    }
+
+    /// Save one icon choice (`setLibraryIcon`, `add-miniview-navigation-rail`
+    /// design D6): Automatic sends no icon, so the core clears the library's
+    /// saved choice, and the list stays open as the routes card's device list
+    /// does.
+    fn set_library_icon(&self, library: &str, icon: Option<GuiLibraryIcon>) {
+        self.link.settings(GuiSettingsCommand::SetLibraryIcon {
+            library: library.to_owned(),
+            icon: icon.map(|icon| icon.key().to_owned()),
+        });
     }
 
     /// Activate one F2 row (`state.ts`'s `activateSettingsEntry`'s `setting`

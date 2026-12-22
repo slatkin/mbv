@@ -14,10 +14,13 @@
 
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
-use crate::bridge::frame::settings::library::{GuiSettingsRoute, GuiSettingsRouteDevice};
+use crate::bridge::frame::settings::library::{
+    GuiSettingsLibraryIcon, GuiSettingsRoute, GuiSettingsRouteDevice,
+};
 use crate::bridge::frame::settings::rows::{GuiSettingChoice, GuiSettingRow, GuiSettingRowKind};
 use crate::bridge::frame::settings::services::{GuiServiceEntry, GuiSettingsSnapcast};
 use crate::bridge::settings::GuiChoicesKind;
+use crate::gui_core::GuiLibraryIcon;
 use mbv_ui_model::output_priority::{OutputDeviceId, OutputPriorityCard};
 
 use mbv_client_core::forms::{
@@ -107,6 +110,23 @@ pub mod entry_id {
     #[must_use]
     pub fn route_device(library: &str, name: &str) -> String {
         format!("routeDevice:{library}:{name}")
+    }
+
+    /// One presented library of the icon card: its row opens and closes the
+    /// library's icon choices (`add-miniview-navigation-rail` design D6).
+    #[must_use]
+    pub fn library_icon(library: &str) -> String {
+        format!("libraryIcon:{library}")
+    }
+
+    /// One icon choice of an open library's list: `icon` is the icon's key
+    /// text, and `None` is Automatic, whose token no icon's key is.
+    #[must_use]
+    pub fn library_icon_choice(library: &str, icon: Option<&str>) -> String {
+        match icon {
+            Some(icon) => format!("libraryIcon:{library}:{icon}"),
+            None => format!("libraryIcon:{library}:automatic"),
+        }
     }
 
     /// One Service page's Enable toggle (change `per-source-settings-pages`,
@@ -227,6 +247,17 @@ pub enum SettingsEntry {
         id: String,
         library: String,
         device: GuiSettingsRouteDevice,
+    },
+    /// One presented library of the icon card: activating it lists that
+    /// library's icon choices in place, or closes the list it shows
+    /// (`add-miniview-navigation-rail` design D6).
+    LibraryIcon { id: String, library: String },
+    /// One icon choice of an open library's list: activating it saves the
+    /// choice as `setLibraryIcon` does, `icon` absent for Automatic.
+    LibraryIconChoice {
+        id: String,
+        library: String,
+        icon: Option<GuiLibraryIcon>,
     },
     /// One Service page's Enable toggle: activating it sends the Service's
     /// `[services]` flag with the value the row does not show now (change
@@ -354,7 +385,9 @@ fn row_entries(row: &GuiSettingRow, marks: &[(String, Vec<String>)]) -> Vec<Sett
 
 /// The entries one section's content produces, in paint order
 /// (`entries.ts`'s `settingsEntries`). `marks` is the window content's held
-/// choice marks. `snapcast_form_player` is the Snapcast form's own player pick
+/// choice marks, and `open_library_icons` the library whose icon choices the
+/// icon card lists now (`add-miniview-navigation-rail` design D6: the open row
+/// is window state). `snapcast_form_player` is the Snapcast form's own player pick
 /// — the value the window-held field list holds — which the Snapcast card's
 /// field list reveals the ALSA fields under; `None` reads the frame's saved
 /// player, for a caller that holds no window list (the tests).
@@ -363,6 +396,7 @@ pub fn settings_entries(
     content: &GuiSettingsContent,
     marks: &[(String, Vec<String>)],
     snapcast_form_player: Option<mbv_config::Player>,
+    open_library_icons: Option<&str>,
 ) -> Vec<SettingsEntry> {
     match content {
         GuiSettingsContent::Rows { rows } => rows
@@ -389,14 +423,16 @@ pub fn settings_entries(
             routes,
             selected,
             devices,
-            ..
-        } => library_entries(
+            icons,
+        } => library_entries(LibraryEntries {
             rows,
-            routes.as_deref(),
-            selected.as_deref(),
-            devices.as_deref(),
+            routes: routes.as_deref(),
+            selected: selected.as_deref(),
+            devices: devices.as_deref(),
+            icons,
+            open_icons: open_library_icons,
             marks,
-        ),
+        }),
         GuiSettingsContent::ServiceEmby { setup, .. } => {
             let rest = connection_page_entries(SetupCard::Emby, &EMBY_SETUP_RULES, setup.enabled);
             service_page_entries(GuiServiceEntry::Emby, setup.enabled, rest)
@@ -582,16 +618,34 @@ fn footer_entries(card: SetupCard) -> Vec<SettingsEntry> {
         .collect()
 }
 
+/// The facts the Library section's entries read (`entries.ts`'s `library`
+/// arm): its choice rows, the routable libraries, the selected library with its
+/// candidate devices, the presented libraries with their icons, and the library
+/// whose icon choices the card lists now.
+#[derive(Clone, Copy)]
+struct LibraryEntries<'a> {
+    rows: &'a [GuiSettingRow],
+    routes: Option<&'a [GuiSettingsRoute]>,
+    selected: Option<&'a str>,
+    devices: Option<&'a [GuiSettingsRouteDevice]>,
+    icons: &'a [GuiSettingsLibraryIcon],
+    open_icons: Option<&'a str>,
+    marks: &'a [(String, Vec<String>)],
+}
+
 /// The Library section's entries (`entries.ts`'s `library` arm): the choice
-/// rows, the routable libraries, and — while one is selected — the automatic
-/// clear entry and that library's candidate devices.
-fn library_entries(
-    rows: &[GuiSettingRow],
-    routes: Option<&[GuiSettingsRoute]>,
-    selected: Option<&str>,
-    devices: Option<&[GuiSettingsRouteDevice]>,
-    marks: &[(String, Vec<String>)],
-) -> Vec<SettingsEntry> {
+/// rows, the routable libraries with the selected library's candidates, then
+/// each presented library with, while its own list is open, its icon choices.
+fn library_entries(facts: LibraryEntries<'_>) -> Vec<SettingsEntry> {
+    let LibraryEntries {
+        rows,
+        routes,
+        selected,
+        devices,
+        icons,
+        open_icons,
+        marks,
+    } = facts;
     let mut entries: Vec<SettingsEntry> = rows
         .iter()
         .flat_map(|row| row_entries(row, marks))
@@ -615,7 +669,33 @@ fn library_entries(
             });
         }
     }
+    for entry in icons {
+        entries.push(SettingsEntry::LibraryIcon {
+            id: entry_id::library_icon(&entry.library),
+            library: entry.library.clone(),
+        });
+        if open_icons != Some(entry.library.as_str()) {
+            continue;
+        }
+        entries.push(icon_choice(&entry.library, None));
+        entries.extend(
+            GuiLibraryIcon::ALL
+                .iter()
+                .map(|icon| icon_choice(&entry.library, Some(*icon))),
+        );
+    }
     entries
+}
+
+/// One entry of `library`'s open icon list: `icon` absent is the Automatic
+/// entry, which the card lists before every icon in [`GuiLibraryIcon::ALL`]
+/// order (design D1, D6).
+fn icon_choice(library: &str, icon: Option<GuiLibraryIcon>) -> SettingsEntry {
+    SettingsEntry::LibraryIconChoice {
+        id: entry_id::library_icon_choice(library, icon.map(GuiLibraryIcon::key)),
+        library: library.to_owned(),
+        icon,
+    }
 }
 
 /// The Keys section's entries (`entries.ts`'s `keys` arm): the prefix

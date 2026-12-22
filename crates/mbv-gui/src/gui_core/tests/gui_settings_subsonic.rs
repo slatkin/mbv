@@ -151,7 +151,7 @@ fn a_disabled_subsonic_page_offers_no_editable_field() {
     assert!(!setup.enabled, "the page paints inactive");
 
     let frame = GuiSettingsFrame::build(&core).expect("the screen stays open");
-    let entries = settings_entries(&frame.content, &[], None);
+    let entries = settings_entries(&frame.content, &[], None, None);
     assert!(
         !entries
             .iter()

@@ -1,9 +1,9 @@
 //! The Settings entry row (`gui-component-architecture` design D1, D2, D10): one
 //! activatable row of a Settings section — the label, an optional choice mark,
-//! and an optional trailing value, in the one row look every
-//! section paints: 36 px inside the card that holds it, with no side padding of
-//! its own. A press reports its entry's id, which the section's press handler
-//! resolves.
+//! an optional leading glyph, and an optional trailing value, in the one row
+//! look every section paints: 36 px inside the card that holds it, with no side
+//! padding of its own. A press reports its entry's id, which the section's
+//! press handler resolves.
 //!
 //! The row paints through CONTROL BASE's row control, so the entry shares the
 //! window's one press, hover, focus, and disabled look. Its disabled fact paints
@@ -15,6 +15,7 @@
 
 use dioxus_native::prelude::*;
 
+use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::row::{Row, RowLead, RowLook, RowState};
 
 /// One entry row, as data.
@@ -28,6 +29,12 @@ pub struct SettingsEntryData {
     pub trailing: Option<String>,
     /// A choice mark: checked, unchecked, or absent.
     pub marked: Option<bool>,
+    /// The glyph the row paints before its label: a library's icon, and an
+    /// icon choice's.
+    pub glyph: Option<ControlGlyph>,
+    /// The consumer's own attributes: the accessible name and the tooltip of a
+    /// row that names a glyph.
+    pub attrs: Vec<Attribute>,
     /// Whether the row activates nothing (a device with no endpoint).
     pub disabled: bool,
     /// Whether the row indents under its group header.
@@ -47,6 +54,8 @@ impl SettingsEntryData {
             label: label.into(),
             trailing: None,
             marked: None,
+            glyph: None,
+            attrs: Vec::new(),
             disabled: false,
             indent: false,
             cursor: false,
@@ -65,6 +74,20 @@ impl SettingsEntryData {
     #[must_use]
     pub fn marked(mut self, marked: bool) -> Self {
         self.marked = Some(marked);
+        self
+    }
+
+    /// The row with its leading glyph.
+    #[must_use]
+    pub fn glyph(mut self, glyph: ControlGlyph) -> Self {
+        self.glyph = Some(glyph);
+        self
+    }
+
+    /// The row with the consumer's own attributes.
+    #[must_use]
+    pub fn attrs(mut self, attrs: Vec<Attribute>) -> Self {
+        self.attrs = attrs;
         self
     }
 
@@ -108,7 +131,8 @@ pub fn SettingsEntryRow(props: SettingsEntryRowProps) -> Element {
     let data = props.data;
     let onpress = entry_press(data.id.clone(), data.onpress);
     let lead = data.marked.map(|checked| RowLead::Mark { checked });
-    let mut attrs = vec![Attribute::new("data-settings-entry", data.id, None, false)];
+    let mut attrs = data.attrs;
+    attrs.push(Attribute::new("data-settings-entry", data.id, None, false));
     if data.cursor {
         attrs.push(Attribute::new("data-settings-cursor", "", None, false));
     }
@@ -117,6 +141,7 @@ pub fn SettingsEntryRow(props: SettingsEntryRowProps) -> Element {
             label: data.label,
             look: RowLook::Entry,
             lead,
+            glyph: data.glyph,
             trailing: data.trailing,
             state: RowState {
                 current: data.marked == Some(true),

@@ -319,6 +319,12 @@ pub struct SettingsUiState {
     /// value from the form's own field: only the open fact and its cursor live
     /// here.
     pub choice_menu: Option<ChoiceMenu>,
+    /// The library whose icon choices the Library section lists in place, by
+    /// the `<service>:<library id>` key its row's entry names (`add-miniview-navigation-rail`
+    /// design D6: the card opens them as the routes card opens a library's
+    /// devices, and the open row is window state). `None` while no list is
+    /// open, and one library's list is open at a time.
+    pub open_library_icons: Option<String>,
 }
 
 impl SettingsUiState {
@@ -342,6 +348,7 @@ impl SettingsUiState {
             feed_form: None,
             focused_refusal: None,
             choice_menu: None,
+            open_library_icons: None,
         }
     }
 
