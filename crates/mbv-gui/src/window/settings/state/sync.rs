@@ -95,6 +95,7 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
     // the field it names, once per refusal (design D11 *Timing*).
     next = move_to_refusal(next, settings);
     next = follow_pending_cursor(next, settings);
+    next = close_absent_library_icons(next, settings);
     if !hosts_setup_well(&settings.content) {
         // Another page shows: no setup field holds the keyboard.
         if matches!(
@@ -233,6 +234,30 @@ fn follow_pending_cursor(
     .position(|entry| entry_id_string(entry) == pending.id)
     {
         next.content_cursor = index;
+    }
+    next
+}
+
+/// Close the open icon list the frame no longer lists (`add-miniview-navigation-rail`
+/// design D6): the Library section's *Hidden libraries* card can take a library
+/// away under its open list, and the key would otherwise paint the list open
+/// again — with no press — when the library returns, on the cursor of a row the
+/// card does not show. A frame of another section lists no library either, so
+/// its key is dropped too.
+#[must_use]
+fn close_absent_library_icons(
+    mut next: SettingsUiState,
+    settings: &GuiSettingsFrame,
+) -> SettingsUiState {
+    let open = next.open_library_icons.as_deref();
+    let listed = match &settings.content {
+        GuiSettingsContent::Library { icons, .. } => {
+            icons.iter().any(|icon| Some(icon.library.as_str()) == open)
+        }
+        _ => false,
+    };
+    if !listed {
+        next.open_library_icons = None;
     }
     next
 }

@@ -129,6 +129,21 @@ fn enter_on_an_icon_choice_saves_it() {
     );
 }
 
+/// Contract (`add-miniview-navigation-rail`, design D6): a frame that no longer
+/// lists the open library closes its list, so the key never paints a list the
+/// card does not show — the Library section's *Hidden libraries* card can take
+/// the library away under it.
+#[test]
+fn a_frame_without_the_open_library_closes_its_icon_choices() {
+    let (facts, _rx) = run(|state: &SettingsState, facts: &Facts| {
+        cursor_at(state, 0);
+        open_list(state, "emby:1");
+        state.sync_settings_frame(Some(&icons_frame(Vec::new())));
+        record_open(state, facts);
+    });
+    assert_eq!(facts, vec!["open=None"]);
+}
+
 /// Contract (the same requirement): Automatic sends no icon, so the core clears
 /// the library's saved choice.
 #[test]
