@@ -75,7 +75,7 @@ A library named in `feed_view_libraries` SHALL NOT be eligible and SHALL keep it
 - **THEN** the destination reverts to that one library's own tab and shows no member selector
 
 ### Requirement: One tab per aggregate destination
-An aggregate destination SHALL have one tab in the GUI, labelled with the type's `aggregate_name`. The tab SHALL sit at the position of its first member library in the Emby library order. The tab strip and the Mini destination dropdown SHALL show the aggregate name and no member library name. Tab positions SHALL stay count-aware, so Emby, Audiobookshelf and Feeds positions never collide.
+An aggregate destination SHALL have one tab in the GUI, labelled with the type's `aggregate_name`. The tab SHALL sit at the position of its first member library in the Emby library order. The tab strip, the Mini title, and the names of the navigation rail SHALL show the aggregate name and no member library name. Tab positions SHALL stay count-aware, so Emby, Audiobookshelf and Feeds positions never collide.
 
 #### Scenario: Strip shows the aggregate name only
 - **WHEN** three Music libraries aggregate under the name `music`
