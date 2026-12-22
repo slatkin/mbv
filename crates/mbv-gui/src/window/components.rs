@@ -21,6 +21,7 @@ pub mod library_top_bar;
 pub mod list;
 pub mod list_drag;
 pub mod list_frame_notices;
+pub mod navigation_rail;
 pub mod panel;
 pub mod play_mark;
 pub mod playlists;
