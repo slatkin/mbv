@@ -216,8 +216,10 @@ fn column_app(props: ColumnProps) -> Element {
             tabs: Vec::new(),
             current_tab: None,
             pins: Vec::new(),
+            screen: None,
+            queue_active: false,
+            on_destination_opened: None,
         },
-        bar: bar_props(),
         height,
         fallback_height: ROW_HEIGHT,
     });

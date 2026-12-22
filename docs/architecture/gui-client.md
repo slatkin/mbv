@@ -1143,8 +1143,9 @@ window. The rail takes 52 px of the column at all times, so no rail press
 changes the Queue's size.
 
 The sections are the Queue, then each presented destination in tab order, then
-Playlists. They come from the top bar's own header facts (`RailFacts`,
-`rail_facts`), so the bar and the rail cannot name different sections, and a
+Playlists. They come from the tabs the top bar already holds, with the Library
+section's own active tab and pins (`RailFacts`, `rail_facts`), so the bar and
+the rail cannot name different destinations, and a
 section press runs the shared path in
 `src/window/components/library_section.rs` and reports as the bar's own press
 does. The 52 px column holds no text, so each button carries the section's full

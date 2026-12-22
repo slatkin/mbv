@@ -56,7 +56,7 @@ use crate::window::{input, resize};
 use drain::{Drain, use_window_drain};
 use pinned_pick::use_pinned_pick_effects;
 use render::{
-    QueueFacts, SlotScreen, library_column, library_rail_mount, overlay_layer, queue_column,
+    LibraryRail, QueueFacts, SlotScreen, library_column, overlay_layer, queue_column,
     queue_divider, top_bar, top_bar_props,
 };
 use views::{
@@ -556,25 +556,24 @@ pub fn App() -> Element {
     // `add-miniview-navigation-rail`): the Mini Library view and the pinned Queue
     // view's Mini browse, never the Full view or a painted collapsed rail.
     let library_rail_height: Signal<Option<f32>> = use_signal(|| None);
-    let library_rail = library_rail_mount(
-        library_rail_shows(
-            arrangement,
-            pin,
-            library_visible,
-            queue_visible,
-            panel.collapsed,
-        ),
-        rail_facts(&sections),
-        top_bar_props(
-            header.clone(),
+    let library_rail = library_rail_shows(
+        arrangement,
+        pin,
+        library_visible,
+        queue_visible,
+        panel.collapsed,
+    )
+    .then(|| LibraryRail {
+        facts: rail_facts(
+            &sections,
+            header.tabs.clone(),
             screen,
-            true,
             queue_active,
-            on_destination_opened,
+            Some(on_destination_opened),
         ),
-        library_rail_height,
-        container_size.height,
-    );
+        height: library_rail_height,
+        fallback_height: container_size.height,
+    });
 
     rsx! {
         {root_style_element()}

@@ -267,10 +267,11 @@ pub(crate) fn header_facts(sections: &Sections) -> HeaderFacts {
 }
 
 /// The navigation rail's data (`add-miniview-navigation-rail` design D3): the
-/// sections it lists in rail order, the active one, and the pins that lead it
-/// (design D5). The rail's own set index is the Library store's, which its
-/// presses move, so the mount hands it no copy of it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// sections it lists in rail order, the active one, the pins that lead it
+/// (design D5), and the screen and Queue facts its current mark reads. The rail's
+/// own set index is the Library store's, which its presses move, so the mount
+/// hands it no copy of it.
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct RailFacts {
     /// The presented destination tabs in catalog order.
     pub tabs: Vec<GuiLibraryTabFrame>,
@@ -279,21 +280,39 @@ pub(crate) struct RailFacts {
     /// The pinned sections in pin order, as the core resolved them: a pin that
     /// names no presented destination is absent here.
     pub pins: Vec<GuiLibraryPinFrame>,
+    /// The screen that shows in place of the Library panel (design D2, D8): the
+    /// Playlists section marks itself current on it, and no tab does on the
+    /// Playlists screen.
+    pub screen: Option<HeaderScreen>,
+    /// Whether the Queue column shows: the Queue section marks itself current on
+    /// it.
+    pub queue_active: bool,
+    /// A section press reported to the root, which shows the Library in place of
+    /// the Queue while the Mini arrangement holds (design D8).
+    pub on_destination_opened: Option<Callback<HeaderPress>>,
 }
 
-/// Read the navigation rail's data from the sections the frame carries: the top
-/// bar's own header facts (design D7) plus the section's pins (design D5), so
-/// the rail and the toolbar cannot name different destinations.
+/// Read the navigation rail's data, with `tabs` the presented destinations the
+/// caller already holds (design D7 of `move-playback-header-into-queue-footer`):
+/// the section's own active tab and pins (design D5), so the rail and the
+/// toolbar cannot name different destinations.
 #[must_use]
-pub(crate) fn rail_facts(sections: &Sections) -> RailFacts {
-    let header = header_facts(sections);
+pub(crate) fn rail_facts(
+    sections: &Sections,
+    tabs: Vec<GuiLibraryTabFrame>,
+    screen: Option<HeaderScreen>,
+    queue_active: bool,
+    on_destination_opened: Option<Callback<HeaderPress>>,
+) -> RailFacts {
+    let section = sections.library.cloned();
     RailFacts {
-        tabs: header.tabs,
-        current_tab: header.current_tab,
-        pins: sections
-            .library
-            .cloned()
+        tabs,
+        current_tab: section.as_ref().and_then(|section| section.current_tab),
+        pins: section
             .map(|section| section.rail_pins.clone())
             .unwrap_or_default(),
+        screen,
+        queue_active,
+        on_destination_opened,
     }
 }

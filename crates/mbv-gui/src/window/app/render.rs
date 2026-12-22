@@ -94,40 +94,17 @@ pub(super) enum SlotScreen {
 }
 
 /// The navigation rail's mount beside the Library column (design D3 of
-/// `add-miniview-navigation-rail`): the sections the toolbar's own facts name,
-/// the toolbar facts its section presses report through, and the height its row
-/// measured.
+/// `add-miniview-navigation-rail`): the sections and pins its facts hold, and the
+/// height its row measured.
 #[derive(Clone)]
 pub(super) struct LibraryRail {
     pub(super) facts: RailFacts,
-    pub(super) bar: LibraryTopBarProps,
     /// The height the column's row last measured, the rail's whole height.
     pub(super) height: Signal<Option<f32>>,
     /// The height the rail counts its slots from until the row reports one: the
     /// panel row's own, which is above the column's, so the first frame holds
     /// every section rather than dropping one.
     pub(super) fallback_height: f32,
-}
-
-/// The rail's mount beside the Library column (design D3 of
-/// `add-miniview-navigation-rail`), while the window root's gate says the
-/// miniview paints one, and none otherwise. `library_column` below takes it as
-/// the row it mounts the rail in; the rail's section presses report through
-/// `bar`, the toolbar's own facts.
-#[must_use]
-pub(super) fn library_rail_mount(
-    mounts: bool,
-    facts: RailFacts,
-    bar: LibraryTopBarProps,
-    height: Signal<Option<f32>>,
-    fallback_height: f32,
-) -> Option<LibraryRail> {
-    mounts.then_some(LibraryRail {
-        facts,
-        bar,
-        height,
-        fallback_height,
-    })
 }
 
 /// The Library panel's slot (design D8): the Playlists or Snapcast screen while
@@ -185,7 +162,7 @@ pub(super) fn library_column(
         div {
             class: "flex min-h-0 min-w-0 flex-1",
             onresize: resize,
-            {rail(mount.facts, &mount.bar, height)}
+            {rail(mount.facts, height)}
             div { class: "flex min-h-0 min-w-0 flex-1 flex-col", {column} }
         }
     }

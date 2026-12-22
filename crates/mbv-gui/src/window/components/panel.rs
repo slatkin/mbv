@@ -101,22 +101,21 @@ fn painted_toggles(
 }
 
 /// The navigation rail beside one panel box (design D3 of
-/// `add-miniview-navigation-rail`): the sections the toolbar's own facts name
-/// (design D7 of `move-playback-header-into-queue-footer`), the pins the Library
-/// section resolved (design D5), and the height its mount measured. A section
-/// press reports to the root through the toolbar's own report, so the rail and
-/// the bar answer one section-press path. The window root's third mount, beside
-/// the Library column, paints this same rail (`app/render.rs`).
-pub(crate) fn rail(facts: RailFacts, bar: &LibraryTopBarProps, height: f32) -> Element {
+/// `add-miniview-navigation-rail`): the sections and pins its mount read, and
+/// the height its mount measured. A section press reports to the root through
+/// the root's own report, so the rail and the bar answer one section-press path.
+/// The window root's third mount, beside the Library column, paints this same
+/// rail (`app/render.rs`).
+pub(crate) fn rail(facts: RailFacts, height: f32) -> Element {
     rsx! {
         NavigationRail {
             tabs: facts.tabs,
             pins: facts.pins,
             current_tab: facts.current_tab,
-            screen: bar.screen,
-            queue_active: bar.queue_active,
+            screen: facts.screen,
+            queue_active: facts.queue_active,
+            on_destination_opened: facts.on_destination_opened,
             height,
-            on_destination_opened: bar.on_destination_opened,
         }
     }
 }
@@ -168,12 +167,24 @@ pub fn Panel(props: PanelProps) -> Element {
     // The art the panel's states adopt (design D7).
     let art = sections.playback.cloned().artwork;
 
-    // The bar the rail mounts on: the toolbar's own props, while the window
-    // root's gate mounts the rail in this column. The collapsed state paints no
-    // rail at all (`rail::CollapsedRail` takes no bar), so the collapse wins
-    // over this mount by construction.
+    // The bar the panel paints: the toolbar's own props, while the window root
+    // mounts the toolbar in this column. The collapsed state paints no rail at
+    // all (`rail::CollapsedRail` takes no bar), so the collapse wins over the
+    // rail's mount by construction.
     let bar = props.mini_bar.as_ref();
-    let rail_bar = if props.rail { bar } else { None };
+    // The rail's facts, built once while the window root's gate mounts the rail
+    // in this column (design D3 of `add-miniview-navigation-rail`): the tabs the
+    // toolbar already holds, and the screen, Queue fact, and report its own
+    // section presses use.
+    let facts = bar.filter(|_| props.rail).map(|bar| {
+        rail_facts(
+            &sections,
+            bar.tabs.clone(),
+            bar.screen,
+            bar.queue_active,
+            bar.on_destination_opened,
+        )
+    });
 
     match layout {
         GuiPanelState::Rail => {
@@ -198,23 +209,14 @@ pub fn Panel(props: PanelProps) -> Element {
                     ..attrs,
                     div {
                         class: "flex min-h-0 min-w-0 flex-1",
-                        if let Some(bar) = rail_bar {
-                            {rail(rail_facts(&sections), bar, props.container.height)}
+                        if let Some(facts) = facts.clone() {
+                            {rail(facts, props.container.height)}
                         }
                         div {
                             class: "flex min-h-0 min-w-0 flex-1 flex-col",
                             strip::CompactStrip { next, art }
                             if let Some(bar) = bar {
-                                LibraryTopBar {
-                                    tabs: bar.tabs.clone(),
-                                    current_tab: bar.current_tab,
-                                    home_active: bar.home_active,
-                                    screen: bar.screen,
-                                    snapcast: bar.snapcast,
-                                    on_destination_opened: bar.on_destination_opened,
-                                    mini: bar.mini,
-                                    queue_active: bar.queue_active,
-                                }
+                                LibraryTopBar { ..bar.clone() }
                             }
                         }
                     }
@@ -234,22 +236,13 @@ pub fn Panel(props: PanelProps) -> Element {
                     ..attrs,
                     QueuePlaybackPanel {}
                     if let Some(bar) = bar {
-                        LibraryTopBar {
-                            tabs: bar.tabs.clone(),
-                            current_tab: bar.current_tab,
-                            home_active: bar.home_active,
-                            screen: bar.screen,
-                            snapcast: bar.snapcast,
-                            on_destination_opened: bar.on_destination_opened,
-                            mini: bar.mini,
-                            queue_active: bar.queue_active,
-                        }
+                        LibraryTopBar { ..bar.clone() }
                     }
                     div {
                         class: "flex min-h-0 min-w-0 flex-1",
                         onresize: rail_resize,
-                        if let Some(bar) = rail_bar {
-                            {rail(rail_facts(&sections), bar, queue_rail_height)}
+                        if let Some(facts) = facts {
+                            {rail(facts, queue_rail_height)}
                         }
                         div {
                             class: "flex min-h-0 min-w-0 flex-1 flex-col",
