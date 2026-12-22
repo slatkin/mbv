@@ -67,6 +67,9 @@ pub enum IconButtonLook {
     QueueHeader,
     /// A tab strip's edge chevron: the glyph alone in a 24 × 44 px box.
     TabsChevron,
+    /// A navigation rail section: the glyph alone in one of the rail's slots,
+    /// which share its height (change `add-miniview-navigation-rail` design D3).
+    NavigationRail,
 }
 
 impl IconButtonLook {
@@ -87,6 +90,7 @@ impl IconButtonLook {
             Self::TopBarTrail => "top-bar-trail",
             Self::QueueHeader => "queue-header",
             Self::TabsChevron => "tabs-chevron",
+            Self::NavigationRail => "navigation-rail",
         }
     }
 
@@ -101,7 +105,7 @@ impl IconButtonLook {
                 size: 12,
                 stroke: 2.0,
             },
-            Self::Toolbar => GlyphPaint {
+            Self::Toolbar | Self::NavigationRail => GlyphPaint {
                 size: 20,
                 stroke: 2.0,
             },

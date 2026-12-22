@@ -735,6 +735,42 @@ button[data-control] {
 	--control-flex: none;
 }
 
+/* The navigation rail's section buttons (change `add-miniview-navigation-rail`,
+   design D3): the section's mark alone in the rail's 52 px column, sharing the
+   rail's height with the 28 px to 46 px slot the count reads. The current
+   section takes the accent fill with the dim symbol on it, so the rail's mark
+   is its own and not the top bar's tab hue; a pinned section carries the pin's
+   gold ring, so the pinned run reads as pinned above the divider that follows
+   it. The pointer fill is solid: the rail silences the shared veil, because a
+   veil over the rail's own fill leaves an icon on an empty column unread. */
+[data-control="icon"][data-control-kind="navigation-rail"] {
+	--control-width: 100%;
+	--control-height: auto;
+	--control-padding: 0;
+	--control-radius: 0;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--canvas-text);
+	--control-justify: center;
+	--control-flex: 1 1 0;
+	min-height: 28px;
+	max-height: 46px;
+}
+
+[data-control="icon"][data-control-kind="navigation-rail"]:not(:disabled):hover {
+	--control-fill: var(--ef-bg3);
+}
+
+[data-control="icon"][data-control-kind="navigation-rail"][data-control-tone="selected"],
+[data-control="icon"][data-control-kind="navigation-rail"][data-control-tone="selected"]:not(:disabled):hover {
+	--control-fill: var(--canvas-accent);
+	--control-ink: var(--canvas-dim);
+}
+
+[data-control="icon"][data-control-kind="navigation-rail"][data-rail-pin] {
+	box-shadow: inset 0 0 0 1px var(--canvas-pin-ink);
+}
+
 /* The icon tones live after every `[data-control="icon"][data-control-kind=...]`
    rule: both carry the same selector specificity, so placing the tones last
    lets an explicit tone override any look's default `--control-ink`. */
@@ -1457,6 +1493,29 @@ button[data-control] {
 	   this tall, the Settings cog's height, so no two hovers in the bar
 	   differ. */
 	--top-bar-control-height: 34px;
+}
+
+/* The miniview's navigation rail (change `add-miniview-navigation-rail` design
+   D3): the one column at the shown panel's left, under the toolbar. It takes
+   52 px of the column at all times, so no rail action changes the queue's size,
+   and it takes the height its mount gives it, which its buttons share. It
+   paints on the Library column's own fill, so it reads as part of the column
+   rather than as a second surface, and the pinned run closes with a 1 px
+   `--ef-bg4` rule over the sections that follow it. */
+[data-navigation-rail] {
+	--hover-veil: transparent;
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	width: 52px;
+	height: 100%;
+	background: var(--canvas-library-column);
+}
+
+[data-navigation-rail] [data-rail-divider] {
+	flex: none;
+	height: 1px;
+	background: var(--ef-bg4);
 }
 
 /* The Library list's heading line: the destination's mark or title at the
