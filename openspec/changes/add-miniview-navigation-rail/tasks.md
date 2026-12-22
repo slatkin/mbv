@@ -11,8 +11,8 @@ Paths are under `crates/mbv-gui/src/` unless they start with `crates/`. Run `mak
 
 ## 2. Full tab bar
 
-- [ ] 2.1 Carry the icon on `GuiLibraryTab` and `GuiLibraryTabFrame` (`gui_core/gui_library/tabs.rs`, `bridge/frame/library.rs`). Test: Emby, Audiobookshelf book and podcast, Subsonic, Feeds, and an aggregate each give the expected icon.
-- [ ] 2.2 Add the lead glyph to `Tab` and `BarTab`, count it in `tab_width`, and set it in the top bar (`window/components/control/tab.rs`, `bar/tabs.rs`, `library_top_bar.rs`, `assets/app.css`). Tests: a painted tab holds an icon and its name; the tab window counts the icon's width.
+- [x] 2.1 Carry the icon on `GuiLibraryTab` and `GuiLibraryTabFrame` (`gui_core/gui_library/tabs.rs`, `bridge/frame/library.rs`). Test: Emby, Audiobookshelf book and podcast, Subsonic, Feeds, and an aggregate each give the expected icon.
+- [x] 2.2 Add the lead glyph to `Tab` and `BarTab`, count it in `tab_width`, and set it in the top bar (`window/components/control/tab.rs`, `bar/tabs.rs`, `library_top_bar.rs`, `assets/app.css`). Tests: a painted tab holds an icon and its name; the tab window counts the icon's width.
 
 ## 3. Pins
 
