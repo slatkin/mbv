@@ -32,6 +32,7 @@ mod item_actions;
 mod item_menu;
 mod launch;
 mod letter_group;
+mod library_icon;
 mod library_presentation;
 mod list_layout;
 mod list_notice;
@@ -118,6 +119,7 @@ pub use self::launch::GuiLaunchOpen;
 #[cfg(test)]
 pub(crate) use self::launch::destinations::presented_destinations;
 pub(in crate::gui_core) use self::launch::feed::FeedTree;
+pub use self::library_icon::GuiLibraryIcon;
 #[cfg(test)]
 pub(crate) use self::list_layout::list_layout;
 pub(crate) use self::list_layout::offered_layout;
