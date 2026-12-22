@@ -1098,22 +1098,22 @@ window hides at the rail width; the mute press is the Speaker dropdown's mute
 row, the Snapcast press is the header's Connect-to-Snapserver toggle, and the
 Unpin and Close presses are the header's own once the row is used. A measured
 height below 520 px paints the compact strip: the 96×54 still, the title,
-the parent line, play/pause, next, and a thin progress line. The strip is the
-player panel's block, so it paints only while the player has one — a
-now-playing title, or a transport that can start the shown queue. With
-nothing playing and nothing to start, the panel paints the expanded artboard
-instead and the queue takes the rows the strip would hold, as the idle
-collapse of `queue-playback-panel` requires in a queue-visible layout; the
-`panel.rs` paint rule is `painted_state`. Its next-item
+the parent line, play/pause, next, and a thin progress line. Its next-item
 line reads `GuiQueueSummary.nextTitle`, which the core resolves from the
 queue rather than from the painted rows, because the strip paints no queue
-list. The `q` toggle (`GuiPanelToggles.queueFolded`) paints the expanded
-artboard with the queue replaced by its one-line summary. A height of zero
-reads as "not measured yet" and paints the expanded artboard, so a restart
-does not flash a strip. `src/window/components/panel.rs` holds the artwork
-above the state branches, because a frame re-carries it only when it
-changed: a state that mounts on a later frame paints the value the expanded
-artboard already adopted.
+list. The strip is the player panel's block, so it paints only while the
+player has one — a now-playing title, or a transport that can start the
+shown queue (`painted_state`, `src/window/components/panel.rs`). With
+nothing playing and nothing to start, the panel paints the expanded artboard
+instead and the queue takes the rows the strip would hold, as the idle
+collapse of `queue-playback-panel` requires in a queue-visible layout. The
+`q` toggle (`GuiPanelToggles.queueFolded`) paints the expanded artboard with
+the queue replaced by its one-line summary. A height of zero reads as "not
+measured yet" and paints the expanded artboard, so a restart does not flash
+a strip. `src/window/components/panel.rs` holds the artwork above the state
+branches, because a frame re-carries it only when it changed: a state that
+mounts on a later frame paints the value the expanded artboard already
+adopted.
 
 The window sets a 400×200 logical-pixel floor, the Tauri build's
 `minWidth`/`minHeight` (`tauri.conf.json`): `window/launch.rs` builds the
