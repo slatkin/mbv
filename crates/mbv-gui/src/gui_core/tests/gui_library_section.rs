@@ -6,7 +6,7 @@
 //! stub `App` alone, so no Service, worker, or mock transport runs.
 
 use super::*;
-use crate::bridge::frame::library::{GuiLibraryPinFrame, GuiLibrarySection, GuiLibraryTabFrame};
+use crate::bridge::frame::library::{GuiLibraryPinFrame, GuiLibrarySection};
 use crate::gui_core::gui_library::{GuiEmbyRootItems, GuiGroupAlbums};
 use mbv_config::{GuiRailPin, TabIdentity};
 use mbv_queue::ServiceKind;
@@ -261,17 +261,9 @@ fn the_section_carries_the_pins_in_pin_order() {
         "the rail paints the pins in the order the user made them"
     );
     assert_eq!(
-        section.rail_pins[1].tab,
-        Some(GuiLibraryTabFrame {
-            position: 1,
-            label: "Music".to_string(),
-            icon: GuiLibraryIcon::Music,
-            identity: TabIdentity::ServiceLibrary {
-                kind: ServiceKind::Emby,
-                library_id: MUSIC_LIB.to_string(),
-            },
-        }),
-        "the Music pin carries the tab the top bar paints"
+        section.rail_pins[1].position,
+        Some(1),
+        "the Music pin carries the tab position the top bar paints"
     );
 }
 
@@ -290,7 +282,7 @@ fn a_pin_whose_library_is_not_presented_is_left_out() {
         section.rail_pins,
         vec![GuiLibraryPinFrame {
             pin: GuiRailPin::Queue,
-            tab: None,
+            position: None,
         }],
         "the absent library's pin paints nothing, and the Queue pin follows"
     );

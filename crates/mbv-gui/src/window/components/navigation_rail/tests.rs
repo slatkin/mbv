@@ -170,7 +170,7 @@ fn pinned(tab: &GuiLibraryTabFrame) -> GuiLibraryPinFrame {
         pin: GuiRailPin::Destination {
             destination: tab.identity.clone(),
         },
-        tab: Some(tab.clone()),
+        position: Some(tab.position),
     }
 }
 
@@ -178,7 +178,7 @@ fn pinned(tab: &GuiLibraryTabFrame) -> GuiLibraryPinFrame {
 fn pinned_queue() -> GuiLibraryPinFrame {
     GuiLibraryPinFrame {
         pin: GuiRailPin::Queue,
-        tab: None,
+        position: None,
     }
 }
 

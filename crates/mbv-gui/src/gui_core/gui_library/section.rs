@@ -73,19 +73,20 @@ impl GuiCore {
 
     /// One saved pin's entry, `None` while its destination is not presented: the
     /// one read that turns a saved pin's stable identity into the tab the rail
-    /// paints. The tab the section carries holds the identity the pin is keyed
+    /// opens. The tab the section carries holds the identity the pin is keyed
     /// by, so the two resolve against one value.
     fn rail_pin_frame(pin: &GuiRailPin, tabs: &[GuiLibraryTab]) -> Option<GuiLibraryPinFrame> {
-        let tab = match pin {
+        let position = match pin {
             GuiRailPin::Queue | GuiRailPin::Playlists => None,
-            GuiRailPin::Destination { destination } => {
-                let tab = tabs.iter().find(|tab| tab.identity == *destination)?;
-                Some(GuiLibraryTabFrame::from(tab.clone()))
-            }
+            GuiRailPin::Destination { destination } => Some(
+                tabs.iter()
+                    .find(|tab| tab.identity == *destination)?
+                    .position,
+            ),
         };
         Some(GuiLibraryPinFrame {
             pin: pin.clone(),
-            tab,
+            position,
         })
     }
 

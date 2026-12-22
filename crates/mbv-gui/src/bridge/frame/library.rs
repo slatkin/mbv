@@ -100,9 +100,9 @@ impl From<GuiLibraryTab> for GuiLibraryTabFrame {
 pub struct GuiLibraryPinFrame {
     /// The pin itself, so a right press unpins the section it paints.
     pub pin: GuiRailPin,
-    /// The presented tab a destination pin resolved to, with the position its
-    /// press takes; `None` for the Queue and Playlists pins, which name no tab.
-    pub tab: Option<GuiLibraryTabFrame>,
+    /// The tab position a destination pin resolved to, which its press opens;
+    /// `None` for the Queue and Playlists pins, which name no tab.
+    pub position: Option<usize>,
 }
 
 /// The Library's right-click item menu (the row-menu command): the row the

@@ -125,12 +125,12 @@ fn rail_pins(pins: &[GuiLibraryPinFrame]) -> Vec<RailKey> {
 }
 
 /// The section a pin frame names, or `None` for a destination pin that carries
-/// no tab.
+/// no position.
 fn pin_key(frame: &GuiLibraryPinFrame) -> Option<RailKey> {
     match &frame.pin {
         GuiRailPin::Queue => Some(RailKey::Queue),
         GuiRailPin::Playlists => Some(RailKey::Playlists),
-        GuiRailPin::Destination { .. } => frame.tab.as_ref().map(|tab| RailKey::Tab(tab.position)),
+        GuiRailPin::Destination { .. } => frame.position.map(RailKey::Tab),
     }
 }
 
