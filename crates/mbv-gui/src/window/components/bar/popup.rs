@@ -23,37 +23,23 @@ use crate::window::components::library_dropdown::{LibraryDropdown, LibraryDropdo
 use crate::window::components::popup::menu::entry::MenuEntry;
 use crate::window::components::popup::menu::{Menu, MenuLook};
 
-/// A dropdown slot: the shared Library dropdown's data, in the bar's wrapping
-/// box.
+/// A dropdown slot: the shared Library dropdown's data.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BarMenu {
     /// The dropdown's trigger, rows, filter, and callbacks.
     pub dropdown: LibraryDropdownProps,
-    /// The box's own attributes: its markers.
-    pub attrs: Vec<Attribute>,
 }
 
 impl BarMenu {
-    /// The dropdown in the bar's box.
+    /// The dropdown.
     #[must_use]
     pub fn new(dropdown: LibraryDropdownProps) -> Self {
-        Self {
-            dropdown,
-            attrs: Vec::new(),
-        }
-    }
-
-    /// The box's own attributes.
-    #[must_use]
-    pub fn attrs(self, attrs: Vec<Attribute>) -> Self {
-        Self { attrs, ..self }
+        Self { dropdown }
     }
 
     pub(super) fn paint(self) -> Element {
         rsx! {
-            div { ..self.attrs,
-                LibraryDropdown { ..self.dropdown }
-            }
+            LibraryDropdown { ..self.dropdown }
         }
     }
 }
