@@ -3,9 +3,11 @@ use crate::atomic_replace::write_bytes_atomically;
 use crate::snapcast_setup::lock_config_at;
 
 mod setup;
+mod string_table;
 mod subsonic;
 
 pub(crate) use setup::write_setup_url_and_revision;
+use string_table::write_string_table;
 use subsonic::write_subsonic_section;
 
 pub(super) fn read_config_doc(path: &std::path::Path) -> Result<toml::Value, ConfigError> {
@@ -105,26 +107,6 @@ pub(super) fn section<'a>(
         .or_insert_with(|| toml::Value::Table(toml::map::Map::new()))
         .as_table_mut()
         .unwrap()
-}
-
-/// Write one `[name]` table of string keys to string values, or remove it when
-/// `entries` is empty: an empty map leaves no table behind. Every key and value
-/// stays the text it is, so `[library_routes]` and `[library_icons]` write the
-/// same way and differ only in the keys they read.
-fn write_string_table(
-    table: &mut toml::map::Map<String, toml::Value>,
-    name: &str,
-    entries: &std::collections::BTreeMap<String, String>,
-) {
-    if entries.is_empty() {
-        table.remove(name);
-        return;
-    }
-    let mut entries_table = toml::map::Map::new();
-    for (key, value) in entries {
-        entries_table.insert(key.clone(), toml::Value::String(value.clone()));
-    }
-    table.insert(name.to_string(), toml::Value::Table(entries_table));
 }
 
 fn write_server_section(table: &mut toml::map::Map<String, toml::Value>, cfg: &Config) {
