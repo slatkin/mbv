@@ -28,7 +28,7 @@ Paths are under `crates/mbv-gui/src/` unless they start with `crates/`. Run `mak
 - [x] 4.3 Add the `NavigationRail` component and its icon-button look (`window/components/navigation_rail.rs`, `control/icon_button.rs`, `assets/app.css`), with the set index in `LibraryUiState` (`window/library/state.rs`, `window/library/reset.rs`). Tests: a press sends the section's command, a right-click sends only the pin command, and each button carries the full name as `aria-label` and `data-tooltip`.
 - [x] 4.4 Mount the rail in the three places of design D3 (`window/components/panel.rs`, `window/app/render.rs`, `window/app.rs`). Tests: the rail paints beside the queue box, the strip, and the Mini browse; none paints in the Full view, on Settings, or on the collapsed rail.
 - [x] 4.5 Replace the dropdown with the title and delete its code (`library_top_bar.rs` and its tests, `BarMenuKind::Tabs` in `bar/popup.rs`, `window/library/state.rs`, `window/library/keys.rs`, `assets/app.css`). Move the title and "every section is listed" assertions of the dropdown tests to the title and the rail. Verify: `rg library-destinations crates` finds nothing outside generated CSS, then `make gui-css` clears that too.
-- [ ] 4.6 Update `CONTEXT.md` (new term *Navigation rail*; the *Mini browse* term names the rail) and `docs/architecture/gui-client.md` (the Mini header, the rail, the icon owner). Verify: `make docs-links`.
+- [x] 4.6 Update `CONTEXT.md` (new term *Navigation rail*; the *Mini browse* term names the rail) and `docs/architecture/gui-client.md` (the Mini header, the rail, the icon owner). Verify: `make docs-links`.
 
 ## 5. Icon override
 
