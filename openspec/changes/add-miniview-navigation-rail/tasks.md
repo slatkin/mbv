@@ -40,4 +40,4 @@ Paths are under `crates/mbv-gui/src/` unless they start with `crates/`. Run `mak
 
 ## 6. Integration
 
-- [ ] 6.1 Run `make checks`, `make test`, `make test PKG=mbv-gui`, `make docs-links`, and `make check-code-file-lines`, and fix each failure.
+- [x] 6.1 Run `make checks`, `make test`, `make test PKG=mbv-gui`, `make docs-links`, and `make check-code-file-lines`, and fix each failure.
