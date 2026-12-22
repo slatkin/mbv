@@ -1,7 +1,8 @@
-//! The Lucide icons (D13 of `replace-tauri-with-blitz`): the 56 icons the window
+//! The Lucide icons (D13 of `replace-tauri-with-blitz`): the 83 icons the window
 //! paints, as inline `svg` components over the child elements of
-//! `@lucide/svelte` 1.70.0. Lucide is ISC-licensed; the notice is
-//! `assets/vendor/lucide-ISC.txt`.
+//! `@lucide/svelte` 1.70.0 — 56 in this module, 23 for the Library section in
+//! `library`, and 4 toast severities in `toast`. Lucide is ISC-licensed; the
+//! notice is `assets/vendor/lucide-ISC.txt`.
 //!
 //! the former client call sites render `<Icon size={..} class=".." />`, which
 //! Lucide's `buildLucideIconNode` turns into an `svg` with the default
@@ -623,4 +624,5 @@ pub fn PlayingBars(props: IconProps) -> Element {
     }
 }
 
+pub mod library;
 pub mod toast;

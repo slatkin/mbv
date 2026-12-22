@@ -288,5 +288,7 @@ pub fn ServiceMarkIcon(mark: ServiceMark, #[props(default = 18)] size: u16) -> E
     }
 }
 
+pub mod library_marks;
+
 #[cfg(test)]
 mod tests;
