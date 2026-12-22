@@ -1,6 +1,8 @@
 //! Headless tests of PANEL BASE's functional decisions (`gui-component-architecture`
 //! design D1, D9, D10): the no-collapse rule, which keeps the `z` toggle off
-//! while the Library panel does not show beside the queue, and the divider drag,
+//! while the Library panel does not show beside the queue, the playback block's
+//! idle rule, which keeps the block out of a column that has nothing to play,
+//! and the divider drag,
 //! whose capture carries its moves and its release wherever the pointer goes.
 //! The state the measurement and the toggles pick is `window/panel/tests.rs`;
 //! each state's region order, the rail's and the strip's own content, and every
@@ -18,12 +20,15 @@ use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 
 use dioxus_native::{DioxusDocument, DocumentConfig};
-use mbv_client_core::AudioOutputAvailability;
+use mbv_client_core::{AttachedTargetKind, AudioOutputAvailability, NowPlayingMediaKind};
 use mbv_config::GuiPanelWidths;
 
 use super::rail::CollapsedRail;
 use super::{DividerName, DividerSide, Panel, PanelDivider, painted_toggles};
 use crate::bridge::frame::GuiPanelToggles;
+use crate::bridge::frame::playback::{
+    GuiPlayerControls, GuiQueuePlayback, GuiTransportAvailability,
+};
 use crate::bridge::frame::speaker::GuiSpeakerControl;
 use crate::bridge::layout::LayoutSize;
 use crate::core_thread::CoreInput;
@@ -390,11 +395,39 @@ const SHORT: LayoutSize = LayoutSize {
 };
 
 /// The props of the rail-mount fixture's root: the container the panel measures,
-/// and whether the toolbar sits in the queue column.
+/// whether the toolbar sits in the queue column, and whether an item plays (so
+/// the panel has a playback block to paint).
 #[derive(Clone, Copy)]
 struct MountProps {
     container: LayoutSize,
     toolbar: bool,
+    playing: bool,
+}
+
+/// The playback section an item plays: a title, so the panel's block has
+/// something to carry.
+fn playing_frame() -> GuiQueuePlayback {
+    GuiQueuePlayback {
+        host: String::new(),
+        host_is_remote: false,
+        attached_target: AttachedTargetKind::default(),
+        shown: true,
+        show_controls: true,
+        now_playing_title: Some("Track title".to_owned()),
+        now_playing_media: NowPlayingMediaKind::default(),
+        parent_line: None,
+        episode_badge: None,
+        availability: GuiTransportAvailability {
+            stop: true,
+            next: true,
+            previous: false,
+        },
+        status_indicators: None,
+        artwork: None,
+        track_chips: None,
+        target_choices: Vec::new(),
+        controls: GuiPlayerControls::default(),
+    }
 }
 
 /// The toolbar's props as the root hands them to the panel while it sits in the
@@ -420,13 +453,24 @@ fn bar_props() -> LibraryTopBarProps {
 /// The root of the rail-mount fixture: the panel over the contexts `App`
 /// provides it, with the toolbar's own props mounted or not.
 fn mount_app(props: MountProps) -> Element {
-    let MountProps { container, toolbar } = props;
+    let MountProps {
+        container,
+        toolbar,
+        playing,
+    } = props;
     let (sender, _core) = mpsc::channel::<CoreInput>();
     let link = CoreLink::new(sender);
     provide_context(CoreLink::clone(&link));
     provide_context(use_layout_reporter());
     let sections = use_hook(Sections::new);
     provide_context(sections.clone());
+    // The item the fixture plays, written before the panel's first read.
+    let mut seeding = sections.clone();
+    use_hook(move || {
+        if playing {
+            seeding.playback.set(playing_frame());
+        }
+    });
     provide_context(ListStates::new());
     let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
     let times: Arc<dyn Times> = Arc::new(FrozenTimes);
@@ -459,10 +503,17 @@ fn mount_app(props: MountProps) -> Element {
 }
 
 /// One mounted panel over a `container`-sized row, with the toolbar's props
-/// mounted or not.
-fn built_panel(container: LayoutSize, toolbar: bool) -> DioxusDocument {
+/// mounted or not and the fixture's item playing or not.
+fn built_panel(container: LayoutSize, toolbar: bool, playing: bool) -> DioxusDocument {
     let mut doc = DioxusDocument::new(
-        VirtualDom::new_with_props(mount_app, MountProps { container, toolbar }),
+        VirtualDom::new_with_props(
+            mount_app,
+            MountProps {
+                container,
+                toolbar,
+                playing,
+            },
+        ),
         DocumentConfig {
             viewport: Some(Viewport::new(1280, 800, 1.0, ColorScheme::Light)),
             ..DocumentConfig::default()
@@ -493,7 +544,7 @@ fn rail_leads(doc: &DioxusDocument, selector: &str) -> bool {
 /// size.
 #[test]
 fn the_rail_paints_beside_the_queue_box() {
-    let doc = built_panel(TALL, true);
+    let doc = built_panel(TALL, true, false);
 
     assert!(
         rail_leads(&doc, "[data-queue-box]"),
@@ -503,10 +554,11 @@ fn the_rail_paints_beside_the_queue_box() {
 
 /// Contract (the same requirement's compact-strip sentence; design D3): in the
 /// compact strip the rail takes the full column height beside the strip and the
-/// toolbar.
+/// toolbar. The fixture plays an item, because the panel paints the strip only
+/// while it has a playback block to carry there.
 #[test]
 fn the_rail_paints_beside_the_compact_strip() {
-    let doc = built_panel(SHORT, true);
+    let doc = built_panel(SHORT, true, true);
 
     assert!(
         rail_leads(&doc, "[data-panel=\"strip\"]"),
@@ -519,10 +571,56 @@ fn the_rail_paints_beside_the_compact_strip() {
 /// arrangements — paints none.
 #[test]
 fn the_rail_does_not_paint_without_the_toolbar() {
-    let doc = built_panel(TALL, false);
+    let doc = built_panel(TALL, false, false);
 
     assert!(
         !presents(&doc, "[data-navigation-rail]"),
         "the panel painted a rail while the toolbar sat outside the queue column"
+    );
+}
+
+/// Contract (user report 2026-12-22: the player block painted with nothing
+/// playing; `queue-playback-panel` *Idle collapse in queue-visible layouts*):
+/// the panel paints no playback block while the player has no item and the shown
+/// queue cannot start — neither the expanded artboard's title block nor the
+/// compact strip's still, transport, and progress line. A column too short for
+/// the artboard paints the queue, which takes the rows the strip would hold.
+/// The two cases are the panel's size arms, which are the whole of the rule: the
+/// Mini view and the pinned Queue view hand the same arms their own toolbar and
+/// pin facts, and a pin with nothing collapsed paints no other state.
+#[rstest::rstest]
+#[case::the_expanded_artboard(TALL)]
+#[case::the_compact_strip(SHORT)]
+fn the_panel_paints_no_playback_block_while_nothing_plays(#[case] container: LayoutSize) {
+    let doc = built_panel(container, true, false);
+
+    assert!(
+        !presents(&doc, "[data-target=\"visualSlot\"]"),
+        "the idle panel painted the block's still"
+    );
+    assert!(
+        !presents(&doc, "[data-target=\"playPause\"]"),
+        "the idle panel painted the block's transport"
+    );
+    assert!(
+        !presents(&doc, "[data-now-playing-title]"),
+        "the idle panel painted the block's title"
+    );
+}
+
+/// Contract (the same rule's other side): while an item plays, a column too
+/// short for the artboard paints the compact strip, so the block the rule hides
+/// on an idle player is not hidden always.
+#[test]
+fn the_compact_strip_paints_the_block_while_an_item_plays() {
+    let doc = built_panel(SHORT, true, true);
+
+    assert!(
+        presents(&doc, "[data-target=\"visualSlot\"]"),
+        "the playing panel painted no still in the compact strip"
+    );
+    assert!(
+        presents(&doc, "[data-target=\"playPause\"]"),
+        "the playing panel painted no transport in the compact strip"
     );
 }

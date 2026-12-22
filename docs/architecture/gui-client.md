@@ -1098,7 +1098,13 @@ window hides at the rail width; the mute press is the Speaker dropdown's mute
 row, the Snapcast press is the header's Connect-to-Snapserver toggle, and the
 Unpin and Close presses are the header's own once the row is used. A measured
 height below 520 px paints the compact strip: the 96×54 still, the title,
-the parent line, play/pause, next, and a thin progress line. Its next-item
+the parent line, play/pause, next, and a thin progress line. The strip is the
+player panel's block, so it paints only while the player has one — a
+now-playing title, or a transport that can start the shown queue. With
+nothing playing and nothing to start, the panel paints the expanded artboard
+instead and the queue takes the rows the strip would hold, as the idle
+collapse of `queue-playback-panel` requires in a queue-visible layout; the
+`panel.rs` paint rule is `painted_state`. Its next-item
 line reads `GuiQueueSummary.nextTitle`, which the core resolves from the
 queue rather than from the painted rows, because the strip paints no queue
 list. The `q` toggle (`GuiPanelToggles.queueFolded`) paints the expanded

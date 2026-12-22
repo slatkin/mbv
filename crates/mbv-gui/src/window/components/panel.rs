@@ -13,7 +13,10 @@
 //! The panel's four states are the window's [`GuiPanelState`] (`window/panel.rs`,
 //! the measurement of the container and the Client core's two toggles). The
 //! base paints the state it is given and changes nothing: the collapse and the
-//! fold are the core's `z` and `q` (`gui-client`).
+//! fold are the core's `z` and `q` (`gui-client`). Two paint-time rules narrow
+//! what that state may show: the collapse applies only beside a Library panel or
+//! in a pinned window ([`painted_toggles`]), and the compact strip paints only
+//! while the panel has a playback block to carry there ([`painted_state`]).
 //!
 //! The look lives in `assets/app.css`, keyed by the `data-panel` attribute a
 //! shape paints with its [`style::PanelLook`] name (design D10): each look sets
@@ -82,6 +85,32 @@ pub struct PanelProps {
     pub rail: bool,
 }
 
+/// The state the panel paints: [`panel::panel_state`], except that a column too
+/// short for the expanded artboard paints the compact strip only while the panel
+/// has a playback block to carry there. The strip is that block in a short
+/// column — the still, the title, the transport, and the progress line — and
+/// with no item playing and no transport that can start the shown queue it would
+/// paint an empty still and a bare transport (`queue-playback-panel` *Idle
+/// collapse in queue-visible layouts*: while nothing plays, the queue takes the
+/// rows the block would hold). The collapse still wins over the size, and the
+/// queue fold still folds the column that takes those rows.
+fn painted_state(
+    container: LayoutSize,
+    toggles: &GuiPanelToggles,
+    playback_block: bool,
+) -> GuiPanelState {
+    match panel::panel_state(container, toggles) {
+        GuiPanelState::CompactStrip if !playback_block => {
+            if toggles.queue_folded {
+                GuiPanelState::ExpandedWithoutQueue
+            } else {
+                GuiPanelState::Expanded
+            }
+        }
+        state => state,
+    }
+}
+
 /// The toggles the panel paints: the collapse applies while the Library panel
 /// shows beside this one (design D10) or while the window is pinned (design D7
 /// *Rail*). An unpinned queue-only window has nothing to give the freed width
@@ -127,9 +156,17 @@ pub fn Panel(props: PanelProps) -> Element {
     let sections = consume_context::<Sections>();
 
     // The state the panel paints: the toggles and the container size (design
-    // D10).
+    // D10), with the compact strip held to a column that has a playback block
+    // to carry.
     let toggles = painted_toggles(sections.panel.cloned(), props.library_visible, props.pinned);
-    let layout = panel::panel_state(props.container, &toggles);
+    let playback = sections.playback.cloned();
+    // Whether the panel has a playback block at all (`queue-playback-panel`
+    // *Idle collapse in queue-visible layouts*): a title block, or a transport
+    // that can start the shown queue. The expanded artboard's block reads the
+    // same two facts inside `QueuePlaybackPanel`; the size branch reads them
+    // here, so a short column paints no strip while nothing plays.
+    let playback_block = playback.now_playing_title.is_some() || playback.controls.can_start;
+    let layout = painted_state(props.container, &toggles, playback_block);
 
     // The height the rail beside the queue box counts its slots from (design D3
     // of `add-miniview-navigation-rail`): the row's own measurement, and the
@@ -148,7 +185,7 @@ pub fn Panel(props: PanelProps) -> Element {
     let next = sections.summary.cloned().next_title;
 
     // The art the panel's states adopt (design D7).
-    let art = sections.playback.cloned().artwork;
+    let art = playback.artwork;
 
     // The bar the panel paints: the toolbar's own props, while the window root
     // mounts the toolbar in this column. The collapsed state paints no rail at
@@ -180,11 +217,12 @@ pub fn Panel(props: PanelProps) -> Element {
             }
         }
         GuiPanelState::CompactStrip => {
-            // The compact strip: the container is shorter than 520 px. The
-            // strip paints from the playback and summary sections; the queue
-            // and the footer are absent, and the core keeps their state. The
-            // miniview's rail takes the whole column height beside the strip
-            // and the toolbar (design D3).
+            // The compact strip: the container is shorter than 520 px and the
+            // panel has a playback block to carry in it. The strip paints from
+            // the playback and summary sections; the queue and the footer are
+            // absent, and the core keeps their state. The miniview's rail takes
+            // the whole column height beside the strip and the toolbar (design
+            // D3).
             let attrs = style::frame_attrs(layout);
             rsx! {
                 div {
