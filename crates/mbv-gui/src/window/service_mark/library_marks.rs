@@ -9,6 +9,9 @@
 //! parent module, and [`LIBRARY_MARKS`] takes their paths from there: `YouTube`,
 //! `SoundCloud`, `Spotify`, `Patreon`, `Emby`, and `Audiobookshelf` are never
 //! written twice.
+//!
+//! Each mark is one const, so a paint site names the mark it draws rather than
+//! looking one up, and [`LIBRARY_MARKS`] holds design D1's order of them.
 
 use super::{
     AUDIOBOOKSHELF_PATH, EMBY_PATH, PATREON_PATH, SOUNDCLOUD_PATH, SPOTIFY_PATH, YOUTUBE_PATH,
@@ -43,7 +46,7 @@ const AUDACITY_PATH: &str = "M12 2.145c-2.487 0-4.755.776-6.428 2.08-1.673 1.303
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LibraryMark {
     /// The simple-icons slug: the stable key the config file and Settings
-    /// carry.
+    /// carry, and the [`LIBRARY_MARKS`] entry's address.
     pub slug: &'static str,
     /// The Service or app's name, as the mark's accessible name.
     pub label: &'static str,
@@ -51,156 +54,247 @@ pub struct LibraryMark {
     pub path: &'static str,
 }
 
+/// The `YouTube` mark: `LIBRARY_MARKS`' `youtube`, and the one path the window's
+/// Service marks already painted.
+pub const YOUTUBE: LibraryMark = LibraryMark {
+    slug: "youtube",
+    label: "YouTube",
+    path: YOUTUBE_PATH,
+};
+
+/// The `SoundCloud` mark.
+pub const SOUNDCLOUD: LibraryMark = LibraryMark {
+    slug: "soundcloud",
+    label: "SoundCloud",
+    path: SOUNDCLOUD_PATH,
+};
+
+/// The Spotify mark.
+pub const SPOTIFY: LibraryMark = LibraryMark {
+    slug: "spotify",
+    label: "Spotify",
+    path: SPOTIFY_PATH,
+};
+
+/// The Patreon mark.
+pub const PATREON: LibraryMark = LibraryMark {
+    slug: "patreon",
+    label: "Patreon",
+    path: PATREON_PATH,
+};
+
+/// The Emby mark.
+pub const EMBY: LibraryMark = LibraryMark {
+    slug: "emby",
+    label: "Emby",
+    path: EMBY_PATH,
+};
+
+/// The Audiobookshelf mark.
+pub const AUDIOBOOKSHELF: LibraryMark = LibraryMark {
+    slug: "audiobookshelf",
+    label: "Audiobookshelf",
+    path: AUDIOBOOKSHELF_PATH,
+};
+
+/// The Twitch mark.
+pub const TWITCH: LibraryMark = LibraryMark {
+    slug: "twitch",
+    label: "Twitch",
+    path: TWITCH_PATH,
+};
+
+/// The Kick mark.
+pub const KICK: LibraryMark = LibraryMark {
+    slug: "kick",
+    label: "Kick",
+    path: KICK_PATH,
+};
+
+/// The Vimeo mark.
+pub const VIMEO: LibraryMark = LibraryMark {
+    slug: "vimeo",
+    label: "Vimeo",
+    path: VIMEO_PATH,
+};
+
+/// The Dailymotion mark.
+pub const DAILYMOTION: LibraryMark = LibraryMark {
+    slug: "dailymotion",
+    label: "Dailymotion",
+    path: DAILYMOTION_PATH,
+};
+
+/// The `TikTok` mark.
+pub const TIKTOK: LibraryMark = LibraryMark {
+    slug: "tiktok",
+    label: "TikTok",
+    path: TIKTOK_PATH,
+};
+
+/// The Netflix mark.
+pub const NETFLIX: LibraryMark = LibraryMark {
+    slug: "netflix",
+    label: "Netflix",
+    path: NETFLIX_PATH,
+};
+
+/// The HBO Max mark.
+pub const HBO_MAX: LibraryMark = LibraryMark {
+    slug: "hbomax",
+    label: "HBO Max",
+    path: HBO_MAX_PATH,
+};
+
+/// The Paramount+ mark.
+pub const PARAMOUNT_PLUS: LibraryMark = LibraryMark {
+    slug: "paramountplus",
+    label: "Paramount+",
+    path: PARAMOUNT_PLUS_PATH,
+};
+
+/// The Apple TV mark.
+pub const APPLE_TV: LibraryMark = LibraryMark {
+    slug: "appletv",
+    label: "Apple TV",
+    path: APPLE_TV_PATH,
+};
+
+/// The Crunchyroll mark.
+pub const CRUNCHYROLL: LibraryMark = LibraryMark {
+    slug: "crunchyroll",
+    label: "Crunchyroll",
+    path: CRUNCHYROLL_PATH,
+};
+
+/// The Plex mark.
+pub const PLEX: LibraryMark = LibraryMark {
+    slug: "plex",
+    label: "Plex",
+    path: PLEX_PATH,
+};
+
+/// The Jellyfin mark.
+pub const JELLYFIN: LibraryMark = LibraryMark {
+    slug: "jellyfin",
+    label: "Jellyfin",
+    path: JELLYFIN_PATH,
+};
+
+/// The Apple Music mark.
+pub const APPLE_MUSIC: LibraryMark = LibraryMark {
+    slug: "applemusic",
+    label: "Apple Music",
+    path: APPLE_MUSIC_PATH,
+};
+
+/// The Apple Podcasts mark.
+pub const APPLE_PODCASTS: LibraryMark = LibraryMark {
+    slug: "applepodcasts",
+    label: "Apple Podcasts",
+    path: APPLE_PODCASTS_PATH,
+};
+
+/// The `YouTube Music` mark.
+pub const YOUTUBE_MUSIC: LibraryMark = LibraryMark {
+    slug: "youtubemusic",
+    label: "YouTube Music",
+    path: YOUTUBE_MUSIC_PATH,
+};
+
+/// The Bandcamp mark.
+pub const BANDCAMP: LibraryMark = LibraryMark {
+    slug: "bandcamp",
+    label: "Bandcamp",
+    path: BANDCAMP_PATH,
+};
+
+/// The Tidal mark.
+pub const TIDAL: LibraryMark = LibraryMark {
+    slug: "tidal",
+    label: "Tidal",
+    path: TIDAL_PATH,
+};
+
+/// The Deezer mark.
+pub const DEEZER: LibraryMark = LibraryMark {
+    slug: "deezer",
+    label: "Deezer",
+    path: DEEZER_PATH,
+};
+
+/// The Mixcloud mark.
+pub const MIXCLOUD: LibraryMark = LibraryMark {
+    slug: "mixcloud",
+    label: "Mixcloud",
+    path: MIXCLOUD_PATH,
+};
+
+/// The Last.fm mark.
+pub const LAST_FM: LibraryMark = LibraryMark {
+    slug: "lastdotfm",
+    label: "Last.fm",
+    path: LAST_FM_PATH,
+};
+
+/// The Pocket Casts mark.
+pub const POCKET_CASTS: LibraryMark = LibraryMark {
+    slug: "pocketcasts",
+    label: "Pocket Casts",
+    path: POCKET_CASTS_PATH,
+};
+
+/// The Overcast mark.
+pub const OVERCAST: LibraryMark = LibraryMark {
+    slug: "overcast",
+    label: "Overcast",
+    path: OVERCAST_PATH,
+};
+
+/// The Audible mark.
+pub const AUDIBLE: LibraryMark = LibraryMark {
+    slug: "audible",
+    label: "Audible",
+    path: AUDIBLE_PATH,
+};
+
+/// The Audacity mark.
+pub const AUDACITY: LibraryMark = LibraryMark {
+    slug: "audacity",
+    label: "Audacity",
+    path: AUDACITY_PATH,
+};
+
 /// Every Service mark a Library may take, in the order design D1 lists them.
 pub const LIBRARY_MARKS: &[LibraryMark] = &[
-    LibraryMark {
-        slug: "youtube",
-        label: "YouTube",
-        path: YOUTUBE_PATH,
-    },
-    LibraryMark {
-        slug: "soundcloud",
-        label: "SoundCloud",
-        path: SOUNDCLOUD_PATH,
-    },
-    LibraryMark {
-        slug: "spotify",
-        label: "Spotify",
-        path: SPOTIFY_PATH,
-    },
-    LibraryMark {
-        slug: "patreon",
-        label: "Patreon",
-        path: PATREON_PATH,
-    },
-    LibraryMark {
-        slug: "emby",
-        label: "Emby",
-        path: EMBY_PATH,
-    },
-    LibraryMark {
-        slug: "audiobookshelf",
-        label: "Audiobookshelf",
-        path: AUDIOBOOKSHELF_PATH,
-    },
-    LibraryMark {
-        slug: "twitch",
-        label: "Twitch",
-        path: TWITCH_PATH,
-    },
-    LibraryMark {
-        slug: "kick",
-        label: "Kick",
-        path: KICK_PATH,
-    },
-    LibraryMark {
-        slug: "vimeo",
-        label: "Vimeo",
-        path: VIMEO_PATH,
-    },
-    LibraryMark {
-        slug: "dailymotion",
-        label: "Dailymotion",
-        path: DAILYMOTION_PATH,
-    },
-    LibraryMark {
-        slug: "tiktok",
-        label: "TikTok",
-        path: TIKTOK_PATH,
-    },
-    LibraryMark {
-        slug: "netflix",
-        label: "Netflix",
-        path: NETFLIX_PATH,
-    },
-    LibraryMark {
-        slug: "hbomax",
-        label: "HBO Max",
-        path: HBO_MAX_PATH,
-    },
-    LibraryMark {
-        slug: "paramountplus",
-        label: "Paramount+",
-        path: PARAMOUNT_PLUS_PATH,
-    },
-    LibraryMark {
-        slug: "appletv",
-        label: "Apple TV",
-        path: APPLE_TV_PATH,
-    },
-    LibraryMark {
-        slug: "crunchyroll",
-        label: "Crunchyroll",
-        path: CRUNCHYROLL_PATH,
-    },
-    LibraryMark {
-        slug: "plex",
-        label: "Plex",
-        path: PLEX_PATH,
-    },
-    LibraryMark {
-        slug: "jellyfin",
-        label: "Jellyfin",
-        path: JELLYFIN_PATH,
-    },
-    LibraryMark {
-        slug: "applemusic",
-        label: "Apple Music",
-        path: APPLE_MUSIC_PATH,
-    },
-    LibraryMark {
-        slug: "applepodcasts",
-        label: "Apple Podcasts",
-        path: APPLE_PODCASTS_PATH,
-    },
-    LibraryMark {
-        slug: "youtubemusic",
-        label: "YouTube Music",
-        path: YOUTUBE_MUSIC_PATH,
-    },
-    LibraryMark {
-        slug: "bandcamp",
-        label: "Bandcamp",
-        path: BANDCAMP_PATH,
-    },
-    LibraryMark {
-        slug: "tidal",
-        label: "Tidal",
-        path: TIDAL_PATH,
-    },
-    LibraryMark {
-        slug: "deezer",
-        label: "Deezer",
-        path: DEEZER_PATH,
-    },
-    LibraryMark {
-        slug: "mixcloud",
-        label: "Mixcloud",
-        path: MIXCLOUD_PATH,
-    },
-    LibraryMark {
-        slug: "lastdotfm",
-        label: "Last.fm",
-        path: LAST_FM_PATH,
-    },
-    LibraryMark {
-        slug: "pocketcasts",
-        label: "Pocket Casts",
-        path: POCKET_CASTS_PATH,
-    },
-    LibraryMark {
-        slug: "overcast",
-        label: "Overcast",
-        path: OVERCAST_PATH,
-    },
-    LibraryMark {
-        slug: "audible",
-        label: "Audible",
-        path: AUDIBLE_PATH,
-    },
-    LibraryMark {
-        slug: "audacity",
-        label: "Audacity",
-        path: AUDACITY_PATH,
-    },
+    YOUTUBE,
+    SOUNDCLOUD,
+    SPOTIFY,
+    PATREON,
+    EMBY,
+    AUDIOBOOKSHELF,
+    TWITCH,
+    KICK,
+    VIMEO,
+    DAILYMOTION,
+    TIKTOK,
+    NETFLIX,
+    HBO_MAX,
+    PARAMOUNT_PLUS,
+    APPLE_TV,
+    CRUNCHYROLL,
+    PLEX,
+    JELLYFIN,
+    APPLE_MUSIC,
+    APPLE_PODCASTS,
+    YOUTUBE_MUSIC,
+    BANDCAMP,
+    TIDAL,
+    DEEZER,
+    MIXCLOUD,
+    LAST_FM,
+    POCKET_CASTS,
+    OVERCAST,
+    AUDIBLE,
+    AUDACITY,
 ];

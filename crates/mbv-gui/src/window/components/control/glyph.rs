@@ -17,17 +17,24 @@
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::settings::GuiSettingsSection;
-use crate::gui_core::GuiListLayout;
+use crate::gui_core::{GuiLibraryIcon, GuiListLayout};
 use crate::window::brand_icons::{TargetBrand, TargetBrandIcon};
+use crate::window::icons::library::{
+    Baby, BookOpen, FileMusic, Film, Flame, Folder, Gamepad2, Ghost, Globe, GraduationCap,
+    Headphones, Layers, ListMusic, Mic, Newspaper, Palette, Plane, Podcast, RadioTower, Star,
+    Trophy, Tv, Video,
+};
 use crate::window::icons::toast::CircleX;
 use crate::window::icons::{
     ArrowLeft, AudioLines, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsLeft,
-    ChevronsRight, Clock, ClosedCaption, Eye, EyeOff, House, Keyboard, LayoutGrid, LayoutList,
-    Library, List, ListOrdered, ListVideo, Monitor, MonitorPlay, Pause, Pin, PinOff, Play, Plus,
-    RefreshCcw, RefreshCcwDot, Rss, SaveCheck, SaveOff, Search, Server, Settings, Shuffle,
-    SkipBack, SkipForward, Speaker, Square, SquarePen, SquarePlay, VolumeX, X, Zap,
+    ChevronsRight, Clock, ClosedCaption, EighthNotes, Ellipsis, Eye, EyeOff, Heart, House,
+    IconProps, Keyboard, LayoutGrid, LayoutList, Library, List, ListOrdered, ListVideo, Monitor,
+    MonitorPlay, Pause, Pin, PinOff, Play, Plus, RefreshCcw, RefreshCcwDot, Rss, SaveCheck,
+    SaveOff, Search, Server, Settings, Shuffle, SkipBack, SkipForward, Speaker, Square, SquarePen,
+    SquarePlay, VolumeX, X, Zap,
 };
 use crate::window::service_mark::SnapcastGlyph;
+use crate::window::service_mark::library_marks::{self, LibraryMark};
 
 /// A glyph's box and stroke: the svg attributes an icon paints.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -47,8 +54,6 @@ pub enum ControlGlyph {
     RefreshTargets,
     /// The Library top bar's Home route.
     Home,
-    /// The Library top bar's Playlists route.
-    Playlists,
     /// The Library top bar's Snapcast route: the Snapcast mark in the
     /// control's ink, so the bar's current tone tints it.
     Snapcast,
@@ -125,6 +130,10 @@ pub enum ControlGlyph {
     /// D7): the layout's own mark, so the switch's three segments paint the
     /// three Lucide icons the requirement names.
     ListLayout(GuiListLayout),
+    /// A Library's icon (design D1 of `add-miniview-navigation-rail`): the
+    /// core's resolved icon, so a section, a library, and a Service mark all
+    /// paint from the one registry the config file is keyed by.
+    Library(GuiLibraryIcon),
     /// The Settings sidebar's Back control.
     Back,
     /// A Settings sidebar section's mark.
@@ -183,10 +192,10 @@ impl ControlGlyph {
             Self::Brand(brand) => rsx! { TargetBrandIcon { brand, size } },
             Self::Back => rsx! { ArrowLeft { size, stroke_width: stroke, class } },
             Self::SettingsSection(section) => section_glyph(section, paint, class),
+            Self::Library(icon) => library_glyph(icon, paint, class),
             Self::Snapcast => rsx! { SnapcastGlyph { size } },
             // The bars' routes, marks, and indicators paint their own family.
             Self::Home
-            | Self::Playlists
             | Self::Settings
             | Self::Pin
             | Self::PinOff
@@ -229,7 +238,6 @@ impl ControlGlyph {
         let GlyphPaint { size, stroke } = paint;
         match self {
             Self::Home => rsx! { House { size, stroke_width: stroke, class } },
-            Self::Playlists => rsx! { ListVideo { size, stroke_width: stroke, class } },
             Self::Settings => rsx! { Settings { size, stroke_width: stroke, class } },
             Self::Pin => rsx! { Pin { size, stroke_width: stroke, class } },
             Self::PinOff => rsx! { PinOff { size, stroke_width: stroke, class } },
@@ -255,6 +263,115 @@ fn list_layout_glyph(layout: GuiListLayout, paint: GlyphPaint, class: &'static s
         GuiListLayout::Compact => rsx! { List { size, stroke_width: stroke, class } },
         GuiListLayout::Large => rsx! { LayoutList { size, stroke_width: stroke, class } },
         GuiListLayout::Thumbnails => rsx! { LayoutGrid { size, stroke_width: stroke, class } },
+    }
+}
+
+/// A Lucide icon at the glyph's box and stroke, in the control's class: the
+/// Library types, the sections, and the general icons paint the one family.
+fn lucide_glyph(icon: fn(IconProps) -> Element, paint: GlyphPaint, class: &'static str) -> Element {
+    let GlyphPaint { size, stroke } = paint;
+    icon(IconProps {
+        class: class.to_owned(),
+        size,
+        color: "currentColor".to_owned(),
+        fill: "none".to_owned(),
+        stroke_width: stroke,
+        aria_hidden: false,
+    })
+}
+
+/// A Library's icon (design D1 of `add-miniview-navigation-rail`): the Lucide
+/// family for the types, the sections, and the general icons, and the mark's
+/// own path for a Service mark, so one icon never means two sections.
+fn library_glyph(icon: GuiLibraryIcon, paint: GlyphPaint, class: &'static str) -> Element {
+    match icon {
+        GuiLibraryIcon::Movies => lucide_glyph(Film, paint, class),
+        GuiLibraryIcon::Tv => lucide_glyph(Tv, paint, class),
+        GuiLibraryIcon::Music => lucide_glyph(EighthNotes, paint, class),
+        GuiLibraryIcon::MusicVideos => lucide_glyph(FileMusic, paint, class),
+        GuiLibraryIcon::HomeVideos => lucide_glyph(Video, paint, class),
+        GuiLibraryIcon::Audiobooks => lucide_glyph(Headphones, paint, class),
+        GuiLibraryIcon::Books => lucide_glyph(BookOpen, paint, class),
+        GuiLibraryIcon::Games => lucide_glyph(Gamepad2, paint, class),
+        GuiLibraryIcon::Collections => lucide_glyph(Layers, paint, class),
+        GuiLibraryIcon::Playlists => lucide_glyph(ListMusic, paint, class),
+        GuiLibraryIcon::LiveTv => lucide_glyph(RadioTower, paint, class),
+        GuiLibraryIcon::Folder => lucide_glyph(Folder, paint, class),
+        GuiLibraryIcon::Queue => lucide_glyph(ListVideo, paint, class),
+        GuiLibraryIcon::Feeds => lucide_glyph(Rss, paint, class),
+        GuiLibraryIcon::Podcasts => lucide_glyph(Podcast, paint, class),
+        GuiLibraryIcon::Overflow => lucide_glyph(Ellipsis, paint, class),
+        GuiLibraryIcon::Star => lucide_glyph(Star, paint, class),
+        GuiLibraryIcon::Heart => lucide_glyph(Heart, paint, class),
+        GuiLibraryIcon::Globe => lucide_glyph(Globe, paint, class),
+        GuiLibraryIcon::Trophy => lucide_glyph(Trophy, paint, class),
+        GuiLibraryIcon::Baby => lucide_glyph(Baby, paint, class),
+        GuiLibraryIcon::Mic => lucide_glyph(Mic, paint, class),
+        GuiLibraryIcon::GraduationCap => lucide_glyph(GraduationCap, paint, class),
+        GuiLibraryIcon::Flame => lucide_glyph(Flame, paint, class),
+        GuiLibraryIcon::Newspaper => lucide_glyph(Newspaper, paint, class),
+        GuiLibraryIcon::Plane => lucide_glyph(Plane, paint, class),
+        GuiLibraryIcon::Ghost => lucide_glyph(Ghost, paint, class),
+        GuiLibraryIcon::Palette => lucide_glyph(Palette, paint, class),
+        GuiLibraryIcon::YouTube => library_mark_glyph(library_marks::YOUTUBE, paint, class),
+        GuiLibraryIcon::SoundCloud => library_mark_glyph(library_marks::SOUNDCLOUD, paint, class),
+        GuiLibraryIcon::Spotify => library_mark_glyph(library_marks::SPOTIFY, paint, class),
+        GuiLibraryIcon::Patreon => library_mark_glyph(library_marks::PATREON, paint, class),
+        GuiLibraryIcon::Emby => library_mark_glyph(library_marks::EMBY, paint, class),
+        GuiLibraryIcon::Audiobookshelf => {
+            library_mark_glyph(library_marks::AUDIOBOOKSHELF, paint, class)
+        }
+        GuiLibraryIcon::Twitch => library_mark_glyph(library_marks::TWITCH, paint, class),
+        GuiLibraryIcon::Kick => library_mark_glyph(library_marks::KICK, paint, class),
+        GuiLibraryIcon::Vimeo => library_mark_glyph(library_marks::VIMEO, paint, class),
+        GuiLibraryIcon::Dailymotion => library_mark_glyph(library_marks::DAILYMOTION, paint, class),
+        GuiLibraryIcon::TikTok => library_mark_glyph(library_marks::TIKTOK, paint, class),
+        GuiLibraryIcon::Netflix => library_mark_glyph(library_marks::NETFLIX, paint, class),
+        GuiLibraryIcon::HboMax => library_mark_glyph(library_marks::HBO_MAX, paint, class),
+        GuiLibraryIcon::ParamountPlus => {
+            library_mark_glyph(library_marks::PARAMOUNT_PLUS, paint, class)
+        }
+        GuiLibraryIcon::AppleTv => library_mark_glyph(library_marks::APPLE_TV, paint, class),
+        GuiLibraryIcon::Crunchyroll => library_mark_glyph(library_marks::CRUNCHYROLL, paint, class),
+        GuiLibraryIcon::Plex => library_mark_glyph(library_marks::PLEX, paint, class),
+        GuiLibraryIcon::Jellyfin => library_mark_glyph(library_marks::JELLYFIN, paint, class),
+        GuiLibraryIcon::AppleMusic => library_mark_glyph(library_marks::APPLE_MUSIC, paint, class),
+        GuiLibraryIcon::ApplePodcasts => {
+            library_mark_glyph(library_marks::APPLE_PODCASTS, paint, class)
+        }
+        GuiLibraryIcon::YouTubeMusic => {
+            library_mark_glyph(library_marks::YOUTUBE_MUSIC, paint, class)
+        }
+        GuiLibraryIcon::Bandcamp => library_mark_glyph(library_marks::BANDCAMP, paint, class),
+        GuiLibraryIcon::Tidal => library_mark_glyph(library_marks::TIDAL, paint, class),
+        GuiLibraryIcon::Deezer => library_mark_glyph(library_marks::DEEZER, paint, class),
+        GuiLibraryIcon::Mixcloud => library_mark_glyph(library_marks::MIXCLOUD, paint, class),
+        GuiLibraryIcon::LastFm => library_mark_glyph(library_marks::LAST_FM, paint, class),
+        GuiLibraryIcon::PocketCasts => {
+            library_mark_glyph(library_marks::POCKET_CASTS, paint, class)
+        }
+        GuiLibraryIcon::Overcast => library_mark_glyph(library_marks::OVERCAST, paint, class),
+        GuiLibraryIcon::Audible => library_mark_glyph(library_marks::AUDIBLE, paint, class),
+        GuiLibraryIcon::Audacity => library_mark_glyph(library_marks::AUDACITY, paint, class),
+    }
+}
+
+/// A Service mark in the control's ink (design D1 of
+/// `add-miniview-navigation-rail`): the mark fills with the control's own
+/// colour, so no brand colour reaches the window and the bar's tone tints the
+/// mark as it tints every other glyph.
+fn library_mark_glyph(mark: LibraryMark, paint: GlyphPaint, class: &'static str) -> Element {
+    let GlyphPaint { size, .. } = paint;
+    rsx! {
+        svg {
+            xmlns: "http://www.w3.org/2000/svg",
+            view_box: "0 0 24 24",
+            width: "{size}",
+            height: "{size}",
+            fill: "currentColor",
+            class: "{class}",
+            path { d: mark.path }
+        }
     }
 }
 
@@ -293,3 +410,6 @@ fn section_glyph(section: GuiSettingsSection, paint: GlyphPaint, class: &'static
         GuiSettingsSection::Keys => rsx! { Keyboard { size, stroke_width: stroke, class } },
     }
 }
+
+#[cfg(test)]
+mod tests;

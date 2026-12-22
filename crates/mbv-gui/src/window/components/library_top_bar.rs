@@ -61,7 +61,7 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::bridge::playlists::GuiPlaylistsCommand;
 use crate::bridge::settings::GuiSettingsCommand;
-use crate::gui_core::GuiSnapcastCommand;
+use crate::gui_core::{GuiLibraryIcon, GuiSnapcastCommand};
 use crate::window::app::SnapcastToggleFacts;
 use crate::window::components::bar::{
     Bar, BarIcon, BarLook, BarMenu, BarMenuKind, BarSlot, BarTab, BarTabsProps,
@@ -530,7 +530,7 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
     let playlists_active = props.screen == Some(HeaderScreen::Playlists);
     let queue_active = props.queue_active && props.screen.is_none();
     let playlists = route_icon(
-        ControlGlyph::Playlists,
+        ControlGlyph::Library(GuiLibraryIcon::Playlists),
         "Playlists",
         playlists_active,
         "data-library-playlists",

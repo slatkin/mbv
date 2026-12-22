@@ -596,3 +596,15 @@ fn the_header_retires_the_bespoke_tooltip_and_the_dead_title() {
     assert!(bubble.is_none(), "the bespoke tooltip bubble still paints");
     assert_eq!(attribute_of(&doc, "[data-library-settings]", "title"), None);
 }
+
+/// Contract (design D1 of `add-miniview-navigation-rail`; spec *The rail and
+/// the tab bar show the same icon*): the Playlists route paints `list-music`,
+/// so that icon means the one section and the Queue keeps `list-video`.
+#[test]
+fn the_playlists_route_paints_the_playlists_icon() {
+    let (doc, _receiver) = built(true);
+    assert!(
+        presents(&doc, "[data-library-playlists] svg.lucide-list-music"),
+        "the Playlists route painted another icon"
+    );
+}
