@@ -16,6 +16,10 @@
 //! D7's List layout switch): the mark is data the control paints, so the
 //! consumer hands no markup in. Such a tab is an icon-only control, so the
 //! same label is its tooltip (design D1 of `gui-tooltips`).
+//!
+//! A tab that carries a lead glyph paints it before its visible label, which
+//! stays painted (design D2 of `add-miniview-navigation-rail`): the
+//! destination tabs show their section's icon beside their name.
 
 use dioxus_native::prelude::*;
 
@@ -58,6 +62,14 @@ impl TabKind {
     }
 }
 
+/// The lead glyph's box and stroke (design D2 of
+/// `add-miniview-navigation-rail`): the 16 px mark a destination tab paints
+/// before its label, 8 px from it as the stylesheet's tab gap sets.
+const LEAD_GLYPH: GlyphPaint = GlyphPaint {
+    size: 16,
+    stroke: 2.0,
+};
+
 /// The props of the tab.
 #[derive(Props, Debug, Clone, PartialEq)]
 pub struct TabProps {
@@ -73,6 +85,10 @@ pub struct TabProps {
     /// accessible name; the label paints when this is `None`.
     #[props(default)]
     pub glyph: Option<ControlGlyph>,
+    /// The glyph the tab paints before its visible label, in the tab's ink; a
+    /// tab without one paints its label alone.
+    #[props(default)]
+    pub lead: Option<ControlGlyph>,
     /// A press on the tab: the consumer picks it.
     pub onpress: Callback<()>,
     /// The consumer's own attributes: its hooks and its position.
@@ -96,6 +112,7 @@ pub fn Tab(props: TabProps) -> Element {
     let onpress = props.onpress;
     let page = kind == TabKind::Bar;
     let glyph = props.glyph.map(|glyph| glyph.paint(kind.glyph(), ""));
+    let lead = props.lead.map(|lead| lead.paint(LEAD_GLYPH, ""));
     let named = glyph.is_some();
     // A tab that paints a glyph in place of its label is an icon-only control,
     // so its label is also its tooltip (design D1 of `gui-tooltips`). A tab
@@ -112,6 +129,9 @@ pub fn Tab(props: TabProps) -> Element {
             role: (kind == TabKind::Segment).then_some("radio"),
             onclick: move |_| onpress.call(()),
             ..attrs,
+            if let Some(lead) = lead {
+                {glyph_box(lead)}
+            }
             if let Some(glyph) = glyph {
                 {glyph_box(glyph)}
             } else {

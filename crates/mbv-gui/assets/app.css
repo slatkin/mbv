@@ -774,10 +774,12 @@ button[data-control] {
    control. The current bar tab carries the canvas's two underline strokes
    around its label; the current segment takes the selected fill and the
    heading tone, and every segment after the first draws the divider its
-   neighbour needs. */
+   neighbour needs. A destination tab's lead icon sits before its label, 8 px
+   from it (design D2 of `add-miniview-navigation-rail`). */
 [data-control="tab"][data-control-kind="bar"] {
 	--control-height: var(--top-bar-control-height, 34px);
 	--control-padding: 0 10px;
+	--control-gap: 8px;
 	--control-radius: 6px;
 	--control-fill: none;
 	--control-border: 0;

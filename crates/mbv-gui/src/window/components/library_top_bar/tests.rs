@@ -90,6 +90,8 @@ struct FixtureProps {
     mini: bool,
     /// Whether the Queue view shows in Mini.
     queue_active: bool,
+    /// The destination tabs the full bar's strip paints.
+    tabs: Vec<GuiLibraryTabFrame>,
 }
 
 /// The root: provides the contexts the header reads, then paints the header.
@@ -101,6 +103,7 @@ fn header_app(props: FixtureProps) -> Element {
         snapcast,
         mini,
         queue_active,
+        tabs,
     } = props;
     let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
     let list_sender = sender.clone();
@@ -127,7 +130,7 @@ fn header_app(props: FixtureProps) -> Element {
     provide_context(pin);
     rsx! {
         LibraryTopBar {
-            tabs: Vec::new(),
+            tabs,
             current_tab: None,
             home_active: false,
             screen,
@@ -158,15 +161,17 @@ fn built_over(
             configured: false,
             play_here: false,
         },
+        Vec::new(),
     )
 }
 
 /// Build the header over a panel host and the screen that shows, with the
-/// Connect-to-Snapserver shortcut's facts carried.
+/// Connect-to-Snapserver shortcut's facts carried and `tabs` in the strip.
 fn built_with_snapcast_facts(
     panel_host: bool,
     screen: Option<HeaderScreen>,
     snapcast: SnapcastToggleFacts,
+    tabs: Vec<GuiLibraryTabFrame>,
 ) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
     let (sender, receiver) = mpsc::channel::<CoreInput>();
     let mut doc = DioxusDocument::new(
@@ -179,6 +184,7 @@ fn built_with_snapcast_facts(
                 snapcast,
                 mini: false,
                 queue_active: false,
+                tabs,
             },
         ),
         DocumentConfig {
@@ -188,6 +194,20 @@ fn built_with_snapcast_facts(
     );
     doc.initial_build();
     (doc, receiver)
+}
+
+/// Build the header with `tabs` in the full bar's strip.
+fn built_with_tabs(tabs: Vec<GuiLibraryTabFrame>) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
+    built_with_snapcast_facts(
+        false,
+        None,
+        SnapcastToggleFacts {
+            enabled: true,
+            configured: false,
+            play_here: false,
+        },
+        tabs,
+    )
 }
 
 /// Whether the selector names a node in the painted header.
@@ -246,6 +266,7 @@ fn built_with_snapcast(facts: (bool, bool)) -> (DioxusDocument, mpsc::Receiver<C
             configured,
             play_here: false,
         },
+        Vec::new(),
     )
 }
 
@@ -401,6 +422,7 @@ fn mini_view_moves_playlists_into_dropdown_and_omits_search() {
                 },
                 mini: true,
                 queue_active: false,
+                tabs: Vec::new(),
             },
         ),
         DocumentConfig::default(),
@@ -461,6 +483,7 @@ fn mini_dropdown_marks_queue_first_and_names_it_while_the_queue_shows() {
                 },
                 mini: true,
                 queue_active: true,
+                tabs: Vec::new(),
             },
         ),
         DocumentConfig::default(),
@@ -609,5 +632,37 @@ fn the_playlists_route_paints_the_playlists_icon() {
     assert!(
         presents(&doc, "[data-library-playlists] svg.lucide-list-music"),
         "the Playlists route painted another icon"
+    );
+}
+
+/// Contract (design D2 of `add-miniview-navigation-rail`; spec *The rail and
+/// the tab bar show the same icon*): a destination tab paints its section's
+/// icon before its name, and the name stays painted.
+#[test]
+fn a_destination_tab_paints_its_icon_before_its_name() {
+    let tabs = vec![GuiLibraryTabFrame {
+        position: 1,
+        label: "Music".to_owned(),
+        icon: GuiLibraryIcon::Music,
+    }];
+    let (doc, _receiver) = built_with_tabs(tabs);
+    assert!(
+        presents(
+            &doc,
+            "[data-library-tab=\"1\"] > [data-control-glyph] + [data-control-run]"
+        ),
+        "the tab painted no glyph before its name"
+    );
+    assert!(
+        presents(
+            &doc,
+            "[data-library-tab=\"1\"] > [data-control-glyph] svg.lucide-eighth-notes"
+        ),
+        "the tab painted another icon than its section's"
+    );
+    assert_eq!(
+        text_of(&doc, "[data-library-tab=\"1\"] [data-control-run]").as_deref(),
+        Some("Music"),
+        "the tab painted no name"
     );
 }

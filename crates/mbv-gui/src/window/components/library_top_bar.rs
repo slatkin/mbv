@@ -562,6 +562,7 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
                         label: tab.label.clone(),
                         current: Some(tab.position) == props.current_tab,
                         glyph: None,
+                        lead: Some(ControlGlyph::Library(tab.icon)),
                         onpress: Callback::new(move |()| {
                             open_destination(&tab_library, position, tab_opened);
                         }),
