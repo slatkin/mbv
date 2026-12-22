@@ -325,6 +325,12 @@ pub enum GuiLibraryCommand {
     /// from the window — only an http or https URL reaches the opener, and
     /// any other scheme changes nothing.
     OpenUrl { url: String },
+    /// Pin or unpin a navigation-rail section (change
+    /// `add-miniview-navigation-rail` design D5): the rail's right press on
+    /// `pin`, which appends a section the store does not hold and removes one
+    /// it does, so the store's order is the pin order (spec
+    /// `gui-navigation-rail`, "The user pins sections").
+    ToggleRailPin { pin: mbv_config::GuiRailPin },
 }
 
 impl GuiLibraryCommand {

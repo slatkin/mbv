@@ -20,6 +20,7 @@ mod popover;
 mod projection;
 mod queue_chooser;
 mod queue_controls;
+mod rail_pins;
 mod row_menu;
 mod speaker;
 mod state;
@@ -36,6 +37,7 @@ pub use self::projection::{
     QueueChooserEntryProjection, QueueChooserRenameProjection, QueueHeaderProjection,
     RowMenuEntryProjection, TrackPopoverChoice,
 };
+pub(crate) use self::rail_pins::GuiRailPins;
 pub use self::state::GuiClientState;
 pub(crate) use self::state::GuiLibraryRowMenuTargets;
 pub(crate) use self::state::player_auto_hide_from_prefs;

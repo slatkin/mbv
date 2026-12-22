@@ -156,9 +156,10 @@ impl GuiCore {
                 self.gui.library_row_menu_target = Some(GuiLibraryRowMenuTargets { pressed, rows });
             }
             GuiLibraryCommand::RowMenuClose => self.gui.library_row_menu_target = None,
-            GuiLibraryCommand::Shuffle { row } => {
-                self.shuffle_gui_library_row(&row);
-            }
+            GuiLibraryCommand::Shuffle { row } => self.shuffle_gui_library_row(&row),
+            // The rail's right press (change `add-miniview-navigation-rail`
+            // design D5) pins or unpins one section.
+            GuiLibraryCommand::ToggleRailPin { pin } => self.gui.rail_pins.toggle(pin),
             // The row acts and every command after them are the second pass's
             // arms: the dispatch names them here, one per variant, so a new
             // variant is a compile error rather than a silent handover.

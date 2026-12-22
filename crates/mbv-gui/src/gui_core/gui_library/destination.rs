@@ -80,7 +80,8 @@ impl GuiCore {
             | GuiLibraryCommand::HeroMenuEntry { .. }
             | GuiLibraryCommand::RowMenu { .. }
             | GuiLibraryCommand::RowMenuClose
-            | GuiLibraryCommand::Shuffle { .. } => log_ignored_library_command(
+            | GuiLibraryCommand::Shuffle { .. }
+            | GuiLibraryCommand::ToggleRailPin { .. } => log_ignored_library_command(
                 "dispatch",
                 format_args!("{command:?} is no destination command of the second pass"),
             ),
