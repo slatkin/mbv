@@ -277,6 +277,20 @@ fn showing_another_entry_resets_the_queue_presentation() {
     assert!(matches!(projection.cursor, QueueCursorUpdate::Set(1)));
 }
 
+/// The first queue list shows the current queue, so the Queue header names it
+/// instead of painting a label of its own (user report 2026-12-22: the header
+/// read `Queue` while the chooser listed only `Default`).
+#[test]
+fn the_first_queue_list_shows_the_current_queue() {
+    let mut app = make_local_daemon_app_stub(make_items(3));
+    app.set_client_capabilities(transport_client_capabilities());
+    assert_eq!(app.shown_entry, None, "no entry is shown before the list");
+
+    app.adopt_named_queue_list(named_queue_list(), current());
+
+    assert_eq!(app.shown_entry, Some(ShownEntry::Local(current())));
+}
+
 /// A close of the shown queue that another Client asked for removes its entry
 /// and shows the current local queue, with the same reset (spec
 /// `gui-queue-chooser` "The close control closes the shown entry": after a

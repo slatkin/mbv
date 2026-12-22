@@ -28,7 +28,7 @@ its controls, and what follows the shown queue.
 
 ### Requirement: The queue header holds the chooser and its controls
 
-The GUI queue header SHALL show, in this order from its leading edge: the playback target control, the Queue chooser, the control that makes a new queue, the control that closes the shown entry, and the rename control. The header's trailing edge SHALL hold the Queue filter control, the video-in-window toggle (when the compositor supports the window video route), and the Speaker control. The Queue chooser SHALL be a dropdown list, not a row of tabs. The chooser SHALL show at all times, also while the list holds exactly one entry. It SHALL show the name of the shown entry, or `Queue` while that name is empty, and the shown entry's slot count. The header SHALL show nothing else.
+The GUI queue header SHALL show, in this order from its leading edge: the playback target control, the Queue chooser, the control that makes a new queue, the control that closes the shown entry, and the rename control. The header's trailing edge SHALL hold the Queue filter control, the video-in-window toggle (when the compositor supports the window video route), and the Speaker control. The Queue chooser SHALL be a dropdown list, not a row of tabs. The chooser SHALL show at all times, also while the list holds exactly one entry. It SHALL show the name of the shown entry and the shown entry's slot count, and SHALL NOT show a label of its own in place of the name. When the Owner's first queue list arrives and no entry is shown, the current queue SHALL become the shown entry. The header SHALL show nothing else.
 
 #### Scenario: One queue and no peer
 

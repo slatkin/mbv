@@ -351,11 +351,14 @@ impl App {
         {
             self.shown_resting = None;
         }
-        // A shown local queue that closed leaves the shown entry on the queue
-        // that holds the playhead.
-        if let Some(ShownEntry::Local(queue)) = self.shown_entry
-            && !self.named_queues.holds(queue)
-        {
+        // No shown entry yet (the first list), or a shown local queue that
+        // closed: the shown entry lands on the queue that holds the playhead.
+        let shown_closed = match self.shown_entry {
+            None => true,
+            Some(ShownEntry::Local(queue)) => !self.named_queues.holds(queue),
+            Some(ShownEntry::Peer) => false,
+        };
+        if shown_closed {
             self.show_local_current_entry();
         }
     }

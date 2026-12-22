@@ -1279,8 +1279,8 @@ spacer, and, at the trailing edge, the filter control, the video-in-window
 toggle while the window can host video, and the Speaker control; no remaining
 count and no queue finish clock ride the bar (the folded line keeps both). The
 switcher is always a button, with no plain-title branch and no two-entry
-gate: it carries the list glyph, the shown entry's name — `Queue` while the
-name is empty — the shown queue's slot count in a mono count chip, and a
+gate: it carries the list glyph, the shown entry's name (never a label of its
+own; the name is empty only while no entry is shown) — the shown queue's slot count in a mono count chip, and a
 chevron that points up while the chooser's dropdown is open. The count is
 `GuiQueueHeaderFacts.shown_len`, the shown queue's whole slot count; the
 filter narrows the painted rows, never the count. The icon buttons are

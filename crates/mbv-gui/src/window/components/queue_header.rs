@@ -11,7 +11,10 @@
 //!
 //! The switcher always paints (design D7): it is not a row of tabs and it does
 //! not wait for a second entry. It carries the list glyph, the shown entry's
-//! name — or `Queue` while that name is empty (user decision 2026-11-17) — the
+//! name, which paints as plain text and never through `Truncate` (its box is
+//! sized by its own text, so a narrow first measure would cut a name such as
+//! `Default` and keep the cut). The header invents no label of its own: with no
+//! shown entry the name is empty (user decision 2026-12-22). It also carries the
 //! shown queue's slot count, and a chevron that points up while the Queue
 //! chooser's dropdown is open. The count is the shown queue's whole slot
 //! count: the Queue filter narrows the painted rows, never the queue.
@@ -66,13 +69,6 @@ use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
 use crate::window::components::queue_chooser_menu::{QueueChooserMenuState, chooser_entries};
 
-/// The title the header paints while the shown entry has no name (the label
-/// the header once led with is gone, user request 2026-11-19). The title
-/// paints as plain text, never through `Truncate`: its box is sized by its own
-/// text, so a measure that read a narrow first layout would cut a name such as
-/// `Default` and keep the cut.
-const DEFAULT_TITLE: &str = "Queue";
-
 /// The props of the Queue header: the summary its controls read, the Queue
 /// chooser's open fact and rows, and whether the close and rename controls
 /// act.
@@ -106,11 +102,7 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
     // D8). A tree without one sends no act.
     let link = try_consume_context::<CoreLink>();
     let summary = &props.summary;
-    let title = if summary.header.shown_name.is_empty() {
-        DEFAULT_TITLE.to_owned()
-    } else {
-        summary.header.shown_name.clone()
-    };
+    let title = summary.header.shown_name.clone();
     let chooser_rows = props
         .chooser_state
         .as_ref()
