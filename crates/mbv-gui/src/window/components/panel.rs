@@ -49,8 +49,7 @@ use crate::window::components::navigation_rail::NavigationRail;
 use crate::window::components::queue_footer::QueueFooter;
 use crate::window::components::queue_panel::QueuePanel;
 use crate::window::components::queue_playback_panel::QueuePlaybackPanel;
-use crate::window::input::f32_from_f64;
-use crate::window::layout::length_moved;
+use crate::window::layout::height_resize;
 use crate::window::panel::{self, GuiPanelState};
 use crate::window::sections::Sections;
 
@@ -120,24 +119,6 @@ pub(crate) fn rail(facts: RailFacts, height: f32) -> Element {
     }
 }
 
-/// The queue row's `onresize` handler (design D3): the row the rail runs beside
-/// is the rail's whole height, so its border box is the height the slots count
-/// from. A height that moves by half a pixel or less writes nothing, as on every
-/// measured box in the window (design D5).
-pub(crate) fn rail_height_resize(
-    mut height: Signal<Option<f32>>,
-) -> impl FnMut(Event<ResizeData>) + 'static {
-    move |event: Event<ResizeData>| {
-        let Ok(border) = event.data().get_border_box_size() else {
-            return;
-        };
-        let measured = f32_from_f64(border.height);
-        if length_moved(height.cloned(), measured) {
-            height.set(Some(measured));
-        }
-    }
-}
-
 /// The player panel (task 5.1). The panel reads the `panel`, `summary`, and
 /// `playback` sections; the state the panel paints follows the container size
 /// prop and the `panel` section's toggles.
@@ -155,7 +136,9 @@ pub fn Panel(props: PanelProps) -> Element {
     // panel's measured height until that row reports one — a height above the
     // row's, so the first frame holds every section rather than dropping one.
     let queue_row_height: Signal<Option<f32>> = use_signal(|| None);
-    let rail_resize = rail_height_resize(queue_row_height);
+    // The row the rail runs beside is the rail's whole height, so its border
+    // box is the height the slots count from (design D3, D5).
+    let rail_resize = height_resize(queue_row_height);
     let queue_rail_height = queue_row_height.cloned().unwrap_or(props.container.height);
 
     // The compact strip's next-item title: the core's summary names the

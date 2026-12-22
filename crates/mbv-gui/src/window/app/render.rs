@@ -16,11 +16,10 @@ use crate::window::components::library::LibraryPanel;
 use crate::window::components::library_top_bar::{
     HeaderPress, HeaderScreen, LibraryTopBar, LibraryTopBarProps,
 };
-use crate::window::components::panel::{
-    DividerName, DividerSide, Panel, PanelDivider, rail, rail_height_resize,
-};
+use crate::window::components::panel::{DividerName, DividerSide, Panel, PanelDivider, rail};
 use crate::window::components::playlists::PlaylistsScreen;
 use crate::window::components::snapcast::SnapcastScreen;
+use crate::window::layout::height_resize;
 use crate::window::resize::{PanelWidths, PanelWidthsStore};
 
 /// The window's global header (design D7): the bar above the panel row, in
@@ -157,7 +156,7 @@ pub(super) fn library_column(
         return column;
     };
     let height = mount.height.cloned().unwrap_or(mount.fallback_height);
-    let resize = rail_height_resize(mount.height);
+    let resize = height_resize(mount.height);
     rsx! {
         div {
             class: "flex min-h-0 min-w-0 flex-1",

@@ -10,7 +10,8 @@
 //! `onresize` listener: the resolve that changes the box's border box queues an
 //! event, and `resolve_and_settle` dispatches it before it paints. So each box
 //! whose size the window reads attaches a handler — [`container_resize`],
-//! [`width_resize`], `Truncate`'s cut, and the LIST BASE measures — and writes
+//! [`width_resize`], [`height_resize`], `Truncate`'s cut, and the LIST BASE
+//! measures — and writes
 //! the border-box size it gets, in CSS pixels (the taffy layout's viewport is
 //! the logical size) — the unit every threshold and report value names. The
 //! first event comes from the first resolve that lays the box out, so no
@@ -320,6 +321,23 @@ pub fn width_resize(mut width: Signal<f32>) -> impl FnMut(Event<ResizeData>) + '
         let measured = f32_from_f64(border.width);
         if length_moved(Some(*width.peek()), measured) {
             width.set(measured);
+        }
+    }
+}
+
+/// The height-only `onresize` handler (D5): [`width_resize`]'s border-box read
+/// for a box whose height alone matters — the row the miniview's rail runs
+/// beside. It writes only `height`, never the layout reporter's container size,
+/// and dedupes a change of half a pixel or less. `height` holds `None` before the
+/// first measure, so the first one always writes.
+pub fn height_resize(mut height: Signal<Option<f32>>) -> impl FnMut(Event<ResizeData>) + 'static {
+    move |event: Event<ResizeData>| {
+        let Ok(border) = event.data().get_border_box_size() else {
+            return;
+        };
+        let measured = f32_from_f64(border.height);
+        if length_moved(height.cloned(), measured) {
+            height.set(Some(measured));
         }
     }
 }
