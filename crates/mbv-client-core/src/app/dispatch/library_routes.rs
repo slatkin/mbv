@@ -3,6 +3,12 @@
 //! post-save refresh that both Clients run, moved out of the TUI shell. The
 //! TUI `LibraryRoutesComponent` keeps its stages and cursor; these methods
 //! return the stage content the caller assigns.
+//!
+//! The same Settings save shape carries a library's icon choice
+//! (`add-miniview-navigation-rail` design D6): the override is one
+//! `[library_icons]` entry per stable Service library, saved through
+//! `mbv_config::save_library_icons_at`, which owns the table beside the routes'
+//! `ConfigSection` save.
 
 use super::super::App;
 use super::notify::ToastSeverity;
@@ -245,5 +251,50 @@ impl App {
             .position(|(lower, _, _)| lower == library_lower)
             .unwrap_or(0);
         Some((items, restored_cursor))
+    }
+
+    /// Set `library_key`'s icon override to `icon_key`, or clear the entry
+    /// when `icon_key` is `None`, and save the `[library_icons]` table
+    /// (`add-miniview-navigation-rail` design D6). The key is the stable
+    /// Service library identity the session mints, and the icon is saved as
+    /// text, so a key this build does not know stays saved and paints as the
+    /// automatic icon.
+    ///
+    /// The choice is a Settings value, so it follows the Settings save path:
+    /// it survives a restart and Reset UI State does not touch it. Returns
+    /// whether the save succeeded; the override itself stays written either
+    /// way, and a failed save flashes a toast here as the route's save does.
+    /// A projection reads the table on its next build, so the caller's mark is
+    /// what repaints the rail, the tabs, and the Settings card.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the config lock is poisoned.
+    pub fn set_library_icon(&mut self, library_key: &str, icon_key: Option<&str>) -> bool {
+        let icons = {
+            let mut cfg = self.config.lock().unwrap();
+            if let Some(icon) = icon_key {
+                cfg.library_icons
+                    .insert(library_key.to_string(), icon.to_string());
+            } else {
+                cfg.library_icons.remove(library_key);
+            }
+            cfg.library_icons.clone()
+        };
+        tracing::info!(name: "library_icon.choice.saved", target: "library_icon", library = %library_key, icon = ?icon_key, "library icon choice saved");
+        match mbv_config::save_library_icons_at(&mbv_config::config_path(), &icons) {
+            Ok(()) => {
+                tracing::info!(name: "library_icon.config_save.succeeded", target: "library_icon", "library icon config save succeeded");
+                true
+            }
+            Err(e) => {
+                tracing::warn!(name: "library_icon.config_save.failed", target: "library_icon", { error = %e }, "library icon config save failed");
+                self.flash(
+                    format!("⚠ Library icon changed but config save failed ({e})"),
+                    ToastSeverity::Error,
+                );
+                false
+            }
+        }
     }
 }
