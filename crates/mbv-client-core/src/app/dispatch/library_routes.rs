@@ -6,9 +6,8 @@
 //!
 //! The same Settings save shape carries a library's icon choice
 //! (`add-miniview-navigation-rail` design D6): the override is one
-//! `[library_icons]` entry per stable Service library, saved through
-//! `mbv_config::save_library_icons_at`, which owns the table beside the routes'
-//! `ConfigSection` save.
+//! `[library_icons]` entry per stable Service library, written through its own
+//! `ConfigSection` save, so a settings save never rewrites the table.
 
 use super::super::App;
 use super::notify::ToastSeverity;
@@ -184,7 +183,11 @@ impl App {
         let cfg = config.lock().unwrap();
         self.library_routes = cfg.library_routes.clone();
         tracing::info!(name: "library_route.route_table.synchronized", target: "library_route", count = self.library_routes.len(), "runtime route table synchronized");
-        self.save_library_routes(&cfg)
+        self.save_config_section_reporting(
+            &cfg,
+            mbv_config::ConfigSection::LibraryRoutes,
+            "Library route changed but config save failed",
+        )
     }
 
     /// Writes the selected device route into config, or removes the
@@ -205,21 +208,20 @@ impl App {
         }
     }
 
-    /// A failed config save flashes a toast and ends the route change
-    /// with `false`; the override itself stays written.
-    fn save_library_routes(&mut self, cfg: &mbv_config::Config) -> bool {
-        match crate::app::config::save_config_section(cfg, mbv_config::ConfigSection::LibraryRoutes)
-        {
-            Ok(()) => {
-                tracing::info!(name: "library_route.config_save.succeeded", target: "library_route", "config save succeeded");
-                true
-            }
+    /// Saves one Settings `config.toml` section. A failed save flashes the
+    /// toast `changed` names and ends the change with `false`; the change
+    /// itself stays written either way.
+    fn save_config_section_reporting(
+        &mut self,
+        cfg: &mbv_config::Config,
+        section: mbv_config::ConfigSection,
+        changed: &str,
+    ) -> bool {
+        match crate::app::config::save_config_section(cfg, section) {
+            Ok(()) => true,
             Err(e) => {
-                tracing::warn!(name: "library_route.config_save.failed", target: "library_route", { error = %e }, "config save failed");
-                self.flash(
-                    format!("⚠ Library route changed but config save failed ({e})"),
-                    ToastSeverity::Error,
-                );
+                tracing::warn!(name: "config.save.failed", target: "config", error = %e, "config save failed");
+                self.flash(format!("⚠ {changed} ({e})"), ToastSeverity::Error);
                 false
             }
         }
@@ -254,47 +256,37 @@ impl App {
     }
 
     /// Set `library_key`'s icon override to `icon_key`, or clear the entry
-    /// when `icon_key` is `None`, and save the `[library_icons]` table
+    /// when `icon_key` is `None`, and write the `[library_icons]` section
     /// (`add-miniview-navigation-rail` design D6). The key is the stable
     /// Service library identity the session mints, and the icon is saved as
     /// text, so a key this build does not know stays saved and paints as the
     /// automatic icon.
     ///
-    /// The choice is a Settings value, so it follows the Settings save path:
-    /// it survives a restart and Reset UI State does not touch it. Returns
-    /// whether the save succeeded; the override itself stays written either
-    /// way, and a failed save flashes a toast here as the route's save does.
-    /// A projection reads the table on its next build, so the caller's mark is
-    /// what repaints the rail, the tabs, and the Settings card.
+    /// The choice is a Settings value, so it has its own `ConfigSection` save
+    /// as the Keys editor has: it survives a restart, Reset UI State does not
+    /// touch it, and a settings save from a stale snapshot never rewrites it.
+    /// Returns whether the save succeeded; the override itself stays written
+    /// either way, and a failed save flashes a toast here as the route's save
+    /// does. A projection reads the table on its next build, so the caller's
+    /// mark is what repaints the rail, the tabs, and the Settings card.
     ///
     /// # Panics
     ///
     /// Panics when the config lock is poisoned.
     pub fn set_library_icon(&mut self, library_key: &str, icon_key: Option<&str>) -> bool {
-        let icons = {
-            let mut cfg = self.config.lock().unwrap();
-            if let Some(icon) = icon_key {
-                cfg.library_icons
-                    .insert(library_key.to_string(), icon.to_string());
-            } else {
-                cfg.library_icons.remove(library_key);
-            }
-            cfg.library_icons.clone()
-        };
-        tracing::info!(name: "library_icon.choice.saved", target: "library_icon", library = %library_key, icon = ?icon_key, "library icon choice saved");
-        match mbv_config::save_library_icons_at(&mbv_config::config_path(), &icons) {
-            Ok(()) => {
-                tracing::info!(name: "library_icon.config_save.succeeded", target: "library_icon", "library icon config save succeeded");
-                true
-            }
-            Err(e) => {
-                tracing::warn!(name: "library_icon.config_save.failed", target: "library_icon", { error = %e }, "library icon config save failed");
-                self.flash(
-                    format!("⚠ Library icon changed but config save failed ({e})"),
-                    ToastSeverity::Error,
-                );
-                false
-            }
+        let config = std::sync::Arc::clone(&self.config);
+        let mut cfg = config.lock().unwrap();
+        if let Some(icon) = icon_key {
+            cfg.library_icons
+                .insert(library_key.to_string(), icon.to_string());
+        } else {
+            cfg.library_icons.remove(library_key);
         }
+        tracing::info!(name: "library_icon.choice.saved", target: "library_icon", library = %library_key, icon = ?icon_key, "library icon choice saved");
+        self.save_config_section_reporting(
+            &cfg,
+            mbv_config::ConfigSection::LibraryIcons,
+            "Library icon changed but config save failed",
+        )
     }
 }

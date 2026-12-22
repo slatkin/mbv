@@ -6,7 +6,6 @@ mod library_icons;
 mod setup;
 mod subsonic;
 
-pub use library_icons::save_library_icons_at;
 use library_icons::write_library_icons_table;
 pub(crate) use setup::write_setup_url_and_revision;
 use subsonic::write_subsonic_section;
@@ -78,7 +77,11 @@ pub(super) fn save_config_settings_at(
         write_library_section(table, cfg);
         write_display_section(table, cfg);
         write_library_routes_section(table, cfg);
-        write_library_icons_table(table, &cfg.library_icons);
+        // `[library_icons]` is NOT written here (design D6 of
+        // `add-miniview-navigation-rail`): only `App::set_library_icon`'s
+        // `ConfigSection::LibraryIcons` write touches it, so a settings save
+        // from a Client whose cached copy is stale never rewrites a choice
+        // another window made, and never erases the table with an empty map.
         write_feeds_section(table, cfg);
         write_queue_section(table, cfg);
         write_mpv_section(table, cfg);
@@ -714,6 +717,9 @@ pub enum ConfigSection {
     Library,
     Feeds,
     LibraryRoutes,
+    /// The `[library_icons]` table, written by `App::set_library_icon` (design
+    /// D6 of `add-miniview-navigation-rail`). A settings save never writes it.
+    LibraryIcons,
     /// The `[keys]` table, written by the Keys editor's accepted edit
     /// (`add-gui-settings-screen` D8). A settings save never writes it.
     Keys,
@@ -735,6 +741,7 @@ pub(super) fn save_config_section_at(
         ConfigSection::Library => write_library_section(table, cfg),
         ConfigSection::Feeds => write_feeds_section(table, cfg),
         ConfigSection::LibraryRoutes => write_library_routes_section(table, cfg),
+        ConfigSection::LibraryIcons => write_library_icons_table(table, &cfg.library_icons),
         ConfigSection::Keys => write_keys_section(table, cfg),
     })
 }

@@ -1,5 +1,7 @@
 mod keybinds;
 mod library;
+#[cfg(test)]
+mod library_icons;
 mod paths;
 mod paths_env;
 #[cfg(test)]
