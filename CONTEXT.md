@@ -516,7 +516,7 @@ The pinned Client window abstraction: the GUI Client's *Pinned window* while the
 _Avoid_: pinned window (bare — reserved for the GUI's surface), pinned area, panel toggle
 
 ### Queue view
-The collapsed pinned state of the Pinned window. It shows the Queue column alone, or the *Mini browse* in its place, and it follows the Queue column width; the collapse control shrinks the window to the 72 px rail inside it. With `[panel]` `reserve` on it pushes the tiled windows aside, and with it off it covers them. It keeps its pick, the Queue or the Mini browse, while the Full view or the rail shows. A header destination press in it browses in place. An accepted play and a keyboard focus loss return to it from the Full view. It is GUI pinned state, not the Full view.
+The collapsed pinned state of the Pinned window. It shows the Queue column alone, or the *Mini browse* in its place, and it follows the Queue column width; the collapse control shrinks the window to the 72 px rail inside it. With `[panel]` `reserve` on it pushes the tiled windows aside, and with it off it covers them. It keeps its pick, the Queue or the Mini browse, while the Full view or the rail shows. A *Navigation rail* section press or a Home icon press in it browses in place. An accepted play and a keyboard focus loss return to it from the Full view. It is GUI pinned state, not the Full view.
 _Avoid_: collapsed view, collapsed panel, queue mode, panel mode
 
 ### Full view
@@ -524,7 +524,7 @@ The expanded pinned state of the Pinned window. It shows the Library and the Que
 _Avoid_: expanded view, wide view, library view, panel mode
 
 ### Mini browse
-The Queue view's other pick. In the Queue view a header destination pick shows that destination's list in the Queue panel's place, at the Queue view's width, with the *Navigation rail* beside it. It paints no Library summary panel and no Hero, and a row pick only selects the row. The rail's Queue section, a second press on the same destination, and an accepted play show the Queue again. Enqueue, a refused play, a remote-control Play, and a press outside the window keep the list. The pick holds while the Full view or the collapsed rail shows. It is GUI pinned state, not the Full view.
+The Queue view's other pick. In the Queue view a *Navigation rail* section press shows that destination's list in the Queue panel's place, at the Queue view's width. It paints no Library summary panel and no Hero, and a row pick only selects the row. The rail's Queue section, a second press on the same destination, and an accepted play show the Queue again. Enqueue, a refused play, a remote-control Play, and a press outside the window keep the list. The pick holds while the Full view or the collapsed rail shows. It is GUI pinned state, not the Full view.
 _Avoid_: library view, mini library, mini mode, browse view
 
 ### Navigation rail

@@ -31,6 +31,7 @@ The GUI Client's one Settings screen: the window arrangement that replaces the p
 - [Panel](../../../CONTEXT.md#panel)
 - [Pinned window](../../../CONTEXT.md#pinned-window)
 - [Library panel](../../../CONTEXT.md#library-panel)
+- [Aggregate destination](../../../CONTEXT.md#aggregate-destination)
 - [Settings screen](../../../CONTEXT.md#settings-screen)
 - [Output priority](../../../CONTEXT.md#output-priority)
 - [List drag](../../../CONTEXT.md#list-drag)
@@ -43,6 +44,7 @@ The GUI Client's one Settings screen: the window arrangement that replaces the p
 - [Consume](../../../CONTEXT.md#consume)
 - [configurable-keybinds](../configurable-keybinds/spec.md)
 - [feed-subscriptions](../feed-subscriptions/spec.md)
+- [gui-library-icons](../gui-library-icons/spec.md)
 - [gui-pin-window](../gui-pin-window/spec.md)
 - [gui-snapcast-screen](../gui-snapcast-screen/spec.md)
 - [gui-toasts](../gui-toasts/spec.md)
@@ -873,3 +875,19 @@ The Playback section SHALL show the Output priority card after its other cards. 
 - **GIVEN** the user drags the headset's row in the Output priority card
 - **WHEN** the user presses Esc
 - **THEN** the drag ends, and the ranking is unchanged and not saved
+
+### Requirement: Library icons are edited in the Library section
+
+The Library section SHALL list each presented library with its current icon. A press on a library SHALL list the icon choices in the section, with Automatic first and the current choice marked, and a second press SHALL close the list. Picking a choice SHALL apply and save it as `gui-library-icons` "The user can override a library's icon" states. An aggregate destination SHALL show as one library. Queue, Playlists, and Feeds SHALL NOT be listed.
+
+#### Scenario: Choosing an icon
+
+- **GIVEN** the Library section shows the libraries
+- **WHEN** the user presses a library and then picks an icon
+- **THEN** the library's row shows that icon and the choice is saved
+
+#### Scenario: By keyboard
+
+- **GIVEN** the keyboard position is on a library's row
+- **WHEN** the user presses Enter, moves to a choice, and presses Enter
+- **THEN** the choice applies as a press on it does

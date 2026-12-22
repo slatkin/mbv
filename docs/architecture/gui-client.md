@@ -195,7 +195,7 @@ writes the state when a re-create commits (`WindowEvent::PinCommitted`: a pin
 sets the Queue view with the Queue pick, an unpin sets `Unpinned`), when a
 section batch carries an accepted user play (Queue view, Queue pick) or a
 collapse turned on (Queue view, pick kept), and on an unguarded focus loss
-(Queue view, pick kept). The header destination press writes it through the
+(Queue view, pick kept). The header or rail press writes it through the
 pure rule `pinned_header_press` in `pin/state.rs`, and the edge handle writes
 it through `pinned_drag_snap` in `pin/edge_handle.rs`. The pick effects
 (`src/window/app/pinned_pick.rs`) write the Library pick when the Playlists or
