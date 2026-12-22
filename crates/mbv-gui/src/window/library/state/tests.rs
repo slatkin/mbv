@@ -18,7 +18,9 @@ use crate::bridge::frame::list::GuiRowKey;
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
+use crate::window::library::reset::reset_library_interaction;
 use crate::window::library::state::LibraryState;
+use crate::window::list_states::ListStates;
 use crate::window::sections::Sections;
 
 /// The facts one scenario recorded, in its run order.
@@ -81,8 +83,9 @@ fn poll_until_idle(doc: &mut DioxusDocument) {
     panic!("document did not become idle");
 }
 
-/// The handle a driven harness hands its store out through.
-type StoreHandle = Rc<RefCell<Option<LibraryState>>>;
+/// The handle a driven harness hands its store out through: the store and the
+/// window's list map, which the Reset UI State path writes beside it.
+type StoreHandle = Rc<RefCell<Option<(LibraryState, ListStates)>>>;
 
 /// The root of the driven harness: it creates the store once, hands the test
 /// its handle, and paints nothing the test reads, so the test drives the store
@@ -93,7 +96,8 @@ fn driven_root((tx, handle): (mpsc::Sender<CoreInput>, StoreHandle)) -> Element 
         let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
         LibraryState::new(Sections::new(), CoreLink::new(tx), playhead_position, clock)
     });
-    handle.borrow_mut().replace(state);
+    let lists = use_hook(ListStates::new);
+    handle.borrow_mut().replace((state, lists));
     rsx! {
         div { "library-store" }
     }
@@ -105,6 +109,8 @@ struct Store {
     /// The document the store's runtime lives in.
     _doc: DioxusDocument,
     state: LibraryState,
+    /// The window's list map, which Reset UI State writes beside the store.
+    lists: ListStates,
     /// The mock core channel's receiver, held so the link's sends land.
     _core: mpsc::Receiver<CoreInput>,
 }
@@ -119,13 +125,14 @@ impl Store {
             DocumentConfig::default(),
         );
         doc.initial_build();
-        let state = handle
+        let (state, lists) = handle
             .borrow_mut()
             .take()
             .expect("the root created the store");
         Self {
             _doc: doc,
             state,
+            lists,
             _core: rx,
         }
     }
@@ -133,6 +140,11 @@ impl Store {
     /// Whether the Hero's overview paints in full for `item`.
     fn expanded(&self, item: Option<&GuiRowKey>) -> bool {
         self.state.hero_overview_expanded(item)
+    }
+
+    /// The navigation rail's set index the store holds.
+    fn rail_set_index(&self) -> usize {
+        self.state.ui.peek().rail_set_index
     }
 }
 
@@ -205,5 +217,59 @@ fn a_new_hero_item_key_shows_the_cut_overview() {
     assert!(
         !store.expanded(None),
         "a Hero that names no item expanded its overview"
+    );
+}
+
+/// Contract (design D4 of `add-miniview-navigation-rail`): the rail's advance
+/// wraps past the last set, so the first set follows it and the index never
+/// leaves the set count the paint resolved.
+#[test]
+fn advancing_the_rail_set_wraps_past_the_last_set() {
+    let store = Store::built();
+
+    store.state.advance_rail_set(3);
+    store.state.advance_rail_set(3);
+    assert_eq!(store.rail_set_index(), 2, "the second advance left the set");
+
+    store.state.advance_rail_set(3);
+    assert_eq!(
+        store.rail_set_index(),
+        0,
+        "the advance past the last set painted no first set"
+    );
+}
+
+/// Contract (design D4 of `add-miniview-navigation-rail`): Reset UI State
+/// returns the rail to its first set.
+#[test]
+fn resetting_the_ui_state_returns_the_rail_to_its_first_set() {
+    let store = Store::built();
+    store.state.advance_rail_set(3);
+    store.state.advance_rail_set(3);
+
+    reset_library_interaction(&store.state, &store.lists);
+
+    assert_eq!(
+        store.rail_set_index(),
+        0,
+        "the reset left the rail on another set"
+    );
+}
+
+/// Contract (design D4 of `add-miniview-navigation-rail`): a pin change returns
+/// the rail to its first set, so the sections the change made fill the set the
+/// rail paints.
+#[test]
+fn a_pin_change_returns_the_rail_to_its_first_set() {
+    let store = Store::built();
+    store.state.advance_rail_set(3);
+    store.state.advance_rail_set(3);
+
+    store.state.reset_rail_set();
+
+    assert_eq!(
+        store.rail_set_index(),
+        0,
+        "the pin change left the rail on another set"
     );
 }

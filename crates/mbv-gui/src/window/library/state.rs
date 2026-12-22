@@ -45,6 +45,12 @@ pub struct LibraryUiState {
     /// 2026-11-25): in the Mini arrangement the destination tabs paint as one
     /// dropdown. The popover mounts no filter field.
     pub destinations: DropdownState,
+    /// The navigation rail's set index (design D4 of
+    /// `add-miniview-navigation-rail`): which of the rail's sets paints, held
+    /// here because the rail unmounts when the Queue and a library swap. A pin
+    /// change and Reset UI State set it to 0, and the paint holds it within the
+    /// set count the rail resolved.
+    pub rail_set_index: usize,
     /// Whether the top bar's Search control is expanded (user request
     /// 2026-11-30): `false` paints the Search icon, `true` paints the field
     /// inline in the bar.
@@ -74,6 +80,8 @@ impl LibraryUiState {
     pub fn initial() -> Self {
         Self {
             destinations: DropdownState::default(),
+            // The rail paints its first set until a press advances it.
+            rail_set_index: 0,
             search_expanded: false,
             // No View Detail has happened yet: the Narrow arrangement shows
             // the list, not an overlay Hero for the core's default row.
@@ -214,6 +222,30 @@ impl LibraryState {
     ) {
         let mut ui = self.ui;
         ui.with_mut(|ui| write(pick(ui)));
+    }
+
+    /// Return the navigation rail to its first set (design D4 of
+    /// `add-miniview-navigation-rail`): a pin change lands here, so the sections
+    /// the change made fill the rail's first set. A write while the index is
+    /// already 0 changes nothing.
+    pub fn reset_rail_set(&self) {
+        if self.ui.peek().rail_set_index == 0 {
+            return;
+        }
+        let mut ui = self.ui;
+        ui.with_mut(|ui| ui.rail_set_index = 0);
+    }
+
+    /// Advance the navigation rail by one set, wrapping past the last (design
+    /// D4 of `add-miniview-navigation-rail`): `sets` is the set count the paint
+    /// resolved, so the index stays within it and the first set follows the
+    /// last. No set at all leaves the index where it is.
+    pub fn advance_rail_set(&self, sets: usize) {
+        if sets == 0 {
+            return;
+        }
+        let mut ui = self.ui;
+        ui.with_mut(|ui| ui.rail_set_index = (ui.rail_set_index + 1) % sets);
     }
 
     /// Expand the top bar's Search control (user request 2026-11-30): the
