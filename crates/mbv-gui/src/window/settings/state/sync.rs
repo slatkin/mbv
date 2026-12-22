@@ -10,11 +10,12 @@ use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::GuiSettingsFrame;
 
 use crate::bridge::frame::settings::services::GuiSettingsSetup;
-use crate::window::settings::entries::{entry_id, settings_entries};
+use crate::window::settings::entries::entry_id;
 use crate::window::settings::service_setup::{self, SetupCard};
 
 use super::{
-    FieldAsk, SettingsForm, SettingsPane, SettingsState, SettingsUiState, entry_id_string,
+    FieldAsk, SettingsForm, SettingsPane, SettingsState, SettingsUiState, current_settings_entries,
+    entry_id_string,
 };
 
 impl SettingsState {
@@ -177,17 +178,10 @@ fn move_to_refusal(mut next: SettingsUiState, settings: &GuiSettingsFrame) -> Se
         return next;
     }
     let wanted = entry_id::service_field(card, refusal.field);
-    let form_player = next
-        .setup_list(SetupCard::Snapcast)
-        .map(|list| service_setup::snapclient_player(&list.values));
-    if let Some(index) = settings_entries(
-        &settings.content,
-        &next.choice_marks,
-        form_player,
-        next.open_library_icons.as_deref(),
-    )
-    .iter()
-    .position(|entry| entry_id_string(entry) == wanted)
+    let entries = current_settings_entries(&settings.content, &next);
+    if let Some(index) = entries
+        .iter()
+        .position(|entry| entry_id_string(entry) == wanted)
     {
         next.content_cursor = index;
     }
@@ -221,17 +215,10 @@ fn follow_pending_cursor(
         return next;
     }
     next.pending_cursor = None;
-    let form_player = next
-        .setup_list(SetupCard::Snapcast)
-        .map(|list| service_setup::snapclient_player(&list.values));
-    if let Some(index) = settings_entries(
-        &settings.content,
-        &next.choice_marks,
-        form_player,
-        next.open_library_icons.as_deref(),
-    )
-    .iter()
-    .position(|entry| entry_id_string(entry) == pending.id)
+    let entries = current_settings_entries(&settings.content, &next);
+    if let Some(index) = entries
+        .iter()
+        .position(|entry| entry_id_string(entry) == pending.id)
     {
         next.content_cursor = index;
     }
