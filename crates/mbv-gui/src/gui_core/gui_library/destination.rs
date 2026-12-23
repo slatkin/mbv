@@ -43,7 +43,7 @@ impl GuiCore {
             GuiLibraryCommand::SearchQuery { query, scope } => {
                 self.gui_search_query(query, scope);
             }
-            GuiLibraryCommand::SearchActivate { key } => self.gui_search_activate(key),
+            GuiLibraryCommand::SearchActivate { key } => self.gui_search_activate(&key),
             GuiLibraryCommand::SearchClose => self.gui_search_close(),
             GuiLibraryCommand::FindInLibrary(request) => {
                 self.app.find_in_library(request);

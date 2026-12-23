@@ -1,61 +1,126 @@
-//! Tests of the Search results' neutral frame (design D6): each inline result
-//! becomes one flat `Leaf` row keyed by its Emby id, and the list's one notice
-//! follows the load, the failure, then the empty landing. The fixtures build
-//! the projection the frame reads, so no Service, worker, or mock transport
-//! runs.
+//! Tests of the Search results' neutral frame (design D6 of
+//! `gui-component-architecture`, change `expand-global-search-services` design
+//! D2): each Service's hits paint under their own heading, a `Spacer` separates
+//! two Groups, a Service holding no hit paints no heading, and the list's one
+//! notice follows the load, the failure, then the empty landing. The fixtures
+//! build the projection the frame reads, so no Service, worker, or mock
+//! transport runs.
 
+use super::super::GuiSearchGroup;
 use super::*;
 use crate::bridge::frame::list::GuiListNoticeKind;
+use mbv_ui_model::context_menu::FindInLibraryRequest;
 use rstest::rstest;
 
-/// One result the projection holds: an Emby item of `item_type`.
-fn result(id: &str, item_type: &str) -> GuiSearchRow {
-    GuiSearchRow {
-        id: id.to_owned(),
-        item_type: item_type.to_owned(),
+/// One hit of `service`, keyed by its own Service-qualified key.
+fn hit(service: SearchService, key: &str) -> GlobalSearchHit {
+    GlobalSearchHit {
+        key: key.to_owned(),
+        service,
         title: "Blue Train".to_owned(),
         subtitle: None,
+        target: FindInLibraryRequest::Emby {
+            item_id: key.to_owned(),
+            item_type: "Movie".to_owned(),
+        },
     }
 }
 
-/// The projection a landed query holds: the rows in the provider's order and
+/// One Service's Group of hits, in the Service's own order.
+fn group(service: SearchService, keys: &[&str]) -> GuiSearchGroup {
+    GuiSearchGroup {
+        service,
+        rows: keys.iter().map(|key| hit(service, key)).collect(),
+    }
+}
+
+/// The projection a landed query holds: the Groups in the canonical order and
 /// no line of its own.
-fn landed(rows: Vec<GuiSearchRow>) -> GuiSearchProjection {
+fn landed(groups: Vec<GuiSearchGroup>) -> GuiSearchProjection {
     GuiSearchProjection {
         query: "blue".to_owned(),
+        groups,
         loading: false,
         failed: false,
-        rows,
     }
 }
 
-/// Contract (design D6): each result is one flat `Leaf` row at depth zero,
-/// keyed by the Emby id rather than a row position, so an act names the item
-/// the paint showed.
+/// Each row's role and key, in paint order.
+fn painted(frame: &GuiListFrame) -> Vec<(GuiRowRole, &str)> {
+    frame
+        .rows
+        .iter()
+        .map(|row| (row.role, row.key.as_str()))
+        .collect()
+}
+
+/// Contract (design D2): each Service's hits paint under their own `Heading`,
+/// with a `Spacer` between two Groups and none before the first, and every hit
+/// is a flat `Leaf` keyed by its own key rather than a row position.
 #[test]
-fn each_result_becomes_a_flat_leaf_row_keyed_by_its_emby_id() {
+fn each_service_group_paints_a_heading_then_its_hits() {
     let frame = list_frame(&landed(vec![
-        result("m-1", "Movie"),
-        result("s-1", "Series"),
+        group(SearchService::Emby, &["emby:m-1", "emby:s-1"]),
+        group(SearchService::Feeds, &["feed:sub:news"]),
     ]));
 
-    let keys: Vec<&str> = frame.rows.iter().map(|row| row.key.as_str()).collect();
     assert_eq!(
-        keys,
-        ["m-1", "s-1"],
-        "the row's key is the Emby item id the activate command names"
+        painted(&frame),
+        [
+            (GuiRowRole::Heading, "heading:emby"),
+            (GuiRowRole::Leaf, "emby:m-1"),
+            (GuiRowRole::Leaf, "emby:s-1"),
+            (GuiRowRole::Spacer, "spacer:feeds"),
+            (GuiRowRole::Heading, "heading:feeds"),
+            (GuiRowRole::Leaf, "feed:sub:news"),
+        ]
     );
     assert!(
-        frame
+        frame.rows.iter().all(|row| row.depth == 0),
+        "the results are one flat list at depth zero"
+    );
+    assert!(
+        !frame
             .rows
             .iter()
-            .all(|row| row.role == GuiRowRole::Leaf && row.depth == 0),
-        "every result is a flat leaf at depth zero"
+            .any(|row| row.role == GuiRowRole::Heading && row.expandable),
+        "a Group heading is structural, so it opens nothing"
+    );
+}
+
+/// Contract (design D2): a heading paints its Service's own user-facing name,
+/// and `Feeds` is never `RSS`.
+#[test]
+fn a_heading_paints_the_services_display_name() {
+    let frame = list_frame(&landed(vec![group(
+        SearchService::Feeds,
+        &["feed:sub:news"],
+    )]));
+
+    assert_eq!(frame.rows[0].cells.title, "Feeds");
+}
+
+/// Contract (design D2): a Service that found no hit paints no heading, so a
+/// heading never stands over an empty Group.
+#[test]
+fn a_service_holding_no_hit_paints_no_heading() {
+    let frame = list_frame(&landed(vec![group(
+        SearchService::Subsonic,
+        &["sub:album:f:1"],
+    )]));
+
+    assert_eq!(
+        painted(&frame),
+        [
+            (GuiRowRole::Heading, "heading:subsonic"),
+            (GuiRowRole::Leaf, "sub:album:f:1"),
+        ],
+        "the Group that answered alone paints, and no Spacer precedes it"
     );
 }
 
 /// Contract (design D6): the list carries one notice in the order load, then
-/// failure, then empty landing, and none over a landed result holding a row.
+/// failure, then empty landing, and none over a landing that holds a Group.
 #[rstest]
 #[case::loading_over_every_other_line(
     GuiSearchProjection {
@@ -65,10 +130,10 @@ fn each_result_becomes_a_flat_leaf_row_keyed_by_its_emby_id() {
     },
     Some(GuiListNoticeKind::Loading)
 )]
-#[case::loading_over_a_landed_row(
+#[case::loading_only_while_no_hit_landed(
     GuiSearchProjection {
         loading: true,
-        ..landed(vec![result("m-1", "Movie")])
+        ..landed(Vec::new())
     },
     Some(GuiListNoticeKind::Loading)
 )]
@@ -80,7 +145,10 @@ fn each_result_becomes_a_flat_leaf_row_keyed_by_its_emby_id() {
     Some(GuiListNoticeKind::Failed)
 )]
 #[case::empty_landing(landed(Vec::new()), Some(GuiListNoticeKind::Empty))]
-#[case::landed_row_paints_no_line(landed(vec![result("m-1", "Movie")]), None)]
+#[case::landed_group_paints_no_line(
+    landed(vec![group(SearchService::Emby, &["emby:m-1"])]),
+    None
+)]
 fn the_one_notice_follows_load_then_failure_then_empty(
     #[case] projection: GuiSearchProjection,
     #[case] expected: Option<GuiListNoticeKind>,

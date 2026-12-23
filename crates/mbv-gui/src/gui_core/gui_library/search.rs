@@ -1,101 +1,127 @@
 //! The GUI Library's Search data path (add-gui-library-panel design D12, row
-//! 12.1): the search results the core owns — the live query, whether it is
-//! still out, whether it failed, and the result rows — and the query, close,
-//! activate, and drain actions the GUI's top-bar field and tick host run.
+//! 12.1; change `expand-global-search-services` design D2): the store the core
+//! owns — the live query, its fence, the scope it searches, and one slot per
+//! Service — and the query, close, activate, and drain actions the GUI's
+//! top-bar field and tick host run.
 //!
-//! The query itself is the TUI's own worker: `App::spawn_search_sidebar_query`
-//! sends `(query, Result<Vec<EmbyItem>, EmbyError>)` on the App's search
-//! channel, and the TUI shell drains that channel into the mounted
-//! `SearchSidebarComponent`. The GUI mounts no search component, so its tick
-//! host drains the same channel through [`App::drain_gui_search_results`],
-//! which applies the results to the store this module owns. Each Client owns
-//! its own `App` and therefore its own channel pair, so one host is the only
-//! drainer of its channel: the TUI's drain never runs beside the GUI's, and
-//! neither can starve the other. The TUI's component state and its drain are
-//! unchanged, and the TUI never reads this store.
+//! Global Search asks every Service the scope names at once, one independent
+//! worker per Service, and every answer carries the id of the query that asked.
+//! A Service's answer fills that Service's own slot, so a frame paints what has
+//! arrived and a slow server never holds a fast one's hits back. Feeds answers
+//! on the calling thread from what the Feeds tab already holds, so its hits
+//! reach the store on the tick that asked instead of flashing a spinner for a
+//! frame that had the hits all along.
+//!
+//! Each Client owns its own `App` and therefore its own channel pair, so one
+//! host is the only drainer of its channel: the GUI tick host drains it into
+//! this store, and the TUI's shell drains it into the mounted
+//! `SearchSidebarComponent`. Neither can starve the other, and the TUI never
+//! reads this store.
 
 pub(super) mod neutral;
 pub(super) mod resolve;
 
-use mbv_emby::EmbyError;
-use mbv_emby_model::EmbyItem;
-use mbv_ui_model::search_sidebar::is_navigable_type;
+use std::collections::BTreeMap;
+
+use mbv_ui_model::search_sidebar::{
+    GlobalSearchHit, GlobalSearchResponse, SearchScope, SearchService,
+};
 
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
 
-/// The GUI Library's Search store (row 12.1).
+/// One Service's slot in the Search store (design D2): its worker is out, it
+/// answered with the hits it found, or it failed with the reason it reported.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ServiceSearchState {
+    /// The query is out: the worker has not answered yet.
+    Loading,
+    /// The Service answered, holding the hits it found — possibly none, which
+    /// paints no Service Group heading.
+    Loaded(Vec<GlobalSearchHit>),
+    /// The Service failed, holding the reason it reported.
+    Failed(String),
+}
+
+/// The GUI Library's Search store (design D2).
 ///
-/// The live query, whether its result is still out, whether the last result
-/// failed, and the rows the frame paints. The core owns it, so the frame
-/// carries it back; the GUI mounts no search surface to hold this state, as
-/// the TUI's `SearchSidebarComponent` does.
+/// The live query, the fence every answer carries, the scope the query
+/// searches, and one slot per Service it asked. The core owns it, so the frame
+/// carries it back; the GUI mounts no search surface to hold this state, as the
+/// TUI's `SearchSidebarComponent` does.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GuiSearchStore {
-    /// The query the field last sent. A result applies only while its own
-    /// query equals this one — the TUI's stale-query guard
-    /// (`SearchSidebar::apply_drain`).
-    query: String,
-    /// Whether the query's result is still out.
-    loading: bool,
-    /// Whether the last applied result failed. The failed query keeps no
-    /// rows, as the TUI's drain leaves its own list untouched but records the
-    /// error.
-    failed: bool,
-    /// The result rows, in the order the provider returned them, filtered to
-    /// the types the TUI's search sidebar shows.
-    rows: Vec<GuiSearchRow>,
+    /// The fence every answer carries: bumped on every query text change and
+    /// never on a scope change, so an answer to a superseded query is discarded
+    /// while the answers to the live one apply.
+    pub(crate) query_id: u64,
+    /// The live query text, empty while no query is open.
+    pub(crate) query: String,
+    /// The Services the query searches. `All` until the user narrows it, and
+    /// `All` again once a close or an activation ends the search.
+    pub(crate) scope: SearchScope,
+    /// One slot per Service the query asked, in the canonical order
+    /// `SearchService::ALL` lists them in. A Service the scope left behind keeps
+    /// its slot, so widening the scope back reuses what already landed instead
+    /// of asking again.
+    pub(crate) services: BTreeMap<SearchService, ServiceSearchState>,
 }
 
-/// One row of the GUI Search results (row 12.1). The identity is the Emby
-/// item's own id and type, never a row position, so an activate command built
-/// from a stale frame addresses the row that frame painted or nothing.
+/// One Service's Group of hits (design D2): the heading the frame paints and
+/// the rows under it, in the order the Service answered them.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GuiSearchRow {
-    /// The Emby item id: the identity `App::gui_search_activate` navigates
-    /// from.
-    pub id: String,
-    /// The Emby item type: the second half of the activate identity, and the
-    /// fact the navigation spawn reads to pick the target library.
-    pub item_type: String,
-    /// The row's primary label: the item's name, or an episode's series name
-    /// (`EmbyItem::display_name_parts`).
-    pub title: String,
-    /// The row's secondary label: an episode's own title, else the item type
-    /// — the fact that tells a Series row from a Movie row.
-    pub subtitle: Option<String>,
+pub struct GuiSearchGroup {
+    /// The Service that answered, and the heading the group paints.
+    pub service: SearchService,
+    /// The hits the Service found, in its own order.
+    pub rows: Vec<GlobalSearchHit>,
 }
 
-/// The Search projection the GUI Library panel paints (row 12.1): the live
-/// query, whether its result is still out, whether it failed, and the result
-/// rows. The rows paint below the field in the list-row look, and the TUI's
-/// type-filter chips are dropped.
+/// The Search projection the GUI Library panel paints (design D2): the live
+/// query and the Service Groups that hold a hit, in the canonical Service
+/// order.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GuiSearchProjection {
     /// The query the field shows: the store's live query, empty when no query
     /// is open.
     pub query: String,
-    /// Whether the query's result is still out.
+    /// The Service Groups that hold at least one hit, in the canonical order.
+    /// A Service that answered with no hit paints no heading, so the frame
+    /// never shows a heading over nothing.
+    pub groups: Vec<GuiSearchGroup>,
+    /// Whether the results are still out with nothing to paint: true only while
+    /// a scoped Service is loading and no scoped Service has a hit, so the
+    /// loading notice never covers rows that already arrived.
     pub loading: bool,
-    /// Whether the last applied result failed.
+    /// Whether every scoped Service failed — the one case the failure notice
+    /// paints, so one Service's failure never hides another's hits.
     pub failed: bool,
-    /// The result rows, in the provider's order.
-    pub rows: Vec<GuiSearchRow>,
+}
+
+impl GuiSearchProjection {
+    /// The hit `key` names, or `None` for a key no group holds. A Service
+    /// heading's key and a spacer's key name no hit, so they press nothing.
+    #[must_use]
+    pub fn row_by_key(&self, key: &str) -> Option<&GlobalSearchHit> {
+        self.groups
+            .iter()
+            .flat_map(|group| &group.rows)
+            .find(|hit| hit.key == key)
+    }
 }
 
 impl GuiCore {
-    /// Send a query from the GUI's Search field (row 12.1), or clear the
+    /// Send a query from the GUI's Search field (design D2), or clear the
     /// results on an empty one.
     ///
-    /// A non-empty query stores the live query and starts the TUI's own
-    /// search worker through `App::spawn_search_sidebar_query`; the result
-    /// lands on the search channel and the tick host applies it through
-    /// [`GuiCore::drain_gui_search_results`]. A Client with no Emby Service
-    /// attached runs no search and logs the ignored command, as every
-    /// ignored Library command is logged — never a silent empty result.
-    pub fn gui_search_query(&mut self, query: String) {
-        search_query(&mut self.app, &mut self.gui, query);
+    /// A non-empty query asks every Service the scope names; each answer lands
+    /// on the App's search channel and the tick host applies it through
+    /// [`GuiCore::drain_gui_search_results`]. A Client whose Services hold no
+    /// content has nothing to ask, so the frame paints the empty landing rather
+    /// than a spinner that never settles.
+    pub fn gui_search_query(&mut self, query: String, scope: SearchScope) {
+        search_query(&mut self.app, &mut self.gui, query, scope);
     }
 
     /// Close the GUI's Search results (row 12.1): Esc in the field.
@@ -103,35 +129,34 @@ impl GuiCore {
         search_close(&mut self.gui);
     }
 
-    /// Activate a result (row 12.1): Enter on the row, a press, or the
+    /// Activate a result (design D2): Enter on the row, a press, or the
     /// double-click a window sends with this same command.
     ///
-    /// The activation hands the row to `App::find_in_library`, so the row's own
-    /// destination settles the landing and paints it (Invariant 45), and the
-    /// results close as the TUI's sidebar dismiss unmounts them. The GUI takes
-    /// no overlay request: `pending_overlay` stays as it was, because no
+    /// The activation hands the hit's own target to `App::find_in_library`, so
+    /// the destination settles the landing and paints it (Invariant 45), and
+    /// the results close as the TUI's sidebar dismiss unmounts them. The GUI
+    /// takes no overlay request: `pending_overlay` stays as it was, because no
     /// Client-side overlay mounts from this command (design D2, the GUI fronts
-    /// its own results). An id and type pair no stored row carries is a stale
-    /// frame's row and navigates nowhere.
-    pub fn gui_search_activate(&mut self, item_id: String, item_type: String) {
-        search_activate(&mut self.app, &mut self.gui, item_id, item_type);
+    /// its own results). A key no stored hit carries is a stale frame's row and
+    /// navigates nowhere.
+    pub fn gui_search_activate(&mut self, key: &str) {
+        search_activate(&mut self.app, &mut self.gui, key);
     }
 
-    /// Apply the landed search results to the store (row 12.1): the GUI tick
-    /// host's drain, in place of the TUI shell's
-    /// `Model::drain_search_results`.
+    /// Apply the landed search answers to the store (design D2): the GUI tick
+    /// host's drain, in place of the TUI shell's `Model::drain_search_results`.
     ///
-    /// The TUI's drain stays the TUI's: it downcasts the mounted component
-    /// and pushes the results there. This entry is the App-side half the GUI
-    /// host runs instead, because no component is mounted in that Client.
-    /// Returns whether a result applied — a stale one changes nothing.
+    /// The TUI's drain stays the TUI's: it downcasts the mounted component and
+    /// pushes the results there. This entry is the App-side half the GUI host
+    /// runs instead, because no component is mounted in that Client.
+    /// Returns whether an answer applied — a stale one changes nothing.
     pub fn drain_gui_search_results(&mut self) -> bool {
         drain_search_results(&mut self.app, &mut self.gui)
     }
 
-    /// The Search projection the GUI Library panel paints (row 12.1), or
-    /// `None` at once while the store holds no query and no row (design D10):
-    /// a closed field projects nothing, so the frame rides it as `null`.
+    /// The Search projection the GUI Library panel paints (design D2), or
+    /// `None` at once while the store holds no query and no Service slot: a
+    /// closed field projects nothing, so the frame rides it as `null`.
     #[must_use]
     pub fn gui_search_projection(&self) -> Option<GuiSearchProjection> {
         search_projection(&self.gui)
@@ -163,133 +188,197 @@ impl GuiCore {
 }
 
 /// Send a query from the GUI's Search field over the `App` the GUI core owns
-/// (row 12.1): an empty query clears the store, and a non-empty one stores the
-/// live query and starts the TUI's own search worker.
-pub(crate) fn search_query(app: &mut App, gui: &mut GuiClientState, query: String) {
-    if query.trim().is_empty() {
-        gui.search = GuiSearchStore::default();
-        return;
-    }
-    gui.search.query.clone_from(&query);
-    gui.search.loading = false;
-    gui.search.failed = false;
-    gui.search.rows.clear();
-    let Some(client) = app.emby_snapshot() else {
-        super::log_ignored_library_command(
-            "searchQuery",
-            format_args!("no Emby Service is attached"),
-        );
-        return;
-    };
-    gui.search.loading = true;
-    app.spawn_search_sidebar_query(client, query);
-}
-
-/// Close the GUI's Search results (row 12.1): the live query, its rows, and
-/// its flags go, so the next query starts clean.
-pub(crate) fn search_close(gui: &mut GuiClientState) {
-    gui.search = GuiSearchStore::default();
-}
-
-/// Activate a result over the `App` the GUI core owns (row 12.1): a stored
-/// row navigates through the TUI's own path, and an unknown id and type pair
-/// is a stale frame's row.
-pub(crate) fn search_activate(
+/// (design D2). An empty query clears the results and keeps the scope a close
+/// would reset, and a non-empty one asks the Services the scope names.
+pub(crate) fn search_query(
     app: &mut App,
     gui: &mut GuiClientState,
-    item_id: String,
-    item_type: String,
+    query: String,
+    scope: SearchScope,
 ) {
-    let known = gui
-        .search
-        .rows
-        .iter()
-        .any(|row| row.id == item_id && row.item_type == item_type);
-    if !known {
-        super::log_stale_library_item("searchActivate", &item_id);
+    if query.trim().is_empty() {
+        gui.search.query.clear();
+        gui.search.services.clear();
         return;
     }
-    gui.search = GuiSearchStore::default();
-    app.find_in_library(mbv_ui_model::context_menu::FindInLibraryRequest::Emby {
-        item_id,
-        item_type,
-    });
+    let targets = target_services(app, scope);
+    if query != gui.search.query {
+        gui.search.query_id = gui.search.query_id.saturating_add(1);
+        gui.search.services.clear();
+        gui.search.query = query;
+    }
+    gui.search.scope = scope;
+    for service in targets {
+        dispatch(app, &mut gui.search, service);
+    }
 }
 
-/// Apply the landed search results to the store over the `App` the GUI core
-/// owns (row 12.1): every result the channel holds, oldest first. Returns
-/// whether one applied.
+/// The Services `scope` asks, in the canonical order: every searchable Service
+/// for `All`, else the one Service when it is searchable — and none while the
+/// Client's Services hold no content to search.
+fn target_services(app: &App, scope: SearchScope) -> Vec<SearchService> {
+    let searchable = app.searchable_services();
+    match scope {
+        SearchScope::All => searchable,
+        SearchScope::Service(service) => searchable
+            .into_iter()
+            .filter(|searchable| *searchable == service)
+            .collect(),
+    }
+}
+
+/// Put `service`'s answer in its slot, asking it only while its slot is empty:
+/// an already landed or in-flight Service runs no request (design D2), so a
+/// scope change asks only the Services it adds. Feeds answers here on the
+/// calling thread, so its hits are in the store before this tick ends.
+fn dispatch(app: &App, store: &mut GuiSearchStore, service: SearchService) {
+    if store.services.contains_key(&service) {
+        return;
+    }
+    if service == SearchService::Feeds {
+        let hits = app.search_feeds_in_memory(&store.query);
+        store
+            .services
+            .insert(service, ServiceSearchState::Loaded(hits));
+        return;
+    }
+    store.services.insert(service, ServiceSearchState::Loading);
+    app.spawn_global_search_for_service(store.query_id, service, store.query.clone());
+}
+
+/// Close the GUI's Search results (row 12.1): the live query, its slots, and
+/// its scope go, so the next query starts clean and searches every Service.
+pub(crate) fn search_close(gui: &mut GuiClientState) {
+    reset(&mut gui.search);
+}
+
+/// Activate a result over the `App` the GUI core owns (design D2): a stored hit
+/// navigates to its own target, and a key no scoped hit carries is a stale
+/// frame's row.
+pub(crate) fn search_activate(app: &mut App, gui: &mut GuiClientState, key: &str) {
+    let Some(target) = scoped_hit(&gui.search, key).map(|hit| hit.target.clone()) else {
+        super::log_stale_library_item("searchActivate", key);
+        return;
+    };
+    reset(&mut gui.search);
+    gui.search_reset_epoch = gui.search_reset_epoch.saturating_add(1);
+    app.find_in_library(target);
+}
+
+/// Apply the landed answers to the store over the `App` the GUI core owns
+/// (design D2): every answer the channel holds, oldest first. Returns whether
+/// one applied.
 pub(crate) fn drain_search_results(app: &mut App, gui: &mut GuiClientState) -> bool {
     let mut applied = false;
-    while let Some((query, result)) = app.try_recv_search_result() {
-        applied |= apply_search_result(gui, &query, result);
+    while let Some(response) = app.try_recv_search_result() {
+        applied |= apply_search_response(gui, response);
     }
     applied
 }
 
-/// The Search projection over the `App` the GUI core owns (row 12.1), or
-/// `None` while the store holds no query and no row.
+/// The Search projection over the `App` the GUI core owns (design D2), or
+/// `None` while the store holds no query and no slot.
 #[must_use]
 pub(crate) fn search_projection(gui: &GuiClientState) -> Option<GuiSearchProjection> {
-    if gui.search.query.trim().is_empty() && gui.search.rows.is_empty() {
+    let store = &gui.search;
+    if store.query.trim().is_empty() && store.services.is_empty() {
         return None;
     }
+    let mut groups: Vec<GuiSearchGroup> = Vec::new();
+    let mut any_loading = false;
+    let mut any_rows = false;
+    let mut any_scoped = false;
+    let mut all_failed = true;
+    for service in SearchService::ALL {
+        if !in_scope(store.scope, service) {
+            continue;
+        }
+        let Some(state) = store.services.get(&service) else {
+            continue;
+        };
+        any_scoped = true;
+        match state {
+            ServiceSearchState::Loading => {
+                any_loading = true;
+                all_failed = false;
+            }
+            ServiceSearchState::Loaded(hits) => {
+                all_failed = false;
+                if !hits.is_empty() {
+                    any_rows = true;
+                    groups.push(GuiSearchGroup {
+                        service,
+                        rows: hits.clone(),
+                    });
+                }
+            }
+            ServiceSearchState::Failed(_) => {}
+        }
+    }
     Some(GuiSearchProjection {
-        query: gui.search.query.clone(),
-        loading: gui.search.loading,
-        failed: gui.search.failed,
-        rows: gui.search.rows.clone(),
+        query: store.query.clone(),
+        groups,
+        loading: any_loading && !any_rows,
+        failed: any_scoped && all_failed,
     })
 }
 
-/// Apply one landed result (row 12.1). A result answering an older query
-/// changes nothing, the guard the TUI's `SearchSidebar::apply_drain` applies:
-/// keystrokes can dispatch a newer query while an older one is still in
-/// flight, so responses race on arrival order. A result for the live query
-/// ends its load and lands its navigable rows, or records the failure and
-/// keeps no rows.
-fn apply_search_result(
-    gui: &mut GuiClientState,
-    query: &str,
-    result: Result<Vec<EmbyItem>, EmbyError>,
-) -> bool {
-    if query != gui.search.query {
+/// Apply one landed answer (design D2). An answer to a superseded query changes
+/// nothing — keystrokes can dispatch a newer query while an older one is still
+/// out, so responses race on arrival order — and neither does an answer that
+/// arrives after a close or an activation emptied the store. An answer to the
+/// live query fills its Service's slot, or records the failure and logs it.
+fn apply_search_response(gui: &mut GuiClientState, response: GlobalSearchResponse) -> bool {
+    let store = &mut gui.search;
+    if store.query.trim().is_empty() || response.query_id != store.query_id {
         return false;
     }
-    gui.search.loading = false;
-    match result {
-        Ok(items) => {
-            gui.search.failed = false;
-            gui.search.rows = items
-                .iter()
-                .filter(|item| is_navigable_type(&item.item_type))
-                .map(gui_search_row)
-                .collect();
-        }
+    let service = response.service;
+    let state = match response.result {
+        Ok(hits) => ServiceSearchState::Loaded(hits),
         Err(error) => {
-            gui.search.failed = true;
-            gui.search.rows.clear();
             tracing::info!(
-                name: "search.query.failed",
+                name: "search.service.failed",
                 target: "gui_library",
-                query,
+                query = %store.query,
+                service = service.display_name(),
                 error = %error,
-                "the GUI Search query failed"
+                "the GUI Global Search Service failed"
             );
+            ServiceSearchState::Failed(error)
         }
-    }
+    };
+    store.services.insert(service, state);
     true
 }
 
-/// One row of the results (row 12.1): the item's stable id and type for the
-/// activate command, its display name as the primary label, and an episode's
-/// own title — else its type — as the secondary one.
-fn gui_search_row(item: &EmbyItem) -> GuiSearchRow {
-    let (title, episode_title) = item.display_name_parts();
-    GuiSearchRow {
-        id: item.id.clone(),
-        item_type: item.item_type.clone(),
-        title,
-        subtitle: episode_title.or_else(|| Some(item.item_type.clone())),
+/// Close or activation's reset (design D2): the live query, its slots, and its
+/// scope all go, while the fence stays monotonic so an answer to the closed
+/// query is still discarded.
+fn reset(store: &mut GuiSearchStore) {
+    *store = GuiSearchStore {
+        query_id: store.query_id,
+        ..GuiSearchStore::default()
+    };
+}
+
+/// Whether `service` is one the live scope searches.
+fn in_scope(scope: SearchScope, service: SearchService) -> bool {
+    match scope {
+        SearchScope::All => true,
+        SearchScope::Service(scoped) => scoped == service,
     }
+}
+
+/// The hit `key` names among the scoped Services, or `None` while no scoped
+/// Service holds it: the frame paints scoped hits alone, so a key it no longer
+/// paints — a stale frame's row, or a close's leftovers — names no hit.
+fn scoped_hit<'a>(store: &'a GuiSearchStore, key: &str) -> Option<&'a GlobalSearchHit> {
+    SearchService::ALL
+        .into_iter()
+        .filter(|service| in_scope(store.scope, *service))
+        .find_map(|service| match store.services.get(&service) {
+            Some(ServiceSearchState::Loaded(hits)) => hits.iter().find(|hit| hit.key == key),
+            _ => None,
+        })
 }

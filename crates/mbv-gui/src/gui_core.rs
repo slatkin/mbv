@@ -54,7 +54,7 @@ pub use self::gui_library::{
     GuiListSort, GuiListSortFrame, GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage,
     GuiMusicArtistPagePick, GuiMusicCollection, GuiMusicHero, GuiMusicHeroSubject,
     GuiMusicProjection, GuiMusicTrack, GuiMusicTrackTotal, GuiPlayheadMarks, GuiPodcastEpisodeId,
-    GuiPodcastsHero, GuiPodcastsProjection, GuiSearchProjection, GuiSearchRow, GuiSortTarget,
+    GuiPodcastsHero, GuiPodcastsProjection, GuiSearchGroup, GuiSearchProjection, GuiSortTarget,
     MusicRowTarget,
 };
 pub use self::gui_library::{

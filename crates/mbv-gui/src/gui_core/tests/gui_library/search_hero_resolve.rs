@@ -10,6 +10,8 @@ use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::intent::{GuiHeroAct, GuiListAct};
 use crate::gui_core::GuiHomeRowId;
+use mbv_ui_model::context_menu::FindInLibraryRequest;
+use mbv_ui_model::search_sidebar::{GlobalSearchHit, SearchScope, SearchService};
 use mbv_ui_msg::QueueInsertAt;
 use rstest::rstest;
 
@@ -20,6 +22,9 @@ const MOVIES: &str = "lib-movies";
 /// resolutions name one item.
 const MOVIE: &str = "movie-1";
 
+/// The Search hit's own Service-qualified key, the identity its row paints.
+const SEARCH_KEY: &str = "emby:movie-1";
+
 /// One Movie row, addressed by `id`.
 fn movie(id: &str) -> EmbyItem {
     let mut item = make_item("Movie One", "Movie");
@@ -27,27 +32,47 @@ fn movie(id: &str) -> EmbyItem {
     item
 }
 
-/// A stub `GuiCore` whose Search store holds one landed Movie row.
+/// One landed Emby hit, keyed by its own Service-qualified key and landing on
+/// the Movie row `id` names.
+fn search_hit(id: &str) -> GlobalSearchHit {
+    GlobalSearchHit {
+        key: SEARCH_KEY.to_owned(),
+        service: SearchService::Emby,
+        title: "Movie One".to_owned(),
+        subtitle: Some("Movie".to_owned()),
+        target: FindInLibraryRequest::Emby {
+            item_id: id.to_owned(),
+            item_type: "Movie".to_owned(),
+        },
+    }
+}
+
+/// A stub `GuiCore` whose Search store holds one landed Emby hit.
 fn search_core() -> GuiCore {
     let mut core = GuiCore::new(make_app_stub());
-    core.gui_search_query("movie".to_string());
-    core.app_mut()
-        .send_gui_search_result_for_test("movie", vec![movie(MOVIE)]);
+    core.gui_search_query("movie".to_owned(), SearchScope::All);
+    let query_id = core.gui.search.query_id;
+    core.app_mut().send_gui_search_result_for_test(
+        query_id,
+        SearchService::Emby,
+        vec![search_hit(MOVIE)],
+    );
     assert!(core.drain_gui_search_results(), "the result applied");
     core
 }
 
-/// Contract (design D7, D12): a double-click on a Search result opens the item
-/// the row names, and a key the store no longer holds opens nothing.
+/// Contract (design D7, D2 of `expand-global-search-services`): a double-click
+/// on a Search hit activates the key its row carries, and a key the store no
+/// longer holds — or a Group heading's — opens nothing.
 #[rstest]
 #[case::carried_row(
-    GuiRowKey::new(MOVIE),
+    GuiRowKey::new(SEARCH_KEY),
     Some(GuiLibraryCommand::SearchActivate {
-        id: MOVIE.to_string(),
-        item_type: "Movie".to_string(),
+        key: SEARCH_KEY.to_string(),
     }),
 )]
-#[case::stale_row(GuiRowKey::new("movie-gone"), None)]
+#[case::stale_row(GuiRowKey::new("emby:movie-gone"), None)]
+#[case::group_heading(GuiRowKey::new("heading:emby"), None)]
 fn a_search_result_opens_the_item_its_row_names(
     #[case] key: GuiRowKey,
     #[case] expected: Option<GuiLibraryCommand>,

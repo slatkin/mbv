@@ -33,6 +33,8 @@ use mbv_gui::gui_core::GuiCore;
 use mbv_gui::gui_core::test_support::GuiStateSeams;
 use mbv_net::mock_http::MockHttp;
 use mbv_queue::{AudiobookshelfItem, AudiobookshelfQueueItem, QueueItem};
+use mbv_ui_model::context_menu::FindInLibraryRequest;
+use mbv_ui_model::search_sidebar::{GlobalSearchHit, SearchScope, SearchService};
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
 
 /// Queue slots in the queue fixtures (design D12, fixtures 1 and 2).
@@ -238,6 +240,24 @@ fn search_items() -> Vec<EmbyItem> {
         .collect()
 }
 
+/// Fixture 6: the hits Emby's worker answers `QUERY` with, keyed by their own
+/// Service-qualified keys.
+fn search_hits() -> Vec<GlobalSearchHit> {
+    search_items()
+        .into_iter()
+        .map(|item| GlobalSearchHit {
+            key: format!("emby:{}", item.id),
+            service: SearchService::Emby,
+            title: item.name.clone(),
+            subtitle: Some(item.item_type.clone()),
+            target: FindInLibraryRequest::Emby {
+                item_id: item.id,
+                item_type: item.item_type,
+            },
+        })
+        .collect()
+}
+
 /// Fixture 1: an idle step over a 50-slot queue, nothing playing.
 fn idle_queue() -> Harness {
     Harness::new(stub_app_with_queue(QUEUE_SLOTS), None)
@@ -296,13 +316,15 @@ fn home_rows() -> Harness {
     harness
 }
 
-/// Fixture 6: Search open with 200 results for `QUERY`.
+/// Fixture 6: Search open on every Service with 200 landed Emby hits for
+/// `QUERY`.
 fn search_open() -> Harness {
     let http = MockHttp::new();
     let mut harness = Harness::new(stub_app_with_queue(0), Some(http.clone()));
     harness.send(CoreInput::Library(
         GuiLibraryCommand::SearchQuery {
             query: QUERY.into(),
+            scope: SearchScope::All,
         }
         .into(),
     ));
@@ -310,9 +332,10 @@ fn search_open() -> Harness {
     harness
         .app_mut()
         .seed_gui_music_library_for_test(mock_emby_client(&http));
+    // The first query of a fresh store carries the fence `1`.
     harness
         .app_mut()
-        .send_gui_search_result_for_test(QUERY, search_items());
+        .send_gui_search_result_for_test(1, SearchService::Emby, search_hits());
     harness.step();
     harness
 }
