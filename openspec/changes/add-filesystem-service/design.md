@@ -187,6 +187,8 @@ One function, `mbv_filesystem::play_target(item, this_machine) -> Option<PlayTar
   shared item with none.
 - The Emby Session load (`emby_session/load.rs`) refuses the item through its existing non-Emby arm,
   with the reason text naming Filesystem.
+- The Cast arm shares a `File` target, passes a `Url` target through, and reports `None` as
+  uncastable (D10).
 
 ### D7. The share registry and listener in the Owner
 
@@ -274,9 +276,24 @@ when the target link is not the local Owner:
 4. Put each share into its item. On a rejection, a missing `filesystem-share` capability, or a
    timeout, send nothing to the target, flash the failure with the track name, and return.
 
-Cast does not pass here. The Owner's Cast arm (`prepare_cast_source`) calls its own
-`ShareRegistry::share` with the IP of the Cast connection's `local_addr()` (`mbv-cast` exposes it
-from its TLS stream), and gives the receiver the URL and `audio_content_type(extension)`.
+Cast does not pass here. The Owner's Cast arm uses `play_target`:
+
+- `File(path)`: the Owner shares the track on its own registry with the IP of the Cast
+  connection's `local_addr()` (`mbv-cast` exposes it from its TLS stream).
+- `Url(url)`: the track came from another machine (for example, a Client on machine A plays to
+  this peer Owner, and this Owner casts). The receiver gets the item's share URL as it is. This
+  Owner's registry holds no folder of that machine, so a share here would be refused.
+- `None`: the item is uncastable.
+
+`prepare_cast_source` runs on a new thread with an owned `CastResolveContext`
+(`cast_resolve.rs`, `spawn_cast_resolve`), and the registry is on the daemon loop. So the share
+runs on the loop, before the resolve thread starts, at both sites that build the context:
+`dispatch_cast_load` (`cast.rs`) and `spawn_handoff_resolve` (`cast/connect.rs`).
+`DaemonOwnerContext` gets the registry (`None` for the packaged role). The share is a
+canonical-path check, a stat, and at most one bind, so it is fast enough for the loop. The
+`CastResolveContext` gets one field with the result for the item: the share URL, or the refusal.
+The Filesystem arm of `prepare_cast_source` only maps that result to a `CastSource` with
+`audio_content_type(extension)`, or to `Uncastable`. No registry is shared across threads.
 
 ### D11. Play and enqueue from a Filesystem destination
 

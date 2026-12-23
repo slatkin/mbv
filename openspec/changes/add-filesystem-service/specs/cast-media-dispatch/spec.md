@@ -30,15 +30,25 @@ media SHALL be carried within the URL.
 
 ### Requirement: Filesystem tracks use their share URL
 
-For a Filesystem track, the Owner SHALL share the track on the local address that reaches the
-receiver and SHALL provide the share URL to the receiver, with the content type that the
-track's file extension maps to. When the share fails, the Owner SHALL report the item as
-uncastable.
+For a Filesystem track whose file the Owner's machine holds, the Owner SHALL share the track on
+the local address that reaches the receiver and SHALL provide that share URL to the receiver.
+For a Filesystem track that another machine shared, the Owner SHALL provide the item's share
+URL as it is. In both cases the receiver SHALL get the content type that the track's file
+extension maps to. When the share fails, or the track has no share and its file is not on the
+Owner's machine, the Owner SHALL report the item as uncastable.
 
 #### Scenario: A Filesystem track is dispatched
 
-- **WHEN** a Filesystem track becomes the active slot while a Cast receiver is the output
+- **WHEN** a Filesystem track whose file is on the Owner's machine becomes the active slot while
+  a Cast receiver is the output
 - **THEN** the receiver is given the track's share URL and a content type from its extension
+
+#### Scenario: A track shared from another machine is dispatched
+
+- **GIVEN** a peer Owner holds a Filesystem track that another machine shared
+- **WHEN** that track becomes the active slot while a Cast receiver is the peer's output
+- **THEN** the receiver is given the item's share URL
+- **AND** the peer Owner binds no share listener for it
 
 #### Scenario: The share fails
 

@@ -614,7 +614,7 @@ The surface that shows the Hero over the Library panel while the arrangement has
 _Avoid_: application popup, full-window overlay, separate detail block
 
 ### Library playback panel
-The root-composed Panel that paints the playback transport in the Library column when the Queue column is hidden.
+The root-composed Panel that paints the playback transport when the Queue column is hidden, in the position the Queue column paints it: first in the window, above the toolbar and the rail.
 _Avoid_: player strip
 
 ### Library layout

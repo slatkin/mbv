@@ -34,8 +34,8 @@
 //! row its mount measures, so the slots it counts are the slots that fit.
 //!
 //! The strip has a second mount for the same reason the rail has a third: the
-//! Library column paints [`LibraryPlaybackPanel`] above its content while the
-//! Queue column is hidden, so the miniview keeps the now-playing panel when a
+//! window root paints [`LibraryPlaybackPanel`] above the toolbar and the rail
+//! while the Queue column is hidden, so the miniview keeps the now-playing panel when a
 //! section press takes the Queue away. It is this level's strip, not a copy of
 //! it.
 
@@ -156,9 +156,9 @@ pub(crate) fn rail(facts: RailFacts, height: f32) -> Element {
 
 /// The Library playback panel (`queue-playback-panel` *The Library playback
 /// panel renders exactly when the queue column is hidden*): the now-playing
-/// panel above the Library column's content while the Queue column is hidden,
-/// so a section press in the miniview keeps the now-playing panel where the
-/// Queue column had it (user reports 2026-12-22, 2026-12-23). It is the same
+/// panel first in the window, above the toolbar and the rail, while the Queue
+/// column is hidden, so a section press in the miniview keeps the now-playing
+/// panel where the Queue column had it (user reports 2026-12-22, 2026-12-23). It is the same
 /// panel the Queue column paints in this container: the full playback block
 /// with its stage, or the compact strip while the container is too short for
 /// the artboard.

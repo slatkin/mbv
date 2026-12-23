@@ -14,7 +14,9 @@ use mbv_client_core::{AttachedTargetKind, NowPlayingMediaKind};
 use mbv_config::GuiPanelWidths;
 
 use super::super::SnapcastToggleFacts;
-use super::super::render::{LibraryRail, PlaybackPanel, QueueFacts, library_column, queue_column};
+use super::super::render::{
+    LibraryRail, QueueFacts, library_column, library_playback_panel, queue_column,
+};
 use super::super::views::{MiniView, RailFacts, library_rail_shows, queue_rail_shows};
 use crate::art::GuiArtRef;
 use crate::bridge::frame::playback::{
@@ -238,12 +240,13 @@ fn window_contexts() -> Sections {
 struct ColumnProps {
     mount: bool,
     mini_browse: bool,
-    playback_panel: PlaybackPanel,
+    playback_panel: Option<LayoutSize>,
     playing: bool,
 }
 
-/// The root of the Library column fixture: the Library column over the contexts
-/// `App` provides it, with the rail's mount or without it.
+/// The root of the Library column fixture: the playback panel the root paints
+/// above the Library column's row, then the column over the contexts `App`
+/// provides it, with the rail's mount or without it.
 fn column_app(props: ColumnProps) -> Element {
     let sections = window_contexts();
     let mut seeding = sections.clone();
@@ -264,17 +267,19 @@ fn column_app(props: ColumnProps) -> Element {
         fallback_height: ROW_HEIGHT,
     });
     rsx! {
-        div { class: "flex h-full min-h-0 w-full min-w-0",
-            {library_column(
-                true,
-                None,
-                true,
-                GuiArrangement::Mini,
-                widths(),
-                props.mini_browse,
-                mount,
-                props.playback_panel,
-            )}
+        div { class: "flex h-full min-h-0 w-full min-w-0 flex-col",
+            {library_playback_panel(props.playback_panel)}
+            div { class: "flex min-h-0 w-full min-w-0 flex-1",
+                {library_column(
+                    true,
+                    None,
+                    true,
+                    GuiArrangement::Mini,
+                    widths(),
+                    props.mini_browse,
+                    mount,
+                )}
+            }
         }
     }
 }
@@ -357,7 +362,7 @@ fn the_rail_paints_beside_the_library_column() {
     let doc = built_column(ColumnProps {
         mount: true,
         mini_browse: true,
-        playback_panel: PlaybackPanel::LibraryColumn(TALL),
+        playback_panel: Some(TALL),
         playing: false,
     });
 
@@ -370,18 +375,19 @@ fn the_rail_paints_beside_the_library_column() {
 /// Contract (`queue-playback-panel` *The Library playback panel renders exactly
 /// when the queue column is hidden*; user reports 2026-12-22 and 2026-12-23: a
 /// section press in the miniview took the now-playing panel away, then left only
-/// the compact strip): the Library column paints the panel the Queue column
-/// would paint in its container — the full panel with its stage, or the strip
+/// the compact strip, then painted it beside the rail, not where the Queue column
+/// has it): the root paints the panel the Queue column would paint in its
+/// container — the full panel with its stage, or the strip
 /// while the container is too short — while it is the window's only column, and
 /// paints neither while nothing is loaded or while the Queue column paints it.
 /// The pair is (strip painted, stage painted).
 #[rstest::rstest]
-#[case::the_only_column(PlaybackPanel::LibraryColumn(TALL), true, (false, true))]
-#[case::a_short_container(PlaybackPanel::LibraryColumn(SHORT), true, (true, false))]
-#[case::nothing_loaded(PlaybackPanel::LibraryColumn(TALL), false, (false, false))]
-#[case::the_queue_column_paints_it(PlaybackPanel::QueueColumn, true, (false, false))]
+#[case::the_only_column(Some(TALL), true, (false, true))]
+#[case::a_short_container(Some(SHORT), true, (true, false))]
+#[case::nothing_loaded(Some(TALL), false, (false, false))]
+#[case::the_queue_column_paints_it(None, true, (false, false))]
 fn the_library_column_paints_the_playback_panel_while_the_queue_column_is_hidden(
-    #[case] playback_panel: PlaybackPanel,
+    #[case] playback_panel: Option<LayoutSize>,
     #[case] playing: bool,
     #[case] expected: (bool, bool),
 ) {
