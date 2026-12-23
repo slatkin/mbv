@@ -38,6 +38,8 @@ mod feeds;
 #[cfg(test)]
 mod find_in_library;
 #[cfg(test)]
+mod global_search;
+#[cfg(test)]
 mod library_navigate_reveal;
 #[cfg(test)]
 mod library_position;

@@ -1,0 +1,494 @@
+//! The pure mappers each Global Search worker runs over its Service's own
+//! answer (design D3 of `expand-global-search-services`).
+//!
+//! Nothing here reads `App`: a Service's worker snapshots what it needs, hands
+//! it to one orchestrator, and sends the result. That keeps every layout rule
+//! -- Subsonic's album-only shape against its `["group", "album"]` one,
+//! Audiobookshelf's 0-episode shows and its cached episodes, and each Service's
+//! hit cap -- testable with no server, no thread, and no `App`.
+
+use mbv_audiobookshelf::{
+    AudiobookshelfDownloadedEpisode, AudiobookshelfError, AudiobookshelfFailureClass,
+    AudiobookshelfSearchResults,
+};
+use mbv_emby_model::EmbyItem;
+use mbv_subsonic::{Search2Album, Search2Artist, Search2Song, SearchResult2, SubsonicError};
+use mbv_ui_model::context_menu::FindInLibraryRequest;
+use mbv_ui_model::search_sidebar::{GlobalSearchHit, SearchService, is_navigable_type};
+use std::collections::{HashMap, HashSet};
+
+/// The cap one Service's answer is held to, so one large catalog never
+/// crowds the other Services out of the dropdown.
+pub(in crate::app) const MAX_HITS_PER_SERVICE: usize = 25;
+
+/// One Emby search's items as Global Search hits: the kinds Find in Library can
+/// navigate to, the first [`MAX_HITS_PER_SERVICE`] of them.
+#[must_use]
+pub(in crate::app) fn map_emby_search_hits(items: Vec<EmbyItem>) -> Vec<GlobalSearchHit> {
+    items
+        .into_iter()
+        .filter(|item| is_navigable_type(&item.item_type))
+        .take(MAX_HITS_PER_SERVICE)
+        .map(|item| emby_hit(&item))
+        .collect()
+}
+
+fn emby_hit(item: &EmbyItem) -> GlobalSearchHit {
+    let (title, episode_title) = item.display_name_parts();
+    GlobalSearchHit {
+        key: format!("emby:{}", item.id),
+        service: SearchService::Emby,
+        title,
+        subtitle: Some(emby_subtitle(item, episode_title.as_deref())),
+        target: FindInLibraryRequest::Emby {
+            item_id: item.id.clone(),
+            item_type: item.item_type.clone(),
+        },
+    }
+}
+
+/// The second display line of one Emby hit: the media kind, and the context
+/// that tells two same-named rows apart (design D3).
+fn emby_subtitle(item: &EmbyItem, episode_title: Option<&str>) -> String {
+    match item.item_type.as_str() {
+        "Episode" => context_label("Episode", episode_title.and_then(non_blank)),
+        "Audio" => context_label(
+            "Track",
+            non_blank(&item.track_artist).or_else(|| non_blank(&item.artist)),
+        ),
+        "MusicAlbum" => context_label("Album", non_blank(&item.artist)),
+        "MusicArtist" => "Artist".to_owned(),
+        // The remaining navigable kinds name themselves.
+        named => named.to_owned(),
+    }
+}
+
+/// One folder's `search2` answer as Global Search hits (design D3).
+///
+/// `album_only` selects how the answer's album list reads. In the album-only
+/// shape a root folder holds the albums themselves, so the `search2.artist`
+/// entries are albums and the `search2.album` entries are their disc folders,
+/// which no row addresses. In the `["group", "album"]` shape an album is a
+/// folder inside a group folder, so the `search2.album` entries are the albums
+/// and carry the group their queue items name.
+///
+/// `search2.artist` never becomes an artist row: the artist rows Global Search
+/// addresses are the tag-voted display names `cached_artists` holds and the
+/// `artist` tags the answer carries, never a raw folder name.
+#[must_use]
+pub(in crate::app) fn map_subsonic_search2_hits(
+    folder_id: &str,
+    album_only: bool,
+    query: &str,
+    cached_artists: &[String],
+    result: &SearchResult2,
+) -> Vec<GlobalSearchHit> {
+    let query = query.trim().to_lowercase();
+    if query.is_empty() {
+        return Vec::new();
+    }
+    let mut hits = artist_hits(folder_id, &query, cached_artists, result);
+    hits.extend(if album_only {
+        root_album_hits(folder_id, &result.artist)
+    } else {
+        folder_album_hits(folder_id, &result.album)
+    });
+    hits.extend(track_hits(folder_id, &result.song));
+    dedupe_and_cap(hits)
+}
+
+/// The artist rows the answer names, once each: `cached_artists` (the names the
+/// folder's own tracks voted) plus the `artist` tags of the albums and tracks it
+/// matched, case-insensitively deduplicated and kept only where the name holds
+/// `query` (already trimmed and lowercased).
+fn artist_hits(
+    folder_id: &str,
+    query: &str,
+    cached_artists: &[String],
+    result: &SearchResult2,
+) -> Vec<GlobalSearchHit> {
+    let mut seen = HashSet::new();
+    let candidates = cached_artists.iter().map(String::as_str).chain(
+        result
+            .album
+            .iter()
+            .filter_map(|album| album.artist.as_deref()),
+    );
+    let candidates = candidates.chain(result.song.iter().filter_map(|song| song.artist.as_deref()));
+    let mut hits = Vec::new();
+    for candidate in candidates {
+        let Some(name) = non_blank(candidate) else {
+            continue;
+        };
+        let lower = name.to_lowercase();
+        if !lower.contains(query) || !seen.insert(lower.clone()) {
+            continue;
+        }
+        hits.push(GlobalSearchHit {
+            key: format!("sub:artist:{folder_id}:{lower}"),
+            service: SearchService::Subsonic,
+            title: name.to_owned(),
+            subtitle: Some("Artist".to_owned()),
+            target: FindInLibraryRequest::Subsonic {
+                library_id: folder_id.to_owned(),
+                group_id: None,
+                artist_name: Some(name.to_owned()),
+                album_id: None,
+                track_id: None,
+            },
+        });
+    }
+    hits
+}
+
+/// The album rows of the album-only shape: the `search2.artist` entries are the
+/// folder's albums, as the shape's one level holds them.
+fn root_album_hits(folder_id: &str, entries: &[Search2Artist]) -> Vec<GlobalSearchHit> {
+    entries
+        .iter()
+        .map(|entry| GlobalSearchHit {
+            key: format!("sub:album:{folder_id}:{}", entry.id),
+            service: SearchService::Subsonic,
+            title: entry.name.clone().unwrap_or_default(),
+            subtitle: Some("Album".to_owned()),
+            target: FindInLibraryRequest::Subsonic {
+                library_id: folder_id.to_owned(),
+                group_id: None,
+                artist_name: None,
+                album_id: Some(entry.id.clone()),
+                track_id: None,
+            },
+        })
+        .collect()
+}
+
+/// The album rows of the `["group", "album"]` shape: each `search2.album` entry
+/// is an album folder inside the group folder `parent` names.
+fn folder_album_hits(folder_id: &str, albums: &[Search2Album]) -> Vec<GlobalSearchHit> {
+    albums
+        .iter()
+        .map(|album| GlobalSearchHit {
+            key: format!("sub:album:{folder_id}:{}", album.id),
+            service: SearchService::Subsonic,
+            title: album
+                .title
+                .clone()
+                .or_else(|| album.album.clone())
+                .unwrap_or_default(),
+            subtitle: Some(context_label(
+                "Album",
+                album.artist.as_deref().and_then(non_blank),
+            )),
+            target: FindInLibraryRequest::Subsonic {
+                library_id: folder_id.to_owned(),
+                group_id: album.parent.clone(),
+                artist_name: None,
+                album_id: Some(album.id.clone()),
+                track_id: None,
+            },
+        })
+        .collect()
+}
+
+/// The track rows of the answer. A track's album is the folder it sits in
+/// (`song.parent`), never the ID3 `albumId` the wire omits: only a folder is a
+/// directory the library lists.
+fn track_hits(folder_id: &str, songs: &[Search2Song]) -> Vec<GlobalSearchHit> {
+    songs
+        .iter()
+        .map(|song| GlobalSearchHit {
+            key: format!("sub:track:{folder_id}:{}", song.id),
+            service: SearchService::Subsonic,
+            title: song.title.clone().unwrap_or_default(),
+            subtitle: Some(context_label(
+                "Track",
+                song.artist.as_deref().and_then(non_blank),
+            )),
+            target: FindInLibraryRequest::Subsonic {
+                library_id: folder_id.to_owned(),
+                group_id: None,
+                artist_name: None,
+                album_id: song.parent.clone(),
+                track_id: Some(song.id.clone()),
+            },
+        })
+        .collect()
+}
+
+/// One cached podcast episode Global Search may merge into a library's answer:
+/// the episode, the show that fetched it, and that show's title, so a cached
+/// hit reads exactly like the one the server's index would have given.
+pub(in crate::app) struct CachedPodcastEpisode {
+    pub(in crate::app) library_id: String,
+    pub(in crate::app) show_title: String,
+    pub(in crate::app) episode: AudiobookshelfDownloadedEpisode,
+}
+
+/// One library's search answer as Global Search hits (design D3): its books,
+/// then its podcasts, then its episodes, capped at `limit`.
+///
+/// A show the server reports with no episode paints no band in the Podcasts
+/// tree, so Find in Library could never land on it; such a show is left out
+/// here for the same reason. `cached_episodes` are merged after the server's
+/// own: an episode both lists hold lands once, under the key its identity
+/// gives it.
+#[must_use]
+pub(in crate::app) fn map_audiobookshelf_search_hits(
+    library_id: &str,
+    results: &AudiobookshelfSearchResults,
+    cached_episodes: &[CachedPodcastEpisode],
+    limit: usize,
+) -> Vec<GlobalSearchHit> {
+    let show_titles = cached_show_titles(library_id, cached_episodes);
+    let mut hits = Vec::new();
+    for book in &results.books {
+        hits.push(GlobalSearchHit {
+            key: format!("abs:book:{library_id}:{}", book.library_item_id),
+            service: SearchService::Audiobookshelf,
+            title: book.title.clone(),
+            subtitle: Some(context_label(
+                "Book",
+                book.author_display.as_deref().and_then(non_blank),
+            )),
+            target: FindInLibraryRequest::AudiobookshelfBook {
+                library_id: Some(library_id.to_owned()),
+                library_item_id: book.library_item_id.clone(),
+            },
+        });
+    }
+    for show in &results.podcasts {
+        if show.num_episodes == Some(0) {
+            continue;
+        }
+        hits.push(GlobalSearchHit {
+            key: format!("abs:show:{library_id}:{}", show.library_item_id),
+            service: SearchService::Audiobookshelf,
+            title: show.title.clone(),
+            subtitle: Some(context_label(
+                "Podcast",
+                show.author.as_deref().and_then(non_blank),
+            )),
+            target: FindInLibraryRequest::AudiobookshelfPodcast {
+                library_id: Some(library_id.to_owned()),
+                library_item_id: show.library_item_id.clone(),
+                episode_id: None,
+            },
+        });
+    }
+    let mut seen = HashSet::new();
+    let cached = cached_episodes
+        .iter()
+        .filter(|cached| cached.library_id == library_id)
+        .map(|cached| &cached.episode);
+    for episode in results.episodes.iter().chain(cached) {
+        let hit = episode_hit(library_id, &show_titles, episode);
+        if seen.insert(hit.key.clone()) {
+            hits.push(hit);
+        }
+    }
+    hits.truncate(limit);
+    hits
+}
+
+/// The show titles the library's cached episodes name, by show id: a server
+/// episode names no show, so its subtitle reads the title its own cache holds
+/// for that show when one is there.
+fn cached_show_titles<'a>(
+    library_id: &str,
+    cached_episodes: &'a [CachedPodcastEpisode],
+) -> HashMap<&'a str, &'a str> {
+    cached_episodes
+        .iter()
+        .filter(|cached| cached.library_id == library_id)
+        .map(|cached| {
+            (
+                cached.episode.library_item_id.as_str(),
+                cached.show_title.as_str(),
+            )
+        })
+        .collect()
+}
+
+fn episode_hit(
+    library_id: &str,
+    show_titles: &HashMap<&str, &str>,
+    episode: &AudiobookshelfDownloadedEpisode,
+) -> GlobalSearchHit {
+    let show_title = show_titles
+        .get(episode.library_item_id.as_str())
+        .copied()
+        .and_then(non_blank);
+    GlobalSearchHit {
+        key: format!(
+            "abs:ep:{library_id}:{}:{}",
+            episode.library_item_id, episode.episode_id
+        ),
+        service: SearchService::Audiobookshelf,
+        title: episode.title.clone(),
+        subtitle: Some(context_label("Episode", show_title)),
+        target: FindInLibraryRequest::AudiobookshelfPodcast {
+            library_id: Some(library_id.to_owned()),
+            library_item_id: episode.library_item_id.clone(),
+            episode_id: Some(episode.episode_id.clone()),
+        },
+    }
+}
+
+/// Every listed folder's `search2` answer merged into one capped hit list
+/// (design D3). A folder that fails is logged and skipped while another one
+/// still answers, so one broken folder never empties the whole Service's
+/// answer; an unreachable server or a rejected credential ends the walk at
+/// once, so the remaining folders never stack one bound each behind it.
+///
+/// # Errors
+///
+/// Every listed folder failed. The first failure's message is the answer.
+pub(in crate::app) fn search_subsonic_folders<F>(
+    query: &str,
+    folders: &[(String, bool)],
+    cached_artists: &[String],
+    mut fetch: F,
+) -> Result<Vec<GlobalSearchHit>, String>
+where
+    F: FnMut(&str) -> Result<SearchResult2, SubsonicError>,
+{
+    let mut hits = Vec::new();
+    let mut failure = None;
+    let mut answered = 0_usize;
+    for (folder_id, album_only) in folders {
+        if hits.len() >= MAX_HITS_PER_SERVICE {
+            break;
+        }
+        match fetch(folder_id) {
+            Ok(result) => {
+                answered += 1;
+                hits.extend(map_subsonic_search2_hits(
+                    folder_id,
+                    *album_only,
+                    query,
+                    cached_artists,
+                    &result,
+                ));
+            }
+            Err(error) => {
+                tracing::warn!(
+                    name: "search.subsonic.folder_failed",
+                    target: "search",
+                    folder_id = %folder_id,
+                    error = %error,
+                    "Subsonic Global Search folder failed"
+                );
+                let fatal = matches!(
+                    &error,
+                    SubsonicError::Unreachable | SubsonicError::CredentialRejected
+                );
+                failure.get_or_insert_with(|| error.to_string());
+                if fatal {
+                    break;
+                }
+            }
+        }
+    }
+    finish(hits, answered, failure)
+}
+
+/// Every listed library's search answer merged into one capped hit list, with
+/// the same partial-failure rule the Subsonic folders follow (design D3): one
+/// failing library is logged and skipped, while an unavailable Service or a
+/// rejected credential ends the walk at once.
+///
+/// # Errors
+///
+/// Every listed library failed. The first failure's message is the answer.
+pub(in crate::app) fn search_audiobookshelf_libraries<F>(
+    libraries: &[(String, String)],
+    cached_episodes: &[CachedPodcastEpisode],
+    mut fetch: F,
+) -> Result<Vec<GlobalSearchHit>, String>
+where
+    F: FnMut(&str) -> Result<AudiobookshelfSearchResults, AudiobookshelfError>,
+{
+    let mut hits = Vec::new();
+    let mut seen = HashSet::new();
+    let mut failure = None;
+    let mut answered = 0_usize;
+    for (library_id, media_type) in libraries {
+        if hits.len() >= MAX_HITS_PER_SERVICE {
+            break;
+        }
+        match fetch(library_id) {
+            Ok(results) => {
+                answered += 1;
+                for hit in map_audiobookshelf_search_hits(
+                    library_id,
+                    &results,
+                    cached_episodes,
+                    MAX_HITS_PER_SERVICE,
+                ) {
+                    if seen.insert(hit.key.clone()) {
+                        hits.push(hit);
+                    }
+                }
+            }
+            Err(error) => {
+                tracing::warn!(
+                    name: "search.audiobookshelf.library_failed",
+                    target: "search",
+                    library_id = %library_id,
+                    media_type = %media_type,
+                    error = %error,
+                    "Audiobookshelf Global Search library failed"
+                );
+                let fatal = matches!(
+                    &error.class,
+                    AudiobookshelfFailureClass::Unavailable
+                        | AudiobookshelfFailureClass::AuthenticationRejected
+                );
+                failure.get_or_insert_with(|| error.to_string());
+                if fatal {
+                    break;
+                }
+            }
+        }
+    }
+    finish(hits, answered, failure)
+}
+
+/// The walk's answer: the hits one or more sources gave, or the first failure
+/// when none answered.
+fn finish(
+    hits: Vec<GlobalSearchHit>,
+    answered: usize,
+    failure: Option<String>,
+) -> Result<Vec<GlobalSearchHit>, String> {
+    if answered == 0
+        && let Some(error) = failure
+    {
+        return Err(error);
+    }
+    Ok(dedupe_and_cap(hits))
+}
+
+/// `hits` with each row key kept once -- two folders can match the same artist
+/// -- and the Service's cap applied.
+fn dedupe_and_cap(hits: Vec<GlobalSearchHit>) -> Vec<GlobalSearchHit> {
+    let mut seen = HashSet::new();
+    let mut deduped: Vec<GlobalSearchHit> = hits
+        .into_iter()
+        .filter(|hit| seen.insert(hit.key.clone()))
+        .collect();
+    deduped.truncate(MAX_HITS_PER_SERVICE);
+    deduped
+}
+
+/// The second display line of one hit: the media kind alone, or the kind plus
+/// the context (`"Album · Artist"`) when one names it.
+fn context_label(kind: &str, context: Option<&str>) -> String {
+    context.map_or_else(|| kind.to_owned(), |context| format!("{kind} · {context}"))
+}
+
+/// `value`, trimmed, when it names anything at all.
+fn non_blank(value: &str) -> Option<&str> {
+    let value = value.trim();
+    (!value.is_empty()).then_some(value)
+}

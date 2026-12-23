@@ -1,6 +1,12 @@
+pub(in crate::app) mod global;
+
 use crate::app::SidebarId;
 use crate::app::{BrowseEvent, MusicEvent};
 
+use self::global::{
+    CachedPodcastEpisode, MAX_HITS_PER_SERVICE, map_emby_search_hits,
+    search_audiobookshelf_libraries, search_subsonic_folders,
+};
 use super::browse::{
     build_album_index_with, fetch_all_album_index_items, recursive_album_search_eligible,
     retain_grouped_music_level_items,
@@ -9,10 +15,15 @@ use crate::app::App;
 use crate::app::{
     AlbumIndexState, AlbumSearchEntry, BrowseLevel, LibEvent, PAGE_SIZE, PREFETCH_AHEAD,
 };
-use mbv_config::Service;
+use mbv_audiobookshelf::AudiobookshelfClient;
+use mbv_config::{FeedSubscription, Service};
 use mbv_core::service_runtime::ServiceState;
+use mbv_queue::FeedEntry;
 use mbv_ui_model::browse::{BrowseResting, ServerRows};
-use mbv_ui_model::search_sidebar::SearchService;
+use mbv_ui_model::context_menu::FindInLibraryRequest;
+use mbv_ui_model::feed_tab::FeedTabState;
+use mbv_ui_model::search_sidebar::{GlobalSearchHit, GlobalSearchResponse, SearchService};
+use std::collections::HashMap;
 
 impl App {
     /// The Services Global Search can query right now, in the canonical order
@@ -67,6 +78,257 @@ impl App {
     /// the `SearchSidebarComponent` when it syncs after this call (task 3.2).
     pub(in crate::app) fn open_search_sidebar(&mut self) {
         self.request_sidebar_open(SidebarId::Search);
+    }
+
+    /// The Feeds Service's answer to `query`, computed on the calling thread
+    /// from what the Feeds tab already holds (design D3 of
+    /// `expand-global-search-services`): no request leaves the process, so the
+    /// answer is ready on the tick that asked.
+    ///
+    /// The match is a case-insensitive substring match on the trimmed `query`.
+    /// Matching subscriptions answer first, then matching entries newest-first,
+    /// and at most `MAX_HITS_PER_SERVICE` rows answer in all, so one long
+    /// subscription list never crowds the other Services out of the dropdown.
+    #[must_use]
+    pub fn search_feeds_in_memory(&self, query: &str) -> Vec<GlobalSearchHit> {
+        let query = query.trim().to_lowercase();
+        if query.is_empty() {
+            return Vec::new();
+        }
+        let feeds = self.feeds_state();
+        let mut hits = Vec::new();
+        for subscription in &feeds.subscriptions {
+            if !matches_query(&subscription.name, &query)
+                && !matches_query(&subscription.url, &query)
+            {
+                continue;
+            }
+            hits.push(feed_subscription_hit(subscription));
+        }
+        for (subscription, entry) in newest_first_entries(feeds) {
+            if !matches_query(&entry.title, &query) && !matches_query(&subscription.name, &query) {
+                continue;
+            }
+            hits.push(feed_entry_hit(subscription, entry));
+        }
+        hits.truncate(MAX_HITS_PER_SERVICE);
+        hits
+    }
+
+    /// Spawn the worker that answers `query_id` for one Service (design D2 of
+    /// `expand-global-search-services`): one independent thread per Service, so
+    /// a slow server answers when it answers instead of holding the other
+    /// Services behind it. The worker always sends exactly one response on the
+    /// App's search channel, and the surface that drains it drops an answer a
+    /// newer query superseded.
+    ///
+    /// Feeds answers on the calling thread, because every hit it can give is
+    /// already in memory.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned, as
+    /// every core reader of it already does.
+    pub fn spawn_global_search_for_service(
+        &self,
+        query_id: u64,
+        service: SearchService,
+        query: String,
+    ) {
+        match service {
+            SearchService::Feeds => {
+                let hits = self.search_feeds_in_memory(&query);
+                self.send_global_search_response(query_id, service, Ok(hits));
+            }
+            SearchService::Emby => self.spawn_emby_global_search(query_id, query),
+            SearchService::Subsonic => self.spawn_subsonic_global_search(query_id, query),
+            SearchService::Audiobookshelf => {
+                self.spawn_audiobookshelf_global_search(query_id, query);
+            }
+        }
+    }
+
+    /// Hand one Service's answer to the App's search channel. A closed receiver
+    /// drops it: the App is shutting down, so no surface would read it.
+    fn send_global_search_response(
+        &self,
+        query_id: u64,
+        service: SearchService,
+        result: Result<Vec<GlobalSearchHit>, String>,
+    ) {
+        let _ = self.channels.search_tx.send(GlobalSearchResponse {
+            query_id,
+            service,
+            result,
+        });
+    }
+
+    /// The Emby worker: one `search_items` request over the whole catalog, held
+    /// to the Service's cap and narrowed to the kinds Find in Library can
+    /// navigate to.
+    fn spawn_emby_global_search(&self, query_id: u64, query: String) {
+        let Some(client) = self.emby_snapshot() else {
+            self.send_global_search_response(
+                query_id,
+                SearchService::Emby,
+                Err("Emby is not connected".to_owned()),
+            );
+            return;
+        };
+        let tx = self.channels.search_tx.clone();
+        std::thread::spawn(move || {
+            let result = client
+                .search_items(&query, MAX_HITS_PER_SERVICE)
+                .map(map_emby_search_hits)
+                .map_err(|error| error.to_string());
+            let _ = tx.send(GlobalSearchResponse {
+                query_id,
+                service: SearchService::Emby,
+                result,
+            });
+        });
+    }
+
+    /// The Subsonic worker: one `search2` request per Music folder, read in that
+    /// folder's own layout, merged into one capped answer.
+    fn spawn_subsonic_global_search(&self, query_id: u64, query: String) {
+        let Some(client) = self.subsonic_runtime.gate.committed.clone() else {
+            self.send_global_search_response(
+                query_id,
+                SearchService::Subsonic,
+                Err("Subsonic is not connected".to_owned()),
+            );
+            return;
+        };
+        let folders = self.subsonic_search_folders();
+        if folders.is_empty() {
+            self.send_global_search_response(query_id, SearchService::Subsonic, Ok(Vec::new()));
+            return;
+        }
+        let cached_artists = self.subsonic_cached_artists();
+        let tx = self.channels.search_tx.clone();
+        std::thread::spawn(move || {
+            let result = search_subsonic_folders(&query, &folders, &cached_artists, |folder_id| {
+                client.search2(&query, Some(folder_id), 10, 10, 15)
+            });
+            let _ = tx.send(GlobalSearchResponse {
+                query_id,
+                service: SearchService::Subsonic,
+                result,
+            });
+        });
+    }
+
+    /// Every Music folder the worker searches, with the layout its `search2`
+    /// answer is read in (design D3). The album-only shape is the configured
+    /// one, a Client's override of one folder, or an aggregation of two or more
+    /// folders -- an aggregate destination presents each folder as one level, so
+    /// its `search2.artist` entries are that folder's albums.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned.
+    fn subsonic_search_folders(&self) -> Vec<(String, bool)> {
+        let aggregated = {
+            let config = self.config.lock().unwrap();
+            config.subsonic_music.aggregate_libraries && self.subsonic_runtime.folders.len() >= 2
+        };
+        self.subsonic_runtime
+            .folders
+            .iter()
+            .map(|folder| {
+                (
+                    folder.id.clone(),
+                    aggregated || self.subsonic_album_only_for(&folder.id),
+                )
+            })
+            .collect()
+    }
+
+    /// The artist names the Music cache voted, which is what the artist rows of
+    /// every folder address: a Subsonic artist is a tag-voted display name, not
+    /// a folder the server lists.
+    fn subsonic_cached_artists(&self) -> Vec<String> {
+        self.album_artist_cache
+            .iter()
+            .filter(|(key, _)| key.service == mbv_queue::ServiceKind::Subsonic)
+            .map(|(_, artist)| artist.clone())
+            .collect()
+    }
+
+    /// The Audiobookshelf worker: one library search per configured library,
+    /// merged with the podcast episodes the catalog already holds into one
+    /// capped answer.
+    fn spawn_audiobookshelf_global_search(&self, query_id: u64, query: String) {
+        let setup_and_key =
+            crate::app::dispatch::session::service_startup::audiobookshelf_setup_and_key(
+                &self.config.lock().unwrap(),
+            );
+        let Some((setup, key)) = setup_and_key else {
+            self.send_global_search_response(
+                query_id,
+                SearchService::Audiobookshelf,
+                Err("Audiobookshelf is not configured".to_owned()),
+            );
+            return;
+        };
+        let libraries: Vec<(String, String)> = self
+            .audiobookshelf_libraries
+            .iter()
+            .map(|library| (library.id.clone(), library.media_type.clone()))
+            .collect();
+        if libraries.is_empty() {
+            self.send_global_search_response(
+                query_id,
+                SearchService::Audiobookshelf,
+                Ok(Vec::new()),
+            );
+            return;
+        }
+        let cached_episodes = self.cached_podcast_episodes(&query);
+        let tx = self.channels.search_tx.clone();
+        std::thread::spawn(move || {
+            let Ok(client) = AudiobookshelfClient::new(&setup.server_url) else {
+                let _ = tx.send(GlobalSearchResponse {
+                    query_id,
+                    service: SearchService::Audiobookshelf,
+                    result: Err("Audiobookshelf refused its own server URL".to_owned()),
+                });
+                return;
+            };
+            let result =
+                search_audiobookshelf_libraries(&libraries, &cached_episodes, |library_id| {
+                    client.search_library_bounded(
+                        &key,
+                        library_id,
+                        &query,
+                        MAX_HITS_PER_SERVICE,
+                        AudiobookshelfClient::REQUEST_HARD_BOUND,
+                    )
+                });
+            let _ = tx.send(GlobalSearchResponse {
+                query_id,
+                service: SearchService::Audiobookshelf,
+                result,
+            });
+        });
+    }
+
+    /// Every podcast episode the catalog already holds whose title matches
+    /// `query` (design D3). A library's search only sees what that library's
+    /// index holds, so an episode the Client downloaded but the index does not
+    /// carry would otherwise never answer; each cached episode is paired with
+    /// the show that fetched it and the library it lives in, so the merge
+    /// deduplicates and lands it exactly as a server hit lands.
+    fn cached_podcast_episodes(&self, query: &str) -> Vec<CachedPodcastEpisode> {
+        let query = query.trim().to_lowercase();
+        if query.is_empty() {
+            return Vec::new();
+        }
+        self.audiobookshelf_browse
+            .iter()
+            .flat_map(|state| cached_library_episodes(state, &query))
+            .collect()
     }
 
     pub fn recursive_album_search_enabled(&self, lib_idx: usize) -> bool {
@@ -400,4 +662,95 @@ impl App {
         }
         self.spawn_browse_page_sized(lib_idx, start_index, limit, key);
     }
+}
+
+/// Whether `haystack` holds `query`, which the caller has already trimmed and
+/// lowercased: the Feeds match is a plain case-insensitive substring match.
+fn matches_query(haystack: &str, query: &str) -> bool {
+    haystack.to_lowercase().contains(query)
+}
+
+/// Every fetched entry `feeds` holds, newest publish date first and an entry
+/// with no date last, paired with the subscription that fetched it.
+fn newest_first_entries(feeds: &FeedTabState) -> Vec<(&FeedSubscription, &FeedEntry)> {
+    let mut entries: Vec<(&FeedSubscription, &FeedEntry)> = feeds
+        .subscriptions
+        .iter()
+        .zip(&feeds.entries)
+        .flat_map(|(subscription, list)| list.iter().map(move |entry| (subscription, entry)))
+        .collect();
+    entries.sort_by_key(|(_, entry)| std::cmp::Reverse(entry.pub_date_secs));
+    entries
+}
+
+/// One subscription's Global Search hit: the Feed itself, which Find in Library
+/// opens without a row to focus.
+fn feed_subscription_hit(subscription: &FeedSubscription) -> GlobalSearchHit {
+    GlobalSearchHit {
+        key: format!("feed:sub:{}", subscription.url),
+        service: SearchService::Feeds,
+        title: subscription.name.clone(),
+        subtitle: Some("Feed".to_owned()),
+        target: FindInLibraryRequest::FeedSubscription {
+            feed_url: subscription.url.clone(),
+        },
+    }
+}
+
+/// One entry's Global Search hit. The key length-prefixes the subscription URL,
+/// so no URL/guid pair can imitate another pair's key.
+fn feed_entry_hit(subscription: &FeedSubscription, entry: &FeedEntry) -> GlobalSearchHit {
+    let subscription_name = subscription.name.trim();
+    let subtitle = if subscription_name.is_empty() {
+        "Entry".to_owned()
+    } else {
+        format!("Entry · {subscription_name}")
+    };
+    GlobalSearchHit {
+        key: format!(
+            "feed:entry:{}:{}{}",
+            subscription.url.len(),
+            subscription.url,
+            entry.guid
+        ),
+        service: SearchService::Feeds,
+        title: entry.title.clone(),
+        subtitle: Some(subtitle),
+        target: FindInLibraryRequest::Feed {
+            feed_url: subscription.url.clone(),
+            guid: entry.guid.clone(),
+        },
+    }
+}
+
+/// One Audiobookshelf library's downloaded episodes whose title matches
+/// `query` (already trimmed and lowercased), each paired with the show that
+/// fetched it.
+fn cached_library_episodes(
+    state: &mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseState,
+    query: &str,
+) -> Vec<CachedPodcastEpisode> {
+    let show_titles: HashMap<&str, &str> = state
+        .shows
+        .iter()
+        .map(|show| (show.library_item_id.as_str(), show.title.as_str()))
+        .collect();
+    let mut cached = Vec::new();
+    for (show_id, episodes) in &state.detail_cache {
+        let show_title = show_titles
+            .get(show_id.as_str())
+            .copied()
+            .unwrap_or_default();
+        for episode in episodes {
+            if !episode.title.to_lowercase().contains(query) {
+                continue;
+            }
+            cached.push(CachedPodcastEpisode {
+                library_id: state.library.id.clone(),
+                show_title: show_title.to_owned(),
+                episode: episode.clone(),
+            });
+        }
+    }
+    cached
 }
