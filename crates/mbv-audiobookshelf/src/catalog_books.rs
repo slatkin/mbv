@@ -187,6 +187,63 @@ struct BookDetailWire {
     media: Option<BookMediaWire>,
 }
 
+/// Maps one library item's book wire shape to the public book. Single source
+/// for the title/author/metadata fallbacks and the display normalisation every
+/// book-shaped response (item list, search hit) resolves through.
+pub(super) fn book_from_wire(wire: BookWire) -> AudiobookshelfBook {
+    let metadata = wire
+        .media
+        .as_ref()
+        .and_then(|media| media.metadata.as_ref());
+    let author_display = book_author_display(
+        metadata.and_then(|value| value.author.as_deref()),
+        metadata.and_then(|value| value.authors.as_deref()),
+    );
+    AudiobookshelfBook {
+        updated_at_ms: wire.updated_at_ms.unwrap_or(0),
+        added_at_ms: wire.added_at_ms.filter(|ms| *ms > 0),
+        author_sort_key: author_display
+            .as_deref()
+            .map(first_listed_author_sort_key)
+            .unwrap_or_default(),
+        title: wire
+            .title
+            .or_else(|| metadata.and_then(|value| value.title.clone()))
+            .map(|t| display(&t))
+            .unwrap_or_default(),
+        cover_path: wire.cover_path.or_else(|| {
+            wire.media
+                .as_ref()
+                .and_then(|media| media.cover_path.clone())
+        }),
+        library_item_id: wire.library_item_id,
+        author_display,
+        duration_seconds: wire
+            .media
+            .as_ref()
+            .and_then(|media| media.duration)
+            .unwrap_or(0.0),
+        narrator: metadata
+            .and_then(|value| value.narrator.clone())
+            .map(|n| display(&n)),
+        published_year: metadata.and_then(|value| value.published_year.clone()),
+        genres: metadata
+            .and_then(|value| value.genres.as_deref())
+            .unwrap_or_default()
+            .iter()
+            .map(|g| display(g))
+            .collect(),
+        description: metadata
+            .and_then(|value| value.description.clone())
+            .map(|d| display(&d)),
+        series_name: metadata
+            .and_then(|value| value.series_name.clone())
+            .map(|n| display(&n)),
+        chapters: Vec::new(),
+        audio_files: Vec::new(),
+    }
+}
+
 impl AudiobookshelfClient {
     pub fn books_bounded(
         &self,
@@ -249,58 +306,7 @@ impl AudiobookshelfClient {
             page: response.page,
             limit: response.limit,
             total: response.total,
-            items: response
-                .results
-                .into_iter()
-                .map(|x| {
-                    let metadata = x.media.as_ref().and_then(|media| media.metadata.as_ref());
-                    let author_display = book_author_display(
-                        metadata.and_then(|value| value.author.as_deref()),
-                        metadata.and_then(|value| value.authors.as_deref()),
-                    );
-                    AudiobookshelfBook {
-                        updated_at_ms: x.updated_at_ms.unwrap_or(0),
-                        added_at_ms: x.added_at_ms.filter(|ms| *ms > 0),
-                        author_sort_key: author_display
-                            .as_deref()
-                            .map(first_listed_author_sort_key)
-                            .unwrap_or_default(),
-                        title: x
-                            .title
-                            .or_else(|| metadata.and_then(|value| value.title.clone()))
-                            .map(|t| display(&t))
-                            .unwrap_or_default(),
-                        cover_path: x.cover_path.or_else(|| {
-                            x.media.as_ref().and_then(|media| media.cover_path.clone())
-                        }),
-                        library_item_id: x.library_item_id,
-                        author_display,
-                        duration_seconds: x
-                            .media
-                            .as_ref()
-                            .and_then(|media| media.duration)
-                            .unwrap_or(0.0),
-                        narrator: metadata
-                            .and_then(|value| value.narrator.clone())
-                            .map(|n| display(&n)),
-                        published_year: metadata.and_then(|value| value.published_year.clone()),
-                        genres: metadata
-                            .and_then(|value| value.genres.as_deref())
-                            .unwrap_or_default()
-                            .iter()
-                            .map(|g| display(g))
-                            .collect(),
-                        description: metadata
-                            .and_then(|value| value.description.clone())
-                            .map(|d| display(&d)),
-                        series_name: metadata
-                            .and_then(|value| value.series_name.clone())
-                            .map(|n| display(&n)),
-                        chapters: Vec::new(),
-                        audio_files: Vec::new(),
-                    }
-                })
-                .collect(),
+            items: response.results.into_iter().map(book_from_wire).collect(),
         })
     }
     fn book_detail(
