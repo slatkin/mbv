@@ -18,7 +18,7 @@
 
 ## 4. GUI Core Search Store, Grouped Frame & Destination Settlement (`mbv-gui` core/bridge)
 
-- [ ] 4.1 Extend Find in Library destination settlement in `crates/mbv-gui/src/gui_core/gui_library/find.rs`, `find/music.rs`, and `find/other.rs`:
+- [x] 4.1 Extend Find in Library destination settlement in `crates/mbv-gui/src/gui_core/gui_library/find.rs`, `find/music.rs`, and `find/other.rs`:
   - `find/music.rs`: before `settled_miss()`, return `FindStep::Waiting` while a cold Subsonic (`!music_groups_landed`) or Emby Music root listing has not landed (or `Failed` on root load failure); for a Subsonic multi-disc track miss where `song.parent` was a disc subfolder, resolve `disc_folder -> album_folder` once via `directory_parent` and re-settle.
   - `find/other.rs::settle_podcasts`: for `episode_id: None`, return `FindStep::Failed` when `effective_count == Some(0)` (Invariant 45), else open the show band and reveal `PodcastGroupKey::row_of(&show_id)` with `expand: true`.
   - `find/other.rs::settle_feeds`: for `FeedSubscription`, wait while `state.loading`, set `GuiCollectionSet::Checked(vec![feed_url])`, focus the first displayed entry in `feeds_projection`'s active `GuiListSort`, or clear `picked_entry` and return `FindStep::Settled` (clearing any active `/` filter) when the subscription has 0 entries.
