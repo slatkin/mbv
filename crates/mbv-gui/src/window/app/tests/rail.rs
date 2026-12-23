@@ -15,7 +15,7 @@ use mbv_config::GuiPanelWidths;
 
 use super::super::SnapcastToggleFacts;
 use super::super::render::{
-    LibraryRail, PlaybackPanel, QueueFacts, library_column, library_playback_panel, queue_column,
+    LibraryRail, QueueFacts, library_column, library_playback_panel, queue_column,
 };
 use super::super::views::{MiniView, RailFacts, library_rail_shows, queue_rail_shows};
 use crate::art::GuiArtRef;
@@ -240,7 +240,7 @@ fn window_contexts() -> Sections {
 struct ColumnProps {
     mount: bool,
     mini_browse: bool,
-    playback_panel: PlaybackPanel,
+    playback_panel: Option<LayoutSize>,
     playing: bool,
 }
 
@@ -268,7 +268,7 @@ fn column_app(props: ColumnProps) -> Element {
     });
     rsx! {
         div { class: "flex h-full min-h-0 w-full min-w-0 flex-col",
-            {library_playback_panel(props.playback_panel, false)}
+            {library_playback_panel(props.playback_panel)}
             div { class: "flex min-h-0 w-full min-w-0 flex-1",
                 {library_column(
                     true,
@@ -362,7 +362,7 @@ fn the_rail_paints_beside_the_library_column() {
     let doc = built_column(ColumnProps {
         mount: true,
         mini_browse: true,
-        playback_panel: PlaybackPanel::LibraryColumn(TALL),
+        playback_panel: Some(TALL),
         playing: false,
     });
 
@@ -382,12 +382,12 @@ fn the_rail_paints_beside_the_library_column() {
 /// paints neither while nothing is loaded or while the Queue column paints it.
 /// The pair is (strip painted, stage painted).
 #[rstest::rstest]
-#[case::the_only_column(PlaybackPanel::LibraryColumn(TALL), true, (false, true))]
-#[case::a_short_container(PlaybackPanel::LibraryColumn(SHORT), true, (true, false))]
-#[case::nothing_loaded(PlaybackPanel::LibraryColumn(TALL), false, (false, false))]
-#[case::the_queue_column_paints_it(PlaybackPanel::QueueColumn, true, (false, false))]
+#[case::the_only_column(Some(TALL), true, (false, true))]
+#[case::a_short_container(Some(SHORT), true, (true, false))]
+#[case::nothing_loaded(Some(TALL), false, (false, false))]
+#[case::the_queue_column_paints_it(None, true, (false, false))]
 fn the_library_column_paints_the_playback_panel_while_the_queue_column_is_hidden(
-    #[case] playback_panel: PlaybackPanel,
+    #[case] playback_panel: Option<LayoutSize>,
     #[case] playing: bool,
     #[case] expected: (bool, bool),
 ) {

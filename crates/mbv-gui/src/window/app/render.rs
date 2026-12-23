@@ -108,33 +108,16 @@ pub(super) struct LibraryRail {
     pub(super) fallback_height: f32,
 }
 
-/// Which column paints the playback panel (`queue-playback-panel` *The Library
-/// playback panel renders exactly when the queue column is hidden*): the Queue
-/// column paints it whenever it shows, and the window root paints it for the
-/// Library column while that is the window's only column.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) enum PlaybackPanel {
-    /// A Queue column shows, and paints the panel itself.
-    QueueColumn,
-    /// No Queue column shows: the root paints the panel first in the window,
-    /// above the header and the rail, where the Queue column paints its own, at
-    /// the size the Queue column would paint it in this container (user report
-    /// 2026-12-23: the panel moved when the library showed).
-    LibraryColumn(LayoutSize),
-}
-
 /// The playback panel the window root paints for the Library column: the panel
-/// while [`PlaybackPanel::LibraryColumn`] holds and no Settings screen takes
-/// the row, and nothing otherwise.
-pub(super) fn library_playback_panel(
-    playback_panel: PlaybackPanel,
-    settings_open: bool,
-) -> Element {
-    match playback_panel {
-        PlaybackPanel::LibraryColumn(container) if !settings_open => rsx! {
+/// over `container` while that is `Some` — exactly when the window root paints
+/// the Library column's panel (queue column hidden, no Settings screen) — and
+/// nothing otherwise.
+pub(super) fn library_playback_panel(container: Option<LayoutSize>) -> Element {
+    match container {
+        Some(container) => rsx! {
             LibraryPlaybackPanel { container }
         },
-        PlaybackPanel::LibraryColumn(_) | PlaybackPanel::QueueColumn => rsx! {},
+        None => rsx! {},
     }
 }
 

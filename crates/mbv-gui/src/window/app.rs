@@ -55,8 +55,8 @@ use drain::{Drain, use_window_drain};
 use key_router::window_key_router;
 use pinned_pick::use_pinned_pick_effects;
 use render::{
-    LibraryRail, PlaybackPanel, QueueFacts, SlotScreen, library_column, library_playback_panel,
-    overlay_layer, queue_column, queue_divider, top_bar, top_bar_props,
+    LibraryRail, QueueFacts, SlotScreen, library_column, library_playback_panel, overlay_layer,
+    queue_column, queue_divider, top_bar, top_bar_props,
 };
 use views::{
     MiniView, destination_pressed, header_facts, header_screen, library_column_shows,
@@ -430,14 +430,10 @@ pub fn App() -> Element {
     // the Queue column paints it, so it measures the same height the Queue
     // column's panel container has: the whole root column (user report
     // 2026-12-23: the panel moved when the library showed).
-    let playback_panel = if queue_visible {
-        PlaybackPanel::QueueColumn
-    } else {
-        PlaybackPanel::LibraryColumn(LayoutSize {
-            height: root_height.cloned().unwrap_or(container_size.height),
-            ..container_size
-        })
-    };
+    let playback_panel = (!queue_visible && !settings_open).then(|| LayoutSize {
+        height: root_height.cloned().unwrap_or(container_size.height),
+        ..container_size
+    });
     // The global header's facts (design D7) and its press (design D8): the
     // header reports which destination it opened, and the window flips the
     // same view the panel row reads. The active facts the press reads are this
@@ -644,7 +640,7 @@ pub fn App() -> Element {
                     // *The Library playback panel renders exactly when the queue
                     // column is hidden*): first in the window, above the header
                     // and the rail, where the Queue column paints its own.
-                    {library_playback_panel(playback_panel, settings_open)}
+                    {library_playback_panel(playback_panel)}
                     if !top_bar_in_library && !top_bar_in_queue {
                         {top_bar(
                             !header_hidden,
