@@ -28,6 +28,7 @@
 //! frame the card mounts and writes the field's highlight into the window's list
 //! state, which is the pick the list paints.
 
+use dioxus_html::input_data::MouseButton;
 use dioxus_native::prelude::*;
 use mbv_ui_model::search_sidebar::{SearchScope, SearchService};
 
@@ -329,7 +330,8 @@ const SCOPE_TRIGGER_WIDTH_PX: u32 = 36;
 /// no word — the Service's own mark, or the neutral `All` icon, and a chevron —
 /// so the joined row keeps the field's room; its accessible name and tooltip
 /// carry the words. A press is the pointer's alone: no chord opens the menu, so
-/// the window's keys stay the field's.
+/// the window's keys stay the field's, and only the primary button is the
+/// trigger's press — a right press is the window's own context gesture.
 fn scope_trigger(library: &LibraryState, scope: SearchScope, open: bool) -> Element {
     let label = match scope {
         SearchScope::All => "Search: All".to_owned(),
@@ -346,6 +348,12 @@ fn scope_trigger(library: &LibraryState, scope: SearchScope, open: bool) -> Elem
             "aria-expanded": open.to_string(),
             title: "{label}",
             onpointerdown: move |event: PointerEvent| {
+                // Only the primary button is the trigger's own press: a right
+                // press is the window's context gesture, and a control must
+                // never do a left press's work.
+                if !matches!(event.data.trigger_button(), Some(MouseButton::Primary)) {
+                    return;
+                }
                 event.stop_propagation();
                 press_library.mark_search_scope_press();
             },
