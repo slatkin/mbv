@@ -500,16 +500,19 @@ fn paint_search_field(library: &LibraryState, query: &str) -> Element {
 /// rows a step at a time, so the dropdown opens on its first row and an arrow
 /// that stays inside the card moves no offset.
 ///
-/// The card hangs from the control's trailing edge and keeps a 320 px floor
-/// (change `expand-global-search-services` design D5): a result's title,
-/// subtitle, and Group heading are wider than the 220 px combo, so a card cut
-/// to the combo would clip them, and a card anchored at its leading edge would
-/// run past the window's right edge — the control sits at the bar's end.
+/// The card is exactly as wide as the search field it hangs under (user report
+/// 2026-12-23): it takes the field's own width ([`COMBO_WIDTH_PX`]) and its
+/// trailing edge, so the box is the same for every result set and every scroll
+/// position. A width the layout derived from the rows (`min-width`, `auto`,
+/// `max-content`, or `fit-content`) grew the card to its widest row, so long
+/// titles, subtitles, and Group headings resized the dropdown as the list moved.
+/// A cut to the field's width can never run past the window's right edge, because
+/// the control sits at the bar's end.
 fn paint_search_results(list: &SectionRef<GuiListFrame>) -> Element {
     rsx! {
         div {
             class: "absolute flex flex-col",
-            style: "right: 0; min-width: 320px; top: calc(100% + 4px); height: {RESULTS_HEIGHT_PX}px; overflow: hidden; z-index: 35; {SEARCH_CARD_STYLE}",
+            style: "right: 0; width: {COMBO_WIDTH_PX}px; top: calc(100% + 4px); height: {RESULTS_HEIGHT_PX}px; overflow: hidden; z-index: 35; {SEARCH_CARD_STYLE}",
             "data-library-search-results": "",
             role: "listbox",
             LibraryListView { section: list.clone(), keep_pick_in_view: true }
