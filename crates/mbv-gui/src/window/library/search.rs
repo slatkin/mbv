@@ -27,7 +27,7 @@ use std::time::Duration;
 use dioxus_native::prelude::*;
 use mbv_ui_model::search_sidebar::SearchScope;
 
-use crate::bridge::frame::list::{GuiListFrame, GuiListRowFrame, GuiRowRole};
+use crate::bridge::frame::list::{GuiListFrame, GuiRowRole};
 use crate::bridge::library::GuiLibraryCommand;
 use crate::window::clock::TimerId;
 
@@ -264,11 +264,7 @@ impl LibraryState {
     /// way the key activation does — the pending send goes, the field clears
     /// with the scope back to `All`, and the control collapses.
     pub fn reset_search_from_core(&self) {
-        self.cancel_search_send();
-        self.retract_search_scope_press();
-        let mut search = self.search;
-        search.set(initial_library_search());
-        self.collapse_search();
+        self.reset_search_field();
     }
 
     /// The field lost the keyboard: a press took the focus elsewhere (the
@@ -324,11 +320,7 @@ impl LibraryState {
     /// clears the scope back to every Service (design D5): a dismissed search
     /// keeps nothing, so the next one starts wide.
     pub fn close_library_search(&self) {
-        self.cancel_search_send();
-        self.retract_search_scope_press();
-        let mut search = self.search;
-        search.set(initial_library_search());
-        self.collapse_search();
+        self.reset_search_field();
         self.link.library(GuiLibraryCommand::SearchClose);
     }
 
@@ -354,24 +346,24 @@ impl LibraryState {
         let Some(search) = search else {
             return;
         };
-        let results: Vec<&GuiListRowFrame> = search
-            .rows
-            .iter()
-            .filter(|row| row.role == GuiRowRole::Leaf)
-            .collect();
-        if results.is_empty() {
+        let leaves = || {
+            search
+                .rows
+                .iter()
+                .filter(|row| row.role == GuiRowRole::Leaf)
+        };
+        let count = leaves().count();
+        if count == 0 {
             return;
         }
         let held = self.search.peek().highlight.clone();
-        let at = results
-            .iter()
-            .position(|row| Some(row.key.as_str()) == held.as_deref());
+        let at = leaves().position(|row| Some(row.key.as_str()) == held.as_deref());
         let next = match at {
             None => {
                 if step > 0 {
                     0
                 } else {
-                    results.len() - 1
+                    count - 1
                 }
             }
             Some(at) => {
@@ -380,11 +372,12 @@ impl LibraryState {
                 } else {
                     at.saturating_sub(step.unsigned_abs() as usize)
                 };
-                moved.min(results.len() - 1)
+                moved.min(count - 1)
             }
         };
-        let row = results[next];
-        self.set_search_highlight(Some(row.key.as_str().to_owned()));
+        if let Some(row) = leaves().nth(next) {
+            self.set_search_highlight(Some(row.key.as_str().to_owned()));
+        }
     }
 
     /// Activate the found row (design D12, row 12.1): Enter on the highlight,
@@ -395,11 +388,7 @@ impl LibraryState {
     /// reset clears the query, the highlight, and the scope back to every
     /// Service (design D5).
     pub fn activate_search_row(&self, list: &crate::bridge::frame::list::GuiListId, key: &str) {
-        self.cancel_search_send();
-        self.retract_search_scope_press();
-        let mut search = self.search;
-        search.set(initial_library_search());
-        self.collapse_search();
+        self.reset_search_field();
         self.link.list(crate::bridge::intent::GuiListIntent::new(
             list.clone(),
             crate::bridge::intent::GuiListAct::Activate(
@@ -422,6 +411,19 @@ impl LibraryState {
         {
             self.activate_search_row(&search.id, row.key.as_str());
         }
+    }
+
+    /// Reset the field to its fresh state (design D3, step 2; D5): the pending
+    /// send goes, the trigger's press guard is retracted, the field clears with
+    /// its scope back to every Service, and the control collapses to its icon.
+    /// Every dismissal of the field — the Esc close, a result's activation, and
+    /// the core's reset epoch — resets it here.
+    fn reset_search_field(&self) {
+        self.cancel_search_send();
+        self.retract_search_scope_press();
+        let mut search = self.search;
+        search.set(initial_library_search());
+        self.collapse_search();
     }
 
     /// Retract the trigger's press guard, if it is armed (design D5): the
