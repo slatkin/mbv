@@ -7,6 +7,12 @@
 //! them. The results paint through LIBRARY LIST (`gui-component-architecture`
 //! task 6.4c), so the rows, their fill, and the notices are that level's
 //! contracts. No test opens a window, sleeps, or reaches the core.
+//!
+//! The scope combo (change `expand-global-search-services` design D5) is this
+//! control's own: the tests own what it paints for one Service and for two, the
+//! icon-only trigger's accessible name, the scope menu's place beside the slide
+//! box that clips the field, and the two facts the store answers to — the core's
+//! reset epoch and a Service that leaves the searchable set.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -16,25 +22,37 @@ use blitz_dom::Document as _;
 use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
+use mbv_ui_model::search_sidebar::{SearchScope, SearchService};
 
 use super::LibrarySearchControl;
+use crate::bridge::frame::library::GuiLibrarySection;
+use crate::bridge::frame::list::{
+    GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListRefreshFrame,
+    GuiListRowFrame, GuiListShape, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
-use crate::window::sections::Sections;
+use crate::window::sections::{SectionRef, Sections};
+use crate::window::test_fixture::{MountedBoxes, attribute_values, marked_texts, marked_values};
 
-/// The context handles the root hands the test: the Library store and the
-/// conditional-mount toggle the unmount test drives.
-type FixtureHandles = (LibraryState, Signal<bool>);
+/// The context handles the root hands the test: the Library store, the section
+/// store the test writes the core's frames through, and the conditional-mount
+/// toggle the unmount test drives.
+struct Handles {
+    state: LibraryState,
+    sections: Sections,
+    show: Signal<bool>,
+}
 
 /// The harness's props: the mock core sender and the handle the test reads the
 /// store through.
 #[derive(Clone)]
 struct FixtureProps {
     sender: mpsc::Sender<CoreInput>,
-    handle: Rc<RefCell<Option<FixtureHandles>>>,
+    handle: Rc<RefCell<Option<Handles>>>,
 }
 
 /// The root: provides the Library store over the mock core link and paints the
@@ -50,12 +68,16 @@ fn control_app(props: FixtureProps) -> Element {
     provide_context(lists);
     let list_sender = sender.clone();
     provide_context(CoreLink::new(list_sender));
+    // The section store the Search facts ride: the Library store holds it, and
+    // the test keeps its own handle to write a batch's frames through.
+    let sections = use_hook(Sections::new);
+    let section_handle = sections.clone();
     let state = use_hook(move || {
         // The playhead position the Search state reads: none — the tests hold
         // it at 0.
         let playhead_position = Memo::new(|| 0.0);
         LibraryState::new(
-            Sections::new(),
+            sections,
             CoreLink::new(sender),
             playhead_position,
             Arc::clone(&clock),
@@ -63,7 +85,11 @@ fn control_app(props: FixtureProps) -> Element {
     });
     provide_context(state.clone());
     let show = use_signal(|| true);
-    handle.borrow_mut().replace((state, show));
+    handle.borrow_mut().replace(Handles {
+        state,
+        sections: section_handle,
+        show,
+    });
     if show.cloned() {
         rsx! {
             LibrarySearchControl {}
@@ -73,9 +99,115 @@ fn control_app(props: FixtureProps) -> Element {
     }
 }
 
+/// The carried Library section: the Services the Search may ask, the reset
+/// epoch the core bumps on an activation, and the shown destination's list. No
+/// other fact of the section is this control's, so the rest is empty.
+fn library_section(searchable: Vec<SearchService>) -> GuiLibrarySection {
+    GuiLibrarySection {
+        list: GuiListFrame {
+            id: GuiListId::new("library"),
+            shape: GuiListShape::Flat,
+            selected: None,
+            header: Box::new(GuiListHeaderFrame {
+                heading: GuiListHeadingFrame::Title("Music".to_owned()),
+                sort: None,
+                layout: None,
+                columns: Vec::new(),
+                choices: Vec::new(),
+                filter: None,
+                refresh: GuiListRefreshFrame::None,
+                view_switch: None,
+            }),
+            rows: Vec::new().into(),
+            letters: None,
+            notice: None,
+            open_seed: None,
+            reveal: None,
+        },
+        hero: None,
+        summary: None,
+        tabs: Vec::new(),
+        current_tab: None,
+        home_active: false,
+        reveal_panel: 0,
+        searchable_services: searchable,
+        search_reset_epoch: 0,
+        find_clear_filter_id: 0,
+        rail_pins: Vec::new(),
+    }
+}
+
+/// The two Services the scoped combo tests search: the narrowest set that
+/// carries a scope choice.
+fn two_services() -> Vec<SearchService> {
+    vec![SearchService::Emby, SearchService::Feeds]
+}
+
+/// One row of a results frame: the identity, the role, and the title the row
+/// paints.
+fn row(key: &str, role: GuiRowRole, title: &str) -> GuiListRowFrame {
+    GuiListRowFrame {
+        key: GuiRowKey::new(key),
+        role,
+        depth: 0,
+        cells: GuiRowCellsFrame {
+            number: None,
+            title: title.to_owned(),
+            subtitle: None,
+            facts: Vec::new(),
+            trailing: None,
+        },
+        columns: Vec::new(),
+        description: None,
+        play: None,
+        playing: false,
+        span: None,
+        art: None,
+        expandable: false,
+        date_added: None,
+        hover_actions: GuiRowActionsFrame {
+            actions: Vec::new(),
+            toggle: false,
+        },
+    }
+}
+
+/// The results frame a grouped Search body arrives in: a Group heading over two
+/// results, then the gap a body paints between two sections. Only the `Leaf`
+/// rows are results.
+fn grouped_results() -> GuiListFrame {
+    GuiListFrame {
+        id: GuiListId::new("search"),
+        shape: GuiListShape::Flat,
+        selected: None,
+        header: Box::new(GuiListHeaderFrame {
+            heading: GuiListHeadingFrame::Title(String::new()),
+            sort: None,
+            layout: None,
+            columns: Vec::new(),
+            choices: Vec::new(),
+            filter: None,
+            refresh: GuiListRefreshFrame::None,
+            view_switch: None,
+        }),
+        rows: vec![
+            row("group:music", GuiRowRole::Heading, "Music"),
+            row("result:one", GuiRowRole::Leaf, "One"),
+            row("result:two", GuiRowRole::Leaf, "Two"),
+            row("gap", GuiRowRole::Spacer, ""),
+        ]
+        .into(),
+        letters: None,
+        notice: None,
+        open_seed: None,
+        reveal: None,
+    }
+}
+
 struct Fixture {
     doc: DioxusDocument,
     state: LibraryState,
+    sections: Sections,
     show: Signal<bool>,
     /// The mock core channel's receiver, held so the link's sends land.
     _receiver: mpsc::Receiver<CoreInput>,
@@ -104,6 +236,66 @@ impl Fixture {
     fn presents(&self, selector: &str) -> bool {
         matches!(self.doc.inner().query_selector(selector), Ok(Some(_)))
     }
+
+    /// The `attribute` values the painted tree carries, in paint order.
+    fn values(&self, attribute: &str) -> Vec<String> {
+        attribute_values(&self.doc, attribute)
+    }
+
+    /// Whether the control paints a box whose inline style names `width`: the
+    /// slide box carries the expansion's width there.
+    fn paints_width(&self, width: u32) -> bool {
+        self.values("style")
+            .iter()
+            .any(|style| style.contains(&format!("width: {width}px;")))
+    }
+
+    /// Write the carried Library section, as the core's batch would.
+    fn write_section(&mut self, section: GuiLibrarySection) {
+        let mut sections = self.sections.clone();
+        self.in_runtime(move || sections.library.set(Some(SectionRef::new(section))));
+    }
+
+    /// Write the carried Search results frame, as the core's batch would.
+    fn write_search(&mut self, frame: GuiListFrame) {
+        let mut sections = self.sections.clone();
+        self.in_runtime(move || sections.search.set(Some(SectionRef::new(frame))));
+    }
+
+    /// Lay the painted tree out, then let the rows a measured scroller reveals
+    /// land.
+    fn lay_out(&mut self) {
+        self.doc.lay_out();
+        self.poll_until_idle();
+    }
+}
+
+/// Whether the node `selector` names sits under an ancestor that carries
+/// `attribute`, and — where `word` is named — carries it among the value's
+/// words. The control's own marker holds the scope menu; the slide box's
+/// `overflow-hidden` class must not.
+fn nested_under(doc: &DioxusDocument, selector: &str, attribute: &str, word: Option<&str>) -> bool {
+    let dom = doc.inner();
+    let Ok(Some(node)) = dom.query_selector(selector) else {
+        return false;
+    };
+    let Some(node) = dom.get_node(node) else {
+        return false;
+    };
+    let mut ancestor = node.parent_node();
+    while let Some(current) = ancestor {
+        let held = current.attr(attribute.into());
+        let carries = match (held, word) {
+            (Some(_), None) => true,
+            (Some(value), Some(word)) => value.split_whitespace().any(|part| part == word),
+            (None, _) => false,
+        };
+        if carries {
+            return true;
+        }
+        ancestor = current.parent_node();
+    }
+    false
 }
 
 /// Build the document over the control and let its first render and effects
@@ -132,24 +324,35 @@ fn built() -> Fixture {
                     ".flex-none { flex: none; }",
                     ".items-center { align-items: center; }",
                     ".justify-center { justify-content: center; }",
+                    ".min-h-0 { min-height: 0; }",
                     ".min-w-0 { min-width: 0; }",
+                    ".h-full { height: 100%; }",
                     ".overflow-hidden { overflow: hidden; }",
                     ".relative { position: relative; }",
                     ".absolute { position: absolute; }",
                     ".z-20 { z-index: 20; }",
+                    // The scope combo's own look, which `assets/app.css` sets:
+                    // the joined trigger beside the field it labels.
+                    "[data-search-scope-combo] { display: flex; width: 100%; }",
+                    "[data-library-search-scope] { width: 36px; height: 28px; }",
                 )),
             ],
             ..DocumentConfig::default()
         },
     );
     doc.initial_build();
-    let (state, show) = handle
+    let Handles {
+        state,
+        sections,
+        show,
+    } = handle
         .borrow_mut()
         .take()
         .expect("the root handed the store over");
     let mut fixture = Fixture {
         doc,
         state,
+        sections,
         show,
         _receiver: receiver,
     };
@@ -266,4 +469,228 @@ fn unmounting_the_control_retracts_the_mount_and_focus_facts() {
     let held = fixture.state.search.peek().clone();
     assert!(!held.mounted);
     assert!(!held.focused);
+}
+
+/// Contract (change `expand-global-search-services` design D5): one searchable
+/// Service leaves nothing to pick between, so the expanded control paints the
+/// field alone, in its own 220 px, with no scope trigger and no menu.
+#[test]
+fn one_searchable_service_paints_no_scope_trigger() {
+    let mut fixture = built();
+    fixture.write_section(library_section(vec![SearchService::Emby]));
+
+    let state = fixture.state.clone();
+    fixture.in_runtime(move || state.expand_search());
+
+    assert!(
+        fixture.presents("[data-library-search-input]"),
+        "the field paints"
+    );
+    assert!(
+        !fixture.presents("[data-library-search-scope]"),
+        "one Service offers no scope pick, so no trigger paints"
+    );
+    assert!(
+        !fixture.presents("[data-search-scope-combo]"),
+        "the field paints unwrapped, as before the scope existed"
+    );
+    assert!(
+        fixture.paints_width(220),
+        "the unscoped expansion keeps its 220 px"
+    );
+}
+
+/// Contract (change `expand-global-search-services` design D5): two searchable
+/// Services carry a scope choice, so the expanded control joins an icon-only
+/// trigger to the field's leading edge and takes the trigger's room on top of
+/// the field's 220 px. The trigger paints the mark and no word — its accessible
+/// name and tooltip carry the pick — and nothing in the bar's search control
+/// paints the Library header's own mark hook.
+#[test]
+fn two_searchable_services_paint_the_icon_only_scope_trigger() {
+    let mut fixture = built();
+    fixture.write_section(library_section(two_services()));
+
+    let state = fixture.state.clone();
+    fixture.in_runtime(move || state.expand_search());
+
+    assert!(
+        fixture.presents("[data-search-scope-combo] [data-library-search-scope]"),
+        "the trigger joins the field in the expanded combo"
+    );
+    assert_eq!(
+        marked_values(&fixture.doc, "data-library-search-scope", "aria-label"),
+        ["Search: All"],
+        "the trigger's accessible name carries the pick the icon shows"
+    );
+    assert_eq!(
+        marked_values(&fixture.doc, "data-library-search-scope", "title"),
+        ["Search: All"],
+        "the trigger's tooltip names the same pick"
+    );
+    assert_eq!(
+        marked_texts(&fixture.doc, "data-library-search-scope"),
+        [""],
+        "the trigger paints no text label, only its marks"
+    );
+    assert!(
+        !fixture.presents("[data-library-search] [data-library-list-mark]"),
+        "the top bar's search control paints no Library header mark"
+    );
+    assert!(
+        fixture.paints_width(256),
+        "the scoped expansion takes the trigger's 36 px on top of the field's 220"
+    );
+}
+
+/// Contract (change `expand-global-search-services` design D5): the trigger's
+/// press opens the scope menu, which paints outside the slide box that clips
+/// the field and lists `All` and every searchable Service under their own marks.
+/// A Service's label is its display name, so Feeds reads `Feeds`, not `RSS`.
+#[test]
+fn the_scope_trigger_opens_a_menu_beside_the_slide_box() {
+    let mut fixture = built();
+    fixture.write_section(library_section(two_services()));
+
+    let state = fixture.state.clone();
+    fixture.in_runtime(move || {
+        state.expand_search();
+        state.focus_search_field();
+        state.mark_search_scope_press();
+        state.toggle_search_scope_menu();
+    });
+
+    assert!(
+        fixture.presents("[data-search-scope-menu]"),
+        "the trigger's press paints the scope menu"
+    );
+    assert_eq!(
+        marked_texts(&fixture.doc, "data-menu-label-text"),
+        ["All", "Emby", "Feeds"],
+        "the menu lists All and every searchable Service in the core's order"
+    );
+    assert_eq!(
+        marked_values(&fixture.doc, "data-menu-mark", "data-menu-mark-checked"),
+        ["true", "false", "false"],
+        "the menu marks the pick the control holds, which is All"
+    );
+    assert!(
+        nested_under(
+            &fixture.doc,
+            "[data-search-scope-menu]",
+            "data-library-search",
+            None
+        ),
+        "the menu hangs off the search control"
+    );
+    assert!(
+        !nested_under(
+            &fixture.doc,
+            "[data-search-scope-menu]",
+            "class",
+            Some("overflow-hidden")
+        ),
+        "the menu must not sit in the slide box, which would clip it to the combo"
+    );
+}
+
+/// Contract (change `expand-global-search-services` design D5): a grouped
+/// results body paints its Group heading and its result rows, and the initial
+/// highlight lands on the first `Leaf` — a `Heading` takes no press, so the
+/// arrows must never start on one.
+#[test]
+fn grouped_results_highlight_their_first_leaf() {
+    let mut fixture = built();
+    fixture.write_section(library_section(two_services()));
+    fixture.write_search(grouped_results());
+
+    let state = fixture.state.clone();
+    fixture.in_runtime(move || state.expand_search());
+    fixture.lay_out();
+
+    assert!(
+        fixture.presents("[data-library-search-results] [data-list-row=\"heading\"]"),
+        "the grouped body's Group heading paints"
+    );
+    assert!(
+        fixture.presents("[data-library-search-results] [data-list-row=\"leaf\"]"),
+        "the results paint under it"
+    );
+    assert_eq!(
+        fixture.state.search.peek().highlight.as_deref(),
+        Some("result:one"),
+        "the highlight lands on the first result"
+    );
+    assert_eq!(
+        marked_values(&fixture.doc, "data-list-selected", "data-list-row"),
+        ["leaf"],
+        "the picked row is a result, never the heading above it"
+    );
+}
+
+/// Contract (change `expand-global-search-services` design D5): a result
+/// activation the core answers — a mouse press takes this path, since the press
+/// never reaches the control's own activation — bumps the carried epoch, and the
+/// control then collapses to its icon, clears the query, and returns the scope to
+/// `All`.
+#[test]
+fn the_core_reset_epoch_collapses_the_search() {
+    let mut fixture = built();
+    fixture.write_section(library_section(two_services()));
+
+    let state = fixture.state.clone();
+    fixture.in_runtime(move || {
+        state.expand_search();
+        state.focus_search_field();
+        state.set_search_query("album".to_owned());
+        state.set_search_scope(SearchScope::Service(SearchService::Feeds));
+    });
+    assert!(
+        fixture.presents("[data-library-search-input]"),
+        "the expanded field paints before the activation"
+    );
+
+    let mut section = library_section(two_services());
+    section.search_reset_epoch = 1;
+    fixture.write_section(section);
+
+    assert!(
+        !fixture.presents("[data-library-search-input]"),
+        "the reset collapses the field back to the icon"
+    );
+    assert!(
+        fixture.presents("[data-library-search-control]"),
+        "the icon paints again"
+    );
+    let held = fixture.state.search.peek().clone();
+    assert!(held.query.is_empty(), "the query clears");
+    assert_eq!(held.scope, SearchScope::All, "the scope returns to All");
+}
+
+/// Contract (change `expand-global-search-services` design D5): a Service that
+/// leaves the searchable set narrows a Search the core can no longer run, so the
+/// control returns the scope to `All` — the next query asks every Service that
+/// is left, and the trigger names `All`.
+#[test]
+fn a_service_that_leaves_the_search_returns_the_scope_to_all() {
+    let mut fixture = built();
+    fixture.write_section(library_section(two_services()));
+
+    let state = fixture.state.clone();
+    fixture.in_runtime(move || {
+        state.expand_search();
+        state.set_search_scope(SearchScope::Service(SearchService::Feeds));
+    });
+    assert_eq!(
+        fixture.state.search.peek().scope,
+        SearchScope::Service(SearchService::Feeds)
+    );
+
+    fixture.write_section(library_section(vec![SearchService::Emby]));
+
+    assert_eq!(
+        fixture.state.search.peek().scope,
+        SearchScope::All,
+        "the picked Feeds left the searchable set, so the scope returns to All"
+    );
 }

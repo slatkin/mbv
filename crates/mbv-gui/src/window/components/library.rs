@@ -238,6 +238,32 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
         }
     });
 
+    // The Find in Library clear (change `expand-global-search-services` design
+    // D5): a request that settles naming no row to reveal — a Feed
+    // subscription whose destination holds no entry — bumps
+    // `find_clear_filter_id`, so the window clears the `/` filter that would
+    // hide the row the request could not reveal. The first value seen only
+    // sets the baseline, so a panel that opens over an id it did not cause
+    // clears no filter, and the counter is monotonic, so an id the panel
+    // already answered clears nothing twice.
+    let clear_watch = library.sections.library;
+    let mut last_clear_filter_id: Signal<Option<u64>> = use_signal(|| None);
+    let clear_lists = lists.clone();
+    use_effect(move || {
+        let Some(section) = clear_watch.cloned() else {
+            return;
+        };
+        let seen = section.find_clear_filter_id;
+        let previous = *last_clear_filter_id.peek();
+        if previous == Some(seen) {
+            return;
+        }
+        last_clear_filter_id.set(Some(seen));
+        if previous.is_some_and(|previous| seen > previous) {
+            clear_lists.close_filter(&section.list.id);
+        }
+    });
+
     // Whether the arrangement paints the Hero pane beside the list.
     let arrangement = props.arrangement;
     let wide = arrangement == GuiArrangement::Wide;

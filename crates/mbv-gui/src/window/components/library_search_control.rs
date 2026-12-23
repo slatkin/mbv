@@ -7,6 +7,13 @@
 //! non-empty query keeps it open. The results open downward under the control —
 //! the bar sits at the window's top edge.
 //!
+//! A Global Search that may ask more than one Service carries a scope
+//! (change `expand-global-search-services` design D5): the expanded control
+//! then joins an icon-only scope trigger to the field's leading edge, and the
+//! trigger opens the scope menu — `All` and one row per searchable Service —
+//! as a popover of the control's own. The trigger and its menu live outside the
+//! slide box that clips the field, so neither is cut to the box's width.
+//!
 //! The field's mount, focus, and highlight facts are the store's
 //! (`window/library/search.rs`), and the expansion is the store's
 //! `search_expanded` fact (`window/library/state.rs`). The control mounts the
@@ -22,17 +29,23 @@
 //! state, which is the pick the list paints.
 
 use dioxus_native::prelude::*;
+use mbv_ui_model::search_sidebar::{SearchScope, SearchService};
 
-use crate::bridge::frame::list::{GuiListFrame, GuiRowKey};
+use crate::bridge::frame::list::{GuiListFrame, GuiRowKey, GuiRowRole};
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook};
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
 use crate::window::components::list::LibraryListView;
 use crate::window::components::list::library::library_list_content_height;
+use crate::window::components::popup::PopupPlacement;
+use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag, MenuMark, MenuScope};
+use crate::window::components::popup::menu::{Menu, MenuLook};
+use crate::window::icons::ChevronDown;
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::sections::SectionRef;
+use crate::window::service_mark::{AllServicesIcon, SearchServiceMark, search_service_mark};
 
 #[cfg(test)]
 mod tests;
@@ -73,7 +86,9 @@ pub fn LibrarySearchControl() -> Element {
     // by id, never object identity, so a refresh keeps the held id. The read
     // subscribes to the Search section, so the effect re-runs when a frame
     // lands; the held id reads through `peek`, so the effect never re-runs
-    // on its own write.
+    // on its own write. Only a `Leaf` row is a result (change
+    // `expand-global-search-services` design D5): a grouped body's `Heading`
+    // and `Spacer` rows paint no press, so the highlight never lands on one.
     let highlight_library = library.clone();
     use_effect(move || {
         let Some(frame) = highlight_library.sections.search.cloned() else {
@@ -83,8 +98,12 @@ pub fn LibrarySearchControl() -> Element {
         if held.is_some_and(|held| frame.rows.iter().any(|row| row.key.as_str() == held)) {
             return;
         }
-        highlight_library
-            .set_search_highlight(frame.rows.first().map(|row| row.key.as_str().to_owned()));
+        let first = frame
+            .rows
+            .iter()
+            .find(|row| row.role == GuiRowRole::Leaf)
+            .map(|row| row.key.as_str().to_owned());
+        highlight_library.set_search_highlight(first);
     });
 
     // The field's text and the held highlight, read once per render. The
@@ -120,18 +139,88 @@ pub fn LibrarySearchControl() -> Element {
         pick_lists.select(&frame.id, held.map(GuiRowKey::new));
     });
 
+    // The Library section's Search facts (change `expand-global-search-services`
+    // design D5): the Services the core lets the Search ask, the epoch a result
+    // activation bumps, and the combo's own scope pick. A window that carries no
+    // section yet reads as no scope choice, so the combo paints the field alone.
+    let section = library.sections.library.cloned();
+    let searchable = section
+        .as_ref()
+        .map_or_else(Vec::new, |section| section.searchable_services.clone());
+    let reset_epoch = section
+        .as_ref()
+        .map_or(0, |section| section.search_reset_epoch);
+
+    // A result activation the core answered resets the field (design D5): a
+    // mouse press on a result takes this path, because the press never reaches
+    // the control's own activation, so the epoch is the one fact both the
+    // keyboard and the pointer raise. The first value seen only sets the
+    // baseline — mounting over an epoch the window did not cause resets
+    // nothing.
+    let mut last_reset_epoch = use_signal(|| reset_epoch);
+    let reset_library = library.clone();
+    use_effect(move || {
+        let epoch = reset_library
+            .sections
+            .library
+            .cloned()
+            .map_or(0, |section| section.search_reset_epoch);
+        let last = *last_reset_epoch.peek();
+        if epoch <= last {
+            return;
+        }
+        last_reset_epoch.set(epoch);
+        reset_library.reset_search_from_core();
+    });
+
+    // A chosen Service that leaves the searchable set narrows a Search the core
+    // can no longer run (design D5): the scope returns to `All`, so the next
+    // query asks every Service that is left. The pick runs the store's own
+    // write, so it closes the menu the Service's departure left open and
+    // carries the held query across, as a picked scope does.
+    let scope_library = library.clone();
+    use_effect(move || {
+        let searchable = scope_library
+            .sections
+            .library
+            .cloned()
+            .map_or_else(Vec::new, |section| section.searchable_services.clone());
+        let SearchScope::Service(service) = scope_library.search.read().scope else {
+            return;
+        };
+        if searchable.contains(&service) {
+            return;
+        }
+        scope_library.set_search_scope(SearchScope::All);
+    });
+
     // The expansion is read through a subscribed read (`peek` would arm no
     // re-render): the render paints the icon or the field on it.
     let expanded = library.ui.read().search_expanded;
     let field = expanded.then(|| paint_search_field(&library, &query));
     let expand_library = library.clone();
+    // The scope the combo paints (design D5): the store's pick, and whether its
+    // menu is up. The trigger sells the pick; the menu is the popover it opens.
+    let scope = search_state.scope;
+    let scope_menu_open = search_state.scope_menu_open;
+    // A Search that may ask two or more Services carries a scope choice, so the
+    // combo joins the trigger to the field and takes the room the trigger needs
+    // (design D5). One Service or none leaves the field alone: a pick between
+    // All and one Service picks nothing.
+    let scoped = searchable.len() >= 2;
+    let expanded_width = if scoped {
+        COMBO_WIDTH_PX + SCOPE_TRIGGER_WIDTH_PX
+    } else {
+        COMBO_WIDTH_PX
+    };
 
     // The one wrapper (design D9) is the positioning context the results
     // dropdown anchors to; it clips nothing, so the dropdown escapes the slide
     // box. The slide box inside it carries the width the expansion animates
     // (user request 2026-11-30): the box persists across both states, so its
     // width transition plays on the expansion and the collapse — the icon's
-    // one icon box while closed, the field's 220 px while open — and its overflow
+    // one icon box while closed, the field's 220 px while open, and the joined
+    // trigger's 36 px on top of that when the combo is scoped — and its overflow
     // clips the field the widening or narrowing box does not cover yet. The
     // width is definite in both states: a flex basis alone sizes the item but
     // leaves the bar's trailing group with the field's intrinsic (text) width,
@@ -139,6 +228,10 @@ pub fn LibrarySearchControl() -> Element {
     // short of the bar's right edge. The closed width is the bar's one icon box
     // (`--top-bar-icon-width`), the box the glyph inside it paints, so the slot
     // measures the same in both states.
+    //
+    // The scope menu hangs off the wrapper, beside the slide box and never
+    // inside it (design D5): the box clips everything it holds to its own
+    // width, so a menu mounted in it would be cut to the combo's 256 px.
     rsx! {
         div {
             class: "relative flex flex-none items-center",
@@ -146,12 +239,25 @@ pub fn LibrarySearchControl() -> Element {
             div {
                 class: "flex items-center overflow-hidden",
                 style: if expanded {
-                    "transition: width 160ms ease-out; flex: 0 1 220px; width: 220px; min-width: 0;"
+                    format!(
+                        "transition: width 160ms ease-out; flex: 0 1 {expanded_width}px; width: {expanded_width}px; min-width: 0;",
+                    )
                 } else {
                     "transition: width 160ms ease-out; flex: none; width: var(--top-bar-icon-width, 28px);"
+                        .to_owned()
                 },
                 if let Some(field) = field {
-                    {field}
+                    if scoped {
+                        div {
+                            class: "flex min-w-0 items-center",
+                            style: "width: 100%;",
+                            "data-search-scope-combo": "",
+                            { scope_trigger(&library, scope, scope_menu_open) }
+                            { field }
+                        }
+                    } else {
+                        { field }
+                    }
                 } else {
                     IconButton {
                         glyph: ControlGlyph::Search,
@@ -166,6 +272,9 @@ pub fn LibrarySearchControl() -> Element {
                     }
                 }
             }
+            if scoped && expanded && scope_menu_open {
+                { paint_scope_menu(&library, scope, &searchable) }
+            }
             if expanded {
                 if let Some(list) = list {
                     { paint_search_results(list) }
@@ -173,6 +282,128 @@ pub fn LibrarySearchControl() -> Element {
             }
         }
     }
+}
+
+/// The expanded combo's width without a scope trigger, in logical pixels: the
+/// room the field takes in the bar (user request 2026-11-30).
+const COMBO_WIDTH_PX: u32 = 220;
+
+/// The joined scope trigger's width, in logical pixels (change
+/// `expand-global-search-services` design D5): the combo's expanded width takes
+/// this on top of the field's, so joining the trigger never narrows the field.
+/// `assets/app.css` sizes the trigger's box to the same 36 px.
+const SCOPE_TRIGGER_WIDTH_PX: u32 = 36;
+
+/// The scope trigger the scoped combo paints at the field's leading edge
+/// (change `expand-global-search-services` design D5): the icon-only button
+/// that names the pick and opens the scope menu. The button shows the pick and
+/// no word — the Service's own mark, or the neutral `All` icon, and a chevron —
+/// so the joined row keeps the field's room; its accessible name and tooltip
+/// carry the words. A press is the pointer's alone: no chord opens the menu, so
+/// the window's keys stay the field's.
+fn scope_trigger(library: &LibraryState, scope: SearchScope, open: bool) -> Element {
+    let label = match scope {
+        SearchScope::All => "Search: All".to_owned(),
+        SearchScope::Service(service) => format!("Search: {}", service.display_name()),
+    };
+    let press_library = library.clone();
+    let click_library = library.clone();
+    rsx! {
+        button {
+            "type": "button",
+            "data-library-search-scope": "",
+            "aria-label": "{label}",
+            "aria-haspopup": "menu",
+            "aria-expanded": open.to_string(),
+            title: "{label}",
+            onpointerdown: move |event: PointerEvent| {
+                event.stop_propagation();
+                press_library.mark_search_scope_press();
+            },
+            onclick: move |event: MouseEvent| {
+                event.stop_propagation();
+                click_library.toggle_search_scope_menu();
+            },
+            {
+                match scope {
+                    SearchScope::All => rsx! { AllServicesIcon { size: 14 } },
+                    SearchScope::Service(service) => rsx! {
+                        SearchServiceMark { mark: search_service_mark(service), size: 14 }
+                    },
+                }
+            }
+            ChevronDown { size: 10, color: "var(--canvas-muted)".to_owned() }
+        }
+    }
+}
+
+/// The scope menu the trigger opens (change `expand-global-search-services`
+/// design D5): `All` and one row per searchable Service, the pick marked by a
+/// radio ring. The card hangs below the combo's trailing edge, so a long Service
+/// name runs leftwards over the bar rather than off the window's right edge.
+///
+/// The card is mounted beside the slide box, inside the wrapper the results
+/// card anchors to, and its own press stops at its wrapper: the window root
+/// closes the menu on every press it receives, so a press on a row would
+/// otherwise close the menu before the row's own `onclick` picked the scope.
+fn paint_scope_menu(
+    library: &LibraryState,
+    scope: SearchScope,
+    searchable: &[SearchService],
+) -> Element {
+    let entries = scope_entries(scope, searchable);
+    let services = searchable.to_vec();
+    let pick_library = library.clone();
+    let on_select = Callback::new(move |index: usize| {
+        let chosen = match index
+            .checked_sub(1)
+            .and_then(|position| services.get(position))
+        {
+            Some(service) => SearchScope::Service(*service),
+            None => SearchScope::All,
+        };
+        pick_library.set_search_scope(chosen);
+    });
+    let placement = PopupPlacement {
+        top: Some("calc(100% + 4px)".to_owned()),
+        right: Some("0".to_owned()),
+        ..PopupPlacement::default()
+    };
+    rsx! {
+        div {
+            onpointerdown: move |event: PointerEvent| event.stop_propagation(),
+            Menu {
+                look: MenuLook::Dropdown,
+                placement,
+                label: Some("Search scope".to_owned()),
+                entries,
+                on_select: Some(on_select),
+                attrs: vec![Attribute::new("data-search-scope-menu", "", None, false)],
+            }
+        }
+    }
+}
+
+/// The scope menu's rows (change `expand-global-search-services` design D5):
+/// `All` first, with the look's extra space below it, then one row per
+/// searchable Service in the core's own order. Each row names the pick it
+/// makes, so the menu paints what a press does. A Service's label is
+/// [`SearchService::display_name`]'s (`"Feeds"`, never the mark's `"RSS"`).
+fn scope_entries(scope: SearchScope, searchable: &[SearchService]) -> Vec<MenuEntry> {
+    let mut entries = vec![MenuEntry {
+        label: "All".to_owned(),
+        mark: Some(MenuMark::Radio(scope == SearchScope::All)),
+        scope: Some(MenuScope::All),
+        flags: vec![MenuFlag::SpaceBelow],
+        ..MenuEntry::default()
+    }];
+    entries.extend(searchable.iter().map(|service| MenuEntry {
+        label: service.display_name().to_owned(),
+        mark: Some(MenuMark::Radio(scope == SearchScope::Service(*service))),
+        scope: Some(MenuScope::Service(search_service_mark(*service))),
+        ..MenuEntry::default()
+    }));
+    entries
 }
 
 /// The results dropdown's height cap, in logical pixels: the height the results
@@ -228,12 +459,18 @@ fn paint_search_field(library: &LibraryState, query: &str) -> Element {
 /// holds the rows it painted and the list's own scroller holds the rest. It
 /// stacks at `z-index: 35`, above the Queue stage's top layer (`z-30`) its
 /// results overlap, and below the toast stack (`40`).
+///
+/// The card hangs from the control's trailing edge and keeps a 320 px floor
+/// (change `expand-global-search-services` design D5): a result's title,
+/// subtitle, and Group heading are wider than the 220 px combo, so a card cut
+/// to the combo would clip them, and a card anchored at its leading edge would
+/// run past the window's right edge — the control sits at the bar's end.
 fn paint_search_results(list: &SectionRef<GuiListFrame>) -> Element {
     let height = library_list_content_height(list).min(RESULTS_MAX_HEIGHT_PX);
     rsx! {
         div {
             class: "absolute flex flex-col",
-            style: "left: 0; right: 0; top: calc(100% + 4px); height: {height}px; overflow: hidden; z-index: 35; {SEARCH_CARD_STYLE}",
+            style: "right: 0; min-width: 320px; top: calc(100% + 4px); height: {height}px; overflow: hidden; z-index: 35; {SEARCH_CARD_STYLE}",
             "data-library-search-results": "",
             role: "listbox",
             LibraryListView { section: list.clone() }
