@@ -38,7 +38,6 @@ use crate::window::components::control::icon_button::{IconButton, IconButtonLook
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
 use crate::window::components::list::LibraryListView;
-use crate::window::components::list::library::library_list_content_height;
 use crate::window::components::list::viewport::reset_scroll_top;
 use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag, MenuMark, MenuScope};
@@ -436,10 +435,13 @@ fn scope_entries(scope: SearchScope, searchable: &[SearchService]) -> Vec<MenuEn
     entries
 }
 
-/// The results dropdown's height cap, in logical pixels: the height the results
-/// dropdown capped its scroller at before LIBRARY LIST painted the rows (task
-/// 6.4c). A longer list scrolls inside the card.
-const RESULTS_MAX_HEIGHT_PX: f32 = 320.0;
+/// The results dropdown's height, in logical pixels (user report 2026-12-23): one
+/// box for every result set, so the dropdown never changes size under the pointer
+/// as rows land, a query empties, or a load shows. It holds five 56 px result rows
+/// with their Group heading and the shell's 8 px inset, which is the cap the
+/// dropdown took before (`task 6.4c`); a longer list scrolls inside the card, and
+/// the notice lines paint in the same box.
+const RESULTS_HEIGHT_PX: f32 = 320.0;
 
 /// The card the Search results paint in: the Library panel card look the
 /// results list shares.
@@ -485,10 +487,13 @@ fn paint_search_field(library: &LibraryState, query: &str) -> Element {
 /// the list level's, so no results painter of the control's own exists.
 ///
 /// The bar sits at the window's top edge, so the results open downward. The card
-/// takes the list's painted content height up to the dropdown's cap, so the card
-/// holds the rows it painted and the list's own scroller holds the rest. It
-/// stacks at `z-index: 35`, above the Queue stage's top layer (`z-30`) its
-/// results overlap, and below the toast stack (`40`).
+/// takes one height for every result set ([`RESULTS_HEIGHT_PX`]), so a landing, a
+/// load, and an emptied query all paint in the same box and no rows ever move the
+/// box under the pointer; the list's own scroller holds the rows past it. The
+/// card's own height is the scroller's box, so the empty and loading lines rest at
+/// its top rather than centring in a box that grew with the rows. It stacks at
+/// `z-index: 35`, above the Queue stage's top layer (`z-30`) its results overlap,
+/// and below the toast stack (`40`).
 ///
 /// The list keeps its pick in view instead of resting it at the viewport's top
 /// edge (design D11): the pick here is the field's highlight, which walks the
@@ -501,11 +506,10 @@ fn paint_search_field(library: &LibraryState, query: &str) -> Element {
 /// to the combo would clip them, and a card anchored at its leading edge would
 /// run past the window's right edge — the control sits at the bar's end.
 fn paint_search_results(list: &SectionRef<GuiListFrame>) -> Element {
-    let height = library_list_content_height(list).min(RESULTS_MAX_HEIGHT_PX);
     rsx! {
         div {
             class: "absolute flex flex-col",
-            style: "right: 0; min-width: 320px; top: calc(100% + 4px); height: {height}px; overflow: hidden; z-index: 35; {SEARCH_CARD_STYLE}",
+            style: "right: 0; min-width: 320px; top: calc(100% + 4px); height: {RESULTS_HEIGHT_PX}px; overflow: hidden; z-index: 35; {SEARCH_CARD_STYLE}",
             "data-library-search-results": "",
             role: "listbox",
             LibraryListView { section: list.clone(), keep_pick_in_view: true }

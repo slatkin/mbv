@@ -23,7 +23,7 @@ use std::sync::Arc;
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiListNoticeKind, GuiRowKey};
+use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiRowKey};
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::gui_core::GuiListLayout;
 use crate::window::channel::CoreLink;
@@ -88,29 +88,6 @@ pub(super) fn row_width(measured: f32) -> f32 {
 /// The section-heading look a list whose frame carries no rail paints: the
 /// heading cells' type values, which the base's heading reads (design D10).
 pub(super) const SECTION_HEADING_TOKENS: &str = "--list-heading-padding: 0 8px 4px; --list-heading-family: inherit; --list-heading-weight: 600; --list-heading-spacing: 0.06em; --list-heading-transform: uppercase; --list-heading-tone: var(--canvas-muted);";
-
-/// The height a list's painted content takes when nothing caps it (task 6.4c):
-/// its one notice line, its rows at the level's heights, and the shell's
-/// padding. A consumer that shows a list in a card sizes the card to this
-/// height, so the card holds the rows it painted and the list's own scroller
-/// holds the rest — the Search results dropdown's rule, which paints a list in
-/// the dropdown instead of a scroller of its own. A Thumbnails list's heights
-/// come from its measured width ([`grid`](super::grid)), which this rule holds
-/// none of, so it sizes no Thumbnails list; the lists it sizes offer no List
-/// layout.
-#[must_use]
-pub fn library_list_content_height(frame: &GuiListFrame) -> f32 {
-    let heights = library_heights(frame);
-    let rows: f32 = frame.rows.iter().map(|row| heights.height(row.role)).sum();
-    // A load's spinner sits over the rows, so it adds height only to a list
-    // with no row to sit over.
-    let notice = frame
-        .notice
-        .as_ref()
-        .filter(|notice| notice.kind != GuiListNoticeKind::Loading || frame.rows.is_empty())
-        .map_or(0.0, |_| super::super::notice::NOTICE_HEIGHT_PX);
-    notice + rows + SHELL_PADDING_PX
-}
 
 /// One Library destination's list (design D1, D4): the rows over native
 /// scroll, and the letter rail where the frame carries one. The header band and

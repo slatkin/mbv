@@ -34,4 +34,4 @@ mod view;
 pub use header::LibraryListHeader;
 pub use keys::route_library_list_key;
 pub use tree::LibraryTreeView;
-pub use view::{LibraryListView, library_list_content_height};
+pub use view::LibraryListView;
