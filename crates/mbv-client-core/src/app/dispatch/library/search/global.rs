@@ -308,7 +308,7 @@ pub(in crate::app) fn map_audiobookshelf_search_hits(
         if hits.len() >= MAX_HITS_PER_SERVICE {
             break;
         }
-        if show.num_episodes == Some(0) {
+        if show.has_no_episodes() {
             continue;
         }
         hits.push(GlobalSearchHit {

@@ -29,6 +29,19 @@ pub struct AudiobookshelfShow {
     pub num_episodes: Option<usize>,
 }
 
+impl AudiobookshelfShow {
+    /// Whether the server reports the show with no episode at all.
+    ///
+    /// Such a show has nothing to fetch and paints no band in the Podcasts
+    /// tree, so no surface lists it and Find in Library can never land on it.
+    /// A show whose count the server omits is not empty: it answers until a
+    /// fetch proves otherwise.
+    #[must_use]
+    pub fn has_no_episodes(&self) -> bool {
+        self.num_episodes == Some(0)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct AudiobookshelfDownloadedEpisode {
     pub library_item_id: String,
