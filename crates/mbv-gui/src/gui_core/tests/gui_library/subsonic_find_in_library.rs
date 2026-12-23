@@ -429,3 +429,75 @@ const SELF_PARENT_DIRECTORY: &str = r#"{
         "directory": {"id": "disc-1", "parent": "disc-1", "child": []}
     }
 }"#;
+
+/// A `getMusicDirectory` answer for a single-disc album folder: the group
+/// folder the tree lists it under as its parent, which no album row holds.
+const GROUP_PARENT_DIRECTORY: &str = r#"{
+    "subsonic-response": {
+        "status": "ok",
+        "version": "1.16.1",
+        "directory": {"id": "al-1", "parent": "folder-a", "child": []}
+    }
+}"#;
+
+/// Contract (Invariant 45, change `expand-global-search-services` row 4.1): a
+/// destination whose own catalog has landed and whose album list is still on
+/// its way keeps the find waiting on that list, and starts no walk up to the
+/// track's parent folder — a cold catalog answers it with the group folder the
+/// tree lists no album under.
+#[test]
+fn a_track_find_waits_while_the_album_list_is_still_loading() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.respond_when("id=al-1", 200, GROUP_PARENT_DIRECTORY);
+    let mut app = app_with_subsonic_folders(&http, &[FOLDER_A]);
+    let dest = MusicDestination::subsonic(0);
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        gui.music_albums
+            .entry(dest)
+            .or_default()
+            .insert(FOLDER_A.to_string(), GuiGroupAlbums::Loading);
+    });
+
+    app.execute_context_action(Some(find_in_library(FOLDER_A)), None);
+    let section = painted_section(&mut app);
+
+    let (album_id, walked, started) = crate::gui_core::test_support::stub_gui_state(|gui| {
+        let pending = gui
+            .pending_find
+            .as_ref()
+            .expect("a find over a loading album list keeps waiting");
+        let album_id = match &pending.target {
+            mbv_client_core::state::events::LibraryFindTarget::Music { album_id, .. } => {
+                album_id.clone()
+            }
+            _ => None,
+        };
+        (
+            album_id,
+            pending.disc_parent_walked,
+            pending
+                .started_loads
+                .contains(&format!("disc-parent:{ALBUM}")),
+        )
+    });
+
+    assert_eq!(
+        album_id,
+        Some(ALBUM.to_string()),
+        "the find still names the album its hit named"
+    );
+    assert!(
+        !walked && !started,
+        "no walk to the parent folder starts while the album list is still loading"
+    );
+    assert!(
+        section.list.reveal.is_none(),
+        "no reveal names a row the loading catalog cannot paint"
+    );
+    assert_eq!(
+        app.newest_toast_text(),
+        "",
+        "an album list still on its way reports no failure"
+    );
+}

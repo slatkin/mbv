@@ -111,30 +111,36 @@ fn unlanded_catalog(core: &GuiCore, dest: MusicDestination) -> Option<FindStep> 
     }
 }
 
-/// The step a target the projection does not hold takes. A collection whose
-/// albums are still coming keeps the find waiting: `GuiMusicProjection::loading`
-/// is true while any collection's fetch is in flight or has yet to start.
-/// Otherwise every collection landed or failed, and no pass will fetch another,
-/// so the miss is terminal — named as the failed collection when one is what
-/// stands between the find and its target, and as the missing item when none is.
-fn settled_miss(projection: &GuiMusicProjection, missing: &str) -> FindStep {
+/// The step a projection whose collections have not all landed takes. A
+/// collection whose albums are still coming keeps the find waiting:
+/// `GuiMusicProjection::loading` is true while any collection's fetch is in
+/// flight or has yet to start. A collection that failed never lands, and no
+/// pass will fetch another, so it names the failure instead. `None` means every
+/// collection landed.
+fn unsettled(projection: &GuiMusicProjection) -> Option<FindStep> {
     if projection.loading {
-        return FindStep::Waiting;
+        return Some(FindStep::Waiting);
     }
-    if projection
+    projection
         .collection_artists
         .iter()
         .any(|collection| !collection.loaded)
-    {
-        return FindStep::Failed(FAILED_COLLECTION.into());
-    }
-    FindStep::Failed(missing.into())
+        .then_some(FindStep::Failed(FAILED_COLLECTION.into()))
+}
+
+/// The step a target the projection does not hold takes, once every collection
+/// landed or failed: the miss is terminal — named as the failed collection when
+/// one is what stands between the find and its target, and as the missing item
+/// when none is.
+fn settled_miss(projection: &GuiMusicProjection, missing: &str) -> FindStep {
+    unsettled(projection).unwrap_or_else(|| FindStep::Failed(missing.into()))
 }
 
 /// The step an album the projection does not hold takes (change
 /// `expand-global-search-services` row 4.1): the destination's own catalog
-/// decides first, then a Subsonic multi-disc track's walk up to the album
-/// folder its disc subfolder sits in, and only then the settled miss.
+/// decides first, then the settled collections, then a Subsonic multi-disc
+/// track's walk up to the album folder its disc subfolder sits in, and only
+/// then the settled miss.
 fn album_miss(
     core: &mut GuiCore,
     dest: MusicDestination,
@@ -145,7 +151,13 @@ fn album_miss(
     if let Some(step) = unlanded_catalog(core, dest) {
         return step;
     }
-    if let Some(step) = disc_album_step(core, query, pending) {
+    // Only a settled catalog can answer the walk: a group whose album list is
+    // still loading lists no album for the find to land on, and its folder as
+    // the read's `parent` would re-target the find at the group itself.
+    if let Some(step) = unsettled(projection) {
+        return step;
+    }
+    if let Some(step) = disc_album_step(core, projection, query, pending) {
         return step;
     }
     settled_miss(projection, MISSING_ALBUM)
@@ -157,9 +169,11 @@ fn album_miss(
 /// album where one more folder sits in between, so the tree lists the parent
 /// and the settle re-runs against it. One walk per request — the read starts
 /// once, its answer re-targets the find, and a server that names a folder as
-/// its own parent fails the find instead of spinning it.
+/// its own parent, or as a folder the destination lists a collection under,
+/// fails the find instead of spinning it.
 fn disc_album_step(
     core: &mut GuiCore,
+    projection: &GuiMusicProjection,
     query: &AlbumFindQuery<'_>,
     pending: &mut PendingFind,
 ) -> Option<FindStep> {
@@ -189,6 +203,16 @@ fn disc_album_step(
     let Some(parent) = parent.filter(|parent| parent != album_id) else {
         return Some(FindStep::Failed(MISSING_ALBUM.into()));
     };
+    // A single-disc album's folder names its group folder as its parent, which
+    // is a collection row and never an album: re-targeting there would settle
+    // the find on an id no album holds.
+    if projection
+        .collection_artists
+        .iter()
+        .any(|collection| collection.key == parent)
+    {
+        return Some(FindStep::Failed(MISSING_ALBUM.into()));
+    }
     let LibraryFindTarget::Music { album_id, .. } = &mut pending.target else {
         return Some(FindStep::Failed("Item does not belong to Music".into()));
     };
