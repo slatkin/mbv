@@ -126,7 +126,7 @@ pub fn install_client_event(
                     if let Some(pending) = gui.pending_find.as_mut()
                         && pending
                             .started_loads
-                            .contains(&format!("disc-parent:{folder_id}"))
+                            .contains(&super::find::disc_parent_load_key(&folder_id))
                     {
                         pending.disc_parent_walked = true;
                     }

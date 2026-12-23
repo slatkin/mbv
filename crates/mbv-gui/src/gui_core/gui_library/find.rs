@@ -67,6 +67,14 @@ pub(super) enum FindStep {
     Failed(String),
 }
 
+/// The lazy-load key one folder's parent read carries: the disc walk inserts
+/// it once per request, and a landing read finds it here to end that walk
+/// (change `expand-global-search-services` row 4.1), so the two sites that
+/// name the key spell it once.
+pub(super) fn disc_parent_load_key(folder_id: &str) -> String {
+    format!("disc-parent:{folder_id}")
+}
+
 impl GuiCore {
     /// Adopt a newly resolved [`LibraryFindTarget`] from `App`, switch to its
     /// presented destination, close any covering screen, and bump the panel

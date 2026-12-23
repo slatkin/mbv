@@ -191,7 +191,7 @@ fn disc_album_step(
         // its result lands on, so the walk never holds the core thread.
         if !pending
             .started_loads
-            .insert(format!("disc-parent:{album_id}"))
+            .insert(super::disc_parent_load_key(album_id))
         {
             return Some(FindStep::Waiting);
         }
