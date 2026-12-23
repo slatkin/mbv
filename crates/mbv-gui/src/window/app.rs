@@ -14,7 +14,6 @@ use blitz_shell::BlitzShellProxy;
 use dioxus_native::prelude::*;
 use mbv_config::save_gui_panel_widths;
 
-use crate::bridge::keys::DomKey;
 use crate::gui_core::GuiSnapcastCommand;
 use crate::window::arrangement::{GuiArrangement, library_arrangement, settings_arrangement};
 use crate::window::cells::cell_unit_rule;
@@ -29,11 +28,9 @@ use crate::window::components::list_drag::preview::DragPreviewLayer;
 use crate::window::components::settings_screen::SettingsScreen;
 use crate::window::components::snapcast::SnapcastControls;
 use crate::window::components::toast_stack::ToastStack;
-use crate::window::input::KeyOutcome;
 use crate::window::layout::{
     ViewportSize, container_resize, use_container_size, use_layout_reporter,
 };
-use crate::window::library::keys::{core_target, route_library_key};
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
@@ -46,7 +43,6 @@ use crate::window::playhead::mark::{MarkPhase, use_step_rule};
 use crate::window::playhead::{Playhead, SystemTimes, Times};
 use crate::window::pointer_target::{PointerTarget, PointerTargetStore};
 use crate::window::resize::PanelWidthsStore;
-use crate::window::screen_gate::route_screen_key;
 use crate::window::sections::Sections;
 use crate::window::settings::pin::PinnedSettings;
 use crate::window::settings::state::SettingsState;
@@ -55,6 +51,7 @@ use crate::window::tooltip::{TooltipLayer, TooltipStore, VisibleTooltip};
 use crate::window::video_route::VideoStage;
 use crate::window::{input, resize};
 use drain::{Drain, use_window_drain};
+use key_router::window_key_router;
 use pinned_pick::use_pinned_pick_effects;
 use render::{
     LibraryRail, PlaybackPanel, QueueFacts, SlotScreen, library_column, overlay_layer,
@@ -94,60 +91,6 @@ fn root_style_element() -> Element {
     let stylesheet = ROOT_STYLE.as_str();
     rsx! {
         style { "{stylesheet}" }
-    }
-}
-
-/// The window content's key router (D8, tasks 6.2 and 8.1): the Settings
-/// steps and the Library steps answer a keydown before the forwarder sends
-/// the key to the core, in that order — the window's screen gates run first
-/// ([`route_screen_key`]: the Settings and Playlists screens paint in place of
-/// the panels while their frame section is present, so their steps run first).
-/// The router owns its section stores and interaction stores, so the
-/// handler's `move` closure can hand the trait object up; the routing steps
-/// read the sections through `peek`, so a keydown copies none of their
-/// values. The arrangement is the frame's own value — the one the Library
-/// panel paints (design D4) — so the keys close the Narrow Hero overlay on
-/// the fact the panel shows. The pointer target (design D1 of
-/// `gui-pointer-target-interaction`) is read at key time through `peek`: no
-/// component subscribes to it, so a hover change re-renders nothing.
-fn window_key_router(
-    library: LibraryState,
-    settings: SettingsState,
-    snapcast: SnapcastControls,
-    sections: Sections,
-    lists: ListStates,
-    link: CoreLink,
-    menu_anchor: MenuAnchor,
-    arrangement: GuiArrangement,
-    mini_browse: bool,
-    pointer_target: Signal<PointerTarget>,
-) -> impl Fn(&DomKey) -> KeyOutcome + 'static {
-    move |key| {
-        let pointer = pointer_target.peek();
-        if let Some(outcome) = route_screen_key(
-            key,
-            &sections,
-            &library,
-            Some(&settings),
-            Some(&snapcast),
-            &lists,
-            menu_anchor,
-            arrangement,
-            core_target(&pointer),
-        ) {
-            return outcome;
-        }
-        route_library_key(
-            key,
-            Some(&sections),
-            &library,
-            &lists,
-            &link,
-            menu_anchor,
-            arrangement,
-            mini_browse,
-            &pointer,
-        )
     }
 }
 
@@ -793,6 +736,7 @@ pub fn App() -> Element {
 
 mod drag;
 mod drain;
+mod key_router;
 mod pinned_pick;
 mod pointer;
 mod render;
