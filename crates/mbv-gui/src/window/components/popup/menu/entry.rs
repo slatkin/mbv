@@ -1,8 +1,8 @@
 //! One menu entry (`gui-component-architecture` design D1, D2, D10): the label,
-//! the leading mark, the leading icon, the trailing marks, the shortcut, the tag,
-//! the rename draft, the tone, and the states a menu row paints. The entry is
-//! data; MENU paints it, and no consumer hands its own markup to a menu (design
-//! D2).
+//! the leading mark, the leading icon, the leading scope mark, the trailing
+//! marks, the shortcut, the tag, the rename draft, the tone, and the states a
+//! menu row paints. The entry is data; MENU paints it, and no consumer hands its
+//! own markup to a menu (design D2).
 //!
 //! The entry's look is its menu's look: `assets/app.css` sets the entry tokens'
 //! values at the `data-menu` root, and the row's inline style names none of
@@ -20,6 +20,7 @@ use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint};
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook};
 use crate::window::components::popup::menu::MenuLook;
 use crate::window::icons::{AudioLines, Check, ChevronsRight};
+use crate::window::service_mark::{AllServicesIcon, SearchServiceMark, ServiceMark};
 use crate::window::truncate::{TextStyle, Truncate};
 
 /// The leading mark a menu entry paints.
@@ -73,6 +74,16 @@ impl MenuIcon {
     pub const fn new(glyph: ControlGlyph, size: u16) -> Self {
         Self { glyph, size }
     }
+}
+
+/// The scope a menu row names beside its mark: the Search scope dropdown's
+/// `All` row and its one row per Service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuScope {
+    /// Every Service: the neutral All icon.
+    All,
+    /// One Service's own mark.
+    Service(ServiceMark),
 }
 
 /// An entry's tone: the ordinary ink, or the canvas's destructive ink under a
@@ -166,6 +177,9 @@ pub struct MenuEntry {
     pub mark_attrs: Vec<Attribute>,
     /// The leading icon, after the mark.
     pub icon: Option<MenuIcon>,
+    /// The Service scope the row names with a leading mark of its own, after
+    /// its mark: the Search scope dropdown's rows.
+    pub scope: Option<MenuScope>,
     /// The trailing marks, in paint order.
     pub trails: Vec<MenuTrail>,
     /// The trailing mono text: a key hint, or a chooser entry's count.
@@ -297,6 +311,22 @@ fn mark_element(look: MenuLook, mark: MenuMark, mark_attrs: &[Attribute]) -> Ele
                 }
             }
         },
+    }
+}
+
+/// The scope mark a Search scope row paints, after its mark: a Service's own
+/// mark, or the neutral All icon. Neither carries `data-library-list-mark`, so
+/// the Library header's mark queries keep naming the header's mark.
+fn scope_element(scope: MenuScope) -> Element {
+    rsx! {
+        span { "data-menu-scope": "",
+            {
+                match scope {
+                    MenuScope::All => rsx! { AllServicesIcon { size: 14 } },
+                    MenuScope::Service(mark) => rsx! { SearchServiceMark { mark, size: 14 } },
+                }
+            }
+        }
     }
 }
 
@@ -530,6 +560,9 @@ pub(in crate::window::components::popup) fn entry_row(
             ..attrs,
             if let Some(mark) = entry.mark {
                 { mark_element(look, mark, &entry.mark_attrs) }
+            }
+            if let Some(scope) = entry.scope {
+                { scope_element(scope) }
             }
             if let Some(icon) = entry.icon {
                 {

@@ -20,7 +20,9 @@
 
 use dioxus_native::prelude::*;
 use mbv_feed::FeedPlatform;
+use mbv_ui_model::search_sidebar::SearchService;
 
+use crate::window::icons::library::Layers;
 use crate::window::icons::{House, Rss};
 use crate::window::theme::canvas_var;
 
@@ -246,10 +248,59 @@ pub fn SnapcastGlyph(size: u16) -> Element {
     ink_mark_svg(SNAPCAST_PATH, size, None)
 }
 
-/// The mark of `mark`, `size` CSS pixels square.
+/// The mark of `mark`, `size` CSS pixels square, as the Library header paints
+/// it: the accessible name and the `data-library-list-mark` hook ride on the
+/// mark, so a header mark query reads one hook per mark.
 #[component]
 pub fn ServiceMarkIcon(mark: ServiceMark, #[props(default = 18)] size: u16) -> Element {
-    let MarkPaint { slug, label, fill } = mark.paint();
+    let MarkPaint { slug, label, .. } = mark.paint();
+    let attrs = vec![
+        Attribute::new("role", "img", None, false),
+        Attribute::new("aria-label", label, None, false),
+        Attribute::new("data-library-list-mark", slug, None, false),
+    ];
+    mark_glyph(mark, size, attrs)
+}
+
+/// The mark of `mark` at `size` for a control that already names it: the
+/// Search scope's trigger button and its menu rows paint it, and it carries no
+/// `data-library-list-mark`, so the Library header's mark queries keep naming
+/// the header's mark alone.
+#[component]
+pub fn SearchServiceMark(mark: ServiceMark, #[props(default = 14)] size: u16) -> Element {
+    mark_glyph(mark, size, Vec::new())
+}
+
+/// The neutral mark the Search scope paints for `All`: the Lucide `layers`
+/// icon in the theme's heading colour, beside the Services' own marks and never
+/// under a `data-library-list-mark`.
+#[component]
+pub fn AllServicesIcon(#[props(default = 14)] size: u16) -> Element {
+    rsx! {
+        Layers { size, color: canvas_var("heading") }
+    }
+}
+
+/// The mark the Search scope paints for `service`: its own brand mark, and the
+/// generic RSS mark for Feeds. The row's label stays
+/// [`SearchService::display_name`]'s (`"Feeds"`), never the mark's `"RSS"`.
+#[must_use]
+pub fn search_service_mark(service: SearchService) -> ServiceMark {
+    match service {
+        SearchService::Emby => ServiceMark::Emby,
+        SearchService::Audiobookshelf => ServiceMark::Audiobookshelf,
+        SearchService::Subsonic => ServiceMark::Subsonic,
+        SearchService::Feeds => ServiceMark::Rss,
+    }
+}
+
+/// The mark of `mark` at `size` CSS pixels square, its glyph in the mark's own
+/// colour: `attrs` lands on the element the mark's own hooks belong on — the
+/// svg a brand path paints, or the span around a Lucide icon, whose shell takes
+/// no extra attribute. One painter draws every mark, so a mark's paths, colour,
+/// and the element its hooks ride on stay single-source.
+fn mark_glyph(mark: ServiceMark, size: u16, attrs: Vec<Attribute>) -> Element {
+    let MarkPaint { fill, .. } = mark.paint();
     let (color, path, lucide) = match fill {
         Fill::Brand { color, path } => (color.to_owned(), Some(path), None),
         Fill::Heading(path) => (canvas_var("heading"), Some(path), None),
@@ -264,35 +315,24 @@ pub fn ServiceMarkIcon(mark: ServiceMark, #[props(default = 18)] size: u16) -> E
                 height: "{size}",
                 fill: "currentColor",
                 style: "color: {color};",
-                role: "img",
-                "aria-label": label,
-                "data-library-list-mark": slug,
+                ..attrs,
                 path { d: path }
             }
         },
-        // The Lucide shell takes no extra attributes, so the span above the
-        // icon carries the hook and the accessible name: one hook per mark,
-        // whichever painter draws it.
-        None => match lucide {
-            Some(LucideIcon::House) => rsx! {
-                span {
-                    class: "inline-flex",
-                    role: "img",
-                    "aria-label": label,
-                    "data-library-list-mark": slug,
-                    House { size, color }
-                }
-            },
-            _ => rsx! {
-                span {
-                    class: "inline-flex",
-                    role: "img",
-                    "aria-label": label,
-                    "data-library-list-mark": slug,
-                    Rss { size, color }
-                }
-            },
+        None => rsx! {
+            span { class: "inline-flex", ..attrs,
+                {lucide_mark(lucide, size, color)}
+            }
         },
+    }
+}
+
+/// The Lucide icon a mark's fill names, in the mark's colour: the generic
+/// feed's RSS icon, or Home's house.
+fn lucide_mark(icon: Option<LucideIcon>, size: u16, color: String) -> Element {
+    match icon {
+        Some(LucideIcon::House) => rsx! { House { size, color } },
+        _ => rsx! { Rss { size, color } },
     }
 }
 
