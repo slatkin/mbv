@@ -14,6 +14,14 @@ pub(in crate::app) struct RuntimeChannels {
     pub(in crate::app) cast_rx: mpsc::Receiver<CastEvent>,
     pub(in crate::app) notif_action_tx: mpsc::Sender<String>,
     pub(in crate::app) notif_action_rx: mpsc::Receiver<String>,
+    /// The unrelayed Search pair a Client's test pushes answers onto. The
+    /// production `search_rx` crosses a waking relay thread, so a test's send
+    /// is not visible to a drain on the same thread; this pair never does.
+    #[cfg(any(test, feature = "test"))]
+    pub(in crate::app) search_test_tx: mpsc::Sender<GlobalSearchResponse>,
+    /// The receiving half of the unrelayed test pair.
+    #[cfg(any(test, feature = "test"))]
+    pub(in crate::app) search_test_rx: mpsc::Receiver<GlobalSearchResponse>,
 }
 
 impl RuntimeChannels {
@@ -23,6 +31,8 @@ impl RuntimeChannels {
         let (sessions_tx, sessions_rx) = mpsc::channel();
         let (cast_tx, cast_rx) = mpsc::channel();
         let (notif_action_tx, notif_action_rx) = mpsc::channel();
+        #[cfg(any(test, feature = "test"))]
+        let (search_test_tx, search_test_rx) = mpsc::channel();
         Self {
             lib_tx,
             lib_rx,
@@ -34,6 +44,10 @@ impl RuntimeChannels {
             cast_rx,
             notif_action_tx,
             notif_action_rx,
+            #[cfg(any(test, feature = "test"))]
+            search_test_tx,
+            #[cfg(any(test, feature = "test"))]
+            search_test_rx,
         }
     }
 }

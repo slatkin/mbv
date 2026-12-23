@@ -184,3 +184,22 @@ fn feeds_without_a_subscription_is_not_searchable() {
     let app = make_app_stub();
     assert!(!app.searchable_services().contains(&SearchService::Feeds));
 }
+
+/// Contract (task 3.2): the test seam's send is readable by the very next
+/// drain on the same thread, so a Client's send-then-assert test needs no
+/// thread and no poll. The seam writes an unrelayed pair for exactly this; the
+/// production channel wakes its drain through a relay thread and would leave
+/// this assertion empty.
+#[test]
+fn a_test_pushed_search_result_is_readable_at_once() {
+    let _guard = TestStateDirGuard::new();
+    let app = make_app_stub();
+    app.send_gui_search_result_for_test(7, SearchService::Emby, Vec::new());
+
+    let response = app
+        .try_recv_search_result()
+        .expect("the pushed result is already queued");
+    assert_eq!(response.query_id, 7);
+    assert_eq!(response.service, SearchService::Emby);
+    assert!(response.result.is_ok(), "the stubbed hits land as hits");
+}
