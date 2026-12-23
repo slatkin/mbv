@@ -20,8 +20,8 @@ Defines a Latest content mode at each eligible media destination so new addition
 - [Hero pane](../../../CONTEXT.md#hero-pane)
 - [Library Hero overlay](../../../CONTEXT.md#library-hero-overlay)
 - [home-latest-sections](../home-latest-sections/spec.md)
-- [library-list-hero](../library-list-hero/spec.md)
 - [tv-library-content-modes](../tv-library-content-modes/spec.md)
+- [gui-client](../gui-client/spec.md)
 
 ## Requirements
 

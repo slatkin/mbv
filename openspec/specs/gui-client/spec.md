@@ -86,7 +86,6 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window. I
 - [Library playback panel](../../../CONTEXT.md#library-playback-panel)
 - [daemon-disconnect-handling](../daemon-disconnect-handling/spec.md)
 - [emby-favourites](../emby-favourites/spec.md)
-- [global-search-sidebar](../global-search-sidebar/spec.md)
 - [gui-drag-and-drop](../gui-drag-and-drop/spec.md)
 - [gui-library-summary-panel](../gui-library-summary-panel/spec.md)
 - [gui-library-layouts](../gui-library-layouts/spec.md)
@@ -1967,6 +1966,26 @@ The window SHALL show a top bar with a Home icon and the destination tabs as its
 
 - **WHEN** the user activates a Search result
 - **THEN** the GUI Client opens the result's destination on that item
+
+### Requirement: Search sends a settled query and shows only its answer
+
+The Search field SHALL send a query only after the typing stops for a short interval. While a query runs, the results SHALL show a loading state. A result that answers an older query SHALL change nothing. A failed query SHALL show a failure state and no rows. A result whose item type has no Library destination SHALL NOT show. An emptied field SHALL clear the results at once, and Esc SHALL clear the field and close the results.
+
+#### Scenario: Fast typing sends one query
+
+- **WHEN** the user types several characters in quick succession in the Search field
+- **THEN** the window sends one query after the typing stops
+
+#### Scenario: An older answer arrives late
+
+- **GIVEN** the user changed the query while the earlier query was running
+- **WHEN** the answer to the earlier query arrives
+- **THEN** the results do not change
+
+#### Scenario: A query fails
+
+- **WHEN** the running query fails
+- **THEN** the results show the failure state and no rows
 
 ### Requirement: The Library column shows no bottom bar
 

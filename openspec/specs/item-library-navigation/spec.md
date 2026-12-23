@@ -21,7 +21,7 @@ precise media item across every Service and destination shape.
 - [emby-library-aggregation](../emby-library-aggregation/spec.md)
 - [subsonic-music-library](../subsonic-music-library/spec.md)
 - [grouped-music-tree-browser](../grouped-music-tree-browser/spec.md)
-- [library-list-hero](../library-list-hero/spec.md)
+- [gui-client](../gui-client/spec.md)
 - [23 Viewport re-anchor](../../../docs/invariants/23-viewport-re-anchor.md)
 - [45 Find in Library resolves through painted frames](../../../docs/invariants/45-find-in-library-resolves-through-painted-frames.md)
 

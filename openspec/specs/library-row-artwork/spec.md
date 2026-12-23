@@ -13,7 +13,7 @@ fetches and caches row-sized images so that long lists stay fast and correct.
 - [Media-list row](../../../CONTEXT.md#media-list-row)
 - [Upcoming premiere](../../../CONTEXT.md#upcoming-premiere)
 - [gui-library-layouts](../gui-library-layouts/spec.md)
-- [library-list-hero](../library-list-hero/spec.md)
+- [gui-client](../gui-client/spec.md)
 - [27 No answer is not no image](../../../docs/invariants/27-no-answer-is-not-no-image.md)
 - [37 Row cache key holds the Service's change value](../../../docs/invariants/37-row-cache-key-holds-the-services-change-value.md)
 

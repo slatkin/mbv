@@ -20,10 +20,9 @@ up", an alphabet range, or the whole library instead of only an alphabet split.
 - [Hero pane](../../../CONTEXT.md#hero-pane)
 - [Library Hero overlay](../../../CONTEXT.md#library-hero-overlay)
 - [destination-latest-modes](../destination-latest-modes/spec.md)
-- [library-list-hero](../library-list-hero/spec.md)
-- [library-panel](../library-panel/spec.md)
 - [tv-letter-filtering](../tv-letter-filtering/spec.md)
 - [tv-tree-browsing](../tv-tree-browsing/spec.md)
+- [gui-client](../gui-client/spec.md)
 - [19 A root level's fetch fields stay aligned with the fetch armed to fill it](../../../docs/invariants/19-root-fetch-fields-stay-aligned-with-armed-fetch.md)
 
 ## Requirements

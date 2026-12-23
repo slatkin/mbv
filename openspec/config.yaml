@@ -4,7 +4,7 @@ context: |
   Tech stack: Rust, Dioxus Native over Blitz (the window), mpv in a child process. Android TV is a separate Kotlin/Compose app in `android/`.
   Domain: multi-protocol media server client
   The local app is the GUI Client, `mbv`. This repository has no TUI Client and no terminal UI (docs/adr/0046). Do not design, plan, preserve, compare with, or write a non-goal for a TUI.
-  A spec whose Purpose says "No Client in this repository presents this" describes the retired TUI. It is not a requirement. So is any other text about terminal size or cells, F-key sidebars, or Panel mode. Do not carry it into a proposal, design, delta spec, or task. For a surface of the window, the `gui-*` specs, docs/architecture/gui-client.md, and the code hold the truth.
+  Text about terminal size or cells, F-key sidebars, or Panel mode is a stale rule of the retired TUI. It is not a requirement. Do not carry it into a proposal, design, delta spec, or task. For a surface of the window, the `gui-*` specs, docs/architecture/gui-client.md, and the code hold the truth.
 
 rules:
   proposal:

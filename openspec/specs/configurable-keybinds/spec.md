@@ -10,7 +10,6 @@ Lets users adapt mbv's keyboard to their own muscle memory and add commands with
 - [Global chord](../../../CONTEXT.md#global-chord)
 - [Transport command](../../../CONTEXT.md#transport-command)
 - [Policy](../../../CONTEXT.md#policy)
-- [Sidebar](../../../CONTEXT.md#sidebar)
 - [Settings screen](../../../CONTEXT.md#settings-screen)
 - [semantic-input-arbitration](../semantic-input-arbitration/spec.md)
 - [client-interaction-core](../client-interaction-core/spec.md)

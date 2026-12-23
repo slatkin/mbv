@@ -50,5 +50,5 @@
 
 ## Workflow follow-up
 
-- After implementation and PR approval, sync delta specs (`gui-client`, `subsonic-service`, `item-library-navigation`), review/update `openspec/specs/gui-client/spec.md`'s `## Related` reference to retired `global-search-sidebar`, and archive `expand-global-search-services` with `make docs-links` and the `agent-docs-wiki` semantic lint.
+- After implementation and PR approval, sync delta specs (`gui-client`, `subsonic-service`, `item-library-navigation`), and archive `expand-global-search-services` with `make docs-links` and the `agent-docs-wiki` semantic lint.
 - If `add-filesystem-service` lands after this change, amend it to add `SearchService::Filesystem` and its local folder-search arm.

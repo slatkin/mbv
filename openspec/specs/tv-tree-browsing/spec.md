@@ -14,8 +14,8 @@ TV show-browsing modes expose a nested show, season, and episode list while reta
 - [grouped-music-tree-browser](../grouped-music-tree-browser/spec.md)
 - [gui-tree-navigation](../gui-tree-navigation/spec.md)
 - [inline-library-search](../inline-library-search/spec.md)
-- [library-list-hero](../library-list-hero/spec.md)
 - [tv-library-content-modes](../tv-library-content-modes/spec.md)
+- [gui-client](../gui-client/spec.md)
 - [23 Viewport re-anchor](../../../docs/invariants/23-viewport-re-anchor.md)
 
 ## Requirements

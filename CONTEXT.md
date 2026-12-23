@@ -466,12 +466,8 @@ The stored per-library drill depth, focused item, cursor index, sort, letter fil
 _Avoid_: browse position, library state, saved position
 
 ### Idle feed
-An optional RSS feed URL. Its current item title displays in the playback panel when idle and that panel is rendered. In queue-only idle, the playback panel is hidden, so the title does not display. It moves through items on a configured interval.
+An optional RSS feed URL whose items the *Client core* fetches while the Feeds Service is on. The window does not show it.
 _Avoid_: idle ticker, RSS ticker, background feed, screensaver feed
-
-### Idle collapse
-The Queue-visible behavior of the shell when fully idle. It removes the card from the queue visual slot so the Queue list takes those rows. In queue-only mode it also removes the in-queue playback panel. Paused playback stays visible. A connected but not playing remote session or cast keeps its playback panel.
-_Avoid_: idle hide, collapsed queue, empty player
 
 ### Playback target
 The place where explicit playback actions go. It is the *Playback output* of the local Owner process, that is local playback, one Cast receiver, or one Emby Session, or a directly controlled remote Player owner through ctrl. It resolves per action from the shown Player owner, active route, and attachment. Only a Player owner target carries queue authority.
@@ -614,8 +610,8 @@ _Avoid_: alphabet bar, jump bar
 Retired. The GUI Client paints no Library Status bar. The footer line carries the shared prefix-armed state, and the *Collection dropdown* names the checked collections.
 
 ### Library Hero overlay
-A Library-panel-local detail surface for a selected hero-bearing browser row in non-Wide geometry. It is centered in and confined to 90 percent of the visible Library pane. In non-Wide geometry that pane is the inset list box of the browser. The Selector row and the spacer band below it stay outside both the overlay frame and its dimmed backdrop. It reuses the shared Hero header, overview (including cast and crew), artwork, and optional Workspace content. It leaves a visible Queue independently operable. Library focus can end it with Esc or a click on the dimmed Library remainder. Change of destination ends it. It differs from application popups and from the four anchored Sidebars.
-_Avoid_: application popup, Sidebar, full-window overlay, separate detail block
+The surface that shows the Hero over the Library panel while the arrangement has no Hero pane. It shows the same Hero as the pane. The window content holds its open state.
+_Avoid_: application popup, full-window overlay, separate detail block
 
 ### Library playback panel
 The root-composed Panel that paints the playback transport in the Library column when the Queue column is hidden.
@@ -644,10 +640,6 @@ _Avoid_: now-playing panel
 ### Now-playing title site
 The one core-projected decision that says where the active item title lives. It is `Header` while the composed title stays off the queue card artwork. It is `Artwork` only after the composed title on the queue artwork painted in fact. Uncertainty keeps the site at `Header`.
 _Avoid_: title location, title host, overlay site
-
-### Queue artwork title overlay
-The static title and optional context composed onto the queue card artwork for the active item. It differs from the plain cached artwork. It holds no time-varying playback information. It carries the title only after its composed artwork painted, as shown by the Now-playing title site.
-_Avoid_: overlay (bare), artwork label, logo
 
 ### Selector row
 The Library panel slot for one browse pill bar. A letter range, group, bucket, section, or the Feeds watched-filter pills followed by feed groups are examples.
@@ -725,12 +717,8 @@ _Avoid_: mode (reserved for the panel state), option
 A centrally owned rule. It derives a closed style or behavior choice from shared content or state. It is not a caller-selected escape hatch. A policy value with one caller or one user is a defect to remove, not approved vocabulary. Policies own their geometry and painting results.
 _Avoid_: config, options, flags (bare)
 
-### Sidebar
-An anchored full-height destination rendered at a fixed width from one edge of the window. It differs from a popup, a centered dimmed-backdrop overlay. The popups are the Feeds-management, multiselect, library-routes, save-playlist, and confirm dialogs. The four sidebars are Search, Settings, Sessions, and Playlists. Feeds management is a popup nested in the Settings sidebar, not a sidebar itself. It exists only while Settings is open.
-_Avoid_: panel (reserved for Library/Queue), screen, overlay (bare), full-window destination
-
 ### Search sidebar
-The global cross-library search surface. It filters to navigable media types (Series, Episode, Season, Movie, Audio, MusicAlbum, MusicArtist). It has an optional type filter pill and per-query result deduplication.
+The global cross-library search surface: the Search field in the top bar and its results. It shows only item types that have a Library destination.
 _Avoid_: library search, global search (bare), omnibox
 
 ### Watched filter

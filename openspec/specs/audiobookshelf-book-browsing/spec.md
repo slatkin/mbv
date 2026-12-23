@@ -21,9 +21,9 @@ Defines read-only discovery and browsing of Audiobookshelf book libraries — li
 - [Setup generation](../../../CONTEXT.md#setup-generation)
 - [Service replacement](../../../CONTEXT.md#service-replacement)
 - [Service removal](../../../CONTEXT.md#service-removal)
-- [library-panel](../library-panel/spec.md)
 - [audiobookshelf-podcast-library-ui](../audiobookshelf-podcast-library-ui/spec.md)
 - [audiobookshelf-service-setup](../audiobookshelf-service-setup/spec.md)
+- [gui-client](../gui-client/spec.md)
 - [27 A fetch with no answer is not a fetch with no image](../../../docs/invariants/27-no-answer-is-not-no-image.md)
 - [37 A row cache key holds the Service's change value](../../../docs/invariants/37-row-cache-key-holds-the-services-change-value.md)
 

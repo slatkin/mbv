@@ -13,7 +13,7 @@ Defines Home's tab content as a Continue Watching destination: Home presents Con
 - [Podcast](../../../CONTEXT.md#podcast)
 - [Feeds Service / Feeds tab](../../../CONTEXT.md#feeds-service--feeds-tab)
 - [destination-latest-modes](../destination-latest-modes/spec.md)
-- [library-list-hero](../library-list-hero/spec.md)
+- [gui-client](../gui-client/spec.md)
 
 ## Requirements
 
