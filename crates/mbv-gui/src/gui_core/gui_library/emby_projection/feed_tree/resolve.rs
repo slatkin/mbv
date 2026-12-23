@@ -173,6 +173,6 @@ pub(in crate::gui_core::gui_library::emby_projection) fn resolve_hero(
                 }
             })
         }
-        GuiHeroAct::Title | GuiHeroAct::MenuEntry(_) | GuiHeroAct::Body(_) => None,
+        GuiHeroAct::Title | GuiHeroAct::MenuEntry(_) | GuiHeroAct::Body(..) => None,
     }
 }

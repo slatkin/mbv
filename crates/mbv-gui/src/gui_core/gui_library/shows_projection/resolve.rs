@@ -365,7 +365,7 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
 ) -> Option<GuiLibraryCommand> {
     // The body's scroll reports need no projection: no body row carries artwork,
     // and the body is no tree, so no open parent row asks for a load.
-    if let GuiHeroAct::Body(GuiListAct::RowsInView(_) | GuiListAct::OpenRowsInView(_)) = act {
+    if let GuiHeroAct::Body(GuiListAct::RowsInView(_) | GuiListAct::OpenRowsInView(_), _) = act {
         return None;
     }
     let projection = core.gui_shows_projection(lib_idx);
@@ -377,7 +377,7 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
         // one.
         GuiHeroAct::Title | GuiHeroAct::MenuEntry(_) => None,
         GuiHeroAct::SetFavourite(favourite) => set_favourite(hero, *favourite),
-        GuiHeroAct::Body(act) => body_act(lib_idx, hero, act),
+        GuiHeroAct::Body(act, ..) => body_act(lib_idx, hero, act),
     }
 }
 

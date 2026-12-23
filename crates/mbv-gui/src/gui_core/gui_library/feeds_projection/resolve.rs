@@ -27,7 +27,7 @@ use super::super::GuiLibraryCommand;
 use super::super::list_layout::{GuiLayoutList, layout_command};
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
-use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
+use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct, GuiPressMode};
 use crate::gui_core::GuiRowArtScope;
 use crate::gui_core::{
     GuiCore, GuiEntryRow, GuiFeedsProjection, GuiLibraryMenuRow, GuiRowDestination, GuiRowVerb,
@@ -194,7 +194,7 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
         // link; it paints no More actions control and no favourite heart, so
         // neither press sends one.
         GuiHeroAct::Title | GuiHeroAct::MenuEntry(_) | GuiHeroAct::SetFavourite(_) => None,
-        GuiHeroAct::Body(act) => body_act(&projection, act),
+        GuiHeroAct::Body(act, press) => body_act(&projection, *press, act),
     }
 }
 
@@ -217,22 +217,31 @@ fn selected_row(list: &GuiFeedsProjection) -> Option<String> {
 }
 
 /// The Hero's body acts (design D5): the body is the subscription's entry
-/// Workspace, whose press selects the entry and whose play and queue run the
-/// row's own commands. The body paints no row menu and no header control, and an
-/// entry is no collection, so it offers no Shuffle and no Delete.
-fn body_act(list: &GuiFeedsProjection, act: &GuiListAct) -> Option<GuiLibraryCommand> {
+/// Workspace, whose plain press selects the entry, whose play and queue run the
+/// row's own commands, and whose right press opens the entry's row menu — the
+/// menu the destination's own entry list opens for the same row. The body paints
+/// no header control, and an entry is no collection, so it offers no Shuffle and
+/// no Delete.
+fn body_act(
+    list: &GuiFeedsProjection,
+    press: GuiPressMode,
+    act: &GuiListAct,
+) -> Option<GuiLibraryCommand> {
     match act {
+        // A right press selects nothing: a press must never do a left press's
+        // work, and the menu act that follows is the right press's own.
+        GuiListAct::Press(_) if press == GuiPressMode::Context => None,
         GuiListAct::Press(key) => body_select(list, key),
         GuiListAct::Activate(key) => body_play(list, key),
+        GuiListAct::Menu(key) => menu(list, key),
         GuiListAct::RowAction(key, action) => body_row_action(list, key, *action),
-        // The body paints no row menu and no header control, carries no open
-        // control, no dropdown, no rename draft, and no List layout, and its
-        // rows-in-view report belongs to LIST BASE.
+        // The body paints no header control, carries no open control, no
+        // dropdown, no rename draft, and no List layout, and its rows-in-view
+        // report belongs to LIST BASE.
         // The multi-selection resolves in `core_thread::intents`, ahead of every
         // destination's resolver.
         GuiListAct::SetMarks(..)
         | GuiListAct::Toggle(..)
-        | GuiListAct::Menu(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Header(_)
         | GuiListAct::Layout(_)

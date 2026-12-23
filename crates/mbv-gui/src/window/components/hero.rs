@@ -147,7 +147,7 @@ pub fn HeroView(props: HeroViewProps) -> Element {
         move |intent: GuiListIntent| {
             link.hero(GuiHeroIntent {
                 list: intent.list,
-                act: GuiHeroAct::Body(intent.act),
+                act: GuiHeroAct::Body(intent.act, intent.press),
             });
         }
     });

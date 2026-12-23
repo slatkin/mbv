@@ -191,7 +191,7 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
         GuiHeroAct::Title
         | GuiHeroAct::MenuEntry(_)
         | GuiHeroAct::SetFavourite(_)
-        | GuiHeroAct::Body(_) => None,
+        | GuiHeroAct::Body(..) => None,
     }
 }
 

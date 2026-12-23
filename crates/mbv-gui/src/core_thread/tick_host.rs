@@ -177,7 +177,7 @@ impl CoreThread {
             // A Hero body's right-press whose Menu act resolves to no menu
             // closes the row menu the core still held, exactly as the list
             // level's does.
-            if matches!(intent.act, GuiHeroAct::Body(GuiListAct::Menu(_))) {
+            if matches!(intent.act, GuiHeroAct::Body(GuiListAct::Menu(_), _)) {
                 self.core
                     .apply_gui_library_command(crate::gui_core::GuiLibraryCommand::RowMenuClose);
             }

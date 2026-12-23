@@ -168,8 +168,10 @@ pub enum GuiHeroAct {
     /// while the frame's `title_link` says so, so a Hero without a place
     /// sends none.
     Title,
-    /// A list act over the Hero's body.
-    Body(GuiListAct),
+    /// A list act over the Hero's body, with the selection its press requests —
+    /// the same mode a list's own press carries, because the body resolves the
+    /// destination's press. Every act that is no press carries `Plain`.
+    Body(GuiListAct, GuiPressMode),
     /// A press on one entry of the Hero's More-actions menu: the entry's own
     /// shared-builder index, which the core rebuilds the action from.
     MenuEntry(usize),

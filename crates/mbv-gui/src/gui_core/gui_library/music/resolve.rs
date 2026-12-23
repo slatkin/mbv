@@ -442,7 +442,7 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
         // title is no link; it paints no favourite heart either, so no press
         // sends one.
         GuiHeroAct::Title | GuiHeroAct::SetFavourite(_) => None,
-        GuiHeroAct::Body(act) => body_act(dest, hero, act),
+        GuiHeroAct::Body(act, ..) => body_act(dest, hero, act),
     }
 }
 
