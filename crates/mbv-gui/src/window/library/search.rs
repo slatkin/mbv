@@ -279,17 +279,6 @@ impl LibraryState {
         });
     }
 
-    /// Reset the field from the core's activation answer (change
-    /// `expand-global-search-services` design D5): the carried section's
-    /// `search_reset_epoch`, which the core increments when a result
-    /// activates. A pointer press on a result takes this path, since the press
-    /// never reaches [`Self::activate_search_row`], and it resets the field the
-    /// way the key activation does — the pending send goes, the field clears
-    /// with the scope back to `All`, and the control collapses.
-    pub fn reset_search_from_core(&self) {
-        self.reset_search_field();
-    }
-
     /// The field lost the keyboard: a press took the focus elsewhere (the
     /// component's blur). The Esc close lands on the same fact. A blur while
     /// the query is empty also collapses the control to its icon (user request
@@ -440,8 +429,10 @@ impl LibraryState {
     /// send goes, the trigger's press guard is retracted, the field clears with
     /// its scope back to every Service, and the control collapses to its icon.
     /// Every dismissal of the field — the Esc close, a result's activation, and
-    /// the core's reset epoch — resets it here.
-    fn reset_search_field(&self) {
+    /// the core's reset epoch — resets it here. A pointer press on a result
+    /// takes the epoch path, since the press never reaches
+    /// [`Self::activate_search_row`].
+    pub(crate) fn reset_search_field(&self) {
         self.cancel_search_send();
         self.retract_search_scope_press();
         let mut search = self.search;

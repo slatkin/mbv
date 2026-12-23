@@ -180,7 +180,7 @@ pub fn LibrarySearchControl() -> Element {
             return;
         }
         last_reset_epoch.set(epoch);
-        reset_library.reset_search_from_core();
+        reset_library.reset_search_field();
     });
 
     // A Service that leaves the searchable set invalidates the pick in the

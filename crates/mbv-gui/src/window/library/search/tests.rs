@@ -650,7 +650,7 @@ fn every_dismissal_clears_the_field_and_the_scope(#[case] how: &str) {
         state.set_search_query("bat".to_owned());
         match how.as_str() {
             "activate" => state.activate_search_row(&GuiListId::new("search"), "r1"),
-            "core-reset" => state.reset_search_from_core(),
+            "core-reset" => state.reset_search_field(),
             _ => state.close_library_search(),
         }
         note(
