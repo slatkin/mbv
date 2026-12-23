@@ -21,6 +21,13 @@ use std::collections::{HashMap, HashSet};
 /// crowds the other Services out of the dropdown.
 pub(in crate::app) const MAX_HITS_PER_SERVICE: usize = 25;
 
+/// The rows one Emby search asks its server for. The cap applies after the
+/// navigable-type filter, and `search_items` sends no `IncludeItemTypes`, so the
+/// request has to ask for more than the cap: a query whose first
+/// [`MAX_HITS_PER_SERVICE`] matches are all a kind Find in Library cannot
+/// navigate to would otherwise answer with no rows at all (PR 1165 review).
+pub(in crate::app) const EMBY_SEARCH_REQUEST_HITS: usize = 100;
+
 /// One Emby search's items as Global Search hits: the kinds Find in Library can
 /// navigate to, the first [`MAX_HITS_PER_SERVICE`] of them.
 #[must_use]

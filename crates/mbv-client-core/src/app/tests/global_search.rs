@@ -10,8 +10,8 @@
 
 use super::*;
 use crate::app::dispatch::library::search::global::{
-    CachedPodcastEpisode, MAX_HITS_PER_SERVICE, map_audiobookshelf_search_hits,
-    map_emby_search_hits, search_audiobookshelf_libraries,
+    CachedPodcastEpisode, EMBY_SEARCH_REQUEST_HITS, MAX_HITS_PER_SERVICE,
+    map_audiobookshelf_search_hits, map_emby_search_hits, search_audiobookshelf_libraries,
 };
 use mbv_audiobookshelf::{
     AudiobookshelfBook, AudiobookshelfDownloadedEpisode, AudiobookshelfError,
@@ -234,6 +234,33 @@ fn emby_search_hits_name_their_kind_and_context() {
             item_type: "Episode".into(),
         }
     );
+}
+
+/// One Emby search's answer at the size the request asks for, led by a full cap
+/// of a kind Find in Library cannot navigate to: what a server sends back when
+/// its top matches are all box sets.
+fn emby_search_answer_led_by_non_navigable_kinds() -> Vec<mbv_emby_model::EmbyItem> {
+    (0..EMBY_SEARCH_REQUEST_HITS)
+        .map(|index| {
+            if index < MAX_HITS_PER_SERVICE {
+                emby_item(&format!("box-{index}"), "Box set", "BoxSet")
+            } else {
+                emby_item(&format!("movie-{index}"), "Movie", "Movie")
+            }
+        })
+        .collect()
+}
+
+/// Contract (design D3, PR 1165 review): the navigable-type filter runs before
+/// the Service's cap, so the request asks for more rows than the cap. Without
+/// that, a query whose first `MAX_HITS_PER_SERVICE` matches are all a kind Find
+/// in Library cannot navigate to paints an empty Emby group.
+#[test]
+fn emby_search_answers_navigable_hits_past_a_full_cap_of_other_kinds() {
+    let hits = map_emby_search_hits(emby_search_answer_led_by_non_navigable_kinds());
+
+    assert_eq!(hits.len(), MAX_HITS_PER_SERVICE);
+    assert_eq!(hits[0].key, format!("emby:movie-{MAX_HITS_PER_SERVICE}"));
 }
 
 // ── Audiobookshelf ───────────────────────────────────────────────────────

@@ -4,8 +4,8 @@ use crate::app::SidebarId;
 use crate::app::{BrowseEvent, MusicEvent};
 
 use self::global::{
-    CachedPodcastEpisode, MAX_HITS_PER_SERVICE, context_label, map_emby_search_hits, non_blank,
-    search_audiobookshelf_libraries, search_subsonic_folders,
+    CachedPodcastEpisode, EMBY_SEARCH_REQUEST_HITS, MAX_HITS_PER_SERVICE, context_label,
+    map_emby_search_hits, non_blank, search_audiobookshelf_libraries, search_subsonic_folders,
 };
 use super::browse::{
     build_album_index_with, fetch_all_album_index_items, recursive_album_search_eligible,
@@ -161,9 +161,10 @@ impl App {
         });
     }
 
-    /// The Emby worker: one `search_items` request over the whole catalog, held
-    /// to the Service's cap and narrowed to the kinds Find in Library can
-    /// navigate to.
+    /// The Emby worker: one `search_items` request over the whole catalog, asked
+    /// for more rows than the Service's cap so the navigable-type filter has
+    /// room to fill it, and narrowed to the kinds Find in Library can navigate
+    /// to.
     fn spawn_emby_global_search(&self, query_id: u64, query: String) {
         let Some(client) = self.emby_snapshot() else {
             self.send_global_search_response(
@@ -176,7 +177,7 @@ impl App {
         let tx = self.channels.search_tx.clone();
         std::thread::spawn(move || {
             let result = client
-                .search_items(&query, MAX_HITS_PER_SERVICE)
+                .search_items(&query, EMBY_SEARCH_REQUEST_HITS)
                 .map(map_emby_search_hits)
                 .map_err(|error| error.to_string());
             let _ = tx.send(GlobalSearchResponse {
