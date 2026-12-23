@@ -155,6 +155,9 @@ fn section(frame: GuiListFrame) -> GuiLibrarySection {
         home_active: false,
         summary: None,
         reveal_panel: 0,
+        searchable_services: Vec::new(),
+        search_reset_epoch: 0,
+        find_clear_filter_id: 0,
         rail_pins: Vec::new(),
     }
 }
