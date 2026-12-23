@@ -18,7 +18,11 @@ precise media item across every Service and destination shape.
 - [Wide hero](../../../CONTEXT.md#wide-hero)
 - [Library Hero overlay](../../../CONTEXT.md#library-hero-overlay)
 - [Mini browse](../../../CONTEXT.md#mini-browse)
+- [Podcast](../../../CONTEXT.md#podcast)
+- [Audiobookshelf library](../../../CONTEXT.md#audiobookshelf-library)
+- [FeedSubscription](../../../CONTEXT.md#feedsubscription)
 - [emby-library-aggregation](../emby-library-aggregation/spec.md)
+- [feed-subscriptions](../feed-subscriptions/spec.md)
 - [subsonic-music-library](../subsonic-music-library/spec.md)
 - [grouped-music-tree-browser](../grouped-music-tree-browser/spec.md)
 - [library-hero-overlay](../library-hero-overlay/spec.md)
@@ -51,17 +55,25 @@ when grouped); a Homevideo focuses its video row inside its owning folder band;
 a TV Episode focuses its episode row inside its expanded letter band, show, and
 season (with the Hero showing the show, the owning season expanded, and the
 episode highlighted); a TV Season or Series focuses and expands that season or
-series; a Music Track focuses its track row inside its expanded collection,
-artist, and album (with the Hero showing the album and highlighting the track);
-a Music Album focuses and expands its album (or flattened single-album artist)
-row; a Music Artist focuses and expands its artist row with the Artist page in
-the Hero; an Audiobookshelf book focuses its book row; a Podcast episode
-focuses its episode row inside its expanded show band; and a Feed entry focuses
-its entry row. Repeated "Find in Library" actions on already-visited
-destinations SHALL re-expand and re-reveal every time without overriding manual
-user toggles or scrolling afterward. Unresolvable items or missing libraries
-SHALL surface the existing library-error feedback and leave the current view
-unchanged.
+series; a Music Track (Emby or Subsonic) focuses its track row inside its
+expanded collection, artist, and album (with the Hero showing the album and
+highlighting the track); a Music Album (Emby or Subsonic) focuses and expands
+its album (or flattened single-album artist) row; a Music Artist (Emby or
+Subsonic) focuses and expands its artist row with the Artist page in the Hero;
+an Audiobookshelf book focuses its book row in its owning Audiobooks library;
+a Podcast show with downloaded episodes focuses and expands its show band in
+its owning Podcasts library (a 0-episode show has no painted band, is excluded
+from Global Search, and reports library-error feedback if targeted); a Podcast
+episode focuses its episode row inside its expanded show band; a Feed
+subscription opens Feeds filtered to that subscription and focuses its first
+entry in the active sort order (or lands cleanly with any list filter cleared
+when the subscription has no entries); and a Feed entry focuses its entry row.
+Cold destinations whose root catalog has not yet landed SHALL wait for that
+root load to finish before reporting a miss. Repeated "Find in Library" actions
+on already-visited destinations SHALL re-expand and re-reveal every time without
+overriding manual user toggles or scrolling afterward. Unresolvable items or
+missing libraries SHALL surface the existing library-error feedback and leave
+the current view unchanged.
 
 #### Scenario: Episode in the queue finds its episode in Shows
 
@@ -82,10 +94,18 @@ unchanged.
 
 #### Scenario: Artist from Global Search opens its Artist page
 
-- **WHEN** the user activates a MusicArtist result in Global Search
+- **WHEN** the user activates an Emby or Subsonic Music artist result in Global Search
 - **THEN** the Music destination becomes active with the artist's collection
   expanded and the artist row focused and expanded
 - **AND** the Hero shows the Artist page
+
+#### Scenario: Subsonic album from Global Search lands on a cold Music destination
+
+- **GIVEN** the user has not yet opened the Subsonic Music destination in this session
+- **WHEN** the user activates a Subsonic album result in Global Search
+- **THEN** settlement waits for the Subsonic Music root listing to land
+- **AND** its Subsonic Music destination opens with the album's collection and
+  artist expanded and the album row focused and expanded
 
 #### Scenario: Movie in the queue finds its movie in Grouped or Flat mode
 
@@ -99,6 +119,21 @@ unchanged.
   episode, Homevideo, or Feed entry
 - **THEN** its owning destination becomes active with any enclosing show or
   folder band expanded and the exact item row focused and scrolled into view
+
+#### Scenario: Podcast show from Global Search expands its show band
+
+- **GIVEN** a podcast show with at least one downloaded episode
+- **WHEN** the user activates that Audiobookshelf podcast show result in Global Search
+- **THEN** its owning Podcasts destination becomes active with the show band
+  focused, expanded, and scrolled into view
+
+#### Scenario: Feed subscription from Global Search filters Feeds to that subscription
+
+- **WHEN** the user activates a Feed subscription result in Global Search
+- **THEN** the Feeds destination becomes active with only that subscription
+  selected in the subscription filter
+- **AND** its first entry in the active sort order is focused (or the list lands
+  cleanly with any active filter cleared when it has no entries)
 
 #### Scenario: Repeated Find in Library re-expands a previously visited tree
 
