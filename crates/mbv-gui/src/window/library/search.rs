@@ -234,6 +234,28 @@ impl LibraryState {
         }
     }
 
+    /// Return the scope to every Service without the pick's side effects
+    /// (change `expand-global-search-services` design D5). A Service that
+    /// leaves the searchable set invalidates the pick in the background, while
+    /// the user may be typing in another field, so the write that answers it
+    /// takes neither the keyboard nor a query: the scope lands quietly, and the
+    /// menu the departure invalidated closes with it. A state that already
+    /// holds `All` with no menu up writes nothing.
+    pub fn reset_search_scope_quietly(&self) {
+        let (scope, open) = {
+            let held = self.search.peek();
+            (held.scope, held.scope_menu_open)
+        };
+        if scope == SearchScope::All && !open {
+            return;
+        }
+        let mut search = self.search;
+        search.with_mut(|s| {
+            s.scope = SearchScope::All;
+            s.scope_menu_open = false;
+        });
+    }
+
     /// Reset the field from the core's activation answer (change
     /// `expand-global-search-services` design D5): the carried section's
     /// `search_reset_epoch`, which the core increments when a result

@@ -173,11 +173,14 @@ pub fn LibrarySearchControl() -> Element {
         reset_library.reset_search_from_core();
     });
 
-    // A chosen Service that leaves the searchable set narrows a Search the core
-    // can no longer run (design D5): the scope returns to `All`, so the next
-    // query asks every Service that is left. The pick runs the store's own
-    // write, so it closes the menu the Service's departure left open and
-    // carries the held query across, as a picked scope does.
+    // A Service that leaves the searchable set invalidates the pick in the
+    // background (design D5): the scope returns to `All`, so the next query asks
+    // every Service that is left. The departure may land while the user types in
+    // another field, so the write is the store's quiet one — it takes neither the
+    // keyboard nor a query. The same departure can drop the searchable set below
+    // the two Services a combo needs, and then no trigger hangs the menu off, so
+    // an open menu retracts with it: a stale open fact would swallow the next
+    // Esc.
     let scope_library = library.clone();
     use_effect(move || {
         let searchable = scope_library
@@ -185,13 +188,20 @@ pub fn LibrarySearchControl() -> Element {
             .library
             .cloned()
             .map_or_else(Vec::new, |section| section.searchable_services.clone());
-        let SearchScope::Service(service) = scope_library.search.read().scope else {
+        let (scope, menu_open) = {
+            let held = scope_library.search.read();
+            (held.scope, held.scope_menu_open)
+        };
+        if searchable.len() < 2 && menu_open {
+            scope_library.set_search_scope_menu_open(false);
+        }
+        let SearchScope::Service(service) = scope else {
             return;
         };
         if searchable.contains(&service) {
             return;
         }
-        scope_library.set_search_scope(SearchScope::All);
+        scope_library.reset_search_scope_quietly();
     });
 
     // The expansion is read through a subscribed read (`peek` would arm no

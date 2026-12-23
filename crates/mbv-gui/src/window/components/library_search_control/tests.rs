@@ -209,8 +209,9 @@ struct Fixture {
     state: LibraryState,
     sections: Sections,
     show: Signal<bool>,
-    /// The mock core channel's receiver, held so the link's sends land.
-    _receiver: mpsc::Receiver<CoreInput>,
+    /// The mock core channel's receiver: held so the link's sends land, and
+    /// drained by the tests that assert a write sends nothing.
+    receiver: mpsc::Receiver<CoreInput>,
 }
 
 impl Fixture {
@@ -260,6 +261,13 @@ impl Fixture {
     fn write_search(&mut self, frame: GuiListFrame) {
         let mut sections = self.sections.clone();
         self.in_runtime(move || sections.search.set(Some(SectionRef::new(frame))));
+    }
+
+    /// The commands the mock core has received since the last drain, in send
+    /// order. A control test only asks whether a write sent any: the field's
+    /// own sends are the state layer's contracts.
+    fn drain_core_inputs(&self) -> Vec<CoreInput> {
+        self.receiver.try_iter().collect()
     }
 
     /// Lay the painted tree out, then let the rows a measured scroller reveals
@@ -354,7 +362,7 @@ fn built() -> Fixture {
         state,
         sections,
         show,
-        _receiver: receiver,
+        receiver,
     };
     fixture.poll_until_idle();
     fixture
@@ -668,29 +676,83 @@ fn the_core_reset_epoch_collapses_the_search() {
 }
 
 /// Contract (change `expand-global-search-services` design D5): a Service that
-/// leaves the searchable set narrows a Search the core can no longer run, so the
-/// control returns the scope to `All` — the next query asks every Service that
-/// is left, and the trigger names `All`.
+/// leaves the searchable set invalidates the pick in the background — the user
+/// may be typing in another field — so the scope returns to `All` without
+/// taking the keyboard and without sending a query of its own.
 #[test]
-fn a_service_that_leaves_the_search_returns_the_scope_to_all() {
+fn a_service_that_leaves_the_search_returns_the_scope_to_all_quietly() {
     let mut fixture = built();
     fixture.write_section(library_section(two_services()));
 
     let state = fixture.state.clone();
     fixture.in_runtime(move || {
         state.expand_search();
+        state.set_search_query("album".to_owned());
         state.set_search_scope(SearchScope::Service(SearchService::Feeds));
+        state.blur_search_field();
     });
     assert_eq!(
         fixture.state.search.peek().scope,
         SearchScope::Service(SearchService::Feeds)
     );
+    assert!(
+        !fixture.state.search.peek().focused,
+        "the field is unfocused before the departure"
+    );
+    // The pick asks the held query at once; that send is the pick's, and the
+    // assertion below answers only for the departure.
+    fixture.drain_core_inputs();
 
     fixture.write_section(library_section(vec![SearchService::Emby]));
 
+    let held = fixture.state.search.peek().clone();
     assert_eq!(
-        fixture.state.search.peek().scope,
+        held.scope,
         SearchScope::All,
         "the picked Feeds left the searchable set, so the scope returns to All"
+    );
+    assert!(
+        !held.focused,
+        "the departure leaves the keyboard where the user left it"
+    );
+    assert!(
+        fixture.drain_core_inputs().is_empty(),
+        "the departure sends no query of its own"
+    );
+}
+
+/// Contract (change `expand-global-search-services` design D5): the combo paints
+/// only while two or more Services are searchable, so a set that drops below two
+/// leaves its menu no trigger. The open fact retracts with the trigger — even
+/// though the pick is already `All` — so the next Esc reaches the field instead
+/// of a menu nothing paints.
+#[test]
+fn a_searchable_set_below_two_retracts_the_scope_menu() {
+    let mut fixture = built();
+    fixture.write_section(library_section(two_services()));
+
+    let state = fixture.state.clone();
+    fixture.in_runtime(move || {
+        state.expand_search();
+        state.focus_search_field();
+        state.mark_search_scope_press();
+        state.toggle_search_scope_menu();
+    });
+    assert!(
+        fixture.presents("[data-search-scope-menu]"),
+        "the menu paints while the combo offers a pick"
+    );
+
+    fixture.write_section(library_section(vec![SearchService::Emby]));
+
+    let held = fixture.state.search.peek().clone();
+    assert_eq!(held.scope, SearchScope::All, "the pick was already All");
+    assert!(
+        !held.scope_menu_open,
+        "the trigger's departure retracts the open menu"
+    );
+    assert!(
+        !fixture.presents("[data-search-scope-menu]"),
+        "no menu paints over a combo that offers no pick"
     );
 }
