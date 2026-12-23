@@ -110,15 +110,32 @@ pub(super) struct LibraryRail {
 
 /// Which column paints the playback panel (`queue-playback-panel` *The Library
 /// playback panel renders exactly when the queue column is hidden*): the Queue
-/// column paints it whenever it shows, and the Library column paints it while it
-/// is the window's only column.
+/// column paints it whenever it shows, and the window root paints it for the
+/// Library column while that is the window's only column.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum PlaybackPanel {
-    /// A Queue column shows beside this one, and paints the panel itself.
+    /// A Queue column shows, and paints the panel itself.
     QueueColumn,
-    /// No Queue column shows: this column paints the panel above its content,
-    /// at the size the Queue column would paint it in this panel container.
+    /// No Queue column shows: the root paints the panel first in the window,
+    /// above the header and the rail, where the Queue column paints its own, at
+    /// the size the Queue column would paint it in this container (user report
+    /// 2026-12-23: the panel moved when the library showed).
     LibraryColumn(LayoutSize),
+}
+
+/// The playback panel the window root paints for the Library column: the panel
+/// while [`PlaybackPanel::LibraryColumn`] holds and no Settings screen takes
+/// the row, and nothing otherwise.
+pub(super) fn library_playback_panel(
+    playback_panel: PlaybackPanel,
+    settings_open: bool,
+) -> Element {
+    match playback_panel {
+        PlaybackPanel::LibraryColumn(container) if !settings_open => rsx! {
+            LibraryPlaybackPanel { container }
+        },
+        PlaybackPanel::LibraryColumn(_) | PlaybackPanel::QueueColumn => rsx! {},
+    }
 }
 
 /// The Library panel's slot (design D8): the Playlists or Snapcast screen while
@@ -126,10 +143,6 @@ pub(super) enum PlaybackPanel {
 /// and nothing otherwise. The Queue divider and the Queue column mount after it.
 /// The miniview's rail mounts at its left edge (design D3), inside the row the
 /// column measures, so the 52 px it takes never reaches the queue.
-///
-/// The playback panel mounts above the slot when this column paints it: the
-/// Queue column paints the same content, so a section press of the miniview never
-/// takes the now-playing panel away.
 pub(super) fn library_column(
     visible: bool,
     screen: Option<SlotScreen>,
@@ -138,7 +151,6 @@ pub(super) fn library_column(
     widths: PanelWidths,
     mini_browse: bool,
     mount: Option<LibraryRail>,
-    playback_panel: PlaybackPanel,
 ) -> Element {
     if !visible {
         return rsx! {};
@@ -172,14 +184,9 @@ pub(super) fn library_column(
     } else {
         rsx! {}
     };
-    // The column's own box: the playback panel over the slot, so the library
-    // content starts below it while a section of the miniview shows.
     let column = rsx! {
         div {
             class: "flex min-h-0 min-w-0 flex-1 flex-col",
-            if let PlaybackPanel::LibraryColumn(container) = playback_panel {
-                LibraryPlaybackPanel { container }
-            }
             {pane}
         }
     };

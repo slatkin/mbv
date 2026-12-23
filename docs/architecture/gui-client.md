@@ -1119,10 +1119,13 @@ may impose a larger floor; that floor is the compositor's, not the window's.
 The playback block has a second mount, which is how the miniview keeps its
 now-playing panel across a section press. While the Library column is the window's only
 column — the Mini arrangement's Library view and the pinned Queue view's Mini
-browse — `library_column` (`src/window/app/render.rs`) paints
-`LibraryPlaybackPanel` above the column's content, and the list starts below
-it. It paints what the Queue column's panel would paint in the same panel
-container: `QueuePlaybackPanel`, stage and all, while the container is tall
+browse — the window root paints `LibraryPlaybackPanel` first in its column
+(`library_playback_panel`, `src/window/app/render.rs`), above the toolbar and
+the rail, which is where the Queue column's `Panel` paints its playback block.
+A section press so replaces only the queue and never moves the panel. The root
+column's own measured height is its container, as the whole row is the Queue
+column's, so the panel picks the same size in both views. It paints what the
+Queue column's panel would paint in the same panel container: `QueuePlaybackPanel`, stage and all, while the container is tall
 enough for the artboard, and the same `CompactStrip` while it is not
 (`panel::too_short_for_artboard`). Both come from the same playback section, so
 the two mounts cannot drift, and its controls send the Queue playback targets, so a

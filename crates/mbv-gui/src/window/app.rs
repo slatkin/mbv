@@ -14,6 +14,7 @@ use blitz_shell::BlitzShellProxy;
 use dioxus_native::prelude::*;
 use mbv_config::save_gui_panel_widths;
 
+use crate::bridge::layout::LayoutSize;
 use crate::gui_core::GuiSnapcastCommand;
 use crate::window::arrangement::{GuiArrangement, library_arrangement, settings_arrangement};
 use crate::window::cells::cell_unit_rule;
@@ -29,7 +30,7 @@ use crate::window::components::settings_screen::SettingsScreen;
 use crate::window::components::snapcast::SnapcastControls;
 use crate::window::components::toast_stack::ToastStack;
 use crate::window::layout::{
-    ViewportSize, container_resize, use_container_size, use_layout_reporter,
+    ViewportSize, container_resize, height_resize, use_container_size, use_layout_reporter,
 };
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
@@ -54,8 +55,8 @@ use drain::{Drain, use_window_drain};
 use key_router::window_key_router;
 use pinned_pick::use_pinned_pick_effects;
 use render::{
-    LibraryRail, PlaybackPanel, QueueFacts, SlotScreen, library_column, overlay_layer,
-    queue_column, queue_divider, top_bar, top_bar_props,
+    LibraryRail, PlaybackPanel, QueueFacts, SlotScreen, library_column, library_playback_panel,
+    overlay_layer, queue_column, queue_divider, top_bar, top_bar_props,
 };
 use views::{
     MiniView, destination_pressed, header_facts, header_screen, library_column_shows,
@@ -370,6 +371,7 @@ pub fn App() -> Element {
     let screen = header_screen(playlists_open, settings_open, snapcast_open);
     let has_library_section = sections.library.read().is_some();
     let container_size = container.cloned();
+    let root_height: Signal<Option<f32>> = use_signal(|| None);
     let widths = resize::panel_widths(container_size, &panel, &widths_store.dragged());
     let arrangement = library_arrangement(container_size, widths.queue);
     // The Settings screen's own measure: its fixed 260 px sidebar, never the
@@ -424,10 +426,17 @@ pub fn App() -> Element {
     // the Queue column paints it whenever it shows, and a section press that
     // takes the Queue column away hands the panel to the Library column instead
     // of dropping it.
+    // The Library column's panel paints above the header and the rail, where
+    // the Queue column paints it, so it measures the same height the Queue
+    // column's panel container has: the whole root column (user report
+    // 2026-12-23: the panel moved when the library showed).
     let playback_panel = if queue_visible {
         PlaybackPanel::QueueColumn
     } else {
-        PlaybackPanel::LibraryColumn(container_size)
+        PlaybackPanel::LibraryColumn(LayoutSize {
+            height: root_height.cloned().unwrap_or(container_size.height),
+            ..container_size
+        })
     };
     // The global header's facts (design D7) and its press (design D8): the
     // header reports which destination it opened, and the window flips the
@@ -630,6 +639,12 @@ pub fn App() -> Element {
             if connected {
                 div {
                     class: "flex h-full min-h-0 w-full min-w-0 flex-col",
+                    onresize: height_resize(root_height),
+                    // The Library column's playback panel (`queue-playback-panel`
+                    // *The Library playback panel renders exactly when the queue
+                    // column is hidden*): first in the window, above the header
+                    // and the rail, where the Queue column paints its own.
+                    {library_playback_panel(playback_panel, settings_open)}
                     if !top_bar_in_library && !top_bar_in_queue {
                         {top_bar(
                             !header_hidden,
@@ -693,7 +708,6 @@ pub fn App() -> Element {
                                         widths,
                                         mini_browse,
                                         library_rail,
-                                        playback_panel,
                                     )}
                                 }
                             } else {
@@ -705,7 +719,6 @@ pub fn App() -> Element {
                                     widths,
                                     mini_browse,
                                     library_rail.clone(),
-                                    playback_panel,
                                 )}
                             }
                             if let Some(view) = edge_view {
