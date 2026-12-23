@@ -242,7 +242,8 @@ impl App {
     }
 
     /// Whether `feed_url` names a configured Feed subscription.
-    fn feed_is_configured(&self, feed_url: &str) -> bool {
+    #[must_use]
+    pub fn feed_is_configured(&self, feed_url: &str) -> bool {
         self.feeds_state()
             .subscriptions
             .iter()

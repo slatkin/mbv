@@ -201,11 +201,10 @@ fn settle_feed_entry(
 /// first in the active sort. A subscription that holds no entry settles the
 /// request without a reveal, because no row names what the selection shows.
 fn settle_feed_subscription(app: &App, gui: &mut GuiClientState, feed_url: &str) -> FindStep {
-    let state = app.feeds_state();
-    if !state.subscriptions.iter().any(|sub| sub.url == feed_url) {
+    if !app.feed_is_configured(feed_url) {
         return FindStep::Failed("The feed subscription is no longer configured".into());
     }
-    let loading = state.loading;
+    let loading = app.feeds_state().loading;
     gui.feeds_selection.selection.set = GuiCollectionSet::Checked(vec![feed_url.to_owned()]);
     // A fetch in flight over a subscription that holds no entry yet is the
     // load the target's own entries are coming with, so the find waits for it
