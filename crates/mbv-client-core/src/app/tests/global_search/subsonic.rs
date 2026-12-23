@@ -10,7 +10,7 @@
 //! to fail.
 
 use crate::app::dispatch::library::search::global::{
-    MAX_HITS_PER_SERVICE, search_subsonic_folders,
+    MAX_HITS_PER_SERVICE, SubsonicSearchFolder, search_subsonic_folders,
 };
 use crate::app::music::music_key;
 use crate::app::tests::make_app_stub;
@@ -21,7 +21,6 @@ use mbv_subsonic::{
 };
 use mbv_ui_model::context_menu::FindInLibraryRequest;
 use mbv_ui_model::search_sidebar::GlobalSearchHit;
-use std::collections::HashMap;
 
 fn search2_artist(id: &str, name: &str) -> Search2Artist {
     Search2Artist {
@@ -55,6 +54,15 @@ fn search2_song(id: &str, parent: Option<&str>, title: &str, artist: Option<&str
     }
 }
 
+/// One Music folder row the walk asks, holding no artist vote of its own.
+fn search_folder(id: &str, album_only: bool) -> SubsonicSearchFolder {
+    SubsonicSearchFolder {
+        id: id.into(),
+        album_only,
+        cached_artists: Vec::new(),
+    }
+}
+
 /// One folder's `search2` answer as Global Search paints it: the walk over that
 /// one folder, so a folder's layout rule is read through the same kind shares
 /// and cap the Service's answer takes.
@@ -65,13 +73,13 @@ fn one_folder_hits(
     cached_artists: &[String],
     result: &SearchResult2,
 ) -> Vec<GlobalSearchHit> {
-    let folders = vec![(folder_id.to_owned(), album_only)];
-    let mut artists_by_folder = HashMap::new();
-    artists_by_folder.insert(folder_id.to_owned(), cached_artists.to_vec());
-    search_subsonic_folders(query, &folders, &artists_by_folder, |_folder_id| {
-        Ok(result.clone())
-    })
-    .expect("the one folder answered")
+    let folders = vec![SubsonicSearchFolder {
+        id: folder_id.to_owned(),
+        album_only,
+        cached_artists: cached_artists.to_vec(),
+    }];
+    search_subsonic_folders(query, &folders, |_folder_id| Ok(result.clone()))
+        .expect("the one folder answered")
 }
 
 /// Contract (design D3): a root folder a `search2` matched is an album in the
@@ -336,11 +344,6 @@ fn index_group(id: &str) -> IndexChild {
     }
 }
 
-/// No folder has voted an artist yet.
-fn no_cached_artists() -> HashMap<String, Vec<String>> {
-    HashMap::new()
-}
-
 /// Contract (design D3): the artist votes a folder's own albums carry answer
 /// under that folder alone. Two folders never share one, so folder B never
 /// names an artist only folder A's albums could land on, and a vote no loaded
@@ -379,16 +382,13 @@ fn cached_subsonic_artists_stay_in_the_folder_that_listed_them() {
             .insert(music_key(ServiceKind::Subsonic, album_id), artist.into());
     }
 
-    let by_folder = app.subsonic_cached_artists_by_folder();
+    let folders = app.subsonic_search_folders();
+    assert_eq!(folders[0].id, "folder-a");
+    assert_eq!(folders[0].cached_artists, ["Folder A Artist"]);
+    assert_eq!(folders[1].id, "folder-b");
+    assert_eq!(folders[1].cached_artists, ["Folder B Artist"]);
 
-    assert_eq!(by_folder["folder-a"], ["Folder A Artist"]);
-    assert_eq!(by_folder["folder-b"], ["Folder B Artist"]);
-
-    let folders = vec![
-        ("folder-a".to_owned(), true),
-        ("folder-b".to_owned(), false),
-    ];
-    let hits = search_subsonic_folders("artist", &folders, &by_folder, |_folder_id| {
+    let hits = search_subsonic_folders("artist", &folders, |_folder_id| {
         Ok(SearchResult2 {
             artist: Vec::new(),
             album: Vec::new(),
@@ -411,10 +411,13 @@ fn cached_subsonic_artists_stay_in_the_folder_that_listed_them() {
 /// the answer, so a single broken folder never empties the Service.
 #[test]
 fn subsonic_partial_failure_keeps_the_folders_that_answered() {
-    let folders = vec![("broken".to_owned(), false), ("working".to_owned(), false)];
+    let folders = vec![
+        search_folder("broken", false),
+        search_folder("working", false),
+    ];
     let mut asked = Vec::new();
 
-    let hits = search_subsonic_folders("so what", &folders, &no_cached_artists(), |folder_id| {
+    let hits = search_subsonic_folders("so what", &folders, |folder_id| {
         asked.push(folder_id.to_owned());
         if folder_id == "working" {
             return Ok(SearchResult2 {
@@ -438,10 +441,13 @@ fn subsonic_partial_failure_keeps_the_folders_that_answered() {
 /// remaining folders never stack one request bound each behind it.
 #[test]
 fn subsonic_unreachable_aborts_the_remaining_folders() {
-    let folders = vec![("first".to_owned(), false), ("second".to_owned(), false)];
+    let folders = vec![
+        search_folder("first", false),
+        search_folder("second", false),
+    ];
     let mut asked = Vec::new();
 
-    let result = search_subsonic_folders("so what", &folders, &no_cached_artists(), |folder_id| {
+    let result = search_subsonic_folders("so what", &folders, |folder_id| {
         asked.push(folder_id.to_owned());
         Err(SubsonicError::Unreachable)
     });
@@ -457,10 +463,13 @@ fn subsonic_unreachable_aborts_the_remaining_folders() {
 /// Contract (design D3): a rejected credential ends the walk at once too.
 #[test]
 fn subsonic_credential_rejection_aborts_the_remaining_folders() {
-    let folders = vec![("first".to_owned(), false), ("second".to_owned(), false)];
+    let folders = vec![
+        search_folder("first", false),
+        search_folder("second", false),
+    ];
     let mut asked = 0_usize;
 
-    let result = search_subsonic_folders("so what", &folders, &no_cached_artists(), |_folder_id| {
+    let result = search_subsonic_folders("so what", &folders, |_folder_id| {
         asked += 1;
         Err(SubsonicError::CredentialRejected)
     });
@@ -479,12 +488,12 @@ fn subsonic_credential_rejection_aborts_the_remaining_folders() {
 #[test]
 fn subsonic_a_full_first_folder_does_not_hide_the_next() {
     let folders = vec![
-        ("folder-full".to_owned(), false),
-        ("folder-later".to_owned(), false),
+        search_folder("folder-full", false),
+        search_folder("folder-later", false),
     ];
     let mut asked = Vec::new();
 
-    let hits = search_subsonic_folders("the", &folders, &no_cached_artists(), |folder_id| {
+    let hits = search_subsonic_folders("the", &folders, |folder_id| {
         asked.push(folder_id.to_owned());
         if folder_id == "folder-later" {
             return Ok(SearchResult2 {

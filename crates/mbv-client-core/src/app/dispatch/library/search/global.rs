@@ -387,6 +387,20 @@ fn episode_hit(
     }
 }
 
+/// One Music folder a Subsonic Global Search asks: the folder, the shape its
+/// `search2` answer is read in, and the tag-voted artist names the folder's own
+/// albums carry.
+///
+/// A vote belongs to the folder that listed the album it voted on, so a folder
+/// carries only its own: the artists another folder listed belong to albums this
+/// folder cannot navigate to, so handing them to every folder would answer rows
+/// that folder's Find in Library cannot land.
+pub(in crate::app) struct SubsonicSearchFolder {
+    pub(in crate::app) id: String,
+    pub(in crate::app) album_only: bool,
+    pub(in crate::app) cached_artists: Vec<String>,
+}
+
 /// Every listed folder's `search2` answer merged into one capped hit list
 /// (design D3). Every folder is asked, and the merged list keeps the row order
 /// artist, then album, then track, with each kind holding a share of the cap
@@ -396,18 +410,12 @@ fn episode_hit(
 /// rejected credential ends the walk at once, so the remaining folders never
 /// stack one bound each behind it.
 ///
-/// `cached_artists_by_folder` holds each folder's own tag-voted artist names.
-/// A folder reads only its own: the artists another folder listed belong to
-/// albums this folder cannot navigate to, so handing them to every folder
-/// would answer rows that folder's Find in Library cannot land.
-///
 /// # Errors
 ///
 /// Every listed folder failed. The first failure's message is the answer.
 pub(in crate::app) fn search_subsonic_folders<F>(
     query: &str,
-    folders: &[(String, bool)],
-    cached_artists_by_folder: &HashMap<String, Vec<String>>,
+    folders: &[SubsonicSearchFolder],
     mut fetch: F,
 ) -> Result<Vec<GlobalSearchHit>, String>
 where
@@ -415,16 +423,13 @@ where
 {
     walk_service_sources(
         folders,
-        |(folder_id, album_only)| {
-            let result = fetch(folder_id)?;
-            let cached_artists = cached_artists_by_folder
-                .get(folder_id)
-                .map_or(&[][..], Vec::as_slice);
+        |folder| {
+            let result = fetch(&folder.id)?;
             Ok(subsonic_kind_groups(
-                folder_id,
-                *album_only,
+                &folder.id,
+                folder.album_only,
                 query,
-                cached_artists,
+                &folder.cached_artists,
                 &result,
             ))
         },
@@ -435,11 +440,11 @@ where
                 SubsonicError::Unreachable | SubsonicError::CredentialRejected
             )
         },
-        |(folder_id, _), error| {
+        |folder, error| {
             tracing::warn!(
                 name: "search.subsonic.folder_failed",
                 target: "search",
-                folder_id = %folder_id,
+                folder_id = %folder.id,
                 error = %error,
                 "Subsonic Global Search folder failed"
             );

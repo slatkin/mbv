@@ -4,8 +4,8 @@ use crate::app::SidebarId;
 use crate::app::{BrowseEvent, MusicEvent};
 
 use self::global::{
-    CachedPodcastEpisode, EMBY_SEARCH_REQUEST_HITS, MAX_HITS_PER_SERVICE, context_label,
-    map_emby_search_hits, search_audiobookshelf_libraries, search_subsonic_folders,
+    CachedPodcastEpisode, EMBY_SEARCH_REQUEST_HITS, MAX_HITS_PER_SERVICE, SubsonicSearchFolder,
+    context_label, map_emby_search_hits, search_audiobookshelf_libraries, search_subsonic_folders,
 };
 use super::browse::{
     build_album_index_with, fetch_all_album_index_items, recursive_album_search_eligible,
@@ -223,24 +223,35 @@ impl App {
             self.send_global_search_response(query_id, SearchService::Subsonic, Ok(Vec::new()));
             return;
         }
-        let cached_artists = self.subsonic_cached_artists_by_folder();
         self.spawn_search_worker(query_id, SearchService::Subsonic, move || {
-            search_subsonic_folders(&query, &folders, &cached_artists, |folder_id| {
+            search_subsonic_folders(&query, &folders, |folder_id| {
                 client.search2(&query, Some(folder_id), 10, 10, 15)
             })
         });
     }
 
     /// Every Music folder the worker searches, with the layout its `search2`
-    /// answer is read in (design D3). The album-only shape is the configured
-    /// one, a Client's override of one folder, or an aggregation of two or more
-    /// folders -- an aggregate destination presents each folder as one level, so
-    /// its `search2.artist` entries are that folder's albums.
+    /// answer is read in and the artist names the Music cache voted for it
+    /// (design D3). The album-only shape is the configured one, a Client's
+    /// override of one folder, or an aggregation of two or more folders -- an
+    /// aggregate destination presents each folder as one level, so its
+    /// `search2.artist` entries are that folder's albums.
+    ///
+    /// The artist names are what that folder's artist rows address, since a
+    /// Subsonic artist is a tag-voted display name rather than a folder the
+    /// server lists. A vote belongs to the folder that listed the album it
+    /// voted on, so two folders never share one: stamping every folder with
+    /// every vote would address `sub:artist:<folder>:<name>` rows that folder
+    /// cannot navigate to, and those rows would answer every matching query
+    /// again in each folder, crowding the Service's cap before the later
+    /// folders run. An album no loaded folder listing owns is left out for the
+    /// same reason; the `artist` tags the folder's own `search2` answer carries
+    /// still name its artists.
     ///
     /// # Panics
     ///
     /// Panics while reading the configuration when its lock is poisoned.
-    fn subsonic_search_folders(&self) -> Vec<(String, bool)> {
+    pub(in crate::app) fn subsonic_search_folders(&self) -> Vec<SubsonicSearchFolder> {
         let aggregated = {
             let config = self.config.lock().unwrap();
             config.subsonic_music.aggregate_libraries && self.subsonic_runtime.folders.len() >= 2
@@ -248,36 +259,10 @@ impl App {
         self.subsonic_runtime
             .folders
             .iter()
-            .map(|folder| {
-                (
-                    folder.id.clone(),
-                    aggregated || self.subsonic_album_only_for(&folder.id),
-                )
-            })
-            .collect()
-    }
-
-    /// The artist names the Music cache voted, per Music folder: what that
-    /// folder's artist rows address, since a Subsonic artist is a tag-voted
-    /// display name rather than a folder the server lists (design D3).
-    ///
-    /// A vote belongs to the folder that listed the album it voted on, so two
-    /// folders never share one: stamping every folder with every vote would
-    /// address `sub:artist:<folder>:<name>` rows that folder cannot navigate
-    /// to, and those rows would answer every matching query again in each
-    /// folder, crowding the Service's cap before the later folders run. An
-    /// album no loaded folder listing owns is left out for the same reason;
-    /// the `artist` tags the folder's own `search2` answer carries still name
-    /// its artists.
-    pub(in crate::app) fn subsonic_cached_artists_by_folder(&self) -> HashMap<String, Vec<String>> {
-        self.subsonic_runtime
-            .folders
-            .iter()
-            .map(|folder| {
-                (
-                    folder.id.clone(),
-                    self.subsonic_folder_cached_artists(&folder.id),
-                )
+            .map(|folder| SubsonicSearchFolder {
+                id: folder.id.clone(),
+                album_only: aggregated || self.subsonic_album_only_for(&folder.id),
+                cached_artists: self.subsonic_folder_cached_artists(&folder.id),
             })
             .collect()
     }
