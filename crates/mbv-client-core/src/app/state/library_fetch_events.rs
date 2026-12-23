@@ -50,6 +50,15 @@ pub enum LibraryFetchEvent {
         library_id: String,
         result: Result<Vec<EmbyItem>, mbv_emby::EmbyError>,
     },
+    /// One Subsonic folder's parent landed (change
+    /// `expand-global-search-services` row 4.1): a multi-disc album's track
+    /// names the disc subfolder that holds it, so Find in Library walks that
+    /// folder up to the album folder the tree lists. `Ok(None)` is a folder the
+    /// server named no parent of.
+    SubsonicFolderParent {
+        folder_id: String,
+        result: Result<Option<String>, crate::app::music::MusicFetchError>,
+    },
 }
 
 /// A worker-side sender that wakes the Client after each result it sends.

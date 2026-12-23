@@ -14,6 +14,7 @@ use crate::gui_core::gui_library::projection::{
 };
 use crate::gui_core::gui_library::tabs::MusicDestination;
 use mbv_client_core::state::events::LibraryFindTarget;
+use mbv_queue::ServiceKind;
 use mbv_ui_model::music_grouping::ArtistKey;
 
 use super::{FindStep, PendingFind};
@@ -68,6 +69,48 @@ pub(super) fn settle(
 /// such a collection would wait for the life of the session.
 const FAILED_COLLECTION: &str = "Could not load this music collection";
 
+/// The failure a miss reports while the destination's own catalog failed to
+/// load: no frame retries a failed group listing or a failed library root, so
+/// the find settles with it instead of waiting for the life of the session.
+const FAILED_LIBRARY: &str = "Could not load this music library";
+
+/// The failure a miss reports for a target no catalog lists.
+const MISSING_ALBUM: &str = "Album is no longer in this library";
+
+/// The step a destination whose own catalog has not landed takes (change
+/// `expand-global-search-services` row 4.1): a Subsonic folder's `getIndexes`
+/// listing and an Emby library's root level are the catalogs a Music
+/// projection is built from, and a projection built before one landed holds no
+/// collection for the target to sit in — its album rows would make the miss
+/// read as terminal while the tree is still empty. A Subsonic listing that
+/// failed settles as the library's own failure, because no frame retries it.
+fn unlanded_catalog(core: &GuiCore, dest: MusicDestination) -> Option<FindStep> {
+    match dest.service {
+        ServiceKind::Emby => {
+            let absent = core
+                .app
+                .emby_library_level_facts(dest.lib_idx)
+                .is_none_or(|facts| facts.depth == 0);
+            (absent || core.app.emby_library_root_loading(dest.lib_idx))
+                .then_some(FindStep::Waiting)
+        }
+        // The Audiobookshelf Service holds books and podcasts, never a Music
+        // library, so it has no catalog to wait for.
+        ServiceKind::Audiobookshelf => None,
+        ServiceKind::Subsonic => {
+            let library = dest.library_ref(&core.app)?;
+            if core.app.music_groups_landed(&library) {
+                return None;
+            }
+            Some(if core.app.music_groups_failed(&library) {
+                FindStep::Failed(FAILED_LIBRARY.into())
+            } else {
+                FindStep::Waiting
+            })
+        }
+    }
+}
+
 /// The step a target the projection does not hold takes. A collection whose
 /// albums are still coming keeps the find waiting: `GuiMusicProjection::loading`
 /// is true while any collection's fetch is in flight or has yet to start.
@@ -86,6 +129,71 @@ fn settled_miss(projection: &GuiMusicProjection, missing: &str) -> FindStep {
         return FindStep::Failed(FAILED_COLLECTION.into());
     }
     FindStep::Failed(missing.into())
+}
+
+/// The step an album the projection does not hold takes (change
+/// `expand-global-search-services` row 4.1): the destination's own catalog
+/// decides first, then a Subsonic multi-disc track's walk up to the album
+/// folder its disc subfolder sits in, and only then the settled miss.
+fn album_miss(
+    core: &mut GuiCore,
+    dest: MusicDestination,
+    projection: &GuiMusicProjection,
+    query: &AlbumFindQuery<'_>,
+    pending: &mut PendingFind,
+) -> FindStep {
+    if let Some(step) = unlanded_catalog(core, dest) {
+        return step;
+    }
+    if let Some(step) = disc_album_step(core, query, pending) {
+        return step;
+    }
+    settled_miss(projection, MISSING_ALBUM)
+}
+
+/// Re-target a Subsonic multi-disc track's find at the album folder above the
+/// disc subfolder its hit names (change `expand-global-search-services` row
+/// 4.1): a track's folder is the album that holds it, except on a multi-disc
+/// album where one more folder sits in between, so the tree lists the parent
+/// and the settle re-runs against it. One walk per request — the read starts
+/// once, its answer re-targets the find, and a server that names a folder as
+/// its own parent fails the find instead of spinning it.
+fn disc_album_step(
+    core: &mut GuiCore,
+    query: &AlbumFindQuery<'_>,
+    pending: &mut PendingFind,
+) -> Option<FindStep> {
+    if query.dest.service != ServiceKind::Subsonic
+        || query.track_id.is_none()
+        || pending.disc_parent_walked
+    {
+        return None;
+    }
+    let album_id = query.album_id;
+    let Some(parent) = core.gui.subsonic_folder_parents.get(album_id).cloned() else {
+        // The read has not answered yet: start it once and wait for the tick
+        // its result lands on, so the walk never holds the core thread.
+        if !pending
+            .started_loads
+            .insert(format!("disc-parent:{album_id}"))
+        {
+            return Some(FindStep::Waiting);
+        }
+        return Some(if core.app.spawn_subsonic_directory_parent(album_id) {
+            FindStep::Waiting
+        } else {
+            FindStep::Failed(MISSING_ALBUM.into())
+        });
+    };
+    pending.disc_parent_walked = true;
+    let Some(parent) = parent.filter(|parent| parent != album_id) else {
+        return Some(FindStep::Failed(MISSING_ALBUM.into()));
+    };
+    let LibraryFindTarget::Music { album_id, .. } = &mut pending.target else {
+        return Some(FindStep::Failed("Item does not belong to Music".into()));
+    };
+    *album_id = Some(parent);
+    Some(settle(core, query.dest, pending))
 }
 
 struct AlbumFindQuery<'a> {
@@ -109,7 +217,7 @@ fn settle_album_or_track(
     let Some((collection, artist, album)) =
         find_album_in_projection(projection, query.preferred_group, album_id)
     else {
-        return settled_miss(projection, "Album is no longer in this library");
+        return album_miss(core, dest, projection, query, pending);
     };
 
     let collection_key = collection.key.clone();
@@ -198,7 +306,8 @@ fn settle_artist(
 ) -> FindStep {
     let found = find_artist_in_projection(projection, artist_id, artist_name);
     let Some((collection_key, artist_key)) = found else {
-        return settled_miss(projection, "Artist is no longer in this library");
+        return unlanded_catalog(core, dest)
+            .unwrap_or_else(|| settled_miss(projection, "Artist is no longer in this library"));
     };
 
     core.gui

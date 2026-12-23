@@ -300,8 +300,13 @@ pub(super) fn newest_first<'a>(
 /// A show's episode count (design D3): the cached episodes' own length once the
 /// show's detail has landed, else the count the catalog declared. `None` while
 /// neither names one, so an unlanded show keeps its band instead of reading as
-/// empty.
-fn effective_count(state: &AudiobookshelfBrowseState, show: &AudiobookshelfShow) -> Option<usize> {
+/// empty. Find in Library reads the same count (change
+/// `expand-global-search-services` row 4.1), so a show target and a painted band
+/// cannot disagree about whether the show holds an episode.
+pub(in crate::gui_core::gui_library) fn effective_count(
+    state: &AudiobookshelfBrowseState,
+    show: &AudiobookshelfShow,
+) -> Option<usize> {
     state
         .detail_cache
         .get(show.library_item_id.as_str())

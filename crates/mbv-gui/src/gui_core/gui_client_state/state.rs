@@ -169,6 +169,13 @@ pub struct GuiClientState {
     /// last reported open, by its stable Service id, so the launch entry saves
     /// it (task 7.3).
     pub(crate) music_open_collections: std::collections::HashMap<MusicDestination, String>,
+    /// The Subsonic folders whose parent a Find in Library disc walk read, by
+    /// folder id (change `expand-global-search-services` row 4.1): a multi-disc
+    /// album's track names the disc subfolder that holds it, so the walk asks
+    /// the server for the album folder above it. `Some(None)` is a folder the
+    /// server named no parent of, which the walk reads as a miss and never asks
+    /// again. Session state: nothing saves it.
+    pub(crate) subsonic_folder_parents: std::collections::HashMap<String, Option<String>>,
     /// The rows the open library row menu covers: the pressed row the frame
     /// anchors on, and every row its entries act on in display order.
     pub(crate) library_row_menu_target: Option<GuiLibraryRowMenuTargets>,
@@ -425,6 +432,7 @@ impl GuiClientState {
             music_track_picks: std::collections::HashMap::new(),
             music_artist_pages: std::collections::HashMap::new(),
             music_open_collections: std::collections::HashMap::new(),
+            subsonic_folder_parents: std::collections::HashMap::new(),
             library_row_menu_target: None,
             rows_in_view: std::collections::HashMap::new(),
             home_selection: Pick::default(),

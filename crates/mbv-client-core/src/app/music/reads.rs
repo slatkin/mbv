@@ -118,6 +118,21 @@ impl App {
         }
     }
 
+    /// Whether `library`'s group listing failed to load (change
+    /// `expand-global-search-services` row 4.1): a Subsonic folder's
+    /// `getIndexes` request records its failure once and no frame retries it
+    /// until a refresh clears the mark, so a reader that must not wait for a
+    /// listing answers from here. An Emby library's groups arrive with its own
+    /// library load and an Audiobookshelf library holds none, so both report
+    /// no group-listing failure.
+    #[must_use]
+    pub fn music_groups_failed(&self, library: &MusicLibraryRef) -> bool {
+        match library.service {
+            ServiceKind::Emby | ServiceKind::Audiobookshelf => false,
+            ServiceKind::Subsonic => self.subsonic_music.is_roots_failed(&library.library_id),
+        }
+    }
+
     fn emby_music_groups(&self, library: &MusicLibraryRef) -> Vec<MusicGroup> {
         let Some(lib_idx) = self.emby_library_index_of(&library.library_id) else {
             return Vec::new();

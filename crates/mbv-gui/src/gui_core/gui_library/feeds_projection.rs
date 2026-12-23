@@ -220,6 +220,34 @@ pub(crate) fn feeds_projection(app: &App, gui: &mut GuiClientState) -> GuiFeedsP
         platform
     };
     let mut entries = super::feeds::feeds_entries(app, gui);
+    sort_feeds_entries(&mut entries, sort);
+    let layout = list_layout(app, gui, GuiLayoutList::Feeds);
+    let rows = feeds_rows(app, &entries, sort, layout);
+    let selected = feeds_selected(gui, &rows);
+    let hero = selected
+        .as_deref()
+        .and_then(GuiFeedEntryId::decode)
+        .and_then(|entry| feeds_hero(app, &entry, &entries));
+    GuiFeedsProjection {
+        list: GuiEntryListProjection {
+            collections,
+            loading: app.feeds_state().loading,
+            failed: false,
+            rows,
+            sort: Some(sort_frame),
+            selected,
+            hero,
+        },
+        platform,
+        playing_entry_id: super::marks::playing_feed_entry_id(app),
+    }
+}
+
+/// Order the selection's entries by the list's sort (row 11.1, design D6), in
+/// place. Find in Library reads the same order (change
+/// `expand-global-search-services` row 4.1) to land on the entry the list
+/// paints first, so a landing and a painted list cannot disagree.
+fn sort_feeds_entries(entries: &mut [&FeedEntry], sort: GuiListSort) {
     if sort.is_name_sort() {
         // The entry title leads under Title, and the date newest follows it,
         // so two entries of one title keep the newest first (design D6).
@@ -247,26 +275,19 @@ pub(crate) fn feeds_projection(app: &App, gui: &mut GuiClientState) -> GuiFeedsP
                 })
         });
     }
-    let layout = list_layout(app, gui, GuiLayoutList::Feeds);
-    let rows = feeds_rows(app, &entries, sort, layout);
-    let selected = feeds_selected(gui, &rows);
-    let hero = selected
-        .as_deref()
-        .and_then(GuiFeedEntryId::decode)
-        .and_then(|entry| feeds_hero(app, &entry, &entries));
-    GuiFeedsProjection {
-        list: GuiEntryListProjection {
-            collections,
-            loading: app.feeds_state().loading,
-            failed: false,
-            rows,
-            sort: Some(sort_frame),
-            selected,
-            hero,
-        },
-        platform,
-        playing_entry_id: super::marks::playing_feed_entry_id(app),
-    }
+}
+
+/// The first entry the Feeds list paints for the checked selection (change
+/// `expand-global-search-services` row 4.1): the entry the active sort puts
+/// first, read through the same order the projection paints with.
+pub(in crate::gui_core::gui_library) fn first_listed_feed_entry(
+    app: &App,
+    gui: &GuiClientState,
+) -> Option<String> {
+    let sort = super::list_sort::list_sort_frame(app, gui, GuiSortTarget::Feeds).active;
+    let mut entries = super::feeds::feeds_entries(app, gui);
+    sort_feeds_entries(&mut entries, sort);
+    entries.first().map(|entry| feed_entry_row_id(entry))
 }
 
 /// The Feeds collection selector's catalog (row 11.1): each configured

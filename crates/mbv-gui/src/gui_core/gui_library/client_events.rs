@@ -105,6 +105,23 @@ pub fn install_client_event(
             gui.favourites.insert(library_id, landed);
             ClientEventLanding::Installed
         }
+        LibraryFetchEvent::SubsonicFolderParent { folder_id, result } => {
+            let parent = match result {
+                Ok(parent) => parent,
+                Err(error) => {
+                    tracing::info!(
+                        name: "gui_library.subsonic_folder_parent.failed",
+                        target: "gui_library",
+                        folder_id = %folder_id,
+                        error = %error,
+                        "the folder's parent read failed"
+                    );
+                    None
+                }
+            };
+            gui.subsonic_folder_parents.insert(folder_id, parent);
+            ClientEventLanding::Installed
+        }
     }
 }
 

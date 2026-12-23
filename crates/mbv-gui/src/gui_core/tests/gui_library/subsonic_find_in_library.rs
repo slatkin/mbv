@@ -89,12 +89,7 @@ fn seed_group_albums(gui: &mut GuiClientState, dest: MusicDestination, group_id:
 
 /// The action one queued Subsonic track's menu entry carries, for `folder_id`.
 fn find_in_library(folder_id: &str) -> ContextAction {
-    ContextAction::FindInLibrary(mbv_ui_model::context_menu::FindInLibraryRequest::Subsonic {
-        library_id: folder_id.to_string(),
-        group_id: String::new(),
-        album_id: ALBUM.to_string(),
-        track_id: TRACK.to_string(),
-    })
+    find_in_library_in(folder_id, ALBUM, TRACK)
 }
 
 /// The section the window paints for the active destination.
@@ -226,3 +221,211 @@ fn a_missing_folder_leaves_the_view_unchanged() {
         "no landing arms a track selection"
     );
 }
+
+/// The disc subfolder of a multi-disc album: the folder a track of it names,
+/// and the album folder that lists it as its parent.
+const DISC: &str = "disc-1";
+
+/// A `getMusicDirectory` answer for a disc subfolder: no child of its own, and
+/// the album folder it sits in as its parent, as a multi-disc album's server
+/// reports it.
+const DISC_DIRECTORY: &str = r#"{
+    "subsonic-response": {
+        "status": "ok",
+        "version": "1.16.1",
+        "directory": {"id": "disc-1", "parent": "al-1", "child": []}
+    }
+}"#;
+
+/// A stub `App` whose Subsonic Service is Ready and lists `folders` in the
+/// `["group", "album"]` shape: each folder's own `getIndexes` listing is its
+/// group level, so a folder whose listing has not landed lists no group.
+fn app_with_grouped_subsonic_folders(http: &MockHttp, folders: &[&str]) -> App {
+    let mut app = make_app_stub();
+    app.install_subsonic_music_for_test(
+        folders
+            .iter()
+            .map(|id| MusicFolder {
+                id: (*id).to_string(),
+                name: Some(format!("Music {id}")),
+            })
+            .collect(),
+        subsonic_client(http),
+    );
+    app
+}
+
+/// The action one Subsonic track's menu entry carries, for `folder_id`, the
+/// album folder `album_id` its hit names, and the track `track_id`.
+fn find_in_library_in(folder_id: &str, album_id: &str, track_id: &str) -> ContextAction {
+    ContextAction::FindInLibrary(mbv_ui_model::context_menu::FindInLibraryRequest::Subsonic {
+        library_id: folder_id.to_string(),
+        group_id: None,
+        artist_name: None,
+        album_id: Some(album_id.to_string()),
+        track_id: Some(track_id.to_string()),
+    })
+}
+
+/// Contract (Invariant 45, change `expand-global-search-services` row 4.1): a
+/// folder whose own group listing has not landed paints no collection, so the
+/// find waits for it instead of reporting the album missing from an empty
+/// catalog.
+#[test]
+fn a_cold_folder_listing_waits_instead_of_missing() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    let mut app = app_with_grouped_subsonic_folders(&http, &[FOLDER_A]);
+
+    app.execute_context_action(Some(find_in_library(FOLDER_A)), None);
+    let section = painted_section(&mut app);
+
+    assert!(
+        crate::gui_core::test_support::stub_gui_state(|gui| gui.pending_find.is_some()),
+        "the find waits for the folder's own group listing"
+    );
+    assert!(
+        section.list.reveal.is_none(),
+        "no reveal names a row of a catalog that has not landed"
+    );
+    assert_eq!(
+        app.newest_toast_text(),
+        "",
+        "a catalog still on its way reports no failure"
+    );
+}
+
+/// Contract (Invariant 45, change `expand-global-search-services` row 4.1): a
+/// folder whose own group listing failed never lands and no frame retries it,
+/// so the find settles with the library's failure instead of waiting for it.
+#[test]
+fn a_failed_folder_listing_settles_the_find_as_the_library_failure() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.fail(std::io::ErrorKind::ConnectionRefused);
+    let mut app = app_with_grouped_subsonic_folders(&http, &[FOLDER_A]);
+
+    app.execute_context_action(Some(find_in_library(FOLDER_A)), None);
+    painted_section(&mut app);
+    assert!(
+        app.drain_lib_event_blocking_for_test(std::time::Duration::from_secs(2)),
+        "the folder's own listing reported its failure"
+    );
+    while app.drain_lib_event() {}
+    let section = painted_section(&mut app);
+
+    assert!(
+        crate::gui_core::test_support::stub_gui_state(|gui| gui.pending_find.is_none()),
+        "the find settles instead of waiting for a listing that never lands"
+    );
+    assert!(
+        section.list.reveal.is_none(),
+        "no reveal names a row the failed catalog cannot paint"
+    );
+    assert_eq!(
+        app.newest_toast_text(),
+        "Error: Could not load this music library",
+        "the settle reports the library's failure"
+    );
+    assert_eq!(app.newest_toast_severity(), ToastSeverity::Error);
+}
+
+/// Contract (Invariant 45, change `expand-global-search-services` row 4.1): a
+/// multi-disc album's track hit names the disc subfolder that holds it, so the
+/// find walks that folder up to the album folder the tree lists — one parent
+/// read — and then lands on the track as any single-disc hit does.
+#[test]
+fn a_multi_disc_track_lands_on_the_album_that_holds_its_disc() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.respond_when("id=disc-1", 200, DISC_DIRECTORY);
+    http.respond_when("id=al-1", 200, ALBUM_DIRECTORY);
+    let mut app = app_with_subsonic_folders(&http, &[FOLDER_A]);
+    let dest = MusicDestination::subsonic(0);
+    crate::gui_core::test_support::stub_gui_state(|gui| seed_group_albums(gui, dest, FOLDER_A));
+
+    app.execute_context_action(Some(find_in_library_in(FOLDER_A, DISC, TRACK)), None);
+    let first = painted_section(&mut app);
+    assert!(
+        first.list.reveal.is_none(),
+        "the disc subfolder the hit names is no row the tree paints"
+    );
+    assert!(
+        http.wait_for_requests_containing(&["id=disc-1"], std::time::Duration::from_secs(2)),
+        "the find read the disc folder's parent"
+    );
+    crate::gui_core::test_support::wait_for_client_event(&mut app);
+
+    // The parent re-targets the find at the album folder, which then loads its
+    // own tracklist the way any album landing does.
+    let _ = painted_section(&mut app);
+    assert!(
+        app.drain_lib_event_blocking_for_test(std::time::Duration::from_secs(2)),
+        "the landing started the album's listing"
+    );
+    while app.drain_lib_event() {}
+    let section = painted_section(&mut app);
+
+    let (rows, selected) = hero_body(&section);
+    assert_eq!(
+        selected,
+        Some(GuiRowKey::new(TRACK)),
+        "the track the queue row named is the filled row"
+    );
+    assert!(
+        rows.contains(&GuiRowKey::new(TRACK)),
+        "the filled row is one the painted tracklist holds, got {rows:?}"
+    );
+    assert_eq!(
+        section.hero.as_ref().map(|hero| hero.title.as_str()),
+        Some("First Album"),
+        "the destination shows the album that holds the disc"
+    );
+}
+
+/// Contract (Invariant 45, change `expand-global-search-services` row 4.1): one
+/// parent read per request — a server that names a folder as its own parent
+/// fails the find instead of spinning it, and asks nothing further.
+#[test]
+fn a_disc_folder_that_names_itself_as_its_parent_fails_the_find() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    http.respond_when("id=disc-1", 200, SELF_PARENT_DIRECTORY);
+    let mut app = app_with_subsonic_folders(&http, &[FOLDER_A]);
+    let dest = MusicDestination::subsonic(0);
+    crate::gui_core::test_support::stub_gui_state(|gui| seed_group_albums(gui, dest, FOLDER_A));
+
+    app.execute_context_action(Some(find_in_library_in(FOLDER_A, DISC, TRACK)), None);
+    painted_section(&mut app);
+    assert!(
+        http.wait_for_requests_containing(&["id=disc-1"], std::time::Duration::from_secs(2)),
+        "the find read the disc folder's parent"
+    );
+    crate::gui_core::test_support::wait_for_client_event(&mut app);
+    let section = painted_section(&mut app);
+
+    assert!(
+        crate::gui_core::test_support::stub_gui_state(|gui| gui.pending_find.is_none()),
+        "the find settles instead of walking the same folder twice"
+    );
+    assert!(section.list.reveal.is_none());
+    assert_eq!(
+        app.newest_toast_text(),
+        "Error: Album is no longer in this library"
+    );
+    assert_eq!(
+        http.request_count(),
+        1,
+        "one parent read per request, and nothing after it"
+    );
+}
+
+/// A `getMusicDirectory` answer for a folder that names itself as its own
+/// parent: the server's answer a walk must not follow.
+const SELF_PARENT_DIRECTORY: &str = r#"{
+    "subsonic-response": {
+        "status": "ok",
+        "version": "1.16.1",
+        "directory": {"id": "disc-1", "parent": "disc-1", "child": []}
+    }
+}"#;
