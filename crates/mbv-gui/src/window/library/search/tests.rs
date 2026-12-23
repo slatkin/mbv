@@ -610,6 +610,27 @@ fn an_outside_press_closes_the_scope_menu_and_keeps_a_live_search(
     assert_eq!(commands(&rx), []);
 }
 
+/// An aborted press on the trigger leaves no guard behind (design D5): a press
+/// that neither blurred the input nor toggled the menu would otherwise outlive
+/// itself, and the outside press that closes the menu would swallow the next
+/// blur's collapse. The close retracts the guard, so that blur collapses the
+/// empty field as any blur does.
+#[test]
+fn an_aborted_trigger_press_leaves_no_guard_that_swallows_a_blur() {
+    let (facts, rx, _clock) = run(|state, _clock, facts| {
+        state.expand_search();
+        state.mount_search_field();
+        state.focus_search_field();
+        state.mark_search_scope_press();
+        state.close_search_scope_menu();
+        note(facts, &format!("pressed={}", *state.scope_press.peek()));
+        state.blur_search_field();
+        note(facts, &format!("expanded={}", state.search_expanded()));
+    });
+    assert_eq!(facts, ["pressed=false", "expanded=false"]);
+    assert_eq!(commands(&rx), []);
+}
+
 /// Every dismissal resets the field (design D5): the close, the activation,
 /// and the core's own activation answer cancel the pending send, clear the
 /// query and the highlight, put the scope back to `All`, and collapse the

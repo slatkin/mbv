@@ -195,8 +195,12 @@ impl LibraryState {
     /// the root's press lands here wherever in the window it lands. An empty
     /// field the press left unfocused has no search to keep, so the control
     /// collapses to its icon with the menu; a held query keeps the expansion
-    /// as the search context, as a blur does.
+    /// as the search context, as a blur does. The close retracts the trigger's
+    /// press guard whether or not a menu stood open: a press that aborted — it
+    /// neither blurred the input nor toggled the menu — must not leave a guard
+    /// that swallows a later blur's collapse.
     pub fn close_search_scope_menu(&self) {
+        self.retract_search_scope_press();
         if !self.search_scope_menu_open() {
             return;
         }
@@ -239,6 +243,7 @@ impl LibraryState {
     /// with the scope back to `All`, and the control collapses.
     pub fn reset_search_from_core(&self) {
         self.cancel_search_send();
+        self.retract_search_scope_press();
         let mut search = self.search;
         search.set(initial_library_search());
         self.collapse_search();
@@ -298,6 +303,7 @@ impl LibraryState {
     /// keeps nothing, so the next one starts wide.
     pub fn close_library_search(&self) {
         self.cancel_search_send();
+        self.retract_search_scope_press();
         let mut search = self.search;
         search.set(initial_library_search());
         self.collapse_search();
@@ -368,6 +374,7 @@ impl LibraryState {
     /// Service (design D5).
     pub fn activate_search_row(&self, list: &crate::bridge::frame::list::GuiListId, key: &str) {
         self.cancel_search_send();
+        self.retract_search_scope_press();
         let mut search = self.search;
         search.set(initial_library_search());
         self.collapse_search();
@@ -393,6 +400,17 @@ impl LibraryState {
         {
             self.activate_search_row(&search.id, row.key.as_str());
         }
+    }
+
+    /// Retract the trigger's press guard, if it is armed (design D5): the
+    /// press it guarded is over — its blur or its toggle consumed it, or the
+    /// press aborted with neither — so no later blur reads it as its own.
+    fn retract_search_scope_press(&self) {
+        if !*self.scope_press.peek() {
+            return;
+        }
+        let mut press = self.scope_press;
+        press.set(false);
     }
 
     /// Drop the pending query send, if one is (D10): a pending send cancels
