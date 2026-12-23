@@ -81,24 +81,39 @@ pub enum ContextMenuAnchor {
 /// and the queue panel are distinct surfaces with distinct geometry.
 /// A request to locate a media item in its library destination ("Find in
 /// Library", Global Search result activation, or Home Hero title link).
+///
+/// Every identity below is optional where a caller may not know it: a queue
+/// item carries no library identity, and a Global Search hit carries only the
+/// folders its result named. A lookup resolves the destination from the ids it
+/// is given.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FindInLibraryRequest {
     /// An Emby item identified by its Service id and type.
     Emby { item_id: String, item_type: String },
-    /// A Subsonic track carrying its own folder, group, album, and track ids.
+    /// A Subsonic track carrying its own library, folder pair, album, and
+    /// track ids. `group_id` is absent in the album-only shape, and a search
+    /// hit names only the folders it reached.
     Subsonic {
         library_id: String,
-        group_id: String,
-        album_id: String,
-        track_id: String,
+        group_id: Option<String>,
+        artist_name: Option<String>,
+        album_id: Option<String>,
+        track_id: Option<String>,
     },
     /// An Audiobookshelf book identified by its `library_item_id`.
-    AudiobookshelfBook { library_item_id: String },
-    /// An Audiobookshelf podcast episode identified by its show and episode ids.
-    AudiobookshelfPodcast {
+    AudiobookshelfBook {
+        library_id: Option<String>,
         library_item_id: String,
-        episode_id: String,
     },
+    /// An Audiobookshelf podcast episode identified by its show and episode
+    /// ids. `episode_id` is absent for a podcast-level result.
+    AudiobookshelfPodcast {
+        library_id: Option<String>,
+        library_item_id: String,
+        episode_id: Option<String>,
+    },
+    /// A Feed subscription, identified by its URL alone.
+    FeedSubscription { feed_url: String },
     /// A Feed entry identified by its subscription URL and entry guid.
     Feed { feed_url: String, guid: String },
 }
@@ -106,7 +121,8 @@ pub enum FindInLibraryRequest {
 impl FindInLibraryRequest {
     /// Derive the library lookup request for a queue item, or `None` for item
     /// kinds that belong to no library (Twitch, or a legacy identity-less Feed
-    /// entry).
+    /// entry). A queue item never knows its library id, so every derived
+    /// request leaves `library_id` absent.
     #[must_use]
     pub fn from_queue_item(item: &QueueItem) -> Option<Self> {
         match item {
@@ -116,19 +132,22 @@ impl FindInLibraryRequest {
             }),
             QueueItem::Subsonic(track) => Some(Self::Subsonic {
                 library_id: track.library_id.clone(),
-                group_id: track.group_id.clone(),
-                album_id: track.album_id.clone(),
-                track_id: track.track_id.clone(),
+                group_id: (!track.group_id.is_empty()).then(|| track.group_id.clone()),
+                artist_name: None,
+                album_id: Some(track.album_id.clone()),
+                track_id: Some(track.track_id.clone()),
             }),
             QueueItem::Audiobookshelf(mbv_queue::AudiobookshelfItem::Book(book)) => {
                 Some(Self::AudiobookshelfBook {
+                    library_id: None,
                     library_item_id: book.library_item_id.clone(),
                 })
             }
             QueueItem::Audiobookshelf(mbv_queue::AudiobookshelfItem::Episode(episode)) => {
                 Some(Self::AudiobookshelfPodcast {
+                    library_id: None,
                     library_item_id: episode.library_item_id.clone(),
-                    episode_id: episode.episode_id.clone(),
+                    episode_id: Some(episode.episode_id.clone()),
                 })
             }
             QueueItem::Feed(entry) => entry.feed_id.as_ref().map(|feed_url| Self::Feed {
@@ -442,5 +461,150 @@ impl ContextMenu {
             .max(panel.y)
             .min(panel.bottom().saturating_sub(height));
         (x, y)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FindInLibraryRequest;
+    use mbv_emby_model::test_support::make_item;
+    use mbv_queue::{
+        AudiobookshelfBookQueueItem, AudiobookshelfEpisodeCatalog, AudiobookshelfItem,
+        AudiobookshelfQueueItem, EpisodeResume, FeedEntry, QueueItem, SubsonicQueueItem,
+        TwitchItem,
+    };
+    use rstest::rstest;
+
+    fn emby() -> QueueItem {
+        let mut item = make_item("Movie 1", "Movie");
+        item.id = "item-1".into();
+        QueueItem::Emby(Box::new(item))
+    }
+
+    fn subsonic(group_id: &str) -> QueueItem {
+        QueueItem::Subsonic(Box::new(SubsonicQueueItem {
+            library_id: "music".into(),
+            group_id: group_id.into(),
+            album_id: "album-1".into(),
+            track_id: "track-1".into(),
+            title: "Track".into(),
+            artist: "Artist".into(),
+            album: "Album".into(),
+            duration_secs: 200,
+            cover_id: None,
+            suffix: None,
+        }))
+    }
+
+    fn audiobookshelf_book() -> QueueItem {
+        QueueItem::Audiobookshelf(AudiobookshelfItem::Book(AudiobookshelfBookQueueItem {
+            library_item_id: "book-1".into(),
+            title: "Book".into(),
+            author: None,
+            duration_ticks: None,
+            position_ticks: 0,
+            played: false,
+            is_finished: false,
+            cover_path: None,
+        }))
+    }
+
+    fn audiobookshelf_episode() -> QueueItem {
+        let catalog = AudiobookshelfEpisodeCatalog {
+            library_item_id: "show-1".into(),
+            episode_id: "episode-1".into(),
+            title: "Episode".into(),
+            show_title: None,
+            author: None,
+            description: None,
+            duration_ticks: None,
+            pub_date_secs: None,
+            cover_path: None,
+        };
+        QueueItem::Audiobookshelf(AudiobookshelfItem::Episode(
+            AudiobookshelfQueueItem::from_catalog(catalog, EpisodeResume::NOT_STARTED),
+        ))
+    }
+
+    fn feed(feed_id: Option<&str>) -> QueueItem {
+        QueueItem::Feed(FeedEntry {
+            guid: "guid-1".into(),
+            title: "Entry".into(),
+            enclosure_url: None,
+            link: None,
+            mime_type: None,
+            duration_ticks: None,
+            pub_date_secs: None,
+            feed_kind: None,
+            feed_id: feed_id.map(str::to_owned),
+            position_ticks: 0,
+            played: false,
+        })
+    }
+
+    fn twitch() -> QueueItem {
+        QueueItem::Twitch(TwitchItem {
+            url: "https://twitch.tv/streamer".into(),
+            title: "Stream".into(),
+        })
+    }
+
+    #[rstest]
+    #[case(
+        emby(),
+        Some(FindInLibraryRequest::Emby {
+            item_id: "item-1".into(),
+            item_type: "Movie".into(),
+        })
+    )]
+    #[case(
+        subsonic("group-1"),
+        Some(FindInLibraryRequest::Subsonic {
+            library_id: "music".into(),
+            group_id: Some("group-1".into()),
+            artist_name: None,
+            album_id: Some("album-1".into()),
+            track_id: Some("track-1".into()),
+        })
+    )]
+    #[case(
+        subsonic(""),
+        Some(FindInLibraryRequest::Subsonic {
+            library_id: "music".into(),
+            group_id: None,
+            artist_name: None,
+            album_id: Some("album-1".into()),
+            track_id: Some("track-1".into()),
+        })
+    )]
+    #[case(
+        audiobookshelf_book(),
+        Some(FindInLibraryRequest::AudiobookshelfBook {
+            library_id: None,
+            library_item_id: "book-1".into(),
+        })
+    )]
+    #[case(
+        audiobookshelf_episode(),
+        Some(FindInLibraryRequest::AudiobookshelfPodcast {
+            library_id: None,
+            library_item_id: "show-1".into(),
+            episode_id: Some("episode-1".into()),
+        })
+    )]
+    #[case(
+        feed(Some("https://example.test/feed.xml")),
+        Some(FindInLibraryRequest::Feed {
+            feed_url: "https://example.test/feed.xml".into(),
+            guid: "guid-1".into(),
+        })
+    )]
+    #[case(feed(None), None)]
+    #[case(twitch(), None)]
+    fn from_queue_item_maps_every_item_kind(
+        #[case] item: QueueItem,
+        #[case] expected: Option<FindInLibraryRequest>,
+    ) {
+        assert_eq!(FindInLibraryRequest::from_queue_item(&item), expected);
     }
 }

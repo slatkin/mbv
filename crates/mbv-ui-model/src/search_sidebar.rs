@@ -1,5 +1,70 @@
 use mbv_emby_model::EmbyItem;
 
+use crate::context_menu::FindInLibraryRequest;
+
+/// One Service Global Search can query (expand-global-search-services design
+/// D1). The variants are declared in the canonical presentation order, and
+/// every surface that lists Services reads [`Self::ALL`] instead of writing an
+/// order of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum SearchService {
+    Emby,
+    Audiobookshelf,
+    Subsonic,
+    Feeds,
+}
+
+impl SearchService {
+    /// The canonical order every surface lists the Services in.
+    pub const ALL: [Self; 4] = [
+        Self::Emby,
+        Self::Audiobookshelf,
+        Self::Subsonic,
+        Self::Feeds,
+    ];
+
+    /// The user-facing Service name. Feeds is `Feeds` here, never `RSS`.
+    #[must_use]
+    pub fn display_name(self) -> &'static str {
+        match self {
+            Self::Emby => "Emby",
+            Self::Audiobookshelf => "Audiobookshelf",
+            Self::Subsonic => "Subsonic",
+            Self::Feeds => "Feeds",
+        }
+    }
+}
+
+/// What one Global Search run searches: every Service, or just one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum SearchScope {
+    #[default]
+    All,
+    Service(SearchService),
+}
+
+/// One Global Search result: its own identity, the Service that answered, the
+/// two display lines, and the library target activation opens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GlobalSearchHit {
+    /// Service-qualified identity of the hit, unique within one response.
+    pub key: String,
+    pub service: SearchService,
+    pub title: String,
+    pub subtitle: Option<String>,
+    pub target: FindInLibraryRequest,
+}
+
+/// One Service's answer to one Global Search query. `query_id` names the query
+/// that asked, so an answer to a superseded query is discarded the way
+/// [`SearchSidebar::apply_drain`] discards a stale Emby response.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GlobalSearchResponse {
+    pub query_id: u64,
+    pub service: SearchService,
+    pub result: Result<Vec<GlobalSearchHit>, String>,
+}
+
 #[derive(Debug)]
 pub struct SearchSidebar {
     pub query: String,
@@ -13,7 +78,14 @@ pub struct SearchSidebar {
 pub fn is_navigable_type(item_type: &str) -> bool {
     matches!(
         item_type,
-        "Series" | "Episode" | "Season" | "Movie" | "Audio" | "MusicAlbum" | "MusicArtist"
+        "Series"
+            | "Episode"
+            | "Season"
+            | "Movie"
+            | "Video"
+            | "Audio"
+            | "MusicAlbum"
+            | "MusicArtist"
     )
 }
 
@@ -110,18 +182,46 @@ impl SearchSidebar {
             "Series" => 1,
             "Season" => 2,
             "Episode" => 3,
-            "Audio" => 4,
-            "MusicAlbum" => 5,
-            "MusicArtist" => 6,
-            _ => 7,
+            "Video" => 4,
+            "Audio" => 5,
+            "MusicAlbum" => 6,
+            "MusicArtist" => 7,
+            _ => 8,
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::SearchSidebar;
+    use super::{SearchService, SearchSidebar};
     use mbv_emby_model::test_support::make_item;
+
+    #[test]
+    fn search_services_list_in_canonical_order() {
+        assert_eq!(
+            SearchService::ALL.map(SearchService::display_name),
+            ["Emby", "Audiobookshelf", "Subsonic", "Feeds"]
+        );
+    }
+
+    #[test]
+    fn available_types_list_video_with_the_video_types() {
+        let mut sidebar = SearchSidebar::new();
+        sidebar.apply_drain(
+            "",
+            Ok(vec![
+                make_item("Artist 1", "MusicArtist"),
+                make_item("Clip 1", "Video"),
+                make_item("Movie 1", "Movie"),
+                make_item("Album 1", "MusicAlbum"),
+            ]),
+        );
+
+        assert_eq!(
+            sidebar.available_types(),
+            ["Movie", "Video", "MusicAlbum", "MusicArtist"]
+        );
+    }
 
     #[test]
     fn global_drain_replaces_results_and_resets_state() {
@@ -187,6 +287,7 @@ mod tests {
             make_item("Series 1", "Series"),
             make_item("Audio 1", "Audio"),
             make_item("Album 1", "MusicAlbum"),
+            make_item("Home video 1", "Video"),
             make_item("BoxSet 1", "BoxSet"),
             make_item("Book 1", "Book"),
             make_item("Photo 1", "Photo"),
@@ -194,7 +295,7 @@ mod tests {
 
         sidebar.apply_drain("", Ok(items));
 
-        assert_eq!(sidebar.results.len(), 4);
+        assert_eq!(sidebar.results.len(), 5);
         let types: Vec<&str> = sidebar
             .results
             .iter()
@@ -204,6 +305,7 @@ mod tests {
         assert!(types.contains(&"Series"));
         assert!(types.contains(&"Audio"));
         assert!(types.contains(&"MusicAlbum"));
+        assert!(types.contains(&"Video"));
         assert!(!types.contains(&"BoxSet"));
         assert!(!types.contains(&"Book"));
         assert!(!types.contains(&"Photo"));
