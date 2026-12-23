@@ -1,3 +1,4 @@
+use crate::app::ClientWaker;
 use crate::app::state::events::{LibEvent, SessionEvent};
 use crate::app::state::types::cast::CastEvent;
 use mbv_ui_model::search_sidebar::GlobalSearchResponse;
@@ -14,14 +15,6 @@ pub(in crate::app) struct RuntimeChannels {
     pub(in crate::app) cast_rx: mpsc::Receiver<CastEvent>,
     pub(in crate::app) notif_action_tx: mpsc::Sender<String>,
     pub(in crate::app) notif_action_rx: mpsc::Receiver<String>,
-    /// The unrelayed Search pair a Client's test pushes answers onto. The
-    /// production `search_rx` crosses a waking relay thread, so a test's send
-    /// is not visible to a drain on the same thread; this pair never does.
-    #[cfg(any(test, feature = "test"))]
-    pub(in crate::app) search_test_tx: mpsc::Sender<GlobalSearchResponse>,
-    /// The receiving half of the unrelayed test pair.
-    #[cfg(any(test, feature = "test"))]
-    pub(in crate::app) search_test_rx: mpsc::Receiver<GlobalSearchResponse>,
 }
 
 impl RuntimeChannels {
@@ -31,8 +24,6 @@ impl RuntimeChannels {
         let (sessions_tx, sessions_rx) = mpsc::channel();
         let (cast_tx, cast_rx) = mpsc::channel();
         let (notif_action_tx, notif_action_rx) = mpsc::channel();
-        #[cfg(any(test, feature = "test"))]
-        let (search_test_tx, search_test_rx) = mpsc::channel();
         Self {
             lib_tx,
             lib_rx,
@@ -44,10 +35,26 @@ impl RuntimeChannels {
             cast_rx,
             notif_action_tx,
             notif_action_rx,
-            #[cfg(any(test, feature = "test"))]
-            search_test_tx,
-            #[cfg(any(test, feature = "test"))]
-            search_test_rx,
         }
+    }
+
+    /// Relay the Search receiver through the wake relay (design D2 of
+    /// `expand-global-search-services`), so a landed Service's answer wakes the
+    /// Client the way the Player's events do instead of waiting out the idle
+    /// cadence.
+    ///
+    /// The test build keeps the raw pair: a test's own send must be readable by
+    /// the drain that follows it on the same thread, and the relay thread would
+    /// put it one hop behind.
+    #[cfg(not(any(test, feature = "test")))]
+    pub(in crate::app) fn with_waking_search(mut self, waker: &ClientWaker) -> Self {
+        self.search_rx = crate::app::spawn_waking_relay(self.search_rx, waker.clone());
+        self
+    }
+
+    /// The raw Search pair, with no relay between a send and the drain.
+    #[cfg(any(test, feature = "test"))]
+    pub(in crate::app) fn with_waking_search(self, _waker: &ClientWaker) -> Self {
+        self
     }
 }

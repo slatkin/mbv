@@ -248,8 +248,9 @@ fn target_services(app: &App, scope: SearchScope) -> Vec<SearchService> {
 /// so a scope change asks only the Services it adds. A Service that failed is
 /// asked again — the user picking the scope back is the retry — because its
 /// slot goes back to loading under the live query's own fence, so the retry's
-/// answer is the live query's and lands (PR 1165 review). Feeds answers here on
-/// the calling thread, so its hits are in the store before this tick ends.
+/// answer is the live query's and lands (PR 1165 review). Feeds answers on the
+/// calling thread — the core returns its hits instead of spawning a worker —
+/// so they are in the store before this tick ends.
 fn dispatch(app: &App, store: &mut GuiSearchStore, service: SearchService) {
     if matches!(
         store.services.get(&service),
@@ -257,15 +258,10 @@ fn dispatch(app: &App, store: &mut GuiSearchStore, service: SearchService) {
     ) {
         return;
     }
-    if service == SearchService::Feeds {
-        let hits = app.search_feeds_in_memory(&store.query);
-        store
-            .services
-            .insert(service, ServiceSearchState::Loaded(hits));
-        return;
-    }
-    store.services.insert(service, ServiceSearchState::Loading);
-    app.spawn_global_search_for_service(store.query_id, service, store.query.clone());
+    let answered =
+        app.spawn_global_search_for_service(store.query_id, service, store.query.clone());
+    let state = answered.map_or(ServiceSearchState::Loading, ServiceSearchState::Loaded);
+    store.services.insert(service, state);
 }
 
 /// Close the GUI's Search results (row 12.1): the live query, its slots, and

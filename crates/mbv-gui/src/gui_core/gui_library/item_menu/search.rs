@@ -49,7 +49,7 @@ pub(super) fn search_menu_target(
                 track_id.as_deref(),
             )?;
             Some(GuiLibraryMenuTarget::Music {
-                dest: MusicDestination::subsonic(subsonic_folder_index(app, library_id)?),
+                dest: MusicDestination::subsonic(app.subsonic_folder_index(library_id)?),
                 target,
             })
         }
@@ -81,14 +81,6 @@ pub(super) fn search_menu_target(
             Some(GuiLibraryMenuTarget::Feed(feed_entry(app, feed_url, guid)?))
         }
     }
-}
-
-/// The Subsonic Music folder `folder_id` sits at, in the server's own order:
-/// the library index the destination addresses it by.
-fn subsonic_folder_index(app: &App, folder_id: &str) -> Option<usize> {
-    app.subsonic_music_folder_ids()
-        .iter()
-        .position(|listed| listed == folder_id)
 }
 
 /// The Music row a Subsonic hit names: the album or the track its ids give, or

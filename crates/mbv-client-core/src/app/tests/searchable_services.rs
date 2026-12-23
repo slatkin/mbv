@@ -187,9 +187,8 @@ fn feeds_without_a_subscription_is_not_searchable() {
 
 /// Contract (task 3.2): the test seam's send is readable by the very next
 /// drain on the same thread, so a Client's send-then-assert test needs no
-/// thread and no poll. The seam writes an unrelayed pair for exactly this; the
-/// production channel wakes its drain through a relay thread and would leave
-/// this assertion empty.
+/// thread and no poll. The test build leaves the Search channel unrelayed for
+/// exactly this; production relays it so a landed answer wakes the Client.
 #[test]
 fn a_test_pushed_search_result_is_readable_at_once() {
     let _guard = TestStateDirGuard::new();

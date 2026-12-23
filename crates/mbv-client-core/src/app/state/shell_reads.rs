@@ -289,15 +289,7 @@ impl App {
 
     /// The next queued Search result, or `None` when the queue is empty: one
     /// Service's answer to one Global Search query, whoever asked it.
-    ///
-    /// The production channel crosses a waking relay thread, so a test's own
-    /// send is not on it yet; the unrelayed test pair is read first, which is
-    /// what makes a test's send visible to the drain that follows it.
     pub fn try_recv_search_result(&self) -> Option<GlobalSearchResponse> {
-        #[cfg(any(test, feature = "test"))]
-        if let Ok(response) = self.channels.search_test_rx.try_recv() {
-            return Some(response);
-        }
         self.channels.search_rx.try_recv().ok()
     }
 

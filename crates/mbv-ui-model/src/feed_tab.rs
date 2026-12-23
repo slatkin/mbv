@@ -128,13 +128,21 @@ impl FeedTabState {
     }
 }
 
-fn sort_entries_newest_first(entries: &mut [FeedEntry]) {
-    entries.sort_by(|a, b| match (a.pub_date_secs, b.pub_date_secs) {
+/// The order the Feeds tab lists entries in, and the order any surface that
+/// answers from them sorts by: newest `pub_date_secs` first, an entry with no
+/// date last.
+#[must_use]
+pub fn newest_first(a: Option<u64>, b: Option<u64>) -> std::cmp::Ordering {
+    match (a, b) {
         (Some(a), Some(b)) => b.cmp(&a), // newest first
         (Some(_), None) => std::cmp::Ordering::Less,
         (None, Some(_)) => std::cmp::Ordering::Greater,
         (None, None) => std::cmp::Ordering::Equal,
-    });
+    }
+}
+
+fn sort_entries_newest_first(entries: &mut [FeedEntry]) {
+    entries.sort_by(|a, b| newest_first(a.pub_date_secs, b.pub_date_secs));
 }
 
 #[cfg(test)]

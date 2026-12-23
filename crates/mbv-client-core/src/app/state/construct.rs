@@ -67,8 +67,7 @@ impl App {
         // worker answers on the search channel, so a landed Service's hits
         // wake the Client the way the Player's events below do instead of
         // waiting out the idle cadence.
-        let mut channels = init.channels;
-        channels.search_rx = spawn_waking_relay(channels.search_rx, client_waker.clone());
+        let channels = init.channels.with_waking_search(&client_waker);
         let mut app = App {
             snapclient_setup_signal: Box::new(|revision| {
                 mbv_remote_player::signal_local_snapclient_setup(revision)

@@ -12,14 +12,13 @@ use super::browse::{
     retain_grouped_music_level_items,
 };
 use crate::app::App;
-use crate::app::music::music_key;
 use crate::app::{
     AlbumIndexState, AlbumSearchEntry, BrowseLevel, LibEvent, PAGE_SIZE, PREFETCH_AHEAD,
 };
 use mbv_audiobookshelf::AudiobookshelfClient;
 use mbv_config::{FeedSubscription, Service};
 use mbv_core::service_runtime::ServiceState;
-use mbv_queue::{FeedEntry, ServiceKind};
+use mbv_queue::FeedEntry;
 use mbv_ui_model::browse::{BrowseResting, ServerRows};
 use mbv_ui_model::context_menu::FindInLibraryRequest;
 use mbv_ui_model::feed_tab::FeedTabState;
@@ -120,8 +119,10 @@ impl App {
     /// App's search channel, and the surface that drains it drops an answer a
     /// newer query superseded.
     ///
-    /// Feeds answers on the calling thread, because every hit it can give is
-    /// already in memory.
+    /// Feeds is the exception: every hit it can give is already in memory, so
+    /// it answers on the calling thread and hands its hits back as `Some`,
+    /// with nothing sent on the channel. Every Service that runs a request
+    /// answers `None`, because its worker sends instead.
     ///
     /// # Panics
     ///
@@ -132,16 +133,20 @@ impl App {
         query_id: u64,
         service: SearchService,
         query: String,
-    ) {
+    ) -> Option<Vec<GlobalSearchHit>> {
         match service {
-            SearchService::Feeds => {
-                let hits = self.search_feeds_in_memory(&query);
-                self.send_global_search_response(query_id, service, Ok(hits));
+            SearchService::Feeds => Some(self.search_feeds_in_memory(&query)),
+            SearchService::Emby => {
+                self.spawn_emby_global_search(query_id, query);
+                None
             }
-            SearchService::Emby => self.spawn_emby_global_search(query_id, query),
-            SearchService::Subsonic => self.spawn_subsonic_global_search(query_id, query),
+            SearchService::Subsonic => {
+                self.spawn_subsonic_global_search(query_id, query);
+                None
+            }
             SearchService::Audiobookshelf => {
                 self.spawn_audiobookshelf_global_search(query_id, query);
+                None
             }
         }
     }
@@ -161,6 +166,26 @@ impl App {
         });
     }
 
+    /// Run `work` on a thread of its own and send its answer as `service`'s
+    /// reply to `query_id` (design D2): the one place a worker builds and sends
+    /// a [`GlobalSearchResponse`], so each Service names only the request it
+    /// makes and the failures it reports.
+    fn spawn_search_worker(
+        &self,
+        query_id: u64,
+        service: SearchService,
+        work: impl FnOnce() -> Result<Vec<GlobalSearchHit>, String> + Send + 'static,
+    ) {
+        let tx = self.channels.search_tx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(GlobalSearchResponse {
+                query_id,
+                service,
+                result: work(),
+            });
+        });
+    }
+
     /// The Emby worker: one `search_items` request over the whole catalog, asked
     /// for more rows than the Service's cap so the navigable-type filter has
     /// room to fill it, and narrowed to the kinds Find in Library can navigate
@@ -174,17 +199,11 @@ impl App {
             );
             return;
         };
-        let tx = self.channels.search_tx.clone();
-        std::thread::spawn(move || {
-            let result = client
+        self.spawn_search_worker(query_id, SearchService::Emby, move || {
+            client
                 .search_items(&query, EMBY_SEARCH_REQUEST_HITS)
                 .map(|items| map_emby_search_hits(items, &query))
-                .map_err(|error| error.to_string());
-            let _ = tx.send(GlobalSearchResponse {
-                query_id,
-                service: SearchService::Emby,
-                result,
-            });
+                .map_err(|error| error.to_string())
         });
     }
 
@@ -205,16 +224,10 @@ impl App {
             return;
         }
         let cached_artists = self.subsonic_cached_artists_by_folder();
-        let tx = self.channels.search_tx.clone();
-        std::thread::spawn(move || {
-            let result = search_subsonic_folders(&query, &folders, &cached_artists, |folder_id| {
+        self.spawn_search_worker(query_id, SearchService::Subsonic, move || {
+            search_subsonic_folders(&query, &folders, &cached_artists, |folder_id| {
                 client.search2(&query, Some(folder_id), 10, 10, 15)
-            });
-            let _ = tx.send(GlobalSearchResponse {
-                query_id,
-                service: SearchService::Subsonic,
-                result,
-            });
+            })
         });
     }
 
@@ -274,13 +287,7 @@ impl App {
     fn subsonic_folder_cached_artists(&self, folder_id: &str) -> Vec<String> {
         let mut seen = HashSet::new();
         let mut artists = Vec::new();
-        for album_id in self.subsonic_music.folder_album_ids(folder_id) {
-            let Some(artist) = self
-                .album_artist_cache
-                .get(&music_key(ServiceKind::Subsonic, &album_id))
-            else {
-                continue;
-            };
+        for (_, artist) in self.subsonic_folder_album_artists(folder_id) {
             if seen.insert(artist.to_lowercase()) {
                 artists.push(artist.clone());
             }
@@ -318,31 +325,19 @@ impl App {
             return;
         }
         let cached_episodes = self.cached_podcast_episodes(&query);
-        let tx = self.channels.search_tx.clone();
-        std::thread::spawn(move || {
+        self.spawn_search_worker(query_id, SearchService::Audiobookshelf, move || {
             let Ok(client) = AudiobookshelfClient::new(&setup.server_url) else {
-                let _ = tx.send(GlobalSearchResponse {
-                    query_id,
-                    service: SearchService::Audiobookshelf,
-                    result: Err("Audiobookshelf refused its own server URL".to_owned()),
-                });
-                return;
+                return Err("Audiobookshelf refused its own server URL".to_owned());
             };
-            let result =
-                search_audiobookshelf_libraries(&libraries, &cached_episodes, |library_id| {
-                    client.search_library_bounded(
-                        &key,
-                        library_id,
-                        &query,
-                        MAX_HITS_PER_SERVICE,
-                        AudiobookshelfClient::REQUEST_HARD_BOUND,
-                    )
-                });
-            let _ = tx.send(GlobalSearchResponse {
-                query_id,
-                service: SearchService::Audiobookshelf,
-                result,
-            });
+            search_audiobookshelf_libraries(&libraries, &cached_episodes, |library_id| {
+                client.search_library_bounded(
+                    &key,
+                    library_id,
+                    &query,
+                    MAX_HITS_PER_SERVICE,
+                    AudiobookshelfClient::REQUEST_HARD_BOUND,
+                )
+            })
         });
     }
 
@@ -718,7 +713,11 @@ fn matching_entries_newest_first<'a>(
             matches_query(&entry.title, query) || matches_query(&subscription.name, query)
         })
         .collect();
-    entries.sort_by_key(|(_, entry)| std::cmp::Reverse(entry.pub_date_secs));
+    // Each subscription's list arrives newest-first, but the subscriptions do
+    // not interleave, so the merged list takes the Feeds tab's own order.
+    entries.sort_by(|(_, left), (_, right)| {
+        mbv_ui_model::feed_tab::newest_first(left.pub_date_secs, right.pub_date_secs)
+    });
     entries
 }
 
@@ -779,7 +778,7 @@ fn cached_library_episodes(
             .copied()
             .unwrap_or_default();
         for episode in episodes {
-            if !episode.title.to_lowercase().contains(query) {
+            if !matches_query(&episode.title, query) {
                 continue;
             }
             cached.push(CachedPodcastEpisode {
