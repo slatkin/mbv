@@ -440,6 +440,61 @@ const GROUP_PARENT_DIRECTORY: &str = r#"{
     }
 }"#;
 
+/// Contract (Invariant 45, change `expand-global-search-services` row 4.1, PR
+/// 1165 review): a failed read of the disc folder's parent answers nothing, so
+/// the find that asked fails on its next tick instead of waiting on a read that
+/// already landed, and a later find on the same disc asks the server again —
+/// the failure is no cached "the server named no parent".
+#[test]
+fn a_failed_disc_parent_read_fails_the_find_and_is_asked_again() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    // The transient error a restarting or overloaded server reports.
+    http.respond_when("id=disc-1", 500, "");
+    let mut app = app_with_subsonic_folders(&http, &[FOLDER_A]);
+    let dest = MusicDestination::subsonic(0);
+    crate::gui_core::test_support::stub_gui_state(|gui| seed_group_albums(gui, dest, FOLDER_A));
+
+    app.execute_context_action(Some(find_in_library_in(FOLDER_A, DISC, TRACK)), None);
+    painted_section(&mut app);
+    assert!(
+        http.wait_for_requests_containing(&["id=disc-1"], std::time::Duration::from_secs(2)),
+        "the find read the disc folder's parent"
+    );
+    crate::gui_core::test_support::wait_for_client_event(&mut app);
+    let section = painted_section(&mut app);
+
+    assert!(
+        crate::gui_core::test_support::stub_gui_state(|gui| gui.pending_find.is_none()),
+        "the failed read ends the find instead of leaving it waiting"
+    );
+    assert!(
+        section.list.reveal.is_none(),
+        "no reveal names a row a failed walk cannot find"
+    );
+    assert_eq!(
+        app.newest_toast_text(),
+        "Error: Album is no longer in this library"
+    );
+    let asked = http.request_count();
+
+    app.execute_context_action(Some(find_in_library_in(FOLDER_A, DISC, TRACK)), None);
+    painted_section(&mut app);
+
+    assert!(
+        http.wait_for_requests(asked + 1, std::time::Duration::from_secs(2)),
+        "a later find on the same disc asks the parent read again"
+    );
+    assert_eq!(
+        http.requests()
+            .iter()
+            .filter(|request| request.contains("id=disc-1"))
+            .count(),
+        2,
+        "the request the later find sent is the disc folder's parent read"
+    );
+}
+
 /// Contract (Invariant 45, change `expand-global-search-services` row 4.1): a
 /// destination whose own catalog has landed and whose album list is still on
 /// its way keeps the find waiting on that list, and starts no walk up to the

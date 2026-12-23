@@ -116,7 +116,21 @@ pub fn install_client_event(
                         error = %error,
                         "the folder's parent read failed"
                     );
-                    None
+                    // A failed read names no parent, so it caches nothing: a
+                    // cached `None` would read as "the server named no parent"
+                    // and fail every later find on this folder until the
+                    // session restarts (PR 1165 review). The find that asked
+                    // ends its walk now, because its load has answered and
+                    // nothing retries it, while a later find starts the read
+                    // again from the absent key.
+                    if let Some(pending) = gui.pending_find.as_mut()
+                        && pending
+                            .started_loads
+                            .contains(&format!("disc-parent:{folder_id}"))
+                    {
+                        pending.disc_parent_walked = true;
+                    }
+                    return ClientEventLanding::Installed;
                 }
             };
             gui.subsonic_folder_parents.insert(folder_id, parent);

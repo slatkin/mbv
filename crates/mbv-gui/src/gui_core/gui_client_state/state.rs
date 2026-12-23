@@ -174,7 +174,8 @@ pub struct GuiClientState {
     /// album's track names the disc subfolder that holds it, so the walk asks
     /// the server for the album folder above it. `Some(None)` is a folder the
     /// server named no parent of, which the walk reads as a miss and never asks
-    /// again. Session state: nothing saves it.
+    /// again. A read that failed caches nothing, so a later find asks again
+    /// (PR 1165 review). Session state: nothing saves it.
     pub(crate) subsonic_folder_parents: std::collections::HashMap<String, Option<String>>,
     /// The rows the open library row menu covers: the pressed row the frame
     /// anchors on, and every row its entries act on in display order.

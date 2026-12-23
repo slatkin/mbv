@@ -38,10 +38,11 @@ pub(crate) struct PendingFind {
     /// Lazy load keys already triggered for this request, preventing infinite
     /// retry loops when a load fails terminally.
     pub(crate) started_loads: HashSet<String>,
-    /// Whether this request already walked a Subsonic disc subfolder up to its
-    /// album folder (change `expand-global-search-services` row 4.1): one walk
-    /// per request, so a folder the server's answer names as its own parent
-    /// cannot spin the settle.
+    /// Whether this request's Subsonic disc walk is over: it walked the disc
+    /// subfolder up to its album folder, or its parent read failed so the walk
+    /// cannot go on (change `expand-global-search-services` row 4.1). One walk
+    /// per request, so a folder the server's answer names as its own parent,
+    /// and a read that failed, cannot spin the settle.
     pub(crate) disc_parent_walked: bool,
 }
 
