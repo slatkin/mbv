@@ -712,7 +712,7 @@ fn feed_subscription_hit(subscription: &FeedSubscription) -> GlobalSearchHit {
     GlobalSearchHit {
         key: format!("feed:sub:{}", subscription.url),
         title: subscription.name.clone(),
-        subtitle: Some("Feed".to_owned()),
+        subtitle: "Feed".to_owned(),
         target: FindInLibraryRequest::FeedSubscription {
             feed_url: subscription.url.clone(),
         },
@@ -732,7 +732,7 @@ fn feed_entry_hit(subscription: &FeedSubscription, entry: &FeedEntry) -> GlobalS
             entry.guid
         ),
         title: entry.title.clone(),
-        subtitle: Some(context_label("Entry", &[Some(subscription.name.as_str())])),
+        subtitle: context_label("Entry", &[Some(subscription.name.as_str())]),
         target: FindInLibraryRequest::Feed {
             feed_url: subscription.url.clone(),
             guid: entry.guid.clone(),

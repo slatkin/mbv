@@ -69,7 +69,7 @@ fn emby_hit(item: &EmbyItem) -> GlobalSearchHit {
     GlobalSearchHit {
         key: format!("emby:{}", item.id),
         title,
-        subtitle: Some(emby_subtitle(item, episode_title.as_deref())),
+        subtitle: emby_subtitle(item, episode_title.as_deref()),
         target: FindInLibraryRequest::Emby {
             item_id: item.id.clone(),
             item_type: item.item_type.clone(),
@@ -168,7 +168,7 @@ fn artist_hits(
         hits.push(GlobalSearchHit {
             key: format!("sub:artist:{folder_id}:{lower}"),
             title: name.to_owned(),
-            subtitle: Some("Artist".to_owned()),
+            subtitle: "Artist".to_owned(),
             target: FindInLibraryRequest::Subsonic {
                 library_id: folder_id.to_owned(),
                 group_id: None,
@@ -192,7 +192,7 @@ fn root_album_hits(folder_id: &str, entries: &[Search2Artist]) -> Vec<GlobalSear
         .map(|entry| GlobalSearchHit {
             key: format!("sub:album:{folder_id}:{}", entry.id),
             title: entry.name.clone().unwrap_or_default(),
-            subtitle: Some("Album".to_owned()),
+            subtitle: "Album".to_owned(),
             target: FindInLibraryRequest::Subsonic {
                 library_id: folder_id.to_owned(),
                 group_id: None,
@@ -217,7 +217,7 @@ fn folder_album_hits(folder_id: &str, albums: &[Search2Album]) -> Vec<GlobalSear
                 .clone()
                 .or_else(|| album.album.clone())
                 .unwrap_or_default(),
-            subtitle: Some(context_label("Album", &[album.artist.as_deref()])),
+            subtitle: context_label("Album", &[album.artist.as_deref()]),
             target: FindInLibraryRequest::Subsonic {
                 library_id: folder_id.to_owned(),
                 group_id: album.parent.clone(),
@@ -242,10 +242,7 @@ fn track_hits(folder_id: &str, songs: &[Search2Song]) -> Vec<GlobalSearchHit> {
         .map(|song| GlobalSearchHit {
             key: format!("sub:track:{folder_id}:{}", song.id),
             title: song.title.clone().unwrap_or_default(),
-            subtitle: Some(context_label(
-                "Track",
-                &[song.album.as_deref(), song.artist.as_deref()],
-            )),
+            subtitle: context_label("Track", &[song.album.as_deref(), song.artist.as_deref()]),
             target: FindInLibraryRequest::Subsonic {
                 library_id: folder_id.to_owned(),
                 group_id: None,
@@ -290,7 +287,7 @@ pub(in crate::app) fn map_audiobookshelf_search_hits(
         hits.push(GlobalSearchHit {
             key: format!("abs:book:{library_id}:{}", book.library_item_id),
             title: book.title.clone(),
-            subtitle: Some(context_label("Book", &[book.author_display.as_deref()])),
+            subtitle: context_label("Book", &[book.author_display.as_deref()]),
             target: FindInLibraryRequest::AudiobookshelfBook {
                 library_id: Some(library_id.to_owned()),
                 library_item_id: book.library_item_id.clone(),
@@ -308,7 +305,7 @@ pub(in crate::app) fn map_audiobookshelf_search_hits(
         hits.push(GlobalSearchHit {
             key: format!("abs:show:{library_id}:{}", show.library_item_id),
             title: show.title.clone(),
-            subtitle: Some(context_label("Podcast", &[show.author.as_deref()])),
+            subtitle: context_label("Podcast", &[show.author.as_deref()]),
             target: FindInLibraryRequest::AudiobookshelfPodcast {
                 library_id: Some(library_id.to_owned()),
                 library_item_id: show.library_item_id.clone(),
@@ -367,7 +364,7 @@ fn episode_hit(
             episode.library_item_id, episode.episode_id
         ),
         title: episode.title.clone(),
-        subtitle: Some(context_label("Episode", &[show_title])),
+        subtitle: context_label("Episode", &[show_title]),
         target: FindInLibraryRequest::AudiobookshelfPodcast {
             library_id: Some(library_id.to_owned()),
             library_item_id: episode.library_item_id.clone(),

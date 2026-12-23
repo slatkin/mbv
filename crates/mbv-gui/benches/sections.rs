@@ -248,7 +248,7 @@ fn search_hits() -> Vec<GlobalSearchHit> {
         .map(|item| GlobalSearchHit {
             key: format!("emby:{}", item.id),
             title: item.name.clone(),
-            subtitle: Some(item.item_type.clone()),
+            subtitle: item.item_type.clone(),
             target: FindInLibraryRequest::Emby {
                 item_id: item.id,
                 item_type: item.item_type,

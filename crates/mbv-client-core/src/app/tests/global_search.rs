@@ -89,7 +89,7 @@ fn feed_search_lists_matching_subscriptions_first() {
             feed_url: "https://example.test/news".into(),
         }
     );
-    assert_eq!(hits[0].subtitle.as_deref(), Some("Feed"));
+    assert_eq!(hits[0].subtitle, "Feed");
     assert_eq!(
         hits[1].target,
         FindInLibraryRequest::Feed {
@@ -97,7 +97,7 @@ fn feed_search_lists_matching_subscriptions_first() {
             guid: "n1".into(),
         }
     );
-    assert_eq!(hits[1].subtitle.as_deref(), Some("Entry · News"));
+    assert_eq!(hits[1].subtitle, "Entry · News");
     assert!(hits.iter().all(|hit| hit.service() == SearchService::Feeds));
 }
 
@@ -220,10 +220,7 @@ fn emby_search_hits_name_their_kind_and_context() {
         "pilot",
     );
 
-    let subtitles: Vec<&str> = hits
-        .iter()
-        .filter_map(|hit| hit.subtitle.as_deref())
-        .collect();
+    let subtitles: Vec<&str> = hits.iter().map(|hit| hit.subtitle.as_str()).collect();
     assert_eq!(
         subtitles,
         ["Episode · Pilot", "Track · Miles Davis", "Album", "Artist"]
@@ -253,10 +250,7 @@ fn emby_track_hits_name_the_album_so_same_titled_tracks_differ() {
 
     let hits = map_emby_search_hits(vec![kind_of_blue, bitches_brew], "so what");
 
-    let subtitles: Vec<&str> = hits
-        .iter()
-        .filter_map(|hit| hit.subtitle.as_deref())
-        .collect();
+    let subtitles: Vec<&str> = hits.iter().map(|hit| hit.subtitle.as_str()).collect();
     assert_eq!(
         subtitles,
         [
@@ -388,7 +382,7 @@ fn audiobookshelf_search_skips_podcasts_with_no_episode() {
     let titles: Vec<&str> = hits.iter().map(|hit| hit.title.as_str()).collect();
     assert_eq!(titles, ["The Hobbit", "Live", "Unknown"]);
     assert_eq!(hits[0].key, "abs:book:lib-a:book-1");
-    assert_eq!(hits[0].subtitle.as_deref(), Some("Book · Tolkien"));
+    assert_eq!(hits[0].subtitle, "Book · Tolkien");
     assert_eq!(
         hits[0].target,
         FindInLibraryRequest::AudiobookshelfBook {
@@ -431,7 +425,7 @@ fn audiobookshelf_cached_episodes_merge_into_the_server_answer_once() {
     assert_eq!(episodes.len(), 2, "one hit per episode: {episodes:?}");
     assert_eq!(episodes[0].key, "abs:ep:lib-a:show-1:ep-1");
     assert_eq!(episodes[1].key, "abs:ep:lib-a:show-1:ep-2");
-    assert_eq!(episodes[1].subtitle.as_deref(), Some("Episode · Show"));
+    assert_eq!(episodes[1].subtitle, "Episode · Show");
     assert_eq!(
         episodes[1].target,
         FindInLibraryRequest::AudiobookshelfPodcast {

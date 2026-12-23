@@ -70,7 +70,9 @@ pub struct GlobalSearchHit {
     /// Service-qualified identity of the hit, unique within one response.
     pub key: String,
     pub title: String,
-    pub subtitle: Option<String>,
+    /// The second display line: the media kind and the context that tells two
+    /// same-named rows apart. Every Service answers one.
+    pub subtitle: String,
     pub target: FindInLibraryRequest,
     /// The Emby item the hit's own row menu is built from, because Emby's menu
     /// builder reads the item itself — its folder flag, played state, and

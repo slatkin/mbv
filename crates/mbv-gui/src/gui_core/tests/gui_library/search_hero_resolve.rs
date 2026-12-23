@@ -38,7 +38,7 @@ fn search_hit(id: &str) -> GlobalSearchHit {
     GlobalSearchHit {
         key: SEARCH_KEY.to_owned(),
         title: "Movie One".to_owned(),
-        subtitle: Some("Movie".to_owned()),
+        subtitle: "Movie".to_owned(),
         target: FindInLibraryRequest::Emby {
             item_id: id.to_owned(),
             item_type: "Movie".to_owned(),

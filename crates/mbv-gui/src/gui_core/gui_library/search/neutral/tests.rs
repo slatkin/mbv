@@ -17,7 +17,7 @@ fn hit(key: &str) -> GlobalSearchHit {
     GlobalSearchHit {
         key: key.to_owned(),
         title: "Blue Train".to_owned(),
-        subtitle: None,
+        subtitle: String::new(),
         target: FindInLibraryRequest::Emby {
             item_id: key.to_owned(),
             item_type: "Movie".to_owned(),

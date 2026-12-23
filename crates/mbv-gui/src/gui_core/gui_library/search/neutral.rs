@@ -144,7 +144,7 @@ fn result_row(hit: &GlobalSearchHit) -> GuiListRowFrame {
         cells: GuiRowCellsFrame {
             number: None,
             title: hit.title.clone(),
-            subtitle: hit.subtitle.clone(),
+            subtitle: (!hit.subtitle.is_empty()).then(|| hit.subtitle.clone()),
             facts: Vec::new(),
             trailing: None,
         },

@@ -25,7 +25,7 @@ fn hit(service: SearchService, key: &str, title: &str) -> GlobalSearchHit {
     GlobalSearchHit {
         key: key.to_owned(),
         title: title.to_owned(),
-        subtitle: Some(service.display_name().to_owned()),
+        subtitle: service.display_name().to_owned(),
         target: FindInLibraryRequest::Emby {
             item_id: key.to_owned(),
             item_type: "Movie".to_owned(),

@@ -103,7 +103,7 @@ fn subsonic_root_folders_read_as_artists_only_where_the_shape_says_so() {
     assert_eq!(album_only_hits.len(), 1);
     assert_eq!(album_only_hits[0].key, "sub:album:folder-a:root-1");
     assert_eq!(album_only_hits[0].title, "Blue Train");
-    assert_eq!(album_only_hits[0].subtitle.as_deref(), Some("Album"));
+    assert_eq!(album_only_hits[0].subtitle, "Album");
     assert_eq!(
         album_only_hits[0].target,
         FindInLibraryRequest::Subsonic {
@@ -136,10 +136,7 @@ fn subsonic_album_rows_follow_the_folder_shape() {
     assert_eq!(group_hits.len(), 1);
     assert_eq!(group_hits[0].key, "sub:album:folder-a:album-1");
     assert_eq!(group_hits[0].title, "Kind of Blue");
-    assert_eq!(
-        group_hits[0].subtitle.as_deref(),
-        Some("Album · Miles Davis")
-    );
+    assert_eq!(group_hits[0].subtitle, "Album · Miles Davis");
     assert_eq!(
         group_hits[0].target,
         FindInLibraryRequest::Subsonic {
@@ -179,10 +176,8 @@ fn subsonic_artist_rows_come_from_tag_votes_and_tags() {
 
     let hits = one_folder_hits("folder-a", false, "miles", &cached, &result);
 
-    let artists: Vec<&mbv_ui_model::search_sidebar::GlobalSearchHit> = hits
-        .iter()
-        .filter(|hit| hit.subtitle.as_deref() == Some("Artist"))
-        .collect();
+    let artists: Vec<&mbv_ui_model::search_sidebar::GlobalSearchHit> =
+        hits.iter().filter(|hit| hit.subtitle == "Artist").collect();
     assert_eq!(artists.len(), 2, "artists: {artists:?}");
     assert_eq!(artists[0].title, "Miles Davis");
     assert_eq!(artists[0].key, "sub:artist:folder-a:miles davis");
@@ -218,7 +213,7 @@ fn subsonic_track_rows_carry_the_folder_parent() {
 
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].key, "sub:track:folder-a:song-1");
-    assert_eq!(hits[0].subtitle.as_deref(), Some("Track · Miles Davis"));
+    assert_eq!(hits[0].subtitle, "Track · Miles Davis");
     assert_eq!(
         hits[0].target,
         FindInLibraryRequest::Subsonic {
@@ -248,10 +243,7 @@ fn subsonic_track_rows_name_the_album_so_same_titled_tracks_differ() {
 
     let hits = one_folder_hits("folder-a", false, "so what", &[], &result);
 
-    let subtitles: Vec<&str> = hits
-        .iter()
-        .filter_map(|hit| hit.subtitle.as_deref())
-        .collect();
+    let subtitles: Vec<&str> = hits.iter().map(|hit| hit.subtitle.as_str()).collect();
     assert_eq!(
         subtitles,
         [
@@ -299,15 +291,13 @@ fn subsonic_artist_flood_leaves_room_for_albums_and_tracks() {
     let hits = one_folder_hits("folder-a", false, "the", &cached, &result);
 
     assert_eq!(hits.len(), MAX_HITS_PER_SERVICE);
-    assert_eq!(hits[0].subtitle.as_deref(), Some("Artist"));
+    assert_eq!(hits[0].subtitle, "Artist");
     assert!(
-        hits.iter()
-            .any(|hit| hit.subtitle.as_deref() == Some("Album")),
+        hits.iter().any(|hit| hit.subtitle == "Album"),
         "the album answers beside the artists: {hits:?}"
     );
     assert!(
-        hits.iter()
-            .any(|hit| hit.subtitle.as_deref() == Some("Track")),
+        hits.iter().any(|hit| hit.subtitle == "Track"),
         "the track answers beside the artists: {hits:?}"
     );
 }
