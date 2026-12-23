@@ -24,6 +24,14 @@ lucide_icons! {
         path { d: "M9 12h.01" }
     }
 
+    /// The Lucide `book-headphones` icon: an Audiobooks Library.
+    BookHeadphones("book-headphones") {
+        path { d: "M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" }
+        path { d: "M8 12v-2a4 4 0 0 1 8 0v2" }
+        circle { cx: "15", cy: "12", r: "1" }
+        circle { cx: "9", cy: "12", r: "1" }
+    }
+
     /// The Lucide `book-open` icon: a Books Library.
     BookOpen("book-open") {
         path { d: "M12 5v16" }
@@ -88,11 +96,6 @@ lucide_icons! {
         path { d: "M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" }
         path { d: "M22 10v6" }
         path { d: "M6 12.5V16a6 3 0 0 0 12 0v-3.5" }
-    }
-
-    /// The Lucide `headphones` icon: an Audiobooks Library.
-    Headphones("headphones") {
-        path { d: "M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3" }
     }
 
     /// The Lucide `layers` icon: a Collections Library.
