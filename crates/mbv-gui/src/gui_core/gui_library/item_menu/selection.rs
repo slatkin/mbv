@@ -143,7 +143,8 @@ fn home_selection_items(app: &App, rows: &[GuiLibraryMenuRow]) -> Option<Vec<Que
             GuiLibraryMenuRow::Emby(_)
             | GuiLibraryMenuRow::Music { .. }
             | GuiLibraryMenuRow::Audiobookshelf(_)
-            | GuiLibraryMenuRow::Feed(_) => None,
+            | GuiLibraryMenuRow::Feed(_)
+            | GuiLibraryMenuRow::Search(_) => None,
         })
         .collect()
 }

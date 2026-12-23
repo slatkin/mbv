@@ -162,6 +162,30 @@ impl App {
         self.subsonic_runtime.gate.committed.is_some()
     }
 
+    /// The albums the folder `folder_id`'s Music cache votes for `artist`, in
+    /// the folder listing's order: the id-based target a row addresses an
+    /// artist grouping by, since an artist is a tag-voted display name rather
+    /// than a folder the server lists.
+    ///
+    /// A folder whose albums are not listed answers none, as the Music tree's
+    /// artist row names no target while its collection holds no album.
+    #[must_use]
+    pub fn subsonic_artist_album_ids(&self, folder_id: &str, artist: &str) -> Vec<String> {
+        let artist = artist.to_lowercase();
+        self.subsonic_music
+            .folder_album_ids(folder_id)
+            .into_iter()
+            .filter(|album_id| {
+                self.album_artist_cache
+                    .get(&crate::app::music::music_key(
+                        ServiceKind::Subsonic,
+                        album_id,
+                    ))
+                    .is_some_and(|voted| voted.to_lowercase() == artist)
+            })
+            .collect()
+    }
+
     /// The TV Latest root the restored position landed on, as the Latest strip
     /// captures it: the library id and its root rows, when the library is a TV
     /// library sitting one level deep in its Latest mode.

@@ -75,6 +75,9 @@ fn emby_hit(item: &EmbyItem) -> GlobalSearchHit {
             item_id: item.id.clone(),
             item_type: item.item_type.clone(),
         },
+        // The answer's own item, because the Emby menu builder reads it and no
+        // store holds a row this library never listed.
+        menu_item: Some(Box::new(item.clone())),
     }
 }
 
@@ -175,6 +178,9 @@ fn artist_hits(
                 album_id: None,
                 track_id: None,
             },
+            // A Subsonic menu builder resolves the row's ids from `target`
+            // alone, so an artist row's albums are no part of the hit.
+            menu_item: None,
         });
     }
     hits
@@ -197,6 +203,7 @@ fn root_album_hits(folder_id: &str, entries: &[Search2Artist]) -> Vec<GlobalSear
                 album_id: Some(entry.id.clone()),
                 track_id: None,
             },
+            menu_item: None,
         })
         .collect()
 }
@@ -222,6 +229,7 @@ fn folder_album_hits(folder_id: &str, albums: &[Search2Album]) -> Vec<GlobalSear
                 album_id: Some(album.id.clone()),
                 track_id: None,
             },
+            menu_item: None,
         })
         .collect()
 }
@@ -250,6 +258,7 @@ fn track_hits(folder_id: &str, songs: &[Search2Song]) -> Vec<GlobalSearchHit> {
                 album_id: song.parent.clone(),
                 track_id: Some(song.id.clone()),
             },
+            menu_item: None,
         })
         .collect()
 }
@@ -293,6 +302,7 @@ pub(in crate::app) fn map_audiobookshelf_search_hits(
                 library_id: Some(library_id.to_owned()),
                 library_item_id: book.library_item_id.clone(),
             },
+            menu_item: None,
         });
     }
     for show in &results.podcasts {
@@ -312,6 +322,9 @@ pub(in crate::app) fn map_audiobookshelf_search_hits(
                 library_item_id: show.library_item_id.clone(),
                 episode_id: None,
             },
+            // A podcast show paints an expandable row and no row menu of its
+            // own, so its hit names no menu item either.
+            menu_item: None,
         });
     }
     let mut seen = HashSet::new();
@@ -370,6 +383,9 @@ fn episode_hit(
             library_item_id: episode.library_item_id.clone(),
             episode_id: Some(episode.episode_id.clone()),
         },
+        // An episode's menu resolves the show and episode ids its `target`
+        // already carries.
+        menu_item: None,
     }
 }
 

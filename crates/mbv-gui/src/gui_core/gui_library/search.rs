@@ -33,7 +33,7 @@ use mbv_client_core::App;
 
 /// One Service's slot in the Search store (design D2): its worker is out, it
 /// answered with the hits it found, or it failed with the reason it reported.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ServiceSearchState {
     /// The query is out: the worker has not answered yet.
     Loading,
@@ -50,7 +50,7 @@ pub enum ServiceSearchState {
 /// searches, and one slot per Service it asked. The core owns it, so the frame
 /// carries it back; the GUI mounts no search surface to hold this state, as the
 /// TUI's `SearchSidebarComponent` does.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct GuiSearchStore {
     /// The fence every answer carries: bumped on every query text change and
     /// never on a scope change, so an answer to a superseded query is discarded
@@ -69,9 +69,22 @@ pub struct GuiSearchStore {
     pub(crate) services: BTreeMap<SearchService, ServiceSearchState>,
 }
 
+impl GuiSearchStore {
+    /// The hit `key` names, across the Service slots whether or not the live
+    /// scope paints them: the row a Search results press opened the row menu
+    /// for, whose menu outlives a later scope change.
+    #[must_use]
+    pub(crate) fn hit_by_key(&self, key: &str) -> Option<&GlobalSearchHit> {
+        self.services.values().find_map(|state| match state {
+            ServiceSearchState::Loaded(hits) => hits.iter().find(|hit| hit.key == key),
+            ServiceSearchState::Loading | ServiceSearchState::Failed(_) => None,
+        })
+    }
+}
+
 /// One Service's Group of hits (design D2): the heading the frame paints and
 /// the rows under it, in the order the Service answered them.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct GuiSearchGroup {
     /// The Service that answered, and the heading the group paints.
     pub service: SearchService,
@@ -82,7 +95,7 @@ pub struct GuiSearchGroup {
 /// The Search projection the GUI Library panel paints (design D2): the live
 /// query and the Service Groups that hold a hit, in the canonical Service
 /// order.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct GuiSearchProjection {
     /// The query the field shows: the store's live query, empty when no query
     /// is open.

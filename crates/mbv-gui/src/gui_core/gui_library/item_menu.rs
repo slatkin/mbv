@@ -27,6 +27,7 @@ use crate::gui_core::gui_client_state::GuiClientState;
 use crate::gui_core::gui_client_state::GuiLibraryRowMenuTargets;
 use mbv_client_core::App;
 
+mod search;
 mod selection;
 
 use self::selection::{run_selection_menu_entry, selection_menu_entries};
@@ -57,6 +58,10 @@ pub enum GuiLibraryMenuRow {
     Feed(String),
     /// A Home row, by its stable identity.
     Home(GuiHomeRowId),
+    /// A Global Search results row, by the hit's own Service-qualified key: a
+    /// hit is a row of no destination, and the Search store holds the identity
+    /// its menu is built from.
+    Search(String),
 }
 
 /// The Library item menu the frame's `rowMenu` section carries: the row the
@@ -526,6 +531,7 @@ fn menu_target(
                 QueueItem::Twitch(_) | QueueItem::Subsonic(_) => None,
             }
         }
+        GuiLibraryMenuRow::Search(key) => self::search::search_menu_target(app, gui, key),
     }
 }
 

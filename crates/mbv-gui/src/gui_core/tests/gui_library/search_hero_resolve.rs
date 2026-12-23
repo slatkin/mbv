@@ -33,7 +33,7 @@ fn movie(id: &str) -> EmbyItem {
 }
 
 /// One landed Emby hit, keyed by its own Service-qualified key and landing on
-/// the Movie row `id` names.
+/// the Movie row `id` names, with that row's item as its own menu identity.
 fn search_hit(id: &str) -> GlobalSearchHit {
     GlobalSearchHit {
         key: SEARCH_KEY.to_owned(),
@@ -44,6 +44,7 @@ fn search_hit(id: &str) -> GlobalSearchHit {
             item_id: id.to_owned(),
             item_type: "Movie".to_owned(),
         },
+        menu_item: Some(Box::new(movie(id))),
     }
 }
 
@@ -107,6 +108,26 @@ fn a_right_press_on_a_search_result_opens_no_hit() {
             key: SEARCH_KEY.to_string(),
         }),
         "a plain press still opens the hit"
+    );
+}
+
+/// Contract (change `expand-global-search-services`): a right press on a Search
+/// result opens that hit's own row menu, naming the hit the press named, while
+/// the press itself still opens no hit (commit 869663eaf).
+#[test]
+fn a_right_press_on_a_search_result_opens_the_hits_row_menu() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let core = search_core();
+
+    assert_eq!(
+        core.resolve_search_list(
+            GuiPressMode::Context,
+            &GuiListAct::Menu(GuiRowKey::new(SEARCH_KEY)),
+        ),
+        Some(GuiLibraryCommand::row_menu(GuiLibraryMenuRow::Search(
+            SEARCH_KEY.to_string()
+        ))),
+        "the right press opens the row menu of the hit its row names"
     );
 }
 

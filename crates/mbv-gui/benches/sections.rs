@@ -254,6 +254,7 @@ fn search_hits() -> Vec<GlobalSearchHit> {
                 item_id: item.id,
                 item_type: item.item_type,
             },
+            menu_item: None,
         })
         .collect()
 }

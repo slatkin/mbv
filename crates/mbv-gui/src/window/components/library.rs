@@ -476,7 +476,11 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                     rsx! {
                         div {
                             class: "fixed",
-                            style: "left: 0; top: 0; width: 0; height: 0; z-index: 30;",
+                            // The row menu stacks above the top bar's dropdowns
+                            // (`35`) and the Search scope menu (`36`) and below
+                            // the toast stack (`40`), because a Search result's
+                            // row menu opens over the results card itself.
+                            style: "left: 0; top: 0; width: 0; height: 0; z-index: 37;",
                             onpointerdown: move |event: PointerEvent| {
                                 // A press on the menu does not close it: the
                                 // outside-press rule skips the menu, and the

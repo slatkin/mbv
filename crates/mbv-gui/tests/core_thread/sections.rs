@@ -163,6 +163,7 @@ fn search_hit(id: &str) -> GlobalSearchHit {
             item_id: id.to_owned(),
             item_type: "Movie".to_owned(),
         },
+        menu_item: None,
     }
 }
 

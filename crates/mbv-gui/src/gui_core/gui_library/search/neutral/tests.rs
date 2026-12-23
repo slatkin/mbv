@@ -23,6 +23,7 @@ fn hit(service: SearchService, key: &str) -> GlobalSearchHit {
             item_id: key.to_owned(),
             item_type: "Movie".to_owned(),
         },
+        menu_item: None,
     }
 }
 

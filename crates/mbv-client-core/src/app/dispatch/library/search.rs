@@ -733,6 +733,8 @@ fn feed_subscription_hit(subscription: &FeedSubscription) -> GlobalSearchHit {
         target: FindInLibraryRequest::FeedSubscription {
             feed_url: subscription.url.clone(),
         },
+        // A subscription row paints no row menu of its own, so it names none.
+        menu_item: None,
     }
 }
 
@@ -753,6 +755,8 @@ fn feed_entry_hit(subscription: &FeedSubscription, entry: &FeedEntry) -> GlobalS
             feed_url: subscription.url.clone(),
             guid: entry.guid.clone(),
         },
+        // An entry's menu acts on this entry itself, which `target` resolves.
+        menu_item: None,
     }
 }
 

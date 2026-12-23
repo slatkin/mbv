@@ -47,8 +47,13 @@ pub enum SearchScope {
 }
 
 /// One Global Search result: its own identity, the Service that answered, the
-/// two display lines, and the library target activation opens.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// two display lines, the library target activation opens, and the item the
+/// hit's own row menu is built from.
+///
+/// The two identity fields are separate facts: `target` names ids alone, which
+/// is all activation and every Audiobookshelf, Subsonic, or Feeds menu builder
+/// reads, while `menu_item` carries the one item a builder reads in full.
+#[derive(Clone, Debug, PartialEq)]
 pub struct GlobalSearchHit {
     /// Service-qualified identity of the hit, unique within one response.
     pub key: String,
@@ -56,12 +61,18 @@ pub struct GlobalSearchHit {
     pub title: String,
     pub subtitle: Option<String>,
     pub target: FindInLibraryRequest,
+    /// The Emby item the hit's own row menu is built from, because Emby's menu
+    /// builder reads the item itself — its folder flag, played state, and
+    /// favourite flag — and no store holds a searched item its destination
+    /// library never listed. `None` for every other Service, whose menu
+    /// builders resolve from the ids `target` already carries.
+    pub menu_item: Option<Box<EmbyItem>>,
 }
 
 /// One Service's answer to one Global Search query. `query_id` names the query
 /// that asked, so an answer to a superseded query is discarded the way
 /// [`SearchSidebar::apply_drain`] discards a stale Emby response.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct GlobalSearchResponse {
     pub query_id: u64,
     pub service: SearchService,
