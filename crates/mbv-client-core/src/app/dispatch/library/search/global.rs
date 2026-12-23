@@ -242,6 +242,9 @@ pub(in crate::app) fn map_audiobookshelf_search_hits(
     let show_titles = cached_show_titles(library_id, cached_episodes);
     let mut hits = Vec::new();
     for book in &results.books {
+        if hits.len() >= limit {
+            break;
+        }
         hits.push(GlobalSearchHit {
             key: format!("abs:book:{library_id}:{}", book.library_item_id),
             service: SearchService::Audiobookshelf,
@@ -257,6 +260,9 @@ pub(in crate::app) fn map_audiobookshelf_search_hits(
         });
     }
     for show in &results.podcasts {
+        if hits.len() >= limit {
+            break;
+        }
         if show.num_episodes == Some(0) {
             continue;
         }
@@ -281,6 +287,9 @@ pub(in crate::app) fn map_audiobookshelf_search_hits(
         .filter(|cached| cached.library_id == library_id)
         .map(|cached| &cached.episode);
     for episode in results.episodes.iter().chain(cached) {
+        if hits.len() >= limit {
+            break;
+        }
         let hit = episode_hit(library_id, &show_titles, episode);
         if seen.insert(hit.key.clone()) {
             hits.push(hit);
@@ -357,47 +366,37 @@ pub(in crate::app) fn search_subsonic_folders<F>(
 where
     F: FnMut(&str) -> Result<SearchResult2, SubsonicError>,
 {
-    let mut hits = Vec::new();
-    let mut failure = None;
-    let mut answered = 0_usize;
-    for (folder_id, album_only) in folders {
-        if hits.len() >= MAX_HITS_PER_SERVICE {
-            break;
-        }
-        match fetch(folder_id) {
-            Ok(result) => {
-                answered += 1;
-                let cached_artists = cached_artists_by_folder
-                    .get(folder_id)
-                    .map_or(&[][..], Vec::as_slice);
-                hits.extend(map_subsonic_search2_hits(
-                    folder_id,
-                    *album_only,
-                    query,
-                    cached_artists,
-                    &result,
-                ));
-            }
-            Err(error) => {
-                tracing::warn!(
-                    name: "search.subsonic.folder_failed",
-                    target: "search",
-                    folder_id = %folder_id,
-                    error = %error,
-                    "Subsonic Global Search folder failed"
-                );
-                let fatal = matches!(
-                    &error,
-                    SubsonicError::Unreachable | SubsonicError::CredentialRejected
-                );
-                failure.get_or_insert_with(|| error.to_string());
-                if fatal {
-                    break;
-                }
-            }
-        }
-    }
-    finish(hits, answered, failure)
+    walk_service_sources(
+        folders,
+        |(folder_id, album_only)| {
+            let result = fetch(folder_id)?;
+            let cached_artists = cached_artists_by_folder
+                .get(folder_id)
+                .map_or(&[][..], Vec::as_slice);
+            Ok(map_subsonic_search2_hits(
+                folder_id,
+                *album_only,
+                query,
+                cached_artists,
+                &result,
+            ))
+        },
+        |error| {
+            matches!(
+                error,
+                SubsonicError::Unreachable | SubsonicError::CredentialRejected
+            )
+        },
+        |(folder_id, _), error| {
+            tracing::warn!(
+                name: "search.subsonic.folder_failed",
+                target: "search",
+                folder_id = %folder_id,
+                error = %error,
+                "Subsonic Global Search folder failed"
+            );
+        },
+    )
 }
 
 /// Every listed library's search answer merged into one capped hit list, with
@@ -416,44 +415,82 @@ pub(in crate::app) fn search_audiobookshelf_libraries<F>(
 where
     F: FnMut(&str) -> Result<AudiobookshelfSearchResults, AudiobookshelfError>,
 {
-    let mut hits = Vec::new();
+    // The cap counts rows, not keys, so a repeated key is dropped before it
+    // can spend a second slot on the same row.
     let mut seen = HashSet::new();
+    walk_service_sources(
+        libraries,
+        |(library_id, _)| {
+            let results = fetch(library_id)?;
+            let hits = map_audiobookshelf_search_hits(
+                library_id,
+                &results,
+                cached_episodes,
+                MAX_HITS_PER_SERVICE,
+            );
+            Ok(hits
+                .into_iter()
+                .filter(|hit| seen.insert(hit.key.clone()))
+                .collect())
+        },
+        |error: &AudiobookshelfError| {
+            matches!(
+                error.class,
+                AudiobookshelfFailureClass::Unavailable
+                    | AudiobookshelfFailureClass::AuthenticationRejected
+            )
+        },
+        |(library_id, media_type), error| {
+            tracing::warn!(
+                name: "search.audiobookshelf.library_failed",
+                target: "search",
+                library_id = %library_id,
+                media_type = %media_type,
+                error = %error,
+                "Audiobookshelf Global Search library failed"
+            );
+        },
+    )
+}
+
+/// The walk every Service's Global Search answer takes over its own sources
+/// (design D3): ask each source in turn, map its answer into hits, and hold the
+/// merged list to the Service's cap. A source that fails is logged and skipped
+/// while another one still answers, so one broken source never empties the
+/// whole Service's answer; a failure `is_fatal` calls fatal ends the walk at
+/// once, so the remaining sources never stack one bound each behind it.
+///
+/// `answer` is one source's request and the mapping of its reply;
+/// `log_failure` names that source the way the Service's own log line does.
+///
+/// # Errors
+///
+/// Every source failed. The first failure's message is the answer.
+fn walk_service_sources<S, E>(
+    sources: &[S],
+    mut answer: impl FnMut(&S) -> Result<Vec<GlobalSearchHit>, E>,
+    is_fatal: impl Fn(&E) -> bool,
+    mut log_failure: impl FnMut(&S, &E),
+) -> Result<Vec<GlobalSearchHit>, String>
+where
+    E: ToString,
+{
+    let mut hits = Vec::new();
     let mut failure = None;
     let mut answered = 0_usize;
-    for (library_id, media_type) in libraries {
+    for source in sources {
         if hits.len() >= MAX_HITS_PER_SERVICE {
             break;
         }
-        match fetch(library_id) {
-            Ok(results) => {
+        match answer(source) {
+            Ok(mapped) => {
                 answered += 1;
-                for hit in map_audiobookshelf_search_hits(
-                    library_id,
-                    &results,
-                    cached_episodes,
-                    MAX_HITS_PER_SERVICE,
-                ) {
-                    if seen.insert(hit.key.clone()) {
-                        hits.push(hit);
-                    }
-                }
+                hits.extend(mapped);
             }
             Err(error) => {
-                tracing::warn!(
-                    name: "search.audiobookshelf.library_failed",
-                    target: "search",
-                    library_id = %library_id,
-                    media_type = %media_type,
-                    error = %error,
-                    "Audiobookshelf Global Search library failed"
-                );
-                let fatal = matches!(
-                    &error.class,
-                    AudiobookshelfFailureClass::Unavailable
-                        | AudiobookshelfFailureClass::AuthenticationRejected
-                );
+                log_failure(source, &error);
                 failure.get_or_insert_with(|| error.to_string());
-                if fatal {
+                if is_fatal(&error) {
                     break;
                 }
             }
@@ -494,12 +531,12 @@ fn dedupe_and_cap(hits: Vec<GlobalSearchHit>) -> Vec<GlobalSearchHit> {
 
 /// The second display line of one hit: the media kind alone, or the kind plus
 /// the context (`"Album · Artist"`) when one names it.
-fn context_label(kind: &str, context: Option<&str>) -> String {
+pub(in crate::app) fn context_label(kind: &str, context: Option<&str>) -> String {
     context.map_or_else(|| kind.to_owned(), |context| format!("{kind} · {context}"))
 }
 
 /// `value`, trimmed, when it names anything at all.
-fn non_blank(value: &str) -> Option<&str> {
+pub(in crate::app) fn non_blank(value: &str) -> Option<&str> {
     let value = value.trim();
     (!value.is_empty()).then_some(value)
 }

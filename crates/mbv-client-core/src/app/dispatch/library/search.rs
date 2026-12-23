@@ -4,7 +4,7 @@ use crate::app::SidebarId;
 use crate::app::{BrowseEvent, MusicEvent};
 
 use self::global::{
-    CachedPodcastEpisode, MAX_HITS_PER_SERVICE, map_emby_search_hits,
+    CachedPodcastEpisode, MAX_HITS_PER_SERVICE, context_label, map_emby_search_hits, non_blank,
     search_audiobookshelf_libraries, search_subsonic_folders,
 };
 use super::browse::{
@@ -106,10 +106,7 @@ impl App {
             }
             hits.push(feed_subscription_hit(subscription));
         }
-        for (subscription, entry) in newest_first_entries(feeds) {
-            if !matches_query(&entry.title, &query) && !matches_query(&subscription.name, &query) {
-                continue;
-            }
+        for (subscription, entry) in matching_entries_newest_first(feeds, &query) {
             hits.push(feed_entry_hit(subscription, entry));
         }
         hits.truncate(MAX_HITS_PER_SERVICE);
@@ -704,14 +701,21 @@ fn matches_query(haystack: &str, query: &str) -> bool {
     haystack.to_lowercase().contains(query)
 }
 
-/// Every fetched entry `feeds` holds, newest publish date first and an entry
-/// with no date last, paired with the subscription that fetched it.
-fn newest_first_entries(feeds: &FeedTabState) -> Vec<(&FeedSubscription, &FeedEntry)> {
+/// The entries `feeds` holds that match `query` (already trimmed and
+/// lowercased), newest publish date first and an entry with no date last,
+/// paired with the subscription that fetched it.
+fn matching_entries_newest_first<'a>(
+    feeds: &'a FeedTabState,
+    query: &str,
+) -> Vec<(&'a FeedSubscription, &'a FeedEntry)> {
     let mut entries: Vec<(&FeedSubscription, &FeedEntry)> = feeds
         .subscriptions
         .iter()
         .zip(&feeds.entries)
         .flat_map(|(subscription, list)| list.iter().map(move |entry| (subscription, entry)))
+        .filter(|(subscription, entry)| {
+            matches_query(&entry.title, query) || matches_query(&subscription.name, query)
+        })
         .collect();
     entries.sort_by_key(|(_, entry)| std::cmp::Reverse(entry.pub_date_secs));
     entries
@@ -734,12 +738,6 @@ fn feed_subscription_hit(subscription: &FeedSubscription) -> GlobalSearchHit {
 /// One entry's Global Search hit. The key length-prefixes the subscription URL,
 /// so no URL/guid pair can imitate another pair's key.
 fn feed_entry_hit(subscription: &FeedSubscription, entry: &FeedEntry) -> GlobalSearchHit {
-    let subscription_name = subscription.name.trim();
-    let subtitle = if subscription_name.is_empty() {
-        "Entry".to_owned()
-    } else {
-        format!("Entry · {subscription_name}")
-    };
     GlobalSearchHit {
         key: format!(
             "feed:entry:{}:{}{}",
@@ -749,7 +747,7 @@ fn feed_entry_hit(subscription: &FeedSubscription, entry: &FeedEntry) -> GlobalS
         ),
         service: SearchService::Feeds,
         title: entry.title.clone(),
-        subtitle: Some(subtitle),
+        subtitle: Some(context_label("Entry", non_blank(&subscription.name))),
         target: FindInLibraryRequest::Feed {
             feed_url: subscription.url.clone(),
             guid: entry.guid.clone(),
