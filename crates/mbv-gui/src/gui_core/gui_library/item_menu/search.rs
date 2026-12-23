@@ -31,9 +31,8 @@ pub(super) fn search_menu_target(
         // An Emby hit is a row of a library no press names, so it runs the
         // library-less Emby row's target: the entries are the ones its
         // destination row paints, and the row never arms the TUI's cursor.
-        FindInLibraryRequest::Emby { .. } => Some(GuiLibraryMenuTarget::Home {
+        FindInLibraryRequest::Emby { .. } => Some(GuiLibraryMenuTarget::EmbyItem {
             item: hit.menu_item.as_deref()?.clone(),
-            continue_watching: false,
         }),
         FindInLibraryRequest::Subsonic {
             library_id,
