@@ -29,7 +29,7 @@
 ## 5. Top-Bar Search Combo Control & Window Interaction (`mbv-gui` window)
 
 - [x] 5.1 Add a header-free Service mark renderer helper in `crates/mbv-gui/src/window/service_mark.rs` (omitting `data-library-list-mark` so Library header mark queries stay isolated) plus a neutral `All` icon helper, and extend `MenuEntry` (`crates/mbv-gui/src/window/components/popup/menu/entry.rs`) so scope menu rows paint a leading Service/All icon alongside `MenuMark::Radio(bool)`. Verify with `make checks PKG=mbv-gui`.
-- [ ] 5.2 Update `LibrarySearchState`, `LibraryState` (`crates/mbv-gui/src/window/library/search.rs`), `window/library/keys.rs`, and `window/app/pointer.rs`:
+- [x] 5.2 Update `LibrarySearchState`, `LibraryState` (`crates/mbv-gui/src/window/library/search.rs`), `window/library/keys.rs`, and `window/app/pointer.rs`:
   - Track `scope: SearchScope` and `scope_menu_open: bool` on `LibrarySearchState`.
   - Pass live `scope` in debounced/immediate `SearchQuery`; cancel pending `search_send` debounce timer in `set_search_scope()` before immediate dispatch.
   - Reset `self.search.set(initial_library_search())` in `activate_search_row()` and `close_library_search()`.
