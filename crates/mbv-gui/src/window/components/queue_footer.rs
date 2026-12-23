@@ -51,7 +51,7 @@
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
+use crate::bridge::layout::{QueuePlaybackTargetId, QueueTargetId, RegionTarget};
 use crate::window::channel::{CoreLink, press_act};
 use crate::window::components::bar::{
     Bar, BarGap, BarGlyph, BarGroup, BarIcon, BarInk, BarLook, BarSlot, BarText,
@@ -108,12 +108,44 @@ pub fn QueueFooter(props: QueueFooterProps) -> Element {
         .marked_secs
         .map(|secs| footer_time(secs, summary.marked_partial));
 
-    // The left group: the collapse control, the autosave indicator, the queue's
-    // source text — no leading icon, as the canvas paints it — and the dirty
-    // mark beside the source it describes.
-    let mut left: Vec<BarSlot> = Vec::new();
+    // The leading controls (user request 2026-12-23): the Speaker dropdown
+    // first, followed by the video-in-window toggle while the frame carries it
+    // (design D5 of `toggle-video-in-window`). The toggle keeps no chord and
+    // takes the accent while video plays in the window.
+    let mut controls: Vec<BarSlot> = vec![BarSlot::Speaker];
+    if let Some(in_window) = summary.video_in_window {
+        controls.push(BarSlot::Icon(BarIcon {
+            glyph: ControlGlyph::MonitorPlay,
+            label: "Video in window".to_owned(),
+            // The toggle names what a press does now, so its tooltip says the
+            // action rather than the state (design D5 of `gui-tooltips`).
+            tooltip: "Inline video".to_owned(),
+            look: IconButtonLook::QueueHeader,
+            tone: if in_window {
+                IconButtonTone::Accent
+            } else {
+                IconButtonTone::Look
+            },
+            disabled: false,
+            spin: false,
+            onpress: press_act(
+                link.clone(),
+                RegionTarget::Queue(QueueTargetId::ToggleVideoInWindow),
+            ),
+            onsecondary: None,
+            attrs: vec![
+                Attribute::new("data-video-in-window", "", None, false),
+                Attribute::new("aria-pressed", in_window.to_string(), None, false),
+            ],
+        }));
+    }
+
+    // The queue's source and its state: the autosave indicator, the source
+    // text — no leading icon, as the canvas paints it — and the dirty mark
+    // beside the source it describes.
+    let mut source: Vec<BarSlot> = Vec::new();
     if let Some(autosave) = footer.autosave.as_ref() {
-        left.push(BarSlot::Glyph(
+        source.push(BarSlot::Glyph(
             BarGlyph::new(ControlGlyph::SaveOn, 14, 2.0)
                 .role(autosave.role)
                 .attrs(vec![Attribute::new("class", "shrink-0", None, false)]),
@@ -123,7 +155,7 @@ pub fn QueueFooter(props: QueueFooterProps) -> Element {
         // The queue's source is a secondary title, so it paints the secondary
         // token (design D14); the window paints no role here. The band's own
         // mono 12 px line is the measure the cut reads.
-        left.push(BarSlot::Text(
+        source.push(BarSlot::Text(
             BarText::ink(footer.playlist.text.clone(), BarInk::Secondary)
                 .truncate(TextStyle::sans(12.0, 400.0))
                 .attrs(vec![Attribute::new("data-footer-source", "", None, false)]),
@@ -138,10 +170,20 @@ pub fn QueueFooter(props: QueueFooterProps) -> Element {
         let glyph = BarGlyph::new(ControlGlyph::SaveOff, 14, 2.0)
             .role(dirty.role)
             .attrs(vec![Attribute::new("class", "shrink-0", None, false)]);
-        left.push(BarSlot::Group(
+        source.push(BarSlot::Group(
             BarGroup::new(vec![BarSlot::Glyph(glyph), BarSlot::Text(text)], BarGap::Sm)
                 .attrs(vec![Attribute::new("data-footer-dirty", "", None, false)]),
         ));
+    }
+
+    let mut lead = vec![BarSlot::Group(BarGroup::new(controls, BarGap::Xs).attrs(
+        vec![
+            Attribute::new("data-footer-controls", "", None, false),
+            Attribute::new("style", "flex: none;", None, false),
+        ],
+    ))];
+    if !source.is_empty() {
+        lead.push(BarSlot::Group(BarGroup::new(source, BarGap::Md)));
     }
 
     // The right group: the marked rows' total while rows are marked, then the
@@ -199,7 +241,7 @@ pub fn QueueFooter(props: QueueFooterProps) -> Element {
     rsx! {
         Bar {
             look: BarLook::QueueFooter,
-            lead: vec![BarSlot::Group(BarGroup::new(left, BarGap::Md))],
+            lead,
             trail: vec![BarSlot::Group(BarGroup::new(right, BarGap::Lg))],
             attrs: vec![
                 Attribute::new("data-footer-line", "", None, false),

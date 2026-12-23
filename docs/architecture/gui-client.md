@@ -1395,27 +1395,26 @@ The Queue panel's recessed box sits below the player block on the
 header is a 48 px bar on `--ef-bg1` with a 1 px `--ef-bg3` bottom border
 (`--canvas-queue-header-height`), padding `0 12px`, and gap 4 px
 (`gui-queue-panel-redesign` design D7). Its controls paint in the design's
-order and nothing else: the `QUEUE` label — an 11 px letter-spaced small
-caption — the switcher, the new-queue control, a flex spacer, and, at the
-trailing edge, the filter control, the video-in-window toggle while the
-window can host video, and the Speaker control; no remaining
+order and nothing else: the playback target control, the switcher, the
+new-queue control, a flex spacer, and, at the trailing edge, the filter
+control (the Speaker control and video-in-window toggle live at the leading
+edge of the Queue footer); no remaining
 count and no queue finish clock ride the bar (the folded line keeps both). The
 switcher is always a button, with no plain-title branch and no two-entry
 gate: it carries the list glyph, the shown entry's name (never a label of its
 own; the name is empty only while no entry is shown) — the shown queue's slot count in a mono count chip, and a
-chevron that points up while the chooser's dropdown is open. The count is
+chevron that points up while the chooser's dropdown is open. While pinned, both
+the playback-target control and the switcher paint icons and chevrons only,
+hiding their text and count, with short tooltips. The count is
 `GuiQueueHeaderFacts.shown_len`, the shown queue's whole slot count; the
 filter narrows the painted rows, never the count. The icon buttons are
-26×26 with the muted glyph; the playback-target control and the switcher
-paint one control height (user request 2026-11-24), and the target control
-keeps an 8 px trailing gap to the switcher so the two dropdowns do not
-crowd. A hover raises the fill and brightens the glyph. The header's controls
-and each row name their own target: the switcher, the filter, and the new
-control send their `QueueChooser`, `Filter`, and `NewQueue` acts, each of the
-chooser's local rows sends its own rename and close acts, and the
-video-in-window toggle sends
-`ToggleVideoInWindow`, which runs the Client core's own toggle described below
-under *The window's video route*.
+26×26 with the muted glyph; the playback-target control, the switcher, and the
+Queue footer's Speaker control share one dropdown style and height, and the
+target control keeps an 8 px trailing gap to the switcher so the two dropdowns
+do not crowd. A hover raises the fill and brightens the glyph. The header's
+controls and each row name their own target: the switcher, the filter, and the
+new control send their `QueueChooser`, `Filter`, and `NewQueue` acts, and each
+of the chooser's local rows sends its own rename and close acts.
 
 ### The Queue chooser
 
@@ -1667,9 +1666,10 @@ status fact, and the `playback` section no longer carries one.
 
 ## The window's video route
 
-The route is chosen from the Queue header's video-in-window toggle
-(`src/window/components/queue_header.rs`), the click-only control beside the
-Speaker control: it paints while the frame carries the fact
+The route is chosen from the Queue footer's video-in-window toggle
+(`src/window/components/queue_footer.rs`), the click-only control immediately
+after the Speaker control at the footer's leading edge: it paints while the
+frame carries the fact
 (`GuiQueueSummary.video_in_window`, which is `None` while the window has no
 Wayland route support or the Owner advertises no `window-video-route`), it
 takes the accent ink while video plays in the window and the look's own ink
@@ -2104,16 +2104,17 @@ filter text. The window owns the open state and the filter text (design D7);
 the core owns the checked set it paints back.
 
 Every dropdown in the window paints one trigger box (user request
-2026-12-11): `--dropdown-*` in `assets/app.css` holds the height, padding,
-radius, fill, border, ink, glyph ink, and type, and the Library trigger
-(`trigger`), the Queue header's playback target (`nav`), the Queue switcher
-(`switcher`), and the Snapcast screen's stream pick each read those tokens, so
-no surface can invent a second shape. A trigger leads with its consumer's mark
-only where the consumer names one — the playback target's output mark, the
-switcher's list mark, the stream pick's playing dot — and a Library trigger
-paints no mark, because the list narrows by a word the reader already knows.
-The chevron trails every one of them, and the pointer and open pairs are the
-same three values in all four.
+2026-12-11, 2026-12-23): `--dropdown-*` in `assets/app.css` holds the height,
+padding, radius, fill, border, ink, glyph ink, and type, and the Library
+trigger (`trigger`), the Queue footer's Speaker control (`trigger`, icon-only),
+the Queue header's playback target (`nav`), the Queue switcher (`switcher`),
+and the Snapcast screen's stream pick each read those tokens, so no surface can
+invent a second shape. A trigger leads with its consumer's mark only where the
+consumer names one — the playback target's output mark, the switcher's list
+mark, the Speaker control's speaker mark, the stream pick's playing dot — and a
+Library trigger paints no mark, because the list narrows by a word the reader
+already knows. The chevron trails every one of them, and the pointer and open
+pairs are the same three values in all of them.
 
 ### The Library section
 

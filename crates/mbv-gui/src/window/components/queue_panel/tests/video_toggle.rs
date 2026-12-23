@@ -1,8 +1,9 @@
-//! The Queue header's video-in-window toggle (design D5 of
-//! `toggle-video-in-window`): the click-only control paints between the filter
-//! and the Speaker control while the frame carries the fact, takes the accent
-//! tone while video plays in the window, and is absent while the toggle has no
-//! route to act on.
+//! The Queue footer's leading controls (design D5 of `toggle-video-in-window`,
+//! moved to the Queue footer on user request 2026-12-23): the Speaker control
+//! leads the Queue footer, followed by the click-only video-in-window toggle
+//! while the frame carries the fact; the toggle takes the accent tone while
+//! video plays in the window and is absent while the route is unavailable; and
+//! the Queue header's trailing edge holds only the filter control.
 
 use blitz_dom::{Document as _, LocalName};
 use rstest::rstest;
@@ -23,21 +24,36 @@ fn with_video_in_window(video_in_window: Option<bool>) -> GuiQueueSummary {
     }
 }
 
-/// The trailing edge's painted slots, in paint order, by the marker each one
-/// carries: the toggle's own, the Speaker control's anchor, and the filter
-/// control's accessible name.
-fn trail_slots(fixture: &Fixture) -> Vec<&'static str> {
+/// The footer's leading controls, in paint order, by the marker each one
+/// carries: the Speaker anchor and the video-in-window toggle.
+fn footer_control_slots(fixture: &Fixture) -> Vec<&'static str> {
     let dom = fixture.doc.inner();
     fixture
-        .all("[data-bar-trail] > *")
+        .all("[data-footer-line] [data-footer-controls] > *")
         .into_iter()
         .filter_map(|id| {
             let node = dom.get_node(id)?;
-            let marker = if node.attr(LocalName::from("data-video-in-window")).is_some() {
-                "video"
-            } else if node.attr(LocalName::from("data-speaker-anchor")).is_some() {
+            let marker = if node.attr(LocalName::from("data-speaker-anchor")).is_some() {
                 "speaker"
-            } else if node
+            } else if node.attr(LocalName::from("data-video-in-window")).is_some() {
+                "video"
+            } else {
+                "other"
+            };
+            Some(marker)
+        })
+        .collect()
+}
+
+/// The Queue header's trailing edge slots, in paint order.
+fn header_trail_slots(fixture: &Fixture) -> Vec<&'static str> {
+    let dom = fixture.doc.inner();
+    fixture
+        .all("[data-queue-header] [data-bar-trail] > *")
+        .into_iter()
+        .filter_map(|id| {
+            let node = dom.get_node(id)?;
+            let marker = if node
                 .attr(LocalName::from("aria-label"))
                 .is_some_and(|label| label == FILTER_LABEL)
             {
@@ -50,23 +66,31 @@ fn trail_slots(fixture: &Fixture) -> Vec<&'static str> {
         .collect()
 }
 
-/// Contract (design D5): the toggle paints at the header's trailing edge,
-/// between the filter and the Speaker control, while the frame carries the
-/// fact — and it is the header's only such control.
+/// Contract (user request 2026-12-23, design D5): the Speaker control leads
+/// the Queue footer followed by the video-in-window toggle while the frame
+/// carries the fact, and the Queue header's trailing edge holds only the
+/// filter control.
 #[test]
-fn the_header_paints_the_toggle_between_the_filter_and_the_speaker() {
+fn the_footer_paints_the_speaker_then_the_video_toggle() {
     let fixture = built_with_frame(
-        queue_panel_app,
+        panel_tree_app,
         queue(Vec::new()),
         with_video_in_window(Some(true)),
         None,
     );
 
-    assert_eq!(trail_slots(&fixture), vec!["filter", "video", "speaker"]);
+    assert_eq!(footer_control_slots(&fixture), vec!["speaker", "video"]);
+    assert_eq!(header_trail_slots(&fixture), vec!["filter"]);
     assert_eq!(
         fixture.all("[data-video-in-window]").len(),
         1,
-        "the header paints one toggle"
+        "the footer paints one toggle"
+    );
+    assert_eq!(
+        fixture
+            .attr_of("[data-video-in-window]", LocalName::from("data-tooltip"))
+            .as_deref(),
+        Some("Inline video")
     );
 }
 
@@ -80,7 +104,7 @@ fn the_toggle_takes_the_accent_tone_only_while_video_plays_in_the_window(
     #[case] tone: Option<&str>,
 ) {
     let fixture = built_with_frame(
-        queue_panel_app,
+        panel_tree_app,
         queue(Vec::new()),
         with_video_in_window(video_in_window),
         None,
@@ -98,11 +122,11 @@ fn the_toggle_takes_the_accent_tone_only_while_video_plays_in_the_window(
 }
 
 /// Contract (design D5): a frame that carries no fact is a Client with no route
-/// to act on, so the header paints no toggle at all.
+/// to act on, so the footer paints no toggle and keeps the Speaker control.
 #[test]
-fn the_header_paints_no_toggle_while_the_frame_carries_none() {
+fn the_footer_paints_no_toggle_while_the_frame_carries_none() {
     let fixture = built_with_frame(
-        queue_panel_app,
+        panel_tree_app,
         queue(Vec::new()),
         with_video_in_window(None),
         None,
@@ -112,5 +136,5 @@ fn the_header_paints_no_toggle_while_the_frame_carries_none() {
         !fixture.presents("[data-video-in-window]"),
         "a Client with no route paints no toggle"
     );
-    assert_eq!(trail_slots(&fixture), vec!["filter", "speaker"]);
+    assert_eq!(footer_control_slots(&fixture), vec!["speaker"]);
 }

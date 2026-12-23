@@ -8,8 +8,9 @@
 //! mark — read from the attached output's kind the frame carries (the fact the
 //! host label reads, not the discovered target list), so the control never
 //! paints a fixed icon and never falls back to the local monitor for a remote
-//! output. Its label is the playback host, and its colour the local
-//! or remote role.
+//! output. Its label is the playback host (hidden while the window is pinned,
+//! leaving the icon, chevron, and tooltip), and its colour the local or remote
+//! role.
 //!
 //! The popover hangs under the button (`top`), as the Queue chooser's dropdown
 //! hangs under its switcher, in MENU's chooser look. The button and each row
@@ -32,6 +33,7 @@ use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::pill::{Pill, PillKind, PillTone};
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag, MenuIcon, MenuMark};
 use crate::window::components::popup::menu::{Menu, MenuLook};
+use crate::window::pin::state::PinState;
 use crate::window::sections::Sections;
 
 /// The same glyph as CONTROL BASE and MENU data, for the control's own button
@@ -65,6 +67,8 @@ fn attached_glyph(kind: AttachedTargetKind) -> ControlGlyph {
 #[component]
 pub fn QueueTargetControl() -> Element {
     let sections = consume_context::<Sections>();
+    let pin_state = use_hook(try_consume_context::<Signal<PinState>>);
+    let pinned = pin_state.is_some_and(|state| matches!(state.cloned(), PinState::Pinned { .. }));
 
     // The playback target chooser: the overlay section's `targetChooser`
     // variant, `None` while another overlay (or none) is up.
@@ -89,6 +93,30 @@ pub fn QueueTargetControl() -> Element {
     // state, the fact the host label reads, never the discovered target list:
     // an attached output the list has not (yet) named keeps its own icon.
     let glyph = attached_glyph(playback.attached_target);
+    let open = chooser.is_some();
+    let chevron = if open {
+        ControlGlyph::ChevronUp
+    } else {
+        ControlGlyph::ChevronDown
+    };
+    let label = if pinned {
+        String::new()
+    } else {
+        playback.host.clone()
+    };
+    let mut attrs = vec![
+        Attribute::new("data-target", "playbackTarget", None, false),
+        Attribute::new("aria-label", "Playback target", None, false),
+        Attribute::new("aria-expanded", open.to_string(), None, false),
+    ];
+    if pinned {
+        attrs.push(Attribute::new(
+            "data-tooltip",
+            "Playback target",
+            None,
+            false,
+        ));
+    }
 
     rsx! {
         div {
@@ -99,7 +127,7 @@ pub fn QueueTargetControl() -> Element {
             class: "flex items-center",
             "data-queue-target-anchor": "",
             Pill {
-                label: playback.host.clone(),
+                label,
                 kind: PillKind::Nav,
                 tone,
                 // The name paints as plain clipped text, never through
@@ -108,15 +136,11 @@ pub fn QueueTargetControl() -> Element {
                 // to `…` on the next session switch (b3c8d874b's rule, kept on
                 // the control's moves).
                 glyph: Some(glyph),
-                trail: Some(ControlGlyph::ChevronDown),
+                trail: Some(chevron),
                 target: Some(RegionTarget::QueuePlayback(
                     QueuePlaybackTargetId::PlaybackTarget,
                 )),
-                attrs: vec![
-                    Attribute::new("data-target", "playbackTarget", None, false),
-                    Attribute::new("aria-label", "Playback target", None, false),
-                    Attribute::new("aria-expanded", chooser.is_some().to_string(), None, false),
-                ],
+                attrs,
             }
             if let Some((cursor, choices)) = chooser {
                 {

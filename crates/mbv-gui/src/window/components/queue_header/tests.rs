@@ -1,7 +1,8 @@
-//! The Queue header's icon tooltips (`gui-tooltips` design D5): every clickable
-//! icon the band paints carries its short one-to-two-word action label through
-//! the window's one tooltip attribute, and none carries a keybind hint. The
-//! band's slots are data, so no test here opens a window, sleeps, or waits.
+//! The Queue header's icon tooltips (`gui-tooltips` design D5) and pinned
+//! icon-only dropdown contracts: every clickable icon the band paints carries
+//! its short one-to-two-word action label through the window's one tooltip
+//! attribute, and while pinned both the playback-target and Queue-chooser
+//! dropdowns hide their text and count to paint icons and chevrons only.
 
 use blitz_dom::Document as _;
 use dioxus_native::prelude::*;
@@ -10,6 +11,8 @@ use rstest::rstest;
 
 use super::QueueHeader;
 use crate::bridge::frame::queue::{GuiQueueHeaderFacts, GuiQueueSummary};
+use crate::window::app::views::MiniView;
+use crate::window::pin::state::{PinState, PinnedView};
 use crate::window::sections::Sections;
 
 /// The queue summary the header reads: a named `Default` queue and the
@@ -33,14 +36,18 @@ fn summary() -> GuiQueueSummary {
     }
 }
 
-/// A mounted Queue header over the section stores its controls read. The
-/// Speaker control mounts its own dropdown facts, so the stores are in context
-/// and every icon the band paints reaches a store it knows.
-fn built() -> DioxusDocument {
+/// A mounted Queue header over the section stores its controls read, with the
+/// given window pin state in context.
+fn built(pin: PinState) -> DioxusDocument {
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
-            |summary: GuiQueueSummary| {
-                provide_context(use_hook(Sections::new));
+            |(summary, pin): (GuiQueueSummary, PinState)| {
+                let mut sections = use_hook(Sections::new);
+                let mut playback = sections.playback.cloned();
+                playback.host = "This machine".to_owned();
+                sections.playback.set(playback);
+                provide_context(sections);
+                provide_context(use_signal(|| pin));
                 rsx! {
                     QueueHeader {
                         summary,
@@ -50,12 +57,18 @@ fn built() -> DioxusDocument {
                     }
                 }
             },
-            summary(),
+            (summary(), pin),
         ),
         DocumentConfig::default(),
     );
     doc.initial_build();
     doc
+}
+
+/// Whether `selector` matches any painted node.
+fn presents(doc: &DioxusDocument, selector: &str) -> bool {
+    let dom = doc.inner();
+    matches!(dom.query_selector(selector), Ok(Some(_)))
 }
 
 /// The `attribute` an element matching `selector` paints, if it paints one.
@@ -74,11 +87,64 @@ fn attribute_of(doc: &DioxusDocument, selector: &str, attribute: &str) -> Option
 #[rstest]
 #[case::new_queue("[data-new-queue]", "New queue")]
 #[case::filter_queue("[data-filter]", "Filter queue")]
-#[case::inline_video("[data-video-in-window]", "Inline video")]
 fn a_header_icon_carries_its_short_action_tooltip(#[case] selector: &str, #[case] tooltip: &str) {
-    let doc = built();
+    let doc = built(PinState::Unpinned);
     assert_eq!(
         attribute_of(&doc, selector, "data-tooltip").as_deref(),
         Some(tooltip)
+    );
+}
+
+/// Contract (user request 2026-12-23): while unpinned, the playback-target and
+/// Queue-chooser dropdowns paint their labels and count; while pinned, both
+/// paint icons and chevrons only, with short tooltips.
+#[test]
+fn unpinned_header_dropdowns_paint_labels_and_count() {
+    let doc = built(PinState::Unpinned);
+    assert!(presents(
+        &doc,
+        "[data-target=\"playbackTarget\"] [data-control-label]"
+    ));
+    assert!(presents(&doc, "[data-queue-chooser] [data-control-label]"));
+    assert!(presents(&doc, "[data-queue-chooser] [data-control-count]"));
+    assert!(!presents(
+        &doc,
+        "[data-target=\"playbackTarget\"][data-control-icon-only]"
+    ));
+    assert!(!presents(
+        &doc,
+        "[data-queue-chooser][data-control-icon-only]"
+    ));
+}
+
+/// Contract (user request 2026-12-23): in pinned mode, both the session
+/// (playback-target) and Queue-chooser dropdowns are icon-only and carry short
+/// tooltips.
+#[rstest]
+#[case::queue_view(PinState::Pinned { view: PinnedView::Queue, pick: MiniView::Queue })]
+#[case::full_view(PinState::Pinned { view: PinnedView::Full, pick: MiniView::Queue })]
+fn pinned_header_dropdowns_are_icon_only(#[case] pin: PinState) {
+    let doc = built(pin);
+    assert!(presents(
+        &doc,
+        "[data-target=\"playbackTarget\"][data-control-icon-only]"
+    ));
+    assert!(!presents(
+        &doc,
+        "[data-target=\"playbackTarget\"] [data-control-label]"
+    ));
+    assert_eq!(
+        attribute_of(&doc, "[data-target=\"playbackTarget\"]", "data-tooltip").as_deref(),
+        Some("Playback target")
+    );
+    assert!(presents(
+        &doc,
+        "[data-queue-chooser][data-control-icon-only]"
+    ));
+    assert!(!presents(&doc, "[data-queue-chooser] [data-control-label]"));
+    assert!(!presents(&doc, "[data-queue-chooser] [data-control-count]"));
+    assert_eq!(
+        attribute_of(&doc, "[data-queue-chooser]", "data-tooltip").as_deref(),
+        Some("Queue chooser")
     );
 }

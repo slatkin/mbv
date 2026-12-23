@@ -28,24 +28,30 @@ its controls, and what follows the shown queue.
 
 ### Requirement: The queue header holds the chooser and its controls
 
-The GUI queue header SHALL show, in this order from its leading edge: the playback target control, the Queue chooser, and the control that makes a new queue. The header's trailing edge SHALL hold the Queue filter control, the video-in-window toggle (when the compositor supports the window video route), and the Speaker control. The Queue chooser SHALL be a dropdown list, not a row of tabs. The chooser SHALL show at all times, also while the list holds exactly one entry. It SHALL show the name of the shown entry and the shown entry's slot count, and SHALL NOT show a label of its own in place of the name. When the Owner's first queue list arrives and no entry is shown, the current queue SHALL become the shown entry. The header SHALL show nothing else.
+The GUI queue header SHALL show, in this order from its leading edge: the playback target control, the Queue chooser, and the control that makes a new queue. The header's trailing edge SHALL hold the Queue filter control. The Queue chooser SHALL be a dropdown list, not a row of tabs. The chooser SHALL show at all times, also while the list holds exactly one entry. While unpinned, the chooser SHALL show the name of the shown entry and the shown entry's slot count, and SHALL NOT show a label of its own in place of the name. While pinned, both the playback target control and the Queue chooser SHALL paint icons and chevrons only (hiding text and slot count), with short tooltips, sharing the same dropdown trigger style as the Queue footer's Speaker control. When the Owner's first queue list arrives and no entry is shown, the current queue SHALL become the shown entry. The header SHALL show nothing else.
 
 #### Scenario: One queue and no peer
 
-- **GIVEN** the local Owner holds only `Default` with 26 slots, the GUI Client is connected to no peer, and the compositor supports the window video route
+- **GIVEN** the local Owner holds only `Default` with 26 slots, the GUI Client is unpinned and connected to no peer
 - **WHEN** the queue header paints
-- **THEN** it shows the playback target control, the chooser with `Default` and the count 26, the new-queue control, and at the trailing edge the Queue filter control, the video-in-window toggle, and the Speaker control
+- **THEN** it shows the playback target control, the chooser with `Default` and the count 26, the new-queue control, and at the trailing edge the Queue filter control
 - **AND** a press on the chooser opens the dropdown with the one entry
 
 #### Scenario: Several entries
 
-- **GIVEN** the local Owner holds `Default` and `Kids`, and `Kids` is shown
+- **GIVEN** the local Owner holds `Default` and `Kids`, the GUI Client is unpinned, and `Kids` is shown
 - **WHEN** the queue header paints
-- **THEN** it shows the chooser with `Kids` and its slot count, the new-queue control, and the trailing edge controls
+- **THEN** it shows the chooser with `Kids` and its slot count, the new-queue control, and at the trailing edge the Queue filter control
+
+#### Scenario: Pinned header dropdowns are icons only
+
+- **GIVEN** the GUI window is pinned
+- **WHEN** the queue header paints
+- **THEN** both the playback target control and the Queue chooser paint their icon and chevron only, with no text label or slot count chip
 
 #### Scenario: The filter narrows the rows
 
-- **GIVEN** the Queue filter narrows the shown queue
+- **GIVEN** the Queue filter narrows the shown queue and the window is unpinned
 - **WHEN** the queue header paints
 - **THEN** the chooser's count still counts every slot of the shown queue
 
