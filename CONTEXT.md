@@ -111,11 +111,11 @@ The one process on a machine that holds the audio device. It holds the Bound que
 _Avoid_: instance, master, host
 
 ### Out-of-process owner
-A Player owner outside the terminal application process. The Owner process and packaged mbvd are examples. The client reaches it over ctrl. The term names the process that holds playback. It does not name the machine. The Owner process is always on this machine and counts as on this machine. Only TCP or Unix endpoints point elsewhere ([`player-target-locality`](openspec/specs/player-target-locality/spec.md)).
+A Player owner outside the Client process. The Owner process and packaged mbvd are examples. The client reaches it over ctrl. The term names the process that holds playback. It does not name the machine. The Owner process is always on this machine and counts as on this machine. Only TCP or Unix endpoints point elsewhere ([`player-target-locality`](openspec/specs/player-target-locality/spec.md)).
 _Avoid_: remote owner (bare), background owner, external player
 
 ### Bare mode
-Retired term. Every local terminal launch is a Client of the Owner process.
+Retired term. Every local launch is a Client of the Owner process.
 _Avoid_: foreground mode, standalone, normal mode, Bare mode
 
 ### Stay-alive
@@ -169,7 +169,7 @@ The `mbv-owner` program that hosts the Owner process. It is a separate program i
 _Avoid_: owner binary, the Owner in `mbv`, local daemon program, hidden daemon flag
 
 ### Owner process
-The part of the mbv app that is the Player owner for every terminal UI on this machine. It runs only from the *Owner program*, `mbv-owner`. Every such UI is a Client. The Owner process stays the local playback authority across route switches. With Stay-alive disabled, it is part of the running app. It is not a background process or service. With Stay-alive enabled, it is a background process. It survives its last Client.
+The part of the mbv app that is the Player owner for every local Client on this machine. It runs only from the *Owner program*, `mbv-owner`. The Owner process stays the local playback authority across route switches. With Stay-alive disabled, it is part of the running app. It is not a background process or service. With Stay-alive enabled, it is a background process. It survives its last Client.
 _Avoid_: local daemon, home daemon, daemon, session, background service, relay, backend, server
 
 ### mpv child process
@@ -204,7 +204,7 @@ One thing a Client presents that the *Client core* reads as a neutral fact inste
 _Avoid_: client kind, the deleted kind flag and GUI-fact field the capabilities replace ([ADR 0042](docs/adr/0042-the-client-core-names-no-client.md)), gui client (one word)
 
 ### Surface state
-The interaction state of one interactive surface, held one time where both Clients share it. Cursor, selection, marks, viewport counted in items, local focus, and drafts are examples. It depends on no terminal library, no terminal UI framework, and no GUI toolkit. A Client's adapter forwards neutral events to it and paints from it. The adapter holds no copy of its values.
+The interaction state of one interactive surface, held one time in the shared crates. Cursor, selection, marks, viewport counted in items, local focus, and drafts are examples. It depends on no terminal library, no terminal UI framework, and no GUI toolkit. A Client's adapter forwards neutral events to it and paints from it. The adapter holds no copy of its values.
 _Avoid_: widget state, UI state (bare), duplicate state
 
 ### Local process

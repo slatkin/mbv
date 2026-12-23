@@ -16,8 +16,9 @@ machine, and that process owns those (`CONTEXT.md`: *mbvd*, *Local process*).
 - **Services**: Emby, Audiobookshelf, Feeds
 - **Playback**: embedded mpv; Google Cast receivers and Emby Sessions are output projections of the Owner
 - **Clients**: the GUI Client (`mbv`, Dioxus Native over Blitz, ADR 0039), the default app
+- **No TUI**: this repository has no terminal UI. The former TUI Client is parked in its own repository (ADR 0046). Never design, plan, or keep parity for it. TUI text that remains in a spec or a doc is stale
 - **Owner program**: `mbv-owner`, the separate program that hosts the Owner process; no Client crate, terminal UI library, or GUI toolkit (ADR 0044)
-- **Client core**: `mbv-client-core`, the state and rules both Clients link (ADR 0043)
+- **Client core**: `mbv-client-core`, the state and rules the GUI Client links (ADR 0043)
 - **Player owners**: the per-user Owner process (local) and the packaged `mbvd` daemon
 - **Async**: synchronous first; `tokio` is edge-only
 
@@ -172,7 +173,7 @@ The current-truth docs are one linked wiki. Agents read and maintain it; no huma
 
 ### Shared core
 
-1. The dependency edge is one way. A Client depends on `mbv-client-core`; the core depends on neither Client. The core carries no Dioxus or Blitz. A break is a compile error.
+1. The dependency edge is one way. A Client depends on `mbv-client-core`; the core depends on no Client. The core carries no Dioxus or Blitz. A break is a compile error.
 2. `App` fields stay `pub(in crate::app)`. A Client reads and changes `App` through `pub` methods. Prefer an intent method that keeps the logic in the core over a setter, and never return `&mut` to a field. Never make a field `pub`, also not under the `test` feature.
 3. The core's fixtures and seams are `pub use` behind `cfg(any(test, feature = "test"))` and `#[doc(hidden)]`. A Client's test target reaches them through its dev-dependency with the `test` feature. Never widen a core item only for a test.
 4. The one Keyboard Router is in the core, in `mbv_client_core::input`. Each Client mounts it and resolves no precedence, order, or chord of its own. Never add a second routing site.
