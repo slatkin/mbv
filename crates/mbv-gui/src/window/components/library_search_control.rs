@@ -47,7 +47,7 @@ use crate::window::icons::ChevronDown;
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::sections::SectionRef;
-use crate::window::service_mark::{AllServicesIcon, SearchServiceMark, search_service_mark};
+use crate::window::service_mark::{scope_mark, search_service_mark};
 
 #[cfg(test)]
 mod tests;
@@ -161,15 +161,9 @@ pub fn LibrarySearchControl() -> Element {
 
     // The Library section's Search facts (change `expand-global-search-services`
     // design D5): the Services the core lets the Search ask, the epoch a result
-    // activation bumps, and the combo's own scope pick. A window that carries no
-    // section yet reads as no scope choice, so the combo paints the field alone.
-    let section = library.sections.library.cloned();
-    let searchable = section
-        .as_ref()
-        .map_or_else(Vec::new, |section| section.searchable_services.clone());
-    let reset_epoch = section
-        .as_ref()
-        .map_or(0, |section| section.search_reset_epoch);
+    // activation bumps, and the combo's own scope pick.
+    let searchable = library.searchable_services();
+    let reset_epoch = library.search_reset_epoch();
 
     // A result activation the core answered resets the field (design D5): a
     // mouse press on a result takes this path, because the press never reaches
@@ -180,11 +174,7 @@ pub fn LibrarySearchControl() -> Element {
     let mut last_reset_epoch = use_signal(|| reset_epoch);
     let reset_library = library.clone();
     use_effect(move || {
-        let epoch = reset_library
-            .sections
-            .library
-            .cloned()
-            .map_or(0, |section| section.search_reset_epoch);
+        let epoch = reset_library.search_reset_epoch();
         let last = *last_reset_epoch.peek();
         if epoch <= last {
             return;
@@ -203,11 +193,7 @@ pub fn LibrarySearchControl() -> Element {
     // Esc.
     let scope_library = library.clone();
     use_effect(move || {
-        let searchable = scope_library
-            .sections
-            .library
-            .cloned()
-            .map_or_else(Vec::new, |section| section.searchable_services.clone());
+        let searchable = scope_library.searchable_services();
         let (scope, menu_open) = {
             let held = scope_library.search.read();
             (held.scope, held.scope_menu_open)
@@ -337,6 +323,10 @@ fn scope_trigger(library: &LibraryState, scope: SearchScope, open: bool) -> Elem
         SearchScope::All => "Search: All".to_owned(),
         SearchScope::Service(service) => format!("Search: {}", service.display_name()),
     };
+    let mark = match scope {
+        SearchScope::All => None,
+        SearchScope::Service(service) => Some(search_service_mark(service)),
+    };
     let press_library = library.clone();
     let click_library = library.clone();
     rsx! {
@@ -362,12 +352,7 @@ fn scope_trigger(library: &LibraryState, scope: SearchScope, open: bool) -> Elem
                 click_library.toggle_search_scope_menu();
             },
             {
-                match scope {
-                    SearchScope::All => rsx! { AllServicesIcon { size: 14 } },
-                    SearchScope::Service(service) => rsx! {
-                        SearchServiceMark { mark: search_service_mark(service), size: 14 }
-                    },
-                }
+                scope_mark(mark, 14)
             }
             ChevronDown { size: 10, color: "var(--canvas-muted)".to_owned() }
         }

@@ -25,7 +25,7 @@
 use std::time::Duration;
 
 use dioxus_native::prelude::*;
-use mbv_ui_model::search_sidebar::SearchScope;
+use mbv_ui_model::search_sidebar::{SearchScope, SearchService};
 
 use crate::bridge::frame::list::{GuiListFrame, GuiRowRole};
 use crate::bridge::library::GuiLibraryCommand;
@@ -131,6 +131,29 @@ impl LibraryState {
     #[must_use]
     pub fn search_field_focused(&self) -> bool {
         self.search.peek().focused
+    }
+
+    /// The Services the core lets the Search ask (change
+    /// `expand-global-search-services` design D5). A window that carries no
+    /// Library section yet reads as no scope choice, so the combo paints the
+    /// field alone.
+    #[must_use]
+    pub fn searchable_services(&self) -> Vec<SearchService> {
+        self.sections
+            .library
+            .cloned()
+            .map_or_else(Vec::new, |section| section.searchable_services.clone())
+    }
+
+    /// The epoch a result activation bumps (change
+    /// `expand-global-search-services` design D5), `0` while the window carries
+    /// no Library section yet.
+    #[must_use]
+    pub fn search_reset_epoch(&self) -> u64 {
+        self.sections
+            .library
+            .cloned()
+            .map_or(0, |section| section.search_reset_epoch)
     }
 
     /// What the Search asks (change `expand-global-search-services` design D5):

@@ -281,6 +281,18 @@ pub fn AllServicesIcon(#[props(default = 14)] size: u16) -> Element {
     }
 }
 
+/// The mark the Search scope paints at `size` CSS pixels square (change
+/// `expand-global-search-services` design D5): the Service's own mark, or the
+/// neutral `All` icon while the scope asks every Service. The scope trigger and
+/// the scope menu's rows both paint it, so what opens the menu and what marks
+/// the pick cannot disagree.
+pub fn scope_mark(mark: Option<ServiceMark>, size: u16) -> Element {
+    match mark {
+        Some(mark) => rsx! { SearchServiceMark { mark, size } },
+        None => rsx! { AllServicesIcon { size } },
+    }
+}
+
 /// The mark the Search scope paints for `service`: its own brand mark, and the
 /// generic RSS mark for Feeds. The row's label stays
 /// [`SearchService::display_name`]'s (`"Feeds"`), never the mark's `"RSS"`.

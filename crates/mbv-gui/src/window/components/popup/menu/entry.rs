@@ -20,7 +20,7 @@ use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint};
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook};
 use crate::window::components::popup::menu::MenuLook;
 use crate::window::icons::{AudioLines, Check, ChevronsRight};
-use crate::window::service_mark::{AllServicesIcon, SearchServiceMark, ServiceMark};
+use crate::window::service_mark::{ServiceMark, scope_mark};
 use crate::window::truncate::{TextStyle, Truncate};
 
 /// The leading mark a menu entry paints.
@@ -318,14 +318,13 @@ fn mark_element(look: MenuLook, mark: MenuMark, mark_attrs: &[Attribute]) -> Ele
 /// mark, or the neutral All icon. Neither carries `data-library-list-mark`, so
 /// the Library header's mark queries keep naming the header's mark.
 fn scope_element(scope: MenuScope) -> Element {
+    let mark = match scope {
+        MenuScope::All => None,
+        MenuScope::Service(mark) => Some(mark),
+    };
     rsx! {
         span { "data-menu-scope": "",
-            {
-                match scope {
-                    MenuScope::All => rsx! { AllServicesIcon { size: 14 } },
-                    MenuScope::Service(mark) => rsx! { SearchServiceMark { mark, size: 14 } },
-                }
-            }
+            { scope_mark(mark, 14) }
         }
     }
 }

@@ -289,8 +289,8 @@ fn feeds_identity(entry: &FeedEntry) -> (&str, &str) {
 /// The first entry the Feeds list paints for the checked selection (change
 /// `expand-global-search-services` row 4.1): the entry the active sort puts
 /// first, read through the same order the projection paints with, as the least
-/// entry instead of by sorting the whole list. It keeps the first of two entries
-/// the order calls equal, which is the one a stable sort leaves in front.
+/// entry instead of by sorting the whole list. A minimum keeps the first of two
+/// entries the order calls equal, as the stable sort does.
 pub(in crate::gui_core::gui_library) fn first_listed_feed_entry(
     app: &App,
     gui: &GuiClientState,
@@ -298,21 +298,15 @@ pub(in crate::gui_core::gui_library) fn first_listed_feed_entry(
     let sort = super::list_sort::list_sort_frame(app, gui, GuiSortTarget::Feeds).active;
     let entries = super::feeds::feeds_entries(app, gui);
     let first = if sort.is_name_sort() {
-        // The pair's own index breaks the tie, so the read lands on the first of
-        // two entries the key calls equal.
         entries
             .iter()
-            .enumerate()
-            .min_by_key(|(index, entry)| (feeds_name_sort_key(entry), *index))
-            .map(|(_, entry)| *entry)
+            .copied()
+            .min_by_key(|entry| feeds_name_sort_key(entry))
     } else {
-        entries.iter().copied().reduce(|best, entry| {
-            if feeds_date_order(sort, entry, best).is_lt() {
-                entry
-            } else {
-                best
-            }
-        })
+        entries
+            .iter()
+            .copied()
+            .min_by(|left, right| feeds_date_order(sort, left, right))
     };
     first.map(feed_entry_row_id)
 }
