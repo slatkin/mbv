@@ -242,26 +242,27 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
     // D5): a request that settles naming no row to reveal — a Feed
     // subscription whose destination holds no entry — bumps
     // `find_clear_filter_id`, so the window clears the `/` filter that would
-    // hide the row the request could not reveal. The first value seen only
-    // sets the baseline, so a panel that opens over an id it did not cause
-    // clears no filter, and the counter is monotonic, so an id the panel
-    // already answered clears nothing twice.
+    // hide the row the request could not reveal. The id the panel last answered
+    // lives in the root's Library state, not in this component, because the
+    // filter it clears lives in the root's list state: a find that settles
+    // while another surface covers the panel (the Mini view, the Playlists and
+    // Snapcast screens, Settings) bumps the id before the panel mounts, and the
+    // mount then clears the filter it would otherwise leave standing (PR 1165
+    // review). A mount that sees an id the stored one already names clears
+    // nothing, so a re-render never clears the same filter twice.
     let clear_watch = library.sections.library;
-    let mut last_clear_filter_id: Signal<Option<u64>> = use_signal(|| None);
+    let mut last_clear_filter_id = library.last_clear_filter_id;
     let clear_lists = lists.clone();
     use_effect(move || {
         let Some(section) = clear_watch.cloned() else {
             return;
         };
         let seen = section.find_clear_filter_id;
-        let previous = *last_clear_filter_id.peek();
-        if previous == Some(seen) {
+        if seen <= *last_clear_filter_id.peek() {
             return;
         }
-        last_clear_filter_id.set(Some(seen));
-        if previous.is_some_and(|previous| seen > previous) {
-            clear_lists.close_filter(&section.list.id);
-        }
+        last_clear_filter_id.set(seen);
+        clear_lists.close_filter(&section.list.id);
     });
 
     // Whether the arrangement paints the Hero pane beside the list.

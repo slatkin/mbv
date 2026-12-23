@@ -112,15 +112,18 @@ struct FixtureProps {
     sections: Rc<RefCell<Option<Sections>>>,
     library: Rc<RefCell<Option<LibraryState>>>,
     lists: Rc<RefCell<Option<ListStates>>>,
+    shown: Rc<RefCell<Option<Signal<bool>>>>,
 }
 
-/// The root: the contexts `App` provides the panel, then the panel itself.
+/// The root: the contexts `App` provides the panel, then the panel itself while
+/// the window shows it.
 fn panel(props: FixtureProps) -> Element {
     let FixtureProps {
         arrangement,
         sections: handle,
         library: library_handle,
         lists: lists_handle,
+        shown: shown_handle,
     } = props;
     let (sender, _core) = mpsc::channel::<CoreInput>();
     let link = CoreLink::new(sender);
@@ -149,6 +152,12 @@ fn panel(props: FixtureProps) -> Element {
     });
     provide_context(library.clone());
     library_handle.borrow_mut().replace(library);
+    // The window's mount condition for the panel: another surface in the
+    // Library column's slot unmounts the panel, so a test can bump the section
+    // while no panel reads it, as the Mini view, the Playlists and Snapcast
+    // screens, and Settings do.
+    let shown = use_signal(|| true);
+    shown_handle.borrow_mut().replace(shown);
     // The pane's own floor is what the footer test measures, so the fixture
     // lays the panel out over the window's stylesheet, inside a definite
     // height: only a bounded column puts its footer band on the floor.
@@ -158,11 +167,13 @@ fn panel(props: FixtureProps) -> Element {
         main {
             style: "display: flex; flex-direction: column; height: 800px;",
             div { class: "flex h-full min-h-0 w-full min-w-0 flex-col",
-                LibraryPanel {
-                    arrangement,
-                    hero_width: HERO_WIDTH,
-                    library_column: LIBRARY_COLUMN,
-                    mini_browse: false,
+                if shown() {
+                    LibraryPanel {
+                        arrangement,
+                        hero_width: HERO_WIDTH,
+                        library_column: LIBRARY_COLUMN,
+                        mini_browse: false,
+                    }
                 }
             }
         }
@@ -176,6 +187,7 @@ struct Fixture {
     sections: Sections,
     library: LibraryState,
     lists: ListStates,
+    shown: Signal<bool>,
     _core: Receiver<CoreInput>,
 }
 
@@ -187,6 +199,7 @@ impl Fixture {
         let handle = Rc::new(RefCell::new(None));
         let library = Rc::new(RefCell::new(None));
         let lists = Rc::new(RefCell::new(None));
+        let shown = Rc::new(RefCell::new(None));
         let mut doc = DioxusDocument::new(
             VirtualDom::new_with_props(
                 panel,
@@ -195,6 +208,7 @@ impl Fixture {
                     sections: Rc::clone(&handle),
                     library: Rc::clone(&library),
                     lists: Rc::clone(&lists),
+                    shown: Rc::clone(&shown),
                 },
             ),
             DocumentConfig {
@@ -216,11 +230,16 @@ impl Fixture {
             .borrow_mut()
             .take()
             .expect("the root handed its list store over");
+        let shown = shown
+            .borrow_mut()
+            .take()
+            .expect("the root handed its mount fact over");
         let mut fixture = Self {
             doc,
             sections,
             library,
             lists,
+            shown,
             _core: core,
         };
         fixture.write(hero);
@@ -238,11 +257,31 @@ impl Fixture {
         poll_until_idle(&mut self.doc);
     }
 
+    /// Unmount the panel, as the window does when another surface takes the
+    /// Library column's slot.
+    fn unmount(&mut self) {
+        let mut shown = self.shown;
+        self.doc.vdom.in_runtime(move || shown.set(false));
+        poll_until_idle(&mut self.doc);
+    }
+
+    /// Mount the panel again, as the window does when its slot shows it.
+    fn mount(&mut self) {
+        let mut shown = self.shown;
+        self.doc.vdom.in_runtime(move || shown.set(true));
+        poll_until_idle(&mut self.doc);
+    }
+
     /// Write the panel's section, as the core's batch would.
     fn write(&mut self, hero: bool) {
+        self.write_section(section(hero));
+    }
+
+    /// Write `section`, as the core's batch would.
+    fn write_section(&mut self, section: GuiLibrarySection) {
         let mut sections = self.sections.clone();
         self.doc.vdom.in_runtime(move || {
-            sections.library.set(Some(SectionRef::new(section(hero))));
+            sections.library.set(Some(SectionRef::new(section)));
         });
         poll_until_idle(&mut self.doc);
     }
@@ -371,4 +410,39 @@ fn the_find_clear_filter_id_clears_the_shown_lists_filter() {
     let held = fixture.lists.peek_state(&list);
     assert!(held.filter.is_empty(), "the clear empties the filter text");
     assert!(!held.filter_open, "the clear closes the filter field");
+}
+
+/// Contract (change `expand-global-search-services` design D5, PR 1165 review):
+/// the clear id the panel last answered lives in the root's Library state, so a
+/// Find in Library that settles while another surface covers the panel — the
+/// Mini view, the Playlists and Snapcast screens, Settings — still clears the
+/// `/` filter when the panel mounts again. The filter lives in the root's list
+/// state, so the unmount that hid the panel did not clear it either.
+#[test]
+fn a_clear_id_bumped_while_the_panel_was_unmounted_clears_the_filter() {
+    let mut fixture = Fixture::built(GuiArrangement::Wide, false);
+    let list = GuiListId::new("library");
+
+    let lists = fixture.lists.clone();
+    let filter_list = list.clone();
+    fixture.doc.vdom.in_runtime(move || {
+        lists.set_filter(&filter_list, "bea".to_owned());
+    });
+    poll_until_idle(&mut fixture.doc);
+    assert_eq!(
+        fixture.lists.peek_state(&list).filter,
+        "bea",
+        "the list holds the filter the test typed"
+    );
+
+    fixture.unmount();
+    let mut bumped = section(false);
+    bumped.find_clear_filter_id = 1;
+    fixture.write_section(bumped);
+    fixture.mount();
+
+    assert!(
+        fixture.lists.peek_state(&list).filter.is_empty(),
+        "the bump the unmounted panel never saw clears the filter it mounts over"
+    );
 }

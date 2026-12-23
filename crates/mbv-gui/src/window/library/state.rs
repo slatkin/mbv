@@ -126,6 +126,13 @@ pub struct LibraryState {
     /// section. The destination reset rides a change of this value, so the
     /// reset does not depend on which surface opened the destination.
     pub last_destination_tab: Signal<Option<Option<usize>>>,
+    /// The Find in Library clear id the panel last answered (change
+    /// `expand-global-search-services` design D5), 0 before the first id it
+    /// saw. The root holds it, not the panel: a find that settles while
+    /// another surface covers the Library column bumps the id before the panel
+    /// mounts, and the `/` filter the bump must clear lives in the root's list
+    /// state, so it outlives the panel too (PR 1165 review).
+    pub last_clear_filter_id: Signal<u64>,
 }
 
 impl std::fmt::Debug for LibraryState {
@@ -158,6 +165,7 @@ impl LibraryState {
             link,
             clock,
             last_destination_tab: Signal::new(None),
+            last_clear_filter_id: Signal::new(0),
         }
     }
 
