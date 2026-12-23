@@ -55,7 +55,7 @@ impl App {
         match service {
             SearchService::Emby => {
                 self.service_enabled(Service::Emby)
-                    && self.emby_snapshot().is_some()
+                    && self.has_emby_client()
                     && !self.libs.is_empty()
             }
             SearchService::Audiobookshelf => {
