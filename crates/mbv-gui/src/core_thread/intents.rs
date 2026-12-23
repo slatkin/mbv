@@ -91,7 +91,7 @@ pub(super) fn resolve_list(
     }
     if intent.list == GuiCore::gui_search_list_id() {
         return core
-            .resolve_search_list(&intent.act)
+            .resolve_search_list(intent.press, &intent.act)
             .map(ResolvedCommand::Library);
     }
     let section = painted.library?;

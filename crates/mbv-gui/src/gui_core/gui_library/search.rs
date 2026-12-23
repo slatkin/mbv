@@ -177,14 +177,16 @@ impl GuiCore {
         self::neutral::list_id()
     }
 
-    /// The command one Search results act runs: the press and the double-click
-    /// open the item the row names.
+    /// The command one Search results act runs: a plain press and the
+    /// double-click open the item the row names, and a right press runs none of
+    /// that (`press`).
     pub(crate) fn resolve_search_list(
         &self,
+        press: crate::bridge::intent::GuiPressMode,
         act: &crate::bridge::intent::GuiListAct,
     ) -> Option<super::GuiLibraryCommand> {
         let projection = self.gui_search_projection()?;
-        self::resolve::resolve(&projection, act)
+        self::resolve::resolve(&projection, press, act)
     }
 }
 

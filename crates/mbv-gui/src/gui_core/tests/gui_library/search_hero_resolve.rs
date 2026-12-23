@@ -8,7 +8,7 @@
 use super::*;
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::GuiRowKey;
-use crate::bridge::intent::{GuiHeroAct, GuiListAct};
+use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiPressMode};
 use crate::gui_core::GuiHomeRowId;
 use mbv_ui_model::context_menu::FindInLibraryRequest;
 use mbv_ui_model::search_sidebar::{GlobalSearchHit, SearchScope, SearchService};
@@ -81,9 +81,32 @@ fn a_search_result_opens_the_item_its_row_names(
     let core = search_core();
 
     assert_eq!(
-        core.resolve_search_list(&GuiListAct::Activate(key)),
+        core.resolve_search_list(GuiPressMode::Plain, &GuiListAct::Activate(key)),
         expected,
         "a result's double-click opens the item that row named"
+    );
+}
+
+/// Contract (change `expand-global-search-services` design D2): a right press on
+/// a Search result never does a left press's work — it opens no hit — while a
+/// plain press still opens the item its row names.
+#[test]
+fn a_right_press_on_a_search_result_opens_no_hit() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let core = search_core();
+    let key = GuiRowKey::new(SEARCH_KEY);
+
+    assert_eq!(
+        core.resolve_search_list(GuiPressMode::Context, &GuiListAct::Press(key.clone())),
+        None,
+        "a right press opens nothing"
+    );
+    assert_eq!(
+        core.resolve_search_list(GuiPressMode::Plain, &GuiListAct::Press(key)),
+        Some(GuiLibraryCommand::SearchActivate {
+            key: SEARCH_KEY.to_string(),
+        }),
+        "a plain press still opens the hit"
     );
 }
 
