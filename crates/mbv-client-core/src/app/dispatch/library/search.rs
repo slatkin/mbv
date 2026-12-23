@@ -711,7 +711,6 @@ fn matching_entries_newest_first<'a>(
 fn feed_subscription_hit(subscription: &FeedSubscription) -> GlobalSearchHit {
     GlobalSearchHit {
         key: format!("feed:sub:{}", subscription.url),
-        service: SearchService::Feeds,
         title: subscription.name.clone(),
         subtitle: Some("Feed".to_owned()),
         target: FindInLibraryRequest::FeedSubscription {
@@ -732,7 +731,6 @@ fn feed_entry_hit(subscription: &FeedSubscription, entry: &FeedEntry) -> GlobalS
             subscription.url,
             entry.guid
         ),
-        service: SearchService::Feeds,
         title: entry.title.clone(),
         subtitle: Some(context_label("Entry", &[Some(subscription.name.as_str())])),
         target: FindInLibraryRequest::Feed {

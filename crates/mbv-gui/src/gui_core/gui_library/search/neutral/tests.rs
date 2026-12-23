@@ -12,11 +12,10 @@ use crate::bridge::frame::list::GuiListNoticeKind;
 use mbv_ui_model::context_menu::FindInLibraryRequest;
 use rstest::rstest;
 
-/// One hit of `service`, keyed by its own Service-qualified key.
-fn hit(service: SearchService, key: &str) -> GlobalSearchHit {
+/// One hit keyed by its own key, landing on the Emby item that key names.
+fn hit(key: &str) -> GlobalSearchHit {
     GlobalSearchHit {
         key: key.to_owned(),
-        service,
         title: "Blue Train".to_owned(),
         subtitle: None,
         target: FindInLibraryRequest::Emby {
@@ -31,7 +30,7 @@ fn hit(service: SearchService, key: &str) -> GlobalSearchHit {
 fn group(service: SearchService, keys: &[&str]) -> GuiSearchGroup {
     GuiSearchGroup {
         service,
-        rows: keys.iter().map(|key| hit(service, key)).collect(),
+        rows: keys.iter().map(|key| hit(key)).collect(),
     }
 }
 

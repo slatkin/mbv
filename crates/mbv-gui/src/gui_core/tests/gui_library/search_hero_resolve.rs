@@ -37,7 +37,6 @@ fn movie(id: &str) -> EmbyItem {
 fn search_hit(id: &str) -> GlobalSearchHit {
     GlobalSearchHit {
         key: SEARCH_KEY.to_owned(),
-        service: SearchService::Emby,
         title: "Movie One".to_owned(),
         subtitle: Some("Movie".to_owned()),
         target: FindInLibraryRequest::Emby {

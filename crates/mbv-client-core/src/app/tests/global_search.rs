@@ -98,7 +98,7 @@ fn feed_search_lists_matching_subscriptions_first() {
         }
     );
     assert_eq!(hits[1].subtitle.as_deref(), Some("Entry · News"));
-    assert!(hits.iter().all(|hit| hit.service == SearchService::Feeds));
+    assert!(hits.iter().all(|hit| hit.service() == SearchService::Feeds));
 }
 
 /// Contract (design D3): entries answer newest-first across every subscription,

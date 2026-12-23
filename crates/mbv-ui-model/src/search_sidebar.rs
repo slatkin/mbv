@@ -58,9 +58,9 @@ impl SearchScope {
     }
 }
 
-/// One Global Search result: its own identity, the Service that answered, the
-/// two display lines, the library target activation opens, and the item the
-/// hit's own row menu is built from.
+/// One Global Search result: its own identity, the two display lines, the
+/// library target activation opens, and the item the hit's own row menu is
+/// built from.
 ///
 /// The two identity fields are separate facts: `target` names ids alone, which
 /// is all activation and every Audiobookshelf, Subsonic, or Feeds menu builder
@@ -69,7 +69,6 @@ impl SearchScope {
 pub struct GlobalSearchHit {
     /// Service-qualified identity of the hit, unique within one response.
     pub key: String,
-    pub service: SearchService,
     pub title: String,
     pub subtitle: Option<String>,
     pub target: FindInLibraryRequest,
@@ -79,6 +78,23 @@ pub struct GlobalSearchHit {
     /// library never listed. `None` for every other Service, whose menu
     /// builders resolve from the ids `target` already carries.
     pub menu_item: Option<Box<EmbyItem>>,
+}
+
+impl GlobalSearchHit {
+    /// The Service that answered: the one `target`'s kind names, so a hit
+    /// carries one Service fact and never a second that could disagree.
+    #[must_use]
+    pub fn service(&self) -> SearchService {
+        match &self.target {
+            FindInLibraryRequest::Emby { .. } => SearchService::Emby,
+            FindInLibraryRequest::Subsonic { .. } => SearchService::Subsonic,
+            FindInLibraryRequest::AudiobookshelfBook { .. }
+            | FindInLibraryRequest::AudiobookshelfPodcast { .. } => SearchService::Audiobookshelf,
+            FindInLibraryRequest::FeedSubscription { .. } | FindInLibraryRequest::Feed { .. } => {
+                SearchService::Feeds
+            }
+        }
+    }
 }
 
 /// One Service's answer to one Global Search query. `query_id` names the query

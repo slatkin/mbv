@@ -14,7 +14,7 @@ use mbv_audiobookshelf::{
 use mbv_emby_model::EmbyItem;
 use mbv_subsonic::{Search2Album, Search2Artist, Search2Song, SearchResult2, SubsonicError};
 use mbv_ui_model::context_menu::FindInLibraryRequest;
-use mbv_ui_model::search_sidebar::{GlobalSearchHit, SearchService, is_navigable_type};
+use mbv_ui_model::search_sidebar::{GlobalSearchHit, is_navigable_type};
 use std::collections::{HashMap, HashSet};
 
 use super::matches_query;
@@ -68,7 +68,6 @@ fn emby_hit(item: &EmbyItem) -> GlobalSearchHit {
     let (title, episode_title) = item.display_name_parts();
     GlobalSearchHit {
         key: format!("emby:{}", item.id),
-        service: SearchService::Emby,
         title,
         subtitle: Some(emby_subtitle(item, episode_title.as_deref())),
         target: FindInLibraryRequest::Emby {
@@ -168,7 +167,6 @@ fn artist_hits(
         }
         hits.push(GlobalSearchHit {
             key: format!("sub:artist:{folder_id}:{lower}"),
-            service: SearchService::Subsonic,
             title: name.to_owned(),
             subtitle: Some("Artist".to_owned()),
             target: FindInLibraryRequest::Subsonic {
@@ -193,7 +191,6 @@ fn root_album_hits(folder_id: &str, entries: &[Search2Artist]) -> Vec<GlobalSear
         .iter()
         .map(|entry| GlobalSearchHit {
             key: format!("sub:album:{folder_id}:{}", entry.id),
-            service: SearchService::Subsonic,
             title: entry.name.clone().unwrap_or_default(),
             subtitle: Some("Album".to_owned()),
             target: FindInLibraryRequest::Subsonic {
@@ -215,7 +212,6 @@ fn folder_album_hits(folder_id: &str, albums: &[Search2Album]) -> Vec<GlobalSear
         .iter()
         .map(|album| GlobalSearchHit {
             key: format!("sub:album:{folder_id}:{}", album.id),
-            service: SearchService::Subsonic,
             title: album
                 .title
                 .clone()
@@ -245,7 +241,6 @@ fn track_hits(folder_id: &str, songs: &[Search2Song]) -> Vec<GlobalSearchHit> {
         .iter()
         .map(|song| GlobalSearchHit {
             key: format!("sub:track:{folder_id}:{}", song.id),
-            service: SearchService::Subsonic,
             title: song.title.clone().unwrap_or_default(),
             subtitle: Some(context_label(
                 "Track",
@@ -294,7 +289,6 @@ pub(in crate::app) fn map_audiobookshelf_search_hits(
         }
         hits.push(GlobalSearchHit {
             key: format!("abs:book:{library_id}:{}", book.library_item_id),
-            service: SearchService::Audiobookshelf,
             title: book.title.clone(),
             subtitle: Some(context_label("Book", &[book.author_display.as_deref()])),
             target: FindInLibraryRequest::AudiobookshelfBook {
@@ -313,7 +307,6 @@ pub(in crate::app) fn map_audiobookshelf_search_hits(
         }
         hits.push(GlobalSearchHit {
             key: format!("abs:show:{library_id}:{}", show.library_item_id),
-            service: SearchService::Audiobookshelf,
             title: show.title.clone(),
             subtitle: Some(context_label("Podcast", &[show.author.as_deref()])),
             target: FindInLibraryRequest::AudiobookshelfPodcast {
@@ -373,7 +366,6 @@ fn episode_hit(
             "abs:ep:{library_id}:{}:{}",
             episode.library_item_id, episode.episode_id
         ),
-        service: SearchService::Audiobookshelf,
         title: episode.title.clone(),
         subtitle: Some(context_label("Episode", &[show_title])),
         target: FindInLibraryRequest::AudiobookshelfPodcast {

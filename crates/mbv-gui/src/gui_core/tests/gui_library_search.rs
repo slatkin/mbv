@@ -24,7 +24,6 @@ use mbv_ui_model::search_sidebar::{GlobalSearchHit, SearchScope, SearchService};
 fn hit(service: SearchService, key: &str, title: &str) -> GlobalSearchHit {
     GlobalSearchHit {
         key: key.to_owned(),
-        service,
         title: title.to_owned(),
         subtitle: Some(service.display_name().to_owned()),
         target: FindInLibraryRequest::Emby {

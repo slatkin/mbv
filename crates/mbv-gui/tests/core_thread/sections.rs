@@ -156,7 +156,6 @@ fn land_home_refresh(test: &mut TestCore) {
 fn search_hit(id: &str) -> GlobalSearchHit {
     GlobalSearchHit {
         key: format!("emby:{id}"),
-        service: SearchService::Emby,
         title: id.to_owned(),
         subtitle: Some("Movie".to_owned()),
         target: FindInLibraryRequest::Emby {
