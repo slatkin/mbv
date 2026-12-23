@@ -61,6 +61,8 @@ pub mod render_fixtures;
 /// The daemon endpoint and reconnect stubs the queue-link tests share.
 pub mod route_state;
 #[cfg(test)]
+mod searchable_services;
+#[cfg(test)]
 mod series_refetch;
 #[cfg(test)]
 mod service_enable;

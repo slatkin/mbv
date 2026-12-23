@@ -1,15 +1,13 @@
 use crate::app::state::events::{LibEvent, SessionEvent};
 use crate::app::state::types::cast::CastEvent;
-use mbv_emby_model::EmbyItem;
+use mbv_ui_model::search_sidebar::GlobalSearchResponse;
 use std::sync::mpsc;
 
 pub(in crate::app) struct RuntimeChannels {
     pub(in crate::app) lib_tx: mpsc::Sender<LibEvent>,
     pub(in crate::app) lib_rx: mpsc::Receiver<LibEvent>,
-    pub(in crate::app) search_tx:
-        mpsc::Sender<(String, Result<Vec<EmbyItem>, mbv_emby::EmbyError>)>,
-    pub(in crate::app) search_rx:
-        mpsc::Receiver<(String, Result<Vec<EmbyItem>, mbv_emby::EmbyError>)>,
+    pub(in crate::app) search_tx: mpsc::Sender<GlobalSearchResponse>,
+    pub(in crate::app) search_rx: mpsc::Receiver<GlobalSearchResponse>,
     pub(in crate::app) sessions_tx: mpsc::Sender<SessionEvent>,
     pub(in crate::app) sessions_rx: mpsc::Receiver<SessionEvent>,
     pub(in crate::app) cast_tx: mpsc::Sender<CastEvent>,

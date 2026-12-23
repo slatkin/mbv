@@ -1,28 +1,68 @@
 use crate::app::SidebarId;
 use crate::app::{BrowseEvent, MusicEvent};
-use mbv_emby::EmbyClient;
-
-use crate::app::App;
-
-impl App {
-    pub fn spawn_search_sidebar_query(&self, client: EmbyClient, query: String) {
-        let tx = self.channels.search_tx.clone();
-        std::thread::spawn(move || {
-            let result = client.search_items(&query, 100);
-            let _ = tx.send((query, result));
-        });
-    }
-}
 
 use super::browse::{
     build_album_index_with, fetch_all_album_index_items, recursive_album_search_eligible,
     retain_grouped_music_level_items,
 };
+use crate::app::App;
 use crate::app::{
     AlbumIndexState, AlbumSearchEntry, BrowseLevel, LibEvent, PAGE_SIZE, PREFETCH_AHEAD,
 };
+use mbv_config::Service;
+use mbv_core::service_runtime::ServiceState;
 use mbv_ui_model::browse::{BrowseResting, ServerRows};
+use mbv_ui_model::search_sidebar::SearchService;
+
 impl App {
+    /// The Services Global Search can query right now, in the canonical order
+    /// every surface lists them in (design D1 of
+    /// `expand-global-search-services`): each one enabled in `[services]` and
+    /// holding the client and content its search runs over. A Service with no
+    /// client, no library, or no subscription has nothing to answer with, so
+    /// it is left out instead of being queried for nothing. Snapcast is a
+    /// Management Service and never appears.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned.
+    #[must_use]
+    pub fn searchable_services(&self) -> Vec<SearchService> {
+        SearchService::ALL
+            .into_iter()
+            .filter(|service| self.service_is_searchable(*service))
+            .collect()
+    }
+
+    /// Whether `service` meets the enablement and content gates
+    /// [`Self::searchable_services`] applies to it.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned.
+    fn service_is_searchable(&self, service: SearchService) -> bool {
+        match service {
+            SearchService::Emby => {
+                self.service_enabled(Service::Emby)
+                    && self.emby_snapshot().is_some()
+                    && !self.libs.is_empty()
+            }
+            SearchService::Audiobookshelf => {
+                self.service_enabled(Service::Audiobookshelf)
+                    && self.audiobookshelf_service_state() == ServiceState::Ready
+                    && !self.audiobookshelf_libraries.is_empty()
+            }
+            SearchService::Subsonic => {
+                self.service_enabled(Service::Subsonic)
+                    && self.subsonic_music_client_ready()
+                    && self.subsonic_music_folder_count() > 0
+            }
+            SearchService::Feeds => {
+                self.service_enabled(Service::Feeds) && self.has_feeds_subscriptions()
+            }
+        }
+    }
+
     /// Open the global search sidebar. Sets the flag; the shell Model mounts
     /// the `SearchSidebarComponent` when it syncs after this call (task 3.2).
     pub(in crate::app) fn open_search_sidebar(&mut self) {
