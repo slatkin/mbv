@@ -692,7 +692,7 @@ The neighbour SHALL be found from the latest requested target: the queued transi
 
 #### Scenario: MPRIS Next while attached to a Stay-alive daemon
 
-- **WHEN** the TUI is attached to a Stay-alive daemon and the user invokes Next through MPRIS
+- **WHEN** the Client is attached to a Stay-alive daemon and the user invokes Next through MPRIS
 - **THEN** the daemon's Player owner SHALL advance to the next canonical slot
 - **AND** the request SHALL NOT be refused for lacking a ctrl wire form
 
@@ -727,7 +727,7 @@ The neighbour SHALL be found from the latest requested target: the queued transi
 ### Requirement: Client-initiated slot jumps are requested from the Player owner
 
 A Client SHALL request every user-initiated jump to a canonical slot from the Player owner that
-holds the queue, using the owner-resolved slot request. The terminal UI process is never a Player
+holds the queue, using the owner-resolved slot request. The Client process is never a Player
 owner, so a Client SHALL NOT resolve a jump locally. A Client SHALL NOT construct or transmit a
 command that the ctrl transport has no wire form for. On completion of a requested jump, the
 Client SHALL NOT set its own active slot from the requested slot; the active slot SHALL continue
@@ -748,7 +748,7 @@ to follow the owner's queue snapshot.
 
 ### Requirement: Queue edits reach the owner that holds the queue
 
-A Client SHALL dispatch every canonical-queue edit (slot removal, slot move, item append or insert, clear, refresh) to the Player owner whose queue the queue panel shows: the directly controlled peer Player owner while the Client shows a peer, otherwise the local daemon. A Client has no canonical queue of its own: while it shows no peer, its shown queue is one of the local daemon's Named queues in every state, including while an Emby Session or a cast receiver is the playback output, so its edits SHALL reach that owner. A GUI Client SHALL name the shown Named queue in each edit to the local daemon; a TUI Client shows the current queue, and its edits SHALL reach the current queue.
+A Client SHALL dispatch every canonical-queue edit (slot removal, slot move, item append or insert, clear, refresh) to the Player owner whose queue the queue panel shows: the directly controlled peer Player owner while the Client shows a peer, otherwise the local daemon. A Client has no canonical queue of its own: while it shows no peer, its shown queue is one of the local daemon's Named queues in every state, including while an Emby Session or a cast receiver is the playback output, so its edits SHALL reach that owner. A GUI Client SHALL name the shown Named queue in each edit to the local daemon; a Client shows the current queue, and its edits SHALL reach the current queue.
 
 #### Scenario: Direct-remote edits still reach the owner
 

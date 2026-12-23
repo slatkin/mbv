@@ -152,7 +152,7 @@ When playback of an Emby video ends, mbv SHALL send its stop report, or wait a b
 
 ### Requirement: A row shows resume state exactly when Play would resume
 
-A list row SHALL show resume state, with its progress percentage, exactly when playing the item would resume from a saved position under the one-percent rule and the item's Resume source. Otherwise a played item SHALL show played state and every other item SHALL show neither. Every list that shows played or resume state SHALL apply this rule, in both the TUI Client and the GUI Client.
+A list row SHALL show resume state, with its progress percentage, exactly when playing the item would resume from a saved position under the one-percent rule and the item's Resume source. Otherwise a played item SHALL show played state and every other item SHALL show neither. Every list that shows played or resume state SHALL apply this rule.
 
 #### Scenario: Emby video played and partly rewatched
 

@@ -173,11 +173,11 @@ Every queue edit from a Client that negotiated named queues SHALL name the Named
 
 A Client that did not negotiate named queues SHALL see only the current queue, through the existing queue snapshot, and its edits SHALL apply to the current queue. When the current queue changes, such a Client SHALL receive the new current queue as a whole-queue snapshot.
 
-#### Scenario: The TUI follows the current queue
+#### Scenario: The Client follows the current queue
 
-- **GIVEN** a TUI Client and a GUI Client are attached, and `Default` is current
+- **GIVEN** a Client without named queues and a GUI Client are attached, and `Default` is current
 - **WHEN** the GUI Client plays a row of `Kids`
-- **THEN** the TUI Client shows `Kids` and its playback
+- **THEN** the Client without named queues shows `Kids` and its playback
 
 ### Requirement: Named queues are local-Owner only
 

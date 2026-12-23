@@ -1,7 +1,7 @@
 # local-daemon-tray Specification
 
 ## Purpose
-TBD - created by archiving change retire-pty-relay-for-local-daemon-stay-alive. Update Purpose after archive.
+Defines the Tray of the local Owner process: when it shows, which playback and window controls it offers, and what its icon does.
 
 ## Related
 
@@ -17,7 +17,6 @@ TBD - created by archiving change retire-pty-relay-for-local-daemon-stay-alive. 
 - [Stay-alive](../../../CONTEXT.md#stay-alive)
 - [Client](../../../CONTEXT.md#client)
 - [mbvd](../../../CONTEXT.md#mbvd)
-- [pin-swap](../pin-swap/spec.md)
 - [gui-pin-window](../gui-pin-window/spec.md)
 - [owner-actions](../owner-actions/spec.md)
 
@@ -34,7 +33,7 @@ quit action that act on the daemon's Player.
 
 #### Scenario: Quit from the tray
 - **WHEN** the user selects quit from the tray
-- **THEN** the daemon SHALL perform the same graceful shutdown as `mbv -q`, persisting its state
+- **THEN** the daemon SHALL perform a graceful shutdown, persisting its state
 - **THEN** attached clients SHALL be notified of the deliberate shutdown
 
 ### Requirement: The packaged system daemon has no tray
@@ -67,7 +66,7 @@ terminal, on either the daemon or the client side.
 #### Scenario: Stopping a daemon with no tray
 
 - **WHEN** the user needs to stop a local daemon that has no tray and no attached client
-- **THEN** `mbv -q` SHALL stop it
+- **THEN** a termination signal SHALL stop it gracefully
 
 ### Requirement: The tray belongs to the local Owner process
 
@@ -145,45 +144,38 @@ default to off.
 - **WHEN** the configuration does not set "Show systray icon"
 - **THEN** the preference SHALL be off
 
-### Requirement: The Tray icon toggles the pinned panel
+### Requirement: The Tray icon toggles the pinned window
 
-A left click on the Tray icon SHALL ask the Owner process to toggle the pinned panel: hide it
-when it is shown, and show it when it is hidden. The request SHALL be the same one `mbv-tui --toggle`
-sends. The Owner SHALL run it only while a pinned Client is attached; with no pinned Client the
-click SHALL do nothing. The Tray SHALL start no process to do this, and playback SHALL continue
-across the hide and the show.
+A left click on the Tray icon SHALL ask the Owner process to toggle the pinned window: hide it
+when it is shown, and show it when it is hidden. The request SHALL be the same one `mbv --toggle`
+sends. With no pinned window attached, the click SHALL do nothing. The Tray SHALL start no process to
+do this, and playback SHALL continue across the hide and the show.
 
-#### Scenario: Hide the panel from the Tray
+#### Scenario: Hide the window from the Tray
 
-- **WHEN** a pinned Client is attached, the panel is shown, and the user left-clicks the Tray icon
-- **THEN** the panel hides, the TUI in it keeps running, and playback continues
+- **WHEN** a pinned window is attached and shown, and the user left-clicks the Tray icon
+- **THEN** the window hides, its process keeps running, and playback continues
 
-#### Scenario: Show the panel from the Tray
+#### Scenario: Show the window from the Tray
 
-- **WHEN** a pinned Client is attached, the panel is hidden, and the user left-clicks the Tray icon
-- **THEN** the panel shows at the width it had
+- **WHEN** a pinned window is attached and hidden, and the user left-clicks the Tray icon
+- **THEN** the window shows at the Queue view's width
 
-#### Scenario: No pinned panel
+#### Scenario: No pinned window
 
-- **WHEN** no pinned Client is attached and the user left-clicks the Tray icon
-- **THEN** nothing happens and no panel opens
-
-#### Scenario: The request fails
-
-- **WHEN** the panel request fails
-- **THEN** a desktop notification names the reason
+- **WHEN** no pinned window is attached and the user left-clicks the Tray icon
+- **THEN** nothing happens and no window opens
 
 ### Requirement: The Tray offers a Show/Hide item
 
-The Tray menu SHALL show a Show/Hide item while a pinned surface is attached: a pinned GUI
-window that reports itself pinned, or a TUI in a pinned panel. The item SHALL send the same panel
+The Tray menu SHALL show a Show/Hide item while a pinned surface is attached: a GUI
+window that reports itself pinned. The item SHALL send the same panel
 toggle request the Tray icon's left click sends, and no other request. The Tray SHALL start no
 process for the item. With no pinned surface attached, the menu SHALL NOT show the item.
 
 The item's label SHALL follow the pinned surface the Owner process reports. For a pinned GUI window,
 the label SHALL read **Show** while the window reports its panel hidden and **Hide** while it reports
-the panel shown. For a pinned TUI panel, the label SHALL read **Show/Hide**, because the Owner process
-has no hidden fact for a TUI panel. The label SHALL update after each panel toggle, from any source.
+the panel shown. The label SHALL update after each panel toggle, from any source.
 A pinned GUI window's hidden state SHALL reset to shown when that window detaches, and a Pin of a
 hidden panel SHALL open the new window shown.
 
@@ -207,12 +199,6 @@ hidden panel SHALL open the new window shown.
 - **THEN** the Tray SHALL show **Show** after the window reports the new state, and the item SHALL
   send the same toggle request when chosen
 
-#### Scenario: Pinned TUI panel attached
-
-- **WHEN** the user opens the Tray menu while only a TUI in a pinned panel is attached
-- **THEN** the menu SHALL show **Show/Hide**, and choosing it SHALL ask the Owner process to toggle
-  the pinned panel, as a left click does
-
 #### Scenario: Hidden state ends with the window
 
 - **WHEN** a pinned GUI window that reported itself hidden detaches, and a new GUI window then
@@ -222,4 +208,43 @@ hidden panel SHALL open the new window shown.
 #### Scenario: No pinned surface attached
 
 - **WHEN** the user opens the Tray menu while no pinned surface is attached
-- **THEN** the menu SHALL NOT show **Show/Hide**, **Show**, or **Hide**
+- **THEN** the menu SHALL NOT show **Show** or **Hide**
+
+### Requirement: The Tray offers one Pin or Unpin item
+
+The Tray SHALL show exactly one pin item: **Unpin** while a GUI window that reported itself pinned is
+attached to the Owner process, otherwise **Pin**. The label SHALL reflect the attached Clients each
+time the menu opens. Only Clients attached over the local transport SHALL count.
+
+#### Scenario: Pinned window attached
+
+- **WHEN** the user opens the Tray menu while a GUI window that reported itself pinned is attached
+- **THEN** the menu SHALL show **Unpin** and no **Pin** item
+
+#### Scenario: No pinned window attached
+
+- **WHEN** the user opens the Tray menu while no pinned GUI window is attached
+- **THEN** the menu SHALL show **Pin** and no **Unpin** item
+
+### Requirement: The Tray offers Open while no Client is attached
+
+The Tray SHALL show an **Open** item only while no local Client is attached to the Owner process.
+Owner-action and admin connections and Clients attached over TCP SHALL NOT count as attached
+Clients. The item SHALL reflect the attached Clients each time the menu opens. With no Client
+attached, the menu SHALL list **Open** directly above **Pin**.
+
+#### Scenario: No Client attached
+
+- **WHEN** Stay-alive keeps the Owner process running with no Client attached and the user opens
+  the Tray menu
+- **THEN** the menu SHALL show **Open** directly above **Pin**, and no **Unpin** item
+
+#### Scenario: A Client is attached
+
+- **WHEN** a GUI window, pinned or not, is attached and the user opens the Tray menu
+- **THEN** the menu SHALL NOT show **Open**
+
+#### Scenario: Only a TCP Client is attached
+
+- **WHEN** a Client is attached over TCP only and the user opens the Tray menu
+- **THEN** the menu SHALL show **Open**

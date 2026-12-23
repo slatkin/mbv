@@ -259,8 +259,7 @@ The owner SHALL give the receiver only the item of the active slot, one item at 
 When a user playback-output selection would hand off an active slot — a slot is active on the
 current output and the selected target is not that output — the Client SHALL ask before the
 Owner performs the hand-off. The prompt SHALL name the target ("Continue playback on the target
-name?") and SHALL offer Yes and No. Both Clients (the TUI and the GUI Client) SHALL apply the
-same prompt through their shared App dispatch. A selection that hands nothing off SHALL keep its
+name?") and SHALL offer Yes and No. The prompt SHALL come from the Client core. A selection that hands nothing off SHALL keep its
 current path.
 
 #### Scenario: A selection that would hand off asks

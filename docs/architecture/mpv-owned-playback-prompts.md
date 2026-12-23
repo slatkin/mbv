@@ -1,7 +1,7 @@
 # mpv Owns the Skip-Intro and Next-Up Prompts
 
 **Status:** current as of `remove-legacy-keyboard-endpoint`.
-**This is a deliberate removal, not a gap.** Do not re-add a TUI prompt for
+**This is a deliberate removal, not a gap.** Do not re-add a Client prompt for
 either of these without reading the "Re-adding" section below.
 
 ## What was removed
@@ -12,13 +12,13 @@ interfaces. Two of them are gone.
 | UI | Status |
 | --- | --- |
 | mpv on-screen button (Lua) | **kept — sole interface** |
-| TUI status-bar `(Y/n)` prompt | removed |
+| Client status-bar `(Y/n)` prompt | removed |
 | Desktop notification with actions | removed |
 
 ## Why
 
 mpv already renders a complete, clickable prompt for both, and drives its own
-lifecycle without the TUI:
+lifecycle without the Client:
 
 | | skip intro | next up |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ lifecycle without the TUI:
 | Self-dismisses on | `seek` | `start-file` |
 | Cancelled by | `PlayerCommand::SkipIntroDismiss` | `PlayerCommand::NextUpDismiss` |
 
-The TUI prompt added no capability, and cost three things:
+The Client prompt added no capability, and cost three things:
 
 1. **A status-bar prompt.** It wrote `App.status` with
    `status_expires = None` — the same field toasts use, with the TTL disabled
@@ -48,7 +48,7 @@ The TUI prompt added no capability, and cost three things:
 
 An optional, expiring, need-not-be-answered decision does not fit a modal, and
 a modal is the only shape the keyboard router offers for a blocking question.
-Deleting the TUI path removes the mismatch rather than encoding it.
+Deleting the Client path removes the mismatch rather than encoding it.
 
 ## What stayed
 
@@ -67,7 +67,7 @@ when it is set, and never shows a prompt in that case.
 
 With a remote or packaged daemon, mpv renders on the **daemon's** display. The
 button is then wherever that display is, which may not be in front of the
-person driving the TUI. The desktop notification used to cover that case
+person driving the Client. The desktop notification used to cover that case
 locally.
 
 This is accepted for now. If it needs covering, the notification path
@@ -77,7 +77,7 @@ prompt.
 
 ## Re-adding
 
-If a TUI affordance comes back, it must satisfy all three:
+If a Client affordance comes back, it must satisfy all three:
 
 - It is not written to `App.status`. That field is toasts, with a TTL.
 - It does not take focus. An optional, expiring prompt that swallows keys is

@@ -1,4 +1,4 @@
-# What the Owner Runs, What the TUI Runs
+# What the Owner Runs, What the Client Runs
 
 **Status:** current as of `3-add-owner-program`.
 
@@ -13,10 +13,10 @@ domain terms are defined in [CONTEXT.md](../../CONTEXT.md). The ownership decisi
 [ADR 0044](../adr/0044-the-owner-runs-from-its-own-program.md).
 
 The rule behind the table: the Owner holds playback and queue authority. The
-TUI holds presentation, Service reads, and desktop surfaces. Requests cross
+Client holds presentation, Service reads, and desktop surfaces. Requests cross
 ctrl. Data never does. No Service credential crosses ctrl.
 
-| Domain | Owner process runs | TUI (Client) runs |
+| Domain | Owner process runs | GUI Client runs |
 | --- | --- | --- |
 | Playback run | Spawns and ends the mpv child process per Playback run; holds the mpv IPC socket (`mbv-player`, [ADR 0032](../adr/0032-mpv-runs-in-a-child-process.md)) | Nothing. It never touches mpv |
 | Transport | Executes pause, seek, volume, mute, stop. Resolves `Step(Direction)` targets (`relative_step_target`) | Sends `PlaybackIntent` / `PlayerCmd` / `Step` over ctrl. Shows optimistic state until the Owner confirms |
@@ -27,14 +27,14 @@ ctrl. Data never does. No Service credential crosses ctrl.
 | Service setup | Rereads committed owner-local setup on `ApplyServiceSetup`. Setup values and credentials never cross ctrl | Validates the server and Service credential against the remote. Commits setup owner-locally. Sends the apply request |
 | Service reads | Resolves playback streams for the run | All browsing: library fetches, pagination, search, Home sections, feed refresh, artwork cache |
 | Emby websocket | Runs the Emby websocket and obeys remote play, stop, and pause commands from other Emby clients (`mbv-daemon` ws) | Nothing |
-| F3 Sessions and Cast | Nothing | Direct remote control of Emby Sessions and cast receivers: discovery, dispatch, cast heartbeat (`mbv_client_core::dispatch::cast*`) |
+| Session and Cast targets | Nothing | Direct remote control of Emby Sessions and cast receivers: discovery, dispatch, cast heartbeat (`mbv_client_core::dispatch::cast*`) |
 | Playlists | Nothing | Save-on-consume write-back to the Emby playlist (`consume_quit.rs`) |
 | Ctrl protocol | Listens, admits Clients, role-gates commands, broadcasts queue and playback events | Attaches with the Hello handshake. Receives and renders snapshots |
 | Lifetime | Stay-alive policy. Outlives Clients. Coordinated shutdown with durable queue save on `RequestShutdown` | Sends `RequestShutdown`. Spawns the Owner program (`mbv-owner`), holds the single-instance flock, waits for socket ready, attaches |
 | Owner actions | Runs the Tray's Pin and Unpin on the GUI window, and Open, on request | Nothing |
 | Tray | Shows the desktop Tray (local Owner process only; mbvd has none) | Nothing |
-| Pinned panel | Nothing | Owns the pinwin layer-shell window and its pty. A pinned launch is a Client |
-| Config | Keeps owner settings (`owner_settings.rs`) | Edits `config.toml` (F2). Runs UI-state reset. Keeps the TUI launch state exit snapshot |
-| UI | Nothing | Everything on screen: panels, Interactive Components, the keyboard router, search, the visualizer capture and render, idle feed display, toasts |
+| Pinned window | Sends the Pin, Unpin, and toggle requests to the window | Hosts pinwin's proxy in its own process and docks its own window ([ADR 0045](../adr/0045-the-gui-hosts-pinwin-in-its-own-process.md)) |
+| Config | Keeps owner settings (`owner_settings.rs`) | Edits `config.toml` (Settings). Runs Reset UI State. Saves its launch location at exit |
+| UI | Nothing | Everything on screen: panels, the keyboard router, search, toasts |
 
 mbvd is a separate product surface. It is not part of this table.

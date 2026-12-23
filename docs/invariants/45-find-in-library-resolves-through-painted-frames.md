@@ -14,7 +14,7 @@ boundaries:
 1. **Core resolution speaks domain identity only.** `mbv-client-core` resolves a request into a
    `LibraryFindTarget` naming Service-level identities (library, series/season/episode,
    music collection/artist/album/track, homevideo folder/item, audiobook, podcast show/episode, or
-   feed subscription/guid) — never GUI row keys, tree depths, or legacy TUI `nav_stack` chains.
+   feed subscription/guid) — never GUI row keys, tree depths, or legacy `nav_stack` chains.
 2. **Each destination owns its own landing and row key.** Settlement runs inside the destination's
    own settlement module using the exact row-key constructors its projection uses, stages any
    unloaded roots or child details asynchronously (with per-request load-attempt guards so failures
@@ -30,7 +30,7 @@ boundaries:
 
 ## Why it matters
 
-Previously, "Go to Library" rebuilt TUI `nav_stack`s and then tried to reverse-engineer the landed
+Previously, "Go to Library" rebuilt `nav_stack`s and then tried to reverse-engineer the landed
 item from `emby_library_resting_item_id` inside one disconnected function (`reanchor_landed_item`).
 Every UI evolution broke it silently:
 

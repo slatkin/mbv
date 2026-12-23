@@ -5,8 +5,6 @@ Defines Queue's canonical fixed-row presentation, bounded progress projection, a
 
 ## Related
 
-- [ADR 0022: Migrate the Existing TUI Framework to TuiRealm](../../../docs/adr/0022-migrate-existing-tui-framework-to-tuirealm.md)
-- [ADR 0024: Mouse Events Through Component Subscriptions](../../../docs/adr/0024-mouse-events-through-component-subscriptions.md)
 - [Queue slot](../../../CONTEXT.md#queue-slot)
 - [Playhead](../../../CONTEXT.md#playhead)
 - [MediaList](../../../CONTEXT.md#medialist)
@@ -20,23 +18,15 @@ Defines Queue's canonical fixed-row presentation, bounded progress projection, a
 
 ## Requirements
 
-### Requirement: Queue composes canonical fixed-row mechanics
+### Requirement: The Queue composes the shared list owner
 
-The Queue Interactive Component SHALL embed `WideMediaList<QueueSlotId>` directly for Queue's fixed-height rows. Queue SHALL NOT use `InlineMediaBrowser`, Wide hero, Inline hero, or responsive Wide/Inline handoff. Queue SHALL NOT duplicate selectable indexing, fixed-row placement, cursor movement, scrolling, or scrollbar geometry in the parent or shell. Every slot-targeted Queue effect request SHALL identify its stable `QueueSlotId`; only reorder MAY carry a destination position, and that position SHALL be resolved against the same canonical queue.
+The Queue SHALL hold its rows, cursor, viewport, and marks in the shared list owner of `canonical-media-lists`, addressed by `QueueSlotId`. The window content SHALL NOT hold a second copy of the cursor or the marks. Every slot-targeted Queue request SHALL identify its stable `QueueSlotId`; only a reorder MAY carry a destination position, and that position SHALL be resolved against the same canonical queue.
 
-#### Scenario: Queue renders canonical rows
-
-- **WHEN** Queue is visible in its supported panel mode
-- **THEN** the canonical fixed-row child paints the Queue rows
-- **AND** the Queue parent supplies prepared content and translates typed intents
-- **AND** no legacy Queue body painter also paints that rect
-
-#### Scenario: Queue state remains parent-owned where required
+#### Scenario: A Queue act reaches playback
 
 - **WHEN** the user reorders, activates, removes, or plays a slot
-- **THEN** the Queue parent emits the corresponding typed request
-- **AND** the shell retains the choice of shown Player owner, Player/queue authority, persistence, title, and playback effects
-- **AND** the child does not receive a Service client, Player, persistence handle, credentials, or callbacks
+- **THEN** the Queue emits the typed request with the slot's identity
+- **AND** the Client core keeps the choice of the shown Player owner and the Player owner keeps queue authority
 
 ### Requirement: Queue projection is bounded presentation data
 
@@ -56,14 +46,13 @@ A push that forces the child to adopt a specific active index SHALL be scoped to
 
 - **WHEN** an active Queue slot has progress outside the presentation range
 - **THEN** Queue clamps the projected percentage to `0..=100`
-- **AND** the child paints only the bounded presentation value
+- **AND** the window paints only the bounded value
 
 #### Scenario: Now-playing row keeps total duration
 
 - **WHEN** a Queue slot is the now-playing row
 - **THEN** the row shows its total duration in the duration slot
 - **AND** live progress renders inline as trailing metadata, as on other rows
-- **AND** no throbber glyph appears
 
 #### Scenario: Unknown runtime shows neither progress nor duration
 
@@ -74,15 +63,14 @@ A push that forces the child to adopt a specific active index SHALL be scoped to
 #### Scenario: Refresh preserves target identity
 
 - **WHEN** Queue content is refreshed without a navigation event
-- **THEN** the child preserves its local cursor and scroll where the selected `QueueSlotId` remains present
+- **THEN** the list preserves its cursor and scroll where the selected `QueueSlotId` remains present
 - **AND** it clamps or resets only when the target is absent or content no longer permits the position
-- **AND** the shell does not mirror the child cursor or scroll per frame
 
 #### Scenario: Unchanged queue skips projection
 
 - **WHEN** a shell tick finds the shown Player owner, queue revision, playback-active flag, projected active target, and progress bucket all unchanged
-- **THEN** no slot list is cloned, no rows are projected, and no rows are pushed to the child
-- **AND** projected row data is unchanged (the painted frame may still differ via title marquee or other non-row state)
+- **THEN** no slot list is cloned, no rows are projected, and no rows are pushed
+- **AND** projected row data is unchanged
 - **AND** any pending cursor push and the current owner/chrome/title are still delivered
 
 #### Scenario: Progress-bucket change patches one row
@@ -146,17 +134,6 @@ A push that forces the child to adopt a specific active index SHALL be scoped to
 - **WHEN** the queue projection or playback indicator is read to render a frame
 - **THEN** reading it does not change the derived active state
 - **AND** the active state changes only when an owner snapshot is adopted
-
-### Requirement: Queue preserves the visual contract through continuous verification
-
-Implementation, focused tests and automated gates, review, and acceptance SHALL form one uninterrupted slice without a pre-test visual-approval checkpoint. Tests SHALL cover metadata, active progress, focus, Local/Remote scope, reorder state, remote state, and stable target/geometry behavior. Live review SHALL cover supported Wide/Normal and narrow/mini widths; any defect found there SHALL be fixed as a bug and followed by rerunning the affected tests and gates.
-
-#### Scenario: Verification proves one painter
-
-- **WHEN** Queue is rendered at each reachable supported breakpoint
-- **THEN** execution evidence shows exactly one Queue body painter
-- **AND** changed source files are at most 800 lines
-- **AND** the verification record identifies the canonical child and excludes an underpainting legacy path
 
 ### Requirement: Queue rows reorder by pointer drag
 

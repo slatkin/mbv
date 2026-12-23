@@ -24,7 +24,8 @@ Lets the user dock the running GUI window at a side edge of the output as a pinn
 - [Settings screen](../../../CONTEXT.md#settings-screen)
 - [gui-navigation-rail](../gui-navigation-rail/spec.md)
 - [gui-settings-screen](../gui-settings-screen/spec.md)
-- [pin-swap](../pin-swap/spec.md)
+- [local-daemon-tray](../local-daemon-tray/spec.md)
+- [owner-actions](../owner-actions/spec.md)
 
 ## Requirements
 
@@ -278,41 +279,27 @@ While the window is pinned, a change to Side, Reserve space, or a gutter SHALL a
 - **WHEN** the user turns the accent off
 - **THEN** the value is saved, the window does not change, and a neutral toast says it applies at the next pin
 
-### Requirement: The pinned GUI window supersedes the TUI pin for the Tray
+### Requirement: Pin and Unpin from outside the window act on the GUI window
 
-The pinned GUI window SHALL be the pin the Tray manages. The Tray's Pin and Unpin item SHALL pin and unpin the GUI window: while a pinned GUI window is attached, the menu shows **Unpin** and choosing it unpins that window; while a GUI window is attached unpinned, the menu shows **Pin** and choosing it pins that window. The Tray SHALL NOT launch `mbv-tui` for a GUI window, in either direction. With no GUI window attached and no pinned TUI panel attached, **Pin** SHALL start the GUI window already pinned. A pinned TUI panel that is attached on its own keeps its existing **Unpin** swap back to a terminal (pin-swap "Unpin replaces the pinned Client with a terminal Client"). The Tray's left click and `mbv --toggle` act on the pinned window as "The pinned window hides and shows" states. The GUI SHALL need no `pinwin` program at run time.
+The Tray's Pin and Unpin item and `mbv --swap-panel` SHALL act on the GUI window. While a pinned GUI window is attached to the Owner process, the action SHALL unpin it. While an unpinned GUI window is attached, the action SHALL pin the most recently attached one, by one request on its Owner connection. With no GUI window attached, the action SHALL start a GUI window that opens pinned (`mbv --pin`). The action SHALL end no Client. The GUI SHALL need no `pinwin` program at run time.
 
-#### Scenario: Tray Unpin with a pinned GUI attached
+#### Scenario: Unpin with a pinned window attached
 
 - **GIVEN** a pinned GUI window is attached to the Owner process
-- **WHEN** the user opens the Tray menu
-- **THEN** the menu shows **Unpin** and no **Pin** item
-- **WHEN** the user chooses **Unpin**
-- **THEN** the window opens as a normal window, stays attached to the same Owner connection, and no `mbv-tui` process starts
+- **WHEN** the user chooses **Unpin** in the Tray menu
+- **THEN** the window opens as a normal window and stays attached to the same Owner connection
 
-#### Scenario: Tray Pin with an unpinned GUI attached
+#### Scenario: Pin with an unpinned window attached
 
 - **GIVEN** a GUI window is attached to the Owner process and is not pinned
 - **WHEN** the user chooses **Pin** in the Tray menu
-- **THEN** the same window docks at the `[panel] side` edge, and no `mbv-tui` process starts
+- **THEN** the same window docks at the `[panel] side` edge
 
-#### Scenario: Tray Pin with no GUI window attached
+#### Scenario: Pin with no window attached
 
-- **GIVEN** no GUI window is attached and no pinned TUI panel is attached
+- **GIVEN** Stay-alive keeps the Owner process running with no Client attached
 - **WHEN** the user chooses **Pin** in the Tray menu
-- **THEN** the Owner process starts a GUI window that opens pinned, and no `mbv-tui` process starts
-
-#### Scenario: A pinned GUI window that reports pinned shows Unpin
-
-- **GIVEN** a GUI window attached over the local transport reports that it is pinned
-- **WHEN** the menu opens
-- **THEN** the menu shows **Unpin**, the same as for a pinned TUI panel
-
-#### Scenario: mbv-tui --toggle with only a pinned GUI
-
-- **GIVEN** only a pinned GUI window is open and no pinwin panel named `mbv` runs
-- **WHEN** the user runs `mbv-tui --toggle`
-- **THEN** the GUI window does not change, and the command reports pinwin's reason and exits with status 1
+- **THEN** the Owner process starts a GUI window that opens pinned and nothing else changes
 
 #### Scenario: No pinwin program installed
 
@@ -322,7 +309,7 @@ The pinned GUI window SHALL be the pin the Tray manages. The Tray's Pin and Unpi
 
 ### Requirement: The pinned window hides and shows
 
-The `mbv` program SHALL accept `--toggle`, which asks the running Owner process to hide the newest pinned surface if it is shown, or to show it if it is hidden, and exits with status 0. The newest pinned surface SHALL be the most recently attached Client that has a pinned GUI window or a TUI pinned panel. `mbv --toggle` SHALL NOT start the Owner process, a window, or a panel. When no Owner process runs or no pinned surface is open, it SHALL report the reason (stderr on a terminal, otherwise a desktop notification) and exit with status 1. A Tray left click SHALL ask for the same toggle, and a failed request from the Tray SHALL do nothing.
+The `mbv` program SHALL accept `--toggle`, which asks the running Owner process to hide the newest pinned surface if it is shown, or to show it if it is hidden, and exits with status 0. The newest pinned surface SHALL be the most recently attached Client that has a pinned GUI window. `mbv --toggle` SHALL NOT start the Owner process, a window, or a panel. When no Owner process runs or no pinned surface is open, it SHALL report the reason (stderr on a terminal, otherwise a desktop notification) and exit with status 1. A Tray left click SHALL ask for the same toggle, and a failed request from the Tray SHALL do nothing.
 
 #### Scenario: Hide from a compositor key
 
@@ -330,15 +317,9 @@ The `mbv` program SHALL accept `--toggle`, which asks the running Owner process 
 - **WHEN** the user presses a compositor key bound to `mbv --toggle`
 - **THEN** the window hides, the tiled windows take back the reserved strip, playback continues, and the process exits with status 0
 
-#### Scenario: The key toggles a TUI pinned panel
-
-- **GIVEN** the newest pinned surface is a TUI pinned panel
-- **WHEN** the user runs `mbv --toggle`
-- **THEN** the TUI pinned panel hides or shows as it does for `mbv-tui --toggle`
-
 #### Scenario: Unpinned window
 
-- **GIVEN** the GUI window is open but not pinned, and no TUI pinned panel runs
+- **GIVEN** the GUI window is open but not pinned
 - **WHEN** the user runs `mbv --toggle` in a terminal
 - **THEN** one line says that no pinned mbv window is open, the window does not change, and the process exits with status 1
 
@@ -522,3 +503,17 @@ The Queue view SHALL keep its pick, the Queue or the Mini browse, while the Full
 - **GIVEN** the Mini browse shows Music
 - **WHEN** the user presses `z` to collapse the window to the rail and then expands it
 - **THEN** the Queue view shows the Music list in the Mini browse
+
+### Requirement: The panel section holds the pinned window's layout
+
+The `[panel]` section of `config.toml` SHALL hold `side` (`"left"` or `"right"`, default `"left"`), `reserve` (boolean, default `true`), `gutter_top`, `gutter_bottom`, `gutter_left`, and `gutter_right` (integers in logical pixels, may be negative, default 0), `accent` (boolean, default `true`), `accent_color` (`"#RRGGBB"` or `"RRGGBB"`, default `"#dabc7f"`), and `accent_width` (integer pixels 1 through 65535, default 1). An out-of-range or malformed value SHALL fall back to its default with a logged warning, without changing the other keys. `cols` and `cols_expanded` left by an earlier version SHALL be ignored with one logged warning that names them. Whether a layout fits the output SHALL be the panel host's decision, not the configuration's.
+
+#### Scenario: Malformed accent colour
+
+- **WHEN** `config.toml` sets `accent_color = "orange"`
+- **THEN** the colour falls back to `#dabc7f` with a logged warning, and the other `[panel]` keys keep their values
+
+#### Scenario: Old column keys
+
+- **WHEN** `config.toml` still sets `cols = 40` and `cols_expanded = 120` under `[panel]`
+- **THEN** both keys are ignored, one logged warning names them, and the other keys keep their values

@@ -28,7 +28,6 @@ Global search in the GUI Client top bar (`Ctrl+K` / Search control) currently qu
 - No Filesystem Service search implementation (deferred to an amendment of `add-filesystem-service` if it lands after this change).
 - No Snapcast search (Snapcast is a Management Service with no media catalog).
 - No tag-based Subsonic `search3` calls, ID3 `albumId` matching, or OpenSubsonic extensions.
-- No TUI Search sidebar changes.
 
 ## Capabilities
 

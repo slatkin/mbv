@@ -1,7 +1,7 @@
 # gui-client Specification
 
 ## Purpose
-Defines the GUI Client: a Client that presents mbv in a native desktop window, with the same Owner relationship as the TUI Client.
+Defines the GUI Client: a Client that presents mbv in a native desktop window. It is a Client of the per-user Owner process.
 
 ## Related
 
@@ -96,7 +96,6 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window, w
 - [gui-settings-screen](../gui-settings-screen/spec.md)
 - [gui-toasts](../gui-toasts/spec.md)
 - [gui-tree-navigation](../gui-tree-navigation/spec.md)
-- [library-hero-overlay](../library-hero-overlay/spec.md)
 - [library-row-artwork](../library-row-artwork/spec.md)
 - [queue-playback-panel](../queue-playback-panel/spec.md)
 - [23 A freely scrolled viewport re-anchors only through the origin-carrying operation vocabulary](../../../docs/invariants/23-viewport-re-anchor.md)
@@ -107,19 +106,9 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window, w
 
 ## Requirements
 
-### Requirement: The GUI Client is a separate program
+### Requirement: The GUI Client is one native program
 
-mbv SHALL ship the GUI Client as the `mbv` program, the default app, separate from the `mbv-tui` terminal program. The `mbv-tui` program SHALL NOT load or link the windowing and rendering stack that the GUI Client uses. The `mbv` program SHALL NOT load or link the terminal library or the terminal UI framework that the TUI Client uses. The GUI Client SHALL run no web engine process and no script engine.
-
-#### Scenario: The terminal program carries no window stack
-
-- **WHEN** the `mbv-tui` program is built
-- **THEN** its dependency graph contains no windowing or rendering library that the GUI Client uses
-
-#### Scenario: The GUI program carries no terminal UI
-
-- **WHEN** the `mbv` program is built
-- **THEN** its dependency graph contains no terminal library or terminal UI framework that the TUI Client uses
+mbv SHALL ship the GUI Client as the `mbv` program, the default app. The `mbv` program SHALL load and link no terminal UI library. The GUI Client SHALL run no web engine process and no script engine.
 
 #### Scenario: The GUI Client starts on its own
 
@@ -131,14 +120,14 @@ mbv SHALL ship the GUI Client as the `mbv` program, the default app, separate fr
 - **WHEN** the GUI Client window is open
 - **THEN** the GUI Client runs as one process with no web engine child process
 
-### Requirement: The GUI program ships beside the terminal program
+### Requirement: The GUI program ships beside the Owner program
 
-Every release artifact (the tarball, the `.deb`, and the Arch packages) SHALL install the `mbv` program beside the `mbv-tui` program and the `mbv-owner` program, and SHALL declare the Vulkan loader and fontconfig runtime dependencies. No artifact SHALL declare a WebKitGTK dependency. The GUI Client finds and starts its Owner from the sibling `mbv-owner` program, and the ctrl protocol version handshake refuses a mismatched pair, so all three programs SHALL come from one build.
+Every release artifact (the tarball, the `.deb`, and the Arch packages) SHALL install the `mbv` program beside the `mbv-owner` program, and SHALL declare the Vulkan loader and fontconfig runtime dependencies. No artifact SHALL declare a WebKitGTK dependency. The GUI Client finds and starts its Owner from the sibling `mbv-owner` program, and the ctrl protocol version handshake refuses a mismatched pair, so both programs SHALL come from one build. The installed desktop entry SHALL start `mbv` with no terminal and SHALL set `StartupWMClass` to the window's app id.
 
 #### Scenario: A package installs both programs
 
 - **WHEN** the tarball, the `.deb`, or an Arch package is installed
-- **THEN** `mbv-tui`, `mbv`, and `mbv-owner` are installed in the same directory
+- **THEN** `mbv` and `mbv-owner` are installed in the same directory
 
 #### Scenario: A package declares the render stack
 
@@ -146,28 +135,26 @@ Every release artifact (the tarball, the `.deb`, and the Arch packages) SHALL in
 - **THEN** it depends on the Vulkan loader and fontconfig
 - **AND** it does not depend on WebKitGTK
 
+#### Scenario: The desktop entry opens the window
+
+- **WHEN** the user starts mbv from the desktop launcher
+- **THEN** the GUI Client opens and no terminal window opens
+
 ### Requirement: The GUI Client attaches to the Owner process as a Client
 
-The GUI Client SHALL be a Client of the Owner process under the same rules as a TUI Client. It SHALL find, start, and attach to the Owner process as a TUI Client does. It SHALL NOT hold the owner lock. It SHALL NOT become a Player owner. When the Owner process exits, the GUI Client SHALL follow `daemon-disconnect-handling`: an announced shutdown SHALL end the run, and an unannounced connection loss SHALL present the recovery dialog.
+The GUI Client SHALL be a Client of the Owner process. It SHALL find, start, and attach to the Owner process by the rules of `owner-program`. It SHALL NOT hold the owner lock. It SHALL NOT become a Player owner. When the Owner process exits, the GUI Client SHALL follow `daemon-disconnect-handling`: an announced shutdown SHALL end the run, and an unannounced connection loss SHALL present the recovery dialog.
 
 #### Scenario: No Owner process is running
 
 - **WHEN** the GUI Client starts and no Owner process is running
 - **THEN** the GUI Client starts the Owner process from the `mbv-owner` program and attaches to it
 
-#### Scenario: A TUI Client and a GUI Client are attached at once
+#### Scenario: Stay-alive is disabled and another Client is attached
 
-- **GIVEN** Stay-alive is enabled and a TUI Client is attached
-- **WHEN** the GUI Client starts
-- **THEN** it attaches alongside the TUI Client without displacing it
-- **AND** both show the same Bound queue and playback state
-
-#### Scenario: Stay-alive is disabled and a Client is attached
-
-- **GIVEN** Stay-alive is disabled and a TUI Client is attached
-- **WHEN** the GUI Client starts
+- **GIVEN** Stay-alive is disabled and another Client is attached
+- **WHEN** the GUI Client starts and the Owner refuses its attach
 - **THEN** the GUI Client opens no window and exits with a failure status
-- **AND** it reports the same explanation a second TUI Client gets
+- **AND** it reports the Owner's explanation
 
 #### Scenario: The Owner process speaks an incompatible ctrl protocol version
 
@@ -183,19 +170,20 @@ The GUI Client SHALL be a Client of the Owner process under the same rules as a 
 - **THEN** the window shows the recovery dialog with the last playing title, the daemon log path, and the Restart and resume, Restart, don't resume, and Quit choices, each on its key
 - **AND** no other key and no press outside the dialog answers it, and the GUI Client does not exit on its own
 
-### Requirement: The GUI Client never runs playback
+### Requirement: The Owner process owns every playback run
 
-The GUI Client SHALL NOT start, embed, or control mpv directly. It SHALL send playback and queue requests to the Owner process over ctrl. Video SHALL play in the window of the mpv child process, as it does for a TUI Client.
+The GUI Client SHALL send playback and queue requests to the Owner process over ctrl, and SHALL start no playback run on its own. A local video SHALL play in the window of the mpv child process, unless the user turned the window video route on. Then the GUI Client SHALL host the run's mpv core in its window, as `window-video-route` states, and the Owner process SHALL still own the run.
 
-#### Scenario: Video plays from the GUI Client
+#### Scenario: Video plays with the window video route off
 
+- **GIVEN** the window video route is off
 - **WHEN** the user plays a video item from the GUI Client
 - **THEN** the Owner process plays it in the mpv child process window
 - **AND** the GUI Client window does not show the video
 
 ### Requirement: The first GUI slice presents the player panel of the design canvas
 
-The GUI Client SHALL present one player panel whose content, arrangement, and states follow the design canvas. The TUI layout SHALL NOT be the reference. The window SHALL show the top bar as one global header across the full window width, above the Library panel and the Queue column, in every arrangement; the Settings screen SHALL show no global header. The panel SHALL show no header row above its artwork: the artwork SHALL be the panel's topmost content, directly under the global header. The footer line SHALL show the playback-target chooser and the collapse control at its left edge. The GUI Client SHALL paint no now-playing status word on any surface. No GUI surface SHALL show the prefix-armed state. No status line SHALL show toasts: they show as floating cards (`gui-toasts`). The footer line SHALL show the total time of the shown queue and, while rows are marked, the total time of the marked rows. A surface, or a Library destination, that the GUI Client does not yet present SHALL be absent, with no stub and no placeholder: the top bar carries only the destination tabs that the GUI Client presents, and the Search control only once Search is presented.
+The GUI Client SHALL present one player panel whose content, arrangement, and states follow the design canvas. The window SHALL show the top bar as one global header across the full window width, above the Library panel and the Queue column, in every arrangement; the Settings screen SHALL show no global header. The panel SHALL show no header row above its artwork: the artwork SHALL be the panel's topmost content, directly under the global header. The footer line SHALL show the playback-target chooser and the collapse control at its left edge. The GUI Client SHALL paint no now-playing status word on any surface. No GUI surface SHALL show the prefix-armed state. No status line SHALL show toasts: they show as floating cards (`gui-toasts`). The footer line SHALL show the total time of the shown queue and, while rows are marked, the total time of the marked rows. A surface, or a Library destination, that the GUI Client does not yet present SHALL be absent, with no stub and no placeholder: the top bar carries only the destination tabs that the GUI Client presents, and the Search control only once Search is presented.
 
 #### Scenario: The queue has slots
 
@@ -243,7 +231,7 @@ The GUI Client SHALL present one player panel whose content, arrangement, and st
 #### Scenario: The artwork has a still slot
 
 - **WHEN** the expanded panel paints the artwork of the active item
-- **THEN** a loaded image fills the panel's width and takes its height from the artwork's aspect, as the TUI's visual slot paints at full column width
+- **THEN** a loaded image fills the panel's width and takes its height from the artwork's aspect
 - **AND** no placeholder image and no source caption paint
 - **AND** the season and episode badge sits at the top right of the artwork
 
@@ -408,20 +396,20 @@ While nothing plays — no item loaded by the player, whether the shown queue is
 - **WHEN** the player panel paints
 - **THEN** the panel paints no playback block
 
-### Requirement: GUI keyboard interaction matches the TUI Client
+### Requirement: GUI keys resolve through the one keyboard router
 
-For every action that the player panel and the Status bar present, each key chord SHALL have the same effect as in the TUI Client, and these surfaces SHALL use the same `[keys]` configuration and the same keyboard router. The key hints that the canvas shows for them are the default bindings. The canvas chords `z` (collapse), `q` (queue fold), and `c` (cycle subtitle) bind in a GUI-only key context; the TUI Client's default bindings SHALL NOT change. The Library panel's keys are GUI keys that the requirement "The Library keys act on the hovered row" defines; a key that the Library panel does not take SHALL reach the keyboard router.
+For every action that the player panel and the Status bar present, each key chord SHALL resolve through the Client core's keyboard router with the `[keys]` configuration. The key hints that the canvas shows for them are the default bindings. The canvas chords `z` (collapse), `q` (queue fold), and `c` (cycle subtitle) bind in a GUI-only key context. The Library panel's keys are GUI keys that the requirement "The Library keys act on the hovered row" defines; a key that the Library panel does not take SHALL reach the keyboard router.
 
-#### Scenario: A configured binding is used in both Clients
+#### Scenario: A configured binding is used
 
 - **GIVEN** the user rebinds a queue action in `[keys]`
 - **WHEN** the user presses the new chord in the GUI Client
-- **THEN** the GUI Client runs that queue action, as the TUI Client does
+- **THEN** the GUI Client runs that queue action
 
 #### Scenario: Prefix mode
 
 - **WHEN** the user arms prefix mode in the GUI Client
-- **THEN** the next chord resolves in the prefix namespace, as in the TUI Client
+- **THEN** the next chord resolves in the prefix namespace
 - **AND** no GUI surface shows the armed state
 
 ### Requirement: Keys go to the pointer target
@@ -542,7 +530,7 @@ Any animation in the GUI Client SHALL be feedback only. A key press SHALL take e
 
 ### Requirement: GUI pointer input resolves through semantic targets
 
-A pointer press, drag, or wheel step anywhere in the window SHALL resolve to the semantic target that the GUI painted at that point in the current frame: the component under the pointer receives it. The effect SHALL be the gesture that the design canvas defines. Where the canvas is silent and the TUI has a matching gesture, the effect SHALL be the same. Every surface (the Library panel, the Queue, the player panel, the menus, the dialogs, and the Settings screen) SHALL resolve pointer input in this one way.
+A pointer press, drag, or wheel step anywhere in the window SHALL resolve to the semantic target that the GUI painted at that point in the current frame: the component under the pointer receives it. The effect SHALL be the gesture that the design canvas defines. Every surface (the Library panel, the Queue, the player panel, the menus, the dialogs, and the Settings screen) SHALL resolve pointer input in this one way.
 
 #### Scenario: The slice gestures
 
@@ -552,12 +540,12 @@ A pointer press, drag, or wheel step anywhere in the window SHALL resolve to the
 #### Scenario: A queue row is clicked
 
 - **WHEN** the user clicks a painted queue row
-- **THEN** the queue cursor moves to that slot, as a click does in the TUI Client
+- **THEN** the queue cursor moves to that slot
 
 #### Scenario: The wheel moves over the queue
 
 - **WHEN** the user scrolls the wheel over the queue
-- **THEN** the queue viewport moves as a Library list's viewport moves under the wheel, and the cursor follows the TUI wheel rules against the rows in view
+- **THEN** the queue viewport moves as a Library list's viewport moves under the wheel, and the cursor follows the Client core's wheel rule against the rows in view
 
 #### Scenario: A control is clicked in a surface without focus
 
@@ -788,7 +776,7 @@ The queue header SHALL hold only what the requirement "The queue header holds th
 
 ### Requirement: The GUI Client uses the typography and colours of the canvas
 
-Text SHALL use one family, Lexend Deca, which SHALL ship with the GUI Client, and the window SHALL fetch no font at runtime. Durations, times, and counts SHALL take tabular figures. Every clock the panel paints SHALL use the canvas's zero-padded 24-hour `HH:MM` form, and every minus sign in a time SHALL be U+2212. The queue, row menu, popover, and drag visuals SHALL paint the canvas hexes that name no `mbv-theme` slot through GUI-local `--canvas-*` tokens in the window's stylesheet, and the TUI's palette SHALL NOT change.
+Text SHALL use one family, Lexend Deca, which SHALL ship with the GUI Client, and the window SHALL fetch no font at runtime. Durations, times, and counts SHALL take tabular figures. Every clock the panel paints SHALL use the canvas's zero-padded 24-hour `HH:MM` form, and every minus sign in a time SHALL be U+2212. The queue, row menu, popover, and drag visuals SHALL paint the canvas hexes that name no `mbv-theme` slot through GUI-local `--canvas-*` tokens in the window's stylesheet.
 
 #### Scenario: Fonts load with no network
 
@@ -806,11 +794,11 @@ Text SHALL use one family, Lexend Deca, which SHALL ship with the GUI Client, an
 
 - **WHEN** the queue, row menu, popover, or drag visuals paint a colour that names no `mbv-theme` slot
 - **THEN** the value is the canvas hex, read from the GUI-local `--canvas-*` tokens of the window's stylesheet
-- **AND** `mbv-theme`'s slot table and the TUI's palette stay unchanged
+- **AND** `mbv-theme`'s slot table stays unchanged
 
 ### Requirement: The GUI presents the Library panel beside the Queue panel
 
-The GUI Client SHALL present the Library panel and the Queue panel in one window. The Library panel's content, arrangement, and states SHALL follow the Library artboard of the design canvas, not the TUI Client. Neither panel SHALL hold a focus: a press in either panel SHALL act at once, and keys SHALL go to the pointer target (the requirement "Keys go to the pointer target"). While both panels show, the Queue panel's column SHALL be at the left window edge and the Library panel SHALL be to its right, at the right window edge. While the Queue panel is collapsed to its rail, the rail SHALL be at the left window edge.
+The GUI Client SHALL present the Library panel and the Queue panel in one window. The Library panel's content, arrangement, and states SHALL follow the Library artboard of the design canvas. Neither panel SHALL hold a focus: a press in either panel SHALL act at once, and keys SHALL go to the pointer target (the requirement "Keys go to the pointer target"). While both panels show, the Queue panel's column SHALL be at the left window edge and the Library panel SHALL be to its right, at the right window edge. While the Queue panel is collapsed to its rail, the rail SHALL be at the left window edge.
 
 #### Scenario: Both panels show
 
@@ -837,7 +825,7 @@ The GUI Client SHALL present the Library panel and the Queue panel in one window
 
 - **GIVEN** an Emby Service with a Music library is configured
 - **WHEN** the GUI Client attaches to the Owner
-- **THEN** the Library loads that Service's libraries by the same Service startup steps as the TUI Client, with no step copied into the GUI Client
+- **THEN** the Library loads that Service's libraries by the Client core's Service startup steps, with no step copied into the GUI Client
 
 #### Scenario: The user presses in the panel without focus
 
@@ -924,12 +912,6 @@ When the Client core's keyboard router resolves a destination step in the GUI Cl
 - **WHEN** the user presses Tab while the Library panel shows
 - **THEN** the next presented destination opens and loads its content, as a press on its tab does
 
-#### Scenario: Tab skips a destination that the GUI does not present
-
-- **GIVEN** the next TUI tab is a destination that the GUI Client does not present
-- **WHEN** the user presses Tab
-- **THEN** the next presented destination opens
-
 ### Requirement: Every Library destination loads its content from the frame
 
 The GUI Client SHALL load the active Library destination's content from its frame, with no tab click, for every destination kind: Music, Shows, plain Emby libraries, Audiobooks, Podcasts, Feeds, and Home. For each destination the loads SHALL run in one order: the root list, then the selection, then the content that depends on the selection. A destination that has no work for a step SHALL still take that step as a no-op.
@@ -1004,7 +986,7 @@ While the pointer is over the Library column, the window content SHALL take the 
 #### Scenario: Enter plays an Emby library's folder
 
 - **WHEN** the pointer rests on a folder or boxset row of an Emby library and the user presses Enter
-- **THEN** the folder plays through the TUI's folder-play rule, the queue is replaced by its items, and no nested list opens
+- **THEN** the folder plays through the Client core's folder-play rule, the queue is replaced by its items, and no nested list opens
 
 #### Scenario: Prefix mode passes the Library
 
@@ -1605,13 +1587,7 @@ The Queue panel's column width and the Wide Hero pane's width that the user drag
 
 ### Requirement: The GUI Client keeps its own launch location
 
-At orderly exit the GUI Client SHALL save its launch location: the open collection of each Grouped Music destination, the album the Music Hero last showed in each, and the other per-destination selections it keeps. It SHALL save no Panel focus. At start it SHALL restore each destination's saved selection; a Music destination with no saved open collection SHALL open with every collection closed. Every start SHALL open on Home, whatever destination the GUI Client was on at exit; the saved destination SHALL change nothing, and a destination the user has not opened SHALL still hold its restored selection when the user opens it. A launch location saved before this change SHALL still load, and its saved Panel focus SHALL change nothing. The GUI Client SHALL NOT read or write the TUI launch state, and SHALL NOT save its launch location while the window is open.
-
-#### Scenario: The GUI and the TUI exit in turn
-
-- **GIVEN** the TUI exits on Shows, and the GUI Client later exits on Music
-- **WHEN** the TUI and the GUI Client each start again
-- **THEN** the TUI starts on Shows and the GUI Client starts on Home
+At orderly exit the GUI Client SHALL save its launch location: the open collection of each Grouped Music destination, the album the Music Hero last showed in each, and the other per-destination selections it keeps. It SHALL save no Panel focus. At start it SHALL restore each destination's saved selection; a Music destination with no saved open collection SHALL open with every collection closed. Every start SHALL open on Home, whatever destination the GUI Client was on at exit; the saved destination SHALL change nothing, and a destination the user has not opened SHALL still hold its restored selection when the user opens it. A launch location saved before this change SHALL still load, and its saved Panel focus SHALL change nothing. The GUI Client SHALL NOT save its launch location while the window is open.
 
 #### Scenario: An older launch location loads
 
@@ -1862,7 +1838,7 @@ When the artist page first shows an artist in a session, the album of the playin
 
 ### Requirement: The letter rail jumps a name-sorted list
 
-A Library list sorted by name SHALL show letter headings and a letter rail from A to Z. A flat list SHALL count as sorted by name exactly while its active sort is Title or Author. In a Music tree with collection rows, the rail SHALL show and jump only inside the open collection (`gui-tree-navigation`). A Movies library in Grouped mode SHALL show no letter headings and no letter rail; in Flat mode sorted by Title it SHALL show letter headings and the letter rail. The rail SHALL show only the letters that have rows. A press on a letter SHALL scroll the list to the first row whose sort key starts with that letter; it SHALL pick and select nothing. In the Shows tree a press on a letter SHALL open that letter's row (`gui-tree-navigation`). The rail's keyboard path SHALL be the list's `/` filter. A list sorted by date SHALL show no letter headings and no rail. The Library summary panel SHALL show no letter headings and no rail. An Emby library that is not a homevideos feed view SHALL show no collection dropdown: the rail or grouped tree replaces the TUI's letter-range pill row, as it does for Shows.
+A Library list sorted by name SHALL show letter headings and a letter rail from A to Z. A flat list SHALL count as sorted by name exactly while its active sort is Title or Author. In a Music tree with collection rows, the rail SHALL show and jump only inside the open collection (`gui-tree-navigation`). A Movies library in Grouped mode SHALL show no letter headings and no letter rail; in Flat mode sorted by Title it SHALL show letter headings and the letter rail. The rail SHALL show only the letters that have rows. A press on a letter SHALL scroll the list to the first row whose sort key starts with that letter; it SHALL pick and select nothing. In the Shows tree a press on a letter SHALL open that letter's row (`gui-tree-navigation`). The rail's keyboard path SHALL be the list's `/` filter. A list sorted by date SHALL show no letter headings and no rail. The Library summary panel SHALL show no letter headings and no rail. An Emby library that is not a homevideos feed view SHALL show no collection dropdown: the rail or grouped tree covers its letters, as it does for Shows.
 
 #### Scenario: A plain Emby library paints the rail and no collection dropdown
 
@@ -2032,7 +2008,7 @@ The Library's pills, the Hero's meta line, letter headings, scrollers, Workspace
 - A branch row (the Music album row's look) is a Music album or a Shows season. It SHALL paint as the list's branch row.
 - A leaf row (the Music track row's look) is a Music track, a Shows episode, or a Playlists item. It SHALL paint as the list's leaf row.
 
-A destination SHALL supply the row's data and the meaning of its acts, and SHALL NOT supply or restate the row's look, its structure, or its handlers. The Queue and each Workspace table SHALL keep their own look through their own values of the list's look tokens, and SHALL share the list's mechanics: scrolling, the visible-row window, selection, hover, the hover controls, the row menu, and the play marks. The list rows and the Workspace table rows SHALL carry one play state, and the played title tone and the resume percent SHALL come from one derivation shared by both; no destination SHALL convert the play state into a second state of its own. A plain Emby library's row SHALL carry the play state its item carries, derived by the one shared Emby derivation the TUI's rows use, in plain mode and in an Emby homevideos feed view alike. A row whose item carries a play state SHALL show its played or unplayed mark and look, as the requirement "Rows mark their played state" states; a row whose item carries no play state SHALL show neither. A Workspace table SHALL paint a number cell, a title, a duration, and a progress run, and a sectioned body's rows SHALL show the row's own facts: a Music track's number, title, and duration, and a Shows episode's title, runtime, and description. Every Workspace table but a sectioned body's (the album Hero's tracklist, the artist page's list band, and a Shows series' season band) SHALL paint a header row. When the Hero pane is too narrow for every column, the Workspace table SHALL drop the progress run first and the duration next, and SHALL keep the number cell and the title. The row that plays at the playhead SHALL show as the playing row over its whole width, with its title emphasised and a playing mark in place of its number. In a Music Hero's Workspace table, the playing row SHALL show only the playing mark in place of its number, and in a Shows series' season band the playing episode's row SHALL show the playing mark with no playing fill. A sectioned body's row titles, a Music track's and a Shows episode's alike, SHALL share one style: bold and in the sand accent `#DABC7F` whether the row is played or playing or not, with the check mark alone showing the played state, with no indent before a title that has no playing mark. A season band episode row's hover controls SHALL stand on its title line, over the runtime, and never over its description. The playing mark SHALL move while playback plays, and SHALL stand still while playback is paused. A highlight that is not the playing row SHALL still mark focus only. An Audiobooks chapter row SHALL show its number when it is not the playing row. The Music artist page's album headers and a Shows series' season headers SHALL be heading rows of their Workspace table, which no press selects; a press on one SHALL open or close its section, and a season header SHALL also carry the season's own controls.
+A destination SHALL supply the row's data and the meaning of its acts, and SHALL NOT supply or restate the row's look, its structure, or its handlers. The Queue and each Workspace table SHALL keep their own look through their own values of the list's look tokens, and SHALL share the list's mechanics: scrolling, the visible-row window, selection, hover, the hover controls, the row menu, and the play marks. The list rows and the Workspace table rows SHALL carry one play state, and the played title tone and the resume percent SHALL come from one derivation shared by both; no destination SHALL convert the play state into a second state of its own. A plain Emby library's row SHALL carry the play state its item carries, derived by the one shared Emby derivation, in plain mode and in an Emby homevideos feed view alike. A row whose item carries a play state SHALL show its played or unplayed mark and look, as the requirement "Rows mark their played state" states; a row whose item carries no play state SHALL show neither. A Workspace table SHALL paint a number cell, a title, a duration, and a progress run, and a sectioned body's rows SHALL show the row's own facts: a Music track's number, title, and duration, and a Shows episode's title, runtime, and description. Every Workspace table but a sectioned body's (the album Hero's tracklist, the artist page's list band, and a Shows series' season band) SHALL paint a header row. When the Hero pane is too narrow for every column, the Workspace table SHALL drop the progress run first and the duration next, and SHALL keep the number cell and the title. The row that plays at the playhead SHALL show as the playing row over its whole width, with its title emphasised and a playing mark in place of its number. In a Music Hero's Workspace table, the playing row SHALL show only the playing mark in place of its number, and in a Shows series' season band the playing episode's row SHALL show the playing mark with no playing fill. A sectioned body's row titles, a Music track's and a Shows episode's alike, SHALL share one style: bold and in the sand accent `#DABC7F` whether the row is played or playing or not, with the check mark alone showing the played state, with no indent before a title that has no playing mark. A season band episode row's hover controls SHALL stand on its title line, over the runtime, and never over its description. The playing mark SHALL move while playback plays, and SHALL stand still while playback is paused. A highlight that is not the playing row SHALL still mark focus only. An Audiobooks chapter row SHALL show its number when it is not the playing row. The Music artist page's album headers and a Shows series' season headers SHALL be heading rows of their Workspace table, which no press selects; a press on one SHALL open or close its section, and a season header SHALL also carry the season's own controls.
 
 #### Scenario: A list row looks the same in every destination
 
@@ -2311,15 +2287,10 @@ The layout that the container size picks SHALL NOT count as interaction state. T
 
 The Library panel's interaction state (hover, scroll, open tree nodes, filter and Search text, the open Hero overlay and item menu) SHALL live in the window content. The Queue's viewport, hover, and drag gesture SHALL also live in the window content, which reports the Queue's rows in view to the Client core. The Library panel SHALL hold no cursor and no focus. The Client core SHALL hold the data selection: the active destination, each destination's selected collection, and the Hero's item. The window content SHALL change the data selection only through the Client core.
 
-#### Scenario: The TUI Client browses a library
+#### Scenario: A scroll changes no data selection
 
-- **WHEN** the user browses any destination in the TUI Client
-- **THEN** every key, pointer gesture, and painted frame behaves as before this change
-
-#### Scenario: The TUI Client queue is unchanged
-
-- **WHEN** the user scrolls, clicks, or drags in the TUI Client's queue
-- **THEN** the TUI queue behaves as before this change
+- **WHEN** the user scrolls a Library list or opens a tree node
+- **THEN** the window content changes its own state and the Client core's data selection does not change
 
 ### Requirement: A window that opens receives every section
 

@@ -8,16 +8,7 @@ and every plan, review, or agent instruction that causes tests to be written.
 1. Every test names one contract — a behaviour whose loss would be a real
    bug — and is the sole test owning it. If two tests fail for the same
    production change, one of them should not exist.
-2. A test lives at the narrowest layer that can regress its contract. For
-   presentation code the four-layer matrix (once in
-   `docs/architecture/tui-frontend.md` (§Tests), now in the TUI repository)
-   assigns ownership: arrangements own relational
-   placement and breakpoints; render components own painted content and
-   paint-local geometry; interactive components own local state transitions,
-   semantic requests, viewport, and retained hit resolution; shell tick
-   integration owns mount/focus/routing, latest-frame delivery, projection,
-   and cross-boundary effects. Outside the TUI the same rule applies
-   without the matrix: narrowest owning layer, one owner. For a library
+2. A test lives at the narrowest layer that can regress its contract. For a library
    crate, "narrowest layer" means the narrowest layer that can observe the
    contract: a test whose contract is the crate's public API is owned by the
    crate's `tests/` integration binary, not by a unit test in `src/`. Adding
@@ -54,9 +45,6 @@ writing.
   duplicate; `#[case]` tables keep only outcome-differing cases; regression
   tests cite their issue/commit; "add tests" without a named contract is
   not a valid plan item; test count and coverage are never goals.
-- **The layer-ownership matrix (§Tests of the moved
-  `docs/architecture/tui-frontend.md`, now in the TUI repository):** consulted
-  before adding, narrowing, or deleting any presentation assertion.
 - **writing-tests skill:** the standing question — "what realistic problem
   would this test catch that another test would not?"
 - **Review skills** (`review`, `code-review`): diff-added tests that
@@ -72,10 +60,8 @@ authoring and review time.
   without naming the contract produces exactly the tests the prunes
   deleted. Task authors must name the contract, or the implementer must
   push back.
-- **Skills go unread.** The matrix lives in a skill triggered by TUI work;
-  an agent writing non-TUI tests never sees it. For non-TUI code the rule
-  reduces to "one contract, one owner, narrowest layer" — that sentence is
-  in AGENTS.md precisely so it does not depend on a skill firing.
+- **Skills go unread.** The rule "one contract, one owner, narrowest layer"
+  is in AGENTS.md precisely so it does not depend on a skill firing.
 - **A prune that ignores provenance** can delete the only regression guard
   for a fixed bug. Keep-by-exception depends on the citation being present
   and truthful; a false citation is worse than none, because it launders a

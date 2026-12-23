@@ -1,6 +1,9 @@
 # global-search-sidebar Specification
 
 ## Purpose
+
+**No Client in this repository presents this.** The text below describes the retired terminal UI. Do not design, plan, or keep parity for it; `gui-client` holds the window's behaviour.
+
 Gives server-wide Emby search a persistent side panel reachable from any tab, so the user can look up an item anywhere on the server without losing sight of the view they were in.
 
 ## Related

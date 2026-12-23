@@ -1,6 +1,9 @@
 # feeds-service-wide-list Specification
 
 ## Purpose
+
+**No Client in this repository presents this.** The text below describes the retired terminal UI. Do not design, plan, or keep parity for it; `gui-client` holds the window's behaviour.
+
 Defines the Feeds Service's one-column Wide layout, semantic rail framing, and state-bearing row geometry.
 
 ## Related
@@ -11,7 +14,6 @@ Defines the Feeds Service's one-column Wide layout, semantic rail framing, and s
 - [Wide hero](../../../CONTEXT.md#wide-hero)
 - [Panel](../../../CONTEXT.md#panel)
 - [feed-subscriptions](../feed-subscriptions/spec.md)
-- [library-list-columns](../library-list-columns/spec.md)
 - [shared-list-components](../shared-list-components/spec.md)
 - [30 Shared UI is never bent to fit a consumer](../../../docs/invariants/30-shared-ui-is-never-bent-to-fit-a-consumer.md)
 

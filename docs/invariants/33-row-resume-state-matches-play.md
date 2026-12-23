@@ -9,8 +9,7 @@ start-position decision (`resume_source`, `source_start_seconds`, and
 `session_start_seconds` in `crates/mbv-player/src/resume.rs`), the feed store
 that keeps feed rows in
 shape (`crates/mbv-feed/src/entry_state.rs`), and every list site that
-derives row state from an item (TUI Podcasts and Feeds content, the GUI
-Library projections, and the Queue). Landed by the
+derives row state from an item (the Library projections and the Queue). Landed by the
 `row-state-follows-playback-resume` change.
 
 ## The invariant

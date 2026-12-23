@@ -22,7 +22,6 @@ Provides an Audiobookshelf podcast browsing experience: a grouped accordion tree
 - [gui-library-summary-panel](../gui-library-summary-panel/spec.md)
 - [library-panel](../library-panel/spec.md)
 - [library-list-hero](../library-list-hero/spec.md)
-- [pill-selector-presentation](../pill-selector-presentation/spec.md)
 - [destination-latest-modes](../destination-latest-modes/spec.md)
 - [shared-list-components](../shared-list-components/spec.md)
 - [30 Shared UI is never bent to fit a consumer](../../../docs/invariants/30-shared-ui-is-never-bent-to-fit-a-consumer.md)

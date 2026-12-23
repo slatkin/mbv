@@ -17,22 +17,22 @@ Defines application entry and Remote Service initialization without making any S
 - [destination-latest-modes](../destination-latest-modes/spec.md)
 
 ## Requirements
-### Requirement: TUI entry is independent of Remote Services
-mbv SHALL enter its TUI without requiring an Emby or Audiobookshelf Service to be configured, authenticated, or reachable. Remote Service failure SHALL NOT terminate startup or redirect the user to a pre-application login form.
+### Requirement: Client start is independent of Remote Services
+mbv SHALL open its window without requiring an Emby or Audiobookshelf Service to be configured, authenticated, or reachable. Remote Service failure SHALL NOT terminate startup or redirect the user to a pre-application login form.
 
 #### Scenario: No Remote Service is configured
 - **WHEN** mbv starts without a configured Emby or Audiobookshelf Service
-- **THEN** the TUI SHALL open normally
+- **THEN** the Client SHALL open normally
 - **THEN** feed setup, browsing, and playback SHALL remain available
 
 #### Scenario: Emby is unreachable
 - **WHEN** mbv starts with a configured Emby Service whose server cannot be reached
-- **THEN** the TUI SHALL remain open
+- **THEN** the Client SHALL remain open
 - **THEN** Emby SHALL enter Unavailable without clearing its Service credential
 
 #### Scenario: Emby rejects its credential
 - **WHEN** mbv starts with a configured Emby Service whose server rejects its credential
-- **THEN** the TUI SHALL remain open
+- **THEN** the Client SHALL remain open
 - **THEN** Emby SHALL enter Needs authentication
 
 #### Scenario: Destination Latest is available with only Audiobookshelf or Feeds configured
@@ -40,11 +40,11 @@ mbv SHALL enter its TUI without requiring an Emby or Audiobookshelf Service to b
 - **THEN** the Audiobookshelf podcast tab's `Latest` pill and the Feeds tab's `Latest` pill SHALL show their available data without an Emby-related error and without requiring an Emby Service to become available
 - **THEN** the Home tab SHALL show Continue Watching, which MAY remain empty since it stays Emby-only
 
-### Requirement: Remote Services initialize after TUI entry
-mbv SHALL begin each configured Remote Service's connection independently after the TUI has started. One Service's connection attempt or failure SHALL NOT delay another Service or the Feeds Service.
+### Requirement: Remote Services initialize after the Client starts
+mbv SHALL begin each configured Remote Service's connection independently after the Client has started. One Service's connection attempt or failure SHALL NOT delay another Service or the Feeds Service.
 
 #### Scenario: Emby connects successfully
-- **WHEN** the TUI has started with a configured and valid Emby Service
+- **WHEN** the Client has started with a configured and valid Emby Service
 - **THEN** Emby SHALL transition through Connecting to Ready
 - **THEN** its existing library and playback features SHALL become available
 

@@ -357,7 +357,7 @@ Packaged `mbvd` SHALL have local playback as its only output. Its runtime setup 
 
 #### Scenario: Client controlling mbvd selects an Emby Session
 
-- **WHEN** a Client that controls packaged `mbvd` selects an Emby Session from F3
+- **WHEN** a Client that controls packaged `mbvd` selects an Emby Session
 - **THEN** the Client severs mbvd, which keeps its own playback, and returns to its local Owner
 - **AND** the local Owner selects the Session as its output; mbvd's capabilities are not consulted
 
@@ -430,8 +430,7 @@ When a user selection of a playback output would hand off an active slot — a s
 the current output and the selected target is not that output — the Client SHALL ask first, with
 a prompt that names the target and offers two answers that both act: continue the slot on the
 target, or switch to the target and hand nothing off. The prompt SHALL offer no answer that
-cancels the selection. Both Clients SHALL apply the same prompt through their shared App
-dispatch. Launch auto-reconnect and the owner's own advance SHALL NOT ask: they are not user
+cancels the selection. The prompt SHALL come from the Client core. Launch auto-reconnect and the owner's own advance SHALL NOT ask: they are not user
 selections.
 
 #### Scenario: A selection that would hand off asks

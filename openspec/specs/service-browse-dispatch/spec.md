@@ -75,9 +75,9 @@ Tab navigation SHALL map each visible Home, Emby library, Audiobookshelf library
 
 ### Requirement: Refresh targets the selected browse destination
 
-The global data-refresh action (F5 by default) SHALL invoke the refresh behavior belonging to the selected browse destination, regardless of Panel focus or whether the Library panel is visible. Home SHALL reload Home content. An Emby library SHALL reload that library's current browse scope and its existing destination-specific refresh sources. An Audiobookshelf library SHALL re-request its catalog and the detail/shelf data required by its current view. Feeds SHALL refetch subscribed feeds. F5 SHALL NOT dispatch a Queue refresh or initiate queue or playback mutations. Existing blocking-overlay input precedence SHALL remain in force.
+The global data-refresh action (F5 by default) SHALL invoke the refresh behavior belonging to the selected browse destination, regardless of the pointer target or whether the Library panel is visible. Home SHALL reload Home content. An Emby library SHALL reload that library's current browse scope and its existing destination-specific refresh sources. An Audiobookshelf library SHALL re-request its catalog and the detail/shelf data required by its current view. Feeds SHALL refetch subscribed feeds. F5 SHALL NOT dispatch a Queue refresh or initiate queue or playback mutations. Existing blocking-overlay input precedence SHALL remain in force.
 
-Refresh SHALL preserve valid destination context: selected tab and main Selector pill, filters and sort, browse depth, tree expansion, selected item and Workspace item, local focus, scroll/viewport, multi-selection, open Inline Search and Library Hero overlay, Panel mode and resized widths. Unrelated destinations SHALL retain their UI state. Loading SHALL NOT publish an artificial empty catalog that resets otherwise valid context. Successful results SHALL update content in place by stable identity; when a refreshed identity really disappears, the existing destination-specific fallback/clamping rules SHALL apply. A failed fetch SHALL retain previously loaded content for the failed scope and report the failure. Refresh SHALL NOT clear saved presentation state, write launch state or reset Latest acknowledgements.
+Refresh SHALL preserve valid destination context: selected tab and main Selector pill, filters and sort, browse depth, tree expansion, selected item and Workspace item, local focus, scroll/viewport, multi-selection, open Inline Search and Library Hero overlay, the panel arrangement and resized widths. Unrelated destinations SHALL retain their UI state. Loading SHALL NOT publish an artificial empty catalog that resets otherwise valid context. Successful results SHALL update content in place by stable identity; when a refreshed identity really disappears, the existing destination-specific fallback/clamping rules SHALL apply. A failed fetch SHALL retain previously loaded content for the failed scope and report the failure. Refresh SHALL NOT clear saved presentation state, write launch state or reset Latest acknowledgements.
 
 #### Scenario: User refreshes a browse destination
 - **WHEN** Home, an Emby library, an Audiobookshelf library, or Feeds is selected and the user invokes F5 with Library focus
@@ -85,14 +85,14 @@ Refresh SHALL preserve valid destination context: selected tab and main Selector
 - **AND** its still-valid browsing context SHALL remain intact
 
 #### Scenario: User refreshes the queue panel
-- **WHEN** Queue holds Panel focus and the user invokes F5
+- **WHEN** the pointer target is the Queue and the user invokes F5
 - **THEN** mbv SHALL refresh the selected browse destination rather than the visible queue
 - **AND** Queue focus, content, source, selection and playback SHALL remain unchanged by the action
 
 #### Scenario: Library is not painted
-- **WHEN** the Library panel is hidden by the current Panel mode and the user invokes F5
+- **WHEN** the Library panel is hidden by the current panel arrangement and the user invokes F5
 - **THEN** the retained selected browse destination SHALL still be refreshed
-- **AND** the action SHALL NOT reveal the Library or change Panel mode or focus
+- **AND** the action SHALL NOT reveal the Library or change the panel arrangement
 
 #### Scenario: Paged Audiobookshelf refresh retains a valid selection
 - **WHEN** a selected Audiobookshelf book or podcast episode remains in the refreshed scope but arrives after the first catalog page or episode result
@@ -110,19 +110,9 @@ Refresh SHALL preserve valid destination context: selected tab and main Selector
 - **THEN** the existing blocking-overlay policy SHALL suppress the refresh
 - **AND** global F5 SHALL NOT bypass that overlay's input boundary
 
-### Requirement: Help and context actions reflect the selected destination
+### Requirement: Context actions reflect the selected destination
 
-When the library panel has focus, destination-specific help SHALL place the selected Home, Emby, Audiobookshelf, or Feeds section first. Shared and other destination sections MAY remain visible after it, but SHALL NOT be presented as behavior of the selected destination. The Home section SHALL list `[` / `]` for section switching, `Ctrl+W` for watched-state changes, and `Ctrl+A` for enqueue.
-
-The Audiobookshelf section SHALL list show-mode `Up` / `Down` or `k` / `j` for row movement, `Left` / `Right` or `h` / `l` for adjacent shows, `PageUp` / `PageDown` for paging, `Home` / `End` for first/last show, and `Enter` / `Space` for entering episode selection. It SHALL list episode-mode `Up` / `Down` or `k` / `j` for episode movement, `[` / `]` for played-state filter cycling, `Esc` / `Backspace` for returning to show selection, and `Enter` / `Space` as inert until playback support is applied.
-
-A Service-specific context menu SHALL open only after panel and destination dispatch resolves a supported action target. Existing Home and Emby browse menus SHALL remain available for supported Emby-item targets. Audiobookshelf and Feeds browse targets, non-Emby queue items, and missing or stale targets SHALL NOT open an Emby context menu.
-
-#### Scenario: User opens help from a destination
-
-- **WHEN** the library panel is focused and the user opens help
-- **THEN** mbv SHALL place the selected destination's section before the other help sections
-- **THEN** it SHALL NOT present Emby-only shortcuts as Audiobookshelf or Feeds behavior
+A Service-specific context menu SHALL open only after dispatch resolves a supported action target. Existing Home and Emby browse menus SHALL remain available for supported Emby-item targets. Audiobookshelf and Feeds browse targets, non-Emby queue items, and missing or stale targets SHALL NOT open an Emby context menu.
 
 #### Scenario: User requests a context menu
 
@@ -130,19 +120,13 @@ A Service-specific context menu SHALL open only after panel and destination disp
 - **THEN** mbv SHALL NOT open an Emby context menu for that destination or target
 - **THEN** selection and browse state SHALL remain usable
 
-#### Scenario: User opens help while the queue has focus
-
-- **WHEN** the queue panel has focus and the user opens help
-- **THEN** mbv SHALL place the Queue section first and retain the selected browse destination without treating it as the active help context
-- **THEN** returning focus to the library panel SHALL resume destination-specific help and actions for that retained destination
-
 ### Requirement: Browse models remain Service-specific until explicit playback submission
 
 Emby, Audiobookshelf, Subsonic, and Feed catalog identities and browse state SHALL remain concrete and separate. Shared playback state SHALL be entered only by an explicit supported play or enqueue action that constructs the corresponding Service-native queue item. The Music rows that the shared Music flow reads are projections that name their Service, and are not a shared catalog.
 
 #### Scenario: User navigates Service-specific content
 
-- **WHEN** the user navigates, filters, refreshes, selects, or opens help for an Emby, Audiobookshelf, Subsonic, or Feeds destination
+- **WHEN** the user navigates, filters, refreshes, or selects in an Emby, Audiobookshelf, Subsonic, or Feeds destination
 - **THEN** mbv SHALL retain that Service's native browse identity and state
 - **THEN** it SHALL NOT convert the selection into another Service's browse model or a queue item
 

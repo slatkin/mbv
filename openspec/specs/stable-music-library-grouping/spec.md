@@ -71,10 +71,10 @@ When a settled grouped snapshot is replaced, the system SHALL preserve the curre
 - **THEN** the action operates on exactly that root's in-scope albums in the settled snapshot
 
 ### Requirement: Stable redraw behavior
-For an unchanged settled grouped snapshot, repeated terminal redraws SHALL reuse its grouping and ordering without starting artist metadata resolution work.
+For an unchanged settled grouped snapshot, repeated redraws SHALL reuse its grouping and ordering without starting artist metadata resolution work.
 
 #### Scenario: Repeated redraw without music data changes
-- **WHEN** the terminal redraws a settled grouped view and its albums, grouping metadata, and selection have not changed
+- **WHEN** the window redraws a settled grouped view and its albums, grouping metadata, and selection have not changed
 - **THEN** the displayed grouping remains identical and no additional artist lookup is initiated by the redraw
 
 ### Requirement: Album navigation remains visible across artist groups
@@ -95,7 +95,7 @@ Tree navigation in the grouped Music view SHALL keep the selected artist root or
 The non-Wide and Wide compositions SHALL consume the same settled grouped snapshot and tree owner. Changing composition SHALL NOT restart artist metadata resolution, publish a different grouping for the same snapshot, or replace the selected artist root or album leaf when it remains available.
 
 #### Scenario: Grouped Music crosses the responsive breakpoint
-- **WHEN** terminal resizing switches grouped Music between its non-Wide and Wide compositions
+- **WHEN** a window resize switches grouped Music between its non-Wide and Wide compositions
 - **THEN** the same settled grouping, selected tree node, expansion state, and multi-selection remain in use
 - **AND** the active tree viewport is clamped around that selection
 
@@ -156,7 +156,7 @@ SHALL be retried by later warm-up.
 
 - **WHEN** background grouping-metadata resolution is still running or has
   failed
-- **THEN** the TUI, other Services, and non-music browsing remain fully
+- **THEN** the Client, other Services, and non-music browsing remain fully
   available and unaffected
 
 #### Scenario: The Service stops responding during warm-up

@@ -223,17 +223,12 @@ Showing another entry SHALL clear the marks and SHALL make the shown queue's sta
 
 ### Requirement: The chooser and its controls are reachable from the keyboard
 
-While the pointer target is the Queue list box, the GUI-only key context SHALL bind `t` to open and close the Queue chooser, `Ctrl+T` to the new-queue control, and `Ctrl+W` to the close of the shown entry. The TUI Client's bindings SHALL NOT change.
+While the pointer target is the Queue list box, the GUI-only key context SHALL bind `t` to open and close the Queue chooser, `Ctrl+T` to the new-queue control, and `Ctrl+W` to the close of the shown entry.
 
 #### Scenario: Open the chooser by key
 
 - **WHEN** the pointer rests over the Queue list box and the user presses `t`
 - **THEN** the Queue chooser opens with its cursor on the shown entry
-
-#### Scenario: The TUI keeps its keys
-
-- **WHEN** the user presses `Ctrl+W` in the TUI Client
-- **THEN** no queue closes
 
 ### Requirement: The open chooser takes its keys
 

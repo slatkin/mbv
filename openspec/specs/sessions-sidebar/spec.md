@@ -2,6 +2,8 @@
 
 ## Purpose
 
+**No Client in this repository presents this.** The text below describes the retired terminal UI. Do not design, plan, or keep parity for it; `gui-client` holds the window's behaviour.
+
 The F3 Sessions sidebar presents Emby Sessions and discovered Cast receivers as distinct, selectable playback targets with clear selection and connection cues.
 
 ## Related

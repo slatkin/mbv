@@ -40,6 +40,4 @@ requests, and pointer targets do not change.
 The Wide output differs from [ADR 0027](0027-wide-hero-mirrored-to-left.md) only
 by pane order; Normal and width-wide-but-short output are unchanged. The pane
 order this ADR decides is held by the
-[gui-client](../../openspec/specs/gui-client/spec.md) and
-[right-panel-arrangements](../../openspec/specs/right-panel-arrangements/spec.md)
-specs.
+[gui-client](../../openspec/specs/gui-client/spec.md) spec.

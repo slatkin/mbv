@@ -2,6 +2,8 @@
 
 ## Purpose
 
+**No Client in this repository presents this.** The text below describes the retired terminal UI. Do not design, plan, or keep parity for it; `gui-client` holds the window's behaviour.
+
 Gives hero-bearing library lists one shared responsive selected-detail
 presentation: Wide hero when wide and selected-row replacement in the
 single-column browser otherwise.
@@ -16,11 +18,8 @@ single-column browser otherwise.
 - [Breakpoint class](../../../CONTEXT.md#breakpoint-class)
 - [destination-latest-modes](../destination-latest-modes/spec.md)
 - [home-latest-sections](../home-latest-sections/spec.md)
-- [library-hero-overlay](../library-hero-overlay/spec.md)
 - [library-panel](../library-panel/spec.md)
 - [music-library-hero](../music-library-hero/spec.md)
-- [right-panel-arrangements](../right-panel-arrangements/spec.md)
-- [20 Resize drag never re-encodes images inline](../../../docs/invariants/20-resize-drag-never-reencodes-images-inline.md)
 - [27 No answer is not no image](../../../docs/invariants/27-no-answer-is-not-no-image.md)
 - [30 Shared UI is never bent to fit a consumer](../../../docs/invariants/30-shared-ui-is-never-bent-to-fit-a-consumer.md)
 

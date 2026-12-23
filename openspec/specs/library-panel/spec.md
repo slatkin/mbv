@@ -2,6 +2,8 @@
 
 ## Purpose
 
+**No Client in this repository presents this.** The text below describes the retired terminal UI. Do not design, plan, or keep parity for it; `gui-client` holds the window's behaviour.
+
 Defines the one Library panel skeleton that every library destination renders through, in its Wide and
 Narrow forms, so that destinations can differ only in the content they supply and never in how the
 panel is composed.
@@ -23,9 +25,7 @@ panel is composed.
 - [Media-list row](../../../CONTEXT.md#media-list-row)
 - [canonical-media-lists](../canonical-media-lists/spec.md)
 - [inline-library-search](../inline-library-search/spec.md)
-- [library-hero-overlay](../library-hero-overlay/spec.md)
 - [library-list-hero](../library-list-hero/spec.md)
-- [right-panel-arrangements](../right-panel-arrangements/spec.md)
 - [tv-library-content-modes](../tv-library-content-modes/spec.md)
 - [07 Colour value sharing is deliberate](../../../docs/invariants/07-colour-value-sharing-is-deliberate.md)
 - [30 Shared UI is never bent to fit a consumer](../../../docs/invariants/30-shared-ui-is-never-bent-to-fit-a-consumer.md)

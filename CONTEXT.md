@@ -192,7 +192,7 @@ A GUI Client attached to an out-of-process Player owner over ctrl. Local Clients
 _Avoid_: thin client, terminal client, viewer, attachment
 
 ### GUI Client
-The Client kind that presents a native window. It is the `mbv` program and the default app. It attaches to an out-of-process Player owner over ctrl like every Client. It never touches mpv; video plays in mpv's own window. The design canvas is its reference. It shares the *Client core*'s Surface state, focus stack, neutral events, and Keyboard Router for the player panel and the Status bar. Its *GUI Library panel* is its own ([ADR 0036](docs/adr/0036-gui-library-panel-owns-its-interaction-state.md)). It paints with its own painters, which are Dioxus Native components rendered by Blitz in the same process as the core ([ADR 0039](docs/adr/0039-gui-client-renders-with-dioxus-native-on-blitz.md)), and translates its raw input into neutral events.
+The Client kind that presents a native window. It is the `mbv` program and the default app. It attaches to an out-of-process Player owner over ctrl like every Client. The Owner owns each *Playback run*; video plays in mpv's own window, or in this window on the *Window video route*. The design canvas is its reference. It shares the *Client core*'s Surface state, focus stack, neutral events, and Keyboard Router for the player panel and the Status bar. Its *GUI Library panel* is its own ([ADR 0036](docs/adr/0036-gui-library-panel-owns-its-interaction-state.md)). It paints with its own painters, which are Dioxus Native components rendered by Blitz in the same process as the core ([ADR 0039](docs/adr/0039-gui-client-renders-with-dioxus-native-on-blitz.md)), and translates its raw input into neutral events.
 _Avoid_: windowed client, desktop client, GUI (bare, for the app)
 
 ### Client core
@@ -200,7 +200,7 @@ The crate `mbv-client-core`. It holds the state and behaviour the GUI Client sha
 _Avoid_: core (bare), shared UI layer, interaction layer (bare)
 
 ### Client capability
-One thing a Client presents that the *Client core* reads as a neutral fact instead of a Client kind. The four values are TerminalPanelRules (one panel only and the hidden empty Queue column), VisualSlotControls (the visualizer and the visual-slot hide control), ShownQueueEntries (the shown entry the *Queue chooser* picks), and TransportChipKeys (the transport chips, the seek controls, the playback-target chooser, and queue rows moved by key). Each Client builds its own `ClientCapabilities` value and attaches with it; the attach step stores it, and the core reads it from the first frame. The core never names a Client and holds no flag that says which Client attached.
+One thing a Client presents that the *Client core* reads as a neutral fact instead of a Client kind. The GUI Client claims six: ShownQueueEntries (the shown entry the *Queue chooser* picks), TransportChipKeys (the transport chips, the seek controls, the playback-target chooser, and queue rows moved by key), PinnedWindow (the pinned-window report and toggle), WindowVideoRoute (the window can host a video run), SingleGuiWindow (one window per Owner), and OutputDevices (this machine's output devices). No Client claims TerminalPanelRules or VisualSlotControls. Each Client builds its own `ClientCapabilities` value and attaches with it; the attach step stores it, and the core reads it from the first frame. The core never names a Client and holds no flag that says which Client attached.
 _Avoid_: client kind, the deleted kind flag and GUI-fact field the capabilities replace ([ADR 0042](docs/adr/0042-the-client-core-names-no-client.md)), gui client (one word)
 
 ### Surface state
@@ -614,7 +614,7 @@ _Avoid_: alphabet bar, jump bar
 Retired. The GUI Client paints no Library Status bar. The footer line carries the shared prefix-armed state, and the *Collection dropdown* names the checked collections.
 
 ### Library Hero overlay
-A Library-panel-local detail surface for a selected hero-bearing browser row in non-Wide geometry. It is centered in and confined to 90 percent of the visible Library pane. In non-Wide geometry that pane is the inset list box of the browser. The Selector row and the spacer band below it stay outside both the overlay frame and its dimmed backdrop. It reuses the shared Hero header, overview (including cast and crew), artwork, and optional Workspace content. Its provider-link row stays plain text. It leaves a visible Queue independently operable. Library focus can end it with Esc or a click on the dimmed Library remainder. Change of destination ends it. It differs from application popups and from the four anchored Sidebars.
+A Library-panel-local detail surface for a selected hero-bearing browser row in non-Wide geometry. It is centered in and confined to 90 percent of the visible Library pane. In non-Wide geometry that pane is the inset list box of the browser. The Selector row and the spacer band below it stay outside both the overlay frame and its dimmed backdrop. It reuses the shared Hero header, overview (including cast and crew), artwork, and optional Workspace content. It leaves a visible Queue independently operable. Library focus can end it with Esc or a click on the dimmed Library remainder. Change of destination ends it. It differs from application popups and from the four anchored Sidebars.
 _Avoid_: application popup, Sidebar, full-window overlay, separate detail block
 
 ### Library playback panel
@@ -648,10 +648,6 @@ _Avoid_: title location, title host, overlay site
 ### Queue artwork title overlay
 The static title and optional context composed onto the queue card artwork for the active item. It differs from the plain cached artwork. It holds no time-varying playback information. It carries the title only after its composed artwork painted, as shown by the Now-playing title site.
 _Avoid_: overlay (bare), artwork label, logo
-
-### Resize drag hold
-The rule that no image composes or re-encodes on the sync thread while a pointer drag moves panel geometry. The two drags are the queue-column boundary drag and the Library wide-split drag. The component that owns each gesture holds the live bit (`is_resizing`); the shell never mirrors it. The shell resolves the two bits into one hold flag (`refresh_resize_drag_hold`) and passes it to every image projection keyed on panel geometry. While the hold is on, a changed artwork box shows the loading placeholder and builds nothing. The settle window (150 ms) debounces the re-encode: it runs once, after the drag has been quiet, at the settled box. [Invariant 20](docs/invariants/20-resize-drag-never-reencodes-images-inline.md) owns the rule and names the tests.
-_Avoid_: debounce (names the settle window only, not the rule), throttle, freeze, drag lock, image pause
 
 ### Selector row
 The Library panel slot for one browse pill bar. A letter range, group, bucket, section, or the Feeds watched-filter pills followed by feed groups are examples.
@@ -698,7 +694,7 @@ The `#272e33` `Surface::MainContentBox` resting slot `Bg0` inset in a Hero pane 
 _Avoid_: overview box, recessed box
 
 ### Provider-link row
-The Movie metadata row that joins the names of its declared provider links. It renders after the release-date, runtime, and genre rows. Each name is plain text unless the terminal declares hyperlink support and its URL is an `http` or `https` URL with no control bytes. Eligible names use an OSC 8 hyperlink and stay in the same row. The row stays plain text in the Library Hero overlay.
+The Movie metadata row that joins the names of its declared provider links. It renders after the release-date, runtime, and genre rows. A press on a name opens its URL in the browser. Only an `http` or `https` URL with no control bytes opens.
 _Avoid_: external-links row, link list, clickable links
 
 ### Cast and crew table

@@ -29,7 +29,7 @@ persistence behavior that depends on launch identity.
 
 The system SHALL classify the current player as using the managed local daemon only when its
 current daemon endpoint is the managed local endpoint. Players reached through TCP or Unix
-endpoints SHALL NOT be classified as using the managed local daemon. The terminal UI process SHALL
+endpoints SHALL NOT be classified as using the managed local daemon. The Client process SHALL
 never be classified as a player.
 
 #### Scenario: Managed local daemon target

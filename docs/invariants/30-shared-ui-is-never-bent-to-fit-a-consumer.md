@@ -1,9 +1,8 @@
 # Invariant 30 — Shared UI is never bent to fit a consumer
 
-**Scope:** every shared UI piece that more than one screen paints: the GUI
-Library Hero (`LibraryHeroFrame`, `LibraryHeroArt`, `LibraryHeroMeta`, the
-actions row, and `HeroHeart`), and the TUI's shared Panels, slots, and render
-components (documented in the TUI repository).
+**Scope:** every shared UI piece that more than one screen paints, such as
+the Library Hero (`LibraryHeroFrame`, `LibraryHeroArt`, `LibraryHeroMeta`, the
+actions row, and `HeroHeart`).
 
 ## The invariant
 
@@ -53,9 +52,7 @@ look the same (add-gui-library-panel design D15). In `400d0fd28` the frame's
 `header` became optional so that Podcasts, Audiobooks, and Feeds, whose facts
 describe one row, could skip it. The three Heroes then looked nothing like
 Music and TV. The checks passed, and the work was reported done. `ecfa33595`
-reversed it: the header is required, and each consumer fills it. The TUI work
-had the same failure earlier: a shared surface changed to suit a screen, then
-a screen-specific copy.
+reversed it: the header is required, and each consumer fills it.
 
 ## How the code maintains it today
 

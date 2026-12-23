@@ -21,9 +21,7 @@ precise media item across every Service and destination shape.
 - [emby-library-aggregation](../emby-library-aggregation/spec.md)
 - [subsonic-music-library](../subsonic-music-library/spec.md)
 - [grouped-music-tree-browser](../grouped-music-tree-browser/spec.md)
-- [library-hero-overlay](../library-hero-overlay/spec.md)
 - [library-list-hero](../library-list-hero/spec.md)
-- [tui-launch-state](../tui-launch-state/spec.md)
 - [23 Viewport re-anchor](../../../docs/invariants/23-viewport-re-anchor.md)
 - [45 Find in Library resolves through painted frames](../../../docs/invariants/45-find-in-library-resolves-through-painted-frames.md)
 
@@ -198,7 +196,7 @@ behavior is unchanged (the cursor already rests on the item).
 
 ### Requirement: Grouped Music navigation lands and never silently no-ops
 
-A queue or Search sidebar navigation to a Music item in a Grouped Music library SHALL land the tree on the resolved album with that album's Workspace content available, and SHALL select the navigated track in that Workspace once its tracks are available. The landing SHALL apply its own grouped-catalog state and re-anchor a previously retained Music destination rather than depending on an unrelated later event. A navigation SHALL prepare its resolved grouped-catalog landing before committing any tab, nav-stack, saved-position, or retained-component change. A navigation that cannot resolve, activate, or apply that prepared landing SHALL surface the existing library-error feedback and leave the current view unchanged; it SHALL NOT silently do nothing. For a music library whose configured `music.levels` shape is absent, does not terminate at an album level, or does not yield an eligible Grouped Music owner, music item navigation SHALL surface the existing library-error feedback and change no destination state; it SHALL NOT silently no-op.
+A queue or Search navigation to a Music item in a Grouped Music library SHALL land the tree on the resolved album with that album's Workspace content available, and SHALL select the navigated track in that Workspace once its tracks are available. The landing SHALL apply its own grouped-catalog state and re-anchor a previously retained Music destination rather than depending on an unrelated later event. A navigation SHALL prepare its resolved grouped-catalog landing before committing any tab, nav-stack, saved-position, or retained-component change. A navigation that cannot resolve, activate, or apply that prepared landing SHALL surface the existing library-error feedback and leave the current view unchanged; it SHALL NOT silently do nothing. For a music library whose configured `music.levels` shape is absent, does not terminate at an album level, or does not yield an eligible Grouped Music owner, music item navigation SHALL surface the existing library-error feedback and change no destination state; it SHALL NOT silently no-op.
 
 #### Scenario: Navigated music track lands in the grouped tree
 

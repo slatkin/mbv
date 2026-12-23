@@ -68,10 +68,10 @@ mbv SHALL persist the Audiobookshelf API key only in Audiobookshelf's mode-`0600
 - **THEN** the diagnostic SHALL NOT contain the API key or the request's Authorization value
 
 ### Requirement: Configured Audiobookshelf initializes independently
-After TUI entry, mbv SHALL validate a configured Audiobookshelf Service through `/api/me` independently of every other Service. It SHALL expose Connecting while validation is pending, Ready with the authenticated user after success, Needs authentication after explicit credential rejection, and Unavailable after connectivity or server failure.
+After the Client starts, mbv SHALL validate a configured Audiobookshelf Service through `/api/me` independently of every other Service. It SHALL expose Connecting while validation is pending, Ready with the authenticated user after success, Needs authentication after explicit credential rejection, and Unavailable after connectivity or server failure.
 
 #### Scenario: Persisted Audiobookshelf setup connects
-- **WHEN** the TUI starts with a configured Audiobookshelf Service whose `/api/me` request succeeds
+- **WHEN** the Client starts with a configured Audiobookshelf Service whose `/api/me` request succeeds
 - **THEN** Audiobookshelf SHALL transition through Connecting to Ready
 - **THEN** its runtime identity SHALL identify the authenticated server and user
 

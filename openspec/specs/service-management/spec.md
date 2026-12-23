@@ -151,5 +151,5 @@ Any change of a Remote Service's server URL SHALL be a Service replacement, and 
 - **WHEN** the user confirms Emby Service removal
 - **THEN** mbv SHALL delete the Emby setup and credential
 - **THEN** it SHALL clear Emby-owned local state and show Emby as Not configured
-- **THEN** the TUI and Feeds Service SHALL remain usable
+- **THEN** the Client and Feeds Service SHALL remain usable
 

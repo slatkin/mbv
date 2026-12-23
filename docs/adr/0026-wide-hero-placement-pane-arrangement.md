@@ -44,7 +44,7 @@ role-named geometry without re-splitting rectangles.
 Pane focus remains browser focus versus structured-workspace focus, independent
 of physical side. Enter/Esc transitions, key dispatch, typed requests, and
 pointer targets do not change. The
-[right-panel-arrangements](../../openspec/specs/right-panel-arrangements/spec.md) spec holds the
+[gui-client](../../openspec/specs/gui-client/spec.md) spec holds the
 resulting arrangement.
 
 ## Considered options

@@ -16,17 +16,15 @@ behaves as one consistent modal surface across every view that supports it.
 - [Queue list](../../../CONTEXT.md#queue-list)
 - [canonical-media-lists](../canonical-media-lists/spec.md)
 - [media-list-multi-select](../media-list-multi-select/spec.md)
-- [mouse-input](../mouse-input/spec.md)
 - [emby-favourites](../emby-favourites/spec.md)
 - [queue-content-shuffle](../queue-content-shuffle/spec.md)
-- [dimmed-backdrop-images](../dimmed-backdrop-images/spec.md)
 
 ## Requirements
 
 ### Requirement: Keyboard-triggered menu anchors to the selected item
 When the context menu is opened via the keyboard shortcut from Home, an Emby
 browse view, a Feeds list, an Audiobookshelf podcast or book list, or the
-queue, its position SHALL be derived from the fresh-frame screen rectangle of
+queue, its position SHALL be derived from the painted rectangle of
 the currently selected row or grid cell in the focused panel.
 
 The menu's right edge SHALL align with the selected item's right edge whenever
@@ -36,9 +34,7 @@ height fits below that edge in the containing panel. Otherwise it SHALL open
 upward with its bottom edge aligned to the selected item's bottom edge.
 
 After choosing the preferred position, the menu SHALL be clamped inside the
-containing panel when exact alignment would place it outside that panel. If the
-menu itself exceeds the available panel dimension, the panel edge SHALL win and
-the terminal renderer MAY clip the unavoidable overflow.
+containing panel when exact alignment would place it outside that panel.
 
 #### Scenario: Selected item near the top of the panel
 - **WHEN** the shortcut is pressed and the menu fits from the selected item's
@@ -83,37 +79,23 @@ When a context menu is opened by mouse, its anchor SHALL be the click position
 and SHALL NOT depend on selected-item geometry. Placement SHALL be recalculated
 while rendering and clamped to remain visible using the same bounds policy as a
 keyboard-triggered menu. Right-click SHALL open the context menu on every
-migrated interactive surface that paints a selectable row and has a
+surface that paints a selectable row and has a
 keyboard-triggered context menu, not only on a fixed subset of surfaces.
 
-The mounted destination parent SHALL own right-click gesture recognition, the
-click-position anchor, and menu delivery. For a canonical media-list row the
-embedded list control SHALL resolve which row was clicked; the parent SHALL NOT
-re-derive row coordinates to identify the target.
+The painted row SHALL name the item that was clicked. No code SHALL derive the
+target from coordinates.
 
 #### Scenario: Mouse-triggered menu opens
 - **WHEN** a selectable row on any surface with a keyboard context menu is
   right-clicked
-- **THEN** the mounted parent recognizes the right-click and opens the menu from
-  the click position rather than the selected item's keyboard anchor
-- **AND** for a canonical media-list the clicked row's identity comes from the
-  embedded list control while the anchor and open remain parent-owned
+- **THEN** the menu opens from the click position rather than the selected
+  item's keyboard anchor
 
-#### Scenario: Right-click parity across migrated surfaces
+#### Scenario: Right-click parity across surfaces
 - **WHEN** a surface supports opening its context menu by keyboard
 - **THEN** right-clicking a selectable row on that surface opens the same menu
   with the same entries
 - **AND** a surface with no keyboard context menu opens none on right-click
-
-### Requirement: Dim backdrop while the menu is open
-While the context menu is open, content behind it SHALL use the application's
-existing dim-backdrop treatment. Image rendering SHALL use the same half-block
-modal path selected by other dimmed modal surfaces.
-
-#### Scenario: Menu opens over visible content
-- **WHEN** the context menu opens by keyboard or mouse
-- **THEN** background text and images are dimmed for as long as the menu remains
-  open, while the menu itself remains undimmed
 
 ### Requirement: Open menu exclusively owns keyboard input
 While the context menu is open, it SHALL claim every keyboard event before all
@@ -137,21 +119,18 @@ the menu without acting. Every other key SHALL be swallowed.
 - **THEN** the menu closes and no entry's action executes
 
 #### Scenario: Another shortcut is pressed
-- **WHEN** any other key is pressed, including F1-F4, Ctrl+/, Tab, BackTab,
-  numeric tab selection, refresh, playback, or view-action keys
+- **WHEN** any other key is pressed, including tab selection, refresh, and
+  playback keys
 - **THEN** the key is swallowed and neither the underlying view nor another
   overlay changes
 
 ### Requirement: Only one modal surface is active
-The context menu SHALL NOT coexist with another modal or sidebar surface. A
-context-menu open request while another such surface is active SHALL do
-nothing. A mandatory modal activated asynchronously while the context menu is
-open SHALL close and replace the context menu before rendering or handling
-input.
+The context menu SHALL NOT coexist with another modal surface. A context-menu open request while
+another modal surface is active SHALL do nothing. A mandatory modal activated while the context menu
+is open SHALL close and replace the context menu.
 
 #### Scenario: Shortcut is pressed over an existing overlay
-- **WHEN** another modal or sidebar surface is active and the context-menu
-  shortcut is pressed
+- **WHEN** another modal surface is active and the context-menu shortcut is pressed
 - **THEN** no context menu opens and the existing surface remains active
 
 #### Scenario: Mandatory modal activates asynchronously
@@ -296,62 +275,3 @@ Watching, and a removable multi-selection SHALL add Remove.
 #### Scenario: Continue Watching multi-selection
 - **WHEN** two Continue Watching rows are selected and the user opens the context menu
 - **THEN** Remove is the last entry, after Mark unplayed
-
-### Requirement: Selector pills open no context menu
-Pills in a selector row SHALL NOT open a context menu. Examples are podcast
-show pills, feed subscription pills, Emby homevideos channel-group pills, and
-letter pills. A pill selects which rows the list shows. It is not a playable
-row.
-
-#### Scenario: Right-click a show pill
-- **WHEN** the user right-clicks a podcast show pill
-- **THEN** no context menu opens
-
-### Requirement: Right-click on the visual slot opens its menu
-
-A right-click inside the queue visual slot's image rectangle SHALL open the
-context menu at the click point, clamped inside the queue column, without
-moving panel focus. It SHALL NOT open while the slot is idle or hidden. The
-slot paints no selectable row and has no keyboard-triggered menu, so it is a
-deliberate pointer-only exception to the row right-click parity rule.
-
-#### Scenario: Right-click the visual slot image
-
-- **WHEN** the queue visual slot paints its image rectangle and the user
-  right-clicks inside it
-- **THEN** the menu SHALL open at the click point, clamped inside the queue
-  column
-
-#### Scenario: Right-click outside the image rectangle
-
-- **WHEN** the user right-clicks in the visual slot band outside the image
-  rectangle, such as the blank space beside a centered narrow image
-- **THEN** no menu SHALL open
-
-#### Scenario: Focus does not move
-
-- **WHEN** the Library panel holds focus and the user right-clicks the visual
-  slot image
-- **THEN** the menu SHALL open inside the queue column and the Library panel
-  SHALL keep focus
-
-#### Scenario: Slot hidden or idle
-
-- **WHEN** the visual slot is hidden or playback is idle
-- **THEN** a right-click on the slot region SHALL NOT open the menu
-
-### Requirement: The visual slot menu offers the other content and hide
-
-While the visual slot shows, its menu SHALL offer one entry selecting the
-content the image is not showing and one entry hiding the slot. Each entry
-SHALL perform the same transition as its keyboard action.
-
-#### Scenario: Artwork is showing
-
-- **WHEN** the visual slot shows artwork and the menu opens
-- **THEN** it SHALL offer the visualizer entry and the hide entry
-
-#### Scenario: Visualizer is showing
-
-- **WHEN** the visual slot shows the visualizer and the menu opens
-- **THEN** it SHALL offer the artwork entry and the hide entry

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines when this machine's local daemon starts, survives a TUI, and stops, including the
+Defines when this machine's local daemon starts, outlives its Clients, and stops, including the
 durability and targeting guarantees for coordinated shutdown.
 
 ## Related
@@ -21,36 +21,29 @@ durability and targeting guarantees for coordinated shutdown.
 
 ## Requirements
 
-### Requirement: Stay Alive is the sole configuration policy for TUI-exit lifetime
+### Requirement: Stay Alive is the sole configuration policy for Client-exit lifetime
 
 The `stay_alive` configuration setting SHALL be the only setting determining whether this
-machine's local daemon automatically outlives a TUI attached to it. No command-line flag
-SHALL enable Stay Alive. Explicit lifecycle controls such as `mbv -q`, tray Quit, and
-operating-system termination remain independent of this setting. Every TUI SHALL always reach
+machine's local daemon automatically outlives a Client attached to it. No command-line flag
+SHALL enable Stay Alive. Explicit lifecycle controls such as tray Quit and
+operating-system termination remain independent of this setting. Every Client SHALL always reach
 playback through this machine's local daemon; `stay_alive` SHALL decide only that daemon's
-lifetime, how many TUIs it admits, and whether its tray is forced on, never whether it exists.
+lifetime, how many Clients it admits, and whether its tray is forced on, never whether it exists.
 No other Client or Player-owner behaviour SHALL depend on `stay_alive`: in particular, playback
 route switching and system notifications SHALL behave the same whatever it is set to.
 
 #### Scenario: Stay Alive enabled
 
 - **WHEN** `stay_alive` is true and the user starts mbv with no local daemon running
-- **THEN** a local daemon SHALL own playback and the TUI SHALL attach to it
-- **THEN** quitting the TUI SHALL leave the daemon and playback running
+- **THEN** a local daemon SHALL own playback and the Client SHALL attach to it
+- **THEN** quitting the Client SHALL leave the daemon and playback running
 
 #### Scenario: Stay Alive disabled with no daemon running
 
 - **WHEN** `stay_alive` is false and no local daemon is running
-- **THEN** mbv SHALL start a local daemon that owns playback and the TUI SHALL attach to it
-- **THEN** the TUI process SHALL NOT own a Player
-- **THEN** quitting the TUI SHALL stop playback and leave no mbv-owned process running
-
-#### Scenario: Legacy daemon flag is rejected
-
-- **WHEN** the user invokes `mbv -d`
-- **THEN** mbv SHALL exit with guidance to enable `stay_alive` in configuration or the
-  settings overlay
-- **THEN** mbv SHALL NOT silently treat `-d` as an ordinary foreground invocation
+- **THEN** mbv SHALL start a local daemon that owns playback and the Client SHALL attach to it
+- **THEN** the Client process SHALL NOT own a Player
+- **THEN** quitting the Client SHALL stop playback and leave no mbv-owned process running
 
 #### Scenario: Switching away from the home link keeps local playback
 
@@ -58,62 +51,55 @@ route switching and system notifications SHALL behave the same whatever it is se
   true or false
 - **WHEN** the user switches the playback route to a direct remote, a Library route, or another
   daemon endpoint
-- **THEN** the TUI SHALL NOT stop the local daemon's playback
+- **THEN** the Client SHALL NOT stop the local daemon's playback
 - **THEN** returning to the local route SHALL show the local queue still playing, or finished
   if it ran out
 
-#### Scenario: Removed daemon-connect flag is rejected
-
-- **WHEN** the user invokes `mbv --connect-daemon <endpoint>`
-- **THEN** mbv SHALL exit with guidance naming the flag's removal and pointing at the automatic
-  local-Owner attach and the Sessions panel for reaching a remote Player owner
-- **THEN** mbv SHALL NOT silently treat the invocation as an ordinary local launch
-
 ### Requirement: Quitting with Stay Alive off stops this machine's local daemon
 
-A TUI whose launch lifecycle is attached to this machine's local daemon SHALL request
+A Client whose launch lifecycle is attached to this machine's local daemon SHALL request
 coordinated shutdown when it quits and `stay_alive` is false at that moment. The setting
 SHALL be read at quit time.
 
-The request SHALL target this machine's local daemon independently of the TUI's current
+The request SHALL target this machine's local daemon independently of the Client's current
 playback route. It SHALL never be forwarded to a current TCP or explicit Unix target.
 
 #### Scenario: Leftover daemon is cleared on next quit
 
 - **WHEN** a local daemon survives a previous session
 - **WHEN** the user starts mbv with `stay_alive` false and attaches to that daemon
-- **WHEN** the user quits the TUI
+- **WHEN** the user quits the Client
 - **THEN** the client SHALL obtain acceptance from that local daemon
 - **THEN** no local daemon or stale pid file SHALL remain afterward
 
 #### Scenario: Stay Alive toggled off during the session
 
-- **WHEN** a local-daemon TUI starts with `stay_alive` true
+- **WHEN** a local-daemon Client starts with `stay_alive` true
 - **WHEN** the user turns Stay Alive off and quits
 - **THEN** the client SHALL request coordinated shutdown from the local daemon
 
 #### Scenario: Stay Alive toggled on during the session
 
-- **WHEN** a local-daemon TUI starts or attaches with `stay_alive` false
+- **WHEN** a local-daemon Client starts or attaches with `stay_alive` false
 - **WHEN** the user turns Stay Alive on and quits
 - **THEN** the client SHALL disconnect normally and the local daemon SHALL keep running
 
-#### Scenario: TUI is currently routed to a remote daemon
+#### Scenario: Client is currently routed to a remote daemon
 
-- **WHEN** a TUI launched against this machine's local daemon is currently routed to a TCP
+- **WHEN** a Client launched against this machine's local daemon is currently routed to a TCP
   or explicit Unix daemon
-- **WHEN** the TUI quits with `stay_alive` false
-- **THEN** the TUI SHALL address the coordinated request to this machine's local daemon
+- **WHEN** the Client quits with `stay_alive` false
+- **THEN** the Client SHALL address the coordinated request to this machine's local daemon
 - **THEN** the current remote daemon SHALL receive no shutdown request and SHALL keep running
 
 #### Scenario: Home daemon cannot be reached
 
-- **WHEN** a local-daemon-launched TUI quits with `stay_alive` false
+- **WHEN** a local-daemon-launched Client quits with `stay_alive` false
 - **WHEN** this machine's local daemon cannot be reached or does not acknowledge within the
   bounded shutdown-request timeout
-- **THEN** the TUI SHALL finish exiting without sending the request to any other endpoint
+- **THEN** the Client SHALL finish exiting without sending the request to any other endpoint
 - **THEN** the user SHALL be told that the daemon may still be running and SHALL be given
-  `mbv -q` as recovery
+  the ways to stop it: the Tray's Quit item, or an end of the `mbv-owner` process
 
 ### Requirement: Accepted shutdown is unconditional
 
@@ -128,7 +114,7 @@ NOT defer for the last client or the end of the current track.
 
 #### Scenario: Other clients are attached
 
-- **WHEN** multiple TUIs are attached and one obtains shutdown acceptance
+- **WHEN** multiple Clients are attached and one obtains shutdown acceptance
 - **THEN** the daemon SHALL announce deliberate shutdown to every attached client
 - **THEN** every other client SHALL exit cleanly rather than report an unannounced loss
 
@@ -155,7 +141,7 @@ explicit Clear Queue action may do that.
 
 #### Scenario: Requester is routed away from the local daemon
 
-- **WHEN** the requesting TUI has not been receiving local-daemon queue broadcasts because
+- **WHEN** the requesting Client has not been receiving local-daemon queue broadcasts because
   it is currently routed elsewhere
 - **THEN** coordinated shutdown SHALL still persist the local daemon's current queue
 
@@ -191,7 +177,7 @@ shutdown: it SHALL persist its queue, stop playback, and exit.
 
 #### Scenario: Last client is lost with Stay Alive off
 
-- **WHEN** `stay_alive` is false and the daemon's last connected client is killed, its terminal is closed, or its connection otherwise drops
+- **WHEN** `stay_alive` is false and the daemon's last connected client is killed or its connection otherwise drops
 - **THEN** the daemon SHALL persist its queue, stop playback, and exit
 - **THEN** no mbv-owned process SHALL remain running
 
@@ -240,7 +226,7 @@ never ends because its last client left.
 #### Scenario: Stay Alive turned off after the daemon started with it on
 
 - **WHEN** the local daemon started while `stay_alive` was true
-- **WHEN** the user turns Stay Alive off and quits the TUI
+- **WHEN** the user turns Stay Alive off and quits the Client
 - **THEN** the daemon SHALL accept the coordinated shutdown request and exit
 
 #### Scenario: Consume setting changed during the session
@@ -251,13 +237,13 @@ never ends because its last client left.
 #### Scenario: Stay Alive turned on after the daemon started with it off
 
 - **WHEN** the local daemon started while `stay_alive` was false
-- **WHEN** the user turns Stay Alive on and quits the TUI
+- **WHEN** the user turns Stay Alive on and quits the Client
 - **THEN** the daemon SHALL keep running and playback SHALL continue
 
 ### Requirement: A shutting-down daemon admits no client
 
 Once the local daemon begins a shutdown, it SHALL refuse every new connection with a reason
-stating that it is shutting down, before any queue or playback state is sent. A TUI refused this
+stating that it is shutting down, before any queue or playback state is sent. A Client refused this
 way SHALL retry resolution for a bounded period and SHALL start a fresh local daemon once the old
 one has released the lock.
 
@@ -277,11 +263,11 @@ attached. Two exceptions apply. The GUI window the daemon itself started for an 
 progress SHALL be admitted once; any other Client connection during the launch SHALL still be refused. A
 local Owner action request (`owner-actions`) is not a client and SHALL be admitted.
 
-#### Scenario: Second terminal with Stay Alive off
+#### Scenario: Second Client with Stay Alive off
 
-- **WHEN** `stay_alive` is false, one TUI is attached, and the user starts mbv in another terminal
+- **WHEN** `stay_alive` is false, one Client is attached, and a second Client connects
 - **THEN** the daemon SHALL refuse the new connection with the exclusive-owner reason
-- **THEN** the first TUI SHALL remain attached and playback SHALL be unaffected
+- **THEN** the first Client SHALL remain attached and playback SHALL be unaffected
 
 #### Scenario: Packaged mbvd with Stay Alive off
 
@@ -291,20 +277,20 @@ local Owner action request (`owner-actions`) is not a client and SHALL be admitt
 
 #### Scenario: Stay Alive turned off with two clients attached
 
-- **WHEN** two TUIs are attached and the user turns Stay Alive off
-- **THEN** both TUIs SHALL remain attached
+- **WHEN** two Clients are attached and the user turns Stay Alive off
+- **THEN** both Clients SHALL remain attached
 - **THEN** a third connection attempt SHALL be refused with the exclusive-owner reason
 
 #### Scenario: Pin launch with Stay Alive off
 
-- **WHEN** `stay_alive` is false, one TUI is attached with no GUI window, and the user chooses
+- **WHEN** `stay_alive` is false, one Client is attached with no GUI window, and the user chooses
   **Pin** from the Tray
 - **THEN** the daemon SHALL admit the pinned GUI window it started
-- **THEN** a terminal mbv started by the user during the launch SHALL be refused with the
+- **THEN** any other Client that connects during the launch SHALL be refused with the
   exclusive-owner reason
 
 #### Scenario: `mbv --swap-panel` with Stay Alive off
 
-- **WHEN** `stay_alive` is false, one TUI is attached, and the user runs `mbv --swap-panel`
+- **WHEN** `stay_alive` is false, one Client is attached, and the user runs `mbv --swap-panel`
 - **THEN** the daemon SHALL admit the request and run the Pin action
 - **THEN** the request SHALL NOT count as a second attached client

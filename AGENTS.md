@@ -16,7 +16,7 @@ machine, and that process owns those (`CONTEXT.md`: *mbvd*, *Local process*).
 - **Services**: Emby, Audiobookshelf, Feeds
 - **Playback**: embedded mpv; Google Cast receivers and Emby Sessions are output projections of the Owner
 - **Clients**: the GUI Client (`mbv`, Dioxus Native over Blitz, ADR 0039), the default app
-- **No TUI**: this repository has no terminal UI. The former TUI Client is parked in its own repository (ADR 0046). Never design, plan, or keep parity for it. TUI text that remains in a spec or a doc is stale
+- **No TUI**: this repository has no terminal UI. The former TUI Client is parked in its own repository (ADR 0046). Never design, plan, or keep parity for it. A spec whose Purpose says "No Client in this repository presents this" is not a requirement. TUI-shaped code that remains in the shared crates is not a design input
 - **Owner program**: `mbv-owner`, the separate program that hosts the Owner process; no Client crate, terminal UI library, or GUI toolkit (ADR 0044)
 - **Client core**: `mbv-client-core`, the state and rules the GUI Client links (ADR 0043)
 - **Player owners**: the per-user Owner process (local) and the packaged `mbvd` daemon

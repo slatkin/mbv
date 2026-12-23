@@ -1,6 +1,9 @@
 # idle-feed-rotation Specification
 
 ## Purpose
+
+**No Client in this repository presents this.** The text below describes the retired terminal UI. Do not design, plan, or keep parity for it; `gui-client` holds the window's behaviour.
+
 TBD - created by archiving change idle-feed-rotation. Update Purpose after archive.
 
 ## Related
@@ -9,7 +12,6 @@ TBD - created by archiving change idle-feed-rotation. Update Purpose after archi
 - [Library playback panel](../../../CONTEXT.md#library-playback-panel)
 - [Session](../../../CONTEXT.md#session)
 - [queue-playback-panel](../queue-playback-panel/spec.md)
-- [panel-mode](../panel-mode/spec.md)
 
 ## Requirements
 

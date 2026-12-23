@@ -2,6 +2,8 @@
 
 ## Purpose
 
+**No Client in this repository presents this.** The text below describes the retired terminal UI. Do not design, plan, or keep parity for it; `gui-client` holds the window's behaviour.
+
 The embedded visualizer captures the audible default system output through PipeWire and renders a stereo vectorscope without changing playback routing.
 
 ## Related
@@ -12,7 +14,6 @@ The embedded visualizer captures the audible default system output through PipeW
 - [Direct remote control](../../../CONTEXT.md#direct-remote-control)
 - [Cast attachment](../../../CONTEXT.md#cast-attachment)
 - [queue-playback-panel](../queue-playback-panel/spec.md)
-- [queue-artwork-title-overlay](../queue-artwork-title-overlay/spec.md)
 - [context-menu](../context-menu/spec.md)
 
 ## Requirements

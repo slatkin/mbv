@@ -22,13 +22,6 @@ Lets the GUI Client present several Emby libraries of one collection type as one
 
 ## Requirements
 
-### Requirement: The TUI Client is unchanged
-The TUI Client SHALL keep one tab per Emby library and SHALL ignore the aggregation settings. Aggregation SHALL apply to the GUI Client only.
-
-#### Scenario: TUI ignores the settings
-- **WHEN** two Music libraries are visible and aggregation for Music is on
-- **THEN** the TUI shows one tab per library, as before this change
-
 ### Requirement: Aggregation settings per collection type
 Each Emby collection type's `[emby.<type>]` config section SHALL accept `aggregate_libraries` (a boolean, default on) and `aggregate_name` (text, default the collection type name). An absent or unreadable value SHALL take its default. The settings SHALL be written back with the other library settings. The old `[library.<type>]` section SHALL be read as a fallback, as the `service-library-config` spec states.
 

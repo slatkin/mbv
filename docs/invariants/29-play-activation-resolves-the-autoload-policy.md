@@ -3,8 +3,7 @@
 **Scope:** `select_item`, `play_tv_episode`, `play_autoloaded_siblings`,
 `play_autoloaded_containing_folder`, and `play_autoloaded_children`
 (`mbv_client_core::dispatch::navigation`); `home_play_target` and `play_home_cw_item`
-(`mbv_client_core::dispatch::home`); the `TvEpisodeActivate` and
-`EmbyLibraryActivate` arms in the TUI Client.
+(`mbv_client_core::dispatch::home`).
 
 ## The invariant
 
@@ -48,7 +47,7 @@ generic browser kept autoloading.
   returns `false` when the item names no containing item.
 - `home_play_target` and `play_home_cw_item` (the latter after refreshing the
   item) take that resolution before `play_item`, so a Home row autoloads its
-  container in both Clients. A resuming item still starts at its position,
+  container. A resuming item still starts at its position,
   because the queue's start item carries it.
 - `play_tv_episode` supplies the episode's season, resolved from the client
   core's cached series detail — the same cache the TV Workspace renders from — and

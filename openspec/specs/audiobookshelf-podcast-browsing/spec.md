@@ -104,10 +104,10 @@ mbv SHALL fetch Audiobookshelf podcast artwork through the configured Service cr
 
 #### Scenario: Show artwork is available
 - **WHEN** a visible podcast show has authenticated cover artwork
-- **THEN** mbv SHALL display it through the configured terminal image protocol and cache it under Service-qualified identity
+- **THEN** mbv SHALL display it and cache it under Service-qualified identity
 
 #### Scenario: Artwork is absent or images are disabled
-- **WHEN** a show has no cover or terminal images are disabled
+- **WHEN** a show has no cover
 - **THEN** the podcast browser SHALL remain fully usable with its text and placeholder presentation
 
 #### Scenario: Audiobookshelf server is replaced
@@ -235,7 +235,7 @@ placeholder stability, and the read-only Wide hero beside a single-column browse
 
 #### Scenario: Podcast library is displayed
 
-- **WHEN** an Audiobookshelf podcast library and the Feeds tab are displayed at the same terminal dimensions and image setting
+- **WHEN** an Audiobookshelf podcast library and the Feeds tab are displayed at the same window size
 - **THEN** both tabs SHALL use the same shared wide or non-Wide presentation for their available geometry
 - **THEN** the podcast tab SHALL render episode rows in the browser positions occupied by feed entries
 - **AND** the selected episode's hero SHALL occupy the Wide hero pane beside the single-column browser
@@ -256,12 +256,12 @@ placeholder stability, and the read-only Wide hero beside a single-column browse
 - **WHEN** the selected episode moves through the non-Wide browser
 - **THEN** the episode remains an ordinary selectable row and Enter plays it
 
-#### Scenario: Terminal width crosses the shared breakpoint
+#### Scenario: The window crosses the Wide boundary
 
 - **WHEN** the podcast tab crosses the shared width breakpoint
 - **THEN** it recomputes Wide versus non-Wide library presentation rather than changing a detail layout column count
 
-#### Scenario: Terminal height cannot fit the hero
+#### Scenario: The window is too short for the hero
 
 - **WHEN** the Wide hero cannot fit with a usable list
 - **THEN** the podcast tab uses the non-Wide presentation and the browser retains the available area

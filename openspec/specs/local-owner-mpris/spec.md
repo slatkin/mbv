@@ -51,7 +51,7 @@ A Client whose Player owner is the local Owner process SHALL NOT hold any MPRIS 
 
 #### Scenario: Two local Clients
 
-- **WHEN** a terminal Client and the pinned panel are both attached to the local Owner
+- **WHEN** two Clients are attached to the local Owner
 - **THEN** MPRIS consumers SHALL see one mbv player, published by the Owner
 
 ### Requirement: A Client that controls a remote Player owner publishes it

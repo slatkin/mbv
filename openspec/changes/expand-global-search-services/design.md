@@ -27,7 +27,6 @@ Constraints from the existing codebase:
 - Persistent search history or sticky Service scope across dismissals.
 - Keyboard shortcuts for the Service scope dropdown (pointer-only control in the mouse-first GUI).
 - Cross-Service relevance ranking (results are grouped by Service in canonical order).
-- Changing the retired TUI Search sidebar.
 
 ## Decisions
 

@@ -132,7 +132,7 @@ Pending intent presentation SHALL be distinct from confirmed playback state. The
 The guarded playback-intent behavior SHALL apply to playback controlled through the direct `mbvd` route. Local playback and attached Emby-session control SHALL retain their existing behavior.
 
 #### Scenario: Attached Emby session is controlled
-- **WHEN** the TUI controls an attached Emby session instead of direct `mbvd` playback
+- **WHEN** the Client controls an attached Emby session instead of direct `mbvd` playback
 - **THEN** the new daemon intent lifecycle and idempotency policy are not applied to that session command
 
 ### Requirement: Player-side mpv events are observed within a bounded latency

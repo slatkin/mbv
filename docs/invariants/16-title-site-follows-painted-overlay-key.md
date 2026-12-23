@@ -1,5 +1,8 @@
 # Invariant 16 — The title site is decided before the panel first displays
 
+**Status:** the window does not read this projection. The code stays in `mbv_client_core` and
+`mbv-images` as a TUI-shaped item. Do not design for it.
+
 ## The invariant
 
 The queue card's title site (`NowPlayingTitleSite`) is `Artwork` exactly when

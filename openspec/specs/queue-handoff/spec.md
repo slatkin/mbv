@@ -56,9 +56,9 @@ Take SHALL replace the local Owner queue with a copy of the peer queue and its Q
 
 Hand off SHALL need an active slot on the local Owner, and Take SHALL need an active slot on the peer. When the source snapshot has no active slot, the Client SHALL send nothing, SHALL change nothing on either Player owner, and SHALL report that nothing plays on the source.
 
-#### Scenario: Stale F3 row shows the peer playing
+#### Scenario: A stale target row shows the peer playing
 
-- **WHEN** the F3 row shows the peer playing, the user takes from it, and the peer snapshot has no active slot
+- **WHEN** the target row shows the peer playing, the user takes from it, and the peer snapshot has no active slot
 - **THEN** the Client SHALL report that nothing plays on the peer
 - **AND** neither queue nor playback SHALL change
 

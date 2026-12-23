@@ -24,11 +24,11 @@ notifications without polling or a new credential.
 
 ## Requirements
 
-### Requirement: Socket.IO connects only in the terminal UI process, tied to Audiobookshelf Service lifecycle
-The Audiobookshelf Socket.IO connection SHALL exist only in the interactive terminal UI process. It SHALL open when the Audiobookshelf Service becomes Ready, close and reopen on Service replacement, and close on Service removal. A Local daemon or packaged `mbvd` Player owner SHALL NOT open an Audiobookshelf Socket.IO connection.
+### Requirement: Socket.IO connects only in the Client process, tied to Audiobookshelf Service lifecycle
+The Audiobookshelf Socket.IO connection SHALL exist only in the Client process. It SHALL open when the Audiobookshelf Service becomes Ready, close and reopen on Service replacement, and close on Service removal. A Local daemon or packaged `mbvd` Player owner SHALL NOT open an Audiobookshelf Socket.IO connection.
 
 #### Scenario: Audiobookshelf Service becomes Ready
-- **WHEN** the Audiobookshelf Service transitions to Ready in the interactive process
+- **WHEN** the Audiobookshelf Service transitions to Ready in the Client process
 - **THEN** mbv SHALL open an Audiobookshelf Socket.IO connection
 
 #### Scenario: Audiobookshelf Service is replaced
@@ -56,7 +56,7 @@ mbv SHALL authenticate the Audiobookshelf Socket.IO connection by emitting the `
 - **THEN** mbv SHALL NOT clear the installed API key on this rejection alone
 
 ### Requirement: user_item_progress_updated merges into cached progress by provider-qualified identity
-On receiving `user_item_progress_updated`, mbv SHALL merge the event's progress data directly into cached Audiobookshelf episode browse progress for the matching `(libraryItemId, episodeId)`, scoped to the setup generation current when the event arrived, without an additional REST request. For queue progress, the terminal UI SHALL relay the event's progress to the local daemon, which SHALL apply it to its matching inactive queue slots and publish its resulting queue state; the terminal UI SHALL NOT write the progress into a queue slot itself.
+On receiving `user_item_progress_updated`, mbv SHALL merge the event's progress data directly into cached Audiobookshelf episode browse progress for the matching `(libraryItemId, episodeId)`, scoped to the setup generation current when the event arrived, without an additional REST request. For queue progress, the Client SHALL relay the event's progress to the local daemon, which SHALL apply it to its matching inactive queue slots and publish its resulting queue state; the Client SHALL NOT write the progress into a queue slot itself.
 
 #### Scenario: Event matches a browsed or queued episode
 - **WHEN** `user_item_progress_updated` identifies an episode currently displayed in browse state or present as an inactive queue slot
