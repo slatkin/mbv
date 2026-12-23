@@ -155,6 +155,27 @@ impl SubsonicMusicCache {
         })
     }
 
+    /// The album folder ids the cache holds an album row for under
+    /// `folder_id`: the folder's own rows in the album-only shape, whose one
+    /// implicit group is the folder, plus the rows of every group the folder's
+    /// `getIndexes` listing names. A group whose listing has not landed
+    /// contributes nothing, and no album belongs to a folder whose listing the
+    /// cache never read, so an album's folder is known only when a loaded
+    /// listing placed it there.
+    #[must_use]
+    pub(in crate::app) fn folder_album_ids(&self, folder_id: &str) -> Vec<String> {
+        let mut ids = Vec::new();
+        if let Some(listing) = self.groups.get(folder_id) {
+            ids.extend(listing.rows.iter().map(|row| row.id.clone()));
+        }
+        for entry in self.roots(folder_id).unwrap_or_default() {
+            if let Some(listing) = self.groups.get(&entry.id) {
+                ids.extend(listing.rows.iter().map(|row| row.id.clone()));
+            }
+        }
+        ids
+    }
+
     /// Take `rows` as the album rows of the listing keyed `listing`: a row
     /// replaces the one the same album had, and `group` is the group the
     /// listing's queue items name, absent in the album-only shape.

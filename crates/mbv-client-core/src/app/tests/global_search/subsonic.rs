@@ -1,0 +1,394 @@
+//! The Subsonic arm of Global Search's answers
+//! (`expand-global-search-services` task 3.3, design D3): how one folder's
+//! `search2` answer reads in the album-only shape against the `["group",
+//! "album"]` one, which artist rows the tag votes address, and how the folders'
+//! answers merge into one capped list.
+//!
+//! The mappers are pure, so these tests drive them with the answers a server
+//! would send and assert the rows a user would see. The multi-folder walk takes
+//! the request itself as a closure, so a failing folder is one the test decides
+//! to fail.
+
+use crate::app::dispatch::library::search::global::{
+    MAX_HITS_PER_SERVICE, map_subsonic_search2_hits, search_subsonic_folders,
+};
+use crate::app::music::music_key;
+use crate::app::tests::make_app_stub;
+use mbv_music_model::MusicAlbum;
+use mbv_queue::ServiceKind;
+use mbv_subsonic::{
+    IndexChild, MusicFolder, Search2Album, Search2Artist, Search2Song, SearchResult2, SubsonicError,
+};
+use mbv_ui_model::context_menu::FindInLibraryRequest;
+use std::collections::HashMap;
+
+fn search2_artist(id: &str, name: &str) -> Search2Artist {
+    Search2Artist {
+        id: id.into(),
+        name: Some(name.into()),
+    }
+}
+
+fn search2_album(
+    id: &str,
+    parent: Option<&str>,
+    title: &str,
+    artist: Option<&str>,
+) -> Search2Album {
+    Search2Album {
+        id: id.into(),
+        parent: parent.map(str::to_owned),
+        title: Some(title.into()),
+        album: None,
+        artist: artist.map(str::to_owned),
+    }
+}
+
+fn search2_song(id: &str, parent: Option<&str>, title: &str, artist: Option<&str>) -> Search2Song {
+    Search2Song {
+        id: id.into(),
+        parent: parent.map(str::to_owned),
+        title: Some(title.into()),
+        album: None,
+        artist: artist.map(str::to_owned),
+    }
+}
+
+/// Contract (design D3): a root folder a `search2` matched is an album in the
+/// album-only shape and never an artist, because the artist rows Find in
+/// Library addresses are tag-voted display names.
+#[test]
+fn subsonic_root_folders_read_as_artists_only_where_the_shape_says_so() {
+    let result = SearchResult2 {
+        artist: vec![search2_artist("root-1", "Blue Train")],
+        album: Vec::new(),
+        song: Vec::new(),
+    };
+
+    let group_hits = map_subsonic_search2_hits("folder-a", false, "blue", &[], &result);
+    assert!(
+        group_hits.is_empty(),
+        "a root folder is not an artist row: {group_hits:?}"
+    );
+
+    let album_only_hits = map_subsonic_search2_hits("folder-a", true, "blue", &[], &result);
+    assert_eq!(album_only_hits.len(), 1);
+    assert_eq!(album_only_hits[0].key, "sub:album:folder-a:root-1");
+    assert_eq!(album_only_hits[0].title, "Blue Train");
+    assert_eq!(album_only_hits[0].subtitle.as_deref(), Some("Album"));
+    assert_eq!(
+        album_only_hits[0].target,
+        FindInLibraryRequest::Subsonic {
+            library_id: "folder-a".into(),
+            group_id: None,
+            artist_name: None,
+            album_id: Some("root-1".into()),
+            track_id: None,
+        }
+    );
+}
+
+/// Contract (design D3): in the `["group", "album"]` shape an album is a folder
+/// inside the group folder its `parent` names, and the album-only shape's disc
+/// folders are never rows of their own.
+#[test]
+fn subsonic_album_rows_follow_the_folder_shape() {
+    let result = SearchResult2 {
+        artist: Vec::new(),
+        album: vec![search2_album(
+            "album-1",
+            Some("group-1"),
+            "Kind of Blue",
+            Some("Miles Davis"),
+        )],
+        song: Vec::new(),
+    };
+
+    let group_hits = map_subsonic_search2_hits("folder-a", false, "kind", &[], &result);
+    assert_eq!(group_hits.len(), 1);
+    assert_eq!(group_hits[0].key, "sub:album:folder-a:album-1");
+    assert_eq!(group_hits[0].title, "Kind of Blue");
+    assert_eq!(
+        group_hits[0].subtitle.as_deref(),
+        Some("Album · Miles Davis")
+    );
+    assert_eq!(
+        group_hits[0].target,
+        FindInLibraryRequest::Subsonic {
+            library_id: "folder-a".into(),
+            group_id: Some("group-1".into()),
+            artist_name: None,
+            album_id: Some("album-1".into()),
+            track_id: None,
+        }
+    );
+
+    // The same answer is a disc folder in the album-only shape: no row.
+    let album_only_hits = map_subsonic_search2_hits("folder-a", true, "kind", &[], &result);
+    assert!(album_only_hits.is_empty(), "a disc folder is not an album");
+}
+
+/// Contract (design D3): artist rows are the tag-voted names the cache holds and
+/// the `artist` tags the answer carries, once each case-insensitively.
+#[test]
+fn subsonic_artist_rows_come_from_tag_votes_and_tags() {
+    let result = SearchResult2 {
+        artist: Vec::new(),
+        album: vec![search2_album(
+            "album-1",
+            Some("group-1"),
+            "Kind of Blue",
+            Some("Miles Davis"),
+        )],
+        song: vec![search2_song(
+            "song-1",
+            Some("album-1"),
+            "So What",
+            Some("Miles Davis Quintet"),
+        )],
+    };
+    let cached = ["Miles Davis".to_owned(), "miles davis".to_owned()];
+
+    let hits = map_subsonic_search2_hits("folder-a", false, "miles", &cached, &result);
+
+    let artists: Vec<&mbv_ui_model::search_sidebar::GlobalSearchHit> = hits
+        .iter()
+        .filter(|hit| hit.subtitle.as_deref() == Some("Artist"))
+        .collect();
+    assert_eq!(artists.len(), 2, "artists: {artists:?}");
+    assert_eq!(artists[0].title, "Miles Davis");
+    assert_eq!(artists[0].key, "sub:artist:folder-a:miles davis");
+    assert_eq!(
+        artists[0].target,
+        FindInLibraryRequest::Subsonic {
+            library_id: "folder-a".into(),
+            group_id: None,
+            artist_name: Some("Miles Davis".into()),
+            album_id: None,
+            track_id: None,
+        }
+    );
+    assert_eq!(artists[1].title, "Miles Davis Quintet");
+}
+
+/// Contract (design D3): a track's album is the folder it sits in, never the ID3
+/// album id the folder view does not list.
+#[test]
+fn subsonic_track_rows_carry_the_folder_parent() {
+    let result = SearchResult2 {
+        artist: Vec::new(),
+        album: Vec::new(),
+        song: vec![search2_song(
+            "song-1",
+            Some("disc-2"),
+            "So What",
+            Some("Miles Davis"),
+        )],
+    };
+
+    let hits = map_subsonic_search2_hits("folder-a", false, "so what", &[], &result);
+
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].key, "sub:track:folder-a:song-1");
+    assert_eq!(hits[0].subtitle.as_deref(), Some("Track · Miles Davis"));
+    assert_eq!(
+        hits[0].target,
+        FindInLibraryRequest::Subsonic {
+            library_id: "folder-a".into(),
+            group_id: None,
+            artist_name: None,
+            album_id: Some("disc-2".into()),
+            track_id: Some("song-1".into()),
+        }
+    );
+}
+
+/// Contract (design D3): one folder's answer is capped at a Service's limit and
+/// holds each row key once.
+#[test]
+fn subsonic_hits_are_capped_and_deduplicated() {
+    let mut songs: Vec<Search2Song> = (0..MAX_HITS_PER_SERVICE + 5)
+        .map(|index| search2_song(&format!("song-{index}"), None, "Track", None))
+        .collect();
+    songs.push(search2_song("song-0", None, "Track", None));
+    let result = SearchResult2 {
+        artist: Vec::new(),
+        album: Vec::new(),
+        song: songs,
+    };
+
+    let hits = map_subsonic_search2_hits("folder-a", false, "track", &[], &result);
+
+    assert_eq!(hits.len(), MAX_HITS_PER_SERVICE);
+    let keys: std::collections::HashSet<&str> = hits.iter().map(|hit| hit.key.as_str()).collect();
+    assert_eq!(keys.len(), hits.len(), "every row key is unique");
+}
+
+/// One Music folder row, as `getMusicFolders` lists it.
+fn music_folder(id: &str) -> MusicFolder {
+    MusicFolder {
+        id: id.into(),
+        name: Some(id.into()),
+    }
+}
+
+/// One album row of an album-level listing, by its folder id and its name.
+fn album_row(id: &str, name: &str) -> MusicAlbum {
+    MusicAlbum {
+        id: id.into(),
+        name: name.into(),
+        artist: String::new(),
+        artist_refs: Vec::new(),
+        year: 0,
+        child_count: None,
+        cover_id: None,
+    }
+}
+
+/// One group entry of a folder's `getIndexes` listing: a folder the server
+/// reports albums for, so the `["group", "album"]` shape lists it as a group.
+fn index_group(id: &str) -> IndexChild {
+    IndexChild {
+        id: id.into(),
+        name: Some(id.into()),
+        cover_art: None,
+        album_count: Some(2),
+    }
+}
+
+/// No folder has voted an artist yet.
+fn no_cached_artists() -> HashMap<String, Vec<String>> {
+    HashMap::new()
+}
+
+/// Contract (design D3): the artist votes a folder's own albums carry answer
+/// under that folder alone. Two folders never share one, so folder B never
+/// names an artist only folder A's albums could land on, and a vote no loaded
+/// listing places in a folder answers nowhere at all.
+#[test]
+fn cached_subsonic_artists_stay_in_the_folder_that_listed_them() {
+    let mut app = make_app_stub();
+    app.subsonic_runtime.folders = vec![music_folder("folder-a"), music_folder("folder-b")];
+    // Folder A lists its albums in the album-only shape, whose one implicit
+    // group is the folder itself; folder B lists them in the `["group",
+    // "album"]` shape, under the group its `getIndexes` listing names.
+    app.subsonic_music.store_album_rows(
+        "folder-a".into(),
+        None,
+        vec![album_row("al-a", "First Album")],
+    );
+    app.subsonic_music
+        .store_roots("folder-b".into(), vec![index_group("group-b")]);
+    app.subsonic_music.store_album_rows(
+        "group-b".into(),
+        Some("group-b".into()),
+        vec![album_row("al-b", "Second Album")],
+    );
+    // An album no folder's loaded listing owns votes too, and is left out.
+    app.subsonic_music.store_album_rows(
+        "unowned-list".into(),
+        None,
+        vec![album_row("al-orphan", "Orphan Album")],
+    );
+    for (album_id, artist) in [
+        ("al-a", "Folder A Artist"),
+        ("al-b", "Folder B Artist"),
+        ("al-orphan", "Orphan Artist"),
+    ] {
+        app.album_artist_cache
+            .insert(music_key(ServiceKind::Subsonic, album_id), artist.into());
+    }
+
+    let by_folder = app.subsonic_cached_artists_by_folder();
+
+    assert_eq!(by_folder["folder-a"], ["Folder A Artist"]);
+    assert_eq!(by_folder["folder-b"], ["Folder B Artist"]);
+
+    let folders = vec![
+        ("folder-a".to_owned(), true),
+        ("folder-b".to_owned(), false),
+    ];
+    let hits = search_subsonic_folders("artist", &folders, &by_folder, |_folder_id| {
+        Ok(SearchResult2 {
+            artist: Vec::new(),
+            album: Vec::new(),
+            song: Vec::new(),
+        })
+    })
+    .expect("both folders answered");
+
+    let keys: Vec<&str> = hits.iter().map(|hit| hit.key.as_str()).collect();
+    assert_eq!(
+        keys,
+        [
+            "sub:artist:folder-a:folder a artist",
+            "sub:artist:folder-b:folder b artist"
+        ]
+    );
+}
+
+/// Contract (design D3): one folder failing leaves the folders that answered in
+/// the answer, so a single broken folder never empties the Service.
+#[test]
+fn subsonic_partial_failure_keeps_the_folders_that_answered() {
+    let folders = vec![("broken".to_owned(), false), ("working".to_owned(), false)];
+    let mut asked = Vec::new();
+
+    let hits = search_subsonic_folders("so what", &folders, &no_cached_artists(), |folder_id| {
+        asked.push(folder_id.to_owned());
+        if folder_id == "working" {
+            return Ok(SearchResult2 {
+                artist: Vec::new(),
+                album: Vec::new(),
+                song: vec![search2_song("song-1", Some("album-1"), "So What", None)],
+            });
+        }
+        Err(SubsonicError::Malformed {
+            detail: "boom".into(),
+        })
+    })
+    .expect("one folder answered");
+
+    assert_eq!(asked, ["broken", "working"]);
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].key, "sub:track:working:song-1");
+}
+
+/// Contract (design D3): an unreachable server ends the walk at once, so the
+/// remaining folders never stack one request bound each behind it.
+#[test]
+fn subsonic_unreachable_aborts_the_remaining_folders() {
+    let folders = vec![("first".to_owned(), false), ("second".to_owned(), false)];
+    let mut asked = Vec::new();
+
+    let result = search_subsonic_folders("so what", &folders, &no_cached_artists(), |folder_id| {
+        asked.push(folder_id.to_owned());
+        Err(SubsonicError::Unreachable)
+    });
+
+    assert_eq!(
+        result,
+        Err(SubsonicError::Unreachable.to_string()),
+        "the first failure is the answer"
+    );
+    assert_eq!(asked, ["first"]);
+}
+
+/// Contract (design D3): a rejected credential ends the walk at once too.
+#[test]
+fn subsonic_credential_rejection_aborts_the_remaining_folders() {
+    let folders = vec![("first".to_owned(), false), ("second".to_owned(), false)];
+    let mut asked = 0_usize;
+
+    let result = search_subsonic_folders("so what", &folders, &no_cached_artists(), |_folder_id| {
+        asked += 1;
+        Err(SubsonicError::CredentialRejected)
+    });
+
+    assert_eq!(
+        result,
+        Err(SubsonicError::CredentialRejected.to_string()),
+        "a rejected credential is the answer"
+    );
+    assert_eq!(asked, 1);
+}

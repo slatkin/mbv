@@ -73,8 +73,8 @@ fn emby_subtitle(item: &EmbyItem, episode_title: Option<&str>) -> String {
 /// and carry the group their queue items name.
 ///
 /// `search2.artist` never becomes an artist row: the artist rows Global Search
-/// addresses are the tag-voted display names `cached_artists` holds and the
-/// `artist` tags the answer carries, never a raw folder name.
+/// addresses are the tag-voted display names `cached_artists` holds for this
+/// folder and the `artist` tags the answer carries, never a raw folder name.
 #[must_use]
 pub(in crate::app) fn map_subsonic_search2_hits(
     folder_id: &str,
@@ -340,13 +340,18 @@ fn episode_hit(
 /// answer; an unreachable server or a rejected credential ends the walk at
 /// once, so the remaining folders never stack one bound each behind it.
 ///
+/// `cached_artists_by_folder` holds each folder's own tag-voted artist names.
+/// A folder reads only its own: the artists another folder listed belong to
+/// albums this folder cannot navigate to, so handing them to every folder
+/// would answer rows that folder's Find in Library cannot land.
+///
 /// # Errors
 ///
 /// Every listed folder failed. The first failure's message is the answer.
 pub(in crate::app) fn search_subsonic_folders<F>(
     query: &str,
     folders: &[(String, bool)],
-    cached_artists: &[String],
+    cached_artists_by_folder: &HashMap<String, Vec<String>>,
     mut fetch: F,
 ) -> Result<Vec<GlobalSearchHit>, String>
 where
@@ -362,6 +367,9 @@ where
         match fetch(folder_id) {
             Ok(result) => {
                 answered += 1;
+                let cached_artists = cached_artists_by_folder
+                    .get(folder_id)
+                    .map_or(&[][..], Vec::as_slice);
                 hits.extend(map_subsonic_search2_hits(
                     folder_id,
                     *album_only,
@@ -469,8 +477,11 @@ fn finish(
     Ok(dedupe_and_cap(hits))
 }
 
-/// `hits` with each row key kept once -- two folders can match the same artist
-/// -- and the Service's cap applied.
+/// `hits` with each row key kept once and the Service's cap applied. A key
+/// names the row's own identity -- the Service, the folder or library that
+/// answered it, and the item inside that one -- so two sources matching the
+/// same title keep both rows, and only a row the merged answer repeated
+/// verbatim collapses.
 fn dedupe_and_cap(hits: Vec<GlobalSearchHit>) -> Vec<GlobalSearchHit> {
     let mut seen = HashSet::new();
     let mut deduped: Vec<GlobalSearchHit> = hits

@@ -12,18 +12,19 @@ use super::browse::{
     retain_grouped_music_level_items,
 };
 use crate::app::App;
+use crate::app::music::music_key;
 use crate::app::{
     AlbumIndexState, AlbumSearchEntry, BrowseLevel, LibEvent, PAGE_SIZE, PREFETCH_AHEAD,
 };
 use mbv_audiobookshelf::AudiobookshelfClient;
 use mbv_config::{FeedSubscription, Service};
 use mbv_core::service_runtime::ServiceState;
-use mbv_queue::FeedEntry;
+use mbv_queue::{FeedEntry, ServiceKind};
 use mbv_ui_model::browse::{BrowseResting, ServerRows};
 use mbv_ui_model::context_menu::FindInLibraryRequest;
 use mbv_ui_model::feed_tab::FeedTabState;
 use mbv_ui_model::search_sidebar::{GlobalSearchHit, GlobalSearchResponse, SearchService};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 impl App {
     /// The Services Global Search can query right now, in the canonical order
@@ -205,7 +206,7 @@ impl App {
             self.send_global_search_response(query_id, SearchService::Subsonic, Ok(Vec::new()));
             return;
         }
-        let cached_artists = self.subsonic_cached_artists();
+        let cached_artists = self.subsonic_cached_artists_by_folder();
         let tx = self.channels.search_tx.clone();
         std::thread::spawn(move || {
             let result = search_subsonic_folders(&query, &folders, &cached_artists, |folder_id| {
@@ -245,15 +246,48 @@ impl App {
             .collect()
     }
 
-    /// The artist names the Music cache voted, which is what the artist rows of
-    /// every folder address: a Subsonic artist is a tag-voted display name, not
-    /// a folder the server lists.
-    fn subsonic_cached_artists(&self) -> Vec<String> {
-        self.album_artist_cache
+    /// The artist names the Music cache voted, per Music folder: what that
+    /// folder's artist rows address, since a Subsonic artist is a tag-voted
+    /// display name rather than a folder the server lists (design D3).
+    ///
+    /// A vote belongs to the folder that listed the album it voted on, so two
+    /// folders never share one: stamping every folder with every vote would
+    /// address `sub:artist:<folder>:<name>` rows that folder cannot navigate
+    /// to, and those rows would answer every matching query again in each
+    /// folder, crowding the Service's cap before the later folders run. An
+    /// album no loaded folder listing owns is left out for the same reason;
+    /// the `artist` tags the folder's own `search2` answer carries still name
+    /// its artists.
+    pub(in crate::app) fn subsonic_cached_artists_by_folder(&self) -> HashMap<String, Vec<String>> {
+        self.subsonic_runtime
+            .folders
             .iter()
-            .filter(|(key, _)| key.service == mbv_queue::ServiceKind::Subsonic)
-            .map(|(_, artist)| artist.clone())
+            .map(|folder| {
+                (
+                    folder.id.clone(),
+                    self.subsonic_folder_cached_artists(&folder.id),
+                )
+            })
             .collect()
+    }
+
+    /// The tag-voted artist names of the albums `folder_id` listed, once each
+    /// case-insensitively, in the order the cache voted them.
+    fn subsonic_folder_cached_artists(&self, folder_id: &str) -> Vec<String> {
+        let mut seen = HashSet::new();
+        let mut artists = Vec::new();
+        for album_id in self.subsonic_music.folder_album_ids(folder_id) {
+            let Some(artist) = self
+                .album_artist_cache
+                .get(&music_key(ServiceKind::Subsonic, &album_id))
+            else {
+                continue;
+            };
+            if seen.insert(artist.to_lowercase()) {
+                artists.push(artist.clone());
+            }
+        }
+        artists
     }
 
     /// The Audiobookshelf worker: one library search per configured library,
