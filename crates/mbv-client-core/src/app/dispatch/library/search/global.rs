@@ -70,7 +70,8 @@ fn emby_subtitle(item: &EmbyItem, episode_title: Option<&str>) -> String {
     }
 }
 
-/// One folder's `search2` answer as Global Search hits (design D3).
+/// One folder's `search2` answer as its row groups in display order: the
+/// artists, the albums, then the tracks (design D3).
 ///
 /// `album_only` selects how the answer's album list reads. In the album-only
 /// shape a root folder holds the albums themselves, so the `search2.artist`
@@ -82,33 +83,28 @@ fn emby_subtitle(item: &EmbyItem, episode_title: Option<&str>) -> String {
 /// `search2.artist` never becomes an artist row: the artist rows Global Search
 /// addresses are the tag-voted display names `cached_artists` holds for this
 /// folder and the `artist` tags the answer carries, never a raw folder name.
-///
-/// Each hit kind keeps its own share of the Service's cap, so a query that
-/// matches more cached artists than the cap still answers the folder's albums
-/// and tracks (see `quota_by_kind`).
 #[must_use]
-pub(in crate::app) fn map_subsonic_search2_hits(
+fn subsonic_kind_groups(
     folder_id: &str,
     album_only: bool,
     query: &str,
     cached_artists: &[String],
     result: &SearchResult2,
-) -> Vec<GlobalSearchHit> {
+) -> [Vec<GlobalSearchHit>; 3] {
     let query = query.trim().to_lowercase();
     if query.is_empty() {
-        return Vec::new();
+        return [Vec::new(), Vec::new(), Vec::new()];
     }
     let albums = if album_only {
         root_album_hits(folder_id, &result.artist)
     } else {
         folder_album_hits(folder_id, &result.album)
     };
-    let kinds = [
+    [
         artist_hits(folder_id, &query, cached_artists, result),
         albums,
         track_hits(folder_id, &result.song),
-    ];
-    dedupe_and_cap(quota_by_kind(kinds))
+    ]
 }
 
 /// The artist rows the answer names, once each: `cached_artists` (the names the
@@ -358,10 +354,13 @@ fn episode_hit(
 }
 
 /// Every listed folder's `search2` answer merged into one capped hit list
-/// (design D3). A folder that fails is logged and skipped while another one
-/// still answers, so one broken folder never empties the whole Service's
-/// answer; an unreachable server or a rejected credential ends the walk at
-/// once, so the remaining folders never stack one bound each behind it.
+/// (design D3). Every folder is asked, and the merged list keeps the row order
+/// artist, then album, then track, with each kind holding a share of the cap
+/// across the folders (see `merge_subsonic_folders`). A folder that fails is
+/// logged and skipped while another one still answers, so one broken folder
+/// never empties the whole Service's answer; an unreachable server or a
+/// rejected credential ends the walk at once, so the remaining folders never
+/// stack one bound each behind it.
 ///
 /// `cached_artists_by_folder` holds each folder's own tag-voted artist names.
 /// A folder reads only its own: the artists another folder listed belong to
@@ -387,7 +386,7 @@ where
             let cached_artists = cached_artists_by_folder
                 .get(folder_id)
                 .map_or(&[][..], Vec::as_slice);
-            Ok(map_subsonic_search2_hits(
+            Ok(subsonic_kind_groups(
                 folder_id,
                 *album_only,
                 query,
@@ -395,6 +394,7 @@ where
                 &result,
             ))
         },
+        merge_subsonic_folders,
         |error| {
             matches!(
                 error,
@@ -418,6 +418,12 @@ where
 /// failing library is logged and skipped, while an unavailable Service or a
 /// rejected credential ends the walk at once.
 ///
+/// Every library is asked, and the cap is shared round-robin over them, so a
+/// Books library with a full cap of hits no longer hides the Podcasts library's
+/// podcasts and episodes (PR 1165 review). One library can still take the whole
+/// cap when it alone answers, which is why each library's own answer is read up
+/// to the cap.
+///
 /// # Errors
 ///
 /// Every listed library failed. The first failure's message is the answer.
@@ -429,24 +435,18 @@ pub(in crate::app) fn search_audiobookshelf_libraries<F>(
 where
     F: FnMut(&str) -> Result<AudiobookshelfSearchResults, AudiobookshelfError>,
 {
-    // The cap counts rows, not keys, so a repeated key is dropped before it
-    // can spend a second slot on the same row.
-    let mut seen = HashSet::new();
     walk_service_sources(
         libraries,
         |(library_id, _)| {
             let results = fetch(library_id)?;
-            let hits = map_audiobookshelf_search_hits(
+            Ok(map_audiobookshelf_search_hits(
                 library_id,
                 &results,
                 cached_episodes,
                 MAX_HITS_PER_SERVICE,
-            );
-            Ok(hits
-                .into_iter()
-                .filter(|hit| seen.insert(hit.key.clone()))
-                .collect())
+            ))
         },
+        round_robin,
         |error: &AudiobookshelfError| {
             matches!(
                 error.class,
@@ -468,38 +468,43 @@ where
 }
 
 /// The walk every Service's Global Search answer takes over its own sources
-/// (design D3): ask each source in turn, map its answer into hits, and hold the
-/// merged list to the Service's cap. A source that fails is logged and skipped
-/// while another one still answers, so one broken source never empties the
-/// whole Service's answer; a failure `is_fatal` calls fatal ends the walk at
-/// once, so the remaining sources never stack one bound each behind it.
+/// (design D3): ask every source, and hand the answers that came back to
+/// `merge`, which orders them into the Service's one list. A source that fails
+/// is logged and skipped while another one still answers, so one broken source
+/// never empties the whole Service's answer; a failure `is_fatal` calls fatal
+/// ends the walk at once, so the remaining sources never stack one bound each
+/// behind it.
 ///
-/// `answer` is one source's request and the mapping of its reply;
-/// `log_failure` names that source the way the Service's own log line does.
+/// A full cap never ends the walk: a first source whose hits fill it must not
+/// hide the hits of the sources behind it, so `merge` shares the cap over every
+/// source that answered and `finish` holds the merged list to it (PR 1165
+/// review).
+///
+/// `answer` is one source's request and the mapping of its reply; `merge` turns
+/// the sources' answers into the Service's rows; `log_failure` names that
+/// source the way the Service's own log line does.
 ///
 /// # Errors
 ///
 /// Every source failed. The first failure's message is the answer.
-fn walk_service_sources<S, E>(
+fn walk_service_sources<S, E, T>(
     sources: &[S],
-    mut answer: impl FnMut(&S) -> Result<Vec<GlobalSearchHit>, E>,
+    mut answer: impl FnMut(&S) -> Result<T, E>,
+    merge: impl FnOnce(Vec<T>) -> Vec<GlobalSearchHit>,
     is_fatal: impl Fn(&E) -> bool,
     mut log_failure: impl FnMut(&S, &E),
 ) -> Result<Vec<GlobalSearchHit>, String>
 where
     E: ToString,
 {
-    let mut hits = Vec::new();
+    let mut answers = Vec::new();
     let mut failure = None;
     let mut answered = 0_usize;
     for source in sources {
-        if hits.len() >= MAX_HITS_PER_SERVICE {
-            break;
-        }
         match answer(source) {
             Ok(mapped) => {
                 answered += 1;
-                hits.extend(mapped);
+                answers.push(mapped);
             }
             Err(error) => {
                 log_failure(source, &error);
@@ -510,7 +515,51 @@ where
             }
         }
     }
-    finish(hits, answered, failure)
+    finish(merge(answers), answered, failure)
+}
+
+/// One row from each source in turn, so every source that answered holds a
+/// place in the Service's answer and a source with fewer rows hands the places
+/// it cannot fill to the sources that still have rows.
+fn round_robin(per_source: Vec<Vec<GlobalSearchHit>>) -> Vec<GlobalSearchHit> {
+    let mut queues: Vec<std::vec::IntoIter<GlobalSearchHit>> =
+        per_source.into_iter().map(Vec::into_iter).collect();
+    let mut merged = Vec::new();
+    loop {
+        let mut took = false;
+        for queue in &mut queues {
+            if let Some(hit) = queue.next() {
+                merged.push(hit);
+                took = true;
+            }
+        }
+        if !took {
+            return merged;
+        }
+    }
+}
+
+/// Every folder's row groups merged into the Service's one list (design D3):
+/// the artists, then the albums, then the tracks, each kind taking one folder's
+/// row after another's so a folder that answers early never hides a folder
+/// behind it.
+///
+/// Each kind keeps its own share of the cap, so a query that matches more
+/// cached artists than the cap still answers the folders' albums and tracks
+/// (see `quota_by_kind`).
+fn merge_subsonic_folders(per_folder: Vec<[Vec<GlobalSearchHit>; 3]>) -> Vec<GlobalSearchHit> {
+    let mut per_kind: [Vec<Vec<GlobalSearchHit>>; 3] = std::array::from_fn(|_| Vec::new());
+    for groups in per_folder {
+        for (kind, rows) in per_kind.iter_mut().zip(groups) {
+            kind.push(rows);
+        }
+    }
+    let [artists, albums, tracks] = per_kind;
+    quota_by_kind([
+        round_robin(artists),
+        round_robin(albums),
+        round_robin(tracks),
+    ])
 }
 
 /// The walk's answer: the hits one or more sources gave, or the first failure
@@ -534,9 +583,9 @@ fn finish(
 /// Each kind is deduplicated first, so a repeated row never spends a place, and
 /// then holds an equal share of [`MAX_HITS_PER_SERVICE`]. Every place a kind
 /// leaves empty goes to the kinds that still have rows, so a query matching
-/// more cached artists than the cap still answers the folder's albums and
-/// tracks instead of spending the whole dropdown on artists -- and a folder with
-/// few artists hands their share back to its albums and tracks (PR 1165 review).
+/// more cached artists than the cap still answers the folders' albums and
+/// tracks instead of spending the whole dropdown on artists -- and a kind with
+/// few rows hands its share back to the kinds that have more (PR 1165 review).
 fn quota_by_kind(kinds: [Vec<GlobalSearchHit>; 3]) -> Vec<GlobalSearchHit> {
     let kinds = kinds.map(dedupe);
     let share = MAX_HITS_PER_SERVICE / kinds.len();

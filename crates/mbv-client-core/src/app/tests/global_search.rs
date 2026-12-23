@@ -465,3 +465,38 @@ fn audiobookshelf_unavailable_aborts_the_remaining_libraries() {
     );
     assert_eq!(asked, 1);
 }
+
+/// Contract (design D3, PR 1165 review): a full cap in one library never ends
+/// the walk, so a Books library answering the whole cap no longer hides the
+/// Podcasts library's show. The merge shares the cap over both.
+#[test]
+fn audiobookshelf_a_full_first_library_does_not_hide_the_next() {
+    let libraries = vec![
+        ("lib-books".to_owned(), "book".to_owned()),
+        ("lib-podcasts".to_owned(), "podcast".to_owned()),
+    ];
+    let mut asked = Vec::new();
+
+    let hits = search_audiobookshelf_libraries(&libraries, &[], |library_id| {
+        asked.push(library_id.to_owned());
+        if library_id == "lib-podcasts" {
+            return Ok(AudiobookshelfSearchResults {
+                books: Vec::new(),
+                podcasts: vec![abs_show("show-1", "Show", Some(3))],
+                episodes: Vec::new(),
+            });
+        }
+        Ok(AudiobookshelfSearchResults {
+            books: (0..MAX_HITS_PER_SERVICE)
+                .map(|index| abs_book(&format!("book-{index}"), "Book", None))
+                .collect(),
+            podcasts: Vec::new(),
+            episodes: Vec::new(),
+        })
+    })
+    .expect("both libraries answered");
+
+    assert_eq!(asked, ["lib-books", "lib-podcasts"]);
+    assert_eq!(hits.len(), MAX_HITS_PER_SERVICE);
+    assert_eq!(hits[1].key, "abs:show:lib-podcasts:show-1");
+}

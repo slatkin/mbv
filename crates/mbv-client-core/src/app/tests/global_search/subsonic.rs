@@ -10,7 +10,7 @@
 //! to fail.
 
 use crate::app::dispatch::library::search::global::{
-    MAX_HITS_PER_SERVICE, map_subsonic_search2_hits, search_subsonic_folders,
+    MAX_HITS_PER_SERVICE, search_subsonic_folders,
 };
 use crate::app::music::music_key;
 use crate::app::tests::make_app_stub;
@@ -20,6 +20,7 @@ use mbv_subsonic::{
     IndexChild, MusicFolder, Search2Album, Search2Artist, Search2Song, SearchResult2, SubsonicError,
 };
 use mbv_ui_model::context_menu::FindInLibraryRequest;
+use mbv_ui_model::search_sidebar::GlobalSearchHit;
 use std::collections::HashMap;
 
 fn search2_artist(id: &str, name: &str) -> Search2Artist {
@@ -54,6 +55,25 @@ fn search2_song(id: &str, parent: Option<&str>, title: &str, artist: Option<&str
     }
 }
 
+/// One folder's `search2` answer as Global Search paints it: the walk over that
+/// one folder, so a folder's layout rule is read through the same kind shares
+/// and cap the Service's answer takes.
+fn one_folder_hits(
+    folder_id: &str,
+    album_only: bool,
+    query: &str,
+    cached_artists: &[String],
+    result: &SearchResult2,
+) -> Vec<GlobalSearchHit> {
+    let folders = vec![(folder_id.to_owned(), album_only)];
+    let mut artists_by_folder = HashMap::new();
+    artists_by_folder.insert(folder_id.to_owned(), cached_artists.to_vec());
+    search_subsonic_folders(query, &folders, &artists_by_folder, |_folder_id| {
+        Ok(result.clone())
+    })
+    .expect("the one folder answered")
+}
+
 /// Contract (design D3): a root folder a `search2` matched is an album in the
 /// album-only shape and never an artist, because the artist rows Find in
 /// Library addresses are tag-voted display names.
@@ -65,13 +85,13 @@ fn subsonic_root_folders_read_as_artists_only_where_the_shape_says_so() {
         song: Vec::new(),
     };
 
-    let group_hits = map_subsonic_search2_hits("folder-a", false, "blue", &[], &result);
+    let group_hits = one_folder_hits("folder-a", false, "blue", &[], &result);
     assert!(
         group_hits.is_empty(),
         "a root folder is not an artist row: {group_hits:?}"
     );
 
-    let album_only_hits = map_subsonic_search2_hits("folder-a", true, "blue", &[], &result);
+    let album_only_hits = one_folder_hits("folder-a", true, "blue", &[], &result);
     assert_eq!(album_only_hits.len(), 1);
     assert_eq!(album_only_hits[0].key, "sub:album:folder-a:root-1");
     assert_eq!(album_only_hits[0].title, "Blue Train");
@@ -104,7 +124,7 @@ fn subsonic_album_rows_follow_the_folder_shape() {
         song: Vec::new(),
     };
 
-    let group_hits = map_subsonic_search2_hits("folder-a", false, "kind", &[], &result);
+    let group_hits = one_folder_hits("folder-a", false, "kind", &[], &result);
     assert_eq!(group_hits.len(), 1);
     assert_eq!(group_hits[0].key, "sub:album:folder-a:album-1");
     assert_eq!(group_hits[0].title, "Kind of Blue");
@@ -124,7 +144,7 @@ fn subsonic_album_rows_follow_the_folder_shape() {
     );
 
     // The same answer is a disc folder in the album-only shape: no row.
-    let album_only_hits = map_subsonic_search2_hits("folder-a", true, "kind", &[], &result);
+    let album_only_hits = one_folder_hits("folder-a", true, "kind", &[], &result);
     assert!(album_only_hits.is_empty(), "a disc folder is not an album");
 }
 
@@ -149,7 +169,7 @@ fn subsonic_artist_rows_come_from_tag_votes_and_tags() {
     };
     let cached = ["Miles Davis".to_owned(), "miles davis".to_owned()];
 
-    let hits = map_subsonic_search2_hits("folder-a", false, "miles", &cached, &result);
+    let hits = one_folder_hits("folder-a", false, "miles", &cached, &result);
 
     let artists: Vec<&mbv_ui_model::search_sidebar::GlobalSearchHit> = hits
         .iter()
@@ -186,7 +206,7 @@ fn subsonic_track_rows_carry_the_folder_parent() {
         )],
     };
 
-    let hits = map_subsonic_search2_hits("folder-a", false, "so what", &[], &result);
+    let hits = one_folder_hits("folder-a", false, "so what", &[], &result);
 
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].key, "sub:track:folder-a:song-1");
@@ -217,7 +237,7 @@ fn subsonic_hits_are_capped_and_deduplicated() {
         song: songs,
     };
 
-    let hits = map_subsonic_search2_hits("folder-a", false, "track", &[], &result);
+    let hits = one_folder_hits("folder-a", false, "track", &[], &result);
 
     assert_eq!(hits.len(), MAX_HITS_PER_SERVICE);
     let keys: std::collections::HashSet<&str> = hits.iter().map(|hit| hit.key.as_str()).collect();
@@ -238,7 +258,7 @@ fn subsonic_artist_flood_leaves_room_for_albums_and_tracks() {
         song: vec![search2_song("song-1", Some("album-1"), "The Track", None)],
     };
 
-    let hits = map_subsonic_search2_hits("folder-a", false, "the", &cached, &result);
+    let hits = one_folder_hits("folder-a", false, "the", &cached, &result);
 
     assert_eq!(hits.len(), MAX_HITS_PER_SERVICE);
     assert_eq!(hits[0].subtitle.as_deref(), Some("Artist"));
@@ -421,4 +441,39 @@ fn subsonic_credential_rejection_aborts_the_remaining_folders() {
         "a rejected credential is the answer"
     );
     assert_eq!(asked, 1);
+}
+
+/// Contract (design D3, PR 1165 review): a full cap in one folder never ends
+/// the walk, so the folder behind it still answers. The merged list keeps the
+/// kind order, so the later folder's album leads that folder's tracks.
+#[test]
+fn subsonic_a_full_first_folder_does_not_hide_the_next() {
+    let folders = vec![
+        ("folder-full".to_owned(), false),
+        ("folder-later".to_owned(), false),
+    ];
+    let mut asked = Vec::new();
+
+    let hits = search_subsonic_folders("the", &folders, &no_cached_artists(), |folder_id| {
+        asked.push(folder_id.to_owned());
+        if folder_id == "folder-later" {
+            return Ok(SearchResult2 {
+                artist: Vec::new(),
+                album: vec![search2_album("album-1", Some("group-1"), "The Album", None)],
+                song: Vec::new(),
+            });
+        }
+        Ok(SearchResult2 {
+            artist: Vec::new(),
+            album: Vec::new(),
+            song: (0..MAX_HITS_PER_SERVICE)
+                .map(|index| search2_song(&format!("song-{index}"), None, "The Track", None))
+                .collect(),
+        })
+    })
+    .expect("both folders answered");
+
+    assert_eq!(asked, ["folder-full", "folder-later"]);
+    assert_eq!(hits.len(), MAX_HITS_PER_SERVICE);
+    assert_eq!(hits[0].key, "sub:album:folder-later:album-1");
 }
