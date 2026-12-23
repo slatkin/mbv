@@ -32,12 +32,14 @@ use dioxus_native::prelude::*;
 use mbv_ui_model::search_sidebar::{SearchScope, SearchService};
 
 use crate::bridge::frame::list::{GuiListFrame, GuiRowKey, GuiRowRole};
+use crate::gui_core::GuiCore;
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook};
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
 use crate::window::components::list::LibraryListView;
 use crate::window::components::list::library::library_list_content_height;
+use crate::window::components::list::viewport::reset_scroll_top;
 use crate::window::components::popup::PopupPlacement;
 use crate::window::components::popup::menu::entry::{MenuEntry, MenuFlag, MenuMark, MenuScope};
 use crate::window::components::popup::menu::{Menu, MenuLook};
@@ -138,6 +140,24 @@ pub fn LibrarySearchControl() -> Element {
         };
         pick_lists.select(&frame.id, held.map(GuiRowKey::new));
     });
+
+    // A new result set opens the dropdown at its first row (bug: the dropdown
+    // opened scrolled away from the top): a new query, or a new Scope, asks for
+    // rows the set before it names nothing of, so the results' scroll goes back
+    // to the top and the highlight falls to the landed frame's first `Leaf`
+    // through the effect above. A Service that answers late is no new set: its
+    // rows join the set the live query already holds. The read is the query and
+    // the Scope alone, so an arrow's highlight write — which lands on the same
+    // search store — resets nothing.
+    let reset_library = library.clone();
+    let reset_lists = lists.clone();
+    use_effect(use_reactive(
+        &(query.clone(), search_state.scope),
+        move |_result_set| {
+            reset_library.set_search_highlight(None);
+            reset_scroll_top(reset_lists.store(&GuiCore::gui_search_list_id()));
+        },
+    ));
 
     // The Library section's Search facts (change `expand-global-search-services`
     // design D5): the Services the core lets the Search ask, the epoch a result
@@ -470,6 +490,11 @@ fn paint_search_field(library: &LibraryState, query: &str) -> Element {
 /// stacks at `z-index: 35`, above the Queue stage's top layer (`z-30`) its
 /// results overlap, and below the toast stack (`40`).
 ///
+/// The list keeps its pick in view instead of resting it at the viewport's top
+/// edge (design D11): the pick here is the field's highlight, which walks the
+/// rows a step at a time, so the dropdown opens on its first row and an arrow
+/// that stays inside the card moves no offset.
+///
 /// The card hangs from the control's trailing edge and keeps a 320 px floor
 /// (change `expand-global-search-services` design D5): a result's title,
 /// subtitle, and Group heading are wider than the 220 px combo, so a card cut
@@ -483,7 +508,7 @@ fn paint_search_results(list: &SectionRef<GuiListFrame>) -> Element {
             style: "right: 0; min-width: 320px; top: calc(100% + 4px); height: {height}px; overflow: hidden; z-index: 35; {SEARCH_CARD_STYLE}",
             "data-library-search-results": "",
             role: "listbox",
-            LibraryListView { section: list.clone() }
+            LibraryListView { section: list.clone(), keep_pick_in_view: true }
         }
     }
 }

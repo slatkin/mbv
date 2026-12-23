@@ -33,10 +33,19 @@ use crate::bridge::frame::list::{
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
+use crate::window::components::list::viewport::{ListMove, ListScroll};
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::sections::{SectionRef, Sections};
 use crate::window::test_fixture::{MountedBoxes, marked_texts, marked_values};
+
+/// The results list's identity: the id the core mints for the Search results
+/// frame (`gui_core::gui_library::search::neutral`).
+const RESULTS_LIST: &str = "search";
+
+/// The hits the long results body carries: enough rows that the dropdown's
+/// scroller holds a range to scroll.
+const LONG_RESULT_HITS: usize = 20;
 
 /// The context handles the root hands the test: the Library store, the section
 /// store the test writes the core's frames through, and the conditional-mount
@@ -45,6 +54,7 @@ struct Handles {
     state: LibraryState,
     sections: Sections,
     show: Signal<bool>,
+    lists: ListStates,
 }
 
 /// The harness's props: the mock core sender and the handle the test reads the
@@ -65,7 +75,9 @@ fn control_app(props: FixtureProps) -> Element {
     // command; the field's own sends are the state layer's contracts
     // (`window/library/search/tests.rs`).
     let lists = use_hook(ListStates::new);
-    provide_context(lists);
+    provide_context(lists.clone());
+    // The handle the tests read the results list's scroll store through.
+    let lists_handle = lists.clone();
     let list_sender = sender.clone();
     provide_context(CoreLink::new(list_sender));
     // The section store the Search facts ride: the Library store holds it, and
@@ -89,6 +101,7 @@ fn control_app(props: FixtureProps) -> Element {
         state,
         sections: section_handle,
         show,
+        lists: lists_handle,
     });
     if show.cloned() {
         rsx! {
@@ -204,11 +217,28 @@ fn grouped_results() -> GuiListFrame {
     }
 }
 
+/// A results frame of one Group heading over [`LONG_RESULT_HITS`] hits keyed by
+/// `prefix`: a body long enough that the dropdown scrolls inside its box, and a
+/// body a new query lands beside the one before it.
+fn long_results(prefix: &str) -> GuiListFrame {
+    let mut rows = vec![row("group:music", GuiRowRole::Heading, "Music")];
+    rows.extend(
+        (0..LONG_RESULT_HITS)
+            .map(|index| row(&format!("result:{prefix}-{index}"), GuiRowRole::Leaf, "Hit")),
+    );
+    GuiListFrame {
+        rows: rows.into(),
+        ..grouped_results()
+    }
+}
+
 struct Fixture {
     doc: DioxusDocument,
     state: LibraryState,
     sections: Sections,
     show: Signal<bool>,
+    /// The window's list state, which holds the results list's scroll store.
+    lists: ListStates,
     /// The mock core channel's receiver: held so the link's sends land, and
     /// drained by the tests that assert a write sends nothing.
     receiver: mpsc::Receiver<CoreInput>,
@@ -262,6 +292,20 @@ impl Fixture {
     fn lay_out(&mut self) {
         self.doc.lay_out();
         self.poll_until_idle();
+    }
+
+    /// The results list's scroll position, as the window holds it.
+    fn results_scroll(&self) -> ListScroll {
+        self.lists.scroll(&GuiListId::new(RESULTS_LIST))
+    }
+
+    /// Scroll the results list to its last row, as the End key over the dropdown
+    /// does.
+    fn scroll_results_to_end(&mut self) {
+        let lists = self.lists.clone();
+        self.in_runtime(move || {
+            lists.step_painted(&GuiListId::new(RESULTS_LIST), ListMove::End);
+        });
     }
 }
 
@@ -328,6 +372,7 @@ fn built() -> Fixture {
         state,
         sections,
         show,
+        lists,
     } = handle
         .borrow_mut()
         .take()
@@ -337,6 +382,7 @@ fn built() -> Fixture {
         state,
         sections,
         show,
+        lists,
         receiver,
     };
     fixture.poll_until_idle();
@@ -589,6 +635,32 @@ fn grouped_results_highlight_their_first_leaf() {
         marked_values(&fixture.doc, "data-list-selected", "data-list-row"),
         ["leaf"],
         "the picked row is a result, never the heading above it"
+    );
+}
+
+/// Contract (bug: the results dropdown opened scrolled away from its first row):
+/// a new result set — a new query, or a new Scope — asks for rows the set before
+/// it names nothing of, so the results list goes back to its first row instead of
+/// keeping the offset the user left on the old set.
+#[test]
+fn a_new_result_set_resets_the_results_scroll_to_the_top() {
+    let mut fixture = built();
+    fixture.write_section(library_section(two_services()));
+    fixture.write_search(long_results("first"));
+    let state = fixture.state.clone();
+    fixture.in_runtime(move || state.expand_search());
+    fixture.lay_out();
+    fixture.scroll_results_to_end();
+
+    let state = fixture.state.clone();
+    fixture.in_runtime(move || state.set_search_query("second".to_owned()));
+    fixture.write_search(long_results("second"));
+    fixture.lay_out();
+
+    assert_eq!(
+        fixture.results_scroll().scroll_top,
+        0.0,
+        "a new result set opens the dropdown at its first row"
     );
 }
 

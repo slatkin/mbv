@@ -120,8 +120,18 @@ pub fn library_list_content_height(frame: &GuiListFrame) -> f32 {
 /// `drag` makes the level an `Enqueue` drag source (`gui-native-drag-and-drop`
 /// design D3): the Library panel passes it to the list it paints, and the Search
 /// results list passes nothing, so its rows arm no drag.
+///
+/// `keep_pick_in_view` says the list's pick is the window's own highlight
+/// rather than a core navigation: the shell then moves the offset only when the
+/// picked row leaves the viewport, instead of resting it at the viewport's top
+/// edge. The Search results list passes it, because the row its pick names
+/// moves a step at a time down a dropdown that opens at its first row.
 #[component]
-pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag: bool) -> Element {
+pub fn LibraryListView(
+    section: SectionRef<GuiListFrame>,
+    #[props(default)] drag: bool,
+    #[props(default)] keep_pick_in_view: bool,
+) -> Element {
     let states = consume_context::<ListStates>();
     let link = consume_context::<CoreLink>();
     let frame = &*section;
@@ -277,6 +287,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag
         on_measure,
         on_scroll,
         report_rows_in_view: reports_art,
+        keep_pick_in_view,
     };
 
     // The rail (design D6): a name-sorted list's letters, each anchored on its

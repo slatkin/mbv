@@ -103,6 +103,10 @@ pub struct ViewportWiring<'a, S: ListSource> {
     pub on_scroll: Callback<f32>,
     /// Whether the list reports its rows in view to the core, through its sink.
     pub report_rows_in_view: bool,
+    /// Whether the list's pick is kept in the viewport rather than rested at its
+    /// top edge: the pick is a navigation's row on a Library destination, and
+    /// the window's own highlight on the Search results.
+    pub keep_pick_in_view: bool,
     /// The content's slide while rows above shrink out.
     pub collapse: Collapse,
 }

@@ -153,6 +153,7 @@ pub(super) fn use_reveal_on_resize<S: ListSource>(
         pick_span(rows, layout, wiring.source),
         wiring.scroll.viewport_height > 0.0,
         pressed,
+        wiring.keep_pick_in_view,
     );
     (measured, content)
 }
@@ -209,19 +210,23 @@ fn pick_span<S: ListSource>(
 /// sit far below the window, and nothing else scrolls to it. A pick the user's
 /// own press on the row moved is no navigation — the row the press found stays
 /// where it is — so the shell passes the row a pointer last pressed, and the
-/// reveal writes nothing while the pick names it. The reveal waits for the
-/// viewport's measurement and for the row to exist. While the user has not
-/// scrolled, a change of the row's place — rows landing above it as pages load —
-/// scrolls to it again; once the offset differs from the one this hook wrote,
-/// the user owns the scroll and the hook leaves it alone. `place` is the list's
-/// identity and painted height, which the effect needs fresh because its
-/// closure is not renewed.
+/// reveal writes nothing while the pick names it. A pick the window's own
+/// highlight moved (`keep_in_view`) is no navigation either: the row must stay
+/// visible, but the list keeps the offset it has, so a dropdown opens on its
+/// first row and an arrow that stays in the viewport moves nothing. The reveal
+/// waits for the viewport's measurement and for the row to exist. While the
+/// user has not scrolled, a change of the row's place — rows landing above it as
+/// pages load — scrolls to it again; once the offset differs from the one this
+/// hook wrote, the user owns the scroll and the hook leaves it alone. `place` is
+/// the list's identity and painted height, which the effect needs fresh because
+/// its closure is not renewed.
 fn use_pick_reveal<Key: Clone + PartialEq + 'static>(
     store: Signal<ListScroll>,
     place: (String, f32),
     pick: Option<(Key, (f32, f32))>,
     measured: bool,
     pressed: Signal<Option<Key>>,
+    keep_in_view: bool,
 ) {
     let mut shown: Signal<Option<(String, Key, f32)>> = use_signal(|| None);
     use_effect(use_reactive(
@@ -248,7 +253,12 @@ fn use_pick_reveal<Key: Clone + PartialEq + 'static>(
             {
                 return;
             }
-            let written = scroll_span_to_top(store, total, span);
+            let written = if keep_in_view {
+                reveal_span(store, total, span);
+                store.peek().scroll_top
+            } else {
+                scroll_span_to_top(store, total, span)
+            };
             shown.set(Some((list, key, written)));
         },
     ));

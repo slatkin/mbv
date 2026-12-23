@@ -300,6 +300,7 @@ pub(crate) fn SnapcastView(
         on_measure,
         on_scroll,
         report_rows_in_view: false,
+        keep_pick_in_view: false,
     };
 
     let menu = picker
