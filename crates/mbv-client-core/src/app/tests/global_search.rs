@@ -239,6 +239,33 @@ fn emby_search_hits_name_their_kind_and_context() {
     );
 }
 
+/// Contract (PR 1165 review): a track hit names the album its track sits on
+/// before its artist, so one track title by one artist on two albums is two rows
+/// a reader can tell apart.
+#[test]
+fn emby_track_hits_name_the_album_so_same_titled_tracks_differ() {
+    let mut kind_of_blue = emby_item("au-1", "So What", "Audio");
+    kind_of_blue.artist = "Miles Davis".into();
+    kind_of_blue.album = "Kind of Blue".into();
+    let mut bitches_brew = emby_item("au-2", "So What", "Audio");
+    bitches_brew.artist = "Miles Davis".into();
+    bitches_brew.album = "Bitches Brew".into();
+
+    let hits = map_emby_search_hits(vec![kind_of_blue, bitches_brew], "so what");
+
+    let subtitles: Vec<&str> = hits
+        .iter()
+        .filter_map(|hit| hit.subtitle.as_deref())
+        .collect();
+    assert_eq!(
+        subtitles,
+        [
+            "Track · Kind of Blue · Miles Davis",
+            "Track · Bitches Brew · Miles Davis"
+        ]
+    );
+}
+
 /// One Emby search's answer at the size the request asks for, led by a full cap
 /// of a kind Find in Library cannot navigate to: what a server sends back when
 /// its top matches are all box sets.

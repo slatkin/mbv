@@ -79,15 +79,20 @@ fn emby_hit(item: &EmbyItem) -> GlobalSearchHit {
 }
 
 /// The second display line of one Emby hit: the media kind, and the context
-/// that tells two same-named rows apart (design D3).
+/// that tells two same-named rows apart (design D3). An audio row names the
+/// album its track sits on before its artist: one track title by one artist on
+/// two albums is two rows, and only the album tells them apart (PR 1165 review).
 fn emby_subtitle(item: &EmbyItem, episode_title: Option<&str>) -> String {
     match item.item_type.as_str() {
-        "Episode" => context_label("Episode", episode_title.and_then(non_blank)),
+        "Episode" => context_label("Episode", &[episode_title]),
         "Audio" => context_label(
             "Track",
-            non_blank(&item.track_artist).or_else(|| non_blank(&item.artist)),
+            &[
+                Some(item.album.as_str()),
+                non_blank(&item.track_artist).or_else(|| non_blank(&item.artist)),
+            ],
         ),
-        "MusicAlbum" => context_label("Album", non_blank(&item.artist)),
+        "MusicAlbum" => context_label("Album", &[Some(item.artist.as_str())]),
         "MusicArtist" => "Artist".to_owned(),
         // The remaining navigable kinds name themselves.
         named => named.to_owned(),
@@ -209,10 +214,7 @@ fn folder_album_hits(folder_id: &str, albums: &[Search2Album]) -> Vec<GlobalSear
                 .clone()
                 .or_else(|| album.album.clone())
                 .unwrap_or_default(),
-            subtitle: Some(context_label(
-                "Album",
-                album.artist.as_deref().and_then(non_blank),
-            )),
+            subtitle: Some(context_label("Album", &[album.artist.as_deref()])),
             target: FindInLibraryRequest::Subsonic {
                 library_id: folder_id.to_owned(),
                 group_id: album.parent.clone(),
@@ -224,9 +226,12 @@ fn folder_album_hits(folder_id: &str, albums: &[Search2Album]) -> Vec<GlobalSear
         .collect()
 }
 
-/// The track rows of the answer. A track's album is the folder it sits in
+/// The track rows of the answer. A track's album row is the folder it sits in
 /// (`song.parent`), never the ID3 `albumId` the wire omits: only a folder is a
-/// directory the library lists.
+/// directory the library lists. The line under the title still names the album
+/// the answer tags the track with (`song.album`), because one track title by one
+/// artist on two albums is two rows and only that tag tells them apart (PR 1165
+/// review).
 fn track_hits(folder_id: &str, songs: &[Search2Song]) -> Vec<GlobalSearchHit> {
     songs
         .iter()
@@ -236,7 +241,7 @@ fn track_hits(folder_id: &str, songs: &[Search2Song]) -> Vec<GlobalSearchHit> {
             title: song.title.clone().unwrap_or_default(),
             subtitle: Some(context_label(
                 "Track",
-                song.artist.as_deref().and_then(non_blank),
+                &[song.album.as_deref(), song.artist.as_deref()],
             )),
             target: FindInLibraryRequest::Subsonic {
                 library_id: folder_id.to_owned(),
@@ -283,10 +288,7 @@ pub(in crate::app) fn map_audiobookshelf_search_hits(
             key: format!("abs:book:{library_id}:{}", book.library_item_id),
             service: SearchService::Audiobookshelf,
             title: book.title.clone(),
-            subtitle: Some(context_label(
-                "Book",
-                book.author_display.as_deref().and_then(non_blank),
-            )),
+            subtitle: Some(context_label("Book", &[book.author_display.as_deref()])),
             target: FindInLibraryRequest::AudiobookshelfBook {
                 library_id: Some(library_id.to_owned()),
                 library_item_id: book.library_item_id.clone(),
@@ -304,10 +306,7 @@ pub(in crate::app) fn map_audiobookshelf_search_hits(
             key: format!("abs:show:{library_id}:{}", show.library_item_id),
             service: SearchService::Audiobookshelf,
             title: show.title.clone(),
-            subtitle: Some(context_label(
-                "Podcast",
-                show.author.as_deref().and_then(non_blank),
-            )),
+            subtitle: Some(context_label("Podcast", &[show.author.as_deref()])),
             target: FindInLibraryRequest::AudiobookshelfPodcast {
                 library_id: Some(library_id.to_owned()),
                 library_item_id: show.library_item_id.clone(),
@@ -357,10 +356,7 @@ fn episode_hit(
     show_titles: &HashMap<&str, &str>,
     episode: &AudiobookshelfDownloadedEpisode,
 ) -> GlobalSearchHit {
-    let show_title = show_titles
-        .get(episode.library_item_id.as_str())
-        .copied()
-        .and_then(non_blank);
+    let show_title = show_titles.get(episode.library_item_id.as_str()).copied();
     GlobalSearchHit {
         key: format!(
             "abs:ep:{library_id}:{}:{}",
@@ -368,7 +364,7 @@ fn episode_hit(
         ),
         service: SearchService::Audiobookshelf,
         title: episode.title.clone(),
-        subtitle: Some(context_label("Episode", show_title)),
+        subtitle: Some(context_label("Episode", &[show_title])),
         target: FindInLibraryRequest::AudiobookshelfPodcast {
             library_id: Some(library_id.to_owned()),
             library_item_id: episode.library_item_id.clone(),
@@ -645,10 +641,23 @@ fn dedupe_and_cap(hits: Vec<GlobalSearchHit>) -> Vec<GlobalSearchHit> {
     deduped
 }
 
-/// The second display line of one hit: the media kind alone, or the kind plus
-/// the context (`"Album · Artist"`) when one names it.
-pub(in crate::app) fn context_label(kind: &str, context: Option<&str>) -> String {
-    context.map_or_else(|| kind.to_owned(), |context| format!("{kind} · {context}"))
+/// The one separator between a hit's media kind and its context parts, and
+/// between two context parts.
+const CONTEXT_SEPARATOR: &str = " · ";
+
+/// The second display line of one hit: the media kind, then each context part
+/// that names something (`"Album · Artist"`, `"Track · Album · Artist"`). A part
+/// that names nothing is dropped, so the line never holds an empty separator.
+pub(in crate::app) fn context_label(kind: &str, context: &[Option<&str>]) -> String {
+    let mut label = kind.to_owned();
+    for part in context.iter().flatten() {
+        let Some(part) = non_blank(part) else {
+            continue;
+        };
+        label.push_str(CONTEXT_SEPARATOR);
+        label.push_str(part);
+    }
+    label
 }
 
 /// `value`, trimmed, when it names anything at all.

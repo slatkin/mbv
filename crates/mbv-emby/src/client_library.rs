@@ -240,7 +240,7 @@ impl EmbyClient {
             ("SearchTerm",  term),
             ("Recursive",   "true"),
             ("Limit",       &limit),
-            ("Fields",      "UserData,RunTimeTicks,MediaType,SeriesId,SeriesName,SortName,ParentIndexNumber,IndexNumber,Path,AlbumArtist,Artists,ProductionYear"),
+            ("Fields",      "UserData,RunTimeTicks,MediaType,SeriesId,SeriesName,SortName,ParentIndexNumber,IndexNumber,Path,AlbumArtist,Artists,Album,ProductionYear"),
         ])
     }
 

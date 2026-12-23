@@ -5,7 +5,7 @@ use crate::app::{BrowseEvent, MusicEvent};
 
 use self::global::{
     CachedPodcastEpisode, EMBY_SEARCH_REQUEST_HITS, MAX_HITS_PER_SERVICE, context_label,
-    map_emby_search_hits, non_blank, search_audiobookshelf_libraries, search_subsonic_folders,
+    map_emby_search_hits, search_audiobookshelf_libraries, search_subsonic_folders,
 };
 use super::browse::{
     build_album_index_with, fetch_all_album_index_items, recursive_album_search_eligible,
@@ -748,7 +748,7 @@ fn feed_entry_hit(subscription: &FeedSubscription, entry: &FeedEntry) -> GlobalS
         ),
         service: SearchService::Feeds,
         title: entry.title.clone(),
-        subtitle: Some(context_label("Entry", non_blank(&subscription.name))),
+        subtitle: Some(context_label("Entry", &[Some(subscription.name.as_str())])),
         target: FindInLibraryRequest::Feed {
             feed_url: subscription.url.clone(),
             guid: entry.guid.clone(),

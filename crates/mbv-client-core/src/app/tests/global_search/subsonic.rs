@@ -223,6 +223,36 @@ fn subsonic_track_rows_carry_the_folder_parent() {
     );
 }
 
+/// Contract (PR 1165 review): a track row names the album the answer tags it
+/// with, so one track title by one artist on two albums is two rows a reader can
+/// tell apart, and neither row's identity merges into the other's.
+#[test]
+fn subsonic_track_rows_name_the_album_so_same_titled_tracks_differ() {
+    let mut kind_of_blue = search2_song("song-1", Some("album-1"), "So What", Some("Miles Davis"));
+    kind_of_blue.album = Some("Kind of Blue".into());
+    let mut bitches_brew = search2_song("song-2", Some("album-2"), "So What", Some("Miles Davis"));
+    bitches_brew.album = Some("Bitches Brew".into());
+    let result = SearchResult2 {
+        artist: Vec::new(),
+        album: Vec::new(),
+        song: vec![kind_of_blue, bitches_brew],
+    };
+
+    let hits = one_folder_hits("folder-a", false, "so what", &[], &result);
+
+    let subtitles: Vec<&str> = hits
+        .iter()
+        .filter_map(|hit| hit.subtitle.as_deref())
+        .collect();
+    assert_eq!(
+        subtitles,
+        [
+            "Track · Kind of Blue · Miles Davis",
+            "Track · Bitches Brew · Miles Davis"
+        ]
+    );
+}
+
 /// Contract (design D3): one folder's answer is capped at a Service's limit and
 /// holds each row key once.
 #[test]
