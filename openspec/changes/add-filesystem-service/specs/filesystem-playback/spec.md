@@ -55,10 +55,10 @@ When a Player owner cannot fetch a shared track, it SHALL report the item by nam
 - **THEN** `mbvd` reports the track as not playable and steps to the next slot
 
 ### Requirement: Outputs admit Filesystem tracks by what they can fetch
-A Cast receiver SHALL admit a Filesystem track: the Owner SHALL share the track and give the receiver the share URL on the local address that reaches that receiver. An Emby Session SHALL NOT admit a Filesystem track, and the submission SHALL be refused with a reason and no silent drop.
+A Cast receiver SHALL admit a Filesystem track. When the Owner's machine holds the file, the Owner SHALL share the track and give the receiver the share URL on the local address that reaches that receiver. When another machine shared the track, the Owner SHALL give the receiver the item's share URL. An Emby Session SHALL NOT admit a Filesystem track, and the submission SHALL be refused with a reason and no silent drop.
 
 #### Scenario: Cast plays a Filesystem track
-- **WHEN** the playback output is a Cast receiver and a Filesystem track becomes active
+- **WHEN** the playback output is a Cast receiver and a Filesystem track whose file is on the Owner's machine becomes active
 - **THEN** the Owner shares the track and the receiver is given its share URL
 
 #### Scenario: An Emby Session is the output
