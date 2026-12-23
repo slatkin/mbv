@@ -34,9 +34,10 @@ use crate::window::components::control::checkbox::CheckboxLook;
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
 use crate::window::components::popup::PopupPlacement;
+use crate::window::components::popup::clamp::use_viewport_clamp;
 use crate::window::components::popup::look::PopupLook;
 use crate::window::components::popup::press::inside_press;
-use crate::window::components::popup::style::card_style;
+use crate::window::components::popup::style::card_style_shifted;
 
 pub mod entry;
 pub mod range;
@@ -213,6 +214,7 @@ fn paint_filter(filter: &MenuFilter) -> Element {
 pub fn Menu(props: MenuProps) -> Element {
     // The window's link, the edge a row's act leaves through (design D8).
     let link = try_consume_context::<CoreLink>();
+    let (shift, on_mounted, on_resize) = use_viewport_clamp(props.open, &props.placement);
     if !props.open {
         return rsx! {};
     }
@@ -228,7 +230,7 @@ pub fn Menu(props: MenuProps) -> Element {
         attrs.push(Attribute::new("data-row-menu", "", None, false));
     }
     attrs.extend(props.attrs.iter().cloned());
-    let style = card_style(&props.placement);
+    let style = card_style_shifted(&props.placement, shift.cloned());
     let role = look.role();
     attrs.push(Attribute::new("role", role, None, false));
     if let Some(label) = props.label.as_deref() {
@@ -238,6 +240,8 @@ pub fn Menu(props: MenuProps) -> Element {
     rsx! {
         div {
             style: "{style}",
+            onmounted: move |event: Event<MountedData>| on_mounted.call(event),
+            onresize: move |event: Event<ResizeData>| on_resize.call(event),
             onpointerdown: move |event: PointerEvent| {
                 if on_press.is_some() {
                     inside_press(&event, on_press);

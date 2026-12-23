@@ -47,24 +47,16 @@ use crate::window::truncate::{TextStyle, Truncate};
 use super::source::QueueCells;
 
 /// The queue ordinal's column width in logical pixels (design D3 of
-/// `gui-delineated-rows`): the two-digit number every row leads with.
-const ORDINAL_COL_PX: u16 = 28;
-
-/// The row's right column width in logical pixels (design D3): the item's
-/// duration, right-aligned, which every row state paints. The level root's
-/// `--queue-right-col` value, which the stylesheet's hover releases.
-pub(super) const RIGHT_COL_PX: u16 = 96;
+/// `gui-delineated-rows`): fits two- and three-digit ordinals without leaving
+/// excess leading whitespace before `01`–`99`.
+const ORDINAL_COL_PX: u16 = 20;
 
 /// The gap between a row's cells, in logical pixels (design D3): the ordinal,
-/// the title, and the right column.
-const CELL_GAP_PX: u16 = 10;
+/// the title, and the trailing cluster.
+const CELL_GAP_PX: u16 = 8;
 
 /// The row's inset from its leading and trailing edges, in logical pixels
-/// (design D3): the level root's `--queue-row-pad-end` value. The user found
-/// the row's side space too wide in every view, the miniview's most of all,
-/// where the 52 px rail takes the column's width (user request 2026-12-22), so
-/// it holds the nearest step under the list's own 8 px heading inset: 6 px,
-/// where the row painted 10 px.
+/// (design D3): the level root's `--queue-row-pad-end` value.
 pub(super) const ROW_INSET_PX: u16 = 6;
 
 /// The trailing pad a hovered row takes, in logical pixels: its own inset, the
@@ -240,12 +232,12 @@ pub(super) fn queue_row(paint: &LevelRow<'_, QueueCells>) -> Element {
         "font-family: var(--font-mono); font-size: {LEAF_ROW_FONT_PX}px; font-weight: {}; color: var(--queue-title-tone);",
         look.weight
     );
-    // The right column: the duration and its mark, and the ring before them.
-    // The stylesheet's hover releases the column's width and hides the trail,
-    // so the ring sits just before the Play control, and the column paints
-    // only the ring that remains.
+    // The right cluster: the progress ring (if any), play mark, and duration,
+    // sized to its content so the title gets the full remaining row width while
+    // durations stay flush-right. On hover `.row-hover-trail` hides and the
+    // ring sits just before the Play control.
     let column_style = format!(
-        "width: var(--queue-right-col); gap: 6px; font-size: {COLUMN_FONT_PX}px; color: {};",
+        "gap: 6px; font-size: {COLUMN_FONT_PX}px; color: {};",
         look.ordinal
     );
     let press = paint.handlers.press;

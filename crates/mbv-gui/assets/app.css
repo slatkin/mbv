@@ -1525,9 +1525,9 @@ button[data-control] {
 	font-size: 12px;
 }
 
-/* The Queue header: the queue column's own bar, on the `--ef-*` palette, with
-   the box's two-column inset. Every control in it paints its own pointer pair,
-   so the band turns the shared veil off. */
+/* The Queue header: the queue column's own bar, on the `--ef-*` palette. Every
+   control in it paints its own pointer pair, so the band turns the shared veil
+   off. */
 [data-bar="queue-header"] {
 	--bar-height: var(--canvas-queue-header-height);
 	--bar-padding: 0 8px;
@@ -1537,7 +1537,6 @@ button[data-control] {
 	--bar-fill: var(--ef-bg1);
 	--bar-border-bottom: 1px solid var(--ef-bg3);
 	--hover-veil: transparent;
-	margin-inline: calc(var(--mbv-cell-col) * -2);
 }
 
 /* The Settings screen's status line: the canvas's smaller status band. */
@@ -2074,6 +2073,7 @@ button[data-control] {
 	--popup-min-width: auto; /* the card's least width */
 	--popup-max-width: none; /* the card's greatest width */
 	--popup-height: auto; /* the card's height */
+	--popup-max-height: calc(100vh - 16px); /* the card's greatest height */
 	--popup-direction: column; /* the card's children's direction */
 	--popup-align: stretch; /* the card's cross-axis alignment */
 	--popup-justify: flex-start; /* the card's main-axis alignment */
@@ -2101,6 +2101,7 @@ button[data-control] {
 	min-width: var(--popup-min-width);
 	max-width: var(--popup-max-width);
 	height: var(--popup-height);
+	max-height: var(--popup-max-height);
 	display: flex;
 	flex-direction: var(--popup-direction);
 	align-items: var(--popup-align);
@@ -2118,6 +2119,7 @@ button[data-control] {
    Playlist menus. */
 [data-popup='menu'] {
 	--popup-width: 230px;
+	--popup-max-width: calc(100vw - 16px);
 	--popup-padding: 6px;
 	--popup-gap: 2px;
 }
@@ -2127,7 +2129,7 @@ button[data-control] {
 [data-popup='dropdown'] {
 	--popup-top: 34px;
 	--popup-width: 20rem;
-	--popup-max-width: calc(100vw - 48px);
+	--popup-max-width: calc(100vw - 16px);
 }
 
 /* A chooser card in the Queue column's `--ef-*` chrome: the Queue chooser,
@@ -2154,13 +2156,16 @@ button[data-control] {
 }
 
 /* The player panel's track popover: above the panel's content and the queue
-   rows below it, as the stage's top layer paints. */
+   rows below it, as the stage's top layer paints. Anchored to the chip's
+   leading edge (TrackChips leads ChipsAndBadge) and capped to the window width
+   so a narrow pinned window never clips it. */
 [data-popup='popover'] {
 	--popup-top: 100%;
-	--popup-right: 0;
+	--popup-left: 0;
 	--popup-margin-top: 4px;
 	--popup-z: 30;
 	--popup-width: 260px;
+	--popup-max-width: calc(100vw - 16px);
 	--popup-padding: 6px;
 	--popup-gap: 2px;
 	--popup-fill: var(--canvas-popover);
@@ -2176,6 +2181,7 @@ button[data-control] {
 	--popup-right: 0;
 	--popup-bottom: 0;
 	--popup-left: 0;
+	--popup-max-height: none;
 	--popup-direction: row;
 	--popup-align: center;
 	--popup-justify: center;
@@ -2241,13 +2247,16 @@ button[data-control] {
 	--menu-entry-divider-margin: 4px 0; /* the divider's space */
 }
 
-/* The menu's rows: one column, the look's padding and gap. */
+/* The menu's rows: one column, the look's padding and gap. Scrolls within the
+   card's `--popup-max-height` on short viewports so rows never clip off-screen. */
 [data-menu-list] {
 	display: flex;
 	flex-direction: column;
 	padding: var(--menu-list-padding);
 	gap: var(--menu-list-gap);
-	flex: 0 0 auto;
+	flex: 0 1 auto;
+	min-height: 0;
+	overflow-y: auto;
 }
 
 /* One row: the look's box, fill, ink, and face. The hover look is the shared
@@ -2895,7 +2904,6 @@ button:disabled {
 }
 [data-queue-list] .row-hover-host:hover .row-hover-face {
 	--queue-row-pad-end: var(--queue-row-hover-pad-end);
-	--queue-right-col: auto;
 }
 [data-queue-list] .row-hover-host:hover [data-list-title] {
 	--queue-title-tone: var(--ef-fg);

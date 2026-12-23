@@ -29,6 +29,7 @@
 pub mod dialog;
 pub mod menu;
 
+mod clamp;
 mod look;
 mod press;
 mod style;
