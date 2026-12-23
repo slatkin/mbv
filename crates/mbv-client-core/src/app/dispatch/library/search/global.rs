@@ -17,6 +17,8 @@ use mbv_ui_model::context_menu::FindInLibraryRequest;
 use mbv_ui_model::search_sidebar::{GlobalSearchHit, SearchService, is_navigable_type};
 use std::collections::{HashMap, HashSet};
 
+use super::matches_query;
+
 /// The cap one Service's answer is held to, so one large catalog never
 /// crowds the other Services out of the dropdown.
 pub(in crate::app) const MAX_HITS_PER_SERVICE: usize = 25;
@@ -30,14 +32,36 @@ pub(in crate::app) const EMBY_SEARCH_REQUEST_HITS: usize = 100;
 
 /// One Emby search's items as Global Search hits: the kinds Find in Library can
 /// navigate to, the first [`MAX_HITS_PER_SERVICE`] of them.
+///
+/// A series' child — an episode, a season — answers only when the query names it
+/// itself ([`matched_by_own_name`]): Emby matches such a row on its series' name
+/// too, so one matching show would otherwise fill the group with every episode
+/// under it, each row painting the show's title again.
 #[must_use]
-pub(in crate::app) fn map_emby_search_hits(items: Vec<EmbyItem>) -> Vec<GlobalSearchHit> {
+pub(in crate::app) fn map_emby_search_hits(
+    items: Vec<EmbyItem>,
+    query: &str,
+) -> Vec<GlobalSearchHit> {
+    let query = query.trim().to_lowercase();
     items
         .into_iter()
         .filter(|item| is_navigable_type(&item.item_type))
+        .filter(|item| matched_by_own_name(item, &query))
         .take(MAX_HITS_PER_SERVICE)
         .map(|item| emby_hit(&item))
         .collect()
+}
+
+/// Whether `item` answers `query` (already trimmed and lowercased) by a name of
+/// its own, or carries no series name a match could come from instead.
+///
+/// A row under a series — an episode, a season — is the one case Emby brings
+/// back on a name its row does not paint: the answer names the series, and every
+/// child of it matches. The series' own row is the answer there, so the child
+/// stays only when the query holds part of the child's own name (`pilot` for
+/// *Lost*'s *Pilot*).
+fn matched_by_own_name(item: &EmbyItem, query: &str) -> bool {
+    item.series_name.is_empty() || matches_query(&item.name, query)
 }
 
 fn emby_hit(item: &EmbyItem) -> GlobalSearchHit {

@@ -209,13 +209,16 @@ fn emby_search_hits_name_their_kind_and_context() {
     let album = emby_item("al-1", "Kind of Blue", "MusicAlbum");
     let artist = emby_item("ar-1", "Miles Davis", "MusicArtist");
 
-    let hits = map_emby_search_hits(vec![
-        episode,
-        audio,
-        album,
-        artist,
-        emby_item("box-1", "Box set", "BoxSet"),
-    ]);
+    let hits = map_emby_search_hits(
+        vec![
+            episode,
+            audio,
+            album,
+            artist,
+            emby_item("box-1", "Box set", "BoxSet"),
+        ],
+        "pilot",
+    );
 
     let subtitles: Vec<&str> = hits
         .iter()
@@ -257,10 +260,28 @@ fn emby_search_answer_led_by_non_navigable_kinds() -> Vec<mbv_emby_model::EmbyIt
 /// in Library cannot navigate to paints an empty Emby group.
 #[test]
 fn emby_search_answers_navigable_hits_past_a_full_cap_of_other_kinds() {
-    let hits = map_emby_search_hits(emby_search_answer_led_by_non_navigable_kinds());
+    let hits = map_emby_search_hits(emby_search_answer_led_by_non_navigable_kinds(), "movie");
 
     assert_eq!(hits.len(), MAX_HITS_PER_SERVICE);
     assert_eq!(hits[0].key, format!("emby:movie-{MAX_HITS_PER_SERVICE}"));
+}
+
+/// Contract (bug: a show matched by name listed every episode of it): an episode
+/// that is in the answer only because its series' name matched is no hit — the
+/// show's own row is the answer — while an episode the query names itself keeps
+/// its row.
+#[test]
+fn emby_search_drops_an_episode_its_series_name_alone_matched() {
+    let show = emby_item("series-1", "The Expanse", "Series");
+    let mut by_series = emby_item("ep-1", "Dulcinea", "Episode");
+    by_series.series_name = "The Expanse".into();
+    let mut by_own_name = emby_item("ep-2", "Expanse Rising", "Episode");
+    by_own_name.series_name = "Another Show".into();
+
+    let hits = map_emby_search_hits(vec![show, by_series, by_own_name], "expanse");
+
+    let keys: Vec<&str> = hits.iter().map(|hit| hit.key.as_str()).collect();
+    assert_eq!(keys, ["emby:series-1", "emby:ep-2"]);
 }
 
 // ── Audiobookshelf ───────────────────────────────────────────────────────

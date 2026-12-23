@@ -178,7 +178,7 @@ impl App {
         std::thread::spawn(move || {
             let result = client
                 .search_items(&query, EMBY_SEARCH_REQUEST_HITS)
-                .map(map_emby_search_hits)
+                .map(|items| map_emby_search_hits(items, &query))
                 .map_err(|error| error.to_string());
             let _ = tx.send(GlobalSearchResponse {
                 query_id,
