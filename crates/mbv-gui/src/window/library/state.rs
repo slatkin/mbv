@@ -102,6 +102,12 @@ pub struct LibraryState {
     pub search: Signal<super::search::LibrarySearchState>,
     /// The pending query send's timer (D10), or `None` while none is armed.
     pub search_send: Signal<Option<crate::window::clock::TimerId>>,
+    /// Whether a press on the Search control's scope trigger is under way
+    /// (change `expand-global-search-services` design D5). The trigger's press
+    /// blurs the input before the menu opens, so the blur alone would collapse
+    /// the combo under the press that opens it: the trigger arms this guard on
+    /// its own press, and the blur, the toggle, and the pick consume it.
+    pub scope_press: Signal<bool>,
     /// The playhead's predicted position, in ticks (design D5): the
     /// Audiobooks chapter Workspace reads it to mark the playing chapter row.
     /// The playhead's own memo, shared — never a second prediction.
@@ -146,6 +152,7 @@ impl LibraryState {
             ui: Signal::new(LibraryUiState::initial()),
             search: Signal::new(super::search::initial_library_search()),
             search_send: Signal::new(None),
+            scope_press: Signal::new(false),
             playhead_position,
             sections,
             link,

@@ -11,10 +11,14 @@ use std::time::{Duration, Instant};
 use blitz_dom::Document as _;
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
+use mbv_ui_model::search_sidebar::{SearchScope, SearchService};
 
 use rstest::rstest;
 
-use crate::bridge::frame::list::GuiListId;
+use crate::bridge::frame::list::{
+    GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListRefreshFrame,
+    GuiListRowFrame, GuiListShape, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
+};
 use crate::bridge::keys::{DomKey, DomModifiers};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
@@ -152,7 +156,8 @@ fn the_settled_typing_sends_one_debounced_query() {
     assert_eq!(
         commands(&rx),
         [crate::gui_core::GuiLibraryCommand::SearchQuery {
-            query: "bat".to_owned()
+            query: "bat".to_owned(),
+            scope: SearchScope::All,
         }]
     );
     assert_eq!(clock.pending(), 0);
@@ -170,7 +175,8 @@ fn an_emptied_field_clears_the_results_at_once_with_no_debounce() {
     assert_eq!(
         commands(&rx),
         [crate::gui_core::GuiLibraryCommand::SearchQuery {
-            query: String::new()
+            query: String::new(),
+            scope: SearchScope::All,
         }]
     );
     assert_eq!(clock.pending(), 0);
@@ -191,7 +197,8 @@ fn esc_closes_the_field_clears_it_and_sends_the_close_command() {
         commands(&rx),
         [
             crate::gui_core::GuiLibraryCommand::SearchQuery {
-                query: "bat".to_owned()
+                query: "bat".to_owned(),
+                scope: SearchScope::All,
             },
             crate::gui_core::GuiLibraryCommand::SearchClose,
         ]
@@ -320,4 +327,325 @@ fn activating_a_result_collapses_the_expansion() {
         note(facts, &format!("expanded={}", state.search_expanded()));
     });
     assert_eq!(facts, ["expanded=false"]);
+}
+
+/// The `Escape` keydown the router answers.
+fn escape() -> DomKey {
+    DomKey {
+        key: "Escape".to_owned(),
+        code: "Escape".to_owned(),
+        meta_key: false,
+        repeat: false,
+        modifiers: DomModifiers {
+            shift_key: false,
+            ctrl_key: false,
+            alt_key: false,
+        },
+    }
+}
+
+/// One row of a Search results frame: its identity and the part it plays.
+fn row(key: &str, role: GuiRowRole) -> GuiListRowFrame {
+    GuiListRowFrame {
+        key: GuiRowKey::new(key),
+        role,
+        depth: 0,
+        cells: GuiRowCellsFrame {
+            number: None,
+            title: key.to_owned(),
+            subtitle: None,
+            facts: Vec::new(),
+            trailing: None,
+        },
+        columns: Vec::new(),
+        description: None,
+        play: None,
+        playing: false,
+        span: None,
+        art: None,
+        expandable: false,
+        date_added: None,
+        hover_actions: GuiRowActionsFrame {
+            actions: Vec::new(),
+            toggle: false,
+        },
+    }
+}
+
+/// The results frame a scenario walks: the core's frame cut down to the rows
+/// the highlight reads.
+fn results_frame(rows: Vec<GuiListRowFrame>) -> GuiListFrame {
+    GuiListFrame {
+        id: GuiListId::new("search"),
+        shape: GuiListShape::Flat,
+        selected: None,
+        header: Box::new(GuiListHeaderFrame {
+            heading: GuiListHeadingFrame::Title(String::new()),
+            sort: None,
+            layout: None,
+            columns: Vec::new(),
+            choices: Vec::new(),
+            filter: None,
+            refresh: GuiListRefreshFrame::Idle,
+            view_switch: None,
+        }),
+        rows: Arc::from(rows),
+        letters: None,
+        notice: None,
+        open_seed: None,
+        reveal: None,
+    }
+}
+
+/// The highlight walk sees only the hits (design D5): the results group under
+/// Service headings with spacers between the groups, so an arrow that counted
+/// the frame's rows would land on one. Both ends and both directions skip them.
+#[test]
+fn the_highlight_walk_skips_group_headings_and_spacers() {
+    let (facts, rx, _clock) = run(|state, _clock, facts| {
+        let frame = results_frame(vec![
+            row("heading:emby", GuiRowRole::Heading),
+            row("emby:one", GuiRowRole::Leaf),
+            row("spacer:feeds", GuiRowRole::Spacer),
+            row("heading:feeds", GuiRowRole::Heading),
+            row("feeds:two", GuiRowRole::Leaf),
+        ]);
+        state.move_search_highlight(1, Some(&frame));
+        note(facts, &format!("down={:?}", state.search.peek().highlight));
+        state.move_search_highlight(1, Some(&frame));
+        note(
+            facts,
+            &format!("down-again={:?}", state.search.peek().highlight),
+        );
+        state.move_search_highlight(-1, Some(&frame));
+        note(facts, &format!("up={:?}", state.search.peek().highlight));
+        state.set_search_highlight(None);
+        state.move_search_highlight(-1, Some(&frame));
+        note(
+            facts,
+            &format!("up-from-none={:?}", state.search.peek().highlight),
+        );
+    });
+    assert_eq!(
+        facts,
+        [
+            "down=Some(\"emby:one\")",
+            "down-again=Some(\"feeds:two\")",
+            "up=Some(\"emby:one\")",
+            "up-from-none=Some(\"feeds:two\")",
+        ]
+    );
+    assert_eq!(commands(&rx), []);
+}
+
+/// A blur under the open scope menu leaves the combo expanded (design D5): the
+/// trigger's press takes the keyboard off the input, and that press is not the
+/// search's end.
+#[test]
+fn a_blur_keeps_the_combo_open_under_the_scope_menu() {
+    let (facts, _rx, _clock) = run(|state, _clock, facts| {
+        state.expand_search();
+        state.mount_search_field();
+        state.focus_search_field();
+        state.set_search_scope_menu_open(true);
+        state.blur_search_field();
+        note(
+            facts,
+            &format!(
+                "expanded={} focused={} menu={}",
+                state.search_expanded(),
+                state.search_field_focused(),
+                state.search_scope_menu_open()
+            ),
+        );
+    });
+    assert_eq!(facts, ["expanded=true focused=false menu=true"]);
+}
+
+/// A blur while the trigger's own press is under way leaves the combo expanded
+/// (design D5): the press blurs the input before the menu opens, and the blur
+/// consumes the guard so the next press arms its own.
+#[test]
+fn a_blur_during_the_trigger_press_keeps_the_combo_open() {
+    let (facts, _rx, _clock) = run(|state, _clock, facts| {
+        state.expand_search();
+        state.mount_search_field();
+        state.focus_search_field();
+        state.mark_search_scope_press();
+        state.blur_search_field();
+        note(
+            facts,
+            &format!(
+                "expanded={} pressed={}",
+                state.search_expanded(),
+                *state.scope_press.peek()
+            ),
+        );
+        state.toggle_search_scope_menu();
+        note(facts, &format!("menu={}", state.search_scope_menu_open()));
+    });
+    assert_eq!(facts, ["expanded=true pressed=false", "menu=true"]);
+}
+
+/// The Esc layering (design D5): the first Esc closes the scope menu and hands
+/// the keyboard back to the field, whatever the field's focus was, and the
+/// second Esc dismisses the search.
+#[test]
+fn the_first_esc_closes_the_scope_menu_and_the_second_dismisses_the_search() {
+    let (facts, rx, _clock) = run(|state, _clock, facts| {
+        state.expand_search();
+        state.mount_search_field();
+        state.focus_search_field();
+        state.set_search_scope(SearchScope::Service(SearchService::Feeds));
+        state.toggle_search_scope_menu();
+        // The trigger's press leaves the input blurred: the menu's Esc must
+        // not depend on the field's focus.
+        state.blur_search_field();
+        let first = route_search_hold_key(&escape(), &Sections::new(), state).is_some();
+        note(
+            facts,
+            &format!(
+                "first={first} menu={} focused={} expanded={}",
+                state.search_scope_menu_open(),
+                state.search_field_focused(),
+                state.search_expanded()
+            ),
+        );
+        let second = route_search_hold_key(&escape(), &Sections::new(), state).is_some();
+        note(
+            facts,
+            &format!(
+                "second={second} expanded={} scope={:?}",
+                state.search_expanded(),
+                state.search_scope()
+            ),
+        );
+    });
+    assert_eq!(
+        facts,
+        [
+            "first=true menu=false focused=true expanded=true",
+            "second=true expanded=false scope=All",
+        ]
+    );
+    assert_eq!(
+        commands(&rx),
+        [crate::gui_core::GuiLibraryCommand::SearchClose]
+    );
+}
+
+/// A scope pick cancels the pending debounce before it asks (design D5): the
+/// settled keystroke's timer would send the same query a second time, so the
+/// pick cancels it and sends the one query the new scope asks.
+#[test]
+fn a_scope_pick_cancels_the_pending_send_and_asks_at_once() {
+    let (facts, rx, clock) = run(|state, clock, facts| {
+        state.focus_search_field();
+        state.set_search_query("bat".to_owned());
+        note(facts, &format!("armed={}", clock.pending()));
+        state.set_search_scope(SearchScope::Service(SearchService::Feeds));
+        fire(state, clock, facts);
+    });
+    assert_eq!(facts, ["armed=1", "fired=0"]);
+    assert_eq!(
+        commands(&rx),
+        [crate::gui_core::GuiLibraryCommand::SearchQuery {
+            query: "bat".to_owned(),
+            scope: SearchScope::Service(SearchService::Feeds),
+        }]
+    );
+    assert_eq!(clock.pending(), 0);
+}
+
+/// The debounced send carries the scope the state holds when the timer passes
+/// (design D5), not the one the keystroke was typed under.
+#[test]
+fn the_debounced_send_carries_the_live_scope() {
+    let (facts, rx, _clock) = run(|state, clock, facts| {
+        state.set_search_scope(SearchScope::Service(SearchService::Feeds));
+        state.set_search_query("news".to_owned());
+        fire(state, clock, facts);
+    });
+    assert_eq!(facts, ["fired=1"]);
+    assert_eq!(
+        commands(&rx),
+        [crate::gui_core::GuiLibraryCommand::SearchQuery {
+            query: "news".to_owned(),
+            scope: SearchScope::Service(SearchService::Feeds),
+        }]
+    );
+}
+
+/// An outside press closes the scope menu (design D5): an empty field it left
+/// unfocused collapses the combo, and a held query keeps the expansion as the
+/// search context.
+#[rstest]
+#[case::empty_query("", false)]
+#[case::held_query("bat", true)]
+fn an_outside_press_closes_the_scope_menu_and_keeps_a_live_search(
+    #[case] query: &str,
+    #[case] expanded: bool,
+) {
+    let query = query.to_owned();
+    let (facts, rx, _clock) = run(move |state, _clock, facts| {
+        state.expand_search();
+        state.mount_search_field();
+        state.focus_search_field();
+        if !query.is_empty() {
+            state.set_search_query(query.clone());
+        }
+        state.set_search_scope_menu_open(true);
+        state.blur_search_field();
+        state.close_search_scope_menu();
+        note(
+            facts,
+            &format!(
+                "menu={} expanded={}",
+                state.search_scope_menu_open(),
+                state.search_expanded()
+            ),
+        );
+    });
+    assert_eq!(facts, [format!("menu=false expanded={expanded}")]);
+    assert_eq!(commands(&rx), []);
+}
+
+/// Every dismissal resets the field (design D5): the close, the activation,
+/// and the core's own activation answer cancel the pending send, clear the
+/// query and the highlight, put the scope back to `All`, and collapse the
+/// combo.
+#[rstest]
+#[case::close("close")]
+#[case::activate("activate")]
+#[case::core_reset("core-reset")]
+fn every_dismissal_clears_the_field_and_the_scope(#[case] how: &str) {
+    let how = how.to_owned();
+    let (facts, rx, _clock) = run(move |state, clock, facts| {
+        state.expand_search();
+        state.mount_search_field();
+        state.focus_search_field();
+        state.set_search_scope(SearchScope::Service(SearchService::Feeds));
+        state.set_search_highlight(Some("r1".to_owned()));
+        state.set_search_query("bat".to_owned());
+        match how.as_str() {
+            "activate" => state.activate_search_row(&GuiListId::new("search"), "r1"),
+            "core-reset" => state.reset_search_from_core(),
+            _ => state.close_library_search(),
+        }
+        note(
+            facts,
+            &format!(
+                "search={} expanded={}",
+                *state.search.peek() == initial_library_search(),
+                state.search_expanded()
+            ),
+        );
+        // The pending send the dismissal cancelled never fires.
+        fire(state, clock, facts);
+    });
+    assert_eq!(facts, ["search=true expanded=false", "fired=0"]);
+    assert!(!commands(&rx).iter().any(|command| matches!(
+        command,
+        crate::gui_core::GuiLibraryCommand::SearchQuery { .. }
+    )));
 }

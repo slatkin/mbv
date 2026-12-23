@@ -13,12 +13,21 @@
 //! state beside the interaction stores it resets; a pending send the reset
 //! leaves armed sends the emptied query the reset held, as the TypeScript
 //! reset does.
+//!
+//! The field also asks what it searches (change `expand-global-search-services`
+//! design D5): the icon-only scope dropdown beside the input picks every
+//! searchable Service or one, and every query the field sends carries the
+//! scope the state holds then. The menu's open fact rides this state, and the
+//! guard the trigger's own press arms rides the store beside the debounce
+//! timer, so the Esc that closes the menu, the outside press that closes it,
+//! and the blur the trigger causes all read and write one store.
 
 use std::time::Duration;
 
 use dioxus_native::prelude::*;
+use mbv_ui_model::search_sidebar::SearchScope;
 
-use crate::bridge::frame::list::GuiListFrame;
+use crate::bridge::frame::list::{GuiListFrame, GuiListRowFrame, GuiRowRole};
 use crate::bridge::library::GuiLibraryCommand;
 use crate::window::clock::TimerId;
 
@@ -42,6 +51,14 @@ pub struct LibrarySearchState {
     /// The highlighted result's row id, or `None` while none is. The id
     /// survives a new results frame that still carries it.
     pub highlight: Option<String>,
+    /// What the query searches (change `expand-global-search-services` design
+    /// D5): every searchable Service, or the one the scope menu picked. Each
+    /// query the field sends carries it, so a narrowed search asks one
+    /// Service.
+    pub scope: SearchScope,
+    /// Whether the scope dropdown's menu paints (design D5): the trigger's
+    /// press toggles it, and an outside press or the first Esc closes it.
+    pub scope_menu_open: bool,
 }
 
 /// The state a fresh session starts with (`search.ts`'s
@@ -53,6 +70,8 @@ pub fn initial_library_search() -> LibrarySearchState {
         focused: false,
         query: String::new(),
         highlight: None,
+        scope: SearchScope::All,
+        scope_menu_open: false,
     }
 }
 
@@ -72,16 +91,21 @@ impl LibraryState {
 
     /// Retract the mount fact with the focus fact. The query text stays: the
     /// core keeps its live query, so a remounted field paints the same search.
+    /// The scope menu closes with the field it hangs off (design D5): no
+    /// trigger paints it, so a stale open fact must not eat the first Esc.
     pub fn unmount_search_field(&self) {
         let held = self.search.peek().clone();
-        if !held.mounted && !held.focused {
+        if !held.mounted && !held.focused && !held.scope_menu_open && !*self.scope_press.peek() {
             return;
         }
         let mut search = self.search;
         search.with_mut(|s| {
             s.mounted = false;
             s.focused = false;
+            s.scope_menu_open = false;
         });
+        let mut press = self.scope_press;
+        press.set(false);
     }
 
     /// Whether a mounted Search control paints the field (design D3, step 3):
@@ -109,25 +133,147 @@ impl LibraryState {
         self.search.peek().focused
     }
 
+    /// What the Search asks (change `expand-global-search-services` design D5):
+    /// every searchable Service, or the one the scope menu picked. The
+    /// control paints it, and every query the field sends carries it.
+    #[must_use]
+    pub fn search_scope(&self) -> SearchScope {
+        self.search.peek().scope
+    }
+
+    /// Whether the scope dropdown's menu paints (design D5): the key router
+    /// answers Esc on it before the rest of the Search keys, and an outside
+    /// press closes it.
+    #[must_use]
+    pub fn search_scope_menu_open(&self) -> bool {
+        self.search.peek().scope_menu_open
+    }
+
+    /// Open or close the scope dropdown's menu (design D5). The write retracts
+    /// the trigger's press guard: the press it guarded has opened or closed
+    /// the menu by now, so the next press arms its own.
+    pub fn set_search_scope_menu_open(&self, open: bool) {
+        let held_open = self.search.peek().scope_menu_open;
+        let pressed = *self.scope_press.peek();
+        if held_open == open && !pressed {
+            return;
+        }
+        if held_open != open {
+            let mut search = self.search;
+            search.with_mut(|s| s.scope_menu_open = open);
+        }
+        let mut press = self.scope_press;
+        press.set(false);
+    }
+
+    /// Toggle the scope dropdown's menu from its trigger (design D5): a press
+    /// on the trigger opens or closes it. Closing hands the keyboard back to
+    /// the input, so the field keeps typing after the press that dismissed the
+    /// menu — the opening press leaves the keyboard with the trigger, and the
+    /// press on the input takes it back.
+    pub fn toggle_search_scope_menu(&self) {
+        let open = !self.search_scope_menu_open();
+        self.set_search_scope_menu_open(open);
+        if !open {
+            self.focus_search_field();
+        }
+    }
+
+    /// Arm the guard a press on the scope trigger sets (design D5): the press
+    /// blurs the input before the menu opens, so
+    /// [`Self::blur_search_field`] must not collapse the combo under it. The
+    /// blur or the toggle consumes the guard.
+    pub fn mark_search_scope_press(&self) {
+        if *self.scope_press.peek() {
+            return;
+        }
+        let mut press = self.scope_press;
+        press.set(true);
+    }
+
+    /// A press outside the Search combo closes its scope menu (design D5):
+    /// the root's press lands here wherever in the window it lands. An empty
+    /// field the press left unfocused has no search to keep, so the control
+    /// collapses to its icon with the menu; a held query keeps the expansion
+    /// as the search context, as a blur does.
+    pub fn close_search_scope_menu(&self) {
+        if !self.search_scope_menu_open() {
+            return;
+        }
+        self.set_search_scope_menu_open(false);
+        let empty = self.search.peek().query.is_empty();
+        if empty && !self.search.peek().focused {
+            self.collapse_search();
+        }
+    }
+
+    /// Pick what the Search asks (design D5): the scope menu's choice. The
+    /// pending debounce send goes first — a settled keystroke's timer would
+    /// otherwise send its query a second time under the new scope — then the
+    /// scope lands with the menu closed and the keyboard back in the field,
+    /// and a held query asks at once, so the results follow the pick with no
+    /// keystroke.
+    pub fn set_search_scope(&self, scope: SearchScope) {
+        self.cancel_search_send();
+        let mut search = self.search;
+        search.with_mut(|s| {
+            s.scope = scope;
+            s.scope_menu_open = false;
+        });
+        let mut press = self.scope_press;
+        press.set(false);
+        self.focus_search_field();
+        let query = self.search.peek().query.clone();
+        if !query.is_empty() {
+            self.link
+                .library(GuiLibraryCommand::SearchQuery { query, scope });
+        }
+    }
+
+    /// Reset the field from the core's activation answer (change
+    /// `expand-global-search-services` design D5): the carried section's
+    /// `search_reset_epoch`, which the core increments when a result
+    /// activates. A pointer press on a result takes this path, since the press
+    /// never reaches [`Self::activate_search_row`], and it resets the field the
+    /// way the key activation does — the pending send goes, the field clears
+    /// with the scope back to `All`, and the control collapses.
+    pub fn reset_search_from_core(&self) {
+        self.cancel_search_send();
+        let mut search = self.search;
+        search.set(initial_library_search());
+        self.collapse_search();
+    }
+
     /// The field lost the keyboard: a press took the focus elsewhere (the
     /// component's blur). The Esc close lands on the same fact. A blur while
     /// the query is empty also collapses the control to its icon (user request
     /// 2026-11-30): an empty field has no search to keep. A blur with a
-    /// non-empty query keeps the expansion open as the search context.
+    /// non-empty query keeps the expansion open as the search context, and so
+    /// does a blur under the open scope menu or under a press on its trigger
+    /// (design D5) — the press that opened the menu is not the search's end.
     pub fn blur_search_field(&self) {
         let mut search = self.search;
         if search.peek().focused {
             search.with_mut(|s| s.focused = false);
         }
-        if self.search.peek().query.is_empty() {
+        // The blur is the event the trigger's guard protects, so the blur
+        // consumes it: the press it guarded has no second blur to survive.
+        let pressed = *self.scope_press.peek();
+        if pressed {
+            let mut press = self.scope_press;
+            press.set(false);
+        }
+        let held_open = self.search.peek().scope_menu_open;
+        if !pressed && !held_open && self.search.peek().query.is_empty() {
             self.collapse_search();
         }
     }
 
     /// The field's text changed: the typing keeps the text locally and
     /// schedules the debounced query send. An emptied field clears at once —
-    /// there is no query left to wait for. A fresh keystroke replaces the
-    /// pending send, never stacks one.
+    /// there is no query left to wait for — and the clear carries the live
+    /// scope, as every query send does. A fresh keystroke replaces the pending
+    /// send, never stacks one.
     pub fn set_search_query(&self, query: String) {
         self.cancel_search_send();
         let mut search = self.search;
@@ -135,7 +281,9 @@ impl LibraryState {
             search.with_mut(|s| s.query.clone_from(&query));
         }
         if query.is_empty() {
-            self.link.library(GuiLibraryCommand::SearchQuery { query });
+            let scope = self.search.peek().scope;
+            self.link
+                .library(GuiLibraryCommand::SearchQuery { query, scope });
             return;
         }
         let timer = self.clock.after(SEARCH_DEBOUNCE);
@@ -145,7 +293,9 @@ impl LibraryState {
 
     /// Close the Search field with Esc (design D3, step 2): the field clears
     /// and gives the keyboard back, the core closes the results section, and the
-    /// control collapses to its icon (user request 2026-11-30).
+    /// control collapses to its icon (user request 2026-11-30). The reset
+    /// clears the scope back to every Service (design D5): a dismissed search
+    /// keeps nothing, so the next one starts wide.
     pub fn close_library_search(&self) {
         self.cancel_search_send();
         let mut search = self.search;
@@ -168,12 +318,19 @@ impl LibraryState {
     /// Move the highlighted result `step` rows (design D12, row 12.1): the
     /// rows compare by id, never object identity, so a new results frame
     /// keeps the held highlight whenever its id survives. An arrow with no
-    /// results or no held id takes the end it walks from.
+    /// results or no held id takes the end it walks from. The walk sees only
+    /// the hits: the results group under Service headings with spacers between
+    /// the groups (change `expand-global-search-services` design D5), and a
+    /// heading or a spacer takes no press, so no arrow lands on one.
     pub fn move_search_highlight(&self, step: i32, search: Option<&GuiListFrame>) {
         let Some(search) = search else {
             return;
         };
-        let results = &search.rows;
+        let results: Vec<&GuiListRowFrame> = search
+            .rows
+            .iter()
+            .filter(|row| row.role == GuiRowRole::Leaf)
+            .collect();
         if results.is_empty() {
             return;
         }
@@ -198,7 +355,7 @@ impl LibraryState {
                 moved.min(results.len() - 1)
             }
         };
-        let row = &results[next];
+        let row = results[next];
         self.set_search_highlight(Some(row.key.as_str().to_owned()));
     }
 
@@ -206,9 +363,13 @@ impl LibraryState {
     /// or the row's press. The command carries the row's stable id and item
     /// type as the frame painted them, and the core opens it. The pending
     /// query send goes with it — an activation answers the query — and the
-    /// control collapses to its icon with it (user request 2026-11-30).
+    /// control collapses to its icon with it (user request 2026-11-30). The
+    /// reset clears the query, the highlight, and the scope back to every
+    /// Service (design D5).
     pub fn activate_search_row(&self, list: &crate::bridge::frame::list::GuiListId, key: &str) {
         self.cancel_search_send();
+        let mut search = self.search;
+        search.set(initial_library_search());
         self.collapse_search();
         self.link.list(crate::bridge::intent::GuiListIntent::new(
             list.clone(),
@@ -247,9 +408,9 @@ impl LibraryState {
 
     /// The query send the debounce armed (D10): the timer the clock passed
     /// consumes its own id, and one settled query sends one command — the
-    /// field's text as the state holds it now, not the text the keystroke
-    /// scheduled. Returns whether the timer was the debounce's own, so the
-    /// drain keeps it out of `FiredTimers`.
+    /// field's text and the scope as the state holds them now, not the ones
+    /// the keystroke scheduled. Returns whether the timer was the debounce's
+    /// own, so the drain keeps it out of `FiredTimers`.
     #[must_use]
     pub fn on_search_timer(&self, timer: TimerId) -> bool {
         if *self.search_send.peek() != Some(timer) {
@@ -257,8 +418,12 @@ impl LibraryState {
         }
         let mut send = self.search_send;
         send.set(None);
-        let query = self.search.peek().query.clone();
-        self.link.library(GuiLibraryCommand::SearchQuery { query });
+        let (query, scope) = {
+            let held = self.search.peek();
+            (held.query.clone(), held.scope)
+        };
+        self.link
+            .library(GuiLibraryCommand::SearchQuery { query, scope });
         true
     }
 }
