@@ -357,7 +357,7 @@ fn the_rail_paints_beside_the_library_column() {
     let doc = built_column(ColumnProps {
         mount: true,
         mini_browse: true,
-        playback_panel: PlaybackPanel::LibraryColumn,
+        playback_panel: PlaybackPanel::LibraryColumn(TALL),
         playing: false,
     });
 
@@ -368,19 +368,22 @@ fn the_rail_paints_beside_the_library_column() {
 }
 
 /// Contract (`queue-playback-panel` *The Library playback panel renders exactly
-/// when the queue column is hidden*; user report 2026-12-22: a section press in
-/// the miniview took the now-playing panel away): the Library column paints the
-/// strip above the slot its content mounts in while it is the window's only
-/// column, and paints none while nothing is loaded or while the Queue column
-/// paints the panel.
+/// when the queue column is hidden*; user reports 2026-12-22 and 2026-12-23: a
+/// section press in the miniview took the now-playing panel away, then left only
+/// the compact strip): the Library column paints the panel the Queue column
+/// would paint in its container — the full panel with its stage, or the strip
+/// while the container is too short — while it is the window's only column, and
+/// paints neither while nothing is loaded or while the Queue column paints it.
+/// The pair is (strip painted, stage painted).
 #[rstest::rstest]
-#[case::the_only_column(PlaybackPanel::LibraryColumn, true, true)]
-#[case::nothing_loaded(PlaybackPanel::LibraryColumn, false, false)]
-#[case::the_queue_column_paints_it(PlaybackPanel::QueueColumn, true, false)]
+#[case::the_only_column(PlaybackPanel::LibraryColumn(TALL), true, (false, true))]
+#[case::a_short_container(PlaybackPanel::LibraryColumn(SHORT), true, (true, false))]
+#[case::nothing_loaded(PlaybackPanel::LibraryColumn(TALL), false, (false, false))]
+#[case::the_queue_column_paints_it(PlaybackPanel::QueueColumn, true, (false, false))]
 fn the_library_column_paints_the_playback_panel_while_the_queue_column_is_hidden(
     #[case] playback_panel: PlaybackPanel,
     #[case] playing: bool,
-    #[case] expected: bool,
+    #[case] expected: (bool, bool),
 ) {
     let doc = built_column(ColumnProps {
         mount: true,
@@ -390,11 +393,26 @@ fn the_library_column_paints_the_playback_panel_while_the_queue_column_is_hidden
     });
 
     assert_eq!(
-        presents(&doc, "[data-panel=\"strip\"]"),
+        (
+            presents(&doc, "[data-panel=\"strip\"]"),
+            presents(&doc, "[data-target=\"visualSlot\"].stage"),
+        ),
         expected,
         "the Library column's playback panel"
     );
 }
+
+/// A panel container tall enough for the expanded artboard.
+const TALL: LayoutSize = LayoutSize {
+    width: 400.0,
+    height: 800.0,
+};
+
+/// A panel container too short for the expanded artboard.
+const SHORT: LayoutSize = LayoutSize {
+    width: 400.0,
+    height: 400.0,
+};
 
 /// Contract (the same requirement, its Full view scenario; design D3): the
 /// pinned Full view with no Library content keeps the toolbar inside the Queue

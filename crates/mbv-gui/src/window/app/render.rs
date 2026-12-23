@@ -112,12 +112,13 @@ pub(super) struct LibraryRail {
 /// playback panel renders exactly when the queue column is hidden*): the Queue
 /// column paints it whenever it shows, and the Library column paints it while it
 /// is the window's only column.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum PlaybackPanel {
     /// A Queue column shows beside this one, and paints the panel itself.
     QueueColumn,
-    /// No Queue column shows: this column paints the panel above its content.
-    LibraryColumn,
+    /// No Queue column shows: this column paints the panel above its content,
+    /// at the size the Queue column would paint it in this panel container.
+    LibraryColumn(LayoutSize),
 }
 
 /// The Library panel's slot (design D8): the Playlists or Snapcast screen while
@@ -176,8 +177,8 @@ pub(super) fn library_column(
     let column = rsx! {
         div {
             class: "flex min-h-0 min-w-0 flex-1 flex-col",
-            if playback_panel == PlaybackPanel::LibraryColumn {
-                LibraryPlaybackPanel {}
+            if let PlaybackPanel::LibraryColumn(container) = playback_panel {
+                LibraryPlaybackPanel { container }
             }
             {pane}
         }

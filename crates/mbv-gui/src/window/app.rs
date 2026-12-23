@@ -484,7 +484,7 @@ pub fn App() -> Element {
     let playback_panel = if queue_visible {
         PlaybackPanel::QueueColumn
     } else {
-        PlaybackPanel::LibraryColumn
+        PlaybackPanel::LibraryColumn(container_size)
     };
     // The global header's facts (design D7) and its press (design D8): the
     // header reports which destination it opened, and the window flips the

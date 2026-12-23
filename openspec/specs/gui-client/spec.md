@@ -611,7 +611,7 @@ The panel SHALL pick one of four states from its own size, not from the window s
 
 ### Requirement: The Library column paints the playback panel while the Queue column is hidden
 
-While the window paints the Library column and no Queue column — the Mini arrangement's Library view, and the pinned Queue view's Mini browse — the Library column SHALL paint the playback panel above its content, and that content SHALL start below the panel. The panel SHALL be the player panel's compact strip: the 96×54 still, the title, the parent line with the next item, play/pause, next, and the thin progress line, carrying the content the Queue column's panel carries for the same playback. A press on either control SHALL run the transport action it runs in the Queue column, and the navigation rail SHALL take its full height beside the panel where that rail mounts.
+While the window paints the Library column and no Queue column — the Mini arrangement's Library view, and the pinned Queue view's Mini browse — the Library column SHALL paint the playback panel above its content, and that content SHALL start below the panel. The panel SHALL be the playback block the Queue column's player panel would paint in the same panel container: the full block with its stage, title, scrubber, and transport while the container is tall enough for the expanded artboard, and the compact strip (the 96×54 still, the title, the parent line with the next item, play/pause, next, and the thin progress line) while the container is shorter than 520 px. It SHALL carry the content the Queue column's panel carries for the same playback. A press on either control SHALL run the transport action it runs in the Queue column, and the navigation rail SHALL take its full height beside the panel where that rail mounts.
 
 The panel SHALL paint only while the player holds an item. While nothing plays it SHALL paint nothing, so the library content takes the rows it would hold. No layout that paints the Queue column SHALL paint it.
 
@@ -620,6 +620,12 @@ The panel SHALL paint only while the player holds an item. While nothing plays i
 - **GIVEN** the pinned Queue view shows the Queue column while an item is loaded
 - **WHEN** the user presses a library section of the navigation rail
 - **THEN** the Mini browse shows that library's list below the playback panel, which keeps the still, the title, and its transport
+
+#### Scenario: A tall window keeps the full panel
+
+- **GIVEN** the Mini arrangement shows the Queue view in a panel container 520 px tall or more while an item is loaded
+- **WHEN** the user presses a library section
+- **THEN** the Library column paints the full playback block with its stage above the library's list, not the compact strip
 
 #### Scenario: The Queue section keeps the panel
 

@@ -155,21 +155,29 @@ pub(crate) fn rail(facts: RailFacts, height: f32) -> Element {
 }
 
 /// The Library playback panel (`queue-playback-panel` *The Library playback
-/// panel renders exactly when the queue column is hidden*): the compact strip
-/// above the Library column's content while the Queue column is hidden, so a
-/// section press in the miniview keeps the now-playing panel where the Queue
-/// column had it (user report 2026-12-22).
+/// panel renders exactly when the queue column is hidden*): the now-playing
+/// panel above the Library column's content while the Queue column is hidden,
+/// so a section press in the miniview keeps the now-playing panel where the
+/// Queue column had it (user reports 2026-12-22, 2026-12-23). It is the same
+/// panel the Queue column paints in this container: the full playback block
+/// with its stage, or the compact strip while the container is too short for
+/// the artboard.
 ///
 /// It reads the sections it paints, so only this panel re-renders when the
 /// player's facts move, and it paints nothing while the player holds no item:
-/// the library content then takes the rows the strip would hold, as the Queue
+/// the library content then takes the rows the panel would hold, as the Queue
 /// column's panel leaves them to the queue.
 #[component]
-pub(crate) fn LibraryPlaybackPanel() -> Element {
+pub(crate) fn LibraryPlaybackPanel(container: LayoutSize) -> Element {
     let sections = consume_context::<Sections>();
     let playback = sections.playback.cloned();
     if !playback.shown {
         return rsx! {};
+    }
+    if !panel::too_short_for_artboard(container) {
+        return rsx! {
+            QueuePlaybackPanel {}
+        };
     }
     // The strip's own trailing facts: the next item's title, and the artwork
     // the still adopts. The title, the parent line, and the availability are

@@ -4,7 +4,7 @@
 
 The Queue playback panel at the top of the queue column: the header row that always states playback
 status and target, the visual slot, the transport inside the queue column, how they collapse when
-playback is idle, and where the Library playback panel (the right-column strip) renders instead.
+playback is idle, and where the Library playback panel renders instead.
 
 ## Related
 

@@ -47,13 +47,21 @@ pub fn panel_state(container: LayoutSize, panel: &GuiPanelToggles) -> GuiPanelSt
     if panel.collapsed {
         return GuiPanelState::Rail;
     }
-    if container.height > 0.0 && container.height < COMPACT_STRIP_MAX_HEIGHT {
+    if too_short_for_artboard(container) {
         return GuiPanelState::CompactStrip;
     }
     if panel.queue_folded {
         return GuiPanelState::ExpandedWithoutQueue;
     }
     GuiPanelState::Expanded
+}
+
+/// Whether the container is too short for the expanded artboard, so the
+/// playback block paints as the compact strip. A zero height is "not measured
+/// yet" and is not too short.
+#[must_use]
+pub fn too_short_for_artboard(container: LayoutSize) -> bool {
+    container.height > 0.0 && container.height < COMPACT_STRIP_MAX_HEIGHT
 }
 
 impl GuiPanelState {
