@@ -45,7 +45,7 @@
 
 ## 6. Documentation & Full Workspace Verification
 
-- [ ] 6.1 Update `docs/invariants/45-find-in-library-resolves-through-painted-frames.md` ("Where it currently fails") to reflect multi-Service global search landing through `FindInLibraryRequest` / `LibraryFindTarget`, and verify `make docs-links` passes.
+- [x] 6.1 Update `docs/invariants/45-find-in-library-resolves-through-painted-frames.md` ("Where it currently fails") to reflect multi-Service global search landing through `FindInLibraryRequest` / `LibraryFindTarget`, and verify `make docs-links` passes.
 - [ ] 6.2 Run `make format-check`, `make checks`, `make test`, `make checks PKG=mbv-gui`, `make test PKG=mbv-gui`, and `make check-code-file-lines`, confirming all workspace gates pass cleanly.
 
 ## Workflow follow-up
