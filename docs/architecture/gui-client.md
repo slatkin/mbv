@@ -262,8 +262,10 @@ window edge. The Full view's width is the saved Full width, or the
 expanded Queue width plus the Library's wide threshold by default. It stays at
 least the expanded Queue width plus the Library's Mini threshold, and at most
 the host output width less the gutters; the output bound wins on a narrow
-output. The Queue view follows the `[panel]` reserve setting (push when it is
-on, cover when it is off), and the Full view always covers. A left dock snaps
+output. With `[panel]` reserve on, the Queue view pushes its width and the Full
+view covers so the strip the Queue view reserved stays put; with reserve off,
+both views use `Reserve::None` so the panel draws over tiled windows and
+releases any strip an earlier push held. A left dock snaps
 (0 ms tween); a right dock keeps the default tween.
 
 The inner edge (`src/window/pin/edge_handle.rs`) resizes the pinned window and

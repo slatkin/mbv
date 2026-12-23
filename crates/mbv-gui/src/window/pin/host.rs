@@ -18,9 +18,11 @@ pub enum Edge {
 pub enum Reserve {
     /// The panel keeps its width clear, so other windows stay off it.
     Push,
-    /// The panel floats over other windows and keeps no width clear.
+    /// The panel floats over other windows and holds the strip that an earlier
+    /// `Push` reserved.
     Cover,
-    /// The panel reserves no width at all.
+    /// The panel floats over other windows and reserves no strip, releasing
+    /// any strip an earlier `Push` held.
     None,
 }
 

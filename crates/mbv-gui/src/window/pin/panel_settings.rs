@@ -56,8 +56,10 @@ pub fn pinned_panel_setting(
     })
 }
 
-/// The host call a step needs (design D9, step 3). A Reserve space step in the
-/// Full view makes no call: the reserve applies at the next Queue view.
+/// The host call a step needs (design D9, step 3). Enabling Reserve space in
+/// the Full view makes no call so the Full view's width is never pushed; it
+/// applies at the next Queue view. Disabling Reserve space releases any held
+/// strip immediately in either view.
 fn host_control(
     key: SettingKey,
     candidate: &PanelConfig,
@@ -71,9 +73,9 @@ fn host_control(
         | SettingKey::PanelGutterBottom
         | SettingKey::PanelGutterLeft
         | SettingKey::PanelGutterRight => host.set_gutters(settings.gutters),
-        SettingKey::PanelReserve => match view {
-            PinnedView::Queue => host.set_reserve(pinned_reserve(view, candidate.reserve)),
-            PinnedView::Full => Ok(()),
+        SettingKey::PanelReserve => match (view, candidate.reserve) {
+            (PinnedView::Full, true) => Ok(()),
+            _ => host.set_reserve(pinned_reserve(view, candidate.reserve)),
         },
         _ => Ok(()),
     }

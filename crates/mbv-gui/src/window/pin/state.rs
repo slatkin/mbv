@@ -277,14 +277,17 @@ pub fn full_view_width(
     }
 }
 
-/// The reserve mode a pinned request uses (design D6). The Queue view follows
-/// the `[panel]` reserve setting, pushing when it is on and covering when it is
-/// off. The Full view always covers.
+/// The reserve mode a pinned request uses (design D6). With `[panel] reserve`
+/// on, the Queue view pushes its width and the Full view covers so the strip
+/// the Queue view reserved stays put. With `reserve` off, both views use
+/// `Reserve::None` so the panel draws over tiled windows and releases any
+/// strip an earlier push held.
 #[must_use]
 pub fn pinned_reserve(view: PinnedView, reserve: bool) -> Reserve {
     match (view, reserve) {
         (PinnedView::Queue, true) => Reserve::Push,
-        (PinnedView::Queue, false) | (PinnedView::Full, _) => Reserve::Cover,
+        (PinnedView::Full, true) => Reserve::Cover,
+        (_, false) => Reserve::None,
     }
 }
 

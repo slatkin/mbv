@@ -500,7 +500,7 @@ A stroke around the Pinned window while it holds keyboard focus. It draws in the
 _Avoid_: focus ring, strip, highlight
 
 ### Panel covering
-The covering rule of the Pinned window. The collapsed window pushes when `[panel]` `reserve` is on, the default: the compositor reserves a strip beside it and tiled windows move aside. It covers when `reserve` is off: it draws over the tiled windows and no strip is reserved. The expanded window always covers: it draws over the tiled windows and holds the strip already reserved, so expanding and collapsing move no tiled window. A `reserve` change while the window is expanded applies on the next collapse. A strip the window already holds is released only on the next `mbv --pin` launch. `config.toml` edits `reserve`.
+The covering rule of the Pinned window. The Queue view pushes when `[panel]` `reserve` is on, the default: the compositor reserves a strip beside it and tiled windows move aside. When `reserve` is off, both views draw over the tiled windows and hold no reserved strip, releasing any strip an earlier push held. With `reserve` on, the Full view covers: it draws over the tiled windows and holds the strip already reserved, so expanding and collapsing move no tiled window. Enabling `reserve` while in the Full view applies at the next Queue view; disabling `reserve` releases any held strip immediately in either view. `config.toml` edits `reserve`.
 _Avoid_: cover mode, overlay, always on top
 
 `--pin`:

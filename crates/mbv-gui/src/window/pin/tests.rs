@@ -328,8 +328,9 @@ mod state_rules {
 
     #[rstest::rstest]
     #[case::queue_view_pushes_when_reserve_is_on(PinnedView::Queue, true, Reserve::Push)]
-    #[case::queue_view_covers_when_reserve_is_off(PinnedView::Queue, false, Reserve::Cover)]
-    #[case::full_view_always_covers(PinnedView::Full, true, Reserve::Cover)]
+    #[case::queue_view_releases_when_reserve_is_off(PinnedView::Queue, false, Reserve::None)]
+    #[case::full_view_covers_when_reserve_is_on(PinnedView::Full, true, Reserve::Cover)]
+    #[case::full_view_releases_when_reserve_is_off(PinnedView::Full, false, Reserve::None)]
     fn pinned_reserve_follows_the_view(
         #[case] view: PinnedView,
         #[case] reserve: bool,
@@ -463,7 +464,7 @@ mod panel_settings {
     use mbv_config::PanelConfig;
     use mbv_ui_model::settings::SettingKey;
 
-    use super::super::host::Gutters;
+    use super::super::host::{Gutters, Reserve};
     use super::super::panel_settings::{PanelSettingOutcome, pinned_panel_setting};
     use super::super::state::PinnedView;
     use super::{Call, RecordingHost};
@@ -511,28 +512,36 @@ mod panel_settings {
         );
     }
 
-    /// Design D9: a Reserve space step in the Full view makes no host call, and
-    /// the candidate is accepted for the next Queue view.
-    #[test]
-    fn a_reserve_step_in_the_full_view_accepts_without_a_host_call() {
+    /// Disabling Reserve space releases any held strip immediately in either
+    /// view via `Reserve::None`; enabling pushes immediately in the Queue view
+    /// and defers in the Full view so the Full view's width is never pushed.
+    #[rstest::rstest]
+    #[case::disable_in_queue_view(PinnedView::Queue, true, Some(Reserve::None))]
+    #[case::disable_in_full_view(PinnedView::Full, true, Some(Reserve::None))]
+    #[case::enable_in_queue_view(PinnedView::Queue, false, Some(Reserve::Push))]
+    #[case::enable_in_full_view_defers(PinnedView::Full, false, None)]
+    fn reserve_step_applies_live_except_enabling_in_the_full_view(
+        #[case] view: PinnedView,
+        #[case] before: bool,
+        #[case] expected_call: Option<Reserve>,
+    ) {
         let host = RecordingHost::default();
+        let initial = PanelConfig {
+            reserve: before,
+            ..panel()
+        };
 
-        let outcome = pinned_panel_setting(
-            SettingKey::PanelReserve,
-            &panel(),
-            1,
-            PinnedView::Full,
-            &host,
-        );
+        let outcome = pinned_panel_setting(SettingKey::PanelReserve, &initial, 1, view, &host);
 
         assert_eq!(
             outcome,
             Some(PanelSettingOutcome::Accepted(PanelConfig {
-                reserve: false,
-                ..panel()
+                reserve: !before,
+                ..initial
             }))
         );
-        assert_eq!(host.calls(), [] as [Call; 0]);
+        let expected_calls: Vec<Call> = expected_call.into_iter().map(Call::SetReserve).collect();
+        assert_eq!(host.calls(), expected_calls);
     }
 
     /// Design D9: an Accent step makes no host call and is deferred to the
@@ -597,7 +606,7 @@ mod redock_options {
             Some(PanelOptions {
                 edge: Edge::Right,
                 size_px: 560,
-                reserve: Reserve::Cover,
+                reserve: Reserve::None,
                 focus_ring: Some((0x10, 0x20, 0x30, 3)),
                 gutters: Gutters {
                     top: 4,

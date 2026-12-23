@@ -252,13 +252,19 @@ At an orderly exit the GUI SHALL save whether its window was pinned. At start, w
 
 ### Requirement: Panel settings apply live while pinned
 
-While the window is pinned, a change to Side, Reserve space, or a gutter SHALL apply to the running window and SHALL be saved only when the panel host accepts it. A refused change SHALL show a warning toast with the reason and save nothing. A Reserve space change in the Full view SHALL be saved and apply at the next Queue view. An accent change SHALL be saved and apply at the next pin, with a neutral toast that says so.
+While the window is pinned, a change to Side, Reserve space, or a gutter SHALL apply to the running window and SHALL be saved only when the panel host accepts it. A refused change SHALL show a warning toast with the reason and save nothing. Disabling Reserve space SHALL release any held strip immediately in either view. Enabling Reserve space in the Full view SHALL be saved and apply at the next Queue view. An accent change SHALL be saved and apply at the next pin, with a neutral toast that says so.
 
 #### Scenario: Side change while pinned
 
 - **GIVEN** the pinned window is docked at the right edge
 - **WHEN** the user changes Side to left in the Settings screen
 - **THEN** the window moves to the left edge and the value is saved
+
+#### Scenario: Disable Reserve space while pinned
+
+- **GIVEN** the pinned window holds a reserved strip
+- **WHEN** the user turns Reserve space off in the Settings screen
+- **THEN** the reserved strip is released immediately, tiled windows reclaim the space, and the value is saved
 
 #### Scenario: Refused gutter
 
