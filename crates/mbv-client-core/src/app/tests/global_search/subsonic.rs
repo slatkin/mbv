@@ -224,6 +224,36 @@ fn subsonic_hits_are_capped_and_deduplicated() {
     assert_eq!(keys.len(), hits.len(), "every row key is unique");
 }
 
+/// Contract (design D3, PR 1165 review): one kind never spends the whole
+/// Service cap. A query matching more cached artists than the cap still answers
+/// the folder's albums and tracks, and the artists keep the cap's first places.
+#[test]
+fn subsonic_artist_flood_leaves_room_for_albums_and_tracks() {
+    let cached: Vec<String> = (0..MAX_HITS_PER_SERVICE + 15)
+        .map(|index| format!("The Artist {index}"))
+        .collect();
+    let result = SearchResult2 {
+        artist: Vec::new(),
+        album: vec![search2_album("album-1", Some("group-1"), "The Album", None)],
+        song: vec![search2_song("song-1", Some("album-1"), "The Track", None)],
+    };
+
+    let hits = map_subsonic_search2_hits("folder-a", false, "the", &cached, &result);
+
+    assert_eq!(hits.len(), MAX_HITS_PER_SERVICE);
+    assert_eq!(hits[0].subtitle.as_deref(), Some("Artist"));
+    assert!(
+        hits.iter()
+            .any(|hit| hit.subtitle.as_deref() == Some("Album")),
+        "the album answers beside the artists: {hits:?}"
+    );
+    assert!(
+        hits.iter()
+            .any(|hit| hit.subtitle.as_deref() == Some("Track")),
+        "the track answers beside the artists: {hits:?}"
+    );
+}
+
 /// One Music folder row, as `getMusicFolders` lists it.
 fn music_folder(id: &str) -> MusicFolder {
     MusicFolder {

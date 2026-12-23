@@ -82,6 +82,10 @@ fn emby_subtitle(item: &EmbyItem, episode_title: Option<&str>) -> String {
 /// `search2.artist` never becomes an artist row: the artist rows Global Search
 /// addresses are the tag-voted display names `cached_artists` holds for this
 /// folder and the `artist` tags the answer carries, never a raw folder name.
+///
+/// Each hit kind keeps its own share of the Service's cap, so a query that
+/// matches more cached artists than the cap still answers the folder's albums
+/// and tracks (see `quota_by_kind`).
 #[must_use]
 pub(in crate::app) fn map_subsonic_search2_hits(
     folder_id: &str,
@@ -94,14 +98,17 @@ pub(in crate::app) fn map_subsonic_search2_hits(
     if query.is_empty() {
         return Vec::new();
     }
-    let mut hits = artist_hits(folder_id, &query, cached_artists, result);
-    hits.extend(if album_only {
+    let albums = if album_only {
         root_album_hits(folder_id, &result.artist)
     } else {
         folder_album_hits(folder_id, &result.album)
-    });
-    hits.extend(track_hits(folder_id, &result.song));
-    dedupe_and_cap(hits)
+    };
+    let kinds = [
+        artist_hits(folder_id, &query, cached_artists, result),
+        albums,
+        track_hits(folder_id, &result.song),
+    ];
+    dedupe_and_cap(quota_by_kind(kinds))
 }
 
 /// The artist rows the answer names, once each: `cached_artists` (the names the
@@ -521,17 +528,46 @@ fn finish(
     Ok(dedupe_and_cap(hits))
 }
 
-/// `hits` with each row key kept once and the Service's cap applied. A key
-/// names the row's own identity -- the Service, the folder or library that
-/// answered it, and the item inside that one -- so two sources matching the
-/// same title keep both rows, and only a row the merged answer repeated
-/// verbatim collapses.
-fn dedupe_and_cap(hits: Vec<GlobalSearchHit>) -> Vec<GlobalSearchHit> {
-    let mut seen = HashSet::new();
-    let mut deduped: Vec<GlobalSearchHit> = hits
+/// The rows three hit kinds keep inside one Service's cap, in the display order
+/// the kinds arrive in: artist, then album, then track.
+///
+/// Each kind is deduplicated first, so a repeated row never spends a place, and
+/// then holds an equal share of [`MAX_HITS_PER_SERVICE`]. Every place a kind
+/// leaves empty goes to the kinds that still have rows, so a query matching
+/// more cached artists than the cap still answers the folder's albums and
+/// tracks instead of spending the whole dropdown on artists -- and a folder with
+/// few artists hands their share back to its albums and tracks (PR 1165 review).
+fn quota_by_kind(kinds: [Vec<GlobalSearchHit>; 3]) -> Vec<GlobalSearchHit> {
+    let kinds = kinds.map(dedupe);
+    let share = MAX_HITS_PER_SERVICE / kinds.len();
+    let mut taken = kinds.each_ref().map(|hits| hits.len().min(share));
+    let mut leftover = MAX_HITS_PER_SERVICE - taken.iter().sum::<usize>();
+    for (hits, taken) in kinds.iter().zip(taken.iter_mut()) {
+        let give = (hits.len() - *taken).min(leftover);
+        *taken += give;
+        leftover -= give;
+    }
+    kinds
         .into_iter()
+        .zip(taken)
+        .flat_map(|(hits, taken)| hits.into_iter().take(taken))
+        .collect()
+}
+
+/// `hits` with each row key kept once. A key names the row's own identity -- the
+/// Service, the folder or library that answered it, and the item inside that one
+/// -- so two sources matching the same title keep both rows, and only a row an
+/// answer repeated verbatim collapses.
+fn dedupe(hits: Vec<GlobalSearchHit>) -> Vec<GlobalSearchHit> {
+    let mut seen = HashSet::new();
+    hits.into_iter()
         .filter(|hit| seen.insert(hit.key.clone()))
-        .collect();
+        .collect()
+}
+
+/// `hits` with each row key kept once and the Service's cap applied.
+fn dedupe_and_cap(hits: Vec<GlobalSearchHit>) -> Vec<GlobalSearchHit> {
+    let mut deduped = dedupe(hits);
     deduped.truncate(MAX_HITS_PER_SERVICE);
     deduped
 }
