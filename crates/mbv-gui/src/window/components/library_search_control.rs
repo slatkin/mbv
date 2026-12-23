@@ -390,16 +390,19 @@ fn paint_scope_menu(
         ..PopupPlacement::default()
     };
     rsx! {
-        div {
-            onpointerdown: move |event: PointerEvent| event.stop_propagation(),
-            Menu {
-                look: MenuLook::Dropdown,
-                placement,
-                label: Some("Search scope".to_owned()),
-                entries,
-                on_select: Some(on_select),
-                attrs: vec![Attribute::new("data-search-scope-menu", "", None, false)],
-            }
+        Menu {
+            look: MenuLook::Dropdown,
+            placement,
+            label: Some("Search scope".to_owned()),
+            entries,
+            on_select: Some(on_select),
+            // The card owns no act of its own, and it must still stop a press
+            // at itself: the window root closes the open overlay on every press
+            // it receives, so a press on the card's padding would dismiss the
+            // menu. MENU installs the stop only for the card that passes an
+            // inside press.
+            on_press: Some(Callback::new(|()| {})),
+            attrs: vec![Attribute::new("data-search-scope-menu", "", None, false)],
         }
     }
 }
