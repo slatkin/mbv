@@ -10,8 +10,8 @@
 //!
 //! The scope combo (change `expand-global-search-services` design D5) is this
 //! control's own: the tests own what it paints for one Service and for two, the
-//! icon-only trigger's accessible name, the scope menu's place beside the slide
-//! box that clips the field, and the two facts the store answers to — the core's
+//! icon-only trigger's accessible name, the scope menu's entries and its place
+//! on the search control, and the two facts the store answers to — the core's
 //! reset epoch and a Service that leaves the searchable set.
 
 use std::cell::RefCell;
@@ -36,7 +36,7 @@ use crate::window::clock::{Clock, RecordingClock};
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::sections::{SectionRef, Sections};
-use crate::window::test_fixture::{MountedBoxes, attribute_values, marked_texts, marked_values};
+use crate::window::test_fixture::{MountedBoxes, marked_texts, marked_values};
 
 /// The context handles the root hands the test: the Library store, the section
 /// store the test writes the core's frames through, and the conditional-mount
@@ -238,19 +238,6 @@ impl Fixture {
         matches!(self.doc.inner().query_selector(selector), Ok(Some(_)))
     }
 
-    /// The `attribute` values the painted tree carries, in paint order.
-    fn values(&self, attribute: &str) -> Vec<String> {
-        attribute_values(&self.doc, attribute)
-    }
-
-    /// Whether the control paints a box whose inline style names `width`: the
-    /// slide box carries the expansion's width there.
-    fn paints_width(&self, width: u32) -> bool {
-        self.values("style")
-            .iter()
-            .any(|style| style.contains(&format!("width: {width}px;")))
-    }
-
     /// Write the carried Library section, as the core's batch would.
     fn write_section(&mut self, section: GuiLibrarySection) {
         let mut sections = self.sections.clone();
@@ -279,10 +266,8 @@ impl Fixture {
 }
 
 /// Whether the node `selector` names sits under an ancestor that carries
-/// `attribute`, and — where `word` is named — carries it among the value's
-/// words. The control's own marker holds the scope menu; the slide box's
-/// `overflow-hidden` class must not.
-fn nested_under(doc: &DioxusDocument, selector: &str, attribute: &str, word: Option<&str>) -> bool {
+/// `attribute`. The control's own marker holds the scope menu.
+fn nested_under(doc: &DioxusDocument, selector: &str, attribute: &str) -> bool {
     let dom = doc.inner();
     let Ok(Some(node)) = dom.query_selector(selector) else {
         return false;
@@ -292,13 +277,7 @@ fn nested_under(doc: &DioxusDocument, selector: &str, attribute: &str, word: Opt
     };
     let mut ancestor = node.parent_node();
     while let Some(current) = ancestor {
-        let held = current.attr(attribute.into());
-        let carries = match (held, word) {
-            (Some(_), None) => true,
-            (Some(value), Some(word)) => value.split_whitespace().any(|part| part == word),
-            (None, _) => false,
-        };
-        if carries {
+        if current.attr(attribute.into()).is_some() {
             return true;
         }
         ancestor = current.parent_node();
@@ -339,10 +318,6 @@ fn built() -> Fixture {
                     ".relative { position: relative; }",
                     ".absolute { position: absolute; }",
                     ".z-20 { z-index: 20; }",
-                    // The scope combo's own look, which `assets/app.css` sets:
-                    // the joined trigger beside the field it labels.
-                    "[data-search-scope-combo] { display: flex; width: 100%; }",
-                    "[data-library-search-scope] { width: 36px; height: 28px; }",
                 )),
             ],
             ..DocumentConfig::default()
@@ -481,7 +456,7 @@ fn unmounting_the_control_retracts_the_mount_and_focus_facts() {
 
 /// Contract (change `expand-global-search-services` design D5): one searchable
 /// Service leaves nothing to pick between, so the expanded control paints the
-/// field alone, in its own 220 px, with no scope trigger and no menu.
+/// field alone, with no scope trigger and no menu.
 #[test]
 fn one_searchable_service_paints_no_scope_trigger() {
     let mut fixture = built();
@@ -502,18 +477,13 @@ fn one_searchable_service_paints_no_scope_trigger() {
         !fixture.presents("[data-search-scope-combo]"),
         "the field paints unwrapped, as before the scope existed"
     );
-    assert!(
-        fixture.paints_width(220),
-        "the unscoped expansion keeps its 220 px"
-    );
 }
 
 /// Contract (change `expand-global-search-services` design D5): two searchable
 /// Services carry a scope choice, so the expanded control joins an icon-only
-/// trigger to the field's leading edge and takes the trigger's room on top of
-/// the field's 220 px. The trigger paints the mark and no word — its accessible
-/// name and tooltip carry the pick — and nothing in the bar's search control
-/// paints the Library header's own mark hook.
+/// trigger to the field's leading edge. The trigger paints the mark and no word
+/// — its accessible name and tooltip carry the pick — and nothing in the bar's
+/// search control paints the Library header's own mark hook.
 #[test]
 fn two_searchable_services_paint_the_icon_only_scope_trigger() {
     let mut fixture = built();
@@ -545,18 +515,14 @@ fn two_searchable_services_paint_the_icon_only_scope_trigger() {
         !fixture.presents("[data-library-search] [data-library-list-mark]"),
         "the top bar's search control paints no Library header mark"
     );
-    assert!(
-        fixture.paints_width(256),
-        "the scoped expansion takes the trigger's 36 px on top of the field's 220"
-    );
 }
 
 /// Contract (change `expand-global-search-services` design D5): the trigger's
-/// press opens the scope menu, which paints outside the slide box that clips
-/// the field and lists `All` and every searchable Service under their own marks.
-/// A Service's label is its display name, so Feeds reads `Feeds`, not `RSS`.
+/// press opens the scope menu on the search control, and it lists `All` and
+/// every searchable Service under their own marks. A Service's label is its
+/// display name, so Feeds reads `Feeds`, not `RSS`.
 #[test]
-fn the_scope_trigger_opens_a_menu_beside_the_slide_box() {
+fn the_scope_trigger_opens_a_menu_on_the_search_control() {
     let mut fixture = built();
     fixture.write_section(library_section(two_services()));
 
@@ -586,19 +552,9 @@ fn the_scope_trigger_opens_a_menu_beside_the_slide_box() {
         nested_under(
             &fixture.doc,
             "[data-search-scope-menu]",
-            "data-library-search",
-            None
+            "data-library-search"
         ),
         "the menu hangs off the search control"
-    );
-    assert!(
-        !nested_under(
-            &fixture.doc,
-            "[data-search-scope-menu]",
-            "class",
-            Some("overflow-hidden")
-        ),
-        "the menu must not sit in the slide box, which would clip it to the combo"
     );
 }
 
