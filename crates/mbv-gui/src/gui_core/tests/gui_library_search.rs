@@ -2,8 +2,9 @@
 //! D12, row 12.1; change `expand-global-search-services` design D2): each
 //! Service's answer lands in its own slot, the groups paint in the canonical
 //! Service order, an answer to a superseded query changes nothing, a scope
-//! change asks only the Services it adds, and an activation ends the search on
-//! `All` scope with the window's reset counter bumped.
+//! change asks only the Services it adds, a failed Service is asked again, and
+//! an activation ends the search on `All` scope with the window's reset
+//! counter bumped.
 //!
 //! The answer boundary is the App's own search channel, so a test owns every
 //! hit it asserts and no worker thread or network runs behind it. Feeds is the
@@ -431,6 +432,41 @@ fn widening_the_scope_asks_only_the_services_it_adds() {
         "a scope change keeps the live query's fence"
     );
     assert_eq!(group_services(&core), [SearchService::Feeds]);
+}
+
+/// Contract (design D2, PR 1165 review): a Service whose slot failed is asked
+/// again when the user picks its scope again, so one timeout does not leave the
+/// failure painted while the query text stays as it is. Feeds answers on the
+/// calling thread, so the retry's answer is the store's before the test reads
+/// it, and a subscription that arrived after the failure proves the answer is
+/// the retry's own rather than the failed slot's.
+#[test]
+fn a_failed_service_is_asked_again_when_its_scope_is_picked_again() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut core = feeds_core(vec![news()]);
+    let scope = SearchScope::Service(SearchService::Feeds);
+    core.gui_search_query("news".to_owned(), scope);
+    core.gui.search.services.insert(
+        SearchService::Feeds,
+        ServiceSearchState::Failed("the Service timed out".to_owned()),
+    );
+    core.app_mut()
+        .seed_feeds_tab_for_test(vec![news(), news_daily()], Vec::new());
+
+    core.gui_search_query("news".to_owned(), scope);
+
+    assert!(
+        matches!(
+            core.gui.search.services.get(&SearchService::Feeds),
+            Some(ServiceSearchState::Loaded(hits)) if hits.len() == 2
+        ),
+        "picking the same scope again asks the failed Service again: {:?}",
+        core.gui.search.services
+    );
+    assert!(
+        !projected(&core).failed,
+        "the retry replaces the failure the slot painted"
+    );
 }
 
 /// Contract (design D2): an empty query closes the results and keeps the scope

@@ -64,7 +64,8 @@ pub struct GuiSearchStore {
     /// One slot per Service the query asked, in the canonical order
     /// `SearchService::ALL` lists them in. A Service the scope left behind keeps
     /// its slot, so widening the scope back reuses what already landed instead
-    /// of asking again.
+    /// of asking again. A failed slot is the exception: it is asked again, so
+    /// one timeout does not stay painted while the query text is unchanged.
     pub(crate) services: BTreeMap<SearchService, ServiceSearchState>,
 }
 
@@ -227,12 +228,18 @@ fn target_services(app: &App, scope: SearchScope) -> Vec<SearchService> {
     }
 }
 
-/// Put `service`'s answer in its slot, asking it only while its slot is empty:
-/// an already landed or in-flight Service runs no request (design D2), so a
-/// scope change asks only the Services it adds. Feeds answers here on the
-/// calling thread, so its hits are in the store before this tick ends.
+/// Put `service`'s answer in its slot, asking it only while it is out or has
+/// landed: a Service that answered or is still out runs no request (design D2),
+/// so a scope change asks only the Services it adds. A Service that failed is
+/// asked again — the user picking the scope back is the retry — because its
+/// slot goes back to loading under the live query's own fence, so the retry's
+/// answer is the live query's and lands (PR 1165 review). Feeds answers here on
+/// the calling thread, so its hits are in the store before this tick ends.
 fn dispatch(app: &App, store: &mut GuiSearchStore, service: SearchService) {
-    if store.services.contains_key(&service) {
+    if matches!(
+        store.services.get(&service),
+        Some(ServiceSearchState::Loading | ServiceSearchState::Loaded(_))
+    ) {
         return;
     }
     if service == SearchService::Feeds {
