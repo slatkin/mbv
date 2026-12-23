@@ -1,4 +1,5 @@
 use mbv_emby_model::EmbyItem;
+use mbv_queue::ServiceKind;
 
 use crate::context_menu::FindInLibraryRequest;
 
@@ -23,13 +24,15 @@ impl SearchService {
         Self::Feeds,
     ];
 
-    /// The user-facing Service name. Feeds is `Feeds` here, never `RSS`.
+    /// The user-facing Service name, taken from the Service's own kind so one
+    /// vocabulary names it everywhere. Feeds names no [`ServiceKind`], so it is
+    /// `Feeds` here, never `RSS`.
     #[must_use]
     pub fn display_name(self) -> &'static str {
         match self {
-            Self::Emby => "Emby",
-            Self::Audiobookshelf => "Audiobookshelf",
-            Self::Subsonic => "Subsonic",
+            Self::Emby => ServiceKind::Emby.display_name(),
+            Self::Audiobookshelf => ServiceKind::Audiobookshelf.display_name(),
+            Self::Subsonic => ServiceKind::Subsonic.display_name(),
             Self::Feeds => "Feeds",
         }
     }

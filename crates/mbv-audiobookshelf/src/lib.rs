@@ -22,14 +22,13 @@ pub(crate) fn display(text: &str) -> String {
 pub use catalog::{
     AudiobookshelfDownloadedEpisode, AudiobookshelfLibrary, AudiobookshelfProgress,
     AudiobookshelfShelf, AudiobookshelfShelfEntry, AudiobookshelfShow, AudiobookshelfShowPage,
-    EpisodeWire, PodcastMediaWire, PodcastMetadataWire, ROW_BOOK_COVER_WIDTH,
-    ROW_LARGE_BOOK_COVER_WIDTH, ROW_LARGE_PODCAST_COVER_WIDTH, ROW_PODCAST_COVER_WIDTH,
-    ROW_TILE_COVER_WIDTH, ShowWire, row_cover_path,
+    PodcastMetadataWire, ROW_BOOK_COVER_WIDTH, ROW_LARGE_BOOK_COVER_WIDTH,
+    ROW_LARGE_PODCAST_COVER_WIDTH, ROW_PODCAST_COVER_WIDTH, ROW_TILE_COVER_WIDTH, row_cover_path,
 };
 #[cfg(test)]
 pub(crate) use catalog::{
-    ExpandedWire, ItemsResponse, LibrariesResponse, ProgressResponse, ShelfEntryWire, ShelfWire,
-    published_at_secs, shelf_entry_from_wire,
+    ExpandedWire, ItemsResponse, LibrariesResponse, PodcastMediaWire, ProgressResponse,
+    ShelfEntryWire, ShelfWire, ShowWire, published_at_secs, shelf_entry_from_wire,
 };
 mod catalog_books;
 #[doc(inline)]
@@ -41,10 +40,9 @@ pub use catalog_books::{
 };
 mod catalog_search;
 #[doc(inline)]
-pub use catalog_search::{
-    AudiobookshelfSearchResults, BookSearchHitWire, EpisodeSearchHitWire, PodcastSearchHitWire,
-    SearchResponseWire,
-};
+pub use catalog_search::AudiobookshelfSearchResults;
+#[cfg(test)]
+pub(crate) use catalog_search::SearchResponseWire;
 mod playback;
 #[doc(inline)]
 pub use playback::{

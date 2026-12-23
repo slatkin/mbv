@@ -26,7 +26,7 @@ pub struct AudiobookshelfSearchResults {
 /// The search response's hit lists. Older and newer servers differ in which
 /// kinds they return, so every list defaults to empty when absent.
 #[derive(Debug, Deserialize)]
-pub struct SearchResponseWire {
+pub(crate) struct SearchResponseWire {
     #[serde(default)]
     pub book: Vec<BookSearchHitWire>,
     #[serde(default)]
@@ -35,38 +35,25 @@ pub struct SearchResponseWire {
     pub episodes: Vec<EpisodeSearchHitWire>,
 }
 
-/// A book hit: the matched library item plus which field matched.
+/// A book hit: the matched library item.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct BookSearchHitWire {
+pub(crate) struct BookSearchHitWire {
     pub library_item: BookWire,
-    /// The library item field the query matched (`title`, `authorName`, ...).
-    /// mbv paints every hit the same way, so it is parsed and not used.
-    #[serde(default)]
-    pub match_key: Option<String>,
-    /// The matched text as the server highlights it (parsed, not painted).
-    #[serde(default)]
-    pub match_text: Option<String>,
 }
 
-/// A podcast (show) hit: the matched library item plus which field matched.
+/// A podcast (show) hit: the matched library item.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PodcastSearchHitWire {
+pub(crate) struct PodcastSearchHitWire {
     pub library_item: ShowWire,
-    /// The library item field the query matched (parsed, not painted).
-    #[serde(default)]
-    pub match_key: Option<String>,
-    /// The matched text as the server highlights it (parsed, not painted).
-    #[serde(default)]
-    pub match_text: Option<String>,
 }
 
 /// An episode hit: the podcast library item that owns the matched episode, and
 /// the episode itself.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct EpisodeSearchHitWire {
+pub(crate) struct EpisodeSearchHitWire {
     pub library_item: ShowWire,
     pub episode: EpisodeWire,
 }
