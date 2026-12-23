@@ -40,7 +40,7 @@ use crate::bridge::frame::list::{
 use crate::gui_core::GuiSearchProjection;
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, offered_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
-use crate::gui_core::gui_library::neutral_common::spacer_row;
+use crate::gui_core::gui_library::neutral_common::{letter_heading, spacer_row};
 use mbv_ui_model::search_sidebar::{GlobalSearchHit, SearchService};
 
 /// The list's identity (design D6): the window paints one results list, and its
@@ -121,30 +121,10 @@ fn result_rows(projection: &GuiSearchProjection) -> Vec<GuiListRowFrame> {
 /// One Service's Group heading (design D2): a flat `Heading` at depth zero that
 /// paints no press and opens nothing.
 fn heading_row(service: SearchService) -> GuiListRowFrame {
-    GuiListRowFrame {
-        key: GuiRowKey::new(section_key("heading", service)),
-        role: GuiRowRole::Heading,
-        depth: 0,
-        cells: GuiRowCellsFrame {
-            number: None,
-            title: service.display_name().to_owned(),
-            subtitle: None,
-            facts: Vec::new(),
-            trailing: None,
-        },
-        columns: Vec::new(),
-        description: None,
-        play: None,
-        playing: false,
-        span: None,
-        art: None,
-        expandable: false,
-        date_added: None,
-        hover_actions: GuiRowActionsFrame {
-            actions: Vec::new(),
-            toggle: false,
-        },
-    }
+    letter_heading(
+        section_key("heading", service),
+        service.display_name().to_owned(),
+    )
 }
 
 /// A Group heading's or a spacer's key (design D2): the `pair` names the row

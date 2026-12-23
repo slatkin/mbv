@@ -256,7 +256,9 @@ pub(crate) fn search_close(gui: &mut GuiClientState) {
 /// navigates to its own target, and a key no scoped hit carries is a stale
 /// frame's row.
 pub(crate) fn search_activate(app: &mut App, gui: &mut GuiClientState, key: &str) {
-    let Some(target) = scoped_hit(&gui.search, key).map(|hit| hit.target.clone()) else {
+    let Some(target) = search_projection(gui)
+        .and_then(|projection| projection.row_by_key(key).map(|hit| hit.target.clone()))
+    else {
         super::log_stale_library_item("searchActivate", key);
         return;
     };
@@ -286,9 +288,8 @@ pub(crate) fn search_projection(gui: &GuiClientState) -> Option<GuiSearchProject
     }
     let mut groups: Vec<GuiSearchGroup> = Vec::new();
     let mut any_loading = false;
-    let mut any_rows = false;
-    let mut any_scoped = false;
-    let mut all_failed = true;
+    let mut scoped = 0_usize;
+    let mut failed = 0_usize;
     for service in SearchService::ALL {
         if !in_scope(store.scope, service) {
             continue;
@@ -296,30 +297,24 @@ pub(crate) fn search_projection(gui: &GuiClientState) -> Option<GuiSearchProject
         let Some(state) = store.services.get(&service) else {
             continue;
         };
-        any_scoped = true;
+        scoped += 1;
         match state {
-            ServiceSearchState::Loading => {
-                any_loading = true;
-                all_failed = false;
+            ServiceSearchState::Loading => any_loading = true,
+            ServiceSearchState::Loaded(hits) if !hits.is_empty() => {
+                groups.push(GuiSearchGroup {
+                    service,
+                    rows: hits.clone(),
+                });
             }
-            ServiceSearchState::Loaded(hits) => {
-                all_failed = false;
-                if !hits.is_empty() {
-                    any_rows = true;
-                    groups.push(GuiSearchGroup {
-                        service,
-                        rows: hits.clone(),
-                    });
-                }
-            }
-            ServiceSearchState::Failed(_) => {}
+            ServiceSearchState::Loaded(_) => {}
+            ServiceSearchState::Failed(_) => failed += 1,
         }
     }
     Some(GuiSearchProjection {
         query: store.query.clone(),
+        loading: any_loading && groups.is_empty(),
+        failed: scoped > 0 && failed == scoped,
         groups,
-        loading: any_loading && !any_rows,
-        failed: any_scoped && all_failed,
     })
 }
 
@@ -368,17 +363,4 @@ fn in_scope(scope: SearchScope, service: SearchService) -> bool {
         SearchScope::All => true,
         SearchScope::Service(scoped) => scoped == service,
     }
-}
-
-/// The hit `key` names among the scoped Services, or `None` while no scoped
-/// Service holds it: the frame paints scoped hits alone, so a key it no longer
-/// paints — a stale frame's row, or a close's leftovers — names no hit.
-fn scoped_hit<'a>(store: &'a GuiSearchStore, key: &str) -> Option<&'a GlobalSearchHit> {
-    SearchService::ALL
-        .into_iter()
-        .filter(|service| in_scope(store.scope, *service))
-        .find_map(|service| match store.services.get(&service) {
-            Some(ServiceSearchState::Loaded(hits)) => hits.iter().find(|hit| hit.key == key),
-            _ => None,
-        })
 }

@@ -162,15 +162,17 @@ pub(super) fn fact_rows(facts: &GuiHeroFacts) -> Vec<GuiHeroFactRowFrame> {
     facts.rows.iter().map(GuiHeroFactRowFrame::from).collect()
 }
 
-/// One letter heading: a `Heading` row under `key` that paints no press.
-pub(super) fn letter_heading(key: String, letter: char) -> GuiListRowFrame {
+/// One heading row: a `Heading` row under `key` that paints `title` and no
+/// press. A letter rail's letter and a Search Service's own name are both a
+/// heading of this shape.
+pub(super) fn letter_heading(key: String, title: String) -> GuiListRowFrame {
     GuiListRowFrame {
         key: GuiRowKey::new(key),
         role: GuiRowRole::Heading,
         depth: 0,
         cells: GuiRowCellsFrame {
             number: None,
-            title: letter.to_string(),
+            title,
             subtitle: None,
             facts: Vec::new(),
             trailing: None,

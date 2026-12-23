@@ -160,7 +160,9 @@ fn album_miss(
     if let Some(step) = disc_album_step(core, projection, query, pending) {
         return step;
     }
-    settled_miss(projection, MISSING_ALBUM)
+    // Every collection settled above and none holds the album, so the miss is
+    // terminal.
+    FindStep::Failed(MISSING_ALBUM.into())
 }
 
 /// Re-target a Subsonic multi-disc track's find at the album folder above the

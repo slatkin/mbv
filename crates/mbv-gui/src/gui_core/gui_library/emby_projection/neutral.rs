@@ -304,7 +304,7 @@ fn lettered_rows(
 
 /// One letter heading: a `Heading` row that paints no press.
 fn heading_row(letter: char) -> GuiListRowFrame {
-    letter_heading(format!("{HEADING_KEY}:{letter}"), letter)
+    letter_heading(format!("{HEADING_KEY}:{letter}"), letter.to_string())
 }
 
 /// Whether any row carries a rail letter: a name sort paints the rail, and a
