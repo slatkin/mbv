@@ -273,7 +273,7 @@ pub(in crate::app) struct CachedPodcastEpisode {
 }
 
 /// One library's search answer as Global Search hits (design D3): its books,
-/// then its podcasts, then its episodes, capped at `limit`.
+/// then its podcasts, then its episodes, capped at [`MAX_HITS_PER_SERVICE`].
 ///
 /// A show the server reports with no episode paints no band in the Podcasts
 /// tree, so Find in Library could never land on it; such a show is left out
@@ -285,12 +285,11 @@ pub(in crate::app) fn map_audiobookshelf_search_hits(
     library_id: &str,
     results: &AudiobookshelfSearchResults,
     cached_episodes: &[CachedPodcastEpisode],
-    limit: usize,
 ) -> Vec<GlobalSearchHit> {
     let show_titles = cached_show_titles(library_id, cached_episodes);
     let mut hits = Vec::new();
     for book in &results.books {
-        if hits.len() >= limit {
+        if hits.len() >= MAX_HITS_PER_SERVICE {
             break;
         }
         hits.push(GlobalSearchHit {
@@ -306,7 +305,7 @@ pub(in crate::app) fn map_audiobookshelf_search_hits(
         });
     }
     for show in &results.podcasts {
-        if hits.len() >= limit {
+        if hits.len() >= MAX_HITS_PER_SERVICE {
             break;
         }
         if show.num_episodes == Some(0) {
@@ -333,7 +332,7 @@ pub(in crate::app) fn map_audiobookshelf_search_hits(
         .filter(|cached| cached.library_id == library_id)
         .map(|cached| &cached.episode);
     for episode in results.episodes.iter().chain(cached) {
-        if hits.len() >= limit {
+        if hits.len() >= MAX_HITS_PER_SERVICE {
             break;
         }
         let hit = episode_hit(library_id, &show_titles, episode);
@@ -341,7 +340,6 @@ pub(in crate::app) fn map_audiobookshelf_search_hits(
             hits.push(hit);
         }
     }
-    hits.truncate(limit);
     hits
 }
 
@@ -479,7 +477,6 @@ where
                 library_id,
                 &results,
                 cached_episodes,
-                MAX_HITS_PER_SERVICE,
             ))
         },
         round_robin,
@@ -599,9 +596,10 @@ fn merge_subsonic_folders(per_folder: Vec<[Vec<GlobalSearchHit>; 3]>) -> Vec<Glo
 }
 
 /// The walk's answer: the hits one or more sources gave, or the first failure
-/// when none answered.
+/// when none answered. Each `merge` already kept its rows unique, so this is
+/// where the Service's cap applies, once, over the merged list.
 fn finish(
-    hits: Vec<GlobalSearchHit>,
+    mut hits: Vec<GlobalSearchHit>,
     answered: usize,
     failure: Option<String>,
 ) -> Result<Vec<GlobalSearchHit>, String> {
@@ -610,7 +608,8 @@ fn finish(
     {
         return Err(error);
     }
-    Ok(dedupe_and_cap(hits))
+    hits.truncate(MAX_HITS_PER_SERVICE);
+    Ok(hits)
 }
 
 /// The rows three hit kinds keep inside one Service's cap, in the display order
@@ -639,22 +638,16 @@ fn quota_by_kind(kinds: [Vec<GlobalSearchHit>; 3]) -> Vec<GlobalSearchHit> {
         .collect()
 }
 
-/// `hits` with each row key kept once. A key names the row's own identity -- the
-/// Service, the folder or library that answered it, and the item inside that one
-/// -- so two sources matching the same title keep both rows, and only a row an
-/// answer repeated verbatim collapses.
+/// `hits` with each row key kept once, so a row an answer repeated never takes
+/// a share of the cap. A key names the row's own identity -- the Service, the
+/// folder that answered it, and the item inside that one -- so two folders
+/// matching the same title keep both rows, and only a row one folder's answer
+/// listed twice collapses.
 fn dedupe(hits: Vec<GlobalSearchHit>) -> Vec<GlobalSearchHit> {
     let mut seen = HashSet::new();
     hits.into_iter()
         .filter(|hit| seen.insert(hit.key.clone()))
         .collect()
-}
-
-/// `hits` with each row key kept once and the Service's cap applied.
-fn dedupe_and_cap(hits: Vec<GlobalSearchHit>) -> Vec<GlobalSearchHit> {
-    let mut deduped = dedupe(hits);
-    deduped.truncate(MAX_HITS_PER_SERVICE);
-    deduped
 }
 
 /// The one separator between a hit's media kind and its context parts, and

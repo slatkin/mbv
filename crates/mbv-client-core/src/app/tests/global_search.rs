@@ -383,7 +383,7 @@ fn audiobookshelf_search_skips_podcasts_with_no_episode() {
         episodes: Vec::new(),
     };
 
-    let hits = map_audiobookshelf_search_hits("lib-a", &results, &[], MAX_HITS_PER_SERVICE);
+    let hits = map_audiobookshelf_search_hits("lib-a", &results, &[]);
 
     let titles: Vec<&str> = hits.iter().map(|hit| hit.title.as_str()).collect();
     assert_eq!(titles, ["The Hobbit", "Live", "Unknown"]);
@@ -422,7 +422,7 @@ fn audiobookshelf_cached_episodes_merge_into_the_server_answer_once() {
         cached_episode("lib-b", "Elsewhere", abs_episode("show-9", "ep-9", "Other")),
     ];
 
-    let hits = map_audiobookshelf_search_hits("lib-a", &results, &cached, MAX_HITS_PER_SERVICE);
+    let hits = map_audiobookshelf_search_hits("lib-a", &results, &cached);
 
     let episodes: Vec<&mbv_ui_model::search_sidebar::GlobalSearchHit> = hits
         .iter()
@@ -453,7 +453,7 @@ fn audiobookshelf_hits_are_capped() {
         episodes: Vec::new(),
     };
 
-    let hits = map_audiobookshelf_search_hits("lib-a", &results, &[], MAX_HITS_PER_SERVICE);
+    let hits = map_audiobookshelf_search_hits("lib-a", &results, &[]);
 
     assert_eq!(hits.len(), MAX_HITS_PER_SERVICE);
     assert_eq!(hits[0].key, "abs:book:lib-a:book-0");
