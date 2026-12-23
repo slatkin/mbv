@@ -37,7 +37,7 @@
   - Check `state.search_scope_menu_open()` at the top of `route_search_hold_key` regardless of `search_field_focused()` so `Esc` closes the scope menu first and re-focuses input across all screens.
   - Filter `move_search_highlight` to `row.role == GuiRowRole::Leaf` so highlight skips Group headings and Spacers.
   - Update `window/library/search/tests.rs` and verify with `make test PKG=mbv-gui`.
-- [ ] 5.3 Update `LibrarySearchControl` (`crates/mbv-gui/src/window/components/library_search_control.rs`) and `crates/mbv-gui/assets/app.css`:
+- [x] 5.3 Update `LibrarySearchControl` (`crates/mbv-gui/src/window/components/library_search_control.rs`) and `crates/mbv-gui/assets/app.css`:
   - Paint the joined icon-only Service scope dropdown button attached to `Field` when `searchable_services.len() >= 2` (expanded width `256px`; `220px` with no button when `< 2`), showing only the active Service mark or All icon with no text label, accessible name/tooltip, `stop_propagation()` on `onpointerdown`, and no keyboard chord.
   - Mount the scope `Menu` as a sibling of the `overflow-hidden` slide box inside the outer `div.relative`, styled with `[data-search-scope-menu]` (`--popup-z: 36`, right-aligned compact width) listing `All` + enabled Services with marks and `display_name()`.
   - Observe `search_reset_epoch` (from `GuiLibrarySection`) so mouse-click result activation collapses the combo and resets query + scope to `All`; reset `scope` to `All` when the chosen Service leaves `searchable_services`; filter initial highlight effect to `GuiRowRole::Leaf`; anchor results card right-aligned (`min-width: 320px`).
