@@ -39,19 +39,27 @@ impl App {
             FindInLibraryRequest::Subsonic {
                 library_id,
                 group_id,
+                artist_name,
                 album_id,
                 track_id,
             } => {
-                self.resolve_subsonic_find(&library_id, &group_id, &album_id, &track_id);
+                self.resolve_subsonic_find(&library_id, group_id, artist_name, album_id, track_id);
             }
-            FindInLibraryRequest::AudiobookshelfBook { library_item_id } => {
-                self.resolve_audiobookshelf_book_find(library_item_id);
+            FindInLibraryRequest::AudiobookshelfBook {
+                library_id,
+                library_item_id,
+            } => {
+                self.resolve_audiobookshelf_book_find(library_id, library_item_id);
             }
             FindInLibraryRequest::AudiobookshelfPodcast {
+                library_id,
                 library_item_id,
                 episode_id,
             } => {
-                self.resolve_audiobookshelf_podcast_find(library_item_id, episode_id);
+                self.resolve_audiobookshelf_podcast_find(library_id, library_item_id, episode_id);
+            }
+            FindInLibraryRequest::FeedSubscription { feed_url } => {
+                self.resolve_feed_find_subscription(feed_url);
             }
             FindInLibraryRequest::Feed { feed_url, guid } => {
                 self.resolve_feed_find(feed_url, guid);
@@ -89,12 +97,16 @@ impl App {
         });
     }
 
+    /// Resolve a Subsonic artist, album, or track find: `library_id` names the
+    /// music folder that holds it, and the request's own ids carry the rest of
+    /// the path. A folder the server no longer lists is the library-error path.
     fn resolve_subsonic_find(
         &mut self,
         library_id: &str,
-        group_id: &str,
-        album_id: &str,
-        track_id: &str,
+        group_id: Option<String>,
+        artist_name: Option<String>,
+        album_id: Option<String>,
+        track_id: Option<String>,
     ) {
         let Some(folder_index) = self
             .subsonic_music_folder_ids()
@@ -102,43 +114,62 @@ impl App {
             .position(|listed| listed == library_id)
         else {
             let _ = self.channels.lib_tx.send(LibEvent::Error(
-                "The folder that holds this track is no longer listed".into(),
+                "The folder that holds this item is no longer listed".into(),
             ));
             return;
         };
         self.pending_library_find = Some(LibraryFindTarget::Music {
             service: ServiceKind::Subsonic,
             lib_idx: folder_index,
-            group_id: (!group_id.is_empty()).then(|| group_id.to_owned()),
+            group_id: group_id.filter(|group| !group.is_empty()),
             artist_id: None,
-            artist_name: None,
-            album_id: Some(album_id.to_owned()),
-            track_id: Some(track_id.to_owned()),
+            artist_name: artist_name.filter(|name| !name.is_empty()),
+            album_id,
+            track_id,
         });
     }
 
-    fn resolve_audiobookshelf_book_find(&mut self, library_item_id: String) {
-        let loaded_match = (0..self.audiobookshelf_libraries.len()).find(|&idx| {
-            self.audiobookshelf_kind_at(idx) == Some(AudiobookshelfBrowseKind::Book)
-                && self
-                    .audiobookshelf_book_browse_state(idx)
-                    .is_some_and(|state| {
-                        state
-                            .books
-                            .iter()
-                            .any(|book| book.library_item_id == library_item_id)
+    /// Resolve an Audiobookshelf book find. A named `library_id` (a Global
+    /// Search hit) is authoritative, so a library that is gone is the
+    /// library-error path rather than a landing in a different one; a request
+    /// without one (a Queue item) matches the loaded catalog, then any Books
+    /// library.
+    fn resolve_audiobookshelf_book_find(
+        &mut self,
+        library_id: Option<String>,
+        library_item_id: String,
+    ) {
+        let named_library = library_id.is_some();
+        let lib_idx = match library_id {
+            Some(library_id) => (0..self.audiobookshelf_libraries.len()).find(|&idx| {
+                self.audiobookshelf_libraries[idx].id == library_id
+                    && self.audiobookshelf_kind_at(idx) == Some(AudiobookshelfBrowseKind::Book)
+            }),
+            None => (0..self.audiobookshelf_libraries.len())
+                .find(|&idx| {
+                    self.audiobookshelf_kind_at(idx) == Some(AudiobookshelfBrowseKind::Book)
+                        && self
+                            .audiobookshelf_book_browse_state(idx)
+                            .is_some_and(|state| {
+                                state
+                                    .books
+                                    .iter()
+                                    .any(|book| book.library_item_id == library_item_id)
+                            })
+                })
+                .or_else(|| {
+                    (0..self.audiobookshelf_libraries.len()).find(|&idx| {
+                        self.audiobookshelf_kind_at(idx) == Some(AudiobookshelfBrowseKind::Book)
                     })
-        });
-        let lib_idx = loaded_match.or_else(|| {
-            (0..self.audiobookshelf_libraries.len()).find(|&idx| {
-                self.audiobookshelf_kind_at(idx) == Some(AudiobookshelfBrowseKind::Book)
-            })
-        });
+                }),
+        };
         let Some(lib_idx) = lib_idx else {
-            let _ = self
-                .channels
-                .lib_tx
-                .send(LibEvent::Error("No Audiobooks library is available".into()));
+            let error = if named_library {
+                "The Audiobooks library that holds this book is no longer listed"
+            } else {
+                "No Audiobooks library is available"
+            };
+            let _ = self.channels.lib_tx.send(LibEvent::Error(error.into()));
             return;
         };
         self.pending_library_find = Some(LibraryFindTarget::AudiobookshelfBook {
@@ -147,26 +178,44 @@ impl App {
         });
     }
 
-    fn resolve_audiobookshelf_podcast_find(&mut self, show_id: String, episode_id: String) {
-        let loaded_match = (0..self.audiobookshelf_libraries.len()).find(|&idx| {
-            self.audiobookshelf_kind_at(idx) == Some(AudiobookshelfBrowseKind::Podcast)
-                && self.audiobookshelf_browse_state(idx).is_some_and(|state| {
-                    state
-                        .shows
-                        .iter()
-                        .any(|show| show.library_item_id == show_id)
+    /// Resolve an Audiobookshelf podcast show or episode find, matching
+    /// `library_id` against the Podcasts libraries the way the book path does.
+    /// `episode_id` travels as it arrived: absent for a show-level hit.
+    fn resolve_audiobookshelf_podcast_find(
+        &mut self,
+        library_id: Option<String>,
+        show_id: String,
+        episode_id: Option<String>,
+    ) {
+        let named_library = library_id.is_some();
+        let lib_idx = match library_id {
+            Some(library_id) => (0..self.audiobookshelf_libraries.len()).find(|&idx| {
+                self.audiobookshelf_libraries[idx].id == library_id
+                    && self.audiobookshelf_kind_at(idx) == Some(AudiobookshelfBrowseKind::Podcast)
+            }),
+            None => (0..self.audiobookshelf_libraries.len())
+                .find(|&idx| {
+                    self.audiobookshelf_kind_at(idx) == Some(AudiobookshelfBrowseKind::Podcast)
+                        && self.audiobookshelf_browse_state(idx).is_some_and(|state| {
+                            state
+                                .shows
+                                .iter()
+                                .any(|show| show.library_item_id == show_id)
+                        })
                 })
-        });
-        let lib_idx = loaded_match.or_else(|| {
-            (0..self.audiobookshelf_libraries.len()).find(|&idx| {
-                self.audiobookshelf_kind_at(idx) == Some(AudiobookshelfBrowseKind::Podcast)
-            })
-        });
+                .or_else(|| {
+                    (0..self.audiobookshelf_libraries.len()).find(|&idx| {
+                        self.audiobookshelf_kind_at(idx) == Some(AudiobookshelfBrowseKind::Podcast)
+                    })
+                }),
+        };
         let Some(lib_idx) = lib_idx else {
-            let _ = self
-                .channels
-                .lib_tx
-                .send(LibEvent::Error("No Podcasts library is available".into()));
+            let error = if named_library {
+                "The Podcasts library that holds this show is no longer listed"
+            } else {
+                "No Podcasts library is available"
+            };
+            let _ = self.channels.lib_tx.send(LibEvent::Error(error.into()));
             return;
         };
         self.pending_library_find = Some(LibraryFindTarget::AudiobookshelfPodcast {
@@ -176,19 +225,34 @@ impl App {
         });
     }
 
+    /// Resolve a Feed subscription find: the subscription itself, with no
+    /// entry to focus.
+    fn resolve_feed_find_subscription(&mut self, feed_url: String) {
+        if !self.feed_is_configured(&feed_url) {
+            let _ = self.channels.lib_tx.send(LibEvent::Error(
+                "The feed subscription for this entry is no longer configured".into(),
+            ));
+            return;
+        }
+        self.pending_library_find = Some(LibraryFindTarget::FeedSubscription { feed_url });
+    }
+
     fn resolve_feed_find(&mut self, feed_url: String, guid: String) {
-        let configured = self
-            .feeds_state()
-            .subscriptions
-            .iter()
-            .any(|sub| sub.url == feed_url);
-        if !configured {
+        if !self.feed_is_configured(&feed_url) {
             let _ = self.channels.lib_tx.send(LibEvent::Error(
                 "The feed subscription for this entry is no longer configured".into(),
             ));
             return;
         }
         self.pending_library_find = Some(LibraryFindTarget::FeedEntry { feed_url, guid });
+    }
+
+    /// Whether `feed_url` names a configured Feed subscription.
+    fn feed_is_configured(&self, feed_url: &str) -> bool {
+        self.feeds_state()
+            .subscriptions
+            .iter()
+            .any(|subscription| subscription.url == feed_url)
     }
 }
 

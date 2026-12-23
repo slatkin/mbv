@@ -153,7 +153,7 @@ fn emby_homevideo_resolves_its_top_folder() {
 }
 
 #[test]
-fn from_queue_item_covers_every_library_backed_service_and_omits_twitch() {
+fn from_queue_item_names_the_emby_and_subsonic_items() {
     let mut audio = make_item("Song", "Audio");
     audio.id = "tr-1".into();
     assert_eq!(
@@ -179,11 +179,16 @@ fn from_queue_item_covers_every_library_backed_service_and_omits_twitch() {
         FindInLibraryRequest::from_queue_item(&QueueItem::Subsonic(Box::new(sub))),
         Some(FindInLibraryRequest::Subsonic {
             library_id: "f-1".into(),
-            group_id: "g-1".into(),
-            album_id: "al-1".into(),
-            track_id: "t-1".into(),
+            group_id: Some("g-1".into()),
+            artist_name: None,
+            album_id: Some("al-1".into()),
+            track_id: Some("t-1".into()),
         })
     );
+}
+
+#[test]
+fn from_queue_item_names_the_audiobookshelf_and_feed_items_and_omits_twitch() {
     let book = AudiobookshelfBookQueueItem {
         library_item_id: "bk-1".into(),
         title: "Book".into(),
@@ -199,6 +204,7 @@ fn from_queue_item_covers_every_library_backed_service_and_omits_twitch() {
             AudiobookshelfItem::Book(book)
         )),
         Some(FindInLibraryRequest::AudiobookshelfBook {
+            library_id: None,
             library_item_id: "bk-1".into(),
         })
     );
@@ -221,8 +227,9 @@ fn from_queue_item_covers_every_library_backed_service_and_omits_twitch() {
             AudiobookshelfItem::Episode(pod)
         )),
         Some(FindInLibraryRequest::AudiobookshelfPodcast {
+            library_id: None,
             library_item_id: "sh-1".into(),
-            episode_id: "ep-1".into(),
+            episode_id: Some("ep-1".into()),
         })
     );
     let feed = FeedEntry {
@@ -253,4 +260,177 @@ fn from_queue_item_covers_every_library_backed_service_and_omits_twitch() {
         FindInLibraryRequest::from_queue_item(&QueueItem::Twitch(twitch)),
         None
     );
+}
+
+/// One Audiobookshelf library the serving catalog lists.
+fn abs_library(
+    id: &str,
+    name: &str,
+    media_type: &str,
+) -> mbv_audiobookshelf::AudiobookshelfLibrary {
+    mbv_audiobookshelf::AudiobookshelfLibrary {
+        id: id.into(),
+        name: name.into(),
+        media_type: media_type.into(),
+    }
+}
+
+/// One configured Feed subscription.
+fn feed_subscription(url: &str) -> mbv_config::FeedSubscription {
+    mbv_config::FeedSubscription {
+        name: "News".into(),
+        url: url.into(),
+        kind: mbv_queue::FeedKind::Audio,
+    }
+}
+
+/// Contract (spec `item-library-navigation`, *Audiobooks, Podcasts, Homevideos,
+/// and Feeds items find their rows*; design D4): a Global Search hit names its
+/// library, so the match picks that library even when the book is loaded in
+/// another one.
+#[test]
+fn an_audiobookshelf_book_find_prefers_the_library_the_request_names() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let mut app = make_app_stub();
+    app.push_audiobookshelf_book_library_for_test(abs_library("lib-books-a", "Books", "book"));
+    app.push_audiobookshelf_book_library_for_test(abs_library("lib-books-b", "Books 2", "book"));
+    app.seed_gui_abs_books_for_test(1, &[("bk-1", "Book", None, "book", 0.0, None)]);
+
+    app.find_in_library(FindInLibraryRequest::AudiobookshelfBook {
+        library_id: Some("lib-books-a".into()),
+        library_item_id: "bk-1".into(),
+    });
+
+    assert_eq!(
+        app.take_pending_library_find(),
+        Some(LibraryFindTarget::AudiobookshelfBook {
+            lib_idx: 0,
+            library_item_id: "bk-1".into(),
+        }),
+        "the request's own library wins over the one that has the book loaded"
+    );
+    assert!(app.try_recv_lib_event().is_none());
+}
+
+/// Contract (spec `item-library-navigation`, *Audiobooks, Podcasts, Homevideos,
+/// and Feeds items find their rows*): a Queue item's request names no library,
+/// so the loaded catalog picks it.
+#[test]
+fn an_audiobookshelf_book_find_without_a_library_matches_the_loaded_catalog() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let mut app = make_app_stub();
+    app.push_audiobookshelf_book_library_for_test(abs_library("lib-books-a", "Books", "book"));
+    app.push_audiobookshelf_book_library_for_test(abs_library("lib-books-b", "Books 2", "book"));
+    app.seed_gui_abs_books_for_test(1, &[("bk-1", "Book", None, "book", 0.0, None)]);
+
+    app.find_in_library(FindInLibraryRequest::AudiobookshelfBook {
+        library_id: None,
+        library_item_id: "bk-1".into(),
+    });
+
+    assert_eq!(
+        app.take_pending_library_find(),
+        Some(LibraryFindTarget::AudiobookshelfBook {
+            lib_idx: 1,
+            library_item_id: "bk-1".into(),
+        }),
+        "the library holding the book in its loaded catalog is the match"
+    );
+}
+
+/// Design D4: a named library the catalog no longer lists is the
+/// library-error path, not a landing in a different Audiobooks library.
+#[test]
+fn an_audiobookshelf_book_find_reports_a_library_that_is_gone() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let mut app = make_app_stub();
+    app.push_audiobookshelf_book_library_for_test(abs_library("lib-books-a", "Books", "book"));
+
+    app.find_in_library(FindInLibraryRequest::AudiobookshelfBook {
+        library_id: Some("lib-books-gone".into()),
+        library_item_id: "bk-1".into(),
+    });
+
+    assert!(
+        matches!(app.try_recv_lib_event(), Some(LibEvent::Error(_))),
+        "a library the catalog no longer lists is the library-error path"
+    );
+    assert_eq!(
+        app.take_pending_library_find(),
+        None,
+        "no target is held for a library that is gone"
+    );
+}
+
+/// Contract (spec `item-library-navigation`, *Podcast show from Global Search
+/// expands its show band*): a show-level hit names its library and carries no
+/// episode.
+#[test]
+fn an_audiobookshelf_show_find_carries_no_episode() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let mut app = make_app_stub();
+    app.push_audiobookshelf_podcast_library_for_test(abs_library(
+        "lib-pods-a",
+        "Podcasts",
+        "podcast",
+    ));
+    app.push_audiobookshelf_podcast_library_for_test(abs_library(
+        "lib-pods-b",
+        "Podcasts 2",
+        "podcast",
+    ));
+
+    app.find_in_library(FindInLibraryRequest::AudiobookshelfPodcast {
+        library_id: Some("lib-pods-b".into()),
+        library_item_id: "show-1".into(),
+        episode_id: None,
+    });
+
+    assert_eq!(
+        app.take_pending_library_find(),
+        Some(LibraryFindTarget::AudiobookshelfPodcast {
+            lib_idx: 1,
+            show_id: "show-1".into(),
+            episode_id: None,
+        }),
+        "a show-level hit resolves the named library and no episode"
+    );
+    assert!(app.try_recv_lib_event().is_none());
+}
+
+/// Contract (spec `item-library-navigation`, *Feed subscription from Global
+/// Search filters Feeds to that subscription*): the configured subscription
+/// resolves on its own, with no entry to focus.
+#[test]
+fn a_feed_subscription_find_holds_the_subscription() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let mut app = make_app_stub();
+    app.push_feed_subscription_for_test(feed_subscription("https://example.test/feed"));
+
+    app.find_in_library(FindInLibraryRequest::FeedSubscription {
+        feed_url: "https://example.test/feed".into(),
+    });
+
+    assert_eq!(
+        app.take_pending_library_find(),
+        Some(LibraryFindTarget::FeedSubscription {
+            feed_url: "https://example.test/feed".into(),
+        })
+    );
+    assert!(app.try_recv_lib_event().is_none());
+}
+
+/// Contract (spec `item-library-navigation`, *Unresolvable items or missing
+/// libraries raise the library error*): an unsubscribed feed is that path.
+#[test]
+fn an_unconfigured_feed_subscription_find_reports_the_library_error() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let mut app = make_app_stub();
+
+    app.find_in_library(FindInLibraryRequest::FeedSubscription {
+        feed_url: "https://example.test/gone".into(),
+    });
+
+    assert!(matches!(app.try_recv_lib_event(), Some(LibEvent::Error(_))));
+    assert_eq!(app.take_pending_library_find(), None);
 }
