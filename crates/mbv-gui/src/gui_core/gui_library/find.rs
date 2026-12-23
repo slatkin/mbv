@@ -135,7 +135,9 @@ impl GuiCore {
                     },
                 });
             }
-            FindStep::Settled => {}
+            FindStep::Settled => {
+                self.gui.find_clear_filter_id = self.gui.find_clear_filter_id.saturating_add(1);
+            }
             FindStep::Failed(message) => {
                 self.app.flash_error(message);
             }

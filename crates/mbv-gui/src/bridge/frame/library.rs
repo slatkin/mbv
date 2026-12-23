@@ -57,6 +57,22 @@ pub struct GuiLibrarySection {
     /// window to surface the Library panel (expanding a Pinned Queue view to
     /// Full view, or switching Mini Queue view to Library view).
     pub reveal_panel: u64,
+    /// The Services Global Search can query right now, in the canonical
+    /// presentation order (change `expand-global-search-services` design D1):
+    /// the core resolves them once, so the window paints a scope choice for
+    /// each Service it may ask and never reads the setup itself.
+    pub searchable_services: Vec<mbv_ui_model::search_sidebar::SearchService>,
+    /// Monotonic counter the window watches to reset its own Search input: the
+    /// core bumps it when a Search result activation ends the search, so a
+    /// mouse press on a result and a keyboard `Enter` both collapse the
+    /// window's Search control, clear its query, and return its scope to All
+    /// (change `expand-global-search-services` design D1).
+    pub search_reset_epoch: u64,
+    /// Monotonic counter bumped when a Find in Library request settles naming
+    /// no row to reveal (a Feed subscription the destination landed on holds no
+    /// entry), so the window clears an active `/` filter without a field on
+    /// [`GuiListFrame`](super::list::GuiListFrame).
+    pub find_clear_filter_id: u64,
     /// The navigation rail's pinned sections, in pin order (design D5 of
     /// `add-miniview-navigation-rail`): the Queue and Playlists pins, and each
     /// destination pin that resolves to a presented tab. A pin that resolves to

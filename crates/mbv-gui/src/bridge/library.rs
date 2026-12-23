@@ -29,9 +29,15 @@ pub enum GuiLibraryCommand {
     /// carried, so the next right-press opens clean.
     RowMenuClose,
     /// Send the Search field's query (add-gui-library-panel design D12, row
-    /// 12.1): the field's typing sends one, and an empty query clears the
-    /// results. Cross-destination, so no library index rides it.
-    SearchQuery { query: String },
+    /// 12.1; change `expand-global-search-services` design D1): the field's
+    /// typing sends one, and an empty query clears the results. `scope` names
+    /// the Services it searches, so a narrowed search asks one Service and All
+    /// asks each searchable one. Cross-destination, so no library index rides
+    /// it.
+    SearchQuery {
+        query: String,
+        scope: mbv_ui_model::search_sidebar::SearchScope,
+    },
     /// Close the Search results (row 12.1): the Esc in the field.
     SearchClose,
     /// Open the URL in the user's browser (the Hero's `IMDb` link, TUI
@@ -52,7 +58,7 @@ impl From<GuiLibraryCommand> for crate::gui_core::GuiLibraryCommand {
             G::OpenDestination { position } => Self::OpenDestination { position },
             G::MenuEntry { row, index } => Self::MenuEntry { row, index },
             G::RowMenuClose => Self::RowMenuClose,
-            G::SearchQuery { query } => Self::SearchQuery { query },
+            G::SearchQuery { query, scope } => Self::SearchQuery { query, scope },
             G::SearchClose => Self::SearchClose,
             G::OpenUrl { url } => Self::OpenUrl { url },
             G::ToggleRailPin { pin } => Self::ToggleRailPin { pin },

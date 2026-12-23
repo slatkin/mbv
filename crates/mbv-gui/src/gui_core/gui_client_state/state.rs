@@ -357,6 +357,16 @@ pub struct GuiClientState {
     /// Monotonic counter bumped whenever a Find in Library request asks the
     /// window to surface the Library panel (Pinned Queue -> Full, Mini Queue -> Library).
     pub(crate) find_panel_reveal: u64,
+    /// Monotonic counter carried on the Library section, bumped when a Search
+    /// result activation ends the search (change
+    /// `expand-global-search-services` design D1): the window resets its own
+    /// Search input to empty on All scope when it moves.
+    pub(crate) search_reset_epoch: u64,
+    /// Monotonic counter carried on the Library section, bumped when a Find in
+    /// Library request settles naming no row to reveal (change
+    /// `expand-global-search-services` row 4.2): the window clears the `/`
+    /// filter it left active, which no list frame field reports.
+    pub(crate) find_clear_filter_id: u64,
     /// Pending "Find in Library" target awaiting destination catalog/detail loads.
     pub(crate) pending_find: Option<crate::gui_core::gui_library::find::PendingFind>,
     /// Settled row reveal request carried on the matching destination's list frame.
@@ -480,6 +490,8 @@ impl GuiClientState {
             ui_reset_epoch: 0,
             find_nonce: 0,
             find_panel_reveal: 0,
+            search_reset_epoch: 0,
+            find_clear_filter_id: 0,
             pending_find: None,
             active_list_reveal: None,
         }
