@@ -1,6 +1,6 @@
 //! The Subsonic response DTOs (design D5): the `subsonic-response` envelope,
-//! the music folder list, the index entries, the directory child, and the
-//! classification of one response body.
+//! the music folder list, the index entries, the directory child, the folder
+//! search results, and the classification of one response body.
 //!
 //! Every field the server may leave out is an `Option`, and a field this module
 //! does not name is ignored, so a server release that adds a tag changes nothing
@@ -42,6 +42,9 @@ pub struct Response {
     pub indexes: Option<Indexes>,
     /// The payload of `getMusicDirectory`.
     pub directory: Option<Directory>,
+    /// The payload of `search2`, the folder view's search.
+    #[serde(rename = "searchResult2")]
+    pub search_result2: Option<SearchResult2>,
 }
 
 /// The error object of a failed call: the Subsonic error code and its message.
@@ -119,9 +122,14 @@ pub struct IndexChild {
     pub album_count: Option<u32>,
 }
 
-/// The `getMusicDirectory` payload: the folder's children.
+/// The `getMusicDirectory` payload: the folder's children, and the folder that
+/// holds it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Directory {
+    /// The id of the folder that holds this one, when the server names it: what
+    /// the walk from a search hit back up to a group reads.
+    #[serde(default, deserialize_with = "opt_id")]
+    pub parent: Option<String>,
     /// The children, under the protocol's `child` tag.
     #[serde(default)]
     pub child: Vec<DirectoryChild>,
@@ -154,6 +162,71 @@ pub struct DirectoryChild {
     pub suffix: Option<String>,
 }
 
+/// The `search2` payload: the artists, albums, and tracks one query matched in
+/// the folder view.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct SearchResult2 {
+    /// The artist folders that matched.
+    #[serde(default)]
+    pub artist: Vec<Search2Artist>,
+    /// The album folders that matched.
+    #[serde(default)]
+    pub album: Vec<Search2Album>,
+    /// The tracks that matched.
+    #[serde(default)]
+    pub song: Vec<Search2Song>,
+}
+
+/// One artist a `search2` matched: the folder to list, and its label.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Search2Artist {
+    /// The artist folder's id.
+    #[serde(deserialize_with = "id")]
+    pub id: String,
+    /// The folder's label.
+    pub name: Option<String>,
+}
+
+/// One album a `search2` matched: its folder id, the folder that holds it, and
+/// the labels a row shows.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Search2Album {
+    /// The album folder's id.
+    #[serde(deserialize_with = "id")]
+    pub id: String,
+    /// The id of the folder that holds the album.
+    #[serde(default, deserialize_with = "opt_id")]
+    pub parent: Option<String>,
+    /// The album's title.
+    pub title: Option<String>,
+    /// The album's name.
+    pub album: Option<String>,
+    /// The album's artist.
+    pub artist: Option<String>,
+}
+
+/// One track a `search2` matched: its id, the folder that holds it, and the
+/// labels a row shows.
+///
+/// The folder view names the directory a track sits in as `parent` and leaves
+/// `albumId` to ID3 metadata, so only `parent` is read here: `albumId` is not a
+/// directory mbv lists.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Search2Song {
+    /// The track's id.
+    #[serde(deserialize_with = "id")]
+    pub id: String,
+    /// The id of the folder that holds the track.
+    #[serde(default, deserialize_with = "opt_id")]
+    pub parent: Option<String>,
+    /// The track's title.
+    pub title: Option<String>,
+    /// The track's album.
+    pub album: Option<String>,
+    /// The track's artist.
+    pub artist: Option<String>,
+}
+
 /// Parses one response body and classifies its outcome.
 ///
 /// A body that is not the response envelope is [`SubsonicError::Malformed`], as
@@ -183,10 +256,23 @@ enum IdValue {
     Number(i64),
 }
 
+impl IdValue {
+    /// The id as the text mbv keys by and puts in a query.
+    fn into_text(self) -> String {
+        match self {
+            Self::Text(text) => text,
+            Self::Number(number) => number.to_string(),
+        }
+    }
+}
+
 /// Reads an id as text from either a JSON string or a JSON number.
 fn id<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
-    match IdValue::deserialize(deserializer)? {
-        IdValue::Text(text) => Ok(text),
-        IdValue::Number(number) => Ok(number.to_string()),
-    }
+    Ok(IdValue::deserialize(deserializer)?.into_text())
+}
+
+/// Reads an optional id as text from either a JSON string or a JSON number. A
+/// tag the server leaves out, or sends null, is none.
+fn opt_id<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    Ok(Option::<IdValue>::deserialize(deserializer)?.map(IdValue::into_text))
 }
