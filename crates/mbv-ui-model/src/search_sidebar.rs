@@ -46,6 +46,18 @@ pub enum SearchScope {
     Service(SearchService),
 }
 
+impl SearchScope {
+    /// Whether this scope searches `service`: every Service under
+    /// [`Self::All`], and its own alone under [`Self::Service`].
+    #[must_use]
+    pub fn covers(self, service: SearchService) -> bool {
+        match self {
+            Self::All => true,
+            Self::Service(scoped) => scoped == service,
+        }
+    }
+}
+
 /// One Global Search result: its own identity, the Service that answered, the
 /// two display lines, the library target activation opens, and the item the
 /// hit's own row menu is built from.

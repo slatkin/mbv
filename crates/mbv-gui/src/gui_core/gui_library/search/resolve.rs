@@ -8,8 +8,8 @@
 //! A result row is named by its hit's own Service-qualified key, so a press and
 //! a double-click address the hit that paint showed. The activate command
 //! carries that one key — the hit's whole identity — and the core's store holds
-//! the target it lands on, so this module reads the key off the frame the window
-//! painted and nothing else.
+//! the target it lands on, so this module reads the act's key and looks it up in
+//! the store the frame was projected from, and nothing else.
 //!
 //! A plain press activates: the results keep no pick and no cursor of their
 //! own, so today's single click on a result opens it, exactly as Enter on the
@@ -26,10 +26,9 @@
 
 use super::super::GuiLibraryCommand;
 use super::super::GuiLibraryMenuRow;
+use super::GuiSearchStore;
 use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::intent::{GuiListAct, GuiPressMode};
-
-use crate::gui_core::GuiSearchProjection;
 
 /// The command a Search list act runs today (design D7, task 3.6).
 ///
@@ -38,7 +37,7 @@ use crate::gui_core::GuiSearchProjection;
 /// is a right press, or the results carry no control the act names (every act
 /// but the press, the double-click, and the row menu).
 pub(super) fn resolve(
-    frame: &GuiSearchProjection,
+    store: &GuiSearchStore,
     press: GuiPressMode,
     act: &GuiListAct,
 ) -> Option<GuiLibraryCommand> {
@@ -47,8 +46,8 @@ pub(super) fn resolve(
         // follows it opens the hit's row menu, and the results keep no pick to
         // make.
         GuiListAct::Press(_) if press == GuiPressMode::Context => None,
-        GuiListAct::Press(key) | GuiListAct::Activate(key) => activate(frame, key),
-        GuiListAct::Menu(key) => row_menu(frame, key),
+        GuiListAct::Press(key) | GuiListAct::Activate(key) => activate(store, key),
+        GuiListAct::Menu(key) => row_menu(store, key),
         // The results paint no open control, no hover control, no rename
         // draft, no header control, no dropdown, and no List layout, their
         // rows never reorder, and the rows-in-view report belongs to LIST BASE
@@ -73,20 +72,20 @@ pub(super) fn resolve(
 
 /// The hit's activate (design D2): the key the row painted, so the core opens
 /// the target that paint showed.
-fn activate(frame: &GuiSearchProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
-    frame
-        .row_by_key(key.as_str())
-        .map(|hit| GuiLibraryCommand::SearchActivate {
-            key: hit.key.clone(),
+fn activate(store: &GuiSearchStore, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
+    store
+        .scoped_hit_by_key(key.as_str())
+        .map(|_| GuiLibraryCommand::SearchActivate {
+            key: key.as_str().to_owned(),
         })
 }
 
 /// The hit's row menu: the row-menu command naming the hit's own key, so the
 /// core builds the entries its item paints in its library list, at the row
 /// context menu's own anchor.
-fn row_menu(frame: &GuiSearchProjection, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
-    let hit = frame.row_by_key(key.as_str())?;
+fn row_menu(store: &GuiSearchStore, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
+    store.scoped_hit_by_key(key.as_str())?;
     Some(GuiLibraryCommand::row_menu(GuiLibraryMenuRow::Search(
-        hit.key.clone(),
+        key.as_str().to_owned(),
     )))
 }

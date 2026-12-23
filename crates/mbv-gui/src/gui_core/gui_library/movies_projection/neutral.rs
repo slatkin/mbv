@@ -53,19 +53,11 @@ pub(in crate::gui_core::gui_library) fn section(
         .as_deref()
         .and_then(|item_id| core.emby_hero_for(lib_idx, Some(item_id)));
     let list = list_frame(lib_idx, tree, label);
-    GuiLibrarySection {
+    GuiLibrarySection::without_chrome(
         list,
-        hero: hero.as_ref().map(emby_hero_frame),
-        tabs: Vec::new(),
-        current_tab: None,
-        home_active: false,
-        summary: summary_frame(core, lib_idx),
-        reveal_panel: 0,
-        searchable_services: Vec::new(),
-        search_reset_epoch: 0,
-        find_clear_filter_id: 0,
-        rail_pins: Vec::new(),
-    }
+        hero.as_ref().map(emby_hero_frame),
+        summary_frame(core, lib_idx),
+    )
 }
 
 /// The Movies summary panel (design D4) one build paints: the Recent and

@@ -178,19 +178,11 @@ pub(in crate::gui_core::gui_library) fn section(
         LibraryPresentation::Flat => super::summary::frame(core, lib_idx),
         LibraryPresentation::FeedTree | LibraryPresentation::MoviesTree => None,
     };
-    GuiLibrarySection {
-        list: list_frame(lib_idx, &projection, layout, presentation, label),
-        hero: projection.hero.as_ref().map(emby_hero_frame),
-        tabs: Vec::new(),
-        current_tab: None,
-        home_active: false,
+    GuiLibrarySection::without_chrome(
+        list_frame(lib_idx, &projection, layout, presentation, label),
+        projection.hero.as_ref().map(emby_hero_frame),
         summary,
-        reveal_panel: 0,
-        searchable_services: Vec::new(),
-        search_reset_epoch: 0,
-        find_clear_filter_id: 0,
-        rail_pins: Vec::new(),
-    }
+    )
 }
 
 /// The plain Emby list's neutral frame (design D6): the active list with its

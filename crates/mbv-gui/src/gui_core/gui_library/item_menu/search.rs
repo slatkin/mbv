@@ -13,6 +13,7 @@ use mbv_client_core::App;
 use mbv_queue::FeedEntry;
 use mbv_ui_model::context_menu::{AudiobookshelfMenuTarget, FindInLibraryRequest};
 
+use super::super::feeds_projection::{GuiFeedEntryId, feed_entry_matches};
 use super::super::item_actions::GuiLibraryMenuTarget;
 use super::super::music::MusicRowTarget;
 use super::super::tabs::MusicDestination;
@@ -109,17 +110,13 @@ fn subsonic_row(
 }
 
 /// The Feeds entry one subscription's list holds under `guid`: the entry the
-/// hit's own search answer read, from the same state.
+/// hit's own search answer read, from the same state, by the identity the hit's
+/// own row carries.
 fn feed_entry(app: &App, feed_url: &str, guid: &str) -> Option<FeedEntry> {
-    let feeds = app.feeds_state();
-    let index = feeds
-        .subscriptions
+    let id = GuiFeedEntryId::new(feed_url.to_owned(), guid.to_owned());
+    app.feeds_state()
+        .all_entries
         .iter()
-        .position(|subscription| subscription.url == feed_url)?;
-    feeds
-        .entries
-        .get(index)?
-        .iter()
-        .find(|entry| entry.guid == guid)
+        .find(|entry| feed_entry_matches(entry, &id))
         .cloned()
 }

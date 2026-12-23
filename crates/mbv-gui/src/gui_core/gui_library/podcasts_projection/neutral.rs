@@ -124,8 +124,8 @@ pub(in crate::gui_core::gui_library) fn section(
     // against the rows the frame paints, so neither half builds them again.
     let rows = tree_rows(&core.app, lib_idx);
     let projection = super::projection(&mut core.app, &core.gui, lib_idx, &rows);
-    GuiLibrarySection {
-        list: list_frame(
+    GuiLibrarySection::without_chrome(
+        list_frame(
             &core.app,
             &core.gui,
             lib_idx,
@@ -133,17 +133,9 @@ pub(in crate::gui_core::gui_library) fn section(
             projection.selected.as_deref(),
             rows,
         ),
-        hero: projection.hero.as_ref().map(hero_frame),
-        tabs: Vec::new(),
-        current_tab: None,
-        home_active: false,
-        summary: summary_frame(&core.app, &core.gui, lib_idx),
-        reveal_panel: 0,
-        searchable_services: Vec::new(),
-        search_reset_epoch: 0,
-        find_clear_filter_id: 0,
-        rail_pins: Vec::new(),
-    }
+        projection.hero.as_ref().map(hero_frame),
+        summary_frame(&core.app, &core.gui, lib_idx),
+    )
 }
 
 /// The Podcasts list's neutral frame (design D3): the tree's show bands and

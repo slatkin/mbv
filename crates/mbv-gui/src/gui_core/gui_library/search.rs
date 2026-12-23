@@ -75,10 +75,30 @@ impl GuiSearchStore {
     /// for, whose menu outlives a later scope change.
     #[must_use]
     pub(crate) fn hit_by_key(&self, key: &str) -> Option<&GlobalSearchHit> {
-        self.services.values().find_map(|state| match state {
-            ServiceSearchState::Loaded(hits) => hits.iter().find(|hit| hit.key == key),
-            ServiceSearchState::Loading | ServiceSearchState::Failed(_) => None,
-        })
+        self.services
+            .values()
+            .flat_map(slot_hits)
+            .find(|hit| hit.key == key)
+    }
+
+    /// The hit `key` names among the Services the live scope searches, the row
+    /// a results press or activation addresses: a hit the scope left behind is
+    /// a stale frame's row, as it is on the projection the frame painted.
+    #[must_use]
+    pub(crate) fn scoped_hit_by_key(&self, key: &str) -> Option<&GlobalSearchHit> {
+        self.services
+            .iter()
+            .filter(|(service, _)| self.scope.covers(**service))
+            .flat_map(|(_, state)| slot_hits(state))
+            .find(|hit| hit.key == key)
+    }
+}
+
+/// The hits one Service slot holds, empty while its worker is out or it failed.
+fn slot_hits(state: &ServiceSearchState) -> &[GlobalSearchHit] {
+    match state {
+        ServiceSearchState::Loaded(hits) => hits,
+        ServiceSearchState::Loading | ServiceSearchState::Failed(_) => &[],
     }
 }
 
@@ -111,18 +131,6 @@ pub struct GuiSearchProjection {
     /// Whether every scoped Service failed — the one case the failure notice
     /// paints, so one Service's failure never hides another's hits.
     pub failed: bool,
-}
-
-impl GuiSearchProjection {
-    /// The hit `key` names, or `None` for a key no group holds. A Service
-    /// heading's key and a spacer's key name no hit, so they press nothing.
-    #[must_use]
-    pub fn row_by_key(&self, key: &str) -> Option<&GlobalSearchHit> {
-        self.groups
-            .iter()
-            .flat_map(|group| &group.rows)
-            .find(|hit| hit.key == key)
-    }
 }
 
 impl GuiCore {
@@ -198,8 +206,7 @@ impl GuiCore {
         press: crate::bridge::intent::GuiPressMode,
         act: &crate::bridge::intent::GuiListAct,
     ) -> Option<super::GuiLibraryCommand> {
-        let projection = self.gui_search_projection()?;
-        self::resolve::resolve(&projection, press, act)
+        self::resolve::resolve(&self.gui.search, press, act)
     }
 }
 
@@ -233,14 +240,10 @@ pub(crate) fn search_query(
 /// for `All`, else the one Service when it is searchable — and none while the
 /// Client's Services hold no content to search.
 fn target_services(app: &App, scope: SearchScope) -> Vec<SearchService> {
-    let searchable = app.searchable_services();
-    match scope {
-        SearchScope::All => searchable,
-        SearchScope::Service(service) => searchable
-            .into_iter()
-            .filter(|searchable| *searchable == service)
-            .collect(),
-    }
+    app.searchable_services()
+        .into_iter()
+        .filter(|service| scope.covers(*service))
+        .collect()
 }
 
 /// Put `service`'s answer in its slot, asking it only while it is out or has
@@ -274,8 +277,10 @@ pub(crate) fn search_close(gui: &mut GuiClientState) {
 /// navigates to its own target, and a key no scoped hit carries is a stale
 /// frame's row.
 pub(crate) fn search_activate(app: &mut App, gui: &mut GuiClientState, key: &str) {
-    let Some(target) = search_projection(gui)
-        .and_then(|projection| projection.row_by_key(key).map(|hit| hit.target.clone()))
+    let Some(target) = gui
+        .search
+        .scoped_hit_by_key(key)
+        .map(|hit| hit.target.clone())
     else {
         super::log_stale_library_item("searchActivate", key);
         return;
@@ -309,7 +314,7 @@ pub(crate) fn search_projection(gui: &GuiClientState) -> Option<GuiSearchProject
     let mut scoped = 0_usize;
     let mut failed = 0_usize;
     for service in SearchService::ALL {
-        if !in_scope(store.scope, service) {
+        if !store.scope.covers(service) {
             continue;
         }
         let Some(state) = store.services.get(&service) else {
@@ -373,12 +378,4 @@ fn reset(store: &mut GuiSearchStore) {
         query_id: store.query_id,
         ..GuiSearchStore::default()
     };
-}
-
-/// Whether `service` is one the live scope searches.
-fn in_scope(scope: SearchScope, service: SearchService) -> bool {
-    match scope {
-        SearchScope::All => true,
-        SearchScope::Service(scoped) => scoped == service,
-    }
 }

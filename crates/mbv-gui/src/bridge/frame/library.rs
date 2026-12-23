@@ -80,6 +80,36 @@ pub struct GuiLibrarySection {
     pub rail_pins: Vec<GuiLibraryPinFrame>,
 }
 
+impl GuiLibrarySection {
+    /// One destination's frames before the Library's own chrome: the list, the
+    /// Hero, and the summary panel a destination's builder mints.
+    ///
+    /// The chrome belongs to the Library rather than to one destination — the
+    /// tabs, the current tab, the Home fact, the reveal counter, the Search and
+    /// Find counters, and the rail pins — so the section that presents a
+    /// destination fills it, and a destination's builder spells none of it.
+    #[must_use]
+    pub fn without_chrome(
+        list: GuiListFrame,
+        hero: Option<GuiHeroFrame>,
+        summary: Option<GuiSummaryFrame>,
+    ) -> Self {
+        Self {
+            list,
+            hero,
+            summary,
+            tabs: Vec::new(),
+            current_tab: None,
+            home_active: false,
+            reveal_panel: 0,
+            searchable_services: Vec::new(),
+            search_reset_epoch: 0,
+            find_clear_filter_id: 0,
+            rail_pins: Vec::new(),
+        }
+    }
+}
+
 /// One destination tab of the top bar (design D2).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiLibraryTabFrame {

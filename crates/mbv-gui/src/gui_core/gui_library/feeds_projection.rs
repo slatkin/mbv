@@ -249,45 +249,72 @@ pub(crate) fn feeds_projection(app: &App, gui: &mut GuiClientState) -> GuiFeedsP
 /// paints first, so a landing and a painted list cannot disagree.
 fn sort_feeds_entries(entries: &mut [&FeedEntry], sort: GuiListSort) {
     if sort.is_name_sort() {
-        // The entry title leads under Title, and the date newest follows it,
-        // so two entries of one title keep the newest first (design D6).
-        entries.sort_by_cached_key(|entry| {
-            (
-                gui_title_sort_key(&entry.title),
-                entry.pub_date_secs.is_none(),
-                std::cmp::Reverse(entry.pub_date_secs.unwrap_or_default()),
-                entry.feed_id.clone().unwrap_or_default(),
-                entry.guid.clone(),
-            )
-        });
+        entries.sort_by_cached_key(|entry| feeds_name_sort_key(entry));
     } else {
-        entries.sort_by(|left, right| {
-            sort.compare_date(left.pub_date_secs, right.pub_date_secs)
-                .then_with(|| {
-                    (
-                        left.feed_id.as_deref().unwrap_or_default(),
-                        left.guid.as_str(),
-                    )
-                        .cmp(&(
-                            right.feed_id.as_deref().unwrap_or_default(),
-                            right.guid.as_str(),
-                        ))
-                })
-        });
+        entries.sort_by(|left, right| feeds_date_order(sort, left, right));
     }
+}
+
+/// The key the Feeds name sort compares (design D6): the entry title's own sort
+/// key first, then the date newest, then the entry's identity, so two entries of
+/// one title keep the newest first.
+fn feeds_name_sort_key(
+    entry: &FeedEntry,
+) -> (String, bool, std::cmp::Reverse<u64>, String, String) {
+    (
+        gui_title_sort_key(&entry.title),
+        entry.pub_date_secs.is_none(),
+        std::cmp::Reverse(entry.pub_date_secs.unwrap_or_default()),
+        entry.feed_id.clone().unwrap_or_default(),
+        entry.guid.clone(),
+    )
+}
+
+/// The order the Feeds date sorts put two entries in: the sort's own date rule,
+/// then the entry's identity.
+fn feeds_date_order(sort: GuiListSort, left: &FeedEntry, right: &FeedEntry) -> std::cmp::Ordering {
+    sort.compare_date(left.pub_date_secs, right.pub_date_secs)
+        .then_with(|| feeds_identity(left).cmp(&feeds_identity(right)))
+}
+
+/// The fact that breaks a tie under every Feeds sort: the subscription's URL,
+/// then the entry's `guid`.
+fn feeds_identity(entry: &FeedEntry) -> (&str, &str) {
+    (
+        entry.feed_id.as_deref().unwrap_or_default(),
+        entry.guid.as_str(),
+    )
 }
 
 /// The first entry the Feeds list paints for the checked selection (change
 /// `expand-global-search-services` row 4.1): the entry the active sort puts
-/// first, read through the same order the projection paints with.
+/// first, read through the same order the projection paints with, as the least
+/// entry instead of by sorting the whole list. It keeps the first of two entries
+/// the order calls equal, which is the one a stable sort leaves in front.
 pub(in crate::gui_core::gui_library) fn first_listed_feed_entry(
     app: &App,
     gui: &GuiClientState,
 ) -> Option<String> {
     let sort = super::list_sort::list_sort_frame(app, gui, GuiSortTarget::Feeds).active;
-    let mut entries = super::feeds::feeds_entries(app, gui);
-    sort_feeds_entries(&mut entries, sort);
-    entries.first().map(|entry| feed_entry_row_id(entry))
+    let entries = super::feeds::feeds_entries(app, gui);
+    let first = if sort.is_name_sort() {
+        // The pair's own index breaks the tie, so the read lands on the first of
+        // two entries the key calls equal.
+        entries
+            .iter()
+            .enumerate()
+            .min_by_key(|(index, entry)| (feeds_name_sort_key(entry), *index))
+            .map(|(_, entry)| *entry)
+    } else {
+        entries.iter().copied().reduce(|best, entry| {
+            if feeds_date_order(sort, entry, best).is_lt() {
+                entry
+            } else {
+                best
+            }
+        })
+    };
+    first.map(feed_entry_row_id)
 }
 
 /// The Feeds collection selector's catalog (row 11.1): each configured

@@ -66,19 +66,11 @@ pub(in crate::gui_core::gui_library) fn section(
     label: Option<&str>,
 ) -> GuiLibrarySection {
     let projection = core.gui_shows_projection(lib_idx);
-    GuiLibrarySection {
-        list: list::list_frame(lib_idx, &projection, label),
-        hero: hero::hero_frame(&projection),
-        tabs: Vec::new(),
-        current_tab: None,
-        home_active: false,
-        summary: summary::frame(core, lib_idx, &projection),
-        reveal_panel: 0,
-        searchable_services: Vec::new(),
-        search_reset_epoch: 0,
-        find_clear_filter_id: 0,
-        rail_pins: Vec::new(),
-    }
+    GuiLibrarySection::without_chrome(
+        list::list_frame(lib_idx, &projection, label),
+        hero::hero_frame(&projection),
+        summary::frame(core, lib_idx, &projection),
+    )
 }
 
 #[cfg(test)]
