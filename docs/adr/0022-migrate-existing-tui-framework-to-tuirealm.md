@@ -67,7 +67,7 @@ TuiRealm, component-local state and handlers have left `App`, `CONTEXT_STACK` an
 `AppLayout` are removed, and no parallel legacy interaction framework remains.
 
 > **Superseded by decision D16**, now held by the
-> [interactive-component-framework](../../openspec/specs/interactive-component-framework/spec.md) spec.
+> `interactive-component-framework` spec of the TUI repository ([ADR 0046](0046-the-tui-client-lives-in-its-own-repository.md)).
 > The completion bar is about *authority*, not deletion. `AppLayout` loses global
 > interaction and hit-routing authority, but render-only load-bearing layout
 > state may remain. The real bar: no component reads geometry it did not itself

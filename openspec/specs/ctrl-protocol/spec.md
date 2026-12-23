@@ -59,7 +59,7 @@ range negotiation and no backward-compatibility path for a different version.
 
 The version number changes only with a deliberate protocol bump. A bump is
 non-additive by definition and requires explicit user approval: every bump
-kills all running daemons and clients until the user restarts them (`mbv -q`),
+kills all running daemons and clients until the user restarts them,
 so a bump is never a ride-along with a refactor. The capability rule (additive
 changes advertise themselves without a version change) continues to apply.
 

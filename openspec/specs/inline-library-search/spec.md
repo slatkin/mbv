@@ -15,8 +15,8 @@ Lets the user narrow the library list they are already looking at by typing a fu
 - [Selected-row bar](../../../CONTEXT.md#selected-row-bar)
 - [grouped-music-tree-browser](../grouped-music-tree-browser/spec.md)
 - [item-library-navigation](../item-library-navigation/spec.md)
-- [library-panel](../library-panel/spec.md)
 - [tv-tree-browsing](../tv-tree-browsing/spec.md)
+- [gui-client](../gui-client/spec.md)
 
 ## Requirements
 ### Requirement: The search key opens an inline input box above the library list

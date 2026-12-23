@@ -164,18 +164,18 @@ across processes:
   between `mbv` and the owner.
 
 #### Scenario: One intent across processes
-- **WHEN** the TUI sends a playback intent and the daemon accepts and starts it
-- **THEN** the TUI's send line in `mbv.log` and the daemon's accept and start lines in its
+- **WHEN** the Client sends a playback intent and the daemon accepts and starts it
+- **THEN** the Client's send line in its own log and the daemon's accept and start lines in its
   own log all carry the same `request=` value, and the daemon's lines carry the `client=`
-  whose connect line has the same `peer=` as the TUI's connect line
+  whose connect line has the same `peer=` as the Client's connect line
 
-#### Scenario: Remote TUI over the network
-- **WHEN** a TUI connects to `mbvd` over TCP with no address translation in between
-- **THEN** the TUI's connect line `peer=` (its local `ip:port`) equals the `peer=` on
+#### Scenario: A Client connects over the network
+- **WHEN** a Client connects to `mbvd` over TCP with no address translation in between
+- **THEN** the Client's connect line `peer=` (its local `ip:port`) equals the `peer=` on
   the owner's connect line for that client
 
 #### Scenario: Two clients reuse a request id
-- **WHEN** two TUIs attached to the same `mbvd` each send a playback intent with request
+- **WHEN** two Clients attached to the same `mbvd` each send a playback intent with request
   id 1
 - **THEN** the owner's lines for the two intents carry different `client=` values, and
   each `client=` connect line names a different `peer`

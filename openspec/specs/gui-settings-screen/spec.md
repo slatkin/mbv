@@ -265,17 +265,12 @@ Below the Mini threshold the GUI Client SHALL show only one of the sidebar and t
 
 ### Requirement: Settings with no effect on the GUI are hidden
 
-The Settings screen SHALL NOT show a setting that has no effect on the GUI Client: the pinned-panel Width and Expanded width, the image protocol, and mouse support. It SHALL NOT show the Log out entry. The hidden settings SHALL keep their stored values, which the TUI Client still edits. The Panel section SHALL show Side, Reserve space, the four gutters, Accent, Accent color, and Accent width, which apply to the pinned GUI window by `gui-pin-window`. A change to one of them while the window is not pinned SHALL be saved and used at the next pin.
+The Settings screen SHALL NOT show a setting that has no effect on the GUI Client: the image protocol and mouse support. It SHALL NOT show the Log out entry. The hidden settings SHALL keep their stored values. The Panel section SHALL show Side, Reserve space, the four gutters, Accent, Accent color, and Accent width, which apply to the pinned GUI window by `gui-pin-window`. A change to one of them while the window is not pinned SHALL be saved and used at the next pin.
 
-#### Scenario: Display hides the terminal settings
+#### Scenario: Display shows only the settings with an effect
 
 - **WHEN** the user opens the Display section
 - **THEN** it shows the system notifications setting and no image protocol or mouse support setting
-
-#### Scenario: No pinned-panel settings
-
-- **WHEN** the user looks through every section
-- **THEN** no section shows a pinned-panel Width or Expanded width setting
 
 #### Scenario: The Panel section shows the pinned window settings
 
@@ -288,24 +283,24 @@ The Settings screen SHALL NOT show a setting that has no effect on the GUI Clien
 - **WHEN** the user changes Side to left
 - **THEN** the value is saved, the window does not change, and the next pin docks at the left edge
 
-### Requirement: A setting change applies and is saved as in the TUI
+### Requirement: A setting change applies and is saved at once
 
-Changing a shown setting SHALL have the same effect, the same refusal rules, and the same persistence as the TUI Client's F2 change of that setting. The section SHALL show the new value on the next frame.
+Changing a shown setting SHALL apply it through the Client core, which owns the setting's effect, its refusal rules, and its save to the configuration. The section SHALL show the new value on the next frame.
 
 #### Scenario: A toggle is saved
 
 - **WHEN** the user turns on the Consume audio setting in the Queue section
-- **THEN** the setting shows on and is saved to the configuration as the TUI saves it
+- **THEN** the setting shows on and is saved to the configuration
 
 #### Scenario: A refused toggle stays unchanged
 
 - **GIVEN** Stay alive is on
 - **WHEN** the user turns off the systray icon setting
-- **THEN** the setting stays as it was and the GUI shows the same refusal notice as the TUI
+- **THEN** the setting stays as it was and the GUI shows the Client core's refusal notice
 
 ### Requirement: Value settings are picked from their list
 
-Subtitle mode, Subtitle language, and Audio language SHALL each show their current value and SHALL open the list of their values when pressed or activated. Picking a value SHALL set that value directly, with the TUI's effect and save. The mode list SHALL be the subtitle modes the TUI cycles through. A language list SHALL be Any followed by My languages.
+Subtitle mode, Subtitle language, and Audio language SHALL each show their current value and SHALL open the list of their values when pressed or activated. Picking a value SHALL set that value directly, and SHALL save it. The mode list SHALL be the subtitle modes the Client core offers. A language list SHALL be Any followed by My languages.
 
 #### Scenario: Picking a subtitle language
 
@@ -331,7 +326,7 @@ The section content SHALL show the section's name as its title and SHALL group t
 
 ### Requirement: Choice-list settings are edited in place
 
-The Hidden libraries, Feed view libraries, and My languages settings SHALL each show their choices as a list the user marks in the section content. Applying the marks SHALL save them with the same effects as the TUI's multiselect commit.
+The Hidden libraries, Feed view libraries, and My languages settings SHALL each show their choices as a list the user marks in the section content. Applying the marks SHALL save them and apply them at once.
 
 #### Scenario: Hiding a library
 
@@ -340,7 +335,7 @@ The Hidden libraries, Feed view libraries, and My languages settings SHALL each 
 
 ### Requirement: Library routes are edited in the Library section
 
-The Library section SHALL list the routable libraries with each one's assigned device and SHALL let the user assign one device or clear the route. A device with no direct-connect endpoint SHALL show as not routable and SHALL NOT be assignable by pointer or key. The route SHALL be saved and take effect as the TUI's route editor saves it.
+The Library section SHALL list the routable libraries with each one's assigned device and SHALL let the user assign one device or clear the route. A device with no direct-connect endpoint SHALL show as not routable and SHALL NOT be assignable by pointer or key. The route SHALL be saved and take effect at once.
 
 #### Scenario: Assigning a route
 
@@ -411,7 +406,7 @@ The Feeds page SHALL list the feed subscriptions and SHALL let the user add, edi
 #### Scenario: Adding an invalid feed
 
 - **WHEN** the user adds a URL that serves no valid entries
-- **THEN** no subscription is saved and the GUI shows the TUI's add-failure notice
+- **THEN** no subscription is saved and the GUI shows the add-failure notice
 
 #### Scenario: Removing a feed asks first
 
@@ -428,7 +423,7 @@ The Keys section SHALL list the configurable actions that have an effect in the 
 - **WHEN** the user opens Keys
 - **THEN** the action shows that chord and is marked as changed from its default
 
-#### Scenario: A TUI-only action is not listed
+#### Scenario: An action with no effect is not listed
 
 - **WHEN** the user opens Keys
 - **THEN** no action that has no effect in the GUI Client is listed
@@ -479,9 +474,9 @@ A valid candidate SHALL be saved to `[keys]` at once and SHALL fire its action i
 - **WHEN** the user resets `seek_forward`
 - **THEN** it fires on its declared default chords and `[keys]` holds no override for it
 
-### Requirement: Playlists offers the TUI's playlist actions
+### Requirement: Playlists offers the playlist actions
 
-The Playlists screen SHALL list the saved Emby playlists and SHALL let the user open a playlist to its items, play, shuffle, or add a playlist or one item, rename and delete a playlist, and refresh, with the same effects as the TUI's Playlists sidebar. A play that replaces a populated queue SHALL ask as the TUI's does. A delete SHALL ask for confirmation.
+The Playlists screen SHALL list the saved Emby playlists and SHALL let the user open a playlist to its items, play, shuffle, or add a playlist or one item, rename and delete a playlist, and refresh. A play that replaces a populated queue SHALL ask first. A delete SHALL ask for confirmation.
 
 #### Scenario: Playing a playlist
 
@@ -501,7 +496,7 @@ The Playlists screen SHALL list the saved Emby playlists and SHALL let the user 
 
 ### Requirement: Reset UI State resets the GUI's presentation
 
-The Actions section SHALL offer Reset UI State. In the GUI Client it SHALL return the Library to Home with no kept collection or picked item, reset the Queue panel's cursor, marks, scroll, and collapse and fold toggles, reset the panel widths, clear the GUI's saved launch location and widths, and close the Settings screen. It SHALL NOT change media, settings, key bindings, Service setup, queue contents, playback, or the TUI Client's saved state.
+The Actions section SHALL offer Reset UI State. In the GUI Client it SHALL return the Library to Home with no kept collection or picked item, reset the Queue panel's cursor, marks, scroll, and collapse and fold toggles, reset the panel widths, clear the GUI's saved launch location and widths, and close the Settings screen. It SHALL NOT change media, settings, key bindings, Service setup, queue contents, or playback.
 
 #### Scenario: Reset returns to Home
 
@@ -863,7 +858,7 @@ The Settings screen's `Mpv` section SHALL NOT show a `Video in window` row. The 
 
 ### Requirement: The Playback section shows the Output priority card
 
-The Playback section SHALL show the Output priority card after its other cards. The card's content and edits SHALL be the ones `output-priority` defines. A row drag in the card SHALL use the same preview, insertion position, and cancel rules as a Queue row drag. The card SHALL save without a TUI counterpart, because the TUI has no Output priority setting.
+The Playback section SHALL show the Output priority card after its other cards. The card's content and edits SHALL be the ones `output-priority` defines. A row drag in the card SHALL use the same preview, insertion position, and cancel rules as a Queue row drag.
 
 #### Scenario: Opening the Playback section
 

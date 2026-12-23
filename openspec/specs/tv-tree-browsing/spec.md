@@ -14,8 +14,8 @@ TV show-browsing modes expose a nested show, season, and episode list while reta
 - [grouped-music-tree-browser](../grouped-music-tree-browser/spec.md)
 - [gui-tree-navigation](../gui-tree-navigation/spec.md)
 - [inline-library-search](../inline-library-search/spec.md)
-- [library-list-hero](../library-list-hero/spec.md)
 - [tv-library-content-modes](../tv-library-content-modes/spec.md)
+- [gui-client](../gui-client/spec.md)
 - [23 Viewport re-anchor](../../../docs/invariants/23-viewport-re-anchor.md)
 
 ## Requirements
@@ -34,7 +34,7 @@ When browsing shows in `All` or a letter-range mode, the TV library SHALL displa
 - **AND** the children appear under that branch when they arrive without losing the selected target
 
 ### Requirement: Programmatic selection never expands the tree
-A navigate-to landing or any other programmatic re-anchor of the tree's selection SHALL NOT change expansion (the shared TreeBrowser rule, `grouped-music-tree-browser`'s "Programmatic selection never expands the tree"). A navigated-to show is always a root, so it is always already visible; only an explicit user expand or collapse action changes a season's or episode's expansion.
+A navigate-to landing or any other programmatic re-anchor of the tree's selection SHALL NOT change expansion (`grouped-music-tree-browser`'s "Programmatic selection never expands the tree"). A navigated-to show is always a root, so it is always already visible; only an explicit user expand or collapse action changes a season's or episode's expansion.
 
 #### Scenario: A navigate-to landing selects the show without expanding it
 - **WHEN** a search or continue-watching landing re-anchors the tree onto a show
@@ -64,7 +64,7 @@ The TV Hero SHALL continue to show the selected show's detail, including its exi
 - **THEN** the Hero continues to show its containing show's detail rather than an episode Hero
 
 ### Requirement: Tree rows retain TV browse actions
-Show activation SHALL retain the TV show-detail interaction, season activation SHALL expand or collapse that season, and episode activation SHALL play that episode. `Right` follows the shared TreeBrowser operation: on an expanded show root it activates the show detail, on an expanded season or episode row it is a no-op, and on an unexpanded expandable row it expands it. Context and playback actions SHALL resolve the selected row's stable TV identity to the corresponding item, not to a stale numeric index or to the Hero Workspace's separate episode cursor. A heading SHALL emit no action.
+Show activation SHALL retain the TV show-detail interaction, season activation SHALL expand or collapse that season, and episode activation SHALL play that episode. Context and playback actions SHALL resolve the selected row's stable TV identity to the corresponding item, not to a stale numeric index or to the Hero Workspace's separate episode cursor. A heading SHALL emit no action.
 
 #### Scenario: Activate an episode inline
 - **WHEN** the user activates an expanded episode row

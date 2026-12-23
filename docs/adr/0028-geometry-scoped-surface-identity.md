@@ -83,7 +83,7 @@ satisfy a geometry-scoped request.
 
 ## References
 
-- [library-panel](../../openspec/specs/library-panel/spec.md) (holds the removal of the Narrow forms and the retired
+- The `library-panel` spec of the TUI repository (holds the removal of the Narrow forms and the retired
   `NarrowLibraryBody` / `PanelListPaintPolicy::Narrow` identity)
 - [ui-design-system](../../openspec/specs/ui-design-system/spec.md) (the render-tree boundary and role vocabulary)
 - `docs/architecture/interactive-surface-ledger.md` (surface ownership; the

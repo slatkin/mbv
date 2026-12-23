@@ -4,7 +4,7 @@ status: accepted
 
 # pinwin Is an External App Host
 
-**Amended (2026-12-01):** the TUI Pin swap is removed (the [`pin-swap`](../../openspec/specs/pin-swap/spec.md) spec). The `--pin` launcher no longer forwards the swap token to `pinwin run`, and the `[panel] terminal` prefix that the Owner used for an Unpin is removed. `[panel] pin_terminal` is the only panel terminal prefix. The panel identity and the `--pin`, `--toggle`, and `--in-panel` behavior are unchanged.
+**Amended (2026-12-01):** the TUI Pin swap is removed (the [`gui-pin-window`](../../openspec/specs/gui-pin-window/spec.md) spec holds the current Pin rules). The `--pin` launcher no longer forwards the swap token to `pinwin run`, and the `[panel] terminal` prefix that the Owner used for an Unpin is removed. `[panel] pin_terminal` is the only panel terminal prefix. The panel identity and the `--pin`, `--toggle`, and `--in-panel` behavior are unchanged.
 
 
 **Amended by ADR 0045 (2026-11-30) for the GUI Client:** the GUI links pinwin's `embed` library and hosts pinwin's proxy in the `mbv` process, so the external-program decision holds for the TUI only. See [ADR 0045](0045-the-gui-hosts-pinwin-in-its-own-process.md).
@@ -24,7 +24,7 @@ the app environment, size and reserve mode in one request,
 `pinwin run --show-existing`, and gutters as run options and as a live
 `set-gutters` command.
 
-The [pinned-launch](../../openspec/specs/pinned-launch/spec.md) spec holds the resulting `--pin`
+The `pinned-launch` spec of the TUI repository held the resulting `--pin`
 behaviour.
 
 ## Decision

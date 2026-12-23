@@ -48,8 +48,8 @@ The thread waits on a `std::sync::mpsc` channel of `CoreInput` values
 `Close`) with a timeout of `CLIENT_IDLE_CADENCE`. `Art` carries one image load
 that the `mbv-art` scheme raised: an `ArtRequest` with the request path and a
 reply callback that answers it once. The installed `ClientWaker` sends
-`Wake` into the same channel, so Owner events and timers wake the core as
-they wake the TUI. `CoreThread` implements `ClientTickHost` over the slice's
+`Wake` into the same channel, so Owner events and timers wake the
+core. `CoreThread` implements `ClientTickHost` over the slice's
 Surface state; the drains for surfaces the first slice does not present are
 documented no-ops. The GUI's Client-only fetch results (a group's albums, a
 plain Emby library's root list, a Shows library's New episodes) do not ride
@@ -83,12 +83,11 @@ event loop ends, `main` delivers `CoreInput::Close`; the run ends as a quit, and
 boundary runs `client_exit_teardown` before the `App` drops.
 
 When the Owner process itself exits while the window is open, the Client
-closes with it, exactly as the TUI Client does. The daemon's deliberate
+closes with it. The daemon's deliberate
 shutdown is announced before its socket closes (`daemon-disconnect-`
 `handling`: "A deliberate shutdown is announced before the socket closes"),
-and the announce reaches the GUI's App through the same shared drain half
-that serves the TUI: `PlayerEvent::DaemonShutdownAnnounced` sets the
-run-loop quit signal the TUI's `'outer` loop breaks on
+and the announce reaches the App through the core's drain half:
+`PlayerEvent::DaemonShutdownAnnounced` sets the run-loop quit signal
 (`infra/signals.rs` in the core), the GUI core's `step` polls it beside the
 tick outcome, and the run ends through the quit edge — the window closes,
 and the run's exit boundary saves the GUI's launch location first
@@ -100,8 +99,7 @@ recovery dialog"), and the GUI presents it as the blocking
 `GuiOverlay::DaemonLost` overlay (`src/window/components/daemon_lost_overlay.rs`, the
 `daemonLost` overlay section). The window stays open and dead until one of
 the dialog's three choices answers it, and each answer runs the shared
-`App::apply_daemon_lost_intent` — the same action the TUI's modal handler
-runs — so the GUI holds no recovery path of its own.
+`App::apply_daemon_lost_intent`, so the GUI holds no recovery path of its own.
 
 ## Startup marks
 
@@ -294,8 +292,7 @@ press, and a request the window already satisfies does nothing.
 The Owner's pinned-surface toggle (`add-gui-pin-window` design D12) acts on
 the newest attached Pinned surface, so it can target the GUI's Pinned
 window. The Owner resolves the target: a pinned GUI window receives
-`CtrlEvent::TogglePinnedWindow`, a pinned TUI panel runs the TUI's toggle
-hook, and with no pinned surface attached the action refuses. The core
+`CtrlEvent::TogglePinnedWindow`, and with no pinned surface attached the action refuses. The core
 thread forwards `CtrlEvent::TogglePinnedWindow` to the window as
 `WindowEvent::TogglePinnedWindow` through the `PinToggleSink` edge that
 `main.rs` wires. While pinned, the window calls `PanelHost::toggle`, which
@@ -328,7 +325,7 @@ Unpin, and a pinned start open the window shown.
 runs: no applog, no configuration load, no window. A failure reports on
 stderr when stdin is a terminal and as a desktop notification otherwise.
 The Tray's left click resolves through the same Owner path, so it toggles
-a pinned GUI window too. The Tray's Show/Hide item sends the same request. Its label reads Show while the pinned window is hidden and Hide while it is shown. A pinned TUI panel reads Show/Hide. It shows
+a pinned GUI window too. The Tray's Show or Hide item sends the same request. Its label reads Show while the pinned window is hidden and Hide while it is shown. It shows
 while a pinned surface is attached
 ([`local-daemon-tray`](../../openspec/specs/local-daemon-tray/spec.md)). The `PanelHost::toggle` contract is the seam; the
 `PinwinHost` implementation over pinwin's embed host is the change's last
@@ -428,8 +425,7 @@ hook that reported work, a passed deadline, or a moved playhead.
 
 `GuiQueuePlayback` carries the player panel's facts. The status-indicator
 cluster (`statusIndicators`) is the resolution, audio, and subtitle labels
-the shared projection builds from the same indicator data the TUI's spans
-build from: the `playback` section carries each uppercased label with its
+the shared projection builds: the `playback` section carries each uppercased label with its
 foreground role, and the field is `None` while the local player is inactive.
 The canvas player panel paints no cluster, so the field travels unused in
 the slice. The visual slot's artwork (`artwork`) is a `GuiArtRef`: an `image` reference
@@ -446,7 +442,7 @@ bytes, so the section does not grow with the artwork. The net provider
 no entry sends `ArtEvent::Failed` for the URL, and the window asks again on its
 capped retry (*Clocks and frames*). The GUI attaches with `ImageDecode::SourceOnly`, so its image cache keeps
 only the server bytes and the size from the image header, and never decodes
-pixels; only the TUI decodes, for its terminal graphics. The visual slot is
+pixels. The visual slot is
 the stage's one pointer target (`QueuePlaybackTargetId::VisualSlot`): its
 press sends the act every other control's press sends. No surface reports
 regions and no core hit map resolves a point, so a control painted over the
@@ -469,8 +465,7 @@ The window reaches the core through the commands on `CoreLink`
   resolved ([ADR 0040](../adr/0040-gui-key-target-follows-the-pointer.md)) — `Queue` while the Queue is under the pointer, `None`
   otherwise. `src/window/input.rs` builds a `DomKey` from
   the Dioxus keyboard event, and `src/bridge/keys.rs` translates it to a
-  neutral `KeyEvent`, following the TUI's crossterm
-  edge: SHIFT folds an uppercase letter to lowercase, Shift+Tab is `BackTab`,
+  neutral `KeyEvent`: SHIFT folds an uppercase letter to lowercase, Shift+Tab is `BackTab`,
   Meta produces `Key::Null` (the neutral modifiers have no Meta bit), and a
   key the vocabulary cannot name is `Key::Null` too.
 - `pointer_activity()`: a pointer event that names no target — a move, a
@@ -520,8 +515,8 @@ pointerdown and stops propagation, and a press no control claimed reaches the
 root, whose handler sends `outside_press`. The core runs no gesture
 recogniser and keeps no hit map: `CoreThread::route_pointer_act`
 (`src/core_thread/pointer.rs`) builds the named target's leaf
-(`src/leaves.rs`: `QueueLeaf`, `PlaybackLeaf`), and the leaf emits the same
-semantic `Msg` the TUI components' pointer paths emit. The confirm and
+(`src/leaves.rs`: `QueueLeaf`, `PlaybackLeaf`), and the leaf emits the
+semantic `Msg`. The confirm and
 daemon-lost buttons are the core's own targets. The window's one drag
 gesture (`src/window/components/gesture.rs`) is the state machine the Queue's
 row reorder and the scrubber's seek share; a `pointercancel`, a lost
@@ -586,7 +581,7 @@ Every press is a Dioxus handler on the node that painted the control. The handle
 `GuiPointerAct { target, gesture }` (`src/bridge/intent.rs`), whose target names what
 the node painted and whose gesture is a press, double click, context menu, wheel, or
 seek. The core runs the same per-target handling the old hit map reached. The GUI has
-no region registry and no hit map; `mbv-surfaces` keeps both for the TUI.
+no region registry and no hit map.
 
 A control that owns an overlay acts on a primary pointerdown and stops that event, so
 the press does not also close the overlay it opens. A press that lands on no target
@@ -779,9 +774,8 @@ paints), `queuePanel` (`Surface::QueuePanel`, the recessed box),
 `queuePlaybackBand` (`Surface::QueueOnlyPlaybackPanel`, the fill of the
 compact strip and the collapsed rail), and `queueFooterBand`
 (`Surface::QueuePanelBand`, behind the footer pills). Each chrome fill
-resolves the `Surface` the TUI paints the same concept with through
-`surface_colors`, at its resting fill — the queue column paints one fill at
-every focus state, and the TUI keeps its focus-reactive pick — so the
+resolves its `Surface` through `surface_colors`, at its resting fill — the
+queue column paints one fill at every focus state — so the
 `mbv-theme` surface table stays the one fill authority and a palette edit
 recolours the chrome together with the roles.
 
@@ -796,8 +790,7 @@ drag chrome the rows paint — the drop position mark — the row
 menu, popover, and modal chrome, the Library
 column's panels, and the typed-text colour tokens. A
 `--canvas-*` token no component reads any more is deleted. No `theme.rs`
-remap rides along: `mbv-theme` stays the TUI's palette
-(`align-gui-with-design-canvas` decision DR9).
+remap rides along (`align-gui-with-design-canvas` decision DR9).
 
 The theme is a gated section (design D4): the ledger marks it once at core
 start, so the first batch carries it; a palette change marks it again; and
@@ -889,11 +882,9 @@ icons. The shown queue's start slot shows the canvas's play glyph
 beside its title, in the accent colour: filled while its queue plays, and
 outlined while it is stopped or resting (the `queue` section still names
 `active`). The row keeps its own fill, because a highlight marks focus only. The transport glyphs paint
-as solid shapes — `fill` and `stroke` both the role colour, as the TUI's
-solid transport glyphs paint — with the availability the colour already
+as solid shapes — `fill` and `stroke` both the role colour — with the availability the colour already
 carried gating them. The footer's playback-target control maps both of
-`target_icon`'s states to the one Lucide `Cast` — the TUI paints the
-cast family for local and remote alike — so the role colour and the
+`target_icon`'s states to the one Lucide `Cast`, so the role colour and the
 host label carry the distinction. `GuiFooterPill.text` carries glyph-free
 text. The autosave and dirty pills map to their Lucide icons in the
 component (`SaveCheck` and `SaveOff`); the queue's source text paints plain
@@ -1222,8 +1213,8 @@ column unread. The rail carries the Library pointer zone, as the top bar does.
 
 The slice's one window paints the design canvas's player panel on the queue
 column's backdrop (`src/window/app.rs`, `src/window/components/panel.rs`).
-`src/window/cells.rs` fixes one TUI text row at 28 logical pixels and
-one text column at 14 (the terminal cell's 1:2 aspect at that height), and
+`src/window/cells.rs` fixes one layout row at 28 logical pixels and
+one layout column at 14, and
 every panel offset — the paddings, the gaps, the queue box's inset — is a
 `calc()` over the `--mbv-cell-row` and `--mbv-cell-col` properties.
 
@@ -1243,8 +1234,7 @@ target and the collapse controls moved to the Queue footer's left group
 (below), and the footer's press on the target opens the `targetChooser`
 overlay upward; the chooser's rows carry the choices with the attached output
 marked, and Esc or a press elsewhere closes it in the core. The title and
-parent line sit below the stage: where the TUI composites the title into the
-artwork's top text row with a scrolling marquee, the GUI measures and cuts it with
+parent line sit below the stage: the GUI measures and cuts it with
 `Truncate`. The stage is full-bleed at the column's top edge: a loaded image
 fills the panel's width and takes its height from the artwork's aspect, with
 no fixed pixel box.
@@ -1345,7 +1335,7 @@ calls `Playhead::stamp_if_new` (`src/window/playhead.rs`), which reads the clock
 through the `Times` seam. The window derives from that stamp until the next
 anchor: the predicted position (the anchor's position advanced by the elapsed monotonic time while playing, held while paused, clamped into
 the runtime), the played fraction, the elapsed and remaining clocks
-(`format_duration_short`, the port of the TUI's shared duration formatter),
+(`format_duration_short`),
 and the active item's finish epoch. The frame clock advances the prediction
 only while the anchor is active and not paused (see *Clocks* above). The
 `minute` counter (`Playhead::minute`) moves the finish times while playback is
@@ -1354,8 +1344,7 @@ minute. The panels read the derived signals: the seekbar's fill, the transport's
 ring and remaining time, the compact
 strip's progress line, the folded line's finish
 clock — the wall clock at the summary's `tail_secs` past the active item's
-end, with the ` +1d` suffix when the finish lands past the local day; the
-rule `queue_finish_clock` runs in Rust for the TUI — the active
+end, with the ` +1d` suffix when the finish lands past the local day — the active
 queue row's progress, and the Audiobooks Workspace's current chapter: the
 chapter row whose `startTicks <= position < endTicks` span holds the
 predicted position while the Hero's book is the frame's `playing_book_id`;
@@ -1501,7 +1490,7 @@ The `t` chord opens and closes the chooser, `Ctrl+T` runs the new-queue
 control, and `Ctrl+W` closes the shown entry. The three chords are GUI-only
 key-context bindings (`mbv_client_core::input::key_policy`) gated on the Queue
 list box pointer target: they run only while the pointer target is the
-Queue list box, and the TUI Client's bindings do not change. The new-queue
+Queue list box. The new-queue
 control asks the local Owner for a new Named queue; the Owner answers with
 the new queue's own snapshot, the panel shows it, and its given name opens
 for edit in the chooser. A close acts on the entry it names: a row's own
@@ -1561,15 +1550,14 @@ and `Clear queue` entries are destructive: they paint in the canvas's
 destructive tone under a divider on a GUI-only `destructive` flag that
 `RowMenuEntryProjection` and `GuiRowMenuEntry` carry, derived from the
 entry's `ContextAction::RemoveFromQueue`, `ContextAction::RemoveSelection`,
-or `ContextAction::ClearQueue` action; the shared `ContextMenuEntry` and
-every TUI paint site stay untouched. The menu anchors on the row it opened
+or `ContextAction::ClearQueue` action; the shared `ContextMenuEntry` stays
+untouched. The menu anchors on the row it opened
 on (`anchorSlot`).
 
 The menu a multi-row selection opens is not the per-row menu: the gesture
 names the marked slots, and `App::build_queue_selection_menu` returns the
-entries the TUI's right-click builds from the same `build_selection_menu`
-builder, over capabilities intersected across the marked items, with no
-raise of the TUI's `pending_overlay`. The marked slots resolve in the queue the
+entries the `build_selection_menu` builder makes, over capabilities
+intersected across the marked items, with no raise of `pending_overlay`. The marked slots resolve in the queue the
 panel shows, as the per-row menu's row does, so a selection shown on a resting
 Named queue marks and removes that queue's rows
 ([invariant 47](../invariants/47-a-queue-slot-resolves-in-the-shown-queue.md)). Its `Remove` names every marked slot
@@ -1616,10 +1604,8 @@ target — leaves the drag with no effect.
 
 The shared confirmation modal (`src/window/components/confirm_overlay.rs`) paints window-modal
 over every panel on the `--canvas-modal-scrim` backdrop. `ask_confirm` holds
-the modal as `GuiOverlay::Confirm` and still raises the shell's own
-`OverlayRequest::Confirm`, which the GUI leaves undrained because it mounts
-no TUI modal component, so the same `ConfirmModal` the TUI's Confirm
-component paints reaches the GUI: the frame carries its message and its
+the `ConfirmModal` as `GuiOverlay::Confirm` and still raises
+`OverlayRequest::Confirm`, which the GUI leaves undrained: the frame carries its message and its
 button row, each button with its label, its key hint, and its tone. The
 action stays in the core's held state, and both a key and a button press
 answer it through the shared `apply_confirm_action`. The modal owns the
@@ -1632,16 +1618,16 @@ hint, so a press answers what the window painted; a press whose target
 outlived the modal executes nothing.
 
 The daemon-lost recovery dialog (`src/window/components/daemon_lost_overlay.rs`) paints in that
-same window-modal language, on the same scrim, whenever the App raised the
-TUI's DaemonLost modal: `raise_daemon_lost_modal` holds the shared
-`DaemonLostModal` as `GuiOverlay::DaemonLost` beside the TUI's raise, and
+same window-modal language, on the same scrim, whenever the App raises the
+DaemonLost modal: `raise_daemon_lost_modal` holds the shared
+`DaemonLostModal` as `GuiOverlay::DaemonLost`, and
 `dismiss_daemon_lost` clears it with the shell request. The frame carries
-the diagnostics the TUI's modal paints — the last playing title, the daemon
+the diagnostics — the last playing title, the daemon
 log path, and a failed restart's `Restart failed:` line — and the three
 recovery choices from the one table the dialog's chords read,
 `Restart and resume` (`r`), `Restart, don't resume` (`s`), and `Quit`
 (`q`). The dialog blocks every other input: Enter, Esc, and a press outside
-it all answer nothing, because the TUI binds only those three chords and
+it all answer nothing, because
 the dialog must not be dismissed back to a dead Owner. Each button's press
 sends the button's own target (`DaemonLostTargetId`), and a press and a
 chord run the same
@@ -1897,8 +1883,7 @@ collection dropdown.
 
 The GUI paints a Library panel in the column at the right window edge,
 beside the Queue panel in the column at the left window edge
-(`src/window/components/library.rs`). It follows the design canvas's Library artboard, not
-the TUI: the GUI does not keep parity with the TUI, and the TUI does not change
+(`src/window/components/library.rs`). It follows the design canvas's Library artboard
 ([ADR 0036](../adr/0036-gui-library-panel-owns-its-interaction-state.md)). The panel's interaction state lives in the window content, and the
 Client holds the data selection and the actions (design D1): the shared core
 state on `App`, the GUI's own stores on `GuiClientState`.
@@ -1924,7 +1909,7 @@ frame carries it back, so the collection dropdown paints the core's set. The
 panel holds no cursor and no focus inside it: its keys go to the
 [*Pointer target*](../../CONTEXT.md#pointer-target), not by Panel focus
 ([ADR 0040](../adr/0040-gui-key-target-follows-the-pointer.md)). The panel uses
-no TUI component, no `mbv-surfaces` Surface state, no `GuiSurfaceLeaf`, and no
+no `mbv-surfaces` Surface state, no `GuiSurfaceLeaf`, and no
 `[keys]` action, and its pointer input reaches the core only as the commands
 its controls send: the core runs no gesture recogniser and keeps no hit map. The window's global header (`move-playback-header-`
 `into-queue-footer` D7) is `LibraryTopBar` (`src/window/components/`
@@ -2070,7 +2055,7 @@ the row's destination identity (`GuiLibraryMenuRow` — a destination row's
 stable Service id, or a Home row's `GuiHomeRowId`), the frame's `rowMenu`
 section carries the shared builder's full entries for that row, and the menu
 paints at the pointer position. Every destination row carries the same
-standard action set its TUI list menu carries, because the App builds it
+standard action set, because the App builds it
 from the same shared builders (`build_context_menu_for` for an Emby
 library's items, `build_explicit_item_context_menu` and
 `build_continue_watching_context_menu` for the Home rows,
@@ -2210,7 +2195,7 @@ only pushes `CoreInput::Library` into the core channel, as the other commands
 do. `src/bridge/library.rs` translates the wire variants and
 `GuiCore::apply_gui_library_command` (`src/gui_core/gui_library.rs`) applies each
 one
-through the existing `App` action, so the TUI's own paths do not change. The
+through the existing `App` action. The
 variants are `openDestination` (`position`), `collectionToggle` (`target`,
 `key`), `collectionAll` (`target`), `listSort` (`target`, `sort`),
 `librarySetView` (`libIdx`, `view`), `showDetail` (`itemId`), `openAlbum`
@@ -2310,7 +2295,7 @@ episode; a series also starts its detail load, and `showsPlay`,
 `showsPlayNext`, and `showsQueue`
 (`libIdx`, `itemId`) run the shared library play, play-next, and enqueue
 paths on an episode. The GUI Shows tree loads the series list alone (design D8),
-so no view-mode command rides: the TUI keeps its own modes. The
+so no view-mode command rides. The
 Owner owns the queue, so no Shows command mutates
 it directly, and a row, season, or episode id the active list no longer holds
 logs and changes nothing.
@@ -2331,16 +2316,16 @@ changes nothing.
 
 The Audiobooks commands name their library by its `libIdx` and the book by
 its stable `library_item_id` (row 9.1): `absSelect` (`libIdx`, `row`)
-selects the book the Hero shows, whose select runs the TUI's own detail
+selects the book the Hero shows, whose select runs the core's detail
 loader; `absPlay` (`libIdx`, `itemId`) — the command Enter and a double-click
 both send — replaces the queue with the book at its saved position, through
-the TUI's book play path; `absPlayChapter` (`libIdx`, `bookId`, `chapter`)
-runs the TUI's `ActivateChapter` rule on a Workspace chapter row — one
+the core's book play path; `absPlayChapter` (`libIdx`, `bookId`, `chapter`)
+runs the core's `ActivateChapter` rule on a Workspace chapter row — one
 absolute seek on the active book's merged timeline, or a replace-and-start at
 the chapter's offset on another book; and `absQueue` (`libIdx`, `itemId`)
 appends the book at the tail. There is no play-next command: `n` is consumed
 by the window and does nothing for books. Every play and enqueue honours
-`player.can_admit_audiobookshelf()`, and a refusal flashes the TUI's
+`player.can_admit_audiobookshelf()`, and a refusal flashes the
 owner-unavailable toast; the Owner owns the queue, so no Audiobooks command
 mutates it directly, and a book or chapter id the Service data no longer
 holds logs and changes nothing.
@@ -2353,10 +2338,10 @@ own `GuiListAct::OpenCollection` row act, and the `Recent` window through the
 panel's `GuiSummaryAct::SetWindow` act; `podcastsPlay`
 (`libIdx`, `itemId`) — the command Enter and a double-click both send —
 replaces the queue with the episode
-through the TUI's episode play path; and `podcastsQueue` (`libIdx`, `itemId`)
+through the core's episode play path; and `podcastsQueue` (`libIdx`, `itemId`)
 appends it at the tail. There is no play-next command: `n` is consumed by the
 window and does nothing for podcast episodes. Every play and enqueue
-honours `player.can_admit_audiobookshelf()`, and a refusal flashes the TUI's
+honours `player.can_admit_audiobookshelf()`, and a refusal flashes the
 owner-unavailable toast; the Owner owns the queue, so no Podcasts command
 mutates it directly. A row id of no valid shape, or an episode the per-show
 cache no longer holds, logs and changes nothing.
@@ -2368,11 +2353,11 @@ dropdown's own `collectionToggle` and `collectionAll` commands over the
 subscription the tab no longer holds logs and changes nothing. `feedsSelect`
 (`row`) selects the entry the Hero shows.
 `feedsPlay` (`itemId`) — the command Enter and a double-click both send —
-replaces the queue through the TUI's `play_feed_entry`, and `feedsQueue`
-(`itemId`) appends through `enqueue_feed_entry`; both flash the TUI's
+replaces the queue through `play_feed_entry`, and `feedsQueue`
+(`itemId`) appends through `enqueue_feed_entry`; both flash the
 "Feed entry has no playable source" toast for an entry with no enclosure and
 no link. There is no play-next command: `n` is consumed by the window and
-does nothing for feed entries, because the TUI has no feed play-next producer.
+does nothing for feed entries, because the core has no feed play-next producer.
 The Owner owns the queue, so no Feeds command mutates it directly. A row id of
 no valid shape, or an entry the App's data no longer holds, logs and changes
 nothing.
@@ -2382,16 +2367,15 @@ cross-destination (row 12.1), and their arms are the `gui_search_query`,
 `gui_search_activate`, and `gui_search_close` methods over the one
 `GuiSearchStore` (`src/gui_core/gui_library/search.rs`). The field sends
 `searchQuery` (`query`) debounced while the user types: it stores the live
-query and starts the TUI's own search worker through
+query and starts the core's search worker through
 `App::spawn_search_sidebar_query`, and an empty or blank query clears the
 results at once.
 `searchActivate` (`id`, `itemType`) — the command Enter and a press both send
-— navigates to the row's item through the TUI's own navigation and closes the
+— navigates to the row's item through the core's navigation and closes the
 results. `searchClose` clears them. No overlay request rides these commands,
 because the GUI fronts its own results. The GUI mounts no search component,
 so the core thread's tick host runs `App::drain_gui_search_results` in place
-of its no-op, and the frame carries the store that drain fills; the TUI's own
-drain and its component do not change. A row the store no longer holds logs
+of its no-op, and the frame carries the store that drain fills. A row the store no longer holds logs
 and changes nothing.
 
 The `play` and
@@ -2402,14 +2386,14 @@ selected track, or queues them from the selected track onward; with autoload
 off, the play and the add act on the track alone. The `play` and
 `shuffleArtist` variants replace the queue directly (the shared folder and
 album-expansion paths run with the confirm off), so the Library's Play and
-its explicit Shuffle artist never raise the TUI's populated-queue
+its explicit Shuffle artist never raise the populated-queue
 replace prompt. The
 saved-playlist save/discard prompt still presents, through the confirmation
 modal. The `rowMenu` variant arms the frame's `rowMenu` section (the
 right-click item menu the next paragraph describes), and each carried menu
 entry names its index in the shared builder's order, so a chosen entry
 executes the entry the frame painted, resolved by the item's id and not by
-the TUI's library cursor.
+the core's library cursor.
 
 ### The key routing order
 
@@ -2583,8 +2567,7 @@ Panel focus stays in the core's `FocusStack`. The window carries no copy of
 it: `CoreThread::route_key` sets it per key from the key's target — a
 `Queue` target sets `Queue`, no target sets `Library` — and each
 `GuiLibraryCommand` the core applies sets Library Panel focus first
-([ADR 0040](../adr/0040-gui-key-target-follows-the-pointer.md)). The GUI's `App` applies neither the TUI's terminal-width Mini check
-nor its hidden empty queue column.
+([ADR 0040](../adr/0040-gui-key-target-follows-the-pointer.md)).
 
 ### The launch location
 
@@ -2703,8 +2686,7 @@ and a pointer send one command.
 only pushes `CoreInput::Settings` into the core channel, as the other commands
 do. `src/bridge/settings.rs` translates the wire variants and
 `GuiCore::apply_gui_settings_command` (`src/gui_core/gui_settings/command.rs`) applies
-each one through the existing `App` method, so the TUI's own paths do not
-change. The variants are `open`, `close`, `selectSection` (`section`), `activate`
+each one through the existing `App` method. The variants are `open`, `close`, `selectSection` (`section`), `activate`
 (`setting`, the `SettingKey` name), `setValue` (`setting`, `value`), `applyChoices` (`kind`, `selected`),
 `assignRoute` (`library`, `endpoint` or none), `setLibraryIcon` (`library`,
 `icon` or none), `setupSave` (`service`,
@@ -2750,7 +2732,7 @@ action, or info), its value text, its toggle flag, and its choices once the sect
 load lands. The `info` kind is the read-only row: the Session section's
 "This client" and "Owner" version rows use it. An `info` row paints a label
 and a value with no control. Its value does not come from configuration;
-`App::version_row_value` formats it, so both Clients show the same text.
+`App::version_row_value` formats it.
 An Enter or a click on an `info` row sends no `settings` command. Each
 Service page's content carries that Service's state and enabled flag — its
 Enable row — and its settings' facts (whether a Save or a Test runs, which the
@@ -2823,7 +2805,7 @@ names — the Services destination resolves to the group's first page (Emby), so
 the first-start open reaches the GUI with no new code in `construct`,
 and `DismissSidebar(Playlists)` closes the screen while it shows Playlists,
 which is what the playlist play's `ReplacementExecutor` request does. Every
-other variant is a TUI overlay the GUI does not present: it logs
+other variant is an overlay the GUI does not present: it logs
 `gui.overlay_request.undelivered` at debug level and drops. The drain also
 clears a stale request, which `run_replacement` reads through
 `pending_overlay.is_none()`.
@@ -2833,12 +2815,12 @@ core `FocusStack`, and closing pops it. The GUI keeps no `GuiSurfaceLeaf` for
 that id, so a key routes with no leaf: global and transport actions fire, while
 a queue-scoped gate such as `ClearQueuePrompt` reads a focus that is not the
 Queue and stays closed. Settings is not added to `is_blocking_overlay`, so the
-two Clients' overlay rules stay the TUI's.
+overlay rules do not change.
 
 The `panel` section carries the UI-reset counter `ui_reset_epoch` (design
 D10): the window
 resets its Library interaction stores and its panel widths when the value
-changes, and the TUI's own reset does not move it.
+changes.
 
 The window-content half lives in `src/window/settings/` (design D11):
 `settings/state.rs` holds the screen store — the keyboard pane, the sidebar and
@@ -2882,8 +2864,7 @@ their Apply), `SettingsStatePill` (a Service's state), and
 language, and Audio language: it opens a value menu in the row menu's chrome,
 which the Settings key router owns while it is open, and an entry sends
 `setValue`. `App::set_settings_value` sets the value with the cycle handler's
-player update and deferred save, and the TUI's cycle calls it with its next
-value, so the two Clients share one effect. The value lists come from
+player update and deferred save. The value lists come from
 `mbv-ui-model` (`SUBTITLE_MODES`, `lang_cycle`), and the empty language
 paints as Any.
 
@@ -2938,24 +2919,21 @@ The configuration load stays in `main` ahead of the core thread, because the
 panel host needs `config.panel`. A corrupt configuration refuses the launch
 there, so it never starts the core thread.
 
-After the attach both Clients run the same Service startup (design D11).
+After the attach the GUI runs the Service startup (design D11).
 `App::start_client_services` is the shared step: the Emby startup worker, the
 Audiobookshelf startup worker, `start_feed_fetch`, and capability
-registration. `Model::spawn_startup_services` calls it in place of its own
-body at the same point, so the TUI's order and timing do not change, and
-`CoreThread::new` calls it in place of the deleted minimal Emby client fill.
+registration. `CoreThread::new` calls it.
 `App::load_home_at_startup` is the `App` half of the launch Home load: it
 fetches Home, arms the `Recently added` fetch, and clears a stale status row,
-or flashes the "Couldn't load home" toast. Both Clients call it right after
-`start_client_services`; the `Model` keeps its own half (`home_content.loading`
-and the content assignment), and the GUI drops the returned content until Home
+or flashes the "Couldn't load home" toast. The GUI calls it right after
+`start_client_services` and drops the returned content until Home
 is presented.
 
 The GUI keeps its playback-target discovery, which the full Emby startup does
 not start. `App::start_playback_target_discovery` starts the `/Sessions` fetch
 and the cast receiver browse, and the core thread runs it when the attach
 brought a cached Emby client and in its startup drain host when the drain
-reports a successful Emby startup. `Model::init_idle_feed` stays the TUI's.
+reports a successful Emby startup.
 
 ## Adding a surface to the GUI
 
@@ -2963,23 +2941,17 @@ A surface joins the GUI slice in this order. A surface the GUI does not yet
 present stays absent — no stub, no placeholder
 ([the `gui-client` spec](../../openspec/specs/gui-client/spec.md)).
 
-The GUI does not keep parity with the TUI; the design canvas is the
-reference. These steps are for a surface that both Clients share, such as
-the Queue panel. A GUI-only surface owns its interaction state in the
+The design canvas is the reference. These steps are for a surface whose
+interaction state lives in the Client core, such as the Queue panel. A GUI-only surface owns its interaction state in the
 window, and the Client core supplies only its data and actions: the GUI
 Library panel is the first one
-([ADR 0036](../adr/0036-gui-library-panel-owns-its-interaction-state.md);
-the surface ledger, now in the TUI repository, records it GUI-owned
-with no Surface state). Such a surface skips step 1, names no `RegionTarget`
+([ADR 0036](../adr/0036-gui-library-panel-owns-its-interaction-state.md)). Such a surface skips step 1, names no `RegionTarget`
 in step 3, mounts no leaf in step 4, and mounts only its `ComponentId` in
 step 5: its state is the window content's own, and the core supplies its
 data and its actions.
 
 1. **Hold the interaction state once.** The surface's cursor, selection,
-   viewport, and drafts live in `mbv-surfaces` as Surface state, shared by
-   both Clients (the surface ledger, now in the TUI repository, names
-   the owner). If a TUI component still owns the state, port it to Surface
-   state first. Never reimplement an interaction rule in `mbv-gui`.
+   viewport, and drafts live in `mbv-surfaces` as Surface state. Never reimplement an interaction rule in `mbv-gui`.
 2. **Carry it in a section.** Add a DTO under `src/bridge/frame/`,
    built from the shared projection or the adopted Surface state, a field on
    `GuiSectionBatch`, a `Section` variant, and — for a gated section — its
@@ -2991,8 +2963,7 @@ glyph-free.
    region reporting and no core hit map: a press names its own target.
 4. **Adapt the leaf.** Add a `GuiSurfaceLeaf` in `src/leaves.rs` when the
    core routes the surface's keys or pointer targets. The leaf emits the
-   same semantic `Msg`s the TUI component's pointer path emits. A control
-   whose TUI target the GUI has not ported is a documented no-op, never a
+   semantic `Msg`s. A control with no effect is a documented no-op, never a
    wildcard.
 5. **Wire the core.** Mount the `ComponentId` in the core's `FocusStack`,
    hold the Surface state, adopt its projection once per emitted frame (as
@@ -3019,8 +2990,7 @@ or reaches an Owner or a network. The Rust tests in `crates/mbv-gui/tests/`
 mock the channel, the batch sink, and the Owner steps. Live behaviour in the
 real window is the user's manual check.
 
-The crate's logs go to `mbv-gui.log` in the mbv state directory, not the
-TUI's `mbv.log`.
+The crate's logs go to `mbv-gui.log` in the mbv state directory.
 
 ## Blitz gaps
 

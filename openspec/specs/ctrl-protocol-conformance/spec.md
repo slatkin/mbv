@@ -19,7 +19,6 @@ silently at runtime.
 - [ctrl-protocol](../ctrl-protocol/spec.md)
 - [packaged-daemon-service-runtime](../packaged-daemon-service-runtime/spec.md)
 - [owner-actions](../owner-actions/spec.md)
-- [pin-swap](../pin-swap/spec.md)
 
 ## Requirements
 

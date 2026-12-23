@@ -167,7 +167,7 @@ SHALL return the local owner's output to local playback.
 
 Before ending the attachment, the client SHALL prepare a local Player: this machine's local
 daemon, reached through the client's existing connection to it when it holds one, or started or
-attached when it does not. The terminal UI
+attached when it does not. The Client
 process SHALL NOT construct a Player of its own. It SHALL end the attachment only after that
 preparation succeeds. When preparation fails, including when the local daemon refuses the
 connection as an exclusive owner, the client SHALL keep the attachment unchanged, report the

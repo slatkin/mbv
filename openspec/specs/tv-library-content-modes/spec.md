@@ -20,11 +20,9 @@ up", an alphabet range, or the whole library instead of only an alphabet split.
 - [Hero pane](../../../CONTEXT.md#hero-pane)
 - [Library Hero overlay](../../../CONTEXT.md#library-hero-overlay)
 - [destination-latest-modes](../destination-latest-modes/spec.md)
-- [library-hero-overlay](../library-hero-overlay/spec.md)
-- [library-list-hero](../library-list-hero/spec.md)
-- [library-panel](../library-panel/spec.md)
 - [tv-letter-filtering](../tv-letter-filtering/spec.md)
 - [tv-tree-browsing](../tv-tree-browsing/spec.md)
+- [gui-client](../gui-client/spec.md)
 - [19 A root level's fetch fields stay aligned with the fetch armed to fill it](../../../docs/invariants/19-root-fetch-fields-stay-aligned-with-armed-fetch.md)
 
 ## Requirements
@@ -108,7 +106,7 @@ Activating a `Latest` row, by keyboard or by mouse, in any geometry SHALL play i
 #### Scenario: Wide Latest shows the episode hero
 - **WHEN** the TV library is in Wide geometry with `Latest` selected and an episode row selected
 - **THEN** the shared Hero pane shows that episode's hero
-- **AND** the list and Hero pane occupy the same cells as a Movies `Latest` list at the same terminal size
+- **AND** the list and Hero pane take the same place as in a Movies `Latest` list at the same window size
 
 #### Scenario: Mini view has no automatic hero
 - **WHEN** the TV library is in mini view and a `Latest` row is selected

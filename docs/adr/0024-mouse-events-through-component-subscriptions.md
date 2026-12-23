@@ -190,7 +190,7 @@ active one is painted. Without the eligibility gate, a wheel event over the
 visible Emby list would also scroll three invisible Browsers — mutation no fold
 can undo. The eligibility set is derived from the shell's existing
 active-destination derivation, not from a second paint ledger, so there is no
-new "did I paint" fact stored anywhere. The [`interactive-component-framework`](../../openspec/specs/interactive-component-framework/spec.md)
+new "did I paint" fact stored anywhere. The `interactive-component-framework`
 spec is amended: a component receives mouse events while it is mounted **and
 painted in the most recent frame**.
 
@@ -275,7 +275,7 @@ list names only Residuals B and C.
   ledger rows and does not re-open any row's migration status. [ADR 0022](0022-migrate-existing-tui-framework-to-tuirealm.md) Residual
   A is closed and struck. [ADR 0022](0022-migrate-existing-tui-framework-to-tuirealm.md)'s Residual debt list owns the state of
   Residuals B and C.
-- The [`interactive-component-framework`](../../openspec/specs/interactive-component-framework/spec.md) spec gains "mounted **and** painted in
+- The `interactive-component-framework` spec gains "mounted **and** painted in
   the most recent frame" as the mouse-delivery precondition.
 - Drag-and-drop and hover become additive: `MouseGestureState` starts emitting
   the reserved `Drag*`/`Hover*` variants and the component adds `Msg` variants

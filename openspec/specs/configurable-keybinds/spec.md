@@ -10,7 +10,6 @@ Lets users adapt mbv's keyboard to their own muscle memory and add commands with
 - [Global chord](../../../CONTEXT.md#global-chord)
 - [Transport command](../../../CONTEXT.md#transport-command)
 - [Policy](../../../CONTEXT.md#policy)
-- [Sidebar](../../../CONTEXT.md#sidebar)
 - [Settings screen](../../../CONTEXT.md#settings-screen)
 - [semantic-input-arbitration](../semantic-input-arbitration/spec.md)
 - [client-interaction-core](../client-interaction-core/spec.md)
@@ -31,7 +30,7 @@ Rendered key labels presented to the user for a declared action SHALL be the cho
 
 #### Scenario: Presentation follows the declaration
 
-- **WHEN** a declared action's configured chord is changed and the user views the bindings in the settings panel or help
+- **WHEN** a declared action's configured chord is changed and the user views the bindings in the Settings screen
 - **THEN** the presented chord for that action is the configured chord
 
 #### Scenario: Undeclared binding is not presented
@@ -195,7 +194,7 @@ While prefix mode is armed, the status bar SHALL display an armed indicator; whe
 
 ### Requirement: Router guarantees hold under configured bindings
 
-With any valid `[keys]` configuration, the router's existing guarantees SHALL be unchanged: a global or transport action SHALL NOT fire while a text-entry surface owns focus (the character reaches the field, except the sidebar-opening function keys that remain router-owned), blocking overlays SHALL withhold underlying input, actions whose eligibility depends on the focused component SHALL remain deferred until that component's disposition is known, and policy layers SHALL keep their documented precedence.
+With any valid `[keys]` configuration, the router's existing guarantees SHALL be unchanged: a global or transport action SHALL NOT fire while a text-entry surface owns focus (the character reaches the field), blocking overlays SHALL withhold underlying input, actions whose eligibility depends on the focused component SHALL remain deferred until that component's disposition is known, and policy layers SHALL keep their documented precedence.
 
 #### Scenario: Rebound action respects text entry
 
@@ -212,9 +211,9 @@ With any valid `[keys]` configuration, the router's existing guarantees SHALL be
 - **WHEN** a rebound transport action's chord is pressed while the focused component consumes that chord
 - **THEN** the transport action does not fire and the component's local behavior stands
 
-### Requirement: Bindings are exposed in the settings panel and help
+### Requirement: Bindings are exposed in the Settings screen
 
-The settings panel SHALL present the configured bindings in a dedicated destination, grouped by the shared section vocabulary, listing the configurable actions with their router-scope chord and, where assigned, their prefix-namespace chord. The settings panel's main list SHALL summarize the live configuration (the configured prefix and the number of actions whose binding deviates from the declared default). The help sidebar SHALL present the current bindings, including the configured prefix and any overrides, generated from the same declaration the router resolves.
+The settings panel SHALL present the configured bindings in a dedicated destination, grouped by the shared section vocabulary, listing the configurable actions with their router-scope chord and, where assigned, their prefix-namespace chord. The settings panel's main list SHALL summarize the live configuration (the configured prefix and the number of actions whose binding deviates from the declared default).
 
 The presented bindings SHALL match actual behavior: after any valid configuration load, every displayed chord for an action SHALL be the chord that fires it.
 
@@ -227,30 +226,6 @@ The presented bindings SHALL match actual behavior: after any valid configuratio
 
 - **WHEN** the config sets a prefix and overrides two actions, and the user views the settings main list
 - **THEN** the bindings row shows the configured prefix and that two actions deviate from their declared defaults
-
-#### Scenario: Help reflects an override
-
-- **WHEN** a router-owned action is rebound and the user opens help for a destination that lists that action
-- **THEN** help shows the configured chord, not the declared default
-
-#### Scenario: Help reflects the prefix namespace
-
-- **WHEN** a prefix is configured and the user opens help
-- **THEN** help lists the prefix and its assigned actions
-
-### Requirement: The help chord column is measured from the rendered rows
-
-The help sidebar SHALL size its chord column from the rows it renders: the width SHALL be the widest
-rendered chord plus a two-column gap before the label column, floored at the historical alignment
-width so short binding sets keep their existing look. The measurement SHALL come from the rendered
-rows themselves — built once with padding disabled — not from a second hand-written chord table, so
-any configured or declared rebind (for example `Ctrl+Left / Ctrl+Right`) is measured the same way as
-the defaults and can never run the chord column into the label column.
-
-#### Scenario: A long rebound chord no longer overflows
-
-- **WHEN** a configured chord renders wider than the historical column floor
-- **THEN** the chord column widens to that chord plus the two-column gap
 
 ### Requirement: Audio-track cycling and mute are separate actions
 
@@ -272,13 +247,6 @@ Audio-track cycling and mute SHALL be two declared actions, `cycle_audio` and `t
 
 - **WHEN** the config assigns a chord to `toggle_mute_or_cycle_audio`
 - **THEN** configuration fails to load because no such action is declared
-- **AND** no help row's label starts inside the chord column in any section
-
-#### Scenario: Short default bindings keep the historical alignment
-
-- **WHEN** every rendered chord in the loaded keybind set fits within the historical column width
-- **THEN** the chord column keeps the historical width
-- **AND** the help presentation is unchanged from the historical alignment
 
 ### Requirement: The default Stop chord is not Escape and fires immediately
 
@@ -347,8 +315,19 @@ A runtime edit of the bindings (a router chord, a prefix-namespace chord, the pr
 
 A save of the other settings SHALL NOT write `[keys]`. Only an accepted runtime binding edit SHALL write it. A Client that loaded its bindings before another Client's edit SHALL NOT put back its own copy when it saves its settings.
 
-#### Scenario: A TUI settings save keeps a GUI rebind
+#### Scenario: A settings save keeps a later rebind
 
-- **GIVEN** a TUI Client started, and later the GUI Client saved a rebind of `toggle_mute`
-- **WHEN** the TUI Client saves a settings change
-- **THEN** `[keys]` in the file still holds the GUI Client's rebind of `toggle_mute`
+- **GIVEN** one Client started, and later a second Client saved a rebind of `toggle_mute`
+- **WHEN** the first Client saves a settings change
+- **THEN** `[keys]` in the file still holds the rebind of `toggle_mute`
+
+### Requirement: The retired pinned width action is ignored
+
+A `[keys]` entry that names the retired `pinned_width_toggle` action SHALL be ignored with one
+logged warning that names the action. It SHALL NOT stop startup, and it SHALL NOT bind any
+action. Other unknown action identifiers SHALL keep the existing load error.
+
+#### Scenario: Config still binds the retired action
+
+- **WHEN** `config.toml` contains a `[keys]` entry for `pinned_width_toggle`
+- **THEN** mbv logs one warning that names the retired action, starts normally, and no key runs a pinned width toggle

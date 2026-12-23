@@ -21,10 +21,9 @@ Defines read-only discovery and browsing of Audiobookshelf book libraries — li
 - [Setup generation](../../../CONTEXT.md#setup-generation)
 - [Service replacement](../../../CONTEXT.md#service-replacement)
 - [Service removal](../../../CONTEXT.md#service-removal)
-- [library-panel](../library-panel/spec.md)
-- [library-hero-overlay](../library-hero-overlay/spec.md)
 - [audiobookshelf-podcast-library-ui](../audiobookshelf-podcast-library-ui/spec.md)
 - [audiobookshelf-service-setup](../audiobookshelf-service-setup/spec.md)
+- [gui-client](../gui-client/spec.md)
 - [27 A fetch with no answer is not a fetch with no image](../../../docs/invariants/27-no-answer-is-not-no-image.md)
 - [37 A row cache key holds the Service's change value](../../../docs/invariants/37-row-cache-key-holds-the-services-change-value.md)
 
@@ -79,7 +78,7 @@ The book tab SHALL supply book-native content and interaction state without defi
 geometry: Audiobookshelf cover, metadata and progress, chapter rows, surname-bucket pills, and existing
 pane-focus behavior.
 
-#### Scenario: Terminal geometry crosses the wide boundary
+#### Scenario: The window crosses the wide boundary
 - **WHEN** the book tab starts or stops meeting the shared wide geometry conditions
 - **THEN** it switches between Wide hero and inline selected-book detail at the same boundary as every other hero-bearing browse surface
 
@@ -111,7 +110,7 @@ pane-focus behavior.
 - **WHEN** the Wide library panel's presentation changes
 - **THEN** the wide book tab renders the change identically to the Emby destinations without an individual placement edit
 
-#### Scenario: Terminal width crosses the two-column threshold
+#### Scenario: The window width changes
 - **WHEN** the book tab crosses the shared width threshold
 - **THEN** it recomputes Wide versus Narrow library panel using the shared minimum-height guard
 
@@ -162,7 +161,7 @@ mbv SHALL display the authenticated user's Audiobookshelf progress for a book us
 mbv SHALL fetch Audiobookshelf book cover artwork through the configured Service credential without exposing that credential in cache keys, logs, user-visible errors, or cross-Service state. Artwork state SHALL be isolated from Emby, from Audiobookshelf podcast artwork, and from a replacement Audiobookshelf server.
 
 #### Scenario: Artwork is absent or images are disabled
-- **WHEN** a book has no cover or terminal images are disabled
+- **WHEN** a book has no cover
 - **THEN** the book browser SHALL remain fully usable with its text and placeholder presentation
 
 ### Requirement: Catalog results obey the current Service lifecycle

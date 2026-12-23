@@ -111,11 +111,11 @@ The one process on a machine that holds the audio device. It holds the Bound que
 _Avoid_: instance, master, host
 
 ### Out-of-process owner
-A Player owner outside the terminal application process. The Owner process and packaged mbvd are examples. The client reaches it over ctrl. The term names the process that holds playback. It does not name the machine. The Owner process is always on this machine and counts as on this machine. Only TCP or Unix endpoints point elsewhere ([`player-target-locality`](openspec/specs/player-target-locality/spec.md)).
+A Player owner outside the Client process. The Owner process and packaged mbvd are examples. The client reaches it over ctrl. The term names the process that holds playback. It does not name the machine. The Owner process is always on this machine and counts as on this machine. Only TCP or Unix endpoints point elsewhere ([`player-target-locality`](openspec/specs/player-target-locality/spec.md)).
 _Avoid_: remote owner (bare), background owner, external player
 
 ### Bare mode
-Retired term. Every local terminal launch is a Client of the Owner process.
+Retired term. Every local launch is a Client of the Owner process.
 _Avoid_: foreground mode, standalone, normal mode, Bare mode
 
 ### Stay-alive
@@ -169,7 +169,7 @@ The `mbv-owner` program that hosts the Owner process. It is a separate program i
 _Avoid_: owner binary, the Owner in `mbv`, local daemon program, hidden daemon flag
 
 ### Owner process
-The part of the mbv app that is the Player owner for every terminal UI on this machine. It runs only from the *Owner program*, `mbv-owner`. Every such UI is a Client. The Owner process stays the local playback authority across route switches. With Stay-alive disabled, it is part of the running app. It is not a background process or service. With Stay-alive enabled, it is a background process. It survives its last Client.
+The part of the mbv app that is the Player owner for every local Client on this machine. It runs only from the *Owner program*, `mbv-owner`. The Owner process stays the local playback authority across route switches. With Stay-alive disabled, it is part of the running app. It is not a background process or service. With Stay-alive enabled, it is a background process. It survives its last Client.
 _Avoid_: local daemon, home daemon, daemon, session, background service, relay, backend, server
 
 ### mpv child process
@@ -192,7 +192,7 @@ A GUI Client attached to an out-of-process Player owner over ctrl. Local Clients
 _Avoid_: thin client, terminal client, viewer, attachment
 
 ### GUI Client
-The Client kind that presents a native window. It is the `mbv` program and the default app. It attaches to an out-of-process Player owner over ctrl like every Client. It never touches mpv; video plays in mpv's own window. The design canvas is its reference. It shares the *Client core*'s Surface state, focus stack, neutral events, and Keyboard Router for the player panel and the Status bar. Its *GUI Library panel* is its own ([ADR 0036](docs/adr/0036-gui-library-panel-owns-its-interaction-state.md)). It paints with its own painters, which are Dioxus Native components rendered by Blitz in the same process as the core ([ADR 0039](docs/adr/0039-gui-client-renders-with-dioxus-native-on-blitz.md)), and translates its raw input into neutral events.
+The Client kind that presents a native window. It is the `mbv` program and the default app. It attaches to an out-of-process Player owner over ctrl like every Client. The Owner owns each *Playback run*; video plays in mpv's own window, or in this window on the *Window video route*. The design canvas is its reference. It shares the *Client core*'s Surface state, focus stack, neutral events, and Keyboard Router for the player panel and the Status bar. Its *GUI Library panel* is its own ([ADR 0036](docs/adr/0036-gui-library-panel-owns-its-interaction-state.md)). It paints with its own painters, which are Dioxus Native components rendered by Blitz in the same process as the core ([ADR 0039](docs/adr/0039-gui-client-renders-with-dioxus-native-on-blitz.md)), and translates its raw input into neutral events.
 _Avoid_: windowed client, desktop client, GUI (bare, for the app)
 
 ### Client core
@@ -200,11 +200,11 @@ The crate `mbv-client-core`. It holds the state and behaviour the GUI Client sha
 _Avoid_: core (bare), shared UI layer, interaction layer (bare)
 
 ### Client capability
-One thing a Client presents that the *Client core* reads as a neutral fact instead of a Client kind. The four values are TerminalPanelRules (one panel only and the hidden empty Queue column), VisualSlotControls (the visualizer and the visual-slot hide control), ShownQueueEntries (the shown entry the *Queue chooser* picks), and TransportChipKeys (the transport chips, the seek controls, the playback-target chooser, and queue rows moved by key). Each Client builds its own `ClientCapabilities` value and attaches with it; the attach step stores it, and the core reads it from the first frame. The core never names a Client and holds no flag that says which Client attached.
+One thing a Client presents that the *Client core* reads as a neutral fact instead of a Client kind. The GUI Client claims six: ShownQueueEntries (the shown entry the *Queue chooser* picks), TransportChipKeys (the transport chips, the seek controls, the playback-target chooser, and queue rows moved by key), PinnedWindow (the pinned-window report and toggle), WindowVideoRoute (the window can host a video run), SingleGuiWindow (one window per Owner), and OutputDevices (this machine's output devices). No Client claims TerminalPanelRules or VisualSlotControls. Each Client builds its own `ClientCapabilities` value and attaches with it; the attach step stores it, and the core reads it from the first frame. The core never names a Client and holds no flag that says which Client attached.
 _Avoid_: client kind, the deleted kind flag and GUI-fact field the capabilities replace ([ADR 0042](docs/adr/0042-the-client-core-names-no-client.md)), gui client (one word)
 
 ### Surface state
-The interaction state of one interactive surface, held one time where both Clients share it. Cursor, selection, marks, viewport counted in items, local focus, and drafts are examples. It depends on no terminal library, no terminal UI framework, and no GUI toolkit. A Client's adapter forwards neutral events to it and paints from it. The adapter holds no copy of its values.
+The interaction state of one interactive surface, held one time in the shared crates. Cursor, selection, marks, viewport counted in items, local focus, and drafts are examples. It depends on no terminal library, no terminal UI framework, and no GUI toolkit. A Client's adapter forwards neutral events to it and paints from it. The adapter holds no copy of its values.
 _Avoid_: widget state, UI state (bare), duplicate state
 
 ### Local process
@@ -466,12 +466,8 @@ The stored per-library drill depth, focused item, cursor index, sort, letter fil
 _Avoid_: browse position, library state, saved position
 
 ### Idle feed
-An optional RSS feed URL. Its current item title displays in the playback panel when idle and that panel is rendered. In queue-only idle, the playback panel is hidden, so the title does not display. It moves through items on a configured interval.
+An optional RSS feed URL whose items the *Client core* fetches while the Feeds Service is on. The window does not show it.
 _Avoid_: idle ticker, RSS ticker, background feed, screensaver feed
-
-### Idle collapse
-The Queue-visible behavior of the shell when fully idle. It removes the card from the queue visual slot so the Queue list takes those rows. In queue-only mode it also removes the in-queue playback panel. Paused playback stays visible. A connected but not playing remote session or cast keeps its playback panel.
-_Avoid_: idle hide, collapsed queue, empty player
 
 ### Playback target
 The place where explicit playback actions go. It is the *Playback output* of the local Owner process, that is local playback, one Cast receiver, or one Emby Session, or a directly controlled remote Player owner through ctrl. It resolves per action from the shown Player owner, active route, and attachment. Only a Player owner target carries queue authority.
@@ -614,8 +610,8 @@ _Avoid_: alphabet bar, jump bar
 Retired. The GUI Client paints no Library Status bar. The footer line carries the shared prefix-armed state, and the *Collection dropdown* names the checked collections.
 
 ### Library Hero overlay
-A Library-panel-local detail surface for a selected hero-bearing browser row in non-Wide geometry. It is centered in and confined to 90 percent of the visible Library pane. In non-Wide geometry that pane is the inset list box of the browser. The Selector row and the spacer band below it stay outside both the overlay frame and its dimmed backdrop. It reuses the shared Hero header, overview (including cast and crew), artwork, and optional Workspace content. Its provider-link row stays plain text. It leaves a visible Queue independently operable. Library focus can end it with Esc or a click on the dimmed Library remainder. Change of destination ends it. It differs from application popups and from the four anchored Sidebars.
-_Avoid_: application popup, Sidebar, full-window overlay, separate detail block
+The surface that shows the Hero over the Library panel while the arrangement has no Hero pane. It shows the same Hero as the pane. The window content holds its open state.
+_Avoid_: application popup, full-window overlay, separate detail block
 
 ### Library playback panel
 The root-composed Panel that paints the playback transport in the Library column when the Queue column is hidden.
@@ -644,14 +640,6 @@ _Avoid_: now-playing panel
 ### Now-playing title site
 The one core-projected decision that says where the active item title lives. It is `Header` while the composed title stays off the queue card artwork. It is `Artwork` only after the composed title on the queue artwork painted in fact. Uncertainty keeps the site at `Header`.
 _Avoid_: title location, title host, overlay site
-
-### Queue artwork title overlay
-The static title and optional context composed onto the queue card artwork for the active item. It differs from the plain cached artwork. It holds no time-varying playback information. It carries the title only after its composed artwork painted, as shown by the Now-playing title site.
-_Avoid_: overlay (bare), artwork label, logo
-
-### Resize drag hold
-The rule that no image composes or re-encodes on the sync thread while a pointer drag moves panel geometry. The two drags are the queue-column boundary drag and the Library wide-split drag. The component that owns each gesture holds the live bit (`is_resizing`); the shell never mirrors it. The shell resolves the two bits into one hold flag (`refresh_resize_drag_hold`) and passes it to every image projection keyed on panel geometry. While the hold is on, a changed artwork box shows the loading placeholder and builds nothing. The settle window (150 ms) debounces the re-encode: it runs once, after the drag has been quiet, at the settled box. [Invariant 20](docs/invariants/20-resize-drag-never-reencodes-images-inline.md) owns the rule and names the tests.
-_Avoid_: debounce (names the settle window only, not the rule), throttle, freeze, drag lock, image pause
 
 ### Selector row
 The Library panel slot for one browse pill bar. A letter range, group, bucket, section, or the Feeds watched-filter pills followed by feed groups are examples.
@@ -698,7 +686,7 @@ The `#272e33` `Surface::MainContentBox` resting slot `Bg0` inset in a Hero pane 
 _Avoid_: overview box, recessed box
 
 ### Provider-link row
-The Movie metadata row that joins the names of its declared provider links. It renders after the release-date, runtime, and genre rows. Each name is plain text unless the terminal declares hyperlink support and its URL is an `http` or `https` URL with no control bytes. Eligible names use an OSC 8 hyperlink and stay in the same row. The row stays plain text in the Library Hero overlay.
+The Movie metadata row that joins the names of its declared provider links. It renders after the release-date, runtime, and genre rows. A press on a name opens its URL in the browser. Only an `http` or `https` URL with no control bytes opens.
 _Avoid_: external-links row, link list, clickable links
 
 ### Cast and crew table
@@ -729,12 +717,8 @@ _Avoid_: mode (reserved for the panel state), option
 A centrally owned rule. It derives a closed style or behavior choice from shared content or state. It is not a caller-selected escape hatch. A policy value with one caller or one user is a defect to remove, not approved vocabulary. Policies own their geometry and painting results.
 _Avoid_: config, options, flags (bare)
 
-### Sidebar
-An anchored full-height destination rendered at a fixed width from one edge of the window. It differs from a popup, a centered dimmed-backdrop overlay. The popups are the Feeds-management, multiselect, library-routes, save-playlist, and confirm dialogs. The four sidebars are Search, Settings, Sessions, and Playlists. Feeds management is a popup nested in the Settings sidebar, not a sidebar itself. It exists only while Settings is open.
-_Avoid_: panel (reserved for Library/Queue), screen, overlay (bare), full-window destination
-
 ### Search sidebar
-The global cross-library search surface. It filters to navigable media types (Series, Episode, Season, Movie, Audio, MusicAlbum, MusicArtist). It has an optional type filter pill and per-query result deduplication.
+The global cross-library search surface: the Search field in the top bar and its results. It shows only item types that have a Library destination.
 _Avoid_: library search, global search (bare), omnibox
 
 ### Watched filter

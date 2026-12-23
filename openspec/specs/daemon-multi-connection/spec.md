@@ -21,7 +21,7 @@ TCP. Each connection SHALL be independent and SHALL NOT evict or disconnect othe
 clients.
 
 The sole lifecycle exception is deliberate daemon shutdown after an authorized trigger:
-an accepted local coordinated request, `mbv -q`, operating-system termination, or tray
+an accepted local coordinated request, operating-system termination, or tray
 Quit. Shutdown disconnects every client, but the daemon SHALL first send the structured
 deliberate-shutdown announcement so clients exit cleanly.
 

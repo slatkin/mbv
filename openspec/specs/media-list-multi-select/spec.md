@@ -20,7 +20,6 @@ the whole multi-selection.
 - [context-menu](../context-menu/spec.md)
 - [enqueue-feedback](../enqueue-feedback/spec.md)
 - [grouped-music-tree-browser](../grouped-music-tree-browser/spec.md)
-- [mouse-input](../mouse-input/spec.md)
 
 ## Requirements
 
@@ -40,7 +39,7 @@ menus. Feeds lists SHALL offer a row context menu.
 
 ### Requirement: Multi-selection is uniform across canonical lists
 Multi-selection SHALL behave identically in every canonical media list and
-at every breakpoint variant (Wide, Inline). A multi-selection SHALL be scoped to
+in every window arrangement. A multi-selection SHALL be scoped to
 one list and identified by stable item identity, not row position.
 
 #### Scenario: Same gestures everywhere
@@ -51,8 +50,8 @@ one list and identified by stable item identity, not row position.
 - **WHEN** a list refreshes while three rows are selected and one of those items disappears
 - **THEN** the two remaining items stay selected
 
-#### Scenario: Breakpoint change keeps multi-selection
-- **WHEN** the terminal resizes across a breakpoint while rows are selected
+#### Scenario: A resize keeps the multi-selection
+- **WHEN** the window resizes to another arrangement while rows are selected
 - **THEN** the same items remain selected
 
 ### Requirement: Mouse gestures build a multi-selection
@@ -60,9 +59,7 @@ Ctrl+Click SHALL toggle the clicked row in the multi-selection; the first Ctrl+C
 with no multi-selection SHALL select both the previously focused row and the clicked
 row. Shift+Click SHALL select the contiguous range from the anchor row to the
 clicked row. A plain Click SHALL clear the multi-selection and select only the
-clicked row. While mouse capture is enabled, mbv SHALL request that the
-terminal deliver Shift+Click to the application, and SHALL release that
-request when mouse capture is disabled.
+clicked row.
 
 #### Scenario: Ctrl+Click toggles
 - **WHEN** row 2 is focused and the user Ctrl+Clicks row 5, then Ctrl+Clicks row 5 again

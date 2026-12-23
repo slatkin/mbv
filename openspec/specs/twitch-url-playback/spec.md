@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Lets the user paste a Twitch URL into the TUI and play it at once in the Owner queue, with mpv and yt-dlp resolving the stream.
+Lets the user paste a Twitch URL into mbv and play it at once in the Owner queue, with mpv and yt-dlp resolving the stream.
 
 ## Related
 

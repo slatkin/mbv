@@ -19,8 +19,8 @@ TBD - created by archiving change retire-pty-relay-for-local-daemon-stay-alive. 
 When a daemon shuts down in response to an explicit request, it SHALL broadcast a disconnect event
 carrying a shutdown reason to every connected client before closing their connections.
 
-#### Scenario: Daemon is stopped by `mbv -q`
-- **WHEN** the daemon receives an explicit shutdown request from `mbv -q`
+#### Scenario: Daemon is stopped by a shutdown request
+- **WHEN** the daemon receives an explicit shutdown request
 - **THEN** the daemon SHALL broadcast a disconnect event with the shutdown reason to all connected clients
 - **THEN** the daemon SHALL then close the connections and exit
 
@@ -30,12 +30,11 @@ carrying a shutdown reason to every connected client before closing their connec
 
 ### Requirement: Clients exit cleanly on an announced shutdown
 A client that receives the shutdown disconnect reason SHALL treat the following connection close as
-expected: it SHALL print a single line explaining that the daemon was stopped, restore the
-terminal, and exit. It SHALL NOT show a recovery prompt and SHALL NOT report an error.
+expected: it SHALL end its run and close its window. It SHALL NOT show a recovery prompt and SHALL NOT report an error.
 
 #### Scenario: Client receives the shutdown reason
 - **WHEN** a client receives a disconnect event with the shutdown reason
-- **THEN** the client SHALL exit cleanly with a single explanatory message
+- **THEN** the client SHALL exit cleanly
 - **THEN** the client SHALL NOT display the connection-lost recovery dialog
 
 #### Scenario: Several clients are attached
@@ -80,7 +79,7 @@ Each recovery option SHALL have a distinct, predictable effect.
 
 #### Scenario: Quit
 - **WHEN** the user chooses to quit
-- **THEN** the client SHALL restore the terminal and exit without starting a daemon
+- **THEN** the client SHALL exit without starting a daemon
 
 ### Requirement: Restart is arbitrated by the existing lock
 When several clients attempt to restart the daemon at the same time, the Player-owner lock SHALL

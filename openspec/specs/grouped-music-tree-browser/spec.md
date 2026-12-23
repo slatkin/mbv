@@ -19,10 +19,9 @@ Provide a shallow, directly navigable artist-and-album tree for Grouped Music, i
 - [canonical-media-lists](../canonical-media-lists/spec.md)
 - [inline-library-search](../inline-library-search/spec.md)
 - [item-library-navigation](../item-library-navigation/spec.md)
-- [library-hero-overlay](../library-hero-overlay/spec.md)
-- [library-panel](../library-panel/spec.md)
 - [music-library-hero](../music-library-hero/spec.md)
 - [stable-music-library-grouping](../stable-music-library-grouping/spec.md)
+- [gui-client](../gui-client/spec.md)
 - [23 Viewport re-anchor](../../../docs/invariants/23-viewport-re-anchor.md)
 - [28 A playback intent always settles](../../../docs/invariants/28-a-playback-intent-always-settles.md)
 - [29 Play activation resolves the autoload policy](../../../docs/invariants/29-play-activation-resolves-the-autoload-policy.md)
@@ -216,11 +215,8 @@ A double-click on a Grouped Music tree node SHALL toggle the persistent expansio
 - **AND** no flat Inline Search activation or Hero opening replaces it
 
 ### Requirement: The integrated tree presents a coherent tree-specific surface
-The Grouped Music tree SHALL paint once in the Library panel browser slot at every Panel mode. At the repository's existing Wide geometry fixture and smallest supported non-Wide Library-panel fixture, it SHALL present a distinguishable artist and album hierarchy with visible expansion state inside the browser rectangle it is supplied, release-year metadata when it fits, and a usable scrollbar. The tree's selected-row extent and scrollbar focus behavior are its own and need not match the canonical flat media lists. Every visible node row SHALL retain at least one title cell; narrower content SHALL truncate rather than overrun the browser rectangle. Album leaves SHALL obtain semantic state through the canonical music collapse; artist roots SHALL likewise use ordinary grouping semantics. No base frame, fallback media list, or second tree painter SHALL underpaint or overpaint its rows.
+The Grouped Music tree SHALL paint once in the Library panel. It SHALL present a distinguishable artist and album hierarchy with visible expansion state and release-year metadata when it fits. Narrower content SHALL truncate rather than overrun the list. Album leaves SHALL obtain semantic state through the canonical music collapse; artist roots SHALL likewise use ordinary grouping semantics. No second list SHALL paint its rows.
 
-The change SHALL be accepted only after automated checks at the existing Wide and smallest supported non-Wide Library-panel fixtures and the end-of-implementation manual PoC evaluation across Wide, Narrow, Mini, and Library Hero overlay states. That evaluation is where residual visual roughness is worked out. Review findings are fixed against this tree-specific contract. The dependency SHALL be removed and this change SHALL not merge only if the tree's core behavior or ownership cannot be delivered through the crate's supported interfaces; a parallel bespoke tree renderer is not an acceptance fallback at any point.
-
-#### Scenario: PoC evaluation finds rough edges
-- **WHEN** automated checks pass and the end-of-implementation manual PoC evaluation finds visual roughness in the tree's hierarchy, focused-node treatment, metadata, marquee, scrollbar, or narrow-width handling
-- **THEN** that roughness is worked out against this tree-specific contract
-- **AND** only a defect that the crate's supported interfaces cannot address removes the dependency rather than merging a bespoke parallel renderer
+#### Scenario: A narrow panel truncates a title
+- **WHEN** a row's title is wider than the space the Library panel gives it
+- **THEN** the title truncates and the row stays inside the list

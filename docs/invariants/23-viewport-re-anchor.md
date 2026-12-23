@@ -1,7 +1,8 @@
 # Invariant 23 — A freely scrolled viewport re-anchors only through the origin-carrying operation vocabulary
 
 **Scope:** the shared `ViewportAnchor` seam (`crates/mbv-surfaces/src/list/viewport.rs`)
-and its two owners, `MediaList` and the shared `TreeBrowser`.
+and its owner here, `MediaList`. The second owner that the text names,
+`TreeBrowser`, is in the TUI repository.
 
 Umbrella: #927.
 

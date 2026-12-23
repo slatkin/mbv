@@ -160,9 +160,9 @@ impl App {
         self.accent_custom = None;
     }
 
-    /// Mark the next frame as painting from a cleared screen (invariant 17's
-    /// one exception: a palette, a family, or a protocol change leaves no
-    /// cell of the previous frame valid).
+    /// Mark the next frame as painting from a cleared screen: a palette, a
+    /// family, or a protocol change leaves no cell of the previous frame
+    /// valid.
     pub fn request_force_clear(&mut self) {
         self.force_clear = true;
     }

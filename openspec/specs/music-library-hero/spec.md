@@ -15,10 +15,8 @@ Provides a responsive grouped Music layout that preserves the current narrow her
 - [Library panel](../../../CONTEXT.md#library-panel)
 - [Breakpoint class](../../../CONTEXT.md#breakpoint-class)
 - [grouped-music-tree-browser](../grouped-music-tree-browser/spec.md)
-- [library-hero-overlay](../library-hero-overlay/spec.md)
-- [library-list-hero](../library-list-hero/spec.md)
-- [library-panel](../library-panel/spec.md)
 - [stable-music-library-grouping](../stable-music-library-grouping/spec.md)
+- [gui-client](../gui-client/spec.md)
 - [30 Shared UI is never bent to fit a consumer](../../../docs/invariants/30-shared-ui-is-never-bent-to-fit-a-consumer.md)
 
 ## Requirements

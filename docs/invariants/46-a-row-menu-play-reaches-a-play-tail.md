@@ -35,8 +35,8 @@ log line.
   `App::execute_context_action_for_library`, so the shared executor never re-reads the active tab for
   a row whose destination is known. A Home target passes `None` and states that it names no library.
 - `App::execute_context_action_with_stores` keeps the tab-resolved library for the surfaces that
-  address a cursor rather than a row (the TUI's menus, the GUI's Music, Audiobookshelf, and Feeds
-  rows), and it delegates to the same executor, so one dispatch chain serves every Client.
+  address a cursor rather than a row (the Music, Audiobookshelf, and Feeds
+  rows), and it delegates to the same executor, so one dispatch chain serves every row.
 - `App::shuffle_folder` takes `Option<usize>` and always runs: an unknown library keeps the broad
   playable-items fetch and `PlayOrigin::NavContext`, and everything it plays goes through
   `play_items_routed`, which advances the epoch when the Owner accepts the replacement.

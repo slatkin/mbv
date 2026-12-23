@@ -22,32 +22,20 @@ TBD - created by archiving change retire-pty-relay-for-local-daemon-stay-alive. 
 - [Start slot](../../../CONTEXT.md#start-slot)
 - [Queue chooser](../../../CONTEXT.md#queue-chooser)
 - [named-queues](../named-queues/spec.md)
-- [tui-launch-state](../tui-launch-state/spec.md)
 - [gui-client](../gui-client/spec.md)
 - [daemon-lifecycle](../daemon-lifecycle/spec.md)
 - [local-daemon-stay-alive](../local-daemon-stay-alive/spec.md)
 
 ## Requirements
 
-### Requirement: Clients present the full terminal UI
-A TUI Client of a local daemon SHALL present mbv's complete terminal UI — browsing, search, queue
-editing, playback control, and rendering — on its own real terminal, and it SHALL perform its own
-terminal capability detection. A GUI Client SHALL present, in its own native window, the surfaces
-that the `gui-client` capability defines. No Client SHALL be a byte pipe to another process.
+### Requirement: Clients present their own window
+A Client of a local daemon SHALL present, in its own native window, the surfaces that the
+`gui-client` capability defines. No Client SHALL be a byte pipe to another process.
 
-#### Scenario: Client renders on its own terminal
-- **WHEN** a TUI Client attaches to a local daemon
-- **THEN** the TUI Client SHALL detect its own terminal's graphics and font capabilities directly
-- **THEN** album art and other graphics SHALL render according to that terminal's capabilities
-
-#### Scenario: Terminals with different capabilities
-- **WHEN** two TUI Clients on terminals with different graphics support are attached at the same time
-- **THEN** each SHALL render according to its own terminal's capabilities
-
-#### Scenario: A GUI Client renders in its own window
-- **WHEN** a GUI Client attaches to a local daemon
+#### Scenario: A Client renders in its own window
+- **WHEN** a Client attaches to a local daemon
 - **THEN** it SHALL present its surfaces in its own native window
-- **THEN** it SHALL NOT relay a terminal session or another process's output
+- **THEN** it SHALL NOT relay another process's output
 
 ### Requirement: Several clients may be attached at once
 While stay-alive is enabled, any number of clients SHALL be able to attach to a local daemon at the
@@ -55,7 +43,7 @@ same time, and attaching SHALL NOT displace an already-attached client. While st
 disabled, the daemon admits one client, as defined by the `daemon-lifecycle` capability.
 
 #### Scenario: A second client attaches
-- **WHEN** a client is attached and the user starts mbv in another terminal with stay-alive enabled
+- **WHEN** a client is attached and a second client connects with stay-alive enabled
 - **THEN** the new client SHALL attach to the same local daemon
 - **THEN** the already-attached client SHALL remain attached and usable
 
@@ -75,7 +63,7 @@ playing, the queue, and the playback position SHALL be unaffected by clients com
 ### Requirement: Session continuity is not provided
 mbv SHALL NOT reconstruct a Client's complete on-screen session across that Client exiting. Scroll offsets, open overlays and dialogs, in-flight searches, multi-selection, nested Workspace selections, Queue selection, and the queue undo history SHALL reset in a newly started Client.
 
-A newly started Client SHALL restore only the bounded TUI launch-state snapshot: the selected tab, that tab's selected main Selector pill and selected library item, and Panel focus, with the current-content fallbacks defined by the `tui-launch-state` capability. This bounded launch location is not full Session continuity and SHALL NOT reintroduce a terminal-multiplexing layer.
+A newly started Client SHALL restore only the bounded launch location that the `gui-client` capability defines. This launch location is not full Session continuity.
 
 #### Scenario: A client exits with UI state on screen
 - **WHEN** a Client with an open overlay, an active search, multi-selection, a scrolled list, and a selected Queue item exits
@@ -84,10 +72,9 @@ A newly started Client SHALL restore only the bounded TUI launch-state snapshot:
 - **THEN** playback SHALL be unaffected
 
 #### Scenario: Persisted state still returns
-- **WHEN** a Client exits normally with a selected tab, main Selector pill, library item, and Panel focus
+- **WHEN** a Client exits normally with a saved selection in a destination
 - **WHEN** the user starts mbv again
 - **THEN** the new Client SHALL restore that bounded launch location
-- **THEN** missing identities SHALL use the current-content fallbacks defined by the `tui-launch-state` capability
 
 ### Requirement: A live daemon queue is never overwritten by the saved queue snapshot
 
@@ -167,7 +154,7 @@ setting alone SHALL govern this persistence.
 
 ### Requirement: Every local Client shows the owner's accepted queue
 
-A Client attached to the local daemon SHALL use that owner's Named queues, queue sources, and playback status as its displayed Local queue state in every state, including while an attached Session or cast receiver is the playback target. A TUI Client SHALL display the current queue; a GUI Client SHALL display the Named queue its Queue chooser shows. An attached Session or cast is a playback target, not a queue owner; a Client has no separate Local queue of its own. Loading a playlist, editing the queue, Save As source changes, and clearing the queue SHALL be visible to other attached Clients through owner-accepted state; none SHALL create a private replacement that hides a different playing owner queue. A Client SHALL NOT claim a load succeeded until the owner has accepted it. An unavailable owner SHALL leave the last confirmed state visible, indicate disconnection or failure, and reconcile from the owner on reconnect instead of later submitting a private replacement.
+A Client attached to the local daemon SHALL use that owner's Named queues, queue sources, and playback status as its displayed Local queue state in every state, including while an attached Session or cast receiver is the playback target. The GUI Client SHALL display the Named queue its Queue chooser shows. An attached Session or cast is a playback target, not a queue owner; a Client has no separate Local queue of its own. Loading a playlist, editing the queue, Save As source changes, and clearing the queue SHALL be visible to other attached Clients through owner-accepted state; none SHALL create a private replacement that hides a different playing owner queue. A Client SHALL NOT claim a load succeeded until the owner has accepted it. An unavailable owner SHALL leave the last confirmed state visible, indicate disconnection or failure, and reconcile from the owner on reconnect instead of later submitting a private replacement.
 
 #### Scenario: Two Clients see a load
 
@@ -199,20 +186,20 @@ A Client attached to the local daemon SHALL use that owner's Named queues, queue
 - **THEN** its displayed Local queue SHALL remain the owner's Bound queue
 - **AND** queue edits SHALL still be accepted by that owner rather than becoming a private queue
 
-#### Scenario: The TUI and the GUI show different queues
+#### Scenario: A Client shows a resting queue
 
-- **GIVEN** a TUI Client and a GUI Client are attached, `Default` is current, and the GUI Client shows `Kids`
-- **WHEN** both Clients paint their queue
-- **THEN** the TUI Client shows `Default` and the GUI Client shows `Kids`
+- **GIVEN** `Default` is current and the GUI Client's Queue chooser shows `Kids`
+- **WHEN** the GUI Client paints its queue
+- **THEN** it shows `Kids`, and `Default` stays current
 
 ### Requirement: A client shows when playback outlives it
 While stay-alive is enabled, a client SHALL show an indicator that playback is hosted by a local
-daemon that outlives this terminal, so the user can tell that closing the terminal will not stop
+daemon that outlives this Client, so the user can tell that closing the Client will not stop
 playback.
 
 #### Scenario: Client is attached with stay-alive enabled
 - **WHEN** a client is attached to a local daemon and stay-alive is enabled
-- **THEN** the UI SHALL show that playback is hosted outside this terminal
+- **THEN** the UI SHALL show that playback is hosted outside this Client
 
 #### Scenario: Stay-alive disabled
 - **WHEN** a client is attached to a local daemon and stay-alive is disabled

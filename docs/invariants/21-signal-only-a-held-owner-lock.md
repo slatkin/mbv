@@ -23,7 +23,7 @@ Audit issue #915 found that mbv trusted a PID nobody holds a lock on. The
 live defect: `mbvd --quit` run from a desktop shell did not set
 `MBV_SYSTEM=1`, so it read the Local Owner's PID file
 (`~/.local/share/mbv/mbv.pid`, which `start_daemon` wrote for both roles)
-and sent SIGTERM to the user's own TUI Owner process — or to whatever process
+and sent SIGTERM to the user's own Owner process — or to whatever process
 had since reused a stale PID — while it never reached the systemd `mbvd`.
 Nothing in the type system orders "check liveness" before `kill`: calling
 `libc::kill` on a file-read PID compiles and passes every functional test.
@@ -32,9 +32,9 @@ lock probe first.
 
 ## How the code upholds it today
 
-- `locked_owner_pid` is the single liveness gate. Both `mbv -q` (via
-  `mbv_daemon::owner_lock::signal_owner`) and `mbvd --quit` signal only a
-  PID the probe observed under contention.
+- `locked_owner_pid` is the single liveness gate. `mbvd --quit` (via
+  `mbv_daemon::owner_lock::signal_owner`) signals only a PID the probe
+  observed under contention.
 - `start_daemon` writes the PID file only for `DaemonRole::Packaged`,
   acquires the exclusive lock first, writes the PID after acquiring it, and
   keeps the `PidFileLock` guard alive for the daemon's run; a contended lock

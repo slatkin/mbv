@@ -20,9 +20,8 @@ Defines a Latest content mode at each eligible media destination so new addition
 - [Hero pane](../../../CONTEXT.md#hero-pane)
 - [Library Hero overlay](../../../CONTEXT.md#library-hero-overlay)
 - [home-latest-sections](../home-latest-sections/spec.md)
-- [library-hero-overlay](../library-hero-overlay/spec.md)
-- [library-list-hero](../library-list-hero/spec.md)
 - [tv-library-content-modes](../tv-library-content-modes/spec.md)
+- [gui-client](../gui-client/spec.md)
 
 ## Requirements
 
@@ -165,6 +164,6 @@ In every geometry where the Wide Hero arrangement does not apply, Enter or a dou
 In Wide geometry, every destination's Latest list SHALL show the selected media item's hero in the shared Hero pane, at the same pane geometry on every destination.
 
 #### Scenario: TV and Movies Latest share one Wide layout
-- **WHEN** a TV library and a Movies library each show `Latest` in Wide geometry at the same terminal size, each with a row selected
+- **WHEN** a TV library and a Movies library each show `Latest` in Wide geometry at the same window size, each with a row selected
 - **THEN** both show the selected item's hero in the Hero pane
 - **AND** their list and Hero panes occupy the same cells
