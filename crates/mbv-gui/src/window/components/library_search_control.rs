@@ -36,6 +36,7 @@ use crate::bridge::frame::list::{GuiListFrame, GuiRowKey, GuiRowRole};
 use crate::gui_core::GuiCore;
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook};
+use crate::window::components::epoch::note_epoch;
 use crate::window::components::field::input::Field;
 use crate::window::components::field::look::FieldLook;
 use crate::window::components::list::LibraryListView;
@@ -174,12 +175,9 @@ pub fn LibrarySearchControl() -> Element {
     let mut last_reset_epoch = use_signal(|| reset_epoch);
     let reset_library = library.clone();
     use_effect(move || {
-        let epoch = reset_library.search_reset_epoch();
-        let last = *last_reset_epoch.peek();
-        if epoch <= last {
+        if !note_epoch(&mut last_reset_epoch, reset_library.search_reset_epoch()) {
             return;
         }
-        last_reset_epoch.set(epoch);
         reset_library.reset_search_field();
     });
 

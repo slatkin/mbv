@@ -48,6 +48,7 @@ use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{GuiListFrame, GuiListShape, GuiRowKey};
 use crate::bridge::frame::summary::GuiSummaryFrame;
 use crate::window::arrangement::{GuiArrangement, HERO_RAIL_WIDTH_PX};
+use crate::window::components::epoch::note_epoch;
 use crate::window::components::hero::HeroView;
 use crate::window::components::hero_footer::HeroFooter;
 use crate::window::components::library::row_menu::{
@@ -257,11 +258,9 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
         let Some(section) = clear_watch.cloned() else {
             return;
         };
-        let seen = section.find_clear_filter_id;
-        if seen <= *last_clear_filter_id.peek() {
+        if !note_epoch(&mut last_clear_filter_id, section.find_clear_filter_id) {
             return;
         }
-        last_clear_filter_id.set(seen);
         clear_lists.close_filter(&section.list.id);
     });
 

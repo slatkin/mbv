@@ -18,6 +18,7 @@ use crate::gui_core::GuiSnapcastCommand;
 use crate::window::app::render::SlotScreen;
 use crate::window::app::views::MiniView;
 use crate::window::channel::CoreLink;
+use crate::window::components::epoch::note_epoch;
 use crate::window::pin::state::PinState;
 use crate::window::sections::Sections;
 
@@ -115,10 +116,9 @@ pub(super) fn use_pinned_pick_effects(
         else {
             return;
         };
-        if next <= *last_reveal_panel.peek() {
+        if !note_epoch(&mut last_reveal_panel, next) {
             return;
         }
-        last_reveal_panel.set(next);
         let state = *reveal_pin.peek();
         let mini_pick = *reveal_mini.peek();
         if let Some(pick) = pick_on_open(state, true) {
