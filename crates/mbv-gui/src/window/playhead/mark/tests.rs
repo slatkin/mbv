@@ -11,13 +11,13 @@ use std::time::{Duration, Instant};
 use dioxus_native::prelude::*;
 use rstest::rstest;
 
-use super::MarkPhase;
+use super::{MarkPhase, STEPS};
 use crate::bridge::frame::playback::GuiPlayhead;
-use crate::window::clock::{Clock, FiredTimers, RecordingClock};
+use crate::window::clock::{Clock, RecordingClock};
 
-/// The values the scope builds, handed out to the test: the phase, the anchor
-/// the playhead would stamp, and the timers the drain would forward.
-type Handles = (MarkPhase, Signal<Option<GuiPlayhead>>, FiredTimers);
+/// The values the scope builds, handed out to the test: the phase and the anchor
+/// the playhead would stamp.
+type Handles = (MarkPhase, Signal<Option<GuiPlayhead>>);
 
 /// The props the scope's root reads: the recording clock and the handle it
 /// fills.
@@ -28,7 +28,6 @@ struct Fixture {
     vdom: VirtualDom,
     phase: MarkPhase,
     anchor: Signal<Option<GuiPlayhead>>,
-    fired: FiredTimers,
     clock: Arc<RecordingClock>,
 }
 
@@ -39,7 +38,7 @@ fn fixture() -> Fixture {
     let props: Props = (Arc::clone(&clock), Rc::clone(&out));
     let mut vdom = VirtualDom::new_with_props(scope_root, props);
     vdom.rebuild_in_place();
-    let (phase, anchor, fired) = out
+    let (phase, anchor) = out
         .borrow_mut()
         .take()
         .expect("the scope built its handles");
@@ -47,7 +46,6 @@ fn fixture() -> Fixture {
         vdom,
         phase,
         anchor,
-        fired,
         clock,
     }
 }
@@ -59,8 +57,7 @@ fn scope_root(props: Props) -> Element {
     let anchor: Signal<Option<GuiPlayhead>> = use_signal(|| None);
     let clock: Arc<dyn Clock> = clock;
     let phase = use_hook(|| MarkPhase::new(clock, anchor));
-    let fired = use_hook(FiredTimers::new);
-    out.borrow_mut().replace((phase, anchor, fired));
+    out.borrow_mut().replace((phase, anchor));
     drop(out);
     rsx! {}
 }
@@ -111,12 +108,10 @@ impl Fixture {
     fn fire(&mut self) {
         let ids = self.clock.fire_due(long_past());
         let mut phase = self.phase.clone();
-        let mut fired = self.fired;
         self.vdom.in_runtime(move || {
             for id in ids {
-                fired.push(id);
+                phase.on_timer(id);
             }
-            phase.on_fired(&mut fired);
         });
     }
 
@@ -148,7 +143,7 @@ fn stepped() -> Fixture {
 #[rstest]
 #[case::armed(0, Some(0))]
 #[case::after_one(1, Some(1))]
-#[case::wrapped(4, Some(0))]
+#[case::wrapped(usize::from(STEPS), Some(0))]
 fn the_phase_steps_while_playback_plays_and_a_mark_is_mounted(
     #[case] fires: usize,
     #[case] step: Option<u8>,

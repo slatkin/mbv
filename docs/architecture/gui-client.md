@@ -684,16 +684,18 @@ provides both as a `Clock`.
   retry, the minute clock, and the playhead tick use it. Tests inject a clock,
   and no test sleeps.
 - **Playhead tick.** While it plays, the playhead arms a timer at the predicted
-  position's next whole second, so the window repaints about once a second.
+  position's next whole second, so the playhead repaints the window about once a second.
   Nothing paces at vsync: a frame loop repainted the whole Blitz scene every
   frame and held the main thread near half a core.
 - **Playing mark.** While the playhead anchor is active and not paused, and at
   least one `PlayingBars` mark is mounted, `MarkPhase`
-  (`src/window/playhead/mark.rs`) arms the timer clock at 250 ms. Each firing
-  moves the mark's step and arms the next, so the bars step about four times a
-  second and the window repaints only then. A pause, a stop, or the last
-  unmount cancels the timer and rests the mark. Tests inject a clock, and no
-  test sleeps.
+  (`src/window/playhead/mark.rs`) arms the timer clock at 33 ms. Each firing
+  moves the mark's step and arms the next, so the bars move on a sine about
+  thirty times a second, and the window repaints at that rate while a mark
+  shows. The drain hands the step timer to `MarkPhase::on_timer` and never puts
+  it in `FiredTimers`, because each write there wakes every surface that reads
+  it. A pause, a stop, or the last unmount cancels the timer and rests the
+  mark. Tests inject a clock, and no test sleeps.
 - **Frames.** Nothing paces frames: the window presents when the tree, a
   resize, or a net answer gives it work. A net answer arrives outside any
   frame, so the launch copy asks for one `RedrawRequested` per pending answer
