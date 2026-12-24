@@ -100,6 +100,14 @@ const MISSING_PARAMETER: &str = r#"{
 /// The body a login portal or a proxy answers with instead of the envelope.
 const LOGIN_PAGE: &str = "<html><body>Sign in</body></html>";
 
+/// A `getAlbum` answer whose tags carry `artist` and `displayArtist`, beside the
+/// tags mbv does not read.
+fn album_tags(artist: &str, display_artist: &str) -> String {
+    format!(
+        r#"{{"subsonic-response":{{"status":"ok","version":"1.16.1","album":{{"id":"al-1","name":"Hits","artist":"{artist}","displayArtist":"{display_artist}","songCount":24}}}}}}"#
+    )
+}
+
 /// A `getMusicDirectory` answer whose folder names the folder that holds it as
 /// text.
 const DIRECTORY_WITH_TEXT_PARENT: &str = r#"{
@@ -251,6 +259,24 @@ fn a_directory_parent_reads_a_text_or_numeric_id(
 ) {
     let directory = parse(fixture).directory.expect("the directory payload");
     assert_eq!(directory.parent.as_deref(), expected);
+}
+
+/// A `getAlbum` answer names the album artist of one folder: the `OpenSubsonic`
+/// `displayArtist` credit wins, a blank credit leaves the `artist` tag, and two
+/// blank tags name nobody so the album keeps its own fallback.
+#[rstest]
+#[case::display_artist("Various", "Various Artists", Some("Various Artists"))]
+#[case::blank_display_artist("Various", " ", Some("Various"))]
+#[case::neither("", "", None)]
+fn get_album_reads_the_album_artist(
+    #[case] artist: &str,
+    #[case] display_artist: &str,
+    #[case] expected: Option<&str>,
+) {
+    let album = parse(&album_tags(artist, display_artist))
+        .album
+        .expect("the album payload");
+    assert_eq!(album.album_artist(), expected);
 }
 
 /// `search2` reads the folder view's hits: a numeric artist id becomes text, and

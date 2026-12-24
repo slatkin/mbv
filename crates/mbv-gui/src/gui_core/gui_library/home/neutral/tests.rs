@@ -3,7 +3,6 @@
 //! seeded snapshot and store alone, so no Service, worker, or mock transport
 //! runs.
 
-use mbv_client_core::App;
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_client_core::make_app_stub;
 use mbv_client_core::state::playback::DestinationLatestSource;

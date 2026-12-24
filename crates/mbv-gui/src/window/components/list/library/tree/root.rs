@@ -86,6 +86,7 @@ pub(super) fn root(paint: &LevelRow<'_, TreeExtra>) -> Element {
         &subtitle_tone,
         None,
         None,
+        row.playing,
     );
 
     // The trailing meta (design D2, D3, D6): the root's grey at rest, and the

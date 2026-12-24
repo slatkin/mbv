@@ -26,6 +26,7 @@
 //! svgs in this window use.
 
 use dioxus_native::prelude::*;
+use std::f64::consts::TAU;
 use std::fmt::Write as _;
 
 use crate::window::playhead::mark::{MarkPhase, STEPS, use_mounted_mark};
@@ -556,32 +557,56 @@ lucide_icons! {
     }
 }
 
-/// One bar's top and height in the mark's 24-unit box: the pair a `rect`
-/// paints, so a step needs no arithmetic on the attribute strings.
-type Bar = (&'static str, &'static str);
+/// The mark's box, in its own units: a full bar's height.
+const BARS_BOX: f64 = 24.0;
 
-/// One step's three bars, left to right.
-type Bars = [Bar; 3];
+/// The middle of a bar's travel, and how far it moves to each side of it: a bar
+/// rises to the full box and falls to a quarter of it.
+const BAR_MID: f64 = 15.0;
+const BAR_SWING: f64 = 9.0;
 
-/// The mark at rest: the bars the window painted before the steps existed,
-/// 16.8, 24, and 12 units tall from the box's floor.
-const REST_BARS: Bars = [("7.2", "16.8"), ("0", "24"), ("12", "12")];
+/// One bar of the mark: where it stands and how it moves.
+struct Bar {
+    /// The bar's left edge.
+    x: &'static str,
+    /// The height the bar rests at, and starts its motion from.
+    rest: f64,
+    /// How many times the bar rises and falls in one loop of the phase. A whole
+    /// number, so the loop closes with no jump.
+    cycles: f64,
+}
 
-/// The bars the mark paints at each step (`MarkPhase`, change
-/// `artist-page-album-sections` design D9): the same three heights one place
-/// round, so the mark reads as its own three bars at other lengths. Every bar
-/// hangs from the box's floor, so a bar grows and shrinks in place.
-const STEP_BARS: [Bars; STEPS as usize] = [
-    REST_BARS,
-    [("0", "24"), ("12", "12"), ("7.2", "16.8")],
-    [("12", "12"), ("7.2", "16.8"), ("0", "24")],
-    [("0", "24"), ("7.2", "16.8"), ("12", "12")],
+/// The mark's three bars, left to right: 16.8, 24, and 12 units tall at rest.
+/// Each bar has its own pace, so the three do not move as one wave.
+const BARS: [Bar; 3] = [
+    Bar {
+        x: "0",
+        rest: 16.8,
+        cycles: 2.0,
+    },
+    Bar {
+        x: "9.6",
+        rest: 24.0,
+        cycles: 4.0,
+    },
+    Bar {
+        x: "19.2",
+        rest: 12.0,
+        cycles: 3.0,
+    },
 ];
 
-/// The bars the mark paints at `step`: the rest shape while the phase rests.
-fn bars_of(step: Option<u8>) -> Bars {
-    step.and_then(|step| STEP_BARS.get(usize::from(step)).copied())
-        .unwrap_or(REST_BARS)
+impl Bar {
+    /// The bar's height at `step`: a sine through the rest height at the first
+    /// step, so the mark starts to move with no jump. `None` is the rest height.
+    fn height(&self, step: Option<u8>) -> f64 {
+        let Some(step) = step else {
+            return self.rest;
+        };
+        let start = ((self.rest - BAR_MID) / BAR_SWING).asin();
+        let turn = f64::from(step) / f64::from(STEPS) * self.cycles;
+        BAR_SWING.mul_add((start + turn * TAU).sin(), BAR_MID)
+    }
 }
 
 /// The playing mark (gui-hero-design-polish design D6, artboard
@@ -602,11 +627,6 @@ pub fn PlayingBars(props: IconProps) -> Element {
     let color = &props.color;
     let mark = use_mounted_mark();
     let step = mark.as_ref().and_then(MarkPhase::step);
-    let [
-        (left_top, left_height),
-        (middle_top, middle_height),
-        (right_top, right_height),
-    ] = bars_of(step);
     rsx! {
         svg {
             xmlns: "http://www.w3.org/2000/svg",
@@ -617,9 +637,16 @@ pub fn PlayingBars(props: IconProps) -> Element {
             class: "playing-bars",
             style: "color: {color};",
             "aria-hidden": "true",
-            rect { x: "0", y: "{left_top}", width: "4.8", height: "{left_height}", stroke: "none" }
-            rect { x: "9.6", y: "{middle_top}", width: "4.8", height: "{middle_height}", stroke: "none" }
-            rect { x: "19.2", y: "{right_top}", width: "4.8", height: "{right_height}", stroke: "none" }
+            for (x , height) in BARS.iter().map(|bar| (bar.x, bar.height(step))) {
+                rect {
+                    key: "{x}",
+                    x,
+                    y: "{BARS_BOX - height:.2}",
+                    width: "4.8",
+                    height: "{height:.2}",
+                    stroke: "none",
+                }
+            }
         }
     }
 }

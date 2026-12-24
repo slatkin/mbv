@@ -189,7 +189,7 @@ impl GuiCore {
     #[must_use]
     pub fn gui_search_list_frame(&self) -> Option<crate::bridge::frame::list::GuiListFrame> {
         self.gui_search_projection()
-            .map(|projection| self::neutral::list_frame(&projection))
+            .map(|projection| self::neutral::list_frame(&projection, Some(&self.app)))
     }
 
     /// The Search results' list identity: the id a result's `GuiListAct` names.

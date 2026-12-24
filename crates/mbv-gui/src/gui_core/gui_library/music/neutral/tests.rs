@@ -193,7 +193,7 @@ fn a_one_album_artist_is_flattened_into_that_album(
     #[case] trailing: &str,
     #[case] shapes: Vec<(GuiRowRole, String, usize)>,
 ) {
-    let rows = list_rows(&[album_only(vec![artist_of("Beastie Boys", albums)])]);
+    let rows = list_rows(&[album_only(vec![artist_of("Beastie Boys", albums)])], None);
 
     assert_eq!(
         row_shapes(&rows),
@@ -228,10 +228,13 @@ fn a_one_album_artist_is_flattened_into_that_album(
 /// row under each, each holding only its own member's album.
 #[test]
 fn an_aggregate_paints_one_collection_row_per_member_library() {
-    let rows = list_rows(&[
-        collection("lib-a", "Music A", "Beastie Boys", "alb-1", "trk-1"),
-        collection("lib-b", "Music B", "Beastie Boys", "alb-2", "trk-2"),
-    ]);
+    let rows = list_rows(
+        &[
+            collection("lib-a", "Music A", "Beastie Boys", "alb-1", "trk-1"),
+            collection("lib-b", "Music B", "Beastie Boys", "alb-2", "trk-2"),
+        ],
+        None,
+    );
 
     assert_eq!(
         row_shapes(&rows),
@@ -286,10 +289,13 @@ fn an_aggregate_paints_one_collection_row_per_member_library() {
 /// and keyed by its group id.
 #[test]
 fn a_grouped_single_library_paints_one_collection_row_per_group() {
-    let rows = list_rows(&[
-        collection("grp-hiphop", "Hip-Hop", "Beastie Boys", "alb-ill", "trk-1"),
-        collection("grp-soul", "Soul", "De La Soul", "alb-3ft", "trk-2"),
-    ]);
+    let rows = list_rows(
+        &[
+            collection("grp-hiphop", "Hip-Hop", "Beastie Boys", "alb-ill", "trk-1"),
+            collection("grp-soul", "Soul", "De La Soul", "alb-3ft", "trk-2"),
+        ],
+        None,
+    );
 
     assert_eq!(
         collection_keys(&rows),
@@ -321,7 +327,7 @@ fn a_collection_row_paints_the_albums_it_holds() {
         ..one.clone()
     };
 
-    let counts: Vec<Option<String>> = list_rows(&[one, empty, loading])
+    let counts: Vec<Option<String>> = list_rows(&[one, empty, loading], None)
         .iter()
         .filter(|row| row.role == GuiRowRole::Collection)
         .map(|row| row.cells.trailing.as_ref().map(|cell| cell.text.clone()))
@@ -343,7 +349,10 @@ fn a_collection_row_paints_the_albums_it_holds() {
 /// level with the plain row keys.
 #[test]
 fn an_album_only_library_paints_no_collection_row() {
-    let rows = list_rows(&[collection("", "", "Beastie Boys", "alb-1", "trk-1")]);
+    let rows = list_rows(
+        &[collection("", "", "Beastie Boys", "alb-1", "trk-1")],
+        None,
+    );
 
     assert_eq!(
         row_shapes(&rows),
@@ -357,6 +366,30 @@ fn an_album_only_library_paints_no_collection_row() {
             (GuiRowRole::Leaf, "track:trk-1".to_owned(), 1),
         ],
         "the artist tree paints at the top level, with no collection row"
+    );
+}
+
+/// Contract: the Music tree marks only the track whose id matches the playing
+/// track id, leaving sibling tracks and container rows unmarked.
+#[test]
+fn the_music_tree_marks_only_the_playing_track() {
+    let rows = list_rows(
+        &[
+            collection("lib-a", "Music A", "Beastie Boys", "alb-1", "trk-1"),
+            collection("lib-b", "Music B", "De La Soul", "alb-2", "trk-2"),
+        ],
+        Some("trk-2"),
+    );
+
+    let playing_keys: Vec<&str> = rows
+        .iter()
+        .filter(|row| row.playing)
+        .map(|row| row.key.as_str())
+        .collect();
+    assert_eq!(
+        playing_keys,
+        ["collection:lib-b/track:trk-2"],
+        "only the playing track row carries playing = true"
     );
 }
 
@@ -381,7 +414,7 @@ fn the_frame_seeds_the_open_collection_row() {
         open_collection: Some("grp-soul".to_owned()),
     };
 
-    let frame = super::list_frame(MusicDestination::emby(0), &projection, None);
+    let frame = super::list_frame(MusicDestination::emby(0), &projection, None, None);
 
     assert_eq!(
         frame.open_seed,

@@ -58,6 +58,8 @@ impl DeadlineMarks {
         let playhead = core.gui_playhead_marks();
         if playhead != self.playhead {
             marked.insert(Section::Library);
+            marked.insert(Section::Search);
+            marked.insert(Section::Playlists);
             self.playhead = playhead;
         }
     }

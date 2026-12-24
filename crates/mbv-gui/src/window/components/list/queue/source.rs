@@ -40,15 +40,12 @@ use super::row::queue_row;
 /// ([`QueueSource`]'s `drag`), which a row press reads.
 pub(super) const QUEUE_CAPS: &[ListCap] = &[ListCap::ActiveRow];
 
-/// The level's own cells (design D2): the row's slot, its played or resume
-/// state, which picks the title's look, the progress ring's percent, and the
-/// play mark, and the music exemption. The ordinal rides the neutral row's
-/// number cell.
+/// The level's own cells (design D2): the row's played or resume state, which
+/// picks the title's look, the watched-progress ring's percent, and the play
+/// mark, and the music exemption. The ordinal rides the neutral row's number
+/// cell.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct QueueCells {
-    /// The row's stable slot: the ring reads the playhead's active slot against
-    /// it, and the base's row carries only the core's mapped key.
-    pub(super) slot: QueueSlotId,
     /// The row's semantic state, from the frame's per-row state.
     pub(super) state: GuiSemanticState,
     /// Music is exempt from played state: no mark and no played look.

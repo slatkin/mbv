@@ -15,6 +15,7 @@ use mbv_ui_model::ui_util::{description_line, fmt_duration_short, joined_genres,
 
 use super::super::artwork::{emby_media_kind, emby_row_source, row_art};
 use super::super::list_layout::GuiListLayout;
+use super::super::marks::playing_emby_item_id;
 use super::{GuiEmbyRow, GuiEmbyRowKind};
 use mbv_client_core::App;
 
@@ -59,6 +60,7 @@ pub(super) fn emby_row(
         art: row_art(app, layout, emby_row_source(item).as_ref()),
         media: emby_media_kind(item),
         state: MediaSemanticState::from_emby(item),
+        playing: playing_emby_item_id(app) == Some(item.id.as_str()),
     }
 }
 

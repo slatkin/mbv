@@ -28,6 +28,7 @@ use crate::window::pin::state::{
 };
 use crate::window::pin::visibility::PanelVisibility;
 use crate::window::playhead::Playhead;
+use crate::window::playhead::mark::MarkPhase;
 use crate::window::resize::PanelWidthsStore;
 use crate::window::sections::Sections;
 use crate::window::tooltip::TooltipStore;
@@ -56,6 +57,8 @@ pub(super) struct Drain {
     pub(super) fired: FiredTimers,
     pub(super) sections: Sections,
     pub(super) playhead: Playhead,
+    /// The playing mark's phase: its step timer passes through here.
+    pub(super) mark: MarkPhase,
     pub(super) library: LibraryState,
     /// The window-scope pin state. The drain is its only writer: a commit lands
     /// here after the re-create succeeds (`gui-pin-window` design D5).
@@ -220,14 +223,16 @@ impl Drain {
             // An art answer reaches its `ArtImage` through the store (D7).
             WindowEvent::Art(event) => self.art_events.push(event),
             // A passed timer reaches the surface that armed it (D10). The
-            // playhead's clocks and the Search query's debounce consume their
-            // own ids here, so only an id neither one owns waits in
-            // `FiredTimers`; a consumed id left there would never be taken.
+            // playhead's clocks, the playing mark's step, and the Search
+            // query's debounce consume their own ids here, so only an id none
+            // of them owns waits in `FiredTimers`; a consumed id left there
+            // would never be taken.
             WindowEvent::Timer(timer) => {
                 let tooltip_timer = self.tooltip.on_timer(timer);
                 let playhead_timer = self.playhead.on_timer(timer);
+                let mark_timer = self.mark.on_timer(timer);
                 let search_timer = self.library.on_search_timer(timer);
-                if !tooltip_timer && !playhead_timer && !search_timer {
+                if !tooltip_timer && !playhead_timer && !mark_timer && !search_timer {
                     self.fired.push(timer);
                 }
             }

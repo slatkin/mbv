@@ -81,7 +81,6 @@ fn painted_row(row: &GuiQueueRow, index: usize) -> ListRow<QueueSlotId, QueueCel
             motion: RowMotion::None,
             tile: None,
             extra: QueueCells {
-                slot: QueueSlotId::from_raw(*slot),
                 state: state.clone(),
                 music: *kind == GuiMediaKind::Music,
             },
@@ -126,7 +125,6 @@ fn structural_row(
         motion: RowMotion::None,
         tile: None,
         extra: QueueCells {
-            slot: structural_key(index),
             state: GuiSemanticState::Ordinary,
             music: false,
         },

@@ -31,6 +31,7 @@ use crate::gui_core::GuiDestinationKind;
 use crate::gui_core::gui_client_state::GuiClientState;
 use crate::gui_core::gui_library::artwork::{GuiRowArt, catalog_show_row_source, row_art};
 use crate::gui_core::gui_library::launch::destinations::destination_identity;
+use crate::gui_core::gui_library::marks::playing_podcast_episode_id;
 use crate::gui_core::gui_library::podcasts::podcast_window;
 use crate::gui_core::gui_library::summary::{self, Category};
 
@@ -59,12 +60,18 @@ pub(super) fn frame(app: &App, gui: &GuiClientState, lib_idx: usize) -> Option<G
         .collect();
     // A card whose show the catalog no longer lists reads no source (design D5).
     let unlisted: (Option<&AudiobookshelfShow>, GuiRowArt) = (None, row_art(app, layout, None));
+    let playing = playing_podcast_episode_id(app);
     let rows = recent_episodes(browse, window, current_time_secs())
         .into_iter()
         .map(|episode| {
             let (show, art) = shows
                 .get(episode.library_item_id.as_str())
                 .map_or((unlisted.0, &unlisted.1), |(show, art)| (Some(*show), art));
+            let is_playing = playing
+                == Some((
+                    episode.library_item_id.as_str(),
+                    episode.episode_id.as_str(),
+                ));
             episode_row(
                 browse,
                 EpisodeRow {
@@ -73,6 +80,7 @@ pub(super) fn frame(app: &App, gui: &GuiClientState, lib_idx: usize) -> Option<G
                     episode,
                     key: PodcastRowKey::recent_row(&episode.library_item_id, &episode.episode_id),
                     place: EpisodePlace::Card,
+                    playing: is_playing,
                 },
             )
         })

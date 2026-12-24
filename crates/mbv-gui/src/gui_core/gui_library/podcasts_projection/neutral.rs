@@ -63,6 +63,7 @@ use crate::gui_core::gui_library::artwork::{
     GuiRowArt, GuiRowMediaKind, catalog_show_row_source, row_art,
 };
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
+use crate::gui_core::gui_library::marks::playing_podcast_episode_id;
 use crate::gui_core::gui_library::neutral_common::child_count;
 use crate::gui_core::gui_library::neutral_common::heading_mark;
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
@@ -234,6 +235,7 @@ pub(in crate::gui_core::gui_library) fn tree_rows(
             (count != Some(0)).then_some((show, count))
         })
         .collect();
+    let playing = playing_podcast_episode_id(app);
     let mut rows = Vec::new();
     for (show, count) in shows {
         rows.push(band_row(
@@ -248,6 +250,11 @@ pub(in crate::gui_core::gui_library) fn tree_rows(
             newest_first(episodes_of(state, &show.library_item_id))
                 .into_iter()
                 .map(|episode| {
+                    let is_playing = playing
+                        == Some((
+                            episode.library_item_id.as_str(),
+                            episode.episode_id.as_str(),
+                        ));
                     episode_row(
                         state,
                         EpisodeRow {
@@ -259,6 +266,7 @@ pub(in crate::gui_core::gui_library) fn tree_rows(
                                 &episode.episode_id,
                             ),
                             place: EpisodePlace::Band,
+                            playing: is_playing,
                         },
                     )
                 }),
@@ -367,6 +375,8 @@ pub(super) struct EpisodeRow<'a> {
     pub(super) key: String,
     /// The surface the row paints on.
     pub(super) place: EpisodePlace,
+    /// Whether this episode is currently playing at the playhead.
+    pub(super) playing: bool,
 }
 
 /// One episode row (design D3, D5): its subtitle from the surface it paints on,
@@ -398,6 +408,7 @@ pub(super) fn episode_row(
     // The card's date line is the episode's publish date (user request
     // 2026-12-18): a podcast dates an episode by when it was published, which is
     // the same short date the row trails (design D3).
+    card.playing = row.playing;
     card.date_added = row_date(row.episode.published_at);
     match row.place {
         EpisodePlace::Card => card,

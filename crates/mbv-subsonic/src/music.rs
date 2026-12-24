@@ -4,9 +4,11 @@
 //! item of one track (D10).
 //!
 //! Folder view carries no album artist and no child count, so an album row is
-//! built from the folder's own tags alone and its artist is voted from its
-//! tracks by [`vote_artist`]. Nothing here contacts the server: the client
-//! fetches the listings ([`crate::SubsonicClient`]) and this module shapes them.
+//! built from the folder's own tags alone. The album artist is the one its
+//! `getAlbum` tags name ([`crate::SubsonicClient::album_artist`]); an album whose
+//! tags name nobody falls back to the artist voted from its tracks by
+//! [`vote_artist`]. Nothing here contacts the server: the client fetches the
+//! listings and the tags, and this module shapes them.
 
 use mbv_music_model::{MusicAlbum, MusicGroup, MusicLibraryRef, MusicTrack};
 use mbv_queue::SubsonicQueueItem;
@@ -131,13 +133,15 @@ pub fn album_tracks(
     ordered.into_iter().map(|(_, _, track)| track).collect()
 }
 
-/// The artist an album belongs to: the artist that most of its first
+/// The artist an album falls back to: the artist that most of its first
 /// [`mbv_music_model::ARTIST_VOTE_SAMPLE`] tracks name, the first one seen
 /// winning a tie, as the Emby fill votes.
 ///
-/// A track that names no artist does not vote. `None` means that no sampled
-/// track names one, so the album falls back to the artist parsed from its folder
-/// name, and then to `Unknown Artist`.
+/// An album reads its album artist from its tags first
+/// ([`crate::SubsonicClient::album_artist`]), and this vote answers the albums
+/// whose tags name nobody. A track that names no artist does not vote. `None`
+/// means that no sampled track names one, so the album falls back to the artist
+/// parsed from its folder name, and then to `Unknown Artist`.
 #[must_use]
 pub fn vote_artist(tracks: &[SubsonicTrack]) -> Option<String> {
     mbv_music_model::majority_artist(tracks.iter().map(|track| track.track.artist.as_str()))

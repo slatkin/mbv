@@ -338,6 +338,7 @@ pub(in crate::gui_core::gui_library) fn item_row(
     columns: &[GuiFactColumn],
 ) -> GuiListRowFrame {
     GuiListRowFrame {
+        playing: row.playing,
         date_added: row.date.clone(),
         columns: columns
             .iter()

@@ -6,14 +6,17 @@
 //! playhead's anchor is active, not paused, and at least one mark is mounted,
 //! and rests at `None` otherwise. The mechanism is the playhead's own: a signal
 //! holds the armed [`TimerId`], an effect re-evaluates the rule, and the root's
-//! drain hands a fired id back through [`FiredTimers`]. The rule reads the
+//! drain hands a fired id to [`MarkPhase::on_timer`]. The id never enters
+//! `FiredTimers`, whose every write wakes each surface that reads it, which is
+//! too much work for each step at this rate. The rule reads the
 //! playhead's anchor signal, so a stamp that pauses or stops playback makes the
 //! next `settle` cancel the timer, and the last mark's unmount does the same.
 //!
-//! No CSS keyframes and no per-frame loop, by D9: a keyframe cannot be told to
+//! No CSS keyframes and no vsync loop, by D9: a keyframe cannot be told to
 //! stand still at a pause, and a frame loop held the window's main thread near
 //! half a core. The step is one signal, and only a mounted mark reads it, so a
-//! step repaints the marks and nothing else in the window.
+//! step renders no other component. Each step still paints the window's scene
+//! once, so [`STEP_MS`] is the mark's whole cost.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,13 +24,16 @@ use std::time::Duration;
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::playback::GuiPlayhead;
-use crate::window::clock::{Clock, FiredTimers, TimerId};
+use crate::window::clock::{Clock, TimerId};
 
-/// One step's width: four steps a second, the pace D9 names.
-const STEP_MS: u64 = 250;
+/// One step's width: about thirty steps a second. A bar of the 12 px mark moves
+/// less than one logical pixel in a step, so a faster rate adds paint work and
+/// no visible smoothness.
+const STEP_MS: u64 = 33;
 
-/// How many steps the phase walks before it wraps.
-pub(in crate::window) const STEPS: u8 = 4;
+/// How many steps the phase walks before it wraps: a loop of about four
+/// seconds.
+pub(in crate::window) const STEPS: u8 = 120;
 
 /// The mark's phase (D9): the step signal, the count of mounted marks that
 /// decides whether it moves, and the timer that moves it. Provided as context
@@ -94,18 +100,18 @@ impl MarkPhase {
         }
     }
 
-    /// A timer the root's drain forwarded (D9): a fired step moves the phase and
-    /// arms the next one, and every other timer leaves the rule to `settle`.
-    pub fn on_fired(&mut self, fired: &mut FiredTimers) {
-        let armed = self.timer.cloned();
-        if let Some(timer) = armed
-            && fired.take(timer)
-        {
-            self.timer.set(None);
-            let step = self.step.peek().cloned();
-            self.step.set(Some(next_step(step)));
+    /// A passed timer (D9): the mark's own step timer moves the phase and arms
+    /// the next one. Returns whether the timer was the mark's own, so the drain
+    /// keeps it out of `FiredTimers`.
+    pub fn on_timer(&mut self, timer: TimerId) -> bool {
+        if self.timer.peek().cloned() != Some(timer) {
+            return false;
         }
+        self.timer.set(None);
+        let step = self.step.peek().cloned();
+        self.step.set(Some(next_step(step)));
         self.settle();
+        true
     }
 
     /// Whether the anchor plays (D9). A read, never a peek: the rule must see
@@ -147,13 +153,12 @@ fn next_step(step: Option<u8>) -> u8 {
     step.map_or(0, |step| (step + 1) % STEPS)
 }
 
-/// The root's step rule (D9): consume a fired step, then re-evaluate the rule.
-/// The effect reads the armed timer, the playhead's anchor, and the mounted
-/// count, so a stamp, a mount, and a fired step all re-run it.
+/// The root's step rule (D9). The effect reads the playhead's anchor and the
+/// mounted count, so a stamp and a mount re-run it; a fired step arms the next
+/// one itself ([`MarkPhase::on_timer`]).
 pub fn use_step_rule(mark: MarkPhase) {
     let mut mark = mark;
-    let mut fired = use_hook(consume_context::<FiredTimers>);
-    use_effect(move || mark.on_fired(&mut fired));
+    use_effect(move || mark.settle());
 }
 
 /// A mark's mount fact (D9): count the mark into the phase, and retire it when

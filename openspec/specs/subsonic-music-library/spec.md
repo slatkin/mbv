@@ -89,12 +89,25 @@ An album or group row SHALL be a folder entry of the listing above it, and a tra
 - **WHEN** a group-level folder reports no child folder
 - **THEN** it is not shown as a group
 
-### Requirement: Artists are resolved from track tags
-The artist of a Subsonic album SHALL be the artist named most often by its first five tracks, the first one seen winning a tie. With no usable track artist, the album SHALL take the artist parsed from its folder name, and then `Unknown Artist`. Each album's folder listing SHALL be loaded for this in the background with a bounded number of requests in flight, and a failed listing SHALL leave the album on its fallback artist.
+### Requirement: Album artists come from the album's tags before the track vote
+The artist of a Subsonic album SHALL be the album artist its tags name: the `displayArtist` credit when it names one, else the `artist` tag. Those tags SHALL be read for the folder that directly holds the album's tracks: the album folder when it holds audio children, else its first sub-folder that does, because a multi-disc album's tags sit on its disc folders. An album whose tags name no album artist, whose tag read fails, or whose server does not know the folder SHALL take the artist named most often by its first five tracks, the first one seen winning a tie. With no usable artist, the album SHALL take the artist parsed from its folder name, and then `Unknown Artist`. Each album's folder listing and tag read SHALL be loaded for this in the background with a bounded number of requests in flight, and a failed listing SHALL leave the album on its fallback artist. A failed tag read SHALL NOT change the album's track count and SHALL NOT fail the level.
+
+#### Scenario: A compilation
+- **WHEN** an album's tracks name different artists and its tags name an album artist
+- **THEN** the album belongs to the album artist its tags name, not to the artist of its tracks
+
+#### Scenario: A multi-disc album's tags
+- **WHEN** an album's tracks sit only in its disc folders
+- **THEN** the album artist comes from the first disc folder that holds a track
 
 #### Scenario: One mistagged track
-- **WHEN** four of an album's first five tracks name one artist and one names another
+- **GIVEN** an album whose tags name no album artist
+- **WHEN** four of its first five tracks name one artist and one names another
 - **THEN** the album belongs to the artist that four tracks name
+
+#### Scenario: A failed tag read
+- **WHEN** the tag read of one album's folder fails
+- **THEN** the album falls back to the track vote, keeps its track count, and the level's other albums still resolve
 
 #### Scenario: A listing fails
 - **WHEN** the listing of one album's folder fails

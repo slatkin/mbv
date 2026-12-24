@@ -20,7 +20,9 @@
 use dioxus_native::prelude::*;
 
 use crate::window::components::list::TileBox;
-use crate::window::components::play_mark::{PLAY_MARK_GAP_PX, PlayMark, RowPlay, episode_progress};
+use crate::window::components::play_mark::{
+    PLAY_MARK_GAP_PX, PlayMark, RowPlay, episode_progress, playing_bars,
+};
 use crate::window::components::tree_row::TREE_ROW_FONT_PX;
 use crate::window::library::LIBRARY_ROW_TITLE_WEIGHT;
 use crate::window::theme::canvas_var;
@@ -86,6 +88,12 @@ pub(super) fn tile<Extra: RowExtra>(paint: &LevelRow<'_, Extra>, tile_box: TileB
                 {art}
                 span {
                     style: "{band_style}",
+                    if row.playing {
+                        span {
+                            class: "flex flex-none items-center",
+                            {playing_bars()}
+                        }
+                    }
                     Truncate {
                         text: row.cells.title.clone(),
                         class: "min-w-0 flex-1",

@@ -580,3 +580,36 @@ fn scrolling_the_carousel_shifts_the_strip_without_changing_selection() {
         "scrolling the carousel did not shift the visible cards"
     );
 }
+
+/// Contract: a playing row paints the animated playing mark in both Carousel
+/// cards and List mode (shared flat row painter), and non-playing rows paint
+/// none.
+#[rstest]
+#[case::carousel(GuiSummaryMode::Carousel)]
+#[case::list(GuiSummaryMode::List)]
+fn a_playing_row_paints_playing_bars_in_both_summary_modes(#[case] mode: GuiSummaryMode) {
+    let mut items = rows(3);
+    items[1].playing = true;
+    let fixture = painted(frame(mode, None, items));
+
+    assert_eq!(
+        fixture
+            .doc
+            .inner()
+            .query_selector_all("[data-list-playing] .playing-bars")
+            .expect("the selector is valid")
+            .len(),
+        1,
+        "the playing row paints the playing bars mark in {mode:?} mode"
+    );
+    assert_eq!(
+        fixture
+            .doc
+            .inner()
+            .query_selector_all(".playing-bars")
+            .expect("the selector is valid")
+            .len(),
+        1,
+        "only the playing row paints playing bars in {mode:?} mode"
+    );
+}

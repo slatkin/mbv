@@ -33,6 +33,7 @@ pub(super) fn frame(
 ) -> Option<GuiSummaryFrame> {
     let identity = destination_identity(&core.app, GuiDestinationKind::Shows { lib_idx })?;
     let state = summary::state(&core.gui, &identity);
+    let playing = projection.playing_episode_id.as_deref();
     let mut tabs = vec![
         Category {
             tab: GuiSummaryTab::Recent,
@@ -41,7 +42,7 @@ pub(super) fn frame(
             rows: projection
                 .recent
                 .iter()
-                .map(|row| item_row(recent_row_id(&row.id), row, true))
+                .map(|row| item_row(recent_row_id(&row.id), row, true, playing))
                 .collect(),
         },
         Category {
@@ -52,7 +53,7 @@ pub(super) fn frame(
                 .upcoming
                 .iter()
                 // A premiere is display-only: its row offers no hover action.
-                .map(|row| item_row(upcoming_row_id(&row.id), row, false))
+                .map(|row| item_row(upcoming_row_id(&row.id), row, false, None))
                 .collect(),
         },
     ];
@@ -61,7 +62,7 @@ pub(super) fn frame(
             tab: GuiSummaryTab::Favourites,
             art_shape: GuiSummaryArtShape::Portrait,
             supports_hide_played: true,
-            rows: favourites_rows(projection),
+            rows: favourites_rows(projection, playing),
         });
     }
     Some(summary::frame(
@@ -74,14 +75,14 @@ pub(super) fn frame(
 
 /// The Favourites tab's rows (design D4): the favourite series first, in the
 /// projection's title order, then the favourite episodes.
-fn favourites_rows(projection: &GuiShowsProjection) -> Vec<GuiListRowFrame> {
+fn favourites_rows(projection: &GuiShowsProjection, playing: Option<&str>) -> Vec<GuiListRowFrame> {
     let mut rows: Vec<GuiListRowFrame> =
         projection.favourite_series.iter().map(series_row).collect();
     rows.extend(
         projection
             .favourite_episodes
             .iter()
-            .map(|row| item_row(favourite_row_id(&row.id), row, true)),
+            .map(|row| item_row(favourite_row_id(&row.id), row, true, playing)),
     );
     rows
 }
@@ -108,7 +109,12 @@ fn series_row(series: &GuiShowsSeries) -> GuiListRowFrame {
 /// as the card's line under the art, and the played or resume state the tab's
 /// Hide played toggle reads. A display-only premiere
 /// offers no hover action and paints no state.
-fn item_row(key: String, row: &GuiShowsRow, playable: bool) -> GuiListRowFrame {
+fn item_row(
+    key: String,
+    row: &GuiShowsRow,
+    playable: bool,
+    playing: Option<&str>,
+) -> GuiListRowFrame {
     let mut frame = card_row(
         key,
         row.title.clone(),
@@ -123,6 +129,7 @@ fn item_row(key: String, row: &GuiShowsRow, playable: bool) -> GuiListRowFrame {
             Vec::new()
         },
     );
+    frame.playing = playable && playing == Some(row.id.as_str());
     frame.date_added.clone_from(&row.date_added);
     frame
 }

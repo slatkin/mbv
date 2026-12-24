@@ -70,7 +70,7 @@ When OPDS connects or validates, mbv SHALL probe `/kosync/users/auth` on the ser
 - **THEN** OPDS stays Ready, reports KOSync as unavailable, and persists reading progress locally only
 
 ### Requirement: Reading progress uses KOReader partial MD5 and timestamp reconciliation
-For each downloaded book file, mbv SHALL compute its 32-character lowercase hex KOReader partial-MD5 checksum (1024-byte samples at offsets `0` and `4 KiB` through `1 GiB` by powers of four). Local reading progress SHALL persist per book and format on disk. When KOSync is available, opening a book SHALL reconcile `GET /kosync/syncs/progress/<partial_md5>` with local progress by keeping the newer timestamp, and position updates SHALL push debounced `PUT /kosync/syncs/progress` requests.
+For each downloaded book file, mbv SHALL compute its 32-character lowercase hex KOReader partial-MD5 checksum (1024-byte samples at 12 offsets: `0` and `1 KiB` through `1 GiB` by powers of four). Local reading progress SHALL persist per book and format on disk. When KOSync is available, opening a book SHALL reconcile `GET /kosync/syncs/progress/<partial_md5>` with local progress by keeping the newer timestamp, and position updates SHALL push debounced `PUT /kosync/syncs/progress` requests.
 
 #### Scenario: Remote progress is newer than local progress
 - **WHEN** a book is opened and KOSync returns a progress record with a newer timestamp than local progress

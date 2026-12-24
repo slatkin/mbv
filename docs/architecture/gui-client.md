@@ -684,16 +684,18 @@ provides both as a `Clock`.
   retry, the minute clock, and the playhead tick use it. Tests inject a clock,
   and no test sleeps.
 - **Playhead tick.** While it plays, the playhead arms a timer at the predicted
-  position's next whole second, so the window repaints about once a second.
+  position's next whole second, so the playhead repaints the window about once a second.
   Nothing paces at vsync: a frame loop repainted the whole Blitz scene every
   frame and held the main thread near half a core.
 - **Playing mark.** While the playhead anchor is active and not paused, and at
   least one `PlayingBars` mark is mounted, `MarkPhase`
-  (`src/window/playhead/mark.rs`) arms the timer clock at 250 ms. Each firing
-  moves the mark's step and arms the next, so the bars step about four times a
-  second and the window repaints only then. A pause, a stop, or the last
-  unmount cancels the timer and rests the mark. Tests inject a clock, and no
-  test sleeps.
+  (`src/window/playhead/mark.rs`) arms the timer clock at 33 ms. Each firing
+  moves the mark's step and arms the next, so the bars move on a sine about
+  thirty times a second, and the window repaints at that rate while a mark
+  shows. The drain hands the step timer to `MarkPhase::on_timer` and never puts
+  it in `FiredTimers`, because each write there wakes every surface that reads
+  it. A pause, a stop, or the last unmount cancels the timer and rests the
+  mark. Tests inject a clock, and no test sleeps.
 - **Frames.** Nothing paces frames: the window presents when the tree, a
   resize, or a net answer gives it work. A net answer arrives outside any
   frame, so the launch copy asks for one `RedrawRequested` per pending answer
@@ -1509,17 +1511,21 @@ right-aligned two-digit mono ordinal in a 28 px column, one title line, and
 the item's duration in a 96 px right column in every row state, at the
 fixed 40 logical pixel height with no gap between rows, 10 px padding, and
 a 1 px `--canvas-border` divider under each row. The rows are square, the
-now-playing row included (user request 2026-11-20). A row with
-progress — a partial row, and the now-playing row, whose ring follows the
-playhead — carries the progress ring in its right column, before the played
-mark and the duration, so the ring and the duration read as one cluster (user
-request 2026-11-23): a 14 px svg in the
-collapsed rail's two-circle form, the track in `--ef-bg2` and the played arc
-in `--ef-orange`, or `--ef-green` on the now-playing row, each circle
-naming `currentColor` with its token in its own computed `color`, because
-usvg drops a `var()` in a `stroke` attribute. The ring is the row's only
-progress mark and adds no height, no row paints a start mark, and no row
-paints a time left. The rows paint three fills, and the three are distinct:
+now-playing row included (user request 2026-11-20). The now-playing row paints
+the animated playing bars mark (`PlayingBars` in `--canvas-accent`) in its
+right column before the played mark and duration, replacing the live progress
+ring while keeping its ordinal. A non-playing partial row keeps its watched
+progress ring in that same slot, so the ring and the duration read as one
+cluster (user request 2026-11-23): a 14 px svg in the collapsed rail's
+two-circle form, the track in `--ef-bg2` and the played arc in `--ef-orange`,
+each circle naming `currentColor` with its token in its own computed `color`,
+because usvg drops a `var()` in a `stroke` attribute. The ring is a partial
+row's only progress mark and adds no height, no row paints a start mark, and no
+row paints a time left. Every Library, Search, Playlists, Summary, and
+Workspace list that displays the currently playing item also paints the same
+animated `PlayingBars` mark — replacing the item number on numbered rows
+(Workspace rows and numbered tree leaves), and at the leading edge of the title
+on rows without an item number. The rows paint three fills, and the three are distinct:
 the now-playing row fills
 `--ef-bg-green` with its green 600-weight title, a look no hover
 displaces; every marked row fills `--ef-bg3`, kept under the

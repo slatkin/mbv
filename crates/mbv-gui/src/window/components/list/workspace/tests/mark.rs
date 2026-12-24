@@ -1,6 +1,6 @@
 //! Headless test of the playing mark's paint (change
-//! `artist-page-album-sections` design D9): a playing row's mark paints the
-//! heights of the step the window's phase holds, and the rest shape while
+//! `artist-page-album-sections` design D9): a playing row's mark leaves the
+//! rest shape when the window's phase steps, and paints the rest shape while
 //! playback is paused. The clock records and the timers arrive as the root's
 //! drain would forward them, so no test sleeps and no window opens.
 //!
@@ -33,14 +33,10 @@ use crate::window::test_fixture::poll_until_idle;
 
 /// The mark's rest shape: the three bar heights the mark painted before the
 /// steps existed.
-const REST: [&str; 3] = ["16.8", "24", "12"];
+const REST: [&str; 3] = ["16.80", "24.00", "12.00"];
 
-/// The shape one step in: the same three heights, one place round.
-const ONE_STEP: [&str; 3] = ["24", "12", "16.8"];
-
-/// The handles the root hands the test: the phase, the playhead's anchor, and
-/// the timers the root's drain would forward.
-type MarkHandles = (MarkPhase, Signal<Option<GuiPlayhead>>, FiredTimers);
+/// The handles the root hands the test: the phase and the playhead's anchor.
+type MarkHandles = (MarkPhase, Signal<Option<GuiPlayhead>>);
 
 /// The mounted table's props: the body frame it paints, the recording clock,
 /// and the handle the root fills.
@@ -68,7 +64,7 @@ fn mark_table_app(props: MarkTableProps) -> Element {
     let phase = use_hook(|| MarkPhase::new(Arc::clone(&table_clock), anchor));
     provide_context(phase.clone());
     use_step_rule(phase.clone());
-    mark.borrow_mut().replace((phase, anchor, fired));
+    mark.borrow_mut().replace((phase, anchor));
     let send = use_callback(|_intent: GuiListIntent| {});
     rsx! {
         WorkspaceView { frame, send, look: WorkspaceLook::Tracklist }
@@ -82,7 +78,6 @@ struct MarkTable {
     clock: Arc<RecordingClock>,
     phase: MarkPhase,
     anchor: Signal<Option<GuiPlayhead>>,
-    fired: FiredTimers,
 }
 
 /// The mounted table, laid out.
@@ -110,7 +105,7 @@ fn mark_table(frame: GuiListFrame) -> MarkTable {
     doc.initial_build();
     doc.inner.borrow_mut().resolve(0.0);
     poll_until_idle(&mut doc);
-    let (phase, anchor, fired) = mark
+    let (phase, anchor) = mark
         .borrow_mut()
         .take()
         .expect("the table handed its mark over");
@@ -119,7 +114,6 @@ fn mark_table(frame: GuiListFrame) -> MarkTable {
         clock,
         phase,
         anchor,
-        fired,
     }
 }
 
@@ -143,13 +137,11 @@ impl MarkTable {
         let ids = self
             .clock
             .fire_due(Instant::now() + Duration::from_secs(3600));
-        let mut fired = self.fired;
         let mut phase = self.phase.clone();
         self.doc.vdom.in_runtime(move || {
             for id in ids {
-                fired.push(id);
+                phase.on_timer(id);
             }
-            phase.on_fired(&mut fired);
         });
         self.settle();
     }
@@ -181,9 +173,9 @@ fn playing() -> GuiPlayhead {
 }
 
 /// Contract (change `artist-page-album-sections` design D9): the playing row's
-/// mark paints the heights of the current step and the rest shape while paused.
+/// mark moves with the phase's step and paints the rest shape while paused.
 #[test]
-fn the_playing_rows_mark_paints_the_current_step_and_the_rest_shape_while_paused() {
+fn the_playing_rows_mark_moves_with_the_step_and_paints_the_rest_shape_while_paused() {
     let mut table = mark_table(playing_body());
 
     table.stamp(playing());
@@ -194,7 +186,7 @@ fn the_playing_rows_mark_paints_the_current_step_and_the_rest_shape_while_paused
     );
 
     table.fire_step();
-    assert_eq!(table.heights(), ONE_STEP, "the mark painted no step shape");
+    assert_ne!(table.heights(), REST, "the mark did not move with the step");
 
     table.stamp(GuiPlayhead {
         paused: true,

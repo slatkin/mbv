@@ -27,8 +27,8 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::bridge::frame::queue::GuiSemanticState;
 use crate::window::components::progress_ring::{RingGeometry, ring_svg};
-use crate::window::icons::Check;
-use crate::window::theme::{EfToken, ef_var};
+use crate::window::icons::{Check, PlayingBars};
+use crate::window::theme::{EfToken, canvas_var, ef_var};
 
 /// Whether a row paints the played state: a played episode without a resume
 /// position (the shared row state the Home rows carry). The two helpers below
@@ -58,6 +58,21 @@ pub const PLAY_DOT_PX: f32 = 8.0;
 
 /// The played check's size in CSS pixels (design D1).
 pub const PLAY_CHECK_PX: u16 = 12;
+
+/// The playing bars mark's size in CSS pixels: matches [`PLAY_MARK_SLOT_PX`].
+pub const PLAYING_BARS_PX: u16 = 12;
+
+/// The animated playing bars mark, twelve pixels in the accent colour. Every
+/// list painter paints the now-playing icon through this helper so one size
+/// and colour serve them all.
+pub fn playing_bars() -> Element {
+    rsx! {
+        PlayingBars {
+            size: PLAYING_BARS_PX,
+            color: canvas_var("accent"),
+        }
+    }
+}
 
 /// The gap between the mark and the trailing text in the trailing cluster, in
 /// logical pixels (design D3).
