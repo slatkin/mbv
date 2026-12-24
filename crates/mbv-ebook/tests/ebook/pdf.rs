@@ -3,6 +3,8 @@
 //! document this build cannot read says. Every fixture is a PDF built in
 //! memory: no test reads a file or reaches a server.
 
+use std::sync::Arc;
+
 use mbv_ebook::{EbookError, PdfBook, PdfOutlineEntry, PdfPageInfo};
 use rstest::rstest;
 
@@ -112,14 +114,14 @@ fn png_size(png: &[u8]) -> (u32, u32) {
 
 #[test]
 fn a_pdf_opens_with_one_page_per_page_object() {
-    let book = PdfBook::open(&one_page_pdf(LETTER)).unwrap();
+    let book = PdfBook::open(Arc::new(one_page_pdf(LETTER))).unwrap();
 
     assert_eq!(book.page_count(), 1);
 }
 
 #[test]
 fn a_page_keeps_the_natural_size_its_media_box_names() {
-    let book = PdfBook::open(&one_page_pdf(LETTER)).unwrap();
+    let book = PdfBook::open(Arc::new(one_page_pdf(LETTER))).unwrap();
 
     assert_eq!(
         book.pages[0],
@@ -132,10 +134,9 @@ fn a_page_keeps_the_natural_size_its_media_box_names() {
 
 #[test]
 fn a_rendered_page_is_a_png() {
-    let pdf = one_page_pdf(LETTER);
-    let book = PdfBook::open(&pdf).unwrap();
+    let book = PdfBook::open(Arc::new(one_page_pdf(LETTER))).unwrap();
 
-    let png = book.render_page_png(&pdf, 0, 1.0).unwrap();
+    let png = book.render_page_png(0, 1.0).unwrap();
 
     assert!(
         png.starts_with(PNG_MAGIC),
@@ -145,10 +146,9 @@ fn a_rendered_page_is_a_png() {
 
 #[test]
 fn a_rendered_page_carries_the_content_it_draws() {
-    let pdf = one_page_pdf(LETTER);
-    let book = PdfBook::open(&pdf).unwrap();
+    let book = PdfBook::open(Arc::new(one_page_pdf(LETTER))).unwrap();
 
-    let png = book.render_page_png(&pdf, 0, 1.0).unwrap();
+    let png = book.render_page_png(0, 1.0).unwrap();
 
     let page = image::load_from_memory(&png).unwrap().to_rgba8();
     assert!(
@@ -165,21 +165,19 @@ fn a_page_rasterizes_at_the_scale_it_is_asked_for(
     #[case] scale: f32,
     #[case] expected: (u32, u32),
 ) {
-    let pdf = one_page_pdf(LETTER);
-    let book = PdfBook::open(&pdf).unwrap();
+    let book = PdfBook::open(Arc::new(one_page_pdf(LETTER))).unwrap();
 
-    let png = book.render_page_png(&pdf, 0, scale).unwrap();
+    let png = book.render_page_png(0, scale).unwrap();
 
     assert_eq!(png_size(&png), expected);
 }
 
 #[test]
 fn a_page_past_the_last_page_is_out_of_range() {
-    let pdf = one_page_pdf(LETTER);
-    let book = PdfBook::open(&pdf).unwrap();
+    let book = PdfBook::open(Arc::new(one_page_pdf(LETTER))).unwrap();
 
     assert!(matches!(
-        book.render_page_png(&pdf, 1, 1.0),
+        book.render_page_png(1, 1.0),
         Err(EbookError::OutOfRange { index: 1, count: 1 })
     ));
 }
@@ -187,7 +185,7 @@ fn a_page_past_the_last_page_is_out_of_range() {
 #[test]
 fn a_password_protected_pdf_is_encrypted() {
     assert!(matches!(
-        PdfBook::open(&encrypted_pdf()),
+        PdfBook::open(Arc::new(encrypted_pdf())),
         Err(EbookError::EncryptedPdf)
     ));
 }
@@ -198,22 +196,21 @@ fn a_password_protected_pdf_is_encrypted() {
 #[case(b"")]
 fn bytes_that_are_not_a_readable_pdf_are_invalid(#[case] bytes: &[u8]) {
     assert!(matches!(
-        PdfBook::open(bytes),
+        PdfBook::open(Arc::new(bytes.to_vec())),
         Err(EbookError::InvalidPdf { .. })
     ));
 }
 
 #[test]
 fn a_pdf_without_an_outline_has_none() {
-    let book = PdfBook::open(&one_page_pdf(LETTER)).unwrap();
+    let book = PdfBook::open(Arc::new(one_page_pdf(LETTER))).unwrap();
 
     assert_eq!(book.outline(), []);
 }
 
 #[test]
 fn an_outline_names_its_pages_and_nests_its_sections() {
-    let pdf = outlined_pdf();
-    let book = PdfBook::open(&pdf).unwrap();
+    let book = PdfBook::open(Arc::new(outlined_pdf())).unwrap();
 
     assert_eq!(
         book.outline(),

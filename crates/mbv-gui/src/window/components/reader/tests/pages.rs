@@ -8,6 +8,8 @@
 //! document raises: the fit tests call [`scale_bp`] with the viewport a window
 //! would report, and the painted page stays at the `[reader]` zoom.
 
+use std::sync::Arc;
+
 use blitz_dom::Document as _;
 use mbv_config::{PageFitMode, ReaderSettings};
 
@@ -196,7 +198,7 @@ fn an_encrypted_pdf_paints_its_reason_instead_of_a_page() {
         "the reader painted no reason a reader could act on"
     );
     assert_eq!(
-        PageDocument::open_pdf(&super::encrypted_pdf(), "Fixture").block(),
+        PageDocument::open_pdf(Arc::new(super::encrypted_pdf()), "Fixture").block(),
         Some(&PageBlock::Encrypted)
     );
 }

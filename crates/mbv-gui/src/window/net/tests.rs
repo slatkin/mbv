@@ -504,7 +504,7 @@ fn a_book_resource_request_answers_the_archive_bytes() {
     let net = BookNet::new();
     let session = net
         .host
-        .open_book(epub_bytes(0), BookFormat::Epub)
+        .open_book(Arc::new(epub_bytes(0)), BookFormat::Epub)
         .expect("the EPUB opens");
     let bytes = net.fetch(&resource_url(session, "OEBPS/text/chapter1.xhtml"));
 
@@ -522,7 +522,7 @@ fn a_missing_book_resource_settles_empty() {
     let net = BookNet::new();
     let session = net
         .host
-        .open_book(epub_bytes(0), BookFormat::Epub)
+        .open_book(Arc::new(epub_bytes(0)), BookFormat::Epub)
         .expect("the EPUB opens");
     let bytes = net.fetch(&resource_url(session, "OEBPS/nothing.xhtml"));
 
@@ -536,11 +536,11 @@ fn a_request_naming_a_superseded_session_settles_empty() {
     let net = BookNet::new();
     let first = net
         .host
-        .open_book(epub_bytes(0), BookFormat::Epub)
+        .open_book(Arc::new(epub_bytes(0)), BookFormat::Epub)
         .expect("the first EPUB opens");
     let second = net
         .host
-        .open_book(epub_bytes(1), BookFormat::Epub)
+        .open_book(Arc::new(epub_bytes(1)), BookFormat::Epub)
         .expect("the second EPUB opens");
     assert!(second > first, "the session ids only grow");
 
@@ -561,7 +561,7 @@ fn a_closed_book_settles_every_request_empty() {
     let net = BookNet::new();
     let session = net
         .host
-        .open_book(epub_bytes(0), BookFormat::Epub)
+        .open_book(Arc::new(epub_bytes(0)), BookFormat::Epub)
         .expect("the EPUB opens");
     net.host.close_book();
 
@@ -579,7 +579,7 @@ fn a_pdf_page_request_answers_a_png_at_the_scale_asked_for() {
     let net = BookNet::new();
     let session = net
         .host
-        .open_book(two_page_pdf(), BookFormat::Pdf)
+        .open_book(Arc::new(two_page_pdf()), BookFormat::Pdf)
         .expect("the PDF opens");
     let bytes = net.fetch(&page_url(session, 0, 10_000));
 
@@ -593,7 +593,7 @@ fn a_page_past_the_last_pdf_page_settles_empty() {
     let net = BookNet::new();
     let session = net
         .host
-        .open_book(two_page_pdf(), BookFormat::Pdf)
+        .open_book(Arc::new(two_page_pdf()), BookFormat::Pdf)
         .expect("the PDF opens");
 
     assert!(net.fetch(&page_url(session, 999, 10_000)).is_empty());
@@ -607,7 +607,7 @@ fn a_pdf_page_request_prefetches_the_page_after_it() {
     let net = BookNet::new();
     let session = net
         .host
-        .open_book(two_page_pdf(), BookFormat::Pdf)
+        .open_book(Arc::new(two_page_pdf()), BookFormat::Pdf)
         .expect("the PDF opens");
     net.fetch(&page_url(session, 0, 10_000));
     let prefetched = net
@@ -626,7 +626,7 @@ fn a_zoom_change_drops_the_prefetches_queued_for_the_old_one() {
     let net = BookNet::new();
     let session = net
         .host
-        .open_book(two_page_pdf(), BookFormat::Pdf)
+        .open_book(Arc::new(two_page_pdf()), BookFormat::Pdf)
         .expect("the PDF opens");
     net.request(&page_url(session, 0, 10_000));
     net.request(&page_url(session, 1, 20_000));
@@ -648,7 +648,7 @@ fn scales_within_half_a_step_share_one_rendered_page() {
     let net = BookNet::new();
     let session = net
         .host
-        .open_book(two_page_pdf(), BookFormat::Pdf)
+        .open_book(Arc::new(two_page_pdf()), BookFormat::Pdf)
         .expect("the PDF opens");
     let first = net.fetch(&page_url(session, 0, 10_100));
     assert_eq!(
@@ -667,7 +667,7 @@ fn the_resource_cache_evicts_the_least_recently_used_entry() {
     let net = BookNet::new();
     let session = net
         .host
-        .open_book(epub_bytes(17), BookFormat::Epub)
+        .open_book(Arc::new(epub_bytes(17)), BookFormat::Epub)
         .expect("the EPUB opens");
     let paths: Vec<String> = (0..17)
         .map(|index| format!("OEBPS/images/cover{index}.png"))
@@ -709,7 +709,10 @@ fn a_comic_page_url_gives_an_img_node_its_raster() {
     let host = provider.book().clone();
     let page = source_png(2, 3);
     let session = host
-        .open_book(zip_bytes(vec![entry("page1.png", &page)]), BookFormat::Cbz)
+        .open_book(
+            Arc::new(zip_bytes(vec![entry("page1.png", &page)])),
+            BookFormat::Cbz,
+        )
         .expect("the comic opens");
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(

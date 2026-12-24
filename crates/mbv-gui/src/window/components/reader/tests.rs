@@ -627,7 +627,10 @@ fn pages_props(book: PageDocument, settings: ReaderSettings) -> ReaderProps {
 
 /// The props of one PDF reader over `bytes`.
 fn pdf_props(bytes: &[u8], settings: ReaderSettings) -> ReaderProps {
-    pages_props(PageDocument::open_pdf(bytes, "Fixture"), settings)
+    pages_props(
+        PageDocument::open_pdf(Arc::new(bytes.to_vec()), "Fixture"),
+        settings,
+    )
 }
 
 /// The props of one comic reader over `pages` pages.

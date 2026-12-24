@@ -76,7 +76,7 @@ pub(super) fn use_reader_mount(
         // of this book carries comes from it, so a book the host cannot open
         // still paints its reason under a session that answers empty (D6).
         let session_id = host
-            .open_book(book.bytes.as_slice().to_vec(), book.format)
+            .open_book(Arc::clone(&book.bytes), book.format)
             .unwrap_or_default();
         let document = reader_book(&book);
         // The reader's own state opens with the book (design D9): the state the
@@ -113,7 +113,7 @@ fn reader_book(book: &GuiReaderBook) -> ReaderBook {
             Err(error) => blocked(book, &error),
         },
         BookFormat::Pdf => ReaderBook::Pages(Arc::new(PageDocument::open_pdf(
-            book.bytes.as_slice(),
+            Arc::clone(&book.bytes),
             &book.title,
         ))),
         BookFormat::Cbz => ReaderBook::Pages(Arc::new(PageDocument::open_cbz(

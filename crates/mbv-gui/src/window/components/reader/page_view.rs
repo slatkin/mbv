@@ -6,6 +6,8 @@
 //! `/Encrypt` dictionary asks for a password, or a container the format named
 //! could not open.
 
+use std::sync::Arc;
+
 use dioxus_native::prelude::*;
 use mbv_config::{MAX_PAGE_ZOOM_PERCENT, MIN_PAGE_ZOOM_PERCENT, PageFitMode};
 use mbv_ebook::{CbzBook, EbookError, PdfBook, PdfOutlineEntry};
@@ -95,7 +97,7 @@ impl PageDocument {
     /// document that does not parse as [`PageBlock::Unreadable`], so the reader
     /// paints the reason in place of the page viewer.
     #[must_use]
-    pub fn open_pdf(bytes: &[u8], title: &str) -> Self {
+    pub fn open_pdf(bytes: Arc<Vec<u8>>, title: &str) -> Self {
         let kind = match PdfBook::open(bytes) {
             Ok(book) => PageKind::Pdf(book),
             Err(EbookError::EncryptedPdf) => PageKind::Blocked(PageBlock::Encrypted),
@@ -182,7 +184,7 @@ impl PageDocument {
             return Vec::new();
         };
         let mut entries = Vec::new();
-        push_outline(&book.outline(), 0, &mut entries);
+        push_outline(book.outline(), 0, &mut entries);
         entries
     }
 }

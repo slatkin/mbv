@@ -5,7 +5,10 @@
 //! library and no GPU; this module is the small surface mbv reads a document
 //! through.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
+use std::fmt;
+use std::sync::Arc;
 
 use hayro::hayro_interpret::InterpreterSettings;
 use hayro::vello_cpu::color::palette::css::WHITE;
@@ -61,27 +64,46 @@ pub struct PdfOutlineEntry {
 }
 
 /// A PDF document: how many pages it holds, how big each of them is, and its
-/// outline. Page pixels are rasterized on demand from the same bytes.
-#[derive(Debug, Clone, PartialEq)]
+/// outline. Page pixels are rasterized on demand from the document this read
+/// once, so a page render parses nothing again.
 pub struct PdfBook {
     /// The natural size of each page, in the document's order.
     pub pages: Vec<PdfPageInfo>,
     /// The outline, as read when the document was opened.
     outline: Vec<PdfOutlineEntry>,
+    /// The parsed document, holding the caller's bytes without copying them.
+    document: Pdf,
+}
+
+impl fmt::Debug for PdfBook {
+    /// The page sizes and the outline, never the parsed document.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PdfBook")
+            .field("pages", &self.pages)
+            .field("outline", &self.outline)
+            .finish_non_exhaustive()
+    }
 }
 
 impl PdfBook {
-    /// Opens the PDF held in `pdf_bytes`.
+    /// Opens the PDF held in `bytes`.
+    ///
+    /// The bytes travel as one shared handle into the parsed document, so a
+    /// caller that holds them as an [`Arc`] opens a book without copying it.
     ///
     /// # Errors
     ///
     /// Returns [`EbookError::EncryptedPdf`] when the document is password
     /// protected, and [`EbookError::InvalidPdf`] when it is not a readable PDF.
-    pub fn open(pdf_bytes: &[u8]) -> Result<Self, EbookError> {
-        let pdf = load(pdf_bytes)?;
-        let pages = pdf.pages().iter().map(page_info).collect();
-        let outline = read_outline(&pdf);
-        Ok(Self { pages, outline })
+    pub fn open(bytes: Arc<Vec<u8>>) -> Result<Self, EbookError> {
+        let document = load(bytes)?;
+        let pages = document.pages().iter().map(page_info).collect();
+        let outline = read_outline(&document);
+        Ok(Self {
+            pages,
+            outline,
+            document,
+        })
     }
 
     /// The number of pages the document holds.
@@ -93,11 +115,11 @@ impl PdfBook {
     /// The outline the document carries, in reading order. A document without
     /// bookmarks has none: an empty table of contents, not a broken one.
     #[must_use]
-    pub fn outline(&self) -> Vec<PdfOutlineEntry> {
-        self.outline.clone()
+    pub fn outline(&self) -> &[PdfOutlineEntry] {
+        &self.outline
     }
 
-    /// Rasterizes the page at `page_idx` from `pdf_bytes` into PNG bytes.
+    /// Rasterizes the page at `page_idx` into PNG bytes.
     ///
     /// `scale` is a multiple of the page's natural size: `1.0` renders it at
     /// the size its own points describe. It is clamped to the range a reader
@@ -106,25 +128,15 @@ impl PdfBook {
     /// # Errors
     ///
     /// Returns [`EbookError::OutOfRange`] when `page_idx` is past the last
-    /// page, [`EbookError::EncryptedPdf`] or [`EbookError::InvalidPdf`] when
-    /// `pdf_bytes` no longer parses, and [`EbookError::ImageEncode`] when the
-    /// rasterized pixels cannot be written as a PNG.
-    pub fn render_page_png(
-        &self,
-        pdf_bytes: &[u8],
-        page_idx: usize,
-        scale: f32,
-    ) -> Result<Vec<u8>, EbookError> {
+    /// page, and [`EbookError::ImageEncode`] when the rasterized pixels cannot
+    /// be written as a PNG.
+    pub fn render_page_png(&self, page_idx: usize, scale: f32) -> Result<Vec<u8>, EbookError> {
         let count = self.page_count();
         let out_of_range = EbookError::OutOfRange {
             index: page_idx,
             count,
         };
-        if page_idx >= count {
-            return Err(out_of_range);
-        }
-        let pdf = load(pdf_bytes)?;
-        let page = pdf.pages().get(page_idx).ok_or(out_of_range)?;
+        let page = self.document.pages().get(page_idx).ok_or(out_of_range)?;
         let scale = scale.clamp(MIN_SCALE, MAX_SCALE);
         let pixmap = render(
             page,
@@ -151,9 +163,9 @@ impl PdfBook {
     }
 }
 
-/// Reads the document held in `pdf_bytes`.
-fn load(pdf_bytes: &[u8]) -> Result<Pdf, EbookError> {
-    Pdf::new(pdf_bytes.to_vec()).map_err(|error| match error {
+/// Reads the document held in `bytes`.
+fn load(bytes: Arc<Vec<u8>>) -> Result<Pdf, EbookError> {
+    Pdf::new(bytes).map_err(|error| match error {
         LoadPdfError::Decryption(_) => EbookError::EncryptedPdf,
         LoadPdfError::Invalid => EbookError::InvalidPdf {
             detail: "the document is not a readable PDF".to_owned(),
@@ -171,8 +183,17 @@ fn page_info(page: &Page<'_>) -> PdfPageInfo {
 }
 
 /// Turns the rasterizer's premultiplied RGBA8 pixels into the straight-alpha
-/// pixels a PNG stores.
-fn to_straight_alpha(premultiplied: &[u8]) -> Vec<u8> {
+/// pixels a PNG stores, borrowing them while every pixel is already opaque: an
+/// opaque page is written as it was rasterized, with no copy.
+fn to_straight_alpha(premultiplied: &[u8]) -> Cow<'_, [u8]> {
+    if premultiplied
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .all(|pixel| pixel[3] == u8::MAX)
+    {
+        return Cow::Borrowed(premultiplied);
+    }
     let mut pixels = premultiplied.to_vec();
     for pixel in pixels.as_chunks_mut::<4>().0 {
         let alpha = u16::from(pixel[3]);
@@ -188,7 +209,7 @@ fn to_straight_alpha(premultiplied: &[u8]) -> Vec<u8> {
             *channel = u8::try_from(straight).unwrap_or(u8::MAX);
         }
     }
-    pixels
+    Cow::Owned(pixels)
 }
 
 /// The named destinations an outline can point at, keyed by the name the
@@ -367,15 +388,14 @@ mod tests {
 
     #[test]
     fn straight_alpha_undoes_a_premultiplied_pixel() {
-        assert_eq!(
-            to_straight_alpha(&[64, 32, 16, 128, 255, 255, 255, 255]),
-            [128, 64, 32, 128, 255, 255, 255, 255]
-        );
+        let pixels = to_straight_alpha(&[64, 32, 16, 128, 255, 255, 255, 255]);
+        assert_eq!(*pixels, [128, 64, 32, 128, 255, 255, 255, 255]);
     }
 
     #[test]
     fn a_fully_transparent_pixel_has_no_colour() {
-        assert_eq!(to_straight_alpha(&[0, 0, 0, 0]), [0, 0, 0, 0]);
+        let pixels = to_straight_alpha(&[0, 0, 0, 0]);
+        assert_eq!(*pixels, [0, 0, 0, 0]);
     }
 
     #[test]

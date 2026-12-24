@@ -184,8 +184,8 @@ struct PageKey {
 /// The book the host holds open: the bytes every read takes, and the structure
 /// read from them once.
 struct OpenBook {
-    /// The container's own bytes, which each read parses again.
-    bytes: Vec<u8>,
+    /// The container's own bytes, shared with the reader that paints the book.
+    bytes: Arc<Vec<u8>>,
     /// The format reader the bytes opened as.
     kind: OpenKind,
 }
@@ -203,11 +203,11 @@ enum OpenKind {
 
 impl OpenBook {
     /// Opens `bytes` as a book of `format`.
-    fn open(bytes: Vec<u8>, format: BookFormat) -> Result<Self, EbookError> {
+    fn open(bytes: Arc<Vec<u8>>, format: BookFormat) -> Result<Self, EbookError> {
         let kind = match format {
             BookFormat::Epub => OpenKind::Epub(EpubBook::open(&bytes)?),
             BookFormat::Cbz => OpenKind::Cbz(CbzBook::open(&bytes)?),
-            BookFormat::Pdf => OpenKind::Pdf(PdfBook::open(&bytes)?),
+            BookFormat::Pdf => OpenKind::Pdf(PdfBook::open(Arc::clone(&bytes))?),
         };
         Ok(Self { bytes, kind })
     }
@@ -249,7 +249,7 @@ impl OpenBook {
             OpenKind::Pdf(book) => {
                 let page = *book.pages.get(page_idx)?;
                 let png = book
-                    .render_page_png(&self.bytes, page_idx, page_scale(page, scale_bp))
+                    .render_page_png(page_idx, page_scale(page, scale_bp))
                     .ok()?;
                 Some(Bytes::from(png))
             }
@@ -307,7 +307,7 @@ enum BookRequest {
     /// under.
     Open {
         /// The container's bytes.
-        bytes: Vec<u8>,
+        bytes: Arc<Vec<u8>>,
         /// The format those bytes open as.
         format: BookFormat,
         /// The edge the open's outcome travels through.
@@ -427,7 +427,7 @@ impl Worker {
     /// Opens `bytes` as `format`, under a session id larger than every one
     /// handed out before: the new book answers, and nothing cached for the book
     /// it replaces survives.
-    fn open(&mut self, bytes: Vec<u8>, format: BookFormat) -> Result<u64, EbookError> {
+    fn open(&mut self, bytes: Arc<Vec<u8>>, format: BookFormat) -> Result<u64, EbookError> {
         let book = OpenBook::open(bytes, format)?;
         self.book = Some(book);
         self.opened += 1;
@@ -619,7 +619,7 @@ impl BookResourceHost {
 
     /// Opens `bytes` as a book of `format`, answering the session id its URLs
     /// carry.
-    pub fn open_book(&self, bytes: Vec<u8>, format: BookFormat) -> Result<u64, EbookError> {
+    pub fn open_book(&self, bytes: Arc<Vec<u8>>, format: BookFormat) -> Result<u64, EbookError> {
         let (reply, answer) = mpsc::channel();
         let queued = self.inner.requests.send(BookRequest::Open {
             bytes,
