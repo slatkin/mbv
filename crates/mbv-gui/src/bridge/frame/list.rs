@@ -524,6 +524,21 @@ pub struct GuiListFilterFrame {
     pub value: Option<String>,
 }
 
+impl GuiListFilterFrame {
+    /// The field that narrows the rows a list already paints (design D6): its
+    /// text is the window's own, so it searches no source and shows nothing the
+    /// core owns, and each destination words its own two names.
+    #[must_use]
+    pub fn local(placeholder: impl Into<String>, label: impl Into<String>) -> Self {
+        Self {
+            placeholder: placeholder.into(),
+            label: label.into(),
+            search: false,
+            value: None,
+        }
+    }
+}
+
 /// What a list header paints at the left end of its heading line (design D6):
 /// a text title, or a Service mark.
 #[derive(Debug, Clone, PartialEq, Eq)]

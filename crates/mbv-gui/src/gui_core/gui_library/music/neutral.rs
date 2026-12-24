@@ -285,12 +285,10 @@ fn list_header(service: ServiceKind, label: Option<&str>) -> GuiListHeaderFrame 
         layout: offered_layout(GuiLayoutList::MusicTree),
         columns: Vec::new(),
         choices: Vec::new(),
-        filter: Some(GuiListFilterFrame {
-            placeholder: filter_placeholder(label),
-            label: "Filter artists".to_owned(),
-            search: false,
-            value: None,
-        }),
+        filter: Some(GuiListFilterFrame::local(
+            filter_placeholder(label),
+            "Filter artists",
+        )),
         refresh: GuiListRefreshFrame::Idle,
         view_switch: None,
     }

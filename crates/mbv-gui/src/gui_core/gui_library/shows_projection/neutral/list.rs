@@ -55,12 +55,7 @@ fn list_header(projection: &GuiShowsProjection, label: Option<&str>) -> GuiListH
             .map(|collections| collections_choice(COLLECTIONS_CHOICE_ID, collections))
             .into_iter()
             .collect(),
-        filter: Some(GuiListFilterFrame {
-            placeholder: "Filter shows".to_owned(),
-            label: "Filter series".to_owned(),
-            search: false,
-            value: None,
-        }),
+        filter: Some(GuiListFilterFrame::local("Filter shows", "Filter series")),
         refresh: GuiListRefreshFrame::Idle,
         view_switch: None,
     }

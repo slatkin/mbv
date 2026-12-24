@@ -221,12 +221,10 @@ fn list_header(list: &GuiFeedsProjection, layout: Option<GuiListLayout>) -> GuiL
             COLLECTIONS_CHOICE_ID,
             &list.list.collections,
         )],
-        filter: Some(GuiListFilterFrame {
-            placeholder: format!("Filter {}", list.list.collections.label()),
-            label: "Filter entries".to_owned(),
-            search: false,
-            value: None,
-        }),
+        filter: Some(GuiListFilterFrame::local(
+            format!("Filter {}", list.list.collections.label()),
+            "Filter entries",
+        )),
         refresh: GuiListRefreshFrame::Idle,
         view_switch: None,
     }
