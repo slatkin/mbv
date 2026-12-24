@@ -22,7 +22,7 @@
 
 ## 5. Client Core OPDS Service and Browse State (`mbv-client-core`)
 
-- [ ] 5.1 Wire `Opds` Service runtime, setup generation counter, `SetupService::Opds` validation/test/save/remove/enablement workers, independent startup (counting enabled configured OPDS for empty-setup routing), and replacement/removal purge of `<cache_dir>/opds/` and `<state_dir>/opds/progress.json` into `crates/mbv-client-core/src/app/`; verify with core lifecycle, validation failure, generation-fence, and startup-independence contract tests in `crates/mbv-client-core/src/app/tests/` (`make test PKG=mbv-client-core`).
+- [x] 5.1 Wire `Opds` Service runtime, setup generation counter, `SetupService::Opds` validation/test/save/remove/enablement workers, independent startup (counting enabled configured OPDS for empty-setup routing), and replacement/removal purge of `<cache_dir>/opds/` and `<state_dir>/opds/progress.json` into `crates/mbv-client-core/src/app/`; verify with core lifecycle, validation failure, generation-fence, and startup-independence contract tests in `crates/mbv-client-core/src/app/tests/` (`make test PKG=mbv-client-core`).
 - [ ] 5.2 Add OPDS catalog browse state, root navigation feed loading, breadcrumb stack navigation, paginated acquisition fetching, inline OPDS search, authenticated cover art fetching into `mbv-images`, book download orchestration, and KOSync reconciliation/debounced upload workers to `crates/mbv-client-core/src/app/`; verify with browse dispatch, pagination, download-cache reuse, and KOSync timestamp-reconciliation contract tests in `crates/mbv-client-core/src/app/tests/` (`make test PKG=mbv-client-core && make checks PKG=mbv-client-core`).
 
 ## 6. Settings Page and Books Destination (`mbv-gui` + `mbv-ui-model` / `mbv-ui-msg`)
