@@ -327,6 +327,31 @@ fn an_indented_preformatted_block_keeps_its_indentation() {
     );
 }
 
+/// Review finding 8 of PR #1166: an entity outside the five XML ones names the
+/// character it stands for, and one nothing defines keeps its source text.
+#[test]
+fn an_html_entity_names_the_character_it_stands_for() {
+    assert_eq!(
+        parse_body("<p>Wait&mdash;what, caf&eacute; &bogus;</p>"),
+        [paragraph("Wait—what, café &bogus;")]
+    );
+}
+
+/// Review finding 13 of PR #1166: an entity in an attribute names its character
+/// instead of failing the chapter it appears in, and an unknown one keeps its
+/// source text.
+#[test]
+fn an_html_entity_in_an_attribute_names_its_character() {
+    assert_eq!(
+        parse_body(r#"<img src="../images/cover.png" alt="Caf&eacute; &bogus;"/>"#),
+        [EpubNode::Image {
+            src_zip_path: "OEBPS/images/cover.png".to_owned(),
+            alt: "Café &bogus;".to_owned(),
+            id: None,
+        }]
+    );
+}
+
 /// Review finding 24 of PR #1166: a caption is a node of its own before the
 /// table, not text the row builder drops.
 #[test]

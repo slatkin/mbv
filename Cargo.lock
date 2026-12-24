@@ -3634,6 +3634,7 @@ version = "0.34.2"
 dependencies = [
  "hayro",
  "hayro-syntax",
+ "html-escape",
  "image",
  "percent-encoding",
  "quick-xml 0.43.0",

@@ -16,6 +16,7 @@ workspace = true
 [dependencies]
 hayro.workspace = true
 hayro-syntax.workspace = true
+html-escape.workspace = true
 image = { workspace = true, features = ["png"] }
 percent-encoding.workspace = true
 quick-xml.workspace = true

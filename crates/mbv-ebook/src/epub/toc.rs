@@ -307,9 +307,7 @@ impl NavWalk<'_> {
         if self.anchor.is_none() {
             return;
         }
-        if let Some(text) = resolve_reference(reference) {
-            self.text(&text);
-        }
+        self.text(&resolve_reference(reference));
     }
 }
 
@@ -458,8 +456,6 @@ impl NcxWalk<'_> {
         if self.label.is_none() {
             return;
         }
-        if let Some(text) = resolve_reference(reference) {
-            self.text(&text);
-        }
+        self.text(&resolve_reference(reference));
     }
 }

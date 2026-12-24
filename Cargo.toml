@@ -70,6 +70,10 @@ md-5 = { version = "0.11", default-features = false }
 # written against: the XML pull parser, the zip container reader, and the PDF
 # rasterizer all move API between minors.
 quick-xml = { version = "0.43.0", default-features = false }
+# The named character references an EPUB 2 XHTML document may write. The five XML
+# ones are not enough for a book written as HTML, and hand-writing the HTML table
+# would be a thousand lines the lockfile already carries through the GUI stack.
+html-escape = "0.2"
 # Comic archives need stored and deflated entries only, and the `zlib-rs`
 # backend keeps the decompressor a pure-Rust dependency instead of a C one.
 # Everything else zip defaults to (bzip2, lzma, ppmd, zstd, aes) stays off.

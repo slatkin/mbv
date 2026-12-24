@@ -5,7 +5,7 @@
 //! children straight through, and anything on the drop list takes its contents
 //! with it.
 
-use quick_xml::escape::resolve_predefined_entity;
+use html_escape::decode_html_entities;
 use quick_xml::events::{BytesRef, BytesStart, Event};
 use quick_xml::reader::Reader;
 
@@ -144,10 +144,8 @@ impl XhtmlParser<'_> {
     }
 
     fn reference(&mut self, reference: &BytesRef<'_>) {
-        if self.dropping == 0
-            && let Some(text) = resolve_reference(reference)
-        {
-            self.collect_text(&text);
+        if self.dropping == 0 {
+            self.collect_text(&resolve_reference(reference));
         }
     }
 
@@ -637,18 +635,11 @@ pub(super) fn collapse(text: &str) -> String {
 
 /// The text a character or entity reference stands for.
 ///
-/// Besides the five XML entities and numeric character references, `nbsp`
-/// resolves: EPUB after EPUB writes it, and a reader has to keep the words it
-/// separates apart.
-pub(super) fn resolve_reference(reference: &BytesRef<'_>) -> Option<String> {
-    if let Ok(Some(character)) = reference.resolve_char_ref() {
-        return Some(character.to_string());
-    }
-    if let Some(text) = resolve_predefined_entity(reference) {
-        return Some(text.to_owned());
-    }
-    match &**reference {
-        "nbsp" => Some(" ".to_owned()),
-        _ => None,
-    }
+/// The HTML named references resolve as well as the five XML ones: an EPUB 2
+/// document is XHTML written by HTML tools, so `&mdash;` and `&eacute;` are what
+/// a book writes. A name nothing defines keeps the text the document wrote, so
+/// `&bogus;` shows as `&bogus;` instead of vanishing from the sentence it sits
+/// in.
+pub(super) fn resolve_reference(reference: &BytesRef<'_>) -> String {
+    decode_html_entities(&format!("&{};", &**reference)).into_owned()
 }

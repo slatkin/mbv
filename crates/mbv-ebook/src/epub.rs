@@ -12,9 +12,9 @@
 use std::borrow::Cow;
 use std::io::{Cursor, Read};
 
+use html_escape::decode_html_entities;
 use percent_encoding::percent_decode_str;
-use quick_xml::XmlVersion;
-use quick_xml::escape::resolve_predefined_entity;
+use quick_xml::events::attributes::Attribute;
 use quick_xml::events::{BytesEnd, BytesRef, BytesStart, Event};
 use quick_xml::reader::Reader;
 use zip::ZipArchive;
@@ -350,13 +350,25 @@ fn attribute(element: &BytesStart<'_>, name: &str) -> Result<Option<String>, Ebo
     for attribute in element.attributes() {
         let attribute = attribute.map_err(|error| EbookError::xml(format!("{name}: {error}")))?;
         if attribute.key.local_name().as_ref() == name {
-            let value = attribute
-                .normalized_value(XmlVersion::Implicit1_0)
-                .map_err(|error| EbookError::xml(format!("{name}: {error}")))?;
-            return Ok(Some(value.into_owned()));
+            return Ok(Some(attribute_value(&attribute)));
         }
     }
     Ok(None)
+}
+
+/// The value of one attribute, its character references resolved and its
+/// whitespace as XML normalizes it.
+///
+/// The HTML named references resolve as well as the five XML ones, because a book
+/// writes them, and a name nothing defines keeps the text the document wrote: an
+/// `alt="Caf&eacute;"` this build could not resolve used to cost the reader the
+/// whole chapter.
+fn attribute_value(attribute: &Attribute<'_>) -> String {
+    let normalized = attribute
+        .value
+        .replace("\r\n", " ")
+        .replace(['\t', '\n', '\r'], " ");
+    decode_html_entities(&normalized).into_owned()
 }
 
 /// The package metadata element whose text is being collected.
@@ -509,11 +521,7 @@ impl OpfParser {
         let Some(capture) = &mut self.capture else {
             return;
         };
-        if let Ok(Some(character)) = reference.resolve_char_ref() {
-            capture.text.push(character);
-        } else if let Some(text) = resolve_predefined_entity(reference) {
-            capture.text.push_str(text);
-        }
+        capture.text.push_str(&xhtml::resolve_reference(reference));
     }
 
     /// Adds one manifest `<item>` to the book.
