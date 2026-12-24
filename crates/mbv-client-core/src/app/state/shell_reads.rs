@@ -375,6 +375,22 @@ impl App {
         self.subsonic_runtime.gate.state
     }
 
+    /// The OPDS service state the Settings page paints (change
+    /// `add-opds-ebook-reader`, design D3): Not configured, Disabled,
+    /// Connecting, Ready, Needs authentication, or Unavailable.
+    #[must_use]
+    pub fn opds_service_state(&self) -> mbv_core::service_runtime::ServiceState {
+        self.opds_runtime.gate.state
+    }
+
+    /// Whether the committed OPDS server answers the `KOSync` probe (change
+    /// `add-opds-ebook-reader`, design D3), which the Settings page paints
+    /// beside the OPDS state.
+    #[must_use]
+    pub fn opds_kosync_available(&self) -> bool {
+        self.opds_runtime.kosync == mbv_opds::KosyncStatus::Available
+    }
+
     /// The queue card's visual-slot projection.
     #[must_use]
     pub fn queue_card_projection(&self) -> &QueueCardProjection {

@@ -343,6 +343,7 @@ impl SettingsState {
                 self.submit_setup_card(SetupCard::Audiobookshelf, content);
             }
             SettingsForm::SubsonicSetup => self.submit_setup_card(SetupCard::Subsonic, content),
+            SettingsForm::OpdsSetup => self.submit_setup_card(SetupCard::Opds, content),
             SettingsForm::SnapcastSetup => self.submit_setup_card(SetupCard::Snapcast, content),
             SettingsForm::Feed => self.submit_feed_form(),
         }
@@ -410,6 +411,7 @@ impl SettingsState {
             SettingsForm::EmbySetup
             | SettingsForm::AudiobookshelfSetup
             | SettingsForm::SubsonicSetup
+            | SettingsForm::OpdsSetup
             | SettingsForm::SnapcastSetup => self.blur_settings_field(form),
             SettingsForm::Feed => {
                 let mut ui = self.ui;
@@ -457,6 +459,7 @@ impl SettingsState {
                 self.run_service_action(GuiServiceActionIntent::RemoveAudiobookshelf);
             }
             SetupCard::Subsonic => self.run_service_action(GuiServiceActionIntent::RemoveSubsonic),
+            SetupCard::Opds => self.link.settings(GuiSettingsCommand::RemoveOpds),
             SetupCard::Snapcast => self.link.settings(GuiSettingsCommand::Snapcast(
                 SnapcastSettingsCommand::Remove,
             )),

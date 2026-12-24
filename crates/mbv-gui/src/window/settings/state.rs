@@ -598,6 +598,7 @@ fn service_field_menu(
     let card = match form {
         SettingsForm::SnapcastSetup => SetupCard::Snapcast,
         SettingsForm::SubsonicSetup => SetupCard::Subsonic,
+        SettingsForm::OpdsSetup => SetupCard::Opds,
         SettingsForm::EmbySetup => SetupCard::Emby,
         SettingsForm::AudiobookshelfSetup | SettingsForm::Feed => return None,
     };

@@ -17,6 +17,8 @@ pub enum GuiServiceEntry {
     Emby,
     Audiobookshelf,
     Subsonic,
+    /// The OPDS catalog's own page (change `add-opds-ebook-reader`, design D3).
+    Opds,
     Feeds,
     Snapcast,
 }
@@ -31,6 +33,7 @@ impl GuiServiceEntry {
             Self::Emby => mbv_config::Service::Emby,
             Self::Audiobookshelf => mbv_config::Service::Audiobookshelf,
             Self::Subsonic => mbv_config::Service::Subsonic,
+            Self::Opds => mbv_config::Service::Opds,
             Self::Feeds => mbv_config::Service::Feeds,
             Self::Snapcast => mbv_config::Service::Snapcast,
         }
@@ -129,6 +132,45 @@ pub struct GuiSettingsSetup {
     /// (change `unify-service-setup-lifecycle`, design D9). Emby's and
     /// Audiobookshelf's forms paint no pick, so theirs is empty.
     pub layout: String,
+}
+
+/// Whether the committed OPDS server answers the `KOSync` probe (change
+/// `add-opds-ebook-reader`, design D3): the fact the OPDS page's indicator
+/// paints, and nothing about the probe's payload — no progress, and no
+/// document hash, crosses it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuiSettingsKosync {
+    Available,
+    Unavailable,
+}
+
+impl GuiSettingsKosync {
+    /// The indicator's painted label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Available => "KOSync: Available",
+            Self::Unavailable => "KOSync: Unavailable",
+        }
+    }
+
+    /// The indicator's wire token, as its row marks itself.
+    #[must_use]
+    pub const fn wire(self) -> &'static str {
+        match self {
+            Self::Available => "available",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+
+impl From<crate::gui_core::GuiSettingsKosyncProjection> for GuiSettingsKosync {
+    fn from(kosync: crate::gui_core::GuiSettingsKosyncProjection) -> Self {
+        match kosync {
+            crate::gui_core::GuiSettingsKosyncProjection::Available => Self::Available,
+            crate::gui_core::GuiSettingsKosyncProjection::Unavailable => Self::Unavailable,
+        }
+    }
 }
 
 /// The Service's saved-setup fact (design D9): whether a saved setup exists
@@ -326,6 +368,8 @@ pub enum GuiSetupService {
     Emby,
     Audiobookshelf,
     Subsonic,
+    /// The OPDS setup form (change `add-opds-ebook-reader`, design D3).
+    Opds,
     Snapcast,
 }
 
@@ -335,6 +379,7 @@ impl From<crate::gui_core::GuiSetupService> for GuiSetupService {
             crate::gui_core::GuiSetupService::Emby => Self::Emby,
             crate::gui_core::GuiSetupService::Audiobookshelf => Self::Audiobookshelf,
             crate::gui_core::GuiSetupService::Subsonic => Self::Subsonic,
+            crate::gui_core::GuiSetupService::Opds => Self::Opds,
             crate::gui_core::GuiSetupService::Snapcast => Self::Snapcast,
         }
     }
@@ -346,6 +391,7 @@ impl From<GuiSetupService> for crate::gui_core::GuiSetupService {
             GuiSetupService::Emby => Self::Emby,
             GuiSetupService::Audiobookshelf => Self::Audiobookshelf,
             GuiSetupService::Subsonic => Self::Subsonic,
+            GuiSetupService::Opds => Self::Opds,
             GuiSetupService::Snapcast => Self::Snapcast,
         }
     }

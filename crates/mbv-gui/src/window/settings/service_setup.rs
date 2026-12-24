@@ -20,8 +20,8 @@ use dioxus_native::prelude::*;
 
 use mbv_client_core::forms::{
     AUDIOBOOKSHELF_SETUP_RULES, EMBY_LAYOUT_FIELD, EMBY_SETUP_RULES, FormFieldRule,
-    LAYOUT_ALBUM_ONLY, LAYOUT_GROUPED, SNAPCAST_SETUP_RULES, SUBSONIC_LAYOUT_FIELD,
-    SUBSONIC_SETUP_RULES,
+    LAYOUT_ALBUM_ONLY, LAYOUT_GROUPED, OPDS_SETUP_RULES, SNAPCAST_SETUP_RULES,
+    SUBSONIC_LAYOUT_FIELD, SUBSONIC_SETUP_RULES,
 };
 
 use crate::bridge::frame::settings::GuiSettingsContent;
@@ -167,7 +167,7 @@ pub fn layout_field(card: SetupCard) -> Option<&'static str> {
     match card {
         SetupCard::Emby => Some(EMBY_LAYOUT_FIELD),
         SetupCard::Subsonic => Some(SUBSONIC_LAYOUT_FIELD),
-        SetupCard::Audiobookshelf | SetupCard::Snapcast => None,
+        SetupCard::Audiobookshelf | SetupCard::Opds | SetupCard::Snapcast => None,
     }
 }
 
@@ -214,13 +214,17 @@ fn layout_at(index: usize) -> Option<&'static str> {
 }
 
 /// One Service page that paints the setup footer (the page's visible
-/// fields): Emby, Audiobookshelf, Subsonic, and the Snapcast card. Feeds paints
-/// no footer, so it names no setup card.
+/// fields): Emby, Audiobookshelf, Subsonic, OPDS, and the Snapcast card. Feeds
+/// paints no footer, so it names no setup card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SetupCard {
     Emby,
     Audiobookshelf,
     Subsonic,
+    /// The OPDS catalog's setup card (change `add-opds-ebook-reader`, design
+    /// D3): the server URL, the username, and the password, with no Library
+    /// layout pick.
+    Opds,
     Snapcast,
 }
 
@@ -232,6 +236,7 @@ impl SetupCard {
             Self::Emby => "emby",
             Self::Audiobookshelf => "audiobookshelf",
             Self::Subsonic => "subsonic",
+            Self::Opds => "opds",
             Self::Snapcast => "snapcast",
         }
     }
@@ -244,6 +249,7 @@ impl SetupCard {
             Self::Emby => SettingsForm::EmbySetup,
             Self::Audiobookshelf => SettingsForm::AudiobookshelfSetup,
             Self::Subsonic => SettingsForm::SubsonicSetup,
+            Self::Opds => SettingsForm::OpdsSetup,
             Self::Snapcast => SettingsForm::SnapcastSetup,
         }
     }
@@ -256,6 +262,7 @@ impl SetupCard {
             Self::Emby => GuiSetupService::Emby,
             Self::Audiobookshelf => GuiSetupService::Audiobookshelf,
             Self::Subsonic => GuiSetupService::Subsonic,
+            Self::Opds => GuiSetupService::Opds,
             Self::Snapcast => GuiSetupService::Snapcast,
         }
     }
@@ -379,6 +386,13 @@ pub fn setup_facts(card: SetupCard, content: &GuiSettingsContent) -> SetupFacts 
                 attempt: setup.attempt,
             }
         }
+        SetupCard::Opds => {
+            let setup = content.opds_setup();
+            SetupFacts {
+                configured: setup.saved_setup.configured(),
+                attempt: setup.attempt,
+            }
+        }
         SetupCard::Snapcast => {
             let snapcast = content.snapcast();
             SetupFacts {
@@ -399,6 +413,7 @@ pub fn service_enabled(card: SetupCard, content: &GuiSettingsContent) -> bool {
         SetupCard::Emby => content.emby_setup().enabled,
         SetupCard::Audiobookshelf => content.audiobookshelf_setup().enabled,
         SetupCard::Subsonic => content.subsonic_setup().enabled,
+        SetupCard::Opds => content.opds_setup().enabled,
         SetupCard::Snapcast => content.snapcast().enabled,
     }
 }
@@ -470,6 +485,7 @@ fn field_rules(card: SetupCard) -> &'static [FormFieldRule] {
         SetupCard::Emby => &EMBY_SETUP_RULES,
         SetupCard::Audiobookshelf => &AUDIOBOOKSHELF_SETUP_RULES,
         SetupCard::Subsonic => &SUBSONIC_SETUP_RULES,
+        SetupCard::Opds => &OPDS_SETUP_RULES,
         SetupCard::Snapcast => &SNAPCAST_SETUP_RULES,
     }
 }

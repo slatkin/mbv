@@ -75,9 +75,10 @@ pub(crate) use self::gui_settings::snapcast_state_label;
 pub use self::gui_settings::{
     GuiSettingsChoiceProjection, GuiSettingsCommand, GuiSettingsFeedProjection,
     GuiSettingsFeedsProjection, GuiSettingsGroup, GuiSettingsKeyRefusalProjection,
-    GuiSettingsKeyRowProjection, GuiSettingsKeysProjection, GuiSettingsLibraryIconProjection,
-    GuiSettingsLibraryProjection, GuiSettingsRouteDeviceProjection, GuiSettingsRouteProjection,
-    GuiSettingsRowKind, GuiSettingsRowProjection, GuiSettingsSection, GuiSettingsServiceProjection,
+    GuiSettingsKeyRowProjection, GuiSettingsKeysProjection, GuiSettingsKosyncProjection,
+    GuiSettingsLibraryIconProjection, GuiSettingsLibraryProjection, GuiSettingsOpdsProjection,
+    GuiSettingsRouteDeviceProjection, GuiSettingsRouteProjection, GuiSettingsRowKind,
+    GuiSettingsRowProjection, GuiSettingsSection, GuiSettingsServiceProjection,
     GuiSettingsSetupProjection, GuiSettingsSnapcastProjection, GuiSettingsSnapcastSetupProjection,
     GuiSettingsState, GuiSetupAttempt, GuiSetupService, SetupSecret, SnapcastSettingsCommand,
 };

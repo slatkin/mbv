@@ -341,6 +341,9 @@ pub(crate) fn library_icon_key(identity: &TabIdentity) -> Option<String> {
         TabIdentity::ServiceLibrary { kind, library_id } => {
             Some(format!("{}:{library_id}", kind.secret_name()))
         }
+        // OPDS Books is the one catalog, and it has no library id to name: the
+        // key is the Service's own (change `add-opds-ebook-reader`, design D3).
+        TabIdentity::OpdsBooks => Some("opds:books".to_owned()),
         TabIdentity::Home | TabIdentity::Feeds => None,
     }
 }

@@ -25,7 +25,9 @@ impl App {
         self.open_opds_setup_from(&config);
     }
 
-    fn open_opds_setup_from(&mut self, config: &crate::app::config::Config) {
+    /// Mount the form from `config`'s committed record, for the caller that
+    /// already holds it (the Services setup-page mount).
+    pub(in crate::app) fn open_opds_setup_from(&mut self, config: &crate::app::config::Config) {
         let (server_url, username) = opds_committed_fields(config);
         self.setup.opds_setup_form = Some(OpdsSetupForm::fresh(
             [server_url, username, String::new()],

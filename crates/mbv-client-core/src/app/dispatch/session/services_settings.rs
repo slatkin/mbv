@@ -129,6 +129,18 @@ impl App {
             self.open_snapcast_setup_from(&config);
         }
         self.ensure_subsonic_setup_form(&config);
+        // The OPDS setup form carries its own record, so it mounts from the
+        // committed setup as the others do (change `add-opds-ebook-reader`,
+        // design D3): an idle form re-seeds, and a form an attempt owns is left
+        // alone.
+        if !self
+            .setup
+            .opds_setup_form
+            .as_ref()
+            .is_some_and(SetupForm::holds)
+        {
+            self.open_opds_setup_from(&config);
+        }
     }
 
     /// Fill the Snapcast setup form with a submitted command's fields, as

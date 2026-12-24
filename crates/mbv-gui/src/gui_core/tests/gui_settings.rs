@@ -162,25 +162,27 @@ fn the_sidebar_lists_panel_immediately_after_display() {
 /// The sidebar groups the Service pages under the Services header (the
 /// spec's *The sidebar groups the Service pages under Services*): the pages
 /// come first, in order — Subsonic between Audiobookshelf and Feeds (change
-/// `add-subsonic-service`, design D9) — each names Services as its parent, and
-/// no Service page is listed apart from that group. The header itself is not a
-/// slot; the sidebar paints it over the pages.
+/// `add-subsonic-service`, design D9), and OPDS between Subsonic and Feeds
+/// (change `add-opds-ebook-reader`, design D3) — each names Services as its
+/// parent, and no Service page is listed apart from that group. The header
+/// itself is not a slot; the sidebar paints it over the pages.
 #[test]
 fn the_sidebar_lists_the_service_pages_under_services() {
     let sections = GuiSettingsSection::shown_sections();
 
     assert_eq!(
-        &sections[..5],
+        &sections[..6],
         &[
             GuiSettingsSection::ServiceEmby,
             GuiSettingsSection::ServiceAudiobookshelf,
             GuiSettingsSection::ServiceSubsonic,
+            GuiSettingsSection::ServiceOpds,
             GuiSettingsSection::ServiceFeeds,
             GuiSettingsSection::ServiceSnapcast,
         ]
     );
     assert!(
-        sections[..5]
+        sections[..6]
             .iter()
             .all(|page| page.parent_section() == Some(GuiSettingsSection::Services)),
         "each Service page nests under Services"
@@ -194,8 +196,8 @@ fn the_sidebar_lists_the_service_pages_under_services() {
             .iter()
             .filter(|section| section.parent_section().is_some())
             .count(),
-        5,
-        "the five Service pages are listed once, under Services"
+        6,
+        "the six Service pages are listed once, under Services"
     );
 }
 

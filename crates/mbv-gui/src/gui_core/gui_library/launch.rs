@@ -609,7 +609,11 @@ impl GuiCore {
     fn launch_destination(&self, destination: &TabIdentity) -> LaunchDestination {
         let saved = match destination {
             TabIdentity::ServiceLibrary { kind, library_id } => Some((*kind, library_id.as_str())),
-            TabIdentity::Home | TabIdentity::Feeds => None,
+            // OPDS Books names no Service library and no item of one — one
+            // catalog is configured per file (change `add-opds-ebook-reader`,
+            // design D3) — so it resolves through the presented set's own
+            // identities below, as Home and Feeds do.
+            TabIdentity::Home | TabIdentity::Feeds | TabIdentity::OpdsBooks => None,
         };
         // A saved Service library whose Service can still publish its catalog
         // waits, so a startup that has not finished is never read as a library

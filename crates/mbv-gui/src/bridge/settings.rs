@@ -91,6 +91,9 @@ pub enum GuiSettingsCommand {
     /// confirmation, and the play-here preference with the Snapclient
     /// overrides, as [`SnapcastSettingsCommand`] names them.
     Snapcast(SnapcastSettingsCommand),
+    /// Raise the OPDS removal confirmation (change `add-opds-ebook-reader`,
+    /// design D3): the catalog page's Remove button.
+    RemoveOpds,
     /// Start a feed add.
     FeedAdd {
         name: String,
@@ -239,6 +242,7 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
             field,
         },
         GuiSettingsCommand::Snapcast(command) => Core::Snapcast(neutral_snapcast(command)),
+        GuiSettingsCommand::RemoveOpds => Core::RemoveOpds,
         GuiSettingsCommand::FeedAdd { name, url, kind } => Core::FeedAdd { name, url, kind },
         GuiSettingsCommand::FeedEdit { url, name, kind } => Core::FeedEdit { url, name, kind },
         GuiSettingsCommand::FeedRemove { url } => Core::FeedRemove { url },

@@ -105,6 +105,7 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
                 SettingsForm::EmbySetup
                     | SettingsForm::AudiobookshelfSetup
                     | SettingsForm::SubsonicSetup
+                    | SettingsForm::OpdsSetup
                     | SettingsForm::SnapcastSetup
             )
         ) {
@@ -270,6 +271,10 @@ fn frame_refusal(content: &GuiSettingsContent) -> Option<(SetupCard, &FormRefusa
             .refusal
             .as_ref()
             .map(|refusal| (SetupCard::Subsonic, refusal)),
+        GuiSettingsContent::ServiceOpds { setup, .. } => setup
+            .refusal
+            .as_ref()
+            .map(|refusal| (SetupCard::Opds, refusal)),
         _ => None,
     }
 }
@@ -288,6 +293,7 @@ fn hosts_setup_well(content: &GuiSettingsContent) -> bool {
         GuiSettingsContent::ServiceEmby { .. }
             | GuiSettingsContent::ServiceAudiobookshelf { .. }
             | GuiSettingsContent::ServiceSubsonic { .. }
+            | GuiSettingsContent::ServiceOpds { .. }
             | GuiSettingsContent::ServiceSnapcast { .. }
     )
 }
@@ -307,6 +313,9 @@ fn setup_pages(content: &GuiSettingsContent) -> Vec<(SetupCard, u64, Vec<String>
         }
         GuiSettingsContent::ServiceSubsonic { setup, .. } => {
             vec![connection_page(SetupCard::Subsonic, setup)]
+        }
+        GuiSettingsContent::ServiceOpds { setup, .. } => {
+            vec![connection_page(SetupCard::Opds, setup)]
         }
         GuiSettingsContent::ServiceSnapcast { snapcast } => vec![(
             SetupCard::Snapcast,
