@@ -166,6 +166,62 @@ fn the_credential_travels_only_to_the_configured_origin(
     );
 }
 
+/// PR #1166 review: ureq drops the `Authorization` header on every redirect it
+/// follows, so a server behind a reverse proxy that answers `GET /opds` with
+/// `301 Location: /opds/` rejected the redirected request with 401, and setup
+/// and the catalog failed with Unauthorized. The client follows the redirect
+/// itself and asks `authorization_for` again for every hop.
+///
+/// A hop that changes scheme is not in this table: `MockHttp` is not TLS, and
+/// ureq refuses an `https` URL on it. The scheme answer is
+/// `the_credential_travels_only_to_the_configured_origin`'s
+/// `case::other_scheme`, which is the same decision this loop asks per hop.
+#[rstest]
+#[case::same_origin("http://127.0.0.1:8080", "http://127.0.0.1:8080/opds/", true)]
+#[case::path_only("http://127.0.0.1:8080", "/opds/", true)]
+#[case::other_port("http://127.0.0.1:8080", "http://127.0.0.1:9090/opds/", false)]
+#[case::other_host("http://127.0.0.1:8080", "http://127.0.0.2:8080/opds/", false)]
+fn a_redirect_keeps_the_credential_only_on_the_configured_origin(
+    #[case] server_url: &str,
+    #[case] location: &str,
+    #[case] expected: bool,
+) {
+    let http = MockHttp::new();
+    let client = OpdsClient::new(server_url, "user", "secret").with_test_agent(http.agent());
+    http.respond_redirect(301, location);
+    http.respond(200, &navigation_feed());
+
+    let feed = client.fetch_root_feed().expect("the redirect is followed");
+
+    assert_eq!(feed.nav_entries.len(), 2);
+    assert_eq!(
+        authorization_value(&http.requests()[1]) == Some(BASIC_USER_SECRET),
+        expected
+    );
+}
+
+/// Queues `count` redirects back to `/opds`: a server that redirects for ever.
+fn redirect_forever(http: &MockHttp, count: usize) {
+    for _ in 0..count {
+        http.respond_redirect(302, "/opds");
+    }
+}
+
+/// PR #1166 review: the client follows redirects itself, so it bounds them: a
+/// server that keeps redirecting fails the request instead of looping.
+#[test]
+fn redirects_stop_at_the_limit() {
+    let (client, http) = mock_client();
+    redirect_forever(&http, OpdsClient::MAX_REDIRECTS + 2);
+
+    let error = client
+        .fetch_root_feed()
+        .expect_err("the redirect loop fails");
+
+    assert_eq!(error_kind(&error), "http");
+    assert_eq!(http.request_count(), OpdsClient::MAX_REDIRECTS + 1);
+}
+
 #[test]
 fn a_cover_is_returned_as_its_bytes() {
     let (client, http) = mock_client();
@@ -188,6 +244,27 @@ fn a_book_downloads_to_a_file() {
 
     client
         .download_book(&format!("{TEST_URL}/books/1.epub"), &dest)
+        .expect("the book downloads");
+
+    assert_eq!(
+        std::fs::read(&dest).expect("the downloaded file is readable"),
+        b"epub bytes"
+    );
+    remove_dir(&dir);
+}
+
+/// PR #1166 review: the client follows a book's redirect itself, so the file
+/// holds the body of the hop that answers it.
+#[test]
+fn a_book_download_follows_a_redirect() {
+    let (client, http) = mock_client();
+    http.respond_redirect(302, "/books/1.epub");
+    http.respond(200, "epub bytes");
+    let dir = temp_dir("download-redirect");
+    let dest = dir.join("book.epub");
+
+    client
+        .download_book(&format!("{TEST_URL}/books/1"), &dest)
         .expect("the book downloads");
 
     assert_eq!(

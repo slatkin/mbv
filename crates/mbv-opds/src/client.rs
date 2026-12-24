@@ -7,6 +7,15 @@
 //! A href that names another origin is still fetched, without the credentials:
 //! a catalog decides where its links point, and the password belongs to the
 //! server the user configured.
+//!
+//! A redirect is followed here, not by ureq: ureq drops that header on every
+//! redirect it follows, and keeps it across a port change when told to keep it
+//! on the same host. Each hop is sent again from here, and
+//! [`OpdsClient::authorization_for`] decides again whether it carries the
+//! credential, so a server behind a reverse proxy that answers `/opds` with a
+//! redirect to `/opds/` keeps the login, while a hop off the configured
+//! origin, to another port, or down from `https` to `http` is followed without
+//! it.
 
 use std::fmt;
 use std::fs::File;
@@ -61,6 +70,10 @@ impl OpdsClient {
     /// book download sets no such total; see [`OpdsClient::download_book`].
     pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
+    /// The most redirects one request follows before it fails: enough for a
+    /// proxy that moves a catalog path once or twice, and no loop.
+    pub const MAX_REDIRECTS: usize = 5;
+
     /// A client for one OPDS server. No request is sent until a method is
     /// called.
     #[must_use]
@@ -107,14 +120,14 @@ impl OpdsClient {
     }
 
     /// One catalog feed at `url`, with every href it carries resolved against
-    /// that URL.
+    /// that URL, or the one a redirect moved it to.
     ///
     /// # Errors
     ///
     /// Returns the classified transport, authentication, or parse failure.
     pub fn fetch_feed(&self, url: &str) -> Result<OpdsFeed, OpdsError> {
-        let body = self.get_text(url)?;
-        parse_feed(&body, url)
+        let (body, url) = self.get_text(url)?;
+        parse_feed(&body, &url)
     }
 
     /// One search feed: `template_url` with its `{searchTerms}` replaced by the
@@ -138,10 +151,10 @@ impl OpdsClient {
     /// Returns the classified transport or authentication failure, and
     /// [`OpdsError::Xml`] when the description declares no Atom `Url` template.
     pub fn fetch_search_template(&self, url: &str) -> Result<OpenSearchTemplate, OpdsError> {
-        let description = self.get_text(url)?;
+        let (description, url) = self.get_text(url)?;
         let template = parse_opensearch_template(&description)?;
         Ok(OpenSearchTemplate {
-            url_template: HrefBase::parse(url)?.resolve(&template.url_template),
+            url_template: HrefBase::parse(&url)?.resolve(&template.url_template),
         })
     }
 
@@ -152,7 +165,8 @@ impl OpdsClient {
     /// Returns the classified transport or authentication failure, and
     /// [`OpdsError::Http`] when the body cannot be read.
     pub fn fetch_cover(&self, url: &str) -> Result<Vec<u8>, OpdsError> {
-        self.get(url)?
+        let (mut response, _answered) = self.get(url)?;
+        response
             .body_mut()
             .with_config()
             .limit(MAX_COVER_BYTES)
@@ -176,31 +190,35 @@ impl OpdsClient {
     /// Returns the classified transport or authentication failure, and
     /// [`OpdsError::Io`] when `dest` cannot be written.
     pub fn download_book(&self, url: &str, dest: &Path) -> Result<(), OpdsError> {
-        let mut response = self
-            .get_request(url)
-            .config()
-            .timeout_global(None)
-            .timeout_per_call(None)
-            .timeout_recv_body(None)
-            .timeout_recv_response(Some(Self::REQUEST_TIMEOUT))
-            .timeout_per_read(Some(Self::REQUEST_TIMEOUT))
-            .build()
-            .call()
-            .map_err(|error| transfer_error(&error))?;
+        let (mut response, _answered) = Self::follow(url, RedirectPolicy::Read, |url| {
+            self.get_request(url)
+                .config()
+                .timeout_global(None)
+                .timeout_per_call(None)
+                .timeout_recv_body(None)
+                .timeout_recv_response(Some(Self::REQUEST_TIMEOUT))
+                .timeout_per_read(Some(Self::REQUEST_TIMEOUT))
+                .max_redirects(0)
+                .build()
+                .call()
+                .map_err(|error| transfer_error(&error))
+        })?;
         let mut reader = response.body_mut().as_reader();
         let mut file = File::create(dest)?;
         io::copy(&mut reader, &mut file)?;
         Ok(())
     }
 
-    /// The body of one GET, as text.
-    pub(crate) fn get_text(&self, url: &str) -> Result<String, OpdsError> {
-        self.get(url)?
+    /// The body of one GET, as text, and the URL that answered it.
+    pub(crate) fn get_text(&self, url: &str) -> Result<(String, String), OpdsError> {
+        let (mut response, answered) = self.get(url)?;
+        let body = response
             .body_mut()
             .read_to_string()
             .map_err(|error| OpdsError::Http {
                 detail: format!("the response body could not be read: {error}"),
-            })
+            })?;
+        Ok((body, answered))
     }
 
     /// The scheme and authority of the configured server URL: the origin
@@ -210,11 +228,19 @@ impl OpdsClient {
     }
 
     /// One GET to `url`, carrying this client's credentials when `url` is on
-    /// the configured server's origin.
-    pub(crate) fn get(&self, url: &str) -> Result<ureq::http::Response<ureq::Body>, OpdsError> {
-        self.get_request(url)
-            .call()
-            .map_err(|error| transfer_error(&error))
+    /// the configured server's origin, and the URL that answered it.
+    pub(crate) fn get(
+        &self,
+        url: &str,
+    ) -> Result<(ureq::http::Response<ureq::Body>, String), OpdsError> {
+        Self::follow(url, RedirectPolicy::Read, |url| {
+            self.get_request(url)
+                .config()
+                .max_redirects(0)
+                .build()
+                .call()
+                .map_err(|error| transfer_error(&error))
+        })
     }
 
     /// The GET request `get` sends: `url`, with this client's credentials
@@ -228,18 +254,65 @@ impl OpdsClient {
     }
 
     /// One PUT carrying this client's credentials and the JSON `body`. The
-    /// answered body is of no use to the caller.
+    /// answered body is of no use to the caller, and a redirect is followed
+    /// only when it keeps the method and the body.
     pub(crate) fn put_json(&self, url: &str, body: &str) -> Result<(), OpdsError> {
-        let request = self.agent.put(url);
-        let request = match self.authorization_for(url) {
-            Some(credentials) => request.header("Authorization", &credentials),
-            None => request,
-        };
-        let _response = request
-            .header("Content-Type", "application/json")
-            .send(body)
-            .map_err(|error| transfer_error(&error))?;
+        Self::follow(url, RedirectPolicy::Write, |url| {
+            let request = self.agent.put(url);
+            let request = match self.authorization_for(url) {
+                Some(credentials) => request.header("Authorization", &credentials),
+                None => request,
+            };
+            request
+                .header("Content-Type", "application/json")
+                .config()
+                .max_redirects(0)
+                .build()
+                .send(body)
+                .map_err(|error| transfer_error(&error))
+        })?;
         Ok(())
+    }
+
+    /// One request to `url`, following its redirects here rather than in ureq,
+    /// and the URL that answered it: a feed's hrefs resolve against the URL it
+    /// came from, which a redirect may have moved.
+    ///
+    /// ureq drops the `Authorization` header on every redirect it follows, and
+    /// its same-host rule ignores the port and allows a scheme downgrade.
+    /// Sending each hop from here lets [`OpdsClient::authorization_for`] answer
+    /// the same question per hop for a feed, a cover, a download, and a
+    /// `KOSync` call alike.
+    fn follow(
+        url: &str,
+        policy: RedirectPolicy,
+        hop: impl Fn(&str) -> Result<ureq::http::Response<ureq::Body>, OpdsError>,
+    ) -> Result<(ureq::http::Response<ureq::Body>, String), OpdsError> {
+        let mut url = url.to_owned();
+        for _ in 0..=Self::MAX_REDIRECTS {
+            let response = hop(&url)?;
+            match redirect_of(response.status()) {
+                None => return Ok((response, url)),
+                Some(Redirect::Kept) => url = location_url(&response, &url)?,
+                Some(Redirect::Dropped) if policy == RedirectPolicy::Read => {
+                    url = location_url(&response, &url)?;
+                }
+                // A write answered this way would arrive as a GET, without its
+                // body: the write is reported as failed instead of dropped.
+                Some(Redirect::Dropped) => {
+                    return Err(OpdsError::Http {
+                        detail: "the server answered the write with a redirect that drops it"
+                            .to_owned(),
+                    });
+                }
+            }
+        }
+        Err(OpdsError::Http {
+            detail: format!(
+                "the server redirected more than {} times",
+                Self::MAX_REDIRECTS
+            ),
+        })
     }
 
     /// The `Authorization` header value a request to `url` carries, or `None`
@@ -247,9 +320,8 @@ impl OpdsClient {
     ///
     /// A feed href may name any host, and the price of trusting one is the
     /// user's password, so the credentials follow the configured URL's scheme,
-    /// host, and effective port and nothing else. A redirect cannot carry them
-    /// further: ureq's `redirect_auth_headers` default is to drop the header
-    /// on every redirect.
+    /// host, and effective port and nothing else. A redirect carries them no
+    /// further: [`OpdsClient::follow`] asks this again for every hop it sends.
     fn authorization_for(&self, url: &str) -> Option<String> {
         let origin = self.credentials_origin.as_ref()?;
         origin.matches(url).then(|| self.authorization())
@@ -261,6 +333,51 @@ impl OpdsClient {
         let credentials = format!("{}:{}", self.username, self.password);
         format!("Basic {}", STANDARD.encode(credentials))
     }
+}
+
+/// What a redirect asks of the request that got it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Redirect {
+    /// 307 and 308: the method and its body are sent again as they were.
+    Kept,
+    /// 301, 302, and 303: the method is dropped, and the client asks again as
+    /// a GET, without a body.
+    Dropped,
+}
+
+/// How one request treats the redirects it meets.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RedirectPolicy {
+    /// A read stays a GET, so every redirect is followed.
+    Read,
+    /// A write keeps its method and its body, so only a 307 or 308 is followed.
+    Write,
+}
+
+/// The redirect `status` asks for, or `None` when it answers the request.
+fn redirect_of(status: ureq::http::StatusCode) -> Option<Redirect> {
+    match status.as_u16() {
+        301..=303 => Some(Redirect::Dropped),
+        307 | 308 => Some(Redirect::Kept),
+        _ => None,
+    }
+}
+
+/// The URL a response's `Location` names, resolved against the URL that
+/// answered it the way RFC 3986 resolves a reference: absolute, `//host`, or a
+/// path alike.
+fn location_url(
+    response: &ureq::http::Response<ureq::Body>,
+    answered: &str,
+) -> Result<String, OpdsError> {
+    let location = response
+        .headers()
+        .get(ureq::http::header::LOCATION)
+        .and_then(|value| value.to_str().ok())
+        .ok_or_else(|| OpdsError::Http {
+            detail: "the server redirected without a location".to_owned(),
+        })?;
+    Ok(HrefBase::parse(answered)?.resolve(location))
 }
 
 /// The credentials never reach a [`fmt::Debug`] output: only the server and the

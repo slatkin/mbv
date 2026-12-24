@@ -183,3 +183,54 @@ fn a_rejected_upload_is_classified(#[case] status: u16, #[case] expected: &str) 
 
     assert_eq!(error_kind(&error), expected);
 }
+
+/// The record the redirected-upload tests store.
+fn stored_progress() -> KosyncProgress {
+    KosyncProgress {
+        document: "9e107d9d".to_owned(),
+        progress: "mbv:epub:5:3500".to_owned(),
+        percentage: 0.42,
+        device: "mbv".to_owned(),
+        device_id: "dev".to_owned(),
+        timestamp: 42,
+    }
+}
+
+/// PR #1166 review: ureq refuses a body-bearing method on a 307 or 308, so this
+/// client follows the redirect itself and resends the write with its method
+/// and its body instead of failing it.
+#[rstest]
+#[case(307)]
+#[case(308)]
+fn a_redirected_upload_is_resent_as_a_put(#[case] status: u16) {
+    let (client, http) = mock_client();
+    http.respond_redirect(status, "/kosync/syncs/progress");
+    http.respond(200, "{}");
+
+    client
+        .put_progress(&stored_progress())
+        .expect("the upload is resent");
+
+    let resent = &http.requests()[1];
+    assert!(resent.starts_with("PUT /kosync/syncs/progress HTTP/1.1"));
+    assert!(resent.contains(r#""document":"9e107d9d""#));
+}
+
+/// PR #1166 review: ureq turns a 301, 302, or 303 into a GET, which would drop
+/// the body, so this client reports the redirect instead of losing the write.
+#[rstest]
+#[case(301)]
+#[case(302)]
+#[case(303)]
+fn an_upload_is_not_turned_into_a_get(#[case] status: u16) {
+    let (client, http) = mock_client();
+    http.respond_redirect(status, "/kosync/syncs/progress");
+    http.respond(200, "{}");
+
+    let error = client
+        .put_progress(&stored_progress())
+        .expect_err("the upload fails");
+
+    assert_eq!(error_kind(&error), "http");
+    assert_eq!(http.request_count(), 1);
+}

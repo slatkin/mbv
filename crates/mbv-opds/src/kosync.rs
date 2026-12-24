@@ -76,11 +76,13 @@ impl OpdsClient {
             mbv_net::encode_path_segment(partial_md5)
         );
         match self.get_text(&url) {
-            Ok(body) => serde_json::from_str(&body)
-                .map(Some)
-                .map_err(|error| OpdsError::Json {
-                    detail: error.to_string(),
-                }),
+            Ok((body, _answered)) => {
+                serde_json::from_str(&body)
+                    .map(Some)
+                    .map_err(|error| OpdsError::Json {
+                        detail: error.to_string(),
+                    })
+            }
             Err(OpdsError::NotFound) => Ok(None),
             Err(error) => Err(error),
         }
