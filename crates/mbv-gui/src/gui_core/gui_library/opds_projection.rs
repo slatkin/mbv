@@ -593,14 +593,18 @@ fn navigation_target(core: &GuiCore, key: &GuiRowKey) -> Option<GuiLibraryComman
 fn next_page(core: &GuiCore, keys: &[GuiRowKey]) -> Option<GuiLibraryCommand> {
     let feed = core.app.opds_browse_feed()?;
     feed.next_href.as_ref()?;
-    let last = keys.last()?;
-    let total = feed.nav_entries.len() + feed.books.len();
-    let position = |prefix: &str, id: &str| format!("{prefix}{id}");
+    let last = keys.last()?.as_str();
+    let navigations = feed.nav_entries.len();
     let index = feed
         .nav_entries
         .iter()
-        .map(|entry| position(NAV_KEY_PREFIX, &entry.id))
-        .chain(feed.books.iter().map(|book| book.id.clone()))
-        .position(|key| key == last.as_str())?;
-    (index + NEXT_PAGE_LEAD >= total).then_some(GuiLibraryCommand::OpdsNextPage)
+        .position(|entry| last.strip_prefix(NAV_KEY_PREFIX) == Some(entry.id.as_str()))
+        .or_else(|| {
+            feed.books
+                .iter()
+                .position(|book| book.id == last)
+                .map(|book| navigations + book)
+        })?;
+    (index + NEXT_PAGE_LEAD >= navigations + feed.books.len())
+        .then_some(GuiLibraryCommand::OpdsNextPage)
 }
