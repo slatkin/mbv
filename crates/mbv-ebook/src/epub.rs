@@ -3,6 +3,11 @@
 //!
 //! Everything here reads an archive held in memory, so a caller stays free to
 //! cache the bytes however it likes.
+//!
+//! A chapter is read in [`parse_chapter_xhtml`], which turns one spine document
+//! into the sanitized node tree a reader renders, and [`EpubBook::toc`], which
+//! reads the contents out of the navigation document an EPUB 3 book carries or
+//! the NCX file an EPUB 2 book carries instead.
 
 use std::io::{Cursor, Read};
 
@@ -14,6 +19,13 @@ use zip::ZipArchive;
 use zip::result::ZipError;
 
 use crate::EbookError;
+
+mod ast;
+mod toc;
+mod xhtml;
+
+pub use ast::{EpubHref, EpubNode, EpubTableRow, EpubTocEntry, InlineKind, TextAlign};
+pub use xhtml::parse_chapter_xhtml;
 
 /// The ZIP entry that names the OPF package document of every EPUB.
 const CONTAINER_PATH: &str = "META-INF/container.xml";
@@ -45,6 +57,9 @@ pub struct EpubManifestItem {
     pub href: String,
     /// The declared media type, empty when the manifest declares none.
     pub media_type: String,
+    /// The `properties` the manifest declares, in document order. The `nav`
+    /// entry marks the EPUB 3 navigation document.
+    pub properties: Vec<String>,
 }
 
 /// One document of the reading order.
@@ -72,6 +87,9 @@ pub struct EpubBook {
     pub manifest: Vec<EpubManifestItem>,
     /// The spine, in reading order.
     pub spine: Vec<EpubSpineItem>,
+    /// The manifest `id` the spine names as its table of contents, which an
+    /// EPUB 2 book points at its NCX file with.
+    pub toc_idref: Option<String>,
     /// The book metadata a reader displays.
     pub metadata: EpubMetadata,
 }
@@ -114,6 +132,80 @@ impl EpubBook {
         let mut archive = ZipArchive::new(Cursor::new(zip_bytes))?;
         read_entry(&mut archive, path)?.ok_or(EbookError::Zip(ZipError::FileNotFound))
     }
+
+    /// The resolved href of every spine item, in reading order.
+    ///
+    /// This is the list [`parse_chapter_xhtml`] resolves a chapter's internal
+    /// links against, so a caller reads it once and keeps it.
+    #[must_use]
+    pub fn spine_hrefs(&self) -> Vec<String> {
+        self.spine.iter().map(|item| item.href.clone()).collect()
+    }
+}
+
+/// Resolves the `href` of a link the document at `base_dir` carries.
+///
+/// A scheme-qualified href (`https:`, `mailto:`, and any other RFC 3986 scheme)
+/// becomes [`EpubHref::External`] unchanged. A bare `#fragment` names `current`
+/// with that fragment, and so does an empty href. Any other href resolves
+/// against `base_dir` and matches a spine href; one that matches no spine item
+/// keeps its resolved path as [`EpubHref::External`], because the renderer has
+/// no document to turn to and must not guess.
+#[must_use]
+pub fn resolve_href(
+    href: &str,
+    base_dir: &str,
+    current: Option<usize>,
+    spine_hrefs: &[String],
+) -> EpubHref {
+    let href = href.trim();
+    if is_absolute(href) {
+        return EpubHref::External(href.to_owned());
+    }
+    let (path, fragment) = split_fragment(href);
+    let fragment = fragment
+        .filter(|fragment| !fragment.is_empty())
+        .map(ToOwned::to_owned);
+    if path.is_empty() {
+        return current.map_or_else(
+            || EpubHref::External(href.to_owned()),
+            |spine_idx| EpubHref::Internal {
+                spine_idx,
+                fragment,
+            },
+        );
+    }
+    let resolved = resolve_relative_path(base_dir, path);
+    spine_hrefs
+        .iter()
+        .position(|spine| *spine == resolved)
+        .map_or_else(
+            || EpubHref::External(resolved),
+            |spine_idx| EpubHref::Internal {
+                spine_idx,
+                fragment,
+            },
+        )
+}
+
+/// Whether `href` names an absolute target instead of a path in the archive.
+fn is_absolute(href: &str) -> bool {
+    let Some((scheme, _)) = href.split_once(':') else {
+        return false;
+    };
+    let mut characters = scheme.chars();
+    characters
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic())
+        && characters.all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '+' | '-' | '.')
+        })
+}
+
+/// Splits an href into the path it names and the fragment after it.
+fn split_fragment(href: &str) -> (&str, Option<&str>) {
+    href.split_once('#')
+        .map_or((href, None), |(path, fragment)| (path, Some(fragment)))
 }
 
 /// Resolves `relative` against `base_dir`, both being paths inside the archive.
@@ -301,7 +393,7 @@ impl OpfParser {
         match name {
             "metadata" => self.section = Section::Metadata,
             "manifest" => self.section = Section::Manifest,
-            "spine" => self.section = Section::Spine,
+            "spine" => self.spine(element)?,
             "item" if self.section == Section::Manifest => self.manifest_item(element)?,
             "itemref" if self.section == Section::Spine => self.spine_item(element)?,
             _ => {
@@ -362,11 +454,27 @@ impl OpfParser {
         if href.is_empty() {
             return Ok(());
         }
+        let properties = attribute(element, "properties")?.unwrap_or_default();
         self.book.manifest.push(EpubManifestItem {
             id: attribute(element, "id")?.unwrap_or_default(),
             href: resolve_relative_path(&self.opf_dir, &href),
             media_type: attribute(element, "media-type")?.unwrap_or_default(),
+            properties: properties
+                .split_whitespace()
+                .map(ToOwned::to_owned)
+                .collect(),
         });
+        Ok(())
+    }
+
+    /// Opens the `<spine>` element, noting the table of contents it names.
+    fn spine(&mut self, element: &BytesStart<'_>) -> Result<(), EbookError> {
+        self.section = Section::Spine;
+        if let Some(idref) = attribute(element, "toc")?
+            && self.book.toc_idref.is_none()
+        {
+            self.book.toc_idref = Some(idref);
+        }
         Ok(())
     }
 

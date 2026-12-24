@@ -1,11 +1,15 @@
-//! Contract tests for the EPUB structure reader, the format mapping, and the
-//! error messages. Every fixture is a synthetic in-memory ZIP: no test reads a
-//! file or reaches a server.
+//! Contract tests for the EPUB structure reader, the chapter converter, the
+//! table of contents, the format mapping, and the error messages. Every fixture
+//! is a synthetic in-memory ZIP or an in-memory document: no test reads a file
+//! or reaches a server.
 
 use std::io::{self, Cursor, Write};
 
 use image::ImageError;
-use mbv_ebook::epub::{EpubBook, resolve_relative_path};
+use mbv_ebook::epub::{
+    EpubBook, EpubHref, EpubNode, EpubTableRow, EpubTocEntry, InlineKind, TextAlign,
+    parse_chapter_xhtml, resolve_relative_path,
+};
 use mbv_ebook::{BookFormat, EbookError};
 use rstest::rstest;
 use zip::result::ZipError;
@@ -263,4 +267,463 @@ fn the_slug_and_the_extension_name_the_format(#[case] format: BookFormat, #[case
 )]
 fn every_error_explains_the_failure(#[case] error: EbookError, #[case] expected: &str) {
     assert_eq!(error.to_string(), expected);
+}
+
+/// The spine hrefs the chapter tests resolve links against: `ch1.xhtml` first,
+/// `ch2.xhtml` second, both in `OEBPS/text`.
+fn spine_hrefs() -> Vec<String> {
+    vec![
+        "OEBPS/text/ch1.xhtml".to_owned(),
+        "OEBPS/text/ch2.xhtml".to_owned(),
+    ]
+}
+
+/// `markup` as the body of the first spine document, converted.
+fn parse_body(markup: &str) -> Vec<EpubNode> {
+    let xhtml = format!(
+        r#"<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Kindling</title></head><body>{markup}</body></html>"#
+    );
+    parse_chapter_xhtml(&xhtml, "OEBPS/text", 0, &spine_hrefs()).unwrap()
+}
+
+/// A left-aligned paragraph holding one run of text.
+fn paragraph(text: &str) -> EpubNode {
+    EpubNode::Paragraph {
+        id: None,
+        align: TextAlign::Left,
+        children: vec![EpubNode::Text(text.to_owned())],
+    }
+}
+
+#[test]
+fn a_paragraph_becomes_one_paragraph_node() {
+    assert_eq!(parse_body("<p>Hello world</p>"), [paragraph("Hello world")]);
+}
+
+#[test]
+fn a_heading_keeps_its_level() {
+    let levels: Vec<u8> = parse_body("<h1>Title</h1><h2>Subtitle</h2>")
+        .into_iter()
+        .filter_map(|node| match node {
+            EpubNode::Heading { level, .. } => Some(level),
+            _ => None,
+        })
+        .collect();
+
+    assert_eq!(levels, [1, 2]);
+}
+
+#[test]
+fn inline_emphasis_becomes_an_inline_node() {
+    let kinds: Vec<InlineKind> = parse_body("<p><strong>bold</strong> and <em>italic</em></p>")
+        .into_iter()
+        .flat_map(|node| match node {
+            EpubNode::Paragraph { children, .. } => children,
+            _ => Vec::new(),
+        })
+        .filter_map(|node| match node {
+            EpubNode::Inline { kind, .. } => Some(kind),
+            _ => None,
+        })
+        .collect();
+
+    assert_eq!(kinds, [InlineKind::Strong, InlineKind::Emphasis]);
+}
+
+#[test]
+fn a_script_and_its_contents_are_dropped() {
+    assert_eq!(
+        parse_body("<p>before</p><script>alert(1)</script><p>after</p>"),
+        [paragraph("before"), paragraph("after")]
+    );
+}
+
+#[rstest]
+#[case("script", "<script>alert(1)</script>")]
+#[case("style", "<style>p { color: red }</style>")]
+#[case("iframe", r#"<iframe src="https://example.com/e">fallback</iframe>"#)]
+#[case("object", r#"<object data="movie.swf">fallback</object>"#)]
+#[case("embed", r#"<embed src="movie.swf"/>"#)]
+#[case("form", r#"<form><input type="text"/><button>Send</button></form>"#)]
+#[case("input", r#"<input type="text"/>"#)]
+#[case("svg", r#"<svg><circle r="4"/></svg>"#)]
+fn a_dropped_element_takes_its_contents_with_it(#[case] tag: &str, #[case] markup: &str) {
+    let body = format!("<p>before</p>{markup}<p>after</p>");
+
+    assert_eq!(
+        parse_body(&body),
+        [paragraph("before"), paragraph("after")],
+        "{tag}"
+    );
+}
+
+#[test]
+fn an_image_resolves_against_the_chapter_directory() {
+    assert_eq!(
+        parse_body(r#"<img src="../images/cover.png" alt="Cover"/>"#),
+        [EpubNode::Image {
+            src_zip_path: "OEBPS/images/cover.png".to_owned(),
+            alt: "Cover".to_owned(),
+            id: None,
+        }]
+    );
+}
+
+#[test]
+fn a_link_to_another_spine_document_names_its_index() {
+    assert_eq!(
+        parse_body(r#"<a href="ch2.xhtml#sec">link</a>"#),
+        [EpubNode::Link {
+            href: EpubHref::Internal {
+                spine_idx: 1,
+                fragment: Some("sec".to_owned()),
+            },
+            id: None,
+            children: vec![EpubNode::Text("link".to_owned())],
+        }]
+    );
+}
+
+#[test]
+fn a_bare_fragment_link_names_the_chapter_it_sits_in() {
+    assert_eq!(
+        parse_body(r##"<a href="#note">note</a>"##),
+        [EpubNode::Link {
+            href: EpubHref::Internal {
+                spine_idx: 0,
+                fragment: Some("note".to_owned()),
+            },
+            id: None,
+            children: vec![EpubNode::Text("note".to_owned())],
+        }]
+    );
+}
+
+#[test]
+fn an_absolute_link_stays_external() {
+    assert_eq!(
+        parse_body(r#"<a href="https://example.com">link</a>"#),
+        [EpubNode::Link {
+            href: EpubHref::External("https://example.com".to_owned()),
+            id: None,
+            children: vec![EpubNode::Text("link".to_owned())],
+        }]
+    );
+}
+
+#[test]
+fn a_list_keeps_its_items_and_order() {
+    assert_eq!(
+        parse_body("<ul><li>one</li><li>two</li></ul>"),
+        [EpubNode::List {
+            ordered: false,
+            id: None,
+            items: vec![
+                vec![EpubNode::Text("one".to_owned())],
+                vec![EpubNode::Text("two".to_owned())],
+            ],
+        }]
+    );
+}
+
+#[test]
+fn a_table_keeps_its_rows_and_cells() {
+    assert_eq!(
+        parse_body("<table><tr><td>a</td><td>b</td></tr></table>"),
+        [EpubNode::Table {
+            id: None,
+            rows: vec![EpubTableRow {
+                cells: vec![
+                    vec![EpubNode::Text("a".to_owned())],
+                    vec![EpubNode::Text("b".to_owned())],
+                ],
+            }],
+        }]
+    );
+}
+
+#[test]
+fn a_preformatted_block_keeps_its_text() {
+    assert_eq!(
+        parse_body("<pre>let x = 1;\nlet y = 2;</pre>"),
+        [EpubNode::Pre {
+            id: None,
+            text: "let x = 1;\nlet y = 2;".to_owned(),
+        }]
+    );
+}
+
+#[rstest]
+#[case(r#"<p align="center">centered</p>"#, TextAlign::Center)]
+#[case(r#"<p style="text-align: right">flush</p>"#, TextAlign::Right)]
+#[case(
+    r#"<p style="margin: 0; text-align: justify">even</p>"#,
+    TextAlign::Justify
+)]
+#[case("<p>plain</p>", TextAlign::Left)]
+fn a_paragraph_keeps_the_alignment_it_declares(#[case] markup: &str, #[case] align: TextAlign) {
+    let nodes = parse_body(markup);
+
+    assert!(matches!(
+        nodes.as_slice(),
+        [EpubNode::Paragraph { align: declared, .. }] if *declared == align
+    ));
+}
+
+/// An EPUB whose package document is `opf`, holding `entries` alongside it.
+fn epub_holding(opf: &str, entries: &[(&str, &str)]) -> Vec<u8> {
+    let container = container_xml("OEBPS/content.opf");
+    let mut all: Vec<(&str, &str)> = vec![
+        ("mimetype", "application/epub+zip"),
+        ("META-INF/container.xml", &container),
+        ("OEBPS/content.opf", opf),
+    ];
+    all.extend_from_slice(entries);
+    zip_bytes(&all)
+}
+
+/// A package document naming `OEBPS/nav.xhtml` as the EPUB 3 navigation
+/// document and the two chapters as its spine.
+fn nav_opf() -> String {
+    r#"<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Kindling</dc:title></metadata>
+  <manifest>
+    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+    <item id="c1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/>
+    <item id="c2" href="text/ch2.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine>
+    <itemref idref="c1"/>
+    <itemref idref="c2"/>
+  </spine>
+</package>"#
+        .to_owned()
+}
+
+/// A package document naming `OEBPS/toc.ncx` as the EPUB 2 table of contents.
+fn ncx_opf() -> String {
+    r#"<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="bookid">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Kindling</dc:title></metadata>
+  <manifest>
+    <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+    <item id="c1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/>
+    <item id="c2" href="text/ch2.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine toc="ncx">
+    <itemref idref="c1"/>
+    <itemref idref="c2"/>
+  </spine>
+</package>"#
+        .to_owned()
+}
+
+/// An EPUB 3 navigation document whose `landmarks` nav comes before its `toc`
+/// nav, which is the order every book writes them in.
+const NAV: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+<head><title>Contents</title></head>
+<body>
+<nav epub:type="landmarks"><ol><li><a href="text/ch1.xhtml">Start</a></li></ol></nav>
+<nav epub:type="toc" id="toc">
+  <h1>Contents</h1>
+  <ol>
+    <li><a href="text/ch1.xhtml">One</a></li>
+    <li><a href="text/ch2.xhtml#sec">Two</a></li>
+  </ol>
+</nav>
+</body></html>"#;
+
+/// An EPUB 3 navigation document nesting two entries under the first one.
+const NESTED_NAV: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+<head><title>Contents</title></head>
+<body>
+<nav epub:type="toc">
+  <ol>
+    <li><a href="text/ch1.xhtml">One</a>
+      <ol>
+        <li><a href="text/ch1.xhtml#a">One A</a></li>
+        <li><a href="text/ch1.xhtml#b">One B</a></li>
+      </ol>
+    </li>
+    <li><a href="text/ch2.xhtml">Two</a></li>
+  </ol>
+</nav>
+</body></html>"#;
+
+/// An EPUB 2 NCX file, its document title outside the navigation map.
+const NCX: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+  <head><meta name="dtb:uid" content="urn:uuid:1f2a9c3e"/></head>
+  <docTitle><text>Kindling</text></docTitle>
+  <navMap>
+    <navPoint id="n1" playOrder="1">
+      <navLabel><text>One</text></navLabel>
+      <content src="text/ch1.xhtml"/>
+    </navPoint>
+    <navPoint id="n2" playOrder="2">
+      <navLabel><text>Two</text></navLabel>
+      <content src="text/ch2.xhtml#sec"/>
+    </navPoint>
+  </navMap>
+</ncx>"#;
+
+/// An EPUB 2 NCX file nesting two points under the first one.
+const NESTED_NCX: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+  <navMap>
+    <navPoint id="n1" playOrder="1">
+      <navLabel><text>One</text></navLabel>
+      <content src="text/ch1.xhtml"/>
+      <navPoint id="n1a" playOrder="2">
+        <navLabel><text>One A</text></navLabel>
+        <content src="text/ch1.xhtml#a"/>
+      </navPoint>
+      <navPoint id="n1b" playOrder="3">
+        <navLabel><text>One B</text></navLabel>
+        <content src="text/ch1.xhtml#b"/>
+      </navPoint>
+    </navPoint>
+    <navPoint id="n2" playOrder="4">
+      <navLabel><text>Two</text></navLabel>
+      <content src="text/ch2.xhtml"/>
+    </navPoint>
+  </navMap>
+</ncx>"#;
+
+/// The table of contents of a synthetic EPUB holding `markup` as the navigation
+/// document `document` names.
+fn toc_of(opf: &str, document: &str, markup: &str) -> Vec<EpubTocEntry> {
+    let zip = epub_holding(opf, &[(document, markup)]);
+
+    EpubBook::open(&zip).unwrap().toc(&zip).unwrap()
+}
+
+#[test]
+fn an_epub_3_navigation_document_names_the_contents() {
+    let zip = epub_holding(&nav_opf(), &[("OEBPS/nav.xhtml", NAV)]);
+    let book = EpubBook::open(&zip).unwrap();
+
+    assert_eq!(book.manifest[0].properties, ["nav"]);
+    assert_eq!(
+        book.toc(&zip).unwrap(),
+        [
+            EpubTocEntry {
+                title: "One".to_owned(),
+                href: EpubHref::Internal {
+                    spine_idx: 0,
+                    fragment: None,
+                },
+                children: Vec::new(),
+            },
+            EpubTocEntry {
+                title: "Two".to_owned(),
+                href: EpubHref::Internal {
+                    spine_idx: 1,
+                    fragment: Some("sec".to_owned()),
+                },
+                children: Vec::new(),
+            },
+        ]
+    );
+}
+
+#[test]
+fn an_epub_2_ncx_file_names_the_contents() {
+    let zip = epub_holding(&ncx_opf(), &[("OEBPS/toc.ncx", NCX)]);
+    let book = EpubBook::open(&zip).unwrap();
+
+    assert_eq!(book.toc_idref.as_deref(), Some("ncx"));
+    assert_eq!(
+        book.toc(&zip).unwrap(),
+        [
+            EpubTocEntry {
+                title: "One".to_owned(),
+                href: EpubHref::Internal {
+                    spine_idx: 0,
+                    fragment: None,
+                },
+                children: Vec::new(),
+            },
+            EpubTocEntry {
+                title: "Two".to_owned(),
+                href: EpubHref::Internal {
+                    spine_idx: 1,
+                    fragment: Some("sec".to_owned()),
+                },
+                children: Vec::new(),
+            },
+        ]
+    );
+}
+
+#[rstest]
+#[case(nav_opf(), "OEBPS/nav.xhtml", NESTED_NAV)]
+#[case(ncx_opf(), "OEBPS/toc.ncx", NESTED_NCX)]
+fn a_nested_table_of_contents_keeps_its_levels(
+    #[case] opf: String,
+    #[case] document: &str,
+    #[case] markup: &str,
+) {
+    let toc = toc_of(&opf, document, markup);
+
+    let titles: Vec<(&str, Vec<&str>)> = toc
+        .iter()
+        .map(|entry| {
+            (
+                entry.title.as_str(),
+                entry
+                    .children
+                    .iter()
+                    .map(|child| child.title.as_str())
+                    .collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        titles,
+        [("One", vec!["One A", "One B"]), ("Two", Vec::new()),]
+    );
+}
+
+#[test]
+fn a_book_without_a_navigation_document_lists_no_contents() {
+    let zip = minimal_epub();
+
+    assert_eq!(open_minimal_epub().toc(&zip).unwrap(), []);
+}
+
+#[test]
+fn the_whitespace_a_document_lays_out_between_blocks_is_dropped() {
+    assert_eq!(
+        parse_body("\n  <p>before</p>\n  <p>after</p>\n"),
+        [paragraph("before"), paragraph("after")]
+    );
+}
+
+#[test]
+fn the_space_between_two_inline_runs_stays() {
+    assert_eq!(
+        parse_body("<p><strong>a</strong> <em>b</em></p>"),
+        [EpubNode::Paragraph {
+            id: None,
+            align: TextAlign::Left,
+            children: vec![
+                EpubNode::Inline {
+                    kind: InlineKind::Strong,
+                    id: None,
+                    children: vec![EpubNode::Text("a".to_owned())],
+                },
+                EpubNode::Text(" ".to_owned()),
+                EpubNode::Inline {
+                    kind: InlineKind::Emphasis,
+                    id: None,
+                    children: vec![EpubNode::Text("b".to_owned())],
+                },
+            ],
+        }]
+    );
 }
