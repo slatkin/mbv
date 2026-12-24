@@ -12,6 +12,7 @@ use std::path::Path;
 use md5::{Digest, Md5};
 use serde::{Deserialize, Serialize};
 
+use crate::hex::hex;
 use crate::{OpdsClient, OpdsError};
 
 /// The bytes read at each sampled offset.
@@ -139,18 +140,4 @@ fn sample_len(remaining: u64) -> usize {
 fn sample_offsets() -> impl Iterator<Item = u64> {
     let sample = SAMPLE_BYTES as u64;
     std::iter::once(0).chain((0..SAMPLE_STEPS).map(move |step| sample << (2 * step)))
-}
-
-/// `bytes` as lowercase hexadecimal.
-fn hex(bytes: &[u8]) -> String {
-    /// The hexadecimal digits, in nibble order.
-    const DIGITS: [char; 16] = [
-        '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f',
-    ];
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        out.push(DIGITS[usize::from(byte >> 4)]);
-        out.push(DIGITS[usize::from(byte & 0x0f)]);
-    }
-    out
 }

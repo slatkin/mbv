@@ -22,7 +22,7 @@ fn a_written_book_reads_back_from_the_books_directory() {
     assert!(path.starts_with(dir.join("opds").join("books")));
     assert_eq!(
         path.file_name().and_then(std::ffi::OsStr::to_str),
-        Some("book-1.epub")
+        Some("book-1-834feba16ee53314277b995adfd0538c.epub")
     );
     assert_eq!(
         std::fs::read(&path).expect("the book is readable"),
@@ -140,8 +140,39 @@ fn an_empty_key_still_names_one_file() {
         .put("", BookFormat::Pdf, b"BYTES")
         .expect("the book is cached");
 
-    assert_eq!(path, cache.root().join("_.pdf"));
+    assert_eq!(
+        path,
+        cache.root().join("_-d41d8cd98f00b204e9800998ecf8427e.pdf")
+    );
     assert!(cache.contains("", BookFormat::Pdf));
+
+    remove_dir(&dir);
+}
+
+/// PR #1166 review: the file name sanitized every other character to `_` and
+/// cut the key at `MAX_KEY_CHARS`, so two book ids that only differed there
+/// shared one file and Read opened one book in the other's place.
+#[test]
+fn book_ids_that_sanitize_alike_are_two_cache_entries() {
+    let dir = temp_dir("cache-collision");
+    let cache = BookCache::new(&dir, 1024).expect("the cache opens");
+
+    let slash = cache
+        .put("urn:uuid/1", BookFormat::Epub, b"SLASH")
+        .expect("the first book is cached");
+    let colon = cache
+        .put("urn:uuid:1", BookFormat::Epub, b"COLON")
+        .expect("the second book is cached");
+
+    assert_ne!(slash, colon);
+    assert_eq!(
+        std::fs::read(&slash).expect("the first book is readable"),
+        b"SLASH"
+    );
+    assert_eq!(
+        std::fs::read(&colon).expect("the second book is readable"),
+        b"COLON"
+    );
 
     remove_dir(&dir);
 }
@@ -183,7 +214,12 @@ fn a_file_already_on_disk_is_moved_into_the_cache() {
         .put_file("book-1", BookFormat::Pdf, &source)
         .expect("the downloaded file is cached");
 
-    assert_eq!(path, cache.root().join("book-1.pdf"));
+    assert_eq!(
+        path,
+        cache
+            .root()
+            .join("book-1-834feba16ee53314277b995adfd0538c.pdf")
+    );
     assert_eq!(
         std::fs::read(&path).expect("the book is readable"),
         b"PDF BYTES"

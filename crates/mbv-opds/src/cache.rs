@@ -8,15 +8,22 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::UNIX_EPOCH;
 
+use md5::{Digest, Md5};
+
 use crate::atomic::{TEMPORARY_SUFFIX, temporary_path, write_atomically};
+use crate::hex::hex;
 use crate::{BookFormat, OpdsError};
 
 /// The budget a caller naming none gets: 512 MiB.
 pub const DEFAULT_BOOK_CACHE_BYTES: u64 = 512 * 1024 * 1024;
 
-/// The most key characters a cache file name keeps, leaving room for the
-/// format suffix inside a filesystem's 255-byte name limit.
+/// The most key characters a cache file name keeps, leaving room for the key
+/// digest and the format suffix inside a filesystem's 255-byte name limit.
 const MAX_KEY_CHARS: usize = 128;
+
+/// How many characters the key digest contributes to a cache file name: an MD5
+/// in lowercase hexadecimal.
+const DIGEST_CHARS: usize = 32;
 
 /// Downloaded book files under one directory, holding at most `budget_bytes`
 /// of them.
@@ -336,13 +343,19 @@ fn move_into_place(source: &Path, path: &Path) -> Result<(), OpdsError> {
     }
 }
 
-/// The cache file name a book key and format resolve to.
+/// The cache file name a book key and format resolve to: the sanitized key, the
+/// digest of the whole key, and the format.
 ///
 /// Every character that is not alphanumeric, `-`, or `_` becomes `_`, so a
 /// hostile key can neither leave the cache directory nor name a hidden file,
 /// and a key of nothing at all still names one file.
+///
+/// The sanitized prefix is lossy, so it does not identify a book on its own: it
+/// maps every other character to one `_` and stops at `MAX_KEY_CHARS`. The
+/// digest of the whole key is what keeps two such keys in two files, so a book
+/// the cache reports as present is the one its key names.
 fn file_name(key: &str, format: BookFormat) -> String {
-    let mut name = String::with_capacity(key.len() + 4);
+    let mut name = String::with_capacity(MAX_KEY_CHARS + DIGEST_CHARS + 5);
     for character in key.chars().take(MAX_KEY_CHARS) {
         if character.is_ascii_alphanumeric() || character == '-' || character == '_' {
             name.push(character);
@@ -353,6 +366,8 @@ fn file_name(key: &str, format: BookFormat) -> String {
     if name.is_empty() {
         name.push('_');
     }
+    name.push('-');
+    name.push_str(&hex(&Md5::digest(key.as_bytes())));
     name.push('.');
     name.push_str(format.slug());
     name

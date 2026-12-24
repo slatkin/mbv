@@ -6,6 +6,7 @@ mod cache;
 mod client;
 mod error;
 mod feed;
+mod hex;
 mod kosync;
 mod progress;
 
