@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The local audio output capability gives the GUI Client one Speaker control on its Queue header bar. The control shows and changes the player volume and mute, and it moves mbv's own audio streams to another output device of this machine, so the user never leaves mbv to switch to a device that connected while mbv plays.
+The local audio output capability gives the GUI Client one Speaker control on its Queue footer bar. The control shows and changes the player volume and mute, and it moves mbv's own audio streams to another output device of this machine, so the user never leaves mbv to switch to a device that connected while mbv plays.
 
 ## Related
 
@@ -36,20 +36,20 @@ The local audio output capability gives the GUI Client one Speaker control on it
 
 ## Requirements
 
-### Requirement: The Queue header carries the Speaker control and dropdown
+### Requirement: The Queue footer carries the Speaker control and dropdown
 
-The GUI Client SHALL paint a Speaker control (with no text) at the trailing edge of the Queue header bar, after the filter, on every window, and on no other bar. The control SHALL carry a concise short tooltip through the GUI Client's tooltip framework (`gui-tooltips`). A press on the control SHALL open its dropdown below the icon, and a second press or Esc SHALL close it.
+The GUI Client SHALL paint a Speaker control (icon and chevron, with no text, sharing the window's dropdown trigger style) at the leading edge of the Queue footer bar, first before the video-in-window toggle, on every window, and on no other bar. The control SHALL carry a concise short tooltip through the GUI Client's tooltip framework (`gui-tooltips`). A press on the control SHALL open its dropdown above the control, left-aligned, and a second press or Esc SHALL close it.
 
 #### Scenario: Opening the dropdown
 
 - **GIVEN** the window shows
-- **WHEN** the user presses the Speaker icon on the Queue header bar
-- **THEN** the dropdown opens below the icon with its volume part and its output-device part
+- **WHEN** the user presses the Speaker control on the Queue footer bar
+- **THEN** the dropdown opens above the control with its volume part and its output-device part
 
-#### Scenario: Hovering the Speaker icon
+#### Scenario: Hovering the Speaker control
 
 - **GIVEN** the window shows
-- **WHEN** the pointer rests on the Speaker icon for the tooltip hover delay
+- **WHEN** the pointer rests on the Speaker control for the tooltip hover delay
 - **THEN** the GUI tooltip framework shows the control's short audio-output tooltip
 
 ### Requirement: The dropdown controls the player volume and mute

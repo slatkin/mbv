@@ -703,6 +703,7 @@ button[data-control] {
 	--control-ink: var(--ef-grey2);
 	--control-justify: center;
 	--control-flex: none;
+	--hover-veil: transparent;
 }
 
 [data-control="icon"][data-control-kind="queue-header"]:not(:disabled):hover {
@@ -938,15 +939,17 @@ button[data-control] {
 	--control-glyph-ink: var(--mbv-textMuted);
 }
 
-/* The one dropdown trigger (user request 2026-12-11): the box every dropdown
-   in the window paints — the Queue header's playback target and Queue
-   switcher, and every Library dropdown of either column. The values are the
-   Queue header's own, so the columns paint one dropdown and a new one cannot
-   invent a second shape. A consumer's mark leads the box when it names one;
-   the chevron always trails it. */
+/* The one dropdown trigger (user request 2026-12-11, 2026-12-23): the box
+   every dropdown in the window paints — the Queue header's playback target and
+   Queue switcher, the Queue footer's Speaker control, and every Library
+   dropdown of either column. The values are the Queue header's own, so every
+   bar paints one dropdown and a new one cannot invent a second shape. A
+   consumer's mark leads the box when it names one; the chevron always trails
+   it. */
 :root {
 	--dropdown-height: 26px;
 	--dropdown-padding: 0 8px 0 10px;
+	--dropdown-icon-padding: 0 6px 0 8px;
 	--dropdown-gap: 6px;
 	--dropdown-radius: 6px;
 	--dropdown-fill: var(--ef-bg2);
@@ -960,55 +963,12 @@ button[data-control] {
 	--dropdown-border-open: 1px solid var(--ef-grey0);
 }
 
-/* The Queue header's playback-target control: a bordered dropdown trigger with
-   the output's mark, the host's name, and a chevron, in the local or the
-   remote role. Its box is the one dropdown's, and its name clips where the box
-   ends, so the trigger shrinks with the bar and never moves its own edge. */
-[data-control="pill"][data-control-kind="nav"] {
-	--control-height: var(--dropdown-height);
-	--control-padding: var(--dropdown-padding);
-	--control-gap: var(--dropdown-gap);
-	--control-radius: var(--dropdown-radius);
-	--control-fill: var(--dropdown-fill);
-	--control-border: var(--dropdown-border);
-	--control-ink: var(--mbv-playbackTargetLocalFg);
-	--control-glyph-ink: var(--dropdown-glyph-ink);
-	--control-font-size: var(--dropdown-font-size);
-	--control-font-weight: var(--dropdown-font-weight);
-	--control-flex: 0 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	white-space: nowrap;
-}
-
-[data-control="pill"][data-control-kind="nav"] [data-control-label] {
-	min-width: 0;
-	overflow: hidden;
-	white-space: nowrap;
-}
-
-[data-control="pill"][data-control-kind="nav"][data-control-tone="remote"] {
-	--control-ink: var(--mbv-playbackTargetRemoteFg);
-}
-
-/* The dropdown answers the pointer with the raised fill and the brighter
-   border. The open pair follows this rule, so an open trigger keeps its own
-   fill and border while the pointer crosses it. */
-[data-control="pill"][data-control-kind="nav"]:hover {
-	--control-fill: var(--dropdown-fill-hover);
-	--control-border: var(--dropdown-border-hover);
-}
-
-[data-control="pill"][data-control-kind="nav"][aria-expanded="true"] {
-	--control-fill: var(--dropdown-fill-hover);
-	--control-border: var(--dropdown-border-open);
-}
-
-/* A Library dropdown's trigger: the active choice's label with a trailing
-   chevron, in the one dropdown box, and no leading mark — a list narrows by a
-   word the reader already knows, so no icon earns the room. The label clips
-   where the box ends, so the trigger never moves its own edge. The trigger
-   paints its own pointer and open pairs, so it silences the shared veil. */
+/* The shared dropdown trigger box: playback target (`nav`), Queue switcher
+   (`switcher`), and Library / Speaker dropdowns (`trigger`). Each paints its
+   own pointer and open pairs and silences the shared hover veil so it looks
+   the same in every bar. */
+[data-control="pill"][data-control-kind="nav"],
+[data-control="pill"][data-control-kind="switcher"],
 [data-control="pill"][data-control-kind="trigger"] {
 	--control-height: var(--dropdown-height);
 	--control-padding: var(--dropdown-padding);
@@ -1023,26 +983,66 @@ button[data-control] {
 	--control-flex: 0 1 auto;
 	--hover-veil: transparent;
 	min-width: 0;
-	max-width: 18rem;
 	overflow: hidden;
 	white-space: nowrap;
 }
 
+[data-control="pill"][data-control-kind="nav"] [data-control-label],
+[data-control="pill"][data-control-kind="switcher"] [data-control-label],
 [data-control="pill"][data-control-kind="trigger"] [data-control-label] {
 	min-width: 0;
 	overflow: hidden;
-	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
+/* The dropdown answers the pointer with the raised fill and the brighter
+   border. The open pair follows this rule, so an open trigger keeps its own
+   fill and border while the pointer crosses it. */
+[data-control="pill"][data-control-kind="nav"]:hover,
+[data-control="pill"][data-control-kind="switcher"]:hover,
 [data-control="pill"][data-control-kind="trigger"]:hover {
 	--control-fill: var(--dropdown-fill-hover);
 	--control-border: var(--dropdown-border-hover);
 }
 
+[data-control="pill"][data-control-kind="nav"][aria-expanded="true"],
+[data-control="pill"][data-control-kind="switcher"][aria-expanded="true"],
 [data-control="pill"][data-control-kind="trigger"][aria-expanded="true"] {
 	--control-fill: var(--dropdown-fill-hover);
 	--control-border: var(--dropdown-border-open);
+}
+
+/* Dropdown triggers that lead with a glyph (the Queue header's playback target
+   and switcher, and any icon-only trigger such as the Speaker control or a
+   pinned header dropdown) share the compact icon padding; icon-only triggers
+   never shrink in a crowded bar. */
+[data-control="pill"][data-control-kind="nav"],
+[data-control="pill"][data-control-kind="switcher"],
+[data-control="pill"][data-control-icon-only] {
+	--control-padding: var(--dropdown-icon-padding);
+}
+
+[data-control="pill"][data-control-icon-only] {
+	--control-flex: none;
+}
+
+/* The Queue header's playback-target control: the output's local or remote
+   role tints its label when shown. */
+[data-control="pill"][data-control-kind="nav"] {
+	--control-ink: var(--mbv-playbackTargetLocalFg);
+}
+
+[data-control="pill"][data-control-kind="nav"][data-control-tone="remote"] {
+	--control-ink: var(--mbv-playbackTargetRemoteFg);
+}
+
+/* A Library dropdown's trigger caps its width and clips long labels. */
+[data-control="pill"][data-control-kind="trigger"] {
+	max-width: 18rem;
+}
+
+[data-control="pill"][data-control-kind="trigger"] [data-control-label] {
+	text-overflow: ellipsis;
 }
 
 [data-control="pill"][data-control-kind="badge"] {
@@ -1100,34 +1100,8 @@ button[data-control] {
 	--control-ink: var(--mbv-accent);
 }
 
-/* The Queue header's switcher: the shown queue's name, its slot count in the
-   canvas's chip, and the chevron at its trailing edge, in the one dropdown box.
-   Its own padding leaves the chevron the room the count chip takes, and its
-   pointer and open pairs are the one dropdown's, so an open switcher keeps its
-   fill and border while the pointer crosses it. */
-[data-control="pill"][data-control-kind="switcher"] {
-	--control-height: var(--dropdown-height);
-	--control-padding: 0 6px 0 8px;
-	--control-gap: var(--dropdown-gap);
-	--control-radius: var(--dropdown-radius);
-	--control-fill: var(--dropdown-fill);
-	--control-border: var(--dropdown-border);
-	--control-ink: var(--dropdown-ink);
-	--control-glyph-ink: var(--dropdown-glyph-ink);
-	--control-font-size: var(--dropdown-font-size);
-	--control-font-weight: var(--dropdown-font-weight);
-	--control-flex: 0 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	white-space: nowrap;
-}
-
-[data-control="pill"][data-control-kind="switcher"] [data-control-label] {
-	min-width: 0;
-	overflow: hidden;
-	white-space: nowrap;
-}
-
+/* The Queue header's switcher slot-count chip. The box itself comes from the
+   shared dropdown trigger rule above. */
 [data-control="pill"][data-control-kind="switcher"] [data-control-count] {
 	flex-shrink: 0;
 	padding: 0 4px;
@@ -1138,16 +1112,6 @@ button[data-control] {
 	font-size: 11px;
 	line-height: 16px;
 	font-variant-numeric: tabular-nums;
-}
-
-[data-control="pill"][data-control-kind="switcher"]:hover {
-	--control-fill: var(--dropdown-fill-hover);
-	--control-border: var(--dropdown-border-hover);
-}
-
-[data-control="pill"][data-control-kind="switcher"][aria-expanded="true"] {
-	--control-fill: var(--dropdown-fill-hover);
-	--control-border: var(--dropdown-border-open);
 }
 
 /* The switch: a 44 by 24 track with an 18 px knob, the accent fill while it is
@@ -1561,9 +1525,9 @@ button[data-control] {
 	font-size: 12px;
 }
 
-/* The Queue header: the queue column's own bar, on the `--ef-*` palette, with
-   the box's two-column inset. Every control in it paints its own pointer pair,
-   so the band turns the shared veil off. */
+/* The Queue header: the queue column's own bar, on the `--ef-*` palette. Every
+   control in it paints its own pointer pair, so the band turns the shared veil
+   off. */
 [data-bar="queue-header"] {
 	--bar-height: var(--canvas-queue-header-height);
 	--bar-padding: 0 8px;
@@ -1573,7 +1537,6 @@ button[data-control] {
 	--bar-fill: var(--ef-bg1);
 	--bar-border-bottom: 1px solid var(--ef-bg3);
 	--hover-veil: transparent;
-	margin-inline: calc(var(--mbv-cell-col) * -2);
 }
 
 /* The Settings screen's status line: the canvas's smaller status band. */
@@ -2144,6 +2107,7 @@ button[data-control] {
 	--popup-min-width: auto; /* the card's least width */
 	--popup-max-width: none; /* the card's greatest width */
 	--popup-height: auto; /* the card's height */
+	--popup-max-height: calc(100vh - 16px); /* the card's greatest height */
 	--popup-direction: column; /* the card's children's direction */
 	--popup-align: stretch; /* the card's cross-axis alignment */
 	--popup-justify: flex-start; /* the card's main-axis alignment */
@@ -2171,6 +2135,7 @@ button[data-control] {
 	min-width: var(--popup-min-width);
 	max-width: var(--popup-max-width);
 	height: var(--popup-height);
+	max-height: var(--popup-max-height);
 	display: flex;
 	flex-direction: var(--popup-direction);
 	align-items: var(--popup-align);
@@ -2188,6 +2153,7 @@ button[data-control] {
    Playlist menus. */
 [data-popup='menu'] {
 	--popup-width: 230px;
+	--popup-max-width: calc(100vw - 16px);
 	--popup-padding: 6px;
 	--popup-gap: 2px;
 }
@@ -2197,7 +2163,7 @@ button[data-control] {
 [data-popup='dropdown'] {
 	--popup-top: 34px;
 	--popup-width: 20rem;
-	--popup-max-width: calc(100vw - 48px);
+	--popup-max-width: calc(100vw - 16px);
 }
 
 /* The Global Search scope menu (change `expand-global-search-services` design
@@ -2226,14 +2192,25 @@ button[data-control] {
 	--popup-veil: transparent;
 }
 
+/* The Speaker dropdown anchors to the Queue footer's leading edge, 16 px from
+   the window's left edge, so capping its width at `100vw - 32px` keeps the
+   card inside a narrow pinned Queue view with symmetric margins. */
+[data-popup='chooser'][data-speaker-menu] {
+	--popup-min-width: min(260px, calc(100vw - 32px));
+	--popup-max-width: min(28rem, calc(100vw - 32px));
+}
+
 /* The player panel's track popover: above the panel's content and the queue
-   rows below it, as the stage's top layer paints. */
+   rows below it, as the stage's top layer paints. Anchored to the chip's
+   leading edge (TrackChips leads ChipsAndBadge) and capped to the window width
+   so a narrow pinned window never clips it. */
 [data-popup='popover'] {
 	--popup-top: 100%;
-	--popup-right: 0;
+	--popup-left: 0;
 	--popup-margin-top: 4px;
 	--popup-z: 30;
 	--popup-width: 260px;
+	--popup-max-width: calc(100vw - 16px);
 	--popup-padding: 6px;
 	--popup-gap: 2px;
 	--popup-fill: var(--canvas-popover);
@@ -2249,6 +2226,7 @@ button[data-control] {
 	--popup-right: 0;
 	--popup-bottom: 0;
 	--popup-left: 0;
+	--popup-max-height: none;
 	--popup-direction: row;
 	--popup-align: center;
 	--popup-justify: center;
@@ -2314,13 +2292,16 @@ button[data-control] {
 	--menu-entry-divider-margin: 4px 0; /* the divider's space */
 }
 
-/* The menu's rows: one column, the look's padding and gap. */
+/* The menu's rows: one column, the look's padding and gap. Scrolls within the
+   card's `--popup-max-height` on short viewports so rows never clip off-screen. */
 [data-menu-list] {
 	display: flex;
 	flex-direction: column;
 	padding: var(--menu-list-padding);
 	gap: var(--menu-list-gap);
-	flex: 0 0 auto;
+	flex: 0 1 auto;
+	min-height: 0;
+	overflow-y: auto;
 }
 
 /* One row: the look's box, fill, ink, and face. The hover look is the shared
@@ -2968,7 +2949,6 @@ button:disabled {
 }
 [data-queue-list] .row-hover-host:hover .row-hover-face {
 	--queue-row-pad-end: var(--queue-row-hover-pad-end);
-	--queue-right-col: auto;
 }
 [data-queue-list] .row-hover-host:hover [data-list-title] {
 	--queue-title-tone: var(--ef-fg);

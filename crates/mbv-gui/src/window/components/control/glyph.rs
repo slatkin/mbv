@@ -20,8 +20,8 @@ use crate::bridge::frame::settings::GuiSettingsSection;
 use crate::gui_core::{GuiLibraryIcon, GuiListLayout};
 use crate::window::brand_icons::{TargetBrand, TargetBrandIcon};
 use crate::window::icons::library::{
-    Baby, BookOpen, FileMusic, Film, Flame, Folder, Gamepad2, Ghost, Globe, GraduationCap,
-    Headphones, Layers, ListMusic, Mic, Newspaper, Palette, Plane, Podcast, RadioTower, Star,
+    Baby, BookHeadphones, BookOpen, FileMusic, Film, Flame, Folder, Gamepad2, Ghost, Globe,
+    GraduationCap, Layers, ListMusic, Mic, Newspaper, Palette, Plane, Podcast, RadioTower, Star,
     Trophy, Tv, Video,
 };
 use crate::window::icons::toast::CircleX;
@@ -290,7 +290,7 @@ fn library_glyph(icon: GuiLibraryIcon, paint: GlyphPaint, class: &'static str) -
         GuiLibraryIcon::Music => lucide_glyph(EighthNotes, paint, class),
         GuiLibraryIcon::MusicVideos => lucide_glyph(FileMusic, paint, class),
         GuiLibraryIcon::HomeVideos => lucide_glyph(Video, paint, class),
-        GuiLibraryIcon::Audiobooks => lucide_glyph(Headphones, paint, class),
+        GuiLibraryIcon::Audiobooks => lucide_glyph(BookHeadphones, paint, class),
         GuiLibraryIcon::Books => lucide_glyph(BookOpen, paint, class),
         GuiLibraryIcon::Games => lucide_glyph(Gamepad2, paint, class),
         GuiLibraryIcon::Collections => lucide_glyph(Layers, paint, class),

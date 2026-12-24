@@ -52,6 +52,9 @@ pub struct BarSwitcher {
     pub label: String,
     /// The shown queue's slot count.
     pub count: String,
+    /// Whether the trigger paints only its list glyph and chevron, hiding the
+    /// queue name and slot count (pinned mode).
+    pub icon_only: bool,
     /// Whether the chooser's dropdown paints.
     pub open: bool,
     /// The target the switcher's press sends as a pointer act (design D8,
@@ -81,6 +84,7 @@ impl BarSwitcher {
         Self {
             label: label.into(),
             count: count.into(),
+            icon_only: false,
             open: false,
             target,
             menu_label: "Queue chooser".to_owned(),
@@ -89,6 +93,13 @@ impl BarSwitcher {
             attrs: Vec::new(),
             menu_attrs: Vec::new(),
         }
+    }
+
+    /// The switcher in icon-only form (pinned mode): hides the queue name and
+    /// slot count chip, keeping the list glyph and chevron.
+    #[must_use]
+    pub fn icon_only(self, icon_only: bool) -> Self {
+        Self { icon_only, ..self }
     }
 
     /// The switcher while its chooser paints.
@@ -130,15 +141,23 @@ impl BarSwitcher {
             None,
             false,
         )];
+        if self.icon_only {
+            trigger_attrs.push(Attribute::new("data-tooltip", "Queue chooser", None, false));
+        }
         trigger_attrs.extend(self.attrs);
+        let (label, count) = if self.icon_only {
+            (String::new(), None)
+        } else {
+            (self.label, Some(self.count))
+        };
         let trigger = rsx! {
             Pill {
-                label: self.label,
+                label,
                 kind: PillKind::Switcher,
                 tone: PillTone::Neutral,
                 glyph: Some(ControlGlyph::List),
                 trail: Some(chevron),
-                count: Some(self.count),
+                count,
                 target: Some(self.target),
                 attrs: trigger_attrs,
             }

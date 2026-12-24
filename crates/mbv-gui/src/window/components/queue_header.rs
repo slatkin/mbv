@@ -2,13 +2,11 @@
 //! D7 of `gui-queue-panel-redesign`; BAR BASE's `queue-header` look,
 //! `gui-component-architecture` task 4.12): the 48 px bar over the Queue rows.
 //! It paints one row of controls in the design's order — the playback target
-//! control (user request 2026-11-20), the Queue switcher, the
-//! new-queue control, a spacer, and, at the trailing edge, the filter control,
-//! the video-in-window toggle (design D5 of `toggle-video-in-window`), and then
-//! the Speaker control (user decision 2026-12-06) — and nothing else (spec
-//! `gui-queue-chooser` "The queue header holds the chooser and its controls").
-//! A queue's own rename and close controls belong to its chooser row, so the
-//! bar keeps no room for them.
+//! control (user request 2026-11-20), the Queue switcher, the new-queue
+//! control, a spacer, and, at the trailing edge, the filter control — and
+//! nothing else (the Speaker control and video-in-window toggle live in the
+//! Queue footer, user request 2026-12-23). A queue's own rename and close
+//! controls belong to its chooser row, so the bar keeps no room for them.
 //!
 //! The switcher always paints (design D7): it is not a row of tabs and it does
 //! not wait for a second entry. It carries the list glyph, the shown entry's
@@ -17,8 +15,10 @@
 //! `Default` and keep the cut). The header invents no label of its own: with no
 //! shown entry the name is empty (user decision 2026-12-22). It also carries the
 //! shown queue's slot count, and a chevron that points up while the Queue
-//! chooser's dropdown is open. The count is the shown queue's whole slot
-//! count: the Queue filter narrows the painted rows, never the queue.
+//! chooser's dropdown is open. In pinned mode, both the playback target control
+//! and the switcher paint icons and chevrons only, hiding their text and count
+//! (user request 2026-12-23). The count is the shown queue's whole slot count:
+//! the Queue filter narrows the painted rows, never the queue.
 //!
 //! Every fact the controls paint is the frame's; the filter's text and the
 //! caret are Client-core state (design D4a), so the header holds none. The band
@@ -35,11 +35,6 @@
 //! facts of its own. The title keeps its own clipping, so a long name still
 //! cannot push the controls.
 //!
-//! The Speaker control's card hangs below the band too (design D8 of
-//! `local-audio-output`, spec "The Queue header carries the Speaker control"):
-//! the header sits at the column's top, so the room a card needs is under it,
-//! and the card paints over the queue rows.
-//!
 //! Each control carries a pointer target, and the control and the matching
 //! GUI-only chord run one path. The filter and the new-queue control send their
 //! own act (design D8, task 10.4) naming the target they painted — `filter`,
@@ -51,10 +46,6 @@
 //! they painted, like every other control here: a press on either reaches the
 //! core once, and the press stops at the trigger or the row (design D8). A
 //! row's own rename and close controls belong to the row, not to this bar.
-//!
-//! The video-in-window toggle is the one control here with no chord: it names
-//! its own target and the press runs the Client core's toggle, which flips and
-//! saves `[mpv] video_in_window` and states the route on the local Owner.
 
 use dioxus_native::prelude::*;
 
@@ -65,6 +56,7 @@ use crate::window::components::bar::{Bar, BarFilter, BarIcon, BarLook, BarSlot, 
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
 use crate::window::components::queue_chooser_menu::{QueueChooserMenuState, chooser_entries};
+use crate::window::pin::state::PinState;
 
 /// The props of the Queue header: the summary its controls read, and the Queue
 /// chooser's open fact and rows.
@@ -84,13 +76,15 @@ pub struct QueueHeaderProps {
 }
 
 /// The Queue header: the playback target and the switcher on the leading edge,
-/// the new-queue control beside it, and the filter and the Speaker control at
-/// the trailing edge.
+/// the new-queue control beside it, and the filter control at the trailing
+/// edge.
 #[component]
 pub fn QueueHeader(props: QueueHeaderProps) -> Element {
     // The window's link, the edge a control's press leaves through (design
     // D8). A tree without one sends no act.
     let link = try_consume_context::<CoreLink>();
+    let pin_state = use_hook(try_consume_context::<Signal<PinState>>);
+    let pinned = pin_state.is_some_and(|state| matches!(state.cloned(), PinState::Pinned { .. }));
     let summary = &props.summary;
     let title = summary.header.shown_name.clone();
     let chooser_rows = props
@@ -103,6 +97,7 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
         RegionTarget::Queue(QueueTargetId::QueueChooser),
         chooser_rows,
     )
+    .icon_only(pinned)
     .open(props.chooser_open)
     .row_targets(props.chooser_targets.clone())
     .attrs(vec![
@@ -135,46 +130,8 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
     let filter = BarSlot::Filter(BarFilter::new(
         summary.filter.clone(),
         summary.filter_active,
-        press_act(link.clone(), RegionTarget::Queue(QueueTargetId::Filter)),
+        press_act(link, RegionTarget::Queue(QueueTargetId::Filter)),
     ));
-    // The video-in-window toggle (design D5 of `toggle-video-in-window`): the
-    // click-only control of `[mpv] video_in_window` beside the Speaker
-    // control, and the toggle keeps no chord. It paints only while the frame
-    // carries the fact — `None` is a Client that cannot host video, which
-    // paints no control — and the glyph takes the accent while video plays in
-    // the window, the look's own ink while it plays in the player.
-    let video_in_window = summary.video_in_window.map(|in_window| {
-        BarSlot::Icon(BarIcon {
-            glyph: ControlGlyph::MonitorPlay,
-            label: "Video in window".to_owned(),
-            // The toggle names what a press does now, so its tooltip says the
-            // action rather than the state (design D5 of `gui-tooltips`).
-            tooltip: "Inline video".to_owned(),
-            look: IconButtonLook::QueueHeader,
-            tone: if in_window {
-                IconButtonTone::Accent
-            } else {
-                IconButtonTone::Look
-            },
-            disabled: false,
-            spin: false,
-            onpress: press_act(
-                link.clone(),
-                RegionTarget::Queue(QueueTargetId::ToggleVideoInWindow),
-            ),
-            onsecondary: None,
-            attrs: vec![
-                Attribute::new("data-video-in-window", "", None, false),
-                Attribute::new("aria-pressed", in_window.to_string(), None, false),
-            ],
-        })
-    });
-
-    // The trailing edge in the design's order: the filter, the video-in-window
-    // toggle while the frame carries it, then the Speaker control.
-    let mut trail = vec![filter];
-    trail.extend(video_in_window);
-    trail.push(BarSlot::Speaker);
 
     rsx! {
         Bar {
@@ -185,7 +142,7 @@ pub fn QueueHeader(props: QueueHeaderProps) -> Element {
                 new_queue,
             ],
             spacer: true,
-            trail: trail,
+            trail: vec![filter],
             attrs: vec![Attribute::new("data-queue-header", "", None, false)],
         }
     }

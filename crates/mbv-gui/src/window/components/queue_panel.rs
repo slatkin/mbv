@@ -249,19 +249,14 @@ pub fn QueuePanel() -> Element {
     });
 
     rsx! {
-        // The TUI's queue panel arrangement (the `queue_panel_geometry`
-        // structure), in cell units, with the canvas's queue header inside
-        // the recessed box: the placement spans the full queue column, and
-        // the box (`QueuePanel` fill, with the header row at its top and its
-        // one-row bottom spacer) sits two columns inside it —
-        // `queue_list_box` insets from `placement.x + 2`, the same +2 columns
-        // the playback band's `queue_panel_inset` sits at, so every band edge
-        // aligns. The canvas footer line below the box is `QueueFooter`'s.
+        // The queue panel spans the full queue column, with the header row at
+        // its top, the rows beneath it, and the one-row bottom spacer. The
+        // canvas footer line below the box is `QueueFooter`'s.
         div {
             class: "flex h-full flex-col",
             div {
                 class: "relative flex min-h-0 flex-1 flex-col",
-                style: "margin-inline: calc(var(--mbv-cell-col) * 2); background: {box_background};",
+                style: "background: {box_background};",
                 "data-queue-box": "",
                 // The Queue zone (`gui-pointer-target-interaction` D1): the
                 // header, the filter, and the rows. The footer band under the
@@ -302,7 +297,7 @@ pub fn QueuePanel() -> Element {
                         look: MenuLook::RowActions,
                         placement: PopupPlacement {
                             top: Some(menu_top.unwrap_or_default()),
-                            right: Some("var(--mbv-cell-col)".to_owned()),
+                            right: Some("8px".to_owned()),
                             ..PopupPlacement::default()
                         },
                         entries,

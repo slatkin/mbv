@@ -35,7 +35,7 @@ pub enum GuiLibraryIcon {
     /// A Home videos library: the `homevideos` collection type, and Lucide
     /// `video`.
     HomeVideos,
-    /// An Audiobooks library, and Lucide `headphones`.
+    /// An Audiobooks library, and Lucide `book-headphones`.
     Audiobooks,
     /// A Books library: the `books` collection type, and Lucide `book-open`.
     Books,
@@ -268,7 +268,7 @@ impl GuiLibraryIcon {
             Self::Music => "music",
             Self::MusicVideos => "file-music",
             Self::HomeVideos => "video",
-            Self::Audiobooks => "headphones",
+            Self::Audiobooks => "book-headphones",
             Self::Books => "book-open",
             Self::Games => "gamepad-2",
             Self::Collections => "layers",

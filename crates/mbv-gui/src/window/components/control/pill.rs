@@ -120,25 +120,13 @@ const CHIP_GLYPH: GlyphPaint = GlyphPaint {
     stroke: 2.0,
 };
 
-/// The nav pill's leading mark.
-const NAV_GLYPH: GlyphPaint = GlyphPaint {
-    size: 16,
-    stroke: 2.0,
-};
-
-/// The nav pill's trailing chevron.
-const CHEVRON_GLYPH: GlyphPaint = GlyphPaint {
-    size: 12,
-    stroke: 2.0,
-};
-
-/// The switcher's leading mark and its trailing chevron: the box the Queue
-/// header's own button gave them.
-const SWITCHER_GLYPH: GlyphPaint = GlyphPaint {
+/// The dropdown trigger's leading mark and trailing chevron: the one box every
+/// dropdown in the Queue header, Queue footer, and Library bars paints.
+const DROPDOWN_GLYPH: GlyphPaint = GlyphPaint {
     size: 14,
     stroke: 1.6,
 };
-const SWITCHER_CHEVRON_GLYPH: GlyphPaint = GlyphPaint {
+const DROPDOWN_CHEVRON_GLYPH: GlyphPaint = GlyphPaint {
     size: 12,
     stroke: 1.6,
 };
@@ -146,12 +134,9 @@ const SWITCHER_CHEVRON_GLYPH: GlyphPaint = GlyphPaint {
 /// The paint a kind gives its leading glyph.
 fn glyph_paint(kind: PillKind, glyph: ControlGlyph) -> GlyphPaint {
     match kind {
-        // The nav pill's mark leads the Queue header's trigger in the box the
-        // control carried before the pill painted it.
-        PillKind::Nav => NAV_GLYPH,
-        // The switcher's list mark keeps the smaller box the header's own button
-        // gave it.
-        PillKind::Switcher => SWITCHER_GLYPH,
+        // Every dropdown trigger shares one leading glyph box so the playback
+        // target, Queue chooser, and Speaker controls align in both bars.
+        PillKind::Nav | PillKind::Switcher | PillKind::Trigger => DROPDOWN_GLYPH,
         // The Play triangle is its fill alone: the Hero's Play has never
         // carried a stroke.
         PillKind::Action => match glyph {
@@ -217,14 +202,18 @@ pub fn Pill(props: PillProps) -> Element {
         current: false,
         cursor: false,
     };
-    let attrs = face.attrs(props.attrs);
+    let icon_only = props.label.is_empty() && props.count.is_none() && props.glyph.is_some();
+    let mut attrs = face.attrs(props.attrs);
+    if icon_only {
+        attrs.push(Attribute::new("data-control-icon-only", "", None, false));
+    }
     let glyph = props
         .glyph
         .map(|glyph| glyph_box(glyph.paint(glyph_paint(kind, glyph), "")));
     let trail = props.trail.map(|trail| {
         let paint = match kind {
-            PillKind::Switcher => SWITCHER_CHEVRON_GLYPH,
-            _ => CHEVRON_GLYPH,
+            PillKind::Nav | PillKind::Switcher | PillKind::Trigger => DROPDOWN_CHEVRON_GLYPH,
+            _ => CHIP_GLYPH,
         };
         glyph_box(trail.paint(paint, ""))
     });

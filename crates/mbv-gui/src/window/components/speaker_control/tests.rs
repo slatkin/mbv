@@ -1,9 +1,10 @@
-//! Headless painted-structure tests of the Queue header's Speaker control and
-//! its dropdown (task 5.1 and 5.2 of `local-audio-output`, design D8): the icon
-//! on the header bar with its availability's tooltip, and the card's heading,
-//! volume range row, mute row, separator, and device rows with their checked,
+//! Headless painted-structure tests of the Queue footer's Speaker control and
+//! its dropdown (task 5.1 and 5.2 of `local-audio-output`, design D8, moved to
+//! the Queue footer on user request 2026-12-23): the dropdown trigger on the
+//! footer's leading edge with its tooltip, and the card's heading, volume range
+//! row, mute row, separator, and device rows with their checked,
 //! system-default, cursor, and disabled facts. The fixture mounts the real Queue
-//! header under a window root of the window's own press, so one test presses the
+//! footer under a window root of the window's own press, so one test presses the
 //! value field and the rest read the painted tree. No test opens a window or
 //! reaches `PipeWire`.
 
@@ -18,13 +19,12 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use mbv_client_core::AudioOutputAvailability;
 
 use crate::bridge::frame::overlay::GuiOverlayFrame;
-use crate::bridge::frame::queue::{GuiQueueHeaderFacts, GuiQueueSummary};
 use crate::bridge::frame::speaker::{
     GuiSpeaker, GuiSpeakerControl, GuiSpeakerRow, GuiSpeakerRowKind, GuiSpeakerRowMarks,
 };
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
-use crate::window::components::queue_header::QueueHeader;
+use crate::window::components::queue_footer::QueueFooter;
 use crate::window::input::f32_from_f64;
 use crate::window::sections::Sections;
 use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
@@ -60,8 +60,9 @@ struct FixtureProps {
     author_css: Option<&'static str>,
 }
 
-/// The root: the section stores and the link, around the Queue header.
-fn header_app(props: FixtureProps) -> Element {
+/// The root: the section stores and the link, around the Queue footer seated
+/// at the bottom of the column so the upward-opening dropdown lands inside it.
+fn footer_app(props: FixtureProps) -> Element {
     let FixtureProps {
         sender,
         handle,
@@ -79,41 +80,17 @@ fn header_app(props: FixtureProps) -> Element {
         }
         // The window root's press (`gui-component-architecture` design D9): a
         // press no control claimed sends the outside press that closes the open
-        // overlay. The size gives the header, at the column's top, the free
-        // space below it that the card needs, so the card that opens downward
+        // overlay. The size gives the footer, at the column's floor, the free
+        // space above it that the card needs, so the card that opens upward
         // lands inside the window.
         div {
-            style: "width: {width_px}px; height: 700px;",
+            style: "width: {width_px}px; height: 700px; display: flex; flex-direction: column; justify-content: flex-end;",
             onpointerdown: move |_event: PointerEvent| link.outside_press(),
-            QueueHeader {
-                summary: summary(),
-                chooser_open: false,
-                chooser_state: None,
-                chooser_targets: Vec::new(),
+            QueueFooter {
+                library_visible: false,
+                pinned: false,
             }
         }
-    }
-}
-
-/// The queue summary the header reads: `Default` with two slots left. The
-/// Speaker control reads none of it, and the header's other controls need
-/// facts, never a live queue.
-fn summary() -> GuiQueueSummary {
-    GuiQueueSummary {
-        remaining: 2,
-        next_title: None,
-        tail_secs: Some(43 * 60),
-        filter: String::new(),
-        filter_active: false,
-        total_secs: 9 * 60 * 60,
-        total_partial: false,
-        marked_secs: None,
-        marked_partial: false,
-        video_in_window: None,
-        header: GuiQueueHeaderFacts {
-            shown_name: "Default".to_owned(),
-            shown_len: 26,
-        },
     }
 }
 
@@ -167,7 +144,7 @@ impl Fixture {
         }
         let mut doc = DioxusDocument::new(
             VirtualDom::new_with_props(
-                header_app,
+                footer_app,
                 FixtureProps {
                     sender,
                     handle: Rc::clone(&handle),
@@ -386,23 +363,33 @@ fn remote_speaker() -> GuiSpeaker {
     }
 }
 
-/// Spec "The Queue header carries the Speaker control": the header paints
-/// exactly one control, at its trailing edge, and no other bar paints one.
+/// Spec "The Queue footer carries the Speaker control and dropdown" and user
+/// request 2026-12-23: the footer paints one Speaker dropdown trigger at its
+/// leading edge in the shared icon-only dropdown pill style.
 #[test]
-fn the_queue_header_paints_one_speaker_control() {
+fn the_queue_footer_paints_one_speaker_dropdown_control() {
     let fixture = Fixture::new(AudioOutputAvailability::Local {
         current_device: Some("FiiO K7".to_owned()),
     });
 
     assert_eq!(
-        fixture.count("[data-queue-header] [data-bar-trail] [data-speaker-control]"),
+        fixture.count("[data-footer-line] [data-bar-lead] [data-speaker-control]"),
         1,
-        "the header's trailing edge carries the control"
+        "the footer's leading edge carries the control"
     );
     assert_eq!(
         fixture.count("[data-speaker-control]"),
         1,
-        "the header paints the window's only control"
+        "the footer paints the window's only control"
+    );
+    assert!(
+        fixture.presents("[data-speaker-control][data-control=\"pill\"][data-control-icon-only]"),
+        "the Speaker control shares the icon-only dropdown pill style"
+    );
+    assert_eq!(
+        fixture.count("[data-speaker-control] [data-control-glyph]"),
+        2,
+        "the Speaker pill paints its speaker icon and trailing chevron"
     );
 }
 
@@ -588,15 +575,11 @@ fn the_remote_dropdown_paints_disabled_device_rows_under_the_place_it_plays() {
     }
 }
 
-/// Review defect of PR 1097, and the Queue header decision of 2026-12-06: the
-/// chooser look sets `--popup-top: calc(100% + 4px)` and `--popup-left: 0`, and
-/// `[data-popup]` consumes all four edges, so a placement must name each edge
-/// it wants. The placement puts the card's top one gap below the anchor, resets
-/// `left` to `auto` so the measured `right` wins, and resets `bottom` to `auto`
-/// so the card sizes to its rows. The card then lies below the anchor with its
-/// trailing edge at the control, inside the window.
+/// User request 2026-12-23: the Speaker control leads the Queue footer at the
+/// column's floor, so its dropdown opens upward above the control with its
+/// leading edge flush with the anchor's left edge.
 #[test]
-fn the_card_opens_below_the_control_within_the_window() {
+fn the_card_opens_above_the_control_within_the_window() {
     let availability = AudioOutputAvailability::Local {
         current_device: Some("FiiO K7".to_owned()),
     };
@@ -609,16 +592,16 @@ fn the_card_opens_below_the_control_within_the_window() {
         Some(GuiOverlayFrame::SpeakerDropdown(local_speaker(3))),
     );
 
-    let (menu_x, menu_y, menu_w, _) = fixture.rect_of("[data-speaker-menu]");
-    let (anchor_x, anchor_y, anchor_w, anchor_h) = fixture.rect_of("[data-speaker-anchor]");
+    let (menu_x, menu_y, _, menu_h) = fixture.rect_of("[data-speaker-menu]");
+    let (anchor_x, anchor_y, _, _) = fixture.rect_of("[data-speaker-anchor]");
 
     assert!(
-        menu_y >= anchor_y + anchor_h - 0.5,
-        "the card's top edge ({menu_y}) must sit at or below the anchor's bottom ({anchor_y} + {anchor_h})"
+        menu_y + menu_h <= anchor_y + 0.5,
+        "the card's bottom edge ({menu_y} + {menu_h}) must sit at or above the anchor's top ({anchor_y})"
     );
     assert!(
-        (menu_x + menu_w - (anchor_x + anchor_w)).abs() <= 0.5,
-        "the card's trailing edge ({menu_x} + {menu_w}) must sit flush with the anchor's right edge ({anchor_x} + {anchor_w}), not at its left"
+        (menu_x - anchor_x).abs() <= 0.5,
+        "the card's leading edge ({menu_x}) must sit flush with the anchor's left edge ({anchor_x})"
     );
 }
 

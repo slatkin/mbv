@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The window video route capability gives the GUI Client a Queue header toggle for playing local video inside the GUI window instead of an external `mpv` window, and hands off an active local video playback run seamlessly between the two hosts when toggled.
+The window video route capability gives the GUI Client a Queue footer toggle for playing local video inside the GUI window instead of an external `mpv` window, and hands off an active local video playback run seamlessly between the two hosts when toggled.
 
 ## Related
 
@@ -27,26 +27,26 @@ The window video route capability gives the GUI Client a Queue header toggle for
 
 ## Requirements
 
-### Requirement: The Queue header carries the video-in-window toggle
+### Requirement: The Queue footer carries the video-in-window toggle
 
-The GUI Client SHALL show a pointer-only video-in-window toggle on the trailing edge of the Queue header bar, beside the Speaker control, when the Wayland compositor supports the window video route, and SHALL omit it otherwise. The control SHALL reflect `[mpv] video_in_window`, carry no keyboard chord, and persist changes to configuration across launches.
+The GUI Client SHALL show a pointer-only video-in-window toggle on the leading edge of the Queue footer bar, immediately after the Speaker control, when the Wayland compositor supports the window video route, and SHALL omit it otherwise. The control SHALL reflect `[mpv] video_in_window`, carry no keyboard chord, and persist changes to configuration across launches.
 
 #### Scenario: Toggle shown on a supported Wayland compositor
 
 - **GIVEN** the GUI window runs on a Wayland compositor that supports the window video route
-- **WHEN** the Queue header paints
-- **THEN** the trailing edge shows the video-in-window toggle reflecting the current `video_in_window` setting
+- **WHEN** the Queue footer paints
+- **THEN** the leading edge shows the video-in-window toggle after the Speaker control, reflecting the current `video_in_window` setting
 
 #### Scenario: Toggle hidden when the compositor lacks route support
 
 - **GIVEN** the GUI window's route support probe failed
-- **WHEN** the Queue header paints
+- **WHEN** the Queue footer paints
 - **THEN** no video-in-window toggle is shown
 
 #### Scenario: Toggle persists across launches
 
 - **GIVEN** `video_in_window` is off
-- **WHEN** the user activates the Queue header toggle
+- **WHEN** the user activates the Queue footer toggle
 - **THEN** `video_in_window` turns on and is saved to configuration
 
 ### Requirement: Toggling during an active local video hands off playback to the other host
@@ -119,7 +119,7 @@ When the Owner withdraws a run's core request before the route holder answers it
 
 ### Requirement: Toggling does not interrupt non-video, stopped, or remote playback
 
-When the user activates the Queue header toggle while playback is stopped, while a local audio-only item is playing (including when `show_audio_window` is on), or while a remote playback output (Cast receiver or Emby Session) is active, the Owner SHALL update the window video route for future local video runs and SHALL NOT stop or restart current playback.
+When the user activates the Queue footer toggle while playback is stopped, while a local audio-only item is playing (including when `show_audio_window` is on), or while a remote playback output (Cast receiver or Emby Session) is active, the Owner SHALL update the window video route for future local video runs and SHALL NOT stop or restart current playback.
 
 #### Scenario: Toggle while an audio item plays locally
 
