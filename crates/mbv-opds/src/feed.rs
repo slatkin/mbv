@@ -129,6 +129,17 @@ impl BookFormat {
             Self::Pdf => 2,
         }
     }
+
+    /// The lowercase name the format is cached under and identified by:
+    /// `epub`, `cbz`, or `pdf`.
+    #[must_use]
+    pub fn slug(&self) -> &'static str {
+        match self {
+            Self::Epub => "epub",
+            Self::Cbz => "cbz",
+            Self::Pdf => "pdf",
+        }
+    }
 }
 
 /// An `OpenSearch` 1.1 description's Atom search template.

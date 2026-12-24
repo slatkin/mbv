@@ -9,8 +9,10 @@ use rstest::rstest;
 mod opds {
     use super::*;
 
+    mod cache;
     mod client;
     mod kosync;
+    mod progress;
 }
 
 /// The feed URL every fixture resolves its relative hrefs against, so its
