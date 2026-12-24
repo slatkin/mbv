@@ -36,20 +36,24 @@ pub(in crate::app) const EMBY_SEARCH_REQUEST_HITS: usize = 100;
 /// A series' child — an episode, a season — answers only when the query names it
 /// itself ([`matched_by_own_name`]): Emby matches such a row on its series' name
 /// too, so one matching show would otherwise fill the group with every episode
-/// under it, each row painting the show's title again.
+/// under it, each row painting the show's title again. An item the answer lists
+/// twice lands once, so no two rows carry one `GuiRowKey` (PR 1165 review).
 #[must_use]
 pub(in crate::app) fn map_emby_search_hits(
     items: Vec<EmbyItem>,
     query: &str,
 ) -> Vec<GlobalSearchHit> {
     let query = query.trim().to_lowercase();
-    items
-        .into_iter()
-        .filter(|item| is_navigable_type(&item.item_type))
-        .filter(|item| matched_by_own_name(item, &query))
-        .take(MAX_HITS_PER_SERVICE)
-        .map(|item| emby_hit(&item))
-        .collect()
+    let mut hits = dedupe(
+        items
+            .into_iter()
+            .filter(|item| is_navigable_type(&item.item_type))
+            .filter(|item| matched_by_own_name(item, &query))
+            .map(|item| emby_hit(&item))
+            .collect(),
+    );
+    hits.truncate(MAX_HITS_PER_SERVICE);
+    hits
 }
 
 /// Whether `item` answers `query` (already trimmed and lowercased) by a name of

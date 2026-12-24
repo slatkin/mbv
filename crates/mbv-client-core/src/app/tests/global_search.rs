@@ -305,6 +305,18 @@ fn emby_search_drops_an_episode_its_series_name_alone_matched() {
     assert_eq!(keys, ["emby:series-1", "emby:ep-2"]);
 }
 
+/// Contract (design D3, PR 1165 review): an item the answer lists twice lands
+/// once, so two rows never carry one `GuiRowKey`.
+#[test]
+fn emby_search_keeps_one_row_per_item() {
+    let movie = emby_item("movie-1", "Blue Train", "Movie");
+
+    let hits = map_emby_search_hits(vec![movie.clone(), movie], "blue");
+
+    let keys: Vec<&str> = hits.iter().map(|hit| hit.key.as_str()).collect();
+    assert_eq!(keys, ["emby:movie-1"]);
+}
+
 // ── Audiobookshelf ───────────────────────────────────────────────────────
 
 fn abs_book(id: &str, title: &str, author: Option<&str>) -> AudiobookshelfBook {
