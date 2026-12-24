@@ -105,13 +105,13 @@ pub(super) enum SlotScreen {
 /// until the reader tree lands (task 8.2), which opens it and toggles its
 /// focus.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(super) struct ReaderSlot {
+pub(crate) struct ReaderSlot {
     /// Whether the reader holds the Library panel's slot.
-    pub(super) open: bool,
+    pub(crate) open: bool,
     /// Whether focus mode is on. Only meaningful while `open`:
     /// [`ReaderSlot::focus`] reads both, so a stale focus cannot hide the
     /// Queue once the reader closes.
-    pub(super) focus_mode: bool,
+    pub(crate) focus_mode: bool,
 }
 
 impl ReaderSlot {
@@ -127,7 +127,7 @@ impl ReaderSlot {
 
     /// Whether the reader takes the Library panel's slot.
     #[must_use]
-    pub(super) fn shows(self) -> bool {
+    pub(crate) fn shows(self) -> bool {
         self.open
     }
 

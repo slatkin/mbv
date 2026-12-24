@@ -1,13 +1,16 @@
 //! The reader's key routing (task 8.3, design D9 of `add-opds-ebook-reader`):
-//! the window's reader step runs before the Library panel's steps while a book
-//! is open, so a reader key acts on the reader and no Queue or Library shortcut
-//! sees it — and a window with no book open routes every key as it did.
+//! the window's reader step runs before the Library panel's steps while the
+//! reader's slot shows, so a reader key acts on the reader and no Queue or
+//! Library shortcut sees it — and a window with the reader closed routes every
+//! key as it did.
 //!
 //! The routing is the window's ([`route_reader_key`], which the root's key router
-//! runs ahead of the Library steps), and the state it moves is the one the reader
-//! paints ([`ReaderKeys`]). The tests read both directly, so a contract pins what
-//! a key does to the reader without mounting the window; the core's own routing,
-//! which the reader must not shadow, is pinned through the GUI entry.
+//! runs ahead of the Library steps), the gate the slot that paints the reader
+//! decides ([`reader_step`]), and the state it moves is the one the reader
+//! paints ([`ReaderKeys`]). The tests read all three directly, so a contract
+//! pins what a key does to the reader without mounting the window; the core's
+//! own routing, which the reader must not shadow, is pinned through the GUI
+//! entry.
 
 use mbv_client_core::{make_app_stub, transport_client_capabilities};
 use mbv_config::{PageFitMode, ReaderSettings, ReaderTheme};
@@ -16,6 +19,8 @@ use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
 use super::gui_key;
 use crate::bridge::keys::{DomKey, DomModifiers};
 use crate::gui_core::GuiCore;
+use crate::window::app::key_router::reader_step;
+use crate::window::app::render::ReaderSlot;
 use crate::window::components::reader::{
     ReaderKeys, ReaderLayout, ReaderRequest, ReadingPosition, ScrollStep, route_reader_key,
 };
@@ -466,4 +471,102 @@ fn the_toolbar_and_the_keys_move_one_state() {
 
     assert!(keys.toggle_focus(), "the focus toggle turns focus on");
     assert!(keys.focus);
+}
+
+// Regression (design D7 and D9 of `add-opds-ebook-reader`): a screen that
+// supersedes the reader writes `ReaderSlot::default` through
+// `use_reader_reset`, so the reader stops painting while the core keeps the book
+// it opened — only an explicit Close clears that. The gate asked the core's
+// book, so it went on swallowing every key: destination digits, `/`, the list
+// arrows, `Esc`, every core keybind, with no reader on screen. The slot's
+// `shows()` is the fact, so the reset hands the keys back.
+#[test]
+fn a_superseding_screen_hands_the_readers_keys_back() {
+    // The slot a screen that supersedes the reader leaves behind.
+    let superseded = ReaderSlot::default();
+
+    // The book is still loaded in the reader's state, and every key is the
+    // window's again.
+    let mut keys = state(ReaderLayout::Epub, 3);
+    let before = keys.clone();
+    for name in [
+        "Escape",
+        "j",
+        "k",
+        "f",
+        "t",
+        "/",
+        "[",
+        "]",
+        "1",
+        "ArrowDown",
+    ] {
+        assert_eq!(
+            reader_step(&key(name), superseded, &mut keys),
+            None,
+            "{name} was swallowed with no reader on screen"
+        );
+    }
+    assert_eq!(before, keys, "no key moved a reader that paints nothing");
+
+    // And the Library is the key's again: the core's own `/` runs.
+    let mut core = GuiCore::new(make_app_stub());
+    core.app
+        .set_client_capabilities_for_test(transport_client_capabilities());
+    gui_key(&mut core, KeyEvent::new(Key::Char('/'), KeyModifiers::NONE));
+    assert!(
+        core.app.queue_filter_active(),
+        "the Library took the key back"
+    );
+}
+
+// The gate's other half (design D9): a slot that shows takes the reader's keys,
+// and the Queue and Library steps never see them.
+#[test]
+fn the_reader_takes_the_keys_while_its_slot_shows() {
+    let showing = ReaderSlot {
+        open: true,
+        focus_mode: false,
+    };
+
+    let mut keys = state(ReaderLayout::Epub, 3);
+    assert_eq!(
+        reader_step(&key("j"), showing, &mut keys),
+        Some(KeyOutcome::Handled)
+    );
+    assert_eq!(
+        keys.request,
+        Some(ReaderRequest::Scroll(ScrollStep::Line(1))),
+        "the key moved the reader, not the Queue"
+    );
+
+    // A key the reader binds nothing to stays the reader's: `/` never opens the
+    // Library's field behind it.
+    assert_eq!(
+        reader_step(&key("/"), showing, &mut keys),
+        Some(KeyOutcome::Handled),
+        "the reader consumed the key it does not bind"
+    );
+}
+
+// The gate reads the slot's `shows()`, never the book: a slot that stops showing
+// the reader takes no key, whatever the core still holds and whatever focus the
+// reader left behind.
+#[test]
+fn a_closed_slot_passes_the_keys_with_a_book_loaded() {
+    let closed = ReaderSlot {
+        open: false,
+        focus_mode: true,
+    };
+
+    let mut keys = state(ReaderLayout::Pages, 3);
+    let before = keys.clone();
+    for name in ["Escape", "j", "ArrowRight", "/", "0"] {
+        assert_eq!(
+            reader_step(&key(name), closed, &mut keys),
+            None,
+            "{name} was swallowed with no reader on screen"
+        );
+    }
+    assert_eq!(before, keys, "no key moved a reader that paints nothing");
 }

@@ -608,7 +608,7 @@ pub fn App() -> Element {
                     menu_anchor,
                     arrangement,
                     mini_browse,
-                    KeyStores { pointer: pointer_target, reader: reader_keys },
+                    KeyStores { pointer: pointer_target, reader: reader_keys, reader_slot },
                 );
                 input::on_keydown(&event, &router, &key_link);
             },
@@ -788,11 +788,11 @@ pub fn App() -> Element {
 
 mod drag;
 mod drain;
-mod key_router;
+pub(crate) mod key_router;
 mod pinned_pick;
 mod pointer;
 mod reader_wiring;
-mod render;
+pub(crate) mod render;
 mod reset;
 pub mod views;
 
