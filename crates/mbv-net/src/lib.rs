@@ -98,12 +98,13 @@ pub enum HttpService {
     Audiobookshelf,
     Feeds,
     Subsonic,
+    Opds,
 }
 
 impl HttpService {
     /// The lowercase service name as it appears in log fields
     /// (`service=emby`, `service=audiobookshelf`, `service=feeds`,
-    /// `service=subsonic`).
+    /// `service=subsonic`, `service=opds`).
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
@@ -111,6 +112,7 @@ impl HttpService {
             Self::Audiobookshelf => "audiobookshelf",
             Self::Feeds => "feeds",
             Self::Subsonic => "subsonic",
+            Self::Opds => "opds",
         }
     }
 }

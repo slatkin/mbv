@@ -26,4 +26,5 @@ tracing.workspace = true
 ureq.workspace = true
 
 [dev-dependencies]
+mbv-net = { path = "../mbv-net", features = ["test"] }
 rstest.workspace = true

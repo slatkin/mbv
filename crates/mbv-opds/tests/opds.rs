@@ -6,6 +6,13 @@ use mbv_opds::{
 };
 use rstest::rstest;
 
+mod opds {
+    use super::*;
+
+    mod client;
+    mod kosync;
+}
+
 /// The feed URL every fixture resolves its relative hrefs against, so its
 /// directory is `https://catalog.example.org/opds/`.
 const FEED_URL: &str = "https://catalog.example.org/opds/new";
@@ -440,4 +447,34 @@ fn a_relative_feed_url_is_an_invalid_url_error() {
 )]
 fn error_messages_are_sensible(#[case] error: OpdsError, #[case] expected: &str) {
     assert_eq!(error.to_string(), expected);
+}
+
+/// The name of the [`OpdsError`] variant `error` is, for `#[case]` tables that
+/// compare classifications without a `PartialEq` on the error.
+fn error_kind(error: &OpdsError) -> &'static str {
+    match error {
+        OpdsError::Http { .. } => "http",
+        OpdsError::Unauthorized => "unauthorized",
+        OpdsError::Forbidden => "forbidden",
+        OpdsError::NotFound => "not found",
+        OpdsError::ServiceUnavailable => "service unavailable",
+        OpdsError::Xml { .. } => "xml",
+        OpdsError::Io(_) => "io",
+        OpdsError::InvalidUrl { .. } => "invalid url",
+        OpdsError::Json { .. } => "json",
+    }
+}
+
+/// A fresh directory under the system temporary directory for one named
+/// test's files, emptied first so a rerun never inherits a stale one.
+fn temp_dir(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("mbv-opds-{}-{name}", std::process::id()));
+    let _removed = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("the temp directory is created");
+    dir
+}
+
+/// Removes one test's temp directory and everything in it.
+fn remove_dir(dir: &std::path::Path) {
+    std::fs::remove_dir_all(dir).expect("the temp directory is removed");
 }
