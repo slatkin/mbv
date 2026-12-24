@@ -1,0 +1,22 @@
+[package]
+name = "mbv-ebook"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Ebook and comic container reading for mbv."
+readme = "../../README.md"
+
+[lints]
+workspace = true
+
+[dependencies]
+hayro.workspace = true
+hayro-syntax.workspace = true
+image.workspace = true
+quick-xml.workspace = true
+tracing.workspace = true
+zip.workspace = true
