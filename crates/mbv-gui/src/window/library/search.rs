@@ -27,7 +27,7 @@ use std::time::Duration;
 use dioxus_native::prelude::*;
 use mbv_ui_model::search_sidebar::{SearchScope, SearchService};
 
-use crate::bridge::frame::list::{GuiListFrame, GuiRowRole};
+use crate::bridge::frame::list::{GuiListFrame, GuiListRowFrame, GuiRowRole};
 use crate::bridge::library::GuiLibraryCommand;
 use crate::window::clock::TimerId;
 
@@ -374,18 +374,19 @@ impl LibraryState {
         let Some(search) = search else {
             return;
         };
-        let leaves = || {
-            search
-                .rows
-                .iter()
-                .filter(|row| row.role == GuiRowRole::Leaf)
-        };
-        let count = leaves().count();
-        if count == 0 {
+        let leaves: Vec<&GuiListRowFrame> = search
+            .rows
+            .iter()
+            .filter(|row| row.role == GuiRowRole::Leaf)
+            .collect();
+        if leaves.is_empty() {
             return;
         }
+        let count = leaves.len();
         let held = self.search.peek().highlight.clone();
-        let at = leaves().position(|row| Some(row.key.as_str()) == held.as_deref());
+        let at = leaves
+            .iter()
+            .position(|row| Some(row.key.as_str()) == held.as_deref());
         let next = match at {
             None => {
                 if step > 0 {
@@ -403,7 +404,7 @@ impl LibraryState {
                 moved.min(count - 1)
             }
         };
-        if let Some(row) = leaves().nth(next) {
+        if let Some(row) = leaves.get(next) {
             self.set_search_highlight(Some(row.key.as_str().to_owned()));
         }
     }
