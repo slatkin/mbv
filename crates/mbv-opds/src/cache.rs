@@ -95,6 +95,45 @@ impl BookCache {
         Ok(path)
     }
 
+    /// Moves a file already on disk into the cache and returns the file it
+    /// landed in, evicting least recently used entries until the directory fits
+    /// the budget.
+    ///
+    /// The source is renamed into place when it shares a filesystem with the
+    /// cache, and copied beside the real path and renamed over it when it does
+    /// not, so a download of any size never passes through memory and a short
+    /// copy never leaves a truncated book the cache counts as a hit. The source
+    /// file is gone once this returns `Ok`.
+    ///
+    /// The book just moved in is never evicted by its own write, even when it
+    /// alone is larger than the budget: the caller gets the file it asked for.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`OpdsError::Io`] when the cache directory or the file cannot be
+    /// written, when the source cannot be moved or copied, or when an entry
+    /// cannot be evicted.
+    pub fn put_file(
+        &self,
+        key: &str,
+        format: BookFormat,
+        source: &Path,
+    ) -> Result<PathBuf, OpdsError> {
+        let path = self.path(key, format);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        move_into_place(source, &path)?;
+        let name = file_name(key, format);
+        // The index is taken once across both the stamp and the eviction it
+        // rules, as [`BookCache::put`] does: the bytes are already on disk, so
+        // the move itself stays outside the lock.
+        let mut usage = self.usage();
+        usage.touch(&name);
+        self.evict(&usage.stamps, &name)?;
+        Ok(path)
+    }
+
     /// The file holding this book, when the cache has it, counted as an access
     /// so eviction keeps it longer.
     #[must_use]
@@ -278,6 +317,27 @@ fn written_millis(metadata: &std::fs::Metadata) -> u64 {
         .map_or(0, |since| {
             u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
         })
+}
+
+/// Moves `source` onto `path`: by rename when the two share a filesystem, and by
+/// a copy through a sibling temp file when they do not, so a reader sees the
+/// previous book or the whole new one, never half a download.
+fn move_into_place(source: &Path, path: &Path) -> Result<(), OpdsError> {
+    if std::fs::rename(source, path).is_ok() {
+        return Ok(());
+    }
+    let temporary = temporary_path(path);
+    let copied = std::fs::copy(source, &temporary).and_then(|_| std::fs::rename(&temporary, path));
+    match copied {
+        Ok(()) => {
+            let _ = std::fs::remove_file(source);
+            Ok(())
+        }
+        Err(error) => {
+            let _ = std::fs::remove_file(&temporary);
+            Err(OpdsError::Io(error))
+        }
+    }
 }
 
 /// Writes `data` to `path` through a sibling temp file and renames it over the

@@ -19,27 +19,23 @@ impl App {
     /// entries and each opens where it was left.
     ///
     /// The download streams into a temporary file beside the cache and is
-    /// published by [`mbv_opds::BookCache::put`], which renames it into place:
-    /// a download that fails or is cut short leaves the cache unchanged.
+    /// published by [`mbv_opds::BookCache::put_file`], which moves it into
+    /// place: a download that fails or is cut short leaves the cache unchanged,
+    /// and a book of any size never passes through memory.
     ///
     /// # Errors
     ///
-    /// Returns [`OpdsError::NotFound`] when the Service is not connected, when
-    /// the feed on display does not carry the book, when the book offers no
-    /// acquisition in `format`, or when the cache directory cannot be opened;
-    /// and the classified transport or storage failure of a download.
+    /// On a cache miss alone, returns [`OpdsError::NotFound`] when the Service
+    /// is not connected, when the feed on display does not carry the book, when
+    /// the book offers no acquisition in `format`, or when the cache directory
+    /// cannot be opened; and the classified transport or storage failure of a
+    /// download. A book the cache already holds is the answer whatever the
+    /// Service's state and whatever the feed displays.
     pub fn download_opds_book(
         &mut self,
         book_id: &str,
         format: BookFormat,
     ) -> Result<PathBuf, OpdsError> {
-        let href = self.opds_acquisition_href(book_id, format)?;
-        let client = self
-            .opds_runtime
-            .gate
-            .committed
-            .clone()
-            .ok_or(OpdsError::NotFound)?;
         self.opds_library.ensure_books();
         let Some(cache) = self.opds_library.books.as_ref() else {
             return Err(OpdsError::NotFound);
@@ -48,17 +44,23 @@ impl App {
         if let Some(cached) = cache.get(&key, format) {
             return Ok(cached);
         }
+        let href = self.opds_acquisition_href(book_id, format)?;
+        let client = self
+            .opds_runtime
+            .gate
+            .committed
+            .clone()
+            .ok_or(OpdsError::NotFound)?;
         let temporary = cache.root().join(format!(
             "download-{:016x}.{}.tmp",
             fnv(book_id),
             format.slug()
         ));
-        let downloaded = client.download_book(&href, &temporary).and_then(|()| {
-            let bytes = std::fs::read(&temporary)?;
-            cache.put(&key, format, &bytes)
-        });
-        // The bytes are inside the cache now, whether the write landed or not;
-        // the temporary file is never the cache's answer.
+        let downloaded = client
+            .download_book(&href, &temporary)
+            .and_then(|()| cache.put_file(&key, format, &temporary));
+        // The file is inside the cache now, whether the move landed or not; the
+        // temporary file is never the cache's answer.
         let _ = std::fs::remove_file(&temporary);
         downloaded
     }

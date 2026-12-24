@@ -173,6 +173,62 @@ fn a_cached_book_is_published_without_leaving_a_temp_file() {
 }
 
 #[test]
+fn a_file_already_on_disk_is_moved_into_the_cache() {
+    let dir = temp_dir("cache-put-file");
+    let cache = BookCache::new(&dir, 1024).expect("the cache opens");
+    let source = dir.join("opds").join("books").join("download-dune.pdf.tmp");
+    std::fs::write(&source, b"PDF BYTES").expect("the downloaded file is written");
+
+    let path = cache
+        .put_file("book-1", BookFormat::Pdf, &source)
+        .expect("the downloaded file is cached");
+
+    assert_eq!(path, cache.root().join("book-1.pdf"));
+    assert_eq!(
+        std::fs::read(&path).expect("the book is readable"),
+        b"PDF BYTES"
+    );
+    assert!(!source.exists(), "the source file moved into the cache");
+    assert_eq!(cache.get("book-1", BookFormat::Pdf), Some(path));
+    assert!(cache.contains("book-1", BookFormat::Pdf));
+    assert_eq!(cache.get("book-1", BookFormat::Epub), None);
+    assert_eq!(cache.total_bytes(), 9);
+
+    remove_dir(&dir);
+}
+
+#[test]
+fn a_file_moved_into_the_cache_leaves_no_temp_file_behind() {
+    let dir = temp_dir("cache-put-file-atomic");
+    let cache = BookCache::new(&dir, 1024).expect("the cache opens");
+    let source = dir
+        .join("opds")
+        .join("books")
+        .join("download-dune.epub.tmp");
+    std::fs::write(&source, b"EPUB BYTES").expect("the downloaded file is written");
+
+    let path = cache
+        .put_file("book-1", BookFormat::Epub, &source)
+        .expect("the downloaded file is cached");
+
+    let leftovers: Vec<PathBuf> = std::fs::read_dir(cache.root())
+        .expect("the books directory lists")
+        .map(|entry| entry.expect("the entry reads").path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == std::ffi::OsStr::new("tmp"))
+        })
+        .collect();
+    assert!(leftovers.is_empty(), "the move left {leftovers:?} behind");
+    assert_eq!(
+        std::fs::read(&path).expect("the book is readable"),
+        b"EPUB BYTES"
+    );
+
+    remove_dir(&dir);
+}
+
+#[test]
 fn two_concurrent_writes_over_the_budget_each_keep_their_book() {
     let dir = temp_dir("cache-concurrent");
     // Room for both books below, never for the two of them and these three.

@@ -1,5 +1,6 @@
 use super::super::{App, PAGE_SIZE};
 use mbv_images::{audiobookshelf_hero_book_cover_cache_key, audiobookshelf_hero_cover_cache_key};
+use std::sync::PoisonError;
 use std::time::Duration;
 #[cfg(test)]
 use std::time::Instant;
@@ -203,11 +204,16 @@ impl App {
     /// its own URL identity. `None` while the Service holds no committed
     /// client, no stored setup, or no stored credential.
     ///
-    /// # Panics
-    /// Panics if the settings mutex is poisoned: a previous holder panicked.
+    /// A panic that poisoned the settings mutex is not fatal here: the setup a
+    /// previous holder left is as good as the one this call would read.
     pub fn opds_cover_request(&self, cover_href: &str) -> Option<mbv_images::ImageFetchReq> {
         self.opds_runtime.gate.committed.as_ref()?;
-        let setup = self.config.lock().unwrap().opds_setup.clone()?;
+        let setup = self
+            .config
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .opds_setup
+            .clone()?;
         let password = mbv_config::load_opds_secret()?;
         Some(mbv_images::ImageFetchReq {
             cache_key: mbv_images::opds_cover_cache_key(cover_href),

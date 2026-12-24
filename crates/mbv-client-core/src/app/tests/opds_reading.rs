@@ -285,6 +285,81 @@ fn a_book_the_cache_holds_is_reused_without_a_request() {
     );
 }
 
+/// Contract (design D4, `download-cache reuse`): the cache is the answer before
+/// the network is, so a book already on disk opens while the Service holds no
+/// committed client at all.
+#[test]
+fn a_cached_book_is_returned_without_a_committed_client() {
+    let (mut app, http) = app_with_mock_catalog(KosyncStatus::Unavailable);
+    app.opds_browse.current_feed = Some(epub_feed());
+    let cached = app
+        .opds_library
+        .books
+        .as_ref()
+        .expect("the test opened the book cache")
+        .put(
+            &opds_book_key(BOOK_ID, BookFormat::Epub),
+            BookFormat::Epub,
+            b"cached-bytes",
+        )
+        .expect("the cached book lands");
+    app.opds_runtime.gate.committed = None;
+
+    let path = app
+        .download_opds_book(BOOK_ID, BookFormat::Epub)
+        .expect("a cached book needs no client");
+
+    assert_eq!(path, cached);
+    assert_eq!(
+        std::fs::read(&path).expect("the book file is readable"),
+        b"cached-bytes"
+    );
+    assert_eq!(
+        http.request_count(),
+        0,
+        "a cache hit asks the server nothing"
+    );
+}
+
+/// Contract (design D4, `download-cache reuse`): the cache is the answer before
+/// the feed is, so a book already on disk opens while the feed on display
+/// carries no acquisition in the requested format.
+#[test]
+fn a_cached_book_is_returned_when_the_feed_no_longer_offers_it() {
+    let (mut app, http) = app_with_mock_catalog(KosyncStatus::Unavailable);
+    // The feed still displays the book, but advertises its PDF alone.
+    app.opds_browse.current_feed = Some(feed_with_book(vec![acquisition(
+        PDF_HREF,
+        "application/pdf",
+    )]));
+    let cached = app
+        .opds_library
+        .books
+        .as_ref()
+        .expect("the test opened the book cache")
+        .put(
+            &opds_book_key(BOOK_ID, BookFormat::Epub),
+            BookFormat::Epub,
+            b"cached-bytes",
+        )
+        .expect("the cached book lands");
+
+    let path = app
+        .download_opds_book(BOOK_ID, BookFormat::Epub)
+        .expect("a cached book needs no acquisition link");
+
+    assert_eq!(path, cached);
+    assert_eq!(
+        std::fs::read(&path).expect("the book file is readable"),
+        b"cached-bytes"
+    );
+    assert_eq!(
+        http.request_count(),
+        0,
+        "a cache hit asks the server nothing"
+    );
+}
+
 /// Contract (design D4 *Book Hero & Format Selection*): the requested format
 /// picks its own acquisition link, so one book's EPUB and PDF are two files.
 #[test]
