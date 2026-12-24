@@ -38,7 +38,7 @@ impl App {
             .opds_browse_feed()
             .and_then(|feed| feed.books.iter().find(|book| book.id == book_id))
             .map_or_else(|| book_id.to_owned(), |book| book.title.clone());
-        let partial_md5 = mbv_opds::koreader_partial_md5(&path).unwrap_or_default();
+        let partial_md5 = mbv_opds::koreader_partial_md5(&path)?;
         self.opds_library.reader = Some(OpdsReaderBook {
             book_id: book_id.to_owned(),
             title,
