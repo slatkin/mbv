@@ -23,21 +23,13 @@ pub(super) struct EpubJump {
     pub(super) fragment: Option<String>,
 }
 
-/// A whole chapter's nodes, each painting in the order the document wrote it.
+/// A run of nodes, each painting in the order the document wrote it: a whole
+/// chapter and the contents of one container are the same run.
 pub(super) fn chapter(
     session_id: u64,
     nodes: &[EpubNode],
     on_jump: EventHandler<EpubJump>,
 ) -> Element {
-    rsx! {
-        for node in nodes {
-            {node_element(session_id, node, on_jump)}
-        }
-    }
-}
-
-/// The nodes of one container, in order.
-fn children(session_id: u64, nodes: &[EpubNode], on_jump: EventHandler<EpubJump>) -> Element {
     rsx! {
         for node in nodes {
             {node_element(session_id, node, on_jump)}
@@ -53,7 +45,7 @@ fn node_element(session_id: u64, node: &EpubNode, on_jump: EventHandler<EpubJump
             level,
             id,
             children: inner,
-        } => heading(*level, id.as_deref(), children(session_id, inner, on_jump)),
+        } => heading(*level, id.as_deref(), chapter(session_id, inner, on_jump)),
         EpubNode::Paragraph {
             id,
             align,
@@ -62,7 +54,7 @@ fn node_element(session_id: u64, node: &EpubNode, on_jump: EventHandler<EpubJump
             p {
                 id: id.clone(),
                 style: align_style(*align),
-                {children(session_id, inner, on_jump)}
+                {chapter(session_id, inner, on_jump)}
             }
         },
         EpubNode::Block {
@@ -71,7 +63,7 @@ fn node_element(session_id: u64, node: &EpubNode, on_jump: EventHandler<EpubJump
         } => rsx! {
             div {
                 id: id.clone(),
-                {children(session_id, inner, on_jump)}
+                {chapter(session_id, inner, on_jump)}
             }
         },
         EpubNode::BlockQuote {
@@ -80,7 +72,7 @@ fn node_element(session_id: u64, node: &EpubNode, on_jump: EventHandler<EpubJump
         } => rsx! {
             blockquote {
                 id: id.clone(),
-                {children(session_id, inner, on_jump)}
+                {chapter(session_id, inner, on_jump)}
             }
         },
         EpubNode::Pre { id, text } => rsx! {
@@ -99,7 +91,7 @@ fn node_element(session_id: u64, node: &EpubNode, on_jump: EventHandler<EpubJump
             kind,
             id,
             children: inner,
-        } => inline(*kind, id.as_deref(), children(session_id, inner, on_jump)),
+        } => inline(*kind, id.as_deref(), chapter(session_id, inner, on_jump)),
         EpubNode::Link {
             href,
             id,
@@ -107,7 +99,7 @@ fn node_element(session_id: u64, node: &EpubNode, on_jump: EventHandler<EpubJump
         } => link(
             href,
             id.as_deref(),
-            children(session_id, inner, on_jump),
+            chapter(session_id, inner, on_jump),
             on_jump,
         ),
         EpubNode::Image {
@@ -163,7 +155,7 @@ fn list(
             ol {
                 id: id.clone(),
                 for item in items {
-                    li { {children(session_id, item, on_jump)} }
+                    li { {chapter(session_id, item, on_jump)} }
                 }
             }
         }
@@ -172,7 +164,7 @@ fn list(
             ul {
                 id: id.clone(),
                 for item in items {
-                    li { {children(session_id, item, on_jump)} }
+                    li { {chapter(session_id, item, on_jump)} }
                 }
             }
         }
@@ -184,7 +176,7 @@ fn table_row(session_id: u64, row: &EpubTableRow, on_jump: EventHandler<EpubJump
     rsx! {
         tr {
             for cell in &row.cells {
-                td { {children(session_id, cell, on_jump)} }
+                td { {chapter(session_id, cell, on_jump)} }
             }
         }
     }

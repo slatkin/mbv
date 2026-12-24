@@ -167,46 +167,24 @@ impl ReaderKeys {
         self.focus = focus;
     }
 
-    /// Route one keydown (design D9): the key's action runs on this state, and
-    /// the answer is whether the reader names the key at all.
+    /// Route one keydown (design D9): the key's action runs on this state.
     ///
-    /// A chord stays the core's: Ctrl, Alt, and Meta name window and player
-    /// actions the reader never binds, so they reach the core's keybinds as
-    /// before. Every other key is the reader's while it holds the panel's slot,
-    /// named or not (see [`route_reader_key`]).
-    pub fn route(&mut self, key: &DomKey) -> bool {
-        if key.modifiers.ctrl_key || key.meta_key || key.modifiers.alt_key {
-            return false;
-        }
+    /// Every key the caller hands over is the reader's while it holds the
+    /// panel's slot, named or not. A chord stays the core's — Ctrl, Alt, and
+    /// Meta name window and player actions the reader never binds — and
+    /// [`route_reader_key`] is where that gate stands.
+    pub fn route(&mut self, key: &DomKey) {
         match key.key.as_str() {
-            "Escape" => {
-                self.escape();
-                true
-            }
-            "f" => {
-                self.focus = !self.focus;
-                true
-            }
-            "t" => {
-                self.toggle_contents();
-                true
-            }
+            "Escape" => self.escape(),
+            "f" => self.focus = !self.focus,
+            "t" => self.toggle_contents(),
             "+" | "=" => self.step_size(1),
             "-" => self.step_size(-1),
-            // `0`. `w`, and `H` name the page view's own controls: an EPUB has
+            // `0`, `w`, and `H` name the page view's own controls: an EPUB has
             // no page to fit or zoom, so the keys are unbound there.
-            "0" if self.layout == ReaderLayout::Pages => {
-                self.reset_zoom();
-                true
-            }
-            "w" if self.layout == ReaderLayout::Pages => {
-                self.fit = PageFitMode::FitWidth;
-                true
-            }
-            "H" if self.layout == ReaderLayout::Pages => {
-                self.fit = PageFitMode::FitHeight;
-                true
-            }
+            "0" if self.layout == ReaderLayout::Pages => self.reset_zoom(),
+            "w" if self.layout == ReaderLayout::Pages => self.fit = PageFitMode::FitWidth,
+            "H" if self.layout == ReaderLayout::Pages => self.fit = PageFitMode::FitHeight,
             _ => self.route_navigation(key),
         }
     }
@@ -223,16 +201,11 @@ impl ReaderKeys {
 
     /// The size key the open format binds: the reading size for an EPUB, the
     /// zoom for a page.
-    fn step_size(&mut self, step: i8) -> bool {
+    fn step_size(&mut self, step: i8) {
         match self.layout {
-            ReaderLayout::Epub => {
-                self.font_step(step);
-            }
-            ReaderLayout::Pages => {
-                self.zoom_step(step);
-            }
+            ReaderLayout::Epub => self.font_step(step),
+            ReaderLayout::Pages => self.zoom_step(step),
         }
-        true
     }
 
     /// The reading size, one step (design D7).
@@ -303,7 +276,7 @@ impl ReaderKeys {
     }
 
     /// The navigation keys the open format binds (design D9).
-    fn route_navigation(&mut self, key: &DomKey) -> bool {
+    fn route_navigation(&mut self, key: &DomKey) {
         let shifted = key.modifiers.shift_key;
         match self.layout {
             ReaderLayout::Epub => match key.key.as_str() {
@@ -314,17 +287,16 @@ impl ReaderKeys {
                 "PageDown" | " " => self.scroll(ScrollStep::Page(1)),
                 "[" | "h" | "ArrowLeft" => self.turn_chapter(ChapterTurn::Previous),
                 "]" | "l" | "ArrowRight" => self.turn_chapter(ChapterTurn::Next),
-                _ => return false,
+                _ => {}
             },
             ReaderLayout::Pages => match key.key.as_str() {
                 "ArrowLeft" | "h" | "PageUp" => self.turn_page(-1),
                 "ArrowRight" | "l" | " " | "PageDown" => self.turn_page(1),
                 "j" | "ArrowDown" => self.scroll(ScrollStep::Line(1)),
                 "k" | "ArrowUp" => self.scroll(ScrollStep::Line(-1)),
-                _ => return false,
+                _ => {}
             },
         }
-        true
     }
 
     /// One scroll of the reading pane, which the reader runs against its painted
@@ -340,7 +312,8 @@ impl ReaderKeys {
 /// Library shortcut sees it.
 ///
 /// A chord (Ctrl, Alt, or Meta) stays the core's even while the reader is open:
-/// those name window and player actions, which the reader never binds.
+/// those name window and player actions, which the reader never binds. This is
+/// the one gate that drops them, so every key the reader sees is the reader's.
 #[must_use]
 pub fn route_reader_key(key: &DomKey, open: bool, keys: &mut ReaderKeys) -> Option<KeyOutcome> {
     if !open || key.modifiers.ctrl_key || key.meta_key || key.modifiers.alt_key {
