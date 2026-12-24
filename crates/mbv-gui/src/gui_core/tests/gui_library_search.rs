@@ -492,6 +492,33 @@ fn an_empty_query_closes_the_results_and_keeps_the_scope() {
     );
 }
 
+/// Contract (design D2, PR 1165 review): a Service that leaves the searchable
+/// set hands its slot back when the window re-asks the held query, so its hits
+/// stop painting under the `All` the departure reset the window to.
+#[test]
+fn a_departed_service_hands_its_slot_back() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut core = feeds_core(vec![news()]);
+    core.gui_search_query("news".to_owned(), SearchScope::All);
+    assert_eq!(group_services(&core), [SearchService::Feeds]);
+    // Feeds loses its last subscription, so the Service is no longer searchable.
+    core.app_mut()
+        .seed_feeds_tab_for_test(Vec::new(), Vec::new());
+
+    core.gui_search_query("news".to_owned(), SearchScope::All);
+
+    assert!(
+        core.gui.search.services.is_empty(),
+        "the departed Service's slot is gone: {:?}",
+        core.gui.search.services
+    );
+    assert_eq!(
+        projected(&core).groups,
+        Vec::new(),
+        "no row paints a Service the Client no longer searches"
+    );
+}
+
 /// Contract (design D2): a close clears the query, its slots, and its scope,
 /// and leaves the reset counter to the activation that is the window's cue.
 #[test]

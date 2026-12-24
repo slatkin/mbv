@@ -181,13 +181,13 @@ pub fn LibrarySearchControl() -> Element {
     });
 
     // A Service that leaves the searchable set invalidates the pick in the
-    // background (design D5): the scope returns to `All`, so the next query asks
-    // every Service that is left. The departure may land while the user types in
-    // another field, so the write is the store's quiet one — it takes neither the
-    // keyboard nor a query. The same departure can drop the searchable set below
-    // the two Services a combo needs, and then no trigger hangs the menu off, so
-    // an open menu retracts with it: a stale open fact would swallow the next
-    // Esc.
+    // background (design D5): the scope returns to `All`, so the held query asks
+    // every Service that is left and the results stop painting the departed
+    // one. The departure may land while the user types in another field, so the
+    // write is the store's quiet one — it takes no keyboard. The same departure
+    // can drop the searchable set below the two Services a combo needs, and then
+    // no trigger hangs the menu off, so an open menu retracts with it: a stale
+    // open fact would swallow the next Esc.
     let scope_library = library.clone();
     use_effect(move || {
         let searchable = scope_library.searchable_services();

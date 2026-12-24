@@ -487,6 +487,79 @@ fn a_blur_during_the_trigger_press_keeps_the_combo_open() {
     assert_eq!(facts, ["expanded=true pressed=false", "menu=true"]);
 }
 
+/// Dismissing an empty Search field resets the scope (design D5, PR 1165
+/// review): the pick the field never searched under would otherwise keep the
+/// next search narrowed, and the `gui-client` spec's *Global Search state is
+/// non-persistent* says a dismissal keeps nothing.
+#[rstest]
+#[case::blur("blur")]
+#[case::outside_press("outside-press")]
+fn dismissing_an_empty_field_returns_the_scope_to_all(#[case] how: &str) {
+    let how = how.to_owned();
+    let (facts, rx, _clock) = run(move |state, _clock, facts| {
+        state.expand_search();
+        state.mount_search_field();
+        state.focus_search_field();
+        state.set_search_scope(SearchScope::Service(SearchService::Feeds));
+        if how == "blur" {
+            state.blur_search_field();
+        } else {
+            state.set_search_scope_menu_open(true);
+            state.blur_search_field();
+            state.close_search_scope_menu();
+        }
+        note(
+            facts,
+            &format!(
+                "scope={:?} expanded={}",
+                state.search_scope(),
+                state.search_expanded()
+            ),
+        );
+    });
+    assert_eq!(facts, ["scope=All expanded=false"]);
+    assert_eq!(commands(&rx), []);
+}
+
+/// The quiet scope reset re-asks the held query under `All` (design D5, PR 1165
+/// review): the core paints what its own store holds, so a scope left on the
+/// departed Service would keep painting that Service's hits. The pending
+/// debounce send goes first, so the settled keystroke's timer never asks the
+/// same query a second time.
+#[test]
+fn the_quiet_scope_reset_asks_the_held_query_under_all_once() {
+    let (facts, rx, clock) = run(|state, clock, facts| {
+        state.focus_search_field();
+        state.set_search_scope(SearchScope::Service(SearchService::Feeds));
+        state.set_search_query("album".to_owned());
+        note(facts, &format!("armed={}", clock.pending()));
+        state.reset_search_scope_quietly();
+        fire(state, clock, facts);
+    });
+    assert_eq!(facts, ["armed=1", "fired=0"]);
+    assert_eq!(
+        commands(&rx),
+        [crate::gui_core::GuiLibraryCommand::SearchQuery {
+            query: "album".to_owned(),
+            scope: SearchScope::All,
+        }]
+    );
+    assert_eq!(clock.pending(), 0);
+}
+
+/// An empty field has no query to re-ask, so a quiet scope reset writes the
+/// scope alone (design D5): the window's departure answers with no request.
+#[test]
+fn the_quiet_scope_reset_asks_nothing_for_an_empty_field() {
+    let (facts, rx, _clock) = run(|state, _clock, facts| {
+        state.set_search_scope(SearchScope::Service(SearchService::Feeds));
+        state.reset_search_scope_quietly();
+        note(facts, &format!("scope={:?}", state.search_scope()));
+    });
+    assert_eq!(facts, ["scope=All"]);
+    assert_eq!(commands(&rx), []);
+}
+
 /// The Esc layering (design D5): the first Esc closes the scope menu and hands
 /// the keyboard back to the field, whatever the field's focus was, and the
 /// second Esc dismisses the search.

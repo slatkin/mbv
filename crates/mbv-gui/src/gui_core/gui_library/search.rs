@@ -224,26 +224,26 @@ pub(crate) fn search_query(
         gui.search.services.clear();
         return;
     }
-    let targets = target_services(app, scope);
+    let searchable = app.searchable_services();
     if query != gui.search.query {
         gui.search.query_id = gui.search.query_id.saturating_add(1);
         gui.search.services.clear();
         gui.search.query = query;
     }
     gui.search.scope = scope;
-    for service in targets {
-        dispatch(app, &mut gui.search, service);
-    }
-}
-
-/// The Services `scope` asks, in the canonical order: every searchable Service
-/// for `All`, else the one Service when it is searchable — and none while the
-/// Client's Services hold no content to search.
-fn target_services(app: &App, scope: SearchScope) -> Vec<SearchService> {
-    app.searchable_services()
+    // A Service the Client no longer searches hands its slot back (PR 1165
+    // review): its hits are what the store would keep painting under a scope
+    // that names every Service, and the departure the window answered quietly
+    // is the query that arrives here.
+    gui.search
+        .services
+        .retain(|service, _| searchable.contains(service));
+    for service in searchable
         .into_iter()
         .filter(|service| scope.covers(*service))
-        .collect()
+    {
+        dispatch(app, &mut gui.search, service);
+    }
 }
 
 /// Put `service`'s answer in its slot, asking it only while it is out or has

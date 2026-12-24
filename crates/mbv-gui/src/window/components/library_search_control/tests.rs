@@ -740,12 +740,13 @@ fn the_core_reset_epoch_collapses_the_search() {
     assert_eq!(held.scope, SearchScope::All, "the scope returns to All");
 }
 
-/// Contract (change `expand-global-search-services` design D5): a Service that
-/// leaves the searchable set invalidates the pick in the background — the user
-/// may be typing in another field — so the scope returns to `All` without
-/// taking the keyboard and without sending a query of its own.
+/// Contract (change `expand-global-search-services` design D5, PR 1165 review):
+/// a Service that leaves the searchable set invalidates the pick in the
+/// background — the user may be typing in another field — so the scope returns
+/// to `All` without taking the keyboard, and the held query is asked again under
+/// it so the core stops painting the departed Service's hits.
 #[test]
-fn a_service_that_leaves_the_search_returns_the_scope_to_all_quietly() {
+fn a_service_that_leaves_the_search_returns_the_scope_to_all_without_the_keyboard() {
     let mut fixture = built();
     fixture.write_section(library_section(two_services()));
 
@@ -781,8 +782,13 @@ fn a_service_that_leaves_the_search_returns_the_scope_to_all_quietly() {
         "the departure leaves the keyboard where the user left it"
     );
     assert!(
-        fixture.drain_core_inputs().is_empty(),
-        "the departure sends no query of its own"
+        matches!(
+            fixture.drain_core_inputs().as_slice(),
+            [CoreInput::Library(
+                crate::gui_core::GuiLibraryCommand::SearchQuery { query, scope }
+            )] if query == "album" && *scope == SearchScope::All
+        ),
+        "the departure asks the held query under All, so no departed hit paints"
     );
 }
 

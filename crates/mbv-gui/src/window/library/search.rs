@@ -217,11 +217,13 @@ impl LibraryState {
     /// A press outside the Search combo closes its scope menu (design D5):
     /// the root's press lands here wherever in the window it lands. An empty
     /// field the press left unfocused has no search to keep, so the control
-    /// collapses to its icon with the menu; a held query keeps the expansion
-    /// as the search context, as a blur does. The close retracts the trigger's
-    /// press guard whether or not a menu stood open: a press that aborted — it
-    /// neither blurred the input nor toggled the menu — must not leave a guard
-    /// that swallows a later blur's collapse.
+    /// resets to its icon with the menu — the query, the highlight, and the
+    /// scope back to every Service, because a dismissed search keeps nothing
+    /// (the `gui-client` spec's *Global Search state is non-persistent*); a
+    /// held query keeps the expansion as the search context, as a blur does.
+    /// The close retracts the trigger's press guard whether or not a menu stood
+    /// open: a press that aborted — it neither blurred the input nor toggled the
+    /// menu — must not leave a guard that swallows a later blur's collapse.
     pub fn close_search_scope_menu(&self) {
         self.retract_search_scope_press();
         if !self.search_scope_menu_open() {
@@ -230,7 +232,7 @@ impl LibraryState {
         self.set_search_scope_menu_open(false);
         let empty = self.search.peek().query.is_empty();
         if empty && !self.search.peek().focused {
-            self.collapse_search();
+            self.reset_search_field();
         }
     }
 
@@ -257,35 +259,49 @@ impl LibraryState {
         }
     }
 
-    /// Return the scope to every Service without the pick's side effects
-    /// (change `expand-global-search-services` design D5). A Service that
-    /// leaves the searchable set invalidates the pick in the background, while
-    /// the user may be typing in another field, so the write that answers it
-    /// takes neither the keyboard nor a query: the scope lands quietly, and the
-    /// menu the departure invalidated closes with it. A state that already
-    /// holds `All` with no menu up writes nothing.
+    /// Return the scope to every Service when the picked one leaves the
+    /// searchable set (change `expand-global-search-services` design D5).
+    ///
+    /// The departure lands in the background — the user may be typing in
+    /// another field — so the write takes no keyboard: the focus stays where the
+    /// user left it, and the menu the departure invalidated closes with the
+    /// pick. A held query is asked again under `All`, because the core paints
+    /// what its own store holds: leaving the core on the departed Service would
+    /// keep painting hits that Service can no longer answer (PR 1165 review).
+    /// The pending debounce send goes first, as it does on a pick, so the
+    /// settled keystroke's timer never sends the same query a second time.
     pub fn reset_search_scope_quietly(&self) {
-        let (scope, open) = {
+        let (scope, open, query) = {
             let held = self.search.peek();
-            (held.scope, held.scope_menu_open)
+            (held.scope, held.scope_menu_open, held.query.clone())
         };
         if scope == SearchScope::All && !open {
             return;
         }
+        self.cancel_search_send();
         let mut search = self.search;
         search.with_mut(|s| {
             s.scope = SearchScope::All;
             s.scope_menu_open = false;
         });
+        if !query.is_empty() {
+            self.link.library(GuiLibraryCommand::SearchQuery {
+                query,
+                scope: SearchScope::All,
+            });
+        }
     }
 
     /// The field lost the keyboard: a press took the focus elsewhere (the
     /// component's blur). The Esc close lands on the same fact. A blur while
-    /// the query is empty also collapses the control to its icon (user request
-    /// 2026-11-30): an empty field has no search to keep. A blur with a
-    /// non-empty query keeps the expansion open as the search context, and so
-    /// does a blur under the open scope menu or under a press on its trigger
-    /// (design D5) — the press that opened the menu is not the search's end.
+    /// the query is empty also resets the field to its icon (user request
+    /// 2026-11-30): an empty field has no search to keep, so the query, the
+    /// highlight, and the scope go back to the fresh state — the `gui-client`
+    /// spec's *Global Search state is non-persistent* holds for a gone search
+    /// whatever dismissed it. A blur with a non-empty query keeps the expansion
+    /// open as the search context, and so does a blur under the open scope menu
+    /// or under a press on its trigger (design D5) — the press that opened the
+    /// menu is not the search's end.
     pub fn blur_search_field(&self) {
         let mut search = self.search;
         if search.peek().focused {
@@ -300,7 +316,7 @@ impl LibraryState {
         }
         let held_open = self.search.peek().scope_menu_open;
         if !pressed && !held_open && self.search.peek().query.is_empty() {
-            self.collapse_search();
+            self.reset_search_field();
         }
     }
 
