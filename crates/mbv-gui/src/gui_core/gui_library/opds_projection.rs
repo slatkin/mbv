@@ -8,7 +8,8 @@
 //! mints frames from the core's reads and resolves every act back into a core
 //! intent: a press picks a book, a double press opens it in its preferred
 //! format, and the rows-in-view report asks for the next page while the feed
-//! reported a `rel="next"` link and for the cover of every book it paints.
+//! reported a `rel="next"` link and queues the painted books' covers through
+//! the shared in-view art path.
 //!
 //! The inline search belongs to the list header (design D4): its field sends
 //! its text to the catalog's search endpoint, and the rows the catalog answers
@@ -20,6 +21,7 @@
 use std::sync::Arc;
 
 use super::GuiLibraryCommand;
+use super::GuiRowArtScope;
 use super::list_notice::{NoticeTexts, list_notice as notice};
 use crate::art::{GuiArtRef, art_url, card_path};
 use crate::bridge::frame::hero::{
@@ -448,7 +450,13 @@ pub(in crate::gui_core::gui_library) fn resolve(
             None => GuiLibraryCommand::OpdsClearSearch,
         }),
         GuiListAct::RowsInView(keys) => {
-            fetch_covers(core, keys);
+            // The covers queue through the shared in-view path (design D4):
+            // the set replaces the waiting queue, the report stamps the
+            // navigation clock, and the idle pass resolves each row's own cover
+            // through the same gate and retry every other Service's row art
+            // takes.
+            let ids: Vec<String> = keys.iter().map(|key| key.as_str().to_owned()).collect();
+            core.apply_gui_rows_in_view(GuiRowArtScope::Opds, ids);
             next_page(core, keys)
         }
         // The list is flat: it carries no open control, no rename draft, no
@@ -549,27 +557,6 @@ fn picked_book(core: &GuiCore) -> Option<&OpdsBook> {
         .books
         .iter()
         .find(|book| book.id == picked)
-}
-
-/// Ask the core for the cover of every painted book that carries one (design
-/// D4): the rows in view are the books the reader can see, so their covers are
-/// the ones worth fetching. A cover the cache already holds costs no request,
-/// and a row that names no book asks for nothing.
-fn fetch_covers(core: &mut GuiCore, keys: &[GuiRowKey]) {
-    let hrefs: Vec<String> = keys
-        .iter()
-        .filter_map(|key| {
-            core.app
-                .opds_browse_feed()?
-                .books
-                .iter()
-                .find(|book| book.id == key.as_str())
-                .and_then(|book| book.cover_href.clone())
-        })
-        .collect();
-    for href in hrefs {
-        core.app.fetch_opds_cover(&href);
-    }
 }
 
 /// The drill-down a double press on a navigation row runs (design D4): the

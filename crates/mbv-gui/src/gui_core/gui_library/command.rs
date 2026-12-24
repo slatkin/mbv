@@ -38,6 +38,10 @@ pub enum GuiRowArtScope {
     Audiobooks,
     /// The Feeds list's entry rows.
     Feeds,
+    /// The Books catalog's book rows (change `add-opds-ebook-reader`, design
+    /// D4): each painted book's cover, keyed by the cover URL the feed
+    /// resolved.
+    Opds,
 }
 
 /// What a press on a Library row asks for (design D2, D12): the three verbs a

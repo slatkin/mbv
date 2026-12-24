@@ -214,18 +214,6 @@ impl App {
             rendition: mbv_images::ImageRendition::Hero,
         })
     }
-
-    /// Triggers the authenticated cover fetch of one OPDS book and returns the
-    /// key its bytes land under, or `None` when the Service is not committed.
-    /// The key carries the cover URL's identity alone, so no credential reaches
-    /// it (design D4). The fetch entry lives beside the other Services'
-    /// (`fetch::card_images`), whose reservation rules it shares.
-    pub fn fetch_opds_cover(&mut self, cover_href: &str) -> Option<String> {
-        let req = self.opds_cover_request(cover_href)?;
-        let cache_key = req.cache_key.clone();
-        self.fetch_opds_cover_image(req);
-        Some(cache_key)
-    }
 }
 
 pub(in crate::app) mod fetch;

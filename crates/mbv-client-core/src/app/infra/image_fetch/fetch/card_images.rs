@@ -153,26 +153,6 @@ impl App {
         }
     }
 
-    /// Triggers one OPDS cover fetch for the request
-    /// [`App::opds_cover_request`] built (change `add-opds-ebook-reader`,
-    /// design D4): the credential travels in-process, and the fetch rides the
-    /// committed `OpdsClient`'s agent, so no shell type is involved.
-    pub(in crate::app) fn fetch_opds_cover_image(&mut self, req: ImageFetchReq) {
-        let cache_key = req.cache_key.clone();
-        if !self.images.protocol_enabled()
-            || self.images.is_loading(&cache_key)
-            || self.images.is_cached(&cache_key)
-            || self.images.is_fetch_retry_waiting(&cache_key)
-        {
-            return;
-        }
-        if let mbv_images::cache::FetchReservation::Start(req) =
-            self.images.reserve_fetch(req, MAX_IMAGE_FETCHES)
-        {
-            self.spawn_image_fetch(*req);
-        }
-    }
-
     pub fn navigation_idle(&self) -> bool {
         self.last_nav_at.elapsed() >= NAV_IDLE_DELAY
     }
