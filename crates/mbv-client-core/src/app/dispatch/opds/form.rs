@@ -78,20 +78,7 @@ impl App {
         let values = forms::normalize_setup_values(&forms::OPDS_SETUP_RULES, &form.fields);
         let server_url = values[0].clone();
         let username = values[1].clone();
-        // The saved credential covers the typed connection only while the
-        // committed setup still names it (design D11).
-        let saved_password = config
-            .opds_setup
-            .as_ref()
-            .filter(|setup| {
-                forms::identity_unchanged(
-                    &setup.server_url,
-                    &setup.username,
-                    &server_url,
-                    &username,
-                )
-            })
-            .and_then(|_| mbv_config::load_opds_secret());
+        let saved_password = committed_password(&config, &server_url, &username);
         let saved = saved_password.is_some();
         if let Err(refusal) = forms::check_required(&forms::OPDS_SETUP_RULES, &values, saved) {
             form.refuse(refusal);
@@ -147,21 +134,7 @@ impl App {
         let server_url = values[0].clone();
         let username = values[1].clone();
         let config = self.config.lock().unwrap().clone();
-        // An empty password tests the saved credential against the typed
-        // connection, as the keep-save does; a typed password tests the typed
-        // values (design D11).
-        let saved_password = config
-            .opds_setup
-            .as_ref()
-            .filter(|setup| {
-                forms::identity_unchanged(
-                    &setup.server_url,
-                    &setup.username,
-                    &server_url,
-                    &username,
-                )
-            })
-            .and_then(|_| mbv_config::load_opds_secret());
+        let saved_password = committed_password(&config, &server_url, &username);
         let saved = saved_password.is_some();
         if let Err(refusal) = forms::check_required(&forms::OPDS_SETUP_RULES, &values, saved) {
             form.refuse(refusal);
@@ -186,4 +159,21 @@ fn opds_committed_fields(config: &crate::app::config::Config) -> (String, String
         || (String::new(), String::new()),
         |setup| (setup.server_url.clone(), setup.username.clone()),
     )
+}
+
+/// The saved OPDS password, when the committed setup still names the typed
+/// server URL and username: the credential covers no other connection (design
+/// D11), so a submit or a Test of a changed identity asks for the password.
+fn committed_password(
+    config: &crate::app::config::Config,
+    server_url: &str,
+    username: &str,
+) -> Option<String> {
+    config
+        .opds_setup
+        .as_ref()
+        .filter(|setup| {
+            forms::identity_unchanged(&setup.server_url, &setup.username, server_url, username)
+        })
+        .and_then(|_| mbv_config::load_opds_secret())
 }
