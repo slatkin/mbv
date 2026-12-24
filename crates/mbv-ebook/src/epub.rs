@@ -1,0 +1,423 @@
+//! EPUB structure: the `META-INF/container.xml` document, the OPF manifest and
+//! spine, ZIP resource extraction, and relative path resolution.
+//!
+//! Everything here reads an archive held in memory, so a caller stays free to
+//! cache the bytes however it likes.
+
+use std::io::{Cursor, Read};
+
+use quick_xml::XmlVersion;
+use quick_xml::escape::resolve_predefined_entity;
+use quick_xml::events::{BytesEnd, BytesRef, BytesStart, Event};
+use quick_xml::reader::Reader;
+use zip::ZipArchive;
+use zip::result::ZipError;
+
+use crate::EbookError;
+
+/// The ZIP entry that names the OPF package document of every EPUB.
+const CONTAINER_PATH: &str = "META-INF/container.xml";
+/// The `container.xml` element that names the OPF document.
+const ROOTFILE: &str = "rootfile";
+/// The `container.xml` attribute holding the OPF path inside the archive.
+const FULL_PATH: &str = "full-path";
+
+/// The metadata an EPUB package document declares.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EpubMetadata {
+    /// The book title, empty when the package declares none.
+    pub title: String,
+    /// Every creator, in document order.
+    pub authors: Vec<String>,
+    /// The `dc:language` tag, when the package declares one.
+    pub language: Option<String>,
+    /// The `dc:identifier` of the book, when the package declares one.
+    pub identifier: Option<String>,
+}
+
+/// One resource the package manifest lists.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EpubManifestItem {
+    /// The manifest `id`, which a spine `itemref` names.
+    pub id: String,
+    /// The resource path inside the archive, resolved against the OPF
+    /// directory.
+    pub href: String,
+    /// The declared media type, empty when the manifest declares none.
+    pub media_type: String,
+}
+
+/// One document of the reading order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EpubSpineItem {
+    /// The manifest `id` this spine entry names.
+    pub idref: String,
+    /// The resource path inside the archive, resolved against the OPF
+    /// directory.
+    pub href: String,
+    /// The declared media type of the manifest item this entry names.
+    pub media_type: String,
+    /// Whether the document belongs to the linear reading order, which
+    /// `linear="no"` turns off.
+    pub linear: bool,
+}
+
+/// An opened EPUB: where its package document lives, what it lists, and the
+/// order those resources are read in.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EpubBook {
+    /// The OPF package document path inside the archive.
+    pub opf_path: String,
+    /// Every manifest item, in document order.
+    pub manifest: Vec<EpubManifestItem>,
+    /// The spine, in reading order.
+    pub spine: Vec<EpubSpineItem>,
+    /// The book metadata a reader displays.
+    pub metadata: EpubMetadata,
+}
+
+impl EpubBook {
+    /// Opens the EPUB held in `zip_bytes`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EbookError::Zip`] when `zip_bytes` is not a readable ZIP,
+    /// [`EbookError::InvalidEpub`] when the archive carries no container
+    /// document or no package document at the path the container names,
+    /// [`EbookError::Xml`] when either document is not well-formed XML, and
+    /// [`EbookError::Io`] when an entry cannot be decompressed.
+    pub fn open(zip_bytes: &[u8]) -> Result<Self, EbookError> {
+        let mut archive = ZipArchive::new(Cursor::new(zip_bytes))?;
+        let container = read_entry(&mut archive, CONTAINER_PATH)?.ok_or_else(|| {
+            EbookError::invalid_epub(format!("the archive has no {CONTAINER_PATH}"))
+        })?;
+        let opf_path = parse_container(&utf8(container, CONTAINER_PATH)?)?;
+        let package = read_entry(&mut archive, &opf_path)?.ok_or_else(|| {
+            EbookError::invalid_epub(format!(
+                "the container names {opf_path}, which the archive does not hold"
+            ))
+        })?;
+        OpfParser::new(&opf_path).read(&utf8(package, &opf_path)?)
+    }
+
+    /// Extracts the resource at `path` from the archive `zip_bytes`.
+    ///
+    /// `path` is a resolved ZIP path, exactly as [`Self::manifest`] and
+    /// [`Self::spine`] carry it: from the archive root, never from the OPF
+    /// directory.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EbookError::Zip`] when the archive is unreadable or holds no
+    /// entry at `path`, and [`EbookError::Io`] when decompressing it fails.
+    pub fn read_resource(&self, zip_bytes: &[u8], path: &str) -> Result<Vec<u8>, EbookError> {
+        let mut archive = ZipArchive::new(Cursor::new(zip_bytes))?;
+        read_entry(&mut archive, path)?.ok_or(EbookError::Zip(ZipError::FileNotFound))
+    }
+}
+
+/// Resolves `relative` against `base_dir`, both being paths inside the archive.
+///
+/// Empty and `.` segments are dropped and `..` removes the segment before it,
+/// so `("OEBPS/text", "../images/cover.png")` resolves to
+/// `OEBPS/images/cover.png`.
+#[must_use]
+pub fn resolve_relative_path(base_dir: &str, relative: &str) -> String {
+    let mut segments: Vec<&str> = Vec::new();
+    for segment in base_dir.split('/').chain(relative.split('/')) {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                segments.pop();
+            }
+            segment => segments.push(segment),
+        }
+    }
+    segments.join("/")
+}
+
+/// The directory part of a ZIP path, or the empty string for a root entry.
+fn parent_dir(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+/// Reads one ZIP entry by its exact path, or `None` when the archive holds no
+/// entry at that path.
+fn read_entry<R: Read + std::io::Seek>(
+    archive: &mut ZipArchive<R>,
+    path: &str,
+) -> Result<Option<Vec<u8>>, EbookError> {
+    let mut file = match archive.by_name(path) {
+        Ok(file) => file,
+        Err(ZipError::FileNotFound) => return Ok(None),
+        Err(error) => return Err(EbookError::Zip(error)),
+    };
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    Ok(Some(bytes))
+}
+
+/// The text of an entry, or an error naming `path` when it is not UTF-8.
+fn utf8(bytes: Vec<u8>, path: &str) -> Result<String, EbookError> {
+    String::from_utf8(bytes)
+        .map_err(|error| EbookError::invalid_epub(format!("{path} is not UTF-8: {error}")))
+}
+
+/// The OPF path the `container.xml` document names.
+fn parse_container(xml: &str) -> Result<String, EbookError> {
+    let mut reader = Reader::from_str(xml);
+    reader.config_mut().expand_empty_elements = true;
+    loop {
+        let event = reader
+            .read_event()
+            .map_err(|error| EbookError::xml(error.to_string()))?;
+        match event {
+            Event::Start(element) => {
+                if element.local_name().as_ref().eq_ignore_ascii_case(ROOTFILE) {
+                    let path = attribute(&element, FULL_PATH)?.unwrap_or_default();
+                    let path = path.trim();
+                    if path.is_empty() {
+                        return Err(EbookError::invalid_epub(format!(
+                            "{CONTAINER_PATH} names no package document"
+                        )));
+                    }
+                    return Ok(path.to_owned());
+                }
+            }
+            Event::Eof => {
+                return Err(EbookError::invalid_epub(format!(
+                    "{CONTAINER_PATH} names no package document"
+                )));
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The unescaped value of the attribute named `name`, or `None` when the
+/// element does not carry it.
+fn attribute(element: &BytesStart<'_>, name: &str) -> Result<Option<String>, EbookError> {
+    for attribute in element.attributes() {
+        let attribute = attribute.map_err(|error| EbookError::xml(format!("{name}: {error}")))?;
+        if attribute.key.local_name().as_ref() == name {
+            let value = attribute
+                .normalized_value(XmlVersion::Implicit1_0)
+                .map_err(|error| EbookError::xml(format!("{name}: {error}")))?;
+            return Ok(Some(value.into_owned()));
+        }
+    }
+    Ok(None)
+}
+
+/// The package metadata element whose text is being collected.
+#[derive(Clone, Copy)]
+enum MetadataField {
+    Title,
+    Creator,
+    Language,
+    Identifier,
+}
+
+impl MetadataField {
+    /// The metadata field the element `name` fills, or `None` when it carries
+    /// none of them.
+    fn of(name: &str) -> Option<Self> {
+        Some(match name {
+            "title" => Self::Title,
+            "creator" => Self::Creator,
+            "language" => Self::Language,
+            "identifier" => Self::Identifier,
+            _ => return None,
+        })
+    }
+}
+
+/// The package section the parser is inside.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Section {
+    /// The package root, outside every section the parser reads.
+    Package,
+    Metadata,
+    Manifest,
+    Spine,
+}
+
+/// One metadata element whose text is being collected.
+struct Capture {
+    field: MetadataField,
+    /// How many inner elements are open inside the captured element.
+    depth: usize,
+    text: String,
+}
+
+/// The parse state of one OPF package document.
+struct OpfParser {
+    /// The OPF directory every relative href resolves against.
+    opf_dir: String,
+    book: EpubBook,
+    section: Section,
+    capture: Option<Capture>,
+}
+
+impl OpfParser {
+    /// A parser for the package document at `opf_path`.
+    fn new(opf_path: &str) -> Self {
+        Self {
+            opf_dir: parent_dir(opf_path).to_owned(),
+            book: EpubBook {
+                opf_path: opf_path.to_owned(),
+                ..EpubBook::default()
+            },
+            section: Section::Package,
+            capture: None,
+        }
+    }
+
+    fn read(mut self, xml: &str) -> Result<EpubBook, EbookError> {
+        let mut reader = Reader::from_str(xml);
+        reader.config_mut().expand_empty_elements = true;
+        loop {
+            let event = reader
+                .read_event()
+                .map_err(|error| EbookError::xml(error.to_string()))?;
+            match event {
+                Event::Start(element) => self.start(&element)?,
+                Event::End(element) => self.end(&element),
+                Event::Text(text) => self.text(text.as_ref()),
+                Event::CData(data) => self.text(data.as_ref()),
+                Event::GeneralRef(reference) => self.reference(&reference),
+                Event::Eof => return Ok(self.book),
+                _ => {}
+            }
+        }
+    }
+
+    fn start(&mut self, element: &BytesStart<'_>) -> Result<(), EbookError> {
+        if let Some(capture) = &mut self.capture {
+            capture.depth += 1;
+            return Ok(());
+        }
+        let name = element.local_name().into_inner();
+        match name {
+            "metadata" => self.section = Section::Metadata,
+            "manifest" => self.section = Section::Manifest,
+            "spine" => self.section = Section::Spine,
+            "item" if self.section == Section::Manifest => self.manifest_item(element)?,
+            "itemref" if self.section == Section::Spine => self.spine_item(element)?,
+            _ => {
+                if self.section == Section::Metadata
+                    && let Some(field) = MetadataField::of(name)
+                {
+                    self.capture = Some(Capture {
+                        field,
+                        depth: 0,
+                        text: String::new(),
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn end(&mut self, element: &BytesEnd<'_>) {
+        let ending_capture = match self.capture.as_mut() {
+            Some(capture) if capture.depth == 0 => true,
+            Some(capture) => {
+                capture.depth -= 1;
+                false
+            }
+            None => false,
+        };
+        if ending_capture {
+            self.finish_capture();
+        }
+        if matches!(
+            element.local_name().into_inner(),
+            "metadata" | "manifest" | "spine"
+        ) {
+            self.section = Section::Package;
+        }
+    }
+
+    fn text(&mut self, content: &str) {
+        if let Some(capture) = &mut self.capture {
+            capture.text.push_str(content);
+        }
+    }
+
+    fn reference(&mut self, reference: &BytesRef<'_>) {
+        let Some(capture) = &mut self.capture else {
+            return;
+        };
+        if let Ok(Some(character)) = reference.resolve_char_ref() {
+            capture.text.push(character);
+        } else if let Some(text) = resolve_predefined_entity(reference) {
+            capture.text.push_str(text);
+        }
+    }
+
+    /// Adds one manifest `<item>` to the book.
+    fn manifest_item(&mut self, element: &BytesStart<'_>) -> Result<(), EbookError> {
+        let href = attribute(element, "href")?.unwrap_or_default();
+        if href.is_empty() {
+            return Ok(());
+        }
+        self.book.manifest.push(EpubManifestItem {
+            id: attribute(element, "id")?.unwrap_or_default(),
+            href: resolve_relative_path(&self.opf_dir, &href),
+            media_type: attribute(element, "media-type")?.unwrap_or_default(),
+        });
+        Ok(())
+    }
+
+    /// Adds one spine `<itemref>` to the book, resolving the manifest item it
+    /// names.
+    fn spine_item(&mut self, element: &BytesStart<'_>) -> Result<(), EbookError> {
+        let Some(idref) = attribute(element, "idref")? else {
+            return Ok(());
+        };
+        let linear = attribute(element, "linear")?
+            .is_none_or(|linear| !linear.trim().eq_ignore_ascii_case("no"));
+        let Some(item) = self.book.manifest.iter().find(|item| item.id == idref) else {
+            return Ok(());
+        };
+        let href = item.href.clone();
+        let media_type = item.media_type.clone();
+        self.book.spine.push(EpubSpineItem {
+            idref,
+            href,
+            media_type,
+            linear,
+        });
+        Ok(())
+    }
+
+    /// Stores the text of the metadata element that just closed.
+    fn finish_capture(&mut self) {
+        let Some(capture) = self.capture.take() else {
+            return;
+        };
+        let text = capture.text.trim().to_owned();
+        if text.is_empty() {
+            return;
+        }
+        match capture.field {
+            MetadataField::Title => {
+                if self.book.metadata.title.is_empty() {
+                    self.book.metadata.title = text;
+                }
+            }
+            MetadataField::Creator => self.book.metadata.authors.push(text),
+            MetadataField::Language => {
+                if self.book.metadata.language.is_none() {
+                    self.book.metadata.language = Some(text);
+                }
+            }
+            MetadataField::Identifier => {
+                if self.book.metadata.identifier.is_none() {
+                    self.book.metadata.identifier = Some(text);
+                }
+            }
+        }
+    }
+}
