@@ -41,6 +41,10 @@ const MAX_OUTLINE_ENTRIES: usize = 4096;
 /// is treated as a loop.
 const MAX_DESTINATION_DEPTH: usize = 8;
 
+/// How deep a name tree may nest before the rest of it is dropped. A tree of
+/// names nests a handful of levels; deeper means a malformed loop.
+const MAX_NAME_TREE_DEPTH: usize = 32;
+
 /// The natural size of one PDF page, in points (1/72 inch), as the page is
 /// meant to be displayed: a rotated page reads landscape.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -225,9 +229,8 @@ impl<'a> NamedDestinations<'a> {
         let mut entries = HashMap::new();
         if let Some(names) = root.get::<Dict<'a>>("Names")
             && let Some(dests) = names.get::<Dict<'a>>("Dests")
-            && let Some(array) = dests.get::<Array<'a>>("Names")
         {
-            read_name_pairs(&array, &mut entries);
+            read_name_tree(&dests, &mut entries, &mut Vec::new(), 0);
         }
         if let Some(dests) = root.get::<Dict<'a>>("Dests") {
             for name in dests.keys() {
@@ -242,6 +245,41 @@ impl<'a> NamedDestinations<'a> {
     /// The destination stored under `name`.
     fn get(&self, name: &[u8]) -> Option<Object<'a>> {
         self.entries.get(name).cloned()
+    }
+}
+
+/// Reads the pairs of one node of a destination name tree, following the `/Kids`
+/// it splits into.
+///
+/// A document with more names than one node holds puts them in the leaves and
+/// gives the root those kids instead of a `/Names` array, so reading the root
+/// alone finds nothing. `visited` keeps a tree whose kids name their own
+/// ancestors from being walked again and again, and `depth` bounds one whose
+/// nodes are written inline.
+fn read_name_tree<'a>(
+    node: &Dict<'a>,
+    entries: &mut HashMap<Vec<u8>, Object<'a>>,
+    visited: &mut Vec<ObjectIdentifier>,
+    depth: usize,
+) {
+    if depth > MAX_NAME_TREE_DEPTH {
+        return;
+    }
+    let id = node.obj_id();
+    if id.is_some_and(|id| visited.contains(&id)) {
+        return;
+    }
+    if let Some(id) = id {
+        visited.push(id);
+    }
+    if let Some(array) = node.get::<Array<'a>>("Names") {
+        read_name_pairs(&array, entries);
+    }
+    if let Some(kids) = node.get::<Array<'a>>("Kids") {
+        let mut items = kids.flex_iter();
+        while let Some(kid) = items.next::<Dict<'a>>() {
+            read_name_tree(&kid, entries, visited, depth + 1);
+        }
     }
 }
 

@@ -88,6 +88,27 @@ fn outlined_pdf() -> Vec<u8> {
     build_pdf(&objects, &one_page_trailer(objects.len()))
 }
 
+/// A two-page PDF whose named destinations sit in the two leaves of a `/Kids`
+/// name tree, the way a writer splits a tree that outgrew one node, with its
+/// only bookmark naming a destination the second leaf holds.
+fn split_name_tree_pdf() -> Vec<u8> {
+    let content = content_stream("Hello");
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R /Outlines 7 0 R /Names << /Dests 9 0 R >> >>",
+        "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>",
+        &content,
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R >>",
+        &content,
+        "<< /Type /Outlines /First 8 0 R /Last 8 0 R /Count 1 >>",
+        "<< /Title (Second Chapter) /Parent 7 0 R /Dest /Chapter#20Two >>",
+        "<< /Kids [10 0 R 11 0 R] >>",
+        "<< /Limits [(Chapter One) (Chapter One)] /Names [(Chapter One) [3 0 R /Fit]] >>",
+        "<< /Limits [(Chapter Two) (Chapter Two)] /Names [(Chapter Two) [5 0 R /Fit]] >>",
+    ];
+    build_pdf(&objects, &one_page_trailer(objects.len()))
+}
+
 /// A one-page PDF carrying the `/Encrypt` dictionary a writer emits for a
 /// password-protected file: `/U` is arbitrary bytes, so no password opens it.
 fn encrypted_pdf() -> Vec<u8> {
@@ -230,5 +251,21 @@ fn an_outline_names_its_pages_and_nests_its_sections() {
                 children: Vec::new(),
             },
         ]
+    );
+}
+
+/// Review finding 18 of PR #1166: a named destination the `/Kids` of a name
+/// tree holds names the page the bookmark jumps to.
+#[test]
+fn a_destination_in_a_name_tree_kid_names_its_page() {
+    let book = PdfBook::open(Arc::new(split_name_tree_pdf())).unwrap();
+
+    assert_eq!(
+        book.outline(),
+        [PdfOutlineEntry {
+            title: "Second Chapter".to_owned(),
+            page_index: Some(1),
+            children: Vec::new(),
+        }]
     );
 }
