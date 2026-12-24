@@ -5,7 +5,7 @@
 
 use quick_xml::XmlVersion;
 use quick_xml::escape::resolve_predefined_entity;
-use quick_xml::events::{BytesEnd, BytesRef, BytesStart, BytesText, Event};
+use quick_xml::events::{BytesEnd, BytesRef, BytesStart, Event};
 use quick_xml::reader::Reader;
 
 use crate::OpdsError;
@@ -266,6 +266,9 @@ struct FeedParser {
     entry: Option<EntryBuilder>,
     capture: Option<Capture>,
     in_author: bool,
+    /// Whether the parser is inside a `<source>`: the feed an entry was copied
+    /// from, whose contents are not the entry's own.
+    in_source: bool,
     /// How many elements are open, so a truncated document fails.
     depth: usize,
     /// Whether the document opened with its `<feed>` root.
@@ -280,6 +283,7 @@ impl FeedParser {
             entry: None,
             capture: None,
             in_author: false,
+            in_source: false,
             depth: 0,
             saw_feed: false,
         }
@@ -295,7 +299,8 @@ impl FeedParser {
             match event {
                 Event::Start(element) => self.start(&element)?,
                 Event::End(element) => self.end(&element),
-                Event::Text(text) => self.text(&text),
+                Event::Text(text) => self.text(text.as_ref()),
+                Event::CData(data) => self.text(data.as_ref()),
                 Event::GeneralRef(reference) => self.reference(&reference),
                 Event::Eof => return self.finish(),
                 _ => {}
@@ -333,6 +338,7 @@ impl FeedParser {
         match name.as_ref() {
             "entry" => self.entry = Some(EntryBuilder::default()),
             "author" => self.in_author = true,
+            "source" => self.in_source = true,
             "link" => self.link(element)?,
             "category" => self.category(element)?,
             other => self.begin_capture(other),
@@ -362,13 +368,15 @@ impl FeedParser {
                 }
             }
             "author" => self.in_author = false,
+            "source" => self.in_source = false,
             _ => {}
         }
     }
 
-    fn text(&mut self, text: &BytesText<'_>) {
+    /// Appends element text, or the content of a CDATA section, to the open
+    /// capture.
+    fn text(&mut self, content: &str) {
         if let Some(capture) = &mut self.capture {
-            let content: &str = text.as_ref();
             capture.text.push_str(content);
         }
     }
@@ -386,7 +394,7 @@ impl FeedParser {
 
     /// Starts collecting the text of `name` when it names an entry field.
     fn begin_capture(&mut self, name: &str) {
-        if self.entry.is_none() {
+        if self.entry.is_none() || self.in_source {
             return;
         }
         let Some(field) = Field::of(name, self.in_author) else {
@@ -419,6 +427,9 @@ impl FeedParser {
     /// Reads one `<link>`: an entry link, or the feed's pagination or search
     /// link.
     fn link(&mut self, element: &BytesStart<'_>) -> Result<(), OpdsError> {
+        if self.in_source {
+            return Ok(());
+        }
         let Some(href) = attribute(element, "href")? else {
             return Ok(());
         };
@@ -449,6 +460,9 @@ impl FeedParser {
 
     /// Reads one `<category>` into the open entry.
     fn category(&mut self, element: &BytesStart<'_>) -> Result<(), OpdsError> {
+        if self.in_source {
+            return Ok(());
+        }
         let Some(entry) = &mut self.entry else {
             return Ok(());
         };

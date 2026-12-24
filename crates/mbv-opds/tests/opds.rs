@@ -108,6 +108,38 @@ fn opensearch_description() -> &'static str {
 </OpenSearchDescription>"#
 }
 
+/// An acquisition feed whose book writes its title and summary as CDATA, the
+/// way an aggregated catalog escapes markup.
+fn cdata_feed() -> String {
+    atom(
+        r#"  <entry>
+    <id>urn:uuid:book-3</id>
+    <title><![CDATA[Book Title]]></title>
+    <summary><![CDATA[Hello & <world>]]></summary>
+    <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="books/3.epub"/>
+  </entry>"#,
+    )
+}
+
+/// An acquisition feed whose book carries an Atom `<source>`: the catalog it
+/// was copied from, with a title, an id, a category, and links of its own.
+fn sourced_feed() -> String {
+    atom(
+        r#"  <entry>
+    <id>urn:uuid:book-4</id>
+    <title>Aggregated Book</title>
+    <source>
+      <id>urn:uuid:origin</id>
+      <title>Origin Catalog</title>
+      <category term="origin"/>
+      <link rel="self" type="application/atom+xml" href="origin.xml"/>
+      <link rel="http://opds-spec.org/image" type="image/jpeg" href="origin-cover.jpg"/>
+    </source>
+    <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="books/4.epub"/>
+  </entry>"#,
+    )
+}
+
 #[rstest]
 #[case(
     0,
@@ -226,6 +258,42 @@ fn published_falls_back_to_updated() {
     assert_eq!(
         feed.books[0].published.as_deref(),
         Some("2021-03-04T00:00:00+00:00")
+    );
+}
+
+/// Review P2: quick-xml reports `<![CDATA[...]]>` as its own event, so a CDATA
+/// summary used to be dropped and parse as `None`.
+#[test]
+fn cdata_summary_is_captured() {
+    let feed = parse_feed(&cdata_feed(), FEED_URL).unwrap();
+
+    assert_eq!(feed.books[0].summary.as_deref(), Some("Hello & <world>"));
+}
+
+/// Review P2: the same dropped event left a CDATA title as the empty string.
+#[test]
+fn cdata_title_is_captured() {
+    let feed = parse_feed(&cdata_feed(), FEED_URL).unwrap();
+
+    assert_eq!(feed.books[0].title, "Book Title");
+}
+
+/// Review P2: an Atom `<source>` describes the feed an entry was copied from,
+/// so its title, id, category and links must not join the entry's own.
+#[test]
+fn source_block_does_not_overwrite_entry_fields() {
+    let feed = parse_feed(&sourced_feed(), FEED_URL).unwrap();
+    let book = &feed.books[0];
+
+    assert_eq!(book.id, "urn:uuid:book-4");
+    assert_eq!(book.title, "Aggregated Book");
+    assert!(
+        book.categories.is_empty(),
+        "a source category must not join the entry's categories"
+    );
+    assert!(
+        book.cover_href.is_none(),
+        "a source link must not join the entry's links"
     );
 }
 
