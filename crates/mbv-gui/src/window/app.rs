@@ -167,11 +167,8 @@ pub fn App() -> Element {
     let times: Arc<dyn Times> = Arc::new(SystemTimes::new());
     let playhead = use_hook(move || Playhead::new(Arc::clone(&playhead_clock), times));
     provide_context(playhead.clone());
-    // The playing mark's steps (change `artist-page-album-sections` design D9):
-    // one phase beside the playhead, over the same clock. Its rule reads the
-    // playhead's anchor, so a stamp that pauses or stops playback rests the
-    // mark; the root's effect re-evaluates it, and the drain hands it its step
-    // timer.
+    // Playing mark steps (change `artist-page-album-sections` D9): one phase beside
+    // the playhead; the drain hands it its step timer.
     let mark_clock = Arc::clone(&clock);
     let mark_anchor = playhead.anchor;
     let mark = use_hook(move || MarkPhase::new(mark_clock, mark_anchor));
