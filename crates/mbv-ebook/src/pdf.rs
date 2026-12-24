@@ -6,7 +6,7 @@
 //! through.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
@@ -44,6 +44,11 @@ const MAX_DESTINATION_DEPTH: usize = 8;
 /// How deep a name tree may nest before the rest of it is dropped. A tree of
 /// names nests a handful of levels; deeper means a malformed loop.
 const MAX_NAME_TREE_DEPTH: usize = 32;
+
+/// How many nodes of a destination name tree one document may contribute, so a
+/// tree a hostile file grows without bound cannot stop the reader. A long LaTeX
+/// book names tens of thousands of destinations, so the budget is generous.
+const MAX_NAME_TREE_NODES: usize = 65_536;
 
 /// The natural size of one PDF page, in points (1/72 inch), as the page is
 /// meant to be displayed: a rotated page reads landscape.
@@ -226,12 +231,13 @@ impl<'a> NamedDestinations<'a> {
     /// Reads both the name tree (`/Names /Dests`) and the older `/Dests`
     /// dictionary at the document root.
     fn read(root: &Dict<'a>) -> Self {
-        let mut entries = HashMap::new();
+        let mut tree = NameTree::new();
         if let Some(names) = root.get::<Dict<'a>>("Names")
             && let Some(dests) = names.get::<Dict<'a>>("Dests")
         {
-            read_name_tree(&dests, &mut entries, &mut Vec::new(), 0);
+            tree.read(&dests, 0);
         }
+        let mut entries = tree.entries;
         if let Some(dests) = root.get::<Dict<'a>>("Dests") {
             for name in dests.keys() {
                 if let Some(destination) = dests.get::<Object<'a>>(name.as_ref()) {
@@ -248,47 +254,70 @@ impl<'a> NamedDestinations<'a> {
     }
 }
 
-/// Reads the pairs of one node of a destination name tree, following the `/Kids`
-/// it splits into.
+/// The destinations one walk of a destination name tree has read.
 ///
 /// A document with more names than one node holds puts them in the leaves and
 /// gives the root those kids instead of a `/Names` array, so reading the root
-/// alone finds nothing. `visited` keeps a tree whose kids name their own
-/// ancestors from being walked again and again, and `depth` bounds one whose
-/// nodes are written inline.
-fn read_name_tree<'a>(
-    node: &Dict<'a>,
-    entries: &mut HashMap<Vec<u8>, Object<'a>>,
-    visited: &mut Vec<ObjectIdentifier>,
-    depth: usize,
-) {
-    if depth > MAX_NAME_TREE_DEPTH {
-        return;
+/// alone finds nothing.
+struct NameTree<'a> {
+    /// The destinations read so far, keyed by the name they are stored under.
+    entries: HashMap<Vec<u8>, Object<'a>>,
+    /// The nodes already walked, so a tree whose kids name their own ancestors
+    /// is walked once.
+    visited: HashSet<ObjectIdentifier>,
+    /// How many nodes the walk may still read.
+    budget: usize,
+}
+
+impl<'a> NameTree<'a> {
+    /// An empty walk with the whole node budget.
+    fn new() -> Self {
+        Self {
+            entries: HashMap::new(),
+            visited: HashSet::new(),
+            budget: MAX_NAME_TREE_NODES,
+        }
     }
-    let id = node.obj_id();
-    if id.is_some_and(|id| visited.contains(&id)) {
-        return;
-    }
-    if let Some(id) = id {
-        visited.push(id);
-    }
-    if let Some(array) = node.get::<Array<'a>>("Names") {
-        read_name_pairs(&array, entries);
-    }
-    if let Some(kids) = node.get::<Array<'a>>("Kids") {
-        let mut items = kids.flex_iter();
-        while let Some(kid) = items.next::<Dict<'a>>() {
-            read_name_tree(&kid, entries, visited, depth + 1);
+
+    /// Reads the pairs of one node of the tree, following the `/Kids` it splits
+    /// into.
+    ///
+    /// `depth` bounds a tree whose nodes are written inline, and the budget
+    /// bounds one whose kids share nodes faster than they add them.
+    fn read(&mut self, node: &Dict<'a>, depth: usize) {
+        if depth > MAX_NAME_TREE_DEPTH || self.budget == 0 {
+            return;
+        }
+        if let Some(id) = node.obj_id()
+            && !self.visited.insert(id)
+        {
+            return;
+        }
+        self.budget -= 1;
+        if let Some(array) = node.get::<Array<'a>>("Names") {
+            read_name_pairs(&array, &mut self.entries);
+        }
+        if let Some(kids) = node.get::<Array<'a>>("Kids") {
+            for kid in kids.filter_iter::<Dict<'a>>() {
+                self.read(&kid, depth + 1);
+            }
         }
     }
 }
 
 /// Reads the name/destination pairs of a `/Names` array into `entries`.
+///
+/// The names and the destinations alternate, so every pair is read by position:
+/// a pair this build cannot read is skipped without ending the list, and
+/// without handing a name the destination of the pair after it.
 fn read_name_pairs<'a>(array: &Array<'a>, entries: &mut HashMap<Vec<u8>, Object<'a>>) {
-    let mut items = array.flex_iter();
-    while let Some(name) = items.next::<PdfString<'a>>() {
-        let Some(destination) = items.next::<Object<'a>>() else {
+    let mut items = array.iter::<Object<'a>>();
+    while let Some(name) = items.next() {
+        let Some(destination) = items.next() else {
             break;
+        };
+        let Object::String(name) = name else {
+            continue;
         };
         entries.insert(name.as_bytes().to_vec(), destination);
     }

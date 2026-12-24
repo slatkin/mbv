@@ -355,7 +355,10 @@ impl Frame {
                 align: align_of_payload(&payload),
                 children,
             }],
-            Kind::Pre => vec![EpubNode::Pre { id, text }],
+            Kind::Pre => vec![EpubNode::Pre {
+                id,
+                text: preformatted(text),
+            }],
             Kind::Code => vec![EpubNode::Code {
                 text: collapse(&text),
             }],
@@ -527,6 +530,24 @@ fn table_cells(children: Vec<EpubNode>) -> Vec<Vec<EpubNode>> {
             _ => None,
         })
         .collect()
+}
+
+/// The text of a `pre`, without the newline a document writes directly after
+/// the opening tag and the one it writes directly before the closing tag.
+///
+/// HTML drops the first of the two, and a newline the closing tag follows would
+/// paint an empty last line. Every other newline stays, and so does the
+/// indentation of the first line: the block is read as it was written.
+fn preformatted(mut text: String) -> String {
+    let newlines = ["\r\n", "\n"];
+    if let Some(newline) = newlines.iter().find(|newline| text.starts_with(**newline)) {
+        text.replace_range(..newline.len(), "");
+    }
+    if let Some(newline) = newlines.iter().find(|newline| text.ends_with(**newline)) {
+        let end = text.len() - newline.len();
+        text.truncate(end);
+    }
+    text
 }
 
 /// The children of an element, with the whitespace a document lays itself out

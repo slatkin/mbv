@@ -327,6 +327,29 @@ fn an_indented_preformatted_block_keeps_its_indentation() {
     );
 }
 
+/// Review finding 4 of PR #1166: the newline a document writes directly after
+/// `<pre>` and the one directly before `</pre>` are not lines of their own,
+/// while every other newline and the indentation stay.
+#[rstest]
+#[case("<pre>\nlet x = 1;\n</pre>", "let x = 1;")]
+#[case("<pre>\r\nlet x = 1;\r\n</pre>", "let x = 1;")]
+#[case("<pre>\nlet x = 1;</pre>", "let x = 1;")]
+#[case("<pre>let x = 1;\n</pre>", "let x = 1;")]
+#[case("<pre>\n<code>let x = 1;\n</code></pre>", "let x = 1;")]
+#[case(
+    "<pre>\n  let x = 1;\n\n  let y = 2;\n</pre>",
+    "  let x = 1;\n\n  let y = 2;"
+)]
+fn a_preformatted_block_drops_the_newline_at_its_edges(#[case] markup: &str, #[case] text: &str) {
+    assert_eq!(
+        parse_body(markup),
+        [EpubNode::Pre {
+            id: None,
+            text: text.to_owned(),
+        }]
+    );
+}
+
 /// Review finding 8 of PR #1166: an entity outside the five XML ones names the
 /// character it stands for, and one nothing defines keeps its source text.
 #[test]

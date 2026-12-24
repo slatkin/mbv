@@ -222,7 +222,8 @@ fn a_book_without_a_navigation_document_lists_no_contents() {
 }
 
 /// An EPUB 3 navigation document whose second entry is a heading that names no
-/// target, the way a book groups the entries of one part.
+/// target, the way a book groups the entries of one part, and whose title
+/// carries the entity a book writes.
 const GROUPED_NAV: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
 <head><title>Contents</title></head>
@@ -230,7 +231,25 @@ const GROUPED_NAV: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 <nav epub:type="toc">
   <ol>
     <li><a href="text/ch1.xhtml">Part I</a></li>
-    <li><span>Part II</span>
+    <li><span>Part &amp; II</span>
+      <ol>
+        <li><a href="text/ch2.xhtml">Chapter Two</a></li>
+      </ol>
+    </li>
+  </ol>
+</nav>
+</body></html>"#;
+
+/// An EPUB 3 navigation document whose second entry is an `a` that declares no
+/// `href`, the way a book groups the entries of one part in an anchor.
+const UNLINKED_ANCHOR_NAV: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+<head><title>Contents</title></head>
+<body>
+<nav epub:type="toc">
+  <ol>
+    <li><a href="text/ch1.xhtml">Part I</a></li>
+    <li><a>Part &amp; II</a>
       <ol>
         <li><a href="text/ch2.xhtml">Chapter Two</a></li>
       </ol>
@@ -249,7 +268,8 @@ const GROUPED_NCX: &str = r#"<?xml version="1.0" encoding="utf-8"?>
       <content src="text/ch1.xhtml"/>
     </navPoint>
     <navPoint id="n2" playOrder="2">
-      <navLabel><text>Part II</text></navLabel>
+      <navLabel><text>Part &amp; II</text></navLabel>
+      <content src=""/>
       <navPoint id="n2a" playOrder="3">
         <navLabel><text>Chapter Two</text></navLabel>
         <content src="text/ch2.xhtml"/>
@@ -258,11 +278,13 @@ const GROUPED_NCX: &str = r#"<?xml version="1.0" encoding="utf-8"?>
   </navMap>
 </ncx>"#;
 
-/// Review finding 17 of PR #1166: a heading that names no target keeps an entry
-/// of its own and the entries nested under it, instead of handing them to the
-/// entry before it.
+/// Review findings 1, 2, and 17 of PR #1166: a heading that names no target
+/// keeps an entry of its own and the entries nested under it, instead of
+/// handing them to the entry before it; the entity in its title resolves even
+/// though no anchor is open, and an `a` without an `href` is such a heading.
 #[rstest]
 #[case(nav_opf(), "OEBPS/nav.xhtml", GROUPED_NAV)]
+#[case(nav_opf(), "OEBPS/nav.xhtml", UNLINKED_ANCHOR_NAV)]
 #[case(ncx_opf(), "OEBPS/toc.ncx", GROUPED_NCX)]
 fn an_unlinked_heading_keeps_the_entries_beneath_it(
     #[case] opf: String,
@@ -281,7 +303,7 @@ fn an_unlinked_heading_keeps_the_entries_beneath_it(
                 children: Vec::new(),
             },
             EpubTocEntry {
-                title: "Part II".to_owned(),
+                title: "Part & II".to_owned(),
                 href: EpubHref::External(String::new()),
                 children: vec![EpubTocEntry {
                     title: "Chapter Two".to_owned(),

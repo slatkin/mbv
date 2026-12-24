@@ -293,13 +293,18 @@ impl NavWalk<'_> {
     }
 
     /// Adds the entry the `a` that just closed declared to the list being
-    /// built. An `a` without a target names no entry.
+    /// built. An `a` without a target names no entry: its title becomes the
+    /// title of the item around it, so the item still stands for the entries
+    /// nested under it.
     fn push_anchor(&mut self) {
         let Some(anchor) = self.anchor.take() else {
             return;
         };
         let href = anchor.href.trim();
         if href.is_empty() {
+            if let Some(item) = self.items.last_mut().filter(|item| !item.entered) {
+                item.title.push_str(&anchor.title);
+            }
             return;
         }
         if let Some(item) = self.items.last_mut() {
@@ -372,10 +377,9 @@ impl NavWalk<'_> {
         }
     }
 
+    /// Adds the text a character or entity reference stands for, wherever the
+    /// text around it goes: the `a` being read, or the heading of the item.
     fn reference(&mut self, reference: &BytesRef<'_>) {
-        if self.anchor.is_none() {
-            return;
-        }
         self.text(&resolve_reference(reference));
     }
 }

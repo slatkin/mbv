@@ -109,6 +109,46 @@ fn split_name_tree_pdf() -> Vec<u8> {
     build_pdf(&objects, &one_page_trailer(objects.len()))
 }
 
+/// A two-page PDF whose `/Kids` name tree holds a kid that is not a node at
+/// all, the way a corrupt file leaves one among the leaves, with its only
+/// bookmark naming a destination the leaf after it holds.
+fn name_tree_with_a_bad_kid_pdf() -> Vec<u8> {
+    let content = content_stream("Hello");
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R /Outlines 7 0 R /Names << /Dests 9 0 R >> >>",
+        "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>",
+        &content,
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R >>",
+        &content,
+        "<< /Type /Outlines /First 8 0 R /Last 8 0 R /Count 1 >>",
+        "<< /Title (Second Chapter) /Parent 7 0 R /Dest /Chapter#20Two >>",
+        "<< /Kids [10 0 R 11 0 R] >>",
+        "(not a node)",
+        "<< /Limits [(Chapter Two) (Chapter Two)] /Names [(Chapter Two) [5 0 R /Fit]] >>",
+    ];
+    build_pdf(&objects, &one_page_trailer(objects.len()))
+}
+
+/// A two-page PDF whose `/Names` array holds a malformed pair between two good
+/// ones, the way a corrupt file loses a name, with its only bookmark naming the
+/// destination the last pair holds.
+fn name_tree_with_a_bad_pair_pdf() -> Vec<u8> {
+    let content = content_stream("Hello");
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R /Outlines 7 0 R /Names << /Dests 9 0 R >> >>",
+        "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>",
+        &content,
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R >>",
+        &content,
+        "<< /Type /Outlines /First 8 0 R /Last 8 0 R /Count 1 >>",
+        "<< /Title (Third Chapter) /Parent 7 0 R /Dest /Chapter#20Three >>",
+        "<< /Names [(Chapter One) [3 0 R /Fit] /Broken (bogus) (Chapter Three) [5 0 R /Fit]] >>",
+    ];
+    build_pdf(&objects, &one_page_trailer(objects.len()))
+}
+
 /// A one-page PDF carrying the `/Encrypt` dictionary a writer emits for a
 /// password-protected file: `/U` is arbitrary bytes, so no password opens it.
 fn encrypted_pdf() -> Vec<u8> {
@@ -264,6 +304,39 @@ fn a_destination_in_a_name_tree_kid_names_its_page() {
         book.outline(),
         [PdfOutlineEntry {
             title: "Second Chapter".to_owned(),
+            page_index: Some(1),
+            children: Vec::new(),
+        }]
+    );
+}
+
+/// Review finding 3 of PR #1166, kids half: a kid that is not a node at all is
+/// skipped so the kids after it still read.
+#[test]
+fn a_name_tree_skips_a_kid_that_is_not_a_node() {
+    let book = PdfBook::open(Arc::new(name_tree_with_a_bad_kid_pdf())).unwrap();
+
+    assert_eq!(
+        book.outline(),
+        [PdfOutlineEntry {
+            title: "Second Chapter".to_owned(),
+            page_index: Some(1),
+            children: Vec::new(),
+        }]
+    );
+}
+
+/// Review finding 3 of PR #1166, pairs half: a malformed pair is skipped
+/// without ending the list, and without handing a name the destination of the
+/// pair after it.
+#[test]
+fn a_name_tree_skips_a_malformed_name_pair() {
+    let book = PdfBook::open(Arc::new(name_tree_with_a_bad_pair_pdf())).unwrap();
+
+    assert_eq!(
+        book.outline(),
+        [PdfOutlineEntry {
+            title: "Third Chapter".to_owned(),
             page_index: Some(1),
             children: Vec::new(),
         }]
