@@ -12,7 +12,7 @@ use quick_xml::reader::Reader;
 use crate::EbookError;
 use crate::epub::ast::EpubTocEntry;
 use crate::epub::xhtml::{collapse, resolve_reference};
-use crate::epub::{EpubBook, attribute, parent_dir, resolve_href, utf8};
+use crate::epub::{EpubBook, attribute, parent_dir, resolve_href, truncated, utf8};
 
 /// The declared media type of an EPUB 2 navigation document.
 const NCX_MEDIA_TYPE: &str = "application/x-dtbncx+xml";
@@ -117,16 +117,26 @@ fn nav_entries(
     };
     let mut reader = Reader::from_str(xml);
     reader.config_mut().expand_empty_elements = true;
+    let mut depth = 0_usize;
     loop {
         let event = reader
             .read_event()
             .map_err(|error| EbookError::xml(error.to_string()))?;
         match event {
-            Event::Start(element) => walk.start(&element)?,
-            Event::End(element) => walk.end(element.local_name().into_inner()),
+            Event::Start(element) => {
+                depth += 1;
+                walk.start(&element)?;
+            }
+            Event::End(element) => {
+                depth = depth.saturating_sub(1);
+                walk.end(element.local_name().into_inner());
+            }
             Event::Text(text) => walk.text(text.as_ref()),
             Event::CData(data) => walk.text(data.as_ref()),
             Event::GeneralRef(reference) => walk.reference(&reference),
+            Event::Eof if depth > 0 => {
+                return Err(truncated("the navigation document", depth));
+            }
             Event::Eof => return Ok(walk.entries),
             _ => {}
         }
@@ -318,16 +328,26 @@ fn read_ncx(
     };
     let mut reader = Reader::from_str(xml);
     reader.config_mut().expand_empty_elements = true;
+    let mut depth = 0_usize;
     loop {
         let event = reader
             .read_event()
             .map_err(|error| EbookError::xml(error.to_string()))?;
         match event {
-            Event::Start(element) => walk.start(&element)?,
-            Event::End(element) => walk.end(element.local_name().into_inner()),
+            Event::Start(element) => {
+                depth += 1;
+                walk.start(&element)?;
+            }
+            Event::End(element) => {
+                depth = depth.saturating_sub(1);
+                walk.end(element.local_name().into_inner());
+            }
             Event::Text(text) => walk.text(text.as_ref()),
             Event::CData(data) => walk.text(data.as_ref()),
             Event::GeneralRef(reference) => walk.reference(&reference),
+            Event::Eof if depth > 0 => {
+                return Err(truncated("the NCX file", depth));
+            }
             Event::Eof => return Ok(walk.entries),
             _ => {}
         }

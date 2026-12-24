@@ -11,7 +11,7 @@ use quick_xml::reader::Reader;
 
 use crate::EbookError;
 use crate::epub::ast::{EpubHref, EpubNode, EpubTableRow, InlineKind, TextAlign};
-use crate::epub::{attribute, resolve_href, resolve_relative_path};
+use crate::epub::{attribute, percent_decode, resolve_href, resolve_relative_path, truncated};
 
 /// The elements whose contents never reach the tree.
 ///
@@ -52,6 +52,9 @@ pub fn parse_chapter_xhtml(
         dropping: 0,
     };
     parser.read(xhtml)?;
+    if let Some(error) = parser.truncation() {
+        return Err(error);
+    }
     Ok(parser.frames.remove(0).finish())
 }
 
@@ -75,6 +78,17 @@ struct XhtmlParser<'a> {
 }
 
 impl XhtmlParser<'_> {
+    /// The error a document cut short deserves, or `None` when the walk closed
+    /// everything it opened.
+    ///
+    /// quick-xml reports `Eof` where a truncated document stops, so a file cut
+    /// at an element boundary used to parse to an empty chapter: every node
+    /// read before the cut was still on the stack, and the stack was dropped.
+    fn truncation(&self) -> Option<EbookError> {
+        let open = self.frames.len().saturating_sub(1) + self.dropping;
+        (open > 0).then(|| truncated("the chapter document", open))
+    }
+
     fn read(&mut self, xhtml: &str) -> Result<(), EbookError> {
         let mut reader = Reader::from_str(xhtml);
         reader.config_mut().expand_empty_elements = true;
@@ -155,8 +169,19 @@ impl XhtmlParser<'_> {
             }
             Kind::Image => {
                 let src = attribute(element, "src")?.unwrap_or_default();
+                let src = src.trim();
+                if src.is_empty() {
+                    // A source that names nothing is no image: resolving it
+                    // would name the chapter directory itself, and a reader
+                    // would try to draw that as one.
+                    frame.kind = Kind::Transparent;
+                    return Ok(frame);
+                }
                 frame.payload = Payload::Image {
-                    src_zip_path: resolve_relative_path(self.context.chapter_zip_dir, src.trim()),
+                    src_zip_path: resolve_relative_path(
+                        self.context.chapter_zip_dir,
+                        &percent_decode(src),
+                    ),
                     alt: attribute(element, "alt")?.unwrap_or_default(),
                 };
             }

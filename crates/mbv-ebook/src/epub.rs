@@ -175,7 +175,7 @@ pub fn resolve_href(
             },
         );
     }
-    let resolved = resolve_relative_path(base_dir, path);
+    let resolved = resolve_relative_path(base_dir, &percent_decode(path));
     spine_hrefs
         .iter()
         .position(|spine| *spine == resolved)
@@ -213,10 +213,19 @@ fn split_fragment(href: &str) -> (&str, Option<&str>) {
 /// Empty and `.` segments are dropped and `..` removes the segment before it,
 /// so `("OEBPS/text", "../images/cover.png")` resolves to
 /// `OEBPS/images/cover.png`.
+///
+/// A `relative` that starts with `/` names a path from the archive root, which
+/// EPUB permits, so it resolves against the root instead of `base_dir`:
+/// `("OEBPS/text", "/OEBPS/images/cover.png")` is `OEBPS/images/cover.png`.
 #[must_use]
 pub fn resolve_relative_path(base_dir: &str, relative: &str) -> String {
+    let base = if relative.starts_with('/') {
+        ""
+    } else {
+        base_dir
+    };
     let mut segments: Vec<&str> = Vec::new();
-    for segment in base_dir.split('/').chain(relative.split('/')) {
+    for segment in base.split('/').chain(relative.split('/')) {
         match segment {
             "" | "." => {}
             ".." => {
@@ -231,6 +240,53 @@ pub fn resolve_relative_path(base_dir: &str, relative: &str) -> String {
 /// The directory part of a ZIP path, or the empty string for a root entry.
 fn parent_dir(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+/// Percent-decodes the `%XX` escapes of one href path.
+///
+/// An href is a path, not a form value, so `+` stays a plus. An escape that no
+/// two hex digits follow stays as it is, and a path whose escapes spell
+/// something other than UTF-8 keeps them all: a guessed name opens no entry
+/// either. A book that escapes its hrefs (a pandoc export, a desktop-publishing
+/// one, anything derived from a web page) stores the decoded name in the ZIP,
+/// so this is what makes the entry it names the one that opens.
+fn percent_decode(path: &str) -> String {
+    let bytes = path.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while let Some(byte) = bytes.get(index) {
+        let escape = (*byte == b'%')
+            .then(|| path.get(index + 1..index + 3))
+            .flatten()
+            .and_then(hex_byte);
+        let Some(decoded_byte) = escape else {
+            decoded.push(*byte);
+            index += 1;
+            continue;
+        };
+        decoded.push(decoded_byte);
+        index += 3;
+    }
+    String::from_utf8(decoded).unwrap_or_else(|_| path.to_owned())
+}
+
+/// The byte an `%XX` escape spells, or `None` when `hex` is not two hex digits.
+fn hex_byte(hex: &str) -> Option<u8> {
+    if hex.len() == 2 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        u8::from_str_radix(hex, 16).ok()
+    } else {
+        None
+    }
+}
+
+/// The error a document that ends with `depth` elements still open deserves.
+///
+/// quick-xml reports `Eof` at the end of a truncated document instead of
+/// failing, so without this check the part a cut file never reaches is simply
+/// missing: a chapter renders blank and a package document loses the rest of
+/// its spine.
+fn truncated(document: &str, depth: usize) -> EbookError {
+    EbookError::xml(format!("{document} ends with {depth} unclosed elements"))
 }
 
 /// Reads one ZIP entry by its exact path, or `None` when the archive holds no
@@ -368,16 +424,26 @@ impl OpfParser {
     fn read(mut self, xml: &str) -> Result<EpubBook, EbookError> {
         let mut reader = Reader::from_str(xml);
         reader.config_mut().expand_empty_elements = true;
+        let mut depth = 0_usize;
         loop {
             let event = reader
                 .read_event()
                 .map_err(|error| EbookError::xml(error.to_string()))?;
             match event {
-                Event::Start(element) => self.start(&element)?,
-                Event::End(element) => self.end(&element),
+                Event::Start(element) => {
+                    depth += 1;
+                    self.start(&element)?;
+                }
+                Event::End(element) => {
+                    depth = depth.saturating_sub(1);
+                    self.end(&element);
+                }
                 Event::Text(text) => self.text(text.as_ref()),
                 Event::CData(data) => self.text(data.as_ref()),
                 Event::GeneralRef(reference) => self.reference(&reference),
+                Event::Eof if depth > 0 => {
+                    return Err(truncated("the package document", depth));
+                }
                 Event::Eof => return Ok(self.book),
                 _ => {}
             }
@@ -457,7 +523,7 @@ impl OpfParser {
         let properties = attribute(element, "properties")?.unwrap_or_default();
         self.book.manifest.push(EpubManifestItem {
             id: attribute(element, "id")?.unwrap_or_default(),
-            href: resolve_relative_path(&self.opf_dir, &href),
+            href: resolve_relative_path(&self.opf_dir, &percent_decode(&href)),
             media_type: attribute(element, "media-type")?.unwrap_or_default(),
             properties: properties
                 .split_whitespace()

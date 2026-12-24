@@ -151,6 +151,8 @@ fn the_metadata_carries_what_a_reader_displays() {
 #[case("OEBPS/text", "../images/cover.png", "OEBPS/images/cover.png")]
 #[case("OEBPS/text/deep", "../../content.opf", "OEBPS/content.opf")]
 #[case("", "content.opf", "content.opf")]
+/// Review finding 4: a leading `/` names the archive root, not `base_dir`.
+#[case("OEBPS/text", "/OEBPS/images/x.png", "OEBPS/images/x.png")]
 fn relative_paths_resolve_against_the_base_directory(
     #[case] base_dir: &str,
     #[case] relative: &str,
@@ -726,4 +728,72 @@ fn the_space_between_two_inline_runs_stays() {
             ],
         }]
     );
+}
+
+/// Review finding 1: a book that IRI-escapes its hrefs names an entry with a
+/// space in it, while the ZIP stores the decoded name.
+#[test]
+fn a_percent_encoded_manifest_href_names_the_decoded_entry() {
+    let opf = r#"<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+  <manifest>
+    <item id="c1" href="Text/chapter%201.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine><itemref idref="c1"/></spine>
+</package>"#;
+    let zip = epub_holding(opf, &[("OEBPS/Text/chapter 1.xhtml", CHAPTER_1)]);
+    let book = EpubBook::open(&zip).unwrap();
+    assert_eq!(book.spine[0].href, "OEBPS/Text/chapter 1.xhtml");
+    let chapter = book.read_resource(&zip, &book.spine[0].href).unwrap();
+    assert_eq!(String::from_utf8(chapter).unwrap(), CHAPTER_1);
+}
+
+/// Review finding 1, image half: an image source is IRI-escaped too.
+#[test]
+fn a_percent_encoded_image_source_names_the_decoded_entry() {
+    assert_eq!(
+        parse_body(r#"<img src="../images/my%20cover.png" alt="Cover"/>"#),
+        [EpubNode::Image {
+            src_zip_path: "OEBPS/images/my cover.png".to_owned(),
+            alt: "Cover".to_owned(),
+            id: None,
+        }]
+    );
+}
+
+/// Review finding 2: at the cut quick-xml reports `Eof`, so the chapter parsed to nothing.
+#[test]
+fn a_truncated_chapter_document_is_an_xml_error() {
+    let xhtml = r#"<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><body><p>One</p><p>Two</p>"#;
+
+    assert!(matches!(
+        parse_chapter_xhtml(xhtml, "OEBPS/text", 0, &spine_hrefs()),
+        Err(EbookError::Xml { .. })
+    ));
+}
+
+/// Review finding 2, package half: a truncated OPF yielded the spine it had
+/// read so far instead of failing.
+#[test]
+fn a_truncated_package_document_is_an_xml_error() {
+    let opf = r#"<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+  <manifest>
+    <item id="c1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>"#;
+    let zip = epub_holding(opf, &[("OEBPS/text/ch1.xhtml", CHAPTER_1)]);
+
+    assert!(matches!(EpubBook::open(&zip), Err(EbookError::Xml { .. })));
+}
+
+/// Review finding 3: a blank `src` resolved to the chapter directory itself.
+#[rstest]
+#[case(r#"<img alt="x"/>"#)]
+#[case(r#"<img src=""/>"#)]
+#[case(r#"<img src="  "/>"#)]
+fn an_image_without_a_source_is_no_image(#[case] markup: &str) {
+    let body = format!("{markup}<p>text</p>");
+
+    assert_eq!(parse_body(&body), [paragraph("text")]);
 }
