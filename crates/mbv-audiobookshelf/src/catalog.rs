@@ -106,33 +106,33 @@ pub(super) struct ItemsResponse {
     pub(super) results: Vec<ShowWire>,
 }
 #[derive(Debug, Deserialize)]
-pub struct ShowWire {
+pub(super) struct ShowWire {
     #[serde(rename = "id", alias = "libraryItemId")]
-    pub library_item_id: String,
+    pub(super) library_item_id: String,
     #[serde(rename = "updatedAt", default)]
-    pub updated_at_ms: Option<u64>,
+    pub(super) updated_at_ms: Option<u64>,
     #[serde(default)]
-    pub title: Option<String>,
+    pub(super) title: Option<String>,
     #[serde(default)]
-    pub author: Option<String>,
+    pub(super) author: Option<String>,
     #[serde(rename = "coverPath", default)]
-    pub cover_path: Option<String>,
+    pub(super) cover_path: Option<String>,
     #[serde(default)]
-    pub media: Option<PodcastMediaWire>,
+    pub(super) media: Option<PodcastMediaWire>,
 }
 #[derive(Debug, Deserialize)]
-pub struct PodcastMediaWire {
+pub(super) struct PodcastMediaWire {
     #[serde(rename = "coverPath", default)]
-    pub cover_path: Option<String>,
+    pub(super) cover_path: Option<String>,
     #[serde(rename = "numEpisodes", default)]
-    pub num_episodes: Option<usize>,
-    pub metadata: Option<PodcastMetadataWire>,
+    pub(super) num_episodes: Option<usize>,
+    pub(super) metadata: Option<PodcastMetadataWire>,
 }
 #[derive(Debug, Deserialize)]
-pub struct PodcastMetadataWire {
-    pub title: Option<String>,
-    pub author: Option<String>,
-    pub description: Option<String>,
+pub(super) struct PodcastMetadataWire {
+    pub(super) title: Option<String>,
+    pub(super) author: Option<String>,
+    pub(super) description: Option<String>,
 }
 #[derive(Debug, Deserialize)]
 pub(super) struct ExpandedWire {
@@ -144,14 +144,14 @@ pub(super) struct MediaWire {
     pub(super) episodes: Option<Vec<EpisodeWire>>,
 }
 #[derive(Debug, Deserialize)]
-pub struct EpisodeWire {
-    pub id: String,
-    pub title: String,
+pub(super) struct EpisodeWire {
+    pub(super) id: String,
+    pub(super) title: String,
     #[serde(default)]
-    pub description: Option<String>,
+    pub(super) description: Option<String>,
     #[serde(rename = "publishedAt")]
-    pub published_at: Option<serde_json::Value>,
-    pub duration: Option<f64>,
+    pub(super) published_at: Option<serde_json::Value>,
+    pub(super) duration: Option<f64>,
 }
 #[derive(Debug, Deserialize)]
 pub(super) struct ProgressResponse {
