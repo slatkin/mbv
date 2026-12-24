@@ -84,14 +84,90 @@ pub(super) fn top_bar(
 }
 
 /// The screen that takes the Library panel's slot (design D8), `None` while no
-/// screen shows. The two screens never show together, so one value names
-/// whichever shows.
+/// screen shows. Two screens never show together, so one value names whichever
+/// shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum SlotScreen {
     /// The Playlists screen.
     Playlists,
     /// The Snapcast screen.
     Snapcast,
+    /// The ebook reader (design D7 of `add-opds-ebook-reader`).
+    Reader,
+}
+
+/// The ebook reader's place in the Library panel's slot (design D7 of
+/// `add-opds-ebook-reader`): whether it holds the slot, and whether focus mode
+/// collapses the Queue column so it fills the window. The window's own state
+/// until the reader tree lands (task 8.2), which opens it and toggles its
+/// focus.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct ReaderSlot {
+    /// Whether the reader holds the Library panel's slot.
+    pub(super) open: bool,
+    /// Whether focus mode is on. Only meaningful while `open`:
+    /// [`ReaderSlot::focus`] reads both, so a stale focus cannot hide the
+    /// Queue once the reader closes.
+    pub(super) focus_mode: bool,
+}
+
+impl ReaderSlot {
+    /// The place a superseding screen leaves (design D7): Settings, Playlists,
+    /// and Snapcast come first, so the reader closes and drops its focus, and
+    /// closing that screen never strands the window with the Queue hidden.
+    #[must_use]
+    pub(super) fn yielded(self, superseded: bool) -> Self {
+        if superseded { Self::default() } else { self }
+    }
+
+    /// Whether the reader takes the Library panel's slot.
+    #[must_use]
+    pub(super) fn shows(self) -> bool {
+        self.open
+    }
+
+    /// Whether focus mode collapses the Queue column and fills the window with
+    /// the reader (design D7).
+    #[must_use]
+    pub(super) fn focus(self) -> bool {
+        self.open && self.focus_mode
+    }
+}
+
+/// The screen that takes the Library panel's slot (design D8, D7 of
+/// `add-opds-ebook-reader`): the Playlists or Snapcast screen while one shows,
+/// then the reader while it holds the slot.
+#[must_use]
+pub(super) fn slot_screen(
+    playlists_open: bool,
+    snapcast_open: bool,
+    reader: ReaderSlot,
+) -> Option<SlotScreen> {
+    if playlists_open {
+        Some(SlotScreen::Playlists)
+    } else if snapcast_open {
+        Some(SlotScreen::Snapcast)
+    } else if reader.shows() {
+        Some(SlotScreen::Reader)
+    } else {
+        None
+    }
+}
+
+/// The panel row's two columns under the reader (design D7): focus mode
+/// collapses the Queue column and keeps the Library column, so the reader
+/// fills the window; every other state keeps the columns the arrangement and
+/// the pin resolved.
+#[must_use]
+pub(super) fn reader_columns(
+    reader: ReaderSlot,
+    (queue_visible, library_visible): (bool, bool),
+) -> (bool, bool) {
+    if reader.focus() {
+        (false, true)
+    } else {
+        (queue_visible, library_visible)
+    }
 }
 
 /// The navigation rail's mount beside the Library column (design D3 of
@@ -121,9 +197,10 @@ pub(super) fn library_playback_panel(container: Option<LayoutSize>) -> Element {
     }
 }
 
-/// The Library panel's slot (design D8): the Playlists or Snapcast screen while
-/// one shows, the active destination's Library panel while the window holds one,
-/// and nothing otherwise. The Queue divider and the Queue column mount after it.
+/// The Library panel's slot (design D8): the Playlists, Snapcast, or Reader
+/// screen while one shows, the active destination's Library panel while the
+/// window holds one, and nothing otherwise. The Queue divider and the Queue
+/// column mount after it.
 /// The miniview's rail mounts at its left edge (design D3), inside the row the
 /// column measures, so the 52 px it takes never reaches the queue.
 pub(super) fn library_column(
@@ -153,6 +230,17 @@ pub(super) fn library_column(
         rsx! {
             SnapcastScreen {
                 library_column: widths.library_column,
+            }
+        }
+    } else if screen == Some(SlotScreen::Reader) {
+        // The reader takes the same slot (design D7 of
+        // `add-opds-ebook-reader`). Its own box paints nothing until the reader
+        // tree fills it (task 8.2): a surface the GUI does not present yet
+        // stays absent, and the box is what the tree mounts into.
+        rsx! {
+            div {
+                class: "flex min-h-0 min-w-0 flex-1 flex-col",
+                "data-reader-slot": "",
             }
         }
     } else if has_library_list {

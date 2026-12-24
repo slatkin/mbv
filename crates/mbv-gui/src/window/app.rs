@@ -55,8 +55,8 @@ use drain::{Drain, use_window_drain};
 use key_router::window_key_router;
 use pinned_pick::use_pinned_pick_effects;
 use render::{
-    LibraryRail, QueueFacts, SlotScreen, library_column, library_playback_panel, overlay_layer,
-    queue_column, queue_divider, top_bar, top_bar_props,
+    LibraryRail, QueueFacts, ReaderSlot, library_column, library_playback_panel, overlay_layer,
+    queue_column, queue_divider, reader_columns, slot_screen, top_bar, top_bar_props,
 };
 use views::{
     MiniView, destination_pressed, header_facts, header_screen, library_column_shows,
@@ -358,14 +358,20 @@ pub fn App() -> Element {
     let panel = sections.panel.cloned();
     let playlists_open = sections.playlists.read().is_some();
     let snapcast_open = sections.snapcast.read().screen_open;
+    // The reader's place in the Library panel's slot (design D7 of
+    // `add-opds-ebook-reader`): the window's own state, which the Read action
+    // writes once the reader tree lands (task 8.2). Settings, Playlists, and
+    // Snapcast come first, so a screen that opens over the row closes the
+    // reader and drops its focus: closing that screen never strands the window
+    // with the Queue hidden.
+    let reader_slot = use_signal(ReaderSlot::default);
+    let reader = reader_slot
+        .cloned()
+        .yielded(settings_open || playlists_open || snapcast_open);
     // The one screen that takes the Library panel's slot.
-    let slot_screen = if playlists_open {
-        Some(SlotScreen::Playlists)
-    } else if snapcast_open {
-        Some(SlotScreen::Snapcast)
-    } else {
-        None
-    };
+    let slot = slot_screen(playlists_open, snapcast_open, reader);
+    // Whether a screen takes the Library panel's slot.
+    let slot_open = reader.shows() || playlists_open || snapcast_open;
     // The screen that shows in place of the Library panel, which the header
     // marks and its own control presses.
     let screen = header_screen(playlists_open, settings_open, snapcast_open);
@@ -381,7 +387,7 @@ pub fn App() -> Element {
     // window holds the active destination's content, whose painters the
     // panel mounts. The key router gates on the same fact. (`libraryShown`
     // of `lib/library/state.ts`; its port lands with task 6.1.)
-    let panel_shows = has_library_section || playlists_open || snapcast_open;
+    let panel_shows = has_library_section || slot_open;
     // The panel row's two columns (design D8): both in every arrangement but
     // Mini, which shows the Mini view's pick. The header's destination press
     // flips that pick while Mini holds; the Playlists screen is the Library
@@ -391,7 +397,7 @@ pub fn App() -> Element {
     // the Find in Library reveal, the screens that open into the Library slot,
     // and the close of a screen the Queue pick would leave unpainted.
     use_pinned_pick_effects(&sections, pin_state, mini_view, CoreLink::clone(&link));
-    let mini = painted_view(mini_view.cloned(), playlists_open || snapcast_open);
+    let mini = painted_view(mini_view.cloned(), slot_open);
     // While pinned, the pinned view picks the columns in place of the Mini
     // pick (design D6). The rail paints the Queue column alone whatever the
     // pick, and the Library column still needs its content.
@@ -401,7 +407,7 @@ pub fn App() -> Element {
     // view's Library pick paints the Library panel without its summary panel,
     // and the Library key map leaves the panel's list to no key. A screen over
     // the panel row — the Settings screen takes it whole — is no Mini browse.
-    let mini_browse = mini_browse(pin, settings_open || playlists_open || snapcast_open);
+    let mini_browse = mini_browse(pin, settings_open || slot_open);
     // The inner-edge handle paints while the pinned window shows the Queue or
     // the Full view, never on the collapsed rail (design D8).
     let edge_view = match pin {
@@ -409,7 +415,7 @@ pub fn App() -> Element {
         PinState::Pinned { .. } | PinState::Unpinned => None,
     };
     let header_hidden = pinned && panel.collapsed;
-    let (queue_visible, library_visible) = match pin {
+    let columns = match pin {
         PinState::Pinned { view, pick } => {
             let columns = pinned_columns(view, pick, panel.collapsed, panel_shows);
             (columns.queue, columns.library)
@@ -419,6 +425,10 @@ pub fn App() -> Element {
             library_column_shows(panel_shows, arrangement, mini),
         ),
     };
+    // Focus mode collapses the Queue column, so the reader fills the window
+    // (design D7 of `add-opds-ebook-reader`); every other state keeps the
+    // columns the arrangement and the pin resolved.
+    let (queue_visible, library_visible) = reader_columns(reader, columns);
     let two_columns = queue_visible && library_visible;
     let queue_active = queue_visible && !library_visible;
     // The column that paints the playback panel (`queue-playback-panel` *The
@@ -429,11 +439,14 @@ pub fn App() -> Element {
     // The Library column's panel paints above the header and the rail, where
     // the Queue column paints it, so it measures the same height the Queue
     // column's panel container has: the whole root column (user report
-    // 2026-12-23: the panel moved when the library showed).
-    let playback_panel = (!queue_visible && !settings_open).then(|| LayoutSize {
-        height: root_height.cloned().unwrap_or(container_size.height),
-        ..container_size
-    });
+    // 2026-12-23: the panel moved when the library showed). Focus mode paints
+    // none: the reader takes the whole window there (design D7 of
+    // `add-opds-ebook-reader`).
+    let playback_panel =
+        (!queue_visible && !settings_open && !reader.focus()).then(|| LayoutSize {
+            height: root_height.cloned().unwrap_or(container_size.height),
+            ..container_size
+        });
     // The global header's facts (design D7) and its press (design D8): the
     // header reports which destination it opened, and the window flips the
     // same view the panel row reads. The active facts the press reads are this
@@ -707,7 +720,7 @@ pub fn App() -> Element {
                                     )}
                                     {library_column(
                                         library_visible,
-                                        slot_screen,
+                                        slot,
                                         has_library_section,
                                         arrangement,
                                         widths,
@@ -718,7 +731,7 @@ pub fn App() -> Element {
                             } else {
                                 {library_column(
                                     library_visible,
-                                    slot_screen,
+                                    slot,
                                     has_library_section,
                                     arrangement,
                                     widths,
