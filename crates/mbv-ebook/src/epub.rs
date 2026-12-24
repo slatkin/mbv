@@ -9,8 +9,10 @@
 //! reads the contents out of the navigation document an EPUB 3 book carries or
 //! the NCX file an EPUB 2 book carries instead.
 
+use std::borrow::Cow;
 use std::io::{Cursor, Read};
 
+use percent_encoding::percent_decode_str;
 use quick_xml::XmlVersion;
 use quick_xml::escape::resolve_predefined_entity;
 use quick_xml::events::{BytesEnd, BytesRef, BytesStart, Event};
@@ -274,32 +276,9 @@ fn parent_dir(path: &str) -> &str {
 /// one, anything derived from a web page) stores the decoded name in the ZIP,
 /// so this is what makes the entry it names the one that opens.
 fn percent_decode(path: &str) -> String {
-    let bytes = path.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while let Some(byte) = bytes.get(index) {
-        let escape = (*byte == b'%')
-            .then(|| path.get(index + 1..index + 3))
-            .flatten()
-            .and_then(hex_byte);
-        let Some(decoded_byte) = escape else {
-            decoded.push(*byte);
-            index += 1;
-            continue;
-        };
-        decoded.push(decoded_byte);
-        index += 3;
-    }
-    String::from_utf8(decoded).unwrap_or_else(|_| path.to_owned())
-}
-
-/// The byte an `%XX` escape spells, or `None` when `hex` is not two hex digits.
-fn hex_byte(hex: &str) -> Option<u8> {
-    if hex.len() == 2 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        u8::from_str_radix(hex, 16).ok()
-    } else {
-        None
-    }
+    percent_decode_str(path)
+        .decode_utf8()
+        .map_or_else(|_| path.to_owned(), Cow::into_owned)
 }
 
 /// The error a document that ends with `depth` elements still open deserves.

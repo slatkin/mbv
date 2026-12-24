@@ -17,6 +17,7 @@ workspace = true
 hayro.workspace = true
 hayro-syntax.workspace = true
 image = { workspace = true, features = ["png"] }
+percent-encoding.workspace = true
 quick-xml.workspace = true
 tracing.workspace = true
 zip.workspace = true

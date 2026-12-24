@@ -3635,6 +3635,7 @@ dependencies = [
  "hayro",
  "hayro-syntax",
  "image",
+ "percent-encoding",
  "quick-xml 0.43.0",
  "rstest",
  "tracing",
