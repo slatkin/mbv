@@ -21,6 +21,8 @@ use crate::window::components::panel::{
 };
 use crate::window::components::playlists::PlaylistsScreen;
 use crate::window::components::reader::{Reader, ReaderMount};
+
+use super::reader_wiring::ReaderWindow;
 use crate::window::components::snapcast::SnapcastScreen;
 use crate::window::layout::height_resize;
 use crate::window::resize::{PanelWidths, PanelWidthsStore};
@@ -318,17 +320,32 @@ fn reader_pane(mount: Option<ReaderMount>) -> Element {
         book: Some(book),
         session_id,
         settings,
-        spine_idx,
+        position,
     }) = mount
     else {
         return rsx! {};
     };
+    // The reader's own controls write the window's two facts (design D7): the
+    // Back control closes the reader and the focus control flips the slot. A
+    // tree with no window behind it — a headless reader test paints none —
+    // reports to no one.
+    let window = try_consume_context::<ReaderWindow>();
+    let on_close = window.map(|window| {
+        let mut window = window;
+        EventHandler::new(move |()| window.close())
+    });
+    let on_focus = window.map(|window| {
+        let mut window = window;
+        EventHandler::new(move |focus: bool| window.set_focus(focus))
+    });
     rsx! {
         Reader {
             book,
             session_id,
             settings,
-            spine_idx,
+            position,
+            on_close,
+            on_focus,
         }
     }
 }

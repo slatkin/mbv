@@ -1,10 +1,14 @@
-//! Headless tests of the reader's painted chapter (design D5 of
+//! Headless tests of the reader's painted tree (design D5, D6, D7 of
 //! `add-opds-ebook-reader`): every `EpubNode` paints the element it names, an
-//! internal link jumps to the chapter it names, the settings the `[reader]`
-//! table carries reach the container, and nothing the parser dropped reaches
-//! the painted tree. No test opens a window, sleeps, or reaches the core.
+//! internal link jumps to the chapter it names, a PDF's or CBZ's page paints the
+//! `mbv-book://` image the book host answers, the toolbar and the contents
+//! drawer paint the controls they name, and the settings the `[reader]` table
+//! carries reach the container. No test opens a window, sleeps, or reaches the
+//! core.
 
+use std::cell::{Cell, RefCell};
 use std::io::{Cursor, Write as _};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use blitz_dom::Document as _;
@@ -18,12 +22,16 @@ use zip::{CompressionMethod, ZipWriter};
 
 use super::chapter::ChapterCache;
 use super::{
-    ChapterTurn, EpubDocument, Reader, ReaderProps, font_size_px, scroll_fraction, theme_class,
-    turned_chapter,
+    ChapterTurn, EpubDocument, PageDocument, ProgressReport, Reader, ReaderBook, ReaderProps,
+    ReadingPosition, font_size_px, scroll_fraction, theme_class, turned_chapter,
 };
 use crate::book::resource_url;
 use crate::window::input::f32_from_f64;
 use crate::window::test_fixture::{MountedBoxes, PointerKind, pointer};
+
+mod contents;
+mod pages;
+mod progress;
 
 /// The `mbv-book://` session every fixture book answers on.
 const SESSION: u64 = 7;
@@ -132,21 +140,56 @@ fn book() -> Arc<EpubDocument> {
     )
 }
 
-/// The props of one reader over `settings`, opened at its first chapter.
+/// The props of one EPUB reader over `settings`, opened at its first chapter.
 fn props(settings: ReaderSettings) -> ReaderProps {
+    props_over(ReaderBook::Epub(book()), settings)
+}
+
+/// The props of one reader over `book`, opened at its first step, with no
+/// window behind it: the reader reports nothing and closes nothing.
+fn props_over(book: ReaderBook, settings: ReaderSettings) -> ReaderProps {
     ReaderProps {
-        book: book(),
+        book,
         session_id: SESSION,
         settings,
-        spine_idx: 0,
+        position: ReadingPosition::default(),
+        focus_mode: false,
+        on_progress: None,
+        on_close: None,
+        on_focus: None,
     }
 }
 
 /// A document that paints one reader over `props`, laid out as the renderer
 /// lays a frame out before it paints.
 fn built(props: ReaderProps) -> DioxusDocument {
+    laid_out(VirtualDom::new_with_props(Reader, props))
+}
+
+/// A document that paints one harness over `props`, which owns the facts the
+/// window owns and records what the reader reports.
+fn harnessed(props: ReaderProps, record: &Record) -> DioxusDocument {
+    let ReaderProps {
+        book,
+        settings,
+        position,
+        ..
+    } = props;
+    laid_out(VirtualDom::new_with_props(
+        Harness,
+        HarnessProps {
+            book,
+            settings,
+            position,
+            record: record.clone(),
+        },
+    ))
+}
+
+/// `vdom` laid out as the renderer lays a frame out before it paints.
+fn laid_out(vdom: VirtualDom) -> DioxusDocument {
     let mut doc = DioxusDocument::new(
-        VirtualDom::new_with_props(Reader, props),
+        vdom,
         DocumentConfig {
             viewport: Some(Viewport::new(1200, 800, 1.0, ColorScheme::Light)),
             ..DocumentConfig::default()
@@ -326,7 +369,7 @@ fn the_container_paints_the_theme_class() {
         ..ReaderSettings::default()
     };
     let doc = built(props(sepia));
-    let class = attribute(&doc, "[data-reader-prose]", "class");
+    let class = attribute(&doc, "[data-reader]", "class");
     assert!(
         class
             .split(' ')
@@ -372,12 +415,10 @@ fn a_chapter_that_cannot_be_read_paints_its_reason() {
         EpubDocument::open(epub([CHAPTER_BROKEN, CHAPTER_TWO, CHAPTER_THREE]))
             .expect("the fixture is a readable EPUB"),
     );
-    let doc = built(ReaderProps {
-        book: broken,
-        session_id: SESSION,
-        settings: ReaderSettings::default(),
-        spine_idx: 0,
-    });
+    let doc = built(props_over(
+        ReaderBook::Epub(broken),
+        ReaderSettings::default(),
+    ));
     assert_eq!(painted(&doc, "[data-reader-error]"), 1);
     assert!(
         !text(&doc, "[data-reader-error]").is_empty(),
@@ -390,7 +431,7 @@ fn a_chapter_that_cannot_be_read_paints_its_reason() {
 #[test]
 fn the_reader_opens_at_the_chapter_it_is_given() {
     let doc = built(ReaderProps {
-        spine_idx: 2,
+        position: ReadingPosition::chapter(2),
         ..props(ReaderSettings::default())
     });
     assert_eq!(chapter_idx(&doc), "2");
@@ -465,4 +506,220 @@ fn the_chapter_cache_parses_once_per_chapter() {
         !std::rc::Rc::ptr_eq(&first, &other),
         "the cache answered another chapter with the one it held"
     );
+}
+
+/// US Letter in points: the page size the PDF fixtures' `/MediaBox` names.
+const LETTER: &str = "[0 0 612 792]";
+
+/// Assembles a PDF from object bodies, numbered from 1 in the order given, with
+/// a cross-reference table pointing at where each body landed and the entries
+/// `trailer` names.
+fn build_pdf(objects: &[String], trailer: &str) -> Vec<u8> {
+    let mut pdf = Vec::new();
+    pdf.extend_from_slice(b"%PDF-1.7\n");
+    let mut offsets = Vec::new();
+    for (index, body) in objects.iter().enumerate() {
+        offsets.push(pdf.len());
+        pdf.extend_from_slice(format!("{} 0 obj\n{body}\nendobj\n", index + 1).as_bytes());
+    }
+    let xref = pdf.len();
+    pdf.extend_from_slice(format!("xref\n0 {}\n", objects.len() + 1).as_bytes());
+    pdf.extend_from_slice(b"0000000000 65535 f \n");
+    for offset in offsets {
+        pdf.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+    }
+    pdf.extend_from_slice(
+        format!(
+            "trailer\n<< /Size {} {trailer} >>\nstartxref\n{xref}\n%%EOF\n",
+            objects.len() + 1
+        )
+        .as_bytes(),
+    );
+    pdf
+}
+
+/// The trailer entries a plain document needs: its root catalog and nothing it
+/// does not have.
+fn plain_trailer(objects: usize) -> String {
+    format!("/Size {} /Root 1 0 R", objects + 1)
+}
+
+/// The content stream that shows `text` in Helvetica.
+fn content_stream(text: &str) -> String {
+    let content = format!("BT /F1 24 Tf 72 700 Td ({text}) Tj ET");
+    format!(
+        "<< /Length {} >>\nstream\n{content}\nendstream",
+        content.len()
+    )
+}
+
+/// A two-page PDF, each page US Letter and showing `Hello`.
+fn two_page_pdf() -> Vec<u8> {
+    let page = format!("<< /Type /Page /Parent 2 0 R /MediaBox {LETTER} /Contents 4 0 R >>");
+    let content = content_stream("Hello");
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>".to_owned(),
+        page.clone(),
+        content.clone(),
+        page,
+        content,
+    ];
+    build_pdf(&objects, &plain_trailer(objects.len()))
+}
+
+/// A two-page PDF whose outline names the second page outright and the first
+/// through a named destination, with one bookmark nested under the first.
+fn outlined_pdf() -> Vec<u8> {
+    let page = format!("<< /Type /Page /Parent 2 0 R /MediaBox {LETTER} /Contents 4 0 R >>");
+    let content = content_stream("Hello");
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R /Outlines 7 0 R /Names << /Dests 9 0 R >> >>".to_owned(),
+        "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>".to_owned(),
+        page.clone(),
+        content.clone(),
+        page,
+        content,
+        "<< /Type /Outlines /First 8 0 R /Last 10 0 R /Count 3 >>".to_owned(),
+        "<< /Title (First Chapter) /Parent 7 0 R /First 11 0 R /Next 10 0 R /Dest [5 0 R /Fit] >>"
+            .to_owned(),
+        "<< /Names [(Chapter Two) [3 0 R /Fit]] >>".to_owned(),
+        "<< /Title (Second Chapter) /Parent 7 0 R /Prev 8 0 R /Dest /Chapter#20Two >>".to_owned(),
+        "<< /Title (Section) /Parent 8 0 R /Dest [3 0 R /XYZ 0 792 0] >>".to_owned(),
+    ];
+    build_pdf(&objects, &plain_trailer(objects.len()))
+}
+
+/// A one-page PDF carrying the `/Encrypt` dictionary a writer emits for a
+/// password-protected file: `/U` is arbitrary bytes, so no password opens it.
+fn encrypted_pdf() -> Vec<u8> {
+    let content = content_stream("Hello");
+    let encrypted = "<< /Filter /Standard /V 1 /R 2 /P -4 \
+                     /O <4141414141414141414141414141414141414141414141414141414141414141> \
+                     /U <4242424242424242424242424242424242424242424242424242424242424242> >>";
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+        format!("<< /Type /Page /Parent 2 0 R /MediaBox {LETTER} /Contents 4 0 R >>"),
+        content,
+        encrypted.to_owned(),
+    ];
+    let trailer = format!(
+        "/Size {} /Root 1 0 R /Encrypt 5 0 R /ID [<00112233> <00112233>]",
+        objects.len() + 1
+    );
+    build_pdf(&objects, &trailer)
+}
+
+/// A comic archive of `pages` PNG entries, in the order a reader turns them.
+fn comic(pages: usize) -> Vec<u8> {
+    let entries: Vec<(String, Vec<u8>)> = (1..=pages)
+        .map(|index| (format!("pages/page{index}.png"), b"png bytes".to_vec()))
+        .collect();
+    zip_bytes(entries)
+}
+
+/// The props of one page reader over `book`, titled `Fixture`.
+fn pages_props(book: PageDocument, settings: ReaderSettings) -> ReaderProps {
+    props_over(ReaderBook::Pages(Arc::new(book)), settings)
+}
+
+/// The props of one PDF reader over `bytes`.
+fn pdf_props(bytes: &[u8], settings: ReaderSettings) -> ReaderProps {
+    pages_props(PageDocument::open_pdf(bytes, "Fixture"), settings)
+}
+
+/// The props of one comic reader over `pages` pages.
+fn comic_props(pages: usize, settings: ReaderSettings) -> ReaderProps {
+    pages_props(PageDocument::open_cbz(&comic(pages), "Comic"), settings)
+}
+
+/// What a harness's reader reported: the plain data a test reads after the
+/// reader has painted its answer.
+#[derive(Debug, Default)]
+struct Seen {
+    /// Every report the reader handed the harness, in order.
+    reports: RefCell<Vec<ProgressReport>>,
+    /// Every focus the toggle asked the harness for.
+    focusses: RefCell<Vec<bool>>,
+    /// How many times the reader asked to close.
+    closes: Cell<u32>,
+}
+
+/// A test's handle on what one harness's reader reported.
+#[derive(Debug, Clone)]
+struct Record(Rc<Seen>);
+
+impl Record {
+    /// A record nothing has reported to yet.
+    fn new() -> Self {
+        Self(Rc::new(Seen::default()))
+    }
+
+    /// Every report the reader handed the harness, in order.
+    fn reports(&self) -> Vec<ProgressReport> {
+        self.0.reports.borrow().clone()
+    }
+
+    /// The report the reader handed the harness last.
+    fn last_report(&self) -> Option<ProgressReport> {
+        self.0.reports.borrow().last().copied()
+    }
+
+    /// Every focus the toggle asked the harness for, in order.
+    fn focusses(&self) -> Vec<bool> {
+        self.0.focusses.borrow().clone()
+    }
+
+    /// How many times the reader asked to close.
+    fn closes(&self) -> u32 {
+        self.0.closes.get()
+    }
+}
+
+impl PartialEq for Record {
+    /// Two records are one only when they share the list: a test's handle and
+    /// the prop the harness holds are the same record.
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+/// A window-like owner over one reader: it holds the focus mode the window's
+/// reader slot owns and records every report, focus, and close the reader hands
+/// it (design D7, D8).
+#[component]
+fn Harness(
+    book: ReaderBook,
+    settings: ReaderSettings,
+    position: ReadingPosition,
+    record: Record,
+) -> Element {
+    let mut focus_mode = use_signal(|| false);
+    let progress = record.clone();
+    let closed = record.clone();
+    let toggled = record;
+    let on_progress = EventHandler::new(move |report: ProgressReport| {
+        progress.0.reports.borrow_mut().push(report);
+    });
+    let on_close = EventHandler::new(move |()| {
+        closed.0.closes.set(closed.0.closes.get() + 1);
+    });
+    let on_focus = EventHandler::new(move |next: bool| {
+        toggled.0.focusses.borrow_mut().push(next);
+        focus_mode.set(next);
+    });
+    let focus = focus_mode();
+    rsx! {
+        Reader {
+            book,
+            session_id: SESSION,
+            settings,
+            position,
+            focus_mode: focus,
+            on_progress,
+            on_close,
+            on_focus,
+        }
+    }
 }

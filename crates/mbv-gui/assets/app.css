@@ -3295,3 +3295,71 @@ button:disabled {
 	--reader-quote-rule: #b8c0c4;
 	--reader-code-surface: #eef1f2;
 }
+
+/* The reader's chrome (design D6, D7 of `add-opds-ebook-reader`): the toolbar
+   above the page, the box a PDF's or CBZ's page fills, and the contents drawer
+   beside it. The drawer is a sibling of the page inside the reader's own box,
+   so it never overlaps the Queue column, and every surface takes its palette
+   from the theme class the reader puts on that box. */
+.reader-toolbar {
+	box-sizing: border-box;
+	display: flex;
+	flex: 0 0 auto;
+	flex-direction: row;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 12px;
+	border-bottom: 1px solid var(--reader-rule);
+	background: var(--reader-surface);
+	color: var(--reader-ink);
+}
+
+/* A page whose rasterized pixels are the zoom's own size centres in the box
+   and never grows past it: a comic page is the archive's own image, so its
+   box, not the reader, decides how large it paints. */
+.reader-pages {
+	box-sizing: border-box;
+	display: flex;
+	flex: 1 1 auto;
+	min-height: 0;
+	align-items: flex-start;
+	justify-content: center;
+	overflow: auto;
+	background: var(--reader-surface);
+}
+
+.reader-page {
+	max-width: 100%;
+	max-height: 100%;
+}
+
+.reader-toc {
+	box-sizing: border-box;
+	display: flex;
+	flex: 0 0 auto;
+	flex-direction: column;
+	width: 240px;
+	min-height: 0;
+	padding: 8px 0;
+	overflow-y: auto;
+	border-left: 1px solid var(--reader-rule);
+	background: var(--reader-surface);
+	color: var(--reader-ink);
+}
+
+.reader-toc-entry {
+	box-sizing: border-box;
+	display: block;
+	width: 100%;
+	padding: 6px 12px;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.reader-toc-entry:hover {
+	background: var(--reader-code-surface);
+}

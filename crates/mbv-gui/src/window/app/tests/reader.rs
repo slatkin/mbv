@@ -5,18 +5,26 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use blitz_dom::Document as _;
+use blitz_traits::events::MouseEventButtons;
 use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
+use mbv_config::ReaderSettings;
 
+use super::super::reader_wiring::{ReaderWindow, provide_reader_window};
 use super::super::render::{
     ReaderSlot, SlotScreen, library_column, reader_columns, slot_screen, use_reader_reset,
 };
 use crate::window::arrangement::GuiArrangement;
+use crate::window::components::reader::{
+    PageBlock, PageDocument, ReaderBook, ReaderMount, ReadingPosition,
+};
+use crate::window::input::f32_from_f64;
 use crate::window::resize::PanelWidths;
-use crate::window::test_fixture::poll_until_idle;
+use crate::window::test_fixture::{MountedBoxes, PointerKind, pointer, poll_until_idle};
 
 /// A reader open beside the Queue column: what the Read action mounts.
 const OPEN: ReaderSlot = ReaderSlot {
@@ -325,5 +333,157 @@ fn a_reader_with_no_superseding_screen_keeps_its_state() {
         fixture.slot(),
         FOCUSED,
         "a reader with no screen over the row lost its open or focus state"
+    );
+}
+
+/// The window's reader facts, as the root holds them.
+struct WindowFacts {
+    /// The reader's place in the Library panel's slot.
+    slot: Signal<ReaderSlot>,
+    /// The book the reader paints.
+    mount: Signal<Option<ReaderMount>>,
+}
+
+/// The host's props: the handle it hands the test.
+#[derive(Clone)]
+struct WindowProps {
+    /// The signals the host holds, once it has made them.
+    handle: Rc<RefCell<Option<WindowFacts>>>,
+}
+
+/// A book the reader paints without reading an archive: a container the format
+/// named could not open, which paints its reason.
+fn unreadable_mount() -> ReaderMount {
+    ReaderMount::open(
+        ReaderBook::Pages(Arc::new(PageDocument::blocked(
+            "Fixture",
+            PageBlock::Unreadable {
+                detail: "the fixture opens no pages".to_owned(),
+            },
+        ))),
+        1,
+        ReaderSettings::default(),
+        ReadingPosition::default(),
+    )
+}
+
+/// The window's reader wiring, with the two controls the reader's toolbar
+/// presses over the one handle the root provides.
+fn window_host(props: WindowProps) -> Element {
+    let WindowProps { handle } = props;
+    let slot = use_signal(|| OPEN);
+    let mount = use_signal(|| Some(unreadable_mount()));
+    provide_reader_window(slot, mount);
+    let window = try_consume_context::<ReaderWindow>().expect("the host provides the window");
+    handle.borrow_mut().replace(WindowFacts { slot, mount });
+    let mut focal = window;
+    let mut closer = window;
+    rsx! {
+        div {
+            button {
+                "data-window-focus": "",
+                onclick: move |_| focal.set_focus(true),
+                "Focus"
+            }
+            button {
+                "data-window-close": "",
+                onclick: move |_| closer.close(),
+                "Back"
+            }
+        }
+    }
+}
+
+/// One mounted window host, with the facts the test reads.
+struct Window {
+    /// The mounted document.
+    doc: DioxusDocument,
+    /// The signals the host holds.
+    facts: WindowFacts,
+}
+
+impl Window {
+    /// The slot the reader's signal holds now.
+    fn slot(&mut self) -> ReaderSlot {
+        let slot = self.facts.slot;
+        self.doc.vdom.in_runtime(move || slot.cloned())
+    }
+
+    /// The book the reader's mount holds now.
+    fn mount(&mut self) -> Option<ReaderMount> {
+        let mount = self.facts.mount;
+        self.doc.vdom.in_runtime(move || mount.cloned())
+    }
+
+    /// One press on the box `marker` names, and the render it answers.
+    fn press(&mut self, marker: &str) {
+        let id = self.doc.boxed(marker);
+        let rect = self
+            .doc
+            .inner()
+            .get_client_bounding_rect(id)
+            .expect("the control is laid out");
+        let x = f32_from_f64(rect.x + rect.width / 2.0);
+        let y = f32_from_f64(rect.y + rect.height / 2.0);
+        self.doc
+            .handle_ui_event(pointer(PointerKind::Move, x, y, MouseEventButtons::None));
+        self.doc
+            .handle_ui_event(pointer(PointerKind::Down, x, y, MouseEventButtons::Primary));
+        self.doc
+            .handle_ui_event(pointer(PointerKind::Up, x, y, MouseEventButtons::None));
+        poll_until_idle(&mut self.doc);
+    }
+}
+
+/// One mounted window host, laid out as the renderer lays a frame out.
+fn window() -> Window {
+    let handle = Rc::new(RefCell::new(None));
+    let mut doc = DioxusDocument::new(
+        VirtualDom::new_with_props(
+            window_host,
+            WindowProps {
+                handle: Rc::clone(&handle),
+            },
+        ),
+        DocumentConfig {
+            viewport: Some(Viewport::new(1200, 800, 1.0, ColorScheme::Light)),
+            ..DocumentConfig::default()
+        },
+    );
+    doc.initial_build();
+    doc.lay_out();
+    let facts = handle
+        .borrow_mut()
+        .take()
+        .expect("the host handed its signals over");
+    Window { doc, facts }
+}
+
+/// Contract (design D7 of `add-opds-ebook-reader`): the toolbar's focus control
+/// writes the window's reader slot, which is the fact that collapses the Queue
+/// column, and its Back control closes the reader and lets the book go.
+#[test]
+fn the_readers_controls_write_the_windows_reader_slot() {
+    let mut window = window();
+    assert_eq!(window.slot(), OPEN, "the host starts with the reader open");
+    window.press("data-window-focus");
+    assert_eq!(
+        window.slot(),
+        FOCUSED,
+        "the focus control did not write the window's reader slot"
+    );
+    assert!(
+        window.mount().is_some(),
+        "the focus control closed the reader"
+    );
+    window.press("data-window-close");
+    assert_eq!(
+        window.slot(),
+        ReaderSlot::default(),
+        "the Back control left the reader in the slot"
+    );
+    assert!(
+        window.mount().is_none(),
+        "the Back control kept the book open"
     );
 }

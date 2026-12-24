@@ -8,7 +8,7 @@
 //! these for as long as its book is open.
 
 use mbv_ebook::epub::EpubBook;
-use mbv_ebook::{EbookError, EpubNode, parse_chapter_xhtml};
+use mbv_ebook::{EbookError, EpubNode, EpubTocEntry, parse_chapter_xhtml};
 
 /// An EPUB open for reading: its bytes and the structure read from them.
 #[derive(Debug)]
@@ -20,6 +20,12 @@ pub struct EpubDocument {
     /// The resolved href of every spine item, in reading order, which a
     /// chapter's internal links resolve against.
     spine_hrefs: Vec<String>,
+    /// The uncompressed length of every spine document, in reading order: the
+    /// weight a chapter carries in the book's reading progress (design D8).
+    spine_bytes: Vec<u64>,
+    /// The contents the book declares, read once with the package document. A
+    /// book that declares none answers none.
+    toc: Vec<EpubTocEntry>,
 }
 
 impl EpubDocument {
@@ -35,10 +41,16 @@ impl EpubDocument {
     pub fn open(bytes: Vec<u8>) -> Result<Self, EbookError> {
         let book = EpubBook::open(&bytes)?;
         let spine_hrefs = book.spine_hrefs();
+        let spine_bytes = spine_lengths(&book, &bytes);
+        // A contents document the archive cannot give leaves the book without
+        // a table of contents, never unreadable (design D7).
+        let toc = book.toc(&bytes).unwrap_or_default();
         Ok(Self {
             bytes,
             book,
             spine_hrefs,
+            spine_bytes,
+            toc,
         })
     }
 
@@ -52,6 +64,19 @@ impl EpubDocument {
     #[must_use]
     pub fn spine_len(&self) -> usize {
         self.book.spine.len()
+    }
+
+    /// The uncompressed length of every spine document, in reading order
+    /// (design D8): a chapter's share of the book is its share of these bytes.
+    #[must_use]
+    pub fn spine_bytes(&self) -> &[u64] {
+        &self.spine_bytes
+    }
+
+    /// The contents the book declares, in reading order (design D7).
+    #[must_use]
+    pub fn toc(&self) -> &[EpubTocEntry] {
+        &self.toc
     }
 
     /// The nodes of the chapter at `spine_idx`.
@@ -92,4 +117,18 @@ impl PartialEq for EpubDocument {
 /// The directory `path` lives in inside the archive, empty at its root.
 fn parent_dir(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+/// The uncompressed length of every spine document, in reading order (design
+/// D8): the weight each chapter carries in the book's reading progress. A
+/// document the archive cannot give weighs nothing, so it neither claims a
+/// share of the book nor divides by it.
+fn spine_lengths(book: &EpubBook, bytes: &[u8]) -> Vec<u64> {
+    book.spine
+        .iter()
+        .map(|item| {
+            book.read_resource(bytes, &item.href)
+                .map_or(0, |resource| u64::try_from(resource.len()).unwrap_or(0))
+        })
+        .collect()
 }

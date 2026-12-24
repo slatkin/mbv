@@ -382,6 +382,7 @@ pub fn App() -> Element {
     // The reader's mount (design D5 of `add-opds-ebook-reader`), which the Read
     // action fills as it opens a book: none open keeps the slot's own box.
     let reader_mount = use_reader_mount();
+    reader_wiring::provide_reader_window(reader_slot, reader_mount);
     // The one screen that takes the Library panel's slot.
     let slot = slot_screen(playlists_open, snapcast_open, reader);
     // Whether a screen takes the Library panel's slot.
