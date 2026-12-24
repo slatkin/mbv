@@ -7,6 +7,7 @@
 //! cache does not hold takes the acquisition link the feed advertised.
 
 use crate::app::App;
+use crate::app::state::opds_library::fnv1a;
 use mbv_opds::{BookFormat, OpdsAcquisitionLink, OpdsBook, OpdsError};
 use std::path::PathBuf;
 
@@ -53,7 +54,7 @@ impl App {
             .ok_or(OpdsError::NotFound)?;
         let temporary = cache.root().join(format!(
             "download-{:016x}.{}.tmp",
-            fnv(book_id),
+            fnv1a(book_id),
             format.slug()
         ));
         let downloaded = client
@@ -103,16 +104,4 @@ fn acquisition_href(book: &OpdsBook, format: BookFormat) -> Option<&OpdsAcquisit
 #[must_use]
 pub(in crate::app) fn opds_book_key(book_id: &str, format: BookFormat) -> String {
     format!("{book_id}::{}", format.slug())
-}
-
-/// A short, path-safe identity for a book id: FNV-1a over its bytes, so the
-/// temporary download file names the book without carrying its id's own
-/// separators into a file name.
-fn fnv(value: &str) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in value.as_bytes() {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    hash
 }

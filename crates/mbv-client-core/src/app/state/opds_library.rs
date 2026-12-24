@@ -220,13 +220,21 @@ pub(in crate::app) fn kosync_position_token(position: &LocalProgress) -> String 
 /// while each reports one id across runs.
 #[must_use]
 pub(in crate::app) fn kosync_device_id() -> String {
-    let state_dir = mbv_config::state_dir();
+    let hash = fnv1a(&mbv_config::state_dir().to_string_lossy());
+    format!("{KOSYNC_DEVICE}-{hash:016x}")
+}
+
+/// 64-bit FNV-1a over `value`: the short, path-safe identity a book id or a
+/// state directory names itself by, without carrying the string's own
+/// characters into a file name or a wire field.
+#[must_use]
+pub(in crate::app) fn fnv1a(value: &str) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in state_dir.to_string_lossy().as_bytes() {
+    for byte in value.as_bytes() {
         hash ^= u64::from(*byte);
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
-    format!("{KOSYNC_DEVICE}-{hash:016x}")
+    hash
 }
 
 impl crate::app::App {
