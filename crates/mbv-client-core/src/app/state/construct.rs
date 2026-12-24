@@ -125,6 +125,7 @@ impl App {
             tv_upcoming_fetches: std::collections::HashMap::new(),
             audiobookshelf_browse: Vec::new(),
             audiobookshelf_book_browse: Vec::new(),
+            opds_browse: crate::app::state::opds_browse::OpdsBrowseState::default(),
             player: init.player,
             mpris: None,
             client_waker: client_waker.clone(),

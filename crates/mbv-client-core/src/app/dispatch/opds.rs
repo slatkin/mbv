@@ -4,7 +4,10 @@
 //! [`service`], and the worker completions that commit a setup in
 //! [`service_completion`]. OPDS has no playback owner and no queue coupling, so
 //! no part of it stops an item or signals an Owner.
+//!
+//! [`browse`] holds the Books destination's catalog browse (task 5.2).
 
+pub(in crate::app) mod browse;
 pub(in crate::app) mod form;
 pub(in crate::app) mod service;
 pub(in crate::app) mod service_completion;

@@ -1,0 +1,69 @@
+//! The Books destination's OPDS browse session (change `add-opds-ebook-reader`,
+//! task 5.2, design D4): the browse modes the root navigation feed supplies, the
+//! trail of feeds a drilled-down browse walked, the feed on display, and the
+//! inline search the session runs.
+//!
+//! The session owns no client and no channel: the fetches that fill it go
+//! through the runtime's committed `OpdsClient`, and
+//! [`crate::app::dispatch::opds::browse`] holds the intents and appliers that
+//! move it.
+
+use mbv_opds::{OpdsFeed, OpdsNavEntry};
+
+/// The query parameter an OPDS search URI template carries.
+pub(in crate::app) const OPDS_SEARCH_TERMS: &str = "{searchTerms}";
+
+/// One feed of the browse session: the title it is displayed under and the URL
+/// it is fetched from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::app) struct OpdsFeedCrumb {
+    /// The title the feed shows: a root entry's title, a navigation entry's
+    /// title, or the search query.
+    pub(in crate::app) title: String,
+    /// The absolute URL the feed is fetched from.
+    pub(in crate::app) href: String,
+}
+
+impl OpdsFeedCrumb {
+    /// The crumb naming the feed at `href`, displayed as `title`.
+    #[must_use]
+    pub(in crate::app) fn new(title: String, href: String) -> Self {
+        Self { title, href }
+    }
+}
+
+/// One OPDS browse session.
+#[derive(Debug, Clone, Default)]
+pub(in crate::app) struct OpdsBrowseState {
+    /// The root navigation entries of `/opds`, one browse mode each.
+    pub(in crate::app) root_entries: Vec<OpdsNavEntry>,
+    /// The selected browse mode, as an index into `root_entries`.
+    pub(in crate::app) active_mode_idx: usize,
+    /// The feeds the browse drilled through, outermost first: the crumb a
+    /// Back control restores is the last one.
+    pub(in crate::app) breadcrumb: Vec<OpdsFeedCrumb>,
+    /// The feed on display.
+    pub(in crate::app) current_feed: Option<OpdsFeed>,
+    /// The displayed feed's own identity, which a drill-down pushes onto
+    /// `breadcrumb` before the child replaces it. It stays put while a search
+    /// answers into `current_feed`, so clearing the search restores the feed
+    /// the session was browsing.
+    pub(in crate::app) current: Option<OpdsFeedCrumb>,
+    /// The `rel="search"` link the root feed advertised: a URI template, or
+    /// the URL of an `OpenSearch` description.
+    pub(in crate::app) search_link: Option<String>,
+    /// The search URI template resolved from `search_link`, cached until the
+    /// root feed advertises a different link.
+    pub(in crate::app) search_template: Option<String>,
+    /// The query the displayed feed answers, or `None` while browsing.
+    pub(in crate::app) search_query: Option<String>,
+}
+
+impl OpdsBrowseState {
+    /// Whether `link` is a search URI template rather than an `OpenSearch`
+    /// description to fetch.
+    #[must_use]
+    pub(in crate::app) fn is_search_template(link: &str) -> bool {
+        link.contains(OPDS_SEARCH_TERMS)
+    }
+}

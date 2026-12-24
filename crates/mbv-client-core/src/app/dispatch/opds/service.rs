@@ -45,13 +45,15 @@ impl App {
     }
 
     /// Drop the catalog state the previous setup owned: its client, the
-    /// `KOSync` answer of its server, and the books and reading positions it
-    /// downloaded and recorded. A replacement runs this before the new setup
-    /// commits, and a removal runs it once the setup is gone, so nothing of
-    /// the old server survives the swap.
+    /// `KOSync` answer of its server, the books and reading positions it
+    /// downloaded and recorded, and the browse session the Books destination
+    /// held for it. A replacement runs this before the new setup commits, and a
+    /// removal runs it once the setup is gone, so nothing of the old server
+    /// survives the swap.
     pub(in crate::app) fn clear_opds_catalog(&mut self) {
         self.opds_runtime.gate.committed = None;
         self.opds_runtime.kosync = KosyncStatus::Unavailable;
+        self.opds_browse = crate::app::state::opds_browse::OpdsBrowseState::default();
         self.purge_opds_service_state();
     }
 

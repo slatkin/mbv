@@ -85,6 +85,11 @@ pub struct App {
         Vec<mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseState>,
     pub(in crate::app) audiobookshelf_book_browse:
         Vec<mbv_ui_model::audiobookshelf_browse::AudiobookshelfBookBrowseState>,
+    /// The Books destination's OPDS browse session (change
+    /// `add-opds-ebook-reader`, design D4): its root-derived modes, the
+    /// breadcrumb trail, the feed on display, and its inline search. A setup
+    /// replacement or a removal clears it.
+    pub(in crate::app) opds_browse: crate::app::state::opds_browse::OpdsBrowseState,
     pub(in crate::app) player: PlayerProxy,
     /// Handle to the live MPRIS D-Bus registration, if one was started for
     /// this session (`App::new` / `App::new_remote` both start one; test

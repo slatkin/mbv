@@ -13,7 +13,7 @@ use std::path::Path;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 
-use crate::{OpdsError, OpdsFeed, parse_feed};
+use crate::{OpdsError, OpdsFeed, OpenSearchTemplate, parse_feed, parse_opensearch_template};
 
 /// The path an OPDS server answers its root catalog feed at.
 const ROOT_FEED_PATH: &str = "/opds";
@@ -96,6 +96,20 @@ impl OpdsClient {
     pub fn search(&self, template_url: &str, query: &str) -> Result<OpdsFeed, OpdsError> {
         let encoded = mbv_net::encode_path_segment(query).to_string();
         self.fetch_feed(&template_url.replace(SEARCH_TERMS, &encoded))
+    }
+
+    /// The search URI template one `OpenSearch` description advertises: `url`
+    /// fetched and parsed. A root feed names its search endpoint with either
+    /// such a description or the template itself, so this is the call a caller
+    /// makes for the description shape.
+    ///
+    /// # Errors
+    ///
+    /// Returns the classified transport or authentication failure, and
+    /// [`OpdsError::Xml`] when the description declares no Atom `Url` template.
+    pub fn fetch_search_template(&self, url: &str) -> Result<OpenSearchTemplate, OpdsError> {
+        let description = self.get_text(url)?;
+        parse_opensearch_template(&description)
     }
 
     /// The bytes of one cover image.
