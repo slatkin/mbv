@@ -1,6 +1,5 @@
 use super::super::{App, PAGE_SIZE};
 use mbv_images::{audiobookshelf_hero_book_cover_cache_key, audiobookshelf_hero_cover_cache_key};
-use std::sync::PoisonError;
 use std::time::Duration;
 #[cfg(test)]
 use std::time::Instant;
@@ -201,30 +200,17 @@ impl App {
     /// The `Hero` request for one OPDS book's cover (change
     /// `add-opds-ebook-reader`, design D4): the `cover_href` the feed resolved
     /// is the address, so it travels as the request's `item_id` and the key is
-    /// its own URL identity. `None` while the Service holds no committed
-    /// client, no stored setup, or no stored credential.
-    ///
-    /// A panic that poisoned the settings mutex is not fatal here: the setup a
-    /// previous holder left is as good as the one this call would read.
+    /// its own URL identity. The fetch rides the committed client, so the
+    /// request carries no credential and is built only while the Service holds
+    /// one: `None` otherwise.
     pub fn opds_cover_request(&self, cover_href: &str) -> Option<mbv_images::ImageFetchReq> {
         self.opds_runtime.gate.committed.as_ref()?;
-        let setup = self
-            .config
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .opds_setup
-            .clone()?;
-        let password = mbv_config::load_opds_secret()?;
         Some(mbv_images::ImageFetchReq {
             cache_key: mbv_images::opds_cover_cache_key(cover_href),
             item_id: cover_href.to_owned(),
             series_id: String::new(),
             types: Vec::new(),
-            source: mbv_images::ImageSource::Opds {
-                server_url: setup.server_url,
-                username: setup.username,
-                password,
-            },
+            source: mbv_images::ImageSource::Opds,
             rendition: mbv_images::ImageRendition::Hero,
         })
     }
@@ -234,9 +220,6 @@ impl App {
     /// The key carries the cover URL's identity alone, so no credential reaches
     /// it (design D4). The fetch entry lives beside the other Services'
     /// (`fetch::card_images`), whose reservation rules it shares.
-    ///
-    /// # Panics
-    /// Panics if the settings mutex is poisoned: a previous holder panicked.
     pub fn fetch_opds_cover(&mut self, cover_href: &str) -> Option<String> {
         let req = self.opds_cover_request(cover_href)?;
         let cache_key = req.cache_key.clone();

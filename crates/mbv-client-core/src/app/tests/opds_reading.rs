@@ -158,11 +158,7 @@ fn an_opds_cover_fetches_authenticated_and_caches_the_bytes() {
         item_id: COVER_HREF.to_owned(),
         series_id: String::new(),
         types: Vec::new(),
-        source: ImageSource::Opds {
-            server_url: TEST_URL.to_owned(),
-            username: "ada".to_owned(),
-            password: "secret".to_owned(),
-        },
+        source: ImageSource::Opds,
         rendition: ImageRendition::Hero,
     };
     let cache_key = req.cache_key.clone();
@@ -189,16 +185,12 @@ fn an_opds_cover_fetches_authenticated_and_caches_the_bytes() {
 }
 
 /// Contract (design D4): the request the core builds for a book's cover names
-/// the cover URL alone, and neither its cache key nor its `Debug` rendering
-/// carries the credential it travels with.
+/// the cover URL alone, and carries no credential — neither in its cache key
+/// nor in its `Debug` rendering — because the fetch rides the committed
+/// client.
 #[test]
 fn an_opds_cover_request_keys_the_url_and_hides_the_credential() {
     let mut app = make_app_stub();
-    app.config.lock().unwrap().opds_setup = Some(mbv_config::OpdsSetup::new(TEST_URL, "ada"));
-    mbv_config::save_opds_secret(&mbv_config::OpdsSecret {
-        password: "secret".to_owned(),
-    })
-    .expect("the test's secret file is writable");
     let client = OpdsClient::new(TEST_URL, "ada", "secret");
     app.opds_runtime.gate.committed = Some(client);
 
@@ -206,7 +198,7 @@ fn an_opds_cover_request_keys_the_url_and_hides_the_credential() {
         .opds_cover_request(COVER_HREF)
         .expect("a connected Service builds the request");
 
-    assert!(matches!(req.source, ImageSource::Opds { .. }));
+    assert!(matches!(req.source, ImageSource::Opds));
     assert_eq!(req.item_id, COVER_HREF);
     assert_eq!(req.cache_key, mbv_images::opds_cover_cache_key(COVER_HREF));
     assert!(
@@ -214,9 +206,7 @@ fn an_opds_cover_request_keys_the_url_and_hides_the_credential() {
         "no credential reaches the cache key: {}",
         req.cache_key
     );
-    let rendered = format!("{:?}", req.source);
-    assert!(!rendered.contains("secret"), "{rendered}");
-    assert!(rendered.contains("<redacted>"), "{rendered}");
+    assert_eq!(format!("{:?}", req.source), "Opds");
 }
 
 /// Contract (design D4): a book the cache does not hold is downloaded from the

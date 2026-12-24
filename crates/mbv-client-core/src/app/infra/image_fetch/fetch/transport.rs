@@ -79,7 +79,7 @@ pub(in crate::app) fn fetch_image_bytes(
         ),
         // The request's `item_id` is the resolved cover URL (design D4): the
         // feed already made it absolute against the entry's own URL.
-        ImageSource::Opds { .. } => fetch_opds_image(&cache_key, opds_client, &item_id),
+        ImageSource::Opds => fetch_opds_image(&cache_key, opds_client, &item_id),
         ImageSource::Emby => fetch_emby_image(
             &cache_key, &item_id, &series_id, &types, &rendition, emby_url, token,
         ),

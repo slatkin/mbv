@@ -459,13 +459,9 @@ pub enum ImageSource {
     /// An OPDS book's cover (change `add-opds-ebook-reader`, design D4): the
     /// `cover_href` the feed resolved is an ordinary authenticated GET on the
     /// catalog's own client, so the request's `item_id` carries that absolute
-    /// URL and the credential stays in-process with the committed
-    /// `OpdsClient`, as the `Subsonic` arm's does.
-    Opds {
-        server_url: String,
-        username: String,
-        password: String,
-    },
+    /// URL and the fetch rides the committed `OpdsClient`, whose credential
+    /// stays in-process with it.
+    Opds,
 }
 
 /// The word a credential renders as.
@@ -496,16 +492,7 @@ impl std::fmt::Debug for ImageSource {
                 .field("username", username)
                 .field("password", &REDACTED)
                 .finish_non_exhaustive(),
-            Self::Opds {
-                server_url,
-                username,
-                ..
-            } => f
-                .debug_struct("Opds")
-                .field("server_url", server_url)
-                .field("username", username)
-                .field("password", &REDACTED)
-                .finish_non_exhaustive(),
+            Self::Opds => f.write_str("Opds"),
         }
     }
 }

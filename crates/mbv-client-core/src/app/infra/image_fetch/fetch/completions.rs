@@ -94,7 +94,7 @@ impl App {
         // already connected to, so the fetch rides that committed client's
         // agent and connection pool (design D4). Cloned here, on the core
         // thread, and alive only for this one fetch.
-        let opds_client = if matches!(req.source, ImageSource::Opds { .. }) {
+        let opds_client = if matches!(req.source, ImageSource::Opds) {
             self.opds_runtime.gate.committed.clone()
         } else {
             None
