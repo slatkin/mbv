@@ -235,8 +235,14 @@ impl XhtmlParser<'_> {
         let Some(frame) = self.frames.pop() else {
             return;
         };
+        let caption = matches!(frame.kind, Kind::Caption);
         let nodes = frame.finish();
-        if let Some(parent) = self.frames.last_mut() {
+        let Some(parent) = self.frames.last_mut() else {
+            return;
+        };
+        if caption && matches!(parent.kind, Kind::Table) {
+            parent.caption = Some(nodes);
+        } else {
             parent.children.extend(nodes);
         }
     }
@@ -262,8 +268,33 @@ enum Kind {
     Link,
     Image,
     Table,
+    /// A `<caption>`, which stands before the table it captions: the walk hands
+    /// its nodes to the table around it, and it becomes a block of its own
+    /// anywhere else.
+    Caption,
     LineBreak,
     HorizontalRule,
+}
+
+impl Kind {
+    /// Whether the element lays its content out as a block of its own, where the
+    /// space its own indentation leaves at the edges renders nothing.
+    ///
+    /// An inline run's edge space is what keeps its words apart from the ones
+    /// around it, and an element the tree passes through keeps the space its
+    /// document wrote between its children.
+    fn trims_edges(self) -> bool {
+        matches!(
+            self,
+            Self::Heading(_)
+                | Self::Paragraph
+                | Self::Block
+                | Self::BlockQuote
+                | Self::Caption
+                | Self::List { .. }
+                | Self::Table
+        )
+    }
 }
 
 /// One open element of the walk.
@@ -273,6 +304,8 @@ struct Frame {
     id: Option<String>,
     /// What the element holds besides its children.
     payload: Payload,
+    /// The caption of a `table`, which stands before the table it captions.
+    caption: Option<Vec<EpubNode>>,
     /// The text of a `pre` or a `code`, whose markup is flattened away.
     text: String,
     /// How many elements are open inside a `pre` or a `code`.
@@ -288,6 +321,7 @@ impl Frame {
             kind,
             id: None,
             payload: Payload::Nothing,
+            caption: None,
             text: String::new(),
             skip: 0,
             children: Vec::new(),
@@ -305,11 +339,12 @@ impl Frame {
             kind,
             id,
             payload,
+            caption,
             text,
             children,
             ..
         } = self;
-        let children = tidy(children);
+        let children = tidy(children, kind.trims_edges());
         match kind {
             Kind::Root | Kind::Transparent => children,
             Kind::Heading(level) => vec![EpubNode::Heading {
@@ -322,14 +357,11 @@ impl Frame {
                 align: align_of_payload(&payload),
                 children,
             }],
-            Kind::Pre => vec![EpubNode::Pre {
-                id,
-                text: text.trim().to_owned(),
-            }],
+            Kind::Pre => vec![EpubNode::Pre { id, text }],
             Kind::Code => vec![EpubNode::Code {
-                text: text.trim().to_owned(),
+                text: collapse(&text),
             }],
-            Kind::Block => vec![EpubNode::Block { id, children }],
+            Kind::Block | Kind::Caption => vec![EpubNode::Block { id, children }],
             Kind::BlockQuote => vec![EpubNode::BlockQuote { id, children }],
             Kind::List { ordered } => vec![EpubNode::List {
                 ordered,
@@ -351,10 +383,14 @@ impl Frame {
                 }
                 _ => Vec::new(),
             },
-            Kind::Table => vec![EpubNode::Table {
-                id,
-                rows: table_rows(children),
-            }],
+            Kind::Table => {
+                let mut nodes = caption.unwrap_or_default();
+                nodes.push(EpubNode::Table {
+                    id,
+                    rows: table_rows(children),
+                });
+                nodes
+            }
             Kind::LineBreak => vec![EpubNode::LineBreak],
             Kind::HorizontalRule => vec![EpubNode::HorizontalRule],
         }
@@ -401,6 +437,7 @@ fn kind_of(name: &str) -> Kind {
         "a" => Kind::Link,
         "img" => Kind::Image,
         "table" => Kind::Table,
+        "caption" => Kind::Caption,
         "br" => Kind::LineBreak,
         "hr" => Kind::HorizontalRule,
         _ => Kind::Transparent,
@@ -497,11 +534,15 @@ fn table_cells(children: Vec<EpubNode>) -> Vec<Vec<EpubNode>> {
 /// The children of an element, with the whitespace a document lays itself out
 /// with reduced to what a reader shows.
 ///
-/// Adjacent text nodes merge, every run of whitespace inside one collapses to a
-/// single space, and the space a block starts and ends with disappears.
-fn tidy(children: Vec<EpubNode>) -> Vec<EpubNode> {
+/// Adjacent text nodes merge and every run of whitespace inside one collapses
+/// to a single space. A block also drops the space its own indentation leaves at
+/// its edges; an inline run keeps it, because that space is what holds its words
+/// apart from the ones around it.
+fn tidy(children: Vec<EpubNode>, trims_edges: bool) -> Vec<EpubNode> {
     let mut nodes = merge_text(children);
-    trim_edges(&mut nodes);
+    if trims_edges {
+        trim_edges(&mut nodes);
+    }
     nodes.retain(|node| !matches!(node, EpubNode::Text(text) if text.is_empty()));
     drop_block_gaps(&mut nodes);
     nodes

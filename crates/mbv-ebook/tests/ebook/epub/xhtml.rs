@@ -278,3 +278,72 @@ fn an_image_without_a_source_is_no_image(#[case] markup: &str) {
 
     assert_eq!(parse_body(&body), [paragraph("text")]);
 }
+
+/// Review finding 7 of PR #1166: the space an inline run keeps at its edge is
+/// what holds its words apart from the ones around it, so trimming it joins
+/// them into one word.
+#[test]
+fn a_space_inside_an_inline_run_keeps_the_words_apart() {
+    assert_eq!(
+        parse_body("<p><strong>Note: </strong>Read this</p><p>Run<code> it</code> now</p>"),
+        [
+            EpubNode::Paragraph {
+                id: None,
+                align: TextAlign::Left,
+                children: vec![
+                    EpubNode::Inline {
+                        kind: InlineKind::Strong,
+                        id: None,
+                        children: vec![EpubNode::Text("Note: ".to_owned())],
+                    },
+                    EpubNode::Text("Read this".to_owned()),
+                ],
+            },
+            EpubNode::Paragraph {
+                id: None,
+                align: TextAlign::Left,
+                children: vec![
+                    EpubNode::Text("Run".to_owned()),
+                    EpubNode::Code {
+                        text: " it".to_owned(),
+                    },
+                    EpubNode::Text(" now".to_owned()),
+                ],
+            },
+        ]
+    );
+}
+
+/// Review finding 7 of PR #1166, preformatted half: a `pre` keeps the
+/// whitespace it is written with, indentation included.
+#[test]
+fn an_indented_preformatted_block_keeps_its_indentation() {
+    assert_eq!(
+        parse_body("<pre>  let x = 1;\n    let y = 2;</pre>"),
+        [EpubNode::Pre {
+            id: None,
+            text: "  let x = 1;\n    let y = 2;".to_owned(),
+        }]
+    );
+}
+
+/// Review finding 24 of PR #1166: a caption is a node of its own before the
+/// table, not text the row builder drops.
+#[test]
+fn a_table_caption_stays_before_the_table() {
+    assert_eq!(
+        parse_body("<table><caption>Table 1</caption><tr><td>a</td></tr></table>"),
+        [
+            EpubNode::Block {
+                id: None,
+                children: vec![EpubNode::Text("Table 1".to_owned())],
+            },
+            EpubNode::Table {
+                id: None,
+                rows: vec![EpubTableRow {
+                    cells: vec![vec![EpubNode::Text("a".to_owned())]],
+                }],
+            },
+        ]
+    );
+}
