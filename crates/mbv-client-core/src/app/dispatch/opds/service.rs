@@ -54,6 +54,10 @@ impl App {
         self.opds_runtime.gate.committed = None;
         self.opds_runtime.kosync = KosyncStatus::Unavailable;
         self.opds_browse = crate::app::state::opds_browse::OpdsBrowseState::default();
+        // The book cache and the progress document are purged below, so the
+        // handles on them, and the uploads that named them, go first.
+        self.opds_library.clear();
+        mbv_config::clear_image_disk_cache_prefix(mbv_images::OPDS_CACHE_KEY_PREFIX);
         self.purge_opds_service_state();
     }
 

@@ -126,6 +126,7 @@ impl App {
             audiobookshelf_browse: Vec::new(),
             audiobookshelf_book_browse: Vec::new(),
             opds_browse: crate::app::state::opds_browse::OpdsBrowseState::default(),
+            opds_library: crate::app::state::opds_library::OpdsLibraryState::default(),
             player: init.player,
             mpris: None,
             client_waker: client_waker.clone(),

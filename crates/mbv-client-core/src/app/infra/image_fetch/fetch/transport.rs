@@ -48,6 +48,7 @@ pub(in crate::app) fn fetch_image_bytes(
     emby_url: &str,
     token: &str,
     subsonic_client: Option<mbv_subsonic::SubsonicClient>,
+    opds_client: Option<mbv_opds::OpdsClient>,
 ) -> FetchedBytes {
     let ImageFetchReq {
         cache_key,
@@ -76,9 +77,39 @@ pub(in crate::app) fn fetch_image_bytes(
             &item_id,
             &rendition,
         ),
+        // The request's `item_id` is the resolved cover URL (design D4): the
+        // feed already made it absolute against the entry's own URL.
+        ImageSource::Opds { .. } => fetch_opds_image(&cache_key, opds_client, &item_id),
         ImageSource::Emby => fetch_emby_image(
             &cache_key, &item_id, &series_id, &types, &rendition, emby_url, token,
         ),
+    }
+}
+
+/// An OPDS cover is the feed's own `cover_href`, fetched with the committed
+/// client's credentials (change `add-opds-ebook-reader`, design D4). The bytes
+/// land in the image disk cache under the URL-derived key, so a cover is
+/// fetched once per catalog, and no shell type is involved.
+fn fetch_opds_image(
+    cache_key: &str,
+    client: Option<mbv_opds::OpdsClient>,
+    cover_href: &str,
+) -> FetchedBytes {
+    if let Some(cached) = mbv_config::read_image_disk_cache(cache_key) {
+        return FetchedBytes::Bytes(cached);
+    }
+    let Some(client) = client else {
+        return FetchedBytes::Missing;
+    };
+    match client.fetch_cover(cover_href) {
+        Ok(bytes) => {
+            mbv_config::write_image_disk_cache(cache_key, &bytes);
+            FetchedBytes::Bytes(bytes)
+        }
+        Err(mbv_opds::OpdsError::Http { .. } | mbv_opds::OpdsError::ServiceUnavailable) => {
+            FetchedBytes::Interrupted
+        }
+        Err(_) => FetchedBytes::Missing,
     }
 }
 

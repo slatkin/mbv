@@ -156,6 +156,20 @@ pub fn subsonic_cover_cache_key(library_id: &str, cover_id: &str, size: u32) -> 
     format!("{SUBSONIC_CACHE_KEY_PREFIX}{library_id}:{cover_id}:{size}")
 }
 
+/// Prefix of every OPDS cover cache key, so a Service setup change can drop
+/// them with the entries of the catalog they came from.
+pub const OPDS_CACHE_KEY_PREFIX: &str = "opds:";
+
+/// Cache key for an OPDS book's cover: `opds:{url_hash}`, where `{url_hash}` is
+/// the identity of the absolute cover URL the feed resolved (change
+/// `add-opds-ebook-reader`, design D4). The URL is its own identity, so a
+/// re-hosted cover never reuses the old bytes, and hashing keeps the key short
+/// and free of the URL's own separators. No credential reaches the key.
+#[must_use]
+pub fn opds_cover_cache_key(cover_href: &str) -> String {
+    format!("{OPDS_CACHE_KEY_PREFIX}{:016x}", url_hash(cover_href))
+}
+
 /// The infix opening a Series artwork key: `{id}{SERIES_IMAGE_CACHE_KEY_INFIX}{types}`.
 /// No other cache-key namespace uses it, which is what lets the image-completion
 /// gate recognise the whole Series family from the key alone.
@@ -442,6 +456,16 @@ pub enum ImageSource {
         username: String,
         password: String,
     },
+    /// An OPDS book's cover (change `add-opds-ebook-reader`, design D4): the
+    /// `cover_href` the feed resolved is an ordinary authenticated GET on the
+    /// catalog's own client, so the request's `item_id` carries that absolute
+    /// URL and the credential stays in-process with the committed
+    /// `OpdsClient`, as the `Subsonic` arm's does.
+    Opds {
+        server_url: String,
+        username: String,
+        password: String,
+    },
 }
 
 /// The word a credential renders as.
@@ -468,6 +492,16 @@ impl std::fmt::Debug for ImageSource {
                 ..
             } => f
                 .debug_struct("Subsonic")
+                .field("server_url", server_url)
+                .field("username", username)
+                .field("password", &REDACTED)
+                .finish_non_exhaustive(),
+            Self::Opds {
+                server_url,
+                username,
+                ..
+            } => f
+                .debug_struct("Opds")
                 .field("server_url", server_url)
                 .field("username", username)
                 .field("password", &REDACTED)

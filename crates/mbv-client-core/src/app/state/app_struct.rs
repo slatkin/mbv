@@ -90,6 +90,11 @@ pub struct App {
     /// breadcrumb trail, the feed on display, and its inline search. A setup
     /// replacement or a removal clears it.
     pub(in crate::app) opds_browse: crate::app::state::opds_browse::OpdsBrowseState,
+    /// The OPDS Service's local reading state (change `add-opds-ebook-reader`,
+    /// design D4, D8): the downloaded books, the recorded positions, and the
+    /// `KOSync` uploads waiting on their idle timer. Both stores open on first
+    /// use, so a Client that opens no book touches no file.
+    pub(in crate::app) opds_library: crate::app::state::opds_library::OpdsLibraryState,
     pub(in crate::app) player: PlayerProxy,
     /// Handle to the live MPRIS D-Bus registration, if one was started for
     /// this session (`App::new` / `App::new_remote` both start one; test

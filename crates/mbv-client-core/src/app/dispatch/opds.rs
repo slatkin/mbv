@@ -6,8 +6,12 @@
 //! no part of it stops an item or signals an Owner.
 //!
 //! [`browse`] holds the Books destination's catalog browse (task 5.2).
+//! [`download`] holds the book downloads, and [`progress`] the reading progress
+//! they open at and the `KOSync` uploads it produces.
 
 pub(in crate::app) mod browse;
+pub(in crate::app) mod download;
 pub(in crate::app) mod form;
+pub(in crate::app) mod progress;
 pub(in crate::app) mod service;
 pub(in crate::app) mod service_completion;

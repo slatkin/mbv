@@ -48,6 +48,8 @@ mod named_queues;
 #[cfg(test)]
 mod opds_browse;
 #[cfg(test)]
+mod opds_reading;
+#[cfg(test)]
 mod opds_setup;
 #[cfg(test)]
 mod opds_startup;

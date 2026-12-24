@@ -25,6 +25,11 @@ const SEARCH_TERMS: &str = "{searchTerms}";
 const MAX_COVER_BYTES: u64 = 8 * 1024 * 1024;
 
 /// One OPDS server, reached with one set of credentials.
+///
+/// Cloning shares the HTTP agent's connection pool and TLS connector, so a
+/// cover, download, or progress worker took its own handle instead of building
+/// a second client for the server the runtime already reached.
+#[derive(Clone)]
 pub struct OpdsClient {
     /// The server URL as configured, without a trailing slash.
     server_url: String,
