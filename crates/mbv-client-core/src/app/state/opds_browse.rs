@@ -32,32 +32,17 @@ impl OpdsFeedCrumb {
     }
 }
 
-/// How far the session's one root catalog fetch got (change
-/// `add-opds-ebook-reader`, review fix): the fact that makes the Books root
-/// load `NotAttempted` once per session. A fetch that failed, and a root feed
-/// that named no browse mode, leave `root_entries` empty while the Service
-/// stays Ready, so without the fact every repaint would fire the blocking
-/// `/opds` request again — as the Audiobookshelf catalog's failed mark keeps a
-/// failed chain from retrying every frame.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(in crate::app) enum OpdsRootLoad {
-    /// No root load has been asked for yet: the session's root step may start
-    /// one.
-    #[default]
-    NotAttempted,
-    /// A root load is out: the root step waits for it.
-    InFlight,
-    /// A root load was asked for and answered, whether it succeeded or failed.
-    Attempted,
-}
-
 /// One OPDS browse session.
 #[derive(Debug, Clone, Default)]
 pub(in crate::app) struct OpdsBrowseState {
-    /// How far the one root catalog fetch got. A user's own ask — the header's
-    /// Refresh, a new Service, or a reconnected one — returns it to
-    /// [`OpdsRootLoad::NotAttempted`], so a later root step loads again.
-    pub(in crate::app) root_load: OpdsRootLoad,
+    /// Whether the session already asked for its one root catalog fetch. The
+    /// fetch is synchronous and its applier runs before the ask returns, so a
+    /// request in flight is never a state a later pass observes: the ask is
+    /// recorded before the fetch and stays spent whether it answered a feed,
+    /// failed, or named no browse mode. A user's own ask — the header's
+    /// Refresh, a new Service, or a reconnected one — clears it, so a later
+    /// root step loads again.
+    pub(in crate::app) root_load_attempted: bool,
     /// The root navigation entries of `/opds`, one browse mode each.
     pub(in crate::app) root_entries: Vec<OpdsNavEntry>,
     /// The selected browse mode, as an index into `root_entries`.
@@ -99,12 +84,12 @@ impl crate::app::App {
     /// Whether the Books destination may still start its root catalog load
     /// (change `add-opds-ebook-reader`, review fix): true only until the session
     /// asked for `/opds` once. A failed fetch, and a root feed that names no
-    /// browse mode, leave the ask spent, so a repaint retries neither; the
-    /// header's Refresh and a new or reconnected Service spend nothing, so a
-    /// later root step loads the catalog again.
+    /// browse mode, spend the ask, so a repaint retries neither; the header's
+    /// Refresh and a new or reconnected Service restore it, so a later root step
+    /// loads the catalog again.
     #[must_use]
     pub fn opds_catalog_load_needed(&self) -> bool {
-        self.opds_browse.root_load == OpdsRootLoad::NotAttempted
+        !self.opds_browse.root_load_attempted
     }
 
     /// The query the displayed feed answers, or `None` while the browse sits on

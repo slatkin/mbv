@@ -11,20 +11,20 @@
 
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
-use crate::app::state::opds_browse::{OpdsBrowseState, OpdsFeedCrumb, OpdsRootLoad};
+use crate::app::state::opds_browse::{OpdsBrowseState, OpdsFeedCrumb};
 use mbv_opds::{OpdsError, OpdsFeed, OpenSearchTemplate};
 
 impl App {
     /// Load the catalog from the top: fetch `/opds`, take its navigation entries
     /// as the browse modes, select the first, and load that mode's own feed.
-    /// The ask is recorded before the fetch and spent by the applier either way,
-    /// so the destination's root step fires it once (change
-    /// `add-opds-ebook-reader`, review fix).
+    /// The ask is recorded before the fetch, so the destination's root step
+    /// fires it once whether the fetch answers, fails, or names no browse mode
+    /// (change `add-opds-ebook-reader`, review fix).
     pub fn opds_load_catalog(&mut self) {
         let Some(client) = self.opds_runtime.gate.committed.as_ref() else {
             return;
         };
-        self.opds_browse.root_load = OpdsRootLoad::InFlight;
+        self.opds_browse.root_load_attempted = true;
         let result = client.fetch_root_feed();
         self.apply_opds_root_feed(result);
     }
@@ -43,7 +43,7 @@ impl App {
     /// failed, and a root feed that named no browse mode, spend the ask, and
     /// only a user's own ask or a fresh connection restores it.
     pub(in crate::app) fn reopen_opds_catalog(&mut self) {
-        self.opds_browse.root_load = OpdsRootLoad::NotAttempted;
+        self.opds_browse.root_load_attempted = false;
     }
 
     /// Select the browse mode at `index`: clear the breadcrumb trail, because a
@@ -169,12 +169,7 @@ impl App {
     /// modes, the browse trail starts over, and the first mode's feed is
     /// requested. A search template resolved from a different link does not
     /// survive, because it names an endpoint the new root did not advertise.
-    /// The session's ask is spent whatever the answer was (change
-    /// `add-opds-ebook-reader`, review fix): a feed that failed, and one that
-    /// named no browse mode, leave the root list empty, so a repaint must not
-    /// fetch it again.
     pub(in crate::app) fn apply_opds_root_feed(&mut self, result: Result<OpdsFeed, OpdsError>) {
-        self.opds_browse.root_load = OpdsRootLoad::Attempted;
         let feed = match result {
             Ok(feed) => feed,
             Err(error) => return self.report_opds_browse_failure(&error),
