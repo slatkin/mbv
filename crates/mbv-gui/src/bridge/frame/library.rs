@@ -78,6 +78,41 @@ pub struct GuiLibrarySection {
     /// destination pin that resolves to a presented tab. A pin that resolves to
     /// no presented destination is left out here and stays in the core's store.
     pub rail_pins: Vec<GuiLibraryPinFrame>,
+    /// The OPDS catalog's browse band (change `add-opds-ebook-reader`, design
+    /// D4): the mode pills, the Back control, and the placeholder a catalog
+    /// that cannot present paints. `None` on every destination that browses no
+    /// OPDS catalog.
+    pub opds: Option<GuiOpdsBandFrame>,
+}
+
+/// The OPDS catalog's browse band (change `add-opds-ebook-reader`, design D4):
+/// the browse modes the root navigation feed supplies, as one pill each, the
+/// Back control a drilled-down browse paints, and the placeholder a catalog
+/// that cannot present shows instead of its book list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiOpdsBandFrame {
+    /// One pill per root navigation entry, in root order, the selected mode's
+    /// marked.
+    pub modes: Vec<GuiOpdsModeFrame>,
+    /// The title of the feed the Back control restores, `None` while the
+    /// browse sits at a mode's own root.
+    pub back: Option<String>,
+    /// The placeholder the band paints instead of a book list, `None` while
+    /// the catalog can present one.
+    pub placeholder: Option<String>,
+}
+
+/// One OPDS browse-mode pill (change `add-opds-ebook-reader`, design D4): the
+/// mode's index in the root feed's entries, its label, and whether the browse
+/// sits on it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiOpdsModeFrame {
+    /// The mode's index in the root navigation feed.
+    pub index: usize,
+    /// The mode's label: the root entry's title.
+    pub label: String,
+    /// Whether the browse sits on this mode.
+    pub active: bool,
 }
 
 impl GuiLibrarySection {
@@ -106,6 +141,7 @@ impl GuiLibrarySection {
             search_reset_epoch: 0,
             find_clear_filter_id: 0,
             rail_pins: Vec::new(),
+            opds: None,
         }
     }
 }

@@ -55,6 +55,13 @@ impl App {
             self.tab = TabSelection::Home;
             return true;
         }
+        // The OPDS Service answered Ready no longer (disabled, removed, or
+        // unreachable), so the Books catalog presents nothing
+        // (change `add-opds-ebook-reader`, design D4).
+        if self.tab.is_opds_books() && !self.has_opds_books_tab() {
+            self.tab = TabSelection::Home;
+            return true;
+        }
         false
     }
 
@@ -77,7 +84,7 @@ impl App {
         self.select_tab(TabSelection::from_position_with_counts(
             pos,
             &self.tab_sections(),
-            self.has_feeds_subscriptions(),
+            self.tab_tail(),
         ));
     }
 
@@ -95,7 +102,13 @@ impl App {
         self.images.record_card_size(0, 0); // reset stale image size for new view
         match self.tab {
             TabSelection::Home => {}
-            TabSelection::Feeds => self.set_panel_focus(PanelFocus::Library),
+            // The Books catalog owns no core browse state: opening it loads
+            // the OPDS root feed, which the destination's own load pass starts
+            // (change `add-opds-ebook-reader`, design D4), and Feeds' entries
+            // ride the shared startup fetch, so both settle focus alone.
+            TabSelection::OpdsBooks | TabSelection::Feeds => {
+                self.set_panel_focus(PanelFocus::Library);
+            }
             TabSelection::Library { service, index } => match service {
                 ServiceKind::Emby => {
                     self.set_panel_focus(PanelFocus::Library);
@@ -142,18 +155,17 @@ impl App {
         self.pending_navigate_tab_switch = None;
         self.pending_series_landing = None;
         self.pending_series_handoff = None;
-        self.tab = TabSelection::from_position_with_counts(
-            idx,
-            &self.tab_sections(),
-            self.has_feeds_subscriptions(),
-        );
+        self.tab =
+            TabSelection::from_position_with_counts(idx, &self.tab_sections(), self.tab_tail());
         if self.normalize_stale_browse_destination() {
             return;
         }
         self.images.record_card_size(0, 0);
         match self.tab {
             TabSelection::Home => {}
-            TabSelection::Feeds => self.set_panel_focus(PanelFocus::Library),
+            TabSelection::OpdsBooks | TabSelection::Feeds => {
+                self.set_panel_focus(PanelFocus::Library);
+            }
             TabSelection::Library { service, index } => match service {
                 ServiceKind::Emby => {
                     self.set_panel_focus(PanelFocus::Library);
@@ -183,7 +195,7 @@ impl App {
         let n = self.tab_count();
         let pos = self
             .tab
-            .to_position_with_counts(&self.tab_sections(), self.feeds_tab_pos());
+            .to_position_with_counts(&self.tab_sections(), self.tab_tail());
         let new_pos = (pos + 1) % n;
         self.apply_tab_position(new_pos);
     }
@@ -193,7 +205,7 @@ impl App {
         let n = self.tab_count();
         let pos = self
             .tab
-            .to_position_with_counts(&self.tab_sections(), self.feeds_tab_pos());
+            .to_position_with_counts(&self.tab_sections(), self.tab_tail());
         let new_pos = (pos + n - 1) % n;
         self.apply_tab_position(new_pos);
     }

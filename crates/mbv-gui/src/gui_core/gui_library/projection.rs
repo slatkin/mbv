@@ -254,6 +254,7 @@ impl GuiCore {
 pub(in crate::gui_core::gui_library) fn music_destination(app: &App) -> Option<MusicDestination> {
     match app.active_tab() {
         mbv_ui_model::tab_selection::TabSelection::Home
+        | mbv_ui_model::tab_selection::TabSelection::OpdsBooks
         | mbv_ui_model::tab_selection::TabSelection::Feeds => None,
         mbv_ui_model::tab_selection::TabSelection::Library { service, index } => match service {
             ServiceKind::Emby => (index < app.emby_library_count()

@@ -175,6 +175,10 @@ impl GuiCore {
             | GuiLibraryCommand::SearchClose
             | GuiLibraryCommand::FindInLibrary(_)
             | GuiLibraryCommand::RowsInView { .. }
+            | GuiLibraryCommand::OpdsMode { .. }
+            | GuiLibraryCommand::OpdsBack
+            | GuiLibraryCommand::OpdsNavigateInto { .. }
+            | GuiLibraryCommand::OpdsNextPage
             | GuiLibraryCommand::OpenUrl { .. } => {
                 self.dispatch_gui_library_destination_command(command);
             }
@@ -234,9 +238,15 @@ impl GuiCore {
             // No presented destination: the open names nothing to open.
             None => {}
             // Home's rows ride the shared Home data and Music's loads are all
-            // the pass's selection step (design D3), so neither has user-action
-            // work and the pass alone is their open step.
-            Some(GuiDestinationKind::Home | GuiDestinationKind::Music { .. }) => {
+            // the pass's selection step (design D3), and the Books catalog's
+            // one step is the pass's root fetch (change
+            // `add-opds-ebook-reader`, design D4), so none has user-action work
+            // and the pass alone is their open step.
+            Some(
+                GuiDestinationKind::Home
+                | GuiDestinationKind::Music { .. }
+                | GuiDestinationKind::Books,
+            ) => {
                 self.ensure_gui_active_destination();
             }
             // Feeds' entries ride the shared startup fetch, so its pass is a

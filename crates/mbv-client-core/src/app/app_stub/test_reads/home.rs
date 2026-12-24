@@ -44,6 +44,37 @@ impl App {
         self.tab = tab;
     }
 
+    /// Hold `state` as the OPDS Service's state, as a startup or a setup
+    /// attempt leaves it.
+    #[cfg(any(test, feature = "test"))]
+    pub fn seed_opds_service_state_for_test(
+        &mut self,
+        state: mbv_core::service_runtime::ServiceState,
+    ) {
+        self.opds_runtime.gate.state = state;
+    }
+
+    /// Seed the Books destination's browse session: its root modes, the mode
+    /// the browse sits on, the feed on display, and the trail a Back control
+    /// restores, as the browse intents leave them.
+    #[cfg(any(test, feature = "test"))]
+    pub fn seed_opds_browse_for_test(
+        &mut self,
+        modes: Vec<mbv_opds::OpdsNavEntry>,
+        active_mode_idx: usize,
+        feed: mbv_opds::OpdsFeed,
+        breadcrumb: Vec<(String, String)>,
+    ) {
+        self.opds_browse.root_entries = modes;
+        self.opds_browse.active_mode_idx = active_mode_idx;
+        self.opds_browse.breadcrumb = breadcrumb
+            .into_iter()
+            .map(|(title, href)| crate::app::state::opds_browse::OpdsFeedCrumb::new(title, href))
+            .collect();
+        self.opds_browse.current_feed = Some(feed);
+        self.opds_browse.selected = None;
+    }
+
     /// Hold `state` as the Audiobookshelf Service's state, as a setup attempt
     /// leaves it.    #[cfg(any(test, feature = "test"))]
     pub fn seed_audiobookshelf_service_state_for_test(

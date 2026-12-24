@@ -194,6 +194,9 @@ fn row_art_scope(app: &App) -> Option<GuiRowArtScope> {
         super::GuiDestinationKind::Library { .. } => GuiRowArtScope::Emby,
         super::GuiDestinationKind::Audiobooks { .. } => GuiRowArtScope::Audiobooks,
         super::GuiDestinationKind::Podcasts { .. } => GuiRowArtScope::Podcasts,
+        // The Books catalog paints no cover art yet (change
+        // `add-opds-ebook-reader`, task 6.2b), so its rows name no art scope.
+        super::GuiDestinationKind::Books => return None,
         super::GuiDestinationKind::Feeds => GuiRowArtScope::Feeds,
     })
 }
@@ -255,6 +258,7 @@ fn summary_row_source(app: &App, gui: &GuiClientState, row: &str) -> Option<GuiR
         super::GuiDestinationKind::Home
         | super::GuiDestinationKind::Music { .. }
         | super::GuiDestinationKind::Audiobooks { .. }
+        | super::GuiDestinationKind::Books
         | super::GuiDestinationKind::Feeds => None,
     }
 }

@@ -241,6 +241,7 @@ impl GuiLibraryIcon {
     pub fn for_destination(app: &App, kind: GuiDestinationKind) -> Option<Self> {
         match kind {
             GuiDestinationKind::Home => None,
+            GuiDestinationKind::Books => Some(Self::Books),
             GuiDestinationKind::Feeds => Some(Self::Feeds),
             GuiDestinationKind::Shows { lib_idx } | GuiDestinationKind::Library { lib_idx } => {
                 Some(Self::from_collection_type(

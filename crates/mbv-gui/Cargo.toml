@@ -20,6 +20,10 @@ workspace = true
 # Exact pins per openspec/changes/replace-tauri-with-blitz/design.md D2.
 [dependencies]
 mbv-client-core = { path = "../mbv-client-core" }
+# The Books destination's projection names the OPDS feed, navigation entry,
+# and book types the core's browse session carries (change
+# `add-opds-ebook-reader`, design D4).
+mbv-opds = { path = "../mbv-opds" }
 # The GUI Library's Audiobookshelf store rows and its Podcasts and Audiobooks
 # projections read the provider's book and show types directly, as the GUI
 # modules did inside the root package before the split.

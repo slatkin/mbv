@@ -98,6 +98,7 @@ impl GuiCore {
                     run_gui_destination_loads(app, gui, &PodcastsLoads { lib_idx });
                 }
             }
+            GuiDestinationKind::Books => run_gui_destination_loads(app, gui, &BooksLoads),
             GuiDestinationKind::Feeds => run_gui_destination_loads(app, gui, &FeedsLoads),
         }
     }
@@ -503,3 +504,19 @@ impl GuiDestinationLoads for PodcastsLoads {
 struct FeedsLoads;
 
 impl GuiDestinationLoads for FeedsLoads {}
+
+/// The Books destination's load steps (change `add-opds-ebook-reader`, design
+/// D4): its root list is the OPDS catalog, so the root step fetches `/opds`
+/// once while the browse session holds no mode. A catalog already loaded stays
+/// as it is, so a repaint never refetches it.
+struct BooksLoads;
+
+impl GuiDestinationLoads for BooksLoads {
+    fn ensure_root(&self, app: &mut App, _gui: &mut GuiClientState) -> GuiStepOutcome {
+        if !app.has_opds_books_tab() || !app.opds_browse_modes().is_empty() {
+            return GuiStepOutcome::Continue;
+        }
+        app.opds_load_catalog();
+        GuiStepOutcome::LoadStarted
+    }
+}

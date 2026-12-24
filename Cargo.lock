@@ -3727,6 +3727,7 @@ dependencies = [
  "mbv-keybinds",
  "mbv-music-model",
  "mbv-net",
+ "mbv-opds",
  "mbv-queue",
  "mbv-remote-player",
  "mbv-subsonic",

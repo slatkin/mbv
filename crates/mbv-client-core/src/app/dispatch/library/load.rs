@@ -136,6 +136,10 @@ impl App {
                 | None => self.audiobookshelf_refresh(podcast_latest_selected),
             },
             TabSelection::Feeds => self.refresh_feeds(),
+            // The Books destination reloads the OPDS catalog from its root
+            // (change `add-opds-ebook-reader`, spec `opds-book-browsing`
+            // *Refresh reloads the active OPDS feed in place*).
+            TabSelection::OpdsBooks => self.opds_load_catalog(),
             // A Subsonic Music destination reloads its own folders, which
             // land with the destination (change `add-subsonic-service`,
             // design D13).

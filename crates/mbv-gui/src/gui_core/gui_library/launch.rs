@@ -375,6 +375,7 @@ impl GuiCore {
         match self.app.active_tab() {
             // Home names no Service library.
             TabSelection::Home => TabIdentity::Home,
+            TabSelection::OpdsBooks => TabIdentity::OpdsBooks,
             TabSelection::Feeds => TabIdentity::Feeds,
             TabSelection::Library { service, index } => match service {
                 // An aggregate destination is named by its lead member's
@@ -545,6 +546,7 @@ impl GuiCore {
             // none.
             GuiDestinationKind::Podcasts { .. }
             | GuiDestinationKind::Music { .. }
+            | GuiDestinationKind::Books
             | GuiDestinationKind::Home
             | GuiDestinationKind::Shows { .. }
             | GuiDestinationKind::Library { .. }

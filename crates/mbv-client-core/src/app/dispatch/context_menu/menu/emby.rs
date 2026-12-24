@@ -220,6 +220,7 @@ impl App {
                     service: ServiceKind::Audiobookshelf | ServiceKind::Subsonic,
                     ..
                 }
+                | mbv_ui_model::tab_selection::TabSelection::OpdsBooks
                 | mbv_ui_model::tab_selection::TabSelection::Feeds,
             ) => return None,
             (mbv_ui_model::settings::PanelFocus::Queue, _) => {

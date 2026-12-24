@@ -17,13 +17,13 @@ impl App {
     /// The 1-based tab position of the Feeds tab, or `None` when no
     /// subscriptions exist. The Subsonic Music folders sit between the
     /// Audiobookshelf libraries and Feeds (change `add-subsonic-service`,
-    /// design D13).
+    /// design D13), and the OPDS Books tab sits between those folders and
+    /// Feeds (change `add-opds-ebook-reader`, design D4).
     pub fn feeds_tab_pos(&self) -> Option<usize> {
-        self.has_feeds_subscriptions().then(|| {
-            1 + self.libs.len()
-                + self.audiobookshelf_libraries.len()
-                + self.subsonic_runtime.folders.len()
-        })
+        let libraries = self.libs.len()
+            + self.audiobookshelf_libraries.len()
+            + self.subsonic_runtime.folders.len();
+        self.tab_tail().feeds_position(libraries)
     }
 
     /// Copy configured subscriptions from the client config into the

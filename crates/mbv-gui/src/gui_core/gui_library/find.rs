@@ -129,6 +129,11 @@ impl GuiCore {
                 other::settle_feeds(&self.app, &mut self.gui, &mut pending)
             }
             GuiDestinationKind::Home => FindStep::Failed("Item has no library destination".into()),
+            // The Books catalog holds no library item Find in Library can
+            // land on (change `add-opds-ebook-reader`, design D4).
+            GuiDestinationKind::Books => {
+                FindStep::Failed("The Books catalog holds no library item".into())
+            }
         };
         match step {
             FindStep::Waiting => {
@@ -173,7 +178,7 @@ fn resolve_destination(
     target: &LibraryFindTarget,
 ) -> Option<(usize, GuiDestinationKind)> {
     let sections = app.tab_sections();
-    let feeds_pos = app.feeds_tab_pos();
+    let tail = app.tab_tail();
     match target {
         LibraryFindTarget::EmbyItem { lib_idx, .. }
         | LibraryFindTarget::EmbyHomevideo { lib_idx, .. }
@@ -181,7 +186,7 @@ fn resolve_destination(
             let lead = super::aggregate::destination_of(app, *lib_idx)?;
             let kind = super::launch::destinations::emby_destination_kind(app, lead);
             let pos = TabSelection::library(ServiceKind::Emby, lead)
-                .to_position_with_counts(&sections, feeds_pos);
+                .to_position_with_counts(&sections, tail);
             Some((pos, kind))
         }
         LibraryFindTarget::Music {
@@ -195,11 +200,11 @@ fn resolve_destination(
             if *service == ServiceKind::Emby && !app.is_grouped_music_library(dest.lib_idx) {
                 let kind = super::launch::destinations::emby_destination_kind(app, dest.lib_idx);
                 let pos = TabSelection::library(ServiceKind::Emby, dest.lib_idx)
-                    .to_position_with_counts(&sections, feeds_pos);
+                    .to_position_with_counts(&sections, tail);
                 return Some((pos, kind));
             }
             let pos = TabSelection::library(dest.service, dest.lib_idx)
-                .to_position_with_counts(&sections, feeds_pos);
+                .to_position_with_counts(&sections, tail);
             Some((pos, GuiDestinationKind::Music { dest }))
         }
         LibraryFindTarget::AudiobookshelfBook { lib_idx, .. } => {
@@ -207,7 +212,7 @@ fn resolve_destination(
                 return None;
             }
             let pos = TabSelection::library(ServiceKind::Audiobookshelf, *lib_idx)
-                .to_position_with_counts(&sections, feeds_pos);
+                .to_position_with_counts(&sections, tail);
             Some((pos, GuiDestinationKind::Audiobooks { lib_idx: *lib_idx }))
         }
         LibraryFindTarget::AudiobookshelfPodcast { lib_idx, .. } => {
@@ -215,11 +220,11 @@ fn resolve_destination(
                 return None;
             }
             let pos = TabSelection::library(ServiceKind::Audiobookshelf, *lib_idx)
-                .to_position_with_counts(&sections, feeds_pos);
+                .to_position_with_counts(&sections, tail);
             Some((pos, GuiDestinationKind::Podcasts { lib_idx: *lib_idx }))
         }
         LibraryFindTarget::FeedEntry { .. } | LibraryFindTarget::FeedSubscription { .. } => {
-            let pos = feeds_pos?;
+            let pos = app.feeds_tab_pos()?;
             Some((pos, GuiDestinationKind::Feeds))
         }
     }

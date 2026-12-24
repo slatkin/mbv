@@ -30,6 +30,7 @@ pub(crate) fn music_group_level(app: &App, lib_idx: usize) -> Option<&BrowseLeve
 pub(crate) fn destination_identity(app: &App, kind: GuiDestinationKind) -> Option<TabIdentity> {
     match kind {
         GuiDestinationKind::Home => Some(TabIdentity::Home),
+        GuiDestinationKind::Books => Some(TabIdentity::OpdsBooks),
         GuiDestinationKind::Feeds => Some(TabIdentity::Feeds),
         GuiDestinationKind::Music { dest } => dest
             .library_ref(app)
@@ -89,6 +90,13 @@ pub(crate) fn presented_destinations(app: &App) -> Vec<GuiDestinationKind> {
             .map(|destination| GuiDestinationKind::Music {
                 dest: MusicDestination::subsonic(destination.lead),
             }),
+    );
+    // The Books catalog follows every Service library and precedes Feeds
+    // (change `add-opds-ebook-reader`, design D4): it presents while the OPDS
+    // Service is Ready, so a Service that has not answered presents no tab.
+    presented.extend(
+        app.has_opds_books_tab()
+            .then_some(GuiDestinationKind::Books),
     );
     // The Feeds tab follows every Service library, and it presents while
     // subscriptions are configured (row 11.1): the TUI's own tab-strip rule, so

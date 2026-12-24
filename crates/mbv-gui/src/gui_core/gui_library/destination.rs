@@ -51,6 +51,14 @@ impl GuiCore {
             GuiLibraryCommand::RowsInView { scope, ids } => {
                 self.apply_gui_rows_in_view(scope, ids);
             }
+            // The OPDS catalog's own arms (change `add-opds-ebook-reader`,
+            // design D4): the mode pill, the Back control, the navigation row,
+            // and the next page all run the core's browse intents, so the
+            // destination holds no catalog state of its own.
+            GuiLibraryCommand::OpdsMode { index } => self.app.opds_select_mode(index),
+            GuiLibraryCommand::OpdsBack => self.app.opds_navigate_back(),
+            GuiLibraryCommand::OpdsNavigateInto { id } => self.open_opds_navigation(&id),
+            GuiLibraryCommand::OpdsNextPage => self.app.opds_load_next_page(),
             GuiLibraryCommand::OpenUrl { url } => Self::open_gui_library_url(&url),
             // The routing pass's arms, which this pass never receives: the
             // dispatch routes them before it hands the command over. Each is
@@ -85,6 +93,21 @@ impl GuiCore {
                 "dispatch",
                 format_args!("{command:?} is no destination command of the second pass"),
             ),
+        }
+    }
+
+    /// Drill into the OPDS navigation entry with the stable id `id` (change
+    /// `add-opds-ebook-reader`, design D4): the entry's own index in the feed on
+    /// display names the core's intent, because the core resolves the feed by
+    /// index. An entry the feed no longer holds drills into nothing, as a stale
+    /// frame's row must.
+    fn open_opds_navigation(&mut self, id: &str) {
+        let index = self
+            .app
+            .opds_browse_feed()
+            .and_then(|feed| feed.nav_entries.iter().position(|entry| entry.id == id));
+        if let Some(index) = index {
+            self.app.opds_navigate_into(index);
         }
     }
 

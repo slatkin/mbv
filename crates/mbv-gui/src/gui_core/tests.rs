@@ -22,6 +22,7 @@ use std::time::{Duration, Instant};
 
 mod gui_library;
 mod gui_library_audiobooks;
+mod gui_library_books;
 mod gui_library_emby;
 mod gui_library_ensure;
 mod gui_library_favourites;

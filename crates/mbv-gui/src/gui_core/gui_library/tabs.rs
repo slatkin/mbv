@@ -125,6 +125,11 @@ pub enum GuiDestinationKind {
     /// Audiobooks kind does; a podcast library never presents the Audiobooks
     /// destination and a book library never presents this one.
     Podcasts { lib_idx: usize },
+    /// The OPDS Service's Books destination (change `add-opds-ebook-reader`,
+    /// design D4): the one synthetic tab after every Service library and
+    /// before Feeds, present while the OPDS Service is Ready. It names no
+    /// library, and it browses no queue.
+    Books,
     /// The Feeds destination (design D12, row 11.1): the one synthetic tab
     /// after every Service library, present while feed subscriptions are
     /// configured, as the TUI's own tab-strip rule has it. It names no
@@ -133,12 +138,12 @@ pub enum GuiDestinationKind {
 }
 
 impl GuiDestinationKind {
-    /// The destination's library index; `None` for Home and Feeds, which name
-    /// no library.
+    /// The destination's library index; `None` for Home, Books, and Feeds,
+    /// which name no library.
     #[must_use]
     pub fn library_index(self) -> Option<usize> {
         match self {
-            Self::Home | Self::Feeds => None,
+            Self::Home | Self::Books | Self::Feeds => None,
             Self::Music { dest } => Some(dest.lib_idx),
             Self::Shows { lib_idx }
             | Self::Library { lib_idx }
@@ -156,7 +161,11 @@ impl GuiDestinationKind {
         match self {
             Self::Music { dest } => dest.emby_library_index(),
             Self::Shows { lib_idx } | Self::Library { lib_idx } => Some(lib_idx),
-            Self::Home | Self::Audiobooks { .. } | Self::Podcasts { .. } | Self::Feeds => None,
+            Self::Home
+            | Self::Audiobooks { .. }
+            | Self::Podcasts { .. }
+            | Self::Books
+            | Self::Feeds => None,
         }
     }
 }
@@ -258,7 +267,7 @@ impl GuiCore {
             return;
         }
         let position = TabSelection::library(ServiceKind::Emby, lib_idx)
-            .to_position_with_counts(&self.app.tab_sections(), self.app.feeds_tab_pos());
+            .to_position_with_counts(&self.app.tab_sections(), self.app.tab_tail());
         let presented = presented_tab_positions(&self.app);
         let landing = presented
             .iter()
@@ -280,6 +289,10 @@ pub(crate) fn active_destination(app: &App) -> Option<GuiDestinationKind> {
         // The feed tab presents while subscriptions are configured, so a
         // subscription set the session emptied presents no destination.
         TabSelection::Feeds if app.has_feeds_subscriptions() => Some(GuiDestinationKind::Feeds),
+        // The Books catalog presents while the OPDS Service is Ready (change
+        // `add-opds-ebook-reader`, design D4), and a Service that answered
+        // Ready no longer presents nothing.
+        TabSelection::OpdsBooks if app.has_opds_books_tab() => Some(GuiDestinationKind::Books),
         TabSelection::Library { service, index } => match service {
             ServiceKind::Emby if index < app.emby_library_count() => {
                 // A member library resolves to its destination's lead (design
@@ -313,8 +326,9 @@ pub(crate) fn active_destination(app: &App) -> Option<GuiDestinationKind> {
             // index the counted libraries no longer hold.
             ServiceKind::Emby | ServiceKind::Audiobookshelf | ServiceKind::Subsonic => None,
         },
-        // The Feeds tab's guard failed above: no subscription makes it.
-        TabSelection::Feeds => None,
+        // The Feeds tab's guard failed above: no subscription makes it. The
+        // Books guard failed too: the OPDS Service is not Ready.
+        TabSelection::OpdsBooks | TabSelection::Feeds => None,
     }
 }
 
@@ -327,10 +341,15 @@ pub(crate) fn active_destination(app: &App) -> Option<GuiDestinationKind> {
 pub(crate) fn destination_position(app: &App, kind: GuiDestinationKind) -> Option<usize> {
     let position = |service: ServiceKind, index: usize| {
         TabSelection::library(service, index)
-            .to_position_with_counts(&app.tab_sections(), app.feeds_tab_pos())
+            .to_position_with_counts(&app.tab_sections(), app.tab_tail())
     };
     match kind {
         GuiDestinationKind::Home => None,
+        // The Books catalog takes the first tail position and Feeds the one
+        // after it (change `add-opds-ebook-reader`, design D4).
+        GuiDestinationKind::Books => Some(
+            TabSelection::OpdsBooks.to_position_with_counts(&app.tab_sections(), app.tab_tail()),
+        ),
         GuiDestinationKind::Feeds => app.feeds_tab_pos(),
         // A Music destination takes its tab position from the library it
         // names, so an Emby destination reads the Emby count and a Subsonic
@@ -374,6 +393,7 @@ fn presented_tab_positions(app: &App) -> Vec<usize> {
 fn destination_label(app: &App, kind: GuiDestinationKind) -> Option<String> {
     match kind {
         GuiDestinationKind::Home => None,
+        GuiDestinationKind::Books => Some("Books".to_string()),
         GuiDestinationKind::Feeds => Some("Feeds".to_string()),
         GuiDestinationKind::Audiobooks { lib_idx } | GuiDestinationKind::Podcasts { lib_idx } => {
             Some(app.audiobookshelf_library(lib_idx)?.name.clone())

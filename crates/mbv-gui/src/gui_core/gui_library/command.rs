@@ -116,6 +116,27 @@ pub enum GuiLibraryCommand {
         target: GuiLayoutList,
         layout: GuiListLayout,
     },
+    /// Select the OPDS catalog's browse mode at `index` (change
+    /// `add-opds-ebook-reader`, design D4): one press on a mode pill. An index
+    /// the root feed no longer holds changes nothing.
+    OpdsMode {
+        /// The mode's index in the root navigation feed.
+        index: usize,
+    },
+    /// Pop the OPDS browse's breadcrumb trail (change `add-opds-ebook-reader`,
+    /// design D4): the Back control's press, one feed up.
+    OpdsBack,
+    /// Drill into the navigation entry with the stable id `id` (change
+    /// `add-opds-ebook-reader`, design D4): a press on a navigation row of the
+    /// feed on display.
+    OpdsNavigateInto {
+        /// The navigation entry's Atom id.
+        id: String,
+    },
+    /// Load the OPDS feed on display's next page (change `add-opds-ebook-reader`,
+    /// design D4): the list's viewport reached the end of the loaded rows and
+    /// the feed reported a `rel="next"` link.
+    OpdsNextPage,
     /// Select a Movies library's view mode (change `movies-grouped-tree-view`
     /// design D3): the header switch's `Grouped` or `Flat` press. A library
     /// that is no Movies library changes nothing.

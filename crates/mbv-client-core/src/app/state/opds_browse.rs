@@ -44,6 +44,10 @@ pub(in crate::app) struct OpdsBrowseState {
     pub(in crate::app) breadcrumb: Vec<OpdsFeedCrumb>,
     /// The feed on display.
     pub(in crate::app) current_feed: Option<OpdsFeed>,
+    /// The book the destination picked, by its stable entry id: the row the
+    /// Book Hero paints. `None` while no row is picked, and cleared whenever
+    /// another feed takes the display.
+    pub(in crate::app) selected: Option<String>,
     /// The displayed feed's own identity, which a drill-down pushes onto
     /// `breadcrumb` before the child replaces it. It stays put while a search
     /// answers into `current_feed`, so clearing the search restores the feed

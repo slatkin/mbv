@@ -391,6 +391,78 @@ impl App {
         self.opds_runtime.kosync == mbv_opds::KosyncStatus::Available
     }
 
+    /// Whether the Books destination presents (change `add-opds-ebook-reader`,
+    /// design D4): the OPDS Service is Ready, so its root feed answered. The
+    /// destination tab, the strip's tail, and the destination's own load pass
+    /// read this one fact.
+    #[must_use]
+    pub fn has_opds_books_tab(&self) -> bool {
+        self.opds_service_state() == mbv_core::service_runtime::ServiceState::Ready
+    }
+
+    /// The trailing tabs after the Service libraries, in strip order (change
+    /// `add-opds-ebook-reader`, design D4): the OPDS Books catalog, then
+    /// Feeds. [`Self::tab_count`] and every strip position read this value, so
+    /// the tail is computed in one place.
+    #[must_use]
+    pub fn tab_tail(&self) -> mbv_ui_model::tab_selection::TabTail {
+        mbv_ui_model::tab_selection::TabTail::new(
+            self.has_opds_books_tab(),
+            self.has_feeds_subscriptions(),
+        )
+    }
+
+    /// The Books destination's browse modes: the OPDS root feed's navigation
+    /// entries, one selector pill each (change `add-opds-ebook-reader`, design
+    /// D4).
+    #[must_use]
+    pub fn opds_browse_modes(&self) -> &[mbv_opds::OpdsNavEntry] {
+        &self.opds_browse.root_entries
+    }
+
+    /// The selected browse mode, as an index into [`Self::opds_browse_modes`].
+    #[must_use]
+    pub fn opds_browse_active_mode(&self) -> usize {
+        self.opds_browse.active_mode_idx
+    }
+
+    /// The title of the feed a Back control restores, or `None` while the
+    /// browse sits at a mode's own root (change `add-opds-ebook-reader`,
+    /// design D4).
+    #[must_use]
+    pub fn opds_browse_back_title(&self) -> Option<&str> {
+        self.opds_browse
+            .breadcrumb
+            .last()
+            .map(|crumb| crumb.title.as_str())
+    }
+
+    /// The feed the Books destination displays.
+    #[must_use]
+    pub fn opds_browse_feed(&self) -> Option<&mbv_opds::OpdsFeed> {
+        self.opds_browse.current_feed.as_ref()
+    }
+
+    /// The book the Books destination picked, by its stable entry id.
+    #[must_use]
+    pub fn opds_browse_selected(&self) -> Option<&str> {
+        self.opds_browse.selected.as_deref()
+    }
+
+    /// Pick the book with the stable entry id `id` in the displayed feed
+    /// (change `add-opds-ebook-reader`, design D4). An id the feed does not
+    /// hold picks nothing, so a stale frame's row never becomes the pick.
+    pub fn opds_select_book(&mut self, id: &str) {
+        let held = self
+            .opds_browse
+            .current_feed
+            .as_ref()
+            .is_some_and(|feed| feed.books.iter().any(|book| book.id == id));
+        if held {
+            self.opds_browse.selected = Some(id.to_owned());
+        }
+    }
+
     /// The queue card's visual-slot projection.
     #[must_use]
     pub fn queue_card_projection(&self) -> &QueueCardProjection {

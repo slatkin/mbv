@@ -162,6 +162,7 @@ impl App {
         self.opds_browse.breadcrumb.clear();
         self.opds_browse.current = None;
         self.opds_browse.current_feed = None;
+        self.opds_browse.selected = None;
         self.opds_browse.search_query = None;
         self.opds_select_mode(0);
     }
@@ -183,6 +184,7 @@ impl App {
                 self.opds_browse.search_query = None;
                 self.opds_browse.current = Some(crumb);
                 self.opds_browse.current_feed = Some(feed);
+                self.opds_browse.selected = None;
             }
             Err(error) => self.report_opds_browse_failure(&error),
         }
@@ -224,6 +226,7 @@ impl App {
             Ok(feed) => {
                 self.opds_browse.search_query = Some(query);
                 self.opds_browse.current_feed = Some(feed);
+                self.opds_browse.selected = None;
             }
             Err(error) => self.report_opds_browse_failure(&error),
         }
