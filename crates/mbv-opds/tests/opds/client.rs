@@ -125,6 +125,47 @@ fn search_substitutes_the_percent_encoded_query() {
     );
 }
 
+/// PR #1166 review: every request used to carry the Basic credential, so a
+/// cover or acquisition href that another host serves, an absolute or
+/// `//host` href resolved by the feed, sent the OPDS password there, and a
+/// `http://` href sent it to a server configured as `https://` in clear text.
+///
+/// Each case asserts whether the OPDS credential itself travels: a URL may
+/// still carry userinfo of its own, which ureq answers with a Basic header the
+/// catalog already knows.
+#[rstest]
+#[case::same_origin("http://127.0.0.1:8080", "http://127.0.0.1:8080/books/1.epub", true)]
+#[case::default_port("http://127.0.0.1", "http://127.0.0.1:80/books/1.epub", true)]
+#[case::other_port("http://127.0.0.1:8080", "http://127.0.0.1/books/1.epub", false)]
+#[case::other_host("http://127.0.0.1:8080", "http://127.0.0.2:8080/books/1.epub", false)]
+#[case::other_scheme("https://127.0.0.1:8080", "http://127.0.0.1:8080/books/1.epub", false)]
+#[case::userinfo_naming_the_server(
+    "http://127.0.0.1:8080",
+    "http://catalog@127.0.0.1:8080/books/1.epub",
+    true
+)]
+#[case::userinfo_masking_another_host(
+    "http://127.0.0.1:8080",
+    "http://127.0.0.1:8080@127.0.0.2:8080/books/1.epub",
+    false
+)]
+fn the_credential_travels_only_to_the_configured_origin(
+    #[case] server_url: &str,
+    #[case] url: &str,
+    #[case] expected: bool,
+) {
+    let http = MockHttp::new();
+    let client = OpdsClient::new(server_url, "user", "secret").with_test_agent(http.agent());
+    http.respond(200, "cover bytes");
+
+    let _cover = client.fetch_cover(url).expect("the cover is fetched");
+
+    assert_eq!(
+        authorization_value(&http.requests()[0]) == Some(BASIC_USER_SECRET),
+        expected
+    );
+}
+
 #[test]
 fn a_cover_is_returned_as_its_bytes() {
     let (client, http) = mock_client();

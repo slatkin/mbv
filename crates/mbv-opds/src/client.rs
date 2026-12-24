@@ -1,9 +1,12 @@
 //! The synchronous OPDS HTTP client: root-feed validation, feed fetching,
 //! search, cover bytes, and streaming book download.
 //!
-//! Every request carries the configured username and password as RFC 7617 HTTP
-//! Basic authentication. The password travels only in that header: it is never
-//! part of a URL and never logged.
+//! Every request to the configured server's origin carries the configured
+//! username and password as RFC 7617 HTTP Basic authentication. The password
+//! travels only in that header: it is never part of a URL and never logged.
+//! A href that names another origin is still fetched, without the credentials:
+//! a catalog decides where its links point, and the password belongs to the
+//! server the user configured.
 
 use std::fmt;
 use std::fs::File;
@@ -35,6 +38,9 @@ pub struct OpdsClient {
     server_url: String,
     /// The scheme and authority `server_url` names: where `KOSync` hangs off.
     origin: String,
+    /// The origin the credentials may travel to, or `None` when `server_url`
+    /// names none: no request then carries them.
+    credentials_origin: Option<Origin>,
     username: String,
     password: String,
     agent: ureq::Agent,
@@ -47,6 +53,7 @@ impl OpdsClient {
     pub fn new(server_url: &str, username: &str, password: &str) -> Self {
         let server_url = server_url.trim().trim_end_matches('/').to_owned();
         Self {
+            credentials_origin: Origin::parse(&server_url),
             origin: origin_of(&server_url),
             server_url,
             username: username.to_owned(),
@@ -164,30 +171,54 @@ impl OpdsClient {
         &self.origin
     }
 
-    /// One GET carrying this client's credentials.
+    /// One GET to `url`, carrying this client's credentials when `url` is on
+    /// the configured server's origin.
     pub(crate) fn get(&self, url: &str) -> Result<ureq::http::Response<ureq::Body>, OpdsError> {
-        self.agent
-            .get(url)
-            .header("Authorization", &self.authorization())
+        self.get_request(url)
             .call()
             .map_err(|error| transfer_error(&error))
+    }
+
+    /// The GET request `get` sends: `url`, with this client's credentials
+    /// whenever they may travel there.
+    fn get_request(&self, url: &str) -> ureq::RequestBuilder<ureq::typestate::WithoutBody> {
+        let request = self.agent.get(url);
+        match self.authorization_for(url) {
+            Some(credentials) => request.header("Authorization", &credentials),
+            None => request,
+        }
     }
 
     /// One PUT carrying this client's credentials and the JSON `body`. The
     /// answered body is of no use to the caller.
     pub(crate) fn put_json(&self, url: &str, body: &str) -> Result<(), OpdsError> {
-        let _response = self
-            .agent
-            .put(url)
-            .header("Authorization", &self.authorization())
+        let request = self.agent.put(url);
+        let request = match self.authorization_for(url) {
+            Some(credentials) => request.header("Authorization", &credentials),
+            None => request,
+        };
+        let _response = request
             .header("Content-Type", "application/json")
             .send(body)
             .map_err(|error| transfer_error(&error))?;
         Ok(())
     }
 
-    /// The `Authorization` header value of every request: RFC 7617 Basic, the
-    /// credentials base64-encoded.
+    /// The `Authorization` header value a request to `url` carries, or `None`
+    /// when `url` is not on the configured server's origin.
+    ///
+    /// A feed href may name any host, and the price of trusting one is the
+    /// user's password, so the credentials follow the configured URL's scheme,
+    /// host, and effective port and nothing else. A redirect cannot carry them
+    /// further: ureq's `redirect_auth_headers` default is to drop the header
+    /// on every redirect.
+    fn authorization_for(&self, url: &str) -> Option<String> {
+        let origin = self.credentials_origin.as_ref()?;
+        origin.matches(url).then(|| self.authorization())
+    }
+
+    /// The `Authorization` header value of a request on the configured origin:
+    /// RFC 7617 Basic, the credentials base64-encoded.
     fn authorization(&self) -> String {
         let credentials = format!("{}:{}", self.username, self.password);
         format!("Basic {}", STANDARD.encode(credentials))
@@ -202,6 +233,43 @@ impl fmt::Debug for OpdsClient {
             .field("server_url", &self.server_url)
             .field("username", &self.username)
             .finish_non_exhaustive()
+    }
+}
+
+/// The scheme, host, and effective port a URL names: the one origin a Basic
+/// credential may travel to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Origin {
+    scheme: String,
+    host: String,
+    port: u16,
+}
+
+impl Origin {
+    /// The origin `url` names, or `None` when it is not an absolute `http` or
+    /// `https` URL.
+    ///
+    /// The scheme and the host compare without case, an explicit default port
+    /// is no port, and any userinfo is ignored: `https://catalog@evil.example/`
+    /// is `evil.example`, not `catalog`.
+    fn parse(url: &str) -> Option<Self> {
+        let uri: ureq::http::Uri = url.trim().parse().ok()?;
+        let scheme = uri.scheme_str()?.to_ascii_lowercase();
+        let default_port = match scheme.as_str() {
+            "http" => 80,
+            "https" => 443,
+            _ => return None,
+        };
+        Some(Self {
+            host: uri.host()?.to_ascii_lowercase(),
+            port: uri.port_u16().unwrap_or(default_port),
+            scheme,
+        })
+    }
+
+    /// Whether `url` names this origin.
+    fn matches(&self, url: &str) -> bool {
+        Self::parse(url).is_some_and(|resolved| resolved == *self)
     }
 }
 
