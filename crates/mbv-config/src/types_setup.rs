@@ -189,11 +189,10 @@ pub const MIN_PAGE_ZOOM_PERCENT: u16 = 50;
 /// The largest page zoom a `[reader]` table may name.
 pub const MAX_PAGE_ZOOM_PERCENT: u16 = 300;
 
-/// The EPUB reading theme, serialized as its lowercase name in `[reader]`
-/// (change `add-opds-ebook-reader`, design D3). A closed set, so a typo fails
-/// at the config layer instead of reaching the renderer.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
+/// The EPUB reading theme, written as its lowercase name in `[reader]` (change
+/// `add-opds-ebook-reader`, design D3). A closed set, so a typo fails at the
+/// config layer instead of reaching the renderer.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ReaderTheme {
     #[default]
     Default,
@@ -225,10 +224,9 @@ impl ReaderTheme {
     }
 }
 
-/// How a rendered PDF/CBZ page fills the reading pane, serialized as its
+/// How a rendered PDF/CBZ page fills the reading pane, written as its
 /// `snake_case` name in `[reader]` (change `add-opds-ebook-reader`, design D3).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum PageFitMode {
     #[default]
     FitWidth,
@@ -265,7 +263,7 @@ impl PageFitMode {
 /// survive an OPDS replacement and removal; every read clamps them into the
 /// range the renderer accepts ([`ReaderSettings::clamped`]), so a hand-edited
 /// `config.toml` cannot push the reader off its scale.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReaderSettings {
     pub epub_font_size_px: u16,
     pub epub_theme: ReaderTheme,
