@@ -95,6 +95,7 @@ pub(in crate::app) fn built_app(
         ),
         snapcast_runtime: crate::app::state::service_runtime::SnapcastRuntime::new(false),
         subsonic_runtime: crate::app::state::service_runtime::SubsonicRuntime::new(false),
+        opds_runtime: crate::app::state::service_runtime::OpdsRuntime::new(false),
         player,
         player_rx,
         ws_rx,

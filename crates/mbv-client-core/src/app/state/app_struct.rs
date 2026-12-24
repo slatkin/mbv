@@ -9,7 +9,7 @@ use crate::app::state::playback::{
 use crate::app::state::queue_owner::QueueEpoch;
 use crate::app::state::queue_view::QueueView;
 use crate::app::state::service_runtime::{
-    AudiobookshelfRuntime, EmbyRuntime, SnapcastRuntime, SubsonicRuntime,
+    AudiobookshelfRuntime, EmbyRuntime, OpdsRuntime, SnapcastRuntime, SubsonicRuntime,
 };
 use crate::app::state::window_video::WindowVideoState;
 use indexmap::IndexMap;
@@ -54,6 +54,10 @@ pub struct App {
     pub(in crate::app) audiobookshelf_runtime: AudiobookshelfRuntime,
     pub(in crate::app) snapcast_runtime: SnapcastRuntime,
     pub(in crate::app) subsonic_runtime: SubsonicRuntime,
+    /// The OPDS Service's availability and the `KOSync` answer of its committed
+    /// server (change `add-opds-ebook-reader`, design D3). It holds no queue
+    /// coupling: the catalog is a reading destination, not a playback one.
+    pub(in crate::app) opds_runtime: OpdsRuntime,
     /// The Subsonic Music cache (design D2 of `add-subsonic-service`): the
     /// folder listings of the collection selector and the album listings the
     /// reads map. Cleared on a setup replacement or a removal.
@@ -719,6 +723,13 @@ pub struct App {
     /// path that reaches Ready lists the committed setup's Music folders off
     /// the core thread, and a test answers them without a request.
     pub(in crate::app) subsonic_folder_load: crate::app::state::service_setup::SubsonicFolderLoad,
+    /// The OPDS setup validation seam (change `add-opds-ebook-reader`, task
+    /// 5.1), whose shape is [`OpdsSetupValidation`]: a submit validates the
+    /// typed values off the core thread, so no test opens a real connection.
+    pub(in crate::app) opds_setup_validation: crate::app::state::service_setup::OpdsSetupValidation,
+    /// The OPDS setup Test seam (the Service page's Test button), as
+    /// [`App::subsonic_setup_test`] is for Subsonic.
+    pub(in crate::app) opds_setup_test: crate::app::state::service_setup::OpdsSetupTest,
     /// The Snapcast setup validation seam (add-snapcast-service): a submit
     /// calls this with the parsed form, the Snapclient values saved with it
     /// (change `unify-service-setup-lifecycle`, design D10), the attempt

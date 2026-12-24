@@ -33,6 +33,7 @@ impl App {
             ConfirmAction::RemoveEmby => self.confirm_remove_emby(key),
             ConfirmAction::RemoveAudiobookshelf => self.confirm_remove_audiobookshelf(key),
             ConfirmAction::RemoveSubsonic => self.confirm_remove_subsonic(key),
+            ConfirmAction::RemoveOpds => self.confirm_remove_opds(key),
             ConfirmAction::RemoveSnapcast => self.confirm_remove_snapcast(key),
             ConfirmAction::PlayLocallyInstead => self.confirm_play_locally(key),
             // queue-handoff-and-take design D1: the confirmed transfer runs its
@@ -132,6 +133,12 @@ impl App {
     fn confirm_remove_subsonic(&mut self, key: KeyEvent) {
         if key.code == Key::Enter {
             self.remove_subsonic_confirmed();
+        }
+    }
+
+    fn confirm_remove_opds(&mut self, key: KeyEvent) {
+        if key.code == Key::Enter {
+            self.remove_opds_confirmed();
         }
     }
 

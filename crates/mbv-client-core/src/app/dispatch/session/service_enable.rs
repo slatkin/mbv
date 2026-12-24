@@ -143,6 +143,18 @@ impl App {
                     );
                 }
             }
+            Service::Opds => {
+                if let Some(generation) = self.opds_runtime.gate.begin_startup(
+                    config.opds_setup.is_some(),
+                    mbv_config::load_opds_secret().is_some(),
+                ) {
+                    self.setup.opds_startup_rx = Some(
+                        crate::app::dispatch::session::service_startup::start_opds_startup(
+                            config, generation,
+                        ),
+                    );
+                }
+            }
         }
     }
 
@@ -179,6 +191,10 @@ impl App {
                 self.subsonic_runtime.remove_setup();
                 self.subsonic_runtime.gate.state = ServiceState::Disabled;
             }
+            Service::Opds => {
+                self.opds_runtime.remove_setup();
+                self.opds_runtime.gate.state = ServiceState::Disabled;
+            }
         }
     }
 
@@ -213,6 +229,7 @@ const fn service_name(service: Service) -> &'static str {
         Service::Emby => "Emby",
         Service::Audiobookshelf => "Audiobookshelf",
         Service::Subsonic => "Subsonic",
+        Service::Opds => "OPDS",
         Service::Feeds => "Feeds",
         Service::Snapcast => "Snapcast",
     }

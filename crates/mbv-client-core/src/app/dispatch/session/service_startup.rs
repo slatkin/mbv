@@ -1,5 +1,6 @@
 mod audiobookshelf;
 mod emby;
+mod opds;
 mod snapcast;
 mod subsonic;
 
@@ -26,6 +27,11 @@ pub(in crate::app) use self::emby::{
     start, start_account_name, start_emby_saved_credential_test, start_emby_setup_test,
     start_saved_credential_setup, start_setup, startup_status,
 };
+pub(in crate::app) use self::opds::{
+    OpdsSetupCompletion, OpdsSetupRequest, OpdsSetupTestCompletion, OpdsStartupCompletion,
+    OpdsStartupReceiver, OpdsValidatedCandidate, classify_opds_failure, start_opds_setup,
+    start_opds_setup_test, start_opds_startup,
+};
 pub(in crate::app) use self::snapcast::{
     SnapcastSetupRequest, start_snapcast_setup_test, start_snapcast_validation,
 };
@@ -49,7 +55,8 @@ pub(in crate::app) fn should_open_services(config: &crate::app::config::Config) 
     let remote_enabled = (config.emby_setup.is_some() && config.service_enabled(Service::Emby))
         || (config.audiobookshelf_setup.is_some()
             && config.service_enabled(Service::Audiobookshelf))
-        || (config.subsonic_setup.is_some() && config.service_enabled(Service::Subsonic));
+        || (config.subsonic_setup.is_some() && config.service_enabled(Service::Subsonic))
+        || (config.opds_setup.is_some() && config.service_enabled(Service::Opds));
     !remote_enabled && (!config.service_enabled(Service::Feeds) || config.feeds.is_empty())
 }
 
@@ -98,6 +105,12 @@ mod tests {
                     "alice",
                 ));
             }
+            Service::Opds => {
+                config.opds_setup = Some(mbv_config::OpdsSetup::new(
+                    "https://read.example.test",
+                    "alice",
+                ));
+            }
             Service::Feeds | Service::Snapcast => {}
         }
         config.set_service_enabled(service, enabled);
@@ -116,6 +129,8 @@ mod tests {
     #[case::audiobookshelf_enabled(Service::Audiobookshelf, true, false)]
     #[case::subsonic_disabled(Service::Subsonic, false, true)]
     #[case::subsonic_enabled(Service::Subsonic, true, false)]
+    #[case::opds_disabled(Service::Opds, false, true)]
+    #[case::opds_enabled(Service::Opds, true, false)]
     fn a_remote_service_counts_once_it_is_enabled(
         #[case] service: Service,
         #[case] enabled: bool,

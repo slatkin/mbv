@@ -200,7 +200,60 @@ impl App {
             }
         }
         drain.events |= self.drain_subsonic_workers();
+        drain.events |= self.drain_opds_workers();
         drain
+    }
+
+    /// Drain the three OPDS Service channels (change `add-opds-ebook-reader`,
+    /// task 5.1: the setup validation, the setup Test, and the startup worker),
+    /// answering whether one of them produced work.
+    fn drain_opds_workers(&mut self) -> bool {
+        let mut produced = false;
+        if let Some(rx) = self.setup.opds_test_rx.take() {
+            match rx.try_recv() {
+                Ok(completion) => {
+                    produced = true;
+                    self.report_setup_test(
+                        SetupService::Opds,
+                        "OPDS setup checks out",
+                        completion.result.map_err(|error| error.to_string()),
+                    );
+                }
+                Err(TryRecvError::Empty) => self.setup.opds_test_rx = Some(rx),
+                Err(TryRecvError::Disconnected) => {
+                    produced = true;
+                    self.setup.opds_test_rx = None;
+                    self.end_setup_attempt(SetupService::Opds);
+                }
+            }
+        }
+        if let Some(rx) = self.setup.opds_setup_rx.take() {
+            match rx.try_recv() {
+                Ok(completion) => {
+                    produced = true;
+                    self.apply_opds_setup_completion(completion);
+                }
+                Err(TryRecvError::Empty) => self.setup.opds_setup_rx = Some(rx),
+                Err(TryRecvError::Disconnected) => {
+                    produced = true;
+                    self.handle_opds_setup_worker_disconnect();
+                }
+            }
+        }
+        if let Some(rx) = self.setup.opds_startup_rx.take() {
+            match rx.rx.try_recv() {
+                Ok(completion) => {
+                    produced = true;
+                    self.apply_opds_startup_completion(completion);
+                }
+                Err(TryRecvError::Empty) => self.setup.opds_startup_rx = Some(rx),
+                Err(TryRecvError::Disconnected) => {
+                    produced = true;
+                    self.handle_opds_startup_worker_disconnect(rx.generation);
+                }
+            }
+        }
+        produced
     }
 
     /// Drain the three Subsonic Service channels (change

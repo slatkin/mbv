@@ -89,6 +89,12 @@ impl App {
             subsonic_folder_load: Box::new(
                 crate::app::dispatch::session::service_startup::start_subsonic_folder_load,
             ),
+            opds_setup_validation: Box::new(
+                crate::app::dispatch::session::service_startup::start_opds_setup,
+            ),
+            opds_setup_test: Box::new(
+                crate::app::dispatch::session::service_startup::start_opds_setup_test,
+            ),
             snapcast_setup_validation: Box::new(
                 crate::app::dispatch::session::service_startup::start_snapcast_validation,
             ),
@@ -110,6 +116,7 @@ impl App {
             audiobookshelf_runtime: init.audiobookshelf_runtime,
             snapcast_runtime: init.snapcast_runtime,
             subsonic_runtime: init.subsonic_runtime,
+            opds_runtime: init.opds_runtime,
             setup,
             channels,
             audiobookshelf_libraries: Vec::new(),
