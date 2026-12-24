@@ -684,15 +684,10 @@ pub fn launch(
     // The core link is shared by the root context and the shell's redock, which
     // answers a refused host request through it (`gui-pin-window` design D10).
     let link = CoreLink::new(core.clone());
-    // The net answers the document fetches (D7, D12): the provider sets the
-    // flag and this loop presents the frame whose report resolves and measures
-    // them.
+    // The net answers document fetches (D7, D12).
     let loads = NetLoads::new();
     let provider = MbvNetProvider::new(core, events.clone(), loads.clone());
-    // The reader opens the book it paints through the same host this provider
-    // answers `mbv-book://` requests from (design D6 of
-    // `add-opds-ebook-reader`): the window's reader wiring reads it from this
-    // context, so the session the reader paints is the one the net answers.
+    // Reader and net share one BookResourceHost (design D6).
     vdom.provide_root_context(provider.book().clone());
     let net_provider: Arc<dyn NetProvider> = Arc::new(provider);
     vdom.provide_root_context(link.clone());
