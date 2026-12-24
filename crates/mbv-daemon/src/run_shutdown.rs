@@ -46,10 +46,14 @@ impl Default for DaemonShutdown {
     }
 }
 
-pub(crate) fn setup_shutdown_signal() -> (mpsc::SyncSender<()>, mpsc::Receiver<()>) {
-    // Shared shutdown channel — written by SIGTERM thread and tray Quit item.
-    let (shutdown_signal_tx, shutdown_signal_rx) = mpsc::sync_channel::<()>(1);
-
+/// Blocks `SIGTERM` on the calling thread, so the `sigwait` thread that
+/// [`setup_shutdown_signal`] starts owns the signal alone.
+///
+/// Call it before the program starts its first thread: a thread inherits the
+/// mask of the thread that starts it, and a thread that starts with `SIGTERM`
+/// unblocked takes the default action, which ends the process at once.
+/// Blocking a signal that is already blocked is harmless.
+pub fn block_shutdown_signal() {
     // Block SIGTERM in all threads so sigwait() owns it exclusively.
     // SAFETY: `mask` is initialized before libc writes it; pthread_sigmask accepts a valid mask.
     unsafe {
@@ -58,6 +62,13 @@ pub(crate) fn setup_shutdown_signal() -> (mpsc::SyncSender<()>, mpsc::Receiver<(
         libc::sigaddset(&raw mut mask, libc::SIGTERM);
         libc::pthread_sigmask(libc::SIG_BLOCK, &raw const mask, std::ptr::null_mut())
     };
+}
+
+pub(crate) fn setup_shutdown_signal() -> (mpsc::SyncSender<()>, mpsc::Receiver<()>) {
+    block_shutdown_signal();
+
+    // Shared shutdown channel — written by SIGTERM thread and tray Quit item.
+    let (shutdown_signal_tx, shutdown_signal_rx) = mpsc::sync_channel::<()>(1);
 
     // Thread that blocks on SIGTERM and forwards it as a graceful shutdown.
     {

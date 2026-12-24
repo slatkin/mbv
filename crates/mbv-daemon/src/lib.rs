@@ -74,9 +74,9 @@ pub(crate) use core_ctrl_spawn::{AcceptedCtrl, DaemonHelloCaps, spawn_ctrl_clien
 mod step;
 pub(crate) use step::next_up_slot;
 mod run_shutdown;
-#[doc(inline)]
-pub use run_shutdown::DaemonShutdown;
 pub(crate) use run_shutdown::setup_shutdown_signal;
+#[doc(inline)]
+pub use run_shutdown::{DaemonShutdown, block_shutdown_signal};
 mod run;
 pub(crate) use run::{
     ConsumePolicy, apply_queue_enriched, apply_stopped_observation,

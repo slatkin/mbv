@@ -196,6 +196,13 @@ pub fn run_local_daemon_main() -> ! {
         }
     };
 
+    // SIGTERM must be blocked before this program starts its first thread,
+    // which `OutputHost::start` does below: a thread that starts with the
+    // signal unblocked takes its default action and ends the process at once,
+    // so no graceful shutdown runs (invariant 48). The daemon's `sigwait`
+    // thread owns SIGTERM from here on.
+    mbv_daemon::block_shutdown_signal();
+
     // The daemon IS the SIGHUP firewall: closing the launching terminal
     // must not kill it (belt-and-suspenders with the setsid() done at
     // spawn time in the Client's Owner spawn).

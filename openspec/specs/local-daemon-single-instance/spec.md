@@ -22,6 +22,7 @@ Defines how one local Player owner per user is found, locked, joined, refused, a
 - [owner-program](../owner-program/spec.md)
 - [ctrl-protocol](../ctrl-protocol/spec.md)
 - [21 A held Owner lock is the only authority to signal a PID](../../../docs/invariants/21-signal-only-a-held-owner-lock.md)
+- [48 The shutdown signal is blocked before the first thread](../../../docs/invariants/48-the-shutdown-signal-is-blocked-before-the-first-thread.md)
 
 ## Requirements
 
