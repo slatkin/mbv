@@ -5,6 +5,7 @@ mod format;
 
 pub mod cbz;
 pub mod epub;
+pub mod pdf;
 
 pub use cbz::{CbzBook, CbzPage};
 pub use epub::{
@@ -13,3 +14,4 @@ pub use epub::{
 };
 pub use error::EbookError;
 pub use format::BookFormat;
+pub use pdf::{PdfBook, PdfOutlineEntry, PdfPageInfo};

@@ -15,6 +15,7 @@ use zip::{CompressionMethod, ZipWriter};
 mod ebook {
     mod cbz;
     mod epub;
+    mod pdf;
 }
 
 /// Builds an in-memory ZIP holding `entries` as UTF-8 files.

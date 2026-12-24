@@ -16,7 +16,7 @@ workspace = true
 [dependencies]
 hayro.workspace = true
 hayro-syntax.workspace = true
-image.workspace = true
+image = { workspace = true, features = ["png"] }
 quick-xml.workspace = true
 tracing.workspace = true
 zip.workspace = true
