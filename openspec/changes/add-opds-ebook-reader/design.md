@@ -16,7 +16,7 @@ Three existing architectural properties of `mbv` shape this design:
    - `/opds` and all child feeds return OPDS 1.2 Atom XML guarded by RFC 7617 HTTP Basic Auth.
    - `/kosync/users/auth` returns `401 {"error":2001,"message":"Unauthorized"}` when unauthenticated and `200` when authenticated with RFC 7617 HTTP Basic Auth; when KOSync is disabled in CWA it returns `503 {"error":1000,"message":"KOReader sync is disabled"}`.
    - `GET /kosync/syncs/progress/<partial_md5>` and `PUT /kosync/syncs/progress` use RFC 7617 HTTP Basic Auth (unauthenticated returns `400 {"error":2001,"message":"Unauthorized"}`). `PUT` automatically updates CWA's server-side read/unread state (`update_book_read_status`).
-   - CWA's `book_format_checksums` computes KOReader's 11-offset partial MD5 automatically on OPDS download.
+   - CWA's `book_format_checksums` computes KOReader's 12-offset partial MD5 automatically on OPDS download.
 
 ## Goals / Non-Goals
 
@@ -48,7 +48,7 @@ Add two new workspace crates (both in `members` and `default-members` of root `C
 - **`mbv-opds`** owns:
   - Custom `OpdsError` domain error type (`Http`, `Unauthorized`, `Forbidden`, `NotFound`, `ServiceUnavailable`, `Xml`, `Io`, `InvalidUrl`, `Json`).
   - OPDS 1.2 Atom XML parser (`parse_feed`, `parse_opensearch_template`) and synchronous HTTP client (`OpdsClient`) built on `mbv-net` / `ureq` with RFC 7617 HTTP Basic Auth.
-  - KOSync client (`probe_kosync`, `get_progress`, `put_progress`) and 11-offset KOReader partial-MD5 hasher (`koreader_partial_md5`).
+  - KOSync client (`probe_kosync`, `get_progress`, `put_progress`) and 12-offset KOReader partial-MD5 hasher (`koreader_partial_md5`).
   - Local book cache (`BookCache` under `<cache_dir>/opds/books/`, default 512 MiB LRU budget, keyed by `sha256`/sanitized book id + format) and local reading progress store (`ReadingProgressStore` under `<state_dir>/opds/progress.json`, atomic temp-file + rename).
 - **`mbv-ebook`** owns:
   - Custom `EbookError` domain error type (`Io`, `Zip`, `Xml`, `InvalidEpub`, `EncryptedPdf`, `InvalidPdf`, `InvalidCbz`, `ImageEncode`, `OutOfRange`).
@@ -72,7 +72,7 @@ All versions verified against crates.io on 2026-12-23 against workspace MSRV `ru
 | `hayro` | `"0.10.0"` | `features = ["embed-fonts", "embed-cmaps"]` (default) | 1.92 | `[workspace.dependencies]`, `mbv-ebook` | Pure-Rust (`#![forbid(unsafe_code)]`) PDF CPU rasterizer; zero C/C++ runtime library dependency. |
 | `hayro-syntax` | `"0.10.0"` | `default-features = false, features = ["std", "images"]` (default) | 1.92 | `[workspace.dependencies]`, `mbv-ebook` | Peer-matched PDF object/outline reader (same `0.10.0` release as `hayro`). |
 | `base64` | `"0.23.1"` | `default-features = false, features = ["std"]` | 1.71 | `[workspace.dependencies]`, `mbv-opds` | Already in `Cargo.lock` at `0.23.1`; RFC 7617 Basic Auth header encoding. |
-| `md-5` | workspace (`"0.11"`, `default-features = false`) | existing | — | `mbv-opds` | Already in `[workspace.dependencies]`; KOReader 11-offset partial MD5 checksum. |
+| `md-5` | workspace (`"0.11"`, `default-features = false`) | existing | — | `mbv-opds` | Already in `[workspace.dependencies]`; KOReader 12-offset partial MD5 checksum. |
 | `image` | workspace (`"0.25"`, `default-features = false`) | `features = ["png"]` | — | `mbv-ebook` | Already in `[workspace.dependencies]`; encodes `hayro` PDF `Pixmap` RGBA8 pixels to PNG bytes for `mbv-book://`. |
 
 *Peer-range check*: `hayro 0.10.0` depends on `hayro-interpret ^0.10.0` which depends on `hayro-syntax ^0.10.0`, so pinning both `hayro` and `hayro-syntax` at `0.10.0` unifies cleanly. `zip 9.10.1` depends on `flate2 ^1.1`, `indexmap ^2`, `nix >=0.30.0, <0.33.0`, all of which unify cleanly with `Cargo.lock` (`flate2 1.1.9`, `indexmap 2`, `nix 0.32`).
@@ -104,12 +104,12 @@ All versions verified against crates.io on 2026-12-23 against workspace MSRV `ru
   - Fetching `/opds` produces `Vec<OpdsNavEntry>` (`id`, `title`, `href`, `subtitle`).
   - Each root navigation entry maps to a top-level pill/mode in the Books destination's selector bar (with the first entry selected by default — on CWA `/opds/new` or whichever entry comes first in the user's OPDS root order).
   - Drilling into a navigation feed pushes onto a `breadcrumb: Vec<OpdsFeedCrumb>` stack (`title`, `href`); a Back control pops the stack and restores the parent feed.
-  - Selecting an acquisition feed displays its `Vec<OpdsBook>` rows in the standard destination-neutral `LibraryPanel` list (`GuiListId::OpdsBooks`), firing next-page fetches on `ViewportReach` whenever `feed.next_href` is `Some`.
+  - Selecting an acquisition feed displays its `Vec<OpdsBook>` rows in the standard destination-neutral `LibraryPanel` list (opaque `GuiListId::new("library:opds")`), triggering next-page fetches from `GuiListAct::RowsInView` when the reported visible keys approach the end of the loaded list and `feed.next_href` is `Some`.
 - **Inline search**:
   - The root feed's `rel="search"` link supplies either a direct template (`/opds/search/{searchTerms}` as in CWA `cps/templates/feed.xml`) or an OpenSearch XML URL (`/opds/osd`), which `OpdsClient` resolves lazily once per session and caches in memory.
-  - Entering inline search queries that template with percent-encoded `searchTerms` and displays the returned acquisition entries; dismissing inline search restores the active mode/breadcrumb list.
+  - Add a server-backed query mode on `GuiListFilterFrame` (plus `GuiListAct` submit/clear query variants) so `LibraryListHeader`'s inline field sends queries to the core and `LibraryListView::painted_rows` skips local title-substring filtering when the core owns the filtered result set (preserving author-matched OPDS results). Submitting a query queries the resolved template with percent-encoded `searchTerms` and displays the returned acquisition entries; clearing or dismissing inline search restores the active mode/breadcrumb list.
 - **Covers**:
-  - Each `OpdsBook` with a cover href uses a dedicated `mbv-art://localhost/opds/<cache_key>` path handled by the core's art worker using `OpdsClient`'s authenticated HTTP fetch, reusing the existing `mbv-images` memory/disk cache so covers never hit the network from Blitz.
+  - Each `OpdsBook` with a cover href uses the existing `mbv-art://localhost/card/<percent_encoded_key>` route (`art_url(&card_path(...))`), reusing `mbv-images`'s memory/disk cache so covers never hit the network from Blitz. Add `ImageSource::Opds` to `mbv-images` and `App`'s background image worker, queuing row and Hero cover fetches through `RowsInView` and Hero projection (matching Subsonic and Audiobookshelf) while keeping `CoreThread::answer_art` strictly read-only.
 - **Book Hero & Format Selection**:
   - Selecting a book row populates the Book Hero with cover, title, authors, published date, categories/tags, plain-text summary, local/synced reading progress indicator (percentage when > 0), a format picker listing all supported acquisitions (`EPUB`, `CBZ`, `PDF`) ordered by `EPUB > CBZ > PDF` with the highest-priority format preselected, and a primary `Read` button (disabled when no supported format exists).
   - Double-clicking or pressing Enter on a book row opens it immediately in its default preferred format (`EPUB > CBZ > PDF`).
@@ -176,7 +176,7 @@ Extend `MbvNetProvider` (`crates/mbv-gui/src/window/net.rs`) with a third route:
 
 ### D8. Reading Progress Schema and KOSync Reconciliation
 
-- **Document hash**: `mbv_opds::koreader_partial_md5(path: &Path) -> Result<String, OpdsError>` implements the exact KOReader algorithm (`step = 1024`, offsets `1024 << (2 * i)` for `i in 0..=10` plus offset `0`, matching `cps/progress_syncing/checksums/koreader.py`), returning 32-char lowercase hex.
+- **Document hash**: `mbv_opds::koreader_partial_md5(path: &Path) -> Result<String, OpdsError>` implements the exact KOReader algorithm (`step = 1024`, 12 offsets: `0` plus `1024 << (2 * i)` for `i in 0..=10`, i.e. `0`, `1 KiB`, `4 KiB`, …, `1 GiB`, matching `cps/progress_syncing/checksums/koreader.py`), returning 32-char lowercase hex.
 - **Local persistence** (`<state_dir>/opds/progress.json`):
   ```json
   {

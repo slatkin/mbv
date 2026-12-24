@@ -6,7 +6,7 @@
 
 ## What Changes
 
-- **New `mbv-opds` crate**: Protocol-level OPDS 1.2 Atom XML client (HTTP Basic Auth) for root catalog discovery, navigation and acquisition feeds, pagination, OpenSearch queries, cover fetching, and ebook downloads, plus an optional KOSync client (`/kosync/users/auth`, `GET/PUT /kosync/syncs/progress`) using the same HTTP Basic Auth credentials and the 11-offset KOReader partial-MD5 document checksum, plus local book caching and local reading-progress persistence.
+- **New `mbv-opds` crate**: Protocol-level OPDS 1.2 Atom XML client (HTTP Basic Auth) for root catalog discovery, navigation and acquisition feeds, pagination, OpenSearch queries, cover fetching, and ebook downloads, plus an optional KOSync client (`/kosync/users/auth`, `GET/PUT /kosync/syncs/progress`) using the same HTTP Basic Auth credentials and the 12-offset KOReader partial-MD5 document checksum, plus local book caching and local reading-progress persistence.
 - **New `mbv-ebook` crate**: Pure-Rust format parsing and page/chapter preparation for **EPUB** (ZIP + OPF spine + NCX/EPUB3 Nav TOC + sanitized XHTML-to-AST converter), **CBZ** (ZIP + naturally sorted image pages), and **PDF** (`hayro` pure-Rust CPU rasterizer + PDF outline extraction), completely free of GUI toolkit dependencies.
 - **Singleton OPDS Service in `mbv-config` and `mbv-client-core`**:
   - Persist `[opds]` setup (`server_url`, `username`, optional KOSync flag) and `[services] opds` enablement in `config.toml`, with the password stored only in a `0600` Service secret file (`opds.json`), never in `config.toml`, logs, or frames.
@@ -43,7 +43,7 @@
 ## Impact
 
 - **New workspace crates**: `crates/mbv-opds/` and `crates/mbv-ebook/` (added to workspace `members` and `default-members`).
-- **Modified workspace crates**: `crates/mbv-config/`, `crates/mbv-client-core/`, `crates/mbv-ui-model/`, `crates/mbv-ui-msg/`, `crates/mbv-keybinds/`, and `crates/mbv-gui/` (plus `assets/app.css` and regenerated `assets/app.generated.css`).
+- **Modified workspace crates**: `crates/mbv-config/`, `crates/mbv-images/`, `crates/mbv-client-core/`, `crates/mbv-ui-model/`, `crates/mbv-ui-msg/`, `crates/mbv-keybinds/`, and `crates/mbv-gui/` (plus `assets/app.css` and regenerated `assets/app.generated.css`).
 - **Untouched crates**: `mbv-queue`, `mbv-ctrl`, `mbv-daemon`, `mbv-owner`, `mbvd`, `mbv-remote-player`, `mbv-player`, `mbv-cast`, `mbv-android`.
 - **New dependencies** (pinned to exact latest stable versions in `design.md`): `quick-xml`, `zip`, `hayro` (+ `hayro-syntax`), `base64`; reuses existing workspace `md-5`, `ureq`, `image`, `serde`, `serde_json`, `time`, `tracing`.
 - **Docs**: Update `CONTEXT.md` with OPDS Service and Ebook Reader vocabulary alongside implementation.
