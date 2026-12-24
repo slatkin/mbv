@@ -331,8 +331,8 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                 // painted by the level its frame's shape names. It sits left of
                 // the Hero pane so the Queue (left column) and Hero (right pane)
                 // bracket the list rather than placing two lists side by side.
-                // Its top rule closes the frame the Queue divider's line and the
-                // Hero pane's `border-l` open, in the same 1 px
+                // Its top rule closes the frame the Library column's `border-l`
+                // (`app.rs`) and the Hero pane's own open, in the same 1 px
                 // `--canvas-border`: it sits under the top bar and spans the
                 // list's width alone, so the Hero pane keeps no rule of its own
                 // there (user request 2026-12-20).

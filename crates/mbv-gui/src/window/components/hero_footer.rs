@@ -17,8 +17,8 @@
 //! `ChevronsLeft` — the collapse points toward the pane's left edge — and
 //! the collapsed rail paints `ChevronsRight`. The collapsed rail keeps this
 //! band, and the Library panel gives the band the room the collapsed pane
-//! frees (`library.rs`), so the control keeps its exact height and location at
-//! the pane's floor in both states.
+//! frees (`library.rs`), so the control keeps its height and its place on the
+//! pane's floor in both states.
 
 use dioxus_native::prelude::*;
 

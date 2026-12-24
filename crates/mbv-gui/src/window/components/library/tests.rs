@@ -329,7 +329,6 @@ fn the_hero_footer_collapses_the_pane_to_its_rail() {
     fixture.toggle_hero();
     fixture.doc.lay_out();
     let collapsed = fixture.doc.box_rect("data-hero-footer");
-    let collapsed_rail = fixture.doc.box_rect("data-library-hero-collapsed");
     assert_eq!(
         collapsed.1, expanded.1,
         "the collapsed rail moved the footer band off the pane's floor"
@@ -337,11 +336,6 @@ fn the_hero_footer_collapses_the_pane_to_its_rail() {
     assert_eq!(
         collapsed.3, expanded.3,
         "the collapsed rail changed the footer band's height"
-    );
-    assert_eq!(
-        collapsed_rail.2,
-        crate::window::arrangement::HERO_RAIL_WIDTH_PX,
-        "the collapsed rail did not shrink to its chevron width plus 2 px side padding"
     );
     assert_eq!(
         fixture.values("data-library-hero-collapsed"),

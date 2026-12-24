@@ -22,11 +22,6 @@ use crate::window::components::art_image::ArtImage;
 use crate::window::components::hero::frame::own;
 use crate::window::theme::canvas_var;
 
-/// The portrait box height while art loads, in CSS pixels: the aspect the
-/// portrait shape reserves before the root height cap clips it. Landscape and
-/// square reserves size themselves through `aspect-ratio`.
-const PORTRAIT_RESERVE_HEIGHT_PX: f32 = 450.0;
-
 /// The tallest the art box grows, in CSS pixels (task 8.3, user direction
 /// 2026-12-07): the Hero pins this box and the title above its scrolling body,
 /// so the box's height is what the body's room is made of. The pinned header
@@ -111,12 +106,10 @@ pub(in crate::window::components::hero) fn LibraryHeroArt(props: LibraryHeroArtP
     let paintable = paintable(props.art.as_ref());
 
     // The root's placement in the Hero's stacked column (design D3 of
-    // `gui-library-first-layout`): landscape and portrait boxes take the
-    // column's inner width and crop inside the pinned header's height budget;
-    // a square box caps its width at that same budget and centres in a wider
-    // pane so square album and podcast covers never crop into a landscape box
-    // (user report 2026-12-24). The corners round here too, so the cropped box
-    // keeps the frame's shape.
+    // `gui-library-first-layout`): the box takes the column's inner width and
+    // crops at the pinned header's height budget. Square art also caps its
+    // width there and centres (module doc). The corners round here too, so the
+    // cropped box keeps the frame's shape.
     // The artwork is decorative and must take no pointer input: the inner
     // box can be taller than the cap (a tall image at the pane's width), and
     // the clipped overflow still hit-tests under the title and the scrolling
@@ -129,7 +122,7 @@ pub(in crate::window::components::hero) fn LibraryHeroArt(props: LibraryHeroArtP
     if square {
         let _ = write!(
             root_style,
-            " max-width: {ART_MAX_HEIGHT_PX}px; margin-inline: auto; align-self: center;"
+            " max-width: {ART_MAX_HEIGHT_PX}px; align-self: center;"
         );
     }
 
@@ -144,34 +137,17 @@ pub(in crate::window::components::hero) fn LibraryHeroArt(props: LibraryHeroArtP
     // takes its height from the image's own aspect. Either way the root's cap
     // bounds the visible box, so an over-tall reservation and an over-tall
     // painted still are cropped here instead of squeezed.
-    let mut area = "overflow: hidden; border-radius: 10px;".to_owned();
-    if paintable {
-        let _ = write!(area, " width: 100%; height: auto;");
+    let sizing = if paintable {
+        "height: auto;"
     } else {
         match props.shape {
-            GuiArtShapeFrame::Landscape => {
-                let _ = write!(
-                    area,
-                    " width: 100%; aspect-ratio: 16 / 9; box-sizing: border-box;"
-                );
-            }
-            GuiArtShapeFrame::Square => {
-                let _ = write!(
-                    area,
-                    " width: 100%; aspect-ratio: 1 / 1; box-sizing: border-box;"
-                );
-            }
-            GuiArtShapeFrame::Portrait => {
-                let _ = write!(
-                    area,
-                    " width: 100%; height: {PORTRAIT_RESERVE_HEIGHT_PX}px;"
-                );
-            }
+            GuiArtShapeFrame::Landscape => "aspect-ratio: 16 / 9;",
+            GuiArtShapeFrame::Square => "aspect-ratio: 1 / 1;",
+            GuiArtShapeFrame::Portrait => "height: 450px;",
         }
-    }
-    let _ = write!(
-        area,
-        " background: {}; display: flex; align-items: center; justify-content: center;",
+    };
+    let area = format!(
+        "overflow: hidden; border-radius: 10px; width: 100%; {sizing} background: {}; display: flex; align-items: center; justify-content: center;",
         canvas_var("library-raise")
     );
 

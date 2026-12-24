@@ -1,13 +1,8 @@
-//! Headless regression tests of the Hero artwork's sizing contract: landscape
-//! and portrait art fill the pane's offered width, while square art stays
-//! square — capped at `ART_MAX_HEIGHT_PX` and centred in a wider pane, and
-//! shrinking to fit a narrower one — instead of cropping into a landscape box.
-//! The test measures layout only; no window, server, sleep, or core state takes
-//! part.
+//! Headless regression tests of the Hero artwork's sizing contract. They
+//! measure layout only; no window, server, sleep, or core state takes part.
 
 use std::sync::Arc;
 
-use blitz_dom::Document as _;
 use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
@@ -18,6 +13,7 @@ use crate::art::{GuiArtRef, art_url};
 use crate::bridge::frame::library::GuiArtShapeFrame;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
 use crate::window::components::art_image::ArtEvents;
+use crate::window::test_fixture::MountedBoxes as _;
 
 /// A wide offered column width, in CSS pixels: wider than `ART_MAX_HEIGHT_PX`,
 /// as the resizable Wide Hero pane (368–568 px, inner 336–536 px) and Narrow
@@ -32,7 +28,7 @@ const NARROW_WIDTH: f32 = 240.0;
 struct FixtureProps {
     shape: GuiArtShapeFrame,
     offered_width: f32,
-    art: Option<GuiArtRef>,
+    art: GuiArtRef,
 }
 
 /// The root: the contexts `ArtImage` reads, and the artwork box inside a
@@ -57,7 +53,7 @@ fn art_app(props: FixtureProps) -> Element {
             style: "display: flex; flex-direction: column; width: {offered_width}px;",
             LibraryHeroArt {
                 shape,
-                art,
+                art: Some(art),
                 title: "Item",
                 attr: "",
             }
@@ -65,27 +61,8 @@ fn art_app(props: FixtureProps) -> Element {
     }
 }
 
-/// The laid-out bounding rectangle `(x, y, width, height)` of `selector`, in
-/// CSS pixels.
-fn box_rect(doc: &DioxusDocument, selector: &str) -> (f32, f32, f32, f32) {
-    let dom = doc.inner();
-    let node = dom
-        .query_selector(selector)
-        .expect("the selector is valid")
-        .expect("the expected node is painted");
-    let rect = dom
-        .get_client_bounding_rect(node)
-        .expect("the node is laid out");
-    (
-        crate::window::input::f32_from_f64(rect.x),
-        crate::window::input::f32_from_f64(rect.y),
-        crate::window::input::f32_from_f64(rect.width),
-        crate::window::input::f32_from_f64(rect.height),
-    )
-}
-
 /// Build the document and let the first render and effects land.
-fn built(shape: GuiArtShapeFrame, offered_width: f32, art: Option<GuiArtRef>) -> DioxusDocument {
+fn built(shape: GuiArtShapeFrame, offered_width: f32, art: GuiArtRef) -> DioxusDocument {
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
             art_app,
@@ -101,12 +78,7 @@ fn built(shape: GuiArtShapeFrame, offered_width: f32, art: Option<GuiArtRef>) ->
         },
     );
     doc.initial_build();
-    for _ in 0..8 {
-        if !doc.poll(None) {
-            break;
-        }
-    }
-    doc.inner.borrow_mut().resolve(0.0);
+    doc.lay_out();
     doc
 }
 
@@ -135,13 +107,14 @@ fn paintable_art_sizes_to_its_shape_contract(
     let doc = built(
         shape,
         offered_width,
-        Some(GuiArtRef::Image {
+        GuiArtRef::Image {
             src: art_url("card/low-resolution"),
-        }),
+        },
     );
 
-    let (offer_x, _, _, _) = box_rect(&doc, "[data-offer]");
-    let (x, _, width, _) = box_rect(&doc, "img");
+    let (offer_x, _, _, _) = doc.box_rect("data-offer");
+    // Only the painted `img` carries `alt`.
+    let (x, _, width, _) = doc.box_rect("alt");
     let offset = x - offer_x;
     assert!(
         (width - expected_width).abs() < 1.0,
@@ -160,13 +133,9 @@ fn paintable_art_sizes_to_its_shape_contract(
 #[case::wide(OFFERED_WIDTH, ART_MAX_HEIGHT_PX)]
 #[case::narrow(NARROW_WIDTH, NARROW_WIDTH)]
 fn square_loading_reserve_stays_square(#[case] offered_width: f32, #[case] expected_side: f32) {
-    let doc = built(
-        GuiArtShapeFrame::Square,
-        offered_width,
-        Some(GuiArtRef::Loading),
-    );
+    let doc = built(GuiArtShapeFrame::Square, offered_width, GuiArtRef::Loading);
 
-    let (_, _, width, height) = box_rect(&doc, "[data-library-hero-art]");
+    let (_, _, width, height) = doc.box_rect("data-library-hero-art");
     assert!(
         (width - expected_side).abs() < 1.0 && (height - expected_side).abs() < 1.0,
         "the square loading box painted {width}x{height}px in {offered_width}px, expected {expected_side}x{expected_side}px"
