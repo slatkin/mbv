@@ -59,10 +59,13 @@ fn painted(frame: &GuiListFrame) -> Vec<(GuiRowRole, &str)> {
 /// is a flat `Leaf` keyed by its own key rather than a row position.
 #[test]
 fn each_service_group_paints_a_heading_then_its_hits() {
-    let frame = list_frame(&landed(vec![
-        group(SearchService::Emby, &["emby:m-1", "emby:s-1"]),
-        group(SearchService::Feeds, &["feed:sub:news"]),
-    ]));
+    let frame = list_frame(
+        &landed(vec![
+            group(SearchService::Emby, &["emby:m-1", "emby:s-1"]),
+            group(SearchService::Feeds, &["feed:sub:news"]),
+        ]),
+        None,
+    );
 
     assert_eq!(
         painted(&frame),
@@ -92,10 +95,10 @@ fn each_service_group_paints_a_heading_then_its_hits() {
 /// and `Feeds` is never `RSS`.
 #[test]
 fn a_heading_paints_the_services_display_name() {
-    let frame = list_frame(&landed(vec![group(
-        SearchService::Feeds,
-        &["feed:sub:news"],
-    )]));
+    let frame = list_frame(
+        &landed(vec![group(SearchService::Feeds, &["feed:sub:news"])]),
+        None,
+    );
 
     assert_eq!(frame.rows[0].cells.title, "Feeds");
 }
@@ -104,10 +107,10 @@ fn a_heading_paints_the_services_display_name() {
 /// heading never stands over an empty Group.
 #[test]
 fn a_service_holding_no_hit_paints_no_heading() {
-    let frame = list_frame(&landed(vec![group(
-        SearchService::Subsonic,
-        &["sub:album:f:1"],
-    )]));
+    let frame = list_frame(
+        &landed(vec![group(SearchService::Subsonic, &["sub:album:f:1"])]),
+        None,
+    );
 
     assert_eq!(
         painted(&frame),
@@ -153,7 +156,7 @@ fn the_one_notice_follows_load_then_failure_then_empty(
     #[case] projection: GuiSearchProjection,
     #[case] expected: Option<GuiListNoticeKind>,
 ) {
-    let frame = list_frame(&projection);
+    let frame = list_frame(&projection, None);
 
     assert_eq!(frame.notice.map(|notice| notice.kind), expected);
 }

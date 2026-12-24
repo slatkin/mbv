@@ -106,6 +106,8 @@ pub struct GuiEmbyRow {
     /// the one derivation the TUI's rows use, collections included, music
     /// ordinary through the derivation's exception.
     pub state: MediaSemanticState,
+    /// Whether this item is currently playing at the playhead.
+    pub playing: bool,
 }
 
 /// The Hero heart's facts (emby-favourites design D10): the id the press

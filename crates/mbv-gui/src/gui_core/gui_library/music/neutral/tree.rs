@@ -7,7 +7,7 @@
 
 use super::super::{album_row_id, artist_row_id, collection_row_id, in_collection, track_row_id};
 use super::{
-    GuiMusicAlbum, GuiMusicArtist, GuiMusicCollection, GuiMusicTrack, track_count_segments,
+    GuiMusicAlbum, GuiMusicArtist, GuiMusicCollection, GuiMusicTrack, plays, track_count_segments,
     track_row, track_total_parts,
 };
 use crate::bridge::frame::library::{GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame};
@@ -24,7 +24,10 @@ use mbv_ui_model::music_grouping::ArtistKey;
 /// each open album's tracks — or, for a destination with no collections, the
 /// one artist tree at the list's top level. The window's open nodes pick the
 /// rows it paints.
-pub(super) fn list_rows(collections: &[GuiMusicCollection]) -> Vec<GuiListRowFrame> {
+pub(super) fn list_rows(
+    collections: &[GuiMusicCollection],
+    playing: Option<&str>,
+) -> Vec<GuiListRowFrame> {
     let mut rows = Vec::new();
     for collection in collections {
         let depth = if collection.key.is_empty() {
@@ -35,7 +38,13 @@ pub(super) fn list_rows(collections: &[GuiMusicCollection]) -> Vec<GuiListRowFra
             rows.push(collection_row(collection));
             1
         };
-        artist_tree_rows(&mut rows, &collection.key, depth, &collection.artists);
+        artist_tree_rows(
+            &mut rows,
+            &collection.key,
+            depth,
+            &collection.artists,
+            playing,
+        );
     }
     rows
 }
@@ -99,6 +108,7 @@ fn artist_tree_rows(
     collection_key: &str,
     depth: usize,
     artists: &[GuiMusicArtist],
+    playing: Option<&str>,
 ) {
     let mut heading: Option<char> = None;
     for artist in artists {
@@ -119,7 +129,7 @@ fn artist_tree_rows(
                     .tracks
                     .iter()
                     .flatten()
-                    .map(|track| tree_track_row(collection_key, depth + 1, track)),
+                    .map(|track| tree_track_row(collection_key, depth + 1, track, playing)),
             );
             continue;
         }
@@ -137,7 +147,7 @@ fn artist_tree_rows(
                     .tracks
                     .iter()
                     .flatten()
-                    .map(|track| tree_track_row(collection_key, depth + 2, track)),
+                    .map(|track| tree_track_row(collection_key, depth + 2, track, playing)),
             );
         }
     }
@@ -270,12 +280,12 @@ fn album_facts(album: &GuiMusicAlbum) -> Vec<GuiMetaSegmentFrame> {
 /// One track row of the tree: a leaf one depth under the row that stands for
 /// its album — the album row, or the artist row a one-album artist is flattened
 /// into (design D9) — whose key is the track row's own `track:{track_id}`
-/// encoding inside its collection. The tree paints no playing mark, so its rows
-/// are never the playing row.
+/// encoding inside its collection.
 fn tree_track_row(
     collection_key: &str,
     leaf_depth: usize,
     track: &GuiMusicTrack,
+    playing: Option<&str>,
 ) -> GuiListRowFrame {
     track_row(
         GuiRowKey::new(in_collection(
@@ -284,7 +294,7 @@ fn tree_track_row(
         )),
         leaf_depth,
         track,
-        false,
+        plays(track, playing),
     )
 }
 

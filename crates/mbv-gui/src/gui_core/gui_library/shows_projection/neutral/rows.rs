@@ -33,6 +33,7 @@ use super::super::keys::{ShowsBranch, episode_row_id, season_row_id, series_row_
 /// The tree's rows in paint order: one section for each three-letter group
 /// that holds a series (`A-C`..`Y-Z`), with `#` last.
 pub(super) fn tree_rows(projection: &GuiShowsProjection) -> Vec<GuiListRowFrame> {
+    let playing = projection.playing_episode_id.as_deref();
     let mut rows = Vec::new();
     for (group, series) in by_group(&projection.series) {
         rows.push(band_row(
@@ -40,7 +41,7 @@ pub(super) fn tree_rows(projection: &GuiShowsProjection) -> Vec<GuiListRowFrame>
             child_count(series.len(), "show"),
         ));
         for node in series {
-            push_series(&mut rows, ShowsBranch::Letter, node);
+            push_series(&mut rows, ShowsBranch::Letter, node, playing);
         }
     }
     rows
@@ -66,7 +67,12 @@ fn by_group(series: &[GuiShowsSeries]) -> BTreeMap<GuiShowsLetterGroup, Vec<&Gui
 /// depth under the series with no season row between them. A series whose
 /// detail has not landed, and a series with two seasons or more, keeps its
 /// season rows.
-fn push_series(rows: &mut Vec<GuiListRowFrame>, branch: ShowsBranch, series: &GuiShowsSeries) {
+fn push_series(
+    rows: &mut Vec<GuiListRowFrame>,
+    branch: ShowsBranch,
+    series: &GuiShowsSeries,
+    playing: Option<&str>,
+) {
     if let [season] = series.seasons.as_slice() {
         rows.push(series_row(
             branch,
@@ -79,7 +85,7 @@ fn push_series(rows: &mut Vec<GuiListRowFrame>, branch: ShowsBranch, series: &Gu
                 .episodes
                 .iter()
                 .flatten()
-                .map(|episode| tree_episode_row(branch, episode, 2)),
+                .map(|episode| tree_episode_row(branch, episode, 2, playing)),
         );
         return;
     }
@@ -98,7 +104,7 @@ fn push_series(rows: &mut Vec<GuiListRowFrame>, branch: ShowsBranch, series: &Gu
                 .episodes
                 .iter()
                 .flatten()
-                .map(|episode| tree_episode_row(branch, episode, 3)),
+                .map(|episode| tree_episode_row(branch, episode, 3, playing)),
         );
     }
 }
@@ -228,12 +234,12 @@ fn season_facts(season: &GuiShowsSeasonNode) -> Vec<GuiMetaSegmentFrame> {
 /// One episode row of the tree: a leaf under its season, or one depth under a
 /// flattened series that keeps no season row (design D9), with the number and
 /// the runtime in the number and trailing cells, and the carried played or
-/// resume state. The tree paints no playing mark, so its rows are never the
-/// playing row.
+/// resume state.
 fn tree_episode_row(
     branch: ShowsBranch,
     episode: &GuiShowsEpisodeRow,
     depth: usize,
+    playing: Option<&str>,
 ) -> GuiListRowFrame {
     GuiListRowFrame {
         key: GuiRowKey::new(episode_row_id(branch, &episode.episode_id)),
@@ -249,7 +255,7 @@ fn tree_episode_row(
         columns: Vec::new(),
         description: None,
         play: Some(GuiHomeRowStateFrame::from(&episode.state)),
-        playing: false,
+        playing: playing == Some(episode.episode_id.as_str()),
         span: None,
         art: None,
         expandable: false,

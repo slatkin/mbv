@@ -114,13 +114,16 @@ pub(crate) fn list_id() -> GuiListId {
 /// The Playlists screen's neutral list frame (design D6): the saved playlists
 /// as a tree, the open playlist's items under it, the rename field's row under
 /// each playlist, the header facts, and the one notice.
-pub(crate) fn list_frame(projection: &GuiPlaylistsProjection) -> GuiListFrame {
+pub(crate) fn list_frame(
+    projection: &GuiPlaylistsProjection,
+    playing: Option<&str>,
+) -> GuiListFrame {
     GuiListFrame {
         id: list_id(),
         shape: GuiListShape::Tree,
         selected: projection.selected.as_deref().map(GuiRowKey::new),
         header: Box::new(list_header(projection)),
-        rows: Arc::from(list_rows(projection)),
+        rows: Arc::from(list_rows(projection, playing)),
         letters: None,
         notice: list_notice(projection),
         open_seed: None,
@@ -147,7 +150,7 @@ fn list_header(frame: &GuiPlaylistsProjection) -> GuiListHeaderFrame {
 
 /// The tree's rows in paint order (design D6): each playlist, its rename
 /// field's row, and the items of the playlist the core holds open.
-fn list_rows(frame: &GuiPlaylistsProjection) -> Vec<GuiListRowFrame> {
+fn list_rows(frame: &GuiPlaylistsProjection, playing: Option<&str>) -> Vec<GuiListRowFrame> {
     let mut rows = Vec::new();
     for playlist in &frame.playlists {
         rows.push(playlist_row(playlist));
@@ -155,7 +158,7 @@ fn list_rows(frame: &GuiPlaylistsProjection) -> Vec<GuiListRowFrame> {
         let open = frame.open.as_ref().filter(|open| open.id == playlist.id);
         rows.extend(
             open.into_iter()
-                .flat_map(|open| open.items.iter().map(item_row)),
+                .flat_map(|open| open.items.iter().map(|item| item_row(item, playing))),
         );
     }
     rows
@@ -195,7 +198,7 @@ fn playlist_row(playlist: &GuiPlaylistRowProjection) -> GuiListRowFrame {
 
 /// One item row of the open playlist (design D6): a leaf at the first depth,
 /// which paints no art and carries no play state.
-fn item_row(item: &GuiPlaylistItemProjection) -> GuiListRowFrame {
+fn item_row(item: &GuiPlaylistItemProjection, playing: Option<&str>) -> GuiListRowFrame {
     GuiListRowFrame {
         key: GuiRowKey::new(item.id.clone()),
         role: GuiRowRole::Leaf,
@@ -210,7 +213,7 @@ fn item_row(item: &GuiPlaylistItemProjection) -> GuiListRowFrame {
         columns: Vec::new(),
         description: None,
         play: None,
-        playing: false,
+        playing: playing == Some(item.id.as_str()),
         span: None,
         art: None,
         expandable: false,

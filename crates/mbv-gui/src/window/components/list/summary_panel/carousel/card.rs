@@ -36,7 +36,9 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::list::{GuiListRowFrame, GuiRowKey, GuiRowThumbFrame};
 use crate::window::components::art_image::ArtImage;
 use crate::window::components::list::{RowFill, RowSender, RowState};
-use crate::window::components::play_mark::{RowPlay, episode_progress};
+use crate::window::components::play_mark::{
+    PLAY_MARK_GAP_PX, RowPlay, episode_progress, playing_bars,
+};
 use crate::window::icons::Check;
 use crate::window::theme::{EfToken, canvas_var, ef_var};
 use crate::window::truncate::{TextStyle, Truncate};
@@ -260,7 +262,7 @@ pub(super) fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
                     onclick: move |event: MouseEvent| press.call(event),
                     ondoubleclick: move |_| double.call(()),
                     oncontextmenu: move |event: MouseEvent| context.call(event),
-                    ..host::role_markers(row.role, state),
+                    ..host::role_markers(row.role, state, row.playing),
                     {art}
                     span {
                         style: "border-radius: {THUMB_RADIUS_PX}px;",
@@ -361,6 +363,39 @@ fn card_art(row: &GuiListRowFrame, progress: Option<f32>, opacity: Option<f32>) 
                 }
             }
         });
+    let title_line = if row.playing {
+        rsx! {
+            span {
+                class: "flex min-w-0 items-center",
+                style: "gap: {PLAY_MARK_GAP_PX}px;",
+                span {
+                    class: "flex flex-none items-center",
+                    {playing_bars()}
+                }
+                Truncate {
+                    text: row.cells.title.clone(),
+                    class: "min-w-0 flex-1",
+                    css: title_css,
+                    style: TextStyle::sans(CARD_TITLE_FONT_PX, title_weight),
+                    attrs: vec![
+                        Attribute::new("data-summary-card-title", "", None, false),
+                    ],
+                }
+            }
+        }
+    } else {
+        rsx! {
+            Truncate {
+                text: row.cells.title.clone(),
+                class: "min-w-0",
+                css: title_css,
+                style: TextStyle::sans(CARD_TITLE_FONT_PX, title_weight),
+                attrs: vec![
+                    Attribute::new("data-summary-card-title", "", None, false),
+                ],
+            }
+        }
+    };
     rsx! {
         span {
             class: "relative flex flex-none items-center justify-center overflow-hidden",
@@ -370,15 +405,7 @@ fn card_art(row: &GuiListRowFrame, progress: Option<f32>, opacity: Option<f32>) 
             span {
                 style: "{scrim_style}",
                 {run}
-                Truncate {
-                    text: row.cells.title.clone(),
-                    class: "min-w-0",
-                    css: title_css,
-                    style: TextStyle::sans(CARD_TITLE_FONT_PX, title_weight),
-                    attrs: vec![
-                        Attribute::new("data-summary-card-title", "", None, false),
-                    ],
-                }
+                {title_line}
                 {episode}
             }
             {card_mark(mark)}

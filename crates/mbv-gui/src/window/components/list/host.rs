@@ -263,6 +263,7 @@ fn flat<Extra: RowExtra>(
         &subtitle_tone,
         title_basis,
         description,
+        row.playing,
     );
     let mark = play.and_then(RowPlay::mark_of_row);
     // The trailing text steps aside only for the controls that cover it (design
@@ -442,18 +443,21 @@ pub(super) fn row_markers<Extra: RowExtra>(
     row: &ListRow<GuiRowKey, Extra>,
     state: RowState,
 ) -> Vec<Attribute> {
-    role_markers(row.role, state)
+    role_markers(row.role, state, row.playing)
 }
 
 /// The markers of a row of `role` (design D3): a painter that holds the neutral
 /// row and no [`ListRow`] — the summary panel's cards — names its role here.
-pub(super) fn role_markers(role: GuiRowRole, state: RowState) -> Vec<Attribute> {
+pub(super) fn role_markers(role: GuiRowRole, state: RowState, playing: bool) -> Vec<Attribute> {
     let mut attrs = vec![Attribute::new(
         "data-list-row",
         role_name(role),
         None,
         false,
     )];
+    if playing {
+        attrs.push(Attribute::new("data-list-playing", "", None, false));
+    }
     if let Some(open) = state.open {
         attrs.push(Attribute::new(
             "aria-expanded",

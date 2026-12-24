@@ -40,7 +40,9 @@ use crate::bridge::frame::list::{
 use crate::gui_core::GuiSearchProjection;
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, offered_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
+use crate::gui_core::gui_library::marks::search_hit_is_playing;
 use crate::gui_core::gui_library::neutral_common::{letter_heading, spacer_row};
+use mbv_client_core::App;
 use mbv_ui_model::search_sidebar::{GlobalSearchHit, SearchService};
 
 /// The list's identity (design D6): the window paints one results list, and its
@@ -72,7 +74,7 @@ pub(crate) fn list_id() -> GuiListId {
 /// The results' neutral list frame (design D6, design D2 of
 /// `expand-global-search-services`): each Service's Group under its heading, the
 /// header facts, and the one notice.
-pub(crate) fn list_frame(projection: &GuiSearchProjection) -> GuiListFrame {
+pub(crate) fn list_frame(projection: &GuiSearchProjection, app: Option<&App>) -> GuiListFrame {
     GuiListFrame {
         id: list_id(),
         shape: GuiListShape::Flat,
@@ -80,7 +82,7 @@ pub(crate) fn list_frame(projection: &GuiSearchProjection) -> GuiListFrame {
         // walks the rows while the field holds the keyboard (design D3, D9).
         selected: None,
         header: Box::new(list_header()),
-        rows: Arc::from(result_rows(projection)),
+        rows: Arc::from(result_rows(projection, app)),
         letters: None,
         notice: list_notice(projection),
         open_seed: None,
@@ -106,14 +108,14 @@ fn list_header() -> GuiListHeaderFrame {
 /// Every row the frame carries (design D2): each Service's heading, then its
 /// hits, with a `Spacer` before every Group but the first. A Service that found
 /// no hit holds no Group, so it paints no heading.
-fn result_rows(projection: &GuiSearchProjection) -> Vec<GuiListRowFrame> {
+fn result_rows(projection: &GuiSearchProjection, app: Option<&App>) -> Vec<GuiListRowFrame> {
     let mut rows: Vec<GuiListRowFrame> = Vec::new();
     for group in &projection.groups {
         if !rows.is_empty() {
             rows.push(spacer_row(section_key("spacer", group.service)));
         }
         rows.push(heading_row(group.service));
-        rows.extend(group.rows.iter().map(result_row));
+        rows.extend(group.rows.iter().map(|hit| result_row(hit, app)));
     }
     rows
 }
@@ -136,7 +138,7 @@ fn section_key(pair: &str, service: SearchService) -> String {
 /// One found hit (design D6): a flat `Leaf` at depth zero, keyed by the hit's own
 /// Service-qualified key, whose title and subtitle paint the two labels and
 /// which carries no art, no play state, and no hover control.
-fn result_row(hit: &GlobalSearchHit) -> GuiListRowFrame {
+fn result_row(hit: &GlobalSearchHit, app: Option<&App>) -> GuiListRowFrame {
     GuiListRowFrame {
         key: GuiRowKey::new(hit.key.clone()),
         role: GuiRowRole::Leaf,
@@ -151,7 +153,7 @@ fn result_row(hit: &GlobalSearchHit) -> GuiListRowFrame {
         columns: Vec::new(),
         description: None,
         play: None,
-        playing: false,
+        playing: app.is_some_and(|app| search_hit_is_playing(app, hit)),
         span: None,
         art: None,
         expandable: false,

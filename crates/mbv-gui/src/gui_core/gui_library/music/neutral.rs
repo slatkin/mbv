@@ -173,7 +173,7 @@ pub(in crate::gui_core::gui_library) fn section(
     };
     let playing_track_id = crate::gui_core::playing_track_id_for_shell(core.app());
     GuiLibrarySection::without_chrome(
-        list_frame(dest, &projection, label),
+        list_frame(dest, &projection, label, playing_track_id.as_deref()),
         hero_frame(
             &projection,
             art,
@@ -191,13 +191,17 @@ fn list_frame(
     dest: MusicDestination,
     projection: &GuiMusicProjection,
     label: Option<&str>,
+    playing_track_id: Option<&str>,
 ) -> GuiListFrame {
     GuiListFrame {
         id: GuiListId::new(dest.list_id()),
         shape: GuiListShape::Tree,
         selected: projection.selected.as_deref().map(GuiRowKey::new),
         header: Box::new(list_header(dest.service, label)),
-        rows: Arc::from(tree::list_rows(&projection.collection_artists)),
+        rows: Arc::from(tree::list_rows(
+            &projection.collection_artists,
+            playing_track_id,
+        )),
         letters: Some(tree::list_letters(&projection.collection_artists)),
         notice: list_notice(projection),
         // The collection the user left open, which the window opens one time

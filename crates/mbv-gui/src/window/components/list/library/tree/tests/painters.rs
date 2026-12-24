@@ -407,3 +407,50 @@ fn root_document(row: ListRow<GuiRowKey, TreeExtra>) -> DioxusDocument {
     poll_until_idle(&mut doc);
     doc
 }
+
+/// Contract: a playing tree row paints the animated playing mark — replacing
+/// the number inside its number cell on a numbered leaf, and before the title
+/// on an unnumbered leaf or root row.
+#[test]
+fn a_playing_tree_row_paints_playing_bars_in_its_number_cell_or_before_its_title() {
+    let mut numbered_leaf = leaf_row(false, "trk-1");
+    numbered_leaf.cells.number = Some("3".to_owned());
+    numbered_leaf.playing = true;
+    let numbered_doc = root_document(numbered_leaf);
+    assert_eq!(
+        numbered_doc
+            .inner()
+            .query_selector_all("[data-list-playing] [data-list-number] .playing-bars")
+            .expect("the selector is valid")
+            .len(),
+        1,
+        "a numbered tree leaf replaces its number with the playing bars mark"
+    );
+
+    let mut unnumbered_leaf = leaf_row(false, "pl-1");
+    unnumbered_leaf.cells.number = None;
+    unnumbered_leaf.playing = true;
+    let unnumbered_doc = root_document(unnumbered_leaf);
+    assert_eq!(
+        unnumbered_doc
+            .inner()
+            .query_selector_all("[data-list-playing] .playing-bars")
+            .expect("the selector is valid")
+            .len(),
+        1,
+        "an unnumbered tree leaf paints the playing bars mark before its title"
+    );
+
+    let mut playing_root = root_row(WellInset::Banded, "movie-1");
+    playing_root.playing = true;
+    let root_doc = root_document(playing_root);
+    assert_eq!(
+        root_doc
+            .inner()
+            .query_selector_all("[data-list-playing] .playing-bars")
+            .expect("the selector is valid")
+            .len(),
+        1,
+        "a playing tree root row paints the playing bars mark before its title"
+    );
+}

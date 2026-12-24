@@ -130,7 +130,10 @@ impl GuiCore {
     /// closed: the one tree the window paints.
     #[must_use]
     pub fn gui_playlists_list_frame(&self) -> Option<crate::bridge::frame::list::GuiListFrame> {
-        self.gui_playlists().as_ref().map(neutral::list_frame)
+        let playing = crate::gui_core::gui_library::marks::playing_emby_item_id(&self.app);
+        self.gui_playlists()
+            .as_ref()
+            .map(|projection| neutral::list_frame(projection, playing))
     }
 
     /// The Playlists tree's list identity: the id a row act names.

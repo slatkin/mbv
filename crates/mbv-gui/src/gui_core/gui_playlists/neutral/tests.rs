@@ -44,7 +44,7 @@ fn frame_of(
         loading,
         open_loading: false,
     };
-    list_frame(&projection)
+    list_frame(&projection, None)
 }
 
 /// Contract (design D6): the frame is one tree keyed by the screen's list id;

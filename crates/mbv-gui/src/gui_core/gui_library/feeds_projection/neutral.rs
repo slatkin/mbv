@@ -179,13 +179,14 @@ fn hero_frame(projection: &GuiFeedsProjection) -> Option<GuiHeroFrame> {
 /// The Feeds list's neutral frame (design D6): the selection's entry list with
 /// its header facts, its letter headings, and its one notice.
 fn list_frame(projection: &GuiFeedsProjection, layout: Option<GuiListLayout>) -> GuiListFrame {
+    let playing = projection.playing_entry_id.as_deref();
     let (rows, letters) = lettered_list_rows(
         HEADING_KEY,
-        projection
-            .list
-            .rows
-            .iter()
-            .map(|row| (row.sort_letter, neutral_row(row, &ENTRY_COLUMNS))),
+        projection.list.rows.iter().map(|row| {
+            let mut neutral = neutral_row(row, &ENTRY_COLUMNS);
+            neutral.playing = playing == Some(row.id.as_str());
+            (row.sort_letter, neutral)
+        }),
     );
     GuiListFrame {
         // The id carries the `library:` prefix because the list marker's value

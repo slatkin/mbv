@@ -16,7 +16,7 @@ use crate::bridge::frame::list::{
     GuiFactColumn, GuiHomeRowStateFrame, GuiMetaSegmentFrame, GuiRowCellsFrame,
 };
 use crate::window::components::list::row::FactColumnCell;
-use crate::window::components::play_mark::RowPlay;
+use crate::window::components::play_mark::{PLAY_MARK_GAP_PX, RowPlay, playing_bars};
 use crate::window::components::tree_row::{LEAF_ROW_FONT_PX, TREE_ROW_FONT_PX, leaf_label_css};
 use crate::window::components::typed_text::{TypedText, kind_name, segment_style};
 use crate::window::truncate::{TextStyle, Truncate, text_width};
@@ -59,6 +59,7 @@ pub(in crate::window::components::list) fn flat_title_block(
     subtitle_tone: &str,
     basis: Option<f32>,
     description: Option<&str>,
+    playing: bool,
 ) -> Element {
     let title_css = format!("color: {tone}; font-weight: {weight};");
     let subtitle_css = format!("font-size: {SMALL_TEXT_PX}px; color: {subtitle_tone};");
@@ -68,16 +69,39 @@ pub(in crate::window::components::list) fn flat_title_block(
         Some(basis) => ("flex min-w-0 flex-col", format!(" flex: 0 1 {basis}px;")),
         None => ("flex min-w-0 flex-1 flex-col", String::new()),
     };
-    rsx! {
-        span {
-            class: "{class}",
-            style: "gap: 2px;{basis}",
+    let title_line = if playing {
+        rsx! {
+            span {
+                class: "flex min-w-0 items-center",
+                style: "gap: {PLAY_MARK_GAP_PX}px;",
+                span {
+                    class: "flex flex-none items-center",
+                    {playing_bars()}
+                }
+                Truncate {
+                    text: cells.title.clone(),
+                    class: "min-w-0 flex-1".to_owned(),
+                    css: title_css,
+                    style: TextStyle::sans(TREE_ROW_FONT_PX, weight),
+                    attrs: vec![Attribute::new("data-list-title", "", None, false)],
+                }
+            }
+        }
+    } else {
+        rsx! {
             Truncate {
                 text: cells.title.clone(),
                 css: title_css,
                 style: TextStyle::sans(TREE_ROW_FONT_PX, weight),
                 attrs: vec![Attribute::new("data-list-title", "", None, false)],
             }
+        }
+    };
+    rsx! {
+        span {
+            class: "{class}",
+            style: "gap: 2px;{basis}",
+            {title_line}
             if let Some(subtitle) = subtitle {
                 Truncate {
                     text: subtitle,

@@ -35,7 +35,7 @@ use crate::window::components::list::host::{
 };
 use crate::window::components::list::row::LevelRow;
 use crate::window::components::list::{ListRow, RowExtra};
-use crate::window::components::play_mark::RowPlay;
+use crate::window::components::play_mark::{RowPlay, playing_bars};
 use crate::window::components::tree_row::{LEAF_ROW_FONT_PX, LEAF_ROW_FONT_WEIGHT};
 use crate::window::theme::{EfToken, canvas_var, ef_var};
 
@@ -127,7 +127,7 @@ pub(super) fn leaf(paint: &LevelRow<'_, TreeExtra>) -> Element {
     let trail = plain_trail(row.cells.trailing.as_ref(), tone, text_class)
         .and_then(|text| cluster(row_play, row_play, class, Some(text)));
 
-    let index = index_cell(&row.cells);
+    let index = index_cell(&row.cells, row.playing);
     let title = leaf_title(&row.cells, &title_css, title_weight, play.is_some());
     let extra = row.extra.paint(&row.cells);
     let row_class = face_class(row.expandable);
@@ -167,21 +167,36 @@ pub(super) fn leaf(paint: &LevelRow<'_, TreeExtra>) -> Element {
 }
 
 /// The leaf's own index cell (design D2, D7): the row's number in the tree's mono
-/// grey, at the well's 18 px place and left-aligned. It is the tree's own, not
-/// the base's shared number cell, which lays its number out for the rows of a
-/// flat list. A playlist item carries no number and paints no cell.
-fn index_cell(cells: &GuiRowCellsFrame) -> Option<Element> {
-    let number = cells.number.as_ref().filter(|number| !number.is_empty())?;
-    let style = format!(
-        "width: {INDEX_CELL_PX}px; font-size: {INDEX_FONT_PX}px; color: {};",
-        ef_var(EfToken::Grey0)
-    );
-    Some(rsx! {
-        span {
-            class: "flex flex-none items-center justify-start font-mono tabular-nums",
-            style: "{style}",
-            "data-list-number": "{number}",
-            "{number}"
+/// grey, at the well's 18 px place and left-aligned, or the animated playing
+/// mark in its place while the row is playing. A leaf without a number (such as
+/// a playlist item) paints the playing mark at the title's leading edge while
+/// playing and no cell otherwise.
+fn index_cell(cells: &GuiRowCellsFrame, playing: bool) -> Option<Element> {
+    if let Some(number) = cells.number.as_ref().filter(|number| !number.is_empty()) {
+        let style = format!(
+            "width: {INDEX_CELL_PX}px; font-size: {INDEX_FONT_PX}px; color: {};",
+            ef_var(EfToken::Grey0)
+        );
+        let content = if playing {
+            playing_bars()
+        } else {
+            rsx! { "{number}" }
+        };
+        return Some(rsx! {
+            span {
+                class: "flex flex-none items-center justify-start font-mono tabular-nums",
+                style: "{style}",
+                "data-list-number": "{number}",
+                {content}
+            }
+        });
+    }
+    playing.then(|| {
+        rsx! {
+            span {
+                class: "flex flex-none items-center",
+                {playing_bars()}
+            }
         }
     })
 }

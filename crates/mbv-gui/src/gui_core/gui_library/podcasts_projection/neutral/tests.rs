@@ -679,6 +679,7 @@ fn the_card_row_carries_each_services_own_date() {
             episode: &episode,
             key: "card".into(),
             place: EpisodePlace::Card,
+            playing: false,
         },
     );
 

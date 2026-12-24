@@ -70,12 +70,15 @@ use crate::bridge::frame::list::{
     GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole, GuiServiceMarkFrame,
 };
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout};
+use crate::gui_core::gui_library::marks::{playing_content_id, playing_emby_item_id};
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
 use crate::gui_core::gui_library::neutral_common::{fact_rows, hero_meta};
 use crate::gui_core::{
-    GuiCore, GuiHomeHero, GuiHomeItemRow, GuiHomeProjection, GuiHomeRow, GuiHomeRowKind,
-    GuiListLayout,
+    GuiCore, GuiHomeHero, GuiHomeItemRow, GuiHomeProjection, GuiHomeRow, GuiHomeRowId,
+    GuiHomeRowKind, GuiListLayout,
 };
+use mbv_client_core::App;
+use mbv_queue::QueueItemContentId;
 
 /// The Hero's action ids (design D5, D7): the resolver matches these strings,
 /// so the id the frame mints and the command it means cannot drift.
@@ -103,7 +106,7 @@ pub(in crate::gui_core::gui_library) fn section(core: &mut GuiCore) -> GuiLibrar
     let projection = core.gui_home_projection();
     let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Home);
     GuiLibrarySection::without_chrome(
-        list_frame(&projection, layout),
+        list_frame(&core.app, &projection, layout),
         hero_frame(&projection),
         None,
     )
@@ -112,7 +115,11 @@ pub(in crate::gui_core::gui_library) fn section(core: &mut GuiCore) -> GuiLibrar
 /// The Home list's neutral frame (design D6): the two sections' heading
 /// rows, the gap between them, and the item rows, with the list's one
 /// notice.
-fn list_frame(projection: &GuiHomeProjection, layout: Option<GuiListLayout>) -> GuiListFrame {
+fn list_frame(
+    app: &App,
+    projection: &GuiHomeProjection,
+    layout: Option<GuiListLayout>,
+) -> GuiListFrame {
     GuiListFrame {
         id: GuiListId::new("library:home"),
         shape: GuiListShape::Flat,
@@ -136,7 +143,7 @@ fn list_frame(projection: &GuiHomeProjection, layout: Option<GuiListLayout>) -> 
             refresh: GuiListRefreshFrame::Idle,
             view_switch: None,
         }),
-        rows: Arc::from(home_rows(&projection.rows)),
+        rows: Arc::from(home_rows(app, &projection.rows)),
         letters: None,
         notice: list_notice(projection),
         open_seed: None,
@@ -154,13 +161,15 @@ fn hero_frame(projection: &GuiHomeProjection) -> Option<GuiHeroFrame> {
 
 /// The list's rows in paint order (design D6): the section headings, the gap
 /// between two sections, and the item rows.
-fn home_rows(rows: &[GuiHomeRow]) -> Vec<GuiListRowFrame> {
+fn home_rows(app: &App, rows: &[GuiHomeRow]) -> Vec<GuiListRowFrame> {
+    let playing_emby = playing_emby_item_id(app);
+    let playing_content = playing_content_id(app);
     rows.iter()
         .enumerate()
         .map(|(index, row)| match row {
             GuiHomeRow::Heading { text } => heading_row(text),
             GuiHomeRow::Spacer => spacer_row(format!("home-spacer:{}", next_heading(rows, index))),
-            GuiHomeRow::Item(item) => item_row(item),
+            GuiHomeRow::Item(item) => item_row(item, playing_emby, playing_content.as_ref()),
         })
         .collect()
 }
@@ -207,7 +216,15 @@ fn heading_row(text: &str) -> GuiListRowFrame {
 /// One item row: a flat leaf whose `Trailing` column is typed by its section —
 /// the row's only gutter, so it rides no trailing text — and whose hover offers
 /// play and enqueue, plus shuffle on a collection.
-fn item_row(item: &GuiHomeItemRow) -> GuiListRowFrame {
+fn item_row(
+    item: &GuiHomeItemRow,
+    playing_emby: Option<&str>,
+    playing_content: Option<&QueueItemContentId>,
+) -> GuiListRowFrame {
+    let playing = match &item.id {
+        GuiHomeRowId::Continue(item_id) => playing_emby == Some(item_id.as_str()),
+        GuiHomeRowId::Recent(content_id) => playing_content == Some(content_id),
+    };
     GuiListRowFrame {
         key: GuiRowKey::new(item.id.row_key()),
         role: GuiRowRole::Leaf,
@@ -222,7 +239,7 @@ fn item_row(item: &GuiHomeItemRow) -> GuiListRowFrame {
         columns: vec![trailing_segment(item)],
         description: item.description.clone(),
         play: Some(GuiHomeRowStateFrame::from(&item.state)),
-        playing: false,
+        playing,
         span: None,
         art: Some(row_thumb_frame(
             &GuiRowArtFrame::from(&item.art),

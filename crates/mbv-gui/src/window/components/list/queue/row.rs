@@ -36,11 +36,10 @@ use crate::window::components::cursor_reveal::cursor_reveal;
 use crate::window::components::list::host::row_fill;
 use crate::window::components::list::role_name;
 use crate::window::components::list::row::{LevelRow, RowFill, RowState};
-use crate::window::components::play_mark::{PlayCluster, RowPlay};
+use crate::window::components::play_mark::{PlayCluster, RowPlay, playing_bars};
 use crate::window::components::progress_ring::{RingGeometry, ring_svg};
 use crate::window::components::row_hover_actions::ROW_HOVER_ACTION_PX;
 use crate::window::components::tree_row::LEAF_ROW_FONT_PX;
-use crate::window::playhead::Playhead;
 use crate::window::theme::{EfToken, ef_var};
 use crate::window::truncate::{TextStyle, Truncate};
 
@@ -81,30 +80,24 @@ const RING: RingGeometry = RingGeometry {
 };
 
 /// The colour set one queue row paints in (design D3): the now-playing row's
-/// green title and green ring on the active fill, a played row's grey title at
-/// weight 400, and every other row the primary text at 600. The ordinal and the
-/// ring's track are shared.
+/// green title on the active fill, a played row's grey title at weight 400, and
+/// every other row the primary text at 600. The ordinal is shared.
 struct RowLook {
     title: &'static str,
     weight: f32,
     ordinal: &'static str,
-    track: &'static str,
-    fill: &'static str,
 }
 
-/// The row's one look, so the title and the ring read one state: the
-/// now-playing row's look is the playback fact, and every other row derives
-/// through [`RowPlay`] (design D4 of `gui-played-row-marks`). The stylesheet's
-/// hover repaints a hovered row's title in the primary text, so the pointer
-/// outranks the watched row's grey.
+/// The row's one look: the now-playing row's look is the playback fact, and
+/// every other row derives through [`RowPlay`] (design D4 of
+/// `gui-played-row-marks`). The stylesheet's hover repaints a hovered row's
+/// title in the primary text, so the pointer outranks the watched row's grey.
 fn row_look(cells: &QueueCells) -> RowLook {
     if matches!(cells.state, GuiSemanticState::NowPlaying { .. }) {
         return RowLook {
             title: ef_var(EfToken::Green),
             weight: 600.0,
             ordinal: ef_var(EfToken::Grey1),
-            track: ef_var(EfToken::Bg2),
-            fill: ef_var(EfToken::Green),
         };
     }
     // The now-playing branch returns above, so every row here carries a play
@@ -115,52 +108,32 @@ fn row_look(cells: &QueueCells) -> RowLook {
         title,
         weight: play.map_or(400.0, RowPlay::title_weight),
         ordinal: ef_var(EfToken::Grey1),
-        track: ef_var(EfToken::Bg2),
-        fill: ef_var(EfToken::Orange),
     }
 }
 
-/// The playhead's played fraction as the row's ring paints it: the whole
-/// percent, so the store's per-frame prediction re-renders the one row only
-/// when its painted percent moves (design D5 of `gui-queue-panel-redesign`).
-fn playhead_percent(playhead: &Playhead) -> i64 {
-    mbv_emby_model::saturating_i64_from_f64((playhead.fraction.cloned() * 100.0).round())
-}
-
-/// The row's progress percentage, where its state carries one: an active row
-/// keeps the frame's percent, and the playing row paints the playhead's
-/// predicted percent (design D5 of `gui-queue-panel-redesign`) while its slot
-/// is the active slot.
-fn row_progress(cells: &QueueCells, playhead: &Playhead) -> Option<i64> {
+/// The saved watched-progress percentage for a non-playing item (`Active`),
+/// `None` on the now-playing row (which paints the animated playing bars
+/// instead of a live progress ring) and on ordinary/played rows.
+fn row_progress(cells: &QueueCells) -> Option<u8> {
     match &cells.state {
-        GuiSemanticState::NowPlaying { tracks_progress } => {
-            // A playing music row shows the ring too: its frame state carries
-            // no percentage, but the playhead does.
-            if !tracks_progress && !cells.music {
-                return None;
-            }
-            let active_slot = playhead
-                .anchor
-                .cloned()
-                .and_then(|anchor| anchor.active_slot)?;
-            (cells.slot.raw() == active_slot).then(|| playhead_percent(playhead))
-        }
-        GuiSemanticState::Active { progress } => progress.map(i64::from),
-        GuiSemanticState::Ordinary | GuiSemanticState::Played => None,
+        GuiSemanticState::Active { progress } => *progress,
+        GuiSemanticState::NowPlaying { .. }
+        | GuiSemanticState::Ordinary
+        | GuiSemanticState::Played => None,
     }
 }
 
-/// The row's progress ring (design D3): the shared ring in the row's track and
-/// fill tokens. The percent clamps to the circle.
-fn progress_ring(look: &RowLook, percent: i64) -> Element {
-    let fraction = f32::from(u8::try_from(percent.clamp(0, 100)).unwrap_or(0)) / 100.0;
+/// The row's watched-progress ring on a non-playing partial item: the shared
+/// ring in the track and orange fill tokens.
+fn progress_ring(percent: u8) -> Element {
+    let fraction = f32::from(percent.min(100)) / 100.0;
     let size = RING.size;
     rsx! {
         span {
             class: "relative shrink-0",
             style: "width: {size}px; height: {size}px;",
             "data-progress": "{percent}",
-            {ring_svg(RING, fraction, look.track, look.fill, "absolute inset-0 -rotate-90")}
+            {ring_svg(RING, fraction, ef_var(EfToken::Bg2), ef_var(EfToken::Orange), "absolute inset-0 -rotate-90")}
         }
     }
 }
@@ -215,8 +188,7 @@ pub(super) fn queue_row(paint: &LevelRow<'_, QueueCells>) -> Element {
     let row = paint.row;
     let cells = &row.cells;
     let look = row_look(&row.extra);
-    let playhead = consume_context::<Playhead>();
-    let progress = row_progress(&row.extra, &playhead);
+    let progress = row_progress(&row.extra);
     let host_style = queue_host_style(paint.state, look.title);
     let button_style = queue_button_style();
     let ordinal = cells.number.clone().unwrap_or_default();
@@ -274,9 +246,15 @@ pub(super) fn queue_row(paint: &LevelRow<'_, QueueCells>) -> Element {
                 span {
                     class: "shrink-0 flex items-center justify-end",
                     style: "{column_style}",
-                    if let Some(percent) = progress {
-                        // The row's only progress mark (design D3).
-                        {progress_ring(&look, percent)}
+                    if row.playing {
+                        span {
+                            class: "flex flex-none items-center justify-center",
+                            style: "width: {RING.size}px; height: {RING.size}px;",
+                            {playing_bars()}
+                        }
+                    } else if let Some(percent) = progress {
+                        // Watched progress on a non-playing partial item.
+                        {progress_ring(percent)}
                     }
                     PlayCluster { class: "row-hover-trail", play: mark,
                         span {

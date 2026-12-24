@@ -567,3 +567,66 @@ fn a_no_op_position_paints_no_line() {
         styles[0]
     );
 }
+
+/// One item row for `slot` with the given semantic `state`.
+fn item_with_state(slot: u64, state: GuiSemanticState) -> GuiQueueRow {
+    GuiQueueRow::Item {
+        slot,
+        ordinal: usize::try_from(slot).unwrap_or(0),
+        primary: format!("Track {slot}"),
+        secondary: None,
+        trailing: None,
+        duration: Some("3:12".to_owned()),
+        kind: GuiMediaKind::Media,
+        state,
+    }
+}
+
+/// Contract: the now-playing queue row paints the animated playing mark in
+/// place of the live progress ring while keeping its ordinal, and a non-playing
+/// partial item keeps its watched progress ring without the playing mark.
+#[test]
+fn the_now_playing_row_replaces_the_progress_ring_with_playing_bars_while_partial_rows_keep_their_ring()
+ {
+    let queue = painted_queue_with(GuiQueue {
+        rows: vec![
+            item_with_state(
+                1,
+                GuiSemanticState::NowPlaying {
+                    tracks_progress: true,
+                },
+            ),
+            item_with_state(2, GuiSemanticState::Active { progress: Some(40) }),
+            item(3),
+        ],
+        empty: false,
+        cursor: None,
+        marks: Vec::new(),
+        active: Some(1),
+    });
+
+    assert_eq!(
+        queue.all("[data-list-playing] .playing-bars").len(),
+        1,
+        "the now-playing queue row paints the playing bars mark"
+    );
+    assert!(
+        queue.all("[data-list-playing] [data-progress]").is_empty(),
+        "the now-playing queue row paints no progress ring"
+    );
+    assert_eq!(
+        queue.all("[data-list-playing] [data-ordinal]").len(),
+        1,
+        "the now-playing queue row keeps its ordinal"
+    );
+    assert_eq!(
+        queue.all("[data-progress=\"40\"]").len(),
+        1,
+        "a non-playing partial queue row keeps its watched progress ring"
+    );
+    assert_eq!(
+        queue.all(".playing-bars").len(),
+        1,
+        "only the now-playing queue row paints playing bars"
+    );
+}

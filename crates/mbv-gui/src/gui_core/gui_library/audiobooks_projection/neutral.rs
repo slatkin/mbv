@@ -189,12 +189,13 @@ fn list_frame(
     layout: Option<GuiListLayout>,
     label: Option<&str>,
 ) -> GuiListFrame {
+    let playing = projection.playing_book_id.as_deref();
     let (rows, letters) = lettered_list_rows(
         HEADING_KEY,
         projection
             .rows
             .iter()
-            .map(|row| (row.sort_letter, item_row(row, &COLUMNS))),
+            .map(|row| (row.sort_letter, item_row(row, &COLUMNS, playing))),
     );
     GuiListFrame {
         id: GuiListId::new(format!("audiobooks:{lib_idx}")),
@@ -272,8 +273,12 @@ fn list_notice(list: &GuiAudiobooksProjection) -> Option<GuiListNoticeFrame> {
 /// per column, a column the row holds no fact for staying empty — the row's
 /// description line, its art thumb, and the hover controls a book offers. No
 /// fact rides the trailing text any more, so the columns are the row's only
-/// gutter. A book carries no play state and is never the playing row.
-fn item_row(row: &GuiAudiobooksRow, columns: &[GuiFactColumn]) -> GuiListRowFrame {
+/// gutter.
+fn item_row(
+    row: &GuiAudiobooksRow,
+    columns: &[GuiFactColumn],
+    playing: Option<&str>,
+) -> GuiListRowFrame {
     GuiListRowFrame {
         key: GuiRowKey::new(row.id.clone()),
         role: GuiRowRole::Leaf,
@@ -291,7 +296,7 @@ fn item_row(row: &GuiAudiobooksRow, columns: &[GuiFactColumn]) -> GuiListRowFram
             .collect(),
         description: row.description.clone(),
         play: None,
-        playing: false,
+        playing: playing == Some(row.id.as_str()),
         span: None,
         art: Some(row_thumb_frame(
             &GuiRowArtFrame::from(&row.art),
