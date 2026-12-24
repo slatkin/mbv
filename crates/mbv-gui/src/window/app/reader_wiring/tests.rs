@@ -8,7 +8,7 @@ use mbv_opds::BookFormat as OpdsBookFormat;
 
 use super::{ebook_format, progress_command};
 use crate::gui_core::GuiReaderCommand;
-use crate::window::components::reader::{ReadingPosition, ReadingProgress};
+use crate::window::components::reader::ReadingProgress;
 
 /// Contract (design D8): a chapter position reports the spine document and the
 /// fraction of its scroll range, and the book's percentage with them, so the
@@ -16,7 +16,7 @@ use crate::window::components::reader::{ReadingPosition, ReadingProgress};
 #[test]
 fn a_chapter_position_reports_its_document_and_fraction() {
     let progress = ReadingProgress {
-        position: ReadingPosition::Chapter {
+        position: OpdsReadingPosition::Chapter {
             spine_idx: 4,
             scroll_fraction: 0.25,
         },
@@ -39,7 +39,7 @@ fn a_chapter_position_reports_its_document_and_fraction() {
 #[test]
 fn a_page_position_reports_its_page() {
     let progress = ReadingProgress {
-        position: ReadingPosition::Page { page_idx: 42 },
+        position: OpdsReadingPosition::Page { page_idx: 42 },
         percentage: 0.5,
     };
     assert_eq!(

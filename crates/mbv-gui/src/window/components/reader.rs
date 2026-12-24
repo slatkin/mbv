@@ -44,9 +44,10 @@ mod tests;
 
 pub use document::EpubDocument;
 pub use keys::{ReaderKeys, ReaderLayout, ReaderRequest, ScrollStep, route_reader_key};
+pub use mbv_client_core::OpdsReadingPosition;
 pub use page_view::{PageBlock, PageDocument, PageSize};
 pub use progress::{
-    PROGRESS_IDLE, ProgressDebounce, ProgressKind, ProgressReport, ReadingPosition, ReadingProgress,
+    PROGRESS_IDLE, ProgressDebounce, ProgressKind, ProgressReport, ReadingProgress,
 };
 pub use toc_drawer::{TocEntry, TocTarget};
 
@@ -126,16 +127,16 @@ impl ReaderBook {
     /// pages behind it. A position of the other format names nothing this book
     /// holds, so it reports the start.
     #[must_use]
-    pub fn percentage(&self, position: ReadingPosition) -> f64 {
+    pub fn percentage(&self, position: OpdsReadingPosition) -> f64 {
         match (self, position) {
             (
                 Self::Epub(book),
-                ReadingPosition::Chapter {
+                OpdsReadingPosition::Chapter {
                     spine_idx,
                     scroll_fraction,
                 },
             ) => epub_percentage(book.spine_bytes(), spine_idx, scroll_fraction),
-            (Self::Pages(book), ReadingPosition::Page { page_idx }) => {
+            (Self::Pages(book), OpdsReadingPosition::Page { page_idx }) => {
                 page_percentage(page_idx, book.page_count())
             }
             _ => 0.0,
@@ -168,7 +169,7 @@ pub struct ReaderMount {
     pub settings: ReaderSettings,
     /// The position the reader opens at, once the core has settled this
     /// device's record against `KOSync` (design D8).
-    pub position: ReadingPosition,
+    pub position: OpdsReadingPosition,
 }
 
 impl ReaderMount {
@@ -179,7 +180,7 @@ impl ReaderMount {
         book: ReaderBook,
         session_id: u64,
         settings: ReaderSettings,
-        position: ReadingPosition,
+        position: OpdsReadingPosition,
     ) -> Self {
         Self {
             book: Some(book),
@@ -203,7 +204,7 @@ pub struct ReaderProps {
     pub settings: ReaderSettings,
     /// The position the reader opens at (design D8).
     #[props(default)]
-    pub position: ReadingPosition,
+    pub position: OpdsReadingPosition,
     /// Whether focus mode is on (design D7).
     #[props(default)]
     pub focus_mode: bool,
@@ -349,7 +350,7 @@ pub fn theme_class(theme: ReaderTheme) -> &'static str {
 /// Where the reader is, in the words the toolbar paints (design D7): `Ch 4/18`
 /// for an EPUB and `Page 42/310` for a PDF or CBZ.
 #[must_use]
-pub fn place_label(book: &ReaderBook, position: ReadingPosition) -> String {
+pub fn place_label(book: &ReaderBook, position: OpdsReadingPosition) -> String {
     let count = book.len();
     let last = count.saturating_sub(1);
     match book {
@@ -368,14 +369,14 @@ pub fn place_label(book: &ReaderBook, position: ReadingPosition) -> String {
 /// position of the other format names nothing this book holds, so the reader
 /// opens at the book's own first step (design D8).
 #[must_use]
-fn open_position(book: &ReaderBook, position: ReadingPosition) -> ReadingPosition {
+fn open_position(book: &ReaderBook, position: OpdsReadingPosition) -> OpdsReadingPosition {
     match book {
-        ReaderBook::Epub(book) => ReadingPosition::chapter(turned_chapter(
+        ReaderBook::Epub(book) => OpdsReadingPosition::chapter(turned_chapter(
             position.spine_idx().unwrap_or(0),
             book.spine_len(),
             ChapterTurn::Jump,
         )),
-        ReaderBook::Pages(book) => ReadingPosition::page(turned_page(
+        ReaderBook::Pages(book) => OpdsReadingPosition::page(turned_page(
             position.page_index().unwrap_or(0),
             book.page_count(),
             0,
@@ -386,18 +387,22 @@ fn open_position(book: &ReaderBook, position: ReadingPosition) -> ReadingPositio
 /// The position with the live scroll fraction folded in: a chapter position
 /// carries the fraction a scroll moved, which paints nothing.
 #[must_use]
-fn live_position(position: ReadingPosition, scroll_fraction: f64) -> ReadingPosition {
+fn live_position(position: OpdsReadingPosition, scroll_fraction: f64) -> OpdsReadingPosition {
     match position {
-        ReadingPosition::Chapter { spine_idx, .. } => ReadingPosition::Chapter {
+        OpdsReadingPosition::Chapter { spine_idx, .. } => OpdsReadingPosition::Chapter {
             spine_idx,
             scroll_fraction,
         },
-        page @ ReadingPosition::Page { .. } => page,
+        page @ OpdsReadingPosition::Page { .. } => page,
     }
 }
 
 /// The report the reader hands its sink for `position` (design D8).
-fn progress_of(book: &ReaderBook, position: ReadingPosition, kind: ProgressKind) -> ProgressReport {
+fn progress_of(
+    book: &ReaderBook,
+    position: OpdsReadingPosition,
+    kind: ProgressKind,
+) -> ProgressReport {
     ProgressReport {
         progress: ReadingProgress {
             position,
@@ -495,7 +500,7 @@ pub fn Reader(props: ReaderProps) -> Element {
     // and how far through the book it is.
     let report = {
         let book = book.clone();
-        move |position: ReadingPosition, kind: ProgressKind| {
+        move |position: OpdsReadingPosition, kind: ProgressKind| {
             if let Some(sink) = on_progress {
                 sink.call(progress_of(&book, position, kind));
             }
@@ -516,7 +521,7 @@ pub fn Reader(props: ReaderProps) -> Element {
                 return;
             };
             scrolled_report(
-                ReadingPosition::Chapter {
+                OpdsReadingPosition::Chapter {
                     spine_idx,
                     scroll_fraction: at,
                 },
@@ -532,7 +537,7 @@ pub fn Reader(props: ReaderProps) -> Element {
             let spine_idx = turned_chapter(jump.spine_idx, book.len(), ChapterTurn::Jump);
             jumped_keys
                 .write()
-                .jump(ReadingPosition::chapter(spine_idx));
+                .jump(OpdsReadingPosition::chapter(spine_idx));
             jumped.set(0.0);
         }
     });
@@ -543,16 +548,15 @@ pub fn Reader(props: ReaderProps) -> Element {
         let book = book.clone();
         let jumped = Rc::clone(&fraction);
         move |target: TocTarget| {
-            let next =
-                match target {
-                    TocTarget::Chapter { spine_idx, .. } => ReadingPosition::chapter(
-                        turned_chapter(spine_idx, book.len(), ChapterTurn::Jump),
-                    ),
-                    TocTarget::Page(page_idx) => {
-                        ReadingPosition::page(turned_page(page_idx, book.len(), 0))
-                    }
-                    TocTarget::None => return,
-                };
+            let next = match target {
+                TocTarget::Chapter { spine_idx, .. } => OpdsReadingPosition::chapter(
+                    turned_chapter(spine_idx, book.len(), ChapterTurn::Jump),
+                ),
+                TocTarget::Page(page_idx) => {
+                    OpdsReadingPosition::page(turned_page(page_idx, book.len(), 0))
+                }
+                TocTarget::None => return,
+            };
             toc_keys.write().jump(next);
             jumped.set(0.0);
         }

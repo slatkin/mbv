@@ -32,7 +32,7 @@ use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, TimerId};
 use crate::window::components::reader::{
     EpubDocument, PageBlock, PageDocument, ProgressDebounce, ProgressReport, Reader, ReaderBook,
-    ReaderKeys, ReaderMount, ReadingPosition, ReadingProgress,
+    ReaderKeys, ReaderMount, ReadingProgress,
 };
 use crate::window::sections::Sections;
 
@@ -86,14 +86,14 @@ pub(super) fn use_reader_mount(
         keys.set(ReaderKeys::for_book(
             &document,
             &frame.settings,
-            ReadingPosition::default(),
+            OpdsReadingPosition::default(),
         ));
         opened.set(Some(book.book_id.clone()));
         mount.set(Some(ReaderMount::open(
             document,
             session_id,
             frame.settings,
-            ReadingPosition::default(),
+            OpdsReadingPosition::default(),
         )));
         let current = *slot.peek();
         slot.set(ReaderSlot {
@@ -197,19 +197,11 @@ pub(super) fn use_progress_sink() -> EventHandler<ProgressReport> {
     })
 }
 
-/// The reader's command for one position and its percentage (design D8).
+/// The reader's command for one position and its percentage (design D8): the
+/// reader reports the core's own reading position, so nothing is translated.
 fn progress_command(progress: ReadingProgress) -> GuiReaderCommand {
     GuiReaderCommand::ReportProgress {
-        position: match progress.position {
-            ReadingPosition::Chapter {
-                spine_idx,
-                scroll_fraction,
-            } => OpdsReadingPosition::Chapter {
-                spine_idx,
-                scroll_fraction,
-            },
-            ReadingPosition::Page { page_idx } => OpdsReadingPosition::Page { page_idx },
-        },
+        position: progress.position,
         percentage: progress.percentage,
     }
 }

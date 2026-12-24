@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use mbv_config::ReaderSettings;
 
 use super::super::{
-    PROGRESS_IDLE, ProgressDebounce, ProgressKind, ProgressReport, ReadingPosition,
+    OpdsReadingPosition, PROGRESS_IDLE, ProgressDebounce, ProgressKind, ProgressReport,
     ReadingProgress, epub_percentage, page_percentage, whole_percent,
 };
 use super::{Record, click, comic_props, harnessed, text};
@@ -21,7 +21,7 @@ use crate::window::clock::RecordingClock;
 fn report(page_idx: usize, percentage: f64, kind: ProgressKind) -> ProgressReport {
     ProgressReport {
         progress: ReadingProgress {
-            position: ReadingPosition::page(page_idx),
+            position: OpdsReadingPosition::page(page_idx),
             percentage,
         },
         kind,
@@ -87,7 +87,7 @@ fn the_debounce_waits_for_the_reader_to_stop() {
     assert_eq!(
         debounce.due(fired[0]),
         Some(ReadingProgress {
-            position: ReadingPosition::page(2),
+            position: OpdsReadingPosition::page(2),
             percentage: 0.2,
         }),
         "the idle timer did not flush the position the reader stopped at"
@@ -109,7 +109,7 @@ fn a_jump_or_a_close_flushes_at_once() {
     assert_eq!(
         debounce.record(report(4, 0.4, ProgressKind::Jump), &clock),
         Some(ReadingProgress {
-            position: ReadingPosition::page(4),
+            position: OpdsReadingPosition::page(4),
             percentage: 0.4,
         })
     );
@@ -123,7 +123,7 @@ fn a_jump_or_a_close_flushes_at_once() {
     assert_eq!(
         debounce.record(report(5, 0.5, ProgressKind::Close), &clock),
         Some(ReadingProgress {
-            position: ReadingPosition::page(5),
+            position: OpdsReadingPosition::page(5),
             percentage: 0.5,
         })
     );
@@ -138,7 +138,7 @@ fn a_page_turn_reports_the_position_it_landed_on() {
     click(&mut doc, "[data-reader-page-next]");
     let report = record.last_report().expect("the turn reported a position");
     assert_eq!(report.kind, ProgressKind::Jump);
-    assert_eq!(report.progress.position, ReadingPosition::page(1));
+    assert_eq!(report.progress.position, OpdsReadingPosition::page(1));
     assert!((report.progress.percentage - 1.0 / 9.0).abs() < 1e-9);
     assert_eq!(text(&doc, "[data-reader-place]"), "Page 2/10 · 11%");
 }
@@ -155,7 +155,7 @@ fn a_close_reports_the_position_the_reader_left() {
     assert_eq!(record.reports().len(), 2, "the reader dropped a report");
     let report = record.last_report().expect("the close reported a position");
     assert_eq!(report.kind, ProgressKind::Close);
-    assert_eq!(report.progress.position, ReadingPosition::page(1));
+    assert_eq!(report.progress.position, OpdsReadingPosition::page(1));
 }
 
 /// Contract (design D8): an EPUB position reports the chapter's share of the
@@ -166,14 +166,14 @@ fn a_chapter_position_reports_its_share_of_the_spine() {
     let epub = super::book();
     let doc = harnessed(
         super::ReaderProps {
-            position: ReadingPosition::chapter(1),
+            position: OpdsReadingPosition::chapter(1),
             ..super::props(ReaderSettings::default())
         },
         &record,
     );
     click(&mut { doc }, "[data-reader-close]");
     let report = record.last_report().expect("the close reported a position");
-    assert_eq!(report.progress.position, ReadingPosition::chapter(1));
+    assert_eq!(report.progress.position, OpdsReadingPosition::chapter(1));
     assert_eq!(report.kind, ProgressKind::Close);
     let expected = epub_percentage(epub.spine_bytes(), 1, 0.0);
     assert!(

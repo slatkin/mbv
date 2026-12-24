@@ -22,8 +22,8 @@ use zip::{CompressionMethod, ZipWriter};
 
 use super::chapter::ChapterCache;
 use super::{
-    ChapterTurn, EpubDocument, PageDocument, ProgressReport, Reader, ReaderBook, ReaderProps,
-    ReadingPosition, font_size_px, scroll_fraction, theme_class, turned_chapter,
+    ChapterTurn, EpubDocument, OpdsReadingPosition, PageDocument, ProgressReport, Reader,
+    ReaderBook, ReaderProps, font_size_px, scroll_fraction, theme_class, turned_chapter,
 };
 use crate::book::resource_url;
 use crate::window::input::f32_from_f64;
@@ -153,7 +153,7 @@ fn props_over(book: ReaderBook, settings: ReaderSettings) -> ReaderProps {
         book,
         session_id: SESSION,
         settings,
-        position: ReadingPosition::default(),
+        position: OpdsReadingPosition::default(),
         focus_mode: false,
         on_progress: None,
         on_close: None,
@@ -432,7 +432,7 @@ fn a_chapter_that_cannot_be_read_paints_its_reason() {
 #[test]
 fn the_reader_opens_at_the_chapter_it_is_given() {
     let doc = built(ReaderProps {
-        position: ReadingPosition::chapter(2),
+        position: OpdsReadingPosition::chapter(2),
         ..props(ReaderSettings::default())
     });
     assert_eq!(chapter_idx(&doc), "2");
@@ -693,7 +693,7 @@ impl PartialEq for Record {
 fn Harness(
     book: ReaderBook,
     settings: ReaderSettings,
-    position: ReadingPosition,
+    position: OpdsReadingPosition,
     record: Record,
 ) -> Element {
     let mut focus_mode = use_signal(|| false);

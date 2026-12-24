@@ -20,7 +20,7 @@ use super::super::render::{
 };
 use crate::window::arrangement::GuiArrangement;
 use crate::window::components::reader::{
-    PageBlock, PageDocument, ReaderBook, ReaderKeys, ReaderMount, ReadingPosition,
+    OpdsReadingPosition, PageBlock, PageDocument, ReaderBook, ReaderKeys, ReaderMount,
 };
 use crate::window::input::f32_from_f64;
 use crate::window::resize::PanelWidths;
@@ -368,7 +368,7 @@ fn unreadable_mount() -> ReaderMount {
         unreadable_book(),
         1,
         ReaderSettings::default(),
-        ReadingPosition::default(),
+        OpdsReadingPosition::default(),
     )
 }
 
@@ -382,7 +382,7 @@ fn window_host(props: WindowProps) -> Element {
         ReaderKeys::for_book(
             &unreadable_book(),
             &ReaderSettings::default(),
-            ReadingPosition::default(),
+            OpdsReadingPosition::default(),
         )
     });
     provide_reader_window(slot, mount, keys);

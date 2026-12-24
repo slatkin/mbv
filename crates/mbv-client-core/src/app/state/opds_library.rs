@@ -74,12 +74,34 @@ pub enum OpdsReadingPosition {
     },
 }
 
+impl Default for OpdsReadingPosition {
+    /// The top of the book.
+    fn default() -> Self {
+        Self::chapter(0)
+    }
+}
+
 impl OpdsReadingPosition {
+    /// The position at the top of the chapter `spine_idx`.
+    #[must_use]
+    pub const fn chapter(spine_idx: usize) -> Self {
+        Self::Chapter {
+            spine_idx,
+            scroll_fraction: 0.0,
+        }
+    }
+
+    /// The position on the page `page_idx`.
+    #[must_use]
+    pub const fn page(page_idx: usize) -> Self {
+        Self::Page { page_idx }
+    }
+
     /// The spine document this position names, `None` for a page position.
     #[must_use]
-    pub fn spine_idx(self) -> Option<u64> {
+    pub const fn spine_idx(self) -> Option<usize> {
         match self {
-            Self::Chapter { spine_idx, .. } => Some(spine_idx as u64),
+            Self::Chapter { spine_idx, .. } => Some(spine_idx),
             Self::Page { .. } => None,
         }
     }
@@ -98,10 +120,10 @@ impl OpdsReadingPosition {
 
     /// The page this position names, `None` for a chapter position.
     #[must_use]
-    pub fn page_index(self) -> Option<u64> {
+    pub const fn page_index(self) -> Option<usize> {
         match self {
             Self::Chapter { .. } => None,
-            Self::Page { page_idx } => Some(page_idx as u64),
+            Self::Page { page_idx } => Some(page_idx),
         }
     }
 }

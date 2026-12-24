@@ -16,8 +16,8 @@ use crate::window::input::KeyOutcome;
 
 use super::page_view::stepped_zoom;
 use super::{
-    ChapterTurn, ReaderBook, ReadingPosition, clamped_zoom, font_size_px, next_theme, stepped_font,
-    turned_chapter, turned_page,
+    ChapterTurn, OpdsReadingPosition, ReaderBook, clamped_zoom, font_size_px, next_theme,
+    stepped_font, turned_chapter, turned_page,
 };
 
 /// The key map an open book's format reads (design D9): an EPUB turns chapters
@@ -88,7 +88,7 @@ pub struct ReaderKeys {
     /// paints no drawer, and `t` opens none.
     pub contents: usize,
     /// Where the reader shows.
-    pub position: ReadingPosition,
+    pub position: OpdsReadingPosition,
     /// Whether the contents drawer shows (design D7).
     pub contents_open: bool,
     /// Whether focus mode is on (design D7).
@@ -116,7 +116,7 @@ impl Default for ReaderKeys {
             layout: ReaderLayout::default(),
             steps: 0,
             contents: 0,
-            position: ReadingPosition::default(),
+            position: OpdsReadingPosition::default(),
             contents_open: false,
             focus: false,
             font_px: settings.epub_font_size_px,
@@ -135,7 +135,7 @@ impl ReaderKeys {
     pub fn for_book(
         book: &ReaderBook,
         settings: &ReaderSettings,
-        position: ReadingPosition,
+        position: OpdsReadingPosition,
     ) -> Self {
         Self {
             layout: book.layout(),
@@ -159,7 +159,7 @@ impl ReaderKeys {
         &mut self,
         book: &ReaderBook,
         settings: &ReaderSettings,
-        position: ReadingPosition,
+        position: OpdsReadingPosition,
     ) {
         let (contents_open, focus) = (self.contents_open, self.focus);
         *self = Self::for_book(book, settings, position);
@@ -278,7 +278,7 @@ impl ReaderKeys {
     /// The reader jumps to `position`, owed a report (design D8): an internal
     /// link's chapter, a contents entry's chapter or page. A jump that lands
     /// where the reader already is owes nothing.
-    pub fn jump(&mut self, position: ReadingPosition) {
+    pub fn jump(&mut self, position: OpdsReadingPosition) {
         if self.position == position {
             return;
         }
@@ -289,7 +289,7 @@ impl ReaderKeys {
     /// One chapter turn (design D9), owed a report when the chapter moved.
     pub fn turn_chapter(&mut self, turn: ChapterTurn) {
         let current = self.position.spine_idx().unwrap_or(0);
-        self.jump(ReadingPosition::chapter(turned_chapter(
+        self.jump(OpdsReadingPosition::chapter(turned_chapter(
             current, self.steps, turn,
         )));
     }
@@ -297,7 +297,7 @@ impl ReaderKeys {
     /// One page turn (design D9), owed a report when the page moved.
     pub fn turn_page(&mut self, step: i8) {
         let current = self.position.page_index().unwrap_or(0);
-        self.jump(ReadingPosition::page(turned_page(
+        self.jump(OpdsReadingPosition::page(turned_page(
             current, self.steps, step,
         )));
     }

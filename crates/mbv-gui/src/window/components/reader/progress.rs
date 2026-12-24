@@ -8,6 +8,7 @@
 
 use std::time::Duration;
 
+use mbv_client_core::OpdsReadingPosition;
 use num_traits::ToPrimitive as _;
 
 use crate::window::clock::{Clock, TimerId};
@@ -16,66 +17,6 @@ use crate::window::clock::{Clock, TimerId};
 /// a reader that keeps scrolling reports once it stops. A chapter change, a
 /// page jump, and a close report at once instead.
 pub const PROGRESS_IDLE: Duration = Duration::from_secs(3);
-
-/// Where the reader shows.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum ReadingPosition {
-    /// An EPUB: the document in the reading order, and the fraction of that
-    /// document's scroll range the reader sits at.
-    Chapter {
-        /// The index of the chapter in the spine.
-        spine_idx: usize,
-        /// How far through the chapter's scroll range, `0.0` to `1.0`.
-        scroll_fraction: f64,
-    },
-    /// A PDF or CBZ: the page in the document's order.
-    Page {
-        /// The index of the page in the document's order.
-        page_idx: usize,
-    },
-}
-
-impl Default for ReadingPosition {
-    /// The top of the book.
-    fn default() -> Self {
-        Self::chapter(0)
-    }
-}
-
-impl ReadingPosition {
-    /// The position at the top of the chapter `spine_idx`.
-    #[must_use]
-    pub const fn chapter(spine_idx: usize) -> Self {
-        Self::Chapter {
-            spine_idx,
-            scroll_fraction: 0.0,
-        }
-    }
-
-    /// The position on the page `page_idx`.
-    #[must_use]
-    pub const fn page(page_idx: usize) -> Self {
-        Self::Page { page_idx }
-    }
-
-    /// The chapter this position names, `None` for a page position.
-    #[must_use]
-    pub const fn spine_idx(self) -> Option<usize> {
-        match self {
-            Self::Chapter { spine_idx, .. } => Some(spine_idx),
-            Self::Page { .. } => None,
-        }
-    }
-
-    /// The page this position names, `None` for a chapter position.
-    #[must_use]
-    pub const fn page_index(self) -> Option<usize> {
-        match self {
-            Self::Page { page_idx } => Some(page_idx),
-            Self::Chapter { .. } => None,
-        }
-    }
-}
 
 /// How far through a book a chapter position is (design D8): each document's
 /// share of the book is its share of the spine's bytes, and the document's own
@@ -114,7 +55,7 @@ pub fn page_percentage(page_idx: usize, page_count: usize) -> f64 {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ReadingProgress {
     /// Where the reader shows.
-    pub position: ReadingPosition,
+    pub position: OpdsReadingPosition,
     /// How far through the book, `0.0` to `1.0`.
     pub percentage: f64,
 }

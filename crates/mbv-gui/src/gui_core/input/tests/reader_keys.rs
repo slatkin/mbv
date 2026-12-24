@@ -22,7 +22,7 @@ use crate::gui_core::GuiCore;
 use crate::window::app::key_router::reader_step;
 use crate::window::app::render::ReaderSlot;
 use crate::window::components::reader::{
-    ReaderKeys, ReaderLayout, ReaderRequest, ReadingPosition, ScrollStep, route_reader_key,
+    OpdsReadingPosition, ReaderKeys, ReaderLayout, ReaderRequest, ScrollStep, route_reader_key,
 };
 use crate::window::input::KeyOutcome;
 
@@ -71,8 +71,8 @@ fn state(layout: ReaderLayout, steps: usize) -> ReaderKeys {
             ReaderLayout::Pages => 0,
         },
         position: match layout {
-            ReaderLayout::Epub => ReadingPosition::chapter(0),
-            ReaderLayout::Pages => ReadingPosition::page(0),
+            ReaderLayout::Epub => OpdsReadingPosition::chapter(0),
+            ReaderLayout::Pages => OpdsReadingPosition::page(0),
         },
         ..ReaderKeys::default()
     }

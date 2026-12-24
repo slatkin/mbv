@@ -12,7 +12,7 @@ use blitz_dom::Document as _;
 use mbv_config::{PageFitMode, ReaderSettings};
 
 use super::super::page_view::{PageSize, scale_bp, stepped_zoom};
-use super::super::{PageBlock, PageDocument, ReadingPosition, turned_page, whole_percent};
+use super::super::{OpdsReadingPosition, PageBlock, PageDocument, turned_page, whole_percent};
 use super::{
     SESSION, attribute, built, click, comic_props, harnessed, painted, pdf_props, text,
     two_page_pdf,
@@ -325,7 +325,7 @@ fn a_page_turn_stays_inside_the_document() {
 #[test]
 fn the_toolbar_paints_the_pages_share_of_the_book() {
     let doc = built(super::ReaderProps {
-        position: ReadingPosition::page(4),
+        position: OpdsReadingPosition::page(4),
         ..comic_props(10, settings())
     });
     assert_eq!(text(&doc, "[data-reader-place]"), "Page 5/10 · 44%");

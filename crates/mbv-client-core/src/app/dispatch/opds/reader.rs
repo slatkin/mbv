@@ -77,9 +77,9 @@ impl App {
         let record = LocalProgress {
             partial_md5: open.partial_md5.clone(),
             percentage: percentage.clamp(0.0, 1.0),
-            epub_spine_idx: position.spine_idx(),
+            epub_spine_idx: position.spine_idx().map(|idx| idx as u64),
             epub_scroll_fraction: position.scroll_fraction(),
-            page_index: position.page_index(),
+            page_index: position.page_index().map(|idx| idx as u64),
             updated_at_unix: unix_now(),
         };
         self.record_opds_reading_progress(&book_id, format, &record, Instant::now());

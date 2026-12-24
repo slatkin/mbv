@@ -13,8 +13,8 @@ use dioxus_native::prelude::*;
 use mbv_config::ReaderSettings;
 
 use super::super::{
-    ProgressKind, ProgressReport, Reader, ReaderBook, ReaderKeys, ReaderRequest, ReadingPosition,
-    ScrollStep,
+    OpdsReadingPosition, ProgressKind, ProgressReport, Reader, ReaderBook, ReaderKeys,
+    ReaderRequest, ScrollStep,
 };
 use super::{book, click, laid_out};
 use crate::window::test_fixture::poll_until_idle;
@@ -86,7 +86,7 @@ impl PartialEq for Store {
 fn Keyed(
     book: ReaderBook,
     settings: ReaderSettings,
-    position: ReadingPosition,
+    position: OpdsReadingPosition,
     seen: Seen,
     store: Store,
 ) -> Element {
@@ -134,7 +134,7 @@ impl KeyedReader {
             KeyedProps {
                 book: ReaderBook::Epub(book()),
                 settings: ReaderSettings::default(),
-                position: ReadingPosition::default(),
+                position: OpdsReadingPosition::default(),
                 seen: seen.clone(),
                 store: store.clone(),
             },
@@ -188,7 +188,7 @@ fn an_escape_request_closes_the_reader() {
 #[test]
 fn a_moved_position_reaches_the_progress_sink() {
     let mut reader = KeyedReader::open();
-    let moved = ReadingPosition::chapter(1);
+    let moved = OpdsReadingPosition::chapter(1);
     let mut keys = reader.keys;
     reader
         .doc
