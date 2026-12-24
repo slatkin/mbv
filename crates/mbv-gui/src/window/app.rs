@@ -690,8 +690,13 @@ pub fn App() -> Element {
                                 {queue_divider(widths.queue, widths_store.clone(), container)}
                             }
                             if top_bar_in_library {
+                                // The 1 px `--canvas-border` rule separates the
+                                // Queue column from the Library column in both
+                                // expanded and collapsed Queue states, matching
+                                // the Hero pane's own `border-l`.
                                 div {
-                                    class: "flex h-full min-h-0 min-w-0 flex-1 flex-col",
+                                    class: "flex h-full min-h-0 min-w-0 flex-1 flex-col border-l",
+                                    style: "border-color: var(--canvas-border);",
                                     {top_bar(
                                         !header_hidden,
                                         header,

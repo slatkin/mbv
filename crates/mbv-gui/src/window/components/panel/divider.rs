@@ -227,9 +227,6 @@ pub fn PanelDivider(props: PanelDividerProps) -> Element {
                 props.on_reset.call(());
             },
             ..style::divider_attrs(props.name.name(), active.cloned().is_some()),
-            if props.name == DividerName::Queue {
-                span { style: style::divider_line_style() }
-            }
         }
     }
 }
