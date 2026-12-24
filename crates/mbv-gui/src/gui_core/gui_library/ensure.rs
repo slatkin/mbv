@@ -506,14 +506,19 @@ struct FeedsLoads;
 impl GuiDestinationLoads for FeedsLoads {}
 
 /// The Books destination's load steps (change `add-opds-ebook-reader`, design
-/// D4): its root list is the OPDS catalog, so the root step fetches `/opds`
-/// once while the browse session holds no mode. A catalog already loaded stays
-/// as it is, so a repaint never refetches it.
+/// D4): its root list is the OPDS catalog, so the root step fetches `/opds` once
+/// per session. The session's own attempt mark is what makes it once (review
+/// fix): a fetch that failed, and a root feed that names no browse mode, leave
+/// the mode list empty while the Service stays Ready, exactly as a failed
+/// Audiobookshelf chain leaves its catalog unloaded, so without the mark every
+/// repaint would fire the blocking request again. The header's Refresh, a new
+/// Service, and a reconnected one clear the mark, so a user's own ask, or the
+/// connection the ask should have reached, loads the catalog again.
 struct BooksLoads;
 
 impl GuiDestinationLoads for BooksLoads {
     fn ensure_root(&self, app: &mut App, _gui: &mut GuiClientState) -> GuiStepOutcome {
-        if !app.has_opds_books_tab() || !app.opds_browse_modes().is_empty() {
+        if !app.has_opds_books_tab() || !app.opds_catalog_load_needed() {
             return GuiStepOutcome::Continue;
         }
         app.opds_load_catalog();

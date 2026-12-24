@@ -13,7 +13,12 @@ use crate::bridge::intent::GuiListAct;
 use crate::gui_core::gui_library::opds_section_for_test;
 use crate::gui_core::gui_library::presented_destinations_for_test;
 use mbv_core::service_runtime::ServiceState;
-use mbv_opds::{OpdsBook, OpdsFeed, OpdsNavEntry};
+use mbv_net::mock_http::MockHttp;
+use mbv_opds::{OpdsBook, OpdsClient, OpdsFeed, OpdsNavEntry};
+
+/// A URL that never leaves the process: the mock transport ignores it, but it
+/// must remain an IP literal so the default resolver never attempts DNS.
+const TEST_URL: &str = "http://127.0.0.1:1";
 
 /// One root navigation entry: a browse mode of the catalog.
 fn mode(id: &str, title: &str) -> OpdsNavEntry {
@@ -626,4 +631,169 @@ fn a_catalog_that_stops_presenting_normalizes_away_from_books() {
             .is_none_or(|section| section.list.id.to_string() != "library:opds"),
         "no book list paints for a catalog that cannot present"
     );
+}
+
+/// One Atom feed document carrying `entries`.
+fn feed_doc(entries: &str) -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
+         <feed xmlns=\"http://www.w3.org/2005/Atom\">\
+         <id>urn:feed</id><title>Catalog</title><updated>2024-01-01T00:00:00Z</updated>\
+         {entries}</feed>"
+    )
+}
+
+/// One navigation entry of a feed: a browse section leading to `href`.
+fn nav_doc(title: &str, href: &str) -> String {
+    format!(
+        "<entry><title>{title}</title><id>urn:nav{href}</id>\
+         <link rel=\"subsection\" type=\"application/atom+xml;profile=opds-catalog\" \
+         href=\"{href}\"/></entry>"
+    )
+}
+
+/// One acquisition entry of a feed: an EPUB book.
+fn book_doc(id: &str, title: &str) -> String {
+    format!(
+        "<entry><title>{title}</title><id>{id}</id>\
+         <link rel=\"http://opds-spec.org/acquisition\" type=\"application/epub+zip\" \
+         href=\"/books/{id}.epub\"/></entry>"
+    )
+}
+
+/// A stub whose OPDS Service is Ready over `http`, with the Books tab active and
+/// no root load asked for yet: the state a launch that fetched nothing holds.
+fn app_with_mock_catalog(http: &MockHttp) -> App {
+    let mut app = make_app_stub();
+    let client = OpdsClient::new(TEST_URL, "ada", "secret").with_test_agent(http.agent());
+    app.install_opds_catalog_for_test(client);
+    app.seed_active_tab_for_test(TabSelection::OpdsBooks);
+    app
+}
+
+/// Run one GUI Library load pass over the Books destination.
+fn run_books_pass(app: &mut App) {
+    with_stub_gui(app, |core| {
+        core.ensure_gui_destination(GuiDestinationKind::Books);
+    });
+}
+
+/// Regression (review fix): a root fetch that FAILED leaves no browse mode while
+/// the Service stays Ready, so the session's spent ask — not the empty mode list
+/// — is what keeps every repaint from firing the blocking `/opds` request again.
+#[test]
+fn a_failed_root_load_is_not_retried_by_a_later_pass() {
+    let http = MockHttp::new();
+    http.respond_repeated(500, "", 4);
+    let mut app = app_with_mock_catalog(&http);
+
+    run_books_pass(&mut app);
+    assert_eq!(http.request_count(), 1, "the first pass asks for `/opds`");
+    assert!(
+        app.opds_browse_modes().is_empty(),
+        "a failed fetch loads no browse mode"
+    );
+    assert!(!app.opds_catalog_load_needed(), "the session spent its ask");
+
+    run_books_pass(&mut app);
+    assert_eq!(
+        http.request_count(),
+        1,
+        "a later pass does not retry the failed fetch"
+    );
+}
+
+/// Regression (review fix): a root feed that SUCCEEDED with no navigation entry
+/// still leaves the mode list empty, so the spent ask also keeps its full
+/// download from repeating on every repaint.
+#[test]
+fn a_root_feed_without_a_navigation_entry_is_not_fetched_twice() {
+    let http = MockHttp::new();
+    http.respond_repeated(200, &feed_doc(&book_doc("book-1", "Dune")), 4);
+    let mut app = app_with_mock_catalog(&http);
+
+    run_books_pass(&mut app);
+    assert_eq!(http.request_count(), 1, "the one root fetch answered");
+    assert!(
+        app.opds_browse_modes().is_empty(),
+        "an acquisition root feed names no browse mode"
+    );
+
+    run_books_pass(&mut app);
+    assert_eq!(
+        http.request_count(),
+        1,
+        "the answered root feed is not downloaded again"
+    );
+}
+
+/// Regression (review fix): the header's Refresh is the user's own ask, so it
+/// clears the spent mark and the next pass fetches a catalog that could not
+/// load; the refresh's own ask is spent again.
+#[test]
+fn the_header_refresh_clears_the_spent_root_ask() {
+    let http = MockHttp::new();
+    http.respond_repeated(500, "", 4);
+    let mut app = app_with_mock_catalog(&http);
+    run_books_pass(&mut app);
+    assert_eq!(http.request_count(), 1);
+    assert!(!app.opds_catalog_load_needed());
+
+    with_stub_gui(&mut app, |core| core.refresh_gui_destination(&[]));
+
+    assert_eq!(
+        http.request_count(),
+        2,
+        "the press loads the catalog from its root again"
+    );
+    assert!(
+        !app.opds_catalog_load_needed(),
+        "the refresh's own ask is spent too"
+    );
+    run_books_pass(&mut app);
+    assert_eq!(http.request_count(), 2, "a later pass adds no fetch");
+}
+
+/// Regression (review fix): a root feed that names browse modes loads once, and
+/// the modes it named are the destination's.
+#[test]
+fn a_root_feed_with_navigation_entries_loads_once() {
+    let http = MockHttp::new();
+    http.respond_when(
+        "GET /opds ",
+        200,
+        &feed_doc(&format!(
+            "{}{}",
+            nav_doc("New", "/opds/new"),
+            nav_doc("All Books", "/opds/all")
+        )),
+    );
+    http.respond_when(
+        "GET /opds/new ",
+        200,
+        &feed_doc(&book_doc("book-1", "Dune")),
+    );
+    let mut app = app_with_mock_catalog(&http);
+
+    run_books_pass(&mut app);
+
+    let titles: Vec<&str> = app
+        .opds_browse_modes()
+        .iter()
+        .map(|entry| entry.title.as_str())
+        .collect();
+    assert_eq!(
+        titles,
+        ["New", "All Books"],
+        "the root feed supplies the modes"
+    );
+    assert_eq!(
+        http.request_count(),
+        2,
+        "the root feed and the first mode's own feed"
+    );
+    assert_eq!(app.opds_browse_active_mode(), 0);
+
+    run_books_pass(&mut app);
+    assert_eq!(http.request_count(), 2, "a repaint loads nothing more");
 }

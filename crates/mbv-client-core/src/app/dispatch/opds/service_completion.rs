@@ -94,6 +94,11 @@ impl App {
             Ok(()) => {
                 self.opds_runtime
                     .commit_ready(generation, candidate.connection);
+                // The new connection answers a catalog the session has not
+                // asked for yet, so its root-load mark goes: the next load pass
+                // fetches the catalog this connection reached (change
+                // `add-opds-ebook-reader`, review fix).
+                self.reopen_opds_catalog();
                 self.setup.opds_setup_form = None;
                 // The Save landed, so the window refills the fields it typed
                 // into (design D4).
@@ -136,6 +141,10 @@ impl App {
             Ok(connection) => {
                 self.opds_runtime
                     .commit_ready(completion.generation, connection);
+                // A Service that reconnected from Unavailable answers a catalog
+                // the session has not asked for yet, so its root-load mark goes
+                // (change `add-opds-ebook-reader`, review fix).
+                self.reopen_opds_catalog();
             }
             Err(error) => {
                 let state = classify_opds_failure(&error);

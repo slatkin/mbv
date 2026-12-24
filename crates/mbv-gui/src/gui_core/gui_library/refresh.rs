@@ -150,8 +150,10 @@ impl GuiCore {
         match kind {
             GuiDestinationKind::Home => self.app.refresh_home_content(),
             // The catalog reloads from its root, as the spec's in-place
-            // refresh asks (change `add-opds-ebook-reader`, design D4).
-            GuiDestinationKind::Books => self.app.opds_load_catalog(),
+            // refresh asks (change `add-opds-ebook-reader`, design D4). The
+            // press also clears the session's root-load mark, so a load that
+            // failed or found no browse mode is tried again.
+            GuiDestinationKind::Books => self.app.opds_refresh_catalog(),
             GuiDestinationKind::Music { dest } => {
                 refresh_music(&mut self.app, &mut self.gui, dest, album_ids);
             }

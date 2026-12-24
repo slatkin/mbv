@@ -54,6 +54,17 @@ impl App {
         self.opds_runtime.gate.state = state;
     }
 
+    /// Install a Ready OPDS Service over `client`, as a startup that validated
+    /// its setup leaves it: a Client's test drives the Books destination's
+    /// browse session with no request leaving the process, over the mock
+    /// transport the caller built the client with (change
+    /// `add-opds-ebook-reader`, review fix).
+    #[cfg(any(test, feature = "test"))]
+    pub fn install_opds_catalog_for_test(&mut self, client: mbv_opds::OpdsClient) {
+        self.opds_runtime.gate.state = mbv_core::service_runtime::ServiceState::Ready;
+        self.opds_runtime.gate.committed = Some(client);
+    }
+
     /// Seed the Books destination's browse session: its root modes, the mode
     /// the browse sits on, the feed on display, and the trail a Back control
     /// restores, as the browse intents leave them.
