@@ -19,7 +19,6 @@ use crate::auth::SubsonicAuth;
 use crate::dto::{
     DirectoryChild, IndexChild, MusicFolder, Response, SearchResult2, parse_response,
 };
-
 use crate::error::SubsonicError;
 use crate::url::{call_url, cover_art_url};
 
