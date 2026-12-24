@@ -30,6 +30,7 @@ use crate::window::input::f32_from_f64;
 use crate::window::test_fixture::{MountedBoxes, PointerKind, pointer};
 
 mod contents;
+mod keys;
 mod pages;
 mod progress;
 

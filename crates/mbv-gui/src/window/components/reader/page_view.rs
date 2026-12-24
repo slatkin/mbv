@@ -259,17 +259,20 @@ pub fn stepped_zoom(percent: u16, step: i8) -> u16 {
 }
 
 /// The page the reader shows (design D6): the image the book host answers on
-/// the open session's own URL, at the zoom the reader computed.
+/// the open session's own URL, at the zoom the reader computed. `on_mounted`
+/// hands the reading pane to the reader, which the scroll keys move (design D9).
 pub(super) fn page(
     session_id: u64,
     page_idx: usize,
     scale_bp: u32,
     on_resize: impl FnMut(Event<ResizeData>) + 'static,
+    on_mounted: impl FnMut(Event<MountedData>) + 'static,
 ) -> Element {
     rsx! {
         div {
             class: "reader-pages",
             "data-reader-pages": "",
+            onmounted: on_mounted,
             onresize: on_resize,
             img {
                 class: "reader-page",

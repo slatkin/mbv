@@ -26,6 +26,7 @@ use crate::window::components::gesture::DragGesture;
 use crate::window::components::library_top_bar::HeaderPress;
 use crate::window::components::list_drag::ListDragSession;
 use crate::window::components::list_drag::preview::DragPreviewLayer;
+use crate::window::components::reader::ReaderKeys;
 use crate::window::components::settings_screen::SettingsScreen;
 use crate::window::components::snapcast::SnapcastControls;
 use crate::window::components::toast_stack::ToastStack;
@@ -52,7 +53,7 @@ use crate::window::tooltip::{TooltipLayer, TooltipStore, VisibleTooltip};
 use crate::window::video_route::VideoStage;
 use crate::window::{input, resize};
 use drain::{Drain, use_window_drain};
-use key_router::window_key_router;
+use key_router::{KeyStores, window_key_router};
 use pinned_pick::use_pinned_pick_effects;
 use reader_wiring::use_reader_mount;
 use render::{
@@ -379,10 +380,13 @@ pub fn App() -> Element {
     let reader = reader_slot
         .cloned()
         .yielded(settings_open || playlists_open || snapcast_open);
+    // The state the reader paints and the window's key router moves (design D9
+    // of `add-opds-ebook-reader`), so a key and a toolbar pill move one reader.
+    let reader_keys = use_signal(ReaderKeys::default);
     // The reader's mount (design D5 of `add-opds-ebook-reader`), which the Read
     // action fills as it opens a book: none open keeps the slot's own box.
-    let reader_mount = use_reader_mount(reader_slot);
-    reader_wiring::provide_reader_window(reader_slot, reader_mount);
+    let reader_mount = use_reader_mount(reader_slot, reader_keys);
+    reader_wiring::provide_reader_window(reader_slot, reader_mount, reader_keys);
     // The one screen that takes the Library panel's slot.
     let slot = slot_screen(playlists_open, snapcast_open, reader);
     // Whether a screen takes the Library panel's slot.
@@ -604,7 +608,7 @@ pub fn App() -> Element {
                     menu_anchor,
                     arrangement,
                     mini_browse,
-                    pointer_target,
+                    KeyStores { pointer: pointer_target, reader: reader_keys },
                 );
                 input::on_keydown(&event, &router, &key_link);
             },

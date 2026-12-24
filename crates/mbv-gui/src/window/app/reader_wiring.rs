@@ -32,7 +32,7 @@ use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, TimerId};
 use crate::window::components::reader::{
     EpubDocument, PageBlock, PageDocument, ProgressDebounce, ProgressReport, Reader, ReaderBook,
-    ReaderMount, ReadingPosition, ReadingProgress,
+    ReaderKeys, ReaderMount, ReadingPosition, ReadingProgress,
 };
 use crate::window::sections::Sections;
 
@@ -44,7 +44,10 @@ use crate::window::sections::Sections;
 /// core opens re-runs it — a second book opened without a close replaces the
 /// first, and a book the window closed but the core has not dropped yet never
 /// comes back, because a close writes [`ReaderSlot::default`] and no mount.
-pub(super) fn use_reader_mount(mut slot: Signal<ReaderSlot>) -> Signal<Option<ReaderMount>> {
+pub(super) fn use_reader_mount(
+    mut slot: Signal<ReaderSlot>,
+    mut keys: Signal<ReaderKeys>,
+) -> Signal<Option<ReaderMount>> {
     let mut mount = use_signal(|| None::<ReaderMount>);
     // The book the mount above was built for: the core hands the same book back
     // on every tick, so the effect mounts one book once.
@@ -58,6 +61,7 @@ pub(super) fn use_reader_mount(mut slot: Signal<ReaderSlot>) -> Signal<Option<Re
                 mount.set(None);
                 host.close_book();
                 slot.set(ReaderSlot::default());
+                keys.set(ReaderKeys::default());
             }
             return;
         };
@@ -76,6 +80,14 @@ pub(super) fn use_reader_mount(mut slot: Signal<ReaderSlot>) -> Signal<Option<Re
             .open_book(book.bytes.as_slice().to_vec(), ebook_format(book.format))
             .unwrap_or_default();
         let document = reader_book(&book);
+        // The reader's own state opens with the book (design D9): the state the
+        // reader paints and the key router moves, seeded from the book and the
+        // `[reader]` settings before the first frame paints it.
+        keys.set(ReaderKeys::for_book(
+            &document,
+            &frame.settings,
+            ReadingPosition::default(),
+        ));
         opened.set(Some(book.book_id.clone()));
         mount.set(Some(ReaderMount::open(
             document,
@@ -211,6 +223,9 @@ pub(super) struct ReaderWindow {
     slot: Signal<ReaderSlot>,
     /// The book the reader paints.
     mount: Signal<Option<ReaderMount>>,
+    /// The state the reader paints, which the window's key router moves (design
+    /// D9).
+    keys: Signal<ReaderKeys>,
     /// The core link the close reports through, `None` in a tree with no window
     /// behind it — a headless reader test, which reports to no one.
     link: Option<CoreLink>,
@@ -226,6 +241,9 @@ impl ReaderWindow {
         }
         self.slot.set(ReaderSlot::default());
         self.mount.set(None);
+        // The state goes with the book: a window that opens another book seeds a
+        // fresh one, and nothing a closed reader held paints again (design D9).
+        self.keys.set(ReaderKeys::default());
     }
 
     /// Writes the focus mode the reader's focus control asked for, which
@@ -246,9 +264,21 @@ impl ReaderWindow {
 /// handle. The core link joins it when the window has one, so a close reaches
 /// the core's open book. A window that provides nothing leaves the controls
 /// reporting to no one, which is what a headless test paints.
-pub(super) fn provide_reader_window(slot: Signal<ReaderSlot>, mount: Signal<Option<ReaderMount>>) {
+pub(super) fn provide_reader_window(
+    slot: Signal<ReaderSlot>,
+    mount: Signal<Option<ReaderMount>>,
+    keys: Signal<ReaderKeys>,
+) {
     let link = try_consume_context::<CoreLink>();
-    provide_context(ReaderWindow { slot, mount, link });
+    provide_context(ReaderWindow {
+        slot,
+        mount,
+        keys,
+        link,
+    });
+    // The reader paints the state the key router moves (design D9): one value in
+    // the window's own scope, provided to the reader the slot mounts.
+    provide_context(keys);
 }
 
 /// One reader's mount in the Library panel's slot (design D5, D7, D8): the

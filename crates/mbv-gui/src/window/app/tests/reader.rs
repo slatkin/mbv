@@ -20,7 +20,7 @@ use super::super::render::{
 };
 use crate::window::arrangement::GuiArrangement;
 use crate::window::components::reader::{
-    PageBlock, PageDocument, ReaderBook, ReaderMount, ReadingPosition,
+    PageBlock, PageDocument, ReaderBook, ReaderKeys, ReaderMount, ReadingPosition,
 };
 use crate::window::input::f32_from_f64;
 use crate::window::resize::PanelWidths;
@@ -353,14 +353,19 @@ struct WindowProps {
 
 /// A book the reader paints without reading an archive: a container the format
 /// named could not open, which paints its reason.
+fn unreadable_book() -> ReaderBook {
+    ReaderBook::Pages(Arc::new(PageDocument::blocked(
+        "Fixture",
+        PageBlock::Unreadable {
+            detail: "the fixture opens no pages".to_owned(),
+        },
+    )))
+}
+
+/// The mount over [`unreadable_book`].
 fn unreadable_mount() -> ReaderMount {
     ReaderMount::open(
-        ReaderBook::Pages(Arc::new(PageDocument::blocked(
-            "Fixture",
-            PageBlock::Unreadable {
-                detail: "the fixture opens no pages".to_owned(),
-            },
-        ))),
+        unreadable_book(),
         1,
         ReaderSettings::default(),
         ReadingPosition::default(),
@@ -373,7 +378,14 @@ fn window_host(props: WindowProps) -> Element {
     let WindowProps { handle } = props;
     let slot = use_signal(|| OPEN);
     let mount = use_signal(|| Some(unreadable_mount()));
-    provide_reader_window(slot, mount);
+    let keys = use_signal(|| {
+        ReaderKeys::for_book(
+            &unreadable_book(),
+            &ReaderSettings::default(),
+            ReadingPosition::default(),
+        )
+    });
+    provide_reader_window(slot, mount, keys);
     let window = try_consume_context::<ReaderWindow>().expect("the host provides the window");
     handle.borrow_mut().replace(WindowFacts { slot, mount });
     let mut focal = window.clone();

@@ -19,6 +19,7 @@ use std::cmp::Ordering;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use dioxus_html::geometry::PixelsVector2D;
 use dioxus_native::prelude::*;
 use mbv_config::{
     MAX_EPUB_FONT_SIZE_PX, MAX_PAGE_ZOOM_PERCENT, MIN_EPUB_FONT_SIZE_PX, MIN_PAGE_ZOOM_PERCENT,
@@ -32,6 +33,7 @@ use crate::window::input::f32_from_f64;
 mod chapter;
 mod document;
 mod epub_view;
+mod keys;
 mod page_view;
 mod progress;
 mod toc_drawer;
@@ -41,6 +43,7 @@ mod toolbar;
 mod tests;
 
 pub use document::EpubDocument;
+pub use keys::{ReaderKeys, ReaderLayout, ReaderRequest, ScrollStep, route_reader_key};
 pub use page_view::{PageBlock, PageDocument, PageSize};
 pub use progress::{
     PROGRESS_IDLE, ProgressDebounce, ProgressKind, ProgressReport, ReadingPosition, ReadingProgress,
@@ -96,6 +99,16 @@ impl ReaderBook {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.len() == 0
+    }
+
+    /// The key map the book's format reads (design D9): an EPUB's chapter turns
+    /// and reading size, or a page book's page turns, fit, and zoom.
+    #[must_use]
+    pub fn layout(&self) -> ReaderLayout {
+        match self {
+            Self::Epub(_) => ReaderLayout::Epub,
+            Self::Pages(_) => ReaderLayout::Pages,
+        }
     }
 
     /// The book's contents, flattened from the tree its format declares and
@@ -401,19 +414,52 @@ pub fn clamped_zoom(percent: u16) -> u16 {
     percent.clamp(MIN_PAGE_ZOOM_PERCENT, MAX_PAGE_ZOOM_PERCENT)
 }
 
+/// The state a reader opens on (design D5, D7, D9): the book's format and step
+/// count, the `[reader]` settings, and the focus mode the window's slot holds.
+#[must_use]
+fn opened_state(book: &ReaderBook, props: &ReaderProps) -> ReaderKeys {
+    let mut keys = ReaderKeys::for_book(book, &props.settings, open_position(book, props.position));
+    keys.focus = props.focus_mode;
+    keys
+}
+
+/// One scroll of the reading pane a key asked for (design D9): the step is a
+/// fraction of the pane's own height, and Blitz scrolls the pane to the offset
+/// it names, held inside the pane's scroll range.
+fn scroll_by(pane: Option<Event<MountedData>>, step: ScrollStep) {
+    let Some(pane) = pane else {
+        return;
+    };
+    spawn(async move {
+        let (Ok(offset), Ok(rect)) = (pane.get_scroll_offset().await, pane.get_client_rect().await)
+        else {
+            return;
+        };
+        let reached = (offset.y + step.fraction() * rect.size.height).max(0.0);
+        let _ = pane
+            .scroll(
+                PixelsVector2D::new(offset.x, reached),
+                ScrollBehavior::Instant,
+            )
+            .await;
+    });
+}
+
 /// The reader: an EPUB's chapter scrolled vertically, or a PDF's or CBZ's page
 /// turned one at a time, under a toolbar (design D5, D6, D7).
 #[component]
 pub fn Reader(props: ReaderProps) -> Element {
     let book = props.book.clone();
-    let mut position = use_signal(|| open_position(&book, props.position));
-    let mut contents_open = use_signal(|| false);
-    let mut focus = use_signal(|| props.focus_mode);
-    let mut font = use_signal(|| font_size_px(props.settings.epub_font_size_px));
-    let mut theme = use_signal(|| props.settings.epub_theme);
-    let mut fit = use_signal(|| props.settings.page_fit_mode);
-    let mut zoom = use_signal(|| clamped_zoom(props.settings.page_zoom_percent));
+    // The state the reader paints (design D9): one value that the toolbar's
+    // controls and the window's reader key handler both move, so a key and the
+    // pill of the same action never disagree. The window's slot provides it, and
+    // a reader painted alone — a headless test — owns its own.
+    let owned = use_signal(|| opened_state(&book, &props));
+    let mut keys = try_consume_context::<Signal<ReaderKeys>>().unwrap_or(owned);
     let mut viewport = use_signal(|| (0.0_f32, 0.0_f32));
+    // The reading pane's mounted handle, which the scroll keys move and a scroll
+    // event reports the position of (design D8, D9).
+    let mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
     let cache = use_hook(ChapterCache::default);
     // The fraction of the chapter's scroll range the reader sits at, kept off
     // the signal graph: a scroll moves it without re-rendering the chapter
@@ -427,17 +473,18 @@ pub fn Reader(props: ReaderProps) -> Element {
     // keeps the state it moved to.
     let mut seeded = use_signal(|| (props.session_id, props.position, props.settings));
     let reseeded_fraction = Rc::clone(&fraction);
+    let mut reseeded = keys;
     use_effect(move || {
         let now = (props.session_id, props.position, props.settings);
         if *seeded.peek() == now {
             return;
         }
         seeded.set(now);
-        position.set(open_position(&props.book, props.position));
-        font.set(font_size_px(props.settings.epub_font_size_px));
-        theme.set(props.settings.epub_theme);
-        fit.set(props.settings.page_fit_mode);
-        zoom.set(clamped_zoom(props.settings.page_zoom_percent));
+        reseeded.write().reseed(
+            &props.book,
+            &props.settings,
+            open_position(&props.book, props.position),
+        );
         reseeded_fraction.set(0.0);
     });
     let on_progress = props.on_progress;
@@ -457,6 +504,7 @@ pub fn Reader(props: ReaderProps) -> Element {
     let scrolled_report = report.clone();
     let on_scroll = {
         let scrolled = Rc::clone(&fraction);
+        let scrolled_keys = keys;
         move |event: ScrollEvent| {
             let at = scroll_fraction(
                 event.scroll_top(),
@@ -464,7 +512,7 @@ pub fn Reader(props: ReaderProps) -> Element {
                 event.client_height(),
             );
             scrolled.set(at);
-            let Some(spine_idx) = position.peek().spine_idx() else {
+            let Some(spine_idx) = scrolled_keys.peek().position.spine_idx() else {
                 return;
             };
             scrolled_report(
@@ -476,30 +524,21 @@ pub fn Reader(props: ReaderProps) -> Element {
             );
         }
     };
-    let jumped_report = report.clone();
+    let mut jumped_keys = keys;
     let on_jump = EventHandler::new({
+        let book = book.clone();
         let jumped = Rc::clone(&fraction);
-        let spine_len = book.len();
         move |jump: EpubJump| {
-            let spine_idx = turned_chapter(jump.spine_idx, spine_len, ChapterTurn::Jump);
-            position.set(ReadingPosition::chapter(spine_idx));
+            let spine_idx = turned_chapter(jump.spine_idx, book.len(), ChapterTurn::Jump);
+            jumped_keys
+                .write()
+                .jump(ReadingPosition::chapter(spine_idx));
             jumped.set(0.0);
-            jumped_report(ReadingPosition::chapter(spine_idx), ProgressKind::Jump);
         }
     });
-    let turned_report = report.clone();
-    let on_page = EventHandler::new({
-        let page_count = book.len();
-        move |step: i8| {
-            let Some(page_idx) = position.peek().page_index() else {
-                return;
-            };
-            let next = turned_page(page_idx, page_count, step);
-            position.set(ReadingPosition::page(next));
-            turned_report(ReadingPosition::page(next), ProgressKind::Jump);
-        }
-    });
-    let toc_report = report.clone();
+    let mut turned_keys = keys;
+    let on_page = EventHandler::new(move |step: i8| turned_keys.write().turn_page(step));
+    let mut toc_keys = keys;
     let on_toc_jump = EventHandler::new({
         let book = book.clone();
         let jumped = Rc::clone(&fraction);
@@ -514,16 +553,16 @@ pub fn Reader(props: ReaderProps) -> Element {
                     }
                     TocTarget::None => return,
                 };
-            position.set(next);
+            toc_keys.write().jump(next);
             jumped.set(0.0);
-            toc_report(next, ProgressKind::Jump);
         }
     });
     let close = EventHandler::new({
         let book = book.clone();
         let stopped = Rc::clone(&fraction);
+        let closing_keys = keys;
         move |()| {
-            let at = live_position(*position.peek(), stopped.get());
+            let at = live_position(closing_keys.peek().position, stopped.get());
             if let Some(sink) = on_progress {
                 sink.call(progress_of(&book, at, ProgressKind::Close));
             }
@@ -532,34 +571,53 @@ pub fn Reader(props: ReaderProps) -> Element {
             }
         }
     });
+    // What the last key asked of the window (design D9): the key handler writes
+    // the request into the state above, and the reader runs it here — the one
+    // close the toolbar's Back runs, the report its own presses owe its sink, and
+    // the pane the scroll moves — then clears it, so a request runs once.
+    let mut requested = keys;
+    let owed = report;
+    use_effect(move || {
+        let Some(request) = requested.read().request else {
+            return;
+        };
+        requested.write().request = None;
+        match request {
+            ReaderRequest::Close => close.call(()),
+            ReaderRequest::Report => {
+                let position = requested.read().position;
+                owed(position, ProgressKind::Jump);
+            }
+            ReaderRequest::Scroll(step) => scroll_by(mounted.cloned(), step),
+        }
+    });
+    // The focus mode the state holds is the window's too (design D7, D9): the
+    // toolbar's toggle and the `f` key both write the state, and the window reads
+    // each change here, so either path collapses the Queue column and fills the
+    // window.
+    let mut followed = use_signal(|| props.focus_mode);
+    let following = keys;
+    use_effect(move || {
+        let focus = following.read().focus;
+        if *followed.peek() == focus {
+            return;
+        }
+        followed.set(focus);
+        if let Some(sink) = on_focus {
+            sink.call(focus);
+        }
+    });
     let presses = ToolbarPresses {
         close,
-        contents: EventHandler::new(move |()| {
-            let open = *contents_open.peek();
-            contents_open.set(!open);
-        }),
+        contents: EventHandler::new(move |()| keys.write().toggle_contents()),
         focus: EventHandler::new(move |()| {
-            let next = !*focus.peek();
-            focus.set(next);
-            if let Some(sink) = on_focus {
-                sink.call(next);
-            }
+            keys.write().toggle_focus();
         }),
-        font: EventHandler::new(move |step: i8| {
-            let current = *font.peek();
-            font.set(stepped_font(current, step));
-        }),
-        theme: EventHandler::new(move |()| {
-            let current = *theme.peek();
-            theme.set(next_theme(current));
-        }),
+        font: EventHandler::new(move |step: i8| keys.write().font_step(step)),
+        theme: EventHandler::new(move |()| keys.write().cycle_theme()),
         page: on_page,
-        fit: EventHandler::new(move |mode: PageFitMode| fit.set(mode)),
-        zoom: EventHandler::new(move |step: i8| {
-            let current = *zoom.peek();
-            zoom.set(page_view::stepped_zoom(current, step));
-            fit.set(PageFitMode::Custom);
-        }),
+        fit: EventHandler::new(move |mode: PageFitMode| keys.write().fit = mode),
+        zoom: EventHandler::new(move |step: i8| keys.write().zoom_step(step)),
     };
     let on_resize = move |event: Event<ResizeData>| {
         let Ok(border) = event.data().get_border_box_size() else {
@@ -571,13 +629,16 @@ pub fn Reader(props: ReaderProps) -> Element {
         }
         viewport.set(next);
     };
-    let reading = live_position(position(), fraction.get());
+    let mut mounted_pane = mounted;
+    let on_mounted = move |event: Event<MountedData>| mounted_pane.set(Some(event));
+    let state = keys();
+    let reading = live_position(state.position, fraction.get());
     let percent = whole_percent(book.percentage(reading));
     let contents = book.toc();
-    let open_contents = contents_open();
-    let focus_on = focus();
-    let font_px = font();
-    let theme = theme();
+    let open_contents = state.contents_open;
+    let focus_on = state.focus;
+    let font_px = state.font_px;
+    let theme = state.theme;
     let view = ToolbarView {
         title: book.title().to_owned(),
         place: place_label(&book, reading),
@@ -590,8 +651,8 @@ pub fn Reader(props: ReaderProps) -> Element {
             ReaderBook::Pages(document) => FormatControls::Pages {
                 page_idx: reading.page_index().unwrap_or(0),
                 page_count: document.page_count(),
-                fit: fit(),
-                zoom_percent: zoom(),
+                fit: state.fit,
+                zoom_percent: state.zoom_percent,
             },
         },
     };
@@ -617,6 +678,7 @@ pub fn Reader(props: ReaderProps) -> Element {
                 div {
                     class: "reader-scroll",
                     "data-reader-scroll": "",
+                    onmounted: on_mounted,
                     onscroll: on_scroll,
                     div {
                         class: "reader-prose",
@@ -642,9 +704,13 @@ pub fn Reader(props: ReaderProps) -> Element {
                     .page_index()
                     .unwrap_or(0)
                     .min(document.page_count().saturating_sub(1));
-                let scale_bp =
-                    page_view::scale_bp(fit(), zoom(), document.page_size(page_idx), viewport());
-                page_view::page(session_id, page_idx, scale_bp, on_resize)
+                let scale_bp = page_view::scale_bp(
+                    state.fit,
+                    state.zoom_percent,
+                    document.page_size(page_idx),
+                    viewport(),
+                );
+                page_view::page(session_id, page_idx, scale_bp, on_resize, on_mounted)
             }
         }
     };
