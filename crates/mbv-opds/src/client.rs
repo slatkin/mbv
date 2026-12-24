@@ -12,12 +12,16 @@ use std::fmt;
 use std::fs::File;
 use std::io;
 use std::path::Path;
+use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 
 use crate::feed::HrefBase;
 use crate::{OpdsError, OpdsFeed, OpenSearchTemplate, parse_feed, parse_opensearch_template};
+
+#[cfg(test)]
+mod tests;
 
 /// The path an OPDS server answers its root catalog feed at.
 const ROOT_FEED_PATH: &str = "/opds";
@@ -48,6 +52,15 @@ pub struct OpdsClient {
 }
 
 impl OpdsClient {
+    /// The most a connect may take: 5 seconds, the bound every other Service
+    /// in this workspace sets.
+    pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+
+    /// The most one feed, search, description, cover, or `KOSync` request may
+    /// take end to end, body included: 30 seconds, Subsonic's listing bound. A
+    /// book download sets no such total; see [`OpdsClient::download_book`].
+    pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+
     /// A client for one OPDS server. No request is sent until a method is
     /// called.
     #[must_use]
@@ -59,7 +72,11 @@ impl OpdsClient {
             server_url,
             username: username.to_owned(),
             password: password.to_owned(),
-            agent: mbv_net::native_tls_agent(mbv_net::HttpService::Opds, None, None),
+            agent: mbv_net::native_tls_agent(
+                mbv_net::HttpService::Opds,
+                Some(Self::CONNECT_TIMEOUT),
+                Some(Self::REQUEST_TIMEOUT),
+            ),
         }
     }
 
@@ -147,12 +164,29 @@ impl OpdsClient {
 
     /// Streams one book file to `dest`, without holding it in memory.
     ///
+    /// This request carries no total time budget, unlike every other one: a
+    /// book may be hundreds of megabytes over a slow link, and a total limit
+    /// would cut it off mid-download. What bounds it instead is the agent's
+    /// connect timeout, a bounded wait for the response headers, and a bounded
+    /// gap between reads of the body, so a server that accepts a connection and
+    /// then goes quiet still fails the download.
+    ///
     /// # Errors
     ///
     /// Returns the classified transport or authentication failure, and
     /// [`OpdsError::Io`] when `dest` cannot be written.
     pub fn download_book(&self, url: &str, dest: &Path) -> Result<(), OpdsError> {
-        let mut response = self.get(url)?;
+        let mut response = self
+            .get_request(url)
+            .config()
+            .timeout_global(None)
+            .timeout_per_call(None)
+            .timeout_recv_body(None)
+            .timeout_recv_response(Some(Self::REQUEST_TIMEOUT))
+            .timeout_per_read(Some(Self::REQUEST_TIMEOUT))
+            .build()
+            .call()
+            .map_err(|error| transfer_error(&error))?;
         let mut reader = response.body_mut().as_reader();
         let mut file = File::create(dest)?;
         io::copy(&mut reader, &mut file)?;
