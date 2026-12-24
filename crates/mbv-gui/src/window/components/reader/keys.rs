@@ -140,7 +140,7 @@ impl ReaderKeys {
         Self {
             layout: book.layout(),
             steps: book.len(),
-            contents: book.toc().len(),
+            contents: book.toc_len(),
             position,
             contents_open: false,
             focus: false,

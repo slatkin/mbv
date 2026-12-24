@@ -76,6 +76,13 @@ impl EpubDocument {
         &self.toc
     }
 
+    /// How many entries the book's contents hold, nested ones included (design
+    /// D7). A count names no entry, so it copies no title.
+    #[must_use]
+    pub fn toc_len(&self) -> usize {
+        count_entries(&self.toc)
+    }
+
     /// The nodes of the chapter at `spine_idx`.
     ///
     /// # Errors
@@ -109,6 +116,14 @@ impl PartialEq for EpubDocument {
     fn eq(&self, other: &Self) -> bool {
         std::ptr::eq(self, other)
     }
+}
+
+/// The number of entries in `entries`, and of every entry nested under them.
+fn count_entries(entries: &[EpubTocEntry]) -> usize {
+    entries
+        .iter()
+        .map(|entry| 1 + count_entries(&entry.children))
+        .sum()
 }
 
 /// The directory `path` lives in inside the archive, empty at its root.

@@ -122,6 +122,17 @@ impl ReaderBook {
         }
     }
 
+    /// How many entries the book's contents hold (design D7). A count names no
+    /// entry, so it costs no title: a reader whose drawer is shut asks for this
+    /// alone.
+    #[must_use]
+    pub fn toc_len(&self) -> usize {
+        match self {
+            Self::Epub(book) => book.toc_len(),
+            Self::Pages(book) => book.toc_len(),
+        }
+    }
+
     /// How far through the book `position` is (design D8): a chapter's share of
     /// the spine's bytes plus its scroll fraction, or a page's share of the
     /// pages behind it. A position of the other format names nothing this book
@@ -638,8 +649,11 @@ pub fn Reader(props: ReaderProps) -> Element {
     let state = keys();
     let reading = live_position(state.position, fraction.get());
     let percent = whole_percent(book.percentage(reading));
-    let contents = book.toc();
     let open_contents = state.contents_open;
+    let contents_len = book.toc_len();
+    // The entries are built only while the drawer shows them (design D7): the
+    // toolbar asks for the count, which names no entry and copies no title.
+    let contents = (open_contents && contents_len > 0).then(|| book.toc());
     let focus_on = state.focus;
     let font_px = state.font_px;
     let theme = state.theme;
@@ -647,7 +661,7 @@ pub fn Reader(props: ReaderProps) -> Element {
         title: book.title().to_owned(),
         place: place_label(&book, reading),
         percent,
-        contents: contents.len(),
+        contents: contents_len,
         contents_open: open_contents,
         focus: focus_on,
         controls: match &book {
@@ -718,8 +732,7 @@ pub fn Reader(props: ReaderProps) -> Element {
             }
         }
     };
-    let drawer =
-        (open_contents && !contents.is_empty()).then(|| toc_drawer::drawer(&contents, on_toc_jump));
+    let drawer = contents.map(|entries| toc_drawer::drawer(&entries, on_toc_jump));
     rsx! {
         div {
             class: "flex min-h-0 min-w-0 flex-1 flex-col {theme_class(theme)}",

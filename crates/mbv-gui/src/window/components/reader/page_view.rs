@@ -170,6 +170,16 @@ impl PageDocument {
         push_outline(book.outline(), 0, &mut entries);
         entries
     }
+
+    /// How many entries the document's table of contents holds, nested ones
+    /// included (design D7). A count names no entry, so it copies no title.
+    #[must_use]
+    pub fn toc_len(&self) -> usize {
+        match &self.kind {
+            PageKind::Pdf(book) => count_outline(book.outline()),
+            PageKind::Cbz(_) | PageKind::Blocked(_) => 0,
+        }
+    }
 }
 
 impl PartialEq for PageDocument {
@@ -179,6 +189,14 @@ impl PartialEq for PageDocument {
     fn eq(&self, other: &Self) -> bool {
         std::ptr::eq(self, other)
     }
+}
+
+/// The number of entries in `entries`, and of every entry nested under them.
+fn count_outline(entries: &[PdfOutlineEntry]) -> usize {
+    entries
+        .iter()
+        .map(|entry| 1 + count_outline(&entry.children))
+        .sum()
 }
 
 /// Appends the outline `entries` to `out`, `depth` levels deep, and their
