@@ -42,7 +42,7 @@
 
 ## 9. Vocabulary and Full Workspace Verification
 
-- [ ] 9.1 Update `CONTEXT.md` with the new domain terms (`OPDS Service`, `KOSync`, `Ebook Reader`) and ensure `Service` / `Remote Service` / `Services view` definitions include OPDS; verify with `make docs-links`.
+- [x] 9.1 Update `CONTEXT.md` with the new domain terms (`OPDS Service`, `KOSync`, `Ebook Reader`) and ensure `Service` / `Remote Service` / `Services view` definitions include OPDS; verify with `make docs-links`.
 - [ ] 9.2 Run full workspace formatting, lint, test, and line-count gates (`make format && make checks && make test && make check-code-file-lines && make docs-links`) and resolve any failures before handoff.
 
 ## Workflow follow-up
