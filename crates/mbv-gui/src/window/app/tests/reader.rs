@@ -376,7 +376,7 @@ fn window_host(props: WindowProps) -> Element {
     provide_reader_window(slot, mount);
     let window = try_consume_context::<ReaderWindow>().expect("the host provides the window");
     handle.borrow_mut().replace(WindowFacts { slot, mount });
-    let mut focal = window;
+    let mut focal = window.clone();
     let mut closer = window;
     rsx! {
         div {

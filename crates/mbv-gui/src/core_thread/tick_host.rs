@@ -509,6 +509,14 @@ impl ClientTickHost for CoreThread {
                     self.ledger.mark_all_gated();
                     self.core.apply_gui_snapcast_command(command);
                 }
+                CoreInput::Reader(command) => {
+                    // The reader's request (change `add-opds-ebook-reader`,
+                    // design D8): a reported position records against the book
+                    // the reader has open, and a close drops it, so the
+                    // reader section's next build carries the change.
+                    outcome.input_received = true;
+                    self.core.apply_gui_reader_command(command);
+                }
                 CoreInput::Pin(command) => {
                     // A pin request changes the toast stack or the held pin state,
                     // so it marks the gated sections like the other request arms.

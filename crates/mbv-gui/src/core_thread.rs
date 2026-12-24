@@ -88,6 +88,11 @@ pub enum CoreInput {
     /// top bar's Snapcast route and the screen's own controls, applied
     /// through [`GuiCore::apply_gui_snapcast_command`].
     Snapcast(crate::gui_core::GuiSnapcastCommand),
+    /// One reader request (change `add-opds-ebook-reader`, design D8): the
+    /// reading position the reader reports, or the close that drops the book it
+    /// has open. The core applies it through
+    /// [`GuiCore::apply_gui_reader_command`].
+    Reader(crate::gui_core::GuiReaderCommand),
     /// One pin request the window reports (design D10 of `add-gui-pin-window`):
     /// a refusal flashes the host's reason as a warning toast, and an accepted
     /// pin's state is held for the launch-state save and reported to the local

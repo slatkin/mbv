@@ -688,8 +688,13 @@ pub fn launch(
     // flag and this loop presents the frame whose report resolves and measures
     // them.
     let loads = NetLoads::new();
-    let net_provider: Arc<dyn NetProvider> =
-        Arc::new(MbvNetProvider::new(core, events.clone(), loads.clone()));
+    let provider = MbvNetProvider::new(core, events.clone(), loads.clone());
+    // The reader opens the book it paints through the same host this provider
+    // answers `mbv-book://` requests from (design D6 of
+    // `add-opds-ebook-reader`): the window's reader wiring reads it from this
+    // context, so the session the reader paints is the one the net answers.
+    vdom.provide_root_context(provider.book().clone());
+    let net_provider: Arc<dyn NetProvider> = Arc::new(provider);
     vdom.provide_root_context(link.clone());
     vdom.provide_root_context(Arc::clone(&net_provider));
     vdom.provide_root_context(clock);

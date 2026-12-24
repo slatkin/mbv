@@ -39,6 +39,7 @@ use crate::bridge::frame::playback::{
     GuiPlayerControls, GuiPlayhead, GuiQueuePlayback, card_artwork_ref,
 };
 use crate::bridge::frame::queue::{GuiQueue, GuiQueueSummary};
+use crate::bridge::frame::reader::GuiReaderFrame;
 use crate::bridge::frame::settings::GuiSettingsFrame;
 use crate::bridge::frame::snapcast::GuiSnapcastFrame;
 use crate::bridge::frame::speaker::GuiSpeakerControl;
@@ -67,6 +68,10 @@ pub enum Section {
     Settings,
     Playlists,
     Snapcast,
+    /// The reader's own section (change `add-opds-ebook-reader`, design D4). A
+    /// compared section: the reader's commands land on the core and no drain
+    /// names it, so it is built on every tick.
+    Reader,
     /// Every GUI list's marks but the Queue's. A compared section: a press
     /// moves a mark and no drain names it, so it is built on every tick.
     Marks,
@@ -208,6 +213,10 @@ pub struct SectionLedger {
     /// core's run loop, outside the GUI's drain hooks, so this section is
     /// compared like the toast cards: it rebuilds every tick.
     snapcast: Slot<GuiSnapcastFrame>,
+    /// The reader's own section (design D4): the book the reader has open.
+    /// Compared every tick, like the toast cards: the reader's commands write
+    /// the core and no drain names it.
+    reader: Slot<Option<GuiReaderFrame>>,
     /// Every GUI list's marks but the Queue's. Compared every tick, like the
     /// toast cards: a press writes the store and no deadline or drain names it.
     marks: Slot<GuiMarksFrame>,
@@ -251,6 +260,7 @@ impl Default for SectionLedger {
             settings: Slot::default(),
             playlists: Slot::default(),
             snapcast: Slot::default(),
+            reader: Slot::default(),
             marks: Slot::default(),
             playhead: Slot::default(),
             marked: HashSet::new(),
@@ -390,6 +400,7 @@ impl SectionLedger {
         self.settings.release();
         self.playlists.release();
         self.snapcast.release();
+        self.reader.release();
         self.marks.release();
         self.playhead.forget();
         self.playhead_anchor.reset();
@@ -484,6 +495,7 @@ impl SectionLedger {
         self.playhead_anchor
             .sample(&mut self.playhead, &playback, queue, now);
         self.snapcast.adopt(snapcast);
+        self.reader.adopt(core.gui_reader_frame());
         self.adopt_marked_gated(core, &marked);
         // The marks section (every GUI list but the Queue): the store drops a
         // mark whose row the window no longer paints, so a refresh or a closed
@@ -583,6 +595,7 @@ impl SectionLedger {
             settings: self.settings.take(),
             playlists: self.playlists.take(),
             snapcast: self.snapcast.take(),
+            reader: self.reader.take(),
             marks: self.marks.take(),
             playhead: self.playhead.take(),
         };

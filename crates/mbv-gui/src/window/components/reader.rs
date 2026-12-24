@@ -419,6 +419,27 @@ pub fn Reader(props: ReaderProps) -> Element {
     // the signal graph: a scroll moves it without re-rendering the chapter
     // (design D8), and the toolbar paints the value as of its last render.
     let fraction = use_hook(|| Rc::new(Cell::new(0.0_f64)));
+    // The props re-seed the reader when the book they name changes (design D5,
+    // D8): the position the core settled after the mount — a `KOSync`
+    // reconciliation — or a second book opened without a close replaces where
+    // the reader opens, and the `[reader]` settings it paints with. The
+    // reader's own moves never reach the props, so a scroll or a page turn
+    // keeps the state it moved to.
+    let mut seeded = use_signal(|| (props.session_id, props.position, props.settings));
+    let reseeded_fraction = Rc::clone(&fraction);
+    use_effect(move || {
+        let now = (props.session_id, props.position, props.settings);
+        if *seeded.peek() == now {
+            return;
+        }
+        seeded.set(now);
+        position.set(open_position(&props.book, props.position));
+        font.set(font_size_px(props.settings.epub_font_size_px));
+        theme.set(props.settings.epub_theme);
+        fit.set(props.settings.page_fit_mode);
+        zoom.set(clamped_zoom(props.settings.page_zoom_percent));
+        reseeded_fraction.set(0.0);
+    });
     let on_progress = props.on_progress;
     let on_close = props.on_close;
     let on_focus = props.on_focus;

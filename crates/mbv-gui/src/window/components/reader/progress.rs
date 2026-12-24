@@ -193,6 +193,14 @@ impl ProgressDebounce {
         self.pending.is_some()
     }
 
+    /// The idle timer the waiting position rides, `None` while nothing waits:
+    /// the window consumes the timer's id when it lands and takes what the wait
+    /// owed through [`ProgressDebounce::due`].
+    #[must_use]
+    pub fn armed(&self) -> Option<TimerId> {
+        self.armed
+    }
+
     /// Cancels the idle timer a wait rode, so a superseded wait reports
     /// nothing.
     fn cancel(&mut self, clock: &dyn Clock) {

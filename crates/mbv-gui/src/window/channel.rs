@@ -24,7 +24,7 @@ use crate::bridge::playlists::GuiPlaylistsCommand;
 use crate::bridge::sections::GuiSectionBatch;
 use crate::bridge::settings::GuiSettingsCommand;
 use crate::core_thread::CoreInput;
-use crate::gui_core::{GuiPinCommand, GuiSnapcastCommand};
+use crate::gui_core::{GuiPinCommand, GuiReaderCommand, GuiSnapcastCommand};
 use crate::window::clock::TimerId;
 use crate::window::net::ArtEvent;
 
@@ -185,6 +185,12 @@ impl CoreLink {
     /// the top bar's Snapcast route sends.
     pub fn snapcast(&self, command: GuiSnapcastCommand) {
         self.push(CoreInput::Snapcast(command), "snapcast");
+    }
+
+    /// The `reader` command (design D8 of `add-opds-ebook-reader`): one reading
+    /// position the reader reported, or the close that drops the open book.
+    pub fn reader(&self, command: GuiReaderCommand) {
+        self.push(CoreInput::Reader(command), "reader");
     }
 
     /// One neutral list act (design D7 of `gui-component-architecture`): the

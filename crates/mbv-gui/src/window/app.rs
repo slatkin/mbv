@@ -362,7 +362,7 @@ pub fn App() -> Element {
     let snapcast_open = sections.snapcast.read().screen_open;
     // The reader's place in the Library panel's slot (design D7 of
     // `add-opds-ebook-reader`): the window's own state, which the Read action
-    // writes once the reader tree lands (task 8.2). Settings, Playlists, and
+    // writes as it opens a book. Settings, Playlists, and
     // Snapcast come first, so a screen that opens over the row closes the
     // reader and drops its focus: closing that screen never strands the window
     // with the Queue hidden.
@@ -381,7 +381,7 @@ pub fn App() -> Element {
         .yielded(settings_open || playlists_open || snapcast_open);
     // The reader's mount (design D5 of `add-opds-ebook-reader`), which the Read
     // action fills as it opens a book: none open keeps the slot's own box.
-    let reader_mount = use_reader_mount();
+    let reader_mount = use_reader_mount(reader_slot);
     reader_wiring::provide_reader_window(reader_slot, reader_mount);
     // The one screen that takes the Library panel's slot.
     let slot = slot_screen(playlists_open, snapcast_open, reader);

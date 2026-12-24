@@ -14,6 +14,7 @@ mod gui_client_state;
 mod gui_library;
 mod gui_pin;
 mod gui_playlists;
+mod gui_reader;
 mod gui_settings;
 mod gui_snapcast;
 mod input;
@@ -70,6 +71,7 @@ pub use self::gui_playlists::{
     GuiOpenPlaylistProjection, GuiPlaylistItemProjection, GuiPlaylistRowProjection,
     GuiPlaylistsCommand, GuiPlaylistsProjection, rename_field_key,
 };
+pub use self::gui_reader::GuiReaderCommand;
 pub(crate) use self::gui_settings::is_gui_panel_row;
 pub(crate) use self::gui_settings::snapcast_state_label;
 pub use self::gui_settings::{

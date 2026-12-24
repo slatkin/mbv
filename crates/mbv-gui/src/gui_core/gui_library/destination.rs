@@ -105,15 +105,30 @@ impl GuiCore {
     /// `add-opds-ebook-reader`, design D4): the format the press read becomes
     /// the book's pick, so the selector that follows paints what the next Read
     /// opens. A book the feed on display no longer holds opens nothing, as a
-    /// stale frame's action must. The reader screen arrives with tasks 8.x,
-    /// which mount the downloaded book from here.
+    /// stale frame's action must. The press then opens the book itself (design
+    /// D4): the core downloads it, and the window mounts the reader for it.
     fn open_gui_opds_book(&mut self, id: &str, format: mbv_opds::BookFormat) {
         let held = self
             .app
             .opds_browse_feed()
             .is_some_and(|feed| feed.books.iter().any(|book| book.id == id));
-        if held {
-            self.gui.set_opds_format(id, format);
+        if !held {
+            return;
+        }
+        self.gui.set_opds_format(id, format);
+        // The book the reader paints (design D4): the core downloads it into
+        // the book cache and holds its bytes, and the reader section carries
+        // them to the window's mount. A download that fails leaves the reader
+        // where it is, so the frame reports the failure instead of blanking a
+        // book the window already shows.
+        if let Err(error) = self.app.open_opds_reader_book(id, format) {
+            tracing::warn!(
+                name: "opds.reader.open.failed",
+                target: "opds",
+                book_id = id,
+                error = %error,
+                "could not open the OPDS book for reading"
+            );
         }
     }
 

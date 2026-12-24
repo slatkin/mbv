@@ -20,9 +20,9 @@ use crate::window::components::panel::{
     DividerName, DividerSide, LibraryPlaybackPanel, Panel, PanelDivider, rail,
 };
 use crate::window::components::playlists::PlaylistsScreen;
-use crate::window::components::reader::{Reader, ReaderMount};
+use crate::window::components::reader::ReaderMount;
 
-use super::reader_wiring::ReaderWindow;
+use super::reader_wiring::ReaderHost;
 use crate::window::components::snapcast::SnapcastScreen;
 use crate::window::layout::height_resize;
 use crate::window::resize::{PanelWidths, PanelWidthsStore};
@@ -313,40 +313,18 @@ pub(super) fn library_column(
 }
 
 /// The reader's mount in the Library panel's slot (design D5 of
-/// `add-opds-ebook-reader`): one chapter of the book the window has open, and
-/// nothing while it has opened none.
+/// `add-opds-ebook-reader`): one chapter or page of the book the window has
+/// open, and nothing while it has opened none.
+///
+/// The book the core opened becomes the mount the reader paints, and the
+/// reader's own controls write the window's two facts (design D7) and report
+/// the positions it reaches (design D8), so the host owns both.
 fn reader_pane(mount: Option<ReaderMount>) -> Element {
-    let Some(ReaderMount {
-        book: Some(book),
-        session_id,
-        settings,
-        position,
-    }) = mount
-    else {
+    let Some(mount) = mount else {
         return rsx! {};
     };
-    // The reader's own controls write the window's two facts (design D7): the
-    // Back control closes the reader and the focus control flips the slot. A
-    // tree with no window behind it — a headless reader test paints none —
-    // reports to no one.
-    let window = try_consume_context::<ReaderWindow>();
-    let on_close = window.map(|window| {
-        let mut window = window;
-        EventHandler::new(move |()| window.close())
-    });
-    let on_focus = window.map(|window| {
-        let mut window = window;
-        EventHandler::new(move |focus: bool| window.set_focus(focus))
-    });
     rsx! {
-        Reader {
-            book,
-            session_id,
-            settings,
-            position,
-            on_close,
-            on_focus,
-        }
+        ReaderHost { mount }
     }
 }
 

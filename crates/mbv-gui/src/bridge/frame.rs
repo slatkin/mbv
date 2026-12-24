@@ -15,6 +15,7 @@ pub mod overlay;
 pub mod playback;
 pub mod playlists;
 pub mod queue;
+pub mod reader;
 pub mod settings;
 pub mod snapcast;
 pub mod speaker;

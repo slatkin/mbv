@@ -8,7 +8,8 @@
 //! file, and a Service replacement or removal purges the directories themselves
 //! and clears this state.
 
-use mbv_opds::{BookCache, KosyncProgress, LocalProgress, ReadingProgressStore};
+use mbv_opds::{BookCache, BookFormat, KosyncProgress, LocalProgress, ReadingProgressStore};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// How long one reading-progress update waits for the next before it is
@@ -30,6 +31,79 @@ pub(in crate::app) struct OpdsLibraryState {
     pub(in crate::app) progress: Option<ReadingProgressStore>,
     /// The progress updates one reading has produced and not yet uploaded.
     pub(in crate::app) uploads: OpdsKosyncUploads,
+    /// The book the reader has open, `None` while the window has opened none
+    /// (design D4).
+    pub(in crate::app) reader: Option<OpdsReaderBook>,
+}
+
+/// The book the reader has open (design D4): the identity its reading progress
+/// is recorded under, the title the toolbar paints, the format its bytes open
+/// as, and the bytes themselves.
+#[derive(Debug, Clone)]
+pub struct OpdsReaderBook {
+    /// The book's stable catalog id.
+    pub book_id: String,
+    /// The title the reader's toolbar paints.
+    pub title: String,
+    /// The format the bytes open as.
+    pub format: BookFormat,
+    /// The container's bytes, one shared handle so a projection clones a
+    /// pointer and never a book.
+    pub bytes: Arc<Vec<u8>>,
+    /// The `KOReader` partial MD5 of the bytes: the document identity the
+    /// progress record and its `KOSync` upload carry (design D8).
+    pub partial_md5: String,
+}
+
+/// Where a reader is, as its progress record stores it (design D8): the EPUB
+/// spine document and its scroll fraction, or the PDF or CBZ page.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum OpdsReadingPosition {
+    /// An EPUB: the document in the reading order, and how far through its
+    /// scroll range the reader sits.
+    Chapter {
+        /// The index of the chapter in the spine.
+        spine_idx: usize,
+        /// How far through the chapter's scroll range, `0.0` to `1.0`.
+        scroll_fraction: f64,
+    },
+    /// A PDF or CBZ: the page in the document's order.
+    Page {
+        /// The index of the page in the document's order.
+        page_idx: usize,
+    },
+}
+
+impl OpdsReadingPosition {
+    /// The spine document this position names, `None` for a page position.
+    #[must_use]
+    pub fn spine_idx(self) -> Option<u64> {
+        match self {
+            Self::Chapter { spine_idx, .. } => Some(spine_idx as u64),
+            Self::Page { .. } => None,
+        }
+    }
+
+    /// How far through the spine document this position sits, `None` for a
+    /// page position.
+    #[must_use]
+    pub fn scroll_fraction(self) -> Option<f64> {
+        match self {
+            Self::Chapter {
+                scroll_fraction, ..
+            } => Some(scroll_fraction),
+            Self::Page { .. } => None,
+        }
+    }
+
+    /// The page this position names, `None` for a chapter position.
+    #[must_use]
+    pub fn page_index(self) -> Option<u64> {
+        match self {
+            Self::Chapter { .. } => None,
+            Self::Page { page_idx } => Some(page_idx as u64),
+        }
+    }
 }
 
 impl OpdsLibraryState {
