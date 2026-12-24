@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::UNIX_EPOCH;
 
+use crate::atomic::{TEMPORARY_SUFFIX, temporary_path, write_atomically};
 use crate::{BookFormat, OpdsError};
 
 /// The budget a caller naming none gets: 512 MiB.
@@ -16,10 +17,6 @@ pub const DEFAULT_BOOK_CACHE_BYTES: u64 = 512 * 1024 * 1024;
 /// The most key characters a cache file name keeps, leaving room for the
 /// format suffix inside a filesystem's 255-byte name limit.
 const MAX_KEY_CHARS: usize = 128;
-
-/// What the file a book is written to before it replaces the cached one ends
-/// in: a sibling of the real path, so the rename that publishes it is atomic.
-const TEMPORARY_SUFFIX: &str = ".tmp";
 
 /// Downloaded book files under one directory, holding at most `budget_bytes`
 /// of them.
@@ -84,15 +81,7 @@ impl BookCache {
             std::fs::create_dir_all(parent)?;
         }
         write_atomically(&path, data)?;
-        let name = file_name(key, format);
-        // Taking the index once, across both the stamp and the eviction it
-        // rules, keeps two writes over the budget from each deleting the file
-        // the other just returned. The book's own bytes are already on disk, so
-        // the download itself stays outside the lock.
-        let mut usage = self.usage();
-        usage.touch(&name);
-        self.evict(&usage.stamps, &name)?;
-        Ok(path)
+        self.record_write(path, &file_name(key, format))
     }
 
     /// Moves a file already on disk into the cache and returns the file it
@@ -124,14 +113,7 @@ impl BookCache {
             std::fs::create_dir_all(parent)?;
         }
         move_into_place(source, &path)?;
-        let name = file_name(key, format);
-        // The index is taken once across both the stamp and the eviction it
-        // rules, as [`BookCache::put`] does: the bytes are already on disk, so
-        // the move itself stays outside the lock.
-        let mut usage = self.usage();
-        usage.touch(&name);
-        self.evict(&usage.stamps, &name)?;
-        Ok(path)
+        self.record_write(path, &file_name(key, format))
     }
 
     /// The file holding this book, when the cache has it, counted as an access
@@ -178,6 +160,20 @@ impl BookCache {
     /// The file this book and format name inside the cache root.
     fn path(&self, key: &str, format: BookFormat) -> PathBuf {
         self.root.join(file_name(key, format))
+    }
+
+    /// Records a write that landed in `path` under the cache file `name` and
+    /// evicts down to the budget, never removing the file it just published.
+    ///
+    /// The index is taken once across both the stamp and the eviction it rules,
+    /// so two writes over the budget cannot each delete the file the other just
+    /// returned. The bytes are already on disk, so the write itself stays
+    /// outside the lock.
+    fn record_write(&self, path: PathBuf, name: &str) -> Result<PathBuf, OpdsError> {
+        let mut usage = self.usage();
+        usage.touch(name);
+        self.evict(&usage.stamps, name)?;
+        Ok(path)
     }
 
     /// Dates every file already in the directory by its modification time, so a
@@ -338,29 +334,6 @@ fn move_into_place(source: &Path, path: &Path) -> Result<(), OpdsError> {
             Err(OpdsError::Io(error))
         }
     }
-}
-
-/// Writes `data` to `path` through a sibling temp file and renames it over the
-/// real one, so a reader sees the previous book or the whole new one, never half
-/// a download.
-fn write_atomically(path: &Path, data: &[u8]) -> Result<(), OpdsError> {
-    let temporary = temporary_path(path);
-    let written = std::fs::write(&temporary, data).and_then(|()| std::fs::rename(&temporary, path));
-    match written {
-        Ok(()) => Ok(()),
-        Err(error) => {
-            let _ = std::fs::remove_file(&temporary);
-            Err(OpdsError::Io(error))
-        }
-    }
-}
-
-/// The path a book is written to before it replaces the cached one: a sibling
-/// file, so the rename within the directory is atomic.
-fn temporary_path(path: &Path) -> PathBuf {
-    let mut name = path.file_name().unwrap_or_default().to_os_string();
-    name.push(TEMPORARY_SUFFIX);
-    path.with_file_name(name)
 }
 
 /// The cache file name a book key and format resolve to.

@@ -1,6 +1,7 @@
 //! OPDS catalog client: feed acquisition, Atom parsing, pagination, downloads,
 //! the local book cache, and reading-progress persistence.
 
+mod atomic;
 mod cache;
 mod client;
 mod error;

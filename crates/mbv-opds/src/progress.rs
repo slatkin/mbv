@@ -9,6 +9,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
+use crate::atomic::write_atomically;
 use crate::{BookFormat, KosyncProgress, OpdsError};
 
 /// The document layout this build writes.
@@ -188,10 +189,7 @@ impl ReadingProgressStore {
         if let Some(parent) = self.path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let temporary = temporary_path(&self.path);
-        std::fs::write(&temporary, body)?;
-        std::fs::rename(&temporary, &self.path)?;
-        Ok(())
+        write_atomically(&self.path, body.as_bytes())
     }
 
     /// The records, taken back from a panic that poisoned them: the document on
@@ -235,14 +233,6 @@ fn load(path: &Path) -> Result<BTreeMap<String, LocalProgress>, OpdsError> {
         );
     }
     Ok(document.books)
-}
-
-/// The path a document is written to before it replaces the real one: a sibling
-/// file, so the rename within the directory is atomic.
-fn temporary_path(path: &Path) -> PathBuf {
-    let mut name = path.file_name().unwrap_or_default().to_os_string();
-    name.push(".tmp");
-    path.with_file_name(name)
 }
 
 /// The document key of one book in one format.
