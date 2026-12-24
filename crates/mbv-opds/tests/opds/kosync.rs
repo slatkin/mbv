@@ -8,6 +8,7 @@ use mbv_net::mock_http::MockHttp;
 use mbv_opds::{KosyncProgress, KosyncStatus, OpdsClient, koreader_partial_md5};
 use rstest::rstest;
 
+use super::client::{BASIC_USER_SECRET, authorization_value};
 use super::{error_kind, remove_dir, temp_dir};
 
 /// A URL that never leaves the process: the mock transport ignores it, but it
@@ -114,6 +115,10 @@ fn progress_is_read_for_a_document() {
         })
     );
     assert!(http.requests()[0].starts_with("GET /kosync/syncs/progress/9e107d9d HTTP/1.1"));
+    assert_eq!(
+        authorization_value(&http.requests()[0]),
+        Some(BASIC_USER_SECRET)
+    );
 }
 
 #[test]
@@ -149,6 +154,10 @@ fn progress_is_uploaded_as_json() {
     assert!(request.contains(r#""document":"9e107d9d""#));
     assert!(request.contains(r#""progress":"mbv:epub:5:3500""#));
     assert!(request.contains(r#""percentage":0.42"#));
+    assert_eq!(
+        authorization_value(&http.requests()[0]),
+        Some(BASIC_USER_SECRET)
+    );
 }
 
 #[rstest]

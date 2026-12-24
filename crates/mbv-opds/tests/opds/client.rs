@@ -14,7 +14,7 @@ use super::{atom, error_kind, navigation_feed, remove_dir, temp_dir};
 const TEST_URL: &str = "http://127.0.0.1:1";
 
 /// The `Authorization` header value RFC 7617 derives from `user:secret`.
-const BASIC_USER_SECRET: &str = "Basic dXNlcjpzZWNyZXQ=";
+pub(super) const BASIC_USER_SECRET: &str = "Basic dXNlcjpzZWNyZXQ=";
 
 fn client() -> OpdsClient {
     OpdsClient::new(TEST_URL, "user", "secret")
@@ -28,7 +28,7 @@ fn mock_client() -> (OpdsClient, MockHttp) {
 
 /// The `Authorization` header value of one request's wire text. The header name
 /// is compared case-insensitively, the value exactly.
-fn authorization_value(wire: &str) -> Option<&str> {
+pub(super) fn authorization_value(wire: &str) -> Option<&str> {
     wire.lines().find_map(|line| {
         let (name, value) = line.split_once(':')?;
         name.trim()
