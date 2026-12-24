@@ -8,16 +8,14 @@
 //! document raises: the fit tests call [`scale_bp`] with the viewport a window
 //! would report, and the painted page stays at the `[reader]` zoom.
 
-use std::sync::Arc;
-
 use blitz_dom::Document as _;
 use mbv_config::{PageFitMode, ReaderSettings};
 
 use super::super::page_view::{PageSize, scale_bp, stepped_zoom};
 use super::super::{OpdsReadingPosition, PageBlock, PageDocument, turned_page, whole_percent};
 use super::{
-    SESSION, attribute, built, click, comic_props, harnessed, painted, pdf_props, text,
-    two_page_pdf,
+    SESSION, attribute, built, click, comic_props, harnessed, pages_props, painted, pdf_props,
+    text, two_page_pdf,
 };
 
 /// US Letter's natural size, in points.
@@ -182,11 +180,16 @@ fn a_zoom_press_holds_the_custom_fit() {
     );
 }
 
-/// Contract (design D6): an encrypted PDF paints the reason and no page viewer,
-/// so the reader never shows an empty page for a book it cannot open.
+/// Contract (design D6): a PDF the book host could not open paints the reason
+/// and no page viewer, so the reader never shows an empty page for a book it
+/// cannot open.
 #[test]
 fn an_encrypted_pdf_paints_its_reason_instead_of_a_page() {
-    let doc = built(pdf_props(&super::encrypted_pdf(), settings()));
+    let block = PageBlock::Encrypted;
+    let doc = built(pages_props(
+        PageDocument::blocked("Fixture", block),
+        settings(),
+    ));
     assert_eq!(painted(&doc, "[data-reader-error]"), 1);
     assert_eq!(
         painted(&doc, "[data-reader-pages]"),
@@ -196,10 +199,6 @@ fn an_encrypted_pdf_paints_its_reason_instead_of_a_page() {
     assert!(
         text(&doc, "[data-reader-error]").contains("password"),
         "the reader painted no reason a reader could act on"
-    );
-    assert_eq!(
-        PageDocument::open_pdf(Arc::new(super::encrypted_pdf()), "Fixture").block(),
-        Some(&PageBlock::Encrypted)
     );
 }
 

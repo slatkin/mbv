@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use dioxus_native::prelude::*;
 use mbv_config::{MAX_PAGE_ZOOM_PERCENT, MIN_PAGE_ZOOM_PERCENT, PageFitMode};
-use mbv_ebook::{CbzBook, EbookError, PdfBook, PdfOutlineEntry};
+use mbv_ebook::{CbzBook, PdfBook, PdfOutlineEntry};
 use num_traits::ToPrimitive as _;
 
 use crate::book::page_url;
@@ -83,42 +83,25 @@ pub struct PageDocument {
 #[derive(Debug)]
 enum PageKind {
     /// A PDF: the page sizes and the outline read when it opened.
-    Pdf(PdfBook),
+    Pdf(Arc<PdfBook>),
     /// A comic archive: its pages, in the order the reader turns them.
-    Cbz(CbzBook),
+    Cbz(Arc<CbzBook>),
     /// A container whose pages cannot show, and why.
     Blocked(PageBlock),
 }
 
 impl PageDocument {
-    /// `bytes` as a PDF under `title`.
-    ///
-    /// A password-protected document opens as [`PageBlock::Encrypted`] and a
-    /// document that does not parse as [`PageBlock::Unreadable`], so the reader
-    /// paints the reason in place of the page viewer.
+    /// The PDF the book host parsed, under `title`.
     #[must_use]
-    pub fn open_pdf(bytes: Arc<Vec<u8>>, title: &str) -> Self {
-        let kind = match PdfBook::open(bytes) {
-            Ok(book) => PageKind::Pdf(book),
-            Err(EbookError::EncryptedPdf) => PageKind::Blocked(PageBlock::Encrypted),
-            Err(error) => PageKind::Blocked(PageBlock::Unreadable {
-                detail: error.to_string(),
-            }),
-        };
-        Self::with_kind(title, kind)
+    pub fn pdf(book: Arc<PdfBook>, title: &str) -> Self {
+        Self::with_kind(title, PageKind::Pdf(book))
     }
 
-    /// `bytes` as a comic archive under `title`, whose pages are its images in
-    /// the order the archive stores them.
+    /// The comic archive the book host parsed, under `title`: its pages are the
+    /// archive's images, in the order it stores them.
     #[must_use]
-    pub fn open_cbz(bytes: &[u8], title: &str) -> Self {
-        let kind = match CbzBook::open(bytes) {
-            Ok(book) => PageKind::Cbz(book),
-            Err(error) => PageKind::Blocked(PageBlock::Unreadable {
-                detail: error.to_string(),
-            }),
-        };
-        Self::with_kind(title, kind)
+    pub fn cbz(book: Arc<CbzBook>, title: &str) -> Self {
+        Self::with_kind(title, PageKind::Cbz(book))
     }
 
     /// A page book whose pages cannot show, with the reason the reader paints.

@@ -181,95 +181,120 @@ struct PageKey {
     scale_bp: u32,
 }
 
+/// The container the host parsed when it opened a book (D6): the window builds
+/// its reader's document from it, so no archive is read twice.
+#[derive(Debug, Clone)]
+pub enum ParsedBook {
+    /// An EPUB: its manifest, its spine, and the resources it names.
+    Epub(Arc<EpubBook>),
+    /// A comic archive: its pages, in the order a reader turns them.
+    Cbz(Arc<CbzBook>),
+    /// A PDF: its page sizes and outline, rasterized on demand.
+    Pdf(Arc<PdfBook>),
+}
+
+impl ParsedBook {
+    /// Reads `bytes` as a book of `format`.
+    fn open(bytes: Arc<Vec<u8>>, format: BookFormat) -> Result<Self, EbookError> {
+        Ok(match format {
+            BookFormat::Epub => Self::Epub(Arc::new(EpubBook::open(&bytes)?)),
+            BookFormat::Cbz => Self::Cbz(Arc::new(CbzBook::open(&bytes)?)),
+            BookFormat::Pdf => Self::Pdf(Arc::new(PdfBook::open(bytes)?)),
+        })
+    }
+}
+
+/// The book the host just opened (D6): the session every `mbv-book://` URL of
+/// it carries, and the container it parsed for the reader that paints it.
+#[derive(Debug, Clone)]
+pub struct OpenedBook {
+    /// The `mbv-book://` session the book answers on.
+    pub session_id: u64,
+    /// The container the host parsed.
+    pub book: ParsedBook,
+}
+
 /// The book the host holds open: the bytes every read takes, and the structure
-/// read from them once.
+/// parsed from them once.
 struct OpenBook {
     /// The container's own bytes, shared with the reader that paints the book.
     bytes: Arc<Vec<u8>>,
-    /// The format reader the bytes opened as.
-    kind: OpenKind,
-}
-
-/// An open book's format reader: the container read once, and the rasterizer
-/// that reads the same bytes again for every page.
-enum OpenKind {
-    /// An EPUB: its manifest and spine, and a ZIP to read resources from.
-    Epub(EpubBook),
-    /// A comic archive: its pages, in the order a reader turns them.
-    Cbz(CbzBook),
-    /// A PDF: its page sizes and outline, rasterized on demand.
-    Pdf(PdfBook),
+    /// The parsed container, shared with the reader as well.
+    parsed: ParsedBook,
 }
 
 impl OpenBook {
-    /// Opens `bytes` as a book of `format`.
-    fn open(bytes: Arc<Vec<u8>>, format: BookFormat) -> Result<Self, EbookError> {
-        let kind = match format {
-            BookFormat::Epub => OpenKind::Epub(EpubBook::open(&bytes)?),
-            BookFormat::Cbz => OpenKind::Cbz(CbzBook::open(&bytes)?),
-            BookFormat::Pdf => OpenKind::Pdf(PdfBook::open(Arc::clone(&bytes))?),
-        };
-        Ok(Self { bytes, kind })
+    /// Opens `bytes` as a book of `format`, answering the container it parsed
+    /// for the reader that paints it.
+    fn open(bytes: Arc<Vec<u8>>, format: BookFormat) -> Result<(Self, ParsedBook), EbookError> {
+        let parsed = ParsedBook::open(Arc::clone(&bytes), format)?;
+        Ok((
+            Self {
+                bytes,
+                parsed: parsed.clone(),
+            },
+            parsed,
+        ))
     }
 
     /// The bytes of the resource at `path`, `None` when the container holds no
     /// such entry or the format has no resources to name.
     fn resource(&self, path: &str) -> Option<Bytes> {
-        let bytes = match &self.kind {
-            OpenKind::Epub(book) => book.read_resource(&self.bytes, path).ok()?,
+        let bytes = match &self.parsed {
+            ParsedBook::Epub(book) => book.read_resource(&self.bytes, path).ok()?,
             // A comic's resources are its page images, named by their path in
             // the archive.
-            OpenKind::Cbz(book) => {
+            ParsedBook::Cbz(book) => {
                 let page_idx = book.pages.iter().position(|page| page.path == path)?;
                 book.read_page(&self.bytes, page_idx).ok()?
             }
-            OpenKind::Pdf(_) => return None,
+            ParsedBook::Pdf(_) => return None,
         };
         Some(Bytes::from(bytes))
     }
 
     /// The cache key the page at `page_idx` is held under at `scale_bp`.
     fn page_key(&self, page_idx: usize, scale_bp: u32) -> PageKey {
-        match &self.kind {
+        match &self.parsed {
             // A comic page is the archive's own image, so its bytes do not
             // depend on the zoom: keying it by scale would split one page into
             // as many entries as the reader passed zooms.
-            OpenKind::Cbz(_) => PageKey {
+            ParsedBook::Cbz(_) => PageKey {
                 page_idx,
                 scale_bp: 0,
             },
-            OpenKind::Epub(_) | OpenKind::Pdf(_) => PageKey { page_idx, scale_bp },
+            ParsedBook::Epub(_) | ParsedBook::Pdf(_) => PageKey { page_idx, scale_bp },
         }
     }
 
     /// The bytes of the page at `page_idx`: a PDF page rasterized at
     /// `scale_bp`, a comic page as the archive stores it.
     fn page(&self, page_idx: usize, scale_bp: u32) -> Option<Bytes> {
-        match &self.kind {
-            OpenKind::Pdf(book) => {
+        match &self.parsed {
+            ParsedBook::Pdf(book) => {
                 let page = *book.pages.get(page_idx)?;
                 let png = book
                     .render_page_png(page_idx, page_scale(page, scale_bp))
                     .ok()?;
                 Some(Bytes::from(png))
             }
-            OpenKind::Cbz(book) => Some(Bytes::from(book.read_page(&self.bytes, page_idx).ok()?)),
-            OpenKind::Epub(_) => None,
+            ParsedBook::Cbz(book) => Some(Bytes::from(book.read_page(&self.bytes, page_idx).ok()?)),
+            ParsedBook::Epub(_) => None,
         }
     }
 
     /// Whether the format rasterizes its pages, which is what makes an adjacent
     /// page worth rendering before the reader asks for it (D6).
     fn rasterizes(&self) -> bool {
-        matches!(self.kind, OpenKind::Pdf(_))
+        matches!(self.parsed, ParsedBook::Pdf(_))
     }
 
     /// The number of pages the book holds.
     fn page_count(&self) -> usize {
-        match &self.kind {
-            OpenKind::Epub(_) => 0,
-            OpenKind::Cbz(book) => book.page_count(),
-            OpenKind::Pdf(book) => book.page_count(),
+        match &self.parsed {
+            ParsedBook::Epub(_) => 0,
+            ParsedBook::Cbz(book) => book.page_count(),
+            ParsedBook::Pdf(book) => book.page_count(),
         }
     }
 }
@@ -304,14 +329,14 @@ impl HostState {
 /// One request the host's thread answers.
 enum BookRequest {
     /// Open `bytes` as a book of `format`, answering the session id it answers
-    /// under.
+    /// under and the container it parsed.
     Open {
         /// The container's bytes.
         bytes: Arc<Vec<u8>>,
         /// The format those bytes open as.
         format: BookFormat,
         /// The edge the open's outcome travels through.
-        reply: Sender<Result<u64, EbookError>>,
+        reply: Sender<Result<OpenedBook, EbookError>>,
     },
     /// Close the open book, so its session answers no more.
     Close,
@@ -427,13 +452,16 @@ impl Worker {
     /// Opens `bytes` as `format`, under a session id larger than every one
     /// handed out before: the new book answers, and nothing cached for the book
     /// it replaces survives.
-    fn open(&mut self, bytes: Arc<Vec<u8>>, format: BookFormat) -> Result<u64, EbookError> {
-        let book = OpenBook::open(bytes, format)?;
+    fn open(&mut self, bytes: Arc<Vec<u8>>, format: BookFormat) -> Result<OpenedBook, EbookError> {
+        let (book, parsed) = OpenBook::open(bytes, format)?;
         self.book = Some(book);
         self.opened += 1;
         self.session_id = self.opened;
         self.forget();
-        Ok(self.session_id)
+        Ok(OpenedBook {
+            session_id: self.session_id,
+            book: parsed,
+        })
     }
 
     /// Closes the open book, so every request naming its session answers empty.
@@ -618,8 +646,12 @@ impl BookResourceHost {
     }
 
     /// Opens `bytes` as a book of `format`, answering the session id its URLs
-    /// carry.
-    pub fn open_book(&self, bytes: Arc<Vec<u8>>, format: BookFormat) -> Result<u64, EbookError> {
+    /// carry and the container the host parsed for the reader that paints it.
+    pub fn open_book(
+        &self,
+        bytes: Arc<Vec<u8>>,
+        format: BookFormat,
+    ) -> Result<OpenedBook, EbookError> {
         let (reply, answer) = mpsc::channel();
         let queued = self.inner.requests.send(BookRequest::Open {
             bytes,

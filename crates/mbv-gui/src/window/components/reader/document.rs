@@ -5,18 +5,22 @@
 //! Every chapter is the archive's own XHTML run through
 //! [`parse_chapter_xhtml`], so what reaches the painter is the sanitized
 //! [`EpubNode`] tree and never the document's markup. A reader holds one of
-//! these for as long as its book is open.
+//! these for as long as its book is open, and the package document comes
+//! parsed from the book host, so opening a book reads it once.
+
+use std::sync::Arc;
 
 use mbv_ebook::epub::EpubBook;
 use mbv_ebook::{EbookError, EpubNode, EpubTocEntry, parse_chapter_xhtml};
 
-/// An EPUB open for reading: its bytes and the structure read from them.
+/// An EPUB open for reading: its bytes and the package document parsed from
+/// them.
 #[derive(Debug)]
 pub struct EpubDocument {
     /// The container's own bytes, which each chapter read parses again.
-    bytes: Vec<u8>,
+    bytes: Arc<Vec<u8>>,
     /// The package document: the manifest, the spine, and the metadata.
-    book: EpubBook,
+    book: Arc<EpubBook>,
     /// The resolved href of every spine item, in reading order, which a
     /// chapter's internal links resolve against.
     spine_hrefs: Vec<String>,
@@ -29,29 +33,22 @@ pub struct EpubDocument {
 }
 
 impl EpubDocument {
-    /// Opens `bytes` as an EPUB.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`EbookError`] as [`EpubBook::open`] does: a `Zip` error when
-    /// the bytes are not a readable archive, an `InvalidEpub` one when the
-    /// archive holds no container or package document at the path the
-    /// container names, and an `Xml` one when either document is not
-    /// well-formed.
-    pub fn open(bytes: Vec<u8>) -> Result<Self, EbookError> {
-        let book = EpubBook::open(&bytes)?;
+    /// The document of `bytes`, opened as the package document `book` the book
+    /// host already read from them.
+    #[must_use]
+    pub fn open(bytes: Arc<Vec<u8>>, book: Arc<EpubBook>) -> Self {
         let spine_hrefs = book.spine_hrefs();
         let spine_bytes = spine_lengths(&book, &bytes);
         // A contents document the archive cannot give leaves the book without
         // a table of contents, never unreadable (design D7).
         let toc = book.toc(&bytes).unwrap_or_default();
-        Ok(Self {
+        Self {
             bytes,
             book,
             spine_hrefs,
             spine_bytes,
             toc,
-        })
+        }
     }
 
     /// The title the package document declares.

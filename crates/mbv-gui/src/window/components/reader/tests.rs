@@ -17,6 +17,8 @@ use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 use mbv_config::{ReaderSettings, ReaderTheme};
+use mbv_ebook::epub::EpubBook;
+use mbv_ebook::{CbzBook, PdfBook};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
@@ -135,10 +137,14 @@ fn epub(chapters: [&str; 3]) -> Vec<u8> {
 
 /// The fixture book: three chapters with the first carrying every node.
 fn book() -> Arc<EpubDocument> {
-    Arc::new(
-        EpubDocument::open(epub([CHAPTER_ONE, CHAPTER_TWO, CHAPTER_THREE]))
-            .expect("the fixture is a readable EPUB"),
-    )
+    Arc::new(document(epub([CHAPTER_ONE, CHAPTER_TWO, CHAPTER_THREE])))
+}
+
+/// The document of the EPUB archive `zip`, opened as the book host opens one.
+fn document(zip: Vec<u8>) -> EpubDocument {
+    let bytes = Arc::new(zip);
+    let book = Arc::new(EpubBook::open(&bytes).expect("the fixture is a readable EPUB"));
+    EpubDocument::open(bytes, book)
 }
 
 /// The props of one EPUB reader over `settings`, opened at its first chapter.
@@ -412,10 +418,7 @@ fn nothing_the_parser_dropped_reaches_the_painted_tree() {
 /// so the reader never shows an empty page for a broken document.
 #[test]
 fn a_chapter_that_cannot_be_read_paints_its_reason() {
-    let broken = Arc::new(
-        EpubDocument::open(epub([CHAPTER_BROKEN, CHAPTER_TWO, CHAPTER_THREE]))
-            .expect("the fixture is a readable EPUB"),
-    );
+    let broken = Arc::new(document(epub([CHAPTER_BROKEN, CHAPTER_TWO, CHAPTER_THREE])));
     let doc = built(props_over(
         ReaderBook::Epub(broken),
         ReaderSettings::default(),
@@ -591,27 +594,6 @@ fn outlined_pdf() -> Vec<u8> {
     build_pdf(&objects, &plain_trailer(objects.len()))
 }
 
-/// A one-page PDF carrying the `/Encrypt` dictionary a writer emits for a
-/// password-protected file: `/U` is arbitrary bytes, so no password opens it.
-fn encrypted_pdf() -> Vec<u8> {
-    let content = content_stream("Hello");
-    let encrypted = "<< /Filter /Standard /V 1 /R 2 /P -4 \
-                     /O <4141414141414141414141414141414141414141414141414141414141414141> \
-                     /U <4242424242424242424242424242424242424242424242424242424242424242> >>";
-    let objects = [
-        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
-        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
-        format!("<< /Type /Page /Parent 2 0 R /MediaBox {LETTER} /Contents 4 0 R >>"),
-        content,
-        encrypted.to_owned(),
-    ];
-    let trailer = format!(
-        "/Size {} /Root 1 0 R /Encrypt 5 0 R /ID [<00112233> <00112233>]",
-        objects.len() + 1
-    );
-    build_pdf(&objects, &trailer)
-}
-
 /// A comic archive of `pages` PNG entries, in the order a reader turns them.
 fn comic(pages: usize) -> Vec<u8> {
     let entries: Vec<(String, Vec<u8>)> = (1..=pages)
@@ -627,15 +609,15 @@ fn pages_props(book: PageDocument, settings: ReaderSettings) -> ReaderProps {
 
 /// The props of one PDF reader over `bytes`.
 fn pdf_props(bytes: &[u8], settings: ReaderSettings) -> ReaderProps {
-    pages_props(
-        PageDocument::open_pdf(Arc::new(bytes.to_vec()), "Fixture"),
-        settings,
-    )
+    let book = Arc::new(PdfBook::open(Arc::new(bytes.to_vec())).expect("the fixture is a PDF"));
+    pages_props(PageDocument::pdf(book, "Fixture"), settings)
 }
 
 /// The props of one comic reader over `pages` pages.
 fn comic_props(pages: usize, settings: ReaderSettings) -> ReaderProps {
-    pages_props(PageDocument::open_cbz(&comic(pages), "Comic"), settings)
+    let bytes = Arc::new(comic(pages));
+    let book = Arc::new(CbzBook::open(&bytes).expect("the fixture is a comic"));
+    pages_props(PageDocument::cbz(book, "Comic"), settings)
 }
 
 /// What a harness's reader reported: the plain data a test reads after the
