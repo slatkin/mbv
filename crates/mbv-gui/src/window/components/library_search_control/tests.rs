@@ -664,6 +664,43 @@ fn a_new_result_set_resets_the_results_scroll_to_the_top() {
     );
 }
 
+/// Contract (change `expand-global-search-services` design D5, PR 1165 review):
+/// narrowing the Scope can leave the results frame exactly as it was — only the
+/// Service that answered still answers — so no frame write arrives to pick a
+/// highlight. The narrowed result set still opens on its first result, because an
+/// Enter on the visible rows must activate one of them.
+#[test]
+fn a_scope_narrow_that_keeps_the_frame_keeps_the_first_result_highlighted() {
+    let mut fixture = built();
+    fixture.write_section(library_section(two_services()));
+    fixture.write_search(grouped_results());
+    let state = fixture.state.clone();
+    fixture.in_runtime(move || state.expand_search());
+    fixture.lay_out();
+    assert_eq!(
+        fixture.state.search.peek().highlight.as_deref(),
+        Some("result:one"),
+        "the first result opens highlighted"
+    );
+
+    let state = fixture.state.clone();
+    fixture.in_runtime(move || state.set_search_scope(SearchScope::Service(SearchService::Emby)));
+    fixture.lay_out();
+
+    let held = fixture.state.search.peek().clone();
+    assert_eq!(held.scope, SearchScope::Service(SearchService::Emby));
+    assert_eq!(
+        held.highlight.as_deref(),
+        Some("result:one"),
+        "the unchanged frame keeps a result highlighted"
+    );
+    assert_eq!(
+        marked_values(&fixture.doc, "data-list-selected", "data-list-row"),
+        ["leaf"],
+        "the picked row is a result, never the heading above it"
+    );
+}
+
 /// Contract (change `expand-global-search-services` design D5): a result
 /// activation the core answers — a mouse press takes this path, since the press
 /// never reaches the control's own activation — bumps the carried epoch, and the

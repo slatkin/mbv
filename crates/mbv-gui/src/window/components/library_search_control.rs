@@ -101,12 +101,7 @@ pub fn LibrarySearchControl() -> Element {
         if held.is_some_and(|held| frame.rows.iter().any(|row| row.key.as_str() == held)) {
             return;
         }
-        let first = frame
-            .rows
-            .iter()
-            .find(|row| row.role == GuiRowRole::Leaf)
-            .map(|row| row.key.as_str().to_owned());
-        highlight_library.set_search_highlight(first);
+        highlight_library.set_search_highlight(first_leaf(Some(&frame)));
     });
 
     // The field's text and the held highlight, read once per render. The
@@ -145,17 +140,21 @@ pub fn LibrarySearchControl() -> Element {
     // A new result set opens the dropdown at its first row (bug: the dropdown
     // opened scrolled away from the top): a new query, or a new Scope, asks for
     // rows the set before it names nothing of, so the results' scroll goes back
-    // to the top and the highlight falls to the landed frame's first `Leaf`
-    // through the effect above. A Service that answers late is no new set: its
-    // rows join the set the live query already holds. The read is the query and
-    // the Scope alone, so an arrow's highlight write — which lands on the same
-    // search store — resets nothing.
+    // to the top and the highlight lands on the frame's first `Leaf`. The pick
+    // is made here and not left to the effect above, because a narrowed Scope
+    // can leave the frame exactly as it was — the ledger omits a section that
+    // did not change — and then no frame write runs to make it (PR 1165
+    // review). A Service that answers late is no new set: its rows join the set
+    // the live query already holds. The read is the query and the Scope alone —
+    // the frame reads through `peek` — so an arrow's highlight write, which
+    // lands on the same search store, resets nothing.
     let reset_library = library.clone();
     let reset_lists = lists.clone();
     use_effect(use_reactive(
         &(query.clone(), search_state.scope),
         move |_result_set| {
-            reset_library.set_search_highlight(None);
+            let frame = reset_library.sections.search.peek().clone();
+            reset_library.set_search_highlight(first_leaf(frame.as_deref()));
             reset_scroll_top(reset_lists.store(&GuiCore::gui_search_list_id()));
         },
     ));
@@ -301,6 +300,17 @@ pub fn LibrarySearchControl() -> Element {
 /// The expanded combo's width without a scope trigger, in logical pixels: the
 /// room the field takes in the bar (user request 2026-11-30).
 const COMBO_WIDTH_PX: u32 = 220;
+
+/// The row a result set opens on: the frame's first `Leaf`, or `None` while no
+/// frame stands or the frame carries no result. A grouped body's `Heading` and
+/// `Spacer` paint no press (design D5), so neither can hold the highlight.
+fn first_leaf(frame: Option<&GuiListFrame>) -> Option<String> {
+    frame?
+        .rows
+        .iter()
+        .find(|row| row.role == GuiRowRole::Leaf)
+        .map(|row| row.key.as_str().to_owned())
+}
 
 /// The joined scope trigger's width, in logical pixels (change
 /// `expand-global-search-services` design D5): the combo's expanded width takes
