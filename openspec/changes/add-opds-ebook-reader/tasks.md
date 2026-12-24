@@ -18,7 +18,7 @@
 
 ## 4. Configuration and Credentials (`mbv-config`)
 
-- [ ] 4.1 Add `Service::Opds` (`"opds"`, defaulting to enabled in `[services]`), `OpdsSetup` (`[opds]` table: `server_url`, `username`, `revision`), `ReaderSettings` (`[reader]` table: `epub_font_size_px`, `epub_theme`, `page_fit_mode`, `page_zoom_percent`), `TabIdentity::OpdsBooks`, and `0600` isolated `opds.json` credential persistence + `save_opds_setup` / `remove_opds_setup` in `crates/mbv-config/src/` without modifying `mbv_queue::ServiceKind`; verify with config round-trip, default-enabled, and `0600` secret isolation contract tests in `crates/mbv-config/src/tests/` (`make test PKG=mbv-config && make checks PKG=mbv-config`).
+- [x] 4.1 Add `Service::Opds` (`"opds"`, defaulting to enabled in `[services]`), `OpdsSetup` (`[opds]` table: `server_url`, `username`, `revision`), `ReaderSettings` (`[reader]` table: `epub_font_size_px`, `epub_theme`, `page_fit_mode`, `page_zoom_percent`), `TabIdentity::OpdsBooks`, and `0600` isolated `opds.json` credential persistence + `save_opds_setup` / `remove_opds_setup` in `crates/mbv-config/src/` without modifying `mbv_queue::ServiceKind`; verify with config round-trip, default-enabled, and `0600` secret isolation contract tests in `crates/mbv-config/src/tests/` (`make test PKG=mbv-config && make checks PKG=mbv-config`).
 
 ## 5. Client Core OPDS Service and Browse State (`mbv-client-core`)
 
