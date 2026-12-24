@@ -3,8 +3,10 @@
 mod error;
 mod format;
 
+pub mod cbz;
 pub mod epub;
 
+pub use cbz::{CbzBook, CbzPage};
 pub use epub::{
     EpubHref, EpubNode, EpubTableRow, EpubTocEntry, InlineKind, TextAlign, parse_chapter_xhtml,
     resolve_href,
