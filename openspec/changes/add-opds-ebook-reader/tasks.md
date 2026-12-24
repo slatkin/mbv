@@ -27,7 +27,7 @@
 
 ## 6. Settings Page and Books Destination (`mbv-gui` + `mbv-ui-model` / `mbv-ui-msg`)
 
-- [ ] 6.1 Add `GuiSettingsSection::ServiceOpds` beneath the Services group heading directly after Subsonic and before Feeds, carrying the OPDS Service state, Enable toggle, URL/username/password form (Save, Test, Remove, never echoing password in frames), and KOSync availability indicator; verify with Settings sidebar order and OPDS form contract tests in `crates/mbv-gui/src/window/settings/tests.rs` (`make test PKG=mbv-gui`).
+- [x] 6.1 Add `GuiSettingsSection::ServiceOpds` beneath the Services group heading directly after Subsonic and before Feeds, carrying the OPDS Service state, Enable toggle, URL/username/password form (Save, Test, Remove, never echoing password in frames), and KOSync availability indicator; verify with Settings sidebar order and OPDS form contract tests in `crates/mbv-gui/src/window/settings/tests.rs` (`make test PKG=mbv-gui`).
 - [ ] 6.2 Add `GuiDestinationKind::Books` (positioned after Subsonic and before Feeds with `GuiLibraryIcon::Books`, excluded from Home and from playback/queue actions), OPDS root-mode selector pills, breadcrumb Back control, paginated book list, inline search integration, `mbv-art://localhost/opds/...` cover routing, and Book Hero (metadata, description, reading progress, `EPUB > CBZ > PDF` format selector, and Read action); verify with destination ordering, icon mapping, format-priority, and stale-destination normalization tests in `crates/mbv-gui/` (`make test PKG=mbv-gui && make checks PKG=mbv-gui`).
 
 ## 7. `mbv-book://` NetProvider and Background Book Resource Host (`mbv-gui`)
