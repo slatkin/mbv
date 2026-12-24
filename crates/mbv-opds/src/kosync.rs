@@ -138,7 +138,7 @@ fn sample_len(remaining: u64) -> usize {
 /// The offsets one partial MD5 samples, in file order.
 fn sample_offsets() -> impl Iterator<Item = u64> {
     let sample = SAMPLE_BYTES as u64;
-    std::iter::once(0).chain((0..=SAMPLE_STEPS).map(move |step| sample << (2 * step)))
+    std::iter::once(0).chain((0..SAMPLE_STEPS).map(move |step| sample << (2 * step)))
 }
 
 /// `bytes` as lowercase hexadecimal.
