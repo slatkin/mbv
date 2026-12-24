@@ -2,7 +2,7 @@
 
 ## 1. Workspace Dependencies and Crate Scaffolding
 
-- [ ] 1.1 Add pinned workspace dependencies in `Cargo.toml` (`quick-xml = { version = "0.43.0", default-features = false }`, `zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }`, `hayro = "0.10.0"`, `hayro-syntax = "0.10.0"`, `base64 = { version = "0.23.1", default-features = false, features = ["std"] }`) and scaffold `crates/mbv-opds` and `crates/mbv-ebook` in workspace `members` and `default-members`; verify with `make checks PKG=mbv-opds && make checks PKG=mbv-ebook`.
+- [x] 1.1 Add pinned workspace dependencies in `Cargo.toml` (`quick-xml = { version = "0.43.0", default-features = false }`, `zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }`, `hayro = "0.10.0"`, `hayro-syntax = "0.10.0"`, `base64 = { version = "0.23.1", default-features = false, features = ["std"] }`) and scaffold `crates/mbv-opds` and `crates/mbv-ebook` in workspace `members` and `default-members`; verify with `make checks PKG=mbv-opds && make checks PKG=mbv-ebook`.
 
 ## 2. OPDS Service Crate (`mbv-opds`)
 
