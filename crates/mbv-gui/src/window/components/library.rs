@@ -48,6 +48,7 @@ use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{GuiListFrame, GuiListShape, GuiRowKey};
 use crate::bridge::frame::summary::GuiSummaryFrame;
 use crate::window::arrangement::{GuiArrangement, HERO_RAIL_WIDTH_PX};
+use crate::window::components::epoch::note_epoch;
 use crate::window::components::hero::HeroView;
 use crate::window::components::hero_footer::HeroFooter;
 use crate::window::components::library::row_menu::{
@@ -236,6 +237,31 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
         if destination_reset.settle_destination_tab(current_tab, &reset_lists) {
             reset_anchor.close();
         }
+    });
+
+    // The Find in Library clear (change `expand-global-search-services` design
+    // D5): a request that settles naming no row to reveal — a Feed
+    // subscription whose destination holds no entry — bumps
+    // `find_clear_filter_id`, so the window clears the `/` filter that would
+    // hide the row the request could not reveal. The id the panel last answered
+    // lives in the root's Library state, not in this component, because the
+    // filter it clears lives in the root's list state: a find that settles
+    // while another surface covers the panel (the Mini view, the Playlists and
+    // Snapcast screens, Settings) bumps the id before the panel mounts, and the
+    // mount then clears the filter it would otherwise leave standing (PR 1165
+    // review). A mount that sees an id the stored one already names clears
+    // nothing, so a re-render never clears the same filter twice.
+    let clear_watch = library.sections.library;
+    let mut last_clear_filter_id = library.last_clear_filter_id;
+    let clear_lists = lists.clone();
+    use_effect(move || {
+        let Some(section) = clear_watch.cloned() else {
+            return;
+        };
+        if !note_epoch(&mut last_clear_filter_id, section.find_clear_filter_id) {
+            return;
+        }
+        clear_lists.close_filter(&section.list.id);
     });
 
     // Whether the arrangement paints the Hero pane beside the list.
@@ -449,7 +475,11 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                     rsx! {
                         div {
                             class: "fixed",
-                            style: "left: 0; top: 0; width: 0; height: 0; z-index: 30;",
+                            // The row menu stacks above the top bar's dropdowns
+                            // (`35`) and the Search scope menu (`36`) and below
+                            // the toast stack (`40`), because a Search result's
+                            // row menu opens over the results card itself.
+                            style: "left: 0; top: 0; width: 0; height: 0; z-index: 37;",
                             onpointerdown: move |event: PointerEvent| {
                                 // A press on the menu does not close it: the
                                 // outside-press rule skips the menu, and the

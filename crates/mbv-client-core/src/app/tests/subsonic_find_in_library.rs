@@ -41,9 +41,34 @@ fn app_with_one_folder() -> App {
 fn find_in_library(folder_id: &str) -> ContextAction {
     ContextAction::FindInLibrary(mbv_ui_model::context_menu::FindInLibraryRequest::Subsonic {
         library_id: folder_id.to_string(),
-        group_id: String::new(),
-        album_id: "al-1".to_string(),
-        track_id: "t-2".to_string(),
+        group_id: None,
+        artist_name: None,
+        album_id: Some("al-1".to_string()),
+        track_id: Some("t-2".to_string()),
+    })
+}
+
+/// The action a Subsonic artist result in Global Search carries: the folder
+/// and the artist's name, with no album or track.
+fn find_artist(folder_id: &str, artist_name: &str) -> ContextAction {
+    ContextAction::FindInLibrary(mbv_ui_model::context_menu::FindInLibraryRequest::Subsonic {
+        library_id: folder_id.to_string(),
+        group_id: None,
+        artist_name: Some(artist_name.to_string()),
+        album_id: None,
+        track_id: None,
+    })
+}
+
+/// The action a Subsonic album result in Global Search carries: the folder,
+/// its collection, and the album, with no track.
+fn find_album(folder_id: &str, group_id: &str) -> ContextAction {
+    ContextAction::FindInLibrary(mbv_ui_model::context_menu::FindInLibraryRequest::Subsonic {
+        library_id: folder_id.to_string(),
+        group_id: Some(group_id.to_string()),
+        artist_name: None,
+        album_id: Some("al-1".to_string()),
+        track_id: None,
     })
 }
 
@@ -100,4 +125,67 @@ fn a_missing_folder_raises_the_library_error_and_changes_nothing() {
         None,
         "no target is held for a folder that is gone"
     );
+}
+
+/// Contract (spec `item-library-navigation`, *Artist from Global Search opens
+/// its Artist page*; design D4): an artist hit names the folder and the
+/// artist's name, and nothing below the artist.
+#[test]
+fn an_artist_hit_resolves_the_folder_and_artist_name() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let mut app = app_with_one_folder();
+
+    app.execute_context_action(Some(find_artist(FOLDER_A, "Miles Davis")), None);
+
+    assert_eq!(
+        app.take_pending_library_find(),
+        Some(crate::app::state::events::LibraryFindTarget::Music {
+            service: ServiceKind::Subsonic,
+            lib_idx: 0,
+            group_id: None,
+            artist_id: None,
+            artist_name: Some("Miles Davis".to_string()),
+            album_id: None,
+            track_id: None,
+        })
+    );
+    assert!(app.try_recv_lib_event().is_none());
+}
+
+/// Contract (spec `item-library-navigation`, *Subsonic album from Global
+/// Search lands on a cold Music destination*; design D4): an album hit names
+/// its collection and album, with no track.
+#[test]
+fn an_album_hit_resolves_the_folder_collection_and_album() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let mut app = app_with_one_folder();
+
+    app.execute_context_action(Some(find_album(FOLDER_A, "g-1")), None);
+
+    assert_eq!(
+        app.take_pending_library_find(),
+        Some(crate::app::state::events::LibraryFindTarget::Music {
+            service: ServiceKind::Subsonic,
+            lib_idx: 0,
+            group_id: Some("g-1".to_string()),
+            artist_id: None,
+            artist_name: None,
+            album_id: Some("al-1".to_string()),
+            track_id: None,
+        })
+    );
+    assert!(app.try_recv_lib_event().is_none());
+}
+
+/// Design D4: an artist hit names a folder that is gone exactly the way a
+/// track's does, so it raises the same library error.
+#[test]
+fn an_artist_hit_on_a_missing_folder_raises_the_library_error() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let mut app = app_with_one_folder();
+
+    app.execute_context_action(Some(find_artist("folder-gone", "Miles Davis")), None);
+
+    assert!(matches!(app.try_recv_lib_event(), Some(LibEvent::Error(_))));
+    assert_eq!(app.take_pending_library_find(), None);
 }

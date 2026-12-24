@@ -580,7 +580,7 @@ fn audiobooks_podcasts_and_feeds_reveal_their_exact_rows_and_close_covering_scre
         .seed_pending_library_find_for_test(LibraryFindTarget::AudiobookshelfPodcast {
             lib_idx: 1,
             show_id: "sh-1".into(),
-            episode_id: "ep-9".into(),
+            episode_id: Some("ep-9".into()),
         });
     let pod_sec = core.gui_library_section().expect("Podcasts paints");
     let episode =
@@ -596,4 +596,172 @@ fn audiobooks_podcasts_and_feeds_reveal_their_exact_rows_and_close_covering_scre
     let feed_sec = core.gui_library_section().expect("Feeds paints");
     let feed_key = GuiFeedEntryId::new("https://b.example/rss".into(), "g-42".into()).encode();
     assert_reveal_in_painted_rows(&feed_sec, &feed_key, false);
+}
+
+/// Contract (Invariant 45, change `expand-global-search-services` row 4.1): a
+/// Podcast show target lands on the show's band — the one row the tree paints
+/// for the show — and expands it so its episodes show. The band carries no
+/// episode, so the find leaves the tree's pick alone.
+#[test]
+fn podcast_show_target_reveals_and_expands_its_band() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = make_app_stub();
+    app.seed_gui_abs_libraries_for_test();
+    app.seed_gui_podcast_shows_for_test(1, &[("sh-1", "Rustacean Station")]);
+    app.seed_gui_podcast_episodes_for_test(
+        1,
+        "sh-1",
+        None,
+        &[("ep-9", "Deep Dive", None, Some(1_700_000_000), Some(1200.0))],
+    );
+    let mut core = GuiCore::new(app);
+    core.app
+        .seed_pending_library_find_for_test(LibraryFindTarget::AudiobookshelfPodcast {
+            lib_idx: 1,
+            show_id: "sh-1".into(),
+            episode_id: None,
+        });
+
+    let section = core.gui_library_section().expect("Podcasts section paints");
+    let band = crate::gui_core::gui_library::PodcastGroupKey::row_of("sh-1");
+    let reveal = section
+        .list
+        .reveal
+        .as_ref()
+        .expect("the settled find emits its reveal");
+    assert_eq!(reveal.key, GuiRowKey::new(band.clone()));
+    assert!(reveal.expand, "the show's band opens so its episodes show");
+    let painted: Vec<&str> = section
+        .list
+        .rows
+        .iter()
+        .map(|row| row.key.as_str())
+        .collect();
+    assert!(
+        painted.contains(&band.as_str()),
+        "the band the reveal names is painted, got {painted:?}"
+    );
+}
+
+/// Contract (Invariant 45, change `expand-global-search-services` row 4.1): a
+/// show whose landed cache holds no episode paints no band
+/// (design D3 of `podcasts-grouped-tree-view`), so the find reports that
+/// instead of revealing a row the tree cannot paint.
+#[test]
+fn podcast_show_with_no_episode_settles_as_a_failure() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = make_app_stub();
+    app.seed_gui_abs_libraries_for_test();
+    app.seed_gui_podcast_shows_for_test(1, &[("sh-1", "Rustacean Station")]);
+    app.seed_gui_podcast_episodes_for_test(1, "sh-1", None, &[]);
+    let mut core = GuiCore::new(app);
+    core.app
+        .seed_pending_library_find_for_test(LibraryFindTarget::AudiobookshelfPodcast {
+            lib_idx: 1,
+            show_id: "sh-1".into(),
+            episode_id: None,
+        });
+
+    let section = core.gui_library_section().expect("Podcasts section paints");
+    assert!(
+        core.gui.pending_find.is_none(),
+        "the find settles instead of waiting for an episode the show has none of"
+    );
+    assert!(
+        section.list.reveal.is_none(),
+        "no reveal names a band the tree filters out"
+    );
+    assert_eq!(
+        core.app.newest_toast_text(),
+        "Error: This podcast has no downloaded episodes"
+    );
+    assert_eq!(core.app.newest_toast_severity(), ToastSeverity::Error);
+}
+
+/// A stub `App` whose Feeds tab holds `subscriptions`, with `entries` landed
+/// for the first one in the order the fetch reports them: `(guid, publish
+/// instant in unix seconds)` rows, oldest first.
+fn feeds_core(subscriptions: &[(&str, &str)], entries: &[(&str, Option<u64>)]) -> GuiCore {
+    let mut app = make_app_stub();
+    app.seed_gui_feeds_for_test(subscriptions);
+    if !entries.is_empty() {
+        app.send_gui_feed_fetch_result_for_test(0, entries);
+        assert!(app.drain_feed_tab_results_for_test());
+    }
+    GuiCore::new(app)
+}
+
+/// Contract (Invariant 45, change `expand-global-search-services` row 4.1): a
+/// whole Feed subscription narrows the selection to itself and lands on the
+/// entry its list paints first — the active sort's first entry, never the
+/// fetch's own order — and focuses it in the list.
+#[rstest]
+#[case::newest(GuiListSort::Newest, "g-new")]
+#[case::oldest(GuiListSort::Oldest, "g-old")]
+fn feed_subscription_lands_on_the_first_entry_of_the_active_sort(
+    #[case] sort: GuiListSort,
+    #[case] expected: &str,
+) {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let feed = "https://a.example/rss";
+    // The fetch reports the older entry first, so a landing that read its list
+    // order would name `g-old` under both sorts.
+    let mut core = feeds_core(
+        &[("Feed A", feed), ("Feed B", "https://b.example/rss")],
+        &[
+            ("g-old", Some(1_600_000_000)),
+            ("g-new", Some(1_700_000_000)),
+        ],
+    );
+    core.set_gui_list_sort(GuiSortTarget::Feeds, sort);
+    core.app
+        .seed_pending_library_find_for_test(LibraryFindTarget::FeedSubscription {
+            feed_url: feed.into(),
+        });
+
+    let section = core.gui_library_section().expect("Feeds section paints");
+    assert_reveal_in_painted_rows(
+        &section,
+        &GuiFeedEntryId::new(feed.into(), expected.into()).encode(),
+        false,
+    );
+    assert_eq!(
+        core.gui.feeds_selection.selection.set,
+        GuiCollectionSet::Checked(vec![feed.into()]),
+        "the selection narrows to the subscription the find names"
+    );
+}
+
+/// Contract (Invariant 45, change `expand-global-search-services` row 4.1): a
+/// subscription the destination holds no entry of settles the find with no
+/// reveal, because no row names what the selection shows. The selection still
+/// narrows to it, and no error rides the settle.
+#[test]
+fn feed_subscription_with_no_entry_settles_without_a_reveal() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let feed = "https://a.example/rss";
+    let mut core = feeds_core(&[("Feed A", feed)], &[]);
+    core.app
+        .seed_pending_library_find_for_test(LibraryFindTarget::FeedSubscription {
+            feed_url: feed.into(),
+        });
+
+    let section = core.gui_library_section().expect("Feeds section paints");
+    assert!(
+        core.gui.pending_find.is_none(),
+        "the find settles instead of waiting for an entry the subscription has none of"
+    );
+    assert!(
+        section.list.reveal.is_none(),
+        "no reveal names a row the empty selection cannot paint"
+    );
+    assert_eq!(
+        core.gui.feeds_selection.selection.set,
+        GuiCollectionSet::Checked(vec![feed.into()]),
+        "the selection still narrows to the subscription the find names"
+    );
+    assert!(
+        core.gui.feeds_selection.picked_entry.saved().is_none(),
+        "no entry stays picked for a list that holds none"
+    );
 }

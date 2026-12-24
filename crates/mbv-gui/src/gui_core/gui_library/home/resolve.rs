@@ -177,7 +177,7 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
         GuiHeroAct::SetFavourite(favourite) => set_favourite(&projection, *favourite),
         // Home's Hero paints no More actions control and no body band, so
         // neither act reaches a control.
-        GuiHeroAct::MenuEntry(_) | GuiHeroAct::Body(_) => None,
+        GuiHeroAct::MenuEntry(_) | GuiHeroAct::Body(..) => None,
     }
 }
 

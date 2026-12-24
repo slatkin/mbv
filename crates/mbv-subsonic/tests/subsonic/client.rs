@@ -1,5 +1,6 @@
 use super::*;
 use mbv_net::mock_http::MockHttp;
+use rstest::rstest;
 
 /// The server URL and account the tests authenticate as. The password reaches
 /// no assertion except the ones that require its absence.
@@ -44,6 +45,69 @@ const INDEXES: &str = r#"{
                 {"name": "B", "artist": [{"id": "12", "name": "B Band", "albumCount": 0}]}
             ]
         }
+    }
+}"#;
+
+/// A `search2` answer with one hit of each kind, in the folder view.
+const SEARCH_RESULT2: &str = r#"{
+    "subsonic-response": {
+        "status": "ok",
+        "version": "1.16.1",
+        "searchResult2": {
+            "artist": [{"id": "3", "name": "ABBA"}],
+            "album": [{"id": "al-1", "parent": "ar-1", "title": "Arrival"}],
+            "song": [{"id": "tr-1", "parent": "al-1", "title": "Dancing Queen"}]
+        }
+    }
+}"#;
+
+/// A `search2` answer that carries the empty payload.
+const SEARCH_RESULT2_EMPTY: &str = r#"{
+    "subsonic-response": {
+        "status": "ok",
+        "version": "1.16.1",
+        "searchResult2": {}
+    }
+}"#;
+
+/// A `search2` answer that leaves the payload out entirely.
+const SEARCH_RESULT2_ABSENT: &str = r#"{
+    "subsonic-response": {"status": "ok", "version": "1.16.1"}
+}"#;
+
+/// A `search2` answer of a server that rejects the credential.
+const SEARCH_WRONG_CREDENTIALS: &str = r#"{
+    "subsonic-response": {
+        "status": "failed",
+        "version": "1.16.1",
+        "error": {"code": 40, "message": "Wrong username or password."}
+    }
+}"#;
+
+/// A `search2` answer of a server that reports another protocol error.
+const SEARCH_MISSING_PARAMETER: &str = r#"{
+    "subsonic-response": {
+        "status": "failed",
+        "version": "1.16.1",
+        "error": {"code": 10, "message": "Required parameter is missing"}
+    }
+}"#;
+
+/// A `getMusicDirectory` answer of a folder that names the folder holding it.
+const DIRECTORY_WITH_PARENT: &str = r#"{
+    "subsonic-response": {
+        "status": "ok",
+        "version": "1.16.1",
+        "directory": {"id": "al-1", "parent": "ar-1", "child": []}
+    }
+}"#;
+
+/// A `getMusicDirectory` answer of a folder no other folder holds.
+const DIRECTORY_WITHOUT_PARENT: &str = r#"{
+    "subsonic-response": {
+        "status": "ok",
+        "version": "1.16.1",
+        "directory": {"id": "1", "child": []}
     }
 }"#;
 
@@ -150,4 +214,91 @@ fn root_children_flattens_the_index_sections_in_order() {
 
     let ids: Vec<&str> = children.iter().map(|child| child.id.as_str()).collect();
     assert_eq!(ids, ["11", "12"]);
+}
+
+/// The `search2` request names the query and the count of each kind of hit, and
+/// names the Music folder only when the caller gave one. The client never calls
+/// `search3`.
+#[rstest]
+#[case::in_one_folder(Some("1"), true)]
+#[case::across_the_library(None, false)]
+fn a_search2_request_carries_the_counts_and_the_music_folder(
+    #[case] music_folder_id: Option<&str>,
+    #[case] names_the_folder: bool,
+) {
+    let (http, client) = client_answering(200, SEARCH_RESULT2);
+
+    client
+        .search2("abba", music_folder_id, 5, 10, 20)
+        .unwrap_or_else(|error| panic!("the search must answer: {error}"));
+
+    let request = &http.requests()[0];
+    assert!(request.contains("/rest/search2.view?"));
+    assert!(request.contains("query=abba"));
+    assert!(request.contains("artistCount=5"));
+    assert!(request.contains("albumCount=10"));
+    assert!(request.contains("songCount=20"));
+    assert_eq!(request.contains("musicFolderId=1"), names_the_folder);
+    assert!(!request.contains("search3"));
+    assert!(!request.contains(PASSWORD));
+}
+
+/// `search2` answers with the hits it found, and an answer that sends an empty
+/// payload or none at all is no match rather than a malformed one.
+#[rstest]
+#[case::hits(SEARCH_RESULT2, 1)]
+#[case::empty_payload(SEARCH_RESULT2_EMPTY, 0)]
+#[case::absent_payload(SEARCH_RESULT2_ABSENT, 0)]
+fn search2_answers_with_the_songs_it_found(#[case] fixture: &str, #[case] songs: usize) {
+    let (_http, client) = client_answering(200, fixture);
+
+    let search = client
+        .search2("abba", None, 1, 1, 10)
+        .unwrap_or_else(|error| panic!("the search must answer: {error}"));
+
+    assert_eq!(search.song.len(), songs);
+}
+
+/// A failed `search2` classifies by its error code: 40 is the credential
+/// rejection that sets Needs authentication, and every other code is a server
+/// error that keeps the code and the server's message.
+#[rstest]
+#[case::wrong_credentials(SEARCH_WRONG_CREDENTIALS, SubsonicError::CredentialRejected)]
+#[case::server_error(
+    SEARCH_MISSING_PARAMETER,
+    SubsonicError::ServerError { code: 10, message: "Required parameter is missing".to_string() }
+)]
+fn a_failed_search2_classifies_by_its_error_code(
+    #[case] fixture: &str,
+    #[case] expected: SubsonicError,
+) {
+    let (_http, client) = client_answering(200, fixture);
+
+    let error = client
+        .search2("abba", None, 1, 1, 10)
+        .expect_err("a failed answer is an error");
+
+    assert_eq!(error, expected);
+}
+
+/// `directory_parent` asks `getMusicDirectory` for one folder and answers the
+/// folder that holds it, or none for a folder at the library root.
+#[rstest]
+#[case::in_a_group(DIRECTORY_WITH_PARENT, "al-1", Some("ar-1"))]
+#[case::at_the_root(DIRECTORY_WITHOUT_PARENT, "1", None)]
+fn directory_parent_reads_the_folder_it_sits_in(
+    #[case] fixture: &str,
+    #[case] id: &str,
+    #[case] expected: Option<&str>,
+) {
+    let (http, client) = client_answering(200, fixture);
+
+    let parent = client
+        .directory_parent(id)
+        .unwrap_or_else(|error| panic!("the directory must answer: {error}"));
+
+    assert_eq!(parent.as_deref(), expected);
+    let request = &http.requests()[0];
+    assert!(request.contains("/rest/getMusicDirectory.view?"));
+    assert!(request.contains(&format!("id={id}")));
 }

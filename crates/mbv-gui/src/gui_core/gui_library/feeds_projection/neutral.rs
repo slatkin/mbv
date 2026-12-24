@@ -142,16 +142,7 @@ pub(in crate::gui_core::gui_library) fn section(core: &mut GuiCore) -> GuiLibrar
         &projection,
         list_layout(&core.app, &core.gui, GuiLayoutList::Feeds),
     );
-    GuiLibrarySection {
-        hero: hero_frame(&projection),
-        list,
-        tabs: Vec::new(),
-        current_tab: None,
-        home_active: false,
-        summary: None,
-        reveal_panel: 0,
-        rail_pins: Vec::new(),
-    }
+    GuiLibrarySection::without_chrome(list, hero_frame(&projection), None)
 }
 
 /// The entry Hero's neutral frame (design D3, D5): the entry's own name as the

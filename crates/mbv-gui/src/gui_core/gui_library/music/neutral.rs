@@ -172,22 +172,17 @@ pub(in crate::gui_core::gui_library) fn section(
         None => (None, Vec::new(), Vec::new()),
     };
     let playing_track_id = crate::gui_core::playing_track_id_for_shell(core.app());
-    GuiLibrarySection {
-        list: list_frame(dest, &projection, label),
-        hero: hero_frame(
+    GuiLibrarySection::without_chrome(
+        list_frame(dest, &projection, label),
+        hero_frame(
             &projection,
             art,
             &menu,
             section_art,
             playing_track_id.as_deref(),
         ),
-        tabs: Vec::new(),
-        current_tab: None,
-        home_active: false,
-        summary: None,
-        reveal_panel: 0,
-        rail_pins: Vec::new(),
-    }
+        None,
+    )
 }
 
 /// The Music list's neutral frame (design D6): the collections' artist trees

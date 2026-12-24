@@ -57,11 +57,57 @@ pub struct GuiLibrarySection {
     /// window to surface the Library panel (expanding a Pinned Queue view to
     /// Full view, or switching Mini Queue view to Library view).
     pub reveal_panel: u64,
+    /// The Services Global Search can query right now, in the canonical
+    /// presentation order (change `expand-global-search-services` design D1):
+    /// the core resolves them once, so the window paints a scope choice for
+    /// each Service it may ask and never reads the setup itself.
+    pub searchable_services: Vec<mbv_ui_model::search_sidebar::SearchService>,
+    /// Monotonic counter the window watches to reset its own Search input: the
+    /// core bumps it when a Search result activation ends the search, so a
+    /// mouse press on a result and a keyboard `Enter` both collapse the
+    /// window's Search control, clear its query, and return its scope to All
+    /// (change `expand-global-search-services` design D1).
+    pub search_reset_epoch: u64,
+    /// Monotonic counter bumped when a Find in Library request settles naming
+    /// no row to reveal (a Feed subscription the destination landed on holds no
+    /// entry), so the window clears an active `/` filter without a field on
+    /// [`GuiListFrame`](super::list::GuiListFrame).
+    pub find_clear_filter_id: u64,
     /// The navigation rail's pinned sections, in pin order (design D5 of
     /// `add-miniview-navigation-rail`): the Queue and Playlists pins, and each
     /// destination pin that resolves to a presented tab. A pin that resolves to
     /// no presented destination is left out here and stays in the core's store.
     pub rail_pins: Vec<GuiLibraryPinFrame>,
+}
+
+impl GuiLibrarySection {
+    /// One destination's frames before the Library's own chrome: the list, the
+    /// Hero, and the summary panel a destination's builder mints.
+    ///
+    /// The chrome belongs to the Library rather than to one destination — the
+    /// tabs, the current tab, the Home fact, the reveal counter, the Search and
+    /// Find counters, and the rail pins — so the section that presents a
+    /// destination fills it, and a destination's builder spells none of it.
+    #[must_use]
+    pub fn without_chrome(
+        list: GuiListFrame,
+        hero: Option<GuiHeroFrame>,
+        summary: Option<GuiSummaryFrame>,
+    ) -> Self {
+        Self {
+            list,
+            hero,
+            summary,
+            tabs: Vec::new(),
+            current_tab: None,
+            home_active: false,
+            reveal_panel: 0,
+            searchable_services: Vec::new(),
+            search_reset_epoch: 0,
+            find_clear_filter_id: 0,
+            rail_pins: Vec::new(),
+        }
+    }
 }
 
 /// One destination tab of the top bar (design D2).

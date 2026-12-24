@@ -11,6 +11,7 @@ use crate::window::channel::CoreLink;
 use crate::window::components::gesture::DragGesture;
 use crate::window::components::list_drag::ListDragSession;
 use crate::window::components::snapcast::SnapcastControls;
+use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
 
@@ -22,6 +23,7 @@ pub(super) fn press(
     lists: &ListStates,
     anchor: MenuAnchor,
     snapcast: &SnapcastControls,
+    library: &LibraryState,
     link: &CoreLink,
 ) {
     // A press begins a new gesture: the release the last drag took can no
@@ -49,11 +51,17 @@ pub(super) fn press(
     // D7, D8; gtds design D15). The neutral header dropdowns keep their open
     // fact in the list map, so the same press closes the one that is open and
     // clears its filter text; the dropdown's own surface stops the root's
-    // handler, so a press on it acts on it. The Search control is not a popover,
-    // so an outside press leaves its expansion as it is (user request
-    // 2026-11-30), and the close changes no pointer fact: the press still
-    // reaches the core.
+    // handler, so a press on it acts on it. The Search control's expansion is
+    // no popover, so an outside press leaves it as it is (user request
+    // 2026-11-30) — only the scope menu it opens closes below — and the close
+    // changes no pointer fact: the press still reaches the core.
     lists.close_choices();
+    // The Search control's scope menu is a popover of its own: a press outside
+    // it closes the menu, and collapses the combo when the field is empty and
+    // holds no keyboard (change `expand-global-search-services` design D5).
+    // The trigger's own press stops this handler, so the press that opens the
+    // menu never closes it.
+    library.close_search_scope_menu();
     // A press anywhere closes the pointer-anchored menu: the press that opens
     // one is its row's own context press, which runs after this handler.
     anchor.close();

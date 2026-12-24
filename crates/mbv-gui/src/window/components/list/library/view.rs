@@ -23,7 +23,7 @@ use std::sync::Arc;
 
 use dioxus_native::prelude::*;
 
-use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiListNoticeKind, GuiRowKey};
+use crate::bridge::frame::list::{GuiListFrame, GuiListId, GuiRowKey};
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::gui_core::GuiListLayout;
 use crate::window::channel::CoreLink;
@@ -89,29 +89,6 @@ pub(super) fn row_width(measured: f32) -> f32 {
 /// heading cells' type values, which the base's heading reads (design D10).
 pub(super) const SECTION_HEADING_TOKENS: &str = "--list-heading-padding: 0 8px 4px; --list-heading-family: inherit; --list-heading-weight: 600; --list-heading-spacing: 0.06em; --list-heading-transform: uppercase; --list-heading-tone: var(--canvas-muted);";
 
-/// The height a list's painted content takes when nothing caps it (task 6.4c):
-/// its one notice line, its rows at the level's heights, and the shell's
-/// padding. A consumer that shows a list in a card sizes the card to this
-/// height, so the card holds the rows it painted and the list's own scroller
-/// holds the rest — the Search results dropdown's rule, which paints a list in
-/// the dropdown instead of a scroller of its own. A Thumbnails list's heights
-/// come from its measured width ([`grid`](super::grid)), which this rule holds
-/// none of, so it sizes no Thumbnails list; the lists it sizes offer no List
-/// layout.
-#[must_use]
-pub fn library_list_content_height(frame: &GuiListFrame) -> f32 {
-    let heights = library_heights(frame);
-    let rows: f32 = frame.rows.iter().map(|row| heights.height(row.role)).sum();
-    // A load's spinner sits over the rows, so it adds height only to a list
-    // with no row to sit over.
-    let notice = frame
-        .notice
-        .as_ref()
-        .filter(|notice| notice.kind != GuiListNoticeKind::Loading || frame.rows.is_empty())
-        .map_or(0.0, |_| super::super::notice::NOTICE_HEIGHT_PX);
-    notice + rows + SHELL_PADDING_PX
-}
-
 /// One Library destination's list (design D1, D4): the rows over native
 /// scroll, and the letter rail where the frame carries one. The header band and
 /// the summary panel are the panel's own mounts above it (`library-summary-panel`
@@ -120,8 +97,18 @@ pub fn library_list_content_height(frame: &GuiListFrame) -> f32 {
 /// `drag` makes the level an `Enqueue` drag source (`gui-native-drag-and-drop`
 /// design D3): the Library panel passes it to the list it paints, and the Search
 /// results list passes nothing, so its rows arm no drag.
+///
+/// `keep_pick_in_view` says the list's pick is the window's own highlight
+/// rather than a core navigation: the shell then moves the offset only when the
+/// picked row leaves the viewport, instead of resting it at the viewport's top
+/// edge. The Search results list passes it, because the row its pick names
+/// moves a step at a time down a dropdown that opens at its first row.
 #[component]
-pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag: bool) -> Element {
+pub fn LibraryListView(
+    section: SectionRef<GuiListFrame>,
+    #[props(default)] drag: bool,
+    #[props(default)] keep_pick_in_view: bool,
+) -> Element {
     let states = consume_context::<ListStates>();
     let link = consume_context::<CoreLink>();
     let frame = &*section;
@@ -277,6 +264,7 @@ pub fn LibraryListView(section: SectionRef<GuiListFrame>, #[props(default)] drag
         on_measure,
         on_scroll,
         report_rows_in_view: reports_art,
+        keep_pick_in_view,
     };
 
     // The rail (design D6): a name-sorted list's letters, each anchored on its

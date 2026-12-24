@@ -129,16 +129,11 @@ pub(super) fn section(
     }
     let hero = core.emby_hero_for(lib_idx, picked);
     let summary = summary::frame(&core.app, &core.gui, lib_idx);
-    GuiLibrarySection {
-        list: list_frame(lib_idx, tree, label),
-        hero: hero.as_ref().map(super::neutral::emby_hero_frame),
-        tabs: Vec::new(),
-        current_tab: None,
-        home_active: false,
+    GuiLibrarySection::without_chrome(
+        list_frame(lib_idx, tree, label),
+        hero.as_ref().map(super::neutral::emby_hero_frame),
         summary,
-        reveal_panel: 0,
-        rail_pins: Vec::new(),
-    }
+    )
 }
 
 /// Warm the Hero artwork of the videos neighbouring the picked one in the

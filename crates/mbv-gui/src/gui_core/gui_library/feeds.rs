@@ -111,7 +111,7 @@ impl GuiCollectionSite for GuiFeedsCollectionSite {
     }
 
     fn reject_key(&self, app: &App, key: &str) -> Option<CollectionRejection> {
-        if feeds_subscription_known(app, key) {
+        if app.feed_is_configured(key) {
             None
         } else {
             Some(CollectionRejection::Stale(key.to_string()))
@@ -308,22 +308,6 @@ pub(crate) fn feed_entry(app: &App, gui: &GuiClientState, item_id: &str) -> Opti
                 .find(|entry| feed_entry_matches(entry, &id))
         })
         .cloned()
-}
-
-/// Whether the tab still holds the subscription `feed_id` names (row 11.1):
-/// the URL the fetch stamps on each entry and the launch-neutral identity the
-/// checked set carries.
-fn feeds_subscription_known(app: &App, feed_id: &str) -> bool {
-    feeds_subscription_index(app, feed_id).is_some()
-}
-
-/// The index of the subscription whose URL is `feed_id` (row 11.1): the
-/// index the per-subscription entry lists use.
-fn feeds_subscription_index(app: &App, feed_id: &str) -> Option<usize> {
-    app.feeds_state()
-        .subscriptions
-        .iter()
-        .position(|subscription| subscription.url == feed_id)
 }
 
 /// Whether the checked subscriptions' list carries the entry `entry` names

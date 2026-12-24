@@ -1977,6 +1977,40 @@ button[data-control] {
 	--field-placeholder-inset: 9px;
 }
 
+/* The Global Search scope combo (change `expand-global-search-services` design
+   D5): the icon-only scope trigger joined to the Search field's leading edge, so
+   the pair reads as one 28 px box with one hairline at the seam rather than two
+   controls side by side. The trigger keeps the box's leading corner and its own
+   border; the field gives up the edge the trigger covers and the corner the
+   trigger rounds, and it takes the room the trigger leaves instead of the whole
+   row. A field that paints no trigger keeps FIELD BASE's own look unchanged. */
+[data-search-scope-combo] [data-field="search"] {
+	--field-width: auto;
+	--field-min-width: 0;
+	--field-input-radius: 0 6px 6px 0;
+}
+
+/* The scope trigger: the bar's icon box beside the field, in the field's own
+   ink and border, so the joined pair shares one outline. It sells the pick and
+   no word — the Service's mark, or the neutral `All` icon, and a chevron — and
+   its accessible name and tooltip carry the words. */
+[data-library-search-scope] {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 1px;
+	width: 36px;
+	height: 28px;
+	padding: 0;
+	background: var(--canvas-library-column);
+	color: var(--canvas-muted);
+	border: 1px solid var(--canvas-border);
+	border-right: 0;
+	border-radius: 6px 0 0 6px;
+	cursor: pointer;
+}
+
 /* A menu popover's filter row: the taller row with a divider under it. */
 [data-field="menu"] {
 	--field-height: 40px;
@@ -2130,6 +2164,17 @@ button[data-control] {
 	--popup-top: 34px;
 	--popup-width: 20rem;
 	--popup-max-width: calc(100vw - 16px);
+}
+
+/* The Global Search scope menu (change `expand-global-search-services` design
+   D5): the compact card under the combo's trailing edge. It takes the room its
+   longest Service name needs and no more — the dropdown look's 20 rem is the
+   Library's own header list, too wide for a two-word scope — and it stacks above
+   the results card (`35`) it opens over, below the toast stack (`40`). */
+[data-search-scope-menu] {
+	--popup-z: 36;
+	--popup-width: auto;
+	--popup-min-width: 180px;
 }
 
 /* A chooser card in the Queue column's `--ef-*` chrome: the Queue chooser,

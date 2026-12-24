@@ -267,11 +267,14 @@ fn a_tracklist_row_drop_resolves_through_the_hero() {
     let slot = QueueSlotId::from_raw(7);
     let intent = GuiHeroIntent {
         list: body.id.clone(),
-        act: GuiHeroAct::Body(drop_of(
-            TRACK_ID,
-            queue_list_id(),
-            GuiRowAnchor::After(queue_row_key(slot)),
-        )),
+        act: GuiHeroAct::Body(
+            drop_of(
+                TRACK_ID,
+                queue_list_id(),
+                GuiRowAnchor::After(queue_row_key(slot)),
+            ),
+            GuiPressMode::Plain,
+        ),
     };
 
     let resolved = resolve_hero(

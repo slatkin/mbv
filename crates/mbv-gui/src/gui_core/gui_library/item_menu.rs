@@ -27,6 +27,7 @@ use crate::gui_core::gui_client_state::GuiClientState;
 use crate::gui_core::gui_client_state::GuiLibraryRowMenuTargets;
 use mbv_client_core::App;
 
+mod search;
 mod selection;
 
 use self::selection::{run_selection_menu_entry, selection_menu_entries};
@@ -57,6 +58,10 @@ pub enum GuiLibraryMenuRow {
     Feed(String),
     /// A Home row, by its stable identity.
     Home(GuiHomeRowId),
+    /// A Global Search results row, by the hit's own Service-qualified key: a
+    /// hit is a row of no destination, and the Search store holds the identity
+    /// its menu is built from.
+    Search(String),
 }
 
 /// The Library item menu the frame's `rowMenu` section carries: the row the
@@ -351,6 +356,15 @@ fn run_single_menu_entry(
                 None,
             );
         }
+        // An Emby item no destination names (a Global Search hit) plays and
+        // enqueues on the Home path, and no Continue Watching row sits behind
+        // it to resume.
+        (Some(ContextAction::Play), GuiLibraryMenuTarget::EmbyItem { item }) => {
+            app.home_play_target(QueueItem::Emby(Box::new(item.clone())), false);
+        }
+        (Some(ContextAction::Enqueue), GuiLibraryMenuTarget::EmbyItem { item }) => {
+            app.home_enqueue_target(QueueItem::Emby(Box::new(item.clone())), false, None);
+        }
         // The row's own library rides the shared executor (the folder Play All,
         // the folder Shuffle, and every other entry it carries): the library
         // the row was painted from decides the fetch and the route, never the
@@ -360,13 +374,17 @@ fn run_single_menu_entry(
         (action, GuiLibraryMenuTarget::Library { lib_idx, .. }) => {
             app.execute_context_action_for_library(action, None, Some(*lib_idx), Some(gui));
         }
-        // A Home row names no library: its folder actions run with the broad
-        // playable fetch and the navigation context's route, and the Continue
-        // Watching removal needs the row's item, as the TUI's own Home menu
-        // passes it. Every other Home action carries its own targets. The
-        // stores ride the dispatch so a favourite write's landing flips this
-        // Client's own copies (emby-favourites design D4).
-        (action, GuiLibraryMenuTarget::Home { item, .. }) => {
+        // A Home row and a Global Search hit name no library: their folder
+        // actions run with the broad playable fetch and the navigation
+        // context's route, and the Continue Watching removal needs the row's
+        // item, as the TUI's own Home menu passes it. Every other action
+        // carries its own targets. The stores ride the dispatch so a favourite
+        // write's landing flips this Client's own copies (emby-favourites
+        // design D4).
+        (
+            action,
+            GuiLibraryMenuTarget::Home { item, .. } | GuiLibraryMenuTarget::EmbyItem { item },
+        ) => {
             app.execute_context_action_for_library(action, Some(item.clone()), None, Some(gui));
         }
         (action, _) => app.execute_context_action_with_stores(action, None, Some(gui)),
@@ -430,6 +448,9 @@ fn single_menu_entries(
             };
             menu.map(|menu| menu.entries)
         }
+        GuiLibraryMenuTarget::EmbyItem { item } => app
+            .build_explicit_item_context_menu(item)
+            .map(|menu| menu.entries),
         GuiLibraryMenuTarget::Audiobookshelf(target) => {
             Some(app.build_audiobookshelf_menu_entries(std::slice::from_ref(target)))
         }
@@ -526,6 +547,7 @@ fn menu_target(
                 QueueItem::Twitch(_) | QueueItem::Subsonic(_) => None,
             }
         }
+        GuiLibraryMenuRow::Search(key) => self::search::search_menu_target(app, gui, key),
     }
 }
 

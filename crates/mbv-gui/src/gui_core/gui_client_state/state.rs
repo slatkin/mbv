@@ -169,6 +169,14 @@ pub struct GuiClientState {
     /// last reported open, by its stable Service id, so the launch entry saves
     /// it (task 7.3).
     pub(crate) music_open_collections: std::collections::HashMap<MusicDestination, String>,
+    /// The Subsonic folders whose parent a Find in Library disc walk read, by
+    /// folder id (change `expand-global-search-services` row 4.1): a multi-disc
+    /// album's track names the disc subfolder that holds it, so the walk asks
+    /// the server for the album folder above it. `Some(None)` is a folder the
+    /// server named no parent of, which the walk reads as a miss and never asks
+    /// again. A read that failed caches nothing, so a later find asks again
+    /// (PR 1165 review). Session state: nothing saves it.
+    pub(crate) subsonic_folder_parents: std::collections::HashMap<String, Option<String>>,
     /// The rows the open library row menu covers: the pressed row the frame
     /// anchors on, and every row its entries act on in display order.
     pub(crate) library_row_menu_target: Option<GuiLibraryRowMenuTargets>,
@@ -350,6 +358,16 @@ pub struct GuiClientState {
     /// Monotonic counter bumped whenever a Find in Library request asks the
     /// window to surface the Library panel (Pinned Queue -> Full, Mini Queue -> Library).
     pub(crate) find_panel_reveal: u64,
+    /// Monotonic counter carried on the Library section, bumped when a Search
+    /// result activation ends the search (change
+    /// `expand-global-search-services` design D1): the window resets its own
+    /// Search input to empty on All scope when it moves.
+    pub(crate) search_reset_epoch: u64,
+    /// Monotonic counter carried on the Library section, bumped when a Find in
+    /// Library request settles naming no row to reveal (change
+    /// `expand-global-search-services` row 4.2): the window clears the `/`
+    /// filter it left active, which no list frame field reports.
+    pub(crate) find_clear_filter_id: u64,
     /// Pending "Find in Library" target awaiting destination catalog/detail loads.
     pub(crate) pending_find: Option<crate::gui_core::gui_library::find::PendingFind>,
     /// Settled row reveal request carried on the matching destination's list frame.
@@ -425,6 +443,7 @@ impl GuiClientState {
             music_track_picks: std::collections::HashMap::new(),
             music_artist_pages: std::collections::HashMap::new(),
             music_open_collections: std::collections::HashMap::new(),
+            subsonic_folder_parents: std::collections::HashMap::new(),
             library_row_menu_target: None,
             rows_in_view: std::collections::HashMap::new(),
             home_selection: Pick::default(),
@@ -472,6 +491,8 @@ impl GuiClientState {
             ui_reset_epoch: 0,
             find_nonce: 0,
             find_panel_reveal: 0,
+            search_reset_epoch: 0,
+            find_clear_filter_id: 0,
             pending_find: None,
             active_list_reveal: None,
         }

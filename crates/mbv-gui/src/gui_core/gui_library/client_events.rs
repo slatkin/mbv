@@ -105,6 +105,37 @@ pub fn install_client_event(
             gui.favourites.insert(library_id, landed);
             ClientEventLanding::Installed
         }
+        LibraryFetchEvent::SubsonicFolderParent { folder_id, result } => {
+            let parent = match result {
+                Ok(parent) => parent,
+                Err(error) => {
+                    tracing::info!(
+                        name: "gui_library.subsonic_folder_parent.failed",
+                        target: "gui_library",
+                        folder_id = %folder_id,
+                        error = %error,
+                        "the folder's parent read failed"
+                    );
+                    // A failed read names no parent, so it caches nothing: a
+                    // cached `None` would read as "the server named no parent"
+                    // and fail every later find on this folder until the
+                    // session restarts (PR 1165 review). The find that asked
+                    // ends its walk now, because its load has answered and
+                    // nothing retries it, while a later find starts the read
+                    // again from the absent key.
+                    if let Some(pending) = gui.pending_find.as_mut()
+                        && pending
+                            .started_loads
+                            .contains(&super::find::disc_parent_load_key(&folder_id))
+                    {
+                        pending.disc_parent_walked = true;
+                    }
+                    return ClientEventLanding::Installed;
+                }
+            };
+            gui.subsonic_folder_parents.insert(folder_id, parent);
+            ClientEventLanding::Installed
+        }
     }
 }
 

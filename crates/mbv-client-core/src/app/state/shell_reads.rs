@@ -24,6 +24,7 @@ use mbv_emby_model::EmbyItem;
 use mbv_ui_model::browse::AlbumIndexState;
 use mbv_ui_model::indicators::IndicatorStyle;
 use mbv_ui_model::playback::QueueCardProjection;
+use mbv_ui_model::search_sidebar::GlobalSearchResponse;
 
 /// What one artwork cache entry last built its protocols from: the decoded
 /// pixels, the hero box, and the logo the presenting Client applied.
@@ -286,10 +287,9 @@ impl App {
         self.channels.lib_rx.try_recv().ok()
     }
 
-    /// The next queued Search result, or `None` when the queue is empty.
-    pub fn try_recv_search_result(
-        &self,
-    ) -> Option<(String, Result<Vec<EmbyItem>, mbv_emby::EmbyError>)> {
+    /// The next queued Search result, or `None` when the queue is empty: one
+    /// Service's answer to one Global Search query, whoever asked it.
+    pub fn try_recv_search_result(&self) -> Option<GlobalSearchResponse> {
         self.channels.search_rx.try_recv().ok()
     }
 

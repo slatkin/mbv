@@ -29,6 +29,19 @@ pub struct AudiobookshelfShow {
     pub num_episodes: Option<usize>,
 }
 
+impl AudiobookshelfShow {
+    /// Whether the server reports the show with no episode at all.
+    ///
+    /// Such a show has nothing to fetch and paints no band in the Podcasts
+    /// tree, so no surface lists it and Find in Library can never land on it.
+    /// A show whose count the server omits is not empty: it answers until a
+    /// fetch proves otherwise.
+    #[must_use]
+    pub fn has_no_episodes(&self) -> bool {
+        self.num_episodes == Some(0)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct AudiobookshelfDownloadedEpisode {
     pub library_item_id: String,
@@ -206,6 +219,57 @@ pub(super) struct RecentEpisodeWire {
 struct AudioFileDurationWire {
     #[serde(default)]
     duration: Option<f64>,
+}
+
+/// Maps one library item's podcast wire shape to the public show. Single source
+/// for the title/author/description fallbacks and the display normalisation
+/// every show-shaped response (item list, search hit) resolves through.
+pub(super) fn show_from_wire(wire: ShowWire) -> AudiobookshelfShow {
+    let metadata = wire
+        .media
+        .as_ref()
+        .and_then(|media| media.metadata.as_ref());
+    let num_episodes = wire.media.as_ref().and_then(|media| media.num_episodes);
+    AudiobookshelfShow {
+        library_item_id: wire.library_item_id,
+        updated_at_ms: wire.updated_at_ms.unwrap_or(0),
+        title: wire
+            .title
+            .or_else(|| metadata.and_then(|value| value.title.clone()))
+            .map(|t| display(&t))
+            .unwrap_or_default(),
+        author: wire
+            .author
+            .or_else(|| metadata.and_then(|value| value.author.clone()))
+            .map(|a| display(&a)),
+        description: metadata
+            .and_then(|value| value.description.clone())
+            .map(|d| display(&d)),
+        cover_path: wire
+            .cover_path
+            .or_else(|| wire.media.and_then(|media| media.cover_path)),
+        num_episodes,
+    }
+}
+
+/// Maps one downloaded episode wire shape to the public episode of the library
+/// item that carries it: the HTML-to-text and date normalisation live here only.
+pub(super) fn episode_from_wire(
+    library_item_id: &str,
+    wire: EpisodeWire,
+) -> AudiobookshelfDownloadedEpisode {
+    AudiobookshelfDownloadedEpisode {
+        library_item_id: library_item_id.to_owned(),
+        episode_id: wire.id,
+        title: display(&wire.title),
+        description: wire
+            .description
+            .as_deref()
+            .map(mbv_text::html::html_to_text)
+            .map(|d| display(&d)),
+        published_at: published_at_secs(wire.published_at),
+        duration_seconds: wire.duration,
+    }
 }
 
 /// Maps a real ABS shelf library item to the public shape. Episode entries keep
@@ -491,34 +555,7 @@ impl AudiobookshelfClient {
             page: response.page,
             limit: response.limit,
             total: response.total,
-            items: response
-                .results
-                .into_iter()
-                .map(|x| {
-                    let metadata = x.media.as_ref().and_then(|media| media.metadata.as_ref());
-                    let num_episodes = x.media.as_ref().and_then(|media| media.num_episodes);
-                    AudiobookshelfShow {
-                        library_item_id: x.library_item_id,
-                        updated_at_ms: x.updated_at_ms.unwrap_or(0),
-                        title: x
-                            .title
-                            .or_else(|| metadata.and_then(|value| value.title.clone()))
-                            .map(|t| display(&t))
-                            .unwrap_or_default(),
-                        author: x
-                            .author
-                            .or_else(|| metadata.and_then(|value| value.author.clone()))
-                            .map(|a| display(&a)),
-                        description: metadata
-                            .and_then(|value| value.description.clone())
-                            .map(|d| display(&d)),
-                        cover_path: x
-                            .cover_path
-                            .or_else(|| x.media.and_then(|media| media.cover_path)),
-                        num_episodes,
-                    }
-                })
-                .collect(),
+            items: response.results.into_iter().map(show_from_wire).collect(),
         })
     }
     pub(super) fn podcast_detail(
@@ -545,18 +582,7 @@ impl AudiobookshelfClient {
             .and_then(|x| x.episodes)
             .unwrap_or_default()
             .into_iter()
-            .map(|x| AudiobookshelfDownloadedEpisode {
-                library_item_id: id.to_owned(),
-                episode_id: x.id,
-                title: display(&x.title),
-                description: x
-                    .description
-                    .as_deref()
-                    .map(mbv_text::html::html_to_text)
-                    .map(|d| display(&d)),
-                published_at: published_at_secs(x.published_at),
-                duration_seconds: x.duration,
-            })
+            .map(|x| episode_from_wire(id, x))
             .collect())
     }
     fn progress(

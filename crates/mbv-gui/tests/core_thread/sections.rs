@@ -16,6 +16,8 @@ use mbv_gui::sections::Section;
 use mbv_music_model::{MusicAlbum, MusicLibraryRef};
 use mbv_net::mock_http::MockHttp;
 use mbv_queue::ServiceKind;
+use mbv_ui_model::context_menu::FindInLibraryRequest;
+use mbv_ui_model::search_sidebar::{GlobalSearchHit, SearchScope, SearchService};
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
 use rstest::rstest;
 
@@ -130,12 +132,13 @@ fn open_home(test: &mut TestCore) {
         .unwrap();
 }
 
-/// Open the Search field with a query (row 12.1).
+/// Open the Search field with a query over every Service (design D2).
 fn open_search(test: &mut TestCore) {
     test.tx
         .send(CoreInput::Library(
             GuiLibraryCommand::SearchQuery {
                 query: "blue".into(),
+                scope: SearchScope::All,
             }
             .into(),
         ))
@@ -149,11 +152,28 @@ fn land_home_refresh(test: &mut TestCore) {
         .queue_home_content_refreshed_for_test(vec![continue_item("cw-third")]);
 }
 
-/// The search worker's result the search drain stores on the next step.
+/// One landed Global Search hit, keyed by its own Service-qualified key.
+fn search_hit(id: &str) -> GlobalSearchHit {
+    GlobalSearchHit {
+        key: format!("emby:{id}"),
+        title: id.to_owned(),
+        subtitle: "Movie".to_owned(),
+        target: FindInLibraryRequest::Emby {
+            item_id: id.to_owned(),
+            item_type: "Movie".to_owned(),
+        },
+        menu_item: None,
+    }
+}
+
+/// The search worker's answer the search drain stores on the next step. The
+/// first query of a fresh store carries the fence `1`.
 fn land_search_result(test: &mut TestCore) {
-    test.core
-        .app_mut()
-        .send_gui_search_result_for_test("blue", vec![continue_item("blue-1")]);
+    test.core.app_mut().send_gui_search_result_for_test(
+        1,
+        SearchService::Emby,
+        vec![search_hit("blue-1")],
+    );
 }
 
 /// One drain hook's row (design D3 rule 2): a settled first batch, then an

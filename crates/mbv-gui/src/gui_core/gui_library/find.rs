@@ -38,6 +38,12 @@ pub(crate) struct PendingFind {
     /// Lazy load keys already triggered for this request, preventing infinite
     /// retry loops when a load fails terminally.
     pub(crate) started_loads: HashSet<String>,
+    /// Whether this request's Subsonic disc walk is over: it walked the disc
+    /// subfolder up to its album folder, or its parent read failed so the walk
+    /// cannot go on (change `expand-global-search-services` row 4.1). One walk
+    /// per request, so a folder the server's answer names as its own parent,
+    /// and a read that failed, cannot spin the settle.
+    pub(crate) disc_parent_walked: bool,
 }
 
 /// The settled reveal instruction for the active destination's list frame.
@@ -53,8 +59,20 @@ pub(super) enum FindStep {
     Waiting,
     /// The target row is ready to paint and reveal in the active list.
     Ready { key: GuiRowKey, expand: bool },
+    /// The request is done and names no row: a Feed subscription the
+    /// destination landed on holds no entry, so the selection moves to it and
+    /// no [`GuiListReveal`] names a row the list cannot paint.
+    Settled,
     /// The target cannot be located in a settled catalog; report the error.
     Failed(String),
+}
+
+/// The lazy-load key one folder's parent read carries: the disc walk inserts
+/// it once per request, and a landing read finds it here to end that walk
+/// (change `expand-global-search-services` row 4.1), so the two sites that
+/// name the key spell it once.
+pub(super) fn disc_parent_load_key(folder_id: &str) -> String {
+    format!("disc-parent:{folder_id}")
 }
 
 impl GuiCore {
@@ -83,6 +101,7 @@ impl GuiCore {
             id,
             target,
             started_loads: HashSet::new(),
+            disc_parent_walked: false,
         });
     }
 
@@ -107,7 +126,7 @@ impl GuiCore {
                 other::settle_podcasts(&mut self.app, &mut self.gui, lib_idx, &mut pending)
             }
             GuiDestinationKind::Feeds => {
-                other::settle_feeds(&mut self.app, &mut self.gui, &mut pending)
+                other::settle_feeds(&self.app, &mut self.gui, &mut pending)
             }
             GuiDestinationKind::Home => FindStep::Failed("Item has no library destination".into()),
         };
@@ -124,6 +143,9 @@ impl GuiCore {
                         expand,
                     },
                 });
+            }
+            FindStep::Settled => {
+                self.gui.find_clear_filter_id = self.gui.find_clear_filter_id.saturating_add(1);
             }
             FindStep::Failed(message) => {
                 self.app.flash_error(message);
@@ -196,7 +218,7 @@ fn resolve_destination(
                 .to_position_with_counts(&sections, feeds_pos);
             Some((pos, GuiDestinationKind::Podcasts { lib_idx: *lib_idx }))
         }
-        LibraryFindTarget::FeedEntry { .. } => {
+        LibraryFindTarget::FeedEntry { .. } | LibraryFindTarget::FeedSubscription { .. } => {
             let pos = feeds_pos?;
             Some((pos, GuiDestinationKind::Feeds))
         }

@@ -220,33 +220,7 @@ pub(crate) fn feeds_projection(app: &App, gui: &mut GuiClientState) -> GuiFeedsP
         platform
     };
     let mut entries = super::feeds::feeds_entries(app, gui);
-    if sort.is_name_sort() {
-        // The entry title leads under Title, and the date newest follows it,
-        // so two entries of one title keep the newest first (design D6).
-        entries.sort_by_cached_key(|entry| {
-            (
-                gui_title_sort_key(&entry.title),
-                entry.pub_date_secs.is_none(),
-                std::cmp::Reverse(entry.pub_date_secs.unwrap_or_default()),
-                entry.feed_id.clone().unwrap_or_default(),
-                entry.guid.clone(),
-            )
-        });
-    } else {
-        entries.sort_by(|left, right| {
-            sort.compare_date(left.pub_date_secs, right.pub_date_secs)
-                .then_with(|| {
-                    (
-                        left.feed_id.as_deref().unwrap_or_default(),
-                        left.guid.as_str(),
-                    )
-                        .cmp(&(
-                            right.feed_id.as_deref().unwrap_or_default(),
-                            right.guid.as_str(),
-                        ))
-                })
-        });
-    }
+    sort_feeds_entries(&mut entries, sort);
     let layout = list_layout(app, gui, GuiLayoutList::Feeds);
     let rows = feeds_rows(app, &entries, sort, layout);
     let selected = feeds_selected(gui, &rows);
@@ -267,6 +241,74 @@ pub(crate) fn feeds_projection(app: &App, gui: &mut GuiClientState) -> GuiFeedsP
         platform,
         playing_entry_id: super::marks::playing_feed_entry_id(app),
     }
+}
+
+/// Order the selection's entries by the list's sort (row 11.1, design D6), in
+/// place. Find in Library reads the same order (change
+/// `expand-global-search-services` row 4.1) to land on the entry the list
+/// paints first, so a landing and a painted list cannot disagree.
+fn sort_feeds_entries(entries: &mut [&FeedEntry], sort: GuiListSort) {
+    if sort.is_name_sort() {
+        entries.sort_by_cached_key(|entry| feeds_name_sort_key(entry));
+    } else {
+        entries.sort_by(|left, right| feeds_date_order(sort, left, right));
+    }
+}
+
+/// The key the Feeds name sort compares (design D6): the entry title's own sort
+/// key first, then the date newest, then the entry's identity, so two entries of
+/// one title keep the newest first.
+fn feeds_name_sort_key(
+    entry: &FeedEntry,
+) -> (String, bool, std::cmp::Reverse<u64>, String, String) {
+    (
+        gui_title_sort_key(&entry.title),
+        entry.pub_date_secs.is_none(),
+        std::cmp::Reverse(entry.pub_date_secs.unwrap_or_default()),
+        entry.feed_id.clone().unwrap_or_default(),
+        entry.guid.clone(),
+    )
+}
+
+/// The order the Feeds date sorts put two entries in: the sort's own date rule,
+/// then the entry's identity.
+fn feeds_date_order(sort: GuiListSort, left: &FeedEntry, right: &FeedEntry) -> std::cmp::Ordering {
+    sort.compare_date(left.pub_date_secs, right.pub_date_secs)
+        .then_with(|| feeds_identity(left).cmp(&feeds_identity(right)))
+}
+
+/// The fact that breaks a tie under every Feeds sort: the subscription's URL,
+/// then the entry's `guid`.
+fn feeds_identity(entry: &FeedEntry) -> (&str, &str) {
+    (
+        entry.feed_id.as_deref().unwrap_or_default(),
+        entry.guid.as_str(),
+    )
+}
+
+/// The first entry the Feeds list paints for the checked selection (change
+/// `expand-global-search-services` row 4.1): the entry the active sort puts
+/// first, read through the same order the projection paints with, as the least
+/// entry instead of by sorting the whole list. A minimum keeps the first of two
+/// entries the order calls equal, as the stable sort does.
+pub(in crate::gui_core::gui_library) fn first_listed_feed_entry(
+    app: &App,
+    gui: &GuiClientState,
+) -> Option<String> {
+    let sort = super::list_sort::list_sort_frame(app, gui, GuiSortTarget::Feeds).active;
+    let entries = super::feeds::feeds_entries(app, gui);
+    let first = if sort.is_name_sort() {
+        entries
+            .iter()
+            .copied()
+            .min_by_key(|entry| feeds_name_sort_key(entry))
+    } else {
+        entries
+            .iter()
+            .copied()
+            .min_by(|left, right| feeds_date_order(sort, left, right))
+    };
+    first.map(feed_entry_row_id)
 }
 
 /// The Feeds collection selector's catalog (row 11.1): each configured

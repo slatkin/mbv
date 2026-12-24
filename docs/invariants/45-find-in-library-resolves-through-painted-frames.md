@@ -73,9 +73,32 @@ Every UI evolution broke it silently:
   every destination shape that the real `GuiLibrarySection` carries a `reveal.key` present in
   `section.list.rows` and that the real tree/list reveal logic exposes it even after prior visits
   and with an active `/` filter.
+- Global Search (`Ctrl+K`) fans one query out to every searchable Service and hands each hit back
+  as that same unified request: Emby over its whole catalog, Subsonic as one folder-mode `search2`
+  per Music folder read in that folder's own layout, Audiobookshelf as one bounded search per
+  library (0-episode shows excluded, because no band would paint them), and Feeds synchronously
+  from the subscriptions and entries the Feeds tab already holds. Each Service answers on its own
+  worker under a 25-hit cap and its own `Loading | Loaded | Failed` slot, so one slow server never
+  holds another Service's rows back, and the icon-only Service scope dropdown narrows the fan-out
+  to one Service or widens it again without re-querying a Service the store already holds.
+- Activating a Search row is this pipeline's search-side entry: `GuiCore` looks the row's key up in
+  the scoped hits, closes the results, and calls `App::find_in_library` with that hit's
+  `FindInLibraryRequest`, so a result lands exactly as a Queue row does — waiting on a cold Music
+  root, walking a Subsonic multi-disc track's disc subfolder up to its album folder once, revealing
+  a Podcast show's band, and landing a Feed subscription on the first entry its active sort lists.
 
 ## Where it currently fails
 
-- Global Search (`Ctrl+K`) currently queries Emby only; extending its query fan-out to Subsonic,
-  Audiobookshelf, and Feeds is tracked separately in GitHub issue #1148 and will reuse this same
-  `FindInLibraryRequest` / `LibraryFindTarget` landing pipeline once added.
+The pipeline reaches every Service Global Search queries today; what stays outside it is scope,
+not breakage:
+
+- A hit exists only inside its Service's answer: one Service's matches are capped at 25 rows and
+  Emby's answer is narrowed to the kinds Find in Library can navigate to, so an item past that cap
+  or outside that set is reachable from the Queue but not from a Search row.
+- A Feed subscription holding no entries has nothing to reveal: settlement reports
+  `FindStep::Settled`, bumps `find_clear_filter_id`, and the window closes the shown list's `/`
+  filter, so the destination paints its rows and focuses none.
+- Twitch queue items have no library destination, so `from_queue_item` returns `None` and Twitch is
+  no `SearchService`: neither Find in Library nor Global Search offers one.
+- A destination whose root catalog never lands keeps the request pending. Only that destination's
+  own load reports the failure, so the find has no deadline of its own.

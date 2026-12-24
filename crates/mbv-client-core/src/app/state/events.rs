@@ -78,14 +78,17 @@ pub enum LibraryFindTarget {
         lib_idx: usize,
         library_item_id: String,
     },
-    /// An Audiobookshelf podcast episode.
+    /// An Audiobookshelf podcast show, or one of its episodes when
+    /// `episode_id` is present.
     AudiobookshelfPodcast {
         lib_idx: usize,
         show_id: String,
-        episode_id: String,
+        episode_id: Option<String>,
     },
     /// A Feed entry.
     FeedEntry { feed_url: String, guid: String },
+    /// A whole Feed subscription (a Global Search result for the feed itself).
+    FeedSubscription { feed_url: String },
 }
 
 /// A `NavigateLanding::Series` the target library's corpus could not satisfy

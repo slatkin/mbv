@@ -156,7 +156,7 @@ fn flattened_trailing(album: &GuiMusicAlbum) -> GuiMetaSegmentFrame {
 fn heading_row(collection_key: &str, depth: usize, letter: char) -> GuiListRowFrame {
     let mut row = letter_heading(
         in_collection(collection_key, &format!("letter:{letter}")),
-        letter,
+        letter.to_string(),
     );
     row.depth = depth;
     row

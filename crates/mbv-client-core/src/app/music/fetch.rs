@@ -217,6 +217,29 @@ impl App {
         }
     }
 
+    /// Start one parent read for the Subsonic folder `folder_id` (change
+    /// `expand-global-search-services` row 4.1): a multi-disc album's track
+    /// names the disc subfolder that holds it, so Find in Library walks that
+    /// folder up to the album folder the tree lists. The read reports on the
+    /// Client-only fetch channel, so it lands on a tick instead of holding the
+    /// caller. `false` when no committed Subsonic Service can read it, so the
+    /// caller fails the find instead of waiting for a read that never started.
+    pub fn spawn_subsonic_directory_parent(&self, folder_id: &str) -> bool {
+        let Some(client) = self.subsonic_runtime.gate.committed.clone() else {
+            return false;
+        };
+        let tx = self.library_fetch_event_sender();
+        let folder_id = folder_id.to_owned();
+        let read = folder_id.clone();
+        std::thread::spawn(move || {
+            let result = client
+                .directory_parent(&read)
+                .map_err(MusicFetchError::Subsonic);
+            tx.send(LibraryFetchEvent::SubsonicFolderParent { folder_id, result });
+        });
+        true
+    }
+
     /// Reload the tracks of `album` in `library` (design D6; spec
     /// `subsonic-music-library` *Refresh reloads the shown content*): the
     /// refresh's own album load, which starts for a list the views already

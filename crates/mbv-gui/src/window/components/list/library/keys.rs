@@ -48,7 +48,7 @@ use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{
     GuiListFrame, GuiListId, GuiListShape, GuiRowActionId, GuiRowKey,
 };
-use crate::bridge::intent::{GuiHeroAct, GuiHeroIntent, GuiListAct, GuiListIntent};
+use crate::bridge::intent::{GuiHeroAct, GuiHeroIntent, GuiListAct, GuiListIntent, GuiPressMode};
 use crate::bridge::keys::DomKey;
 use crate::gui_core::GuiListLayout;
 use crate::window::channel::CoreLink;
@@ -249,7 +249,7 @@ fn route_body_key(
     if let Some(act) = act {
         link.hero(GuiHeroIntent {
             list: id.clone(),
-            act: GuiHeroAct::Body(act),
+            act: GuiHeroAct::Body(act, GuiPressMode::Plain),
         });
     }
     Some(KeyOutcome::Handled)

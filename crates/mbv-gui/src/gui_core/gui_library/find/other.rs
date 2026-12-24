@@ -7,6 +7,7 @@ use crate::gui_core::gui_library::feeds_projection::GuiFeedEntryId;
 use crate::gui_core::gui_library::launch::podcasts::PodcastTree;
 use crate::gui_core::gui_library::podcasts_projection::GuiPodcastEpisodeId;
 use crate::gui_core::gui_library::podcasts_projection::keys::{PodcastGroupKey, PodcastRowKey};
+use crate::gui_core::gui_library::podcasts_projection::neutral::effective_count;
 use crate::gui_core::gui_library::tree_group::TreeGroupKind;
 use mbv_client_core::App;
 use mbv_client_core::state::events::LibraryFindTarget;
@@ -80,6 +81,21 @@ pub(super) fn settle_podcasts(
         return FindStep::Failed("Podcast show is no longer in this library".into());
     }
 
+    // A show-level target lands on the show's band, and a show whose landed
+    // cache holds no episode paints no band — the tree filters it out (design
+    // D3 of `podcasts-grouped-tree-view`) — so the find reports that instead of
+    // revealing a row that cannot paint.
+    if episode_id.is_none()
+        && state
+            .shows
+            .iter()
+            .find(|show| show.library_item_id == show_id)
+            .and_then(|show| effective_count(state, show))
+            == Some(0)
+    {
+        return FindStep::Failed("This podcast has no downloaded episodes".into());
+    }
+
     // Open the show's band and trigger its episode load if uncached.
     PodcastTree::store(gui, |groups| {
         groups.set(lib_idx, Some(PodcastGroupKey::new(show_id.clone())));
@@ -92,6 +108,12 @@ pub(super) fn settle_podcasts(
 
     let Some(state) = app.audiobookshelf_browse_state(lib_idx) else {
         return FindStep::Waiting;
+    };
+    let Some(episode_id) = episode_id else {
+        return FindStep::Ready {
+            key: GuiRowKey::new(PodcastGroupKey::row_of(&show_id)),
+            expand: true,
+        };
     };
     if let Some(episodes) = state.detail_cache.get(&show_id) {
         if !episodes.iter().any(|ep| ep.episode_id == episode_id) {
@@ -115,15 +137,31 @@ pub(super) fn settle_podcasts(
     FindStep::Waiting
 }
 
-/// Settle a Feed entry target against the Feeds destination.
+/// Settle a Feeds target: one entry of a subscription, or the subscription
+/// itself (change `expand-global-search-services` row 4.1).
 pub(super) fn settle_feeds(
-    app: &mut App,
+    app: &App,
     gui: &mut GuiClientState,
     pending: &mut PendingFind,
 ) -> FindStep {
-    let LibraryFindTarget::FeedEntry { feed_url, guid } = pending.target.clone() else {
-        return FindStep::Failed("Item does not belong to Feeds".into());
-    };
+    match pending.target.clone() {
+        LibraryFindTarget::FeedEntry { feed_url, guid } => {
+            settle_feed_entry(app, gui, feed_url, guid)
+        }
+        LibraryFindTarget::FeedSubscription { feed_url } => {
+            settle_feed_subscription(app, gui, &feed_url)
+        }
+        _ => FindStep::Failed("Item does not belong to Feeds".into()),
+    }
+}
+
+/// Settle one feed entry against the Feeds destination.
+fn settle_feed_entry(
+    app: &App,
+    gui: &mut GuiClientState,
+    feed_url: String,
+    guid: String,
+) -> FindStep {
     // Ensure the subscription is visible in the checked set.
     if let GuiCollectionSet::Checked(ref mut urls) = gui.feeds_selection.selection.set
         && !urls.iter().any(|url| url == &feed_url)
@@ -151,6 +189,34 @@ pub(super) fn settle_feeds(
         return FindStep::Failed("Feed entry is no longer listed".into());
     }
     let row_key = GuiFeedEntryId::new(feed_url, guid).encode();
+    gui.feeds_selection.picked_entry.set(row_key.clone());
+    FindStep::Ready {
+        key: GuiRowKey::new(row_key),
+        expand: false,
+    }
+}
+
+/// Settle a whole subscription (change `expand-global-search-services` row 4.1):
+/// the selection narrows to it, and the find lands on the entry its list paints
+/// first in the active sort. A subscription that holds no entry settles the
+/// request without a reveal, because no row names what the selection shows.
+fn settle_feed_subscription(app: &App, gui: &mut GuiClientState, feed_url: &str) -> FindStep {
+    if !app.feed_is_configured(feed_url) {
+        return FindStep::Failed("The feed subscription is no longer configured".into());
+    }
+    let loading = app.feeds_state().loading;
+    gui.feeds_selection.selection.set = GuiCollectionSet::Checked(vec![feed_url.to_owned()]);
+    // A fetch in flight over a subscription that holds no entry yet is the
+    // load the target's own entries are coming with, so the find waits for it
+    // instead of landing on the nothing it shows meanwhile.
+    let listed = crate::gui_core::gui_library::feeds_projection::first_listed_feed_entry(app, gui);
+    let Some(row_key) = listed else {
+        if loading {
+            return FindStep::Waiting;
+        }
+        gui.feeds_selection.picked_entry.clear();
+        return FindStep::Settled;
+    };
     gui.feeds_selection.picked_entry.set(row_key.clone());
     FindStep::Ready {
         key: GuiRowKey::new(row_key),

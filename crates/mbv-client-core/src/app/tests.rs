@@ -38,6 +38,8 @@ mod feeds;
 #[cfg(test)]
 mod find_in_library;
 #[cfg(test)]
+mod global_search;
+#[cfg(test)]
 mod library_navigate_reveal;
 #[cfg(test)]
 mod library_position;
@@ -60,6 +62,8 @@ mod queue_move_slots;
 pub mod render_fixtures;
 /// The daemon endpoint and reconnect stubs the queue-link tests share.
 pub mod route_state;
+#[cfg(test)]
+mod searchable_services;
 #[cfg(test)]
 mod series_refetch;
 #[cfg(test)]

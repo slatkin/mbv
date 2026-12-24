@@ -238,12 +238,28 @@ fn route_search_key(
 /// move does.
 ///
 /// `None` while neither the chord nor a focused field answers the key, so the
-/// rest of the routing does.
+/// rest of the routing does. An open scope menu answers its own Esc ahead of
+/// both (change `expand-global-search-services` design D5), so the menu closes
+/// before the search does and the field keeps the keyboard after it.
 pub(crate) fn route_search_hold_key(
     key: &DomKey,
     sections: &Sections,
     state: &LibraryState,
 ) -> Option<KeyOutcome> {
+    // The scope menu's Esc closes the menu alone (change
+    // `expand-global-search-services` design D5): the check runs on the open
+    // fact alone, before the chord and before the keyboard gate below, because
+    // the trigger's press leaves the input blurred — a gate on the field's
+    // focus would miss the menu the press opened, and the handled answer keeps
+    // the Esc from the screens and the core. The first Esc closes the menu and
+    // hands the keyboard back to the field; the second one is the field's own
+    // close. The Search control paints above every screen but Settings, so the
+    // step runs wherever the window shows it.
+    if state.search_scope_menu_open() && key.key == "Escape" && bare(key) {
+        state.set_search_scope_menu_open(false);
+        state.focus_search_field();
+        return Some(KeyOutcome::Handled);
+    }
     if key.modifiers.ctrl_key
         && !key.meta_key
         && !key.modifiers.alt_key

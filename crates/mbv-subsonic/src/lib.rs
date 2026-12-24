@@ -23,7 +23,8 @@ pub use client::{MINIMUM_API_VERSION, SubsonicClient};
 pub use content_type::suffix_content_type;
 pub use dto::{
     Directory, DirectoryChild, IndexChild, IndexSection, Indexes, MusicFolder, MusicFolders,
-    Response, ResponseError, SubsonicResponse, parse_response,
+    Response, ResponseError, Search2Album, Search2Artist, Search2Song, SearchResult2,
+    SubsonicResponse, parse_response,
 };
 pub use error::SubsonicError;
 pub use music::{

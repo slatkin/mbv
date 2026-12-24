@@ -178,16 +178,11 @@ pub(in crate::gui_core::gui_library) fn section(
         LibraryPresentation::Flat => super::summary::frame(core, lib_idx),
         LibraryPresentation::FeedTree | LibraryPresentation::MoviesTree => None,
     };
-    GuiLibrarySection {
-        list: list_frame(lib_idx, &projection, layout, presentation, label),
-        hero: projection.hero.as_ref().map(emby_hero_frame),
-        tabs: Vec::new(),
-        current_tab: None,
-        home_active: false,
+    GuiLibrarySection::without_chrome(
+        list_frame(lib_idx, &projection, layout, presentation, label),
+        projection.hero.as_ref().map(emby_hero_frame),
         summary,
-        reveal_panel: 0,
-        rail_pins: Vec::new(),
-    }
+    )
 }
 
 /// The plain Emby list's neutral frame (design D6): the active list with its
@@ -301,7 +296,7 @@ fn lettered_rows(
 
 /// One letter heading: a `Heading` row that paints no press.
 fn heading_row(letter: char) -> GuiListRowFrame {
-    letter_heading(format!("{HEADING_KEY}:{letter}"), letter)
+    letter_heading(format!("{HEADING_KEY}:{letter}"), letter.to_string())
 }
 
 /// Whether any row carries a rail letter: a name sort paints the rail, and a

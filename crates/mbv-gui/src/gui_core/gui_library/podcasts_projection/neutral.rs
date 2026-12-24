@@ -124,8 +124,8 @@ pub(in crate::gui_core::gui_library) fn section(
     // against the rows the frame paints, so neither half builds them again.
     let rows = tree_rows(&core.app, lib_idx);
     let projection = super::projection(&mut core.app, &core.gui, lib_idx, &rows);
-    GuiLibrarySection {
-        list: list_frame(
+    GuiLibrarySection::without_chrome(
+        list_frame(
             &core.app,
             &core.gui,
             lib_idx,
@@ -133,14 +133,9 @@ pub(in crate::gui_core::gui_library) fn section(
             projection.selected.as_deref(),
             rows,
         ),
-        hero: projection.hero.as_ref().map(hero_frame),
-        tabs: Vec::new(),
-        current_tab: None,
-        home_active: false,
-        summary: summary_frame(&core.app, &core.gui, lib_idx),
-        reveal_panel: 0,
-        rail_pins: Vec::new(),
-    }
+        projection.hero.as_ref().map(hero_frame),
+        summary_frame(&core.app, &core.gui, lib_idx),
+    )
 }
 
 /// The Podcasts list's neutral frame (design D3): the tree's show bands and
@@ -300,8 +295,13 @@ pub(super) fn newest_first<'a>(
 /// A show's episode count (design D3): the cached episodes' own length once the
 /// show's detail has landed, else the count the catalog declared. `None` while
 /// neither names one, so an unlanded show keeps its band instead of reading as
-/// empty.
-fn effective_count(state: &AudiobookshelfBrowseState, show: &AudiobookshelfShow) -> Option<usize> {
+/// empty. Find in Library reads the same count (change
+/// `expand-global-search-services` row 4.1), so a show target and a painted band
+/// cannot disagree about whether the show holds an episode.
+pub(in crate::gui_core::gui_library) fn effective_count(
+    state: &AudiobookshelfBrowseState,
+    show: &AudiobookshelfShow,
+) -> Option<usize> {
     state
         .detail_cache
         .get(show.library_item_id.as_str())

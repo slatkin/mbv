@@ -97,25 +97,33 @@ fn section(hero: bool) -> GuiLibrarySection {
         home_active: false,
         summary: None,
         reveal_panel: 0,
+        searchable_services: Vec::new(),
+        search_reset_epoch: 0,
+        find_clear_filter_id: 0,
         rail_pins: Vec::new(),
     }
 }
 
 /// The fixture root's props: the arrangement to paint in, and the cells the
-/// root hands its section and Library stores back through.
+/// root hands its section, Library, and list stores back through.
 #[derive(Clone)]
 struct FixtureProps {
     arrangement: GuiArrangement,
     sections: Rc<RefCell<Option<Sections>>>,
     library: Rc<RefCell<Option<LibraryState>>>,
+    lists: Rc<RefCell<Option<ListStates>>>,
+    shown: Rc<RefCell<Option<Signal<bool>>>>,
 }
 
-/// The root: the contexts `App` provides the panel, then the panel itself.
+/// The root: the contexts `App` provides the panel, then the panel itself while
+/// the window shows it.
 fn panel(props: FixtureProps) -> Element {
     let FixtureProps {
         arrangement,
         sections: handle,
         library: library_handle,
+        lists: lists_handle,
+        shown: shown_handle,
     } = props;
     let (sender, _core) = mpsc::channel::<CoreInput>();
     let link = CoreLink::new(sender);
@@ -127,7 +135,9 @@ fn panel(props: FixtureProps) -> Element {
     provide_context(Arc::clone(&clock));
     provide_context(use_hook(ArtEvents::new));
     provide_context(use_hook(FiredTimers::new));
-    provide_context(use_hook(ListStates::new));
+    let lists = use_hook(ListStates::new);
+    provide_context(lists.clone());
+    lists_handle.borrow_mut().replace(lists);
     provide_context(use_hook(MenuAnchor::new));
     provide_context(use_hook(|| {
         PanelWidthsStore::new(GuiPanelWidths::default(), Arc::new(|_| {}))
@@ -142,6 +152,12 @@ fn panel(props: FixtureProps) -> Element {
     });
     provide_context(library.clone());
     library_handle.borrow_mut().replace(library);
+    // The window's mount condition for the panel: another surface in the
+    // Library column's slot unmounts the panel, so a test can bump the section
+    // while no panel reads it, as the Mini view, the Playlists and Snapcast
+    // screens, and Settings do.
+    let shown = use_signal(|| true);
+    shown_handle.borrow_mut().replace(shown);
     // The pane's own floor is what the footer test measures, so the fixture
     // lays the panel out over the window's stylesheet, inside a definite
     // height: only a bounded column puts its footer band on the floor.
@@ -151,23 +167,27 @@ fn panel(props: FixtureProps) -> Element {
         main {
             style: "display: flex; flex-direction: column; height: 800px;",
             div { class: "flex h-full min-h-0 w-full min-w-0 flex-col",
-                LibraryPanel {
-                    arrangement,
-                    hero_width: HERO_WIDTH,
-                    library_column: LIBRARY_COLUMN,
-                    mini_browse: false,
+                if shown() {
+                    LibraryPanel {
+                        arrangement,
+                        hero_width: HERO_WIDTH,
+                        library_column: LIBRARY_COLUMN,
+                        mini_browse: false,
+                    }
                 }
             }
         }
     }
 }
 
-/// One mounted Library panel, with the store the test writes its section
-/// through.
+/// One mounted Library panel, with the stores the test writes its section and
+/// its list state through.
 struct Fixture {
     doc: DioxusDocument,
     sections: Sections,
     library: LibraryState,
+    lists: ListStates,
+    shown: Signal<bool>,
     _core: Receiver<CoreInput>,
 }
 
@@ -178,6 +198,8 @@ impl Fixture {
         let (sender, core) = mpsc::channel();
         let handle = Rc::new(RefCell::new(None));
         let library = Rc::new(RefCell::new(None));
+        let lists = Rc::new(RefCell::new(None));
+        let shown = Rc::new(RefCell::new(None));
         let mut doc = DioxusDocument::new(
             VirtualDom::new_with_props(
                 panel,
@@ -185,6 +207,8 @@ impl Fixture {
                     arrangement,
                     sections: Rc::clone(&handle),
                     library: Rc::clone(&library),
+                    lists: Rc::clone(&lists),
+                    shown: Rc::clone(&shown),
                 },
             ),
             DocumentConfig {
@@ -202,10 +226,20 @@ impl Fixture {
             .borrow_mut()
             .take()
             .expect("the root handed its Library store over");
+        let lists = lists
+            .borrow_mut()
+            .take()
+            .expect("the root handed its list store over");
+        let shown = shown
+            .borrow_mut()
+            .take()
+            .expect("the root handed its mount fact over");
         let mut fixture = Self {
             doc,
             sections,
             library,
+            lists,
+            shown,
             _core: core,
         };
         fixture.write(hero);
@@ -223,11 +257,31 @@ impl Fixture {
         poll_until_idle(&mut self.doc);
     }
 
+    /// Unmount the panel, as the window does when another surface takes the
+    /// Library column's slot.
+    fn unmount(&mut self) {
+        let mut shown = self.shown;
+        self.doc.vdom.in_runtime(move || shown.set(false));
+        poll_until_idle(&mut self.doc);
+    }
+
+    /// Mount the panel again, as the window does when its slot shows it.
+    fn mount(&mut self) {
+        let mut shown = self.shown;
+        self.doc.vdom.in_runtime(move || shown.set(true));
+        poll_until_idle(&mut self.doc);
+    }
+
     /// Write the panel's section, as the core's batch would.
     fn write(&mut self, hero: bool) {
+        self.write_section(section(hero));
+    }
+
+    /// Write `section`, as the core's batch would.
+    fn write_section(&mut self, section: GuiLibrarySection) {
         let mut sections = self.sections.clone();
         self.doc.vdom.in_runtime(move || {
-            sections.library.set(Some(SectionRef::new(section(hero))));
+            sections.library.set(Some(SectionRef::new(section)));
         });
         poll_until_idle(&mut self.doc);
     }
@@ -319,5 +373,76 @@ fn the_hero_footer_collapses_the_pane_to_its_rail() {
         marked_values(&fixture.doc, "data-hero-footer-collapse", "aria-label"),
         ["Collapse the Hero pane"],
         "the expanded control did not name the collapse again"
+    );
+}
+
+/// Contract (change `expand-global-search-services` design D5): a Find in
+/// Library that settles naming no row to reveal bumps the section's clear id,
+/// and the panel then closes the shown list's `/` filter — the text goes with it
+/// — so the destination the request landed on paints its rows instead of
+/// narrowing them away.
+#[test]
+fn the_find_clear_filter_id_clears_the_shown_lists_filter() {
+    let mut fixture = Fixture::built(GuiArrangement::Wide, false);
+    let list = GuiListId::new("library");
+
+    let lists = fixture.lists.clone();
+    let filter_list = list.clone();
+    fixture.doc.vdom.in_runtime(move || {
+        lists.set_filter(&filter_list, "bea".to_owned());
+        lists.open_filter(&filter_list);
+    });
+    poll_until_idle(&mut fixture.doc);
+    assert_eq!(
+        fixture.lists.peek_state(&list).filter,
+        "bea",
+        "the list holds the filter the test typed"
+    );
+
+    let mut cleared = section(false);
+    cleared.find_clear_filter_id = 1;
+    let mut sections = fixture.sections.clone();
+    fixture.doc.vdom.in_runtime(move || {
+        sections.library.set(Some(SectionRef::new(cleared)));
+    });
+    poll_until_idle(&mut fixture.doc);
+
+    let held = fixture.lists.peek_state(&list);
+    assert!(held.filter.is_empty(), "the clear empties the filter text");
+    assert!(!held.filter_open, "the clear closes the filter field");
+}
+
+/// Contract (change `expand-global-search-services` design D5, PR 1165 review):
+/// the clear id the panel last answered lives in the root's Library state, so a
+/// Find in Library that settles while another surface covers the panel — the
+/// Mini view, the Playlists and Snapcast screens, Settings — still clears the
+/// `/` filter when the panel mounts again. The filter lives in the root's list
+/// state, so the unmount that hid the panel did not clear it either.
+#[test]
+fn a_clear_id_bumped_while_the_panel_was_unmounted_clears_the_filter() {
+    let mut fixture = Fixture::built(GuiArrangement::Wide, false);
+    let list = GuiListId::new("library");
+
+    let lists = fixture.lists.clone();
+    let filter_list = list.clone();
+    fixture.doc.vdom.in_runtime(move || {
+        lists.set_filter(&filter_list, "bea".to_owned());
+    });
+    poll_until_idle(&mut fixture.doc);
+    assert_eq!(
+        fixture.lists.peek_state(&list).filter,
+        "bea",
+        "the list holds the filter the test typed"
+    );
+
+    fixture.unmount();
+    let mut bumped = section(false);
+    bumped.find_clear_filter_id = 1;
+    fixture.write_section(bumped);
+    fixture.mount();
+
+    assert!(
+        fixture.lists.peek_state(&list).filter.is_empty(),
+        "the bump the unmounted panel never saw clears the filter it mounts over"
     );
 }

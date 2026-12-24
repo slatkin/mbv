@@ -153,7 +153,9 @@ pub use self::projection::{
 pub(crate) use self::request::GuiSectionRequest;
 pub(crate) use self::rows_in_view::queue_in_view_row_fetches;
 pub(crate) use self::search::GuiSearchStore;
-pub use self::search::{GuiSearchProjection, GuiSearchRow};
+#[cfg(test)]
+pub(crate) use self::search::ServiceSearchState;
+pub use self::search::{GuiSearchGroup, GuiSearchProjection};
 #[cfg(test)]
 pub(crate) use self::shows::refetch_shows_new;
 pub(crate) use self::shows_open_loads::GuiShowsOpenInView;

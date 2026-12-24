@@ -174,16 +174,11 @@ pub(in crate::gui_core::gui_library) fn section(
 ) -> GuiLibrarySection {
     let projection = core.gui_audiobooks_projection(lib_idx);
     let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Audiobooks(lib_idx));
-    GuiLibrarySection {
-        list: list_frame(lib_idx, &projection, layout, label),
-        hero: hero_frame(&projection),
-        tabs: Vec::new(),
-        current_tab: None,
-        home_active: false,
-        summary: None,
-        reveal_panel: 0,
-        rail_pins: Vec::new(),
-    }
+    GuiLibrarySection::without_chrome(
+        list_frame(lib_idx, &projection, layout, label),
+        hero_frame(&projection),
+        None,
+    )
 }
 
 /// The Audiobooks list's neutral frame (design D6): the book list with its

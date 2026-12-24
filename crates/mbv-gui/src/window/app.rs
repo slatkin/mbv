@@ -467,6 +467,9 @@ pub fn App() -> Element {
     // The press path's Snapcast cards: the row menu and the stream pick close
     // on a press anywhere outside them (user request 2026-12-03).
     let press_snapcast = snapcast.clone();
+    // The press path's Search state: an outside press closes the scope menu the
+    // Search control opens (change `expand-global-search-services` design D5).
+    let press_library = library.clone();
     let release_link = CoreLink::clone(&link);
     let move_link = CoreLink::clone(&link);
     let wheel_link = CoreLink::clone(&link);
@@ -584,6 +587,7 @@ pub fn App() -> Element {
                     &press_lists,
                     press_anchor,
                     &press_snapcast,
+                    &press_library,
                     &press_link,
                 );
             },

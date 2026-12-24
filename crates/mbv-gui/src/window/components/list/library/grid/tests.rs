@@ -271,6 +271,7 @@ fn tile_grid() -> Element {
         on_measure: Callback::new(|_: (f32, f32)| {}),
         on_scroll: Callback::new(|_: f32| {}),
         report_rows_in_view: true,
+        keep_pick_in_view: false,
     };
     rsx! {
         {list_viewport(&wiring)}

@@ -102,18 +102,11 @@ const COLUMNS: [GuiFactColumn; 1] = [GuiFactColumn::Trailing];
 pub(in crate::gui_core::gui_library) fn section(core: &mut GuiCore) -> GuiLibrarySection {
     let projection = core.gui_home_projection();
     let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Home);
-    GuiLibrarySection {
-        list: list_frame(&projection, layout),
-        hero: hero_frame(&projection),
-        // The section's chrome (the tabs, the current tab, and the Home fact)
-        // is the Library's, not one destination's, so the caller fills it.
-        tabs: Vec::new(),
-        current_tab: None,
-        home_active: true,
-        summary: None,
-        reveal_panel: 0,
-        rail_pins: Vec::new(),
-    }
+    GuiLibrarySection::without_chrome(
+        list_frame(&projection, layout),
+        hero_frame(&projection),
+        None,
+    )
 }
 
 /// The Home list's neutral frame (design D6): the two sections' heading

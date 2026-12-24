@@ -7,7 +7,7 @@
 
 use super::*;
 use crate::bridge::frame::list::GuiRowKey;
-use crate::bridge::intent::GuiListAct;
+use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiPressMode};
 use crate::gui_core::gui_library::PodcastGroupKey;
 
 /// The command the active destination resolves `act` to over `app`.
@@ -183,5 +183,45 @@ fn a_feeds_entry_row_activate_plays_the_entry_by_its_identity() {
             verb: GuiRowVerb::Play,
             id: identity.encode(),
         })
+    );
+}
+
+/// The command the Feeds destination resolves the Hero body's act `act` to.
+fn hero_body_resolved(
+    app: &mut App,
+    act: GuiListAct,
+    press: GuiPressMode,
+) -> Option<GuiLibraryCommand> {
+    with_stub_gui(app, |core| {
+        core.resolve_library_hero(&GuiHeroAct::Body(act, press))
+    })
+}
+
+/// Contract (change `expand-global-search-services`, right press): a right press
+/// on a Feeds Hero body entry selects nothing — a press never does a left
+/// press's work — and the menu act it sends opens the entry's row menu, the one
+/// the destination's own entry list opens for the same row.
+#[test]
+fn a_feeds_hero_body_right_press_opens_the_entry_menu_and_selects_nothing() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = feeds_app();
+    let key = GuiRowKey::new(gui_feeds_projection_seeded(&app).list.rows[0].id.clone());
+    let identity = GuiFeedEntryId::new("https://example.test/a".to_string(), "a-old".to_string());
+
+    assert_eq!(
+        hero_body_resolved(
+            &mut app,
+            GuiListAct::Press(key.clone()),
+            GuiPressMode::Context
+        ),
+        None,
+        "a right press selects nothing"
+    );
+    assert_eq!(
+        hero_body_resolved(&mut app, GuiListAct::Menu(key), GuiPressMode::Context),
+        Some(GuiLibraryCommand::row_menu(GuiLibraryMenuRow::Feed(
+            identity.encode()
+        ))),
+        "a right press opens the entry's row menu"
     );
 }

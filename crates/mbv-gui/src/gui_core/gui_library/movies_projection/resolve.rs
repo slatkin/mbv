@@ -156,6 +156,6 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
                 favourite: *favourite,
             })
         }
-        GuiHeroAct::Title | GuiHeroAct::MenuEntry(_) | GuiHeroAct::Body(_) => None,
+        GuiHeroAct::Title | GuiHeroAct::MenuEntry(_) | GuiHeroAct::Body(..) => None,
     }
 }

@@ -218,6 +218,7 @@ pub(super) fn SummaryList(props: SummaryListProps) -> Element {
         on_measure,
         on_scroll,
         report_rows_in_view: reports_art,
+        keep_pick_in_view: false,
     };
 
     rsx! {

@@ -68,14 +68,16 @@ pub(super) fn selection_menu_entries(
     )?))
 }
 
-/// The items of an all-Emby set: a destination row and a Home row are the same
-/// item to the shared builder. `None` when any row belongs to another Service.
+/// The items of an all-Emby set: a destination row, a Home row, and a Global
+/// Search hit are the same item to the shared builder. `None` when any row
+/// belongs to another Service.
 fn emby_selection(targets: &[GuiLibraryMenuTarget]) -> Option<Vec<EmbyItem>> {
     targets
         .iter()
         .map(|target| match target {
             GuiLibraryMenuTarget::Library { item, .. }
-            | GuiLibraryMenuTarget::Home { item, .. } => Some(item.clone()),
+            | GuiLibraryMenuTarget::Home { item, .. }
+            | GuiLibraryMenuTarget::EmbyItem { item } => Some(item.clone()),
             GuiLibraryMenuTarget::Music { .. }
             | GuiLibraryMenuTarget::Audiobookshelf(_)
             | GuiLibraryMenuTarget::Feed(_) => None,
@@ -94,6 +96,7 @@ fn audiobookshelf_selection(
             GuiLibraryMenuTarget::Audiobookshelf(target) => Some(target.clone()),
             GuiLibraryMenuTarget::Library { .. }
             | GuiLibraryMenuTarget::Home { .. }
+            | GuiLibraryMenuTarget::EmbyItem { .. }
             | GuiLibraryMenuTarget::Feed(_)
             | GuiLibraryMenuTarget::Music { .. } => None,
         })
@@ -109,6 +112,7 @@ fn feed_selection(targets: &[GuiLibraryMenuTarget]) -> Option<Vec<FeedEntry>> {
             GuiLibraryMenuTarget::Feed(entry) => Some(entry.clone()),
             GuiLibraryMenuTarget::Library { .. }
             | GuiLibraryMenuTarget::Home { .. }
+            | GuiLibraryMenuTarget::EmbyItem { .. }
             | GuiLibraryMenuTarget::Audiobookshelf(_)
             | GuiLibraryMenuTarget::Music { .. } => None,
         })
@@ -126,6 +130,7 @@ fn music_selection(
             GuiLibraryMenuTarget::Music { dest, target } => Some((*dest, target.clone())),
             GuiLibraryMenuTarget::Library { .. }
             | GuiLibraryMenuTarget::Home { .. }
+            | GuiLibraryMenuTarget::EmbyItem { .. }
             | GuiLibraryMenuTarget::Audiobookshelf(_)
             | GuiLibraryMenuTarget::Feed(_) => None,
         })
@@ -143,7 +148,8 @@ fn home_selection_items(app: &App, rows: &[GuiLibraryMenuRow]) -> Option<Vec<Que
             GuiLibraryMenuRow::Emby(_)
             | GuiLibraryMenuRow::Music { .. }
             | GuiLibraryMenuRow::Audiobookshelf(_)
-            | GuiLibraryMenuRow::Feed(_) => None,
+            | GuiLibraryMenuRow::Feed(_)
+            | GuiLibraryMenuRow::Search(_) => None,
         })
         .collect()
 }

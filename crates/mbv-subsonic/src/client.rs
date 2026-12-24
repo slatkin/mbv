@@ -16,7 +16,9 @@ use std::time::Duration;
 use mbv_config::SubsonicSetup;
 
 use crate::auth::SubsonicAuth;
-use crate::dto::{DirectoryChild, IndexChild, MusicFolder, Response, parse_response};
+use crate::dto::{
+    DirectoryChild, IndexChild, MusicFolder, Response, SearchResult2, parse_response,
+};
 use crate::error::SubsonicError;
 use crate::url::{call_url, cover_art_url};
 
@@ -24,6 +26,21 @@ use crate::url::{call_url, cover_art_url};
 /// one, so an unsupported server fails at validation and no later request
 /// depends on a tag it may not send.
 pub const MINIMUM_API_VERSION: &str = "1.13.0";
+
+/// The arguments of one `search2`: the text to match, the Music folder to
+/// search in, and the most hits of each kind to answer with.
+struct Search2Request {
+    /// The text every hit must match.
+    query: String,
+    /// The Music folder to search in, or none for the whole library.
+    music_folder_id: Option<String>,
+    /// The most artist folders to answer with.
+    artist_count: u32,
+    /// The most album folders to answer with.
+    album_count: u32,
+    /// The most tracks to answer with.
+    song_count: u32,
+}
 
 /// The client of one Subsonic server, authenticated with one account.
 #[derive(Clone)]
@@ -153,6 +170,36 @@ impl SubsonicClient {
         self.bounded(Self::LISTING_HARD_BOUND, id, Self::directory_raw)
     }
 
+    /// `getMusicDirectory` for one folder, read only for the folder that holds
+    /// it, in 5 seconds: the parent a search hit walks up from.
+    pub fn directory_parent(&self, id: &str) -> Result<Option<String>, SubsonicError> {
+        let id = id.to_string();
+        self.bounded(Self::REQUEST_HARD_BOUND, id, Self::directory_parent_raw)
+    }
+
+    /// `search2` in 5 seconds: the artist folders, album folders, and tracks one
+    /// query matched, over the whole library or inside `music_folder_id`'s
+    /// folder. The folder view answers with the ids [`Self::directory`] takes;
+    /// `search3` would answer with the ID3 ids mbv does not list a directory by,
+    /// so it is never called.
+    pub fn search2(
+        &self,
+        query: &str,
+        music_folder_id: Option<&str>,
+        artist_count: u32,
+        album_count: u32,
+        song_count: u32,
+    ) -> Result<SearchResult2, SubsonicError> {
+        let request = Search2Request {
+            query: query.to_string(),
+            music_folder_id: music_folder_id.map(str::to_string),
+            artist_count,
+            album_count,
+            song_count,
+        };
+        self.bounded(Self::REQUEST_HARD_BOUND, request, Self::search2_raw)
+    }
+
     /// `getCoverArt` for one cover id, at `size` pixels: the image bytes.
     pub fn cover_art(&self, id: &str, size: u32) -> Result<Vec<u8>, SubsonicError> {
         self.bounded(
@@ -213,6 +260,31 @@ impl SubsonicClient {
             .directory
             .ok_or_else(|| missing("getMusicDirectory answered no directory"))?;
         Ok(directory.child)
+    }
+
+    fn directory_parent_raw(&self, id: String) -> Result<Option<String>, SubsonicError> {
+        let extra = [("id", id)];
+        let response = self.call("getMusicDirectory", &extra)?;
+        let directory = response
+            .directory
+            .ok_or_else(|| missing("getMusicDirectory answered no directory"))?;
+        Ok(directory.parent)
+    }
+
+    fn search2_raw(&self, request: Search2Request) -> Result<SearchResult2, SubsonicError> {
+        let mut extra = vec![
+            ("query", request.query),
+            ("artistCount", request.artist_count.to_string()),
+            ("albumCount", request.album_count.to_string()),
+            ("songCount", request.song_count.to_string()),
+        ];
+        if let Some(folder_id) = request.music_folder_id {
+            extra.push(("musicFolderId", folder_id));
+        }
+        let response = self.call("search2", &extra)?;
+        // A query that matched nothing sends no payload at all or an empty one;
+        // both are no matches, not a malformed answer.
+        Ok(response.search_result2.unwrap_or_default())
     }
 
     fn cover_art_raw(&self, (id, size): (String, u32)) -> Result<Vec<u8>, SubsonicError> {

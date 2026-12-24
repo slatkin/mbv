@@ -56,6 +56,10 @@ pub(in crate::gui_core::gui_library) enum GuiLibraryMenuTarget {
         item: EmbyItem,
         continue_watching: bool,
     },
+    /// An Emby item no destination and no Home section names: a Global Search
+    /// hit's row. Its press names no library and no Home section, so it runs
+    /// the library-less Emby row's menu and actions.
+    EmbyItem { item: EmbyItem },
     /// An Audiobookshelf row: a Podcasts episode or an Audiobooks book.
     Audiobookshelf(AudiobookshelfMenuTarget),
     /// A Feeds row.

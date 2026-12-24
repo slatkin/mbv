@@ -246,6 +246,7 @@ pub fn QueueView(
         on_measure,
         on_scroll,
         report_rows_in_view: true,
+        keep_pick_in_view: false,
     };
 
     // An empty queue paints no scroller, so the drop ring shows on its

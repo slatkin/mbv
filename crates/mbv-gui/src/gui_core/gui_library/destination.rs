@@ -40,10 +40,10 @@ impl GuiCore {
                 book_id,
                 chapter,
             } => self.play_gui_abs_chapter(lib_idx, &book_id, chapter),
-            GuiLibraryCommand::SearchQuery { query } => self.gui_search_query(query),
-            GuiLibraryCommand::SearchActivate { id, item_type } => {
-                self.gui_search_activate(id, item_type);
+            GuiLibraryCommand::SearchQuery { query, scope } => {
+                self.gui_search_query(query, scope);
             }
+            GuiLibraryCommand::SearchActivate { key } => self.gui_search_activate(&key),
             GuiLibraryCommand::SearchClose => self.gui_search_close(),
             GuiLibraryCommand::FindInLibrary(request) => {
                 self.app.find_in_library(request);

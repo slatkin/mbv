@@ -100,6 +100,67 @@ const MISSING_PARAMETER: &str = r#"{
 /// The body a login portal or a proxy answers with instead of the envelope.
 const LOGIN_PAGE: &str = "<html><body>Sign in</body></html>";
 
+/// A `getMusicDirectory` answer whose folder names the folder that holds it as
+/// text.
+const DIRECTORY_WITH_TEXT_PARENT: &str = r#"{
+    "subsonic-response": {
+        "status": "ok",
+        "version": "1.16.1",
+        "directory": {"id": "al-1", "parent": "ar-1", "name": "Arrival", "child": []}
+    }
+}"#;
+
+/// A `getMusicDirectory` answer whose folder names its parent as the number a
+/// Music folder id arrives as.
+const DIRECTORY_WITH_NUMERIC_PARENT: &str = r#"{
+    "subsonic-response": {
+        "status": "ok",
+        "version": "1.16.1",
+        "directory": {"id": "al-1", "parent": 7, "name": "Arrival", "child": []}
+    }
+}"#;
+
+/// A `search2` answer in the folder view: an artist folder, an album folder
+/// that names its parent, and a track that carries the ID3 `albumId` mbv does
+/// not read.
+const SEARCH_RESULT2: &str = r#"{
+    "subsonic-response": {
+        "status": "ok",
+        "version": "1.16.1",
+        "searchResult2": {
+            "artist": [{"id": 3, "name": "ABBA"}],
+            "album": [
+                {
+                    "id": "al-1",
+                    "parent": "ar-1",
+                    "title": "Arrival",
+                    "album": "Arrival",
+                    "artist": "ABBA"
+                }
+            ],
+            "song": [
+                {
+                    "id": "tr-1",
+                    "parent": "al-1",
+                    "title": "Dancing Queen",
+                    "album": "Arrival",
+                    "artist": "ABBA",
+                    "albumId": "al-1"
+                }
+            ]
+        }
+    }
+}"#;
+
+/// A `search2` answer that matched nothing: the server sends the empty payload.
+const SEARCH_RESULT2_EMPTY: &str = r#"{
+    "subsonic-response": {
+        "status": "ok",
+        "version": "1.16.1",
+        "searchResult2": {}
+    }
+}"#;
+
 fn parse(fixture: &str) -> Response {
     parse_response(fixture.as_bytes()).expect("the fixture is a response envelope")
 }
@@ -177,6 +238,44 @@ fn get_music_directory_reads_the_folder_and_the_track() {
 fn a_child_with_no_cover_art_has_none() {
     let folder = directory_children().into_iter().next().expect("one child");
     assert_eq!(folder.cover_art, None);
+}
+
+/// A directory names the folder that holds it as text or as a number; either
+/// becomes the id the walk up from a search hit passes to `getMusicDirectory`.
+#[rstest]
+#[case::text(DIRECTORY_WITH_TEXT_PARENT, Some("ar-1"))]
+#[case::number(DIRECTORY_WITH_NUMERIC_PARENT, Some("7"))]
+fn a_directory_parent_reads_a_text_or_numeric_id(
+    #[case] fixture: &str,
+    #[case] expected: Option<&str>,
+) {
+    let directory = parse(fixture).directory.expect("the directory payload");
+    assert_eq!(directory.parent.as_deref(), expected);
+}
+
+/// `search2` reads the folder view's hits: a numeric artist id becomes text, and
+/// an album and a track each name the folder they sit in.
+#[test]
+fn search2_reads_the_folder_view_hits() {
+    let search = parse(SEARCH_RESULT2)
+        .search_result2
+        .expect("the searchResult2 payload");
+    assert_eq!(search.artist[0].id, "3");
+    assert_eq!(search.artist[0].name.as_deref(), Some("ABBA"));
+    assert_eq!(search.album[0].id, "al-1");
+    assert_eq!(search.album[0].parent.as_deref(), Some("ar-1"));
+    assert_eq!(search.song[0].title.as_deref(), Some("Dancing Queen"));
+    assert_eq!(search.song[0].parent.as_deref(), Some("al-1"));
+}
+
+/// A search that matched nothing parses as the empty payload, not as a malformed
+/// answer.
+#[test]
+fn an_empty_search_result_is_no_match() {
+    let search = parse(SEARCH_RESULT2_EMPTY)
+        .search_result2
+        .expect("the searchResult2 payload");
+    assert_eq!(search, SearchResult2::default());
 }
 
 /// A failed answer classifies by its error code: 40 is the credential

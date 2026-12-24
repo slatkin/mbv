@@ -523,6 +523,7 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
         on_measure,
         on_scroll,
         report_rows_in_view: reports_art,
+        keep_pick_in_view: false,
     };
 
     // The rail (design D6): a name-sorted tree's letters, each anchored on its

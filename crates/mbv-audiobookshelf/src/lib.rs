@@ -38,6 +38,11 @@ pub use catalog_books::{
     BookWire, BooksResponse, audiobook_author_sort_key, book_author_display,
     first_listed_author_sort_key,
 };
+mod catalog_search;
+#[doc(inline)]
+pub use catalog_search::AudiobookshelfSearchResults;
+#[cfg(test)]
+pub(crate) use catalog_search::SearchResponseWire;
 mod playback;
 #[doc(inline)]
 pub use playback::{

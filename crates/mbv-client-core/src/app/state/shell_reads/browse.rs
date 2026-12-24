@@ -2,6 +2,7 @@
 //! Emby, Audiobookshelf, and Feeds state behind each tab.
 
 use crate::app::App;
+use crate::app::music::music_key;
 use mbv_audiobookshelf::AudiobookshelfChapter;
 use mbv_queue::ServiceKind;
 use mbv_ui_model::audiobookshelf_browse::{
@@ -154,12 +155,58 @@ impl App {
             .collect()
     }
 
+    /// The index of the Subsonic Music folder `folder_id` sits at, in the
+    /// server's own order: the library index a destination or a find addresses
+    /// that folder by, or `None` while the server no longer lists it.
+    #[must_use]
+    pub fn subsonic_folder_index(&self, folder_id: &str) -> Option<usize> {
+        self.subsonic_runtime
+            .folders
+            .iter()
+            .position(|folder| folder.id == folder_id)
+    }
+
     /// Whether the committed Subsonic setup holds a client, so its Music
     /// reads and fetches can run: the Service's own version of the Emby
     /// client snapshot's presence gate.
     #[must_use]
     pub fn subsonic_music_client_ready(&self) -> bool {
         self.subsonic_runtime.gate.committed.is_some()
+    }
+
+    /// The albums the folder `folder_id`'s Music cache votes for `artist`, in
+    /// the folder listing's order: the id-based target a row addresses an
+    /// artist grouping by, since an artist is a tag-voted display name rather
+    /// than a folder the server lists.
+    ///
+    /// A folder whose albums are not listed answers none, as the Music tree's
+    /// artist row names no target while its collection holds no album.
+    #[must_use]
+    pub fn subsonic_artist_album_ids(&self, folder_id: &str, artist: &str) -> Vec<String> {
+        let artist = artist.to_lowercase();
+        self.subsonic_folder_album_artists(folder_id)
+            .filter(|(_, voted)| voted.to_lowercase() == artist)
+            .map(|(album_id, _)| album_id)
+            .collect()
+    }
+
+    /// Each album `folder_id` listed, paired with the artist name the Music
+    /// cache voted for it: the one join from an album to its artist, since a
+    /// Subsonic artist is a tag-voted display name rather than a folder the
+    /// server lists. An album no loaded listing voted for is left out.
+    pub(in crate::app) fn subsonic_folder_album_artists<'a>(
+        &'a self,
+        folder_id: &str,
+    ) -> impl Iterator<Item = (String, &'a String)> + 'a {
+        let cache = &self.album_artist_cache;
+        self.subsonic_music
+            .folder_album_ids(folder_id)
+            .into_iter()
+            .filter_map(move |album_id| {
+                cache
+                    .get(&music_key(ServiceKind::Subsonic, &album_id))
+                    .map(|artist| (album_id, artist))
+            })
     }
 
     /// The TV Latest root the restored position landed on, as the Latest strip

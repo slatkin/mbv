@@ -299,14 +299,21 @@ pub enum GuiLibraryCommand {
         book_id: String,
         chapter: usize,
     },
-    /// Send the Search field's query (design D12, row 12.1): the TUI's own
-    /// search worker answers it, and the Client's tick host drains the result
-    /// into the store the frame carries. An empty query clears the results.
-    SearchQuery { query: String },
-    /// Activate a Search result (design D12, row 12.1): Enter or a press on
-    /// the row. The id and type pair is the row's stable Service identity, so
-    /// a stale frame's row navigates nowhere.
-    SearchActivate { id: String, item_type: String },
+    /// Send the Search field's query (design D12, row 12.1; change
+    /// `expand-global-search-services` design D1): the core's own search runs
+    /// the query, and the Client's tick host drains the results into the store
+    /// the frame carries. `scope` names the Services it searches, so a
+    /// narrowed search asks one Service and All asks each searchable one. An
+    /// empty query clears the results.
+    SearchQuery {
+        query: String,
+        scope: mbv_ui_model::search_sidebar::SearchScope,
+    },
+    /// Activate a Search result (design D12, row 12.1; change
+    /// `expand-global-search-services` design D1): Enter or a press on the
+    /// row. `key` is the hit's own Service-qualified key the row carries, so a
+    /// stale frame's row navigates nowhere.
+    SearchActivate { key: String },
     /// Close the Search results (design D12, row 12.1): Esc in the field.
     SearchClose,
     /// Locate an item in its library destination ("Find in Library"), shared

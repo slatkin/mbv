@@ -23,9 +23,9 @@ pub(in crate::app) const MAX_PODCAST_DETAILS_IN_FLIGHT: usize = 4;
 /// (design D2 of `podcasts-grouped-tree-view`): none while every tree group is
 /// closed, one show while that show's group is open, and every listed show
 /// while every listed show's episodes are needed (the summary panel's `Recent`
-/// card paints them all) — a show the catalog reports as empty
-/// (`num_episodes == Some(0)`) has nothing to fetch. It reads only the value
-/// the GUI Client committed (design D4 of
+/// card paints them all) — a show with no episode
+/// ([`mbv_audiobookshelf::AudiobookshelfShow::has_no_episodes`]) has nothing to
+/// fetch. It reads only the value the GUI Client committed (design D4 of
 /// `unify-tree-group-state-and-podcast-keys`) and never changes it. One
 /// resolution serves the fan-out, the tab-activation refresh, and F5, so the
 /// closed-tree rule holds on every path.
@@ -38,7 +38,7 @@ pub(in crate::app) fn podcast_scope_required_shows(
         PodcastDetailScope::AllShows => state
             .shows
             .iter()
-            .filter(|show| show.num_episodes != Some(0))
+            .filter(|show| !show.has_no_episodes())
             .map(|show| show.library_item_id.clone())
             .collect(),
     }

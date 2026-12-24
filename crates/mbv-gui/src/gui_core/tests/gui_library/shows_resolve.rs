@@ -8,7 +8,7 @@
 use super::*;
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
-use crate::bridge::intent::{GuiHeroAct, GuiListAct};
+use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiPressMode};
 use mbv_queue::TvContentMode;
 use mbv_ui_msg::QueueInsertAt;
 use rstest::rstest;
@@ -190,10 +190,10 @@ fn a_season_headers_action_targets_that_season() {
 
     for (control, action, expected) in cases {
         let command = with_stub_gui(&mut app, |core| {
-            core.resolve_library_hero(&GuiHeroAct::Body(GuiListAct::RowAction(
-                header.clone(),
-                action,
-            )))
+            core.resolve_library_hero(&GuiHeroAct::Body(
+                GuiListAct::RowAction(header.clone(), action),
+                GuiPressMode::Plain,
+            ))
         });
         assert_eq!(
             command,

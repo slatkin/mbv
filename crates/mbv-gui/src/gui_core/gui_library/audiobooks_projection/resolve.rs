@@ -194,7 +194,7 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
         // link; it paints no More actions control and no favourite heart, so
         // neither press sends one.
         GuiHeroAct::Title | GuiHeroAct::MenuEntry(_) | GuiHeroAct::SetFavourite(_) => None,
-        GuiHeroAct::Body(act) => body_act(lib_idx, &projection, hero, act),
+        GuiHeroAct::Body(act, ..) => body_act(lib_idx, &projection, hero, act),
     }
 }
 

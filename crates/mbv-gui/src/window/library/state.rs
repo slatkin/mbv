@@ -102,6 +102,12 @@ pub struct LibraryState {
     pub search: Signal<super::search::LibrarySearchState>,
     /// The pending query send's timer (D10), or `None` while none is armed.
     pub search_send: Signal<Option<crate::window::clock::TimerId>>,
+    /// Whether a press on the Search control's scope trigger is under way
+    /// (change `expand-global-search-services` design D5). The trigger's press
+    /// blurs the input before the menu opens, so the blur alone would collapse
+    /// the combo under the press that opens it: the trigger arms this guard on
+    /// its own press, and the blur, the toggle, and the pick consume it.
+    pub scope_press: Signal<bool>,
     /// The playhead's predicted position, in ticks (design D5): the
     /// Audiobooks chapter Workspace reads it to mark the playing chapter row.
     /// The playhead's own memo, shared — never a second prediction.
@@ -120,6 +126,13 @@ pub struct LibraryState {
     /// section. The destination reset rides a change of this value, so the
     /// reset does not depend on which surface opened the destination.
     pub last_destination_tab: Signal<Option<Option<usize>>>,
+    /// The Find in Library clear id the panel last answered (change
+    /// `expand-global-search-services` design D5), 0 before the first id it
+    /// saw. The root holds it, not the panel: a find that settles while
+    /// another surface covers the Library column bumps the id before the panel
+    /// mounts, and the `/` filter the bump must clear lives in the root's list
+    /// state, so it outlives the panel too (PR 1165 review).
+    pub last_clear_filter_id: Signal<u64>,
 }
 
 impl std::fmt::Debug for LibraryState {
@@ -146,11 +159,13 @@ impl LibraryState {
             ui: Signal::new(LibraryUiState::initial()),
             search: Signal::new(super::search::initial_library_search()),
             search_send: Signal::new(None),
+            scope_press: Signal::new(false),
             playhead_position,
             sections,
             link,
             clock,
             last_destination_tab: Signal::new(None),
+            last_clear_filter_id: Signal::new(0),
         }
     }
 

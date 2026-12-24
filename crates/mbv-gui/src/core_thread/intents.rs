@@ -91,7 +91,7 @@ pub(super) fn resolve_list(
     }
     if intent.list == GuiCore::gui_search_list_id() {
         return core
-            .resolve_search_list(&intent.act)
+            .resolve_search_list(intent.press, &intent.act)
             .map(ResolvedCommand::Library);
     }
     let section = painted.library?;
@@ -446,7 +446,7 @@ pub(super) fn resolve_hero(
     if !paints_hero_list(section, &intent.list) {
         return None;
     }
-    if let GuiHeroAct::Body(GuiListAct::Drop(key, drop)) = &intent.act {
+    if let GuiHeroAct::Body(GuiListAct::Drop(key, drop), _) = &intent.act {
         return resolve_hero_drop(core, key, drop);
     }
     core.resolve_library_hero(&intent.act)
@@ -461,7 +461,7 @@ fn resolve_hero_drop(
     drop: &GuiListDrop,
 ) -> Option<GuiLibraryCommand> {
     let at = drop_insert_at(drop)?;
-    core.resolve_library_hero(&GuiHeroAct::Body(enqueue_row_act(key)))?
+    core.resolve_library_hero(&GuiHeroAct::Body(enqueue_row_act(key), GuiPressMode::Plain))?
         .queued_at(at)
 }
 
