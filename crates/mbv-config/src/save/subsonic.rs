@@ -1,6 +1,6 @@
 //! The `[subsonic]` table and its `[subsonic.music]` settings (change
 //! `add-subsonic-service`, design D6 and D8).
-use super::{section, write_setup_url_and_revision};
+use super::{remove_setup_keys, section, write_setup_url_and_revision};
 use crate::{Config, SubsonicMusicSettings, subsonic_lifecycle::SUBSONIC_SETUP_KEYS};
 
 /// The `[subsonic]` table: the setup's URL, username, and revision, then its
@@ -16,7 +16,7 @@ pub(super) fn write_subsonic_section(
         .as_ref()
         .filter(|setup| !setup.server_url.is_empty());
     let Some(setup) = setup else {
-        remove_subsonic_setup_keys(table);
+        remove_setup_keys(table, "subsonic", &SUBSONIC_SETUP_KEYS);
         return;
     };
     let subsonic = section(table, "subsonic");
@@ -26,23 +26,6 @@ pub(super) fn write_subsonic_section(
         toml::Value::String(setup.username.clone()),
     );
     write_subsonic_music_section(subsonic, &cfg.subsonic_music);
-}
-
-/// Drop the setup keys from an existing `[subsonic]` table, and the table
-/// itself when nothing else is left in it. Every other key — the
-/// `[subsonic.music]` sub-table above all — stays.
-fn remove_subsonic_setup_keys(table: &mut toml::map::Map<String, toml::Value>) {
-    if !table.get("subsonic").is_some_and(toml::Value::is_table) {
-        table.remove("subsonic");
-        return;
-    }
-    let subsonic = section(table, "subsonic");
-    for key in SUBSONIC_SETUP_KEYS {
-        subsonic.remove(key);
-    }
-    if subsonic.is_empty() {
-        table.remove("subsonic");
-    }
 }
 
 /// Writes `[subsonic.music]` keys only where a setting differs from its default

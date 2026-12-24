@@ -129,6 +129,177 @@ impl SubsonicSetup {
     }
 }
 
+/// OPDS-specific setup persisted in config.toml `[opds]` (change
+/// `add-opds-ebook-reader`, design D3). The password is a Service secret and is
+/// deliberately not part of this record: it lives only in the mode-0600
+/// `<opds secret path>` file. `server_url` accepts either the base origin
+/// (`https://read.example.test`) or an explicit `/opds` path
+/// (`https://read.example.test/opds`); resolving the root feed from it belongs
+/// to the OPDS client.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct OpdsSetup {
+    pub server_url: String,
+    /// The OPDS account name every HTTP Basic request carries beside the
+    /// password.
+    pub username: String,
+    #[serde(default = "default_opds_setup_revision")]
+    pub revision: u64,
+}
+
+const fn default_opds_setup_revision() -> u64 {
+    1
+}
+
+impl Default for OpdsSetup {
+    fn default() -> Self {
+        Self {
+            server_url: String::new(),
+            username: String::new(),
+            revision: default_opds_setup_revision(),
+        }
+    }
+}
+
+impl OpdsSetup {
+    pub fn new(server_url: impl Into<String>, username: impl Into<String>) -> Self {
+        Self {
+            server_url: normalize_server_url(&server_url.into()),
+            username: username.into().trim().to_string(),
+            revision: default_opds_setup_revision(),
+        }
+    }
+}
+
+/// The reading font size a `[reader]` table without `epub_font_size_px`
+/// resolves to.
+pub const DEFAULT_EPUB_FONT_SIZE_PX: u16 = 18;
+
+/// The smallest reading font size a `[reader]` table may name.
+pub const MIN_EPUB_FONT_SIZE_PX: u16 = 12;
+
+/// The largest reading font size a `[reader]` table may name.
+pub const MAX_EPUB_FONT_SIZE_PX: u16 = 32;
+
+/// The page zoom a `[reader]` table without `page_zoom_percent` resolves to.
+pub const DEFAULT_PAGE_ZOOM_PERCENT: u16 = 100;
+
+/// The smallest page zoom a `[reader]` table may name.
+pub const MIN_PAGE_ZOOM_PERCENT: u16 = 50;
+
+/// The largest page zoom a `[reader]` table may name.
+pub const MAX_PAGE_ZOOM_PERCENT: u16 = 300;
+
+/// The EPUB reading theme, serialized as its lowercase name in `[reader]`
+/// (change `add-opds-ebook-reader`, design D3). A closed set, so a typo fails
+/// at the config layer instead of reaching the renderer.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReaderTheme {
+    #[default]
+    Default,
+    Sepia,
+    Light,
+}
+
+impl ReaderTheme {
+    /// The `epub_theme` TOML string.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Sepia => "sepia",
+            Self::Light => "light",
+        }
+    }
+
+    /// The `ReaderTheme` an `epub_theme` TOML string names. An unrecognized
+    /// value answers `None`, leaving the caller on its default.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "default" => Some(Self::Default),
+            "sepia" => Some(Self::Sepia),
+            "light" => Some(Self::Light),
+            _ => None,
+        }
+    }
+}
+
+/// How a rendered PDF/CBZ page fills the reading pane, serialized as its
+/// `snake_case` name in `[reader]` (change `add-opds-ebook-reader`, design D3).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PageFitMode {
+    #[default]
+    FitWidth,
+    FitHeight,
+    Custom,
+}
+
+impl PageFitMode {
+    /// The `page_fit_mode` TOML string.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::FitWidth => "fit_width",
+            Self::FitHeight => "fit_height",
+            Self::Custom => "custom",
+        }
+    }
+
+    /// The `PageFitMode` a `page_fit_mode` TOML string names. An unrecognized
+    /// value answers `None`, leaving the caller on its default.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "fit_width" => Some(Self::FitWidth),
+            "fit_height" => Some(Self::FitHeight),
+            "custom" => Some(Self::Custom),
+            _ => None,
+        }
+    }
+}
+
+/// The OPDS reader's display preferences from `[reader]` (change
+/// `add-opds-ebook-reader`, design D3). They name no server item, so they
+/// survive an OPDS replacement and removal; every read clamps them into the
+/// range the renderer accepts ([`ReaderSettings::clamped`]), so a hand-edited
+/// `config.toml` cannot push the reader off its scale.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ReaderSettings {
+    pub epub_font_size_px: u16,
+    pub epub_theme: ReaderTheme,
+    pub page_fit_mode: PageFitMode,
+    pub page_zoom_percent: u16,
+}
+
+impl Default for ReaderSettings {
+    fn default() -> Self {
+        Self {
+            epub_font_size_px: DEFAULT_EPUB_FONT_SIZE_PX,
+            epub_theme: ReaderTheme::default(),
+            page_fit_mode: PageFitMode::default(),
+            page_zoom_percent: DEFAULT_PAGE_ZOOM_PERCENT,
+        }
+    }
+}
+
+impl ReaderSettings {
+    /// These settings with the font size and page zoom inside their accepted
+    /// ranges. Both the parser and every writer pass through it, so a stored
+    /// value outside the range reads back as the nearest accepted one.
+    #[must_use]
+    pub fn clamped(mut self) -> Self {
+        self.epub_font_size_px = self
+            .epub_font_size_px
+            .clamp(MIN_EPUB_FONT_SIZE_PX, MAX_EPUB_FONT_SIZE_PX);
+        self.page_zoom_percent = self
+            .page_zoom_percent
+            .clamp(MIN_PAGE_ZOOM_PERCENT, MAX_PAGE_ZOOM_PERCENT);
+        self
+    }
+}
+
 /// The Snapcast control port a setup form leaves empty resolves to.
 pub const DEFAULT_SNAPCAST_PORT: u16 = 1780;
 
