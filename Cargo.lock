@@ -3718,6 +3718,7 @@ dependencies = [
  "mbv-ctrl",
  "mbv-daemon",
  "mbv-desktop",
+ "mbv-ebook",
  "mbv-emby",
  "mbv-emby-model",
  "mbv-feed",
@@ -3740,6 +3741,7 @@ dependencies = [
  "num-traits",
  "parley",
  "peniko",
+ "percent-encoding",
  "pinwin",
  "rand 0.10.5",
  "rstest",
@@ -3752,6 +3754,7 @@ dependencies = [
  "wayland-egl",
  "wayland-protocols",
  "wgpu 30.0.2",
+ "zip",
 ]
 
 [[package]]

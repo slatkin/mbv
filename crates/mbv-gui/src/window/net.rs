@@ -1,10 +1,12 @@
 //! The in-process net provider (D7 of `replace-tauri-with-blitz`):
 //! `mbv-art` artwork comes from the GUI core thread, `mbv-asset` fonts come
-//! from the binary, and an art answer reports to the root through the window
-//! channel. Any other request drops with a debug log, and a missed art answer
-//! has no handler to call — `NetHandler` has no error callback (gap G8).
+//! from the binary, `mbv-book` resources and pages come from the book host's
+//! own thread (D6 of `add-opds-ebook-reader`), and an art answer reports to the
+//! root through the window channel. Any other request drops with a debug log,
+//! and a missed answer has no handler to call — `NetHandler` has no error
+//! callback (gap G8).
 //!
-//! Both routes deliver their bytes into the document's message channel, and
+//! Every route delivers its bytes into the document's message channel, and
 //! Blitz drains that channel only inside `BaseDocument::resolve` (D12): a
 //! font registers and re-shapes text, an image clears the node's layout cache
 //! and inserts `ALL_DAMAGE`, then the same resolve lays out again and clears
@@ -21,6 +23,7 @@ use std::sync::mpsc::{SendError, Sender};
 use blitz_traits::net::{Bytes, NetHandler, NetProvider, Request, Url};
 
 use crate::art::{ArtRequest, ArtResponse};
+use crate::book::{BookReply, BookResourceHost};
 use crate::core_thread::CoreInput;
 use crate::window::channel::{WindowEvent, WindowEventSender};
 
@@ -129,25 +132,37 @@ impl NetLoads {
 }
 
 /// The in-process net provider (D7). It holds the core thread's sender, so an
-/// art request reaches the core, and the window channel's sender, so the art
-/// answers report to the root.
+/// art request reaches the core, the book host, so a reader's resources and
+/// pages reach the book, and the window channel's sender, so the art answers
+/// report to the root.
 #[derive(Debug)]
 pub struct MbvNetProvider {
     core: Sender<CoreInput>,
     events: WindowEventSender,
     loads: NetLoads,
+    book: BookResourceHost,
 }
 
 impl MbvNetProvider {
     /// A provider that sends art requests to `core`, art answers to `events`,
-    /// and the net answers the document lays out to `loads`.
+    /// the net answers the document lays out to `loads`, and book requests to a
+    /// host of its own (D6).
     #[must_use]
     pub fn new(core: Sender<CoreInput>, events: WindowEventSender, loads: NetLoads) -> Self {
         Self {
             core,
             events,
             loads,
+            book: BookResourceHost::spawn(),
         }
+    }
+
+    /// The book host this provider answers `mbv-book` requests from (D6): the
+    /// reader opens and closes the book a page or a resource is asked for
+    /// through the same handle.
+    #[must_use]
+    pub fn book(&self) -> &BookResourceHost {
+        &self.book
     }
 
     /// The `mbv-art` route (D7): the request goes to the core, and the reply
@@ -220,6 +235,28 @@ impl MbvNetProvider {
             (request.reply)(ArtResponse::Missing);
         }
     }
+
+    /// The `mbv-book` route (D6 of `add-opds-ebook-reader`): the path names a
+    /// resource or page of the book the reader opened, and the host's own
+    /// thread answers through the reply. Bytes that read as an image are laid
+    /// out and noted like an art answer; empty bytes only settle the URL's
+    /// pending entry, as a miss does above (gap G8).
+    fn fetch_book(&self, url: &Url, handler: Box<dyn NetHandler>) {
+        let loads = self.loads.clone();
+        let resolved = url.to_string();
+        let reply: BookReply = Box::new(move |bytes: Bytes| {
+            if bytes.is_empty() {
+                // A stale session or a missing path: `ImageHandler::parse`
+                // fails on empty bytes, so Blitz clears the URL's
+                // pending-images entry and no node waits forever. Nothing is
+                // laid out again, so no arrival is noted.
+                handler.bytes(resolved, bytes);
+            } else {
+                NetLoads::deliver(&loads, handler, resolved, bytes);
+            }
+        });
+        self.book.request(url.path(), reply);
+    }
 }
 
 impl NetProvider for MbvNetProvider {
@@ -227,6 +264,7 @@ impl NetProvider for MbvNetProvider {
         match request.url.scheme() {
             "mbv-art" => self.fetch_art(&request.url, handler),
             "mbv-asset" => fetch_font(&request.url, handler, &self.loads),
+            "mbv-book" => self.fetch_book(&request.url, handler),
             _ => {
                 tracing::debug!(
                     target: "gui_art",

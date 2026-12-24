@@ -40,6 +40,10 @@ mbv-daemon = { path = "../mbv-daemon" }
 # The `--toggle` failure notification reuses the launch edge the TUI notifies
 # through (`mbv_desktop::launch::notify`); `mbv-client-core` already links it.
 mbv-desktop = { path = "../mbv-desktop" }
+# The reader's book containers: the `mbv-book` host opens an EPUB, CBZ, or PDF
+# and answers the window's resource and page requests from it (change
+# `add-opds-ebook-reader`, design D6).
+mbv-ebook = { path = "../mbv-ebook" }
 # The scrubber hover preview resolves the pointer fraction to the Emby
 # tick position it names (the `ticks_to_seconds`/`seconds_to_ticks` pair).
 mbv-emby-model = { path = "../mbv-emby-model" }
@@ -119,6 +123,10 @@ unicode-segmentation = { version = "1.13" }
 # `DomPointer`'s f32 through num-traits' checked cast (D8), which the blitz
 # tree already carries.
 num-traits = { version = "0.2", default-features = false }
+# The `mbv-book` route's resource paths are percent-encoded in the URL and
+# decoded before the book's ZIP reads them (design D6 of
+# `add-opds-ebook-reader`).
+percent-encoding = { workspace = true }
 # The playhead's wall clocks and the local zone they paint in (D10): the
 # workspace `time` crate the TUI's projections share, with `local-offset` for
 # the window's own zone.
@@ -211,6 +219,10 @@ mbv-subsonic = { path = "../mbv-subsonic" }
 # dependency too (the stage widget's geometry, design D11).
 blitz-paint = { version = "=0.3.0-beta.6" }
 rstest.workspace = true
+# The book host's contract tests build synthetic in-memory EPUB and CBZ
+# containers, as the ebook crate's own fixtures do (design D6 of
+# `add-opds-ebook-reader`).
+zip = { workspace = true }
 # The `sections` bench times one core step per fixture (design D12 of
 # `gui-change-driven-sections`); the `list_window` bench times the GUI list
 # window's per-key cost (`gui-list-painted-layout` design D7). Both run only on
