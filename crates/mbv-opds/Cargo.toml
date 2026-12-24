@@ -24,3 +24,6 @@ serde_json.workspace = true
 time.workspace = true
 tracing.workspace = true
 ureq.workspace = true
+
+[dev-dependencies]
+rstest.workspace = true

@@ -3811,6 +3811,7 @@ dependencies = [
  "mbv-net",
  "md-5",
  "quick-xml 0.43.0",
+ "rstest",
  "serde",
  "serde_json",
  "time",
