@@ -17,6 +17,10 @@ pub const DEFAULT_BOOK_CACHE_BYTES: u64 = 512 * 1024 * 1024;
 /// format suffix inside a filesystem's 255-byte name limit.
 const MAX_KEY_CHARS: usize = 128;
 
+/// What the file a book is written to before it replaces the cached one ends
+/// in: a sibling of the real path, so the rename that publishes it is atomic.
+const TEMPORARY_SUFFIX: &str = ".tmp";
+
 /// Downloaded book files under one directory, holding at most `budget_bytes`
 /// of them.
 ///
@@ -67,6 +71,9 @@ impl BookCache {
     /// The book just written is never evicted by its own write, even when it
     /// alone is larger than the budget: the caller gets the file it asked for.
     ///
+    /// The bytes are written beside the real path and renamed over it, so a
+    /// short write never leaves a truncated book the cache counts as a hit.
+    ///
     /// # Errors
     ///
     /// Returns [`OpdsError::Io`] when the cache directory or the file cannot be
@@ -76,10 +83,15 @@ impl BookCache {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::write(&path, data)?;
+        write_atomically(&path, data)?;
         let name = file_name(key, format);
-        self.touch(&name);
-        self.evict(&name)?;
+        // Taking the index once, across both the stamp and the eviction it
+        // rules, keeps two writes over the budget from each deleting the file
+        // the other just returned. The book's own bytes are already on disk, so
+        // the download itself stays outside the lock.
+        let mut usage = self.usage();
+        usage.touch(&name);
+        self.evict(&usage.stamps, &name)?;
         Ok(path)
     }
 
@@ -91,7 +103,7 @@ impl BookCache {
         if !path.is_file() {
             return None;
         }
-        self.touch(&file_name(key, format));
+        self.usage().touch(&file_name(key, format));
         Some(path)
     }
 
@@ -129,14 +141,6 @@ impl BookCache {
         self.root.join(file_name(key, format))
     }
 
-    /// Records one access of a cache file, so eviction sees it as the newest.
-    fn touch(&self, name: &str) {
-        let mut usage = self.usage();
-        usage.clock += 1;
-        let stamp = usage.clock;
-        usage.stamps.insert(name.to_owned(), stamp);
-    }
-
     /// Dates every file already in the directory by its modification time, so a
     /// cache left by an earlier run evicts its oldest files first.
     fn seed_usage(&self) -> Result<(), OpdsError> {
@@ -153,13 +157,20 @@ impl BookCache {
 
     /// Removes least recently used entries until the directory fits the budget,
     /// never removing `keep`.
-    fn evict(&self, keep: &str) -> Result<(), OpdsError> {
-        let stamps = self.usage().stamps.clone();
+    ///
+    /// `stamps` is the usage index the caller holds locked: choosing the
+    /// entries and removing them has to be one step, or two writes over the
+    /// budget would each delete the file the other just committed.
+    fn evict(&self, stamps: &HashMap<String, u64>, keep: &str) -> Result<(), OpdsError> {
         let mut entries: Vec<(u64, CachedFile)> = self
             .entries()?
             .into_iter()
             .map(|entry| {
-                let stamp = stamps.get(&entry.name).copied().unwrap_or(0);
+                // A file the index holds no stamp for is one a write published
+                // a moment ago and has not dated yet: it is the newest thing in
+                // the directory, and reading it as the oldest would delete the
+                // very file another write is about to return.
+                let stamp = stamps.get(&entry.name).copied().unwrap_or(u64::MAX);
                 (stamp, entry)
             })
             .collect();
@@ -190,7 +201,9 @@ impl BookCache {
         Ok(())
     }
 
-    /// Every file the cache directory holds, dated by its modification time.
+    /// Every cached book file the directory holds, dated by its modification
+    /// time. A write still on its way in is not one: evicting another writer's
+    /// temp file would fail the very write the cache exists to serve.
     fn entries(&self) -> Result<Vec<CachedFile>, OpdsError> {
         let listing = match std::fs::read_dir(&self.root) {
             Ok(listing) => listing,
@@ -203,6 +216,9 @@ impl BookCache {
             let Ok(name) = entry.file_name().into_string() else {
                 continue;
             };
+            if name.ends_with(TEMPORARY_SUFFIX) {
+                continue;
+            }
             let metadata = entry.metadata()?;
             if metadata.is_file() {
                 files.push(CachedFile {
@@ -231,6 +247,15 @@ struct Usage {
     stamps: HashMap<String, u64>,
 }
 
+impl Usage {
+    /// Records one access of a cache file, so eviction sees it as the newest.
+    fn touch(&mut self, name: &str) {
+        self.clock += 1;
+        let stamp = self.clock;
+        self.stamps.insert(name.to_owned(), stamp);
+    }
+}
+
 /// One file the cache directory holds.
 #[derive(Debug)]
 struct CachedFile {
@@ -253,6 +278,29 @@ fn written_millis(metadata: &std::fs::Metadata) -> u64 {
         .map_or(0, |since| {
             u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
         })
+}
+
+/// Writes `data` to `path` through a sibling temp file and renames it over the
+/// real one, so a reader sees the previous book or the whole new one, never half
+/// a download.
+fn write_atomically(path: &Path, data: &[u8]) -> Result<(), OpdsError> {
+    let temporary = temporary_path(path);
+    let written = std::fs::write(&temporary, data).and_then(|()| std::fs::rename(&temporary, path));
+    match written {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            let _ = std::fs::remove_file(&temporary);
+            Err(OpdsError::Io(error))
+        }
+    }
+}
+
+/// The path a book is written to before it replaces the cached one: a sibling
+/// file, so the rename within the directory is atomic.
+fn temporary_path(path: &Path) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(TEMPORARY_SUFFIX);
+    path.with_file_name(name)
 }
 
 /// The cache file name a book key and format resolve to.

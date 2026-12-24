@@ -2,6 +2,9 @@
 //! on, least-recently-used eviction under a small budget, purging, and key
 //! sanitization. Every test works in its own temp directory.
 
+use std::path::PathBuf;
+use std::sync::{Arc, Barrier};
+
 use mbv_opds::{BookCache, BookFormat};
 
 use super::{remove_dir, temp_dir};
@@ -139,6 +142,79 @@ fn an_empty_key_still_names_one_file() {
 
     assert_eq!(path, cache.root().join("_.pdf"));
     assert!(cache.contains("", BookFormat::Pdf));
+
+    remove_dir(&dir);
+}
+
+#[test]
+fn a_cached_book_is_published_without_leaving_a_temp_file() {
+    let dir = temp_dir("cache-atomic");
+    let cache = BookCache::new(&dir, 1024).expect("the cache opens");
+
+    let path = cache
+        .put("book-1", BookFormat::Epub, b"EPUB BYTES")
+        .expect("the book is cached");
+
+    let leftovers: Vec<PathBuf> = std::fs::read_dir(cache.root())
+        .expect("the books directory lists")
+        .map(|entry| entry.expect("the entry reads").path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == std::ffi::OsStr::new("tmp"))
+        })
+        .collect();
+    assert!(leftovers.is_empty(), "the write left {leftovers:?} behind");
+    assert_eq!(
+        std::fs::read(&path).expect("the book is readable"),
+        b"EPUB BYTES"
+    );
+
+    remove_dir(&dir);
+}
+
+#[test]
+fn two_concurrent_writes_over_the_budget_each_keep_their_book() {
+    let dir = temp_dir("cache-concurrent");
+    // Room for both books below, never for the two of them and these three.
+    let cache = Arc::new(BookCache::new(&dir, 200).expect("the cache opens"));
+    for key in ["old-1", "old-2", "old-3"] {
+        cache
+            .put(key, BookFormat::Epub, &[b'o'; 50])
+            .expect("the old book is cached");
+    }
+    let barrier = Arc::new(Barrier::new(2));
+
+    let writes: Vec<_> = [("first", BookFormat::Epub), ("second", BookFormat::Pdf)]
+        .into_iter()
+        .map(|(key, format)| {
+            let cache = Arc::clone(&cache);
+            let barrier = Arc::clone(&barrier);
+            std::thread::spawn(move || {
+                barrier.wait();
+                cache.put(key, format, &[b'n'; 100])
+            })
+        })
+        .collect();
+    let paths: Vec<PathBuf> = writes
+        .into_iter()
+        .map(|write| {
+            write
+                .join()
+                .expect("the writing thread does not panic")
+                .expect("the book is cached")
+        })
+        .collect();
+
+    for path in &paths {
+        assert!(
+            path.is_file(),
+            "a concurrent write evicted {path:?} after returning it"
+        );
+        assert_eq!(
+            std::fs::read(path).expect("the book is readable"),
+            [b'n'; 100]
+        );
+    }
 
     remove_dir(&dir);
 }
