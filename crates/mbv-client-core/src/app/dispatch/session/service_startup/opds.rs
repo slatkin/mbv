@@ -80,14 +80,12 @@ pub(in crate::app) fn start_opds_setup(
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let setup = mbv_config::OpdsSetup::new(&server_url, &username);
-        let result =
-            check_connection(&setup.server_url, &setup.username, &password).map(|connection| {
-                OpdsValidatedCandidate {
-                    setup,
-                    password,
-                    connection,
-                }
-            });
+        let client = OpdsClient::new(&setup.server_url, &setup.username, &password);
+        let result = check_connection(client).map(|connection| OpdsValidatedCandidate {
+            setup,
+            password,
+            connection,
+        });
         let _ = tx.send(OpdsSetupCompletion {
             generation,
             previous_state,
@@ -108,7 +106,8 @@ pub(in crate::app) fn start_opds_setup_test(
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let setup = mbv_config::OpdsSetup::new(&server_url, &username);
-        let result = check_connection(&setup.server_url, &setup.username, &password).map(drop);
+        let client = OpdsClient::new(&setup.server_url, &setup.username, &password);
+        let result = check_connection(client).map(drop);
         let _ = tx.send(OpdsSetupTestCompletion { result });
     });
     rx
@@ -124,13 +123,7 @@ pub(in crate::app) fn start_opds_startup(
 ) -> OpdsStartupReceiver {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let result = opds_client(&config).and_then(|client| {
-            client.fetch_root_feed()?;
-            Ok(OpdsConnection {
-                kosync: client.probe_kosync(),
-                client,
-            })
-        });
+        let result = opds_client(&config).and_then(check_connection);
         let _ = tx.send(OpdsStartupCompletion { generation, result });
     });
     OpdsStartupReceiver { generation, rx }
@@ -168,16 +161,12 @@ pub(in crate::app) fn opds_client(
     ))
 }
 
-/// The two-step check a validation and a startup share: the root catalog feed
-/// parses as OPDS Atom, which proves the credentials and the catalog, then the
-/// server's `KOSync` endpoint is probed. The probe never fails the check, so a
-/// server without progress sync still validates (spec `opds-service`).
-fn check_connection(
-    server_url: &str,
-    username: &str,
-    password: &str,
-) -> Result<OpdsConnection, OpdsError> {
-    let client = OpdsClient::new(server_url, username, password);
+/// The two-step check a validation, a Test, and a startup share: the client's
+/// root catalog feed is fetched, which proves the credentials and the catalog,
+/// then the server's `KOSync` endpoint is probed. The probe never fails the
+/// check, so a server without progress sync still validates (spec
+/// `opds-service`).
+fn check_connection(client: OpdsClient) -> Result<OpdsConnection, OpdsError> {
     client.fetch_root_feed()?;
     Ok(OpdsConnection {
         kosync: client.probe_kosync(),
