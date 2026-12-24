@@ -196,3 +196,36 @@ fn a_book_downloads_to_a_file() {
     );
     remove_dir(&dir);
 }
+
+/// An `OpenSearch` description whose Atom template is relative to the
+/// description document, the shape an aggregating catalog advertises.
+fn relative_search_description() -> &'static str {
+    r#"<?xml version="1.0" encoding="UTF-8"?>
+<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/">
+  <Url type="application/atom+xml" template="/opds/search?q={searchTerms}&amp;feed=books"/>
+</OpenSearchDescription>"#
+}
+
+/// PR #1166 review: `fetch_search_template` returned the `template` attribute
+/// as written, so a relative template stayed relative, `search` sent it as a
+/// request path, and every search failed with a bad URI.
+#[test]
+fn a_relative_search_template_resolves_against_the_description_url() {
+    let (client, http) = mock_client();
+    http.respond(200, relative_search_description());
+    let description = format!("{TEST_URL}/opds/opensearch.xml");
+
+    let template = client
+        .fetch_search_template(&description)
+        .expect("the description parses");
+    http.respond(200, &atom(""));
+    let _feed = client
+        .search(&template.url_template, "dune")
+        .expect("the search feed parses");
+
+    assert_eq!(
+        template.url_template,
+        format!("{TEST_URL}/opds/search?q={{searchTerms}}&feed=books")
+    );
+    assert!(http.requests()[1].starts_with("GET /opds/search?q=dune&feed=books HTTP/1.1"));
+}

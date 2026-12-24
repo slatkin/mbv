@@ -586,14 +586,14 @@ fn attribute(element: &BytesStart<'_>, name: &str) -> Result<Option<String>, Opd
 }
 
 /// An absolute `http(s)` URL that relative hrefs resolve against.
-struct HrefBase {
+pub(crate) struct HrefBase {
     scheme: String,
     authority: String,
     path: String,
 }
 
 impl HrefBase {
-    fn parse(url: &str) -> Result<Self, OpdsError> {
+    pub(crate) fn parse(url: &str) -> Result<Self, OpdsError> {
         let url = url.trim();
         let Some((scheme, rest)) = url.split_once("://") else {
             return Err(OpdsError::invalid_url(url));
@@ -619,7 +619,7 @@ impl HrefBase {
 
     /// The absolute URL `href` names, resolved the way RFC 3986 resolves a
     /// reference against a base URL.
-    fn resolve(&self, href: &str) -> String {
+    pub(crate) fn resolve(&self, href: &str) -> String {
         let href = href.trim();
         if has_scheme(href) {
             return href.to_owned();

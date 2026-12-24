@@ -16,6 +16,7 @@ use std::path::Path;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 
+use crate::feed::HrefBase;
 use crate::{OpdsError, OpdsFeed, OpenSearchTemplate, parse_feed, parse_opensearch_template};
 
 /// The path an OPDS server answers its root catalog feed at.
@@ -111,9 +112,9 @@ impl OpdsClient {
     }
 
     /// The search URI template one `OpenSearch` description advertises: `url`
-    /// fetched and parsed. A root feed names its search endpoint with either
-    /// such a description or the template itself, so this is the call a caller
-    /// makes for the description shape.
+    /// fetched and parsed, with its template resolved against `url`, so a
+    /// relative template such as `/opds/search?query={searchTerms}` is an
+    /// absolute URL too.
     ///
     /// # Errors
     ///
@@ -121,7 +122,10 @@ impl OpdsClient {
     /// [`OpdsError::Xml`] when the description declares no Atom `Url` template.
     pub fn fetch_search_template(&self, url: &str) -> Result<OpenSearchTemplate, OpdsError> {
         let description = self.get_text(url)?;
-        parse_opensearch_template(&description)
+        let template = parse_opensearch_template(&description)?;
+        Ok(OpenSearchTemplate {
+            url_template: HrefBase::parse(url)?.resolve(&template.url_template),
+        })
     }
 
     /// The bytes of one cover image.
