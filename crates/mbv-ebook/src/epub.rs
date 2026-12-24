@@ -141,6 +141,29 @@ impl EpubBook {
     pub fn spine_hrefs(&self) -> Vec<String> {
         self.spine.iter().map(|item| item.href.clone()).collect()
     }
+
+    /// The uncompressed length of every spine document of the archive
+    /// `zip_bytes`, in reading order.
+    ///
+    /// The lengths come from the central directory, which the archive read
+    /// once, so no document is decompressed to learn its size. A document the
+    /// archive does not hold, or one the directory gives no size for, weighs
+    /// nothing, which is what a read that fails reports.
+    #[must_use]
+    pub fn spine_lengths(&self, zip_bytes: &[u8]) -> Vec<u64> {
+        let Ok(archive) = ZipArchive::new(Cursor::new(zip_bytes)) else {
+            return self.spine.iter().map(|_| 0).collect();
+        };
+        self.spine
+            .iter()
+            .map(|item| {
+                archive
+                    .index_for_name(&item.href)
+                    .and_then(|index| archive.by_index_data(index).ok())
+                    .map_or(0, |entry| entry.size())
+            })
+            .collect()
+    }
 }
 
 /// Resolves the `href` of a link the document at `base_dir` carries.

@@ -38,7 +38,7 @@ impl EpubDocument {
     #[must_use]
     pub fn open(bytes: Arc<Vec<u8>>, book: Arc<EpubBook>) -> Self {
         let spine_hrefs = book.spine_hrefs();
-        let spine_bytes = spine_lengths(&book, &bytes);
+        let spine_bytes = book.spine_lengths(&bytes);
         // A contents document the archive cannot give leaves the book without
         // a table of contents, never unreadable (design D7).
         let toc = book.toc(&bytes).unwrap_or_default();
@@ -114,18 +114,4 @@ impl PartialEq for EpubDocument {
 /// The directory `path` lives in inside the archive, empty at its root.
 fn parent_dir(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(dir, _)| dir)
-}
-
-/// The uncompressed length of every spine document, in reading order (design
-/// D8): the weight each chapter carries in the book's reading progress. A
-/// document the archive cannot give weighs nothing, so it neither claims a
-/// share of the book nor divides by it.
-fn spine_lengths(book: &EpubBook, bytes: &[u8]) -> Vec<u64> {
-    book.spine
-        .iter()
-        .map(|item| {
-            book.read_resource(bytes, &item.href)
-                .map_or(0, |resource| u64::try_from(resource.len()).unwrap_or(0))
-        })
-        .collect()
 }
