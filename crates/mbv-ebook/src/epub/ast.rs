@@ -49,6 +49,9 @@ pub enum EpubHref {
     /// A target this reader does not navigate: an absolute URL, or a relative
     /// one that names no spine document. It keeps the href as the document
     /// wrote it.
+    ///
+    /// An empty href names no target at all: a contents heading that only groups
+    /// the entries nested under it.
     External(String),
 }
 

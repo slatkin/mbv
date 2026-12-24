@@ -221,3 +221,77 @@ fn a_book_without_a_navigation_document_lists_no_contents() {
     assert_eq!(open_minimal_epub().toc(&zip).unwrap(), []);
 }
 
+/// An EPUB 3 navigation document whose second entry is a heading that names no
+/// target, the way a book groups the entries of one part.
+const GROUPED_NAV: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+<head><title>Contents</title></head>
+<body>
+<nav epub:type="toc">
+  <ol>
+    <li><a href="text/ch1.xhtml">Part I</a></li>
+    <li><span>Part II</span>
+      <ol>
+        <li><a href="text/ch2.xhtml">Chapter Two</a></li>
+      </ol>
+    </li>
+  </ol>
+</nav>
+</body></html>"#;
+
+/// An EPUB 2 NCX file whose second point carries a label and no target, the way
+/// a book groups the points of one part.
+const GROUPED_NCX: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+  <navMap>
+    <navPoint id="n1" playOrder="1">
+      <navLabel><text>Part I</text></navLabel>
+      <content src="text/ch1.xhtml"/>
+    </navPoint>
+    <navPoint id="n2" playOrder="2">
+      <navLabel><text>Part II</text></navLabel>
+      <navPoint id="n2a" playOrder="3">
+        <navLabel><text>Chapter Two</text></navLabel>
+        <content src="text/ch2.xhtml"/>
+      </navPoint>
+    </navPoint>
+  </navMap>
+</ncx>"#;
+
+/// Review finding 17 of PR #1166: a heading that names no target keeps an entry
+/// of its own and the entries nested under it, instead of handing them to the
+/// entry before it.
+#[rstest]
+#[case(nav_opf(), "OEBPS/nav.xhtml", GROUPED_NAV)]
+#[case(ncx_opf(), "OEBPS/toc.ncx", GROUPED_NCX)]
+fn an_unlinked_heading_keeps_the_entries_beneath_it(
+    #[case] opf: String,
+    #[case] document: &str,
+    #[case] markup: &str,
+) {
+    assert_eq!(
+        toc_of(&opf, document, markup),
+        [
+            EpubTocEntry {
+                title: "Part I".to_owned(),
+                href: EpubHref::Internal {
+                    spine_idx: 0,
+                    fragment: None,
+                },
+                children: Vec::new(),
+            },
+            EpubTocEntry {
+                title: "Part II".to_owned(),
+                href: EpubHref::External(String::new()),
+                children: vec![EpubTocEntry {
+                    title: "Chapter Two".to_owned(),
+                    href: EpubHref::Internal {
+                        spine_idx: 1,
+                        fragment: None,
+                    },
+                    children: Vec::new(),
+                }],
+            },
+        ]
+    );
+}

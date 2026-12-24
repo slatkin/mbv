@@ -10,7 +10,7 @@ use quick_xml::events::{BytesRef, BytesStart, Event};
 use quick_xml::reader::Reader;
 
 use crate::EbookError;
-use crate::epub::ast::EpubTocEntry;
+use crate::epub::ast::{EpubHref, EpubTocEntry};
 use crate::epub::xhtml::{collapse, resolve_reference};
 use crate::epub::{EpubBook, attribute, parent_dir, resolve_href, truncated, utf8};
 
@@ -81,6 +81,19 @@ enum Navigation {
     Ncx,
 }
 
+/// The entry a contents heading contributes when it names no target.
+///
+/// The heading only groups the entries nested under it, so it keeps an empty
+/// [`EpubHref::External`], the href of an entry that points nowhere: a reader
+/// paints its title as text instead of offering a jump it cannot make.
+fn grouping_entry(title: String, children: Vec<EpubTocEntry>) -> EpubTocEntry {
+    EpubTocEntry {
+        title,
+        href: EpubHref::External(String::new()),
+        children,
+    }
+}
+
 /// Reads an EPUB 3 navigation document.
 ///
 /// The contents live in the `nav` whose `epub:type` is `toc`. A document that
@@ -110,6 +123,7 @@ fn nav_entries(
         spine_hrefs,
         nav_type,
         lists: Vec::new(),
+        items: Vec::new(),
         anchor: None,
         chosen: false,
         collecting: false,
@@ -153,6 +167,8 @@ struct NavWalk<'a> {
     nav_type: Option<&'a str>,
     /// The entry lists being built, outermost first.
     lists: Vec<Vec<EpubTocEntry>>,
+    /// The `<li>`s being read, outermost first.
+    items: Vec<Item>,
     /// The `a` being read.
     anchor: Option<Anchor>,
     /// Whether a `nav` has been chosen, so the ones after it are skipped.
@@ -171,6 +187,16 @@ struct Anchor {
     title: String,
     /// How many elements are open inside the element.
     depth: usize,
+}
+
+/// An `<li>` being read: the heading it may carry besides its links.
+#[derive(Default)]
+struct Item {
+    /// The text of the item's own heading, before any nested list.
+    title: String,
+    /// Whether an entry already stands for this item: one its `<a>` added, or
+    /// the heading's own.
+    entered: bool,
 }
 
 impl NavWalk<'_> {
@@ -218,7 +244,11 @@ impl NavWalk<'_> {
         element: &BytesStart<'_>,
     ) -> Result<(), EbookError> {
         match name {
-            "ol" | "ul" => self.lists.push(Vec::new()),
+            "ol" | "ul" => {
+                self.push_heading();
+                self.lists.push(Vec::new());
+            }
+            "li" => self.items.push(Item::default()),
             "a" => {
                 self.anchor = Some(Anchor {
                     href: attribute(element, "href")?.unwrap_or_default(),
@@ -241,6 +271,7 @@ impl NavWalk<'_> {
         }
         match name {
             "ol" | "ul" => self.close_list(),
+            "li" => self.close_item(),
             "nav" => self.collecting = false,
             _ => {}
         }
@@ -271,6 +302,9 @@ impl NavWalk<'_> {
         if href.is_empty() {
             return;
         }
+        if let Some(item) = self.items.last_mut() {
+            item.entered = true;
+        }
         let Some(list) = self.lists.last_mut() else {
             return;
         };
@@ -279,6 +313,37 @@ impl NavWalk<'_> {
             href: resolve_href(href, self.base_dir, None, self.spine_hrefs),
             children: Vec::new(),
         });
+    }
+
+    /// Adds the entry the heading of the `<li>` being read contributes, when
+    /// nothing else stands for the item yet.
+    ///
+    /// A contents heading that names no target still keeps an entry, so the
+    /// entries nested under it stay nested under it instead of joining the entry
+    /// before it or rising to the top of the contents.
+    fn push_heading(&mut self) {
+        let Some(item) = self.items.last_mut() else {
+            return;
+        };
+        if item.entered {
+            return;
+        }
+        let title = collapse(&item.title).trim().to_owned();
+        if title.is_empty() {
+            return;
+        }
+        item.entered = true;
+        item.title.clear();
+        if let Some(list) = self.lists.last_mut() {
+            list.push(grouping_entry(title, Vec::new()));
+        }
+    }
+
+    /// Closes the `<li>` the innermost item was opened for, listing a heading
+    /// that never nested a list under it.
+    fn close_item(&mut self) {
+        self.push_heading();
+        self.items.pop();
     }
 
     /// Closes a list, nesting its entries under the entry just added to the
@@ -300,6 +365,10 @@ impl NavWalk<'_> {
     fn text(&mut self, content: &str) {
         if let Some(anchor) = &mut self.anchor {
             anchor.title.push_str(content);
+            return;
+        }
+        if let Some(item) = self.items.last_mut().filter(|item| !item.entered) {
+            item.title.push_str(content);
         }
     }
 
@@ -414,27 +483,32 @@ impl NcxWalk<'_> {
     }
 
     /// Adds the entry the `navPoint` that just closed declares to the point
-    /// around it. A point with no target only groups the points inside it.
+    /// around it. A point that carries a label and no target still keeps an
+    /// entry, so the points nested under it stay nested; one with neither hands
+    /// them to the point around it.
     fn close_point(&mut self) {
         let Some(pending) = self.open.pop() else {
             return;
         };
-        let Some(src) = pending
+        let href = pending
             .src
             .as_deref()
             .map(str::trim)
             .filter(|src| !src.is_empty())
-        else {
-            for entry in pending.children {
-                self.push_entry(entry);
+            .map(|src| resolve_href(src, self.base_dir, None, self.spine_hrefs));
+        match href {
+            Some(href) => self.push_entry(EpubTocEntry {
+                title: pending.title,
+                href,
+                children: pending.children,
+            }),
+            None if pending.title.is_empty() => {
+                for entry in pending.children {
+                    self.push_entry(entry);
+                }
             }
-            return;
-        };
-        self.push_entry(EpubTocEntry {
-            title: pending.title,
-            href: resolve_href(src, self.base_dir, None, self.spine_hrefs),
-            children: pending.children,
-        });
+            None => self.push_entry(grouping_entry(pending.title, pending.children)),
+        }
     }
 
     /// Adds `entry` to the point around it, or to the result when it is the
