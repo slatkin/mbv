@@ -32,7 +32,7 @@
 
 ## 7. `mbv-book://` NetProvider and Background Book Resource Host (`mbv-gui`)
 
-- [ ] 7.1 Implement the in-process `BookResourceHost` worker thread (owning the active `OpenBook` tagged by monotonic `session_id`, bounded 16-entry ZIP resource LRU, bounded 12-page PDF PNG LRU, quantized scale-step rendering, and cancellable `N+1`/`N-1` adjacent-page prefetch) and wire `mbv-book://localhost/...` into `MbvNetProvider` in `crates/mbv-gui/src/window/net.rs` (settling stale/missing requests with `Bytes::new()`); verify with `MbvNetProvider` hit, miss, stale-session, and PDF prefetch contract tests in `crates/mbv-gui/src/window/net/tests.rs` (`make test PKG=mbv-gui`).
+- [x] 7.1 Implement the in-process `BookResourceHost` worker thread (owning the active `OpenBook` tagged by monotonic `session_id`, bounded 16-entry ZIP resource LRU, bounded 12-page PDF PNG LRU, quantized scale-step rendering, and cancellable `N+1`/`N-1` adjacent-page prefetch) and wire `mbv-book://localhost/...` into `MbvNetProvider` in `crates/mbv-gui/src/window/net.rs` (settling stale/missing requests with `Bytes::new()`); verify with `MbvNetProvider` hit, miss, stale-session, and PDF prefetch contract tests in `crates/mbv-gui/src/window/net/tests.rs` (`make test PKG=mbv-gui`).
 
 ## 8. Ebook Reader Screen (`SlotScreen::Reader`), Focus Mode, and Controls (`mbv-gui`)
 
