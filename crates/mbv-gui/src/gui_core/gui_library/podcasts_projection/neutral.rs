@@ -177,6 +177,8 @@ fn list_header(label: Option<&str>) -> GuiListHeaderFrame {
         filter: Some(GuiListFilterFrame {
             placeholder: FILTER_TEXT.to_owned(),
             label: FILTER_TEXT.to_owned(),
+            search: false,
+            value: None,
         }),
         refresh: GuiListRefreshFrame::Idle,
         view_switch: None,

@@ -226,6 +226,8 @@ fn list_header(
         filter: Some(GuiListFilterFrame {
             placeholder: filter_placeholder(&projection.collection_names, "Filter"),
             label: "Filter items".to_owned(),
+            search: false,
+            value: None,
         }),
         refresh: GuiListRefreshFrame::Idle,
         view_switch: match presentation {

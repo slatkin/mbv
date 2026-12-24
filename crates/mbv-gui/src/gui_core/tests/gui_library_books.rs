@@ -263,3 +263,367 @@ fn a_catalog_that_cannot_present_paints_a_placeholder() {
         "no pill marks itself while the catalog cannot present"
     );
 }
+
+/// One acquisition link of a book: the URL, the media type, and no declared
+/// length.
+fn link(mime: &str) -> mbv_opds::OpdsAcquisitionLink {
+    mbv_opds::OpdsAcquisitionLink {
+        href: format!("https://example.test/opds/download?type={mime}"),
+        mime_type: mime.to_owned(),
+        length_bytes: None,
+    }
+}
+
+/// A book that offers `mimes` in the entry's own order, with the cover the feed
+/// resolved.
+fn offering(id: &str, title: &str, mimes: &[&str]) -> OpdsBook {
+    OpdsBook {
+        id: id.to_owned(),
+        title: title.to_owned(),
+        authors: vec!["Frank Herbert".to_owned()],
+        summary: Some("A desert planet, a spice, and a dynasty.".to_owned()),
+        published: Some("1965-08-01".to_owned()),
+        categories: vec!["Science Fiction".to_owned()],
+        cover_href: Some(format!("https://example.test/covers/{id}.jpg")),
+        acquisitions: mimes.iter().map(|mime| link(mime)).collect(),
+    }
+}
+
+/// A feed of `books` with no next page and no navigation entry.
+fn feed_of(books: Vec<OpdsBook>) -> OpdsFeed {
+    OpdsFeed {
+        nav_entries: Vec::new(),
+        books,
+        next_href: None,
+        search_href: None,
+    }
+}
+
+/// A feed of the one book `book`, with no next page.
+fn one_book(book: OpdsBook) -> OpdsFeed {
+    feed_of(vec![book])
+}
+
+/// The ready catalog's app showing `book`, with `book` picked as the Hero's.
+fn picked_app(book: OpdsBook) -> App {
+    let mut app = make_app_stub();
+    app.seed_opds_service_state_for_test(ServiceState::Ready);
+    let id = book.id.clone();
+    app.seed_opds_browse_for_test(modes(), 0, one_book(book), Vec::new());
+    app.seed_active_tab_for_test(TabSelection::OpdsBooks);
+    app.opds_select_book(&id);
+    app
+}
+
+/// The Hero of the section the Books destination mints now.
+fn hero_of(app: &mut App) -> crate::bridge::frame::hero::GuiHeroFrame {
+    with_stub_gui(app, GuiCore::gui_library_section)
+        .expect("the Books destination presents")
+        .hero
+        .expect("a picked book paints its Hero")
+}
+
+/// The labels of the Hero's actions, in paint order.
+fn action_labels(hero: &crate::bridge::frame::hero::GuiHeroFrame) -> Vec<&str> {
+    hero.actions
+        .iter()
+        .map(|action| action.label.as_str())
+        .collect()
+}
+
+/// Contract (design D4, *Book Hero & Format Selection*): the format selector
+/// lists every acquisition this build opens in `EPUB > CBZ > PDF` order,
+/// whatever order the entry offered them in, and preselects the
+/// highest-priority format.
+#[test]
+fn the_format_selector_orders_epub_before_cbz_before_pdf() {
+    let mut app = picked_app(offering(
+        "book-1",
+        "Dune",
+        &[
+            "application/pdf",
+            "application/epub+zip",
+            "application/vnd.comicbook+zip",
+        ],
+    ));
+    let hero = hero_of(&mut app);
+
+    assert_eq!(
+        action_labels(&hero),
+        vec!["EPUB", "CBZ", "PDF", "Read"],
+        "the selector paints the formats in preference order, then Read"
+    );
+    let active: Vec<&str> = hero
+        .actions
+        .iter()
+        .filter(|action| action.active)
+        .map(|action| action.label.as_str())
+        .collect();
+    assert_eq!(
+        active,
+        vec!["EPUB"],
+        "the highest-priority format is picked"
+    );
+    assert!(
+        hero.actions.iter().all(|action| !action.disabled),
+        "a book with formats to read disables no action"
+    );
+}
+
+/// Contract (design D4): a book that offers only one format preselects it.
+#[test]
+fn a_book_that_offers_only_pdf_preselects_pdf() {
+    let mut app = picked_app(offering("book-1", "Dune", &["application/pdf"]));
+    let hero = hero_of(&mut app);
+
+    assert_eq!(action_labels(&hero), vec!["PDF", "Read"]);
+    let active: Vec<&str> = hero
+        .actions
+        .iter()
+        .filter(|action| action.active)
+        .map(|action| action.label.as_str())
+        .collect();
+    assert_eq!(active, vec!["PDF"], "the only format is the pick");
+}
+
+/// Contract (design D4): a book whose acquisitions this build cannot open
+/// paints its Read action disabled, so no press opens a book that cannot open.
+#[test]
+fn a_book_with_no_supported_format_disables_read() {
+    let mut app = picked_app(offering("book-1", "Dune", &["text/plain", "image/jpeg"]));
+    let hero = hero_of(&mut app);
+
+    assert_eq!(action_labels(&hero), vec!["Read"], "no format pill paints");
+    let read = hero
+        .actions
+        .iter()
+        .find(|action| action.label == "Read")
+        .expect("the Hero always paints its Read action");
+    assert!(read.disabled, "Read is disabled while no format can open");
+    assert!(!read.active, "a disabled Read marks no format");
+
+    // A press runs nothing: no command names a book no format opens.
+    let command = with_stub_gui(&mut app, |core| {
+        core.resolve_library_hero(&crate::bridge::intent::GuiHeroAct::Action(read.id.clone()))
+    });
+    assert_eq!(command, None, "Read names no command without a format");
+}
+
+/// Contract (design D4): a press on a format pill picks that format, so the
+/// selector and the Read action follow it, and Read names the book and the
+/// picked format.
+#[test]
+fn a_format_press_picks_the_format_read_opens() {
+    let mut app = picked_app(offering(
+        "book-1",
+        "Dune",
+        &["application/epub+zip", "application/pdf"],
+    ));
+    let hero = hero_of(&mut app);
+    let pdf = hero
+        .actions
+        .iter()
+        .find(|action| action.label == "PDF")
+        .expect("the PDF acquisition paints a pill");
+
+    let command = with_stub_gui(&mut app, |core| {
+        core.resolve_library_hero(&crate::bridge::intent::GuiHeroAct::Action(pdf.id.clone()))
+    });
+    assert_eq!(command, None, "picking a format opens nothing yet");
+
+    let hero = hero_of(&mut app);
+    let active: Vec<&str> = hero
+        .actions
+        .iter()
+        .filter(|action| action.active)
+        .map(|action| action.label.as_str())
+        .collect();
+    assert_eq!(active, vec!["PDF"], "the pressed format is the pick");
+
+    let read = hero
+        .actions
+        .iter()
+        .find(|action| action.label == "Read")
+        .expect("the Hero paints its Read action");
+    let command = with_stub_gui(&mut app, |core| {
+        core.resolve_library_hero(&crate::bridge::intent::GuiHeroAct::Action(read.id.clone()))
+    });
+    assert_eq!(
+        command,
+        Some(GuiLibraryCommand::OpdsReadBook {
+            id: "book-1".to_owned(),
+            format: mbv_opds::BookFormat::Pdf,
+        }),
+        "Read names the book and the format the selector marked"
+    );
+}
+
+/// Contract (design D4): a double press on a book row opens it in the format
+/// its selector preselects, so Enter never needs the Hero first.
+#[test]
+fn a_book_row_opens_in_its_preferred_format() {
+    let mut app = picked_app(offering(
+        "book-1",
+        "Dune",
+        &["application/pdf", "application/epub+zip"],
+    ));
+    let command = with_stub_gui(&mut app, |core| {
+        core.resolve_library_list(&GuiListAct::Activate(
+            crate::bridge::frame::list::GuiRowKey::new("book-1"),
+        ))
+    });
+    assert_eq!(
+        command,
+        Some(GuiLibraryCommand::OpdsReadBook {
+            id: "book-1".to_owned(),
+            format: mbv_opds::BookFormat::Epub,
+        }),
+        "the double press opens the highest-priority format"
+    );
+}
+
+/// Contract (design D4): a book row with a cover paints the cover's own cache
+/// key as an `mbv-art` image, and a book the feed resolved no cover for paints
+/// no art — the core's `ImageSource::Opds` request lands the bytes under that
+/// same key.
+#[test]
+fn a_book_row_paints_its_cover_under_the_opds_cache_key() {
+    let mut app = books_app();
+    let covered = offering("book-1", "Dune", &["application/epub+zip"]);
+    let cover_href = covered
+        .cover_href
+        .clone()
+        .expect("the fixture resolves a cover");
+    let mut bare = book("book-2", "Emma", "Jane Austen");
+    bare.cover_href = None;
+    app.seed_opds_browse_for_test(modes(), 0, feed_of(vec![covered, bare]), Vec::new());
+    // The entry the core's authenticated fetch lands under the cover's key.
+    app.insert_derived_image(
+        mbv_images::opds_cover_cache_key(&cover_href),
+        mbv_images::CachedImage {
+            img: None,
+            source: None,
+            cover_box: None,
+            applied_logo_key: None,
+        },
+    );
+
+    let section = with_stub_gui(&mut app, GuiCore::gui_library_section)
+        .expect("the Books destination presents");
+    let row = section
+        .list
+        .rows
+        .iter()
+        .find(|row| row.key.as_str() == "book-1")
+        .expect("the covered book paints a row");
+    let expected = crate::art::art_url(&crate::art::card_path(&mbv_images::opds_cover_cache_key(
+        &cover_href,
+    )));
+    let painted = match row.art.as_ref().expect("the row paints a cover thumb") {
+        crate::bridge::frame::list::GuiRowThumbFrame::Image { art, .. } => {
+            art.src().expect("the thumb names its image").to_owned()
+        }
+        other => panic!("the cover paints an image, not {other:?}"),
+    };
+    assert_eq!(painted, expected, "the cover paints its own cache key");
+
+    let bare_row = section
+        .list
+        .rows
+        .iter()
+        .find(|row| row.key.as_str() == "book-2")
+        .expect("the bare book paints a row");
+    assert!(bare_row.art.is_none(), "a book with no cover paints no art");
+}
+
+/// Contract (design D4, *Inline search*): the search field submits its text to
+/// the catalog and asks for the feed it searched away when it is cleared; the
+/// list carries a server-backed field so the window narrows nothing itself.
+#[test]
+fn the_search_field_commits_its_text_and_clears_it() {
+    let mut app = books_app();
+    app.seed_opds_search_for_test("https://example.test/opds/search?q={searchTerms}", None);
+
+    let section = with_stub_gui(&mut app, GuiCore::gui_library_section)
+        .expect("the Books destination presents");
+    let filter = section
+        .list
+        .header
+        .filter
+        .expect("the catalog paints its search field");
+    assert!(filter.search, "the field searches the catalog");
+    assert_eq!(
+        filter.value, None,
+        "an unsearched catalog shows an empty box"
+    );
+
+    let command = with_stub_gui(&mut app, |core| {
+        core.resolve_library_list(&GuiListAct::Search(Some("dune".to_owned())))
+    });
+    assert_eq!(
+        command,
+        Some(GuiLibraryCommand::OpdsSearch {
+            query: "dune".to_owned(),
+        }),
+        "a commit searches the catalog"
+    );
+    let command = with_stub_gui(&mut app, |core| {
+        core.resolve_library_list(&GuiListAct::Search(None))
+    });
+    assert_eq!(
+        command,
+        Some(GuiLibraryCommand::OpdsClearSearch),
+        "an emptied box restores the feed it searched away"
+    );
+
+    // A catalog that advertises no search endpoint paints no field at all.
+    let mut silent = books_app();
+    let section = with_stub_gui(&mut silent, GuiCore::gui_library_section)
+        .expect("the Books destination presents");
+    assert!(
+        section.list.header.filter.is_none(),
+        "a catalog that cannot search paints no field"
+    );
+}
+
+/// Contract (design D4): the list answers a search with the catalog's own rows,
+/// so its field carries the query and a repaint shows it back.
+#[test]
+fn a_searched_catalog_shows_its_query_in_the_field() {
+    let mut app = books_app();
+    app.seed_opds_search_for_test(
+        "https://example.test/opds/search?q={searchTerms}",
+        Some("dune"),
+    );
+    let section = with_stub_gui(&mut app, GuiCore::gui_library_section)
+        .expect("the Books destination presents");
+    let filter = section
+        .list
+        .header
+        .filter
+        .expect("the catalog paints its search field");
+    assert_eq!(filter.value.as_deref(), Some("dune"), "the box shows it");
+}
+
+/// Contract (design D4, stale destination normalization): a catalog that stops
+/// presenting while the Books destination is active normalizes away from it, so
+/// no book list paints for a Service that is not Ready.
+#[test]
+fn a_catalog_that_stops_presenting_normalizes_away_from_books() {
+    let mut app = books_app();
+    app.seed_opds_service_state_for_test(ServiceState::Unavailable);
+
+    let destination = with_stub_gui(&mut app, GuiCore::ensure_gui_active_destination);
+    assert_ne!(
+        destination,
+        Some(GuiDestinationKind::Books),
+        "the Books destination neither presents nor stays active"
+    );
+    let section = with_stub_gui(&mut app, GuiCore::gui_library_section);
+    assert!(
+        section
+            .as_ref()
+            .is_none_or(|section| section.list.id.to_string() != "library:opds"),
+        "no book list paints for a catalog that cannot present"
+    );
+}

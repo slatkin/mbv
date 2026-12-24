@@ -154,3 +154,25 @@ pub(in crate::app) fn kosync_device_id() -> String {
     }
     format!("{KOSYNC_DEVICE}-{hash:016x}")
 }
+
+impl crate::app::App {
+    /// The reading progress this device recorded for the book `id` in
+    /// `format`, as a rounded percentage, `None` while it recorded none (change
+    /// `add-opds-ebook-reader`, design D8). The store opens when a book is read,
+    /// so a paint never touches a file: a store that is closed holds no record.
+    #[must_use]
+    pub fn opds_progress_percent(&self, id: &str, format: mbv_opds::BookFormat) -> Option<u8> {
+        let percentage = self
+            .opds_library
+            .progress
+            .as_ref()?
+            .get(id, format)?
+            .percentage
+            .clamp(0.0, 1.0);
+        // The rounded percentage, searched rather than cast: a position under
+        // half a percent paints no indicator, because "0%" says nothing.
+        (1..=100_u8)
+            .rev()
+            .find(|step| f64::from(*step) / 100.0 <= percentage + 0.005)
+    }
+}

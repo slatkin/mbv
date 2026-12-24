@@ -223,6 +223,8 @@ fn list_header(list: &GuiFeedsProjection, layout: Option<GuiListLayout>) -> GuiL
         filter: Some(GuiListFilterFrame {
             placeholder: format!("Filter {}", list.list.collections.label()),
             label: "Filter entries".to_owned(),
+            search: false,
+            value: None,
         }),
         refresh: GuiListRefreshFrame::Idle,
         view_switch: None,

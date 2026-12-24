@@ -511,6 +511,17 @@ pub struct GuiListFilterFrame {
     pub placeholder: String,
     /// The field's accessible name, such as `Filter items`.
     pub label: String,
+    /// Whether the field searches the list's own source instead of narrowing
+    /// the painted rows (change `add-opds-ebook-reader`, design D4): a
+    /// server-backed field sends its text to the core on Enter and the rows
+    /// the source answered paint whole, because the source already narrowed
+    /// them.
+    pub search: bool,
+    /// The text the field shows while the core owns it — a searched catalog's
+    /// query — which the window mirrors while the field is closed so a press
+    /// that ends the search empties the box it was typed in. `None` on a field
+    /// whose text is the window's own.
+    pub value: Option<String>,
 }
 
 /// What a list header paints at the left end of its heading line (design D6):

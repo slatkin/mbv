@@ -587,6 +587,8 @@ fn the_header_offers_the_episode_filter() {
         Some(GuiListFilterFrame {
             placeholder: "Filter episodes".to_owned(),
             label: "Filter episodes".to_owned(),
+            search: false,
+            value: None,
         })
     );
 }

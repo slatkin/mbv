@@ -112,6 +112,8 @@ fn list_header(tree: &GuiMoviesTree, label: Option<&str>) -> GuiListHeaderFrame 
         filter: Some(GuiListFilterFrame {
             placeholder,
             label: "Filter movies".to_owned(),
+            search: false,
+            value: None,
         }),
         refresh: GuiListRefreshFrame::Idle,
     }

@@ -60,6 +60,7 @@ pub(super) fn resolve(
         | GuiListAct::Rename(..)
         | GuiListAct::Header(_)
         | GuiListAct::Layout(_)
+        | GuiListAct::Search(_)
         | GuiListAct::Choose(..)
         | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_)

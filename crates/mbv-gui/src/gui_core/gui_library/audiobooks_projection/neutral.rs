@@ -254,6 +254,8 @@ fn list_header(
         filter: Some(GuiListFilterFrame {
             placeholder: "Filter books".to_owned(),
             label: "Filter books".to_owned(),
+            search: false,
+            value: None,
         }),
         refresh: GuiListRefreshFrame::Idle,
         view_switch: None,

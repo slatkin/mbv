@@ -75,6 +75,17 @@ impl App {
         self.opds_browse.selected = None;
     }
 
+    /// Seed the catalog's search endpoint and the query the feed on display
+    /// answers, as the browse intents and the root feed leave them: a query
+    /// the window's field shows, and a template a submit searches through
+    /// without leaving the process.
+    #[cfg(any(test, feature = "test"))]
+    pub fn seed_opds_search_for_test(&mut self, template: &str, query: Option<&str>) {
+        self.opds_browse.search_link = Some(template.to_owned());
+        self.opds_browse.search_template = Some(template.to_owned());
+        self.opds_browse.search_query = query.map(ToOwned::to_owned);
+    }
+
     /// Hold `state` as the Audiobookshelf Service's state, as a setup attempt
     /// leaves it.    #[cfg(any(test, feature = "test"))]
     pub fn seed_audiobookshelf_service_state_for_test(

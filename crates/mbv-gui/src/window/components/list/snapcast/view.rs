@@ -163,6 +163,7 @@ pub(crate) fn SnapcastView(
         | GuiListAct::OpenRowsInView(_)
         | GuiListAct::OpenCollection(_)
         | GuiListAct::Layout(_)
+        | GuiListAct::Search(_)
         | GuiListAct::Header(_)
         // The screen is no source of a cross-list drop.
         | GuiListAct::Drop(..) => {}

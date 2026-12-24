@@ -83,18 +83,14 @@ impl GuiCore {
             GuiLibraryCommand::CollectionAll { target } => {
                 self.apply_collection(&target, CollectionOp::All);
             }
-            GuiLibraryCommand::ListSort { target, sort } => {
-                self.apply_gui_list_sort(target, sort);
-            }
+            GuiLibraryCommand::ListSort { target, sort } => self.apply_gui_list_sort(target, sort),
             GuiLibraryCommand::ListLayout { target, layout } => {
                 self.apply_gui_list_layout(target, layout);
             }
             GuiLibraryCommand::SetFavourite { item_id, favourite } => {
                 self.set_gui_favourite(item_id, favourite);
             }
-            GuiLibraryCommand::ShowDetail { item_id } => {
-                self.show_gui_library_detail(&item_id);
-            }
+            GuiLibraryCommand::ShowDetail { item_id } => self.show_gui_library_detail(&item_id),
             GuiLibraryCommand::ShowAlbum { dest, album_id } => {
                 self.show_gui_music_album(dest, &album_id);
             }
@@ -117,18 +113,14 @@ impl GuiCore {
             GuiLibraryCommand::AddToQueue { item_id, at } => {
                 self.add_gui_library_item_to_queue(&item_id, at);
             }
-            GuiLibraryCommand::PlayMusic { dest, target } => {
-                self.play_gui_music_row(dest, &target);
-            }
+            GuiLibraryCommand::PlayMusic { dest, target } => self.play_gui_music_row(dest, &target),
             GuiLibraryCommand::EnqueueMusic { dest, target, at } => {
                 self.add_gui_music_row_to_queue(dest, &target, at);
             }
             GuiLibraryCommand::ShuffleArtist { dest, album_ids } => {
                 self.play_gui_artist(dest, &album_ids, true);
             }
-            GuiLibraryCommand::ShowArtist { dest, pick } => {
-                self.show_gui_artist_page(dest, pick);
-            }
+            GuiLibraryCommand::ShowArtist { dest, pick } => self.show_gui_artist_page(dest, pick),
             GuiLibraryCommand::PlayArtist { dest, album_ids } => {
                 self.play_gui_artist(dest, &album_ids, false);
             }
@@ -161,8 +153,7 @@ impl GuiCore {
             // design D5) pins or unpins one section.
             GuiLibraryCommand::ToggleRailPin { pin } => self.gui.rail_pins.toggle(pin),
             // The row acts and every command after them are the second pass's
-            // arms: the dispatch names them here, one per variant, so a new
-            // variant is a compile error rather than a silent handover.
+            // arms, named here so a new variant is a compile error.
             GuiLibraryCommand::HomeRow { .. }
             | GuiLibraryCommand::Row { .. }
             | GuiLibraryCommand::MoviesSetViewMode { .. }
@@ -179,6 +170,9 @@ impl GuiCore {
             | GuiLibraryCommand::OpdsBack
             | GuiLibraryCommand::OpdsNavigateInto { .. }
             | GuiLibraryCommand::OpdsNextPage
+            | GuiLibraryCommand::OpdsSearch { .. }
+            | GuiLibraryCommand::OpdsClearSearch
+            | GuiLibraryCommand::OpdsReadBook { .. }
             | GuiLibraryCommand::OpenUrl { .. } => {
                 self.dispatch_gui_library_destination_command(command);
             }

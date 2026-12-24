@@ -98,6 +98,21 @@ pub fn LibraryListHeader(props: LibraryListHeaderProps) -> Element {
     if !paints_band(header) {
         return rsx! {};
     }
+    // The core's own field text (change `add-opds-ebook-reader`, design D4): a
+    // searched catalog's query. The window mirrors it while the field is closed,
+    // so a press that ends the search — a mode pill, the Back control — empties
+    // the box the query was typed in, and a closed box never shows a query the
+    // list does not answer. An open field is the reader's own draft and is never
+    // overwritten.
+    if let Some(value) = header
+        .filter
+        .as_ref()
+        .and_then(|filter| filter.value.clone())
+        && !state.filter_open
+    {
+        states.mirror(&id, |state| state.filter = value);
+    }
+    let state = states.state(&id);
     let heading = heading_slot(&header.heading);
     let trail = trail_slots(header, &state, &id, &states, send);
     // The filter rides the heading line (user request 2026-12-11): it takes the
@@ -105,7 +120,7 @@ pub fn LibraryListHeader(props: LibraryListHeaderProps) -> Element {
     let filter = header
         .filter
         .as_ref()
-        .map(|filter| filter_slot(filter, &state, &states, &id));
+        .map(|filter| filter_slot(filter, &state, &states, &id, send));
     rsx! {
         div {
             class: "flex flex-none flex-col",
@@ -431,17 +446,39 @@ fn filter_slot(
     state: &ListState,
     states: &ListStates,
     id: &GuiListId,
+    send: Callback<GuiListAct>,
 ) -> BarSlot {
+    let searching = filter.search;
+    // The query the catalog answers now, which a commit compares against so a
+    // blur the reader never asked for searches nothing twice.
+    let answered = filter.value.clone();
     let input_states = states.clone();
     let input_id = id.clone();
+    let clear_send = send;
+    let cleared = answered.is_some();
     let on_input = Callback::new(move |value: String| {
-        input_states.set_filter(&input_id, value);
+        input_states.set_filter(&input_id, value.clone());
+        // An emptied search box asks the catalog for the feed it searched away.
+        if searching && cleared && value.trim().is_empty() {
+            clear_send.call(GuiListAct::Search(None));
+        }
     });
     let focus_states = states.clone();
     let focus_id = id.clone();
     let accept_states = states.clone();
     let accept_id = id.clone();
-    let accept = Callback::new(move |()| accept_states.accept_filter(&accept_id));
+    let accept_text_states = states.clone();
+    let accept_text_id = id.clone();
+    let accept = Callback::new(move |()| {
+        accept_states.accept_filter(&accept_id);
+        if !searching {
+            return;
+        }
+        let text = accept_text_states.state(&accept_text_id).filter;
+        if answered.as_deref() != Some(text.as_str()) {
+            send.call(GuiListAct::Search(Some(text)));
+        }
+    });
     BarSlot::Field(BarField {
         look: FieldLook::Filter,
         value: state.filter.clone(),
@@ -454,16 +491,28 @@ fn filter_slot(
         on_input,
         on_focus: Callback::new(move |()| focus_states.open_filter(&focus_id)),
         on_commit: accept,
-        on_cancel: on_cancel(states, id),
+        on_cancel: on_cancel(states, id, searching.then_some(send)),
     })
 }
 
-/// The field's Esc: the filter closes and its text goes with it.
-fn on_cancel(states: &ListStates, id: &GuiListId) -> Callback<()> {
+/// The field's Esc: the filter closes and its text goes with it. A search field
+/// asks the catalog for the feed it searched away, so a dismissed search leaves
+/// the browse where it sat.
+fn on_cancel(
+    states: &ListStates,
+    id: &GuiListId,
+    search: Option<Callback<GuiListAct>>,
+) -> Callback<()> {
     let cancel_states = states.clone();
     let cancel_id = id.clone();
+    let answered = search.is_some() && !states.state(id).filter.is_empty();
     Callback::new(move |()| {
         cancel_states.close_filter(&cancel_id);
+        if let Some(send) = search
+            && answered
+        {
+            send.call(GuiListAct::Search(None));
+        }
     })
 }
 

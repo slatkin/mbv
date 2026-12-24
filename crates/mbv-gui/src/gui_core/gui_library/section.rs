@@ -180,9 +180,7 @@ impl GuiCore {
             GuiDestinationKind::Podcasts { lib_idx } => {
                 podcasts_projection::resolve::resolve_hero(self, lib_idx, act)
             }
-            // The Books destination paints no Hero yet (change
-            // `add-opds-ebook-reader`, task 6.2b), so no Hero act resolves.
-            GuiDestinationKind::Books => None,
+            GuiDestinationKind::Books => opds_projection::resolve_hero(self, act),
             GuiDestinationKind::Feeds => feeds_projection::resolve::resolve_hero(self, act),
         }
     }

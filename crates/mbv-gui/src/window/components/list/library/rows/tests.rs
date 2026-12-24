@@ -435,3 +435,52 @@ fn a_section_row_keeps_its_count_clear_of_its_hover_controls(
         "the hover controls were not placed clear of the kept count: {style:?}"
     );
 }
+
+/// The list an OPDS catalog mints (change `add-opds-ebook-reader`, design D4):
+/// one book row per result, under a field that searches the catalog.
+fn searched_frame(value: Option<&str>) -> GuiListFrame {
+    let mut frame = frame();
+    frame.rows = Arc::from([
+        row("book-1", "Dune", GuiRowRole::Leaf),
+        row("book-2", "Emma", GuiRowRole::Leaf),
+    ]);
+    frame.letters = None;
+    frame.header.filter = Some(crate::bridge::frame::list::GuiListFilterFrame {
+        placeholder: "Search books".to_owned(),
+        label: "Search books".to_owned(),
+        search: true,
+        value: value.map(ToOwned::to_owned),
+    });
+    frame
+}
+
+/// Contract (design D4, *Inline search*): a server-backed list paints every row
+/// the catalog answered, even while its field holds text — the catalog already
+/// narrowed them, so the window narrows nothing itself. A list whose field is
+/// its own keeps narrowing, as every Library list does.
+#[rstest]
+#[case::server_backed(Some("dune"), Some("dune"), 2)]
+#[case::server_backed_with_a_stale_box(Some("dune"), Some("nothing matches"), 2)]
+#[case::local_filter(None, Some("dune"), 1)]
+fn a_server_backed_search_paints_every_row_the_catalog_sent(
+    #[case] value: Option<&str>,
+    #[case] filter: Option<&str>,
+    #[case] painted: usize,
+) {
+    let mut frame = searched_frame(value);
+    if value.is_none() {
+        frame
+            .header
+            .filter
+            .as_mut()
+            .expect("the fixture paints a field")
+            .search = false;
+    }
+    let filter = filter.expect("the fixture types into the field");
+    let rows = painted_rows(&frame, filter, 800.0);
+    assert_eq!(
+        rows.len(),
+        painted,
+        "a server-backed list narrows nothing: {rows:?}"
+    );
+}

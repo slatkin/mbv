@@ -62,6 +62,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
         // The multi-selection resolves in `core_thread::intents`, ahead of every
         // destination's resolver.
         GuiListAct::SetMarks(..)
+        | GuiListAct::Search(_)
         | GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Choose(..)
@@ -255,6 +256,7 @@ fn body_act(
         | GuiListAct::Rename(..)
         | GuiListAct::Header(_)
         | GuiListAct::Layout(_)
+        | GuiListAct::Search(_)
         | GuiListAct::Choose(..)
         | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_)

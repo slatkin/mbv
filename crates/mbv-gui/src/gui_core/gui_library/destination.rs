@@ -59,6 +59,11 @@ impl GuiCore {
             GuiLibraryCommand::OpdsBack => self.app.opds_navigate_back(),
             GuiLibraryCommand::OpdsNavigateInto { id } => self.open_opds_navigation(&id),
             GuiLibraryCommand::OpdsNextPage => self.app.opds_load_next_page(),
+            GuiLibraryCommand::OpdsSearch { query } => self.app.opds_search(&query),
+            GuiLibraryCommand::OpdsClearSearch => self.app.opds_clear_search(),
+            GuiLibraryCommand::OpdsReadBook { id, format } => {
+                self.open_gui_opds_book(&id, format);
+            }
             GuiLibraryCommand::OpenUrl { url } => Self::open_gui_library_url(&url),
             // The routing pass's arms, which this pass never receives: the
             // dispatch routes them before it hands the command over. Each is
@@ -93,6 +98,22 @@ impl GuiCore {
                 "dispatch",
                 format_args!("{command:?} is no destination command of the second pass"),
             ),
+        }
+    }
+
+    /// Open the book the Book Hero's Read action names (change
+    /// `add-opds-ebook-reader`, design D4): the format the press read becomes
+    /// the book's pick, so the selector that follows paints what the next Read
+    /// opens. A book the feed on display no longer holds opens nothing, as a
+    /// stale frame's action must. The reader screen arrives with tasks 8.x,
+    /// which mount the downloaded book from here.
+    fn open_gui_opds_book(&mut self, id: &str, format: mbv_opds::BookFormat) {
+        let held = self
+            .app
+            .opds_browse_feed()
+            .is_some_and(|feed| feed.books.iter().any(|book| book.id == id));
+        if held {
+            self.gui.set_opds_format(id, format);
         }
     }
 

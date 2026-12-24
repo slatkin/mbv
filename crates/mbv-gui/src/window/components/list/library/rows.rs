@@ -72,6 +72,15 @@ pub(super) fn painted_rows(
     // destination's order, and the Large layout drops the description column
     // because its rows paint the description as a line instead.
     let layout = frame.header.layout.unwrap_or_default();
+    // A server-backed list (change `add-opds-ebook-reader`, design D4) already
+    // narrowed its rows where they were built: its field submits its text to the
+    // source, so the window narrows nothing and every row the source sent paints
+    // whole.
+    let server_owned = frame
+        .header
+        .filter
+        .as_ref()
+        .is_some_and(|filter| filter.search);
     let shown = fit_fact_columns(row_width, &frame.header.columns, layout);
     let columns = &frame.header.columns[..shown];
     let mut built: Vec<ListRow<GuiRowKey, ()>> = Vec::with_capacity(frame.rows.len());
@@ -92,7 +101,7 @@ pub(super) fn painted_rows(
                 }
             }
             _ => {
-                if !filter_match(&row.cells.title, filter) {
+                if !server_owned && !filter_match(&row.cells.title, filter) {
                     continue;
                 }
                 if let Some(spacer) = spacer.take() {

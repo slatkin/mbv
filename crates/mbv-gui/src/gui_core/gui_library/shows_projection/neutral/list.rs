@@ -58,6 +58,8 @@ fn list_header(projection: &GuiShowsProjection, label: Option<&str>) -> GuiListH
         filter: Some(GuiListFilterFrame {
             placeholder: "Filter shows".to_owned(),
             label: "Filter series".to_owned(),
+            search: false,
+            value: None,
         }),
         refresh: GuiListRefreshFrame::Idle,
         view_switch: None,

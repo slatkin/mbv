@@ -121,6 +121,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
         // The multi-selection resolves in `core_thread::intents`, ahead of every
         // destination's resolver.
         GuiListAct::SetMarks(..)
+        | GuiListAct::Search(_)
         | GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Reorder(..)
@@ -164,6 +165,7 @@ fn summary_card_act(
         }
         GuiListAct::Header(_)
         | GuiListAct::Layout(_)
+        | GuiListAct::Search(_)
         | GuiListAct::Choose(..)
         | GuiListAct::RowsInView(_)
         | GuiListAct::SetMarks(..)
@@ -190,6 +192,7 @@ fn is_summary_act(act: &GuiListAct) -> bool {
         }
         GuiListAct::Header(_)
         | GuiListAct::Layout(_)
+        | GuiListAct::Search(_)
         | GuiListAct::Choose(..)
         | GuiListAct::RowsInView(_)
         | GuiListAct::SetMarks(..)

@@ -17,7 +17,9 @@ use rstest::rstest;
 
 use super::LibraryPanel;
 use crate::bridge::frame::hero::{GuiHeroBodyFrame, GuiHeroFrame};
-use crate::bridge::frame::library::{GuiArtShapeFrame, GuiLibrarySection};
+use crate::bridge::frame::library::{
+    GuiArtShapeFrame, GuiLibrarySection, GuiOpdsBandFrame, GuiOpdsModeFrame,
+};
 use crate::bridge::frame::list::{
     GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListRefreshFrame,
     GuiListShape,
@@ -33,7 +35,9 @@ use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::resize::PanelWidthsStore;
 use crate::window::sections::{SectionRef, Sections};
-use crate::window::test_fixture::{MountedBoxes, attribute_values, marked_values, poll_until_idle};
+use crate::window::test_fixture::{
+    MountedBoxes, attribute_values, marked_texts, marked_values, poll_until_idle,
+};
 
 /// The Hero pane's painted width, in pixels: a width the user dragged it to.
 const HERO_WIDTH: f32 = 420.0;
@@ -445,5 +449,101 @@ fn a_clear_id_bumped_while_the_panel_was_unmounted_clears_the_filter() {
     assert!(
         fixture.lists.peek_state(&list).filter.is_empty(),
         "the bump the unmounted panel never saw clears the filter it mounts over"
+    );
+}
+
+/// The section a Books destination mints (change `add-opds-ebook-reader`,
+/// design D4): the fixture's list under `band`.
+fn banded_section(band: GuiOpdsBandFrame) -> GuiLibrarySection {
+    GuiLibrarySection {
+        opds: Some(band),
+        ..section(false)
+    }
+}
+
+/// One mode pill of a band, as the core mints it.
+fn pill(index: usize, label: &str, active: bool) -> GuiOpdsModeFrame {
+    GuiOpdsModeFrame {
+        index,
+        label: label.to_owned(),
+        active,
+    }
+}
+
+/// Contract (design D4, *Root feed -> browse modes*): the Books destination
+/// paints one pill per root entry and marks exactly the mode the browse sits on,
+/// so the band is the selector the design names.
+#[test]
+fn the_books_band_paints_a_pill_per_mode_with_the_active_one_marked() {
+    let mut fixture = Fixture::built(GuiArrangement::Wide, false);
+    fixture.write_section(banded_section(GuiOpdsBandFrame {
+        modes: vec![pill(0, "New", true), pill(1, "All Books", false)],
+        back: None,
+        placeholder: None,
+    }));
+
+    assert_eq!(
+        fixture.values("data-opds-mode"),
+        ["New", "All Books"],
+        "the band paints one pill per root entry, in root order"
+    );
+    assert_eq!(
+        marked_values(&fixture.doc, "data-opds-mode-active", "data-opds-mode"),
+        ["New"],
+        "exactly the mode the browse sits on is marked"
+    );
+    assert!(
+        fixture.values("data-opds-back").is_empty(),
+        "a browse at its mode's own root paints no Back control"
+    );
+    assert!(
+        fixture.values("data-opds-placeholder").is_empty(),
+        "a catalog that can present paints no placeholder"
+    );
+}
+
+/// Contract (design D4, *Root feed -> browse modes*): a drilled-down browse
+/// paints the Back control naming the feed it restores, so one press pops the
+/// breadcrumb the band's own frame carries.
+#[test]
+fn the_books_band_paints_a_back_control_over_a_breadcrumb() {
+    let mut fixture = Fixture::built(GuiArrangement::Wide, false);
+    fixture.write_section(banded_section(GuiOpdsBandFrame {
+        modes: vec![pill(0, "New", true)],
+        back: Some("Authors".to_owned()),
+        placeholder: None,
+    }));
+
+    assert_eq!(
+        marked_texts(&fixture.doc, "data-opds-back"),
+        ["Authors"],
+        "the Back control names the feed it restores"
+    );
+    assert_eq!(
+        marked_values(&fixture.doc, "data-opds-mode-active", "data-opds-mode"),
+        ["New"],
+        "the band keeps its pills beside the Back control"
+    );
+}
+
+/// Contract (design D4): a catalog that cannot present paints its placeholder in
+/// the band, in the place the book list would stand.
+#[test]
+fn the_books_band_paints_a_placeholder_for_a_catalog_that_cannot_present() {
+    let mut fixture = Fixture::built(GuiArrangement::Wide, false);
+    fixture.write_section(banded_section(GuiOpdsBandFrame {
+        modes: vec![pill(0, "New", false)],
+        back: None,
+        placeholder: Some("OPDS is not configured".to_owned()),
+    }));
+
+    assert_eq!(
+        marked_texts(&fixture.doc, "data-opds-placeholder"),
+        ["OPDS is not configured"],
+        "the band names what the catalog is missing"
+    );
+    assert!(
+        marked_values(&fixture.doc, "data-opds-mode-active", "data-opds-mode").is_empty(),
+        "no pill marks itself while the catalog cannot present"
     );
 }

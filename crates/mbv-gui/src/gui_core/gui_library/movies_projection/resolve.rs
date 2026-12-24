@@ -54,6 +54,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
         | GuiListAct::Rename(..)
         | GuiListAct::Reorder(..)
         | GuiListAct::Layout(_)
+        | GuiListAct::Search(_)
         | GuiListAct::OpenCollection(..)
         | GuiListAct::OpenRowsInView(_)
         | GuiListAct::Drop(..) => None,

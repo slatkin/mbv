@@ -137,6 +137,27 @@ pub enum GuiLibraryCommand {
     /// design D4): the list's viewport reached the end of the loaded rows and
     /// the feed reported a `rel="next"` link.
     OpdsNextPage,
+    /// Search the OPDS catalog for `query` (change `add-opds-ebook-reader`,
+    /// design D4): the Books destination's search field committed its text, so
+    /// the catalog's search endpoint replaces the feed on display while the
+    /// browse trail behind it stays.
+    OpdsSearch {
+        /// The text the field submitted.
+        query: String,
+    },
+    /// Dismiss the OPDS catalog's inline search (change `add-opds-ebook-reader`,
+    /// design D4): the field was cleared, so the feed the browse sat on before
+    /// the search comes back.
+    OpdsClearSearch,
+    /// Open the book the Book Hero's Read action names (change
+    /// `add-opds-ebook-reader`, design D4): the entry's stable id and the
+    /// format the selector picked, which the reader screen mounts.
+    OpdsReadBook {
+        /// The book's stable entry id.
+        id: String,
+        /// The format the Hero's selector had picked.
+        format: mbv_opds::BookFormat,
+    },
     /// Select a Movies library's view mode (change `movies-grouped-tree-view`
     /// design D3): the header switch's `Grouped` or `Flat` press. A library
     /// that is no Movies library changes nothing.

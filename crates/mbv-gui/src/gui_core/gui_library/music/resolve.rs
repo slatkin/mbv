@@ -78,6 +78,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::SetMarks(..)
         | GuiListAct::Choose(..)
         | GuiListAct::Layout(_)
+        | GuiListAct::Search(_)
         | GuiListAct::Rename(..)
         | GuiListAct::Reorder(..)
         // A cross-list drop resolves in `core_thread::intents`, ahead of a destination's resolver.
@@ -572,6 +573,7 @@ fn body_act(
         | GuiListAct::Rename(..)
         | GuiListAct::Header(_)
         | GuiListAct::Layout(_)
+        | GuiListAct::Search(_)
         | GuiListAct::Choose(..)
         | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_)

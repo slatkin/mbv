@@ -81,6 +81,9 @@ impl GuiLibraryCommand {
             | GuiLibraryCommand::OpdsBack
             | GuiLibraryCommand::OpdsNavigateInto { .. }
             | GuiLibraryCommand::OpdsNextPage
+            | GuiLibraryCommand::OpdsSearch { .. }
+            | GuiLibraryCommand::OpdsClearSearch
+            | GuiLibraryCommand::OpdsReadBook { .. }
             | GuiLibraryCommand::OpenUrl { .. }
             | GuiLibraryCommand::ToggleRailPin { .. } => None,
         }

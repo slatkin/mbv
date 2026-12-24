@@ -79,6 +79,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
         // frame paints), and the multi-selection and a cross-list drop resolve
         // in `core_thread::intents`, ahead of every destination's resolver.
         GuiListAct::Layout(_)
+        | GuiListAct::Search(_)
         | GuiListAct::Choose(..)
         | GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)

@@ -49,6 +49,16 @@ pub enum GuiLibraryCommand {
     /// `add-miniview-navigation-rail` design D5): the rail's right press on
     /// `pin`.
     ToggleRailPin { pin: mbv_config::GuiRailPin },
+    /// Select the OPDS catalog's browse mode at `index` (change
+    /// `add-opds-ebook-reader`, design D4): the browse band's pill press.
+    OpdsMode { index: usize },
+    /// Pop the OPDS browse's breadcrumb trail (change `add-opds-ebook-reader`,
+    /// design D4): the browse band's Back control, one feed up.
+    OpdsBack,
+    /// Search the OPDS catalog (change `add-opds-ebook-reader`, design D4): the
+    /// text the Books destination's field committed, or `None` when the field
+    /// was cleared and the feed it searched must come back.
+    OpdsSearch { query: Option<String> },
 }
 
 impl From<GuiLibraryCommand> for crate::gui_core::GuiLibraryCommand {
@@ -62,6 +72,10 @@ impl From<GuiLibraryCommand> for crate::gui_core::GuiLibraryCommand {
             G::SearchClose => Self::SearchClose,
             G::OpenUrl { url } => Self::OpenUrl { url },
             G::ToggleRailPin { pin } => Self::ToggleRailPin { pin },
+            G::OpdsMode { index } => Self::OpdsMode { index },
+            G::OpdsBack => Self::OpdsBack,
+            G::OpdsSearch { query: Some(query) } => Self::OpdsSearch { query },
+            G::OpdsSearch { query: None } => Self::OpdsClearSearch,
         }
     }
 }

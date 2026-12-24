@@ -71,3 +71,23 @@ impl OpdsBrowseState {
         link.contains(OPDS_SEARCH_TERMS)
     }
 }
+
+impl crate::app::App {
+    /// The query the displayed feed answers, or `None` while the browse sits on
+    /// a feed of its own (change `add-opds-ebook-reader`, design D4): the Books
+    /// destination's search field shows it, and a list the catalog answered
+    /// paints every row it sent.
+    #[must_use]
+    pub fn opds_browse_search_query(&self) -> Option<&str> {
+        self.opds_browse.search_query.as_deref()
+    }
+
+    /// Whether the catalog advertised a search endpoint (change
+    /// `add-opds-ebook-reader`, design D4): the root feed's `rel="search"` link,
+    /// or the template an `OpenSearch` description answered. A catalog that
+    /// searches paints its field; one that cannot paints none.
+    #[must_use]
+    pub fn opds_browse_can_search(&self) -> bool {
+        self.opds_browse.search_link.is_some() || self.opds_browse.search_template.is_some()
+    }
+}

@@ -132,6 +132,8 @@ fn list_frame(projection: &GuiHomeProjection, layout: Option<GuiListLayout>) -> 
             filter: Some(GuiListFilterFrame {
                 placeholder: "Filter home".to_owned(),
                 label: "Filter home".to_owned(),
+                search: false,
+                value: None,
             }),
             refresh: GuiListRefreshFrame::Idle,
             view_switch: None,

@@ -284,6 +284,8 @@ fn list_header(service: ServiceKind, label: Option<&str>) -> GuiListHeaderFrame 
         filter: Some(GuiListFilterFrame {
             placeholder: filter_placeholder(label),
             label: "Filter artists".to_owned(),
+            search: false,
+            value: None,
         }),
         refresh: GuiListRefreshFrame::Idle,
         view_switch: None,
