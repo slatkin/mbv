@@ -42,6 +42,8 @@ pub struct Response {
     pub indexes: Option<Indexes>,
     /// The payload of `getMusicDirectory`.
     pub directory: Option<Directory>,
+    /// The payload of `getAlbum`.
+    pub album: Option<Album>,
     /// The payload of `search2`, the folder view's search.
     #[serde(rename = "searchResult2")]
     pub search_result2: Option<SearchResult2>,
@@ -160,6 +162,37 @@ pub struct DirectoryChild {
     pub cover_art: Option<String>,
     /// The stored file's extension, with no dot.
     pub suffix: Option<String>,
+}
+
+/// The `getAlbum` payload: the tags of one folder, of which only the album
+/// artist is read. Folder view carries no album artist, so this call is the one
+/// place a Subsonic album's tags name it.
+///
+/// Both tags are optional, and a server sends an empty string for a tag it does
+/// not hold, so an album's artist is read by [`Album::album_artist`] and never
+/// by one tag alone.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Album {
+    /// The album artist, as the `artist` tag of the album carries it.
+    pub artist: Option<String>,
+    /// The album artist as the `OpenSubsonic` `displayArtist` credit carries it:
+    /// the full credit, which reads `Various Artists` for a compilation.
+    pub display_artist: Option<String>,
+}
+
+impl Album {
+    /// The album artist the tags name: the `displayArtist` credit when it names
+    /// one, else the `artist` tag when it does. Tags that are blank name nobody,
+    /// so `None` leaves the album to the caller's fallback.
+    #[must_use]
+    pub fn album_artist(&self) -> Option<&str> {
+        [self.display_artist.as_deref(), self.artist.as_deref()]
+            .into_iter()
+            .flatten()
+            .map(str::trim)
+            .find(|name| !name.is_empty())
+    }
 }
 
 /// The `search2` payload: the artists, albums, and tracks one query matched in

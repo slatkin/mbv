@@ -111,6 +111,22 @@ const DIRECTORY_WITHOUT_PARENT: &str = r#"{
     }
 }"#;
 
+/// A `getAlbum` answer whose tags name the album artist and its full credit, as
+/// gonic sends them for a compilation.
+const ALBUM_TAGS: &str = r#"{
+    "subsonic-response": {
+        "status": "ok",
+        "version": "1.16.1",
+        "album": {
+            "id": "al-1",
+            "name": "Hits",
+            "artist": "Various",
+            "displayArtist": "Various Artists",
+            "songCount": 24
+        }
+    }
+}"#;
+
 /// The client of one mock transport, answering with `body` at `status`.
 fn client_answering(status: u16, body: &str) -> (MockHttp, SubsonicClient) {
     let http = MockHttp::new();
@@ -279,6 +295,24 @@ fn a_failed_search2_classifies_by_its_error_code(
         .expect_err("a failed answer is an error");
 
     assert_eq!(error, expected);
+}
+
+/// `album_artist` asks `getAlbum` for one folder and answers the album artist
+/// its tags name, with the credential on the wire as its token and salt and never
+/// the password.
+#[test]
+fn album_artist_reads_the_tags_of_one_folder() {
+    let (http, client) = client_answering(200, ALBUM_TAGS);
+
+    let artist = client
+        .album_artist("al-1")
+        .unwrap_or_else(|error| panic!("the tags must answer: {error}"));
+
+    assert_eq!(artist.as_deref(), Some("Various Artists"));
+    let request = &http.requests()[0];
+    assert!(request.contains("/rest/getAlbum.view?"));
+    assert!(request.contains("id=al-1"));
+    assert!(!request.contains(PASSWORD));
 }
 
 /// `directory_parent` asks `getMusicDirectory` for one folder and answers the

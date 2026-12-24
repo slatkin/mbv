@@ -2,8 +2,9 @@
 //!
 //! Everything that knows the Subsonic protocol lives here and nowhere else:
 //! the token authentication, the URL builders, the serde DTOs for the
-//! `subsonic-response` envelope and the folder view, the bounded client, the
-//! mapping to the Service-neutral Music rows, and the transport error type.
+//! `subsonic-response` envelope, the folder view, and an album's tags, the
+//! bounded client, the mapping to the Service-neutral Music rows, and the
+//! transport error type.
 //! The crate has no dependency on `mbv-client-core`, a Client, or a UI crate.
 //! Shared HTTP primitives live in `mbv-net`.
 
@@ -22,7 +23,7 @@ pub use auth::{
 pub use client::{MINIMUM_API_VERSION, SubsonicClient};
 pub use content_type::suffix_content_type;
 pub use dto::{
-    Directory, DirectoryChild, IndexChild, IndexSection, Indexes, MusicFolder, MusicFolders,
+    Album, Directory, DirectoryChild, IndexChild, IndexSection, Indexes, MusicFolder, MusicFolders,
     Response, ResponseError, Search2Album, Search2Artist, Search2Song, SearchResult2,
     SubsonicResponse, parse_response,
 };

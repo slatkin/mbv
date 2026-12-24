@@ -19,6 +19,7 @@ use crate::auth::SubsonicAuth;
 use crate::dto::{
     DirectoryChild, IndexChild, MusicFolder, Response, SearchResult2, parse_response,
 };
+
 use crate::error::SubsonicError;
 use crate::url::{call_url, cover_art_url};
 
@@ -177,6 +178,19 @@ impl SubsonicClient {
         self.bounded(Self::REQUEST_HARD_BOUND, id, Self::directory_parent_raw)
     }
 
+    /// `getAlbum` for one folder in 5 seconds: the album artist its tags name,
+    /// as the full `displayArtist` credit when it names one and the `artist` tag
+    /// otherwise, or none when neither names one (see
+    /// [`crate::Album::album_artist`]).
+    ///
+    /// gonic files a folder and its tags under one id, so a folder id is the id
+    /// this read takes. A server that does not know the id fails the call, which
+    /// leaves the album to the caller's fallback.
+    pub fn album_artist(&self, id: &str) -> Result<Option<String>, SubsonicError> {
+        let id = id.to_string();
+        self.bounded(Self::REQUEST_HARD_BOUND, id, Self::album_artist_raw)
+    }
+
     /// `search2` in 5 seconds: the artist folders, album folders, and tracks one
     /// query matched, over the whole library or inside `music_folder_id`'s
     /// folder. The folder view answers with the ids [`Self::directory`] takes;
@@ -269,6 +283,15 @@ impl SubsonicClient {
             .directory
             .ok_or_else(|| missing("getMusicDirectory answered no directory"))?;
         Ok(directory.parent)
+    }
+
+    fn album_artist_raw(&self, id: String) -> Result<Option<String>, SubsonicError> {
+        let extra = [("id", id)];
+        let response = self.call("getAlbum", &extra)?;
+        let album = response
+            .album
+            .ok_or_else(|| missing("getAlbum answered no album"))?;
+        Ok(album.album_artist().map(str::to_owned))
     }
 
     fn search2_raw(&self, request: Search2Request) -> Result<SearchResult2, SubsonicError> {

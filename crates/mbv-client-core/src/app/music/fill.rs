@@ -1,9 +1,10 @@
 //! The level fill (add-subsonic-service D2, D7): the shared Music flow's one
 //! album-artist fill per level, dispatched on the Service that owns the
 //! library. Emby keeps its recursive `Audio` listing and five-track vote; a
-//! Subsonic level lists each of its album folders and votes them the same way.
-//! The fill state keys by `MusicKey`, so equal level ids of two Services never
-//! share one fill.
+//! Subsonic level lists each of its album folders, reads the album artist its
+//! tags name, and votes its tracks only when the tags name nobody. The fill
+//! state keys by `MusicKey`, so equal level ids of two Services never share one
+//! fill.
 
 use crate::app::App;
 use crate::app::state::app_struct::{LevelFillAction, LevelFillState};
@@ -34,12 +35,13 @@ impl App {
 
     /// The Subsonic arm of `music_fill_level` (design D7): the level's album
     /// folders are listed, at most `MAX_LEVEL_ALBUM_LISTINGS` at a time, and
-    /// each album's artist is voted over its first five tracks. One
-    /// `AlbumArtistLevelFetched` carries every resolved album of the level; an
-    /// album whose listing fails, or whose tracks name no artist, has no entry,
-    /// so the album keeps the artist parsed from its folder name, and then
-    /// `Unknown Artist`. The fill never fills the track cache: one cache owner
-    /// per track list keeps eviction simple.
+    /// each album's artist is the album artist its tags name, else the artist
+    /// voted over its first five tracks. One `AlbumArtistLevelFetched` carries
+    /// every resolved album of the level; an album whose listing fails, or whose
+    /// tags and tracks name no artist, has no entry, so the album keeps the
+    /// artist parsed from its folder name, and then `Unknown Artist`. The fill
+    /// never fills the track cache: one cache owner per track list keeps
+    /// eviction simple.
     ///
     /// Deduped on the level-fill state through the single shared decision
     /// (`LevelFillState::action_for`), so a warm-up and a candidate request for
@@ -78,7 +80,7 @@ impl App {
             return;
         };
         // A level fill has no album paths to attribute, so it is never
-        // orphan-risky: the vote reads each album's own folder listing.
+        // orphan-risky: the fill reads each album's own folder listing and tags.
         self.album_artist_levels.insert(
             level_key.clone(),
             LevelFillState::Loading { orphan_risk: false },
@@ -101,20 +103,24 @@ impl App {
     }
 }
 
-/// The `(album id, voted artist)` and `(album id, track count)` rows of one
+/// The `(album id, resolved artist)` and `(album id, track count)` rows of one
 /// Subsonic level.
 type LevelListing = (Vec<(String, String)>, Vec<(String, u32)>);
 
-/// The voted artist and the track count of each album folder of one Subsonic
-/// level (design D7): the level's album folders, listed at most `MAX_LEVEL_ALBUM_LISTINGS` at a time,
-/// each voted over its first five tracks by [`mbv_subsonic::vote_artist`]. An
-/// album whose listing fails has no entry in either list. An album whose sampled
-/// tracks name no artist has no artist entry, so the album keeps the fallback
-/// artist the album row already applies.
+/// The artist and the track count of each album folder of one Subsonic level
+/// (design D7): the level's album folders, listed at most
+/// `MAX_LEVEL_ALBUM_LISTINGS` at a time, each album's artist read as the album
+/// artist of the folder that directly holds its tracks
+/// ([`mbv_subsonic::SubsonicClient::album_artist`]) and, when that read names
+/// nobody, voted over its first five tracks by [`mbv_subsonic::vote_artist`]. An
+/// album whose listing fails has no entry in either list, and a failed tag read
+/// loses neither the album's track count nor the level's other albums. An album
+/// whose tags and sampled tracks both name no artist has no artist entry, so the
+/// album keeps the fallback artist the album row already applies.
 ///
 /// The album set is the one the group view lists for the level
 /// ([`subsonic_group_albums`]), so a folder that is not an album is never
-/// voted, and a level whose own listing fails answers no artist at all.
+/// read, and a level whose own listing fails answers no artist at all.
 fn subsonic_level_artists(
     client: &SubsonicClient,
     library: &MusicLibraryRef,
@@ -126,10 +132,19 @@ fn subsonic_level_artists(
     };
     let album_ids: Vec<String> = albums.into_iter().map(|album| album.id).collect();
     let listed = fetch_bounded(&album_ids, MAX_LEVEL_ALBUM_LISTINGS, |album_id| {
-        subsonic_album_listing(client, album_id).ok().map(|tracks| {
-            let count = u32::try_from(tracks.len()).unwrap_or(u32::MAX);
-            (album_id.clone(), mbv_subsonic::vote_artist(&tracks), count)
-        })
+        subsonic_album_listing(client, album_id)
+            .ok()
+            .map(|listing| {
+                let count = u32::try_from(listing.tracks.len()).unwrap_or(u32::MAX);
+                // The tag read runs inside this worker's turn, so the level keeps
+                // the bound of `MAX_LEVEL_ALBUM_LISTINGS` requests in flight.
+                let artist = listing
+                    .tag_folder_id
+                    .as_deref()
+                    .and_then(|id| client.album_artist(id).ok().flatten())
+                    .or_else(|| mbv_subsonic::vote_artist(&listing.tracks));
+                (album_id.clone(), artist, count)
+            })
     });
     let mut artists = Vec::new();
     let mut track_counts = Vec::new();

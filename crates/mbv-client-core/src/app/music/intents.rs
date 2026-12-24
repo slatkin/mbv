@@ -395,7 +395,7 @@ impl App {
             self.flash("Subsonic is unavailable".into(), ToastSeverity::Warning);
             return None;
         };
-        match subsonic_album_listing(&client, album_id) {
+        match subsonic_album_listing(&client, album_id).map(|listing| listing.tracks) {
             Ok(tracks) => {
                 self.subsonic_music
                     .store_album(album_id.to_owned(), tracks.clone());

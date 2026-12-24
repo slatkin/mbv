@@ -15,7 +15,7 @@ use mbv_emby::EmbyError;
 use mbv_emby_model::EmbyItem;
 use mbv_music_model::{MusicAlbum, MusicLibraryRef};
 use mbv_queue::ServiceKind;
-use mbv_subsonic::{SubsonicClient, SubsonicError, SubsonicTrack};
+use mbv_subsonic::{DirectoryChild, SubsonicClient, SubsonicError, SubsonicTrack};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::MusicFetchError;
@@ -435,7 +435,7 @@ impl App {
         let tx = self.channels.lib_tx.clone();
         let album_id = album.to_owned();
         std::thread::spawn(move || {
-            let result = subsonic_album_listing(&client, &album_id);
+            let result = subsonic_album_listing(&client, &album_id).map(|listing| listing.tracks);
             let _ = tx.send(LibEvent::Music(MusicEvent::SubsonicAlbumTracksFetched {
                 generation,
                 album_id,
@@ -471,17 +471,30 @@ pub(super) fn subsonic_group_albums(
         .collect())
 }
 
+/// The assembled track listing of one Subsonic album, and the folder whose tags
+/// name its artist (design D6).
+pub(super) struct SubsonicAlbumListing {
+    /// The album's tracks, in disc and track order.
+    pub tracks: Vec<SubsonicTrack>,
+    /// The folder whose tags name the album's artist: the album folder when it
+    /// holds a track of its own, else its first disc folder that does, because
+    /// gonic files a multi-disc album's tags on the disc folders. `None` for an
+    /// album whose folders hold no track, so the caller falls back to the track
+    /// vote.
+    pub tag_folder_id: Option<String>,
+}
+
 /// The assembled track listing of one Subsonic album: its folder's own
 /// children and each child folder's children, in disc and track order (design
 /// D6). The disc folders are listed at most `MAX_LEVEL_ALBUM_LISTINGS` at a
 /// time, and the answers land in the folder's own order. A child folder that
 /// fails to list fails the whole album with that folder's error, so the cache
-/// takes either the complete listing or none of it. The level fill votes over
-/// the same listing without caching it.
+/// takes either the complete listing or none of it. The level fill resolves the
+/// album artist over the same listing without caching it.
 pub(super) fn subsonic_album_listing(
     client: &SubsonicClient,
     album_id: &str,
-) -> Result<Vec<SubsonicTrack>, SubsonicError> {
+) -> Result<SubsonicAlbumListing, SubsonicError> {
     let folder = client.directory(album_id)?;
     let disc_ids: Vec<String> = folder
         .iter()
@@ -493,5 +506,34 @@ pub(super) fn subsonic_album_listing(
     })
     .into_iter()
     .collect::<Result<Vec<_>, SubsonicError>>()?;
-    Ok(mbv_subsonic::album_tracks(album_id, folder, discs))
+    let tag_folder_id = tag_folder_id(album_id, &folder, &disc_ids, &discs);
+    Ok(SubsonicAlbumListing {
+        tracks: mbv_subsonic::album_tracks(album_id, folder, discs),
+        tag_folder_id,
+    })
+}
+
+/// The folder whose `getAlbum` tags name the artist of `album_id`: the album
+/// folder when it holds a track of its own, else its first disc folder that
+/// holds one. `None` when no folder of the album holds a track.
+fn tag_folder_id(
+    album_id: &str,
+    folder: &[DirectoryChild],
+    disc_ids: &[String],
+    discs: &[Vec<DirectoryChild>],
+) -> Option<String> {
+    if holds_a_track(folder) {
+        return Some(album_id.to_owned());
+    }
+    disc_ids
+        .iter()
+        .zip(discs)
+        .find(|&(_, children)| holds_a_track(children))
+        .map(|(id, _)| id.clone())
+}
+
+/// Whether a folder's children name a track, which is what puts an album's tags
+/// on that folder.
+fn holds_a_track(children: &[DirectoryChild]) -> bool {
+    children.iter().any(|child| !child.is_dir)
 }

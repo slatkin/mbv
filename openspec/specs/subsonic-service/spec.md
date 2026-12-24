@@ -97,12 +97,12 @@ mbv SHALL repair, replace, and remove Subsonic through the Remote Service lifecy
 - **WHEN** a setup or startup request completes after a newer setup attempt began
 - **THEN** its result is dropped and the Service state is unchanged
 
-### Requirement: mbv uses the folder view only
-mbv SHALL use only these Subsonic requests: `ping`, `getMusicFolders`, `getIndexes`, `getMusicDirectory`, `search2`, `getCoverArt`, `stream`, and `scrobble`. It SHALL NOT call a tag-based (ID3) browse or search request (such as `search3`), and SHALL NOT use an OpenSubsonic extension. It SHALL NOT change the server's library, and the only user data it writes is the `scrobble` report.
+### Requirement: mbv reads the folder view and one album's tags
+mbv SHALL use only these Subsonic requests: `ping`, `getMusicFolders`, `getIndexes`, `getMusicDirectory`, `getAlbum`, `search2`, `getCoverArt`, `stream`, and `scrobble`. It SHALL read `getAlbum` only for the tags of a folder a listing it already read named, never to browse or search. It SHALL NOT call a tag-based (ID3) browse or search request (such as `search3`), and SHALL NOT require an OpenSubsonic extension: a field an extension adds SHALL be optional, with the plain Subsonic tag naming the same fact as its fallback. It SHALL NOT change the server's library, and the only user data it writes is the `scrobble` report.
 
 #### Scenario: A Music library opens
 - **WHEN** a Subsonic Music library lists its groups and albums
-- **THEN** it uses `getMusicFolders`, `getIndexes`, and `getMusicDirectory` only
+- **THEN** it lists them with `getMusicFolders`, `getIndexes`, and `getMusicDirectory`, and reads `getAlbum` only for an album's own tags
 
 #### Scenario: Global Search queries Subsonic
 - **WHEN** Global Search queries a Ready Subsonic Service
@@ -110,7 +110,7 @@ mbv SHALL use only these Subsonic requests: `ping`, `getMusicFolders`, `getIndex
 
 #### Scenario: A server advertises extensions
 - **WHEN** the server advertises OpenSubsonic extensions
-- **THEN** mbv does not request or use them
+- **THEN** mbv requests none of them, and the extension field it reads falls back to the plain Subsonic tag when the server sends it empty
 
 ### Requirement: Every request is bounded and failures are classified
 Every Subsonic request SHALL be bounded in time and in response size, and a request that exceeds either bound SHALL count as a failure. A failure SHALL be one of unreachable, credential rejected, server error with its Subsonic error code, or malformed response. A credential rejection SHALL set Needs authentication, and any other failure SHALL set or keep Unavailable.
