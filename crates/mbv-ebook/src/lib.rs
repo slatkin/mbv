@@ -1,7 +1,6 @@
 //! Ebook and comic containers: EPUB reading, CBZ pages, and PDF rasterization.
 
 mod error;
-mod format;
 
 pub mod cbz;
 pub mod epub;
@@ -13,5 +12,4 @@ pub use epub::{
     resolve_href,
 };
 pub use error::EbookError;
-pub use format::BookFormat;
 pub use pdf::{PdfBook, PdfOutlineEntry, PdfPageInfo};

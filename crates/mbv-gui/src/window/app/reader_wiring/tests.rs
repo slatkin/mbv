@@ -3,10 +3,8 @@
 //! with no window, clock, or core behind them.
 
 use mbv_client_core::OpdsReadingPosition;
-use mbv_ebook::BookFormat;
-use mbv_opds::BookFormat as OpdsBookFormat;
 
-use super::{ebook_format, progress_command};
+use super::progress_command;
 use crate::gui_core::GuiReaderCommand;
 use crate::window::components::reader::ReadingProgress;
 
@@ -49,13 +47,4 @@ fn a_page_position_reports_its_page() {
             percentage: 0.5,
         }
     );
-}
-
-/// Contract (design D6): every format the catalog offers opens the host's own
-/// reader for it, so an EPUB is never painted as pages or a page book as prose.
-#[test]
-fn every_catalog_format_maps_to_the_hosts_own() {
-    assert_eq!(ebook_format(OpdsBookFormat::Epub), BookFormat::Epub);
-    assert_eq!(ebook_format(OpdsBookFormat::Cbz), BookFormat::Cbz);
-    assert_eq!(ebook_format(OpdsBookFormat::Pdf), BookFormat::Pdf);
 }

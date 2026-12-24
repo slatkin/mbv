@@ -382,6 +382,14 @@ fn book_format_priority_orders_epub_before_cbz_before_pdf() {
     assert!(BookFormat::Cbz.priority() < BookFormat::Pdf.priority());
 }
 
+#[rstest]
+#[case(BookFormat::Epub, "epub")]
+#[case(BookFormat::Cbz, "cbz")]
+#[case(BookFormat::Pdf, "pdf")]
+fn book_format_slug_names_the_format(#[case] format: BookFormat, #[case] expected: &str) {
+    assert_eq!(format.slug(), expected);
+}
+
 #[test]
 fn malformed_xml_is_an_xml_error() {
     assert!(matches!(

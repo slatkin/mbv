@@ -1,12 +1,12 @@
-//! Contract tests for the ebook crate as a whole: how a format maps to a media
-//! type and back, and what every failure says. The EPUB and CBZ contract tests
-//! sit in the submodules beside this file. Every fixture is a synthetic
-//! in-memory ZIP: no test reads a file or reaches a server.
+//! Contract tests for the ebook crate as a whole: what every failure says. The
+//! EPUB and CBZ contract tests sit in the submodules beside this file. Every
+//! fixture is a synthetic in-memory ZIP: no test reads a file or reaches a
+//! server.
 
 use std::io::{self, Cursor, Write};
 
 use image::ImageError;
-use mbv_ebook::{BookFormat, EbookError};
+use mbv_ebook::EbookError;
 use rstest::rstest;
 use zip::result::ZipError;
 use zip::write::SimpleFileOptions;
@@ -27,34 +27,6 @@ fn zip_bytes(entries: &[(&str, &str)]) -> Vec<u8> {
         writer.write_all(contents.as_bytes()).unwrap();
     }
     writer.finish().unwrap().into_inner()
-}
-
-#[rstest]
-#[case("application/epub+zip", Some(BookFormat::Epub))]
-#[case("application/epub+zip; charset=utf-8", Some(BookFormat::Epub))]
-#[case("Application/EPUB+Zip", Some(BookFormat::Epub))]
-#[case("application/vnd.comicbook+zip", Some(BookFormat::Cbz))]
-#[case("application/x-cbz", Some(BookFormat::Cbz))]
-#[case("application/pdf", Some(BookFormat::Pdf))]
-#[case("application/x-mobipocket-ebook", None)]
-#[case("", None)]
-fn book_format_from_mime(#[case] mime: &str, #[case] expected: Option<BookFormat>) {
-    assert_eq!(BookFormat::from_mime(mime), expected);
-}
-
-#[test]
-fn epub_outranks_cbz_which_outranks_pdf() {
-    assert!(BookFormat::Epub.priority() < BookFormat::Cbz.priority());
-    assert!(BookFormat::Cbz.priority() < BookFormat::Pdf.priority());
-}
-
-#[rstest]
-#[case(BookFormat::Epub, "epub")]
-#[case(BookFormat::Cbz, "cbz")]
-#[case(BookFormat::Pdf, "pdf")]
-fn the_slug_and_the_extension_name_the_format(#[case] format: BookFormat, #[case] expected: &str) {
-    assert_eq!(format.slug(), expected);
-    assert_eq!(format.extension(), expected);
 }
 
 #[rstest]

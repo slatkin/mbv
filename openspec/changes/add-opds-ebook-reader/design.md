@@ -48,11 +48,11 @@ Add two new workspace crates (both in `members` and `default-members` of root `C
 - **`mbv-opds`** owns:
   - Custom `OpdsError` domain error type (`Http`, `Unauthorized`, `Forbidden`, `NotFound`, `ServiceUnavailable`, `Xml`, `Io`, `InvalidUrl`, `Json`).
   - OPDS 1.2 Atom XML parser (`parse_feed`, `parse_opensearch_template`) and synchronous HTTP client (`OpdsClient`) built on `mbv-net` / `ureq` with RFC 7617 HTTP Basic Auth.
+  - `BookFormat` enum (`Epub`, `Cbz`, `Pdf`) with preference ordering `Epub > Cbz > Pdf` and MIME mapping (`application/epub+zip`, `application/vnd.comicbook+zip` / `application/x-cbz`, `application/pdf`).
   - KOSync client (`probe_kosync`, `get_progress`, `put_progress`) and 12-offset KOReader partial-MD5 hasher (`koreader_partial_md5`).
   - Local book cache (`BookCache` under `<cache_dir>/opds/books/`, default 512 MiB LRU budget, keyed by `sha256`/sanitized book id + format) and local reading progress store (`ReadingProgressStore` under `<state_dir>/opds/progress.json`, atomic temp-file + rename).
 - **`mbv-ebook`** owns:
   - Custom `EbookError` domain error type (`Io`, `Zip`, `Xml`, `InvalidEpub`, `EncryptedPdf`, `InvalidPdf`, `InvalidCbz`, `ImageEncode`, `OutOfRange`).
-  - `BookFormat` enum (`Epub`, `Cbz`, `Pdf`) with preference ordering `Epub > Cbz > Pdf` and MIME mapping (`application/epub+zip`, `application/vnd.comicbook+zip` / `application/x-cbz`, `application/pdf`).
   - **EPUB**: ZIP reader, `META-INF/container.xml` -> OPF manifest & spine parser, EPUB 3 Nav (`properties="nav"`) + EPUB 2 NCX (`toc.ncx`) TOC parser, relative path resolver, and sanitized XHTML-to-`EpubNode` AST converter.
   - **CBZ**: ZIP reader filtering image entries (`.jpg`, `.jpeg`, `.png`, `.webp`, `.gif`, skipping `__MACOSX/` and dotfiles) with natural numeric path sorting.
   - **PDF**: `hayro` + `hayro-syntax` wrapper exposing page count, outline/TOC extraction (resolving named/explicit page destinations), and `render_page_png(page_idx, scale) -> Result<RenderedPage, EbookError>` encoding unpremultiplied RGBA8 to PNG bytes via `image::codecs::png::PngEncoder`.

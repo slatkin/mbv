@@ -26,7 +26,8 @@ use std::thread::{self, JoinHandle};
 
 use bytes::Bytes;
 use mbv_ebook::epub::EpubBook;
-use mbv_ebook::{BookFormat, CbzBook, EbookError, PdfBook, PdfPageInfo};
+use mbv_ebook::{CbzBook, EbookError, PdfBook, PdfPageInfo};
+use mbv_opds::BookFormat;
 use num_traits::ToPrimitive as _;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 

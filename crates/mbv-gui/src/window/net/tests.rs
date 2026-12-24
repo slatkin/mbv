@@ -21,7 +21,7 @@ use bytes::Bytes;
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 use futures_channel::mpsc::unbounded;
-use mbv_ebook::BookFormat;
+use mbv_opds::BookFormat;
 use zip::CompressionMethod;
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;

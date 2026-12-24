@@ -21,8 +21,7 @@ use std::sync::Arc;
 
 use dioxus_native::prelude::*;
 use mbv_client_core::OpdsReadingPosition;
-use mbv_ebook::BookFormat;
-use mbv_opds::BookFormat as OpdsBookFormat;
+use mbv_opds::BookFormat;
 
 use super::render::ReaderSlot;
 use crate::book::BookResourceHost;
@@ -77,7 +76,7 @@ pub(super) fn use_reader_mount(
         // of this book carries comes from it, so a book the host cannot open
         // still paints its reason under a session that answers empty (D6).
         let session_id = host
-            .open_book(book.bytes.as_slice().to_vec(), ebook_format(book.format))
+            .open_book(book.bytes.as_slice().to_vec(), book.format)
             .unwrap_or_default();
         let document = reader_book(&book);
         // The reader's own state opens with the book (design D9): the state the
@@ -109,15 +108,15 @@ pub(super) fn use_reader_mount(
 /// page.
 fn reader_book(book: &GuiReaderBook) -> ReaderBook {
     match book.format {
-        OpdsBookFormat::Epub => match EpubDocument::open(book.bytes.as_slice().to_vec()) {
+        BookFormat::Epub => match EpubDocument::open(book.bytes.as_slice().to_vec()) {
             Ok(document) => ReaderBook::Epub(Arc::new(document)),
             Err(error) => blocked(book, &error),
         },
-        OpdsBookFormat::Pdf => ReaderBook::Pages(Arc::new(PageDocument::open_pdf(
+        BookFormat::Pdf => ReaderBook::Pages(Arc::new(PageDocument::open_pdf(
             book.bytes.as_slice(),
             &book.title,
         ))),
-        OpdsBookFormat::Cbz => ReaderBook::Pages(Arc::new(PageDocument::open_cbz(
+        BookFormat::Cbz => ReaderBook::Pages(Arc::new(PageDocument::open_cbz(
             book.bytes.as_slice(),
             &book.title,
         ))),
@@ -132,15 +131,6 @@ fn blocked(book: &GuiReaderBook, error: &dyn std::fmt::Display) -> ReaderBook {
             detail: error.to_string(),
         },
     )))
-}
-
-/// The book format the host opens, from the format the catalog named.
-fn ebook_format(format: OpdsBookFormat) -> BookFormat {
-    match format {
-        OpdsBookFormat::Epub => BookFormat::Epub,
-        OpdsBookFormat::Cbz => BookFormat::Cbz,
-        OpdsBookFormat::Pdf => BookFormat::Pdf,
-    }
 }
 
 /// The window's progress hand-off (design D8): the reader's reports, debounced
