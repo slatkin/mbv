@@ -1585,10 +1585,16 @@ button[data-control] {
 /* The Hero footer (user request 2026-12-08): the Wide Hero pane's floor, the
    band that carries the pane's collapse control. It paints at the footer
    band's height over the pane's own fill, with the canvas border as its
-   rule, so the band reads as the pane's own floor under the Hero. */
+   rule, so the band reads as the pane's own floor under the Hero. While
+   collapsed, the rail is only the 28 px chevron button plus 2 px padding on
+   either side (user request 2026-12-24). */
 [data-bar="hero-footer"] {
 	--bar-height: 40px;
 	--bar-border-top: 1px solid var(--canvas-border);
+}
+
+[data-library-hero-collapsed] [data-bar="hero-footer"] {
+	--bar-padding: 0 2px;
 }
 
 /* The Queue header's switcher box: the dropdown's own anchor, so the open
