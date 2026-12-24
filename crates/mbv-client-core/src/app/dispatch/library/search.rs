@@ -4,7 +4,7 @@ use crate::app::SidebarId;
 use crate::app::{BrowseEvent, MusicEvent};
 
 use self::global::{
-    CachedPodcastEpisode, EMBY_SEARCH_REQUEST_HITS, MAX_HITS_PER_SERVICE, SubsonicSearchFolder,
+    CachedPodcastLibrary, EMBY_SEARCH_REQUEST_HITS, MAX_HITS_PER_SERVICE, SubsonicSearchFolder,
     context_label, map_emby_search_hits, search_audiobookshelf_libraries, search_subsonic_folders,
 };
 use super::browse::{
@@ -23,7 +23,7 @@ use mbv_ui_model::browse::{BrowseResting, ServerRows};
 use mbv_ui_model::context_menu::FindInLibraryRequest;
 use mbv_ui_model::feed_tab::FeedTabState;
 use mbv_ui_model::search_sidebar::{GlobalSearchHit, GlobalSearchResponse, SearchService};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 impl App {
     /// The Services Global Search can query right now, in the canonical order
@@ -309,12 +309,12 @@ impl App {
             );
             return;
         }
-        let cached_episodes = self.cached_podcast_episodes(&query);
+        let cached_libraries = self.cached_podcast_libraries(&query);
         self.spawn_search_worker(query_id, SearchService::Audiobookshelf, move || {
             let Ok(client) = AudiobookshelfClient::new(&setup.server_url) else {
                 return Err("Audiobookshelf refused its own server URL".to_owned());
             };
-            search_audiobookshelf_libraries(&libraries, &cached_episodes, |library_id| {
+            search_audiobookshelf_libraries(&libraries, &cached_libraries, |library_id| {
                 client.search_library_bounded(
                     &key,
                     library_id,
@@ -326,20 +326,21 @@ impl App {
         });
     }
 
-    /// Every podcast episode the catalog already holds whose title matches
-    /// `query` (design D3). A library's search only sees what that library's
-    /// index holds, so an episode the Client downloaded but the index does not
-    /// carry would otherwise never answer; each cached episode is paired with
-    /// the show that fetched it and the library it lives in, so the merge
+    /// Every podcast library's cached catalog (design D3): the shows it holds,
+    /// so a server episode names the show the Podcasts tree lists it under, and
+    /// the downloaded episodes whose title matches `query`. A library's search
+    /// only sees what that library's index holds, so an episode the Client
+    /// downloaded but the index does not carry would otherwise never answer;
+    /// every cached episode is paired with the library it lives in, so the merge
     /// deduplicates and lands it exactly as a server hit lands.
-    fn cached_podcast_episodes(&self, query: &str) -> Vec<CachedPodcastEpisode> {
+    fn cached_podcast_libraries(&self, query: &str) -> Vec<CachedPodcastLibrary> {
         let query = query.trim().to_lowercase();
         if query.is_empty() {
             return Vec::new();
         }
         self.audiobookshelf_browse
             .iter()
-            .flat_map(|state| cached_library_episodes(state, &query))
+            .map(|state| cached_library_podcasts(state, &query))
             .collect()
     }
 
@@ -742,34 +743,26 @@ fn feed_entry_hit(subscription: &FeedSubscription, entry: &FeedEntry) -> GlobalS
     }
 }
 
-/// One Audiobookshelf library's downloaded episodes whose title matches
-/// `query` (already trimmed and lowercased), each paired with the show that
-/// fetched it.
-fn cached_library_episodes(
+/// One Audiobookshelf library's cached podcast catalog: the shows it lists, as
+/// `(show id, title)` pairs, and its downloaded episodes whose title matches
+/// `query` (already trimmed and lowercased).
+fn cached_library_podcasts(
     state: &mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseState,
     query: &str,
-) -> Vec<CachedPodcastEpisode> {
-    let show_titles: HashMap<&str, &str> = state
-        .shows
-        .iter()
-        .map(|show| (show.library_item_id.as_str(), show.title.as_str()))
-        .collect();
-    let mut cached = Vec::new();
-    for (show_id, episodes) in &state.detail_cache {
-        let show_title = show_titles
-            .get(show_id.as_str())
-            .copied()
-            .unwrap_or_default();
-        for episode in episodes {
-            if !matches_query(&episode.title, query) {
-                continue;
-            }
-            cached.push(CachedPodcastEpisode {
-                library_id: state.library.id.clone(),
-                show_title: show_title.to_owned(),
-                episode: episode.clone(),
-            });
-        }
+) -> CachedPodcastLibrary {
+    CachedPodcastLibrary {
+        library_id: state.library.id.clone(),
+        shows: state
+            .shows
+            .iter()
+            .map(|show| (show.library_item_id.clone(), show.title.clone()))
+            .collect(),
+        episodes: state
+            .detail_cache
+            .values()
+            .flatten()
+            .filter(|episode| matches_query(&episode.title, query))
+            .cloned()
+            .collect(),
     }
-    cached
 }

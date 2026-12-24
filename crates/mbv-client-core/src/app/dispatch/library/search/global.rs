@@ -255,13 +255,22 @@ fn track_hits(folder_id: &str, songs: &[Search2Song]) -> Vec<GlobalSearchHit> {
         .collect()
 }
 
-/// One cached podcast episode Global Search may merge into a library's answer:
-/// the episode, the show that fetched it, and that show's title, so a cached
-/// hit reads exactly like the one the server's index would have given.
-pub(in crate::app) struct CachedPodcastEpisode {
+/// One library's cached podcast catalog, as Global Search reads it (design D3):
+/// the shows the catalog holds and the downloaded episodes whose own title
+/// matched the query.
+///
+/// A library's search only sees what that library's index holds, so an episode
+/// the Client downloaded but the index does not carry would otherwise never
+/// answer; every cached episode lands exactly as a server hit lands. The shows
+/// are the other half: a server episode names its show by id alone, so its
+/// subtitle reads the title the Podcasts tree lists that show under (PR 1165
+/// review).
+pub(in crate::app) struct CachedPodcastLibrary {
     pub(in crate::app) library_id: String,
-    pub(in crate::app) show_title: String,
-    pub(in crate::app) episode: AudiobookshelfDownloadedEpisode,
+    /// The library's shows, as the `(show id, title)` pairs the Podcasts tree
+    /// lists them under.
+    pub(in crate::app) shows: Vec<(String, String)>,
+    pub(in crate::app) episodes: Vec<AudiobookshelfDownloadedEpisode>,
 }
 
 /// One library's search answer as Global Search hits (design D3): its books,
@@ -269,16 +278,19 @@ pub(in crate::app) struct CachedPodcastEpisode {
 ///
 /// A show the server reports with no episode paints no band in the Podcasts
 /// tree, so Find in Library could never land on it; such a show is left out
-/// here for the same reason. `cached_episodes` are merged after the server's
+/// here for the same reason. `cached_libraries` are merged after the server's
 /// own: an episode both lists hold lands once, under the key its identity
 /// gives it.
 #[must_use]
 pub(in crate::app) fn map_audiobookshelf_search_hits(
     library_id: &str,
     results: &AudiobookshelfSearchResults,
-    cached_episodes: &[CachedPodcastEpisode],
+    cached_libraries: &[CachedPodcastLibrary],
 ) -> Vec<GlobalSearchHit> {
-    let show_titles = cached_show_titles(library_id, cached_episodes);
+    let cached = cached_libraries
+        .iter()
+        .find(|library| library.library_id == library_id);
+    let show_titles = episode_show_titles(results, cached);
     let mut hits = Vec::new();
     for book in &results.books {
         if hits.len() >= MAX_HITS_PER_SERVICE {
@@ -317,11 +329,7 @@ pub(in crate::app) fn map_audiobookshelf_search_hits(
         });
     }
     let mut seen = HashSet::new();
-    let cached = cached_episodes
-        .iter()
-        .filter(|cached| cached.library_id == library_id)
-        .map(|cached| &cached.episode);
-    for episode in results.episodes.iter().chain(cached) {
+    for episode in results.episodes.iter().chain(cached_episodes(cached)) {
         if hits.len() >= MAX_HITS_PER_SERVICE {
             break;
         }
@@ -333,23 +341,50 @@ pub(in crate::app) fn map_audiobookshelf_search_hits(
     hits
 }
 
-/// The show titles the library's cached episodes name, by show id: a server
-/// episode names no show, so its subtitle reads the title its own cache holds
-/// for that show when one is there.
-fn cached_show_titles<'a>(
-    library_id: &str,
-    cached_episodes: &'a [CachedPodcastEpisode],
+/// The show titles a library's episodes read, by show id: the server's own
+/// podcast list, then the catalog's shows over it.
+///
+/// An episode names its show by id alone, so its subtitle needs the title from
+/// somewhere: the answer's own podcast list covers a show the query matched, and
+/// the catalog covers one it did not — an episode whose title matched while its
+/// show's did not still paints `Episode · <Show>` (PR 1165 review).
+fn episode_show_titles<'a>(
+    results: &'a AudiobookshelfSearchResults,
+    cached: Option<&'a CachedPodcastLibrary>,
 ) -> HashMap<&'a str, &'a str> {
-    cached_episodes
+    let mut titles: HashMap<&str, &str> = results
+        .podcasts
         .iter()
-        .filter(|cached| cached.library_id == library_id)
-        .map(|cached| {
-            (
-                cached.episode.library_item_id.as_str(),
-                cached.show_title.as_str(),
-            )
-        })
-        .collect()
+        .map(|show| (show.library_item_id.as_str(), show.title.as_str()))
+        .collect();
+    if let Some(cached) = cached {
+        titles.extend(
+            cached
+                .shows
+                .iter()
+                .map(|(id, title)| (id.as_str(), title.as_str())),
+        );
+    }
+    titles
+}
+
+/// One library's cached episodes, newest first: the publish instant descending
+/// with an undated episode last, then the episode id as the tie-break.
+///
+/// The cache the episodes come from is a `HashMap`, so its iteration order is
+/// any order at all; the sort is what makes two searches over the same cache
+/// paint the same rows (PR 1165 review).
+fn cached_episodes(cached: Option<&CachedPodcastLibrary>) -> Vec<&AudiobookshelfDownloadedEpisode> {
+    let Some(cached) = cached else {
+        return Vec::new();
+    };
+    let mut episodes: Vec<&AudiobookshelfDownloadedEpisode> = cached.episodes.iter().collect();
+    episodes.sort_by(|a, b| {
+        b.published_at
+            .cmp(&a.published_at)
+            .then_with(|| a.episode_id.cmp(&b.episode_id))
+    });
+    episodes
 }
 
 fn episode_hit(
@@ -457,7 +492,7 @@ where
 /// Every listed library failed. The first failure's message is the answer.
 pub(in crate::app) fn search_audiobookshelf_libraries<F>(
     libraries: &[(String, String)],
-    cached_episodes: &[CachedPodcastEpisode],
+    cached_libraries: &[CachedPodcastLibrary],
     mut fetch: F,
 ) -> Result<Vec<GlobalSearchHit>, String>
 where
@@ -470,7 +505,7 @@ where
             Ok(map_audiobookshelf_search_hits(
                 library_id,
                 &results,
-                cached_episodes,
+                cached_libraries,
             ))
         },
         round_robin,

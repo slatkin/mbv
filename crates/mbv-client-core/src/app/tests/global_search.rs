@@ -10,7 +10,7 @@
 
 use super::*;
 use crate::app::dispatch::library::search::global::{
-    CachedPodcastEpisode, EMBY_SEARCH_REQUEST_HITS, MAX_HITS_PER_SERVICE,
+    CachedPodcastLibrary, EMBY_SEARCH_REQUEST_HITS, MAX_HITS_PER_SERVICE,
     map_audiobookshelf_search_hits, map_emby_search_hits, search_audiobookshelf_libraries,
 };
 use mbv_audiobookshelf::{
@@ -350,15 +350,18 @@ fn abs_episode(show_id: &str, episode_id: &str, title: &str) -> AudiobookshelfDo
     }
 }
 
-fn cached_episode(
+fn cached_library(
     library_id: &str,
-    show_title: &str,
-    episode: AudiobookshelfDownloadedEpisode,
-) -> CachedPodcastEpisode {
-    CachedPodcastEpisode {
+    shows: &[(&str, &str)],
+    episodes: Vec<AudiobookshelfDownloadedEpisode>,
+) -> CachedPodcastLibrary {
+    CachedPodcastLibrary {
         library_id: library_id.into(),
-        show_title: show_title.into(),
-        episode,
+        shows: shows
+            .iter()
+            .map(|(id, title)| ((*id).into(), (*title).into()))
+            .collect(),
+        episodes,
     }
 }
 
@@ -411,9 +414,19 @@ fn audiobookshelf_cached_episodes_merge_into_the_server_answer_once() {
         episodes: vec![abs_episode("show-1", "ep-1", "Pilot")],
     };
     let cached = vec![
-        cached_episode("lib-a", "Show", abs_episode("show-1", "ep-1", "Pilot")),
-        cached_episode("lib-a", "Show", abs_episode("show-1", "ep-2", "Second")),
-        cached_episode("lib-b", "Elsewhere", abs_episode("show-9", "ep-9", "Other")),
+        cached_library(
+            "lib-a",
+            &[("show-1", "Show")],
+            vec![
+                abs_episode("show-1", "ep-1", "Pilot"),
+                abs_episode("show-1", "ep-2", "Second"),
+            ],
+        ),
+        cached_library(
+            "lib-b",
+            &[("show-9", "Elsewhere")],
+            vec![abs_episode("show-9", "ep-9", "Other")],
+        ),
     ];
 
     let hits = map_audiobookshelf_search_hits("lib-a", &results, &cached);
@@ -433,6 +446,66 @@ fn audiobookshelf_cached_episodes_merge_into_the_server_answer_once() {
             library_item_id: "show-1".into(),
             episode_id: Some("ep-2".into()),
         }
+    );
+}
+
+/// Contract (design D3, PR 1165 review): a server episode names its show by id
+/// alone, so its subtitle reads the title the catalog holds for that show even
+/// when the answer's own podcast list skipped the show — the episode's title
+/// matched the query and the show's did not.
+#[test]
+fn audiobookshelf_server_episode_names_the_cached_show_title() {
+    let results = AudiobookshelfSearchResults {
+        books: Vec::new(),
+        podcasts: Vec::new(),
+        episodes: vec![abs_episode("show-1", "ep-1", "Pilot")],
+    };
+    let cached = vec![cached_library(
+        "lib-a",
+        &[("show-1", "The Show")],
+        Vec::new(),
+    )];
+
+    let hits = map_audiobookshelf_search_hits("lib-a", &results, &cached);
+
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].subtitle, "Episode · The Show");
+}
+
+/// Contract (design D3, PR 1165 review): the cached episodes merge newest first
+/// with an undated episode last and the episode id breaking a tie, so the cache's
+/// own `HashMap` order never reaches the rows.
+#[test]
+fn audiobookshelf_cached_episodes_merge_newest_first() {
+    let mut newer = abs_episode("show-1", "ep-b", "Newer");
+    newer.published_at = Some(2_000);
+    let mut same_day = abs_episode("show-1", "ep-a", "Same day");
+    same_day.published_at = Some(2_000);
+    let mut older = abs_episode("show-1", "ep-old", "Older");
+    older.published_at = Some(1_000);
+    let undated = abs_episode("show-1", "ep-undated", "Undated");
+    let cached = vec![cached_library(
+        "lib-a",
+        &[("show-1", "Show")],
+        vec![undated, newer, older, same_day],
+    )];
+    let results = AudiobookshelfSearchResults {
+        books: Vec::new(),
+        podcasts: Vec::new(),
+        episodes: Vec::new(),
+    };
+
+    let hits = map_audiobookshelf_search_hits("lib-a", &results, &cached);
+
+    let keys: Vec<&str> = hits.iter().map(|hit| hit.key.as_str()).collect();
+    assert_eq!(
+        keys,
+        [
+            "abs:ep:lib-a:show-1:ep-a",
+            "abs:ep:lib-a:show-1:ep-b",
+            "abs:ep:lib-a:show-1:ep-old",
+            "abs:ep:lib-a:show-1:ep-undated",
+        ]
     );
 }
 
