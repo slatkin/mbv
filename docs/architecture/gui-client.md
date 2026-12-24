@@ -3051,9 +3051,10 @@ The scroller's content is one non-shrinking column (`flex: none`) inside
 and a long Hero's parts overflow the scroller and scroll. The parts are never
 the scroller's own flex items, because an item of a box with a definite height
 shrinks to fit it, which squeezed a long Hero's cast card to nothing and left
-the scroller no overflow to scroll. The art box takes the pane's inner width in
-the shape its artwork policy declares, and stops at 320 px tall, so the body
-keeps its room under a title that wraps.
+the scroller no overflow to scroll. Landscape and portrait art boxes take the
+pane's inner width and stop at 320 px tall, while square art caps both axes at
+320 px and centres in a wider pane so square covers stay square; either way the
+body keeps its room under a title that wraps.
 
 The Wide Hero pane's footer band (`HeroFooter`) is the pane's floor: it carries
 the collapse control at the trailing edge, and the collapsed rail keeps the band

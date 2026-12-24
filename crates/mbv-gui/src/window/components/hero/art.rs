@@ -1,12 +1,13 @@
 //! The Library Hero's artwork arm (gui-hero-design-polish design D2, the
 //! rework of `LibraryHeroArt`): every art paints inside a rounded frame, with
 //! no bezel or stroke around it. The box is the first part of the stacked
-//! column (`gui-library-first-layout` design D3), so it takes the column's
-//! inner width — the pane width less the stack's padding — whatever the item's
-//! shape (user direction 2026-12-07). Once art paints, it fills that width
-//! instead of shrinking to the image file's own pixel count. The box's height
-//! stays inside the pinned header's budget (task 8.3, user direction
-//! 2026-12-07), so the parts scrolling under the header always keep their room.
+//! column (`gui-library-first-layout` design D3). Landscape and portrait art
+//! take the column's inner width — the pane width less the stack's padding —
+//! and crop inside the pinned header's height budget (`ART_MAX_HEIGHT_PX`).
+//! Square art caps both axes at `ART_MAX_HEIGHT_PX` and centres inside a wider
+//! column, so square album and podcast covers stay square instead of cropping
+//! into a landscape strip when the Hero pane widens. Once art paints, it fills
+//! its box instead of shrinking to the image file's own pixel count.
 //!
 //! `attr` names the destination's own attributes (`data-library-shows-hero-art`),
 //! so a destination's tests keep their hook.
@@ -21,14 +22,10 @@ use crate::window::components::art_image::ArtImage;
 use crate::window::components::hero::frame::own;
 use crate::window::theme::canvas_var;
 
-/// The box height per arm while art loads, in CSS pixels: the aspect the
-/// artwork shape reserves. Paintable art takes its height from its own aspect
-/// at the arm's width.
-const ART_HEIGHT: [f32; 3] = [
-    169.0, // landscape
-    300.0, // square
-    450.0, // portrait
-];
+/// The portrait box height while art loads, in CSS pixels: the aspect the
+/// portrait shape reserves before the root height cap clips it. Landscape and
+/// square reserves size themselves through `aspect-ratio`.
+const PORTRAIT_RESERVE_HEIGHT_PX: f32 = 450.0;
 
 /// The tallest the art box grows, in CSS pixels (task 8.3, user direction
 /// 2026-12-07): the Hero pins this box and the title above its scrolling body,
@@ -86,25 +83,11 @@ fn art_kind(art: Option<&GuiArtRef>) -> &'static str {
     }
 }
 
-/// Whether the arm is the landscape box beside the text column.
-fn band(shape: GuiArtShapeFrame) -> bool {
-    shape == GuiArtShapeFrame::Landscape
-}
-
 /// Whether the reference names paintable art: an image or the placeholder
 /// fills the box the shape reserves. Only a loading reference keeps the
 /// empty reserve box.
 fn paintable(art: Option<&GuiArtRef>) -> bool {
     art.is_some_and(|art| *art != GuiArtRef::Loading)
-}
-
-/// The arm's index into [`ART_HEIGHT`]: the aspect the shape reserves.
-fn height_index(shape: GuiArtShapeFrame) -> usize {
-    match shape {
-        GuiArtShapeFrame::Landscape => 0,
-        GuiArtShapeFrame::Square => 1,
-        GuiArtShapeFrame::Portrait => 2,
-    }
 }
 
 /// The art box's own hooks: the art kind paints
@@ -124,25 +107,31 @@ fn box_attrs(
 /// The Library Hero's artwork box: the inset frame's sizing per arm and the art over the placeholder fill.
 #[component]
 pub(in crate::window::components::hero) fn LibraryHeroArt(props: LibraryHeroArtProps) -> Element {
-    let band = band(props.shape);
+    let square = props.shape == GuiArtShapeFrame::Square;
     let paintable = paintable(props.art.as_ref());
-    let art_height = ART_HEIGHT[height_index(props.shape)];
 
     // The root's placement in the Hero's stacked column (design D3 of
-    // `gui-library-first-layout`): the box takes the column's inner width, so
-    // it fills the pane between the stack's padding whatever the art's shape
-    // (user direction 2026-12-07), and it stays inside the height the pinned
-    // header can spend, so the parts under it keep the body alive. The corners
-    // round here too, so the cropped box keeps the frame's shape.
+    // `gui-library-first-layout`): landscape and portrait boxes take the
+    // column's inner width and crop inside the pinned header's height budget;
+    // a square box caps its width at that same budget and centres in a wider
+    // pane so square album and podcast covers never crop into a landscape box
+    // (user report 2026-12-24). The corners round here too, so the cropped box
+    // keeps the frame's shape.
     // The artwork is decorative and must take no pointer input: the inner
     // box can be taller than the cap (a tall image at the pane's width), and
     // the clipped overflow still hit-tests under the title and the scrolling
     // body. Without this, the art swallows the clicks on the meta links, the
     // action pills, and the overview control below it (user report
     // 2026-12-19).
-    let root_style = format!(
+    let mut root_style = format!(
         "position: relative; flex: none; min-width: 0; width: 100%; max-height: {ART_MAX_HEIGHT_PX}px; border-radius: 10px; overflow: hidden; pointer-events: none;"
     );
+    if square {
+        let _ = write!(
+            root_style,
+            " max-width: {ART_MAX_HEIGHT_PX}px; margin-inline: auto; align-self: center;"
+        );
+    }
 
     // The frame's width: every arm fills the box its root sized. A loaded
     // image fills this frame instead of stopping at its own pixel count, so a
@@ -158,13 +147,27 @@ pub(in crate::window::components::hero) fn LibraryHeroArt(props: LibraryHeroArtP
     let mut area = "overflow: hidden; border-radius: 10px;".to_owned();
     if paintable {
         let _ = write!(area, " width: 100%; height: auto;");
-    } else if band {
-        let _ = write!(
-            area,
-            " width: 100%; aspect-ratio: 16 / 9; box-sizing: border-box;"
-        );
     } else {
-        let _ = write!(area, " width: 100%; height: {art_height}px;");
+        match props.shape {
+            GuiArtShapeFrame::Landscape => {
+                let _ = write!(
+                    area,
+                    " width: 100%; aspect-ratio: 16 / 9; box-sizing: border-box;"
+                );
+            }
+            GuiArtShapeFrame::Square => {
+                let _ = write!(
+                    area,
+                    " width: 100%; aspect-ratio: 1 / 1; box-sizing: border-box;"
+                );
+            }
+            GuiArtShapeFrame::Portrait => {
+                let _ = write!(
+                    area,
+                    " width: 100%; height: {PORTRAIT_RESERVE_HEIGHT_PX}px;"
+                );
+            }
+        }
     }
     let _ = write!(
         area,

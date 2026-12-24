@@ -3096,7 +3096,7 @@ The Hero's title SHALL be the picked item's own name. When the item belongs to a
 
 ### Requirement: The Hero artwork follows the List layout
 
-In the Compact and Large list layouts and in a list with no List layout, the Hero SHALL show a video item's poster and an audio item's cover. In the Thumbnails layout, the Hero SHALL show a video item's backdrop, or its poster when it has no backdrop, and SHALL show no artwork for an audio item. The artwork SHALL fill the Hero pane's inner width (the pane width less the column's padding) and SHALL be capped at 320 px tall, cropping taller art inside the rounded box.
+In the Compact and Large list layouts and in a list with no List layout, the Hero SHALL show a video item's poster and an audio item's cover. In the Thumbnails layout, the Hero SHALL show a video item's backdrop, or its poster when it has no backdrop, and SHALL show no artwork for an audio item. Landscape and portrait artwork SHALL fill the Hero pane's inner width (the pane width less the column's padding) and SHALL be capped at 320 px tall, cropping taller art inside the rounded box. Square artwork SHALL stay square, capped at 320 × 320 px and centred inside a wider Hero pane.
 
 #### Scenario: A movie in Thumbnails
 
