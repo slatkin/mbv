@@ -57,6 +57,7 @@ use pinned_pick::use_pinned_pick_effects;
 use render::{
     LibraryRail, QueueFacts, ReaderSlot, library_column, library_playback_panel, overlay_layer,
     queue_column, queue_divider, reader_columns, slot_screen, top_bar, top_bar_props,
+    use_reader_reset,
 };
 use views::{
     MiniView, destination_pressed, header_facts, header_screen, library_column_shows,
@@ -365,6 +366,15 @@ pub fn App() -> Element {
     // reader and drops its focus: closing that screen never strands the window
     // with the Queue hidden.
     let reader_slot = use_signal(ReaderSlot::default);
+    // The reset behind that mask (design D7): the effect writes the default
+    // into the signal, so closing the screen never brings the reader back in
+    // focus. It reads the screens itself, so their changes reach it.
+    let reset_sections = sections.clone();
+    use_reader_reset(reader_slot, move || {
+        reset_sections.settings.read().is_some()
+            || reset_sections.playlists.read().is_some()
+            || reset_sections.snapcast.read().screen_open
+    });
     let reader = reader_slot
         .cloned()
         .yielded(settings_open || playlists_open || snapcast_open);

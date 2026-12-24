@@ -1,14 +1,19 @@
 //! Headless tests of the reader's place in the Library panel's slot (design D7
 //! of `add-opds-ebook-reader`): the layout the root resolves from its screens,
-//! and the slot's own paint. No test opens a window, sleeps, or reaches the
-//! core.
+//! the reset a screen that opens over the row leaves, and the slot's own paint.
+//! No test opens a window, sleeps, or reaches the core.
+
+use std::cell::RefCell;
+use std::rc::Rc;
 
 use blitz_dom::Document as _;
 use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
-use super::super::render::{ReaderSlot, SlotScreen, library_column, reader_columns, slot_screen};
+use super::super::render::{
+    ReaderSlot, SlotScreen, library_column, reader_columns, slot_screen, use_reader_reset,
+};
 use crate::window::arrangement::GuiArrangement;
 use crate::window::resize::PanelWidths;
 use crate::window::test_fixture::poll_until_idle;
@@ -176,5 +181,148 @@ fn the_reader_slot_paints_inside_the_library_column(
         presents(&doc, "[data-reader-slot]"),
         painted,
         "the Library slot's reader box"
+    );
+}
+
+/// What the reset host hands the test: the reader's slot signal and the two
+/// screens that supersede it, each as the root holds the fact.
+struct Facts {
+    reader: Signal<ReaderSlot>,
+    settings: Signal<bool>,
+    playlists: Signal<bool>,
+}
+
+#[derive(Clone)]
+struct ResetProps {
+    reader: ReaderSlot,
+    handle: Rc<RefCell<Option<Facts>>>,
+}
+
+/// The reader slot's host: the root's reset effect over two screens the test
+/// opens and closes, and the slot the window starts at. The root reads its
+/// three screens from the section stores and the host reads two signals, so the
+/// effect and the transition it watches are the root's own.
+fn reset_host(props: ResetProps) -> Element {
+    let ResetProps { reader, handle } = props;
+    let reader = use_signal(move || reader);
+    let settings = use_signal(|| false);
+    let playlists = use_signal(|| false);
+    use_reader_reset(reader, move || settings.cloned() || playlists.cloned());
+    handle.borrow_mut().replace(Facts {
+        reader,
+        settings,
+        playlists,
+    });
+    rsx! {
+        div { "reader reset host" }
+    }
+}
+
+/// One mounted reset host, with the signals the test drives.
+struct Resets {
+    doc: DioxusDocument,
+    facts: Facts,
+}
+
+impl Resets {
+    /// The slot the reader's signal holds now.
+    fn slot(&mut self) -> ReaderSlot {
+        let reader = self.facts.reader;
+        self.doc.vdom.in_runtime(move || reader.cloned())
+    }
+
+    /// Open or close the Settings screen, and let the reset effect land.
+    fn set_settings(&mut self, open: bool) {
+        self.set(self.facts.settings, open);
+    }
+
+    /// Open or close the Playlists screen, and let the reset effect land.
+    fn set_playlists(&mut self, open: bool) {
+        self.set(self.facts.playlists, open);
+    }
+
+    /// Write one screen's open fact, and let the reset effect land.
+    fn set(&mut self, mut fact: Signal<bool>, open: bool) {
+        self.doc.vdom.in_runtime(move || fact.set(open));
+        poll_until_idle(&mut self.doc);
+    }
+}
+
+/// One mounted host over `reader` as the slot's starting value.
+fn resets(reader: ReaderSlot) -> Resets {
+    let handle = Rc::new(RefCell::new(None));
+    let mut doc = DioxusDocument::new(
+        VirtualDom::new_with_props(
+            reset_host,
+            ResetProps {
+                reader,
+                handle: Rc::clone(&handle),
+            },
+        ),
+        DocumentConfig {
+            viewport: Some(Viewport::new(1200, 800, 1.0, ColorScheme::Light)),
+            ..DocumentConfig::default()
+        },
+    );
+    doc.initial_build();
+    poll_until_idle(&mut doc);
+    let facts = handle
+        .borrow_mut()
+        .take()
+        .expect("the host handed its signals over");
+    Resets { doc, facts }
+}
+
+/// Contract (design D7 of `add-opds-ebook-reader`; review of the reader's
+/// yielded mask): a screen that opens over the row resets the reader itself, so
+/// closing it never brings the reader back in focus and collapses the Queue
+/// column again.
+#[test]
+fn a_settings_screen_resets_the_reader_focus() {
+    let mut fixture = resets(FOCUSED);
+    assert_eq!(
+        fixture.slot(),
+        FOCUSED,
+        "the fixture starts at the reader's slot"
+    );
+    fixture.set_settings(true);
+    fixture.set_settings(false);
+    assert_eq!(
+        fixture.slot(),
+        ReaderSlot::default(),
+        "the reader reappeared in focus mode after the Settings screen closed"
+    );
+}
+
+/// Contract (design D7): the same reset for the Playlists screen, which takes
+/// the Library slot beside the Queue: the reader that showed beside the Queue
+/// stays closed once the screen closes.
+#[test]
+fn a_playlists_screen_resets_the_reader() {
+    let mut fixture = resets(OPEN);
+    assert_eq!(
+        fixture.slot(),
+        OPEN,
+        "the fixture starts at the reader's slot"
+    );
+    fixture.set_playlists(true);
+    fixture.set_playlists(false);
+    assert_eq!(
+        fixture.slot(),
+        ReaderSlot::default(),
+        "the reader reopened beside the Queue after the Playlists screen closed"
+    );
+}
+
+/// Contract (design D7): with no screen over the row the reader keeps the place
+/// the Read action gave it, focus mode included.
+#[test]
+fn a_reader_with_no_superseding_screen_keeps_its_state() {
+    let mut fixture = resets(FOCUSED);
+    poll_until_idle(&mut fixture.doc);
+    assert_eq!(
+        fixture.slot(),
+        FOCUSED,
+        "a reader with no screen over the row lost its open or focus state"
     );
 }

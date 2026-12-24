@@ -112,9 +112,11 @@ pub(super) struct ReaderSlot {
 }
 
 impl ReaderSlot {
-    /// The place a superseding screen leaves (design D7): Settings, Playlists,
-    /// and Snapcast come first, so the reader closes and drops its focus, and
-    /// closing that screen never strands the window with the Queue hidden.
+    /// The place a superseding screen leaves for the frame it opens in (design
+    /// D7): Settings, Playlists, and Snapcast come first, so the reader closes
+    /// and drops its focus, and closing that screen never strands the window
+    /// with the Queue hidden. This is the render-time mask alone;
+    /// [`use_reader_reset`] owns the reset that outlives the screen.
     #[must_use]
     pub(super) fn yielded(self, superseded: bool) -> Self {
         if superseded { Self::default() } else { self }
@@ -132,6 +134,32 @@ impl ReaderSlot {
     pub(super) fn focus(self) -> bool {
         self.open && self.focus_mode
     }
+}
+
+/// The reader's yield made real (design D7 of `add-opds-ebook-reader`): a
+/// screen that opens over the row closes the reader and drops its focus, so
+/// closing that screen never strands the window with the Queue hidden.
+/// [`ReaderSlot::yielded`] masks the frame the screen opens in; this effect
+/// writes [`ReaderSlot::default`] back to the signal, so the reset outlives the
+/// screen. `superseding` reports whether such a screen shows, and the effect
+/// reads it in its own body, so each change of the screens behind it re-runs
+/// the effect.
+pub(super) fn use_reader_reset(
+    mut reader: Signal<ReaderSlot>,
+    superseding: impl Fn() -> bool + 'static,
+) {
+    let mut screens_before = use_signal(|| false);
+    use_effect(move || {
+        let now = superseding();
+        let before = *screens_before.peek();
+        if now == before {
+            return;
+        }
+        screens_before.set(now);
+        if now && reader.peek().shows() {
+            reader.set(ReaderSlot::default());
+        }
+    });
 }
 
 /// The screen that takes the Library panel's slot (design D8, D7 of
