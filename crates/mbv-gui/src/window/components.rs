@@ -35,6 +35,7 @@ pub mod queue_header;
 pub mod queue_panel;
 pub mod queue_playback_panel;
 pub mod queue_target_control;
+pub mod reader;
 pub mod row_hover_actions;
 pub mod settings_feeds;
 pub mod settings_keys;

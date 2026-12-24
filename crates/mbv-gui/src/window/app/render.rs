@@ -20,6 +20,7 @@ use crate::window::components::panel::{
     DividerName, DividerSide, LibraryPlaybackPanel, Panel, PanelDivider, rail,
 };
 use crate::window::components::playlists::PlaylistsScreen;
+use crate::window::components::reader::{Reader, ReaderMount};
 use crate::window::components::snapcast::SnapcastScreen;
 use crate::window::layout::height_resize;
 use crate::window::resize::{PanelWidths, PanelWidthsStore};
@@ -231,6 +232,9 @@ pub(super) fn library_playback_panel(container: Option<LayoutSize>) -> Element {
 /// column mount after it.
 /// The miniview's rail mounts at its left edge (design D3), inside the row the
 /// column measures, so the 52 px it takes never reaches the queue.
+/// `reader` is the book the window has open (design D5 of
+/// `add-opds-ebook-reader`), which the Reader screen paints and the other
+/// screens leave alone.
 pub(super) fn library_column(
     visible: bool,
     screen: Option<SlotScreen>,
@@ -239,6 +243,7 @@ pub(super) fn library_column(
     widths: PanelWidths,
     mini_browse: bool,
     mount: Option<LibraryRail>,
+    reader: Option<ReaderMount>,
 ) -> Element {
     if !visible {
         return rsx! {};
@@ -261,14 +266,15 @@ pub(super) fn library_column(
             }
         }
     } else if screen == Some(SlotScreen::Reader) {
-        // The reader takes the same slot (design D7 of
-        // `add-opds-ebook-reader`). Its own box paints nothing until the reader
-        // tree fills it (task 8.2): a surface the GUI does not present yet
-        // stays absent, and the box is what the tree mounts into.
+        // The reader takes the same slot (design D5, D7 of
+        // `add-opds-ebook-reader`): the chapter its book opens at paints in the
+        // box. No book open paints the box alone, so a surface the GUI does not
+        // present stays absent.
         rsx! {
             div {
                 class: "flex min-h-0 min-w-0 flex-1 flex-col",
                 "data-reader-slot": "",
+                {reader_pane(reader)}
             }
         }
     } else if has_library_list {
@@ -300,6 +306,29 @@ pub(super) fn library_column(
             onresize: resize,
             {rail(mount.facts, height)}
             {column}
+        }
+    }
+}
+
+/// The reader's mount in the Library panel's slot (design D5 of
+/// `add-opds-ebook-reader`): one chapter of the book the window has open, and
+/// nothing while it has opened none.
+fn reader_pane(mount: Option<ReaderMount>) -> Element {
+    let Some(ReaderMount {
+        book: Some(book),
+        session_id,
+        settings,
+        spine_idx,
+    }) = mount
+    else {
+        return rsx! {};
+    };
+    rsx! {
+        Reader {
+            book,
+            session_id,
+            settings,
+            spine_idx,
         }
     }
 }

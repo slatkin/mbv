@@ -3072,3 +3072,226 @@ button:disabled {
 	line-height: 1.35;
 	pointer-events: none;
 }
+
+/* The reader's page (design D5 of `add-opds-ebook-reader`): one chapter of an
+   EPUB paints inside `reader.rs`'s scroller, its measure held to 68 characters
+   and centred, at the inline size the `[reader]` table's `epub_font_size_px`
+   gives the container. Every rule is scoped to `.reader-prose`, so no
+   publisher markup reaches it: the sanitized `EpubNode` tree names only these
+   elements. No `:has()` appears here, or anywhere: one invalid selector drops
+   its whole list. */
+.reader-scroll {
+	box-sizing: border-box;
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+	overflow-x: hidden;
+	overflow-y: auto;
+}
+
+/* The scroll box holds one `fit-content` column, so the measure is the prose's
+   own width and never the window's, and a short chapter keeps its top edge. */
+.reader-scroll > .reader-prose {
+	flex: 0 0 auto;
+}
+
+.reader-prose {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 68ch;
+	margin: 0 auto;
+	padding: 32px 24px 64px;
+	background: var(--reader-surface);
+	color: var(--reader-ink);
+	font-family: 'Lexend Deca', system-ui, sans-serif;
+	font-weight: 400;
+	line-height: 1.65;
+	overflow-wrap: break-word;
+}
+
+.reader-prose h1,
+.reader-prose h2,
+.reader-prose h3,
+.reader-prose h4,
+.reader-prose h5,
+.reader-prose h6 {
+	margin: 1.6em 0 0.6em;
+	color: var(--reader-heading);
+	font-weight: 600;
+	line-height: 1.25;
+}
+
+.reader-prose h1 {
+	margin-top: 0.8em;
+	font-size: 1.6em;
+}
+
+.reader-prose h2 {
+	font-size: 1.4em;
+}
+
+.reader-prose h3 {
+	font-size: 1.2em;
+}
+
+.reader-prose h4 {
+	font-size: 1.1em;
+}
+
+.reader-prose h5,
+.reader-prose h6 {
+	font-size: 1em;
+	letter-spacing: 0.02em;
+	text-transform: uppercase;
+}
+
+.reader-prose p {
+	margin: 0 0 0.9em;
+}
+
+.reader-prose blockquote {
+	margin: 1.4em 0;
+	padding: 0 0 0 1em;
+	border-left: 3px solid var(--reader-quote-rule);
+	color: var(--reader-muted);
+}
+
+.reader-prose blockquote p:last-child {
+	margin-bottom: 0;
+}
+
+.reader-prose ul,
+.reader-prose ol {
+	margin: 0 0 0.9em;
+	padding-left: 1.6em;
+}
+
+.reader-prose li {
+	margin: 0.25em 0;
+}
+
+.reader-prose li > ul,
+.reader-prose li > ol {
+	margin: 0.25em 0 0;
+}
+
+.reader-prose pre {
+	margin: 1.2em 0;
+	padding: 12px 14px;
+	border-radius: 6px;
+	background: var(--reader-code-surface);
+	color: var(--reader-ink);
+	font-family: 'Lexend Deca', system-ui, sans-serif;
+	font-size: 0.85em;
+	line-height: 1.45;
+	overflow-x: auto;
+	white-space: pre-wrap;
+}
+
+.reader-prose code {
+	padding: 1px 4px;
+	border-radius: 3px;
+	background: var(--reader-code-surface);
+	font-family: 'Lexend Deca', system-ui, sans-serif;
+	font-size: 0.9em;
+}
+
+.reader-prose pre code {
+	padding: 0;
+	border-radius: 0;
+	background: transparent;
+	font-size: 1em;
+}
+
+.reader-prose img {
+	display: block;
+	max-width: 100%;
+	height: auto;
+	margin: 1.4em auto;
+}
+
+.reader-prose table {
+	width: 100%;
+	margin: 1.2em 0;
+	border-collapse: collapse;
+	font-size: 0.95em;
+}
+
+.reader-prose td {
+	padding: 6px 8px;
+	border: 1px solid var(--reader-rule);
+	vertical-align: top;
+}
+
+.reader-prose hr {
+	width: 40%;
+	margin: 2em auto;
+	border: 0;
+	border-top: 1px solid var(--reader-rule);
+}
+
+.reader-prose a,
+.reader-prose .reader-link {
+	color: var(--reader-link);
+	text-decoration: underline;
+	cursor: pointer;
+}
+
+.reader-prose .reader-link:hover {
+	text-decoration: none;
+}
+
+/* An external target paints as the text it wraps: the reader never leaves the
+   window, so the link reads muted with a dotted rule rather than pretending to
+   navigate. */
+.reader-prose .reader-link-external {
+	color: var(--reader-muted);
+	text-decoration: underline dotted;
+}
+
+.reader-prose .reader-chapter-error {
+	margin: 1.2em 0;
+	padding: 10px 12px;
+	border-radius: 6px;
+	background: var(--reader-code-surface);
+	color: var(--canvas-destructive);
+	font-size: 0.9em;
+}
+
+/* The `[reader]` table's three themes (design D3, D5). Default keeps the
+   window's palette, so a reader beside the Queue reads as the same surface;
+   Sepia and Light paint a paper page of their own, and their inks are opaque
+   hexes, so no page can come out black on black. */
+.reader-theme-default {
+	--reader-surface: var(--canvas-library-panel);
+	--reader-ink: var(--canvas-text);
+	--reader-heading: var(--canvas-heading);
+	--reader-muted: var(--canvas-muted);
+	--reader-link: var(--canvas-source);
+	--reader-rule: var(--canvas-border);
+	--reader-quote-rule: var(--canvas-library-control);
+	--reader-code-surface: var(--canvas-library-raise);
+}
+
+.reader-theme-sepia {
+	--reader-surface: #f4ecd8;
+	--reader-ink: #46392b;
+	--reader-heading: #2f2519;
+	--reader-muted: #6f5f4b;
+	--reader-link: #7a5b2e;
+	--reader-rule: #d9cbb0;
+	--reader-quote-rule: #bfa985;
+	--reader-code-surface: #e9dfc6;
+}
+
+.reader-theme-light {
+	--reader-surface: #fbfbfa;
+	--reader-ink: #26292b;
+	--reader-heading: #16191a;
+	--reader-muted: #5c646a;
+	--reader-link: #2f6f8f;
+	--reader-rule: #d8dcdd;
+	--reader-quote-rule: #b8c0c4;
+	--reader-code-surface: #eef1f2;
+}

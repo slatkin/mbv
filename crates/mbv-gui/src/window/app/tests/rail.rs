@@ -278,6 +278,7 @@ fn column_app(props: ColumnProps) -> Element {
                     widths(),
                     props.mini_browse,
                     mount,
+                    None,
                 )}
             }
         }

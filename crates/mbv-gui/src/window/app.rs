@@ -54,6 +54,7 @@ use crate::window::{input, resize};
 use drain::{Drain, use_window_drain};
 use key_router::window_key_router;
 use pinned_pick::use_pinned_pick_effects;
+use reader_wiring::use_reader_mount;
 use render::{
     LibraryRail, QueueFacts, ReaderSlot, library_column, library_playback_panel, overlay_layer,
     queue_column, queue_divider, reader_columns, slot_screen, top_bar, top_bar_props,
@@ -378,6 +379,9 @@ pub fn App() -> Element {
     let reader = reader_slot
         .cloned()
         .yielded(settings_open || playlists_open || snapcast_open);
+    // The reader's mount (design D5 of `add-opds-ebook-reader`), which the Read
+    // action fills as it opens a book: none open keeps the slot's own box.
+    let reader_mount = use_reader_mount();
     // The one screen that takes the Library panel's slot.
     let slot = slot_screen(playlists_open, snapcast_open, reader);
     // Whether a screen takes the Library panel's slot.
@@ -736,6 +740,7 @@ pub fn App() -> Element {
                                         widths,
                                         mini_browse,
                                         library_rail,
+                                        reader_mount.cloned(),
                                     )}
                                 }
                             } else {
@@ -747,6 +752,7 @@ pub fn App() -> Element {
                                     widths,
                                     mini_browse,
                                     library_rail.clone(),
+                                    reader_mount.cloned(),
                                 )}
                             }
                             if let Some(view) = edge_view {
@@ -780,6 +786,7 @@ mod drain;
 mod key_router;
 mod pinned_pick;
 mod pointer;
+mod reader_wiring;
 mod render;
 mod reset;
 pub mod views;
