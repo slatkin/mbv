@@ -27,7 +27,7 @@
 
 ## 6. Styling, Documentation, and Final Verification
 
-- [ ] 6.1 Clean up `crates/mbv-gui/assets/app.css` (remove `[data-bar-tabs]`, `[data-control="tab"][data-control-kind="bar"]`, and `[data-library-hero-collapsed] [data-bar="hero-footer"]`; add `[data-library-sidebar]`, heading, divider, and right-edge `[data-navigation-rail]` border rules) and regenerate `crates/mbv-gui/assets/app.generated.css` with `make gui-css`.
+- [x] 6.1 Clean up `crates/mbv-gui/assets/app.css` (remove `[data-bar-tabs]`, `[data-control="tab"][data-control-kind="bar"]`, and `[data-library-hero-collapsed] [data-bar="hero-footer"]`; add `[data-library-sidebar]`, heading, divider, and right-edge `[data-navigation-rail]` border rules) and regenerate `crates/mbv-gui/assets/app.generated.css` with `make gui-css`.
 - [ ] 6.2 Update `CONTEXT.md` (add `### Library sidebar`; update `### Navigation rail`, `### Full view`, and `### Hero pane`), `docs/architecture/gui-client.md`, and `crates/mbv-gui/AGENTS.md` to document the retired top-bar tab strip, 240 px Library sidebar, and right-edge Navigation rail; verify with `make docs-links`.
 - [ ] 6.3 Run `make format-check && make checks PKG=mbv-gui && make test PKG=mbv-gui && make check-code-file-lines && make docs-links` and confirm all checks pass with zero warnings.
 
