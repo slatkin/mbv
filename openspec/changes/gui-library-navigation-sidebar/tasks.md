@@ -17,8 +17,8 @@
 
 ## 4. Retire Top-Bar Destination Tabs
 
-- [ ] 4.1 Simplify `LibraryTopBar` (`crates/mbv-gui/src/window/components/library_top_bar.rs`) so non-Mini mounts `lead: [home, playlists]`, `title: None`, `spacer: true`, and `trail: [Search?, Snapcast, Settings, Pin?, Close?]` with no tab strip while Mini keeps its existing title bar; update `library_top_bar/tests.rs` to own the contract that non-Mini paints no destination tabs and Mini keeps its title; verify with `make test PKG=mbv-gui`.
-- [ ] 4.2 Delete retired horizontal tab-strip code (`BarSlot::Tabs`, `BarTabs`, `BarTabsProps`, `TabWindow`, `CHEVRON_WIDTH`, `TAB_CHROME`, `TAB_LEAD_WIDTH`, `tab_width`, `tab_widths`, `tab_window`, `start_showing`, `bar/tabs/tests.rs`, `TabKind::Bar`, `LEAD_GLYPH`, and `TabProps::lead`) from `bar.rs`, `bar/paint.rs`, `bar/tabs.rs`, and `control/tab.rs`, keeping `BarSegment`, `IconButtonLook::TabsChevron`, `ControlGlyph::ChevronStepLeft`, and `ControlGlyph::ChevronStepRight` intact for existing consumers; verify zero dead-code or clippy warnings with `make checks PKG=mbv-gui`.
+- [x] 4.1 Simplify `LibraryTopBar` (`crates/mbv-gui/src/window/components/library_top_bar.rs`) so non-Mini mounts `lead: [home, playlists]`, `title: None`, `spacer: true`, and `trail: [Search?, Snapcast, Settings, Pin?, Close?]` with no tab strip while Mini keeps its existing title bar; update `library_top_bar/tests.rs` to own the contract that non-Mini paints no destination tabs and Mini keeps its title; verify with `make test PKG=mbv-gui`.
+- [x] 4.2 Delete retired horizontal tab-strip code (`BarSlot::Tabs`, `BarTabs`, `BarTabsProps`, `TabWindow`, `CHEVRON_WIDTH`, `TAB_CHROME`, `TAB_LEAD_WIDTH`, `tab_width`, `tab_widths`, `tab_window`, `start_showing`, `bar/tabs/tests.rs`, `TabKind::Bar`, `LEAD_GLYPH`, and `TabProps::lead`) from `bar.rs`, `bar/paint.rs`, `bar/tabs.rs`, and `control/tab.rs`, keeping `BarSegment`, `IconButtonLook::TabsChevron`, `ControlGlyph::ChevronStepLeft`, and `ControlGlyph::ChevronStepRight` intact for existing consumers; verify zero dead-code or clippy warnings with `make checks PKG=mbv-gui`.
 
 ## 5. Root Layout Wiring Across All Screens
 
