@@ -1224,10 +1224,10 @@ button[data-control] {
 
 /* The row button: the Settings screen's rows. The bare-word look is the
    sidebar's Back control, the nav look is its section list, the entry look is an
-   activatable entry row, and the choice look is a checkbox grid's box. Each look
-   sets only the control tokens' values; a row's state — the open section, a
-   marked entry, a checked box, the keyboard cursor — is the same tokens at
-   another value. */
+   activatable entry row, the choice look is a checkbox grid's box, and the
+   library-nav look is the Library sidebar's destination row. Each look sets only
+   the control tokens' values; a row's state — the open section, a marked entry,
+   a checked box, the keyboard cursor — is the same tokens at another value. */
 [data-control="row"] {
 	--control-width: auto;
 	--control-flex: none;
@@ -1316,6 +1316,62 @@ button[data-control] {
 	--control-fill: var(--canvas-success-fill);
 	--control-border: 1px solid var(--canvas-success-border);
 	--control-ink: var(--canvas-heading);
+}
+
+/* The Library sidebar's destination row (change
+   `gui-library-navigation-sidebar` design D3): the library's 16 px mark, its
+   full name, and the active destination's fill. A row inside a headed Service
+   group indents under the heading the sidebar paints above it, so the heading's
+   children read as its own and a row outside the group does not. */
+[data-control="row"][data-control-kind="library-nav"] {
+	--control-width: 100%;
+	--control-flex: 0 1 auto;
+	--control-height: 34px;
+	--control-padding: 0 8px;
+	--control-gap: 10px;
+	--control-radius: 6px;
+	--control-ink: var(--canvas-muted);
+	--control-font-weight: 400;
+	--control-glyph-ink: var(--canvas-muted);
+	--control-indent: 22px;
+}
+
+[data-control="row"][data-control-kind="library-nav"][data-control-current] {
+	--control-fill: var(--canvas-selected);
+	--control-ink: var(--canvas-heading);
+	--control-glyph-ink: var(--canvas-heading);
+}
+
+/* The Library sidebar's own box (change `gui-library-navigation-sidebar`
+   design D3): the Library column's right edge, in the dim fill the top bar and
+   the collapsed queue rail carry, over the column's border. Its width comes from
+   the paint, which reads `LIBRARY_SIDEBAR_WIDTH_PX`. */
+[data-library-sidebar] {
+	background: var(--canvas-dim);
+	border-left: 1px solid var(--canvas-border);
+	padding: 12px 8px;
+	gap: 2px;
+}
+
+/* A Service group's heading: the muted uppercase label the Settings sidebar's
+   Services heading carries, painted over the rows it groups and never a row of
+   its own. */
+[data-library-sidebar-heading] {
+	padding: 10px 8px 4px;
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--muted-foreground);
+	user-select: none;
+}
+
+/* The rule before a Service's single destination that follows a headed group:
+   the gap that keeps the unheaded row from reading as the group's last child. */
+[data-library-sidebar-divider] {
+	height: 1px;
+	margin: 6px 8px;
+	background: var(--canvas-border);
 }
 
 /* A Settings form's pick: the Feeds kind control's field box, over the well, in

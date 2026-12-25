@@ -19,6 +19,7 @@ pub mod library_dropdown;
 pub mod library_list_notice;
 pub mod library_search_control;
 pub mod library_section;
+pub mod library_sidebar;
 pub mod library_top_bar;
 pub mod list;
 pub mod list_drag;
