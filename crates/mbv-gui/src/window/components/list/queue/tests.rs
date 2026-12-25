@@ -83,6 +83,7 @@ const FIXTURE_CSS: &str = concat!(
     ".min-w-0 { min-width: 0; }",
     ".items-center { align-items: center; }",
     ".justify-center { justify-content: center; }",
+    ".justify-end { justify-content: flex-end; }",
     ".shrink-0 { flex-shrink: 0; }",
     ".w-full { width: 100%; }",
     ".h-full { height: 100%; }",
@@ -90,6 +91,7 @@ const FIXTURE_CSS: &str = concat!(
     ".relative { position: relative; }",
     ".text-right { text-align: right; }",
     ".row-hover-host { position: relative; }",
+    "[data-queue-list] .row-hover-host:hover .row-hover-face { --queue-row-pad-end: var(--queue-row-hover-pad-end); }",
     ".row-hover-actions { display: flex; position: absolute; top: 0; right: 0; bottom: 0; z-index: 1; align-items: center; }",
     "[data-row-action] { width: 24px; height: 24px; }",
     "button { padding: 0; border: 0; }",
@@ -582,13 +584,12 @@ fn item_with_state(slot: u64, state: GuiSemanticState) -> GuiQueueRow {
     }
 }
 
-/// Contract: the now-playing queue row paints the animated playing mark in
-/// place of the live progress ring while keeping its ordinal, and a non-playing
-/// partial item keeps its watched progress ring without the playing mark.
+/// Contract: the now-playing queue row replaces its ordinal with the animated
+/// playing bars mark (staying fixed when hovered) and paints no progress ring,
+/// while a non-playing partial item keeps its ordinal and watched progress ring.
 #[test]
-fn the_now_playing_row_replaces_the_progress_ring_with_playing_bars_while_partial_rows_keep_their_ring()
- {
-    let queue = painted_queue_with(GuiQueue {
+fn the_now_playing_row_replaces_its_ordinal_with_playing_bars_and_stays_fixed_on_hover() {
+    let mut queue = painted_queue_with(GuiQueue {
         rows: vec![
             item_with_state(
                 1,
@@ -605,19 +606,20 @@ fn the_now_playing_row_replaces_the_progress_ring_with_playing_bars_while_partia
         active: Some(1),
     });
 
+    let bars = queue.all("[data-list-playing] [data-ordinal] .playing-bars");
     assert_eq!(
-        queue.all("[data-list-playing] .playing-bars").len(),
+        bars.len(),
         1,
-        "the now-playing queue row paints the playing bars mark"
+        "the now-playing queue row paints playing bars inside its ordinal cell"
+    );
+    assert_eq!(
+        marked_texts(&queue.doc, "data-ordinal"),
+        vec![String::new(), "02".to_owned(), "03".to_owned()],
+        "playing bars supplant the now-playing row's ordinal while other rows keep theirs"
     );
     assert!(
         queue.all("[data-list-playing] [data-progress]").is_empty(),
         "the now-playing queue row paints no progress ring"
-    );
-    assert_eq!(
-        queue.all("[data-list-playing] [data-ordinal]").len(),
-        1,
-        "the now-playing queue row keeps its ordinal"
     );
     assert_eq!(
         queue.all("[data-progress=\"40\"]").len(),
@@ -628,5 +630,28 @@ fn the_now_playing_row_replaces_the_progress_ring_with_playing_bars_while_partia
         queue.all(".playing-bars").len(),
         1,
         "only the now-playing queue row paints playing bars"
+    );
+
+    // Hovering the now-playing row shifts the trailing end for the Play control
+    // without moving the playing bars in the leading ordinal cell.
+    let bars_before = queue.rect(bars[0]);
+    let duration = queue.all("[data-list-playing] [data-duration]")[0];
+    let duration_before = queue.rect(duration);
+    let playing_row = queue.all("[data-list-playing]")[0];
+    let (hx, hy) = queue.centre(playing_row);
+    queue
+        .doc
+        .handle_ui_event(pointer(PointerKind::Move, hx, hy, MouseEventButtons::None));
+    queue.doc.inner.borrow_mut().resolve(0.0);
+    queue.settle();
+    let duration_after = queue.rect(duration);
+    assert!(
+        duration_after.0 < duration_before.0,
+        "the hover rule engaged on the trailing end: before={duration_before:?}, after={duration_after:?}"
+    );
+    assert_eq!(
+        queue.rect(bars[0]),
+        bars_before,
+        "hovering the now-playing row must not move the playing bars"
     );
 }

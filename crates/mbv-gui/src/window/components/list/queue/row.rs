@@ -9,14 +9,16 @@
 //! layout, because the queue's own look differs from the base's there.
 //!
 //! The look is the delineated queue row's: the row leads with its two-digit
-//! ordinal, carries one title line, and paints the duration in its right column
-//! with the ring and the mark beside it (design D3 of `gui-delineated-rows`;
-//! user request 2026-11-23). The now-playing row paints the green title at
-//! weight 600 on the active fill, a played row its grey title at 400, and every
-//! other row the primary text at 600 — the shared [`RowPlay`] derivation, so no
-//! painter restates the rule. The ring follows the playhead on the playing row
-//! and the frame's percent on an in-progress one; a music row paints the ring
-//! and no played mark.
+//! ordinal — replaced by the animated playing bars on the now-playing row, so
+//! the mark sits in the leading ordinal cell and never shifts when the row's
+//! trailing end hovers — carries one title line, and paints the duration in its
+//! right column with the ring and the mark beside it (design D3 of
+//! `gui-delineated-rows`; user request 2026-11-23). The now-playing row paints
+//! the green title at weight 600 on the active fill, a played row its grey
+//! title at 400, and every other row the primary text at 600 — the shared
+//! [`RowPlay`] derivation, so no painter restates the rule. A non-playing
+//! partial row paints the ring at the frame's percent; a music row paints the
+//! ring and no played mark.
 //!
 //! The row's fill is the base's ([`row_fill`]): the active, marked, or rest fill
 //! the level's root token values name. The hover is the stylesheet's
@@ -231,10 +233,14 @@ pub(super) fn queue_row(paint: &LevelRow<'_, QueueCells>) -> Element {
                 ondoubleclick: move |_| double.call(()),
                 onmounted: move |event: Event<MountedData>| reveal.set(Some(event)),
                 span {
-                    class: "shrink-0 text-right font-mono tabular-nums",
+                    class: "flex shrink-0 items-center justify-end font-mono tabular-nums",
                     style: "width: {ORDINAL_COL_PX}px; font-size: {SMALL_FONT_PX}px; color: {look.ordinal};",
                     "data-ordinal": "",
-                    {ordinal}
+                    if row.playing {
+                        {playing_bars()}
+                    } else {
+                        "{ordinal}"
+                    }
                 }
                 Truncate {
                     text: cells.title.clone(),
@@ -246,13 +252,7 @@ pub(super) fn queue_row(paint: &LevelRow<'_, QueueCells>) -> Element {
                 span {
                     class: "shrink-0 flex items-center justify-end",
                     style: "{column_style}",
-                    if row.playing {
-                        span {
-                            class: "flex flex-none items-center justify-center",
-                            style: "width: {RING.size}px; height: {RING.size}px;",
-                            {playing_bars()}
-                        }
-                    } else if let Some(percent) = progress {
+                    if let Some(percent) = progress {
                         // Watched progress on a non-playing partial item.
                         {progress_ring(percent)}
                     }

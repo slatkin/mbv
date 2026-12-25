@@ -1513,9 +1513,11 @@ fixed 40 logical pixel height with no gap between rows, 10 px padding, and
 a 1 px `--canvas-border` divider under each row. The rows are square, the
 now-playing row included (user request 2026-11-20). The now-playing row paints
 the animated playing bars mark (`PlayingBars` in `--canvas-accent`) in its
-right column before the played mark and duration, replacing the live progress
-ring while keeping its ordinal. A non-playing partial row keeps its watched
-progress ring in that same slot, so the ring and the duration read as one
+ordinal cell in place of its track number — matching numbered Workspace rows
+and numbered tree leaves, so the mark stays fixed on hover — and paints no
+progress ring. A non-playing partial row keeps its watched
+progress ring in its right column before the played mark and duration, so the
+ring and the duration read as one
 cluster (user request 2026-11-23): a 14 px svg in the collapsed rail's
 two-circle form, the track in `--ef-bg2` and the played arc in `--ef-orange`,
 each circle naming `currentColor` with its token in its own computed `color`,
@@ -1524,8 +1526,8 @@ row's only progress mark and adds no height, no row paints a start mark, and no
 row paints a time left. Every Library, Search, Playlists, Summary, and
 Workspace list that displays the currently playing item also paints the same
 animated `PlayingBars` mark — replacing the item number on numbered rows
-(Workspace rows and numbered tree leaves), and at the leading edge of the title
-on rows without an item number. The rows paint three fills, and the three are distinct:
+(Queue rows, Workspace rows, and numbered tree leaves), and at the leading edge
+of the title on rows without an item number. The rows paint three fills, and the three are distinct:
 the now-playing row fills
 `--ef-bg-green` with its green 600-weight title, a look no hover
 displaces; every marked row fills `--ef-bg3`, kept under the
