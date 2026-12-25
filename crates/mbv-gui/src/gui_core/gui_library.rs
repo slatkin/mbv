@@ -195,7 +195,8 @@ pub(crate) use self::store::GuiGroupAlbums;
 pub use self::tabs::{GuiDestinationKind, GuiLibraryTab, GuiLibraryTabs, MusicDestination};
 #[cfg(test)]
 pub(crate) use self::tabs::{
-    active_destination as gui_active_destination, library_tabs as gui_library_tabs,
+    active_destination as gui_active_destination, destination_service,
+    library_tabs as gui_library_tabs,
 };
 pub use self::tv::GuiTvShowsSelection;
 

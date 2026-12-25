@@ -47,7 +47,7 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{GuiListFrame, GuiListShape, GuiRowKey};
 use crate::bridge::frame::summary::GuiSummaryFrame;
-use crate::window::arrangement::{GuiArrangement, HERO_RAIL_WIDTH_PX};
+use crate::window::arrangement::GuiArrangement;
 use crate::window::components::epoch::note_epoch;
 use crate::window::components::hero::HeroView;
 use crate::window::components::hero_footer::HeroFooter;
@@ -284,10 +284,13 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
     // footer's chevron toggles the pane between its full width and its
     // rail, the way the Queue panel's `z` toggle collapses it. The
     // collapsed rail paints the footer alone — no Hero frame, no divider
-    // to drag — and the list takes the room the pane frees.
+    // to drag — and the list takes the room the pane frees. Its 33 px is the
+    // 1 px border, the 28 px chevron, and 2 px padding on either side, written
+    // here while this branch retires (change `gui-library-navigation-sidebar`,
+    // design D6).
     let hero_collapsed = ui.hero_collapsed;
     let pane_width = if hero_collapsed {
-        HERO_RAIL_WIDTH_PX
+        33.0
     } else {
         props.hero_width
     };

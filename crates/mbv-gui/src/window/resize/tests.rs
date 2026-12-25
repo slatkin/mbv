@@ -193,15 +193,19 @@ fn a_pinned_queue_drag_clamps_to_the_queue_panel_range(
 /// a drag width is held between the ends of the range its pane names — the Wide
 /// Hero pane's 368 px default and minimum up to its 568 px cap, the Playlists
 /// tree column's 220..368 px — and never past the room the list column keeps at
-/// its minimum, so a drag squeezes no pane away and Playlists keeps its range.
+/// its 320 px minimum beside the 52 px right-edge Navigation rail (design D6 of
+/// `gui-library-navigation-sidebar`), so a drag squeezes no pane away, Playlists
+/// keeps its range, and the list keeps its own at the Wide minimum.
 #[rstest]
 #[case::the_hero_pane_below_its_minimum(LIBRARY_HERO_RANGE, 300.0, 1200.0, 368.0)]
 #[case::the_hero_pane_inside_its_range(LIBRARY_HERO_RANGE, 420.0, 1200.0, 420.0)]
 #[case::the_hero_pane_above_its_cap(LIBRARY_HERO_RANGE, 600.0, 1600.0, 568.0)]
-#[case::the_hero_pane_past_the_lists_room(LIBRARY_HERO_RANGE, 568.0, 700.0, 380.0)]
+#[case::the_hero_pane_past_the_lists_room(LIBRARY_HERO_RANGE, 568.0, 900.0, 528.0)]
+#[case::the_hero_pane_caps_at_the_wide_minimum(LIBRARY_HERO_RANGE, 568.0, 880.0, 508.0)]
 #[case::the_hero_pane_in_a_narrow_column(LIBRARY_HERO_RANGE, 568.0, 600.0, 368.0)]
 #[case::the_playlists_tree_below_its_minimum(PLAYLISTS_TREE_RANGE, 100.0, 1000.0, 220.0)]
 #[case::the_playlists_tree_above_its_cap(PLAYLISTS_TREE_RANGE, 600.0, 1400.0, 368.0)]
+#[case::the_playlists_tree_at_the_wide_minimum(PLAYLISTS_TREE_RANGE, 368.0, 880.0, 368.0)]
 fn a_hero_drag_clamps_to_the_pane_range(
     #[case] range: PaneRange,
     #[case] dragged_width: f32,

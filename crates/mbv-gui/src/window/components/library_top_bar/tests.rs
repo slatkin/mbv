@@ -455,6 +455,7 @@ fn shows_tab() -> Vec<GuiLibraryTabFrame> {
     vec![GuiLibraryTabFrame {
         position: 1,
         label: "Shows".to_owned(),
+        service: "Emby".to_owned(),
         icon: GuiLibraryIcon::Tv,
         identity: tab_identity("lib-shows"),
     }]
@@ -580,6 +581,7 @@ fn a_destination_tab_paints_its_icon_before_its_name() {
     let tabs = vec![GuiLibraryTabFrame {
         position: 1,
         label: "Music".to_owned(),
+        service: "Emby".to_owned(),
         icon: GuiLibraryIcon::Music,
         identity: tab_identity("lib-music"),
     }];

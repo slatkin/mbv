@@ -148,6 +148,7 @@ fn tab(position: usize, label: &str) -> GuiLibraryTabFrame {
     GuiLibraryTabFrame {
         position,
         label: label.to_owned(),
+        service: "Emby".to_owned(),
         icon: GuiLibraryIcon::Movies,
         identity: identity(label),
     }

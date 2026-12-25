@@ -24,8 +24,9 @@ use num_traits::ToPrimitive;
 use crate::bridge::frame::GuiPanelToggles;
 use crate::bridge::layout::LayoutSize;
 use crate::window::arrangement::{
-    LIBRARY_MINI_MAX_WIDTH_PX, QUEUE_PANEL_MAX_SHARE, QUEUE_PANEL_MAX_WIDTH_FLOOR_PX,
-    QUEUE_PANEL_MAX_WIDTH_PX, QUEUE_PANEL_WIDTH_PX, library_column_width, queue_column_width,
+    LIBRARY_MINI_MAX_WIDTH_PX, NAV_RAIL_WIDTH_PX, QUEUE_PANEL_MAX_SHARE,
+    QUEUE_PANEL_MAX_WIDTH_FLOOR_PX, QUEUE_PANEL_MAX_WIDTH_PX, QUEUE_PANEL_WIDTH_PX,
+    library_column_width, queue_column_width,
 };
 use crate::window::input::f32_from_f64;
 
@@ -100,11 +101,13 @@ pub fn clamp_queue_width(width: f32, container_width: f32) -> f32 {
 }
 
 /// A Hero divider's width held between the ends of `range`, and never wider
-/// than the room the list column keeps at its minimum: a Library column too
-/// narrow for the pane and the list gives the pane its minimum.
+/// than the room the list column keeps at its minimum beside the right-edge
+/// Navigation rail (design D6 of `gui-library-navigation-sidebar`): a Library
+/// column too narrow for the pane, the rail, and the list gives the pane its
+/// minimum.
 #[must_use]
 pub fn clamp_hero_width(width: f32, library_column: f32, range: PaneRange) -> f32 {
-    let room = library_column.round() - LIBRARY_LIST_MIN_WIDTH_PX;
+    let room = library_column.round() - NAV_RAIL_WIDTH_PX - LIBRARY_LIST_MIN_WIDTH_PX;
     let max = range.min.max(range.max.min(room));
     width.round().clamp(range.min, max)
 }
