@@ -27,7 +27,6 @@ use crate::window::components::library_top_bar::HeaderPress;
 use crate::window::components::list_drag::ListDragSession;
 use crate::window::components::list_drag::preview::DragPreviewLayer;
 use crate::window::components::reader::ReaderKeys;
-use crate::window::components::settings_screen::SettingsScreen;
 use crate::window::components::snapcast::SnapcastControls;
 use crate::window::components::toast_stack::ToastStack;
 use crate::window::layout::{
@@ -57,13 +56,14 @@ use key_router::{KeyStores, window_key_router};
 use pinned_pick::use_pinned_pick_effects;
 use reader_wiring::use_reader_mount;
 use render::{
-    LibraryRail, QueueFacts, ReaderSlot, library_column, library_playback_panel, overlay_layer,
-    queue_column, queue_divider, reader_columns, slot_screen, top_bar, top_bar_props,
-    use_reader_reset,
+    LibraryNav, LibraryRail, QueueFacts, ReaderSlot, library_column, library_playback_panel,
+    overlay_layer, queue_column, queue_divider, reader_columns, settings_screen_row, slot_screen,
+    top_bar, top_bar_props, use_reader_reset,
 };
 use views::{
-    MiniView, destination_pressed, header_facts, header_screen, library_column_shows,
-    library_rail_shows, painted_view, queue_column_shows, queue_rail_shows, rail_facts,
+    MiniView, RailFacts, RightNavFacts, WideHero, destination_opened, header_facts, header_screen,
+    library_column_shows, library_rail_shows, painted_view, queue_column_shows, queue_rail_shows,
+    rail_facts, right_nav_mode,
 };
 
 /// The generated stylesheet (D11): `make gui-css` builds it from
@@ -474,12 +474,18 @@ pub fn App() -> Element {
     let header_home_active = header.home_active;
     let mut opened_mini_view = mini_view;
     let mut opened_pin = pin_state;
+    // The reader's own facts (design D8): a destination press closes the book a
+    // reader holds, and the pin rule reads the same covering fact.
+    let mut opened_keys = reader_keys;
+    let opened_reader = reader_slot;
     let on_destination_opened = Callback::new(move |press: HeaderPress| {
-        destination_pressed(
+        destination_opened(
+            press,
+            opened_reader.peek().shows(),
+            &mut opened_keys,
             arrangement,
             &mut opened_pin,
             &mut opened_mini_view,
-            press,
             header_current_tab,
             header_home_active,
         );
@@ -551,10 +557,23 @@ pub fn App() -> Element {
             on_destination_opened,
         )
     });
-    // The rail beside the Library column (design D3 of
-    // `add-miniview-navigation-rail`): the Mini Library view and the pinned Queue
-    // view's Mini browse, never the Full view or a painted collapsed rail.
+    // The rails beside the Library column (design D3 of
+    // `add-miniview-navigation-rail`; design D1 of
+    // `gui-library-navigation-sidebar`): the Mini Library view's and the pinned
+    // Queue view's left rail, and the right edge's sidebar or rail.
+    // The Wide Hero pane's collapse, which decides where the right edge's rail
+    // stands and whether its floor carries the pane's expand control (design
+    // D1, D4). A `Memo`, so only the collapse itself re-renders the root.
+    let hero_ui = library.ui;
+    let hero_collapsed = use_hook(move || Memo::new(move || hero_ui.read().hero_collapsed));
     let library_rail_height: Signal<Option<f32>> = use_signal(|| None);
+    let rail = rail_facts(
+        &sections,
+        header.tabs.clone(),
+        screen,
+        queue_active,
+        Some(on_destination_opened),
+    );
     let library_rail = library_rail_shows(
         arrangement,
         pin,
@@ -563,14 +582,37 @@ pub fn App() -> Element {
         panel.collapsed,
     )
     .then(|| LibraryRail {
-        facts: rail_facts(
-            &sections,
-            header.tabs.clone(),
-            screen,
-            queue_active,
-            Some(on_destination_opened),
-        ),
+        facts: rail.clone(),
         height: library_rail_height,
+        fallback_height: container_size.height,
+    });
+    let right_nav = right_nav_mode(RightNavFacts {
+        settings_open,
+        settings_arrangement: settings_screen_arrangement,
+        arrangement,
+        pin,
+        slot,
+        reader_focus: reader.focus(),
+        hero: WideHero::of(
+            sections
+                .library
+                .cloned()
+                .is_some_and(|section| section.hero.is_some()),
+            hero_collapsed.cloned(),
+        ),
+    });
+    let nav = right_nav.mounted().then(|| LibraryNav {
+        mode: right_nav,
+        // A screen of the window is the route while it shows, so no destination
+        // marks itself current beside it, as the top bar marks the same press.
+        facts: RailFacts {
+            current_tab: if screen.is_some() {
+                None
+            } else {
+                rail.current_tab
+            },
+            ..rail
+        },
         fallback_height: container_size.height,
     });
 
@@ -699,8 +741,9 @@ pub fn App() -> Element {
                             // mounts, and playback continues. The screen's Mini
                             // check measures this row minus its fixed 260 px
                             // sidebar, which the root measures separately from
-                            // the Library panel's own arrangement.
-                            SettingsScreen { arrangement: settings_screen_arrangement }
+                            // the Library panel's own arrangement. The right
+                            // edge's rail stands beside it (design D7).
+                            {settings_screen_row(settings_screen_arrangement, nav)}
                         } else {
                             // Paint order, left to right: Queue column, Queue
                             // divider, Library panel (Queue always on the left).
@@ -744,6 +787,7 @@ pub fn App() -> Element {
                                         widths,
                                         mini_browse,
                                         library_rail,
+                                        nav,
                                         reader_mount.cloned(),
                                     )}
                                 }
@@ -756,6 +800,7 @@ pub fn App() -> Element {
                                     widths,
                                     mini_browse,
                                     library_rail.clone(),
+                                    nav.clone(),
                                     reader_mount.cloned(),
                                 )}
                             }

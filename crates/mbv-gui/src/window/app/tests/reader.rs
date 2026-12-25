@@ -148,6 +148,7 @@ fn slot_app(props: SlotProps) -> Element {
                 false,
                 None,
                 None,
+                None,
             )}
         }
     }
