@@ -492,7 +492,7 @@ The class a Client derives from its own width alone: `Mini`, `Narrow`, or `Wide`
 _Avoid_: breakpoint mode, layout mode
 
 ### Panel
-A root-composed region with its own placement, surface fill, layout, and component. Panels are Tab, Library, Library playback, Queue, Queue playback, Status bar, and the pane boundaries. GUI keys go to the *Pointer target*, never by panel focus.
+A root-composed region with its own placement, surface fill, layout, and component. Panels are Library, Library playback, Queue, Queue playback, Status bar, and the pane boundaries. GUI keys go to the *Pointer target*, never by panel focus.
 _Avoid_: active panel, focused panel, pane focus
 
 ### Pointer target
@@ -524,7 +524,7 @@ The collapsed pinned state of the Pinned window. It shows the Queue column alone
 _Avoid_: collapsed view, collapsed panel, queue mode, panel mode
 
 ### Full view
-The expanded pinned state of the Pinned window. It shows the Library and the Queue column, starts at the natural Wide width, and remembers the last width the user dragged on the window. It always covers the tiled windows, so a view change moves none. A drag of the inner edge past the Queue view's maximum width opens it, and no header press opens it. A drag in past its minimum width, an accepted play, a collapse, a press outside the window, and a press on the active destination's tab return to the Queue view. A press outside the window is the keyboard focus loss.
+The expanded pinned state of the Pinned window. It shows the Library and the Queue column, starts at the natural Wide width, and remembers the last width the user dragged on the window. It always covers the tiled windows, so a view change moves none. It stands no left *Navigation rail*: library navigation stands at its right edge as the *Library sidebar* or the right Navigation rail. A drag of the inner edge past the Queue view's maximum width opens it, and no header press opens it. A drag in past its minimum width, an accepted play, a collapse, a press outside the window, and a press on the active destination in the Library sidebar or the right Navigation rail return to the Queue view. A press on another destination keeps it. A press outside the window is the keyboard focus loss.
 _Avoid_: expanded view, wide view, library view, panel mode
 
 ### Mini browse
@@ -532,8 +532,12 @@ The Queue view's other pick. In the Queue view a *Navigation rail* section press
 _Avoid_: library view, mini library, mini mode, browse view
 
 ### Navigation rail
-The vertical column of icon buttons at the left of the shown panel, in the Mini arrangement and in the pinned *Queue view*. It shows beside the Queue box, beside the *Mini browse* list, or beside the compact strip at its full height. It shows in no other place: not in the Narrow or Wide arrangements, not in the Full view, not on the Settings screen, and not while the panel is collapsed to its own rail. Its sections are the Queue, then each presented destination in tab order, then Playlists. A press shows the section. A right press pins the section, or unpins it. A pinned section leads the rail in the order the user pinned it, and a pin survives a restart: the GUI launch file holds the pins, and a Reset UI State clears them. A section that does not fit waits in a rotating set behind an overflow button, and a pin that does not fit leads the rotating group. Each button carries the section's full name as its accessible name and as its tooltip, and a press opens no menu, panel, or list outside the rail. Each button paints the icon of its section. The user can choose another icon for one library in the Library section of the *Settings screen*, and the rail and the tab bar paint it at once. It is saved in `config.toml` under `[library_icons]`, and a Reset UI State does not clear it. An aggregate destination takes one choice, saved under the identity of its lead library. It takes 52 px of the column at all times, so no press on it changes the Queue's size. It is not a *Panel*, and it is not the Queue panel's 72 px collapsed rail or the *Letter rail*.
-_Avoid_: rail (bare — the Queue panel's collapsed rail, or the *Letter rail*), nav bar, navigation bar, sidebar, section menu
+The vertical column of icon buttons that reaches every section. It takes 52 px of the column at all times, so no press on it changes the Queue's size. It stands in two places. In the Mini arrangement and in the pinned *Queue view* it stands at the left of the shown panel: beside the Queue box, beside the *Mini browse* list, or beside the compact strip at its full height, and there its sections are the Queue, then each presented destination in catalog order, then Playlists. Outside Mini and the pinned Queue view it stands at the right edge of the shown content whenever the *Library sidebar* does not show: beside the Narrow list, beside a Wide Hero pane, beside the Playlists screen, beside the Snapcast screen in the Narrow arrangement, and beside the non-Mini *Settings screen*. There its sections are the presented destinations alone, and while the Wide Hero is collapsed it carries that Hero's expand control at its floor. The left mount stands in no other place: not in the Narrow or Wide arrangements, not in the Full view, not on the Settings screen, and not while the panel is collapsed to its own rail. The right mount stands in no other place: not on the Mini Settings screen, not in the Ebook Reader's focus mode, and not while the panel is collapsed to its own rail. A press shows the section, so a press on a destination closes the Settings screen, and closes the Ebook Reader after it reports its reading position. A right press pins the section, or unpins it. A pinned section leads the rail in the order the user pinned it, and a pin survives a restart: the GUI launch file holds the pins, and a Reset UI State clears them. A saved Queue or Playlists pin adds no section to the right rail and takes none of its slots. A section that does not fit waits in a rotating set behind an overflow button, and a pin that does not fit leads the rotating group. Each button carries the section's full name as its accessible name and as its tooltip, and a press opens no menu, panel, or list outside the rail. Each button paints the icon of its section. The user can choose another icon for one library in the Library section of the *Settings screen*, and the rail and the *Library sidebar* paint it at once. It is saved in `config.toml` under `[library_icons]`, and a Reset UI State does not clear it. An aggregate destination takes one choice, saved under the identity of its lead library. It is not a *Panel*, and it is not the Queue panel's 72 px collapsed rail, not the *Library sidebar*, and not the *Letter rail*.
+_Avoid_: rail (bare — the Queue panel's collapsed rail, or the *Letter rail*), nav bar, navigation bar, sidebar (bare — the *Library sidebar*), section menu, tab strip
+
+### Library sidebar
+The GUI Client's 240 px column of library destinations at the right edge of the Library column, which the Wide arrangement paints while no Hero pane shows. It lists every presented library destination in catalog order with its own mark and its full name, marks the active destination current, and scrolls vertically when its destinations exceed its height. A Service that presents more than one destination takes a non-selectable Service heading over its rows, and a Service that presents one paints the row alone, separated from a headed group above it. A press opens that destination. It pins nothing: a right press changes no order, and a saved rail pin does not reorder it. It shows in no other place: not while a Hero pane is open or collapsed, not in Narrow or Mini, and not on the Playlists, Ebook Reader, or Settings screens. On the Snapcast screen it takes the same place. It is not a *Panel*, not the *Navigation rail*, and not the *Settings screen*'s section sidebar.
+_Avoid_: sidebar (bare — the Settings screen has one), library tab strip, Hero rail, nav bar, section menu
 
 ### Panel host
 The GUI Client's in-process panel host: pinwin's proxy, linked through pinwin's `embed` library, running on one thread in the `mbv` process ([ADR 0045](docs/adr/0045-the-gui-hosts-pinwin-in-its-own-process.md)). It docks the Pinned window and applies its width, edge, gutters, reserve mode, and focus accent. It is not the external `pinwin` program.
@@ -552,8 +556,8 @@ The closed title-reveal policy of one media list. `Always` paints the full title
 _Avoid_: hidden title, hover title, selected-only title, marquee mode
 
 ### Tab panel
-The root-composed Panel that paints tab selection and overflow controls for the Library column. It owns their hit geometry.
-_Avoid_: tab bar
+Retired. The top bar paints no destination tab strip and no overflow control, and the root composes no panel for one. The *Library sidebar* lists the destinations in Wide, and the right *Navigation rail* lists them in the other arrangements.
+_Avoid_: tab bar, library tab strip
 
 ### Status bar panel
 The root-composed Panel that paints the status row.
@@ -603,7 +607,7 @@ A *GUI Library panel* destination that presents two or more visible libraries of
 _Avoid_: merged library, combined tab, library group, group tab
 
 ### Member library
-One library in an *Aggregate destination*. The *Collection dropdown* lists the member libraries in place of groups, and the destination's list is the union of the checked members' content. In a Music aggregate destination each member's rows paint under its own *Collection row*. Each member keeps its own core library tab and saved *Library position*, keyed by its library ID. Only the lead presents a GUI destination tab: a non-lead member has no tab in the GUI tab strip. It is not a *Mark*, and not a member row of a group.
+One library in an *Aggregate destination*. The *Collection dropdown* lists the member libraries in place of groups, and the destination's list is the union of the checked members' content. In a Music aggregate destination each member's rows paint under its own *Collection row*. Each member keeps its own core library tab and saved *Library position*, keyed by its library ID. Only the lead presents a GUI destination: a non-lead member has no entry in the *Library sidebar* and no section in the *Navigation rail*. It is not a *Mark*, and not a member row of a group.
 _Avoid_: aggregated library, child library, sub-library, member (bare)
 
 ### Collection dropdown
@@ -690,8 +694,8 @@ The artist page's header for one album section. It paints the album's name, then
 _Avoid_: album label, album chip, album row
 
 ### Hero pane
-The fixed `#1e2326` slot `BgDim` dark sheet that holds the hero. In Wide it is the pane at the right edge of the Library panel, after the list. It is the container surface itself, apart from what paints inside it. The sheet is fixed in both focus states. It does not lighten with the focus bit of the panel. It is the same dark chrome that the Library Hero overlay paints when it shows the same hero over a non-Wide browser.
-_Avoid_: recessed box, hero panel, detail panel
+The fixed `#1e2326` slot `BgDim` dark sheet that holds the hero. In Wide it is the pane after the list, and the 52 px right *Navigation rail* follows it at the Library column's right edge. It shows only while the active destination carries a hero: with none, the pane and its divider are absent and the *Library sidebar* takes that edge. Its footer band carries the collapse control that hides it to that rail, whose floor then carries the expand control. It scrolls on its own. It is the container surface itself, apart from what paints inside it. The sheet is fixed in both focus states. It does not lighten with the focus bit of the panel. It is the same dark chrome that the Library Hero overlay paints when it shows the same hero over a non-Wide browser.
+_Avoid_: recessed box, hero panel, detail panel, Hero rail
 
 ### Main content box
 The `#272e33` `Surface::MainContentBox` resting slot `Bg0` inset in a Hero pane or Library Hero overlay. It holds kind-dependent body content at one shared padding value. It holds overview text and, for a Movie in the Wide Hero pane, the Cast and crew table in the same box. It differs from the fixed dark Hero pane sheet it sits in. The pane is the outer container fill. The box is the inner content inset.
