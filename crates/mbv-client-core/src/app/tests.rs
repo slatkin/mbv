@@ -46,6 +46,14 @@ mod library_position;
 #[cfg(test)]
 mod named_queues;
 #[cfg(test)]
+mod opds_browse;
+#[cfg(test)]
+mod opds_reading;
+#[cfg(test)]
+mod opds_setup;
+#[cfg(test)]
+mod opds_startup;
+#[cfg(test)]
 mod output_handoff;
 #[cfg(test)]
 mod peer_hand_off;

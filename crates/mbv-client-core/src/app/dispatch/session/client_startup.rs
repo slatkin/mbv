@@ -96,6 +96,22 @@ impl App {
             self.setup.subsonic_startup_request = None;
             self.stop_service_worker(Service::Subsonic);
         }
+        // OPDS starts after the first frame too, with one root-feed fetch
+        // (change `add-opds-ebook-reader`, task 5.1). Its state never gates
+        // another Service's startup: the window opens whatever it answers. A
+        // disabled Service starts nothing and reports Disabled with its setup
+        // and credential kept.
+        if config.service_enabled(Service::Opds) {
+            if let Some(request) = self.setup.opds_startup_request.take() {
+                self.setup.opds_startup_rx = Some(service_startup::start_opds_startup(
+                    request.config,
+                    request.generation,
+                ));
+            }
+        } else {
+            self.setup.opds_startup_request = None;
+            self.stop_service_worker(Service::Opds);
+        }
 
         // Auto-fetch configured feeds asynchronously so the Feeds tab and the
         // Home "Feeds" pill are populated shortly after startup instead of

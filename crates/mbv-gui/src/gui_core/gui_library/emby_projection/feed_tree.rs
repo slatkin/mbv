@@ -201,10 +201,7 @@ fn list_header(label: Option<&str>) -> GuiListHeaderFrame {
         layout: None,
         columns: Vec::new(),
         choices: Vec::new(),
-        filter: Some(GuiListFilterFrame {
-            placeholder: FILTER_TEXT.to_owned(),
-            label: FILTER_TEXT.to_owned(),
-        }),
+        filter: Some(GuiListFilterFrame::local(FILTER_TEXT, FILTER_TEXT)),
         refresh: GuiListRefreshFrame::Idle,
         view_switch: None,
     }

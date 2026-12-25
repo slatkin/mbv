@@ -1,6 +1,7 @@
 use mbv_audiobookshelf::AudiobookshelfUser;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_emby::EmbyClient;
+use mbv_opds::{KosyncStatus, OpdsClient};
 use mbv_snapcast::{Coalesced, PendingRequest, RpcRequests, SnapState, SnapcastSender};
 use mbv_subsonic::{MusicFolder, SubsonicClient};
 use std::sync::mpsc;
@@ -240,8 +241,105 @@ impl SubsonicRuntime {
     }
 }
 
-/// The concrete Snapcast runtime (change `add-snapcast-service`, design D3).
-/// Snapcast is unauthenticated, so its state is never `NeedsAuthentication`,
+/// What a validated or started OPDS connection hands the runtime: the client
+/// the attempt built from the setup's values, and whether that server answered
+/// the `KOSync` probe (change `add-opds-ebook-reader`, design D3).
+pub(in crate::app) struct OpdsConnection {
+    pub(in crate::app) client: OpdsClient,
+    pub(in crate::app) kosync: KosyncStatus,
+}
+
+/// Runtime-only OPDS availability and whether the committed server answers
+/// `KOSync` (change `add-opds-ebook-reader`, design D3). The password never
+/// lives here: the client of the committed setup carries it, and the OPDS
+/// secret file is its only store.
+pub(in crate::app) struct OpdsRuntime {
+    pub(in crate::app) gate: SetupGate<OpdsClient>,
+    /// Whether the committed server answers the `KOSync` probe. A setup that
+    /// validates or starts reports what its own probe answered; a removal or a
+    /// failed attempt reports [`KosyncStatus::Unavailable`], because no
+    /// committed connection is left to sync against.
+    pub(in crate::app) kosync: KosyncStatus,
+}
+
+impl OpdsRuntime {
+    #[must_use]
+    pub fn new(configured: bool) -> Self {
+        Self::with_credential(configured, true)
+    }
+
+    /// A runtime for a Service whose saved setup is `configured` and whose
+    /// credential is stored (`credential_present`).
+    #[must_use]
+    pub fn with_credential(configured: bool, credential_present: bool) -> Self {
+        Self {
+            gate: SetupGate::with_credential(configured, credential_present),
+            kosync: KosyncStatus::Unavailable,
+        }
+    }
+
+    #[must_use]
+    pub const fn generation(&self) -> SetupGeneration {
+        self.gate.generation()
+    }
+
+    pub(crate) fn begin_setup(&mut self) -> SetupGeneration {
+        self.gate.begin_setup()
+    }
+
+    #[must_use]
+    pub fn accepts(&self, generation: SetupGeneration) -> bool {
+        self.gate.accepts(generation)
+    }
+
+    pub fn complete(&mut self, generation: SetupGeneration, state: ServiceState) -> bool {
+        self.gate.complete(generation, state)
+    }
+
+    /// Commit what a finished setup carries: the client the attempt built and
+    /// the `KOSync` answer its probe gave.
+    pub(crate) fn commit_ready(
+        &mut self,
+        generation: SetupGeneration,
+        connection: OpdsConnection,
+    ) -> bool {
+        if !self.gate.commit_ready(generation, connection.client) {
+            return false;
+        }
+        self.kosync = connection.kosync;
+        true
+    }
+
+    /// Abandon an attempt: refuse every later completion of it and report the
+    /// state the user's action leaves. The `KOSync` answer goes with it.
+    pub fn cancel_setup(&mut self, generation: SetupGeneration, state: ServiceState) -> bool {
+        self.kosync = KosyncStatus::Unavailable;
+        self.gate.cancel_setup(generation, state)
+    }
+
+    /// Removal invalidates every in-flight completion, drops the committed
+    /// client, and forgets the server's `KOSync` answer.
+    pub(crate) fn remove_setup(&mut self) -> SetupGeneration {
+        self.kosync = KosyncStatus::Unavailable;
+        self.gate.remove_setup()
+    }
+}
+
+/// `Debug` is hand-written because [`OpdsClient`] holds a TLS agent the derive
+/// cannot print; the state, the generation, and whether a client is committed
+/// are the useful summary.
+impl std::fmt::Debug for OpdsRuntime {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OpdsRuntime")
+            .field("state", &self.gate.state)
+            .field("generation", &self.gate.generation())
+            .field("client_committed", &self.gate.committed.is_some())
+            .field("kosync", &self.kosync)
+            .finish()
+    }
+}
+
+/// The concrete Snapcast runtime (change `add-snapcast-service`, design D3)./// Snapcast is unauthenticated, so its state is never `NeedsAuthentication`,
 /// and its setup commits no payload. The worker starts only through setup or
 /// startup, so `sender` stays `None` until then; `event_tx` is cloned into the
 /// worker at its start and `event_rx` drains on the Client tick. `snap_state`

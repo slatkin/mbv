@@ -75,6 +75,18 @@ impl MockHttp {
         self.push(Scripted::Respond(Self::response(status, body)));
     }
 
+    /// Queue a redirect answer to `location`, the shape a server behind a
+    /// reverse proxy sends when it moves a path: a status, an empty body, and
+    /// the target as `Location`.
+    pub fn respond_redirect(&self, status: u16, location: &str) {
+        self.push(Scripted::Respond(format!(
+            "HTTP/1.1 {status} Redirect\r\n\
+             Location: {location}\r\n\
+             Content-Length: 0\r\n\
+             Connection: close\r\n\r\n"
+        )));
+    }
+
     /// Queue `count` responses with the given status and body: the scripted
     /// answer for the several requests that read one unchanging catalog in
     /// any interleaving, so the script covers whichever order they arrive in.

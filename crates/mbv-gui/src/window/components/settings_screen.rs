@@ -61,6 +61,7 @@ pub(crate) fn section_label(section: GuiSettingsSection) -> &'static str {
         GuiSettingsSection::ServiceEmby => "Emby",
         GuiSettingsSection::ServiceAudiobookshelf => "Audiobookshelf",
         GuiSettingsSection::ServiceSubsonic => "Subsonic",
+        GuiSettingsSection::ServiceOpds => "OPDS",
         GuiSettingsSection::ServiceFeeds => "Feeds",
         GuiSettingsSection::ServiceSnapcast => "Snapcast",
         GuiSettingsSection::Playback => "Playback",
@@ -84,6 +85,7 @@ pub(crate) fn section_wire(section: GuiSettingsSection) -> &'static str {
         GuiSettingsSection::ServiceEmby => "service-emby",
         GuiSettingsSection::ServiceAudiobookshelf => "service-audiobookshelf",
         GuiSettingsSection::ServiceSubsonic => "service-subsonic",
+        GuiSettingsSection::ServiceOpds => "service-opds",
         GuiSettingsSection::ServiceFeeds => "service-feeds",
         GuiSettingsSection::ServiceSnapcast => "service-snapcast",
         GuiSettingsSection::Playback => "playback",
@@ -455,7 +457,8 @@ fn content_pane(frame: &GuiSettingsFrame) -> Element {
         GuiSettingsContent::Library { .. } => rsx! { SettingsLibrary {} },
         GuiSettingsContent::ServiceEmby { .. }
         | GuiSettingsContent::ServiceAudiobookshelf { .. }
-        | GuiSettingsContent::ServiceSubsonic { .. } => rsx! { SettingsServicePage {} },
+        | GuiSettingsContent::ServiceSubsonic { .. }
+        | GuiSettingsContent::ServiceOpds { .. } => rsx! { SettingsServicePage {} },
         GuiSettingsContent::ServiceFeeds { .. } => rsx! { SettingsFeeds {} },
         GuiSettingsContent::Keys { .. } => rsx! { SettingsKeys {} },
         GuiSettingsContent::ServiceSnapcast { .. } => rsx! { SettingsSnapcast {} },

@@ -11,9 +11,10 @@ use mbv_ui_model::settings::SettingsDestination;
 /// tests read them: the form's own values, its busy bit, the progress text of
 /// the attempt that runs, and the required check's refusal. The field count is
 /// the form's own (four for Emby, two for Audiobookshelf, four for
-/// Subsonic), so the type keeps each Service's shape rather than a length any
-/// caller could index past. No result crosses it: a Save's or Test's outcome
-/// is a toast (change `unify-service-setup-lifecycle`, design D5).
+/// Subsonic, three for OPDS), so the type keeps each Service's shape rather
+/// than a length any caller could index past. No result crosses it: a Save's or
+/// Test's outcome is a toast (change `unify-service-setup-lifecycle`, design
+/// D5).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SetupFormDraft {
     Emby {
@@ -36,6 +37,19 @@ pub enum SetupFormDraft {
     },
     Subsonic {
         fields: [String; 4],
+        busy: bool,
+        /// The progress text of the attempt that runs, `None` for none.
+        running: Option<String>,
+        /// The required check's refusal, naming the field it paints under
+        /// (design D11).
+        refusal: Option<FormRefusal>,
+    },
+    /// The OPDS setup form (change `add-opds-ebook-reader`, design D3): the
+    /// server URL, the username, and the password, in the form's own order. The
+    /// password field fills empty from the committed record and never fills
+    /// from a frame.
+    Opds {
+        fields: [String; 3],
         busy: bool,
         /// The progress text of the attempt that runs, `None` for none.
         running: Option<String>,
@@ -182,6 +196,55 @@ impl App {
     #[must_use]
     pub fn emby_setup_saved_count(&self) -> u64 {
         self.setup.emby_saved_count
+    }
+
+    /// The committed OPDS setup facts, as
+    /// [`Self::subsonic_setup_committed`] is for Subsonic (change
+    /// `add-opds-ebook-reader`, design D3). An unconfigured catalog carries
+    /// empty fields, and its credential is the OPDS secret file rather than a
+    /// Service secret, because the catalog names no playback Service kind.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the configuration lock is poisoned, as every core reader
+    /// of it already does.
+    #[must_use]
+    pub fn opds_setup_committed(&self) -> ServiceSetupCommitted {
+        let config = self.config.lock().unwrap();
+        let setup = config.opds_setup.as_ref();
+        ServiceSetupCommitted {
+            server_url: setup.map_or_else(String::new, |setup| setup.server_url.clone()),
+            configured: self.opds_runtime.gate.state
+                != mbv_core::service_runtime::ServiceState::NotConfigured,
+            username: setup.map_or_else(String::new, |setup| setup.username.clone()),
+            credential_present: mbv_config::opds_secret_path().is_file(),
+        }
+    }
+
+    /// OPDS's count, as [`Self::emby_setup_saved_count`] is Emby's.
+    #[must_use]
+    pub fn opds_setup_saved_count(&self) -> u64 {
+        self.setup.opds_saved_count
+    }
+
+    /// The OPDS setup form's draft, while Settings shows one.
+    #[must_use]
+    pub fn opds_setup_draft(&self) -> Option<SetupFormDraft> {
+        self.setup
+            .opds_setup_form
+            .as_ref()
+            .map(|form| SetupFormDraft::Opds {
+                fields: form.fields.clone(),
+                busy: form.busy,
+                running: form.running.clone(),
+                refusal: form.refusal.clone(),
+            })
+    }
+
+    /// The mounted OPDS setup form, while Settings shows it.
+    #[must_use]
+    pub fn opds_setup_form_present(&self) -> bool {
+        self.setup.opds_setup_form.is_some()
     }
 
     /// Audiobookshelf's count, as [`Self::emby_setup_saved_count`] is Emby's.

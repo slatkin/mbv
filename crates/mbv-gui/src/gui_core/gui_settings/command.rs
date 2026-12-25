@@ -19,12 +19,14 @@ use crate::gui_core::gui_library::GuiLibraryIcon;
 /// One Service whose setup form a command carries (change
 /// `unify-service-setup-lifecycle`, design D2): the Emby form, the
 /// Audiobookshelf form, the Subsonic form (change `add-subsonic-service`,
-/// design D9), or the Snapcast form.
+/// design D9), the OPDS form (change `add-opds-ebook-reader`, design D3), or
+/// the Snapcast form.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuiSetupService {
     Emby,
     Audiobookshelf,
     Subsonic,
+    Opds,
     Snapcast,
 }
 
@@ -150,6 +152,11 @@ pub enum GuiSettingsCommand {
     /// its play-here preference with the Snapclient overrides, as
     /// [`SnapcastSettingsCommand`] names them.
     Snapcast(SnapcastSettingsCommand),
+    /// Raise the OPDS removal confirmation (change `add-opds-ebook-reader`,
+    /// design D3): the page's Remove button. The catalog has no
+    /// `ServiceActionIntent` row, and its removal asks
+    /// `ConfirmAction::RemoveOpds`, so the page names the request here.
+    RemoveOpds,
     /// Start a feed add (row 5.3).
     FeedAdd {
         name: String,
@@ -270,6 +277,7 @@ impl GuiCore {
             GuiSettingsCommand::Snapcast(command) => {
                 self.apply_gui_settings_snapcast_command(command);
             }
+            GuiSettingsCommand::RemoveOpds => self.app.request_opds_removal(),
             GuiSettingsCommand::FeedAdd { name, url, kind } => {
                 self.apply_gui_settings_feed_add(&name, &url, kind);
             }

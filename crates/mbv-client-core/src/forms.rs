@@ -231,6 +231,17 @@ pub const SUBSONIC_SETUP_RULES: [FormFieldRule; 4] = [
 /// D2).
 pub const SUBSONIC_LAYOUT_FIELD: &str = "subsonicLayout";
 
+/// The OPDS setup form's fields, in paint order: the server URL, the
+/// username, and the password, which a saved credential covers while the
+/// connection is unchanged (change `add-opds-ebook-reader`, design D3). The
+/// catalog has no Library layout, so the form holds the three Subsonic fields
+/// minus its pick.
+pub const OPDS_SETUP_RULES: [FormFieldRule; 3] = [
+    FormFieldRule::new(SERVER_URL_FIELD, "Server URL", Requirement::Required),
+    FormFieldRule::new(USERNAME_FIELD, "Username", Requirement::Required),
+    FormFieldRule::new("password", "Password", Requirement::RequiredUnlessSaved),
+];
+
 /// The layout value that names the grouped shape, `levels`
 /// `["group", "album"]`, which is the default: one group per top-level folder,
 /// then its albums. The Emby and Subsonic forms' Library layout picks share the

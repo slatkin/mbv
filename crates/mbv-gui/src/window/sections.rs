@@ -28,6 +28,7 @@ use crate::bridge::frame::playback::{
     GuiPlayerControls, GuiQueuePlayback, GuiTransportAvailability,
 };
 use crate::bridge::frame::queue::{GuiQueue, GuiQueueHeaderFacts, GuiQueueSummary};
+use crate::bridge::frame::reader::GuiReaderFrame;
 use crate::bridge::frame::settings::GuiSettingsFrame;
 use crate::bridge::frame::snapcast::GuiSnapcastFrame;
 use crate::bridge::frame::speaker::GuiSpeakerControl;
@@ -95,6 +96,10 @@ pub struct Sections {
     /// the top bar's Connect-to-Snapserver toggle read it, as the one handle
     /// every reader clones.
     pub snapcast: Signal<SectionRef<GuiSnapcastFrame>>,
+    /// The reader's own section (change `add-opds-ebook-reader`, design D4):
+    /// the book the reader has open and the `[reader]` settings it paints
+    /// with, `None` while the window has opened no book.
+    pub reader: Signal<Option<SectionRef<GuiReaderFrame>>>,
     /// Every GUI list's marks but the Queue's: the rows a Ctrl or Shift press
     /// and a drag box picked. A list viewport reads it to paint the marked
     /// fill; the Queue carries its own marks inside its own frame.
@@ -137,6 +142,7 @@ struct Held {
     settings: Option<u64>,
     playlists: Option<u64>,
     snapcast: Option<u64>,
+    reader: Option<u64>,
     marks: Option<u64>,
 }
 
@@ -189,6 +195,7 @@ impl Sections {
             settings: Signal::new(None),
             playlists: Signal::new(None),
             snapcast: Signal::new(SectionRef::new(fresh_snapcast())),
+            reader: Signal::new(None),
             marks: Signal::new(GuiMarksFrame::default()),
             connected: Signal::new(false),
             held: Signal::new(Held::default()),
@@ -228,6 +235,7 @@ impl Sections {
             settings,
             playlists,
             snapcast,
+            reader,
             marks,
             playhead: _playhead,
         } = batch;
@@ -275,6 +283,12 @@ impl Sections {
             &mut held.snapcast,
             self.snapcast,
             SectionRef::new,
+        );
+        write_shared(
+            reader.as_ref(),
+            &mut held.reader,
+            self.reader,
+            shared_option,
         );
         write(marks.as_ref(), &mut held.marks, self.marks);
     }

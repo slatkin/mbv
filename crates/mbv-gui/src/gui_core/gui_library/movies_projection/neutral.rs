@@ -109,10 +109,7 @@ fn list_header(tree: &GuiMoviesTree, label: Option<&str>) -> GuiListHeaderFrame 
             .into_iter()
             .collect(),
         view_switch: Some(view_switch(GuiMoviesViewMode::Grouped)),
-        filter: Some(GuiListFilterFrame {
-            placeholder,
-            label: "Filter movies".to_owned(),
-        }),
+        filter: Some(GuiListFilterFrame::local(placeholder, "Filter movies")),
         refresh: GuiListRefreshFrame::Idle,
     }
 }

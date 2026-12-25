@@ -22,7 +22,7 @@ use self::feeds::GuiSettingsFeed;
 use self::keys::{GuiSettingsKeyRefusal, GuiSettingsKeyRow};
 use self::library::{GuiSettingsLibraryIcon, GuiSettingsRoute, GuiSettingsRouteDevice};
 use self::rows::GuiSettingRow;
-use self::services::{GuiSettingsSetup, GuiSettingsSnapcast, SavedSetup};
+use self::services::{GuiSettingsKosync, GuiSettingsSetup, GuiSettingsSnapcast, SavedSetup};
 
 /// The Settings screen's section value (design D9). `None` while the screen is
 /// closed.
@@ -86,6 +86,8 @@ pub enum GuiSettingsSection {
     /// The Subsonic Service's own page (change `add-subsonic-service`, design
     /// D9).
     ServiceSubsonic,
+    /// The OPDS catalog's own page (change `add-opds-ebook-reader`, design D3).
+    ServiceOpds,
     ServiceFeeds,
     ServiceSnapcast,
     Playback,
@@ -106,6 +108,7 @@ impl From<CoreSettingsSection> for GuiSettingsSection {
             CoreSettingsSection::ServiceEmby => Self::ServiceEmby,
             CoreSettingsSection::ServiceAudiobookshelf => Self::ServiceAudiobookshelf,
             CoreSettingsSection::ServiceSubsonic => Self::ServiceSubsonic,
+            CoreSettingsSection::ServiceOpds => Self::ServiceOpds,
             CoreSettingsSection::ServiceFeeds => Self::ServiceFeeds,
             CoreSettingsSection::ServiceSnapcast => Self::ServiceSnapcast,
             CoreSettingsSection::Playback => Self::Playback,
@@ -128,6 +131,7 @@ impl From<GuiSettingsSection> for CoreSettingsSection {
             GuiSettingsSection::ServiceEmby => Self::ServiceEmby,
             GuiSettingsSection::ServiceAudiobookshelf => Self::ServiceAudiobookshelf,
             GuiSettingsSection::ServiceSubsonic => Self::ServiceSubsonic,
+            GuiSettingsSection::ServiceOpds => Self::ServiceOpds,
             GuiSettingsSection::ServiceFeeds => Self::ServiceFeeds,
             GuiSettingsSection::ServiceSnapcast => Self::ServiceSnapcast,
             GuiSettingsSection::Playback => Self::Playback,
@@ -187,6 +191,15 @@ pub enum GuiSettingsContent {
     ServiceSubsonic {
         state: String,
         setup: GuiSettingsSetup,
+    },
+    /// The OPDS page (change `add-opds-ebook-reader`, design D3): the
+    /// catalog's state, its connection form's facts, and whether its server
+    /// answers `KOSync`. The form never carries a password, and the typed one
+    /// stays in the window and the core.
+    ServiceOpds {
+        state: String,
+        setup: GuiSettingsSetup,
+        kosync: GuiSettingsKosync,
     },
     /// The Feeds page (design D5): the Service's state, the feed
     /// subscriptions, whether an add is in flight, and the Service's enabled
@@ -253,6 +266,41 @@ impl GuiSettingsContent {
         }
     }
 
+    /// The OPDS page's connection form's facts (change
+    /// `add-opds-ebook-reader`, design D3), as [`Self::emby_setup`] is for
+    /// Emby.
+    #[must_use]
+    pub fn opds_setup(&self) -> &GuiSettingsSetup {
+        match self {
+            Self::ServiceOpds { setup, .. } => setup,
+            _ => &EMPTY_SETUP,
+        }
+    }
+
+    /// The OPDS page's `KOSync` indicator, or the unavailable fact for a
+    /// section that paints none.
+    #[must_use]
+    pub fn opds_kosync(&self) -> GuiSettingsKosync {
+        match self {
+            Self::ServiceOpds { kosync, .. } => *kosync,
+            _ => GuiSettingsKosync::Unavailable,
+        }
+    }
+
+    /// Whether the OPDS page paints its `KOSync` indicator (change
+    /// `add-opds-ebook-reader`, design D3): the page reports a detected answer
+    /// while the catalog is Ready, because only a committed connection is
+    /// probed.
+    #[must_use]
+    pub fn opds_ready(&self) -> bool {
+        match self {
+            Self::ServiceOpds { state, .. } => {
+                state == mbv_core::service_runtime::ServiceState::Ready.label()
+            }
+            _ => false,
+        }
+    }
+
     /// The Snapcast page's card's facts, or an empty stand-in for a section
     /// that carries none: no saved setup, no typed values.
     #[must_use]
@@ -297,6 +345,7 @@ impl GuiSettingsContent {
             CoreSettingsSection::ServiceEmby => Self::service_emby(core),
             CoreSettingsSection::ServiceAudiobookshelf => Self::service_audiobookshelf(core),
             CoreSettingsSection::ServiceSubsonic => Self::service_subsonic(core),
+            CoreSettingsSection::ServiceOpds => Self::service_opds(core),
             CoreSettingsSection::ServiceFeeds => Self::service_feeds(core),
             CoreSettingsSection::ServiceSnapcast => Self::service_snapcast(core),
             CoreSettingsSection::Playback => Self::playback(core),
@@ -380,6 +429,18 @@ impl GuiSettingsContent {
         Self::ServiceSubsonic {
             state: row.state.to_owned(),
             setup: GuiSettingsSetup::page(&core.gui_settings_subsonic_setup(), row.enabled),
+        }
+    }
+
+    /// The OPDS page's content (change `add-opds-ebook-reader`, design D3), as
+    /// [`Self::service_subsonic`] is for Subsonic, with the catalog's `KOSync`
+    /// answer beside its state.
+    fn service_opds(core: &GuiCore) -> Self {
+        let projection = core.gui_settings_opds();
+        Self::ServiceOpds {
+            state: projection.state.to_owned(),
+            setup: GuiSettingsSetup::page(&projection.setup, projection.enabled),
+            kosync: projection.kosync.into(),
         }
     }
 

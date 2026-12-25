@@ -119,8 +119,9 @@ fn an_open_f2_section_carries_its_rows_with_values() {
 /// The sidebar projection groups the Service pages under Services (the spec's
 /// *The sidebar groups the Service pages under Services*): the Service pages
 /// follow the group's first row — Subsonic between Audiobookshelf and Feeds
-/// (change `add-subsonic-service`, design D9) — each names Services as its
-/// parent, and no Service page is listed outside that group.
+/// (change `add-subsonic-service`, design D9), and OPDS between Subsonic and
+/// Feeds (change `add-opds-ebook-reader`, design D3) — each names Services as
+/// its parent, and no Service page is listed outside that group.
 #[test]
 fn the_sidebar_projects_the_service_pages_under_services() {
     let mut app = mbv_client_core::stub_app_with_queue(0);
@@ -137,11 +138,12 @@ fn the_sidebar_projects_the_service_pages_under_services() {
         .collect();
 
     assert_eq!(
-        &grouped[..5],
+        &grouped[..6],
         &[
             (Wire::ServiceEmby, Some(Wire::Services)),
             (Wire::ServiceAudiobookshelf, Some(Wire::Services)),
             (Wire::ServiceSubsonic, Some(Wire::Services)),
+            (Wire::ServiceOpds, Some(Wire::Services)),
             (Wire::ServiceFeeds, Some(Wire::Services)),
             (Wire::ServiceSnapcast, Some(Wire::Services)),
         ]
@@ -151,8 +153,8 @@ fn the_sidebar_projects_the_service_pages_under_services() {
             .iter()
             .filter(|(_, parent)| parent.is_some())
             .count(),
-        5,
-        "the five Service pages are listed once, under Services"
+        6,
+        "the six Service pages are listed once, under Services"
     );
     assert!(
         !grouped

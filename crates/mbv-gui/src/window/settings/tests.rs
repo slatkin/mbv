@@ -33,6 +33,7 @@ mod feeds;
 mod fill;
 mod keys;
 mod library_icons;
+mod opds;
 mod pin;
 mod rows;
 mod services;

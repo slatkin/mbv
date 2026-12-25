@@ -372,6 +372,12 @@ pub struct GuiClientState {
     pub(crate) pending_find: Option<crate::gui_core::gui_library::find::PendingFind>,
     /// Settled row reveal request carried on the matching destination's list frame.
     pub(crate) active_list_reveal: Option<crate::gui_core::gui_library::find::ActiveListReveal>,
+    /// The format the Book Hero's selector picked, as the book's stable entry
+    /// id and the format the Read action opens (change
+    /// `add-opds-ebook-reader`, design D4). `None` while the reader named no
+    /// format, so each book keeps its own highest-priority acquisition as the
+    /// pick. Session state: nothing saves it.
+    pub(crate) opds_formats: Option<(String, mbv_opds::BookFormat)>,
 }
 
 impl std::fmt::Debug for GuiClientState {
@@ -495,7 +501,27 @@ impl GuiClientState {
             find_clear_filter_id: 0,
             pending_find: None,
             active_list_reveal: None,
+            opds_formats: None,
         }
+    }
+
+    /// The format the Book Hero's selector holds for the book `id` (change
+    /// `add-opds-ebook-reader`, design D4), `None` while no press named one, so
+    /// each book keeps its highest-priority acquisition as the pick.
+    #[must_use]
+    pub(crate) fn opds_picked_format(&self, id: &str) -> Option<mbv_opds::BookFormat> {
+        self.opds_formats
+            .as_ref()
+            .filter(|(picked, _)| picked == id)
+            .map(|(_, format)| *format)
+    }
+
+    /// Pick the format the Book Hero's Read action opens (change
+    /// `add-opds-ebook-reader`, design D4): one book's pick, so the selector
+    /// paints what the last press named and a switcher of books never carries
+    /// one book's format to another.
+    pub(crate) fn set_opds_format(&mut self, id: &str, format: mbv_opds::BookFormat) {
+        self.opds_formats = Some((id.to_owned(), format));
     }
 
     /// Whether an overlay holds the GUI Client's keyboard (the row menu, a

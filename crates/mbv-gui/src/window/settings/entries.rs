@@ -24,8 +24,8 @@ use crate::gui_core::GuiLibraryIcon;
 use mbv_ui_model::output_priority::{OutputDeviceId, OutputPriorityCard};
 
 use mbv_client_core::forms::{
-    AUDIOBOOKSHELF_SETUP_RULES, EMBY_SETUP_RULES, FormFieldRule, Requirement, SNAPCAST_SETUP_RULES,
-    SUBSONIC_SETUP_RULES,
+    AUDIOBOOKSHELF_SETUP_RULES, EMBY_SETUP_RULES, FormFieldRule, OPDS_SETUP_RULES, Requirement,
+    SNAPCAST_SETUP_RULES, SUBSONIC_SETUP_RULES,
 };
 
 use super::service_setup::{FOOTER_ACTIONS, FooterAction, SetupCard, snapcast_field_names};
@@ -61,6 +61,7 @@ pub mod entry_id {
             GuiServiceEntry::Emby => "emby",
             GuiServiceEntry::Audiobookshelf => "audiobookshelf",
             GuiServiceEntry::Subsonic => "subsonic",
+            GuiServiceEntry::Opds => "opds",
             GuiServiceEntry::Feeds => "feeds",
             GuiServiceEntry::Snapcast => "snapcast",
         }
@@ -449,6 +450,14 @@ pub fn settings_entries(
             let rest =
                 connection_page_entries(SetupCard::Subsonic, &SUBSONIC_SETUP_RULES, setup.enabled);
             service_page_entries(GuiServiceEntry::Subsonic, setup.enabled, rest)
+        }
+        // The OPDS page paints the one connection card (change
+        // `add-opds-ebook-reader`, design D3): the catalog's Enable row, its
+        // three fields, its footer, and the `KOSync` line — which is no stop,
+        // because it takes no input.
+        GuiSettingsContent::ServiceOpds { setup, .. } => {
+            let rest = connection_page_entries(SetupCard::Opds, &OPDS_SETUP_RULES, setup.enabled);
+            service_page_entries(GuiServiceEntry::Opds, setup.enabled, rest)
         }
         // The Snapcast page paints its Enable row, then its Snapclient
         // preference well while it has a saved setup, then its setup well,

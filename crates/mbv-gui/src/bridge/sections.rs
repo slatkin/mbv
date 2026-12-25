@@ -16,6 +16,7 @@ use super::frame::marks::GuiMarksFrame;
 use super::frame::overlay::GuiOverlayFrame;
 use super::frame::playback::{GuiPlayhead, GuiQueuePlayback};
 use super::frame::queue::{GuiQueue, GuiQueueSummary};
+use super::frame::reader::GuiReaderFrame;
 use super::frame::settings::GuiSettingsFrame;
 use super::frame::snapcast::GuiSnapcastFrame;
 use super::frame::speaker::GuiSpeakerControl;
@@ -84,6 +85,10 @@ pub struct GuiSectionBatch {
     /// Every GUI list's marks but the Queue's: the rows a Ctrl or Shift press
     /// and a drag box picked. The Queue carries its own marks inside `queue`.
     pub marks: Option<GuiSection<GuiMarksFrame>>,
+    /// The reader's own section (change `add-opds-ebook-reader`, design D4):
+    /// the book the reader has open and the `[reader]` settings it paints
+    /// with, `null` while the window has opened no book.
+    pub reader: Option<GuiSection<Option<GuiReaderFrame>>>,
     /// The playhead anchor (design D5): the position, runtime, paused state,
     /// and active slot at the send, from which the window predicts the
     /// position until the next anchor. The core sends one only on the anchor

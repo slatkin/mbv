@@ -83,18 +83,14 @@ impl GuiCore {
             GuiLibraryCommand::CollectionAll { target } => {
                 self.apply_collection(&target, CollectionOp::All);
             }
-            GuiLibraryCommand::ListSort { target, sort } => {
-                self.apply_gui_list_sort(target, sort);
-            }
+            GuiLibraryCommand::ListSort { target, sort } => self.apply_gui_list_sort(target, sort),
             GuiLibraryCommand::ListLayout { target, layout } => {
                 self.apply_gui_list_layout(target, layout);
             }
             GuiLibraryCommand::SetFavourite { item_id, favourite } => {
                 self.set_gui_favourite(item_id, favourite);
             }
-            GuiLibraryCommand::ShowDetail { item_id } => {
-                self.show_gui_library_detail(&item_id);
-            }
+            GuiLibraryCommand::ShowDetail { item_id } => self.show_gui_library_detail(&item_id),
             GuiLibraryCommand::ShowAlbum { dest, album_id } => {
                 self.show_gui_music_album(dest, &album_id);
             }
@@ -117,18 +113,14 @@ impl GuiCore {
             GuiLibraryCommand::AddToQueue { item_id, at } => {
                 self.add_gui_library_item_to_queue(&item_id, at);
             }
-            GuiLibraryCommand::PlayMusic { dest, target } => {
-                self.play_gui_music_row(dest, &target);
-            }
+            GuiLibraryCommand::PlayMusic { dest, target } => self.play_gui_music_row(dest, &target),
             GuiLibraryCommand::EnqueueMusic { dest, target, at } => {
                 self.add_gui_music_row_to_queue(dest, &target, at);
             }
             GuiLibraryCommand::ShuffleArtist { dest, album_ids } => {
                 self.play_gui_artist(dest, &album_ids, true);
             }
-            GuiLibraryCommand::ShowArtist { dest, pick } => {
-                self.show_gui_artist_page(dest, pick);
-            }
+            GuiLibraryCommand::ShowArtist { dest, pick } => self.show_gui_artist_page(dest, pick),
             GuiLibraryCommand::PlayArtist { dest, album_ids } => {
                 self.play_gui_artist(dest, &album_ids, false);
             }
@@ -161,8 +153,7 @@ impl GuiCore {
             // design D5) pins or unpins one section.
             GuiLibraryCommand::ToggleRailPin { pin } => self.gui.rail_pins.toggle(pin),
             // The row acts and every command after them are the second pass's
-            // arms: the dispatch names them here, one per variant, so a new
-            // variant is a compile error rather than a silent handover.
+            // arms, named here so a new variant is a compile error.
             GuiLibraryCommand::HomeRow { .. }
             | GuiLibraryCommand::Row { .. }
             | GuiLibraryCommand::MoviesSetViewMode { .. }
@@ -175,6 +166,13 @@ impl GuiCore {
             | GuiLibraryCommand::SearchClose
             | GuiLibraryCommand::FindInLibrary(_)
             | GuiLibraryCommand::RowsInView { .. }
+            | GuiLibraryCommand::OpdsMode { .. }
+            | GuiLibraryCommand::OpdsBack
+            | GuiLibraryCommand::OpdsNavigateInto { .. }
+            | GuiLibraryCommand::OpdsNextPage
+            | GuiLibraryCommand::OpdsSearch { .. }
+            | GuiLibraryCommand::OpdsClearSearch
+            | GuiLibraryCommand::OpdsReadBook { .. }
             | GuiLibraryCommand::OpenUrl { .. } => {
                 self.dispatch_gui_library_destination_command(command);
             }
@@ -234,9 +232,15 @@ impl GuiCore {
             // No presented destination: the open names nothing to open.
             None => {}
             // Home's rows ride the shared Home data and Music's loads are all
-            // the pass's selection step (design D3), so neither has user-action
-            // work and the pass alone is their open step.
-            Some(GuiDestinationKind::Home | GuiDestinationKind::Music { .. }) => {
+            // the pass's selection step (design D3), and the Books catalog's
+            // one step is the pass's root fetch (change
+            // `add-opds-ebook-reader`, design D4), so none has user-action work
+            // and the pass alone is their open step.
+            Some(
+                GuiDestinationKind::Home
+                | GuiDestinationKind::Music { .. }
+                | GuiDestinationKind::Books,
+            ) => {
                 self.ensure_gui_active_destination();
             }
             // Feeds' entries ride the shared startup fetch, so its pass is a

@@ -196,6 +196,24 @@ impl App {
             rendition,
         })
     }
+
+    /// The `Hero` request for one OPDS book's cover (change
+    /// `add-opds-ebook-reader`, design D4): the `cover_href` the feed resolved
+    /// is the address, so it travels as the request's `item_id` and the key is
+    /// its own URL identity. The fetch rides the committed client, so the
+    /// request carries no credential and is built only while the Service holds
+    /// one: `None` otherwise.
+    pub fn opds_cover_request(&self, cover_href: &str) -> Option<mbv_images::ImageFetchReq> {
+        self.opds_runtime.gate.committed.as_ref()?;
+        Some(mbv_images::ImageFetchReq {
+            cache_key: mbv_images::opds_cover_cache_key(cover_href),
+            item_id: cover_href.to_owned(),
+            series_id: String::new(),
+            types: Vec::new(),
+            source: mbv_images::ImageSource::Opds,
+            rendition: mbv_images::ImageRendition::Hero,
+        })
+    }
 }
 
 pub(in crate::app) mod fetch;

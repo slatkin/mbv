@@ -42,7 +42,9 @@ use mbv_client_core::forms::{
 
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::GuiSettingsFrame;
-use crate::bridge::frame::settings::services::{GuiServiceEntry, GuiSettingsSetup};
+use crate::bridge::frame::settings::services::{
+    GuiServiceEntry, GuiSettingsKosync, GuiSettingsSetup,
+};
 use crate::window::components::control::pill::PillTone;
 use crate::window::components::settings_row::{
     SettingsActionData, SettingsCardBlock, SettingsCardCount, SettingsCardData, SettingsCardState,
@@ -60,10 +62,12 @@ use crate::window::settings::service_setup::{
 };
 use crate::window::settings::state::SettingsState;
 
+mod opds;
 mod pick;
 pub(crate) mod snapcast;
 mod subsonic;
 
+use opds::opds_setup_fields;
 use pick::{SetupPick, layout_pick, layout_readout, setup_pick_choice};
 use subsonic::subsonic_setup_fields;
 
@@ -147,6 +151,9 @@ fn connection_form(
         GuiSettingsContent::ServiceSubsonic { setup, .. } => {
             Some((SetupCard::Subsonic, GuiServiceEntry::Subsonic, setup))
         }
+        GuiSettingsContent::ServiceOpds { setup, .. } => {
+            Some((SetupCard::Opds, GuiServiceEntry::Opds, setup))
+        }
         _ => None,
     }
 }
@@ -171,6 +178,7 @@ fn connection_card(
         let fields = match card {
             SetupCard::Audiobookshelf => audiobookshelf_setup_fields(settings, setup, refused),
             SetupCard::Subsonic => subsonic_setup_fields(settings, setup, refused),
+            SetupCard::Opds => opds_setup_fields(settings, setup, refused),
             SetupCard::Emby | SetupCard::Snapcast => emby_setup_fields(settings, setup, refused),
         };
         setup_well(
@@ -186,7 +194,7 @@ fn connection_card(
                     SetupCard::Emby | SetupCard::Subsonic => {
                         layout_pick(settings, card, cursor_id).into_iter().collect()
                     }
-                    SetupCard::Audiobookshelf | SetupCard::Snapcast => Vec::new(),
+                    SetupCard::Audiobookshelf | SetupCard::Opds | SetupCard::Snapcast => Vec::new(),
                 },
                 cursor_id,
             },
@@ -197,15 +205,36 @@ fn connection_card(
             Attribute::new("data-settings-setup", card.wire(), None, false),
         )
     };
+    let mut body = vec![SettingsCardBlock::Well(well)];
+    // The catalog paints its `KOSync` indicator under the form while it is
+    // Ready (change `add-opds-ebook-reader`, design D3): a read-only line, so
+    // the content cursor gives it no stop.
+    if card == SetupCard::Opds && frame.content.opds_ready() {
+        body.push(SettingsCardBlock::Notice(kosync_notice(
+            frame.content.opds_kosync(),
+        )));
+    }
     service_card(ServiceCard {
         entry,
         enabled,
-        body: vec![SettingsCardBlock::Well(well)],
+        body,
         trail: None,
         actions: form_actions(settings, frame, card, cursor_id),
         onpress: *onpress,
         cursor_id,
     })
+}
+
+/// The `KOSync` indicator's line (change `add-opds-ebook-reader`, design D3):
+/// the server's answer as the page paints it, marked with the fact so a test
+/// reads it off the DOM.
+fn kosync_notice(kosync: GuiSettingsKosync) -> SettingsNotice {
+    SettingsNotice::new(kosync.label(), SettingsInk::Muted).attrs(vec![Attribute::new(
+        "data-settings-kosync",
+        kosync.wire(),
+        None,
+        false,
+    )])
 }
 
 /// One Service page's card, as [`service_card`] reads it (change
@@ -268,6 +297,7 @@ fn service_name(entry: GuiServiceEntry) -> &'static str {
         GuiServiceEntry::Emby => "Emby",
         GuiServiceEntry::Audiobookshelf => "Audiobookshelf",
         GuiServiceEntry::Subsonic => "Subsonic",
+        GuiServiceEntry::Opds => "OPDS",
         GuiServiceEntry::Feeds => "Feeds",
         GuiServiceEntry::Snapcast => "Snapcast",
     }
@@ -320,6 +350,9 @@ pub(crate) fn section_head(
             service_mark(GuiServiceEntry::Subsonic),
             service_state(state),
         )),
+        GuiSettingsContent::ServiceOpds { state, .. } => {
+            Some((service_mark(GuiServiceEntry::Opds), service_state(state)))
+        }
         GuiSettingsContent::ServiceFeeds { state, .. } => {
             Some((service_mark(GuiServiceEntry::Feeds), service_state(state)))
         }
@@ -349,12 +382,15 @@ pub(crate) fn service_state(state: &str) -> SettingsCardState {
     )])
 }
 
-/// A Service's mark in its card head: each Service's own brand mark.
+/// A Service's mark in its card head: each Service's own brand mark. The OPDS
+/// catalog is an Atom feed of publications, and this module paints no OPDS
+/// brand mark yet, so the feed mark names it (change `add-opds-ebook-reader`,
+/// design D3).
 pub(crate) fn service_mark(entry: GuiServiceEntry) -> ServiceMark {
     match entry {
         GuiServiceEntry::Emby => ServiceMark::Emby,
         GuiServiceEntry::Audiobookshelf => ServiceMark::Audiobookshelf,
-        GuiServiceEntry::Feeds => ServiceMark::Rss,
+        GuiServiceEntry::Feeds | GuiServiceEntry::Opds => ServiceMark::Rss,
         GuiServiceEntry::Snapcast => ServiceMark::Snapcast,
         GuiServiceEntry::Subsonic => ServiceMark::Subsonic,
     }

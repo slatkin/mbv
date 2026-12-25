@@ -51,6 +51,7 @@ use crate::window::arrangement::{GuiArrangement, HERO_RAIL_WIDTH_PX};
 use crate::window::components::epoch::note_epoch;
 use crate::window::components::hero::HeroView;
 use crate::window::components::hero_footer::HeroFooter;
+use crate::window::components::library::opds_band::OpdsBand;
 use crate::window::components::library::row_menu::{
     VIEW_DETAIL_INDEX, row_menu_entries, view_detail_entry,
 };
@@ -66,6 +67,7 @@ use crate::window::pointer_target::PointerZone;
 use crate::window::resize::{LIBRARY_HERO_RANGE, PanelWidthsStore};
 use crate::window::sections::SectionRef;
 
+mod opds_band;
 mod row_menu;
 
 #[cfg(test)]
@@ -346,6 +348,15 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                     // filtering the list leaves it alone. The Mini browse paints
                     // no summary panel (design D9 of `gui-pinned-mini-browse`),
                     // and the list's own measured box takes its height.
+                    // The catalog's browse band (change
+                    // `add-opds-ebook-reader`, design D4): the mode pills, the
+                    // Back control, and the placeholder sit over the list's own
+                    // header, so a catalog that cannot present paints its
+                    // placeholder where the book list would be. A destination
+                    // that browses no catalog carries no band and paints none.
+                    if let Some(band) = neutral.as_ref().and_then(|section| section.opds.clone()) {
+                        OpdsBand { band }
+                    }
                     if let Some(section) = list_frame.as_ref() {
                         LibraryListHeader { section: section.clone() }
                         if !mini_browse

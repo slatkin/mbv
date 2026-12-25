@@ -27,15 +27,25 @@ pub(super) fn save_service_secret_at(
     secret: &str,
     path: &std::path::Path,
 ) -> Result<(), ConfigError> {
+    let json = serde_json::json!({"token": secret});
+    write_private_json_at(&json.to_string(), path)
+}
+
+/// Atomically write `text` to a mode-0600 file, restricting to owner-only
+/// permissions on Unix. Uses the same tmp+rename pattern as
+/// `save_queue_state` and `save_last_remote_connection_at`.
+///
+/// Every secret file this crate writes goes through it, so no writer can
+/// publish a secret with the umask's permissions: the temporary file is
+/// restricted before the rename, never after.
+pub(super) fn write_private_json_at(text: &str, path: &std::path::Path) -> Result<(), ConfigError> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| {
             ConfigError::credentials(format!("create secrets directory {}: {e}", dir.display()))
         })?;
     }
-    let json = serde_json::json!({"token": secret});
-    let text = json.to_string();
     let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, &text)
+    std::fs::write(&tmp, text)
         .map_err(|e| ConfigError::credentials(format!("write {}: {e}", tmp.display())))?;
     // Restrict to owner-only before renaming into place
     #[cfg(unix)]
@@ -102,6 +112,71 @@ pub fn clear_service_secret_result(kind: ServiceKind) -> Result<(), ConfigError>
             return Err(ConfigError::credentials(format!(
                 "remove Emby secret temporary file: {e}"
             )));
+        }
+    }
+    Ok(())
+}
+
+/// ── OPDS secret ──────────────────────────────────────────────────────
+/// The OPDS catalog is a Service without an `mbv_queue::ServiceKind` (it
+/// publishes no playable item), so its secret file is named here instead of by
+/// [`service_secret_path`]. It sits beside the per-Service secrets and every
+/// writer publishes it through the same atomic mode-0600 helper.
+///
+/// The file holds the password alone: the server URL and username are not
+/// secrets and live in `[opds]` in `config.toml` (change
+/// `add-opds-ebook-reader`, design D3).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct OpdsSecret {
+    pub password: String,
+}
+
+/// Path to the OPDS secret file.
+#[must_use]
+pub fn opds_secret_path() -> PathBuf {
+    state_dir().join("secrets").join("opds.json")
+}
+
+/// Atomically write the OPDS secret, mode 0600 on Unix.
+pub fn save_opds_secret(secret: &OpdsSecret) -> Result<(), ConfigError> {
+    save_opds_secret_at(secret, &opds_secret_path())
+}
+
+pub(super) fn save_opds_secret_at(
+    secret: &OpdsSecret,
+    path: &std::path::Path,
+) -> Result<(), ConfigError> {
+    let text = serde_json::to_string(secret)
+        .map_err(|e| ConfigError::credentials(format!("serialize OPDS secret: {e}")))?;
+    write_private_json_at(&text, path)
+}
+
+/// Load the OPDS password. Returns `None` when the file does not exist, cannot
+/// be parsed, or holds an empty password.
+#[must_use]
+pub fn load_opds_secret() -> Option<String> {
+    let text = std::fs::read_to_string(opds_secret_path()).ok()?;
+    let secret: OpdsSecret = serde_json::from_str(&text).ok()?;
+    (!secret.password.is_empty()).then_some(secret.password)
+}
+
+/// Remove the OPDS secret file and any orphaned temporary file. No error if
+/// absent.
+pub fn clear_opds_secret_result() -> Result<(), ConfigError> {
+    clear_opds_secret_result_at(&opds_secret_path())
+}
+
+pub(super) fn clear_opds_secret_result_at(path: &std::path::Path) -> Result<(), ConfigError> {
+    for file in [path.to_path_buf(), path.with_extension("json.tmp")] {
+        match std::fs::remove_file(&file) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(ConfigError::credentials(format!(
+                    "remove OPDS secret {}: {error}",
+                    file.display()
+                )));
+            }
         }
     }
     Ok(())

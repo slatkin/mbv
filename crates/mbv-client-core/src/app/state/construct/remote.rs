@@ -1,7 +1,9 @@
 use super::{App, detached_socket_rx};
 use crate::app::state::bootstrap::{LocalDaemonBootstrap, bootstrap_legacy_queue};
 use crate::app::state::queue_view::QueueView;
-use crate::app::state::service_runtime::{AudiobookshelfRuntime, EmbyRuntime, SubsonicRuntime};
+use crate::app::state::service_runtime::{
+    AudiobookshelfRuntime, EmbyRuntime, OpdsRuntime, SubsonicRuntime,
+};
 use crate::app::{AppInit, bootstrap_unified_queue};
 use mbv_ctrl::player::PlayerEvent;
 use mbv_emby::EmbyClient;
@@ -103,16 +105,18 @@ impl RemoteSnapshot {
 struct StartupPlan {
     audiobookshelf: bool,
     subsonic: bool,
+    opds: bool,
 }
 
 /// The service runtimes and launch-startup facts a remote or attaching session
 /// starts from: the Emby runtime is ready when a concrete client exists, idle
-/// otherwise; the Audiobookshelf and Subsonic startup requests are armed after
-/// `build`, once the runtimes' generations exist.
+/// otherwise; the Audiobookshelf, Subsonic, and OPDS startup requests are armed
+/// after `build`, once the runtimes' generations exist.
 struct RemoteServices {
     emby_runtime: EmbyRuntime,
     audiobookshelf_runtime: AudiobookshelfRuntime,
     subsonic_runtime: SubsonicRuntime,
+    opds_runtime: OpdsRuntime,
     startup: StartupPlan,
 }
 
@@ -129,6 +133,8 @@ fn remote_services(
     let subsonic_configured = app_config.subsonic_setup.is_some();
     let subsonic_credential_present =
         mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic).is_some();
+    let opds_configured = app_config.opds_setup.is_some();
+    let opds_credential_present = mbv_config::load_opds_secret().is_some();
     let emby_runtime = client_arc.map_or_else(
         || EmbyRuntime::with_credential(emby_configured, emby_credential_present),
         |client| EmbyRuntime::ready(std::sync::Arc::clone(client)),
@@ -139,13 +145,16 @@ fn remote_services(
     );
     let subsonic_runtime =
         SubsonicRuntime::with_credential(subsonic_configured, subsonic_credential_present);
+    let opds_runtime = OpdsRuntime::with_credential(opds_configured, opds_credential_present);
     RemoteServices {
         emby_runtime,
         audiobookshelf_runtime,
         subsonic_runtime,
+        opds_runtime,
         startup: StartupPlan {
             audiobookshelf: audiobookshelf_configured && audiobookshelf_credential_present,
             subsonic: subsonic_configured && subsonic_credential_present,
+            opds: opds_configured && opds_credential_present,
         },
     }
 }
@@ -174,8 +183,15 @@ fn initialize_service_startup(
         startup
             .subsonic
             .then_some(crate::app::state::service_setup::StartupRequest {
-                config,
+                config: config.clone(),
                 generation: app.subsonic_runtime.generation(),
+            });
+    app.setup.opds_startup_request =
+        startup
+            .opds
+            .then_some(crate::app::state::service_setup::StartupRequest {
+                config,
+                generation: app.opds_runtime.generation(),
             });
     if should_open_services {
         app.open_services_settings();
@@ -267,6 +283,7 @@ impl App {
             emby_runtime: services.emby_runtime,
             audiobookshelf_runtime: services.audiobookshelf_runtime,
             subsonic_runtime: services.subsonic_runtime,
+            opds_runtime: services.opds_runtime,
             snapcast_runtime: crate::app::state::service_runtime::SnapcastRuntime::new(
                 snapcast_configured,
             ),

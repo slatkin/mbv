@@ -90,6 +90,15 @@ impl App {
         } else {
             None
         };
+        // An OPDS cover is an authenticated GET on the catalog the runtime is
+        // already connected to, so the fetch rides that committed client's
+        // agent and connection pool (design D4). Cloned here, on the core
+        // thread, and alive only for this one fetch.
+        let opds_client = if matches!(req.source, ImageSource::Opds) {
+            self.opds_runtime.gate.committed.clone()
+        } else {
+            None
+        };
         let tx = self.images.card_image_tx().clone();
         let decode = self.image_decode;
         std::thread::spawn(move || {
@@ -101,11 +110,13 @@ impl App {
             let tx_outer = tx.clone();
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 // Decode off the UI thread; the main loop only builds the protocol.
-                let outcome = match fetch_image_bytes(req, &server_url, &token, subsonic_client) {
-                    FetchedBytes::Bytes(bytes) => decode_fetched(bytes, decode),
-                    FetchedBytes::Missing => ImageFetchOutcome::Empty,
-                    FetchedBytes::Interrupted => ImageFetchOutcome::Interrupted,
-                };
+                let outcome =
+                    match fetch_image_bytes(req, &server_url, &token, subsonic_client, opds_client)
+                    {
+                        FetchedBytes::Bytes(bytes) => decode_fetched(bytes, decode),
+                        FetchedBytes::Missing => ImageFetchOutcome::Empty,
+                        FetchedBytes::Interrupted => ImageFetchOutcome::Interrupted,
+                    };
                 let _ = tx.send((cache_key, outcome));
             }));
             if result.is_err() {

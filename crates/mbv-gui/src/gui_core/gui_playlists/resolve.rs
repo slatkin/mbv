@@ -69,6 +69,7 @@ pub(super) fn resolve(
         | GuiListAct::Press(..)
         | GuiListAct::Menu(..)
         | GuiListAct::Layout(_)
+        | GuiListAct::Search(_)
         | GuiListAct::Choose(..)
         | GuiListAct::Reorder(..)
         | GuiListAct::RowsInView(_)

@@ -22,9 +22,11 @@ pub use types_paths::{
 mod types_setup;
 #[doc(inline)]
 pub use types_setup::{
-    AudiobookshelfSetup, DEFAULT_SNAPCAST_PORT, DEFAULT_SNAPCLIENT_PORT, EmbySetup,
-    MAX_SNAPCLIENT_LATENCY_MS, Mixer, Player, SnapcastSetup, SubsonicSetup, normalize_server_url,
-    same_server_url,
+    AudiobookshelfSetup, DEFAULT_EPUB_FONT_SIZE_PX, DEFAULT_PAGE_ZOOM_PERCENT,
+    DEFAULT_SNAPCAST_PORT, DEFAULT_SNAPCLIENT_PORT, EmbySetup, MAX_EPUB_FONT_SIZE_PX,
+    MAX_PAGE_ZOOM_PERCENT, MAX_SNAPCLIENT_LATENCY_MS, MIN_EPUB_FONT_SIZE_PX, MIN_PAGE_ZOOM_PERCENT,
+    Mixer, OpdsSetup, PageFitMode, Player, ReaderSettings, ReaderTheme, SnapcastSetup,
+    SubsonicSetup, normalize_server_url, same_server_url,
 };
 mod snapcast_tls;
 #[doc(inline)]
@@ -106,10 +108,12 @@ mod credentials;
 pub(crate) use credentials::save_service_secret_at;
 #[doc(inline)]
 pub use credentials::{
-    clear_control_credential, clear_control_credential_result, clear_service_secret,
-    clear_service_secret_result, control_credential_path, load_control_credential,
-    load_or_create_control_credential, load_service_secret, save_control_credential,
-    save_service_secret, service_secret_path, service_secret_saved,
+    OpdsSecret, clear_control_credential, clear_control_credential_result,
+    clear_opds_secret_result, clear_service_secret, clear_service_secret_result,
+    control_credential_path, load_control_credential, load_opds_secret,
+    load_or_create_control_credential, load_service_secret, opds_secret_path,
+    save_control_credential, save_opds_secret, save_service_secret, service_secret_path,
+    service_secret_saved,
 };
 mod emby_admin;
 #[cfg(test)]
@@ -167,6 +171,9 @@ pub(crate) use subsonic_lifecycle::{save_subsonic_setup_unlocked_at, subsonic_tr
 mod service_lifecycle;
 #[cfg(test)]
 pub(crate) use service_lifecycle::transaction_at;
+mod opds_lifecycle;
+#[doc(inline)]
+pub use opds_lifecycle::{remove_opds_setup, save_opds_setup};
 mod snapcast_setup;
 #[doc(inline)]
 pub use snapcast_setup::{

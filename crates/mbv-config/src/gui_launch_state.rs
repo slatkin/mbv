@@ -25,13 +25,17 @@ const fn default_gui_launch_state_version() -> u32 {
     GUI_LAUNCH_STATE_VERSION
 }
 
-/// Stable identity of a selectable Library tab: the fixed Home/Feeds tabs,
-/// or a Service library keyed by Service kind plus library ID.
+/// Stable identity of a selectable Library tab: the fixed Home/Feeds/Books
+/// tabs, or a Service library keyed by Service kind plus library ID.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum TabIdentity {
     Home,
     Feeds,
+    /// The OPDS books destination (change `add-opds-ebook-reader`, design D3).
+    /// It names no server item — one catalog is configured per file — so it
+    /// needs no key beside the variant.
+    OpdsBooks,
     ServiceLibrary {
         kind: ServiceKind,
         library_id: String,

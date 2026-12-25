@@ -13,6 +13,7 @@ pub(in crate::app) mod mouse_gestures;
 pub(in crate::app) mod music;
 pub(in crate::app) mod navigation;
 pub mod notify;
+pub(in crate::app) mod opds;
 pub(in crate::app) mod playback_request;
 pub(in crate::app) mod playlists;
 pub(in crate::app) mod queue;

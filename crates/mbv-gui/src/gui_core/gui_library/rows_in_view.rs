@@ -21,8 +21,8 @@ use super::GuiRowArtScope;
 use super::artwork::{
     ARTIST_NAME_ROW_ID_PREFIX, GuiRowSource, artist_id_row_source, artist_row_source,
     audiobookshelf_updated_at_ms, catalog_book_row_source, emby_row_source, episode_row_source,
-    feed_row_source, queue_item_row_source, row_fetch_req, subsonic_cover_id_row_source,
-    upcoming_row_source as upcoming_source,
+    feed_row_source, opds_cover_row_source, queue_item_row_source, row_fetch_req,
+    subsonic_cover_id_row_source, upcoming_row_source as upcoming_source,
 };
 use super::feeds_projection::{GuiFeedEntryId, feed_entry_matches};
 use super::home::GuiHomeRowId;
@@ -166,6 +166,9 @@ fn scope_layout(app: &App, gui: &GuiClientState, scope: GuiRowArtScope) -> Optio
         GuiRowArtScope::Music | GuiRowArtScope::Shows | GuiRowArtScope::Podcasts => {
             return None;
         }
+        // The Books catalog offers no List layout switch, and a cover's own URL
+        // is its key, so its rows take no size class either.
+        GuiRowArtScope::Opds => return None,
     };
     list_layout(app, gui, list)
 }
@@ -194,6 +197,9 @@ fn row_art_scope(app: &App) -> Option<GuiRowArtScope> {
         super::GuiDestinationKind::Library { .. } => GuiRowArtScope::Emby,
         super::GuiDestinationKind::Audiobooks { .. } => GuiRowArtScope::Audiobooks,
         super::GuiDestinationKind::Podcasts { .. } => GuiRowArtScope::Podcasts,
+        // The Books catalog's rows are its books' covers (change
+        // `add-opds-ebook-reader`, design D4).
+        super::GuiDestinationKind::Books => GuiRowArtScope::Opds,
         super::GuiDestinationKind::Feeds => GuiRowArtScope::Feeds,
     })
 }
@@ -221,6 +227,16 @@ fn row_source(
             let state = app.audiobookshelf_book_browse_state(lib_idx)?;
             let book = state.books.iter().find(|book| book.library_item_id == id)?;
             catalog_book_row_source(book)
+        }
+        // The catalog's rows are the books of the feed on display, and the
+        // book's key is its own stable id.
+        GuiRowArtScope::Opds => {
+            let book = app
+                .opds_browse_feed()?
+                .books
+                .iter()
+                .find(|book| book.id == id)?;
+            opds_cover_row_source(book.cover_href.as_deref())
         }
         GuiRowArtScope::Feeds => {
             let entry = GuiFeedEntryId::decode(id)?;
@@ -255,6 +271,7 @@ fn summary_row_source(app: &App, gui: &GuiClientState, row: &str) -> Option<GuiR
         super::GuiDestinationKind::Home
         | super::GuiDestinationKind::Music { .. }
         | super::GuiDestinationKind::Audiobooks { .. }
+        | super::GuiDestinationKind::Books
         | super::GuiDestinationKind::Feeds => None,
     }
 }

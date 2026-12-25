@@ -129,6 +129,8 @@ pub(super) fn hero_actions(table: &[(&str, &str)]) -> Vec<GuiHeroActionFrame> {
         .map(|(id, label)| GuiHeroActionFrame {
             id: GuiHeroActionId::new(*id),
             label: (*label).to_owned(),
+            active: false,
+            disabled: false,
         })
         .collect()
 }

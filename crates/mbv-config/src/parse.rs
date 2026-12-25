@@ -24,11 +24,11 @@ use output_priority::parse_output_priority_section;
 use panel::parse_panel_section;
 use sections::{
     parse_display_section, parse_idle_feed_section, parse_mbvd_section, parse_playback_section,
-    parse_queue_section, parse_session_section,
+    parse_queue_section, parse_reader_section, parse_session_section,
 };
 use service_sections::{
-    parse_audiobookshelf_section, parse_server_section, parse_subsonic_music_section,
-    parse_subsonic_section,
+    parse_audiobookshelf_section, parse_opds_section, parse_server_section,
+    parse_subsonic_music_section, parse_subsonic_section,
 };
 
 pub fn load_config() -> Result<Config, ConfigError> {
@@ -70,6 +70,8 @@ pub fn parse_config(text: &str) -> Result<Config, ConfigError> {
     let audiobookshelf_setup = parse_audiobookshelf_section(doc.get("audiobookshelf"));
     let subsonic_setup = parse_subsonic_section(doc.get("subsonic"));
     let subsonic_music = parse_subsonic_music_section(doc.get("subsonic"));
+    let opds_setup = parse_opds_section(doc.get("opds"));
+    let reader = parse_reader_section(doc.get("reader"));
     let snapcast_setup = parse_snapcast_section(doc.get("snapcast"));
     let output_priority = parse_output_priority_section(doc.get("output_priority"));
     let services = parse_services_section(doc.get("services"));
@@ -94,6 +96,8 @@ pub fn parse_config(text: &str) -> Result<Config, ConfigError> {
         audiobookshelf_setup,
         subsonic_setup,
         subsonic_music,
+        opds_setup,
+        reader,
         snapcast_setup,
         output_priority,
         services,

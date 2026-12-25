@@ -100,6 +100,16 @@ pub struct GuiHeroActionFrame {
     pub id: GuiHeroActionId,
     /// The label the control paints.
     pub label: String,
+    /// Whether the control is the pick of its group (change
+    /// `add-opds-ebook-reader`, design D4): the Book Hero's format selector
+    /// marks the format its Read action opens. Every other Hero's actions
+    /// carry `false`.
+    pub active: bool,
+    /// Whether the control is unavailable (change `add-opds-ebook-reader`,
+    /// design D4): the Book Hero's Read action while the catalog offers no
+    /// format this build opens. A disabled control paints dimmed and sends
+    /// nothing.
+    pub disabled: bool,
 }
 
 /// One Hero action's stable identity (design D7): the core resolves it to the
@@ -263,6 +273,11 @@ pub enum GuiHeroFactLabelFrame {
     Published,
     /// The home-video item's date added (`DateCreated`).
     Added,
+    /// The book's categories (change `add-opds-ebook-reader`, design D4).
+    Categories,
+    /// The book's reading progress (change `add-opds-ebook-reader`, design
+    /// D4): the percentage this device recorded.
+    Progress,
 }
 
 impl From<&GuiHeroPill> for GuiHeroMetaFrame {

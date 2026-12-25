@@ -77,6 +77,13 @@ impl GuiLibraryCommand {
             | GuiLibraryCommand::SearchClose
             | GuiLibraryCommand::FindInLibrary(_)
             | GuiLibraryCommand::RowsInView { .. }
+            | GuiLibraryCommand::OpdsMode { .. }
+            | GuiLibraryCommand::OpdsBack
+            | GuiLibraryCommand::OpdsNavigateInto { .. }
+            | GuiLibraryCommand::OpdsNextPage
+            | GuiLibraryCommand::OpdsSearch { .. }
+            | GuiLibraryCommand::OpdsClearSearch
+            | GuiLibraryCommand::OpdsReadBook { .. }
             | GuiLibraryCommand::OpenUrl { .. }
             | GuiLibraryCommand::ToggleRailPin { .. } => None,
         }

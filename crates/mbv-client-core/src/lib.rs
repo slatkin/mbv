@@ -34,8 +34,8 @@ pub use self::app::{
 /// drain, the paging and signal facts, and the helpers the root modules call.
 pub use self::app::{
     BrowseEvent, IDLE_VOLUME_MAX, LibEvent, LocalPlaybackTarget, ModelContentEvent, MusicEvent,
-    PAGE_SIZE, QUIT_REQUESTED, SeriesEvent, SidebarId, StaleInsert, drain_lib_event_through,
-    install_signal_handlers, open_url, start_quit_watchdog,
+    OpdsReaderBook, OpdsReadingPosition, PAGE_SIZE, QUIT_REQUESTED, SeriesEvent, SidebarId,
+    StaleInsert, drain_lib_event_through, install_signal_handlers, open_url, start_quit_watchdog,
 };
 
 pub use self::app::config::{Config, load_config};

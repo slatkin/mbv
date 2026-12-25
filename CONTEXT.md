@@ -5,16 +5,24 @@ mbv is a media client for Emby, Audiobookshelf, and Feeds. It browses catalogs a
 ## Services
 
 ### Service
-One of the singleton media integrations in mbv. The five kinds are Emby, Audiobookshelf, Subsonic, Feeds, and Snapcast. Each kind exists at most one time in mbv. Feeds is always present, even with no subscriptions. A Snapcast Service is a *Management Service*, not a Remote Service.
+One of the singleton media integrations in mbv. The six kinds are Emby, Audiobookshelf, Subsonic, OPDS, Feeds, and Snapcast. Each kind exists at most one time in mbv. Feeds is always present, even with no subscriptions. A Snapcast Service is a *Management Service*, not a Remote Service.
 _Avoid_: account, provider, backend, source, Source
 
 ### Remote Service
-An Emby, Audiobookshelf, or Subsonic Service at a configured server. It uses its own Service credential for authorization.
+An Emby, Audiobookshelf, Subsonic, or OPDS Service at a configured server. It uses its own Service credential for authorization.
 _Avoid_: account, remote provider, backend
 
 ### Subsonic Service
 The Remote Service that connects mbv to one Subsonic server for browsing and playing music. It is a singleton Service beside Emby and Audiobookshelf. Its setup is a server URL, a username, and a password. The password is its Service credential, carried on each request as the token that hashes the password with a fresh salt. Each of its music folders is a Music library destination of its own kind.
 _Avoid_: gonic, Navidrome, Airsonic (brand names; write Subsonic server), Subsonic provider, Subsonic backend
+
+### OPDS Service
+The singleton Remote Service that browses and downloads ebooks from one OPDS 1.2 catalog server. It is a `mbv_config::Service` beside Emby, Audiobookshelf, Subsonic, and Feeds, and it is driven from `mbv-client-core`, which links `mbv-opds` for the Atom XML client. Its password is its *Service credential*, kept in the `0600` secret file `opds.json` and never in `config.toml`. It holds no playback coupling: it never names `mbv_queue::ServiceKind`, never makes a QueueItem, and never touches `mbv-owner`, `mbvd`, `mbv-ctrl`, or `mbv-daemon`. It differs from a *Management Service*, which holds no media at all, and from the *Snapcast Service*, which manages playback devices.
+_Avoid_: OPDS player, OPDS queue (OPDS has no playback or queue coupling)
+
+### KOSync
+The reading-progress synchronization protocol that an OPDS server may expose at `/kosync/`, as Calibre-Web-Automated serves it (KOReader sync). It authenticates with HTTP Basic Auth under the OPDS *Service credential*, and it identifies a book by the KOReader partial-MD5 document checksum, so progress follows the file and not the catalog entry. mbv probes `/kosync/users/auth` when the OPDS Service connects: a 2xx answer enables two-way sync, and a 404 or 503 answer turns sync off without failing the OPDS Service. It is a capability of that Service and not a Service of its own.
+_Avoid_: KOSync service (KOSync is a capability of the OPDS Service, not a separate Service)
 
 ### Service setup
 The act that establishes a Remote Service. It validates the server and the Service credential with success. mbv starts without Service setup.
@@ -25,7 +33,7 @@ The guarantee that mbv shows its GUI window before any Remote Service authentica
 _Avoid_: no-auth mode, offline mode, provider mode
 
 ### Services view
-The *Settings screen*'s Services group: the non-selectable Services heading and the five Service pages beneath it (Emby, Audiobookshelf, Subsonic, Feeds, Snapcast), one page per Service, each page carrying its Service's state and Enable toggle. mbv opens the screen on it at start when no enabled Remote Service is configured and the Feeds Service has no subscriptions, at the group's first page (Emby).
+The *Settings screen*'s Services group: the non-selectable Services heading and the six Service pages beneath it (Emby, Audiobookshelf, Subsonic, OPDS, Feeds, Snapcast), one page per Service, each page carrying its Service's state and Enable toggle. mbv opens the screen on it at start when no enabled Remote Service is configured and the Feeds Service has no subscriptions, at the group's first page (Emby).
 _Avoid_: login screen, setup wizard, authentication gate, Sources, Services section (for the heading alone)
 
 ### Service state
@@ -41,7 +49,7 @@ The deletion of a Remote Service setup, credential, and local state. The Service
 _Avoid_: logout, disconnect, disable
 
 ### Service credential
-A secret from Emby, Audiobookshelf, or Subsonic that authorizes mbv to that Service. It belongs only to that Service. The Local Owner stores it in a per-Service secret file with mode 0600. It never lives in `config.toml`. Packaged mbvd takes it from its queue as a Queue credential, and holds it in memory only.
+A secret from Emby, Audiobookshelf, Subsonic, or OPDS that authorizes mbv to that Service. It belongs only to that Service. The Local Owner stores it in a per-Service secret file with mode 0600. It never lives in `config.toml`. Packaged mbvd takes it from its queue as a Queue credential, and holds it in memory only.
 _Avoid_: account credential, mbv token, control token
 
 ### Queue credential
@@ -616,6 +624,10 @@ _Avoid_: application popup, full-window overlay, separate detail block
 ### Library playback panel
 The root-composed Panel that paints the playback transport when the Queue column is hidden, in the position the Queue column paints it: first in the window, above the toolbar and the rail.
 _Avoid_: player strip
+
+### Ebook Reader
+The GUI Client's reading surface, `SlotScreen::Reader`, which shows one EPUB, PDF, or CBZ book inside the window. It mounts in the *Library panel* slot beside the Queue column, as the *Snapcast screen* does, and it carries a Focus toggle that collapses the Queue column so the reader fills the window and restores the two-column layout when the toggle goes off or the reader closes. It serves the book's own resources, that is EPUB images, CBZ image pages, and rasterized PDF page images, through the `mbv-book://localhost/...` route of `MbvNetProvider`. Its font size, theme, and page fit are reader preferences in `config.toml`, saved apart from the book, so a Service replacement or removal keeps them. It holds no playback and no queue authority, and it is no *Panel*.
+_Avoid_: ebook player, reader queue (the reader has no playback or queue coupling)
 
 ### Library layout
 The pick on the Emby and Subsonic pages' setup forms that sets `[emby.music]` or `[subsonic.music]` `levels`: groups, then albums (`["group", "album"]`), or albums only (`["album"]`). A choice changes only the form until its Save writes it, and that Service's Music libraries then show the new layout with no restart; a disabled page shows it read-only. It decides the Music tree's shape, not the *List layout* of a flat list.

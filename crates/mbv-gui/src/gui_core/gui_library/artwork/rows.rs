@@ -84,6 +84,10 @@ pub enum GuiRowSource {
         library_id: String,
         cover_id: String,
     },
+    /// An OPDS book's cover (change `add-opds-ebook-reader`, design D4): the
+    /// absolute cover URL the feed resolved, which is both the address the
+    /// fetch asks and the identity its cache key carries.
+    Opds { cover_href: String },
 }
 
 /// The row source of an Emby item's row (design D5): the item's Hero artwork
@@ -183,6 +187,19 @@ pub(in crate::gui_core::gui_library) fn subsonic_cover_id_row_source(
     (!cover_id.is_empty()).then(|| GuiRowSource::Subsonic {
         library_id: library_id.to_owned(),
         cover_id: cover_id.to_owned(),
+    })
+}
+
+/// The row source of an OPDS book's cover (change `add-opds-ebook-reader`,
+/// design D4): the cover URL the feed resolved, or none for a book that names
+/// no cover, which paints its row without art.
+#[must_use]
+pub(in crate::gui_core::gui_library) fn opds_cover_row_source(
+    cover_href: Option<&str>,
+) -> Option<GuiRowSource> {
+    let cover_href = cover_href.filter(|href| !href.is_empty())?;
+    Some(GuiRowSource::Opds {
+        cover_href: cover_href.to_owned(),
     })
 }
 
@@ -392,6 +409,7 @@ fn row_cache_key(
             cover_id,
             mbv_images::SUBSONIC_ROW_COVER_SIZE,
         )),
+        GuiRowSource::Opds { cover_href } => Some(mbv_images::opds_cover_cache_key(cover_href)),
     }
 }
 
@@ -424,6 +442,10 @@ pub(crate) fn row_fetch_req(
             library_id,
             cover_id,
         } => app.subsonic_row_request(library_id, cover_id, size),
+        // A cover is the feed's own URL, so it takes no row size: the request
+        // the Hero's cover makes is the one the row makes, and both read the
+        // bytes it lands under (design D4).
+        GuiRowSource::Opds { cover_href } => app.opds_cover_request(cover_href),
     }
 }
 

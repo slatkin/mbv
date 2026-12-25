@@ -34,6 +34,10 @@ pub enum SettingsForm {
     /// design D9).
     SubsonicSetup,
     Feed,
+    /// The OPDS setup form (change `add-opds-ebook-reader`, design D3): its
+    /// Save, Test, and Remove are the page's footer actions, and its password
+    /// field holds the keyboard while the user types it.
+    OpdsSetup,
     /// The Snapcast setup form, whose Enter submits it and whose Esc cancels
     /// it. The local Snapclient's fields and its two picks are fields of that
     /// form (change `unify-service-setup-lifecycle`, design D2, D10), so they

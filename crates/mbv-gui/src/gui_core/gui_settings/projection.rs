@@ -290,6 +290,42 @@ pub struct GuiSettingsServiceProjection {
     pub enabled: bool,
 }
 
+/// Whether the committed OPDS server answers the `KOSync` probe (change
+/// `add-opds-ebook-reader`, design D3): the fact the page's indicator paints.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GuiSettingsKosyncProjection {
+    Available,
+    Unavailable,
+}
+
+impl GuiSettingsKosyncProjection {
+    /// The indicator's label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Available => "KOSync: Available",
+            Self::Unavailable => "KOSync: Unavailable",
+        }
+    }
+}
+
+/// The OPDS page's content (change `add-opds-ebook-reader`, design D3): the
+/// catalog's state label, its `[services]` flag, its setup form's facts, and
+/// the `KOSync` indicator's fact. The catalog is no `ServiceEntry` row — its
+/// destination is not a playback Service — so the page reads this struct, as
+/// Snapcast's page reads its own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GuiSettingsOpdsProjection {
+    /// The catalog's state label, as the TUI paints a Service's.
+    pub state: &'static str,
+    /// Whether the catalog is enabled in `[services]`.
+    pub enabled: bool,
+    /// Whether the committed server answers `KOSync`.
+    pub kosync: GuiSettingsKosyncProjection,
+    /// The setup form's facts.
+    pub setup: GuiSettingsSetupProjection,
+}
+
 /// One Service's always-visible setup form's facts (design D9, the Service
 /// page's visible fields): the committed server URL and username the fields
 /// revert to, whether a saved setup exists (which gates the Test and Clear
@@ -562,6 +598,57 @@ impl GuiCore {
         };
         match self.app.subsonic_setup_draft() {
             Some(SetupFormDraft::Subsonic {
+                busy,
+                running,
+                refusal,
+                ..
+            }) => GuiSettingsSetupProjection {
+                attempt: setup_attempt(busy, running.is_some()),
+                refusal,
+                ..base
+            },
+            _ => base,
+        }
+    }
+
+    /// The OPDS page's content (change `add-opds-ebook-reader`, design D3): the
+    /// catalog's state label, its `[services]` flag, its setup form's facts, and
+    /// whether its server answers `KOSync`. The password never crosses it: the
+    /// form's third field carries the user's typing alone, and the committed
+    /// record's credential stays in the secret store.
+    #[must_use]
+    pub fn gui_settings_opds(&self) -> GuiSettingsOpdsProjection {
+        let setup = self.gui_settings_opds_setup();
+        GuiSettingsOpdsProjection {
+            state: self.app.opds_service_state().label(),
+            enabled: self.app.service_enabled(mbv_config::Service::Opds),
+            kosync: if self.app.opds_kosync_available() {
+                GuiSettingsKosyncProjection::Available
+            } else {
+                GuiSettingsKosyncProjection::Unavailable
+            },
+            setup,
+        }
+    }
+
+    /// The OPDS setup form's facts, as
+    /// [`GuiCore::gui_settings_subsonic_setup`] is for Subsonic. The catalog has
+    /// no Library layout, so the form paints no pick and its layout is empty.
+    #[must_use]
+    pub fn gui_settings_opds_setup(&self) -> GuiSettingsSetupProjection {
+        let committed = self.app.opds_setup_committed();
+        let base = GuiSettingsSetupProjection {
+            committed_server_url: committed.server_url,
+            committed_username: committed.username,
+            configured: committed.configured,
+            credential_present: committed.credential_present,
+            saved: self.app.opds_setup_saved_count(),
+            attempt: GuiSetupAttempt::Idle,
+            refusal: None,
+            layout: String::new(),
+        };
+        match self.app.opds_setup_draft() {
+            Some(SetupFormDraft::Opds {
                 busy,
                 running,
                 refusal,

@@ -1,11 +1,11 @@
-//! The flat `[queue]`, `[session]`, `[playback]`, `[display]`, `[mbvd]`, and
-//! `[idle_feed]` sections: every key is an optional scalar, so each parser only
-//! resolves defaults.
+//! The flat `[queue]`, `[session]`, `[playback]`, `[display]`, `[mbvd]`,
+//! `[idle_feed]`, and `[reader]` sections: every key is an optional scalar, so
+//! each parser only resolves defaults.
 use super::{
     DisplaySettings, IdleFeedSettings, MbvdSettings, PlaybackSettings, QueueSettings,
     SessionSettings,
 };
-use crate::default_daemon_server_tcp_listen;
+use crate::{PageFitMode, ReaderSettings, ReaderTheme, default_daemon_server_tcp_listen};
 
 pub(super) fn parse_queue_section(queue: Option<&toml::Value>) -> QueueSettings {
     let get_bool = |key: &str| {
@@ -125,6 +125,37 @@ fn warn_removed_client_endpoint(mbvd: Option<&toml::Value>) {
         target: "config",
         "ignoring removed [mbvd.client] endpoint; mbv attaches to the per-user local Owner automatically"
     );
+}
+
+/// Parse `[reader]` (change `add-opds-ebook-reader`, design D3): the OPDS
+/// reader's display preferences. An absent, unrecognized, or out-of-range value
+/// resolves to the default in its own range, so a hand-edited file cannot push
+/// the reader off its scale.
+pub(super) fn parse_reader_section(reader: Option<&toml::Value>) -> ReaderSettings {
+    let defaults = ReaderSettings::default();
+    ReaderSettings {
+        epub_font_size_px: reader
+            .and_then(|s| s.get("epub_font_size_px"))
+            .and_then(toml::Value::as_integer)
+            .and_then(|v| u16::try_from(v).ok())
+            .unwrap_or(defaults.epub_font_size_px),
+        epub_theme: reader
+            .and_then(|s| s.get("epub_theme"))
+            .and_then(toml::Value::as_str)
+            .and_then(ReaderTheme::parse)
+            .unwrap_or(defaults.epub_theme),
+        page_fit_mode: reader
+            .and_then(|s| s.get("page_fit_mode"))
+            .and_then(toml::Value::as_str)
+            .and_then(PageFitMode::parse)
+            .unwrap_or(defaults.page_fit_mode),
+        page_zoom_percent: reader
+            .and_then(|s| s.get("page_zoom_percent"))
+            .and_then(toml::Value::as_integer)
+            .and_then(|v| u16::try_from(v).ok())
+            .unwrap_or(defaults.page_zoom_percent),
+    }
+    .clamped()
 }
 
 pub(super) fn parse_idle_feed_section(idle_feed: Option<&toml::Value>) -> IdleFeedSettings {

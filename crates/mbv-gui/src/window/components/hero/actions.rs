@@ -133,16 +133,37 @@ pub(in crate::window::components::hero) fn action_press(
     })
 }
 
-/// One action's pill (design D5, D7): the label the frame carries, in the
-/// look the id's mechanic takes, whose press sends the action's own id.
+/// One action's pill (design D5, D7; change `add-opds-ebook-reader`, design D4):
+/// the label the frame carries, in the look the id's mechanic takes, whose press
+/// sends the action's own id. The Book Hero's format pills mark the one its Read
+/// action opens, and a disabled action paints dimmed and sends nothing.
 fn action_pill(action: &GuiHeroActionFrame, send: Callback<GuiHeroAct>) -> Element {
     let (tone, glyph) = action_look(&action.id);
+    let tone = if action.active {
+        PillTone::Accent
+    } else {
+        tone
+    };
+    let press = (!action.disabled).then(|| action_press(action, send));
+    let mut attrs = vec![Attribute::new(
+        "data-hero-action",
+        action.label.clone(),
+        None,
+        false,
+    )];
+    if action.active {
+        attrs.push(Attribute::new("data-hero-action-active", "", None, false));
+    }
+    if action.disabled {
+        attrs.push(Attribute::new("data-hero-action-disabled", "", None, false));
+    }
     rsx! {
         Pill {
             label: action.label.clone(),
             tone,
             glyph,
-            press: Some(action_press(action, send)),
+            press,
+            attrs,
         }
     }
 }

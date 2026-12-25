@@ -1,8 +1,8 @@
 #[cfg(test)]
 use super::TEST_DEFAULT_STATE_DIR;
 use super::{
-    AudiobookshelfSetup, EmbySetup, FeedSubscription, OutputPriority, PanelConfig, SnapcastSetup,
-    SubsonicSetup,
+    AudiobookshelfSetup, EmbySetup, FeedSubscription, OpdsSetup, OutputPriority, PanelConfig,
+    ReaderSettings, SnapcastSetup, SubsonicSetup,
 };
 #[cfg(any(test, feature = "test"))]
 use super::{TEST_CACHE_DIR_OVERRIDE, TEST_CONFIG_DIR_OVERRIDE, TEST_STATE_DIR_OVERRIDE};
@@ -36,6 +36,13 @@ pub struct Config {
     /// The Subsonic Music library's settings from `[subsonic.music]` (change
     /// `add-subsonic-service`, design D6 and D8).
     pub subsonic_music: SubsonicMusicSettings,
+    /// Singleton OPDS setup from `[opds]` (change `add-opds-ebook-reader`,
+    /// design D3). Its password lives only in the OPDS Service secret file.
+    pub opds_setup: Option<OpdsSetup>,
+    /// The OPDS reader's display preferences from `[reader]` (change
+    /// `add-opds-ebook-reader`, design D3). They name no server item, so an
+    /// OPDS replacement or removal keeps them.
+    pub reader: ReaderSettings,
     /// Per-Service enabled flags from `[services]` (change
     /// `per-source-settings-pages`, design D2). Read and write one flag
     /// through [`Config::service_enabled`] / [`Config::set_service_enabled`],
@@ -168,6 +175,8 @@ impl Default for Config {
             output_priority: OutputPriority::default(),
             subsonic_setup: None,
             subsonic_music: SubsonicMusicSettings::default(),
+            opds_setup: None,
+            reader: ReaderSettings::default(),
             services: ServicesEnabled::default(),
             server_url: String::new(),
             username: String::new(),
@@ -232,16 +241,21 @@ pub enum Service {
     Emby,
     Audiobookshelf,
     Subsonic,
+    /// The OPDS catalog (change `add-opds-ebook-reader`, design D3). Its books
+    /// destination is not a playback Service, so it has no
+    /// `mbv_queue::ServiceKind`.
+    Opds,
     Feeds,
     Snapcast,
 }
 
 impl Service {
     /// Every Service kind, in the order the `[services]` table writes them.
-    pub(crate) const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 6] = [
         Self::Emby,
         Self::Audiobookshelf,
         Self::Subsonic,
+        Self::Opds,
         Self::Feeds,
         Self::Snapcast,
     ];
@@ -252,6 +266,7 @@ impl Service {
             Self::Emby => "emby",
             Self::Audiobookshelf => "audiobookshelf",
             Self::Subsonic => "subsonic",
+            Self::Opds => "opds",
             Self::Feeds => "feeds",
             Self::Snapcast => "snapcast",
         }

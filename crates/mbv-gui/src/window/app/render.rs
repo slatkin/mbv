@@ -20,6 +20,9 @@ use crate::window::components::panel::{
     DividerName, DividerSide, LibraryPlaybackPanel, Panel, PanelDivider, rail,
 };
 use crate::window::components::playlists::PlaylistsScreen;
+use crate::window::components::reader::ReaderMount;
+
+use super::reader_wiring::ReaderHost;
 use crate::window::components::snapcast::SnapcastScreen;
 use crate::window::layout::height_resize;
 use crate::window::resize::{PanelWidths, PanelWidthsStore};
@@ -84,14 +87,118 @@ pub(super) fn top_bar(
 }
 
 /// The screen that takes the Library panel's slot (design D8), `None` while no
-/// screen shows. The two screens never show together, so one value names
-/// whichever shows.
+/// screen shows. Two screens never show together, so one value names whichever
+/// shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum SlotScreen {
     /// The Playlists screen.
     Playlists,
     /// The Snapcast screen.
     Snapcast,
+    /// The ebook reader (design D7 of `add-opds-ebook-reader`).
+    Reader,
+}
+
+/// The ebook reader's place in the Library panel's slot (design D7 of
+/// `add-opds-ebook-reader`): whether it holds the slot, and whether focus mode
+/// collapses the Queue column so it fills the window. The window's own state
+/// until the reader tree lands (task 8.2), which opens it and toggles its
+/// focus.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct ReaderSlot {
+    /// Whether the reader holds the Library panel's slot.
+    pub(crate) open: bool,
+    /// Whether focus mode is on. Only meaningful while `open`:
+    /// [`ReaderSlot::focus`] reads both, so a stale focus cannot hide the
+    /// Queue once the reader closes.
+    pub(crate) focus_mode: bool,
+}
+
+impl ReaderSlot {
+    /// The place a superseding screen leaves for the frame it opens in (design
+    /// D7): Settings, Playlists, and Snapcast come first, so the reader closes
+    /// and drops its focus, and closing that screen never strands the window
+    /// with the Queue hidden. This is the render-time mask alone;
+    /// [`use_reader_reset`] owns the reset that outlives the screen.
+    #[must_use]
+    pub(super) fn yielded(self, superseded: bool) -> Self {
+        if superseded { Self::default() } else { self }
+    }
+
+    /// Whether the reader takes the Library panel's slot.
+    #[must_use]
+    pub(crate) fn shows(self) -> bool {
+        self.open
+    }
+
+    /// Whether focus mode collapses the Queue column and fills the window with
+    /// the reader (design D7).
+    #[must_use]
+    pub(super) fn focus(self) -> bool {
+        self.open && self.focus_mode
+    }
+}
+
+/// The reader's yield made real (design D7 of `add-opds-ebook-reader`): a
+/// screen that opens over the row closes the reader and drops its focus, so
+/// closing that screen never strands the window with the Queue hidden.
+/// [`ReaderSlot::yielded`] masks the frame the screen opens in; this effect
+/// writes [`ReaderSlot::default`] back to the signal, so the reset outlives the
+/// screen. `superseding` reports whether such a screen shows, and the effect
+/// reads it in its own body, so each change of the screens behind it re-runs
+/// the effect.
+pub(super) fn use_reader_reset(
+    mut reader: Signal<ReaderSlot>,
+    superseding: impl Fn() -> bool + 'static,
+) {
+    let mut screens_before = use_signal(|| false);
+    use_effect(move || {
+        let now = superseding();
+        let before = *screens_before.peek();
+        if now == before {
+            return;
+        }
+        screens_before.set(now);
+        if now && reader.peek().shows() {
+            reader.set(ReaderSlot::default());
+        }
+    });
+}
+
+/// The screen that takes the Library panel's slot (design D8, D7 of
+/// `add-opds-ebook-reader`): the Playlists or Snapcast screen while one shows,
+/// then the reader while it holds the slot.
+#[must_use]
+pub(super) fn slot_screen(
+    playlists_open: bool,
+    snapcast_open: bool,
+    reader: ReaderSlot,
+) -> Option<SlotScreen> {
+    if playlists_open {
+        Some(SlotScreen::Playlists)
+    } else if snapcast_open {
+        Some(SlotScreen::Snapcast)
+    } else if reader.shows() {
+        Some(SlotScreen::Reader)
+    } else {
+        None
+    }
+}
+
+/// The panel row's two columns under the reader (design D7): focus mode
+/// collapses the Queue column and keeps the Library column, so the reader
+/// fills the window; every other state keeps the columns the arrangement and
+/// the pin resolved.
+#[must_use]
+pub(super) fn reader_columns(
+    reader: ReaderSlot,
+    (queue_visible, library_visible): (bool, bool),
+) -> (bool, bool) {
+    if reader.focus() {
+        (false, true)
+    } else {
+        (queue_visible, library_visible)
+    }
 }
 
 /// The navigation rail's mount beside the Library column (design D3 of
@@ -121,11 +228,15 @@ pub(super) fn library_playback_panel(container: Option<LayoutSize>) -> Element {
     }
 }
 
-/// The Library panel's slot (design D8): the Playlists or Snapcast screen while
-/// one shows, the active destination's Library panel while the window holds one,
-/// and nothing otherwise. The Queue divider and the Queue column mount after it.
+/// The Library panel's slot (design D8): the Playlists, Snapcast, or Reader
+/// screen while one shows, the active destination's Library panel while the
+/// window holds one, and nothing otherwise. The Queue divider and the Queue
+/// column mount after it.
 /// The miniview's rail mounts at its left edge (design D3), inside the row the
 /// column measures, so the 52 px it takes never reaches the queue.
+/// `reader` is the book the window has open (design D5 of
+/// `add-opds-ebook-reader`), which the Reader screen paints and the other
+/// screens leave alone.
 pub(super) fn library_column(
     visible: bool,
     screen: Option<SlotScreen>,
@@ -134,6 +245,7 @@ pub(super) fn library_column(
     widths: PanelWidths,
     mini_browse: bool,
     mount: Option<LibraryRail>,
+    reader: Option<ReaderMount>,
 ) -> Element {
     if !visible {
         return rsx! {};
@@ -153,6 +265,18 @@ pub(super) fn library_column(
         rsx! {
             SnapcastScreen {
                 library_column: widths.library_column,
+            }
+        }
+    } else if screen == Some(SlotScreen::Reader) {
+        // The reader takes the same slot (design D5, D7 of
+        // `add-opds-ebook-reader`): the chapter its book opens at paints in the
+        // box. No book open paints the box alone, so a surface the GUI does not
+        // present stays absent.
+        rsx! {
+            div {
+                class: "flex min-h-0 min-w-0 flex-1 flex-col",
+                "data-reader-slot": "",
+                {reader_pane(reader)}
             }
         }
     } else if has_library_list {
@@ -185,6 +309,22 @@ pub(super) fn library_column(
             {rail(mount.facts, height)}
             {column}
         }
+    }
+}
+
+/// The reader's mount in the Library panel's slot (design D5 of
+/// `add-opds-ebook-reader`): one chapter or page of the book the window has
+/// open, and nothing while it has opened none.
+///
+/// The book the core opened becomes the mount the reader paints, and the
+/// reader's own controls write the window's two facts (design D7) and report
+/// the positions it reaches (design D8), so the host owns both.
+fn reader_pane(mount: Option<ReaderMount>) -> Element {
+    let Some(mount) = mount else {
+        return rsx! {};
+    };
+    rsx! {
+        ReaderHost { mount }
     }
 }
 

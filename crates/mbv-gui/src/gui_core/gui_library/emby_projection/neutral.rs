@@ -223,10 +223,10 @@ fn list_header(
         layout,
         columns: PLAIN_COLUMNS.to_vec(),
         choices: header_choices(projection),
-        filter: Some(GuiListFilterFrame {
-            placeholder: filter_placeholder(&projection.collection_names, "Filter"),
-            label: "Filter items".to_owned(),
-        }),
+        filter: Some(GuiListFilterFrame::local(
+            filter_placeholder(&projection.collection_names, "Filter"),
+            "Filter items",
+        )),
         refresh: GuiListRefreshFrame::Idle,
         view_switch: match presentation {
             LibraryPresentation::MoviesFlat => Some(movies_view_switch(GuiMoviesViewMode::Flat)),

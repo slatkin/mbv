@@ -280,6 +280,10 @@ impl ClientCore {
             outcome.input_received |= host.drain_feed_add_results();
             outcome.input_received |= host.drain_card_image_completions();
             host.app_mut().drain_image_fetches();
+            // The OPDS reading position's upload debounce is the tick's own
+            // clock (design D8): a pending position is pushed once its idle
+            // window passes, so a reader's scrolling never blocks on a write.
+            host.app_mut().flush_due_opds_kosync_uploads(now);
             outcome.input_received |= host.drain_resize_responses();
             outcome.input_received |= host.drain_transport_events();
             outcome.input_received |= host.drain_ws_events();

@@ -134,6 +134,7 @@ fn section(with_row: bool) -> GuiLibrarySection {
         search_reset_epoch: 0,
         find_clear_filter_id: 0,
         rail_pins: Vec::new(),
+        opds: None,
     }
 }
 

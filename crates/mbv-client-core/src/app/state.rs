@@ -14,6 +14,8 @@ pub mod library_fetch_events;
 pub(in crate::app) mod library_position;
 pub(in crate::app) mod library_route;
 pub(in crate::app) mod named_queues;
+pub(in crate::app) mod opds_browse;
+pub(in crate::app) mod opds_library;
 pub(in crate::app) mod overlay_requests;
 pub(crate) mod panel_focus;
 pub mod panel_targets;

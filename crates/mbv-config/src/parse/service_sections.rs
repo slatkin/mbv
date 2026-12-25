@@ -1,8 +1,8 @@
 //! The per-Service setup sections: `[server]`, `[audiobookshelf]`,
 //! `[subsonic]`, `[snapcast]`, and the `[services]` enabled flags.
 use crate::{
-    AudiobookshelfSetup, EmbySetup, Mixer, Player, Service, ServicesEnabled, SnapcastSetup,
-    SubsonicMusicSettings, SubsonicSetup,
+    AudiobookshelfSetup, EmbySetup, Mixer, OpdsSetup, Player, Service, ServicesEnabled,
+    SnapcastSetup, SubsonicMusicSettings, SubsonicSetup,
 };
 
 /// Parse `[services]` (change `per-source-settings-pages`, design D2): one
@@ -72,6 +72,29 @@ pub(super) fn parse_subsonic_section(subsonic: Option<&toml::Value>) -> Option<S
     (!server_url.trim().is_empty() && !username.trim().is_empty()).then(|| {
         let mut setup = SubsonicSetup::new(server_url, username);
         setup.revision = subsonic
+            .and_then(|s| s.get("revision"))
+            .and_then(toml::Value::as_integer)
+            .and_then(|v| u64::try_from(v).ok())
+            .filter(|revision| *revision > 0)
+            .unwrap_or(setup.revision);
+        setup
+    })
+}
+
+/// Parse `[opds]` (change `add-opds-ebook-reader`, design D3): a setup exists
+/// only with both a server URL and a username, the same rule `[subsonic]`
+/// follows, because every catalog request carries the username and a committed
+/// setup came from a validated root feed.
+pub(super) fn parse_opds_section(opds: Option<&toml::Value>) -> Option<OpdsSetup> {
+    let server_url = opds
+        .map(|section| get_str(section, "url"))
+        .unwrap_or_default();
+    let username = opds
+        .map(|section| get_str(section, "username"))
+        .unwrap_or_default();
+    (!server_url.trim().is_empty() && !username.trim().is_empty()).then(|| {
+        let mut setup = OpdsSetup::new(server_url, username);
+        setup.revision = opds
             .and_then(|s| s.get("revision"))
             .and_then(toml::Value::as_integer)
             .and_then(|v| u64::try_from(v).ok())

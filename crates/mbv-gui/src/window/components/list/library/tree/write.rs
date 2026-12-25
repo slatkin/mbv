@@ -305,6 +305,7 @@ fn write_act(
         | GuiListAct::Drop(..)
         | GuiListAct::Choose(..)
         | GuiListAct::Layout(_)
+        | GuiListAct::Search(_)
         | GuiListAct::SetMarks(..)
         | GuiListAct::RowsInView(_)
         | GuiListAct::OpenRowsInView(_)

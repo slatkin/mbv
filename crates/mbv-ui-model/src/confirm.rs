@@ -32,6 +32,11 @@ pub enum ConfirmAction {
     RemoveEmby,
     RemoveAudiobookshelf,
     RemoveSubsonic,
+    /// Remove the OPDS Service (change `add-opds-ebook-reader`, task 5.1): the
+    /// setup record, its secret file, the cached books, and the reading
+    /// progress all go. `[reader]` display preferences stay, because they name
+    /// no server item.
+    RemoveOpds,
     RemoveSnapcast,
     /// queue-handoff-and-take design D1/D2: the user answered the transfer
     /// prompt that asks before a Hand off replaces a populated peer queue

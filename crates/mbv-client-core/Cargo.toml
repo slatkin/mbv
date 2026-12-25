@@ -43,6 +43,7 @@ mbv-ids = { path = "../mbv-ids" }
 mbv-images = { path = "../mbv-images" }
 mbv-keybinds = { path = "../mbv-keybinds" }
 mbv-net = { path = "../mbv-net" }
+mbv-opds = { path = "../mbv-opds" }
 mbv-player = { path = "../mbv-player" }
 mbv-queue = { path = "../mbv-queue" }
 mbv-remote-player = { path = "../mbv-remote-player" }

@@ -29,7 +29,7 @@ mod rows;
 pub(in crate::gui_core::gui_library) use self::rows::{
     ARTIST_NAME_ROW_ID_PREFIX, artist_id_row_source, artist_row_source, catalog_book_row_source,
     catalog_show_row_source, emby_media_kind, emby_row_source, episode_row_source, feed_media_kind,
-    feed_row_source, queue_item_media_kind, subsonic_cover_id_row_source,
+    feed_row_source, opds_cover_row_source, queue_item_media_kind, subsonic_cover_id_row_source,
     subsonic_cover_rows_in_view_id, upcoming_row_source,
 };
 pub use self::rows::{GuiRowArt, GuiRowMediaKind, GuiRowSource, artist_rows_in_view_id};

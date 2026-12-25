@@ -41,9 +41,24 @@ pub(crate) mod marks;
 pub(crate) mod movies_projection;
 mod music;
 pub(super) mod neutral_common;
+mod opds_projection;
 mod pick;
 mod played;
 pub(crate) mod podcasts;
+/// The destinations the GUI presents, as the launch restore and the top bar
+/// read them (test seam, change `add-opds-ebook-reader` task 6.2a).
+#[cfg(test)]
+pub(crate) use self::launch::destinations::presented_destinations as presented_destinations_for_test;
+/// The Books destination's section as the projection mints it (test seam,
+/// change `add-opds-ebook-reader` task 6.2a): a catalog that cannot present
+/// keeps none of the destination's guard, so its placeholder paints only when
+/// the projection is read directly.
+#[cfg(test)]
+pub(crate) use self::opds_projection::section as opds_section_for_test;
+/// The destination tabs the Library panel's frame carries (test seam, change
+/// `add-opds-ebook-reader` task 6.2a).
+#[cfg(test)]
+pub(crate) use self::tabs::library_tabs as library_tabs_for_test;
 mod podcasts_projection;
 mod projection;
 mod queued_at;

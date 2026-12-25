@@ -26,10 +26,10 @@ pub(crate) use self::projection::snapcast_state_label;
 pub use self::projection::{
     GuiSettingsChoiceProjection, GuiSettingsFeedProjection, GuiSettingsFeedsProjection,
     GuiSettingsKeyRefusalProjection, GuiSettingsKeyRowProjection, GuiSettingsKeysProjection,
-    GuiSettingsLibraryProjection, GuiSettingsRouteDeviceProjection, GuiSettingsRouteProjection,
-    GuiSettingsRowKind, GuiSettingsRowProjection, GuiSettingsServiceProjection,
-    GuiSettingsSetupProjection, GuiSettingsSnapcastProjection, GuiSettingsSnapcastSetupProjection,
-    GuiSetupAttempt,
+    GuiSettingsKosyncProjection, GuiSettingsLibraryProjection, GuiSettingsOpdsProjection,
+    GuiSettingsRouteDeviceProjection, GuiSettingsRouteProjection, GuiSettingsRowKind,
+    GuiSettingsRowProjection, GuiSettingsServiceProjection, GuiSettingsSetupProjection,
+    GuiSettingsSnapcastProjection, GuiSettingsSnapcastSetupProjection, GuiSetupAttempt,
 };
 pub(crate) use self::sections::is_gui_panel_row;
 pub use self::snapcast::SnapcastSettingsCommand;
@@ -61,6 +61,10 @@ pub enum GuiSettingsSection {
     /// The Subsonic Service's own page, as `ServiceEmby` is for Emby (change
     /// `add-subsonic-service`, design D9).
     ServiceSubsonic,
+    /// The OPDS catalog's own page (change `add-opds-ebook-reader`, design D3):
+    /// its state, its Enable toggle, its setup form, and whether the server
+    /// answers `KOSync`.
+    ServiceOpds,
     /// The Feeds Service's own page: the subscription management the Feeds
     /// section used to paint top-level.
     ServiceFeeds,
@@ -98,10 +102,11 @@ impl GuiSettingsSection {
     /// The Service pages in sidebar order (design D3, the spec's *The
     /// sidebar groups the Service pages under Services*): the children the
     /// Services header groups.
-    pub const SERVICE_PAGES: [GuiSettingsSection; 5] = [
+    pub const SERVICE_PAGES: [GuiSettingsSection; 6] = [
         Self::ServiceEmby,
         Self::ServiceAudiobookshelf,
         Self::ServiceSubsonic,
+        Self::ServiceOpds,
         Self::ServiceFeeds,
         Self::ServiceSnapcast,
     ];
@@ -126,6 +131,7 @@ impl GuiSettingsSection {
             | Self::ServiceEmby
             | Self::ServiceAudiobookshelf
             | Self::ServiceSubsonic
+            | Self::ServiceOpds
             | Self::ServiceFeeds
             | Self::ServiceSnapcast => None,
         }
@@ -292,6 +298,7 @@ impl GuiCore {
             GuiSettingsSection::ServiceEmby
                 | GuiSettingsSection::ServiceAudiobookshelf
                 | GuiSettingsSection::ServiceSubsonic
+                | GuiSettingsSection::ServiceOpds
         ) {
             self.app.ensure_services_setup_forms();
         }

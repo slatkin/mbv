@@ -17,7 +17,7 @@ use super::launch::destinations::destination_identity;
 use super::neutral_common::window_choice;
 use super::{
     GuiDestinationKind, GuiLibraryCommand, GuiLibraryTab, audiobooks_projection, emby_projection,
-    feeds_projection, home, music, podcasts_projection, shows_projection,
+    feeds_projection, home, music, opds_projection, podcasts_projection, shows_projection,
 };
 use crate::gui_core::GuiCore;
 
@@ -56,6 +56,7 @@ impl GuiCore {
             list: frames.list,
             hero: frames.hero,
             summary: frames.summary,
+            opds: frames.opds,
             rail_pins,
         })
     }
@@ -121,6 +122,7 @@ impl GuiCore {
             GuiDestinationKind::Podcasts { lib_idx } => {
                 podcasts_projection::neutral::section(self, lib_idx, label)
             }
+            GuiDestinationKind::Books => opds_projection::section(self),
             GuiDestinationKind::Feeds => feeds_projection::neutral::section(self),
         };
         frames.list.selected = frames
@@ -153,6 +155,7 @@ impl GuiCore {
             GuiDestinationKind::Podcasts { lib_idx } => {
                 podcasts_projection::resolve::resolve(self, lib_idx, act)
             }
+            GuiDestinationKind::Books => opds_projection::resolve(self, act),
             GuiDestinationKind::Feeds => feeds_projection::resolve::resolve(self, act),
         }
     }
@@ -177,6 +180,7 @@ impl GuiCore {
             GuiDestinationKind::Podcasts { lib_idx } => {
                 podcasts_projection::resolve::resolve_hero(self, lib_idx, act)
             }
+            GuiDestinationKind::Books => opds_projection::resolve_hero(self, act),
             GuiDestinationKind::Feeds => feeds_projection::resolve::resolve_hero(self, act),
         }
     }

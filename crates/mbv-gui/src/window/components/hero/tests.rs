@@ -173,6 +173,8 @@ fn hero() -> GuiHeroFrame {
         actions: vec![GuiHeroActionFrame {
             id: GuiHeroActionId::new("play"),
             label: "Play".to_owned(),
+            active: false,
+            disabled: false,
         }],
         menu: Vec::new(),
         favourite: None,
@@ -766,8 +768,7 @@ fn a_click_on_the_hero_action_pill_sends_its_action_id() {
 }
 
 /// Contract (design D7 of `gui-component-architecture`): a press on one of the
-/// Hero's actions sends the act that names that action's own id, so the core
-/// resolves the action the user pressed.
+/// Hero's actions sends the act naming that action's own id.
 #[rstest]
 #[case::play("play")]
 #[case::shuffle("shuffle")]
@@ -780,10 +781,10 @@ fn an_action_press_sends_its_action_id(#[case] action: &'static str) {
             let frame = GuiHeroActionFrame {
                 id: GuiHeroActionId::new(action),
                 label: String::new(),
+                active: false,
+                disabled: false,
             };
-            let send = Callback::new(move |act: GuiHeroAct| {
-                captured.borrow_mut().push(act);
-            });
+            let send = Callback::new(move |act: GuiHeroAct| captured.borrow_mut().push(act));
             action_press(&frame, send).call(());
             rsx! {}
         },

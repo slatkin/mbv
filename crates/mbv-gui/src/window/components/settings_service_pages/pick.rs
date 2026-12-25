@@ -157,7 +157,8 @@ fn layout_help(card: SetupCard) -> &'static str {
         SetupCard::Emby => {
             "Groups shows the library's own children as groups; albums only lists every album."
         }
-        SetupCard::Subsonic | SetupCard::Audiobookshelf | SetupCard::Snapcast => {
+        // The cards whose forms carry no pick read this line nowhere.
+        SetupCard::Subsonic | SetupCard::Audiobookshelf | SetupCard::Opds | SetupCard::Snapcast => {
             "Groups shows each top-level folder as a group; albums only shows each as an album."
         }
     }

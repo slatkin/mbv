@@ -5,15 +5,65 @@ use mbv_queue::ServiceKind;
 /// `Home` is the Continue Watching / home view. `Library { service, index }`
 /// holds one library destination: the Service that owns it and that Service's
 /// own 0-based index — `App::libs` for Emby, `App::audiobookshelf_libraries`
-/// for Audiobookshelf, and the server's folder list for Subsonic. `Feeds` is
-/// the synthetic tab appended after libraries when feed subscriptions exist
-/// (#471). A Service joins the strip through the section list its callers pass,
-/// never through a variant here.
+/// for Audiobookshelf, and the server's folder list for Subsonic. `OpdsBooks`
+/// is the OPDS Service's one Books catalog (change `add-opds-ebook-reader`,
+/// design D4), and `Feeds` the synthetic tab appended after libraries when feed
+/// subscriptions exist (#471). Both follow every Service library, Books
+/// directly before Feeds. A Service joins the strip through the section list
+/// its callers pass, never through a variant here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TabSelection {
     Home,
     Library { service: ServiceKind, index: usize },
+    OpdsBooks,
     Feeds,
+}
+
+/// The synthetic tabs that follow the Service libraries, in strip order
+/// (change `add-opds-ebook-reader`, design D4): the OPDS Service's Books
+/// catalog, then Feeds. The strip reads one value, so a tab that presents
+/// shifts the tabs after it and no caller spells the order twice.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TabTail {
+    /// Whether the Books destination presents: the OPDS Service is Ready.
+    pub books: bool,
+    /// Whether the Feeds destination presents: feed subscriptions exist.
+    pub feeds: bool,
+}
+
+impl TabTail {
+    /// The strip's trailing tabs for a `books` and `feeds` presence.
+    #[must_use]
+    pub fn new(books: bool, feeds: bool) -> Self {
+        Self { books, feeds }
+    }
+
+    /// The count of trailing tabs this tail presents.
+    #[must_use]
+    pub fn len(self) -> usize {
+        usize::from(self.books) + usize::from(self.feeds)
+    }
+
+    /// Whether the tail presents no trailing tab.
+    #[must_use]
+    pub fn is_empty(self) -> bool {
+        !self.books && !self.feeds
+    }
+
+    /// The position the Books tab takes after `libraries` Service libraries,
+    /// or `None` while it presents none.
+    #[must_use]
+    pub fn books_position(self, libraries: usize) -> Option<usize> {
+        self.books.then_some(libraries + 1)
+    }
+
+    /// The position the Feeds tab takes after `libraries` Service libraries,
+    /// or `None` while it presents none.
+    #[must_use]
+    pub fn feeds_position(self, libraries: usize) -> Option<usize> {
+        self.feeds
+            .then_some(libraries + 1 + usize::from(self.books))
+    }
 }
 
 impl TabSelection {
@@ -35,12 +85,19 @@ impl TabSelection {
         matches!(self, Self::Feeds)
     }
 
+    /// `true` when the OPDS Books destination is selected.
+    #[must_use]
+    pub fn is_opds_books(self) -> bool {
+        matches!(self, Self::OpdsBooks)
+    }
+
     /// The selected library's 0-based index in `service`'s own catalog, or
-    /// `None` on Home, on Feeds, and on every other Service's library.
+    /// `None` on Home, on Feeds, on the OPDS Books catalog, and on every other
+    /// Service's library.
     #[must_use]
     pub fn library_index(self, service: ServiceKind) -> Option<usize> {
         match self {
-            Self::Home | Self::Feeds => None,
+            Self::Home | Self::OpdsBooks | Self::Feeds => None,
             Self::Library {
                 service: owner,
                 index,
@@ -65,12 +122,13 @@ impl TabSelection {
     /// The tab at strip position `pos` (spec `service-browse-dispatch`).
     ///
     /// Home is 0, then `sections` in the order given — each Service with how
-    /// many libraries it lists — and Feeds last when `feeds` holds.
+    /// many libraries it lists — then the tail: the Books tab, and Feeds when
+    /// `tail` presents each.
     #[must_use]
     pub fn from_position_with_counts(
         pos: usize,
         sections: &[(ServiceKind, usize)],
-        feeds: bool,
+        tail: TabTail,
     ) -> Self {
         if pos == 0 {
             return Self::Home;
@@ -82,20 +140,24 @@ impl TabSelection {
             }
             offset += count;
         }
-        if feeds { Self::Feeds } else { Self::Home }
+        if tail.books_position(offset) == Some(pos) {
+            return Self::OpdsBooks;
+        }
+        if tail.feeds { Self::Feeds } else { Self::Home }
     }
 
     /// The strip position of this tab, the inverse of
     /// [`Self::from_position_with_counts`].
     ///
-    /// `sections` is the same ordered list, and `feeds_pos` the Feeds tab's
-    /// position when it holds one.
+    /// `sections` is the same ordered list, and `tail` the trailing tabs the
+    /// strip presents.
     #[must_use]
     pub fn to_position_with_counts(
         self,
         sections: &[(ServiceKind, usize)],
-        feeds_pos: Option<usize>,
+        tail: TabTail,
     ) -> usize {
+        let libraries: usize = sections.iter().map(|(_, count)| count).sum();
         match self {
             Self::Home => 0,
             Self::Library { service, index } => {
@@ -106,7 +168,8 @@ impl TabSelection {
                     .sum();
                 offset + index + 1
             }
-            Self::Feeds => feeds_pos.unwrap_or(0),
+            Self::OpdsBooks => tail.books_position(libraries).unwrap_or(0),
+            Self::Feeds => tail.feeds_position(libraries).unwrap_or(0),
         }
     }
 }
@@ -125,87 +188,138 @@ mod tests {
         ]
     }
 
-    fn assert_positions_round_trip(emby: usize, audio: usize, subsonic: usize, feeds: bool) {
+    fn assert_positions_round_trip(
+        emby: usize,
+        audio: usize,
+        subsonic: usize,
+        books: bool,
+        feeds: bool,
+    ) {
         let sections = sections(emby, audio, subsonic);
-        let total = 1 + emby + audio + subsonic + usize::from(feeds);
-        let feeds_pos = feeds.then_some(total - 1);
+        let tail = TabTail::new(books, feeds);
+        let total = 1 + emby + audio + subsonic + tail.len();
         let mut seen: Vec<TabSelection> = Vec::new();
         for pos in 0..total {
-            let sel = TabSelection::from_position_with_counts(pos, &sections, feeds);
+            let sel = TabSelection::from_position_with_counts(pos, &sections, tail);
             assert!(
                 !seen.contains(&sel),
-                "position {pos} collides for {sel:?} with emby={emby} audio={audio} subsonic={subsonic} feeds={feeds}"
+                "position {pos} collides for {sel:?} with emby={emby} audio={audio} subsonic={subsonic} books={books} feeds={feeds}"
             );
             seen.push(sel);
             assert_eq!(
-                sel.to_position_with_counts(&sections, feeds_pos),
+                sel.to_position_with_counts(&sections, tail),
                 pos,
-                "round trip failed for {sel:?} at {pos} (emby={emby} audio={audio} subsonic={subsonic} feeds={feeds})"
+                "round trip failed for {sel:?} at {pos} (emby={emby} audio={audio} subsonic={subsonic} books={books} feeds={feeds})"
             );
         }
     }
 
     /// The count-aware mapping must assign every visible Home / Emby /
-    /// Audiobookshelf / Subsonic / Feeds destination a unique position and
-    /// round-trip it, for zero, one, and multiple destinations from each
-    /// Remote Service.
+    /// Audiobookshelf / Subsonic / Books / Feeds destination a unique position
+    /// and round-trip it, for zero, one, and multiple destinations from each
+    /// Remote Service and either tail tab present.
     #[rstest]
     fn count_aware_mixed_strip_positions_are_unique_and_round_trip(
         #[values(0, 1, 2)] emby: usize,
         #[values(0, 1, 2)] audio: usize,
         #[values(0, 1, 2)] subsonic: usize,
+        #[values(false, true)] books: bool,
         #[values(false, true)] feeds: bool,
     ) {
-        assert_positions_round_trip(emby, audio, subsonic, feeds);
+        assert_positions_round_trip(emby, audio, subsonic, books, feeds);
     }
 
     /// Documents the displayed strip order: Home, then Emby libraries, then
-    /// Audiobookshelf libraries, then Subsonic Music folders, then Feeds, with
-    /// no shared positions.
+    /// Audiobookshelf libraries, then Subsonic Music folders, then the Books
+    /// catalog, then Feeds, with no shared positions.
     #[test]
-    fn count_aware_strip_orders_emby_then_audiobookshelf_then_subsonic_then_feeds() {
+    fn count_aware_strip_orders_emby_then_audiobookshelf_then_subsonic_then_books_then_feeds() {
         let sections = sections(2, 2, 1);
-        let feeds_pos = Some(6);
+        let tail = TabTail::new(true, true);
         assert_eq!(
-            TabSelection::Home.to_position_with_counts(&sections, feeds_pos),
+            TabSelection::Home.to_position_with_counts(&sections, tail),
             0
         );
         assert_eq!(
-            TabSelection::library(ServiceKind::Emby, 0)
-                .to_position_with_counts(&sections, feeds_pos),
+            TabSelection::library(ServiceKind::Emby, 0).to_position_with_counts(&sections, tail),
             1
         );
         assert_eq!(
-            TabSelection::library(ServiceKind::Emby, 1)
-                .to_position_with_counts(&sections, feeds_pos),
+            TabSelection::library(ServiceKind::Emby, 1).to_position_with_counts(&sections, tail),
             2
         );
         assert_eq!(
             TabSelection::library(ServiceKind::Audiobookshelf, 0)
-                .to_position_with_counts(&sections, feeds_pos),
+                .to_position_with_counts(&sections, tail),
             3
         );
         assert_eq!(
             TabSelection::library(ServiceKind::Audiobookshelf, 1)
-                .to_position_with_counts(&sections, feeds_pos),
+                .to_position_with_counts(&sections, tail),
             4
         );
         assert_eq!(
             TabSelection::library(ServiceKind::Subsonic, 0)
-                .to_position_with_counts(&sections, feeds_pos),
+                .to_position_with_counts(&sections, tail),
             5
         );
         assert_eq!(
-            TabSelection::Feeds.to_position_with_counts(&sections, feeds_pos),
+            TabSelection::OpdsBooks.to_position_with_counts(&sections, tail),
             6
         );
         assert_eq!(
-            TabSelection::from_position_with_counts(3, &sections, true),
+            TabSelection::Feeds.to_position_with_counts(&sections, tail),
+            7
+        );
+        assert_eq!(
+            TabSelection::from_position_with_counts(3, &sections, tail),
             TabSelection::library(ServiceKind::Audiobookshelf, 0)
         );
         assert_eq!(
-            TabSelection::from_position_with_counts(5, &sections, true),
+            TabSelection::from_position_with_counts(5, &sections, tail),
             TabSelection::library(ServiceKind::Subsonic, 0)
+        );
+        assert_eq!(
+            TabSelection::from_position_with_counts(6, &sections, tail),
+            TabSelection::OpdsBooks
+        );
+        assert_eq!(
+            TabSelection::from_position_with_counts(7, &sections, tail),
+            TabSelection::Feeds
+        );
+    }
+
+    /// The Books tab sits directly after every Service library and directly
+    /// before Feeds, and the strip goes back to Feeds' old position when OPDS
+    /// presents no Books catalog (change `add-opds-ebook-reader`, design D4).
+    #[test]
+    fn books_precedes_feeds_and_leaves_the_strip_alone_when_absent() {
+        let sections = sections(1, 0, 1);
+        let with_books = TabTail::new(true, true);
+        let without_books = TabTail::new(false, true);
+        assert_eq!(
+            TabSelection::OpdsBooks.to_position_with_counts(&sections, with_books),
+            3
+        );
+        assert_eq!(
+            TabSelection::Feeds.to_position_with_counts(&sections, with_books),
+            4
+        );
+        assert_eq!(
+            TabSelection::Feeds.to_position_with_counts(&sections, without_books),
+            3
+        );
+        assert_eq!(
+            TabSelection::OpdsBooks.to_position_with_counts(&sections, without_books),
+            0
+        );
+        assert_eq!(
+            TabSelection::from_position_with_counts(3, &sections, with_books),
+            TabSelection::OpdsBooks
+        );
+        assert_eq!(
+            TabSelection::from_position_with_counts(3, &sections, without_books),
+            TabSelection::Feeds
         );
     }
 

@@ -51,6 +51,19 @@ impl GuiCore {
             GuiLibraryCommand::RowsInView { scope, ids } => {
                 self.apply_gui_rows_in_view(scope, ids);
             }
+            // The OPDS catalog's own arms (change `add-opds-ebook-reader`,
+            // design D4): the mode pill, the Back control, the navigation row,
+            // and the next page all run the core's browse intents, so the
+            // destination holds no catalog state of its own.
+            GuiLibraryCommand::OpdsMode { index } => self.app.opds_select_mode(index),
+            GuiLibraryCommand::OpdsBack => self.app.opds_navigate_back(),
+            GuiLibraryCommand::OpdsNavigateInto { id } => self.open_opds_navigation(&id),
+            GuiLibraryCommand::OpdsNextPage => self.app.opds_load_next_page(),
+            GuiLibraryCommand::OpdsSearch { query } => self.app.opds_search(&query),
+            GuiLibraryCommand::OpdsClearSearch => self.app.opds_clear_search(),
+            GuiLibraryCommand::OpdsReadBook { id, format } => {
+                self.open_gui_opds_book(&id, format);
+            }
             GuiLibraryCommand::OpenUrl { url } => Self::open_gui_library_url(&url),
             // The routing pass's arms, which this pass never receives: the
             // dispatch routes them before it hands the command over. Each is
@@ -85,6 +98,52 @@ impl GuiCore {
                 "dispatch",
                 format_args!("{command:?} is no destination command of the second pass"),
             ),
+        }
+    }
+
+    /// Open the book the Book Hero's Read action names (change
+    /// `add-opds-ebook-reader`, design D4): the format the press read becomes
+    /// the book's pick, so the selector that follows paints what the next Read
+    /// opens. A book the feed on display no longer holds opens nothing, as a
+    /// stale frame's action must. The press then opens the book itself (design
+    /// D4): the core downloads it, and the window mounts the reader for it.
+    fn open_gui_opds_book(&mut self, id: &str, format: mbv_opds::BookFormat) {
+        let held = self
+            .app
+            .opds_browse_feed()
+            .is_some_and(|feed| feed.books.iter().any(|book| book.id == id));
+        if !held {
+            return;
+        }
+        self.gui.set_opds_format(id, format);
+        // The book the reader paints (design D4): the core downloads it into
+        // the book cache and holds its bytes, and the reader section carries
+        // them to the window's mount. A download that fails leaves the reader
+        // where it is, so the frame reports the failure instead of blanking a
+        // book the window already shows.
+        if let Err(error) = self.app.open_opds_reader_book(id, format) {
+            tracing::warn!(
+                name: "opds.reader.open.failed",
+                target: "opds",
+                book_id = id,
+                error = %error,
+                "could not open the OPDS book for reading"
+            );
+        }
+    }
+
+    /// Drill into the OPDS navigation entry with the stable id `id` (change
+    /// `add-opds-ebook-reader`, design D4): the entry's own index in the feed on
+    /// display names the core's intent, because the core resolves the feed by
+    /// index. An entry the feed no longer holds drills into nothing, as a stale
+    /// frame's row must.
+    fn open_opds_navigation(&mut self, id: &str) {
+        let index = self
+            .app
+            .opds_browse_feed()
+            .and_then(|feed| feed.nav_entries.iter().position(|entry| entry.id == id));
+        if let Some(index) = index {
+            self.app.opds_navigate_into(index);
         }
     }
 

@@ -66,7 +66,7 @@ impl GuiCore {
         picks: &mut Vec<GuiLaunchListPick>,
     ) {
         match kind {
-            GuiDestinationKind::Home | GuiDestinationKind::Feeds => {}
+            GuiDestinationKind::Home | GuiDestinationKind::Books | GuiDestinationKind::Feeds => {}
             GuiDestinationKind::Music { dest } => {
                 if let Some(item_key) = self.music_saved_pick_key(dest) {
                     picks.push(GuiLaunchListPick {
@@ -221,7 +221,7 @@ impl GuiCore {
             LaunchDestination::Unmatched => return true,
         };
         match kind {
-            GuiDestinationKind::Home | GuiDestinationKind::Feeds => {}
+            GuiDestinationKind::Home | GuiDestinationKind::Books | GuiDestinationKind::Feeds => {}
             GuiDestinationKind::Music { dest } => {
                 self.restore_music_pick(dest, &pick.item_key);
             }

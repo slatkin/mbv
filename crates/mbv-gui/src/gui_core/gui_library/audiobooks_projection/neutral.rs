@@ -252,10 +252,7 @@ fn list_header(
         layout,
         columns: COLUMNS.to_vec(),
         choices: Vec::new(),
-        filter: Some(GuiListFilterFrame {
-            placeholder: "Filter books".to_owned(),
-            label: "Filter books".to_owned(),
-        }),
+        filter: Some(GuiListFilterFrame::local("Filter books", "Filter books")),
         refresh: GuiListRefreshFrame::Idle,
         view_switch: None,
     }

@@ -101,6 +101,12 @@ pub enum GuiListAct {
     /// order. The box is the whole selection it makes, so the marks it replaces
     /// keep no earlier row.
     SetMarks(Vec<GuiRowKey>),
+    /// A server-backed search field's commit (change `add-opds-ebook-reader`,
+    /// design D4): the text the field submitted, or `None` when the field was
+    /// cleared and the feed it searched comes back. A list whose field
+    /// narrows its own rows sends none, because its text never leaves the
+    /// window.
+    Search(Option<String>),
     /// The stable keys of the rows the list paints, plus its overscan, in
     /// paint order.
     RowsInView(Vec<GuiRowKey>),

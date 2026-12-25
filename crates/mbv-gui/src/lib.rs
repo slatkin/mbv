@@ -4,6 +4,10 @@
 
 pub mod art;
 pub mod attach;
+/// The `mbv-book` scheme's vocabulary and the worker thread that answers it
+/// (design D6 of `add-opds-ebook-reader`): the book a reader has open, its
+/// resources, and its rasterized pages.
+pub mod book;
 pub mod bridge;
 pub mod core_thread;
 /// The GUI Client's own core: the `App` it owns, wrapped by composition, with

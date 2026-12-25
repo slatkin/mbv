@@ -165,7 +165,10 @@ pub(super) fn use_pinned_pick_effects(
         match screen {
             Some(SlotScreen::Playlists) => link.playlists(GuiPlaylistsCommand::Close),
             Some(SlotScreen::Snapcast) => link.snapcast(GuiSnapcastCommand::Close),
-            None => {}
+            // The reader has no core screen to close: the root's own slot state
+            // yields it while a screen takes the row (design D7 of
+            // `add-opds-ebook-reader`), so this rule sends nothing for it.
+            Some(SlotScreen::Reader) | None => {}
         }
     });
 }
