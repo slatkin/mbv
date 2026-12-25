@@ -3,13 +3,13 @@
 //! `move-playback-header-into-queue-footer`; BAR BASE's `top-bar` look,
 //! `gui-component-architecture` task 4.12): the root mounts it above the
 //! panel row, across the full window width, in every arrangement — the
-//! Settings screen included, so that screen paints below the same tab bar as
-//! every other one. It paints the canvas's Home icon, then one tab
-//! per presented destination in the frame's catalog order, with the active
-//! destination's tab marked current. The icon is current while the Home
-//! content is present (the destinations are exclusive), and a press on the
-//! icon or on a tab sends the open-destination command with that destination's
-//! own position.
+//! Settings screen included, so that screen paints below the same header as
+//! every other one. It paints the canvas's Home icon and the Playlists route,
+//! and no destination tab (design D5 of `gui-library-navigation-sidebar`): the
+//! Library sidebar lists the destinations now. The icon is current while the
+//! Home content is present (the destinations are exclusive), and a press on
+//! either route sends the open-destination command with that route's own
+//! position.
 //!
 //! The bar carries the Library pointer zone (design D7): the pointer over the
 //! header is over the Library, so a key pressed there routes as it does over
@@ -17,11 +17,11 @@
 //! shows the Library in place of the Queue while the Mini arrangement holds
 //! (design D8).
 //!
-//! In the Mini arrangement the strip's place shows the title instead: the name
+//! In the Mini arrangement the title takes the retired strip's place: the name
 //! of the section the panel shows, while the navigation rail lists the sections
 //! (`add-miniview-navigation-rail` design D3). The title names Queue while the
 //! Queue column shows, the Playlists screen while it shows, and the active
-//! destination's tab, or `Libraries` while none of them does. The Home icon
+//! destination's label, or `Libraries` while none of them does. The Home icon
 //! stays beside it, and Mini paints no Playlists icon: the rail presses every
 //! section there.
 //!
@@ -41,9 +41,10 @@
 //! control back out of it.
 //!
 //! Every part of the bar is BAR BASE data: the Home, Playlists, and Settings
-//! routes and the Snapcast shortcut are icon controls, the tab strip is the
-//! bar's tab slot with its overflow window, the Mini title is the bar's title
-//! slot, and the Search control is the bar's one stateful content slot.
+//! routes and the Snapcast shortcut are icon controls, the Mini title is the
+//! bar's title slot, and the Search control is the bar's one stateful content
+//! slot. The full bar names no title, so the band's spacer pushes its trailing
+//! controls to the far edge.
 //!
 //! The Pin control sits beside the Settings control while a panel host is in
 //! context (`gui-pin-window` design D7). Its press sends the re-dock request
@@ -63,9 +64,7 @@ use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::bridge::settings::GuiSettingsCommand;
 use crate::gui_core::{GuiLibraryIcon, GuiSnapcastCommand};
 use crate::window::app::SnapcastToggleFacts;
-use crate::window::components::bar::{
-    Bar, BarIcon, BarLook, BarSlot, BarTab, BarTabsProps, BarText,
-};
+use crate::window::components::bar::{Bar, BarIcon, BarLook, BarSlot, BarText};
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
 use crate::window::components::library_section::{open_destination, open_playlists};
@@ -84,7 +83,7 @@ use crate::window::sections::Sections;
 /// before the press, which is the active fact its press reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HeaderPress {
-    /// A destination tab, the navigation rail's destination section, or the
+    /// A destination the Library sidebar or the navigation rail names, or the
     /// Home icon at [`HOME_POSITION`].
     Destination(usize),
     /// The Playlists icon or the rail's Playlists section, with whether the
@@ -112,12 +111,13 @@ pub enum HeaderScreen {
 /// order).
 #[derive(Props, Debug, Clone, PartialEq)]
 pub struct LibraryTopBarProps {
-    /// The presented destination tabs in catalog order (design D2).
+    /// The presented destinations in catalog order, which the Mini title names
+    /// (design D2, D3). The full bar paints none of them.
     pub tabs: Vec<GuiLibraryTabFrame>,
-    /// The active tab's position, or `None` while the active destination is
-    /// not one of the tabs (design D2): Home, every destination the GUI does
-    /// not present yet, and every screen of [`HeaderScreen`], whose own
-    /// control marks itself instead.
+    /// The active destination's position, or `None` while the active
+    /// destination is not one of the tabs (design D2): Home, every destination
+    /// the GUI does not present yet, and every screen of [`HeaderScreen`],
+    /// whose own control marks itself instead. The Mini title names it.
     pub current_tab: Option<usize>,
     /// Whether the Home content is present (design D12): the Home icon
     /// marks itself current on it alone.
@@ -204,7 +204,7 @@ fn settings_attrs(active: bool) -> Vec<Attribute> {
 }
 
 /// The bar's route icon at `glyph`: the Home and Playlists marks share one
-/// look, and each marks itself current in the tab hue.
+/// look, and each marks itself current in the selected tone.
 fn route_icon(
     glyph: ControlGlyph,
     label: &str,
@@ -405,43 +405,17 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
         }),
     );
 
-    // The tab strip, or the Mini arrangement's title.
-    let title = if props.mini {
+    // The Mini arrangement's title, in the retired strip's place; the full bar
+    // names none and its spacer takes the room (design D5).
+    let mini = props.mini;
+    let title = mini.then(|| {
         BarSlot::Text(BarText::new(section_title(
             &props.tabs,
             props.current_tab,
             queue_active,
             playlists_active,
         )))
-    } else {
-        BarSlot::Tabs(BarTabsProps {
-            tabs: props
-                .tabs
-                .iter()
-                .map(|tab| {
-                    let tab_library = library.clone();
-                    let tab_opened = props.on_destination_opened;
-                    let position = tab.position;
-                    BarTab {
-                        label: tab.label.clone(),
-                        current: Some(tab.position) == props.current_tab,
-                        glyph: None,
-                        lead: Some(ControlGlyph::Library(tab.icon)),
-                        onpress: Callback::new(move |()| {
-                            open_destination(&tab_library, position, tab_opened);
-                        }),
-                        attrs: vec![Attribute::new(
-                            "data-library-tab",
-                            position.to_string(),
-                            None,
-                            false,
-                        )],
-                    }
-                })
-                .collect(),
-            attrs: vec![Attribute::new("data-library-tabs", "", None, false)],
-        })
-    };
+    });
 
     // The Search control, before the Settings control at the bar's right end
     // (user request 2026-11-19): the icon at rest, the field once expanded
@@ -449,7 +423,7 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
     // view.
     let settings_active = props.screen == Some(HeaderScreen::Settings);
     let mut trail = Vec::new();
-    if !settings_active && !props.mini {
+    if !settings_active && !mini {
         trail.push(BarSlot::Search);
     }
     // The Pin control shows only with a panel host in context (design D7). The
@@ -511,7 +485,7 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
     trail.push(settings);
     trail.extend(pin_trail);
 
-    let lead = if props.mini {
+    let lead = if mini {
         vec![home]
     } else {
         vec![home, playlists]
@@ -522,6 +496,9 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
             look: BarLook::TopBar,
             lead,
             title,
+            // The full bar names no title, so the band's spacer holds the
+            // trailing controls at the far edge (design D5).
+            spacer: !mini,
             trail,
             attrs: vec![
                 Attribute::new("aria-label", "Libraries", None, false),

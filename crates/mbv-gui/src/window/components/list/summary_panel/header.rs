@@ -217,7 +217,6 @@ fn segment_control(
             label: choice_label.clone(),
             current,
             glyph: None,
-            lead: None,
             attrs: vec![
                 Attribute::new(choice_hook, hook, None, false),
                 Attribute::new("aria-label", choice_label, None, false),

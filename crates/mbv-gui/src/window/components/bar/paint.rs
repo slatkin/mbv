@@ -14,7 +14,7 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::theme::GuiRole;
 use crate::window::components::bar::BarSlot;
-use crate::window::components::bar::tabs::{BarSegment, BarTabs};
+use crate::window::components::bar::tabs::BarSegment;
 use crate::window::components::control::glyph::{ControlGlyph, GlyphPaint};
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook, IconButtonTone};
 use crate::window::components::control::pill::{Pill, PillKind, PillTone};
@@ -36,7 +36,6 @@ impl BarSlot {
             Self::Pill(pill) => pill.paint(),
             Self::Hint(hint) => hint.paint(),
             Self::Mark(mark) => mark.paint(),
-            Self::Tabs(tabs) => rsx! { BarTabs { ..tabs } },
             Self::Segment(segment) => rsx! { BarSegment { ..segment } },
             Self::Menu(menu) => menu.paint(),
             Self::Switcher(switcher) => switcher.paint(),
