@@ -35,9 +35,7 @@ use crate::window::list_states::ListStates;
 use crate::window::menu_anchor::MenuAnchor;
 use crate::window::resize::PanelWidthsStore;
 use crate::window::sections::{SectionRef, Sections};
-use crate::window::test_fixture::{
-    MountedBoxes, attribute_values, marked_texts, marked_values, poll_until_idle,
-};
+use crate::window::test_fixture::{attribute_values, marked_texts, marked_values, poll_until_idle};
 
 /// The Hero pane's painted width, in pixels: a width the user dragged it to.
 const HERO_WIDTH: f32 = 420.0;
@@ -314,70 +312,46 @@ fn the_wide_library_paints_the_hero_pane_after_the_list(
     assert_eq!(fixture.values("data-divider"), dividers);
 }
 
-/// Contract (user request 2026-12-08): the Wide Hero pane carries its own
-/// footer band, whose chevron collapses the pane to its rail — the footer
-/// alone, no Hero frame, no divider — and expands it again, its glyph
-/// reversed. The control sits in the band's floor in both states, so its
-/// press target keeps its height and edge.
+/// Contract (change `gui-library-navigation-sidebar` design D4): collapsing a
+/// Wide Hero takes its pane and its divider out of the Library panel — the
+/// window's right-edge navigation rail takes their room and carries the expand
+/// control — and expanding mounts both again.
 #[test]
-fn the_hero_footer_collapses_the_pane_to_its_rail() {
+fn collapsing_a_wide_hero_takes_the_pane_and_its_divider_out_of_the_panel() {
     let mut fixture = Fixture::built(GuiArrangement::Wide, true);
+    assert_eq!(fixture.values("data-library-region"), ["list", "hero"]);
     assert_eq!(
         marked_values(&fixture.doc, "data-hero-footer-collapse", "aria-label"),
         ["Collapse the Hero pane"],
         "the expanded pane's control did not name the collapse"
     );
 
-    fixture.doc.lay_out();
-    let expanded = fixture.doc.box_rect("data-hero-footer");
-
     fixture.toggle_hero();
-    fixture.doc.lay_out();
-    let collapsed = fixture.doc.box_rect("data-hero-footer");
     assert_eq!(
-        collapsed.1, expanded.1,
-        "the collapsed rail moved the footer band off the pane's floor"
-    );
-    assert_eq!(
-        collapsed.3, expanded.3,
-        "the collapsed rail changed the footer band's height"
-    );
-    assert_eq!(
-        fixture.values("data-library-hero-collapsed"),
-        [String::new()],
-        "the pane did not paint its collapsed rail"
-    );
-    assert_eq!(
-        fixture.values("data-hero"),
-        Vec::<String>::new(),
-        "the collapsed rail did not drop the Hero frame"
+        fixture.values("data-library-region"),
+        ["list"],
+        "the collapsed Hero left its pane in the panel"
     );
     assert_eq!(
         fixture.values("data-divider"),
         Vec::<String>::new(),
-        "the collapsed rail did not drop the divider"
+        "the collapsed Hero left its divider in the panel"
     );
-    assert_eq!(
-        marked_values(&fixture.doc, "data-hero-footer-collapse", "aria-label"),
-        ["Expand the Hero pane"],
-        "the rail's control did not reverse"
+    assert!(
+        fixture.values("data-hero-footer-collapse").is_empty(),
+        "the collapsed pane kept the Hero footer the right rail owns"
     );
 
     fixture.toggle_hero();
     assert_eq!(
-        fixture.values("data-library-hero-collapsed"),
-        Vec::<String>::new(),
-        "the expanded pane did not drop the collapsed rail"
+        fixture.values("data-library-region"),
+        ["list", "hero"],
+        "the expanded pane did not mount again"
     );
     assert_eq!(
         fixture.values("data-divider"),
         ["hero"],
         "the expanded pane did not mount its divider again"
-    );
-    assert_eq!(
-        marked_values(&fixture.doc, "data-hero-footer-collapse", "aria-label"),
-        ["Collapse the Hero pane"],
-        "the expanded control did not name the collapse again"
     );
 }
 

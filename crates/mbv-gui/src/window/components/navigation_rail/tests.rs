@@ -17,7 +17,9 @@ use mbv_config::{GuiRailPin, TabIdentity};
 use mbv_queue::ServiceKind;
 use rstest::rstest;
 
-use super::{NavigationRail, OVERFLOW_LABEL, RailKey, pin_section, press_section, section_pin};
+use super::{
+    NavigationRail, OVERFLOW_LABEL, RailKey, RailPlacement, pin_section, press_section, section_pin,
+};
 use crate::bridge::frame::library::{GuiLibraryPinFrame, GuiLibraryTabFrame};
 use crate::core_thread::CoreInput;
 use crate::gui_core::{GuiLibraryCommand, GuiLibraryIcon, GuiPlaylistsCommand};
@@ -47,6 +49,8 @@ struct FixtureProps {
     queue_active: bool,
     /// The destination that shows behind the rail, `None` while no destination does.
     current_tab: Option<usize>,
+    /// Where the rail mounts.
+    placement: RailPlacement,
     handle: Rc<RefCell<Option<Harness>>>,
 }
 
@@ -59,6 +63,7 @@ fn rail_app(props: FixtureProps) -> Element {
         pins,
         queue_active,
         current_tab,
+        placement,
         handle,
     } = props;
     let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
@@ -90,6 +95,7 @@ fn rail_app(props: FixtureProps) -> Element {
             // pixel: the sets the tests below count.
             height: 241.0,
             on_destination_opened: Some(opened),
+            placement,
         }
     }
 }
@@ -164,6 +170,26 @@ fn tabs() -> Vec<GuiLibraryTabFrame> {
     ]
 }
 
+/// The five presented libraries the right rail's tests list, in catalog order:
+/// as many as the fixture's height holds slots.
+fn libraries() -> Vec<GuiLibraryTabFrame> {
+    vec![
+        tab(1, "Movies"),
+        tab(2, "Shows"),
+        tab(3, "Music"),
+        tab(4, "Books"),
+        tab(5, "Games"),
+    ]
+}
+
+/// The six presented libraries the right rail's overflow test lists, in catalog
+/// order: one more than the fixture's height holds.
+fn six_libraries() -> Vec<GuiLibraryTabFrame> {
+    let mut tabs = libraries();
+    tabs.push(tab(6, "Feeds"));
+    tabs
+}
+
 /// The resolved pin frame of a fixture destination, as the core mints it.
 fn pinned(tab: &GuiLibraryTabFrame) -> GuiLibraryPinFrame {
     GuiLibraryPinFrame {
@@ -182,14 +208,38 @@ fn pinned_queue() -> GuiLibraryPinFrame {
     }
 }
 
+/// The Playlists screen's own resolved pin frame.
+fn pinned_playlists() -> GuiLibraryPinFrame {
+    GuiLibraryPinFrame {
+        pin: GuiRailPin::Playlists,
+        position: None,
+    }
+}
+
 /// Mount the rail over `tabs` with `pins` pinned and the Queue showing.
 fn built(tabs: Vec<GuiLibraryTabFrame>, pins: Vec<GuiLibraryPinFrame>) -> Fixture {
-    mount(tabs, pins, true, None)
+    mount(tabs, pins, true, None, RailPlacement::Left)
 }
 
 /// Mount the rail while the destination at `position` shows.
 fn built_on(tabs: Vec<GuiLibraryTabFrame>, position: usize) -> Fixture {
-    mount(tabs, Vec::new(), false, Some(position))
+    mount(tabs, Vec::new(), false, Some(position), RailPlacement::Left)
+}
+
+/// Mount the right rail over `tabs` with `pins` pinned: the two-column window's
+/// rail, which carries the Wide Hero's floor band while `hero_collapsed`.
+fn built_right(
+    tabs: Vec<GuiLibraryTabFrame>,
+    pins: Vec<GuiLibraryPinFrame>,
+    hero_collapsed: bool,
+) -> Fixture {
+    mount(
+        tabs,
+        pins,
+        false,
+        None,
+        RailPlacement::Right { hero_collapsed },
+    )
 }
 
 /// Mount the rail over the sections the arguments name.
@@ -198,6 +248,7 @@ fn mount(
     pins: Vec<GuiLibraryPinFrame>,
     queue_active: bool,
     current_tab: Option<usize>,
+    placement: RailPlacement,
 ) -> Fixture {
     let (sender, receiver) = channel::<CoreInput>();
     let handle: Rc<RefCell<Option<Harness>>> = Rc::new(RefCell::new(None));
@@ -210,6 +261,7 @@ fn mount(
                 pins,
                 queue_active,
                 current_tab,
+                placement,
                 handle: Rc::clone(&handle),
             },
         ),
@@ -442,5 +494,106 @@ fn every_button_carries_its_sections_full_name() {
         marked_values(&fixture.doc, "data-rail-button", "data-tooltip"),
         names,
         "a button carried another tooltip"
+    );
+}
+
+/// Contract (spec *The rail lists every section*, the right-rail scenario): the
+/// right rail lists the presented libraries alone, so the Queue and Playlists
+/// sections its left placement carries never paint there.
+#[test]
+fn the_right_rail_lists_the_presented_libraries_alone() {
+    let fixture = built_right(tabs(), Vec::new(), false);
+
+    assert_eq!(
+        rail_names(&fixture.doc),
+        ["Movies", "Music", "Books", "Games"],
+        "the right rail painted a section that is not a presented library"
+    );
+}
+
+/// Contract (spec *Overflow stays inside the rail*, the saved-pin scenario): a
+/// saved Queue or Playlists pin names no section of the right rail, so it adds
+/// no section and takes no slot. Five libraries fit the five slots the fixture's
+/// height holds, so all five show with no overflow button, and the library the
+/// user pinned leads them.
+#[test]
+fn the_right_rail_ignores_saved_queue_and_playlists_pins() {
+    let libraries = libraries();
+    let pins = vec![pinned_queue(), pinned_playlists(), pinned(&libraries[2])];
+    let fixture = built_right(libraries, pins, false);
+
+    assert_eq!(
+        marked_values(&fixture.doc, "data-rail-pin", "aria-label"),
+        ["Music"],
+        "a saved Queue or Playlists pin led the right rail"
+    );
+    assert_eq!(
+        rail_names(&fixture.doc),
+        ["Music", "Movies", "Shows", "Books", "Games"],
+        "the ignored pins took the slots the libraries paint in"
+    );
+}
+
+/// Contract (spec *Overflow stays inside the rail*, the saved-pin scenario): the
+/// ignored pins consume no slot of a rail too short for its libraries either, so
+/// its sets still reach every library and hold no section of their own.
+#[test]
+fn the_right_rails_sets_hold_every_library_alone() {
+    let pins = vec![pinned_queue(), pinned_playlists()];
+    let mut fixture = built_right(six_libraries(), pins, false);
+    let first = rail_names(&fixture.doc);
+
+    fixture.state.advance_rail_set(2);
+    poll_until_idle(&mut fixture.doc);
+    let second = rail_names(&fixture.doc);
+
+    assert_eq!(
+        [first, second].concat(),
+        [
+            "Movies",
+            "Shows",
+            "Music",
+            "Books",
+            OVERFLOW_LABEL,
+            "Games",
+            "Feeds",
+            OVERFLOW_LABEL
+        ],
+        "the right rail's sets did not reach every library, and libraries alone"
+    );
+}
+
+/// Contract (spec *The rail lists every section*, the collapsed-Hero scenario):
+/// the collapsed Wide Hero's expand control sits on the right rail's floor, and
+/// the slots the rail counts stop above that band, so the control covers no
+/// library. An expanded Hero mounts no band, and its libraries keep the whole
+/// rail.
+#[rstest]
+#[case::collapsed(
+    true,
+    &["Expand the Hero pane"],
+    &["Movies", "Shows", "Music", OVERFLOW_LABEL]
+)]
+#[case::expanded(
+    false,
+    &[],
+    &["Movies", "Shows", "Music", "Books", "Games"]
+)]
+fn the_right_rails_floor_follows_the_heros_collapse(
+    #[case] hero_collapsed: bool,
+    #[case] controls: &'static [&'static str],
+    #[case] names: &'static [&'static str],
+) {
+    let fixture = built_right(libraries(), Vec::new(), hero_collapsed);
+
+    assert_eq!(
+        marked_values(&fixture.doc, "data-hero-footer-collapse", "aria-label"),
+        controls,
+        "the rail's floor control did not follow the Hero's collapse"
+    );
+    assert_eq!(
+        rail_names(&fixture.doc),
+        names,
+        "the rail's slots did not follow the Hero's collapse"
     );
 }
