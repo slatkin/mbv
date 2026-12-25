@@ -8,18 +8,15 @@
 //! its first full batch, as the `onMount` `sync` did.
 
 use std::rc::Rc;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 
 use blitz_shell::BlitzShellProxy;
 use dioxus_native::prelude::*;
 use mbv_config::save_gui_panel_widths;
 
-use crate::bridge::layout::LayoutSize;
 use crate::gui_core::GuiSnapcastCommand;
-use crate::window::arrangement::{GuiArrangement, library_arrangement, settings_arrangement};
-use crate::window::cells::cell_unit_rule;
+use crate::window::arrangement::{library_arrangement, settings_arrangement};
 use crate::window::channel::{CoreLink, EventSlot};
-use crate::window::chrome::chrome_rule;
 use crate::window::clock::{Clock, FiredTimers};
 use crate::window::components::art_image::ArtEvents;
 use crate::window::components::gesture::DragGesture;
@@ -39,7 +36,7 @@ use crate::window::pin::edge_handle::PinEdgeHandle;
 use crate::window::pin::host::PinAvailability;
 use crate::window::pin::size_effect::use_pinned_size;
 use crate::window::pin::start::{PinStart, initial_pin_state};
-use crate::window::pin::state::{PinState, mini_browse, pinned_columns};
+use crate::window::pin::state::{PinState, mini_browse};
 use crate::window::playhead::mark::{MarkPhase, use_step_rule};
 use crate::window::playhead::{Playhead, SystemTimes, Times};
 use crate::window::pointer_target::{PointerTarget, PointerTargetStore};
@@ -52,89 +49,29 @@ use crate::window::tooltip::{TooltipLayer, TooltipStore, VisibleTooltip};
 use crate::window::video_route::VideoStage;
 use crate::window::{input, resize};
 use drain::{Drain, use_window_drain};
+use frame::{
+    library_rail_mount, panel_columns, pin_edge_view, playback_panel_container,
+    queue_mini_bar_props, right_nav_mount, root_style_element, top_bar_placement,
+};
 use key_router::{KeyStores, window_key_router};
 use pinned_pick::use_pinned_pick_effects;
 use reader_wiring::use_reader_mount;
 use render::{
-    LibraryNav, LibraryRail, QueueFacts, ReaderSlot, library_column, library_playback_panel,
-    overlay_layer, queue_column, queue_divider, reader_columns, settings_screen_row, slot_screen,
-    top_bar, top_bar_props, use_reader_reset,
+    QueueFacts, ReaderSlot, library_column, library_playback_panel, overlay_layer, queue_column,
+    queue_divider, reader_columns, settings_screen_row, slot_screen, top_bar, use_reader_reset,
 };
 use views::{
-    MiniView, RailFacts, RightNavFacts, WideHero, destination_opened, header_facts, header_screen,
-    library_column_shows, library_rail_shows, painted_view, queue_column_shows, queue_rail_shows,
-    rail_facts, right_nav_mode,
+    MiniView, RightNavFacts, WideHero, destination_opened, header_facts, header_screen,
+    painted_view, queue_rail_shows, rail_facts,
 };
 
-/// The generated stylesheet (D11): `make gui-css` builds it from
-/// `assets/app.css` over the Rust sources, and the output is committed.
-const APP_GENERATED_CSS: &str = include_str!("../../assets/app.generated.css");
-
-/// The root's one style element: the cell-unit and chrome-height rules first,
-/// then the stylesheet (D6). The crate is its reader: a geometry test lays its
-/// boxes out with the CSS the window ships, so the fixture cannot drift from
-/// `assets/app.css`.
-pub(crate) static ROOT_STYLE: LazyLock<String> = LazyLock::new(|| {
-    format!(
-        "{}\n{}\n{}",
-        cell_unit_rule(),
-        chrome_rule(),
-        APP_GENERATED_CSS
-    )
-});
-
-/// The root's `style` element (D6). The CSS reaches the document as the
-/// element's own text child, never through `dangerous_inner_html`: the
-/// `DocumentConfig` the launch copy builds leaves Blitz's HTML parser
-/// provider at its default, and that default is a no-op (`blitz-dom`
-/// 0.3.0-beta.4 `html.rs`, `DummyHtmlParserProvider`), so an inner-HTML
-/// parse writes no text — `process_style_element` then reads an empty
-/// string and the window carries no stylesheet at all. A text child needs
-/// no parser, and the element's own flush reads it.
-fn root_style_element() -> Element {
-    let stylesheet = ROOT_STYLE.as_str();
-    rsx! {
-        style { "{stylesheet}" }
-    }
-}
-
+/// The stylesheet's readers outside the root are the tests that lay out real
+/// boxes with it, so the crate names it beside the root id they also read.
+#[cfg(test)]
+pub(crate) use frame::ROOT_STYLE;
+pub(crate) use frame::{ROOT_ELEMENT_ID, queue_column_class};
 pub use views::SnapcastToggleFacts;
 pub(crate) use views::snapcast_facts;
-
-/// The Queue column's class for its one root slot. Two columns pin its width;
-/// a queue-only panel fills the window. An unpinned queue-only panel never
-/// paints the collapsed rail (the `Panel` gates the collapse toggle on the
-/// Library panel beside it); a pinned one is rail-wide, so the class still
-/// fills the window and no class end-aligns a rail.
-///
-/// `min-w-0` works around a Blitz 0.3.0-beta.4 defect. A flex item's automatic
-/// minimum width makes taffy measure the column at min-content, and that
-/// measure re-breaks each text node's one shared Parley layout at its
-/// min-content width. A later resolve can take the final layout from the taffy
-/// cache without a new line break, so the now-playing title painted one word
-/// per line inside a one-line box. An explicit `min-w-0` skips that measure.
-#[must_use]
-fn queue_column_class(two_columns: bool) -> &'static str {
-    if two_columns {
-        "flex h-full min-h-0 min-w-0 flex-col flex-none"
-    } else {
-        "flex h-full min-h-0 min-w-0 flex-col flex-1"
-    }
-}
-
-/// The window's root (D6).
-/// The id the window's root element carries (`main`, D8).
-///
-/// The shell delivers a keydown to the document's focused node, and this
-/// window's one `keydown` handler lives on the root: a key with nothing
-/// focused falls back to the document's `<html>` element, which carries no
-/// Dioxus id, so the event reaches no handler. Blitz clears the DOM focus on
-/// a click that matches no text input, checkbox, radio, summary, label or
-/// link (blitz-dom's `handle_click`: `if !matched { clear_focus() }`) — every
-/// queue row is such a click — and it drops the focus with a removed node
-/// (a closed search field). The launch copy finds the root by this id and
-/// gives the keyboard back (`window::launch::restore_root_focus`).
-pub(crate) const ROOT_ELEMENT_ID: &str = "mbv-root";
 
 #[component]
 pub fn App() -> Element {
@@ -426,45 +363,22 @@ pub fn App() -> Element {
     // and the Library key map leaves the panel's list to no key. A screen over
     // the panel row — the Settings screen takes it whole — is no Mini browse.
     let mini_browse = mini_browse(pin, settings_open || slot_open);
-    // The inner-edge handle paints while the pinned window shows the Queue or
-    // the Full view, never on the collapsed rail (design D8).
-    let edge_view = match pin {
-        PinState::Pinned { view, .. } if !panel.collapsed => Some(view),
-        PinState::Pinned { .. } | PinState::Unpinned => None,
-    };
+    let edge_view = pin_edge_view(pin, panel.collapsed);
     let header_hidden = pinned && panel.collapsed;
-    let columns = match pin {
-        PinState::Pinned { view, pick } => {
-            let columns = pinned_columns(view, pick, panel.collapsed, panel_shows);
-            (columns.queue, columns.library)
-        }
-        PinState::Unpinned => (
-            queue_column_shows(panel_shows, arrangement, mini),
-            library_column_shows(panel_shows, arrangement, mini),
-        ),
-    };
+    let columns = panel_columns(pin, panel_shows, panel.collapsed, arrangement, mini);
     // Focus mode collapses the Queue column, so the reader fills the window
     // (design D7 of `add-opds-ebook-reader`); every other state keeps the
     // columns the arrangement and the pin resolved.
     let (queue_visible, library_visible) = reader_columns(reader, columns);
     let two_columns = queue_visible && library_visible;
     let queue_active = queue_visible && !library_visible;
-    // The column that paints the playback panel (`queue-playback-panel` *The
-    // Library playback panel renders exactly when the queue column is hidden*):
-    // the Queue column paints it whenever it shows, and a section press that
-    // takes the Queue column away hands the panel to the Library column instead
-    // of dropping it.
-    // The Library column's panel paints above the header and the rail, where
-    // the Queue column paints it, so it measures the same height the Queue
-    // column's panel container has: the whole root column (user report
-    // 2026-12-23: the panel moved when the library showed). Focus mode paints
-    // none: the reader takes the whole window there (design D7 of
-    // `add-opds-ebook-reader`).
-    let playback_panel =
-        (!queue_visible && !settings_open && !reader.focus()).then(|| LayoutSize {
-            height: root_height.cloned().unwrap_or(container_size.height),
-            ..container_size
-        });
+    let playback_panel = playback_panel_container(
+        queue_visible,
+        settings_open,
+        reader.focus(),
+        root_height,
+        container_size,
+    );
     // The global header's facts (design D7) and its press (design D8): the
     // header reports which destination it opened, and the window flips the
     // same view the panel row reads. The active facts the press reads are this
@@ -541,22 +455,15 @@ pub fn App() -> Element {
         drag_session.hover().is_some(),
     );
 
-    // Keep the Queue artwork flush with the top window border: two columns put
-    // the tab bar only above the Library & Hero column, the Queue alone puts the
-    // reduced Mini tab bar inside the Queue panel above the queue toolbar, and
-    // Settings or the Mini Library view spans it across the top of the window.
-    let top_bar_in_library = !settings_open && two_columns;
-    let top_bar_in_queue = !settings_open && !two_columns && queue_visible;
-    let mini_bar = arrangement == GuiArrangement::Mini;
-    let queue_mini_bar = (top_bar_in_queue && !header_hidden).then(|| {
-        top_bar_props(
-            header.clone(),
-            screen,
-            true,
-            queue_active,
-            on_destination_opened,
-        )
-    });
+    let bars = top_bar_placement(settings_open, two_columns, queue_visible, arrangement);
+    let queue_mini_bar = queue_mini_bar_props(
+        bars,
+        header_hidden,
+        &header,
+        screen,
+        queue_active,
+        on_destination_opened,
+    );
     // The rails beside the Library column (design D3 of
     // `add-miniview-navigation-rail`; design D1 of
     // `gui-library-navigation-sidebar`): the Mini Library view's and the pinned
@@ -574,47 +481,36 @@ pub fn App() -> Element {
         queue_active,
         Some(on_destination_opened),
     );
-    let library_rail = library_rail_shows(
+    let library_rail = library_rail_mount(
         arrangement,
         pin,
         library_visible,
         queue_visible,
         panel.collapsed,
-    )
-    .then(|| LibraryRail {
-        facts: rail.clone(),
-        height: library_rail_height,
-        fallback_height: container_size.height,
-    });
-    let right_nav = right_nav_mode(RightNavFacts {
-        settings_open,
-        settings_arrangement: settings_screen_arrangement,
-        arrangement,
-        pin,
-        slot,
-        reader_focus: reader.focus(),
-        hero: WideHero::of(
-            sections
-                .library
-                .cloned()
-                .is_some_and(|section| section.hero.is_some()),
-            hero_collapsed.cloned(),
-        ),
-    });
-    let nav = right_nav.mounted().then(|| LibraryNav {
-        mode: right_nav,
-        // A screen of the window is the route while it shows, so no destination
-        // marks itself current beside it, as the top bar marks the same press.
-        facts: RailFacts {
-            current_tab: if screen.is_some() {
-                None
-            } else {
-                rail.current_tab
-            },
-            ..rail
+        &rail,
+        library_rail_height,
+        container_size.height,
+    );
+    let nav = right_nav_mount(
+        RightNavFacts {
+            settings_open,
+            settings_arrangement: settings_screen_arrangement,
+            arrangement,
+            pin,
+            slot,
+            reader_focus: reader.focus(),
+            hero: WideHero::of(
+                sections
+                    .library
+                    .cloned()
+                    .is_some_and(|section| section.hero.is_some()),
+                hero_collapsed.cloned(),
+            ),
         },
-        fallback_height: container_size.height,
-    });
+        rail,
+        screen,
+        container_size.height,
+    );
 
     rsx! {
         {root_style_element()}
@@ -718,12 +614,12 @@ pub fn App() -> Element {
                     // column is hidden*): first in the window, above the header
                     // and the rail, where the Queue column paints its own.
                     {library_playback_panel(playback_panel)}
-                    if !top_bar_in_library && !top_bar_in_queue {
+                    if !bars.in_library && !bars.in_queue {
                         {top_bar(
                             !header_hidden,
                             header.clone(),
                             screen,
-                            mini_bar,
+                            bars.mini,
                             queue_active,
                             on_destination_opened,
                         )}
@@ -763,7 +659,7 @@ pub fn App() -> Element {
                             if two_columns && !panel.collapsed {
                                 {queue_divider(widths.queue, widths_store.clone(), container)}
                             }
-                            if top_bar_in_library {
+                            if bars.in_library {
                                 // The 1 px `--canvas-border` rule separates the
                                 // Queue column from the Library column in both
                                 // expanded and collapsed Queue states, matching
@@ -832,6 +728,7 @@ pub fn App() -> Element {
 
 mod drag;
 mod drain;
+mod frame;
 pub(crate) mod key_router;
 mod pinned_pick;
 mod pointer;
