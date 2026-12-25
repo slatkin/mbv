@@ -2,8 +2,8 @@
 
 ## 1. Core Frame Metadata & Layout Constants
 
-- [ ] 1.1 Add `pub service: String` to `GuiLibraryTab` (`crates/mbv-gui/src/gui_core/gui_library/tabs.rs`) populated via an exhaustive match on `GuiDestinationKind`, carry it onto `GuiLibraryTabFrame` (`crates/mbv-gui/src/bridge/frame/library.rs`), update existing fixture constructors, and add a unit test owning the contract that each destination kind resolves its canonical Service group label; verify with `make test PKG=mbv-gui`.
-- [ ] 1.2 Add `LIBRARY_SIDEBAR_WIDTH_PX` (`240.0`) and `NAV_RAIL_WIDTH_PX` (`52.0`) and remove `HERO_RAIL_WIDTH_PX` in `crates/mbv-gui/src/window/arrangement.rs`, update `clamp_hero_width` in `crates/mbv-gui/src/window/resize.rs` to subtract `NAV_RAIL_WIDTH_PX` alongside `LIBRARY_LIST_MIN_WIDTH_PX`, and update unit tests in `resize.rs` to own the `library_column - 52 - 320` clamp contract (`508 px` cap at `880 px` Wide minimum); verify with `make test PKG=mbv-gui`.
+- [x] 1.1 Add `pub service: String` to `GuiLibraryTab` (`crates/mbv-gui/src/gui_core/gui_library/tabs.rs`) populated via an exhaustive match on `GuiDestinationKind`, carry it onto `GuiLibraryTabFrame` (`crates/mbv-gui/src/bridge/frame/library.rs`), update existing fixture constructors, and add a unit test owning the contract that each destination kind resolves its canonical Service group label; verify with `make test PKG=mbv-gui`.
+- [x] 1.2 Add `LIBRARY_SIDEBAR_WIDTH_PX` (`240.0`) and `NAV_RAIL_WIDTH_PX` (`52.0`) and remove `HERO_RAIL_WIDTH_PX` in `crates/mbv-gui/src/window/arrangement.rs`, update `clamp_hero_width` in `crates/mbv-gui/src/window/resize.rs` to subtract `NAV_RAIL_WIDTH_PX` alongside `LIBRARY_LIST_MIN_WIDTH_PX`, and update unit tests in `resize.rs` to own the `library_column - 52 - 320` clamp contract (`508 px` cap at `880 px` Wide minimum); verify with `make test PKG=mbv-gui`.
 
 ## 2. Library Sidebar Component
 
