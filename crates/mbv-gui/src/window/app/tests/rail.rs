@@ -34,7 +34,7 @@ use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
 use crate::window::components::art_image::ArtEvents;
-use crate::window::components::library_top_bar::{HeaderPress, LibraryTopBarProps};
+use crate::window::components::library_top_bar::{HOME_POSITION, HeaderPress, LibraryTopBarProps};
 use crate::window::components::reader::{ReaderKeys, ReaderRequest};
 use crate::window::layout::use_layout_reporter;
 use crate::window::library::state::LibraryState;
@@ -628,38 +628,70 @@ fn the_pinned_full_view_paints_its_toolbar_and_no_rail() {
 /// with.
 type Pressed = (PinState, Option<ReaderRequest>);
 
-/// The props of the section-press harness: the pin state the press starts from,
-/// whether the reader holds the Library panel's slot, and the cell it reports
-/// through.
+/// The facts a section press carries (design D7 *Header*): the press the header
+/// reports, the active destination's position, and whether the Home content is
+/// present.
+#[derive(Clone, Copy)]
+struct PressFacts {
+    press: HeaderPress,
+    current_tab: Option<usize>,
+    home_active: bool,
+}
+
+/// The active destination tab's press: position 2 is the active tab, and the Home
+/// content is not present.
+const ACTIVE_TAB: PressFacts = PressFacts {
+    press: HeaderPress::Destination(2),
+    current_tab: Some(2),
+    home_active: false,
+};
+
+/// The Home icon's press while the Home content is present, which is the only
+/// destination it marks current.
+const HOME: PressFacts = PressFacts {
+    press: HeaderPress::Destination(HOME_POSITION),
+    current_tab: None,
+    home_active: true,
+};
+
+/// The props of the section-press harness: the press the header reports, the pin
+/// state the press starts from, whether the reader holds the Library panel's
+/// slot, and the cell it reports through.
 #[derive(Clone)]
 struct PressProps {
+    facts: PressFacts,
     pin: PinState,
     reader_open: bool,
     result: Rc<RefCell<Option<Pressed>>>,
 }
 
-/// One section press through the root's own answer (`destination_opened`), on the
-/// active destination of the Wide window: reports the pin state it leaves and the
-/// request the reader's keys carry afterwards.
+/// One section press through the root's own answer (`destination_opened`): reports
+/// the pin state it leaves and the request the reader's keys carry afterwards.
 fn press_app(props: PressProps) -> Element {
     let PressProps {
+        facts,
         pin,
         reader_open,
         result,
     } = props;
+    let PressFacts {
+        press,
+        current_tab,
+        home_active,
+    } = facts;
     let mut pin_signal = use_signal(move || pin);
     let mut view_signal = use_signal(MiniView::default);
     let mut keys_signal = use_signal(ReaderKeys::default);
     use_hook(move || {
         destination_opened(
-            HeaderPress::Destination(2),
+            press,
             reader_open,
             &mut keys_signal,
             GuiArrangement::Wide,
             &mut pin_signal,
             &mut view_signal,
-            Some(2),
-            false,
+            current_tab,
+            home_active,
         );
         result
             .borrow_mut()
@@ -670,13 +702,14 @@ fn press_app(props: PressProps) -> Element {
     }
 }
 
-/// Run one section press on the active destination from `pin`, with the reader
-/// holding the Library panel's slot or not.
-fn pressed(pin: PinState, reader_open: bool) -> Pressed {
+/// Run one section press from `pin`, with the reader holding the Library panel's
+/// slot or not.
+fn pressed(facts: PressFacts, pin: PinState, reader_open: bool) -> Pressed {
     let result = Rc::new(RefCell::new(None));
     let mut vdom = VirtualDom::new_with_props(
         press_app,
         PressProps {
+            facts,
             pin,
             reader_open,
             result: Rc::clone(&result),
@@ -699,8 +732,27 @@ fn a_destination_press_from_the_reader_closes_the_book_and_keeps_the_full_view()
     };
 
     assert_eq!(
-        pressed(full, true),
+        pressed(ACTIVE_TAB, full, true),
         (full, Some(ReaderRequest::Close)),
         "a destination press from the reader"
+    );
+}
+
+/// Contract (`gui-library-navigation-sidebar` spec *The Ebook Reader closes on a
+/// destination press*; design D8): the Home icon is a destination too, so pressing
+/// it while the reader covers the Home content closes the book and the pinned Full
+/// view stays open. Reading `home_active` alone would close the Full view to the
+/// Queue, as a press on the content behind the reader does.
+#[test]
+fn a_home_press_from_the_reader_closes_the_book_and_keeps_the_full_view() {
+    let full = PinState::Pinned {
+        view: PinnedView::Full,
+        pick: MiniView::Library,
+    };
+
+    assert_eq!(
+        pressed(HOME, full, true),
+        (full, Some(ReaderRequest::Close)),
+        "a Home press from the reader"
     );
 }

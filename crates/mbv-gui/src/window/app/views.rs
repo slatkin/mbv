@@ -353,7 +353,7 @@ pub(crate) fn destination_pressed(
 ) {
     let state = *pin_state.peek();
     let already_active = match press {
-        HeaderPress::Destination(HOME_POSITION) => home_active,
+        HeaderPress::Destination(HOME_POSITION) => home_active && !reader_open,
         // The reader covers the destination it opened on, so a press on that
         // destination is a press on the content the reader hides: it closes the
         // book and leaves the view alone (design D8).
