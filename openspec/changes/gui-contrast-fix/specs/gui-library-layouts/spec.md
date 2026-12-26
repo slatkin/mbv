@@ -30,7 +30,7 @@ The Fact columns SHALL be, in priority order after the title: a plain Emby libra
 
 - **GIVEN** a Podcasts destination painting its grouped tree
 - **WHEN** a wide Podcasts tree paints an episode row
-- **THEN** no Fact columns paint on the tree row, and the row shows its played mark, its title, and its trailing publish date, with no art and no subtitle
+- **THEN** no Fact columns paint on the tree row, and the row shows its played mark, its art, its title, its subtitle, and its trailing publish date
 
 #### Scenario: A movie with no genre
 

@@ -17,12 +17,6 @@
 /// its list row read as one row.
 pub(super) const TREE_ROOT_ROW_HEIGHT: f32 = 44.0;
 
-/// A podcast episode row's height under a show, in logical pixels: the 34 px
-/// line of a row with no art, which the mark, the title, and the date share. A
-/// tree whose first root row carries a play state and no art paints every root
-/// row at this height.
-pub(super) const TREE_EPISODE_ROW_HEIGHT: f32 = 34.0;
-
 /// A collection band's height, in logical pixels (change
 /// `tree-list-visual-hierarchy` design D2): the band box, under the 2 px gap
 /// its painter fills above it. The summary panel's header band paints at it, so

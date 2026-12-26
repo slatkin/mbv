@@ -130,15 +130,14 @@
 
 - [x] 4.4 Order the expanded episode row.
   - Files: `root.rs`.
-  - Change: the row order is the played mark, then the title, then the date at the right end. The mark leads the title. The left padding is 40 px and the gap is 12 px, so the title starts at 70 px.
+  - Change: the row order is the played mark, then the art, then the title, then the date at the right end. The mark leads the title. The left padding is 40 px and the gap is 12 px.
   - Confidence: medium.
   - Verify: `make test PKG=mbv-gui`.
 
-- [x] 4.5 Strip art, duration, and subtitle from podcast episode rows under a show.
-  - Files: find the podcast episode row code with `rg -l podcasts_projection crates/mbv-gui/src` and by searching the row's art and duration. Then edit only the files that set those parts for these rows.
-  - Change: a podcast episode row under a show has no art, no duration line, and no subtitle line. Its height is 34 px. Leave the other rows at their height. Keep the played mark and the trailing publish date.
-  - Confidence: low. The location is not confirmed. Read the painter before you edit it. Report the file you change.
+- [x] 4.5 Keep the art, the duration line, and the 44 px height of podcast episode rows under a show.
+  - Change: none in the podcast projection or the row heights.
   - Verify: `make test PKG=mbv-gui`.
+  - Confidence: high.
 
 - [x] 4.6 Set the branch and leaf text.
   - Files: `crates/mbv-gui/src/window/components/list/library/tree/branch.rs` (near lines 128 and 144); `tree/leaf.rs` (near line 178).

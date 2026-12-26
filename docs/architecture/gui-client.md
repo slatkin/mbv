@@ -3263,10 +3263,9 @@ leaf whose parent is a branch starts its content 24 px in — the branch's swatc
 and the gap after it — so a branch and its leaves start their text on one line.
 The Playlists tree has no branch level, and the same `leaf()` paints its well
 directly under the open root. The mark leads a leaf row. A podcast episode under
-a show is a 34 px row in the `--ef-bg-dim` tray: its mark, its title, and its
-date at the right end, with no art and no duration. Any other leaf row in the
-tray, such as a grouped movie or home video, also leads with its mark and keeps
-its art. A parent row keeps no spacer where a child row
+a show is a root row in the `--ef-bg-dim` tray: its mark, its art, its title over
+its duration, and its date at the right end. A grouped movie or home video in
+the tray leads with its mark in the same way. A parent row keeps no spacer where a child row
 stood.
 
 Under the pointer, a Library row reveals the shared `RowHoverActions` part

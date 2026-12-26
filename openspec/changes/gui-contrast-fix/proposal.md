@@ -13,7 +13,7 @@ The library text and icons use grey tones from the Everforest palette. Several o
 - An open show header uses `fg`, not green. Its label uses weight 500.
 - Each carousel card has a solid band under its titles. The band replaces the gradient. The card date line has no muted ink.
 - Both carousel arrows stay at full strength. A disabled arrow no longer fades.
-- Podcast episode rows under a show show no art and no duration line. These rows are 34 px high. An expanded episode row sits on a dark tray. Its mark leads its title.
+- Podcast episode rows under a show keep their art, their duration line, and their height. An expanded episode row sits on a dark tray. Its mark leads its title.
 - Hover uses a solid `bg2` fill. The 14 % veil and the card's dark layer are removed.
 - Pills have no divider between segments and no border. The toggles are flat. This is a user decision that departs from the mockup.
 
@@ -26,7 +26,7 @@ None.
 ### Modified Capabilities
 
 - `gui-library-summary-panel`: A carousel card shows its titles on a solid band, not a gradient. A watched card's art is not faded. The card's date line no longer uses a muted ink.
-- `gui-library-layouts`: A tile and a row show the played look. A podcast tree row shows its played mark, its title, and its publish date, with no art and no subtitle. On an expanded tree row with a play state, the played mark leads the title.
+- `gui-library-layouts`: A tile and a row show the played look. A podcast tree row shows its played mark, its art, its title, its subtitle, and its publish date. On an expanded tree row with a play state, the played mark leads the title.
 
 ## Impact
 

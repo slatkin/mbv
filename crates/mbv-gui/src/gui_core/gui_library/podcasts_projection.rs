@@ -18,11 +18,12 @@ pub(super) mod resolve;
 use std::fmt;
 
 use mbv_audiobookshelf::AudiobookshelfProgress;
-use mbv_emby_model::seconds_to_ticks;
+use mbv_emby_model::{TICKS_PER_SECOND, seconds_to_ticks};
 use mbv_queue::{AudiobookshelfEpisodeCatalog, AudiobookshelfQueueItem};
 use mbv_ui_model::library_hero::ArtworkSource;
 use mbv_ui_model::library_hero::producers::hero_content_abs_episode;
 use mbv_ui_model::media_list::MediaSemanticState;
+use mbv_ui_model::ui_util::fmt_duration_short;
 use mbv_ui_msg::PodcastEpisodeTarget;
 
 use self::keys::PodcastRowKey;
@@ -320,6 +321,27 @@ pub(in crate::gui_core::gui_library) fn podcast_hero_item(
 fn podcast_episode_artwork(app: &mut App, show_id: &str) -> Option<GuiLibraryArtwork> {
     let cache_key = app.audiobookshelf_cover_key(show_id)?;
     Some(super::artwork::resolve_gui_art(app, &cache_key))
+}
+
+/// The row's Duration column (design D8): the episode's total duration in the
+/// list's short form, or — while the row resumes — the time it has left, the
+/// duration minus the saved position clamped at zero, under the same
+/// `should_resume` gate that makes the row `Active`. A finished episode keeps
+/// its total, as an unstarted one does. `None` when the episode carries no
+/// duration.
+fn episode_duration(
+    duration_seconds: Option<f64>,
+    progress: Option<&AudiobookshelfProgress>,
+    state: &MediaSemanticState,
+) -> Option<String> {
+    let total = seconds_to_ticks(duration_seconds?);
+    let position = match (state, progress) {
+        (MediaSemanticState::Active { .. }, Some(progress)) => {
+            seconds_to_ticks(progress.current_time_seconds)
+        }
+        _ => 0,
+    };
+    (total > 0).then(|| fmt_duration_short((total - position).max(0) / TICKS_PER_SECOND))
 }
 
 /// One row's played state (row 10.1): the TUI podcast row's rule through the

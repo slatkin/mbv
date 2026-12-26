@@ -11,8 +11,8 @@
 //! `podcasts:{lib_idx}:tree`, so its window state — the open set, the scroll,
 //! the filter — is the tree's own, and its header offers the Service mark, the
 //! filter field, and Refresh. It offers no sort, no List layout, no column, and
-//! no dropdown: an episode row under a show carries its publish date as its
-//! trail alone.
+//! no dropdown: an episode row carries its publish date as a trail and its
+//! facts as a second line.
 //!
 //! The tree paints the show bands alone: the library-wide stream the column
 //! used to open as its own band above them is the summary panel's `Recent`
@@ -59,7 +59,9 @@ use crate::bridge::frame::list::{
 };
 use crate::gui_core::GuiListSort;
 use crate::gui_core::gui_client_state::GuiClientState;
-use crate::gui_core::gui_library::artwork::{GuiRowArt, GuiRowMediaKind};
+use crate::gui_core::gui_library::artwork::{
+    GuiRowArt, GuiRowMediaKind, catalog_show_row_source, row_art,
+};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::marks::playing_podcast_episode_id;
 use crate::gui_core::gui_library::neutral_common::child_count;
@@ -236,7 +238,9 @@ pub(in crate::gui_core::gui_library) fn tree_rows(
             &show.title,
             count.and_then(|count| child_count(count, EPISODE_NOUN)),
         ));
-        // The band names the show, so its episode rows paint no art (design D5).
+        // Every row under the band paints the band's own art, so the band reads
+        // it once and clones it to each of its episodes (design D5).
+        let art = row_art(app, None, catalog_show_row_source(show).as_ref());
         rows.extend(
             newest_first(episodes_of(state, &show.library_item_id))
                 .into_iter()
@@ -249,7 +253,7 @@ pub(in crate::gui_core::gui_library) fn tree_rows(
                     episode_row(
                         state,
                         EpisodeRow {
-                            art: None,
+                            art: art.clone(),
                             show: Some(show),
                             episode,
                             key: PodcastRowKey::show_row(
@@ -343,12 +347,10 @@ fn band_row(key: String, title: &str, trailing: Option<GuiMetaSegmentFrame>) -> 
 /// tree, under its show's band, or the summary panel's `Recent` card.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum EpisodePlace {
-    /// A depth-one row under its show's band. The band already names the show,
-    /// so the row has no subtitle and paints no art, and its publish date is its
-    /// trail.
+    /// A depth-one row under its show's band, which already names the show, so
+    /// the time left or the duration is the subtitle.
     Band,
-    /// A flat card on the panel, which names the show it belongs to and paints
-    /// the show's art.
+    /// A flat card on the panel, which names the show it belongs to.
     Card,
 }
 
@@ -356,11 +358,11 @@ pub(super) enum EpisodePlace {
 /// D4): the episode, the art its surface already read for the episode's show, the
 /// show it belongs to, and the row key its surface mints.
 pub(super) struct EpisodeRow<'a> {
-    /// The show's art the surface read (design D5): the `Recent` card's read of
-    /// the card's show. `None` on a band row, which paints no art.
-    pub(super) art: Option<GuiRowArt>,
+    /// The row art the surface read for the show (design D5): the band's own
+    /// read, or the `Recent` card's read of the card's show.
+    pub(super) art: GuiRowArt,
     /// The episode's parent show, when the catalog still lists it: a card names
-    /// it in its subtitle. A band row already sits under it.
+    /// it in its subtitle, and a band's rows never read it.
     pub(super) show: Option<&'a AudiobookshelfShow>,
     /// The episode the row paints.
     pub(super) episode: &'a AudiobookshelfDownloadedEpisode,
@@ -374,8 +376,8 @@ pub(super) struct EpisodeRow<'a> {
 
 /// One episode row (design D3, D5): its subtitle from the surface it paints on,
 /// its publish date as the trail and as the card's line under the art, the art
-/// its surface read for the show, and the played or resume mark the episode's
-/// progress gives it. A band row keeps no art: its art is dropped below.
+/// its surface already read for the show, and the played or resume mark the
+/// episode's progress gives it.
 pub(super) fn episode_row(
     state: &AudiobookshelfBrowseState,
     row: EpisodeRow<'_>,
@@ -383,18 +385,18 @@ pub(super) fn episode_row(
     let progress = state.episode_progress(&row.episode.library_item_id, &row.episode.episode_id);
     let row_state = super::episode_row_state(progress, row.episode.duration_seconds);
     let subtitle = match row.place {
-        EpisodePlace::Band => None,
+        EpisodePlace::Band => {
+            super::episode_duration(row.episode.duration_seconds, progress, &row_state)
+        }
         EpisodePlace::Card => row.show.map(|show| show.title.clone()),
     };
-    // A band row passes a placeholder here, and `art` below takes it back out.
-    let art = row.art.unwrap_or(GuiRowArt::NoSource);
     let mut card = item_row(
         row.key,
         row.episode.title.clone(),
         subtitle,
         row_date(row.episode.published_at),
         Some(GuiHomeRowStateFrame::from(&row_state)),
-        &art,
+        &row.art,
         GuiRowMediaKind::Audio,
         vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
     );
@@ -406,11 +408,10 @@ pub(super) fn episode_row(
     match row.place {
         EpisodePlace::Card => card,
         // A band row sits at depth one under its show's band, which already
-        // names the show, and paints no art (design D4).
+        // names the show (design D4).
         EpisodePlace::Band => GuiListRowFrame {
             role: GuiRowRole::Root,
             depth: 1,
-            art: None,
             ..card
         },
     }

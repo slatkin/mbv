@@ -78,15 +78,13 @@ Both marks sit in an 18 px round box with the fill `BgDim`.
 ### D6. Expanded episode row in the tray
 
 - The row fill is `BgDim`.
-- The order is: the mark, then the title, then the date at the right end.
+- The order is: the mark, then the art, then the title, then the date at the right end.
 - The mark leads the title.
-- The left padding is 40 px and the gap is 12 px. The title starts at 70 px.
+- The left padding is 40 px and the gap is 12 px.
 
 ### D7. Podcast episode rows under a show
 
-- The row shows no art.
-- The row shows no duration and no subtitle line.
-- The row is 34 px high.
+- The row keeps its art, its duration line, and its 44 px height. This is a user decision that departs from the mockup.
 - The played mark leads the title on an expanded row, as in D6.
 
 ### D8. Carousel card
@@ -149,7 +147,7 @@ The plan listed eleven conflicts between the spec, the code, and the mockup. Thi
 |---|---|---|
 | 1 | The live spec requires a gradient scrim and a muted watched ink. | Delta spec. Solid band, no muted ink. D8. |
 | 2 | Expanded podcast episodes are root rows, painted on `bg0`. | Tray fill (`BgDim`) on a root row under a band that carries a play state. Series and artist rows keep `bg0`. D6. |
-| 3 | The mockup puts the marker at the left and omits art and duration. | The mockup decides. The marker leads the title on an expanded tree row. Podcast episode rows lose art and duration. D6, D7. |
+| 3 | The mockup puts the marker at the left and omits art and duration. | The mockup decides. The mockup decides the marker's place: it leads an expanded tree row. The rows keep their art and duration (user decision). D6, D7. |
 | 4 | An open show header is green. | `Fg` for label, chevron, and count. D5. |
 | 5 | A disabled carousel arrow fades to 2.61:1. | `Fg` at full strength. D9. |
 | 6 | Hover is a veil painted as a gradient. | Solid `Bg2`. D10. |
