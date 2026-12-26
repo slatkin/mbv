@@ -6,9 +6,11 @@
 use dioxus_native::prelude::*;
 use mbv_core::service_runtime::ServiceState;
 
+use super::render::SlotScreen;
 use crate::bridge::frame::library::{GuiLibraryPinFrame, GuiLibraryTabFrame};
-use crate::window::arrangement::GuiArrangement;
+use crate::window::arrangement::{GuiArrangement, LIBRARY_SIDEBAR_WIDTH_PX, NAV_RAIL_WIDTH_PX};
 use crate::window::components::library_top_bar::{HOME_POSITION, HeaderPress, HeaderScreen};
+use crate::window::components::reader::{ReaderKeys, ReaderRequest};
 use crate::window::pin::state::{PinState, PinnedView, pinned_header_press};
 use crate::window::sections::Sections;
 
@@ -136,10 +138,198 @@ pub(crate) fn queue_rail_shows(arrangement: GuiArrangement, pin: PinState) -> bo
     !full_view(pin) && (arrangement == GuiArrangement::Mini || pinned)
 }
 
+/// Where the Library column's right edge stands its navigation (change
+/// `gui-library-navigation-sidebar` design D1): the Library sidebar while the
+/// Wide Library paints no Hero, and the navigation rail wherever a right edge
+/// stands beside content.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RightNavMode {
+    /// No right-edge navigation paints.
+    None,
+    /// The Library sidebar: the Service groups of the presented destinations.
+    Sidebar,
+    /// The navigation rail, whose floor carries the Wide Hero's expand control
+    /// while `hero_collapsed` (design D4).
+    Rail {
+        /// Whether the Wide Hero pane is collapsed to the rail.
+        hero_collapsed: bool,
+    },
+}
+
+impl RightNavMode {
+    /// Whether this mode paints a navigation at all.
+    #[must_use]
+    pub(crate) fn mounted(self) -> bool {
+        self != Self::None
+    }
+}
+
+/// The width a slot screen paints its content at (design D6): the Library
+/// column less the room the right-edge navigation takes beside it. The Library
+/// panel and the Playlists screen keep the width they are handed, because the
+/// rail and the sidebar stand beside the column and not inside their content.
+#[must_use]
+pub(crate) fn nav_column_width(library_column: f32, mode: RightNavMode) -> f32 {
+    match mode {
+        RightNavMode::None => library_column,
+        RightNavMode::Sidebar => library_column - LIBRARY_SIDEBAR_WIDTH_PX,
+        RightNavMode::Rail { .. } => library_column - NAV_RAIL_WIDTH_PX,
+    }
+}
+
+/// The Wide Library panel's Hero, whose pane takes the column's right edge while
+/// it shows (design D1, D4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WideHero {
+    /// The active destination carries no Hero: the Wide list has the right edge
+    /// to itself.
+    Absent,
+    /// The Hero pane paints beside the list.
+    Expanded,
+    /// The user collapsed the pane to the rail, whose floor then carries its
+    /// expand control.
+    Collapsed,
+}
+
+impl WideHero {
+    /// The Hero an active destination carries: `presents` is whether the section
+    /// holds one, and `collapsed` is the pane's collapse, which rides unused
+    /// while no Hero shows.
+    #[must_use]
+    pub(crate) fn of(presents: bool, collapsed: bool) -> Self {
+        match (presents, collapsed) {
+            (false, _) => Self::Absent,
+            (true, false) => Self::Expanded,
+            (true, true) => Self::Collapsed,
+        }
+    }
+}
+
+/// The facts the right edge's navigation resolves from (design D1): the screens,
+/// the arrangements, the pinned view, the slot the Library column holds, and the
+/// Wide Hero's own fact.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RightNavFacts {
+    /// Whether the Settings screen takes the panel row.
+    pub settings_open: bool,
+    /// The arrangement the Settings screen measures, which decides whether the
+    /// screen stands a rail of its own.
+    pub settings_arrangement: GuiArrangement,
+    /// The arrangement the Library column paints.
+    pub arrangement: GuiArrangement,
+    /// The pinned view, whose Queue view stands no right edge.
+    pub pin: PinState,
+    /// The screen that takes the Library panel's slot, `None` on the list.
+    pub slot: Option<SlotScreen>,
+    /// Whether the reader's focus mode fills the window.
+    pub reader_focus: bool,
+    /// The Wide Hero the active destination carries.
+    pub hero: WideHero,
+}
+
+/// The navigation the right edge stands (design D1): the Settings screen's own
+/// rail, and otherwise the Library column's, which the Mini arrangement, the
+/// pinned Queue view, and the reader's focus mode leave with no right edge of
+/// its own.
+#[must_use]
+pub(crate) fn right_nav_mode(facts: RightNavFacts) -> RightNavMode {
+    // The Settings screen takes the panel row, and the rail stands at its right
+    // edge as it does beside the Library column (design D7). The Mini screen
+    // fills the window, so it stands none.
+    if facts.settings_open {
+        return if facts.settings_arrangement == GuiArrangement::Mini {
+            RightNavMode::None
+        } else {
+            RightNavMode::Rail {
+                hero_collapsed: false,
+            }
+        };
+    }
+    // Mini and the pinned Queue view show one column at a time, and the Queue
+    // column stands no navigation at its right edge.
+    if facts.arrangement == GuiArrangement::Mini
+        || matches!(
+            facts.pin,
+            PinState::Pinned {
+                view: PinnedView::Queue,
+                ..
+            }
+        )
+    {
+        return RightNavMode::None;
+    }
+    // Focus mode fills the window with the reader, which stands no right edge
+    // beside it.
+    if facts.reader_focus {
+        return RightNavMode::None;
+    }
+    let narrow = facts.arrangement == GuiArrangement::Narrow;
+    // The rail as a screen's or a Narrow column's right edge paints it: no Hero
+    // floor, because no Hero pane stands beside it.
+    let rail = RightNavMode::Rail {
+        hero_collapsed: false,
+    };
+    match facts.slot {
+        // The Playlists and Reader screens take the Library panel's slot, and
+        // the rail stands beside them.
+        Some(SlotScreen::Playlists | SlotScreen::Reader) => rail,
+        // A Narrow right edge has room for the rail alone: beside a library
+        // catalog, and beside the list a Wide column pairs with a Hero.
+        Some(SlotScreen::Snapcast) | None if narrow => rail,
+        // A Wide library catalog reads in the sidebar.
+        Some(SlotScreen::Snapcast) => RightNavMode::Sidebar,
+        // The Wide list: the sidebar has the right edge while no Hero takes it,
+        // and the rail stands where the Hero pane would, its floor carrying the
+        // pane's expand control while the user collapsed it (design D4).
+        None => match facts.hero {
+            WideHero::Absent => RightNavMode::Sidebar,
+            WideHero::Expanded => rail,
+            WideHero::Collapsed => RightNavMode::Rail {
+                hero_collapsed: true,
+            },
+        },
+    }
+}
+
+/// The window's answer to a section press (design D8): the reader closes on a
+/// destination press while it holds the Library panel's slot, so it reports the
+/// position it left (`ProgressKind::Close`) before the slot clears, and a pinned
+/// Full view stays open because the press covered the destination the reader
+/// shows. The header's own rule then answers the same press with the reader's
+/// covering fact.
+pub(crate) fn destination_opened(
+    press: HeaderPress,
+    reader_open: bool,
+    keys: &mut Signal<ReaderKeys>,
+    arrangement: GuiArrangement,
+    pin_state: &mut Signal<PinState>,
+    view: &mut Signal<MiniView>,
+    current_tab: Option<usize>,
+    home_active: bool,
+) {
+    if reader_open && matches!(press, HeaderPress::Destination(_)) {
+        keys.write().request = Some(ReaderRequest::Close);
+    }
+    destination_pressed(
+        arrangement,
+        pin_state,
+        view,
+        press,
+        current_tab,
+        home_active,
+        reader_open,
+    );
+}
+
 /// The window's answer to a header press (design D8, D7 *Header*). A
 /// destination tab or the Home icon names its position, and the Playlists icon
 /// names its screen's state. `already_active` is the press's own active fact:
 /// the destination's, or the screen's. The rule is the same for every press.
+///
+/// `reader_open` is whether the reader holds the Library panel's slot: it covers
+/// the destination it opened on, so that destination's press is no press on the
+/// content already showing, and the view stays where it is while the reader
+/// closes (`destination_opened`, design D8).
 ///
 /// While the window is pinned, the press follows `pinned_header_press`, in every
 /// arrangement: the Queue view browses in place, and the Full view closes on a
@@ -159,11 +349,15 @@ pub(crate) fn destination_pressed(
     press: HeaderPress,
     current_tab: Option<usize>,
     home_active: bool,
+    reader_open: bool,
 ) {
     let state = *pin_state.peek();
     let already_active = match press {
-        HeaderPress::Destination(HOME_POSITION) => home_active,
-        HeaderPress::Destination(pressed) => current_tab == Some(pressed),
+        HeaderPress::Destination(HOME_POSITION) => home_active && !reader_open,
+        // The reader covers the destination it opened on, so a press on that
+        // destination is a press on the content the reader hides: it closes the
+        // book and leaves the view alone (design D8).
+        HeaderPress::Destination(pressed) => current_tab == Some(pressed) && !reader_open,
         HeaderPress::Playlists { screen_shows } => screen_shows,
         // The Queue row names no destination, so its press carries no active
         // fact, and the rule reads none for it.

@@ -6,21 +6,24 @@
 
 use dioxus_native::prelude::*;
 
-use super::views::{HeaderFacts, RailFacts};
+use super::views::{HeaderFacts, RailFacts, RightNavMode, nav_column_width};
 use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::layout::LayoutSize;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::components::confirm_overlay::ConfirmOverlay;
 use crate::window::components::daemon_lost_overlay::DaemonLostOverlay;
 use crate::window::components::library::LibraryPanel;
+use crate::window::components::library_sidebar::LibrarySidebar;
 use crate::window::components::library_top_bar::{
     HeaderPress, HeaderScreen, LibraryTopBar, LibraryTopBarProps,
 };
+use crate::window::components::navigation_rail::{NavigationRail, RailPlacement};
 use crate::window::components::panel::{
     DividerName, DividerSide, LibraryPlaybackPanel, Panel, PanelDivider, rail,
 };
 use crate::window::components::playlists::PlaylistsScreen;
 use crate::window::components::reader::ReaderMount;
+use crate::window::components::settings_screen::SettingsScreen;
 
 use super::reader_wiring::ReaderHost;
 use crate::window::components::snapcast::SnapcastScreen;
@@ -90,7 +93,7 @@ pub(super) fn top_bar(
 /// screen shows. Two screens never show together, so one value names whichever
 /// shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum SlotScreen {
+pub(crate) enum SlotScreen {
     /// The Playlists screen.
     Playlists,
     /// The Snapcast screen.
@@ -215,6 +218,89 @@ pub(super) struct LibraryRail {
     pub(super) fallback_height: f32,
 }
 
+/// The right-edge navigation the Library column or the Settings screen stands
+/// (design D1, D2, D4, D7): the mode the root resolved, and the section facts
+/// the sidebar or the rail reads. The column's left rail carries the same facts
+/// in its own mount, and no window stands both.
+#[derive(Clone)]
+pub(super) struct LibraryNav {
+    pub(super) mode: RightNavMode,
+    pub(super) facts: RailFacts,
+    /// The height the rail counts its slots from until its own box reports one:
+    /// the panel row's, which is above the column's, so the first frame holds
+    /// every section rather than dropping one.
+    pub(super) fallback_height: f32,
+}
+
+/// One right-edge navigation (design D1, D2, D4): the Library sidebar while the
+/// mode names it, the navigation rail at the right edge while it names the rail,
+/// and nothing while it names neither. The box measures itself, so the rail
+/// counts its slots from the row it stands in.
+#[component]
+pub(super) fn LibraryNavigation(
+    mode: RightNavMode,
+    facts: RailFacts,
+    fallback_height: f32,
+) -> Element {
+    let height: Signal<Option<f32>> = use_signal(|| None);
+    if mode == RightNavMode::None {
+        return rsx! {};
+    }
+    let measured = height.cloned().unwrap_or(fallback_height);
+    let cells = match mode {
+        // The Wide Library's sidebar: the presented destinations in their
+        // Service groups, and the press the Library's one destination path
+        // takes (design D2).
+        RightNavMode::Sidebar => rsx! {
+            LibrarySidebar {
+                tabs: facts.tabs,
+                current_tab: facts.current_tab,
+                on_destination_opened: facts.on_destination_opened,
+            }
+        },
+        // The rail at the window's right edge, whose floor carries the collapsed
+        // Wide Hero's expand control (design D4).
+        RightNavMode::Rail { hero_collapsed } => rsx! {
+            NavigationRail {
+                tabs: facts.tabs,
+                pins: facts.pins,
+                current_tab: facts.current_tab,
+                screen: facts.screen,
+                queue_active: facts.queue_active,
+                on_destination_opened: facts.on_destination_opened,
+                height: measured,
+                placement: RailPlacement::Right { hero_collapsed },
+            }
+        },
+        RightNavMode::None => rsx! {},
+    };
+    rsx! {
+        div {
+            class: "flex h-full min-h-0 flex-none",
+            "data-library-nav": "",
+            onresize: height_resize(height),
+            {cells}
+        }
+    }
+}
+
+/// The Settings screen's row (design D7): the screen in the Library column's
+/// place, and the right-edge navigation rail beside it, which the mode resolves
+/// away on the Mini screen. The row is the window's panel row, so the rail
+/// stands at the window's right edge under the same global header.
+pub(super) fn settings_screen_row(arrangement: GuiArrangement, nav: Option<LibraryNav>) -> Element {
+    rsx! {
+        SettingsScreen { arrangement }
+        if let Some(nav) = nav {
+            LibraryNavigation {
+                mode: nav.mode,
+                facts: nav.facts,
+                fallback_height: nav.fallback_height,
+            }
+        }
+    }
+}
+
 /// The playback panel the window root paints for the Library column: the panel
 /// over `container` while that is `Some` — exactly when the window root paints
 /// the Library column's panel (queue column hidden, no Settings screen) — and
@@ -233,7 +319,10 @@ pub(super) fn library_playback_panel(container: Option<LayoutSize>) -> Element {
 /// window holds one, and nothing otherwise. The Queue divider and the Queue
 /// column mount after it.
 /// The miniview's rail mounts at its left edge (design D3), inside the row the
-/// column measures, so the 52 px it takes never reaches the queue.
+/// column measures, so the 52 px it takes never reaches the queue. `nav` stands
+/// the right edge's navigation in the row's last cell (change
+/// `gui-library-navigation-sidebar` design D1, D2), and takes its room from the
+/// screens that paint content beside it (design D6).
 /// `reader` is the book the window has open (design D5 of
 /// `add-opds-ebook-reader`), which the Reader screen paints and the other
 /// screens leave alone.
@@ -245,6 +334,7 @@ pub(super) fn library_column(
     widths: PanelWidths,
     mini_browse: bool,
     mount: Option<LibraryRail>,
+    nav: Option<LibraryNav>,
     reader: Option<ReaderMount>,
 ) -> Element {
     if !visible {
@@ -261,10 +351,13 @@ pub(super) fn library_column(
             }
         }
     } else if screen == Some(SlotScreen::Snapcast) {
-        // The Snapcast screen takes the same slot, with the Queue to its left.
+        // The Snapcast screen takes the same slot, with the Queue to its left,
+        // and paints its rows at the width the right-edge navigation leaves it
+        // (design D6).
+        let mode = nav.as_ref().map_or(RightNavMode::None, |nav| nav.mode);
         rsx! {
             SnapcastScreen {
-                library_column: widths.library_column,
+                library_column: nav_column_width(widths.library_column, mode),
             }
         }
     } else if screen == Some(SlotScreen::Reader) {
@@ -297,8 +390,28 @@ pub(super) fn library_column(
             {pane}
         }
     };
+    // The row the navigation stands in: the left rail first, the column, and the
+    // right edge's navigation last, which measures its own height.
+    let nav_cell = nav.map(|nav| {
+        rsx! {
+            LibraryNavigation {
+                mode: nav.mode,
+                facts: nav.facts,
+                fallback_height: nav.fallback_height,
+            }
+        }
+    });
     let Some(mount) = mount else {
-        return column;
+        return match nav_cell {
+            Some(nav_cell) => rsx! {
+                div {
+                    class: "flex min-h-0 min-w-0 flex-1",
+                    {column}
+                    {nav_cell}
+                }
+            },
+            None => column,
+        };
     };
     let height = mount.height.cloned().unwrap_or(mount.fallback_height);
     let resize = height_resize(mount.height);
@@ -308,6 +421,9 @@ pub(super) fn library_column(
             onresize: resize,
             {rail(mount.facts, height)}
             {column}
+            if let Some(nav_cell) = nav_cell {
+                {nav_cell}
+            }
         }
     }
 }

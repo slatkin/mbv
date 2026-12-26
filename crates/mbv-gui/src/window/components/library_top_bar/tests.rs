@@ -2,8 +2,10 @@
 //! (`add-snapcast-service` task 7.4, `gui-pin-window` task 4.1): the Snapcast
 //! shortcut sits immediately left of Settings; the Pin control shows only with
 //! a panel host in context, and its press asks for the opposite of the pin
-//! state. The tests read the painted trail's child order. No test opens a
-//! window, sleeps, or reaches the core.
+//! state. The retired destination tabs stay retired (design D5 of
+//! `gui-library-navigation-sidebar`): the full bar paints its two routes and no
+//! tab, and the Mini bar keeps its title. The tests read the painted bar's
+//! child order. No test opens a window, sleeps, or reaches the core.
 
 use std::rc::Rc;
 use std::sync::{Arc, mpsc};
@@ -93,9 +95,9 @@ struct FixtureProps {
     mini: bool,
     /// Whether the Queue view shows in Mini.
     queue_active: bool,
-    /// The active tab's position, or `None` while no tab is active.
+    /// The active destination's position, or `None` while none is active.
     current_tab: Option<usize>,
-    /// The destination tabs the full bar's strip paints.
+    /// The destination tabs the Mini title names.
     tabs: Vec<GuiLibraryTabFrame>,
 }
 
@@ -167,17 +169,15 @@ fn built_over(
             configured: false,
             play_here: false,
         },
-        Vec::new(),
     )
 }
 
-/// Build the header over a panel host and the screen that shows, with the
-/// Connect-to-Snapserver shortcut's facts carried and `tabs` in the strip.
+/// Build the full bar over a panel host and the screen that shows, with the
+/// Connect-to-Snapserver shortcut's facts carried.
 fn built_with_snapcast_facts(
     panel_host: bool,
     screen: Option<HeaderScreen>,
     snapcast: SnapcastToggleFacts,
-    tabs: Vec<GuiLibraryTabFrame>,
 ) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
     let (sender, receiver) = mpsc::channel::<CoreInput>();
     let mut doc = DioxusDocument::new(
@@ -191,7 +191,7 @@ fn built_with_snapcast_facts(
                 mini: false,
                 queue_active: false,
                 current_tab: None,
-                tabs,
+                tabs: Vec::new(),
             },
         ),
         DocumentConfig {
@@ -209,20 +209,6 @@ fn tab_identity(library_id: &str) -> TabIdentity {
         kind: ServiceKind::Emby,
         library_id: library_id.to_owned(),
     }
-}
-
-/// Build the header with `tabs` in the full bar's strip.
-fn built_with_tabs(tabs: Vec<GuiLibraryTabFrame>) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
-    built_with_snapcast_facts(
-        false,
-        None,
-        SnapcastToggleFacts {
-            enabled: true,
-            configured: false,
-            play_here: false,
-        },
-        tabs,
-    )
 }
 
 /// Whether the selector names a node in the painted header.
@@ -281,7 +267,6 @@ fn built_with_snapcast(facts: (bool, bool)) -> (DioxusDocument, mpsc::Receiver<C
             configured,
             play_here: false,
         },
-        Vec::new(),
     )
 }
 
@@ -455,14 +440,16 @@ fn shows_tab() -> Vec<GuiLibraryTabFrame> {
     vec![GuiLibraryTabFrame {
         position: 1,
         label: "Shows".to_owned(),
+        service: "Emby".to_owned(),
         icon: GuiLibraryIcon::Tv,
         identity: tab_identity("lib-shows"),
     }]
 }
 
 /// Contract (the spec's *The top bar shows the sections and Search*; design D3):
-/// the Mini top bar paints the Home icon and the title in the strip's place,
-/// and no tab strip, dropdown, Playlists route, or Search control beside them.
+/// the Mini top bar paints the Home icon and the title in the retired strip's
+/// place, and no destination tab, dropdown, Playlists route, or Search control
+/// beside them.
 #[test]
 fn the_mini_top_bar_paints_the_home_icon_and_the_title_alone() {
     let (doc, _receiver) = built_mini(Vec::new(), None, false, None);
@@ -476,8 +463,8 @@ fn the_mini_top_bar_paints_the_home_icon_and_the_title_alone() {
         "the Mini bar painted no title"
     );
     assert!(
-        !presents(&doc, "[data-library-tabs]"),
-        "the Mini bar painted a tab strip"
+        !presents(&doc, "[data-control-kind=\"bar\"]"),
+        "the Mini bar painted a destination tab"
     );
     assert!(
         !presents(&doc, "[data-library-playlists]"),
@@ -572,35 +559,33 @@ fn the_playlists_route_paints_the_playlists_icon() {
     );
 }
 
-/// Contract (design D2 of `add-miniview-navigation-rail`; spec *The rail and
-/// the tab bar show the same icon*): a destination tab paints its section's
-/// icon before its name, and the name stays painted.
+/// Contract (design D5 of `gui-library-navigation-sidebar`; the spec's *The top
+/// bar shows the sections and Search*): the full bar paints its two routes and
+/// its trailing controls, no title, and no destination tab, and the band's
+/// spacer holds the trailing group at the far edge.
 #[test]
-fn a_destination_tab_paints_its_icon_before_its_name() {
-    let tabs = vec![GuiLibraryTabFrame {
-        position: 1,
-        label: "Music".to_owned(),
-        icon: GuiLibraryIcon::Music,
-        identity: tab_identity("lib-music"),
-    }];
-    let (doc, _receiver) = built_with_tabs(tabs);
+fn the_full_top_bar_paints_its_routes_and_no_destination_tabs() {
+    let (doc, _receiver) = built(true);
+    for marker in [
+        "[data-library-home]",
+        "[data-library-playlists]",
+        "[data-library-search-control]",
+        "[data-library-snapcast]",
+        "[data-library-settings]",
+        "[data-library-pin]",
+    ] {
+        assert!(presents(&doc, marker), "the full bar painted no {marker}");
+    }
     assert!(
-        presents(
-            &doc,
-            "[data-library-tab=\"1\"] > [data-control-glyph] + [data-control-run]"
-        ),
-        "the tab painted no glyph before its name"
+        presents(&doc, "[data-bar-spacer]"),
+        "the full bar painted no spacer, so its trailing controls float"
     );
     assert!(
-        presents(
-            &doc,
-            "[data-library-tab=\"1\"] > [data-control-glyph] svg.lucide-eighth-notes"
-        ),
-        "the tab painted another icon than its section's"
+        !presents(&doc, "[data-bar-title]"),
+        "the full bar painted the Mini title"
     );
-    assert_eq!(
-        text_of(&doc, "[data-library-tab=\"1\"] [data-control-run]").as_deref(),
-        Some("Music"),
-        "the tab painted no name"
+    assert!(
+        !presents(&doc, "[data-control-kind=\"bar\"]"),
+        "the full bar painted a destination tab"
     );
 }

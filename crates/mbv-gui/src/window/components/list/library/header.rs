@@ -347,7 +347,6 @@ fn layout_control(layout: GuiListLayout, send: Callback<GuiListAct>) -> BarSlot 
             label: name.to_owned(),
             current: choice == layout,
             glyph: Some(ControlGlyph::ListLayout(choice)),
-            lead: None,
             attrs: vec![Attribute::new(
                 "data-library-layout-choice",
                 hook,
@@ -386,7 +385,6 @@ fn view_switch_control(switch: &GuiHeaderSwitchFrame, send: Callback<GuiListAct>
                 label: option.label.clone(),
                 current: option.active,
                 glyph: None,
-                lead: None,
                 attrs: vec![
                     Attribute::new("data-library-view-choice", key.as_str(), None, false),
                     Attribute::new("aria-label", option.label.clone(), None, false),
@@ -416,7 +414,6 @@ fn sort_control(sort: &GuiListSortFrame, send: Callback<GuiListAct>) -> BarSlot 
             label: choice.label().to_owned(),
             current: choice == active,
             glyph: None,
-            lead: None,
             attrs: vec![
                 Attribute::new("data-library-sort-choice", choice.label(), None, false),
                 Attribute::new(

@@ -53,6 +53,10 @@ pub enum RowLook {
     Entry,
     /// A checkbox grid's choice box: the box, the label, and the checked fill.
     Choice,
+    /// A Library sidebar destination row (change
+    /// `gui-library-navigation-sidebar` design D3): the library's icon, its full
+    /// name, and the active destination's fill.
+    LibraryNav,
 }
 
 impl RowLook {
@@ -63,6 +67,7 @@ impl RowLook {
             Self::Nav => "nav",
             Self::Entry => "entry",
             Self::Choice => "choice",
+            Self::LibraryNav => "library-nav",
         }
     }
 
@@ -70,7 +75,7 @@ impl RowLook {
     /// untruncated.
     fn text(self) -> Option<TextStyle> {
         match self {
-            Self::Entry => Some(TextStyle::sans(14.0, 400.0)),
+            Self::Entry | Self::LibraryNav => Some(TextStyle::sans(14.0, 400.0)),
             Self::Choice => Some(TextStyle::sans(13.0, 400.0)),
             Self::Word | Self::Nav => None,
         }

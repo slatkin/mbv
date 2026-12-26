@@ -177,6 +177,11 @@ pub struct GuiLibraryTab {
     pub position: usize,
     /// The tab's label: the library's display name.
     pub label: String,
+    /// The Service group the tab sits under in the Library sidebar (change
+    /// `gui-library-navigation-sidebar` design D2): its Service's canonical
+    /// label, resolved here so the sidebar groups tabs without a window file
+    /// naming a Service or a destination.
+    pub service: String,
     /// The icon the tab paints (design D1 of `add-miniview-navigation-rail`):
     /// the icon of the destination the tab names, resolved here so no window
     /// file names a destination or a collection type.
@@ -423,6 +428,35 @@ fn destination_label(app: &App, kind: GuiDestinationKind) -> Option<String> {
     }
 }
 
+/// The Service group one presented destination's tab sits under (change
+/// `gui-library-navigation-sidebar` design D2): the canonical label of the
+/// Service that owns the destination's library, or `None` for Home, which
+/// presents no tab. Every destination kind is named, and the Music group
+/// matches its Service exhaustively, so a new Service adds its label at
+/// compile time rather than inheriting another Service's.
+#[must_use]
+pub(crate) fn destination_service(kind: GuiDestinationKind) -> Option<&'static str> {
+    match kind {
+        GuiDestinationKind::Home => None,
+        // A Music destination belongs to the Service that owns its library, so
+        // an Emby library and a Subsonic folder never share a group.
+        GuiDestinationKind::Music { dest } => Some(match dest.service {
+            ServiceKind::Emby => "Emby",
+            // A Music destination names a Service's Music library, and the
+            // Audiobookshelf Service holds books and podcasts, so no
+            // destination of its kind reaches this arm.
+            ServiceKind::Audiobookshelf => "Audiobookshelf",
+            ServiceKind::Subsonic => "Subsonic",
+        }),
+        GuiDestinationKind::Shows { .. } | GuiDestinationKind::Library { .. } => Some("Emby"),
+        GuiDestinationKind::Audiobooks { .. } | GuiDestinationKind::Podcasts { .. } => {
+            Some("Audiobookshelf")
+        }
+        GuiDestinationKind::Books => Some("OPDS"),
+        GuiDestinationKind::Feeds => Some("Feeds"),
+    }
+}
+
 /// The destination tabs the Library panel's frame carries over the `App` the
 /// GUI core owns (design D2): the presented destinations in catalog order —
 /// one tab per Grouped Music and Shows library, per plain Emby library, per
@@ -439,11 +473,13 @@ pub(crate) fn library_tabs(app: &App) -> GuiLibraryTabs {
         .filter_map(|kind| {
             let position = destination_position(app, kind)?;
             let label = destination_label(app, kind)?;
+            let service = destination_service(kind)?;
             let identity = super::launch::destinations::destination_identity(app, kind)?;
             let icon = super::library_icon::destination_icon(app, kind, &identity)?;
             Some(GuiLibraryTab {
                 position,
                 label,
+                service: service.to_string(),
                 icon,
                 identity,
             })

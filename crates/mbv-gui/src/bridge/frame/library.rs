@@ -153,6 +153,11 @@ pub struct GuiLibraryTabFrame {
     pub position: usize,
     /// The tab's label: the library's display name.
     pub label: String,
+    /// The Service group the tab sits under in the Library sidebar (change
+    /// `gui-library-navigation-sidebar` design D2): the label the core resolved
+    /// for the destination's Service, so the sidebar groups tabs without
+    /// naming a Service or a destination.
+    pub service: String,
     /// The destination's resolved icon (design D1 of
     /// `add-miniview-navigation-rail`): the core minted it, so no window file
     /// names a destination or a collection type.
@@ -168,6 +173,7 @@ impl From<GuiLibraryTab> for GuiLibraryTabFrame {
         Self {
             position: tab.position,
             label: tab.label,
+            service: tab.service,
             icon: tab.icon,
             identity: tab.identity,
         }

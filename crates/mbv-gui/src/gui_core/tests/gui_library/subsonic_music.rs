@@ -129,6 +129,7 @@ fn one_subsonic_folder_presents_one_music_destination() {
             tabs: vec![GuiLibraryTab {
                 position: 1,
                 label: format!("Music {FOLDER_A}"),
+                service: "Subsonic".to_string(),
                 icon: GuiLibraryIcon::Music,
                 identity: TabIdentity::ServiceLibrary {
                     kind: ServiceKind::Subsonic,

@@ -41,17 +41,18 @@ use crate::bridge::frame::queue::{
 use crate::bridge::layout::LayoutSize;
 use crate::core_thread::CoreInput;
 use crate::window::app::SnapcastToggleFacts;
+use crate::window::app::render::{LibraryNav, settings_screen_row};
+use crate::window::app::views::{RailFacts, RightNavMode};
 use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
 use crate::window::components::art_image::ArtEvents;
 use crate::window::components::library::LibraryPanel;
-use crate::window::components::library_top_bar::LibraryTopBar;
+use crate::window::components::library_top_bar::{HeaderScreen, LibraryTopBar};
 use crate::window::components::panel::Panel;
 use crate::window::components::queue_footer::QueueFooter;
 use crate::window::components::queue_panel::QueuePanel;
 use crate::window::components::queue_playback_panel::QueuePlaybackPanel;
-use crate::window::components::settings_screen::SettingsScreen;
 use crate::window::layout::use_layout_reporter;
 use crate::window::library::state::LibraryState;
 use crate::window::playhead::{Playhead, Times};
@@ -100,8 +101,11 @@ enum Screen {
     /// The Library panel under the window's global header: the Hero column
     /// and the list column.
     Library,
-    /// The Settings screen.
+    /// The Settings screen's row with the right-edge navigation rail beside it
+    /// (change `gui-library-navigation-sidebar` design D7).
     Settings,
+    /// The same row in the Mini arrangement, which stands no rail.
+    SettingsMini,
 }
 
 /// The wall clock the playhead paints against.
@@ -323,8 +327,31 @@ fn screen_element(screen: Screen) -> Element {
             }
         },
         Screen::Settings => rsx! {
-            SettingsScreen { arrangement: GuiArrangement::Wide }
+            {settings_screen_row(GuiArrangement::Wide, Some(settings_nav()))}
         },
+        Screen::SettingsMini => rsx! {
+            {settings_screen_row(GuiArrangement::Mini, None)}
+        },
+    }
+}
+
+/// The right-edge navigation the Settings row stands in the fixture: the rail
+/// with no section behind it, counted from the fixture's 800 px viewport until
+/// its own box reports one.
+fn settings_nav() -> LibraryNav {
+    LibraryNav {
+        mode: RightNavMode::Rail {
+            hero_collapsed: false,
+        },
+        facts: RailFacts {
+            tabs: Vec::new(),
+            current_tab: None,
+            pins: Vec::new(),
+            screen: Some(HeaderScreen::Settings),
+            queue_active: false,
+            on_destination_opened: None,
+        },
+        fallback_height: 800.0,
     }
 }
 
@@ -406,7 +433,7 @@ impl Fixture {
                         src: "mbv-art://localhost/card/1".to_owned(),
                     }));
                 }
-                Screen::Library | Screen::Settings => {}
+                Screen::Library | Screen::Settings | Screen::SettingsMini => {}
             }
             playhead.stamp(anchor());
         });
@@ -587,20 +614,27 @@ fn the_window_paints_no_non_finite_geometry(#[case] screen: Screen) {
     );
 }
 
-/// Contract (`add-miniview-navigation-rail` spec *The miniview shows a
-/// navigation rail*, its absence rule): the Settings screen paints no
-/// navigation rail. The root paints no panel column while a screen takes the
-/// row, so this reads the screen's own markup — the part the fixture composes.
-#[test]
-fn the_settings_screen_paints_no_navigation_rail() {
-    let mut fixture = Fixture::built(Screen::Settings);
+/// Contract (`gui-library-navigation-sidebar` spec *The Settings screen stands
+/// the navigation rail at its right edge*; design D7): the Settings row paints
+/// the right-edge rail beside the screen, and the Mini screen — which fills the
+/// window — paints none (`add-miniview-navigation-rail`'s own absence rule).
+#[rstest]
+#[case::the_wide_settings_screen(Screen::Settings, true)]
+#[case::the_mini_settings_screen(Screen::SettingsMini, false)]
+fn the_settings_row_stands_the_rail_at_its_right_edge(
+    #[case] screen: Screen,
+    #[case] expected: bool,
+) {
+    let mut fixture = Fixture::built(screen);
     fixture.settle();
 
-    assert!(
-        matches!(
-            fixture.doc.inner().query_selector("[data-navigation-rail]"),
-            Ok(None)
-        ),
-        "the Settings screen painted a navigation rail"
+    let rail = fixture
+        .doc
+        .inner()
+        .query_selector("[data-navigation-rail][data-navigation-rail-edge=\"right\"]");
+    assert_eq!(
+        matches!(rail, Ok(Some(_))),
+        expected,
+        "the Settings row's right-edge rail"
     );
 }

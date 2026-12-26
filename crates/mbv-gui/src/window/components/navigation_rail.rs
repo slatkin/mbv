@@ -1,6 +1,10 @@
 //! The miniview's navigation rail (`add-miniview-navigation-rail` design D3):
-//! the one column of icon buttons at the left of the shown panel, under the
-//! toolbar, that reaches every section and keeps the pinned ones in view.
+//! the one column of icon buttons beside the shown panel, under the toolbar,
+//! that reaches every section and keeps the pinned ones in view. It mounts at
+//! the window's left edge in Mini and the pinned Queue view, and at the right
+//! edge of the two-column window, where it lists the presented libraries alone
+//! and carries the collapsed Wide Hero's expand control at its floor (change
+//! `gui-library-navigation-sidebar` design D4).
 //!
 //! [`overflow`] holds the rail's arithmetic as pure functions over a height and
 //! a section, slot and pin count, with no layout read. This module is the paint
@@ -9,12 +13,12 @@
 //! after the pinned run, and the overflow button that shows the next set.
 //!
 //! The rail counts its slots from its own height, which its mount measures and
-//! passes as the `height` prop: the paint reads no layout of its own, so a
-//! caller decides where the rail sits and how tall it is, and the paint only
-//! decides what the user sees. It paints the slot's height as
-//! `--nav-rail-slot-height`, which the stylesheet sizes each button with, so the
-//! buttons, the count, and the Queue header bar beside them take one value
-//! ([`crate::window::chrome`]).
+//! passes as the `height` prop, less the floor band the rail mounts itself: the
+//! paint reads no layout of its own, so a caller decides where the rail sits and
+//! how tall it is, and the paint only decides what the user sees. It paints the
+//! slot's height as `--nav-rail-slot-height`, which the stylesheet sizes each
+//! button with, so the buttons, the count, and the Queue header bar beside them
+//! take one value ([`crate::window::chrome`]).
 //!
 //! A press shows its section through the fns the top bar's own routes call
 //! ([`crate::window::components::library_section`]), and it opens nothing
@@ -35,6 +39,7 @@ use crate::bridge::library::GuiLibraryCommand;
 use crate::gui_core::GuiLibraryIcon;
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook, IconButtonTone};
+use crate::window::components::hero_footer::HeroFooter;
 use crate::window::components::library_section::{open_destination, open_playlists, open_queue};
 use crate::window::components::library_top_bar::{HeaderPress, HeaderScreen};
 use crate::window::library::state::LibraryState;
@@ -48,6 +53,14 @@ const RAIL_LABEL: &str = "Sections";
 /// sections it hides are not the button's own.
 const OVERFLOW_LABEL: &str = "More sections";
 
+/// The height the collapsed Wide Hero's expand band takes at the right rail's
+/// floor, in CSS pixels (change `gui-library-navigation-sidebar` design D4):
+/// the 40 px `BarLook::HeroFooter` bar, whose 1 px top rule the stylesheet
+/// keeps inside that height (`assets/app.css`). The rail counts its slots over
+/// the room above the band, so the band never takes a slot the buttons paint
+/// over.
+const HERO_FLOOR_BAND_PX: f32 = 40.0;
+
 /// One section of the rail (design D3): the Queue, a presented destination at
 /// its tab position, or the Playlists screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,6 +71,24 @@ enum RailKey {
     Tab(usize),
     /// The Playlists screen.
     Playlists,
+}
+
+/// Where the rail mounts (change `gui-library-navigation-sidebar` design D4):
+/// the left edge under the toolbar in Mini and the pinned Queue view, or the
+/// right edge of the two-column window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RailPlacement {
+    /// The left edge: the Queue, the presented destinations, and Playlists,
+    /// with no floor band.
+    #[default]
+    Left,
+    /// The right edge: the presented destinations alone, and the Wide Hero's
+    /// expand control on the rail's floor while `hero_collapsed`.
+    Right {
+        /// Whether the Wide Hero pane is collapsed to the rail: the floor then
+        /// carries the Hero footer's expand control.
+        hero_collapsed: bool,
+    },
 }
 
 /// The props of the navigation rail.
@@ -87,42 +118,57 @@ pub struct NavigationRailProps {
     /// (design D8).
     #[props(default)]
     pub on_destination_opened: Option<Callback<HeaderPress>>,
+    /// Where the rail mounts (design D4): the left edge of the miniview, or the
+    /// right edge of the two-column window.
+    #[props(default)]
+    pub placement: RailPlacement,
 }
 
-/// The rail's sections in section order (design D3; spec *The rail lists every
-/// section*): the Queue, then each presented destination in tab order, then
-/// Playlists.
+/// The rail's sections in section order (design D3, D4; spec *The rail lists
+/// every section*): in the left placement the Queue, then each presented
+/// destination in tab order, then Playlists; in the right placement the
+/// presented destinations alone.
 ///
 /// `current` names the section the pane behind the rail shows, so exactly one
 /// section marks itself current while a section of the rail shows, and none does
 /// while the Home content or a screen of its own shows.
 fn rail_sections(
+    placement: RailPlacement,
     tabs: &[GuiLibraryTabFrame],
     current_tab: Option<usize>,
     queue_active: bool,
     playlists_active: bool,
 ) -> Vec<RailSection<RailKey>> {
     let mut sections = Vec::with_capacity(tabs.len() + 2);
-    sections.push(RailSection {
-        key: RailKey::Queue,
-        current: queue_active,
-    });
+    if placement == RailPlacement::Left {
+        sections.push(RailSection {
+            key: RailKey::Queue,
+            current: queue_active,
+        });
+    }
     sections.extend(tabs.iter().map(|tab| RailSection {
         key: RailKey::Tab(tab.position),
         current: !queue_active && !playlists_active && Some(tab.position) == current_tab,
     }));
-    sections.push(RailSection {
-        key: RailKey::Playlists,
-        current: !queue_active && playlists_active,
-    });
+    if placement == RailPlacement::Left {
+        sections.push(RailSection {
+            key: RailKey::Playlists,
+            current: !queue_active && playlists_active,
+        });
+    }
     sections
 }
 
-/// The rail's pinned keys in pin order (design D5): the core leaves out a pin
-/// that names no presented destination, so a destination pin resolves through
-/// the tab it carries.
-fn rail_pins(pins: &[GuiLibraryPinFrame]) -> Vec<RailKey> {
-    pins.iter().filter_map(pin_key).collect()
+/// The rail's pinned keys in pin order, narrowed to the sections this rail lists
+/// (design D4, D5): the core leaves out a pin that names no presented
+/// destination, and a saved Queue or Playlists pin names no section of the right
+/// rail, so it adds no section and takes no slot. The saved pins stay as the
+/// user set them.
+fn rail_pins(sections: &[RailSection<RailKey>], pins: &[GuiLibraryPinFrame]) -> Vec<RailKey> {
+    pins.iter()
+        .filter_map(pin_key)
+        .filter(|key| sections.iter().any(|section| section.key == *key))
+        .collect()
 }
 
 /// The section a pin frame names, or `None` for a destination pin that carries
@@ -329,6 +375,22 @@ fn overflow_button(library: &LibraryState, sets: usize, current: bool) -> Elemen
     )
 }
 
+/// The height the rail's floor band takes, in CSS pixels (design D4): the
+/// collapsed Wide Hero's expand band on the right rail, and nothing on the left
+/// rail or while the Hero is expanded.
+fn floor_band(placement: RailPlacement) -> f32 {
+    match placement {
+        RailPlacement::Left => 0.0,
+        RailPlacement::Right { hero_collapsed } => {
+            if hero_collapsed {
+                HERO_FLOOR_BAND_PX
+            } else {
+                0.0
+            }
+        }
+    }
+}
+
 /// The miniview's navigation rail.
 #[component]
 pub fn NavigationRail(props: NavigationRailProps) -> Element {
@@ -336,19 +398,30 @@ pub fn NavigationRail(props: NavigationRailProps) -> Element {
     let queue_active = props.queue_active && props.screen.is_none();
     let playlists_active = props.screen == Some(HeaderScreen::Playlists);
     let sections = rail_sections(
+        props.placement,
         &props.tabs,
         props.current_tab,
         queue_active,
         playlists_active,
     );
-    let pins = rail_pins(&props.pins);
-    let window = window(sections.len(), slots(props.height), pins.len());
-    let set = library.ui.read().rail_set_index;
-    let row = rail_row(&sections, &pins, window, set);
+    let pins = rail_pins(&sections, &props.pins);
+    // The collapsed Wide Hero's floor band (design D4): the Hero footer's
+    // expand control sits at the rail's floor, and the slots count the room
+    // above it, so the control never covers a library.
+    let band = floor_band(props.placement);
     // The height each button paints (design D4): the count above and the paint
     // here read the same number, so the slots that show are the slots that fit,
     // and a button is the Queue header bar's height while three of those fit.
-    let slot_style = format!("--nav-rail-slot-height: {}px;", slot_height(props.height));
+    let height = (props.height - band).max(0.0);
+    let window = window(sections.len(), slots(height), pins.len());
+    let set = library.ui.read().rail_set_index;
+    let row = rail_row(&sections, &pins, window, set);
+    let slot_style = format!("--nav-rail-slot-height: {}px;", slot_height(height));
+    let edge = if props.placement == RailPlacement::Left {
+        "left"
+    } else {
+        "right"
+    };
 
     let mut cells = Vec::with_capacity(row.shown.len() + 2);
     for (index, key) in row.shown.iter().enumerate() {
@@ -373,10 +446,17 @@ pub fn NavigationRail(props: NavigationRailProps) -> Element {
             role: "navigation",
             "aria-label": RAIL_LABEL,
             "data-navigation-rail": "",
+            "data-navigation-rail-edge": edge,
             "data-pointer-zone": PointerZone::Library.token(),
             style: "{slot_style}",
-            for cell in cells {
-                {cell}
+            div {
+                class: "flex min-h-0 flex-1 flex-col",
+                for cell in cells {
+                    {cell}
+                }
+            }
+            if band > 0.0 {
+                HeroFooter { collapsed: true }
             }
         }
     }

@@ -47,7 +47,7 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::{GuiListFrame, GuiListShape, GuiRowKey};
 use crate::bridge::frame::summary::GuiSummaryFrame;
-use crate::window::arrangement::{GuiArrangement, HERO_RAIL_WIDTH_PX};
+use crate::window::arrangement::GuiArrangement;
 use crate::window::components::epoch::note_epoch;
 use crate::window::components::hero::HeroView;
 use crate::window::components::hero_footer::HeroFooter;
@@ -281,16 +281,12 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
         .is_some_and(|section| section.hero.is_some());
     let overlay_open = arrangement == GuiArrangement::Narrow && hero_presents && !ui.hero_dismissed;
     // The Wide Hero pane's collapse (user request 2026-12-08): the Hero
-    // footer's chevron toggles the pane between its full width and its
-    // rail, the way the Queue panel's `z` toggle collapses it. The
-    // collapsed rail paints the footer alone — no Hero frame, no divider
-    // to drag — and the list takes the room the pane frees.
+    // footer's chevron toggles the pane between its full width and the right
+    // rail, the way the Queue panel's `z` toggle collapses it. A collapsed
+    // pane leaves this panel altogether: the window's right-edge navigation
+    // rail takes the pane's room and carries the expand control at its floor
+    // (change `gui-library-navigation-sidebar` design D4).
     let hero_collapsed = ui.hero_collapsed;
-    let pane_width = if hero_collapsed {
-        HERO_RAIL_WIDTH_PX
-    } else {
-        props.hero_width
-    };
 
     // The right-click item menu's press surface (design D8, D15): the
     // viewport-anchored card at the pointer position, painted while the
@@ -371,51 +367,42 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                 // precedes it (`DividerSide::Right`), so a drag widens the
                 // pane from its 368 px default up to its cap, and while the
                 // section carries no Hero both are absent so the list fills
-                // the column. A collapsed pane paints its rail alone, with no
-                // divider to drag. Its ground is the canvas's dim, not the
+                // the column. A collapsed pane mounts neither: the window's
+                // right-edge navigation rail takes its room, expand control
+                // included (change `gui-library-navigation-sidebar` design D4).
+                // Its ground is the canvas's dim, not the
                 // Library column's fill, so the series Hero's `--ef-bg0` season
                 // bars and episode blocks and the gaps between them read
                 // against it (design D3).
-                if wide && hero_presents {
-                    if !hero_collapsed {
-                        PanelDivider {
-                            side: DividerSide::Right,
-                            name: DividerName::Hero,
-                            width: props.hero_width,
-                            on_drag: move |width| {
-                                drag_widths.drag_hero_width(
-                                    width,
-                                    props.library_column,
-                                    LIBRARY_HERO_RANGE,
-                                );
-                            },
-                            on_reset: move |()| {
-                                reset_widths.reset_hero_width();
-                            },
-                        }
+                if wide && hero_presents && !hero_collapsed {
+                    PanelDivider {
+                        side: DividerSide::Right,
+                        name: DividerName::Hero,
+                        width: props.hero_width,
+                        on_drag: move |width| {
+                            drag_widths.drag_hero_width(
+                                width,
+                                props.library_column,
+                                LIBRARY_HERO_RANGE,
+                            );
+                        },
+                        on_reset: move |()| {
+                            reset_widths.reset_hero_width();
+                        },
                     }
                     div {
                         "data-library-region": "hero",
                         class: "flex min-h-0 flex-none flex-col border-l",
                         style: format!(
-                            "width: {pane_width}px; background: var(--canvas-dim); border-color: var(--canvas-border);",
+                            "width: {}px; background: var(--canvas-dim); border-color: var(--canvas-border);",
+                            props.hero_width,
                         ),
-                        ..if hero_collapsed {
-                            vec![Attribute::new("data-library-hero-collapsed", "", None, false)]
-                        } else {
-                            Vec::new()
-                        },
-                        if !hero_collapsed {
-                            if let Some(section) = neutral.as_deref()
-                                && let Some(hero) = hero_painter(section)
-                            {
-                                    { hero }
-                            }
+                        if let Some(section) = neutral.as_deref()
+                            && let Some(hero) = hero_painter(section)
+                        {
+                            { hero }
                         }
-                        if hero_collapsed {
-                            div { class: "min-h-0 flex-1" }
-                        }
-                        HeroFooter { collapsed: hero_collapsed }
+                        HeroFooter { collapsed: false }
                     }
                 }
                 if overlay_open {

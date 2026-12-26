@@ -85,6 +85,18 @@ handshake refuses an Owner with an incompatible ctrl protocol version.
   seed, the Playlists Refresh) moving no row.
 - A surface the GUI does not present stays absent: no stub, no placeholder.
   The design canvas is the reference.
+- The top bar holds no destination tab strip. `LibraryTopBar` paints the Home
+  and Playlists routes and its trailing controls, and Mini's title slot takes
+  the retired strip's place. Library navigation is one choice at the Library
+  column's right edge, resolved by `right_nav_mode`
+  (`src/window/app/views.rs`): the 240 px Library sidebar
+  (`window/components/library_sidebar.rs`) while Wide paints no Hero, and the
+  52 px right Navigation rail (`window/components/navigation_rail.rs`)
+  everywhere else that stands a right edge, its floor carrying the collapsed
+  Wide Hero's expand control. The sidebar pins nothing, groups a
+  multi-library Service under a non-selectable heading, and a rail pin never
+  reorders it. `nav_column_width` subtracts that column from the width a slot
+  screen paints its content at.
 - Artwork loads in process. The `mbv-art` scheme answers from the core's image
   cache, and the bundled fonts load through the window's net provider. Artwork
   bytes never cross the channel.

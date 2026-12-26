@@ -10,7 +10,8 @@
 
 use super::*;
 use crate::gui_core::gui_library::{
-    GuiEmbyDestination, collections_for_test, destination_of, emby_destinations, members,
+    GuiEmbyDestination, collections_for_test, destination_of, destination_service,
+    emby_destinations, members,
 };
 use mbv_config::{LibraryAggregation, TabIdentity};
 use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient};
@@ -279,12 +280,14 @@ fn an_aggregate_presents_one_frame_with_its_name_at_its_first_members_position()
             GuiLibraryTab {
                 position: 1,
                 label: "music".to_string(),
+                service: "Emby".to_string(),
                 icon: GuiLibraryIcon::Music,
                 identity: emby_identity(),
             },
             GuiLibraryTab {
                 position: 2,
                 label: "Movies".to_string(),
+                service: "Emby".to_string(),
                 icon: GuiLibraryIcon::Movies,
                 identity: emby_identity(),
             },
@@ -318,24 +321,65 @@ fn the_tabs_present_every_emby_library_in_catalog_order() {
             GuiLibraryTab {
                 position: 1,
                 label: "Music A".to_string(),
+                service: "Emby".to_string(),
                 icon: GuiLibraryIcon::Music,
                 identity: emby_identity(),
             },
             GuiLibraryTab {
                 position: 2,
                 label: "Movies".to_string(),
+                service: "Emby".to_string(),
                 icon: GuiLibraryIcon::Movies,
                 identity: emby_identity(),
             },
             GuiLibraryTab {
                 position: 3,
                 label: "Music B".to_string(),
+                service: "Emby".to_string(),
                 icon: GuiLibraryIcon::Music,
                 identity: emby_identity(),
             },
         ],
         "every Emby library presents a tab, and the positions are the open command's"
     );
+}
+
+/// Contract (change `gui-library-navigation-sidebar` design D2): every
+/// presented destination kind resolves the Service group label its tab
+/// carries, so the Library sidebar groups destinations by Service without a
+/// window file naming a Service or a destination of its own. Home presents no
+/// tab and so names no group.
+#[rstest]
+#[case::an_emby_music_destination(
+    GuiDestinationKind::Music {
+        dest: MusicDestination::emby(0),
+    },
+    Some("Emby")
+)]
+#[case::a_subsonic_music_destination(
+    GuiDestinationKind::Music {
+        dest: MusicDestination::subsonic(0),
+    },
+    Some("Subsonic")
+)]
+#[case::a_shows_destination(GuiDestinationKind::Shows { lib_idx: 0 }, Some("Emby"))]
+#[case::a_plain_emby_library(GuiDestinationKind::Library { lib_idx: 0 }, Some("Emby"))]
+#[case::an_audiobooks_destination(
+    GuiDestinationKind::Audiobooks { lib_idx: 0 },
+    Some("Audiobookshelf")
+)]
+#[case::a_podcasts_destination(
+    GuiDestinationKind::Podcasts { lib_idx: 0 },
+    Some("Audiobookshelf")
+)]
+#[case::the_books_destination(GuiDestinationKind::Books, Some("OPDS"))]
+#[case::the_feeds_destination(GuiDestinationKind::Feeds, Some("Feeds"))]
+#[case::home(GuiDestinationKind::Home, None)]
+fn a_destination_kind_resolves_its_service_group_label(
+    #[case] kind: GuiDestinationKind,
+    #[case] expected: Option<&'static str>,
+) {
+    assert_eq!(destination_service(kind), expected);
 }
 
 /// The current tab (row 4.3, design D2): the active tab's position while the

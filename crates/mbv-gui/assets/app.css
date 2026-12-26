@@ -662,8 +662,7 @@ button[data-control] {
    raised pointer fill. The Queue header's bar sets `--hover-veil:
    transparent`, so the shared veil never washes its pairs. The top bar's
    controls keep the shared veil, and every one rounds it 6 px (user request
-   2026-12-10): the routes, the tabs, and the trail icons share one hover
-   look. */
+   2026-12-10): the routes and the trail icons share one hover look. */
 [data-control="icon"][data-control-kind="top-bar"],
 [data-control="icon"][data-control-kind="top-bar-home"],
 [data-control="icon"][data-control-kind="top-bar-trail"] {
@@ -811,36 +810,9 @@ button[data-control] {
 	--control-ink: var(--mbv-tabSelectedUnderline);
 }
 
-/* The tab: a destination tab on the top bar, and a segment of a segmented
-   control. A destination tab is a 6 px pill on the bar: the quiet ones take the
-   raised fill a control on the canvas's dim bar takes, in the muted ink, and the
-   current one takes the accent fill around its icon and its name together, in
-   the dim ink the navigation rail's current section takes (user request
-   2026-12-22, the drawing's *Full tab bar*), so no tab of the strip paints an
-   underline. The current segment takes the selected fill and the heading tone,
-   and every segment after the first draws the divider its neighbour needs. A
-   destination tab's lead icon sits before its label, in the tab's own ink, 8 px
-   from it (design D2 of `add-miniview-navigation-rail`). */
-[data-control="tab"][data-control-kind="bar"] {
-	--control-height: var(--top-bar-control-height, 34px);
-	--control-padding: 0 10px;
-	--control-gap: 8px;
-	--control-radius: 6px;
-	--control-fill: var(--canvas-library-panel);
-	--control-border: 0;
-	--control-ink: var(--canvas-muted);
-	--control-font-family: var(--font-mono);
-	--control-font-size: 14px;
-	--control-font-weight: 400;
-	--control-tracking: 0.14em;
-	--control-transform: uppercase;
-}
-
-[data-control="tab"][data-control-kind="bar"][data-control-current] {
-	--control-fill: var(--canvas-accent);
-	--control-ink: var(--canvas-dim);
-}
-
+/* The tab: a segment of a segmented control. The current segment takes the
+   selected fill and the heading tone, and every segment after the first draws
+   the divider its neighbour needs. */
 [data-control="tab"][data-control-kind="segment"] {
 	--control-height: 100%;
 	--control-padding: 0 10px;
@@ -1224,10 +1196,10 @@ button[data-control] {
 
 /* The row button: the Settings screen's rows. The bare-word look is the
    sidebar's Back control, the nav look is its section list, the entry look is an
-   activatable entry row, and the choice look is a checkbox grid's box. Each look
-   sets only the control tokens' values; a row's state — the open section, a
-   marked entry, a checked box, the keyboard cursor — is the same tokens at
-   another value. */
+   activatable entry row, the choice look is a checkbox grid's box, and the
+   library-nav look is the Library sidebar's destination row. Each look sets only
+   the control tokens' values; a row's state — the open section, a marked entry,
+   a checked box, the keyboard cursor — is the same tokens at another value. */
 [data-control="row"] {
 	--control-width: auto;
 	--control-flex: none;
@@ -1316,6 +1288,62 @@ button[data-control] {
 	--control-fill: var(--canvas-success-fill);
 	--control-border: 1px solid var(--canvas-success-border);
 	--control-ink: var(--canvas-heading);
+}
+
+/* The Library sidebar's destination row (change
+   `gui-library-navigation-sidebar` design D3): the library's 16 px mark, its
+   full name, and the active destination's fill. A row inside a headed Service
+   group indents under the heading the sidebar paints above it, so the heading's
+   children read as its own and a row outside the group does not. */
+[data-control="row"][data-control-kind="library-nav"] {
+	--control-width: 100%;
+	--control-flex: 0 1 auto;
+	--control-height: 34px;
+	--control-padding: 0 8px;
+	--control-gap: 10px;
+	--control-radius: 6px;
+	--control-ink: var(--canvas-muted);
+	--control-font-weight: 400;
+	--control-glyph-ink: var(--canvas-muted);
+	--control-indent: 22px;
+}
+
+[data-control="row"][data-control-kind="library-nav"][data-control-current] {
+	--control-fill: var(--canvas-selected);
+	--control-ink: var(--canvas-heading);
+	--control-glyph-ink: var(--canvas-heading);
+}
+
+/* The Library sidebar's own box (change `gui-library-navigation-sidebar`
+   design D3): the Library column's right edge, in the dim fill the top bar and
+   the collapsed queue rail carry, over the column's border. Its width comes from
+   the paint, which reads `LIBRARY_SIDEBAR_WIDTH_PX`. */
+[data-library-sidebar] {
+	background: var(--canvas-dim);
+	border-left: 1px solid var(--canvas-border);
+	padding: 12px 8px;
+	gap: 2px;
+}
+
+/* A Service group's heading: the muted uppercase label the Settings sidebar's
+   Services heading carries, painted over the rows it groups and never a row of
+   its own. */
+[data-library-sidebar-heading] {
+	padding: 10px 8px 4px;
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--muted-foreground);
+	user-select: none;
+}
+
+/* The rule before a Service's single destination that follows a headed group:
+   the gap that keeps the unheaded row from reading as the group's last child. */
+[data-library-sidebar-divider] {
+	height: 1px;
+	margin: 6px 8px;
+	background: var(--canvas-border);
 }
 
 /* A Settings form's pick: the Feeds kind control's field box, over the well, in
@@ -1453,15 +1481,14 @@ button[data-control] {
 	   at rest takes this width — paint the same box, so the glyph-to-glyph
 	   spacing is the same across the whole bar. */
 	--top-bar-icon-width: 28px;
-	/* The bar's one control height (user request 2026-12-11): the route marks,
-	   the destination tabs, and the trail icons all paint their 6 px hover box
-	   this tall, the Settings cog's height, so no two hovers in the bar
-	   differ. */
+	/* The bar's one control height (user request 2026-12-11): the route marks
+	   and the trail icons all paint their 6 px hover box this tall, the
+	   Settings cog's height, so no two hovers in the bar differ. */
 	--top-bar-control-height: 34px;
 }
 
 /* The miniview's navigation rail (change `add-miniview-navigation-rail` design
-   D3): the one column at the shown panel's left, under the toolbar. It takes
+   D3): the one column at the shown panel's edge, under the toolbar. It takes
    52 px of the column at all times, so no rail action changes the queue's size,
    and it takes the height its mount gives it, which its buttons share. It
    paints on the Library column's own fill, so it reads as part of the column
@@ -1475,6 +1502,15 @@ button[data-control] {
 	width: 52px;
 	height: 100%;
 	background: var(--canvas-library-column);
+}
+
+/* The rail's edge look follows its placement (change
+   `gui-library-navigation-sidebar` design D4): at the right edge it closes the
+   Library column against the list or the Hero pane with a 1 px `--canvas-border`
+   rule on its leading side, and at the left edge under the toolbar it paints no
+   rule of its own. */
+[data-navigation-rail][data-navigation-rail-edge="right"] {
+	border-left: 1px solid var(--canvas-border);
 }
 
 [data-navigation-rail] [data-rail-divider] {
@@ -1593,10 +1629,6 @@ button[data-control] {
 	--bar-border-top: 1px solid var(--canvas-border);
 }
 
-[data-library-hero-collapsed] [data-bar="hero-footer"] {
-	--bar-padding: 0 2px;
-}
-
 /* The Queue header's switcher box: the dropdown's own anchor, so the open
    chooser's card hangs under the switcher with its leading edge on the
    switcher's. The box clips nothing of its own — the title keeps that — so the
@@ -1606,20 +1638,6 @@ button[data-control] {
 	display: flex;
 	align-items: center;
 	min-width: 0;
-}
-
-/* The Library top bar's tab strip: the tabs that fit the strip's measured
-   width, with a chevron at each edge that hides some. Its gap is the space
-   between the tabs' 6 px pills, which the tab measure counts
-   (`TAB_CHROME`, `bar/tabs.rs`). */
-[data-bar-tabs] {
-	display: flex;
-	align-items: center;
-	flex: 1 1 0;
-	min-width: 120px;
-	height: 56px;
-	gap: 6px;
-	overflow: hidden;
 }
 
 /* The Queue header's filter control: the magnifier with the filter's text and

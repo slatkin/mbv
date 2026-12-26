@@ -32,18 +32,25 @@ pub const QUEUE_PANEL_MAX_WIDTH_FLOOR_PX: f32 = 720.0;
 /// The Queue panel's collapsed width: the `z` toggle's 72 px rail.
 pub const QUEUE_RAIL_WIDTH_PX: f32 = 72.0;
 
-/// The Hero pane's collapsed width (user request 2026-12-08, narrowed
-/// 2026-12-24): the 1 px left border plus the 28 px collapse chevron button
-/// with 2 px padding on either side. The rail keeps its own footer band at the
-/// pane's floor, and holds no other controls while collapsed.
-pub const HERO_RAIL_WIDTH_PX: f32 = 33.0;
-
 /// The Settings screen's sidebar width: the canvas's 240 px nav. The sidebar
 /// sits fixed at the left window edge, in the Queue column's former place,
 /// and takes neither the session's drag nor the collapse toggle; the screen's
 /// Mini check subtracts it from the window width (the `gui-settings-screen`
 /// design's width decisions).
 pub const SETTINGS_SIDEBAR_WIDTH_PX: f32 = 240.0;
+
+/// The right-edge Navigation rail's width (change
+/// `gui-library-navigation-sidebar`, design D6): the 52 px column of pinned
+/// sections the Library column paints beside the Hero pane. The Hero and
+/// Playlists width clamps reserve it beside the list's own floor, so a drag
+/// never squeezes the list under its minimum.
+pub const NAV_RAIL_WIDTH_PX: f32 = 52.0;
+
+/// The Library sidebar's width (change `gui-library-navigation-sidebar`, design
+/// D6): the 240 px column of Service headings and destination rows the Wide and
+/// Narrow screens mount in the rail's place. The screens that paint content
+/// beside it subtract it from the width they hand on.
+pub const LIBRARY_SIDEBAR_WIDTH_PX: f32 = 240.0;
 
 /// The Library column width below which only the Queue panel shows: the
 /// 320 px list plus the pill row.

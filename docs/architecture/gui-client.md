@@ -226,12 +226,12 @@ The transitions, as the drain, the header, and the edge handle apply them:
 | --- | --- | --- |
 | Re-create commit, pin | `Unpinned` | Queue view, Queue pick |
 | Re-create commit, unpin | Any | `Unpinned` |
-| Header destination press | Queue view | Queue view, Library pick |
-| Header destination press on the browsed destination | Queue view | Queue view, Queue pick |
+| A destination press in the left rail, or on the Home icon | Queue view | Queue view, Library pick |
+| A destination press on the browsed destination | Queue view | Queue view, Queue pick |
 | Rail's Queue section press | Queue view | Queue view, Queue pick |
 | Playlists or Snapcast screen opens | Queue view, Queue pick | Queue view, Library pick |
-| Header destination press, active destination | Full view | Queue view, pick kept |
-| Header destination press, other destination | Full view | Full view |
+| A destination press on the active destination in the sidebar or right rail | Full view | Queue view, pick kept |
+| A destination press on another destination | Full view | Full view |
 | Accepted user play in the batch | Full view or Library pick | Queue view, Queue pick |
 | Collapse turned on in the batch | Full view | Queue view, pick kept |
 | Unguarded focus loss | Full view | Queue view, pick kept |
@@ -249,7 +249,7 @@ reaches a play tail from every screen, so a row menu's Shuffle shows the Queue
 as its Play All does
 ([invariant 46](../invariants/46-a-row-menu-play-reaches-a-play-tail.md)). The
 collapse is applied in the queue-only window too; the Full view takes the Queue
-view first, keeping its pick, so the rail never sits beside an open Library
+view first, keeping its pick, so the left rail never sits beside an open Library
 column.
 
 The pin size effect (`src/window/pin/size_effect.rs`, `use_pinned_size`) sends
@@ -405,7 +405,8 @@ Queue playback projection (`playback`, `GuiQueuePlayback`), the scrubber's
 hover preview (`hover`, `Option<GuiScrubberHover>`), the footer pills
 (`footer`, `GuiQueueFooter`), the Status bar projection (`status`,
 `GuiStatusBar`), the Library section (`library`, the active destination's list
-and Hero frames, the destination tabs; *The
+and Hero frames, and the presented destination entries the Library sidebar and
+the right Navigation rail list; *The
 Library section* names it), the open item menu (`rowMenu`), the Search field's
 section (`search`, `Option<GuiListFrame>`), the Playlists screen's list
 (`playlists`, `Option<GuiListFrame>`), the Snapcast rows' frame
@@ -855,8 +856,8 @@ tokens and the Rust part constants. The measure reads the Rust values through
   count, the detail pane's meta line, a workspace column header.
 - 13 px: a control's label, the filter input, a menu entry, a tree row, a
   season's name, a card's show title, the detail pane's description.
-- 14 px: a heading, a letter-group label, the nav tabs, the library name, a
-  list's notice line.
+- 14 px: a heading, a letter-group label, a Library sidebar entry, the library
+  name, a list's notice line.
 - 18 px: the detail pane's title.
 
 The weight follows the role: 300 for a synopsis and the detail pane's
@@ -898,10 +899,10 @@ the app's sections, and the Service marks. The GUI's core mints it from the
 collection type or from the destination, so no window file names a destination
 or a collection type, and the Library section's tab frame carries it
 (`GuiLibraryTabFrame.icon`). CONTROL paints it as one `ControlGlyph::Library`,
-over the same Lucide and simple-icons paths as the rest. The top bar's tab
-paints it before its name, in the tab's own ink, at 16 px with an 8 px gap, and
-the tab's measured width adds those 24 px, so the strip's overflow stays right.
-The navigation rail's section buttons paint the same icon.
+over the same Lucide and simple-icons paths as the rest. The Library sidebar's
+row paints it before the destination's name, at 16 px with an 8 px gap, and the
+navigation rail's section buttons paint the same icon. The top bar paints no
+destination and no library icon: it holds its routes and its global controls.
 
 The user may choose another icon for one library. Every icon carries a stable
 text key, and a choice is saved by library identity in the `[library_icons]`
@@ -914,7 +915,8 @@ sets or clears an entry, and it saves that one entry merged into the table the
 file holds, so two windows that each choose a library's icon keep both choices.
 The tab projection
 (`src/gui_core/gui_library/tabs.rs`) reads it through `destination_icon`, so one
-choice paints the rail's section button and the tab alike. The Settings card
+choice paints the rail's section button and the Library sidebar's row alike. The
+Settings card
 and the tab projection mint the key with one function, `library_icon_key`, so
 the choice one writes is the key the other reads.
 
@@ -1139,39 +1141,50 @@ the [*Library playback panel*](../../CONTEXT.md#library-playback-panel)).
 
 ## The navigation rail
 
-The miniview's navigation rail
+The navigation rail
 (`src/window/components/navigation_rail.rs`) is the one column of icon buttons
-at the left of the shown panel, under the toolbar: the
-[*Navigation rail*](../../CONTEXT.md#navigation-rail). It reaches every section,
-keeps the pinned sections in view, and holds the sections that do not fit in
-rotating sets.
+that reaches every section: the
+[*Navigation rail*](../../CONTEXT.md#navigation-rail). It keeps the pinned
+sections in view and holds the sections that do not fit in rotating sets. It
+stands at the window's left edge in the miniview and the pinned Queue view, and
+at the right edge of the two-column window in every other arrangement.
 
 A mount names where the rail sits and how tall it is. The paint reads no layout
-of its own. The rail mounts in three places, always left of the content:
+of its own. `RailPlacement` carries the edge, and the rail mounts in four
+places:
 
 | State | Mount |
 | --- | --- |
-| Queue, or the folded queue | beside the queue box, under the toolbar and above the footer (`src/window/components/panel.rs`) |
-| Compact strip | beside the strip and the toolbar, at full height (the same file) |
-| Mini Library view and *Mini browse* | beside the Library column, under the toolbar (`src/window/app/render.rs`) |
+| Queue, or the folded queue | left, beside the queue box, under the toolbar and above the footer (`src/window/components/panel.rs`) |
+| Compact strip | left, beside the strip and the toolbar, at full height (the same file) |
+| Mini Library view and *Mini browse* | left, beside the Library column, under the toolbar (`src/window/app/render.rs`) |
+| Narrow list, Wide Hero pane, Playlists and Reader screens, non-Mini Settings screen | right, at the Library column's or the panel row's right edge (`LibraryNavigation`, the same file) |
 
-The window root's gate decides the mount (`library_rail_shows` and
-`queue_rail_shows`, `src/window/app/views.rs`): the rail shows in the Mini
+The window root resolves the mount. `library_rail_shows` and `queue_rail_shows`
+(`src/window/app/views.rs`) gate the two left mounts: the rail shows in the Mini
 arrangement and in the pinned Queue view, and it shows in no other place — not
 in the Narrow or Wide arrangements, not in the Full view, not on the Settings
-screen, and not while the panel is collapsed to its own rail. A height that
+screen, and not while the panel is collapsed to its own rail. The right mount
+is `right_nav_mode`, and *The Library sidebar* below resolves it. A height that
 moves by half a pixel or less writes nothing, as on every measured box in the
 window. The rail takes 52 px of the column at all times, so no rail press
 changes the Queue's size.
 
-The sections are the Queue, then each presented destination in tab order, then
-Playlists. They come from the tabs the top bar already holds, with the Library
-section's own active tab and pins (`RailFacts`, `rail_facts`), so the bar and
-the rail cannot name different destinations, and a
+The left rail's sections are the Queue, then each presented destination in
+catalog order, then Playlists. The right rail lists the presented destinations
+alone (`rail_sections`), and its floor carries the collapsed Wide Hero's expand
+control (`HeroFooter { collapsed: true }`) while `hero_collapsed` holds, the
+band's 40 px counted outside the slots so the control never covers a library.
+Both gather the sections from the Library section's own active destination and
+pins (`RailFacts`, `rail_facts`), so no rail and no other surface can name
+different destinations, and a
 section press runs the shared path in
-`src/window/components/library_section.rs` and reports as the bar's own press
-does. The 52 px column holds no text, so each button carries the section's full
-name as its accessible name and as its tooltip. A press shows the section. A
+`src/window/components/library_section.rs`, which the top bar's Home and
+Playlists routes and the Library sidebar's rows run too. The 52 px column holds
+no text, so each button carries
+the section's full name as its accessible name and as its tooltip. A press shows
+the section, so a destination press closes the Settings screen and closes the
+Ebook Reader after it reports its reading position. A
 right press pins the section, or unpins it, and sends the core's
 `GuiLibraryCommand::ToggleRailPin`; the press stops at the button, so the root
 receives none. A press opens no menu, panel, or list outside the rail. The
@@ -1182,6 +1195,8 @@ instead.
 Pinned sections lead the rail in pin order, each with a pin mark, and a divider
 separates them from the rest. No divider shows while no pinned section shows. A
 pin change returns the rail to its first set and changes no shown section. A
+saved Queue or Playlists pin adds no section to the right rail and takes none of
+its slots (`rail_sections` names no Queue on that edge). A
 pin survives a restart: the core saves it by stable library identity in the
 launch file's `rail_pins` (`GuiRailPin`,
 `crates/mbv-config/src/gui_launch_state.rs`), which keeps the file's version,
@@ -1213,6 +1228,39 @@ The colours are theme tokens: `--canvas-library-column` for the fill,
 current section, and `--ef-bg4` for the divider. The pointer fill is solid,
 because a transparent veil over the rail's own fill leaves an icon on an empty
 column unread. The rail carries the Library pointer zone, as the top bar does.
+
+## The Library sidebar
+
+The Library sidebar (`src/window/components/library_sidebar.rs`) is the 240 px
+column of library destinations at the right edge of the Library column: the
+[*Library sidebar*](../../CONTEXT.md#library-sidebar). `right_nav_mode`
+(`src/window/app/views.rs`) resolves it, and it shows exactly while the mode is
+`RightNavMode::Sidebar`: the Wide arrangement, no Settings screen, no reader in
+focus mode, and no Hero pane. The states that paint it are a Wide destination
+with no picked item, Home with none, and the Wide Snapcast screen, because none
+of them mounts a Hero.
+
+It lists every presented destination in catalog order with its own mark and full
+name, marks the active destination current, and keeps no mark while no listed
+destination is active (Home, and the Snapcast screen). `sidebar_groups` is the
+grouping as a pure function over the presented destinations: a Service that
+presents more than one destination takes a non-selectable Service heading over
+its rows, and a Service that presents one paints the row alone, separated from
+a headed group above it so the unheaded row cannot read as that group's child.
+The paint names no destination and matches no `ServiceKind`.
+
+A press takes the Library's one destination path
+(`src/window/components/library_section.rs`), the same path a rail section press
+runs, so a right press pins nothing and the entry order never moves. A saved
+rail pin does not reorder the sidebar. The column scrolls its own list when the
+destinations exceed its height, and it takes `LIBRARY_SIDEBAR_WIDTH_PX`
+(`240.0`, `src/window/arrangement.rs`), which `nav_column_width` subtracts from
+the width a slot screen paints at.
+
+The rail replaces the sidebar wherever a Hero pane takes that edge, in Narrow,
+and on the Playlists, Reader, and Settings screens, so the two-column window
+carries one right-edge navigation and never both. *The arrangement* below holds
+the `right_nav_mode` table.
 
 ## The player panel and the queue
 
@@ -1928,18 +1976,24 @@ its controls send: the core runs no gesture recogniser and keeps no hit map. The
 panel row and across both columns or the collapsed rail, in every
 arrangement — the Settings screen included (user request 2026-12-03), which
 paints in the panel row below it, so no screen of the window hides the bar. It
-paints the Home icon and
-one tab per presented Service library destination — its Home icon opens
-Home — and the Settings control at its right end; it carries the Library
+paints the Home icon and the Playlists route, and no destination tab
+(`gui-library-navigation-sidebar` design D5): the strip is retired, so the
+[*Library sidebar*](../../CONTEXT.md#library-sidebar) and the right
+[*Navigation rail*](../../CONTEXT.md#navigation-rail) list the presented
+destinations, and the
+[`gui-client` spec](../../openspec/specs/gui-client/spec.md) *The top bar shows
+the sections and Search* holds the bar's shape. The Home icon opens Home, and the
+Settings control sits at the bar's right end; the bar carries the Library
 pointer zone, so a key pressed over it routes as over the Library column. In the
 Mini arrangement the bar's title slot carries the name of the shown section in
-the tab strip's place, and the [*Navigation rail*](../../CONTEXT.md#navigation-rail)
+the retired strip's place, the bar paints no Playlists icon, and the
+[*Navigation rail*](../../CONTEXT.md#navigation-rail)
 lists the sections (*The arrangement* below).
 A destination press closes the Settings screen if it shows
-(`GuiCore::open_gui_library_position`), so the screen a tab names shows instead
-of a window the user cannot see.
-A Subsonic music folder is one Music destination tab (change
-`add-subsonic-service` design D13): its tab sits after every Audiobookshelf
+(`GuiCore::open_gui_library_position`), so the screen the destination names shows
+instead of a window the user cannot see.
+A Subsonic music folder is one Music destination (change
+`add-subsonic-service` design D13): its entry sits after every Audiobookshelf
 library and before Feeds, in the server's folder order, and its label is the
 folder's name — or the `[subsonic.music]` `aggregate_name` when two or more
 folders aggregate.
@@ -2129,7 +2183,8 @@ pairs are the same three values in all of them.
 The core mints one neutral Library section per paint (design D6). The section
 carries the active destination's one `GuiListFrame`
 (`src/bridge/frame/list.rs`) and one `GuiHeroFrame`
-(`src/bridge/frame/hero.rs`), the top bar's destination tabs. The list frame
+(`src/bridge/frame/hero.rs`), and the presented destination entries the Library
+sidebar and the right Navigation rail list. The list frame
 names its list with a `GuiListId`, keys every
 row with a `GuiRowKey`, paints its rows by row role, and carries its header
 with its choices and its notices. The Hero frame carries the shown item's
@@ -2478,7 +2533,7 @@ With no Settings frame, the Library chain runs. The order is:
    right-click row menu, the picked item's menu, the Narrow arrangement's
    Hero overlay, the collection dropdown, then the Search results
    dropdown. With nothing open, Esc stays the core's key.
-5. A digit `1` to `7` opens the destination tab at its place after Home.
+5. A digit `1` to `7` opens the presented destination at its place after Home.
 6. While the pointer rests over the Library column, the Library keys run on
    the pointer target ([ADR 0040](../adr/0040-gui-key-target-follows-the-pointer.md)): `/` opens the list filter, Right and Left
    open or close the hovered tree node, Enter plays the hovered row's item,
@@ -2510,29 +2565,61 @@ or the width a drag gave it — with the canvas sizes as thresholds. Below
 between them is Narrow. The thresholds are window constants beside the
 Queue panel's state constants, and the core does not classify the size. Mini
 shows one column at a time (`move-playback-header-into-queue-footer` D8):
-the Queue panel first, and the global header's destination press switches
-the view. While the Queue shows, a press on a destination tab makes that
+the Queue panel first, and a destination press switches
+the view. While the Queue shows, a press on a destination in the
+[*Navigation rail*](../../CONTEXT.md#navigation-rail) makes that
 destination active and shows the Library in place of the Queue; while the
-Library shows, a press on the already active destination's own control — its
-tab, or the Home icon while the Home content is present — puts the Queue
+Library shows, a press on the already active destination's own rail button — or
+on the Home icon while the Home content is present — puts the Queue
 back, and a press on a different destination keeps the Library showing.
 In Mini the header paints no tab strip and no dropdown: the bar's title slot
 carries the name of the section the panel shows (`LibraryTopBar`'s `mini`
 prop). The title names the Queue while the Queue column shows, the Playlists
 screen while it shows, and the active destination's label, or `Libraries` while
-none of them does. The Home icon stays beside it. Every section is one press
+none of them does. The Home icon stays beside it, and the bar paints no
+Playlists icon. Every section is one press
 away on the [*Navigation rail*](../../CONTEXT.md#navigation-rail), whose
-section press is the tab's press, so the view switch above applies unchanged.
+section press runs the same `HeaderPress`, so the view switch above applies
+unchanged.
 Outside Mini the view is unaffected: every other arrangement paints both
-columns. Narrow mounts both panels, and
+columns. Narrow mounts both panels, the list beside the right Navigation rail,
+and
 the row menu's View Detail entry opens the Hero as an overlay over the list;
 a press or a pick never does. Wide mounts both
 panels with the Hero beside the list — the list at the left edge of the
-Library panel, the Hero pane to its right, at the panel's right edge. The
+Library panel, the Hero pane to its right, and the 52 px right Navigation rail
+at the column's right edge. With no Hero the pane and its divider are absent
+and the 240 px [*Library sidebar*](../../CONTEXT.md#library-sidebar) takes that
+edge. The
 Queue panel keeps its four states
 inside every arrangement, and a resize across a threshold moves no active
 row, collection selection, or picked item, because those live in the window
 content and the core.
+
+The Library column's right edge carries exactly one navigation, whichever
+arrangement and screen hold it, and `right_nav_mode` (`src/window/app/views.rs`)
+resolves which from the screens, the arrangement, the pinned view, the slot the
+Library column holds, and the Wide Hero's own fact:
+
+| Facts | Right edge |
+| --- | --- |
+| The Settings screen, Mini | none |
+| The Settings screen, Narrow or Wide | the rail |
+| The Mini arrangement, or the pinned Queue view | none |
+| The Ebook Reader in focus mode | none |
+| The Playlists or Ebook Reader screen | the rail |
+| The Snapcast screen, Narrow | the rail |
+| The Snapcast screen, Wide | the Library sidebar |
+| The list, Narrow | the rail |
+| The list, Wide with no Hero | the Library sidebar |
+| The list, Wide with an expanded Hero | the rail, after the Hero pane |
+| The list, Wide with a collapsed Hero | the rail, its floor carrying the Hero's expand control |
+
+`nav_column_width` subtracts that column (240 px, 52 px, or nothing) from the
+width the Snapcast screen paints its rows at, so its volume track and its
+header threshold measure the room beside the navigation. The Library panel and
+the Playlists screen keep the column they are handed, because `clamp_hero_width`
+already reserves the 52 px rail.
 
 Both dividers are draggable (`src/window/resize.rs`). A drag on either one
 (`src/window/components/panel/divider.rs`) captures the pointer on the
@@ -2549,8 +2636,12 @@ artboard and the bigger of 720 px and 40% of the window's width, and never past
 the width that leaves the Library column its 480 px Mini threshold (the pinned
 Queue view, with no Library column, keeps an 800 px cap), and the Hero pane
 holds between 368 px and 568 px, never wider than the room the list keeps at its
-320 px minimum, so a Library column too narrow for both gives the pane its
-minimum. The Playlists screen's tree column shares the Hero divider and its
+320 px minimum beside the 52 px right Navigation rail
+(`clamp_hero_width`, `src/window/resize.rs`, which subtracts `NAV_RAIL_WIDTH_PX`
+alongside `LIBRARY_LIST_MIN_WIDTH_PX`), so a Library column too narrow for all
+three gives the pane its minimum, and a wide drag at the 880 px Wide minimum
+stops the pane at 508 px. The Playlists screen's tree column shares the Hero
+divider and its
 saved width, and holds its own 260 px default between 220 px and 368 px.
 `panelWidths` resolves the three painted widths and the Library column they
 leave, and the arrangement classifies that same value, so a drag paints the
@@ -2726,7 +2817,8 @@ menu, and the rename draft. Its `playlists` command carries `toggle`, `close`,
 `open` (`id`), `collapse`, `refresh` (`id` or none), `action` (`id` and `play`,
 `shuffle`, or `enqueue`), `itemAction` (`id`, the item `id`, and the action),
 `rename` (`id`, `name`), and `delete` (`id`). Opening one of the two screens
-closes the other, and a press on a destination tab closes the Playlists screen.
+closes the other, and a press on a destination in the Library sidebar or the
+right Navigation rail closes the Playlists screen.
 
 The Client core owns whether the screen is open and which section it shows
 (`GuiCore::gui_settings`, `src/gui_core/gui_settings.rs`); the window content owns its
@@ -2774,7 +2866,7 @@ Automatic first, then every icon in `GuiLibraryIcon::ALL` — the type and
 section icons, the general icons, and the Service marks — with the library's
 current choice marked, and a second press closes the list.
 One list is open at a time. A choice sends `setLibraryIcon`, applies at once to
-the rail and the tab bar, and Automatic clears the saved entry. An aggregate
+the rail and the Library sidebar, and Automatic clears the saved entry. An aggregate
 destination is one row, and Queue, Playlists, and Feeds paint no row. The card
 paints nothing while no library is presented.
 
@@ -3065,9 +3157,10 @@ pane's inner width and stop at 320 px tall, while square art caps both axes at
 body keeps its room under a title that wraps.
 
 The Wide Hero pane's footer band (`HeroFooter`) is the pane's floor: it carries
-the collapse control at the trailing edge, and the collapsed rail keeps the band
-at that same height and place, with a spacer above it taking the room the Hero
-fills while the pane is expanded.
+the collapse control at the trailing edge, and a press hides the pane and its
+divider to the right Navigation rail, whose floor then paints the same band with
+the expand control (`HeroFooter { collapsed: true }`, mounted by the rail) and
+counts its slots over the band's 40 px so no button covers it.
 
 The title is the picked item's own name. When the item belongs to a larger unit
 (an episode's series or podcast, an entry's feed, an album's artist), the meta

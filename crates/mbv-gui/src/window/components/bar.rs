@@ -7,12 +7,11 @@
 //!
 //! A bar takes its content as data: a leading slot list, an optional title slot,
 //! and a trailing slot list (design D1). A slot is a [`BarSlot`] value — a text
-//! run, an icon control, a pill, a hint, a Service mark, a tab strip, a
-//! segmented control, a dropdown, the Queue's switcher, the Queue's filter, or
-//! a nested group — and the base paints it through CONTROL BASE, POPUP BASE, and
-//! the window's leaf parts. The bar takes no `Element`, no children, and no
-//! closure that returns one (design D2), so no consumer hands its own band
-//! markup to it.
+//! run, an icon control, a pill, a hint, a Service mark, a segmented control, a
+//! dropdown, the Queue's switcher, the Queue's filter, or a nested group — and
+//! the base paints it through CONTROL BASE, POPUP BASE, and the window's leaf
+//! parts. The bar takes no `Element`, no children, and no closure that returns
+//! one (design D2), so no consumer hands its own band markup to it.
 //!
 //! Two bar slots mount a whole control instead of painting data: the Library
 //! top bar's Search control and the Queue header's playback-target control.
@@ -53,7 +52,7 @@ pub use paint::{
     BarFilter, BarGap, BarGlyph, BarGroup, BarHint, BarIcon, BarInk, BarMark, BarPill, BarText,
 };
 pub use popup::{BarMenu, BarSwitcher};
-pub use tabs::{BarSegmentProps, BarTab, BarTabsProps};
+pub use tabs::{BarSegmentProps, BarTab};
 
 /// One bar's look: the band values the stylesheet sets at the bar's `data-bar`
 /// root.
@@ -106,8 +105,6 @@ pub enum BarSlot {
     Hint(BarHint),
     /// A Service destination's mark.
     Mark(BarMark),
-    /// A tab strip: the top bar's destination tabs, with their overflow window.
-    Tabs(BarTabsProps),
     /// A segmented control's tabs.
     Segment(BarSegmentProps),
     /// A dropdown: the trigger and the MENU popover under it.
