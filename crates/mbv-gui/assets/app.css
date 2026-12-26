@@ -1678,11 +1678,12 @@ button[data-control] {
 }
 
 /* The strip's run of tabs: the clip box that hides the tabs the room does not
-   hold. Its tabs are 2 px apart. The "+N" menu sits beside the run, so its card
-   is never clipped. */
+   hold. Its tabs are 2 px apart. The run is as wide as its tabs, so the "+N"
+   button follows the last tab. It sits beside the run, so its card is never
+   clipped. */
 [data-bar-tabs-run] {
 	display: flex;
-	flex: 1 1 0;
+	flex: 0 1 auto;
 	align-items: center;
 	gap: 2px;
 	min-width: 0;
@@ -1725,6 +1726,8 @@ button[data-control] {
    attribute, so no other chooser changes. Its rows are 32 px with 13 px text,
    and a row takes `--ef-bg-dim` on the pointer. */
 [data-popup='chooser'][data-library-tabs-menu] {
+	/* 4 px under the bar: the button ends 8 px above the bar's bottom edge. */
+	--popup-top: calc(100% + 12px);
 	--popup-fill: var(--ef-bg1);
 	--popup-border: 1px solid var(--ef-grey1);
 	--popup-radius: 6px;

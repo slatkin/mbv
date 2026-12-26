@@ -1951,7 +1951,7 @@ picks the layout from the strip's width: every tab shows its name; or only the
 current tab shows its name, cut to fit when the room is narrow; or every tab
 shows its icon alone. The current tab always shows, and it takes the last place
 when it is not among the first tabs that fit. A tab that does not fit moves into
-the "+N" menu at the strip's right end, in library order. A tab never shrinks,
+the "+N" menu directly after the last tab, in library order. A tab never shrinks,
 and an icon-only tab names itself in its tooltip and accessible name. The
 Search field gives way when the bar is narrow, and the strip keeps at least 82 px.
 The "+N" menu closes on a pick, on Escape, on an outside press, and in Mini.
