@@ -13,7 +13,7 @@
 //! A row that paints its own progress run carries no play mark (user request
 //! 2026-11-26): the thumb's resume run on a flat Library row and the resume run
 //! on a Workspace row already say the item is in progress. [`RowPlay::mark_of_row`]
-//! and [`RowPlay::mark_of_queue`] own that rule, so no painter restates it. A
+//! owns that rule, so no painter restates it. A
 //! nested tree row paints no progress run, so it keeps its play mark. The one
 //! slot that paints a circle of its own is the Workspace row's: it carries the
 //! queue row's ring at the slot's size, so an in-progress video keeps the mark
@@ -131,20 +131,8 @@ impl RowPlay {
         }
     }
 
-    /// The mark a queue row paints (user request 2026-11-26): none while the
-    /// row shows its progress ring, because the ring carries the in-progress
-    /// fact. The row's look still derives from [`Self::of_queue`], so an
-    /// in-progress row keeps the unplayed look.
-    #[must_use]
-    pub fn mark_of_queue(state: &GuiSemanticState) -> Option<Self> {
-        match state {
-            GuiSemanticState::Active { progress: Some(_) } => None,
-            _ => Self::of_queue(state),
-        }
-    }
-
     /// The derivation a queue row's carried state maps to (design D1):
-    /// `None` on the now-playing row, whose green look carries no mark.
+    /// `None` on the now-playing row, whose green look carries no play state.
     #[must_use]
     pub fn of_queue(state: &GuiSemanticState) -> Option<Self> {
         match state {

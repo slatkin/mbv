@@ -1534,13 +1534,11 @@ displaces; every marked row fills `--ef-bg3`, kept under the
 pointer too; a hovered row that is neither fills `--ef-bg0`; and an
 ordinary row paints no fill of its own. The frame's `cursor` slot paints
 nothing: only a multi-selection shows as selected, and the hover names the
-row a right-click acts on. Every row painter takes the shared played look
-(`RowPlay` and `PlayMark` in `play_mark.rs`). A watched row has a `--ef-fg`
-title at weight 400 and an 18 px watched mark in its right column: a `--ef-fg`
-tick in a `--ef-fg` circle, on a round `--ef-bg-dim` box. An unplayed row has a
-`--ef-fg` title at weight 600 and an 18 px unplayed mark: a 12 px `--ef-green`
-dot centred in a round `--ef-bg-dim` box. The marks do not fade. A hovered
-watched row keeps the primary title. The looks need no focus fact, because the window holds none
+row a right-click acts on. Every non-music queue row derives its played state through `RowPlay::of_queue`
+(`play_mark.rs`) and paints no played or unplayed mark in its right column
+(keeping the progress ring for partial items). A watched queue row has a
+`--ef-grey1` title at weight 400, repainted to `--ef-fg` on hover. An unplayed
+queue row has a `--ef-fg` title at weight 600. The looks need no focus fact, because the window holds none
 ([ADR 0040](../adr/0040-gui-key-target-follows-the-pointer.md)). The list scrolls natively, and the list's own always-visible scrollbar
 paints over the scroller's right edge (`viewport/scrollbar.rs`).
 

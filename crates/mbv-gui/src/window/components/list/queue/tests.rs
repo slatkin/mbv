@@ -655,3 +655,66 @@ fn the_now_playing_row_replaces_its_ordinal_with_playing_bars_and_stays_fixed_on
         "hovering the now-playing row must not move the playing bars"
     );
 }
+
+/// Contract: played queue rows paint a grey (`--ef-grey1`) weight-400 title,
+/// unplayed rows paint a primary (`--ef-fg`) weight-600 title, and neither
+/// paints a play mark (check or dot) while partial rows keep their progress
+/// ring.
+#[test]
+fn watched_and_unwatched_queue_rows_style_the_title_without_play_marks() {
+    let queue = painted_queue_with(GuiQueue {
+        rows: vec![
+            item_with_state(1, GuiSemanticState::Played),
+            item_with_state(2, GuiSemanticState::Ordinary),
+            item_with_state(3, GuiSemanticState::Active { progress: Some(40) }),
+        ],
+        empty: false,
+        cursor: None,
+        marks: Vec::new(),
+        active: None,
+    });
+
+    assert!(
+        queue.all("[data-play-mark]").is_empty(),
+        "queue rows paint no watched checkmark or unplayed dot"
+    );
+    assert_eq!(
+        queue.all("[data-progress=\"40\"]").len(),
+        1,
+        "a partial queue row keeps its watched progress ring"
+    );
+
+    let host_styles = marked_values(&queue.doc, "data-list-row", "style");
+    assert!(
+        host_styles[0].contains("--queue-title-tone: var(--ef-grey1)"),
+        "played row uses grey1 title tone: {}",
+        host_styles[0]
+    );
+    assert!(
+        host_styles[1].contains("--queue-title-tone: var(--ef-fg)"),
+        "unplayed row uses fg title tone: {}",
+        host_styles[1]
+    );
+    assert!(
+        host_styles[2].contains("--queue-title-tone: var(--ef-fg)"),
+        "partial row uses fg title tone: {}",
+        host_styles[2]
+    );
+
+    let title_styles = marked_values(&queue.doc, "data-list-title", "style");
+    assert!(
+        title_styles[0].contains("font-weight: 400"),
+        "played row uses weight 400: {}",
+        title_styles[0]
+    );
+    assert!(
+        title_styles[1].contains("font-weight: 600"),
+        "unplayed row uses weight 600: {}",
+        title_styles[1]
+    );
+    assert!(
+        title_styles[2].contains("font-weight: 600"),
+        "partial row uses weight 600: {}",
+        title_styles[2]
+    );
+}

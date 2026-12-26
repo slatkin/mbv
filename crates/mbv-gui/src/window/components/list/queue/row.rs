@@ -1,8 +1,8 @@
 //! QUEUE's row painter (design D2, D4, D9, D10): the queue row's own look,
 //! named through
 //! [`RowPainter`](crate::window::components::list::private::RowPainter), so the
-//! padded ordinal, the title, and the trailing cluster — the progress ring, the
-//! play mark, and the duration — stay the level's own while the row's mechanics
+//! padded ordinal, the title, and the trailing cluster — the progress ring and
+//! the duration — stay the level's own while the row's mechanics
 //! stay the base's: the fill tokens, the hover controls, the three acts, the
 //! pointer marker, the divider, and the carried state a reorder's rows paint
 //! while the drag runs. The level paints the hover fill and the hovered row's
@@ -12,13 +12,13 @@
 //! ordinal — replaced by the animated playing bars on the now-playing row, so
 //! the mark sits in the leading ordinal cell and never shifts when the row's
 //! trailing end hovers — carries one title line, and paints the duration in its
-//! right column with the ring and the mark beside it (design D3 of
+//! right column with the progress ring beside it (design D3 of
 //! `gui-delineated-rows`; user request 2026-11-23). The now-playing row paints
 //! the green title at weight 600 on the active fill, a played row its grey
-//! title at 400, and every other row the primary text at 600 — the shared
-//! [`RowPlay`] derivation, so no painter restates the rule. A non-playing
-//! partial row paints the ring at the frame's percent; a music row paints the
-//! ring and no played mark.
+//! title at 400, and every other non-music row the primary text at 600 —
+//! deriving the play state through [`RowPlay::of_queue`], with no played or
+//! unplayed mark in the queue list. A non-playing partial row paints the ring
+//! at the frame's percent.
 //!
 //! The row's fill is the base's ([`row_fill`]): the active, marked, or rest fill
 //! the level's root token values name. The hover is the stylesheet's
@@ -38,7 +38,7 @@ use crate::window::components::cursor_reveal::cursor_reveal;
 use crate::window::components::list::host::row_fill;
 use crate::window::components::list::role_name;
 use crate::window::components::list::row::{LevelRow, RowFill, RowState};
-use crate::window::components::play_mark::{PlayCluster, RowPlay, playing_bars};
+use crate::window::components::play_mark::{RowPlay, playing_bars};
 use crate::window::components::progress_ring::{RingGeometry, ring_svg};
 use crate::window::components::row_hover_actions::ROW_HOVER_ACTION_PX;
 use crate::window::components::tree_row::LEAF_ROW_FONT_PX;
@@ -105,7 +105,10 @@ fn row_look(cells: &QueueCells) -> RowLook {
     // The now-playing branch returns above, so every row here carries a play
     // state (design D4 of `gui-played-row-marks`).
     let play = RowPlay::of_queue(&cells.state).filter(|_| !cells.music);
-    let title = ef_var(EfToken::Fg);
+    let title = match play {
+        Some(RowPlay::Played) => ef_var(EfToken::Grey1),
+        Some(RowPlay::Unplayed) | None => ef_var(EfToken::Fg),
+    };
     RowLook {
         title,
         weight: play.map_or(400.0, RowPlay::title_weight),
@@ -199,17 +202,16 @@ pub(super) fn queue_row(paint: &LevelRow<'_, QueueCells>) -> Element {
         .as_ref()
         .map(|trailing| trailing.text.clone())
         .unwrap_or_default();
-    let mark = RowPlay::mark_of_queue(&row.extra.state).filter(|_| !row.extra.music);
     // The title's tone is the host's `--queue-title-tone`, so the stylesheet's
     // hover can repaint a played row's grey in the primary text.
     let title_css = format!(
         "font-family: var(--font-mono); font-size: {LEAF_ROW_FONT_PX}px; font-weight: {}; color: var(--queue-title-tone);",
         look.weight
     );
-    // The right cluster: the progress ring (if any), play mark, and duration,
-    // sized to its content so the title gets the full remaining row width while
-    // durations stay flush-right. On hover `.row-hover-trail` hides and the
-    // ring sits just before the Play control.
+    // The right cluster: the progress ring (if any) and duration, sized to its
+    // content so the title gets the full remaining row width while durations
+    // stay flush-right. On hover `.row-hover-trail` hides and the ring sits
+    // just before the Play control.
     let column_style = format!(
         "gap: 6px; font-size: {COLUMN_FONT_PX}px; color: {};",
         look.ordinal
@@ -256,12 +258,10 @@ pub(super) fn queue_row(paint: &LevelRow<'_, QueueCells>) -> Element {
                         // Watched progress on a non-playing partial item.
                         {progress_ring(percent)}
                     }
-                    PlayCluster { class: "row-hover-trail", play: mark,
-                        span {
-                            class: "text-right font-mono tabular-nums",
-                            "data-duration": "",
-                            {duration}
-                        }
+                    span {
+                        class: "row-hover-trail text-right font-mono tabular-nums",
+                        "data-duration": "",
+                        {duration}
                     }
                 }
             }
