@@ -85,6 +85,8 @@ impl GuiLibraryCommand {
             | GuiLibraryCommand::OpdsClearSearch
             | GuiLibraryCommand::OpdsReadBook { .. }
             | GuiLibraryCommand::OpenUrl { .. }
+            // A group's enqueue is always at the tail.
+            | GuiLibraryCommand::Group { .. }
             | GuiLibraryCommand::ToggleRailPin { .. } => None,
         }
     }

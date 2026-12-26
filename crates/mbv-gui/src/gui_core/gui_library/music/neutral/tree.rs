@@ -50,8 +50,8 @@ pub(super) fn list_rows(
 }
 
 /// One collection row (design D5): the list's `Collection` row, which opens its
-/// own artist tree. It titles the collection, carries no art, offers no control
-/// but its toggle, and shows the albums it holds in the row's trailing cell,
+/// own artist tree. It titles the collection, carries no art, offers the group's
+/// play, enqueue, and shuffle beside its toggle, and shows the albums it holds in the row's trailing cell,
 /// which the painter paints directly after the title rather than at the row's
 /// right end (change `tree-list-visual-hierarchy` design D4). A collection
 /// still loading, or one that failed, paints no count: it carries no artist
@@ -80,7 +80,7 @@ fn collection_row(collection: &GuiMusicCollection) -> GuiListRowFrame {
         expandable: true,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
-            actions: Vec::new(),
+            actions: crate::gui_core::gui_library::command::group_actions(),
             toggle: true,
         },
     }

@@ -9,6 +9,7 @@ use super::*;
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiPressMode};
+use crate::gui_core::gui_library::GuiGroup;
 use mbv_queue::TvContentMode;
 use mbv_ui_msg::QueueInsertAt;
 use rstest::rstest;
@@ -154,6 +155,35 @@ fn an_upcoming_row_resolves_no_act() {
         ),
         None,
         "an Upcoming row's play control plays nothing"
+    );
+}
+
+/// Contract (user request 2026-12-26): a category header's hover control acts
+/// on every series under that header, and on no other.
+#[test]
+fn a_letter_headers_play_covers_its_series() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = shows_app(vec![
+        series_item("series-a", "Alpha"),
+        series_item("series-b", "Beta"),
+        series_item("series-z", "Zulu"),
+    ]);
+    let header = GuiRowKey::new(GuiShowsSection::new(GuiShowsLetterGroup::of('A')).row_id());
+
+    let command = resolved(
+        &mut app,
+        &GuiListAct::RowAction(header, GuiRowActionId::Play),
+    );
+
+    assert_eq!(
+        command,
+        Some(GuiLibraryCommand::Group {
+            group: GuiGroup::Folders {
+                lib_idx: 0,
+                ids: vec!["series-a".into(), "series-b".into()],
+            },
+            verb: GroupVerb::Play,
+        })
     );
 }
 

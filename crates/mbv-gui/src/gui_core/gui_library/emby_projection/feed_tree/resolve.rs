@@ -24,6 +24,7 @@ use super::super::resolve::{hero_action, row_act};
 use super::{GuiEmbyFeedTree, tree};
 use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
+use crate::gui_core::gui_library::command::{GuiGroup, group_verb};
 use crate::gui_core::gui_library::emby_feed::{GuiEmbyFeedGroup, open_emby_feed_group};
 use crate::gui_core::{GuiCore, GuiLibraryMenuRow, GuiRowArtScope, GuiRowVerb};
 use mbv_ui_msg::QueueInsertAt;
@@ -59,7 +60,16 @@ pub(in crate::gui_core::gui_library::emby_projection) fn resolve(
         GuiListAct::Menu(key) => video(&painted(core), key, |item_id| {
             GuiLibraryCommand::row_menu(GuiLibraryMenuRow::Emby(item_id.to_owned()))
         }),
-        GuiListAct::RowAction(key, action) => row_action(lib_idx, &painted(core), key, *action),
+        GuiListAct::RowAction(key, action) => match GuiEmbyFeedGroup::from_key(key.as_str()) {
+            Some(GuiEmbyFeedGroup::Folder(folder_id)) => Some(GuiLibraryCommand::Group {
+                group: GuiGroup::Folders {
+                    lib_idx,
+                    ids: vec![folder_id],
+                },
+                verb: group_verb(*action)?,
+            }),
+            _ => row_action(lib_idx, &painted(core), key, *action),
+        },
         GuiListAct::RowsInView(keys) => Some(rows_in_view(&painted(core), keys)),
         // These acts run no core command: the tree's header paints no dropdown,
         // no List layout switch, and no row switch — the rolling window's own

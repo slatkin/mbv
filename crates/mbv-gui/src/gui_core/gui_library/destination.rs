@@ -94,6 +94,7 @@ impl GuiCore {
             | GuiLibraryCommand::RowMenu { .. }
             | GuiLibraryCommand::RowMenuClose
             | GuiLibraryCommand::Shuffle { .. }
+            | GuiLibraryCommand::Group { .. }
             | GuiLibraryCommand::ToggleRailPin { .. } => log_ignored_library_command(
                 "dispatch",
                 format_args!("{command:?} is no destination command of the second pass"),

@@ -2704,7 +2704,7 @@ While the pointer rests on a GUI Library row, the row SHALL show its hover contr
 
 ### Requirement: A row's hover controls follow its kind
 
-A collection row SHALL show Play, Enqueue, and Shuffle. A collection row is an Emby folder or boxset, a Music artist or album, a Shows series or season, a Home row that names a collection, or a saved playlist. A media row SHALL show Play and Enqueue. An Audiobooks chapter row SHALL show Play only. A row that cannot play, such as a Shows Upcoming row, SHALL show no hover controls. No row SHALL show a Play next control.
+A collection row SHALL show Play, Enqueue, and Shuffle. A collection row is an Emby folder or boxset, a Music artist or album, a Shows series or season, a Home row that names a collection, a saved playlist, or a tree root or category header (a Movies or Shows letter header, a Music collection, a Podcasts show, or a folder header of a folder feed). A header's controls act on everything under it, whether or not the header is open. A media row SHALL show Play and Enqueue. An Audiobooks chapter row SHALL show Play only. A row that cannot play, such as a Shows Upcoming row, SHALL show no hover controls. No row SHALL show a Play next control.
 
 #### Scenario: A series row's controls
 
@@ -2716,6 +2716,11 @@ A collection row SHALL show Play, Enqueue, and Shuffle. A collection row is an E
 - **WHEN** the pointer rests on a top-level Music artist row that names an item
 - **THEN** the row shows Play, Enqueue, Shuffle, and Expand/collapse
 - **AND** a top-level Shows series row and a Playlists screen playlist row show the same four controls
+
+#### Scenario: A category header's controls
+
+- **WHEN** the pointer rests on a Shows letter header and the user presses Play
+- **THEN** the queue holds the episodes of every series under that header
 
 #### Scenario: A top-level tree parent with no item
 

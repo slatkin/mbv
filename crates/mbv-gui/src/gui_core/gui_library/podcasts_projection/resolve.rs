@@ -32,6 +32,7 @@ use super::neutral::{HERO_ENQUEUE, HERO_PLAY};
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
+use crate::gui_core::gui_library::command::{GuiGroup, group_verb};
 use crate::gui_core::gui_library::podcasts::open_podcast_group;
 use crate::gui_core::{
     GuiCore, GuiLibraryMenuRow, GuiPodcastsHero, GuiPodcastsProjection, GuiRowArtScope,
@@ -66,7 +67,16 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Press(key) => press(lib_idx, key),
         GuiListAct::Activate(key) => episode_act(lib_idx, key, GuiRowVerb::Play),
         GuiListAct::Menu(key) => menu(key),
-        GuiListAct::RowAction(key, action) => row_action(lib_idx, key, *action),
+        GuiListAct::RowAction(key, action) => match PodcastGroupKey::parse(key.as_str()) {
+            Some(band) => Some(GuiLibraryCommand::Group {
+                group: GuiGroup::Podcast {
+                    lib_idx,
+                    show_id: band.show_id().to_owned(),
+                },
+                verb: group_verb(*action)?,
+            }),
+            None => row_action(lib_idx, key, *action),
+        },
         GuiListAct::Header(act) => header(*act),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(keys)),
         // These acts run no core command: the flat list's two retired header

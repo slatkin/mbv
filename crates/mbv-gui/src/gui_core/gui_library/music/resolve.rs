@@ -20,6 +20,7 @@ use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::GuiRowArtScope;
+use crate::gui_core::gui_library::command::{GuiGroup, group_verb};
 use crate::gui_core::{
     GuiCore, GuiLibraryMenuRow, GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage,
     GuiMusicCollection, GuiMusicHero, GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrack,
@@ -65,7 +66,10 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Activate(key) => activate(dest, &projection, key),
         GuiListAct::Toggle(key, open) => toggle(dest, &projection, key, *open),
         GuiListAct::Menu(key) => menu(dest, &projection, key),
-        GuiListAct::RowAction(key, action) => row_action(dest, &projection, key, *action),
+        GuiListAct::RowAction(key, action) => match collection_row_of(key.as_str()) {
+            Some(collection) => collection_action(dest, &projection, collection, *action),
+            None => row_action(dest, &projection, key, *action),
+        },
         GuiListAct::Header(act) => header(*act, core.gui.music_open_albums_in_view.clone()),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(core, dest, &projection, keys)),
         GuiListAct::OpenRowsInView(keys) => Some(open_rows_in_view(&projection, keys)),
@@ -327,6 +331,52 @@ fn music_row_target(row: &MusicListRow<'_>) -> Option<MusicRowTarget> {
                 .collect();
             (!album_ids.is_empty()).then_some(MusicRowTarget::Artist(album_ids))
         }
+    }
+}
+
+/// The collection `key` names when `key` is the collection row itself, not a
+/// row inside it.
+fn collection_row_of(key: &str) -> Option<&str> {
+    collection_of_row_key(key).filter(|rest| !rest.contains('/'))
+}
+
+/// A collection row's hover control. An Emby collection is a folder, so it
+/// plays whether or not its albums have landed; a Subsonic collection plays
+/// the albums it lists.
+fn collection_action(
+    dest: MusicDestination,
+    projection: &GuiMusicProjection,
+    collection_key: &str,
+    action: GuiRowActionId,
+) -> Option<GuiLibraryCommand> {
+    if dest.service == mbv_queue::ServiceKind::Emby {
+        return Some(GuiLibraryCommand::Group {
+            group: GuiGroup::Folders {
+                lib_idx: dest.lib_idx,
+                ids: vec![collection_key.to_owned()],
+            },
+            verb: group_verb(action)?,
+        });
+    }
+    let album_ids: Vec<String> = collection_of(projection, collection_key)?
+        .artists
+        .iter()
+        .flat_map(|artist| &artist.albums)
+        .map(|album| album.album_id.clone())
+        .collect();
+    if album_ids.is_empty() {
+        return None;
+    }
+    let target = MusicRowTarget::Artist(album_ids.clone());
+    match action {
+        GuiRowActionId::Play => Some(GuiLibraryCommand::PlayMusic { dest, target }),
+        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::EnqueueMusic {
+            dest,
+            target,
+            at: QueueInsertAt::Tail,
+        }),
+        GuiRowActionId::Shuffle => Some(GuiLibraryCommand::ShuffleArtist { dest, album_ids }),
+        GuiRowActionId::Delete => None,
     }
 }
 

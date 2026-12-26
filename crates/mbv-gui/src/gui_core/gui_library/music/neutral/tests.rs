@@ -7,6 +7,7 @@
 //! so no Service, fetch, or `App` runs.
 
 use super::tree::list_rows;
+use crate::bridge::frame::list::GuiRowActionId;
 use crate::bridge::frame::list::{GuiListRowFrame, GuiRowKey, GuiRowRole};
 use crate::gui_core::{
     GuiMusicAlbum, GuiMusicArtist, GuiMusicCollection, GuiMusicProjection, GuiMusicTrack,
@@ -278,9 +279,14 @@ fn an_aggregate_paints_one_collection_row_per_member_library() {
     assert_eq!(first.cells.title, "Music A", "the row titles its library");
     assert!(first.expandable, "a collection row opens its own tree");
     assert!(first.art.is_none(), "a collection row carries no art");
-    assert!(
-        first.hover_actions.actions.is_empty() && first.hover_actions.toggle,
-        "a collection row offers no control but its toggle"
+    assert_eq!(
+        first.hover_actions.actions,
+        [
+            GuiRowActionId::Play,
+            GuiRowActionId::Enqueue,
+            GuiRowActionId::Shuffle
+        ],
+        "a collection row plays the whole collection"
     );
 }
 

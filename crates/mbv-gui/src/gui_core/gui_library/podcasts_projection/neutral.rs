@@ -337,7 +337,7 @@ fn band_row(key: String, title: &str, trailing: Option<GuiMetaSegmentFrame>) -> 
         expandable: true,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
-            actions: Vec::new(),
+            actions: crate::gui_core::gui_library::command::group_actions(),
             toggle: true,
         },
     }

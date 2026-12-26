@@ -149,6 +149,7 @@ impl GuiCore {
             }
             GuiLibraryCommand::RowMenuClose => self.gui.library_row_menu_target = None,
             GuiLibraryCommand::Shuffle { row } => self.shuffle_gui_library_row(&row),
+            GuiLibraryCommand::Group { group, verb } => self.run_gui_group(group, verb),
             // The rail's right press (change `add-miniview-navigation-rail`
             // design D5) pins or unpins one section.
             GuiLibraryCommand::ToggleRailPin { pin } => self.gui.rail_pins.toggle(pin),

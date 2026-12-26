@@ -15,6 +15,7 @@
 mod hero;
 mod list;
 mod rows;
+pub(super) use rows::section_series_ids;
 mod summary;
 
 use crate::bridge::frame::library::GuiLibrarySection;

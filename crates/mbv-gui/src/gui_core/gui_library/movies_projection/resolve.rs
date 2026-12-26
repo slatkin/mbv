@@ -9,9 +9,11 @@ use super::super::emby_projection::neutral::COLLECTIONS_CHOICE_ID;
 use super::super::emby_projection::resolve::{hero_action, row_act};
 use super::super::emby_projection::{GuiHeroHeart, emby_item, hero_item};
 use super::keys::{GuiMoviesViewMode, VIEW_MODE_CHOICE_ID, movies_item_id};
+use super::{GuiMoviesSection, band_item_ids};
 use super::{picked_item, tree};
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
+use crate::gui_core::gui_library::command::{GuiGroup, group_verb};
 use crate::gui_core::{GuiCore, GuiLibraryMenuRow, GuiRowArtScope, GuiRowVerb};
 use mbv_ui_msg::QueueInsertAt;
 
@@ -41,6 +43,18 @@ pub(in crate::gui_core::gui_library) fn resolve(
             Some(GuiLibraryCommand::row_menu(GuiLibraryMenuRow::Emby(
                 item_id.to_owned(),
             )))
+        }
+        GuiListAct::RowAction(key, action)
+            if GuiMoviesSection::from_row_id(key.as_str()).is_some() =>
+        {
+            let section = GuiMoviesSection::from_row_id(key.as_str())?;
+            Some(GuiLibraryCommand::Group {
+                group: GuiGroup::Movies {
+                    lib_idx,
+                    ids: band_item_ids(&core.app, &core.gui, lib_idx, section),
+                },
+                verb: group_verb(*action)?,
+            })
         }
         GuiListAct::RowAction(key, action) => {
             let item_id = movies_item_id(key.as_str())?;

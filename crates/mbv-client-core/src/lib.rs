@@ -68,6 +68,7 @@ pub use self::app::music::fetch::{
 /// Service's own error under the one result the group album fetch reports.
 pub use self::app::music::MusicFetchError;
 
+pub use self::app::dispatch::library::group::{GroupMember, GroupVerb};
 /// The Music target a Client's play or enqueue addresses (add-subsonic-service
 /// row 3.5, design D12): albums by id, or a resolved track sequence with its
 /// start slot, always inside the `MusicLibraryRef` the intent takes.

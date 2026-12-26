@@ -26,6 +26,7 @@ mod favourites;
 mod feeds;
 mod feeds_projection;
 pub(crate) mod find;
+mod group;
 mod hero_facts;
 mod home;
 mod item_actions;
@@ -96,7 +97,9 @@ pub use self::collection::{
     ALL_KEY, GuiCollectionEntry, GuiCollectionNoun, GuiCollectionSelection, GuiCollectionSet,
     GuiCollectionTarget, GuiCollections, GuiDateOrder, compare_gui_date_order,
 };
-pub use self::command::{GuiLibraryCommand, GuiRowArtScope, GuiRowDestination, GuiRowVerb};
+pub use self::command::{
+    GuiGroup, GuiLibraryCommand, GuiRowArtScope, GuiRowDestination, GuiRowVerb,
+};
 pub use self::dispatch::playing_track_id_for_shell;
 pub(crate) use self::emby::GuiEmbyFeedClaim;
 pub use self::emby::GuiEmbyLibrarySelection;

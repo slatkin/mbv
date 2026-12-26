@@ -20,10 +20,13 @@
 //! on that season.
 
 use super::super::GuiLibraryCommand;
+use super::neutral::section_series_ids;
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::GuiRowArtScope;
+use crate::gui_core::GuiShowsSection;
+use crate::gui_core::gui_library::command::{GuiGroup, group_verb};
 use crate::gui_core::{
     GuiCore, GuiLibraryMenuRow, GuiRowDestination, GuiRowVerb, GuiShowsEpisodeRow, GuiShowsHero,
     GuiShowsProjection, GuiShowsRow, GuiShowsSeasonNode, GuiShowsSeries,
@@ -73,7 +76,16 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Press(key) => press(lib_idx, &projection, key),
         GuiListAct::Activate(key) => activate(lib_idx, &projection, key),
         GuiListAct::Menu(key) => menu(&projection, key),
-        GuiListAct::RowAction(key, action) => row_action(lib_idx, &projection, key, *action),
+        GuiListAct::RowAction(key, action) => match GuiShowsSection::from_row_id(key.as_str()) {
+            Some(section) => Some(GuiLibraryCommand::Group {
+                group: GuiGroup::Folders {
+                    lib_idx,
+                    ids: section_series_ids(&projection, section),
+                },
+                verb: group_verb(*action)?,
+            }),
+            None => row_action(lib_idx, &projection, key, *action),
+        },
         GuiListAct::Header(act) => header(*act),
         GuiListAct::Choose(id, key) => choose(&projection, id, key),
         GuiListAct::RowsInView(keys) => Some(rows_in_view(&projection, keys)),

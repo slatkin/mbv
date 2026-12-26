@@ -5,6 +5,7 @@ pub(in crate::app) mod cursor;
 pub(in crate::app) mod cw_library_tab;
 pub(in crate::app) mod event;
 pub(in crate::app) mod event_reconcile;
+pub mod group;
 pub(in crate::app) mod load;
 pub(in crate::app) mod search;
 pub(in crate::app) mod shuffle_folder;

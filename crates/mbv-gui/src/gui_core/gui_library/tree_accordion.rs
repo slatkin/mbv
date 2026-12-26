@@ -180,7 +180,7 @@ pub fn band_row<T: AccordionTree>(
         expandable: true,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
-            actions: Vec::new(),
+            actions: super::command::group_actions(),
             toggle: true,
         },
     }

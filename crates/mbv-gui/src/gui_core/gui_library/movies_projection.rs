@@ -153,6 +153,21 @@ fn by_group<'a>(items: &[&'a EmbyItem]) -> BTreeMap<GuiLetterGroup, Vec<&'a Emby
     groups
 }
 
+/// The item ids under one letter band, in the band's order.
+pub(super) fn band_item_ids(
+    app: &App,
+    gui: &GuiClientState,
+    lib_idx: usize,
+    section: GuiMoviesSection,
+) -> Vec<String> {
+    by_group(&movie_catalog(app, gui, lib_idx).items)
+        .into_iter()
+        .filter(|(group, _)| GuiMoviesSection::new(*group) == section)
+        .flat_map(|(_, items)| items)
+        .map(|item| item.id.clone())
+        .collect()
+}
+
 /// One band and its movie rows (design D4): the band row with its count of
 /// `noun`, then each item's row keyed by `row_id`.
 fn push_band(

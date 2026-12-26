@@ -10,8 +10,7 @@
 //! band reads as one phrase. The count is the neutral row's own `trailing`
 //! text, so a projection that names a section's count names it here. Because
 //! the count no longer sits at the trailing end, the band asks the hover
-//! controls for no `--row-hover-end` inset: its only control is its
-//! Expand/collapse toggle.
+//! controls for no `--row-hover-end` inset.
 //!
 //! The hover controls anchor in the row button's own box, not in the host, so a
 //! control at their trailing end stops where the button stops.

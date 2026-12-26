@@ -47,6 +47,19 @@ pub(super) fn tree_rows(projection: &GuiShowsProjection) -> Vec<GuiListRowFrame>
     rows
 }
 
+/// The series ids under one letter section, in the section's order.
+pub(in crate::gui_core::gui_library::shows_projection) fn section_series_ids(
+    projection: &GuiShowsProjection,
+    section: GuiShowsSection,
+) -> Vec<String> {
+    by_group(&projection.series)
+        .into_iter()
+        .filter(|(group, _)| GuiShowsSection::new(*group) == section)
+        .flat_map(|(_, series)| series)
+        .map(|node| node.id.clone())
+        .collect()
+}
+
 /// The series of each three-letter group (and `#`), each group's series in the
 /// list's order. Groups run `A-C` through `Y-Z`, with `#` last; empty groups
 /// are omitted.

@@ -11,6 +11,8 @@ use super::{
     GuiMoviesViewMode, GuiSortTarget,
 };
 use super::{MusicDestination, MusicRowTarget};
+use crate::bridge::frame::list::GuiRowActionId;
+use mbv_client_core::GroupVerb;
 use mbv_ui_msg::QueueInsertAt;
 
 /// The Library list whose rows a `RowsInView` set names (gui-delineated-rows
@@ -42,6 +44,36 @@ pub enum GuiRowArtScope {
     /// D4): each painted book's cover, keyed by the cover URL the feed
     /// resolved.
     Opds,
+}
+
+/// What one tree root or category header stands for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GuiGroup {
+    /// The movies under a letter header, by item id.
+    Movies { lib_idx: usize, ids: Vec<String> },
+    /// Every playable item under these Emby folders, in this order.
+    Folders { lib_idx: usize, ids: Vec<String> },
+    /// The episodes of one podcast.
+    Podcast { lib_idx: usize, show_id: String },
+}
+
+/// The group verb a hover control names, `None` for a control no group offers.
+pub(in crate::gui_core::gui_library) fn group_verb(action: GuiRowActionId) -> Option<GroupVerb> {
+    match action {
+        GuiRowActionId::Play => Some(GroupVerb::Play),
+        GuiRowActionId::Enqueue => Some(GroupVerb::Enqueue),
+        GuiRowActionId::Shuffle => Some(GroupVerb::Shuffle),
+        GuiRowActionId::Delete => None,
+    }
+}
+
+/// The hover controls a tree root or category header offers.
+pub(in crate::gui_core::gui_library) fn group_actions() -> Vec<GuiRowActionId> {
+    vec![
+        GuiRowActionId::Play,
+        GuiRowActionId::Enqueue,
+        GuiRowActionId::Shuffle,
+    ]
 }
 
 /// What a press on a Library row asks for (design D2, D12): the three verbs a
@@ -285,6 +317,9 @@ pub enum GuiLibraryCommand {
     /// cannot disagree. A row whose menu carries no shuffle entry changes
     /// nothing.
     Shuffle { row: GuiLibraryMenuRow },
+    /// A hover control's press on a tree root or category header: run `verb`
+    /// over everything under it.
+    Group { group: GuiGroup, verb: GroupVerb },
     /// Act on a Home row (design D2, D12, the USER-APPROVED GUI Home design):
     /// Select shows the row in the Hero — the core owns the selection, as the
     /// Music collection groups own their pick (`showDetail`), so the hero
