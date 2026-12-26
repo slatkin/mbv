@@ -29,7 +29,7 @@ use crate::window::resize::{PanelWidths, PanelWidthsStore};
 
 /// The window's global header (design D7): the bar above the panel row, in
 /// every arrangement. The panel row keeps the box the arrangement measures, so
-/// the header's 56 px band sits outside that measure. The Settings screen
+/// the header's 44 px row sits outside that measure. The Settings screen
 /// paints under this same header, so the tab bar stays the way in and out of
 /// it (user request 2026-12-03); a pinned collapsed window paints no header at
 /// all, because the rail paints beside the Queue alone (gui-pin-window design

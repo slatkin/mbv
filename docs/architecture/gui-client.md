@@ -899,7 +899,7 @@ collection type or from the destination, so no window file names a destination
 or a collection type, and the Library section's tab frame carries it
 (`GuiLibraryTabFrame.icon`). CONTROL paints it as one `ControlGlyph::Library`,
 over the same Lucide and simple-icons paths as the rest. The top bar's tab
-paints it before its name, in the tab's own ink, at 16 px with an 8 px gap, and
+paints it before its name, in the tab's own ink, at 18 px with a 6 px gap, and
 the tab's measured width adds those 24 px, so the strip's overflow stays right.
 The navigation rail's section buttons paint the same icon.
 
@@ -1946,6 +1946,15 @@ A Subsonic music folder is one Music destination tab (change
 library and before Feeds, in the server's folder order, and its label is the
 folder's name — or the `[subsonic.music]` `aggregate_name` when two or more
 folders aggregate.
+The tab row fits one row of the bar. `src/window/components/bar/tabs/layout.rs`
+picks the layout from the strip's width: every tab shows its name; or only the
+current tab shows its name, cut to fit when the room is narrow; or every tab
+shows its icon alone. The current tab always shows, and it takes the last place
+when it is not among the first tabs that fit. A tab that does not fit moves into
+the "+N" menu at the strip's right end, in library order. A tab never shrinks,
+and an icon-only tab names itself in its tooltip and accessible name. The
+Search field gives way when the bar is narrow, and the strip keeps at least 82 px.
+The "+N" menu closes on a pick, on Escape, on an outside press, and in Mini.
 The Search control sits at its right end, before the Connect-to-Snapserver
 shortcut and the Settings control
 (`src/window/components/library_search_control.rs`, user request
@@ -2034,9 +2043,10 @@ list that offers a filter carries it as BAR BASE's field slot
 paints no row of its own for it (user request 2026-12-11). The heading line is as
 tall as the field it carries. The list draws no rule over its first row, and its
 scroller keeps no padding at the list's left and bottom edges, so a row's fill
-runs to the panel's edge while its text keeps the row's own inset. Neither the
-Library top bar nor the list heading line draws a rule, so the bar, the heading
-line with the filter, and the rows meet without a line between them.
+runs to the panel's edge while its text keeps the row's own inset. The Library top bar
+draws one 1 px rule under its 44 px row, and the list column draws none under
+it, so the bar, the heading line with the filter, and the rows meet with no
+second line between them.
 The group holds, in order, the refresh icon button, then the dropdown or
 selection label where one applies, then the sort control where one applies;
 the refresh and the sort control share one 28 px

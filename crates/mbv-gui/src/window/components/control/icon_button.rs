@@ -61,11 +61,11 @@ pub enum IconButtonLook {
     TopBar,
     /// The Library top bar's Home icon, whose glyph paints its own stroke.
     TopBarHome,
-    /// The Library top bar's trailing 34 px icon.
+    /// The Library top bar's trailing icon: one icon box wide, 28 px tall.
     TopBarTrail,
     /// A Queue header icon: the 32 px control beside the switcher.
     QueueHeader,
-    /// A tab strip's edge chevron: the glyph alone in a 24 × 44 px box.
+    /// The summary carousel's edge chevron: the glyph alone in a 24 × 44 px box.
     TabsChevron,
     /// A navigation rail section: the glyph alone in one of the rail's slots,
     /// which share its height (change `add-miniview-navigation-rail` design D3).

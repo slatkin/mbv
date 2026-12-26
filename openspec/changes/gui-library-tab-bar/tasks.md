@@ -114,7 +114,7 @@
 
 ## 7. Docs and comments
 
-- [ ] 7.1 Update the docs and the comments that describe the tab bar.
+- [x] 7.1 Update the docs and the comments that describe the tab bar.
   - Files: `docs/architecture/gui-client.md` (about lines 1929 to 1960 and 2036 to 2040). Comments in `crates/mbv-gui/src/window/components/bar.rs`, `library_top_bar.rs`, and `crates/mbv-gui/src/window/app/render.rs` (about line 32).
   - Change: describe the three layouts, the "+N" menu, and the rule for the current library. Remove the description of the arrows and the remembered first tab.
   - Do not cite a path under `openspec/changes/` in a docs wiki page. Link the spec that holds the truth.

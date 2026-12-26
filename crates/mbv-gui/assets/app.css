@@ -743,8 +743,8 @@ button[data-control] {
 	--control-ink: var(--ef-red);
 }
 
-/* A tab strip's edge chevron: the glyph alone in the box the strip reserves. The
-   glyph is Fg at full strength, also when the strip cannot scroll that way. The
+/* The summary carousel's edge chevron: the glyph alone in a 24 × 44 px box. The
+   glyph is Fg at full strength, also when the carousel cannot scroll that way. The
    pointer fills it solid Bg2, and the shared veil stays off it. */
 [data-control="icon"][data-control-kind="tabs-chevron"] {
 	--control-width: 24px;

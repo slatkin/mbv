@@ -15,7 +15,7 @@ pub const ICON_TAB: f32 = 32.0;
 
 /// The width a named tab adds to its name: its padding, its 18 px icon, the gap
 /// before the name, and the padding after it.
-pub const NAMED_TAB_CHROME: f32 = 38.0;
+pub const NAMED_TAB_FRAME: f32 = 38.0;
 
 /// The gap between two tabs, and between the last tab and the "+N" button.
 pub const TAB_GAP: f32 = 2.0;
@@ -97,7 +97,7 @@ pub fn tab_layout(avail: f32, names: &[NameWidth], current: Option<usize>) -> Ta
         return shown(vec![0], TabNames::None, count);
     };
     let more = count > 1;
-    let reserved = NAMED_TAB_CHROME + if more { TAB_GAP + MORE_BUTTON } else { 0.0 };
+    let reserved = NAMED_TAB_FRAME + if more { TAB_GAP + MORE_BUTTON } else { 0.0 };
     let room = avail - reserved;
     let cut = if room >= MIN_CUT_NAME {
         TabNames::CurrentCut(room)
@@ -110,7 +110,7 @@ pub fn tab_layout(avail: f32, names: &[NameWidth], current: Option<usize>) -> Ta
 /// The width of a named tab whose name is `name` wide, rounded up to whole
 /// pixels.
 fn named(name: f32) -> f32 {
-    NAMED_TAB_CHROME + name.ceil()
+    NAMED_TAB_FRAME + name.ceil()
 }
 
 /// Whether tabs of these widths fit `avail`, with the "+N" button when `more`.

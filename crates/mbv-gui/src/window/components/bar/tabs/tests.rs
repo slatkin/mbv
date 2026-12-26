@@ -2,7 +2,7 @@
 //! the names are measured as the strip measures them, so these tests read the
 //! same widths the window paints.
 
-use super::layout::{ICON_TAB, NAMED_TAB_CHROME, NameWidth, TabNames, row_width, tab_layout};
+use super::layout::{ICON_TAB, NAMED_TAB_FRAME, NameWidth, TabNames, row_width, tab_layout};
 use super::name_widths;
 
 /// The eight libraries of the acceptance checks, in library order.
@@ -66,9 +66,9 @@ fn twelve_libraries_show_seven_with_youtube_current_at_604_px() {
 /// The width one tab paints, at the layout's own chosen names.
 fn tab_width(name: NameWidth, current: bool, names: TabNames) -> f32 {
     match (names, current) {
-        (TabNames::All, _) => NAMED_TAB_CHROME + name.rest.ceil(),
-        (TabNames::Current, true) => NAMED_TAB_CHROME + name.current.ceil(),
-        (TabNames::CurrentCut(room), true) => NAMED_TAB_CHROME + room,
+        (TabNames::All, _) => NAMED_TAB_FRAME + name.rest.ceil(),
+        (TabNames::Current, true) => NAMED_TAB_FRAME + name.current.ceil(),
+        (TabNames::CurrentCut(room), true) => NAMED_TAB_FRAME + room,
         _ => ICON_TAB,
     }
 }

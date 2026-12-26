@@ -67,9 +67,9 @@ pub enum ControlGlyph {
     Search,
     /// The Queue chooser entry's rename control.
     Rename,
-    /// A single left chevron: a tab strip's previous-tabs control.
+    /// A single left chevron: the summary carousel's previous control.
     ChevronStepLeft,
-    /// A single right chevron: a tab strip's next-tabs control.
+    /// A single right chevron: the summary carousel's next control.
     ChevronStepRight,
     /// The Queue chooser's list mark, and a saved queue's source.
     List,

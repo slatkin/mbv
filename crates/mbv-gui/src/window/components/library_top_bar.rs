@@ -41,8 +41,9 @@
 //! control back out of it.
 //!
 //! Every part of the bar is BAR BASE data: the Home, Playlists, and Settings
-//! routes and the Snapcast shortcut are icon controls, the tab strip is the
-//! bar's tab slot with its overflow window, the Mini title is the bar's title
+//! routes and the Snapcast shortcut are icon controls, the tab row is the
+//! bar's tab slot with the "+N" menu for the tabs that do not fit, the Mini
+//! title is the bar's title
 //! slot, and the Search control is the bar's one stateful content slot.
 //!
 //! The Pin control sits beside the Settings control while a panel host is in
