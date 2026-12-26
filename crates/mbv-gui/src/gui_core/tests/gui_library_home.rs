@@ -492,6 +492,7 @@ fn parent_case(case: ParentCase) -> (App, GuiHomeRowId) {
             let mut episode = make_item("An episode", "Episode");
             episode.id = "cw-ep".into();
             episode.series_name = "The Show".into();
+            episode.series_id = "show-1".into();
             let app = home_app(vec![episode]);
             (app, GuiHomeRowId::Continue("cw-ep".to_string()))
         }
@@ -512,15 +513,15 @@ fn parent_case(case: ParentCase) -> (App, GuiHomeRowId) {
     }
 }
 
-/// Contract (user request 2026-11-29): the Home Hero's title links to the
-/// item's place in its library, so only an Emby row carries a library target;
-/// a feed entry has no library place and its title stays plain text.
+/// Contract (user request 2026-11-29): the Home Hero's link goes to a library
+/// place. An episode's series name goes to the series, not to the episode; a
+/// feed entry has no library place.
 #[rstest]
-#[case::an_emby_episode(ParentCase::Episode, true)]
-#[case::a_feed_entry(ParentCase::FeedEntry, false)]
-fn the_home_heros_title_links_only_to_a_library_place(
+#[case::an_emby_episode(ParentCase::Episode, Some(("show-1", "Series")))]
+#[case::a_feed_entry(ParentCase::FeedEntry, None)]
+fn the_home_heros_link_targets_the_series_of_an_episode(
     #[case] case: ParentCase,
-    #[case] links: bool,
+    #[case] expected: Option<(&str, &str)>,
 ) {
     let _guard = TestStateDirGuard::new();
     let (mut app, selection) = parent_case(case);
@@ -530,13 +531,12 @@ fn the_home_heros_title_links_only_to_a_library_place(
 
     let projection = gui_home_projection(&mut app);
 
+    let target = projection.hero.expect("the Hero paints").library_target;
     assert_eq!(
-        projection
-            .hero
-            .expect("the Hero paints")
-            .library_target
-            .is_some(),
-        links,
+        target
+            .as_ref()
+            .map(|target| (target.item_id.as_str(), target.item_type.as_str())),
+        expected,
     );
 }
 

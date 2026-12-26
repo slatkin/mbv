@@ -287,15 +287,15 @@ pub struct GuiHomeHero {
     pub library_target: Option<GuiHomeLibraryTarget>,
 }
 
-/// The item's place in its library (user request 2026-11-29): the Service
-/// identity the Home Hero title's link navigates to. The landing follows the
+/// The place in the library (user request 2026-11-29) that the Home Hero's
+/// link navigates to: the series of an episode, else the item itself. The landing follows the
 /// `item-library-navigation` rules, so the item's own kind decides where it
 /// lands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiHomeLibraryTarget {
-    /// The item's stable Emby id.
+    /// The target's stable Emby id.
     pub item_id: String,
-    /// The item's Emby item type, which the navigation resolves per kind.
+    /// The target's Emby item type, which the navigation resolves per kind.
     pub item_type: String,
 }
 
@@ -560,6 +560,18 @@ fn home_hero(
         art.as_ref(),
     ));
     let library_target = match &item.item {
+        // The link sits on the series name, so an episode that names its
+        // series targets the series, not the episode.
+        QueueItem::Emby(emby)
+            if emby.item_type == "Episode"
+                && !emby.series_id.is_empty()
+                && !emby.series_name.is_empty() =>
+        {
+            Some(GuiHomeLibraryTarget {
+                item_id: emby.series_id.clone(),
+                item_type: "Series".to_string(),
+            })
+        }
         QueueItem::Emby(emby) => Some(GuiHomeLibraryTarget {
             item_id: emby.id.clone(),
             item_type: emby.item_type.clone(),

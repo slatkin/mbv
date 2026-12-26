@@ -3072,7 +3072,7 @@ The Hero SHALL paint its parts stacked in this order, with no part beside anothe
 
 ### Requirement: The Hero title is the picked item's own name
 
-The Hero's title SHALL be the picked item's own name. When the item belongs to a larger unit (the series of an episode, the podcast of an episode, the feed of an entry, the artist of an album), the meta line SHALL start with that unit's name, followed by the item's short facts. A Home Hero's link to the item's library place SHALL be the larger unit's name when the item has one, else the title.
+The Hero's title SHALL be the picked item's own name. When the item belongs to a larger unit (the series of an episode, the podcast of an episode, the feed of an entry, the artist of an album), the meta line SHALL start with that unit's name, followed by the item's short facts. A Home Hero's link to a library place SHALL be the larger unit's name when the item has one, else the title. For an episode, the series name SHALL open the series' library place, not the episode's.
 
 #### Scenario: A flat episode names its series in the meta line
 
@@ -3083,6 +3083,7 @@ The Hero's title SHALL be the picked item's own name. When the item belongs to a
 
 - **WHEN** the user presses the series name in the meta line of a Home Hero that shows an episode
 - **THEN** the TV library becomes the active destination with that show selected
+- **AND** the navigation does not select the episode
 
 #### Scenario: A Home movie's title opens its library place
 
