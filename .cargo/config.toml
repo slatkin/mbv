@@ -18,3 +18,9 @@ rustflags = [
     # its package list).
     "-C", "link-arg=-fuse-ld=lld",
 ]
+
+# Always build AWS-LC from source. aws-lc-sys otherwise adopts a system
+# `aws-lc` package when it finds one, and its dynamic `libcrypto` collides with
+# the vendored OpenSSL at link time (undefined `aws_lc_*` symbols).
+[env]
+AWS_LC_SYS_USE_SYSTEM = "0"
