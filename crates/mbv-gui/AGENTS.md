@@ -182,8 +182,9 @@ handshake refuses an Owner with an incompatible ctrl protocol version.
 ## Style
 
 - The stylesheet is `assets/app.css`; the committed Tailwind CSS v4 output is
-  `assets/app.generated.css`. A class added to the Rust sources needs
-  `make gui-css` before its commit. Never hand-edit the generated file.
+  `assets/app.generated.css`. Each make target that compiles the GUI
+  regenerates it (`make gui-css`); commit it with the change that causes it.
+  Never hand-edit the generated file.
 - Icons are Lucide only, drawn as inline SVG. The ellipsis is drawn by mbv:
   Blitz does not paint `text-overflow`, so a box that can overflow uses
   `Truncate`. Never use `:has()`: one invalid selector drops its whole

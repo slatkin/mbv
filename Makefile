@@ -29,7 +29,7 @@ RMDIR_ROOT = $(if $(DESTDIR),rmdir,sudo rmdir)
 # redirect it, so a literal target/ path can be missing or stale.
 TARGET_DIR = $(shell $(CARGO) metadata --no-deps --format-version 1 | grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4)
 
-build:
+build: gui-css
 	$(CARGO) build --release
 
 # The file set the AUR packages ship (PKGBUILD-git's package()).
@@ -137,7 +137,7 @@ SCOPE = $(if $(PKG),-p $(PKG),--workspace)
 
 # Typecheck and lint in one pass: clippy compiles every target it lints.
 # (CI: Lint)
-checks:
+checks: gui-css
 	$(CARGO) clippy $(SCOPE) --all-targets -- -D warnings
 
 format:
@@ -161,7 +161,7 @@ editorconfig:
 docs-links:
 	lychee --config lychee.toml AGENTS.md CONTEXT.md docs/recipes.md 'docs/adr/*.md' 'docs/invariants/*.md' 'docs/architecture/*.md' 'openspec/specs/**/*.md'
 
-test:
+test: gui-css
 	$(CARGO) nextest run $(SCOPE)
 
 # (CI: Ast-grep tripwires)
@@ -175,7 +175,7 @@ audit:
 
 # The release-profile build of every target, GUI included.
 # (CI: Build release + Build GUI Client)
-build-release:
+build-release: gui-css
 	$(CARGO) build --release --all-targets
 	$(CARGO) build --release -p mbv-gui
 
@@ -183,12 +183,12 @@ build-release:
 # libmpv handle or a loopback fixture per test, and unthrottled runs fail on
 # fd/thread budget. The default --workspace scope covers mbv-gui too, so one
 # run is the union of CI's "Test release" and "Test mbv-gui" steps.
-test-release:
+test-release: gui-css
 	$(CARGO) nextest run --release --test-threads=4 $(SCOPE)
 
 # The slow one: --each-feature re-checks the workspace once per feature.
 # (CI: Check feature matrix)
-feature-matrix:
+feature-matrix: gui-css
 	$(CARGO) hack check --each-feature --workspace --all-targets
 
 ## Run
@@ -197,7 +197,7 @@ feature-matrix:
 # the handshake refuses an Owner whose build id differs. `cargo run -p mbv-gui`
 # alone leaves `mbv-owner` stale after a commit, so build both (`mbv`,
 # `mbv-owner`) before the window starts.
-run:
+run: gui-css
 	$(CARGO) build -p mbv-owner -p mbv-gui
 	$(CARGO) run -p mbv-gui
 
@@ -205,10 +205,12 @@ dev: run
 
 # The same as `run`, with the release profile: an optimized build that maps
 # far less code than the debug binary, for memory and speed checks.
-dev-release:
+dev-release: gui-css
 	$(CARGO) build --release -p mbv-owner -p mbv-gui
 	$(CARGO) run --release -p mbv-gui
 
+# Every target that compiles the GUI depends on this one: the program includes
+# the generated file, so a stale file paints old styles.
 # The GUI's stylesheet builds from `assets/app.css` through the Tailwind
 # standalone CLI (replace-tauri-with-blitz design D11). The CLI is not in the
 # repository; the developer installs the v4.3.5 release asset on PATH as
@@ -389,7 +391,7 @@ release: release-preflight format-check editorconfig docs-links checks ast audit
 	@echo "==> cargo build (updates Cargo.lock)..."
 	$(CARGO) build
 	@echo "==> Committing..."
-	git add Cargo.toml Cargo.lock PKGBUILD
+	git add Cargo.toml Cargo.lock PKGBUILD crates/mbv-gui/assets/app.generated.css
 	git commit --no-verify --allow-empty -m "Release $(TAG): $(SUMMARY)"
 	@if [ "$$(git branch --show-current)" = "main" ]; then \
 		echo "==> git push origin main..."; \

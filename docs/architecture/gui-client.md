@@ -715,10 +715,10 @@ CLI, release v4.3.5. The developer installs the release asset
 `tailwindcss-linux-x64` (SHA-256
 `e47695cee3f0d90623a91f3939b08bdee610eb5ad99340adff9d4145b284d6cc`) on `PATH`
 as `tailwindcss`, or passes `TAILWINDCSS=/path`. The generated file is
-committed, and `src/window/app.rs` includes it with `include_str!`. A normal
-build runs no CSS tool, and CI does not check the committed file against the
-sources. A class added to the Rust sources needs `make gui-css` before its
-commit. A fresh worktree needs only the CLI on `PATH`; no Node package is
+committed, and `src/window/app.rs` includes it with `include_str!`. Each make
+target that compiles the GUI runs `gui-css` first. A plain `cargo` build runs no
+CSS tool, and CI does not check the committed file against the sources. Commit
+the regenerated file with the change that causes it. A fresh worktree needs only the CLI on `PATH`; no Node package is
 installed.
 
 The renderer paints no CSS ellipsis and no line clamp, so the GUI measures the
