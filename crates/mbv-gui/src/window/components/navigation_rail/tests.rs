@@ -86,9 +86,9 @@ fn rail_app(props: FixtureProps) -> Element {
             pins,
             current_tab,
             queue_active,
-            // Five slots of the Queue header bar's 48 px, and the divider's one
+            // Five slots of the Queue header bar's 44 px, and the divider's one
             // pixel: the sets the tests below count.
-            height: 241.0,
+            height: 221.0,
             on_destination_opened: Some(opened),
         }
     }

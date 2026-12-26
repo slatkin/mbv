@@ -1,6 +1,6 @@
 //! The Queue header (task 5.6, the port of `QueueHeader`; rewritten by design
 //! D7 of `gui-queue-panel-redesign`; BAR BASE's `queue-header` look,
-//! `gui-component-architecture` task 4.12): the 48 px bar over the Queue rows.
+//! `gui-component-architecture` task 4.12): the 44 px bar over the Queue rows.
 //! It paints one row of controls in the design's order — the playback target
 //! control (user request 2026-11-20), the Queue switcher, the new-queue
 //! control, a spacer, and, at the trailing edge, the filter control — and

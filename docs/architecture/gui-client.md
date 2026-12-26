@@ -1394,7 +1394,7 @@ collapse in queue-visible layouts*). A paused item keeps the block.
 
 The Queue panel's recessed box sits below the player block on the
 `queuePanel` fill, with its header row, its rows, and its bottom spacer. The
-header is a 48 px bar on `--ef-bg1` with a 1 px `--ef-bg3` bottom border
+header is a 44 px bar on `--ef-bg1` with a 1 px `--ef-bg3` bottom border
 (`--canvas-queue-header-height`), padding `0 12px`, and gap 4 px
 (`gui-queue-panel-redesign` design D7). Its controls paint in the design's
 order and nothing else: the playback target control, the switcher, the

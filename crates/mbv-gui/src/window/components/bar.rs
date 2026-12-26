@@ -65,7 +65,7 @@ pub enum BarLook {
     /// A Library list's heading line: the destination's mark or title and its
     /// trailing control group.
     ListHeader,
-    /// The Queue header: the queue column's own 48 px bar.
+    /// The Queue header: the queue column's own 44 px bar.
     QueueHeader,
     /// The Settings screen's status line.
     SettingsStatus,

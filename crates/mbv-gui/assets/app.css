@@ -190,7 +190,7 @@
 	   each answer the pointer in their own colour. */
 	--canvas-hover-veil: color-mix(in srgb, #d3c6aa 14%, transparent);
 	/* The Queue header bar's height (gui-queue-panel-redesign design D7): one
-	   row of 32 px controls in a 48 px bar. It is not written here: the window's
+	   44 px bar, the Library top bar's height. It is not written here: the window's
 	   `chrome_rule` writes `--canvas-queue-header-height` from `chrome.rs`, so
 	   the bar and the navigation rail's slot read one value and cannot drift
 	   apart. */
