@@ -123,7 +123,7 @@
 
 ## 8. Final gate
 
-- [ ] 8.1 Run the final gates for the GUI crate and the docs.
+- [x] 8.1 Run the final gates for the GUI crate and the docs.
   - Check: `make format-check`, `make checks PKG=mbv-gui`, `make test PKG=mbv-gui`, `make docs-links`, `make check-code-file-lines`.
   - The acceptance checks in `design.md` run after this task. They are not part of it.
   - Confidence: high.
