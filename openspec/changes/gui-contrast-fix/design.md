@@ -179,7 +179,7 @@ The plan listed eleven conflicts between the spec, the code, and the mockup. Thi
 | Flat row and tile (`list/host.rs`, `list/host/tile.rs`) | Home, plain Emby, Audiobooks, Feeds, Books, Search, the panel's List mode | Watched art at full colour, marks as in D3, text in `Fg`. |
 | `RowPlay` and `PlayMark` (`play_mark.rs`) | Also the Queue and the Hero's episode table | Watched Queue titles in `Fg` at 400. Queue numbers and durations stay as they are (see *Out of scope*). |
 | Pills (`BarSegment`) | Every Library list header: view switch, List layout switch (icons), sort | Solid green selection, no divider, the filter text box's border. The icons use the same `Fg` ink. |
-| Arrow look (`tabs-chevron`) | Carousel arrows. Also the top bar tab overflow arrows, which the `feat/gui-library-navigation-sidebar` branch removes. | `Fg`, solid hover, always at full strength. |
+| Arrow look (`tabs-chevron`) | Carousel arrows. Also the top bar tab overflow arrows, which the `gui-library-tab-bar` change removes. The carousel keeps this look. | `Fg`, solid hover, always at full strength. |
 | Card and summary header | Shows, Movies, home videos, plain Emby | Same as podcasts. Inactive tabs (Upcoming, Favourites) in `Fg`. |
 
 ## Blitz support
@@ -252,17 +252,16 @@ These items keep their grey tones. The list is a report, not a change.
 
 The Dark Medium values in `--canvas-*` also stay in use outside this scope. One example is the list column `#2D353B`.
 
-## Merge risk with `feat/gui-library-navigation-sidebar`
+## Merge risk with `gui-library-tab-bar`
 
-The branch `feat/gui-library-navigation-sidebar` is not yet merged. It edits these files that this change also edits:
+The branch `feat/gui-library-navigation-sidebar` was cancelled. It will not merge, so it adds no risk.
 
-- `crates/mbv-gui/assets/app.css`
-- `bar/tabs.rs` and `control/tab.rs`. This change does not edit them, but the branch removes the top bar tab strip that uses the `tabs-chevron` look.
-- `list/summary_panel/header.rs`. This change edits its inactive label and counts (task 5.1).
+The change `gui-library-tab-bar` is not yet merged. It edits `crates/mbv-gui/assets/app.css`, which this change also edits. It also edits `bar/tabs.rs` and `control/tab.rs`, which this change does not edit. That change removes the top bar's tab overflow arrows, which use the `tabs-chevron` look. It keeps that look for the carousel arrows.
 
-The edits sit on different lines, so a rebase should need only a small merge. Two risks remain:
+Risks that remain:
 
-- The stylesheet rules for `tabs-chevron` may change on the branch. The carousel arrows use the same look. Check that D9 still holds after the rebase.
+- Both changes edit the stylesheet. Check for conflicts when the second change lands.
+- The stylesheet rules for `tabs-chevron` may change on the other change. The carousel arrows use the same look. Check that D9 still holds after the rebase.
 - The generated stylesheet must be rebuilt with `make gui-css` after the rebase. Do not merge the generated file by hand.
 
 ## Dependencies

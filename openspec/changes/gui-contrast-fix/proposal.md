@@ -38,4 +38,4 @@ None.
 - **Specs**: two delta specs, listed under Capabilities. Other look changes need no delta. The mockup sets the look, and the main specs state no paint.
 - **Dependencies**: None added or upgraded.
 - **Other crates**: None. `mbv-client-core` and the wire protocol do not change.
-- **Merge risk**: The branch `feat/gui-library-navigation-sidebar` edits the same stylesheet, `bar/tabs.rs`, `control/tab.rs`, and `summary_panel/header.rs`. It also removes the top bar tab strip, which uses the arrow look that the carousel arrows share. Expect a small rebase conflict. After the rebase, run `make gui-css` again. See `design.md`, section *Merge risk*.
+- **Merge risk**: The change `gui-library-tab-bar` also edits `assets/app.css`. It removes the top bar tab strip's overflow arrows, which use the arrow look that the carousel arrows share. The branch `feat/gui-library-navigation-sidebar` was cancelled, so it adds no risk. Whichever change lands second needs a rebase. After the rebase, run `make gui-css` again. See `design.md`, section *Merge risk*.
