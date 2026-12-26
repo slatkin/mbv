@@ -6,8 +6,9 @@
 //! frame carries letters paints letter headings, and a list whose frame carries
 //! none paints section headings (design D6). A flat list's rows are 56 px. A
 //! tree list states the tree's own heights (change
-//! `tree-list-visual-hierarchy` design D2): a 44 px top-level row, a 32 px
-//! collection band, and the branch, leaf, and spacer heights from
+//! `tree-list-visual-hierarchy` design D2): a 44 px top-level row (34 px for a
+//! podcast episode row under a show, which has no art), a 32 px collection
+//! band, and the branch, leaf, and spacer heights from
 //! [`geometry`](super::tree::geometry). The spacer between two sections and a
 //! draft field row carry their own heights.
 //!
@@ -19,11 +20,11 @@
 //! zero, and the tile that opens a tile row carries the row's height as its own
 //! extra height, because a tile row's height comes from the measured width.
 
-use crate::bridge::frame::list::{GuiListFrame, GuiListShape};
+use crate::bridge::frame::list::{GuiListFrame, GuiListShape, GuiRowRole};
 use crate::gui_core::GuiListLayout;
 use crate::window::components::list::viewport::RowHeights;
 
-use super::super::geometry::{TREE_BAND_ROW_HEIGHT, TREE_ROOT_ROW_HEIGHT};
+use super::super::geometry::{TREE_BAND_ROW_HEIGHT, TREE_EPISODE_ROW_HEIGHT, TREE_ROOT_ROW_HEIGHT};
 use super::tree::geometry::{TREE_BRANCH_ROW_HEIGHT, TREE_LEAF_ROW_HEIGHT, TREE_SPACER_HEIGHT};
 
 /// A top-level row's height, in logical pixels.
@@ -56,6 +57,23 @@ const SECTION_SPACER_HEIGHT: f32 = 20.0;
 /// (design D4).
 const FIELD_ROW_HEIGHT: f32 = 46.0;
 
+/// The top-level row height a tree frame paints at (user direction): the 34 px
+/// episode line when the frame's first root row carries a play state and no
+/// art, which is a podcast episode under a show. Every other tree keeps 44 px.
+#[must_use]
+fn tree_root_height(frame: &GuiListFrame) -> f32 {
+    let episode = frame
+        .rows
+        .iter()
+        .find(|row| row.role == GuiRowRole::Root)
+        .is_some_and(|row| row.play.is_some() && row.art.is_none());
+    if episode {
+        TREE_EPISODE_ROW_HEIGHT
+    } else {
+        TREE_ROOT_ROW_HEIGHT
+    }
+}
+
 /// The heights `frame`'s rows paint at.
 #[must_use]
 pub(super) fn library_heights(frame: &GuiListFrame) -> RowHeights {
@@ -72,7 +90,7 @@ pub(super) fn library_heights(frame: &GuiListFrame) -> RowHeights {
     RowHeights {
         root: match frame.shape {
             GuiListShape::Flat => item,
-            GuiListShape::Tree => TREE_ROOT_ROW_HEIGHT,
+            GuiListShape::Tree => tree_root_height(frame),
         },
         collection: match frame.shape {
             GuiListShape::Flat => item,

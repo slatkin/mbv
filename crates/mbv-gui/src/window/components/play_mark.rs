@@ -2,8 +2,8 @@
 //! and the one mark painter every row that carries a play state uses — the
 //! flat row, the tree row, the Workspace table, and the queue. [`RowPlay`]
 //! maps a row's carried state to `Unplayed` or `Played`, and its look methods
-//! hand the painters the title tone and weight, the secondary tone, the
-//! trailing tone, and the thumb opacity, so no painter restates a value.
+//! hand the painters the title tone and weight and the secondary tone, so no
+//! painter restates a value. Every text tone is the foreground token.
 //! [`PlayMark`] paints the mark itself: every row of a list that carries a
 //! play state keeps the same width for it, so no row moves when its state
 //! changes. [`PlayCluster`] paints the one trailing cluster — the mark, then
@@ -27,7 +27,7 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::list::GuiHomeRowStateFrame;
 use crate::bridge::frame::queue::GuiSemanticState;
 use crate::window::components::progress_ring::{RingGeometry, ring_svg};
-use crate::window::icons::{Check, PlayingBars};
+use crate::window::icons::PlayingBars;
 use crate::window::theme::{EfToken, canvas_var, ef_var};
 
 /// Whether a row paints the played state: a played episode without a resume
@@ -49,15 +49,12 @@ pub fn episode_progress(state: &GuiHomeRowStateFrame) -> Option<u8> {
     }
 }
 
-/// The mark slot's width and height in logical pixels (design D1): the larger
-/// of the two marks, so the trailing text never moves when the state changes.
-pub const PLAY_MARK_SLOT_PX: f32 = 12.0;
+/// The mark slot's width and height in logical pixels (design D1): the size of
+/// the shared mark box, so the trailing text never moves when the state changes.
+pub const PLAY_MARK_SLOT_PX: f32 = 18.0;
 
-/// The unplayed dot's width and height in logical pixels (design D1).
-pub const PLAY_DOT_PX: f32 = 8.0;
-
-/// The played check's size in CSS pixels (design D1).
-pub const PLAY_CHECK_PX: u16 = 12;
+/// The unplayed mark's green dot, in logical pixels, centred in the mark box.
+pub const PLAY_DOT_PX: f32 = 12.0;
 
 /// The playing bars mark's size in CSS pixels: matches [`PLAY_MARK_SLOT_PX`].
 pub const PLAYING_BARS_PX: u16 = 12;
@@ -78,11 +75,15 @@ pub fn playing_bars() -> Element {
 /// logical pixels (design D3).
 pub const PLAY_MARK_GAP_PX: f32 = 6.0;
 
+/// The progress circle's box in logical pixels (user direction 2026-12-07): 12
+/// px, which the circle keeps inside the 18 px mark slot.
+const PROGRESS_RING_PX: f32 = 12.0;
+
 /// The progress circle's geometry in logical pixels (user direction
-/// 2026-12-07): the mark slot's box, a 4.5 px radius so the circle fills the
-/// slot, and the queue row's ring stroke, so the two circles read as one mark.
+/// 2026-12-07): the box above, a 4.5 px radius so the circle fills it, and the
+/// queue row's ring stroke, so the two circles read as one mark.
 const PROGRESS_RING: RingGeometry = RingGeometry {
-    size: PLAY_MARK_SLOT_PX,
+    size: PROGRESS_RING_PX,
     radius: 4.5,
     stroke: 2.5,
 };
@@ -92,10 +93,6 @@ pub const UNPLAYED_TITLE_WEIGHT: f32 = 600.0;
 
 /// A played row's title weight (design D1).
 pub const PLAYED_TITLE_WEIGHT: f32 = 400.0;
-
-/// A played row's thumb opacity (design D1, D2): a layer alpha, which the
-/// renderer paints — no `filter`, which it drops.
-pub const PLAYED_THUMB_OPACITY: f32 = 0.35;
 
 /// The one played-state derivation (design D1): a row is unplayed or played,
 /// and its carried state decides which. Every painter that carries a play
@@ -157,13 +154,11 @@ impl RowPlay {
         }
     }
 
-    /// The title's tone (design D1).
+    /// The title's tone (design D1): the foreground token, played or not. The
+    /// weight tells the two apart.
     #[must_use]
     pub const fn title_tone(self) -> &'static str {
-        match self {
-            Self::Unplayed => ef_var(EfToken::Fg),
-            Self::Played => ef_var(EfToken::Grey1),
-        }
+        ef_var(EfToken::Fg)
     }
 
     /// The title's weight (design D1).
@@ -175,33 +170,10 @@ impl RowPlay {
         }
     }
 
-    /// The subtitle's tone (design D1).
+    /// The subtitle's tone (design D1): the foreground token, played or not.
     #[must_use]
     pub const fn secondary_tone(self) -> &'static str {
-        match self {
-            Self::Unplayed => ef_var(EfToken::Grey2),
-            Self::Played => ef_var(EfToken::Grey1),
-        }
-    }
-
-    /// The trailing text's tone (design D1): `None` on an unplayed row, which
-    /// keeps the painter's own tone.
-    #[must_use]
-    pub const fn trail_tone(self) -> Option<&'static str> {
-        match self {
-            Self::Unplayed => None,
-            Self::Played => Some(ef_var(EfToken::Grey1)),
-        }
-    }
-
-    /// The thumb's opacity (design D1, D2): `None` on an unplayed row, which
-    /// keeps full strength.
-    #[must_use]
-    pub const fn thumb_opacity(self) -> Option<f32> {
-        match self {
-            Self::Unplayed => None,
-            Self::Played => Some(PLAYED_THUMB_OPACITY),
-        }
+        ef_var(EfToken::Fg)
     }
 
     /// The `data-play-mark` value the slot carries (design D1).
@@ -286,30 +258,18 @@ pub struct PlayMarkProps {
 
 /// The play mark (design D1): one `flex-none` slot span, `PLAY_MARK_SLOT_PX`
 /// square, that centres its content and names the state in `data-play-mark`.
-/// An unplayed row paints an 8 px circle; a played row the Lucide check; a row
-/// that carries a resume fraction the progress circle at that fraction; no
+/// An unplayed row paints the unplayed mark; a played row the watched mark; a
+/// row that carries a resume fraction the progress circle at that fraction; no
 /// state the empty slot with no role and no label.
 #[component]
 pub fn PlayMark(props: PlayMarkProps) -> Element {
     let value = props.play.map_or("none", RowPlay::mark_value);
     let label = props.play.map(RowPlay::mark_label);
     let slot_style = format!("width: {PLAY_MARK_SLOT_PX}px; height: {PLAY_MARK_SLOT_PX}px;");
-    let dot_style = format!(
-        "width: {PLAY_DOT_PX}px; height: {PLAY_DOT_PX}px; border-radius: 50%; background: {};",
-        ef_var(EfToken::Green)
-    );
     let content: Element = match (props.progress, props.play) {
         (Some(percent), _) => progress_ring(percent),
-        (None, Some(RowPlay::Unplayed)) => rsx! {
-            span { style: "{dot_style}" }
-        },
-        (None, Some(RowPlay::Played)) => rsx! {
-            Check {
-                size: PLAY_CHECK_PX,
-                color: ef_var(EfToken::Grey1).to_owned(),
-                aria_hidden: true,
-            }
-        },
+        (None, Some(RowPlay::Unplayed)) => unplayed_mark(),
+        (None, Some(RowPlay::Played)) => watched_mark(),
         (None, None) => rsx! {},
     };
     rsx! {
@@ -324,13 +284,65 @@ pub fn PlayMark(props: PlayMarkProps) -> Element {
     }
 }
 
+/// The watched mark (design D1, D2): the foreground ring with a check inside,
+/// in the shared mark box. A card paints the same mark.
+pub fn watched_mark() -> Element {
+    let fg = ef_var(EfToken::Fg);
+    mark_box(rsx! {
+        svg {
+            xmlns: "http://www.w3.org/2000/svg",
+            width: "{PLAY_MARK_SLOT_PX}",
+            height: "{PLAY_MARK_SLOT_PX}",
+            view_box: "0 0 18 18",
+            fill: "none",
+            stroke: "currentColor",
+            style: "color: {fg};",
+            "aria-hidden": "true",
+            circle {
+                cx: "9",
+                cy: "9",
+                r: "8.25",
+                stroke_width: "1.5",
+            }
+            path {
+                d: "M5 9l3 3l5 -6",
+                stroke_width: "1.6",
+            }
+        }
+    })
+}
+
+/// The unplayed mark (design D1, D2): a centred green dot in the shared mark
+/// box. A card paints the same mark.
+pub fn unplayed_mark() -> Element {
+    let green = ef_var(EfToken::Green);
+    mark_box(rsx! {
+        span {
+            style: "width: {PLAY_DOT_PX}px; height: {PLAY_DOT_PX}px; border-radius: 50%; background: {green};",
+        }
+    })
+}
+
+/// The shared mark box (design D1, D2): an 18 px round box filled with the dim
+/// background, which centres `content`.
+fn mark_box(content: Element) -> Element {
+    let dim = ef_var(EfToken::BgDim);
+    rsx! {
+        span {
+            class: "flex flex-none items-center justify-center",
+            style: "width: {PLAY_MARK_SLOT_PX}px; height: {PLAY_MARK_SLOT_PX}px; border-radius: 50%; background: {dim};",
+            {content}
+        }
+    }
+}
+
 /// The progress circle (user direction 2026-12-07): the ring a queue row
-/// paints, at the mark slot's size.
+/// paints, at its own 12 px box, centred in the mark slot.
 fn progress_ring(percent: u8) -> Element {
     rsx! {
         span {
             class: "flex flex-none",
-            style: "width: {PLAY_MARK_SLOT_PX}px; height: {PLAY_MARK_SLOT_PX}px;",
+            style: "width: {PROGRESS_RING_PX}px; height: {PROGRESS_RING_PX}px;",
             "data-progress": "{percent}",
             {ring_svg(PROGRESS_RING, percent_fraction(percent), ef_var(EfToken::Bg2), ef_var(EfToken::Orange), "-rotate-90")}
         }

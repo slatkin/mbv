@@ -26,14 +26,14 @@
 //! - the art thumb, `thumb_width(layout)` — 72 px in the Compact layout and
 //!   96 px in the Large one;
 //! - the title's minimum, `TITLE_MINIMUM_PX` — 200 px;
-//! - the played/unplayed mark place, `PLAY_MARK_SLOT_PX` — 12 px, which keeps
+//! - the played/unplayed mark place, `PLAY_MARK_SLOT_PX` — 18 px, which keeps
 //!   its one place after the columns and never drops with them;
 //! - the two flex gaps either side of the title, `2 × ROW_GAP_PX` — 24 px;
 //!
 //! and then one `ROW_GAP_PX` gap and one column width per shown column. The
 //! Description column fits at its minimum, because it takes the width the
-//! other columns leave. So a Compact row spends 336 px before its first column
-//! (28 + 72 + 200 + 12 + 24) and a Large one 360 px (28 + 96 + 200 + 12 + 24).
+//! other columns leave. So a Compact row spends 342 px before its first column
+//! (28 + 72 + 200 + 18 + 24) and a Large one 366 px (28 + 96 + 200 + 18 + 24).
 //!
 //! The Large layout's thumb is media-shaped, 64 × 96 px for a video item and
 //! 96 × 96 px for an audio one, and the fit is one fit for the whole list: it
@@ -47,7 +47,7 @@
 //! mark's. A tree root row paints the Compact box, so the tree's fit reserves
 //! [`THUMB_WIDTH_PX`] itself.
 
-use super::tree::geometry::{TREE_BANDED_INSET_PX, TREE_INSET_PX};
+use super::tree::geometry::{TREE_INSET_PX, TREE_TRAY_INSET_PX};
 use crate::bridge::frame::list::GuiFactColumn;
 use crate::gui_core::GuiListLayout;
 use crate::window::components::list::host::{
@@ -169,19 +169,19 @@ fn fit_after(base: f32, list_width: f32, columns: &[GuiFactColumn]) -> usize {
     shown
 }
 
-/// How many of `columns` a tree `Root` row `list_width` pixels wide holds
-/// (change `movies-grouped-tree-view` design D5): the fit of
-/// [`fit_fact_columns`] over the root row's own spend before its first column —
-/// the banded inset, the row's right inset, the tree thumb, which is the
-/// Compact box, the title's minimum, the mark place, and the two flex gaps. A
-/// tree with no columns holds none.
+/// How many of `columns` a tree tray row `list_width` pixels wide holds (change
+/// `movies-grouped-tree-view` design D5): the fit of [`fit_fact_columns`] over
+/// the tray row's own spend before its first column — the 40 px tray inset, the
+/// row's right inset, the tree thumb, which is the Compact box, the title's
+/// minimum, the mark place, and the three flex gaps between the mark, the thumb,
+/// the title, and the trail. A tree with no columns holds none.
 #[must_use]
 pub(super) fn fit_tree_fact_columns(list_width: f32, columns: &[GuiFactColumn]) -> usize {
-    let base = TREE_BANDED_INSET_PX
+    let base = TREE_TRAY_INSET_PX
         + TREE_INSET_PX
         + THUMB_WIDTH_PX
         + TITLE_MINIMUM_PX
         + PLAY_MARK_SLOT_PX
-        + 2.0 * ROW_GAP_PX;
+        + 3.0 * ROW_GAP_PX;
     fit_after(base, list_width, columns)
 }

@@ -15,8 +15,8 @@
 //! shared title measure stay the row's, and the title paints at 12 px, weight
 //! 600, in the section rows' sand (design D1). The playing row's bars mark keeps
 //! its slot at the line's leading edge, so a title carries no indent. The line's
-//! trailing end paints the row's mark — the unplayed dot, the shared played
-//! check, or the shared resume circle — beside the duration, which reads at
+//! trailing end paints the row's mark — the shared unplayed or watched mark, or
+//! the shared resume circle — beside the duration, which reads at
 //! `--ef-fg` in tabular figures. The hover controls cover the pair, so the row
 //! keeps its Play and Enqueue actions.
 //!
@@ -55,11 +55,6 @@ use super::source::WorkspaceCells;
 /// `gui-ui-refresh` design D3): the canvas's 12 px, so a title lines up with the
 /// season's header name above it.
 const BLOCK_PADDING_X_PX: f32 = 12.0;
-
-/// The unplayed dot's diameter, in logical pixels (design D3): the canvas's
-/// 7 px, a step under the carousel card's 9 px. It sits in the shared mark slot,
-/// so the duration keeps its place beside the played check and the resume circle.
-const UNPLAYED_DOT_PX: f32 = 7.0;
 
 /// One episode row (design D3): the block's two rows inside the row's box, with
 /// the row's own hooks.
@@ -169,10 +164,10 @@ fn trail(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
     }
 }
 
-/// The row's mark (design D3): the unplayed dot, the shared played check, and
-/// the shared resume circle. The playing row's bars mark stands in its slot at
-/// the title's leading edge, so the trailing slot stays empty and the duration
-/// keeps its place.
+/// The row's mark (design D3): the shared unplayed or watched mark, and the
+/// shared resume circle. The playing row's bars mark stands in its slot at the
+/// title's leading edge, so the trailing slot stays empty and the duration keeps
+/// its place.
 fn mark(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
     let state = paint.row.play.as_ref();
     if paint.row.playing {
@@ -186,30 +181,12 @@ fn mark(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
         };
     }
     match state.map(RowPlay::of_row) {
-        Some(RowPlay::Played) => rsx! {
-            PlayMark { play: Some(RowPlay::Played) }
+        Some(play) => rsx! {
+            PlayMark { play: Some(play) }
         },
-        Some(RowPlay::Unplayed) => unplayed_dot(),
         None => rsx! {
             PlayMark { play: None }
         },
-    }
-}
-
-/// The unplayed dot (design D3): 7 px of `--ef-green` centred in the shared mark
-/// slot, so the duration rests in one place whatever the row's state.
-fn unplayed_dot() -> Element {
-    let dot_style = format!(
-        "width: {UNPLAYED_DOT_PX}px; height: {UNPLAYED_DOT_PX}px; border-radius: 50%; background: {};",
-        ef_var(EfToken::Green)
-    );
-    rsx! {
-        span {
-            class: "flex flex-none items-center justify-center",
-            style: "width: {PLAY_MARK_SLOT_PX}px; height: {PLAY_MARK_SLOT_PX}px;",
-            "data-episode-dot": "",
-            span { style: "{dot_style}" }
-        }
     }
 }
 

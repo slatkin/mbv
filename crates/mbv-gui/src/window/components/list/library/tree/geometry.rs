@@ -35,6 +35,11 @@ pub(in crate::window::components::list) const TREE_INSET_PX: f32 = ROW_PADDING_P
 /// indent, so a root and the well under it start one step in from the band.
 pub(in crate::window::components::list) const TREE_BANDED_INSET_PX: f32 = 30.0;
 
+/// The left inset of an episode row in the tray under a band, in logical
+/// pixels: the play mark at 40 px, the 18 px mark, the 12 px gap, and the title
+/// at 70 px. The tray is a root row with a play state under a band.
+pub(in crate::window::components::list) const TREE_TRAY_INSET_PX: f32 = 40.0;
+
 /// The well's own padding under its last row, in logical pixels (change
 /// `tree-list-visual-hierarchy` design D2, D7): the 4 px of well fill under the
 /// row's line, which the strip keeps the next 4 px of.

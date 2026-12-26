@@ -1534,9 +1534,12 @@ displaces; every marked row fills `--ef-bg3`, kept under the
 pointer too; a hovered row that is neither fills `--ef-bg0`; and an
 ordinary row paints no fill of its own. The frame's `cursor` slot paints
 nothing: only a multi-selection shows as selected, and the hover names the
-row a right-click acts on. A watched row takes the shared played look every row painter takes
-(`RowPlay` and `PlayMark` in `play_mark.rs`): the `--ef-grey1` title at
-weight 400 and the played check mark in its right column, and a hovered
+row a right-click acts on. Every row painter takes the shared played look
+(`RowPlay` and `PlayMark` in `play_mark.rs`). A watched row has a `--ef-fg`
+title at weight 400 and an 18 px watched mark in its right column: a `--ef-fg`
+tick in a `--ef-fg` circle, on a round `--ef-bg-dim` box. An unplayed row has a
+`--ef-fg` title at weight 600 and an 18 px unplayed mark: a 12 px `--ef-green`
+dot centred in a round `--ef-bg-dim` box. The marks do not fade. A hovered
 watched row keeps the primary title. The looks need no focus fact, because the window holds none
 ([ADR 0040](../adr/0040-gui-key-target-follows-the-pointer.md)). The list scrolls natively, and the list's own always-visible scrollbar
 paints over the scroller's right edge (`viewport/scrollbar.rs`).
@@ -1986,30 +1989,19 @@ episode's publish date, the only text a card paints outside the art box.
 derive from — the 148 px art, the 4 px gap, and the 16 px line — so a card is
 168 px with or without a date, and the strip's body never clips it. The line is
 `row_date`'s `day month` text (Emby's `DateCreated`, and a podcast episode's
-publish instant, which its row already trails) in `--ef-grey2` at the episode
+publish instant, which its row already trails) in `--ef-fg` at the episode
 line's 12 px/400 type with tabular
 figures, cut by `Truncate` like every line in the window; a card whose item
 carries neither date paints no line and invents no date. The show title and
-the episode line paint on the still's lower part, in `--ef-fg`, one `Truncate`
-line each, over a scrim: `CARD_SCRIM` names
-the variant, and `Scrim::Gradient` is the default — `linear-gradient(to top,
-#1e2326 0%, rgba(30,35,38,.88) 45%, rgba(30,35,38,0) 100%)` at a 32, 10, 8
-padding, so the band's own fill sits on the art's bottom edge, clears upward
-over the 32 px above the lines, and the still shows above them. The gradient is
-the scrim box's `background`, one tile across its padding box: `to top` puts
-offset 0 on that box's bottom edge, and Blitz keeps each stop's `rgba` alpha
-(blitz-paint 0.3.0-beta.6's `linear_gradient` carries every stop through
-`AbsoluteColor::as_dynamic_color`, the path the hover veil's `linear-gradient`
-takes). `Scrim::Solid` is the other variant — an opaque `--ef-bg-dim` (#1e2326)
-band at a 7, 10, 8 padding, so a still never shows through the text — and a
-reader changes one word to compare the two. A card paints four
-states: an unplayed card a 9 px `--ef-green` dot inside a 2 px
-`--ef-bg-dim` border at the still's top-right corner, a card in progress a 3 px
-`--ef-bg2` track with a #DBBC7F run along the scrim's top edge, a watched card
-both lines in `--ef-grey2` at weight 500 under a 20 px `--ef-bg-dim` circle that
-holds a 12 px grey `Check`, and every card the same 2 px ring. The face's own
-height is the art box's alone, so the ring frames the still and the hover
-scrim's `--summary-card-art-height` covers only the art, never the date line.
+the episode line paint in `--ef-fg`, one `Truncate` line each, on one solid
+`--ef-bg-dim` plate behind both lines. The plate has a 7, 10, 8 padding, so a
+still never shows through the text. The art never fades. An unplayed card shows
+the shared 18 px unplayed mark, and a watched card shows the shared 18 px
+watched mark. Both marks sit 8 px in from the still's top and right edges. A
+card in progress shows a 3 px `--ef-bg2` track with a #DBBC7F run along the
+plate's top edge. A watched card sets its title at weight 400. Every card has
+the same 2 px ring. The face's own height is the art box's alone, so the ring
+frames the still and the date line sits outside it.
 The ring is a
 border on an `inset: 0` span, transparent at rest, so hover, the keyboard's
 focus, and the destination's pick change a colour and shift nothing; a
@@ -2017,6 +2009,8 @@ focus, and the destination's pick change a colour and shift nothing; a
 focus rule selects `:focus`, not `:focus-visible`, because Blitz never matches
 `:focus-visible` (see *Blitz gaps*). The card carries no `row-hover-row`, so the
 shared veil never covers the still and the ring is the whole hover look. The
+card's hover controls sit on round `--ef-bg-dim` buttons, with no layer behind
+them. The
 band paints no mark of its own: the corner's mark and the progress run carry the
 state.
 The composite mounts the three in that order and only there — the list level's
@@ -3187,8 +3181,8 @@ reveal, and the reorder boxes with the paint.
 and Feeds, and a flat list's rows at depth 0. It paints the tree root
 row's style (user request 2026-12-14): square corners, a 14 px inline padding
 (`host.rs`'s `ROW_PADDING_PX`, which the tree's `TREE_INSET_PX` reads), a
-12 px gap, no divider, and the trailing text in the mono 11 px `--ef-grey0`
-meta that a tree root and a tree leaf paint too (`plain_trail`, `trail_tone`).
+12 px gap, no divider, and the trailing text in the mono 11 px `--ef-fg` meta that a tree root and
+a tree leaf paint too (`plain_trail`).
 The flat list, the tree, and the summary panel whose rows are the same rows set
 the one `LIST_TOKENS` from the list base (`list/row.rs`) at their root, so a row
 of any of them rests on `--ef-bg0` and a selected row fills with `--ef-bg2`. The row's
@@ -3211,10 +3205,10 @@ Large layout: 64 × 96 for video and 96 × 96 for audio. A landscape image
 cover-fills the Compact box, a square or portrait image shows whole at the box's
 height, centred, on no fill, with rounded corners, and a Large box always
 cover-fills. A row with no image paints the media kind's `EighthNotes` or
-`MonitorPlay` icon on `--canvas-muted`. A tree root's thumb is the Compact
+`MonitorPlay` icon in `--ef-fg`. A tree root's thumb is the Compact
 72 × 40 box (`tree_row_thumb`), which always cover-fills the image whatever
 shape it was fetched in. The row's resume percent paints in 3 px along the box's
-bottom edge, on `--canvas-thumb-track` under `--canvas-partial`, and no row
+bottom edge, on `--ef-bg2` under `--canvas-partial`, and no row
 paints a progress run under itself. A top-level tree node — a Music collection
 row or a Shows series row — also names its open state (`gui-tree-double-click`
 design D1 to D3). A press on a tree parent row picks it and opens or closes
@@ -3240,9 +3234,9 @@ design D1, D3, D7).
 `branch()` paints the nested parent row — a Music album, a Shows season — as one
 30 px line of the well: the flat colour
 [Branch swatch](../../CONTEXT.md#branch-swatch-gui), the title, and one facts
-line, in the well's fill. The open state reads from the title alone:
-`--canvas-heading` at weight 500 while the row is open and `--canvas-text` at
-400 while it is closed, and the row paints no state mark. The colour comes
+line, in the well's fill. The open state reads from the title
+weight: `--ef-fg` at weight 500 while the row is open, and `--ef-fg` at 400 while
+it is closed. The row paints no state mark. The colour comes
 from the swatch module (`src/window/swatch.rs`) through `swatch_var`: the five
 tokens `--canvas-tree-swatch-1` to `--canvas-tree-swatch-5` cover the first
 five siblings, and the cycle restarts at swatch 2, so orange is never followed
@@ -3268,7 +3262,11 @@ read through `RowHeights::of`, so the gaps reach the scroll and the reveal. A
 leaf whose parent is a branch starts its content 24 px in — the branch's swatch
 and the gap after it — so a branch and its leaves start their text on one line.
 The Playlists tree has no branch level, and the same `leaf()` paints its well
-directly under the open root. A parent row keeps no spacer where a child row
+directly under the open root. The mark leads a leaf row. A podcast episode under
+a show is a 34 px row in the `--ef-bg-dim` tray: its mark, its title, and its
+date at the right end, with no art and no duration. Any other leaf row in the
+tray, such as a grouped movie or home video, also leads with its mark and keeps
+its art. A parent row keeps no spacer where a child row
 stood.
 
 Under the pointer, a Library row reveals the shared `RowHoverActions` part
@@ -3291,8 +3289,8 @@ the pointer. The part
 paints the row's own fill behind it, so it covers the trailing end of a long
 title cleanly, and `Truncate` measures in Rust, so the title does not reflow.
 The hovered row keeps one look across its two boxes: a host that paints a fill
-(`row-hover-row`) carries the pointer veil on its button (`row-hover-face`) and
-on the part's cover while the host is hovered, so the veil does not drop when
+(`row-hover-row`) carries a solid `--ef-bg2` hover fill on its button (`row-hover-face`) and
+on the part's cover while the host is hovered, so the fill does not drop when
 the pointer moves onto a control, and the cover stops above the row's divider
 (the host's `--row-divider`) so its fill does not blank the line.
 Each control calls `stop_propagation` in its `onclick` and `ondoubleclick`,
@@ -3396,7 +3394,9 @@ treats one as an item row for the filter and the open chain, resets the
 swatch, well, and sibling counts on it. A collection row paints through its own
 band painter (`list/library/tree/band.rs`), not the flat row painter: a 32 px
 row above a 2 px gap, with the open-state chevron, the label upper-cased in the
-mono face, and the row's own count directly after the label, and with no art.
+mono face at weight 500, and the row's own count directly after the label. The
+chevron, the label, and the count all use `--ef-fg`, open and closed, so the
+chevron direction alone shows the open state. The row has no art.
 The band paints no rail and no divider. The artist roots inside an open
 collection indent under the band, one step in from the band's text. A `Collection` row drops a pending letter `Heading` before
 it paints, so the last letter of a closed collection never paints above the

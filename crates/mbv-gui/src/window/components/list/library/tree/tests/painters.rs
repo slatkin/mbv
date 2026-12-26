@@ -10,7 +10,8 @@ use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
 use crate::bridge::frame::list::{
-    GuiFactColumn, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowKey, GuiRowRole,
+    GuiFactColumn, GuiHomeRowStateFrame, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowKey,
+    GuiRowRole,
 };
 use crate::bridge::intent::GuiListIntent;
 use crate::window::components::list::host::RowHost;
@@ -452,5 +453,43 @@ fn a_playing_tree_row_paints_playing_bars_in_its_number_cell_or_before_its_title
             .len(),
         1,
         "a playing tree root row paints the playing bars mark before its title"
+    );
+}
+
+/// The painted play mark and title markers of a root row, in document order:
+/// `"mark"` for the play mark, `"title"` for the title.
+fn root_markers(doc: &DioxusDocument) -> Vec<&'static str> {
+    let dom = doc.inner();
+    dom.query_selector_all("[data-play-mark], [data-list-title]")
+        .expect("the selector is valid")
+        .into_iter()
+        .map(|id| {
+            let has_mark = dom
+                .get_node(id)
+                .and_then(|node| node.attr("data-play-mark".into()))
+                .is_some();
+            if has_mark { "mark" } else { "title" }
+        })
+        .collect()
+}
+
+/// Contract (change `tree-list-visual-hierarchy` design D6, episode tray): a
+/// banded root that carries a play state paints its play mark before its title,
+/// and a banded root with no play state paints no play mark.
+#[test]
+fn a_banded_root_with_a_play_state_paints_its_mark_before_its_title() {
+    let mut episode = root_row(WellInset::Banded, "episode-1");
+    episode.play = Some(GuiHomeRowStateFrame::Played);
+    let episode_doc = root_document(episode);
+    assert_eq!(
+        root_markers(&episode_doc),
+        ["mark", "title"],
+        "a banded root with a play state paints its play mark before its title"
+    );
+
+    let plain_doc = root_document(root_row(WellInset::Banded, "show"));
+    assert!(
+        attribute_values(&plain_doc, "data-play-mark").is_empty(),
+        "a banded root with no play state paints no play mark"
     );
 }

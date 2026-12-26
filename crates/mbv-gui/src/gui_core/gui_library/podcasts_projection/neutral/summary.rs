@@ -75,7 +75,7 @@ pub(super) fn frame(app: &App, gui: &GuiClientState, lib_idx: usize) -> Option<G
             episode_row(
                 browse,
                 EpisodeRow {
-                    art: art.clone(),
+                    art: Some(art.clone()),
                     show,
                     episode,
                     key: PodcastRowKey::recent_row(&episode.library_item_id, &episode.episode_id),

@@ -126,7 +126,6 @@
 	--canvas-heading: #e9e1cc; /* the header's heading, active segment, hovered row text, and drag ghost text */
 	--canvas-accent: #a7c080; /* the active row's fill and the Ends-at values */
 	--canvas-partial: #e69875; /* the partial-progress fill */
-	--canvas-thumb-track: rgba(0, 0, 0, 0.55); /* the row thumb's progress track: the shaded edge of the row's art */
 	--canvas-menu: #343f44; /* the row menu's fill */
 	--canvas-menu-border: #475258; /* the row menu's border and its divider */
 	--canvas-menu-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); /* the row menu's lift */
@@ -243,7 +242,7 @@
    changes only its value at the level root. The defaults are the Library's
    values: the Library column's and the expanded subtree's rest fills, the
    selection fill `RowLevel::selection_fill` paints today, no active, hover, or
-   striped fill of its own (a hovered Library row takes the shared hover veil
+   striped fill of its own (a hovered Library row takes a solid Bg2 fill
    instead), and the `--canvas-border` divider the flat row paints. The base's
    own viewport rule is `--list-frame-divider`, the 1 px line over the list's
    first row, and the drag's three values are the insertion line, the ghost
@@ -725,7 +724,9 @@ button[data-control] {
 	--control-ink: var(--ef-red);
 }
 
-/* A tab strip's edge chevron: the glyph alone in the box the strip reserves. */
+/* A tab strip's edge chevron: the glyph alone in the box the strip reserves. The
+   glyph is Fg at full strength, also when the strip cannot scroll that way. The
+   pointer fills it solid Bg2, and the shared veil stays off it. */
 [data-control="icon"][data-control-kind="tabs-chevron"] {
 	--control-width: 24px;
 	--control-height: 44px;
@@ -733,9 +734,22 @@ button[data-control] {
 	--control-radius: 0;
 	--control-fill: none;
 	--control-border: 0;
-	--control-ink: var(--canvas-muted);
+	--control-ink: var(--ef-fg);
 	--control-justify: center;
 	--control-flex: none;
+	--hover-veil: transparent;
+}
+
+[data-control="icon"][data-control-kind="tabs-chevron"]:not(:disabled):hover {
+	--control-fill: var(--ef-bg2);
+}
+
+/* The disabled chevron keeps its Fg ink and full opacity. This selector has
+   specificity 0,3,0, one class above the generic `[data-control]:disabled` rule
+   (0,2,0), so it wins. */
+[data-control="icon"][data-control-kind="tabs-chevron"]:disabled {
+	--control-ink: var(--ef-fg);
+	opacity: 1;
 }
 
 /* The navigation rail's section buttons (change `add-miniview-navigation-rail`,
@@ -817,9 +831,8 @@ button[data-control] {
    current one takes the accent fill around its icon and its name together, in
    the dim ink the navigation rail's current section takes (user request
    2026-12-22, the drawing's *Full tab bar*), so no tab of the strip paints an
-   underline. The current segment takes the selected fill and the heading tone,
-   and every segment after the first draws the divider its neighbour needs. A
-   destination tab's lead icon sits before its label, in the tab's own ink, 8 px
+   underline. A segment is Fg text with no divider, the pointer fills it Bg2, and
+   the current segment is Green with Bg-dim text. A destination tab's lead icon sits before its label, in the tab's own ink, 8 px
    from it (design D2 of `add-miniview-navigation-rail`). */
 [data-control="tab"][data-control-kind="bar"] {
 	--control-height: var(--top-bar-control-height, 34px);
@@ -841,36 +854,46 @@ button[data-control] {
 	--control-ink: var(--canvas-dim);
 }
 
+/* A segment: Fg text on the segmented box, with no divider between segments.
+   The pointer fills it solid Bg2, and the shared veil stays off it. */
 [data-control="tab"][data-control-kind="segment"] {
 	--control-height: 100%;
 	--control-padding: 0 10px;
 	--control-radius: 0;
 	--control-fill: none;
 	--control-border: 0;
-	--control-ink: var(--canvas-muted);
+	--control-ink: var(--ef-fg);
 	--control-font-size: 11px;
+	--hover-veil: transparent;
 }
 
-[data-control="tab"][data-control-kind="segment"][data-control-current] {
-	--control-fill: var(--canvas-selected);
-	--control-ink: var(--canvas-heading);
+[data-control="tab"][data-control-kind="segment"]:hover {
+	--control-fill: var(--ef-bg2);
+}
+
+/* The current segment is a Green fill with Bg-dim text at weight 600. Its corners
+   match the 6 px track. It lists its own `:hover` too, so the Green fill holds
+   under the pointer. */
+[data-control="tab"][data-control-kind="segment"][data-control-current],
+[data-control="tab"][data-control-kind="segment"][data-control-current]:hover {
+	--control-fill: var(--ef-green);
+	--control-ink: var(--ef-bg-dim);
 	--control-font-weight: 600;
-}
-
-[data-control="tab"][data-control-kind="segment"] + [data-control="tab"][data-control-kind="segment"] {
-	border-left: 1px solid var(--canvas-border);
+	--control-radius: 6px;
 }
 
 /* The segmented control's box: the tab strip a consumer composes from segment
    tabs. It is one consumer's own box, so its look lives here rather than in a
-   token. */
+   token. The track is flat Bg-dim with no border and no divider between
+   segments, a user decision that departs from the mockup. */
 [data-control-group="segmented"] {
 	display: flex;
 	align-items: center;
 	flex: none;
 	height: 28px;
-	border: 1px solid var(--canvas-border);
+	border: 0;
 	border-radius: 6px;
+	background: var(--ef-bg-dim);
 	overflow: hidden;
 }
 
@@ -2899,10 +2922,10 @@ button:disabled {
    blanks the line under the row.
 
    A row that paints its own fill (`row-hover-row`: the top-level and nested
-   Library rows) keeps its pointer veil while the pointer rests on the part. The
-   veil is the shared button rule's, and it lands on the row's own button
-   (`row-hover-face`) only while the pointer is over that button, so the host's
-   `:hover` carries it to the button and to the part's cover together: the row
+   Library rows) takes a solid Bg2 fill while the pointer rests on the row or
+   on the part, with no veil. The Library's roots set that fill on
+   `.row-hover-row:hover` (below), so the host's `:hover` carries it to the
+   row's button (`row-hover-face`) and to the part's cover together: the row
    reads as one hovered row, whichever of its two boxes the pointer is on. The
    Workspace table's rows paint no fill, so they take no veil of their own.
 
@@ -2941,6 +2964,37 @@ button:disabled {
 	) !important;
 }
 
+/* The Library rows' pointer look: a hovered row takes solid Bg2 and no veil. The
+   row writes its own `--row-fill` inline, so the fill here needs `!important` to
+   win. Each row's hover control keeps the row's ink, and takes Bg3 under the
+   pointer. */
+[data-library-list] .row-hover-row:hover,
+[data-library-tree] .row-hover-row:hover,
+[data-library-summary] .row-hover-row:hover {
+	--row-fill: var(--ef-bg2) !important;
+	--row-hover-veil: transparent;
+}
+[data-library-list] [data-control="hover-action"],
+[data-library-tree] [data-control="hover-action"],
+[data-library-summary] [data-control="hover-action"] {
+	--control-ink: var(--ef-fg);
+	--hover-veil: transparent;
+}
+[data-library-list] [data-control="hover-action"]:hover,
+[data-library-tree] [data-control="hover-action"]:hover,
+[data-library-summary] [data-control="hover-action"]:hover {
+	--control-fill: var(--ef-bg3);
+}
+
+/* The summary panel's tabs take no veil. Their button paints a transparent
+   background inline, so the solid Bg2 under the pointer needs `!important`. */
+[data-library-summary] [data-summary-tab] {
+	--hover-veil: transparent;
+}
+[data-library-summary] [data-summary-tab]:hover {
+	background: var(--ef-bg2) !important;
+}
+
 /* The Queue rows' hover (gui-component-architecture task 10.2): the level root
    names the resting fill (`--row-fill`), and a resting row names none of its
    own, so the pointer's `:hover` here replaces it with the Queue's hovered
@@ -2977,7 +3031,7 @@ button:disabled {
 
    The card paints no hover fill of its own: it carries no `row-hover-row`, so the
    shared pointer veil never covers the still, and this ring is the whole hover
-   look. The hover controls' own rule below still paints their scrim. */
+   look. The hover controls' own rule below paints their round fills. */
 [data-summary-card] [data-summary-card-ring] {
 	position: absolute;
 	top: 0;
@@ -2993,12 +3047,14 @@ button:disabled {
 	border-color: var(--ef-green);
 }
 
-/* The summary panel Carousel card's hover controls: a translucent scrim
-   centered over the card's art box instead of the list rows' trailing opaque
-   bar. `pointer-events: none` lets a click outside the buttons reach the card
-   face underneath (selecting into the Hero or opening the context menu), while
-   the buttons themselves re-enable `pointer-events: auto` and sit on circular
-   shaded pills so the glyphs read over bright artwork. */
+/* The summary panel Carousel card's hover controls: a row of round controls
+   centred over the card's art box, on no fill of their own, so the art shows at
+   full colour around them. `pointer-events: none` lets a click outside the
+   buttons reach the card face underneath (selecting into the Hero or opening the
+   context menu), while the buttons themselves re-enable `pointer-events: auto`.
+   Each button is a round Bg-dim fill with Fg ink, and it takes solid Bg2 under
+   the pointer. These selectors outrank the Library rules above: the strip has
+   specificity 0,2,0, and the buttons 0,3,0 (0,4,0 under `:hover`). */
 [data-summary-card] .row-hover-actions {
 	top: 0;
 	left: 0;
@@ -3009,7 +3065,7 @@ button:disabled {
 	gap: 8px;
 	padding-inline: 0;
 	border-radius: 3px;
-	background: var(--canvas-modal-scrim);
+	background: none;
 	pointer-events: none;
 }
 [data-summary-card] .row-hover-actions [data-control='hover-action'] {
@@ -3017,8 +3073,11 @@ button:disabled {
 	--control-width: 32px;
 	--control-height: 32px;
 	--control-radius: 9999px;
-	--control-fill: var(--canvas-thumb-track);
-	--control-ink: var(--canvas-heading);
+	--control-fill: var(--ef-bg-dim);
+	--control-ink: var(--ef-fg);
+}
+[data-summary-card] .row-hover-actions [data-control='hover-action']:hover {
+	--control-fill: var(--ef-bg2);
 }
 
 @layer base {

@@ -320,10 +320,8 @@ fn a_tile_row_paints_every_tile_with_its_own_marks_and_acts() {
     let boxes = marked_values(&doc, "data-list-thumb", "style");
     assert_eq!(boxes.len(), 2, "each tile paints one art box: {boxes:?}");
     assert!(
-        boxes[0].contains("width: 192px")
-            && boxes[0].contains("height: 288px")
-            && boxes[0].contains("opacity: 0.35"),
-        "the played video tile's art box is not 192 × 288 px and dimmed: {:?}",
+        boxes[0].contains("width: 192px") && boxes[0].contains("height: 288px"),
+        "the played video tile's art box is not 192 × 288 px: {:?}",
         boxes[0]
     );
     assert!(

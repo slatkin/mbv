@@ -37,7 +37,7 @@ use crate::window::components::play_mark::{PlayCluster, RowPlay, playing_bars};
 use crate::window::components::play_mark::{UNPLAYED_TITLE_WEIGHT, episode_progress};
 use crate::window::components::typed_text::TypedText;
 use crate::window::playhead::{Playhead, ticks_f64};
-use crate::window::theme::canvas_var;
+use crate::window::theme::{EfToken, canvas_var, ef_var};
 use crate::window::truncate::{TextStyle, Truncate};
 
 use super::source::WorkspaceCells;
@@ -225,7 +225,7 @@ fn name_button_for(row: &LevelRow<'_, WorkspaceCells>, playing: bool) -> Element
 /// hide together. An in-progress row paints the progress circle the other lists
 /// paint, at its own fraction, in the mark slot (user direction 2026-12-07); the
 /// playing row paints the mark's empty slot, so its duration stays aligned with
-/// the other rows. A played row's duration is a plain span in the played trail
+/// the other rows. A played row's duration is a plain span in the foreground
 /// tone, because [`TypedText`] paints each segment in its kind's colour and
 /// cannot dim; an unplayed row keeps `TypedText`. A row that carries no play
 /// state keeps the bare duration at the repeat opacity.
@@ -259,10 +259,10 @@ fn duration_trail(row: &LevelRow<'_, WorkspaceCells>, playing: bool) -> Element 
                 .as_ref()
                 .filter(|_| !playing)
                 .and_then(episode_progress);
-            let tone = row_play
-                .trail_tone()
-                .map_or_else(String::new, |tone| format!(" color: {tone};"));
-            let duration_style = format!("font-size: 12px; text-align: right;{tone}");
+            let duration_style = format!(
+                "font-size: 12px; text-align: right; color: {};",
+                ef_var(EfToken::Fg)
+            );
             let duration_text: Element = match row_play {
                 RowPlay::Played => rsx! {
                     "{duration}"

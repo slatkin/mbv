@@ -8,8 +8,7 @@
 //! no art source. Every state carries the media kind: the icon it names is what
 //! this thumb paints without an image, and the media-shaped layout the row
 //! paints in takes its box shape from it. A whole (square or portrait) image
-//! sits on no fill; a landscape image cover-fills the box. A played row's thumb
-//! dims by its layer alpha, never a `filter`, which the renderer drops.
+//! sits on no fill; a landscape image cover-fills the box.
 //!
 //! The Large List layout's rows paint a media-shaped box instead (gui-library-
 //! first-layout design D9): 64 × 96 px for a video item and 96 × 96 px for an
@@ -21,8 +20,6 @@
 //! thumb smaller than the tile beside it (user report 2026-12-20: Thumbnails
 //! tiles shrank and expanded as the list scrolled).
 
-use std::fmt::Write as _;
-
 use dioxus_native::prelude::*;
 
 use crate::art::GuiArtRef;
@@ -30,7 +27,7 @@ use crate::bridge::frame::list::{GuiRowMediaKind, GuiRowThumbFrame};
 use crate::gui_core::GuiListLayout;
 use crate::window::components::art_image::ArtImage;
 use crate::window::icons::{EighthNotes, MonitorPlay};
-use crate::window::theme::canvas_var;
+use crate::window::theme::{EfToken, ef_var};
 
 /// The Compact thumb box's width in logical pixels (design D3), the box a flat
 /// row and a tree root row paint. The row width a flat list fits its Fact
@@ -105,7 +102,6 @@ pub(super) fn row_thumb(
     thumb: Option<&GuiRowThumbFrame>,
     layout: GuiListLayout,
     progress: Option<f32>,
-    opacity: Option<f32>,
 ) -> Option<Element> {
     let thumb = thumb?;
     let media = media_of(thumb);
@@ -114,7 +110,7 @@ pub(super) fn row_thumb(
     // shape, so its image cover-fills the box whatever shape it was fetched in.
     let whole = layout != GuiListLayout::Large
         && matches!(thumb, GuiRowThumbFrame::Image { square: true, .. });
-    Some(paint_thumb(thumb, width, height, whole, progress, opacity))
+    Some(paint_thumb(thumb, width, height, whole, progress))
 }
 
 /// A tree root row's art thumb (change `tree-list-visual-hierarchy` design D2,
@@ -125,7 +121,6 @@ pub(super) fn row_thumb(
 pub(in crate::window::components::list) fn tree_row_thumb(
     thumb: Option<&GuiRowThumbFrame>,
     progress: Option<f32>,
-    opacity: Option<f32>,
 ) -> Option<Element> {
     let thumb = thumb?;
     Some(paint_thumb(
@@ -134,7 +129,6 @@ pub(in crate::window::components::list) fn tree_row_thumb(
         THUMB_HEIGHT_PX,
         false,
         progress,
-        opacity,
     ))
 }
 
@@ -148,19 +142,11 @@ pub(super) fn tile_thumb(
     width: f32,
     height: f32,
     progress: Option<f32>,
-    opacity: Option<f32>,
 ) -> Element {
     // A row with no art thumb has no media kind to shape a box for; the square
     // well is the shape every state of such a tile paints.
     let empty = GuiRowThumbFrame::Loading(GuiRowMediaKind::Audio);
-    paint_thumb(
-        thumb.unwrap_or(&empty),
-        width,
-        height,
-        false,
-        progress,
-        opacity,
-    )
+    paint_thumb(thumb.unwrap_or(&empty), width, height, false, progress)
 }
 
 /// The thumb box at `width` and `height`: the fixed landscape shape a Compact
@@ -173,20 +159,17 @@ fn paint_thumb(
     height: f32,
     whole: bool,
     progress: Option<f32>,
-    opacity: Option<f32>,
 ) -> Element {
     let media = media_of(thumb);
     let box_fill = if whole {
         "transparent".to_owned()
     } else {
-        canvas_var("well")
+        ef_var(EfToken::BgDim).to_owned()
     };
-    let mut box_style = format!(
+    let box_style = format!(
         "width: {width}px; height: {height}px; border-radius: {THUMB_RADIUS_PX}px; background: {box_fill};"
     );
-    if let Some(opacity) = opacity {
-        let _ = write!(box_style, " opacity: {opacity};");
-    }
+    let track = ef_var(EfToken::Bg2);
     let body = match thumb {
         GuiRowThumbFrame::Image { art, .. } if whole => {
             let square_style = format!(
@@ -214,7 +197,7 @@ fn paint_thumb(
                 // edge and the accent fill over it, at the frame's percent.
                 span {
                     class: "absolute",
-                    style: "left: 0; bottom: 0; width: 100%; height: {THUMB_PROGRESS_PX}px; background: var(--canvas-thumb-track);",
+                    style: "left: 0; bottom: 0; width: 100%; height: {THUMB_PROGRESS_PX}px; background: {track};",
                 }
                 span {
                     class: "absolute",
@@ -249,13 +232,13 @@ fn thumb_state(thumb: &GuiRowThumbFrame) -> &'static str {
 }
 
 /// The media kind icon a thumb with no image paints, at `size`: the audio notes
-/// or the video screen, in the muted tone. A level that paints an art box of its
-/// own shape — the summary panel's card — paints the same icon.
+/// or the video screen, in the foreground tone. A level that paints an art box of
+/// its own shape — the summary panel's card — paints the same icon.
 pub(in crate::window::components::list) fn thumb_icon(
     media: GuiRowMediaKind,
     size: u16,
 ) -> Element {
-    let color = canvas_var("muted");
+    let color = ef_var(EfToken::Fg);
     match media {
         GuiRowMediaKind::Audio => rsx! {
             EighthNotes { size, color }

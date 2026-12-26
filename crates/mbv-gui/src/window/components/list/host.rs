@@ -67,7 +67,7 @@ use crate::window::components::tree_row::TREE_ROW_FONT_PX;
 use crate::window::input::f32_from_f64;
 use crate::window::library::LIBRARY_ROW_TITLE_WEIGHT;
 use crate::window::menu_anchor::MenuAnchor;
-use crate::window::theme::{EfToken, canvas_var, ef_var};
+use crate::window::theme::{EfToken, ef_var};
 
 // The shared parts a level's own painter reads: the cell layouts, the hover
 // controls, and the art box's icon.
@@ -235,11 +235,8 @@ fn flat<Extra: RowExtra>(
     let play = row.play.as_ref();
     let row_play = play.map(RowPlay::of_row);
     let (title_css, title_weight) =
-        cells::title(play, &canvas_var("text"), LIBRARY_ROW_TITLE_WEIGHT);
-    let subtitle_tone = row_play.map_or_else(
-        || canvas_var("muted"),
-        |play| play.secondary_tone().to_owned(),
-    );
+        cells::title(play, ef_var(EfToken::Fg), LIBRARY_ROW_TITLE_WEIGHT);
+    let subtitle_tone = ef_var(EfToken::Fg);
     // The title block gives up its flexing while a Description column takes the
     // row's remaining width (gui-library-first-layout design D8): it keeps its
     // own minimum as a basis instead, so the description truly takes the rest.
@@ -260,7 +257,7 @@ fn flat<Extra: RowExtra>(
         &row.cells,
         &title_css,
         title_weight,
-        &subtitle_tone,
+        subtitle_tone,
         title_basis,
         description,
         row.playing,
@@ -272,7 +269,7 @@ fn flat<Extra: RowExtra>(
     // inset below).
     let covered = !row.hover_actions.actions.is_empty();
     let trail = {
-        let tone = trail_tone(row_play);
+        let tone = ef_var(EfToken::Fg);
         let class = trail_class(covered);
         let text_class = if row_play.is_some() {
             trail_class(false)
@@ -286,7 +283,6 @@ fn flat<Extra: RowExtra>(
         row.art.as_ref(),
         row.layout,
         play.and_then(episode_progress).map(f32::from),
-        row_play.and_then(RowPlay::thumb_opacity),
     );
     let extra = row.extra.paint(&row.cells);
     let host_style = match toggle_hover_end(row) {
@@ -530,14 +526,6 @@ pub(super) fn row_fill(state: RowState, nested: bool) -> String {
         RowFill::Rest if nested => "var(--list-row-fill-nested)".to_owned(),
         RowFill::Rest => "var(--list-row-fill)".to_owned(),
     }
-}
-
-/// The trailing text's tone (design D3, D4; change `tree-list-visual-hierarchy`
-/// design D3): the play state's trail tone on a played row, and the tree's meta
-/// grey otherwise, so a flat row's meta and a tree row's read alike.
-pub(super) fn trail_tone(play: Option<RowPlay>) -> &'static str {
-    play.and_then(RowPlay::trail_tone)
-        .unwrap_or(ef_var(EfToken::Grey0))
 }
 
 /// The row's trailing end (design D3, D8): a row that carries a play state

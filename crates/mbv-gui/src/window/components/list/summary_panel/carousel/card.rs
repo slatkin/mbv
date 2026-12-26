@@ -1,27 +1,26 @@
 //! The summary panel Carousel's card (design D2 of `gui-ui-refresh`): the one
 //! still the strip paints, the show title and the episode line on its lower
-//! part, and the scrim under them.
+//! part, and the plate under them.
 //!
 //! The card is the art alone. The still keeps the pre-refresh art box's height
-//! at the card's one width, and the two lines sit on it over [`CARD_SCRIM`] —
-//! the gradient by default, so the still shows above the lines, or the opaque
-//! band the same constant can name. Each line is one [`Truncate`] box
+//! at the card's one width, and the two lines sit on it over a solid plate in
+//! the dim background. Each line is one [`Truncate`] box
 //! at the style the measure reads, so a long name ends in the ellipsis the rest
 //! of the window paints.
 //!
 //! Under the art box, outside it, the card paints one date line: the item's
 //! date added, the only line the card paints off the still. It is the one
 //! [`Truncate`] line the art's lines are, at the watched episode line's type in
-//! `--ef-grey2`, and it paints nothing at all while the item carries no date
+//! `--ef-fg`, and it paints nothing at all while the item carries no date
 //! added — a card never invents a date. [`CARD_HEIGHT_PX`] is the art's height
 //! plus that line and its gap, so every card keeps one height whether it paints
 //! a date or not.
 //!
-//! The card's four states are design D2's: an unplayed card's green dot at the
+//! The card's four states are design D2's: an unplayed card's green mark at the
 //! still's top-right corner, a card in progress's track and yellow run along
-//! the scrim's top edge, a watched card's grey lines and grey check circle, and
+//! the plate's top edge, a watched card's check mark in the same corner, and
 //! the 2 px ring every card carries for the stylesheet to turn green under the
-//! pointer, the keyboard's focus, or the destination's pick. The band paints no
+//! pointer, the keyboard's focus, or the destination's pick. The plate paints no
 //! mark of its own: the corner's mark and the run carry the state.
 //!
 //! A card paints no `ListRow`: its press, double-click, right-press, hover Play
@@ -29,17 +28,14 @@
 //! and its mark and run are the same row's play state, so a card reads and acts
 //! as the panel's List mode row does.
 
-use std::fmt::Write as _;
-
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiListRowFrame, GuiRowKey, GuiRowThumbFrame};
 use crate::window::components::art_image::ArtImage;
 use crate::window::components::list::{RowFill, RowSender, RowState};
 use crate::window::components::play_mark::{
-    PLAY_MARK_GAP_PX, RowPlay, episode_progress, playing_bars,
+    PLAY_MARK_GAP_PX, RowPlay, episode_progress, playing_bars, unplayed_mark, watched_mark,
 };
-use crate::window::icons::Check;
 use crate::window::theme::{EfToken, canvas_var, ef_var};
 use crate::window::truncate::{TextStyle, Truncate};
 
@@ -50,32 +46,13 @@ use super::super::super::host::{self, THUMB_ICON_PX, THUMB_PROGRESS_PX, THUMB_RA
 /// [`CARD_HEIGHT_PX`] adds the date line under it.
 const CARD_ART_HEIGHT_PX: f32 = 148.0;
 
-/// The unplayed dot's diameter, in logical pixels (design D2): 9 px of
-/// `--ef-green` inside the dot's own border, so the mark is 13 px in all.
-const CARD_DOT_PX: f32 = 9.0;
+/// The state mark's inset from the still's top and right edges, in logical
+/// pixels (design D2): the shared 18 px mark sits 8 px in.
+const CARD_MARK_INSET_PX: f32 = 8.0;
 
-/// The mark ring's width, in logical pixels (design D2): the unplayed dot's
-/// `--ef-bg-dim` border and the card's hover ring share it. A border, not a
-/// `box-shadow`, because Blitz has no outer shadow spread.
-const CARD_RING_PX: f32 = 2.0;
-
-/// The unplayed dot's inset from the still's top and right edges, in logical
-/// pixels (design D2).
-const CARD_DOT_INSET_PX: f32 = 10.0;
-
-/// The watched mark's circle, in logical pixels (design D2).
-const CARD_WATCH_PX: f32 = 20.0;
-
-/// The watched mark's check, in CSS pixels (design D2).
-const CARD_WATCH_CHECK_PX: u16 = 12;
-
-/// The watched mark's inset from the still's top and right edges, in logical
-/// pixels (design D2).
-const CARD_WATCH_INSET_PX: f32 = 8.0;
-
-/// The watched card's title weight (design D2): 100 under the unplayed title's,
-/// so a card played through reads as its List mode row does.
-const CARD_WATCHED_TITLE_WEIGHT: f32 = 500.0;
+/// The watched card's title weight (design D2): 400 under the unplayed title's
+/// 600, so a card played through reads as its List mode row does.
+const CARD_WATCHED_TITLE_WEIGHT: f32 = 400.0;
 
 /// The show title's size, in CSS pixels (design D2).
 const CARD_TITLE_FONT_PX: f32 = 13.0;
@@ -122,53 +99,14 @@ fn face_style() -> String {
     )
 }
 
-/// The scrim's box (design D2): the art's bottom edge, inside the card's
-/// bounds, with the two lines one pixel apart.
-const SCRIM_STYLE: &str = concat!(
-    "position: absolute; left: 0; right: 0; bottom: 0; display: flex; ",
-    "flex-direction: column; gap: 1px;",
-);
-
-/// The scrim the card's two lines sit on (design D2), selected by [`CARD_SCRIM`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Scrim {
-    /// The gradient over the art's lower part: the band's own fill at its foot,
-    /// fading to nothing 100% up, so the still shows above the lines.
-    Gradient,
-    /// The opaque band on the art's bottom edge: no transparency, so a still
-    /// never shows through the text.
-    Solid,
-}
-
-/// The scrim's two variants (design D2), the default first: the gradient the
-/// card paints now, and the solid band it painted before.
-const CARD_SCRIMS: [Scrim; 2] = [Scrim::Gradient, Scrim::Solid];
-
-/// The scrim every card paints (design D2): the gradient, so the art shows
-/// through the lines' band. Point it at `CARD_SCRIMS[1]` for the solid band.
-const CARD_SCRIM: Scrim = CARD_SCRIMS[0];
-
-impl Scrim {
-    /// The band's fill and padding (design D2), on top of [`SCRIM_STYLE`]: the
-    /// gradient pads 32, 10, 8, because its top padding is the height it fades
-    /// over, and the opaque band 7, 10, 8.
-    fn style(self) -> String {
-        match self {
-            // `to top` puts offset 0 on the box's bottom edge, so the fill
-            // covers the art's foot and clears upward over the 32 px above the
-            // lines. The last stop is the band's own fill at no alpha, so the
-            // scrim fades the fill and never a black wash.
-            Self::Gradient => concat!(
-                "background: linear-gradient(to top, #1e2326 0%, rgba(30,35,38,.88) 45%, ",
-                "rgba(30,35,38,0) 100%); padding: 32px 10px 8px;"
-            )
-            .to_owned(),
-            Self::Solid => format!(
-                "background: {}; padding: 7px 10px 8px;",
-                ef_var(EfToken::BgDim)
-            ),
-        }
-    }
+/// The plate's box and fill (design D2): the art's bottom edge, inside the
+/// card's bounds, with the two lines one pixel apart on a solid dim band.
+fn plate_style() -> String {
+    format!(
+        "position: absolute; left: 0; right: 0; bottom: 0; display: flex; \
+         flex-direction: column; gap: 1px; background: {}; padding: 7px 10px 8px;",
+        ef_var(EfToken::BgDim)
+    )
 }
 
 /// What every card of one paint shares: the width the track gives them, the
@@ -188,7 +126,6 @@ pub(super) struct CardFacts<'a> {
 /// own press, double-click, right-press, and hover Play/Enqueue.
 pub(super) fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
     let play = row.play.as_ref();
-    let row_play = play.map(RowPlay::of_row);
     let state = RowState {
         fill: if facts.selected == Some(&row.key) {
             RowFill::Selected
@@ -224,11 +161,7 @@ pub(super) fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
          --summary-card-art-height: {CARD_ART_HEIGHT_PX}px;",
         width = facts.width
     );
-    let art = card_art(
-        row,
-        play.and_then(episode_progress).map(f32::from),
-        row_play.and_then(RowPlay::thumb_opacity),
-    );
+    let art = card_art(row, play.and_then(episode_progress).map(f32::from));
     let face_style = face_style();
     // The host stacks the face and the date line (design D2): the face's art
     // height and the line's own add to the card's one height, with no line box
@@ -278,7 +211,7 @@ pub(super) fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
 
 /// The card's date line (user request 2026-12-18): the item's date added as one
 /// [`Truncate`] line under the art box, at the watched episode line's type in
-/// `--ef-grey2` with tabular figures, so a date's digits never shift the line.
+/// `--ef-fg` with tabular figures, so a date's digits never shift the line.
 /// A card whose item holds no date added paints no line at all — it never
 /// invents a date — and keeps its height from [`CARD_HEIGHT_PX`], so one
 /// strip's cards stay aligned.
@@ -293,7 +226,7 @@ fn card_date_line(date_added: Option<&str>) -> Element {
             CARD_EPISODE_FONT_PX,
             CARD_EPISODE_WEIGHT,
             CARD_DATE_LINE_PX,
-            ef_var(EfToken::Grey2),
+            ef_var(EfToken::Fg),
         ),
     );
     rsx! {
@@ -308,26 +241,22 @@ fn card_date_line(date_added: Option<&str>) -> Element {
 }
 
 /// One card's still (design D2): the row's own art state in the card's shape,
-/// the two lines on the art's lower part over [`CARD_SCRIM`], the run along the
-/// scrim's top edge while the item is in progress, and the state's mark at the
+/// the two lines on the art's lower part over the plate, the run along the
+/// plate's top edge while the item is in progress, and the state's mark at the
 /// still's top-right corner — the List rows' thumb states, at the card's
-/// pixels. A card whose art is still loading paints the shared well, so the
-/// card keeps its place.
-fn card_art(row: &GuiListRowFrame, progress: Option<f32>, opacity: Option<f32>) -> Element {
+/// pixels. A card whose art is still loading paints the dim well, so the card
+/// keeps its place.
+fn card_art(row: &GuiListRowFrame, progress: Option<f32>) -> Element {
     let mark = row.play.as_ref().and_then(RowPlay::mark_of_row);
     let box_style = format!(
         "width: 100%; height: {CARD_ART_HEIGHT_PX}px; border-radius: {THUMB_RADIUS_PX}px; \
          background: {};",
-        canvas_var("well"),
+        ef_var(EfToken::BgDim),
     );
-    // The watched look (design D2): both lines take `--ef-grey2` and the title
-    // drops to weight 500; a card not played through keeps `--ef-fg` at 600.
+    // The watched look (design D2): the title drops to weight 400; a card not
+    // played through keeps weight 600. Both lines paint the foreground token.
     let watched = mark == Some(RowPlay::Played);
-    let line_tone = if watched {
-        ef_var(EfToken::Grey2)
-    } else {
-        ef_var(EfToken::Fg)
-    };
+    let line_tone = ef_var(EfToken::Fg);
     let title_weight = if watched {
         CARD_WATCHED_TITLE_WEIGHT
     } else {
@@ -345,7 +274,7 @@ fn card_art(row: &GuiListRowFrame, progress: Option<f32>, opacity: Option<f32>) 
         CARD_EPISODE_LINE_PX,
         line_tone,
     );
-    let scrim_style = format!("{SCRIM_STYLE} {}", CARD_SCRIM.style());
+    let plate = plate_style();
     let run = progress.map(card_run);
     let episode = row
         .cells
@@ -401,9 +330,9 @@ fn card_art(row: &GuiListRowFrame, progress: Option<f32>, opacity: Option<f32>) 
             class: "relative flex flex-none items-center justify-center overflow-hidden",
             style: "{box_style}",
             "data-summary-card-art": "",
-            {card_media(row, opacity)}
+            {card_media(row)}
             span {
-                style: "{scrim_style}",
+                style: "{plate}",
                 {run}
                 {title_line}
                 {episode}
@@ -413,20 +342,14 @@ fn card_art(row: &GuiListRowFrame, progress: Option<f32>, opacity: Option<f32>) 
     }
 }
 
-/// One card's art (design D2): the row's own image, the media kind's icon, or
-/// the shared well a card whose art is still loading keeps its place over,
-/// centred in the card's box and dimmed on a row played through.
-fn card_media(row: &GuiListRowFrame, opacity: Option<f32>) -> Element {
-    // The played row's dimming is the art's own layer, so the lines on the
-    // scrim keep their ink: the mark states the fact, the still shows it.
-    let mut style = concat!(
+/// One card's art (design D2): the row's own image or the media kind's icon,
+/// centred in the card's box. A card whose art is still loading paints no
+/// art, so the dim well behind it keeps the card's place.
+fn card_media(row: &GuiListRowFrame) -> Element {
+    let style = concat!(
         "width: 100%; height: 100%; display: flex; align-items: center; ",
         "justify-content: center;"
-    )
-    .to_owned();
-    if let Some(opacity) = opacity {
-        let _ = write!(style, " opacity: {opacity};");
-    }
+    );
     let body = match row.art.as_ref() {
         Some(GuiRowThumbFrame::Image { art, .. }) => rsx! {
             ArtImage {
@@ -450,7 +373,7 @@ fn card_media(row: &GuiListRowFrame, opacity: Option<f32>) -> Element {
 }
 
 /// The card's in-progress run (design D2): the `--ef-bg2` track along the
-/// scrim's top edge, and the yellow run at the progress percent over it. The
+/// plate's top edge, and the yellow run at the progress percent over it. The
 /// run stands where a mark would, as the List rows' own resume run does.
 fn card_run(progress: f32) -> Element {
     let track_style = format!(
@@ -474,49 +397,27 @@ fn card_run(progress: f32) -> Element {
     }
 }
 
-/// The card's own mark (design D2): the unplayed dot, the watched circle with
-/// its check, and nothing while the scrim's run carries the progress. The mark
-/// sits at the still's top-right corner, over the art.
+/// The card's own mark (design D2): the shared unplayed or watched mark at the
+/// still's top-right corner, and nothing while the plate's run carries the
+/// progress.
 fn card_mark(mark: Option<RowPlay>) -> Element {
+    let inset =
+        format!("position: absolute; top: {CARD_MARK_INSET_PX}px; right: {CARD_MARK_INSET_PX}px;");
     match mark {
-        Some(RowPlay::Unplayed) => {
-            // 9 px of `--ef-green` inside a 2 px `--ef-bg-dim` border: 13 px in
-            // all, 10 px in from the still's top and right edges.
-            let style = format!(
-                "position: absolute; top: {CARD_DOT_INSET_PX}px; right: {CARD_DOT_INSET_PX}px; \
-                 width: {dot}px; height: {dot}px; box-sizing: border-box; \
-                 border: {CARD_RING_PX}px solid {border}; border-radius: 50%; background: {fill};",
-                dot = CARD_DOT_PX + 2.0 * CARD_RING_PX,
-                border = ef_var(EfToken::BgDim),
-                fill = ef_var(EfToken::Green),
-            );
-            rsx! {
-                span {
-                    style: "{style}",
-                    "data-summary-card-mark": "unplayed",
-                }
+        Some(RowPlay::Unplayed) => rsx! {
+            span {
+                style: "{inset}",
+                "data-summary-card-mark": "unplayed",
+                {unplayed_mark()}
             }
-        }
-        Some(RowPlay::Played) => {
-            let style = format!(
-                "position: absolute; top: {CARD_WATCH_INSET_PX}px; \
-                 right: {CARD_WATCH_INSET_PX}px; width: {CARD_WATCH_PX}px; \
-                 height: {CARD_WATCH_PX}px; border-radius: 50%; background: {}; display: flex; \
-                 align-items: center; justify-content: center;",
-                ef_var(EfToken::BgDim),
-            );
-            rsx! {
-                span {
-                    style: "{style}",
-                    "data-summary-card-mark": "watched",
-                    Check {
-                        size: CARD_WATCH_CHECK_PX,
-                        color: ef_var(EfToken::Grey2).to_owned(),
-                        aria_hidden: true,
-                    }
-                }
+        },
+        Some(RowPlay::Played) => rsx! {
+            span {
+                style: "{inset}",
+                "data-summary-card-mark": "watched",
+                {watched_mark()}
             }
-        }
+        },
         None => rsx! {},
     }
 }

@@ -6,7 +6,7 @@
 //! that one line, so a branch reads as one chip in the well.
 //!
 //! The open state reads from the title alone: an open branch paints
-//! `--canvas-heading` at weight 500, a closed one `--canvas-text` at 400, and
+//! the foreground token at weight 500, a closed one `--canvas-text` at 400, and
 //! the row paints no chevron of its own. No rail, no divider, and no line sits
 //! anywhere on the row: depth reads from the well the row sits in and the inset
 //! it starts at, never from a guide.
@@ -125,7 +125,11 @@ pub(super) fn branch(paint: &LevelRow<'_, TreeExtra>) -> Element {
 
     // The title's look (design D7): the open state is the tone and the weight
     // alone. A branch carries no play state.
-    let title_tone = canvas_var(if open { "heading" } else { "text" });
+    let title_tone = if open {
+        ef_var(EfToken::Fg).to_owned()
+    } else {
+        canvas_var("text")
+    };
     let title_weight = if open {
         OPEN_TITLE_WEIGHT
     } else {
@@ -134,14 +138,14 @@ pub(super) fn branch(paint: &LevelRow<'_, TreeExtra>) -> Element {
     let title_css = format!("color: {title_tone}; font-weight: {title_weight};");
 
     // The facts (design D2, D7): the row's one facts line at the row's right
-    // end, in the well's mono grey, and it steps aside for the row's hover
+    // end, in the foreground token, and it steps aside for the row's hover
     // control as every row's trailing text does. The title keeps priority over
     // it, so the line is cut with an ellipsis at the width it is given.
     let facts = facts_line(&row.cells, open);
     let facts_class = trail_class(paints_actions(&row.hover_actions));
     let facts_style = format!(
         "font-size: {FACTS_FONT_PX}px; color: {}; {FACTS_FLEX_CSS}",
-        ef_var(EfToken::Grey0)
+        ef_var(EfToken::Fg)
     );
 
     let press = handlers.press;

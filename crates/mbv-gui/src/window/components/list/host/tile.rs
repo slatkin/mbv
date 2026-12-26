@@ -12,7 +12,7 @@
 //! Everything else is the row's own, because every tile is a row of the level's
 //! model: the fill the base's [`row_fill`] picks, the three acts the host built
 //! for the tile's key, the hover controls the host built for it, the played look
-//! and the art's opacity through [`RowPlay`], the played or unplayed mark, and
+//! and the played look through [`RowPlay`], the played or unplayed mark, and
 //! the resume run the art box paints along its bottom edge. A tile starts no
 //! drag: a level that paints tile rows passes no sink to its row build, so no
 //! row box exists to resolve a drop against.
@@ -25,7 +25,7 @@ use crate::window::components::play_mark::{
 };
 use crate::window::components::tree_row::TREE_ROW_FONT_PX;
 use crate::window::library::LIBRARY_ROW_TITLE_WEIGHT;
-use crate::window::theme::canvas_var;
+use crate::window::theme::{EfToken, ef_var};
 use crate::window::truncate::{TextStyle, Truncate};
 
 use super::cells;
@@ -42,11 +42,10 @@ const TILE_TITLE_INSET_PX: f32 = 2.0;
 pub(super) fn tile<Extra: RowExtra>(paint: &LevelRow<'_, Extra>, tile_box: TileBox) -> Element {
     let row = paint.row;
     let play = row.play.as_ref();
-    let row_play = play.map(RowPlay::of_row);
     // The title's played look: the tone and weight `RowPlay` derives, as the
     // flat row's title block paints them.
     let (title_tone, title_weight) =
-        cells::title(play, &canvas_var("text"), LIBRARY_ROW_TITLE_WEIGHT);
+        cells::title(play, ef_var(EfToken::Fg), LIBRARY_ROW_TITLE_WEIGHT);
     let title_css = format!("color: {title_tone}; font-weight: {title_weight};");
     let fill = row_fill(paint.state, false);
     let face_style = format!(
@@ -63,7 +62,6 @@ pub(super) fn tile<Extra: RowExtra>(paint: &LevelRow<'_, Extra>, tile_box: TileB
         tile_box.width,
         tile_box.art_height,
         play.and_then(episode_progress).map(f32::from),
-        row_play.and_then(RowPlay::thumb_opacity),
     );
     let mark = play.and_then(RowPlay::mark_of_row);
     let actions = paint.actions.clone();

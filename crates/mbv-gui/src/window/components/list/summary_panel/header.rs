@@ -175,7 +175,7 @@ fn tab_control(tab: &GuiSummaryTabFrame, send: Callback<GuiSummaryAct>) -> Eleme
     let tone = if tab.active {
         ef_var(EfToken::Green)
     } else {
-        ef_var(EfToken::Grey1)
+        ef_var(EfToken::Fg)
     };
     let label_style = format!(
         "font-family: var(--font-mono); font-size: {TAB_LABEL_FONT_PX}px; \
@@ -184,8 +184,8 @@ fn tab_control(tab: &GuiSummaryTabFrame, send: Callback<GuiSummaryAct>) -> Eleme
     );
     let count_style = format!(
         "font-family: var(--font-mono); font-size: {TAB_COUNT_FONT_PX}px; \
-         letter-spacing: 0; font-variant-numeric: tabular-nums; color: {};",
-        ef_var(EfToken::Grey0)
+         font-weight: 400; letter-spacing: 0; font-variant-numeric: tabular-nums; color: {};",
+        ef_var(EfToken::Fg)
     );
     rsx! {
         button {

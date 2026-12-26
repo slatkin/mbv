@@ -20,8 +20,8 @@
 //! rather than over the button, so a hovered leaf keeps the veil it always had.
 //!
 //! The row's play look comes from [`RowPlay`]: a row that carries a play state
-//! paints the one trailing cluster the hover controls hide together, and a row
-//! that carries none paints the bare duration in the tree's mono grey.
+//! leads with its play mark, and its trailing text stands alone at the end. A
+//! row that carries none paints the bare duration in the foreground token.
 //!
 //! The tree level paints the row through its sealed `paint_row` hook, so the
 //! shared row host carries no tree look.
@@ -30,12 +30,12 @@ use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiRowCellsFrame, GuiRowKey};
 use crate::window::components::list::host::{
-    cluster, face_class, leaf_title, paints_actions, plain_trail, row_fill, row_host_style,
-    row_markers, title, trail_class, trail_tone,
+    face_class, leaf_title, paints_actions, plain_trail, row_fill, row_host_style, row_markers,
+    title, trail_class,
 };
 use crate::window::components::list::row::LevelRow;
 use crate::window::components::list::{ListRow, RowExtra};
-use crate::window::components::play_mark::{RowPlay, playing_bars};
+use crate::window::components::play_mark::{PlayMark, RowPlay, episode_progress, playing_bars};
 use crate::window::components::tree_row::{LEAF_ROW_FONT_PX, LEAF_ROW_FONT_WEIGHT};
 use crate::window::theme::{EfToken, canvas_var, ef_var};
 
@@ -112,20 +112,22 @@ pub(super) fn leaf(paint: &LevelRow<'_, TreeExtra>) -> Element {
     // and weight and the cluster's class. A row that carries no play state
     // paints the text tone at the leaf label's own weight.
     let play = row.play.as_ref();
-    let row_play = play.map(RowPlay::of_row);
     let (title_css, title_weight) = title(play, &canvas_var("text"), LEAF_ROW_FONT_WEIGHT);
     let class = trail_class(paints_actions(&row.hover_actions));
-    let text_class = if row_play.is_some() {
-        trail_class(false)
-    } else {
-        class
-    };
 
-    // The duration (design D2, D3, D7): the tree's mono grey at rest, and the
-    // play state's own trail tone on a row that carries one.
-    let tone = trail_tone(row_play);
-    let trail = plain_trail(row.cells.trailing.as_ref(), tone, text_class)
-        .and_then(|text| cluster(row_play, row_play, class, Some(text)));
+    // The play mark (design D7): a row that carries a play state leads with its
+    // mark, before the index. An in-progress episode shows its progress as the
+    // mark's ring, because a leaf paints no art thumb to carry it.
+    let lead = play.is_some().then(|| {
+        let mark = play.and_then(RowPlay::mark_of_row);
+        let progress = play.and_then(episode_progress);
+        rsx! { PlayMark { play: mark, progress } }
+    });
+
+    // The duration (design D2, D3, D7): the foreground tone on every row. On a
+    // row with a play state it stands alone at the end, since the mark leads.
+    let tone = ef_var(EfToken::Fg);
+    let trail = plain_trail(row.cells.trailing.as_ref(), tone, class);
 
     let index = index_cell(&row.cells, row.playing);
     let title = leaf_title(&row.cells, &title_css, title_weight, play.is_some());
@@ -152,6 +154,9 @@ pub(super) fn leaf(paint: &LevelRow<'_, TreeExtra>) -> Element {
                         oncontextmenu: move |event: MouseEvent| context.call(event),
                         onmounted: move |event: Event<MountedData>| reveal.set(Some(event)),
                         ..row_markers(row, state),
+                        if let Some(lead) = lead {
+                            {lead}
+                        }
                         {index}
                         {title}
                         if let Some(trail) = trail {
@@ -166,8 +171,8 @@ pub(super) fn leaf(paint: &LevelRow<'_, TreeExtra>) -> Element {
     }
 }
 
-/// The leaf's own index cell (design D2, D7): the row's number in the tree's mono
-/// grey, at the well's 18 px place and left-aligned, or the animated playing
+/// The leaf's own index cell (design D2, D7): the row's number in the foreground
+/// token, at the well's 18 px place and left-aligned, or the animated playing
 /// mark in its place while the row is playing. A leaf without a number (such as
 /// a playlist item) paints the playing mark at the title's leading edge while
 /// playing and no cell otherwise.
@@ -175,7 +180,7 @@ fn index_cell(cells: &GuiRowCellsFrame, playing: bool) -> Option<Element> {
     if let Some(number) = cells.number.as_ref().filter(|number| !number.is_empty()) {
         let style = format!(
             "width: {INDEX_CELL_PX}px; font-size: {INDEX_FONT_PX}px; color: {};",
-            ef_var(EfToken::Grey0)
+            ef_var(EfToken::Fg)
         );
         let content = if playing {
             playing_bars()

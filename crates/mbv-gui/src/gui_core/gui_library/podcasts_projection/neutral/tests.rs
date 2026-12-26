@@ -9,12 +9,12 @@
 //! runs.
 
 use super::*;
-use crate::art::{art_url, card_path};
 use crate::bridge::frame::hero::GuiHeroMetaFrame;
 use crate::bridge::frame::library::{GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame};
-use crate::bridge::frame::list::{GuiRowMediaKind, GuiRowThumbFrame};
+use crate::bridge::frame::list::GuiRowThumbFrame;
 use crate::gui_core::GuiDestinationKind;
 use crate::gui_core::GuiPodcastEpisodeId;
+use crate::gui_core::gui_library::artwork::{catalog_show_row_source, row_art};
 use crate::gui_core::gui_library::launch::destinations::destination_identity;
 use crate::gui_core::gui_library::list_layout::{GuiListLayout, summary_row_layout};
 use crate::gui_core::test_support::{gui_podcast_select, stub_gui_state, with_stub_gui};
@@ -424,49 +424,11 @@ fn a_show_band_counts_the_cached_episodes_or_else_the_catalogs_count() {
     );
 }
 
-/// Contract (gui-delineated-rows design D4, D5): an episode row shows the
-/// parent show's cover through the compact Service-scoped row key, under the
-/// audio media kind a show whose cover never lands falls back to.
+/// Contract (design D5, D4): a band names its show, so its episode rows paint no
+/// art, while every `Recent` card paints the art the per-row build read for its
+/// show. Each band keeps its children's keys and order.
 #[test]
-fn an_episode_row_shows_the_parent_shows_cover() {
-    let _guard = TestStateDirGuard::new();
-    let mut app = podcast_app();
-    let server = app
-        .audiobookshelf_server_url()
-        .expect("the app names its Audiobookshelf server");
-    let key = abs_row_cache_key(&server, "show-b", 0, RowSize::Compact);
-    app.seed_card_image_for_test(
-        key.clone(),
-        image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
-            72,
-            72,
-            image::Rgba([20, 40, 60, 255]),
-        )),
-    );
-
-    let rows = tree_rows_of(&app);
-    let art = tree_row(&rows, &show_band_key("show-b", "b-new"))
-        .art
-        .clone();
-
-    assert_eq!(
-        art,
-        Some(GuiRowThumbFrame::Image {
-            art: crate::art::GuiArtRef::Image {
-                src: art_url(&card_path(&key)),
-            },
-            square: true,
-            media: GuiRowMediaKind::Audio,
-        })
-    );
-}
-
-/// Contract (design D5): one art read serves a whole show, so every episode row
-/// under the show's band and every `Recent` card of that show paints the art the
-/// per-row build read for that show, and each band keeps its children's keys and
-/// order.
-#[test]
-fn a_shows_art_serves_every_row_of_that_show() {
+fn a_band_row_paints_no_art_and_a_card_paints_its_show_art() {
     let _guard = TestStateDirGuard::new();
     let mut app = podcast_tree_app();
     seed_show_images(&mut app);
@@ -475,21 +437,19 @@ fn a_shows_art_serves_every_row_of_that_show() {
     let section = section_of(&mut app);
     let panel = section.summary.as_ref().expect("the Podcasts panel paints");
     let layout = summary_row_layout(panel.mode);
-    let a_band = Some(show_thumb(&show_art(&app, "show-a", None)));
-    let b_band = Some(show_thumb(&show_art(&app, "show-b", None)));
     let a_card = Some(show_thumb(&show_art(&app, "show-a", layout)));
     let b_card = Some(show_thumb(&show_art(&app, "show-b", layout)));
 
     assert_eq!(
         episode_thumbs(&section.list.rows),
         [
-            (show_band_key("show-a", "a-3d"), a_band.clone()),
-            (show_band_key("show-a", "a-10d"), a_band.clone()),
-            (show_band_key("show-a", "a-20d"), a_band.clone()),
-            (show_band_key("show-a", "a-undated"), a_band),
-            (show_band_key("show-b", "b-finished"), b_band),
+            (show_band_key("show-a", "a-3d"), None),
+            (show_band_key("show-a", "a-10d"), None),
+            (show_band_key("show-a", "a-20d"), None),
+            (show_band_key("show-a", "a-undated"), None),
+            (show_band_key("show-b", "b-finished"), None),
         ],
-        "every episode row of a band paints the band's show art, in the band's order"
+        "every episode row of a band paints no art, in the band's order"
     );
     assert_eq!(
         episode_thumbs(&panel.rows),
@@ -676,7 +636,7 @@ fn the_card_row_carries_each_services_own_date() {
     let podcast_card = episode_row(
         &state,
         EpisodeRow {
-            art: GuiRowArt::NoSource,
+            art: Some(GuiRowArt::NoSource),
             show: None,
             episode: &episode,
             key: "card".into(),

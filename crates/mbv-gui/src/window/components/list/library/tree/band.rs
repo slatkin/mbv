@@ -18,10 +18,9 @@
 //!
 //! Every fact the row paints is data: the neutral row the core minted and the
 //! window's row state. The band paints no rail, no swatch, and no divider. The
-//! fill names the host's `--row-fill`, as every row's does, and the row button
-//! carries it too: the button is the box the shared hover veil is painted on,
-//! so the fill sits there, under the box rather than over it, and a hovered
-//! band shows the veil across its whole box.
+//! host sets `--row-fill` to the band's fill, and the row button reads that
+//! custom property, so the stylesheet's hover can change the whole band's fill
+//! in one place.
 //!
 //! The tree level paints the row through its sealed `paint_row` hook, so the
 //! shared row host carries no tree look.
@@ -48,14 +47,23 @@ const BAND_GAP_TOP_PX: f32 = 2.0;
 /// height less the gap above it.
 const BAND_BOX_PX: f32 = TREE_BAND_ROW_HEIGHT - BAND_GAP_TOP_PX;
 
-/// The chevron's glyph size, in CSS pixels (design D4): the brief's 12 px mark.
-const CHEVRON_PX: u16 = 12;
+/// The chevron's box, in CSS pixels: the 12 px slot the label starts after, so
+/// the label does not move when the glyph is larger.
+const CHEVRON_BOX_PX: u16 = 12;
+
+/// The chevron glyph's size, in CSS pixels: a 16 px Lucide glyph, which paints
+/// a 4 by 8 px chevron. It overflows the 12 px box and is centred in it.
+const CHEVRON_PX: u16 = 16;
+
+/// The chevron's stroke width in Lucide units: 2.4 units at 16 px paint 1.6 px.
+const CHEVRON_STROKE: f32 = 2.4;
 
 /// The label's font size, in CSS pixels (design D4): the canvas's 14 px caps.
 const LABEL_FONT_PX: f32 = 14.0;
 
-/// The label's weight (design D4): the brief's regular band label.
-const LABEL_WEIGHT: f32 = 400.0;
+/// The label's weight (design D4): the mockup's medium band label, the same
+/// weight open and closed.
+const LABEL_WEIGHT: f32 = 500.0;
 
 /// The label's letter spacing, in em (design D4): the brief's 0.14 em, the
 /// same tracking the app's heading face carries.
@@ -99,13 +107,10 @@ fn band_boxes(fill: &str) -> BandBoxes {
     // hover controls anchor in, so a control at its trailing end stops at the
     // button's trailing end.
     let face = FACE_BOX.to_owned();
-    // The button box (design D4): the band's own fill, carried by the button
-    // itself rather than by the box under it, so the shared hover veil keeps
-    // showing over the whole band (the stylesheet paints it on the row button)
-    // while the band still paints raised. No divider, no rail.
-    let button = format!(
-        "height: 100%; box-sizing: border-box; padding: 0; border: 0; border-radius: 0; text-align: left; cursor: pointer; background: {fill};"
-    );
+    // The button box (design D4): the band's fill, read from the host's
+    // `--row-fill`, so the stylesheet's hover can change the fill of the whole
+    // band in one place. No divider, no rail.
+    let button = "height: 100%; box-sizing: border-box; padding: 0; border: 0; border-radius: 0; text-align: left; cursor: pointer; background: var(--row-fill);".to_owned();
     BandBoxes {
         strip,
         host,
@@ -138,14 +143,10 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
         "height: {BAND_BOX_PX}px; width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: {TREE_GAP_PX}px; padding: 0 {TREE_INSET_PX}px;"
     );
 
-    // The label and the chevron (design D3, D4): an open band paints the green
-    // tone on both, and a closed band the label's rest tone beside the count's
-    // muted chevron.
-    let (tone, chevron_tone) = if open {
-        (ef_var(EfToken::Green), ef_var(EfToken::Green))
-    } else {
-        (ef_var(EfToken::Grey1), ef_var(EfToken::Grey0))
-    };
+    // The label and the chevron (design D3, D4): the foreground token, open or
+    // closed. The open state shows in the chevron's direction alone.
+    let tone = ef_var(EfToken::Fg);
+    let chevron_tone = ef_var(EfToken::Fg);
     // The label is the row's title upper-cased in Rust (design D4), so the cut
     // measures the text the band paints, over the style the measure reads.
     let label = row.cells.title.to_uppercase();
@@ -170,22 +171,25 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
         .filter(|trailing| !trailing.text.is_empty())
         .map(|trailing| trailing.text.clone());
     let count_css = format!(
-        "font-family: var(--font-mono); font-size: {COUNT_FONT_PX}px; letter-spacing: 0; \
+        "font-family: var(--font-mono); font-size: {COUNT_FONT_PX}px; font-weight: 400; letter-spacing: 0; \
          font-variant-numeric: tabular-nums; color: {};",
-        ef_var(EfToken::Grey0)
+        ef_var(EfToken::Fg)
     );
 
     let (glyph, mark) = if open {
         (
-            rsx! { ChevronDown { size: CHEVRON_PX, color: chevron_tone } },
+            rsx! { ChevronDown { size: CHEVRON_PX, color: chevron_tone, class: "flex-none", stroke_width: CHEVRON_STROKE } },
             "chevron-down",
         )
     } else {
         (
-            rsx! { ChevronRight { size: CHEVRON_PX, color: chevron_tone } },
+            rsx! { ChevronRight { size: CHEVRON_PX, color: chevron_tone, class: "flex-none", stroke_width: CHEVRON_STROKE } },
             "chevron-right",
         )
     };
+    let chevron_box = format!(
+        "width: {CHEVRON_BOX_PX}px; height: {CHEVRON_BOX_PX}px; flex: none; display: flex; align-items: center; justify-content: center; overflow: visible;"
+    );
 
     let press = handlers.press;
     let double = handlers.double;
@@ -214,7 +218,7 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
                             style: "{box_style}",
                             span {
                                 class: "flex-none",
-                                style: "display: flex; align-items: center;",
+                                style: "{chevron_box}",
                                 "data-band-chevron": "{mark}",
                                 {glyph}
                             }
