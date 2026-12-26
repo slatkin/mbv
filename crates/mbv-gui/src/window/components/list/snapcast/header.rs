@@ -36,7 +36,7 @@ pub(super) fn screen_header(
     rsx! {
         div {
             class: "flex flex-none items-center",
-            style: "gap: 12px; padding: 18px 28px 14px;",
+            style: "gap: 12px; padding: 8px 28px;",
             "data-snapcast-header": "",
             ServiceMarkIcon { mark: ServiceMark::Snapcast, size: 26 }
             h1 {

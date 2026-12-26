@@ -49,7 +49,7 @@ use super::rows::filter_match;
 /// The heading band's wrapper: the band at the list column's own padding, whose
 /// left inset is the rows' own 8 px text inset, so the heading starts on the
 /// rows' line.
-const BAND_STYLE: &str = "padding: 14px 16px 10px 8px;";
+const BAND_STYLE: &str = "padding: 6px 16px 6px 8px;";
 
 /// The filter field's hooks: the frame's hover hook and the input's own hook.
 fn filter_attrs() -> Vec<Attribute> {

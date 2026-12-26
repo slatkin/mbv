@@ -17,7 +17,7 @@ use crate::window::components::control::pill::{Pill, PillTone};
 
 /// The band's wrapper: the column's own padding, so the pills stand on the
 /// header band's line and the list below them keeps its rule.
-const BAND_STYLE: &str = "padding: 12px 16px 0 8px;";
+const BAND_STYLE: &str = "padding: 5px 16px 5px 8px;";
 
 /// The word the band paints over a catalog that cannot present a book list.
 const PLACEHOLDER_STYLE: &str = "padding: 8px 0 10px; font-size: 13px; color: var(--canvas-muted);";

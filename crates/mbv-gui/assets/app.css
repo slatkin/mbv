@@ -1546,7 +1546,7 @@ button[data-control] {
    window's one 14 px heading run, and the selection label beside the controls is
    the canvas's mono detail line. */
 [data-bar="list-header"] {
-	/* The line leaves 2 px above and below its 28 px controls. */
+	/* The line leaves 6 px above and below its 28 px controls. */
 	--bar-height: 32px;
 	--dropdown-height: 28px;
 	/* The heading's container (`library_list_header.rs`) owns the line's 8 px
@@ -3510,10 +3510,17 @@ button:disabled {
 	flex-direction: row;
 	align-items: center;
 	gap: 8px;
-	padding: 8px 12px;
+	padding: 4px 12px;
 	border-bottom: 1px solid var(--reader-rule);
 	background: var(--reader-surface);
 	color: var(--reader-ink);
+}
+
+/* The toolbar's title and page position are two 17 px lines, so the toolbar
+   stays within the 44 px bar limit. */
+.reader-toolbar p {
+	margin: 0;
+	line-height: 17px;
 }
 
 /* A page whose rasterized pixels are the zoom's own size centres in the box
