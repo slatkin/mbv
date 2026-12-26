@@ -883,7 +883,8 @@ button[data-control] {
 /* The segmented control's box: the tab strip a consumer composes from segment
    tabs. It is one consumer's own box, so its look lives here rather than in a
    token. The track is Bg-dim with no divider, in the filter field's own border
-   and corner, so the toggles and the field read as one family. It is 20 px high, so a 32 px band shows 6 px above and below it. */
+   and corner, so the toggles and the field read as one family. It is 20 px high in the
+   summary panel's band; the list header line sets its own height. */
 [data-control-group="segmented"] {
 	display: flex;
 	align-items: center;
@@ -1510,8 +1511,9 @@ button[data-control] {
    window's one 14 px heading run, and the selection label beside the controls is
    the canvas's mono detail line. */
 [data-bar="list-header"] {
-	/* The line is as tall as the filter field it carries. */
+	/* The line leaves 2 px above and below its 28 px controls. */
 	--bar-height: 32px;
+	--dropdown-height: 28px;
 	/* The heading's container (`library_list_header.rs`) owns the line's 8 px
 	   inset, the rows' own text inset; the band itself keeps no padding. */
 	--bar-padding: 0;
@@ -1527,11 +1529,18 @@ button[data-control] {
 }
 
 /* The Library list's filter field, on the heading line (user request
-   2026-12-11): FIELD BASE's own 32 px box, taking the space between the heading
-   and the control group, so the field and the title share one line and the
-   field keeps the height it painted under the title. */
+   2026-12-11): FIELD BASE's box, taking the space between the heading and the
+   control group, so the field and the title share one line. It is 28 px high,
+   the height of the line's other controls. */
 [data-bar="list-header"] [data-field="filter"] {
 	--field-flex: 1 1 0;
+	--field-height: 28px;
+}
+
+/* The line's toggles match its refresh button, its dropdowns, and its filter
+   field: one 28 px height. The summary panel's own toggles keep 20 px. */
+[data-bar="list-header"] [data-control-group="segmented"] {
+	height: 28px;
 }
 
 [data-library-list-title] {

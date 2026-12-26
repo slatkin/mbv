@@ -116,7 +116,7 @@ Both marks sit in an 18 px round box with the fill `BgDim`.
 
 ### D12. Pills
 
-- Track: `BgDim` fill, the filter text box's border and 6 px corner (`--field-border`, `--field-radius`), 20 px high and centred in its band. The border is low contrast on purpose: it carries no state. This is a user decision that departs from the mockup.
+- Track: `BgDim` fill, the filter text box's border and 6 px corner (`--field-border`, `--field-radius`), 20 px high and centred in the summary panel's band. In the list header line the toggles, the refresh button, the dropdowns, and the filter field are all 28 px high. The border is low contrast on purpose: it carries no state. This is a user decision that departs from the mockup.
 - Selected segment: `Green` fill, clipped by the track's corners, `BgDim` text, weight 600.
 - Other segments: `Fg` text, weight 400.
 - No divider between segments.
