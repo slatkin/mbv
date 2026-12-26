@@ -871,28 +871,25 @@ button[data-control] {
 	--control-fill: var(--ef-bg2);
 }
 
-/* The current segment is a Green fill with Bg-dim text at weight 600. Its corners
-   match the 6 px track. It lists its own `:hover` too, so the Green fill holds
-   under the pointer. */
+/* The current segment is a Green fill with Bg-dim text at weight 600. It
+   lists its own `:hover` too, so the Green fill holds under the pointer. */
 [data-control="tab"][data-control-kind="segment"][data-control-current],
 [data-control="tab"][data-control-kind="segment"][data-control-current]:hover {
 	--control-fill: var(--ef-green);
 	--control-ink: var(--ef-bg-dim);
 	--control-font-weight: 600;
-	--control-radius: 6px;
 }
 
 /* The segmented control's box: the tab strip a consumer composes from segment
    tabs. It is one consumer's own box, so its look lives here rather than in a
-   token. The track is flat Bg-dim with no border and no divider between
-   segments, a user decision that departs from the mockup. */
+   token. The track is flat Bg-dim: no border, no divider, and square corners.
+   It is 20 px high, so a 32 px band shows 6 px above and below it. */
 [data-control-group="segmented"] {
 	display: flex;
 	align-items: center;
 	flex: none;
-	height: 28px;
+	height: 20px;
 	border: 0;
-	border-radius: 6px;
 	background: var(--ef-bg-dim);
 	overflow: hidden;
 }

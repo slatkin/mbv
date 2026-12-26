@@ -74,7 +74,7 @@
 
 - [x] 3.1 Restyle the pill group and its segments.
   - Files: `crates/mbv-gui/assets/app.css`. Find the rules with `[data-control-group="segmented"]` and `[data-control="tab"][data-control-kind="segment"]`.
-  - Change: the group uses `background: var(--ef-bg-dim)`, `border: 0` (flat: no border, a user decision that departs from the mockup), and radius 6px. A segment uses ink `var(--ef-fg)` and weight 400. The current segment (`[data-control-current]`) uses fill `var(--ef-green)`, ink `var(--ef-bg-dim)`, weight 600, and radius 6px to match the track. Delete the `segment + segment` `border-left` divider rule. Replace each `--canvas-*` use in these rules with an `--ef-*` token.
+  - Change: the group uses `background: var(--ef-bg-dim)`, `border: 0` (flat: no border, a user decision that departs from the mockup), and 20 px height with square corners. A segment uses ink `var(--ef-fg)` and weight 400. The current segment (`[data-control-current]`) uses fill `var(--ef-green)`, ink `var(--ef-bg-dim)`, weight 600, and square corners. Delete the `segment + segment` `border-left` divider rule. Replace each `--canvas-*` use in these rules with an `--ef-*` token.
   - Confidence: high.
   - Verify: `make gui-css`, then `make checks PKG=mbv-gui`.
 

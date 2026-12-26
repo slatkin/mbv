@@ -116,8 +116,8 @@ Both marks sit in an 18 px round box with the fill `BgDim`.
 
 ### D12. Pills
 
-- Track: `BgDim` fill, no border, radius 6. The toggles are flat. This is a user decision that departs from the mockup.
-- Selected segment: `Green` fill, radius 6 to match the track, `BgDim` text, weight 600.
+- Track: `BgDim` fill, no border, square corners, 20 px high and centred in its band. The toggles are flat. This is a user decision that departs from the mockup.
+- Selected segment: `Green` fill, square corners, `BgDim` text, weight 600.
 - Other segments: `Fg` text, weight 400.
 - No divider and no border between segments.
 
