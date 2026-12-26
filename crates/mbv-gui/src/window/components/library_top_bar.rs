@@ -64,7 +64,7 @@ use crate::bridge::settings::GuiSettingsCommand;
 use crate::gui_core::{GuiLibraryIcon, GuiSnapcastCommand};
 use crate::window::app::SnapcastToggleFacts;
 use crate::window::components::bar::{
-    Bar, BarIcon, BarLook, BarSlot, BarTab, BarTabsProps, BarText,
+    Bar, BarIcon, BarLook, BarSlot, BarTab, BarTabsMenu, BarTabsProps, BarText,
 };
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButtonLook, IconButtonTone};
@@ -380,6 +380,14 @@ fn pin_controls(
 #[component]
 pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
     let library = consume_context::<LibraryState>();
+    // Mini has no tab strip to hang the "+N" card from, so an open card clears
+    // here, in an effect. Otherwise the next Esc would close a card no one sees.
+    let mini_library = library.clone();
+    use_effect(use_reactive((&props.mini,), move |(mini,)| {
+        if mini {
+            mini_library.close_tabs_menu();
+        }
+    }));
 
     // The lead's two routes, each pressing its own destination or screen.
     let home_library = library.clone();
@@ -414,7 +422,18 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
             playlists_active,
         )))
     } else {
+        // The "+N" menu's open fact is read here, so the bar paints the card when
+        // the fact changes. Its button and its pick write the fact through the
+        // store.
+        let menu_open = *library.tabs_menu_open.read();
+        let toggle_library = library.clone();
+        let close_library = library.clone();
         BarSlot::Tabs(BarTabsProps {
+            menu: BarTabsMenu {
+                open: menu_open,
+                toggle: Callback::new(move |()| toggle_library.toggle_tabs_menu()),
+                close: Callback::new(move |()| close_library.close_tabs_menu()),
+            },
             tabs: props
                 .tabs
                 .iter()

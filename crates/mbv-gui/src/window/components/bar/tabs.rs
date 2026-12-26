@@ -1,50 +1,34 @@
 //! BAR BASE's tab strips (`gui-component-architecture` design D1, D10, D12):
-//! the top bar's destination tabs with their overflow window, and a segmented
-//! control's tabs.
+//! the top bar's destination tabs, and a segmented control's tabs.
 //!
-//! The strip holds one run of whole tabs. A tab that does not fit is not painted;
-//! a chevron at the strip's edge steps the first painted tab by one, as the TUI's
-//! tab bar scrolls its anchor (`mbv-render`'s `visible_tab_range`). The widths are
-//! text measures plus each tab's lead glyph, so the math is pure and needs no
-//! layout pass. The strip's own measured width and its first painted tab are
-//! presentation state of this slot, so the bar that mounts it holds neither.
+//! The top bar's strip is one row (`gui-library-tab-bar`). [`layout`] picks
+//! which tabs paint, how their names paint, and which tabs move into the "+N"
+//! menu. The strip measures its own width, and the layout runs on that width.
+//! The "+N" button and its card sit beside the tab run, not in it, so the run's
+//! clip never cuts the card.
 //!
 //! The tabs paint through CONTROL BASE's [`Tab`]: the bar kind is the destination
 //! tab, and the segment kind is one radio of a segmented control.
 
+mod layout;
+#[cfg(test)]
+mod tests;
+
+use dioxus_html::input_data::MouseButton;
 use dioxus_native::prelude::*;
 
 use crate::window::components::control::glyph::ControlGlyph;
-use crate::window::components::control::icon_button::{IconButton, IconButtonLook};
+use crate::window::components::control::pill::{Pill, PillKind};
 use crate::window::components::control::tab::{Tab, TabKind};
+use crate::window::components::popup::menu::entry::{MenuEntry, MenuIcon};
+use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::layout::width_resize;
-use crate::window::truncate::{TextStyle, text_width};
+use crate::window::truncate::{TextStyle, fit_text, text_width};
 
-/// The width a chevron button takes in the strip, in CSS pixels.
-pub const CHEVRON_WIDTH: f32 = 24.0;
+use layout::{NameWidth, TabNames, tab_layout};
 
-/// The tab's horizontal padding (both sides) and the strip's gap between two
-/// tabs' pills, in CSS pixels: the values `assets/app.css` sets on the tab and
-/// on `[data-bar-tabs]`.
-const TAB_CHROME: f32 = 10.0 * 2.0 + 6.0;
-
-/// The width a lead glyph adds to a tab, in CSS pixels (design D2 of
-/// `add-miniview-navigation-rail`): its 16 px box and the 8 px the tab's
-/// content gap puts before the label.
-const TAB_LEAD_WIDTH: f32 = 24.0;
-
-/// The run of tabs the strip paints and the chevrons it needs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TabWindow {
-    /// The first painted tab's index.
-    pub start: usize,
-    /// One past the last painted tab's index.
-    pub end: usize,
-    /// Whether tabs before `start` are hidden, so the left chevron paints.
-    pub left: bool,
-    /// Whether tabs from `end` on are hidden, so the right chevron paints.
-    pub right: bool,
-}
+/// The icon a menu row paints, in CSS pixels.
+const MENU_ICON: u16 = 18;
 
 /// One tab of a strip.
 #[derive(Debug, Clone, PartialEq)]
@@ -66,155 +50,207 @@ pub struct BarTab {
     pub attrs: Vec<Attribute>,
 }
 
+/// The "+N" menu of a strip: the button's facts and the card's.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BarTabsMenu {
+    /// Whether the card is open.
+    pub open: bool,
+    /// A press on the "+N" button: it opens or closes the card.
+    pub toggle: Callback<()>,
+    /// Closes the card: a pick, and a strip with no tab left in the menu.
+    pub close: Callback<()>,
+}
+
 /// The top bar's destination tab strip.
 #[derive(Props, Debug, Clone, PartialEq)]
 pub struct BarTabsProps {
     /// The tabs, in the frame's catalog order.
     pub tabs: Vec<BarTab>,
+    /// The "+N" menu's facts: the button's press and the card's open state.
+    pub menu: BarTabsMenu,
     /// The strip's own attributes: its markers.
     #[props(default)]
     pub attrs: Vec<Attribute>,
 }
 
-/// The painted width of one tab: the mono face at the bar's one tab size,
-/// uppercased as the strip paints it. Every tab measures the same way, so a
-/// change of the current tab never moves the window.
-fn tab_width(tab: &BarTab) -> f32 {
-    let style = TextStyle::sans(14.0, 400.0).tracking(0.14);
-    let lead = if tab.lead.is_some() {
-        TAB_LEAD_WIDTH
-    } else {
-        0.0
-    };
-    text_width(&tab.label.to_uppercase(), &style) + TAB_CHROME + lead
+/// The name widths of `labels`, at the two weights a tab paints (500, and 600
+/// while current). Measured at the strip's own type size.
+fn name_widths(labels: &[&str]) -> Vec<NameWidth> {
+    labels
+        .iter()
+        .map(|label| NameWidth {
+            rest: text_width(label, &name_style(false)),
+            current: text_width(label, &name_style(true)),
+        })
+        .collect()
 }
 
-/// The widths of `tabs`, in order.
-fn tab_widths(tabs: &[BarTab]) -> Vec<f32> {
-    tabs.iter().map(tab_width).collect()
+/// The accessible name of the "+N" button: "1 more library", "5 more libraries".
+fn more_name(count: usize) -> String {
+    let noun = if count == 1 { "library" } else { "libraries" };
+    format!("{count} more {noun}")
 }
 
-/// The tabs that fit `avail` CSS pixels from `start`. A width of zero or less
-/// is a strip the layout has not measured yet: every tab paints and the strip
-/// clips. At least one tab always paints.
-fn tab_window(widths: &[f32], start: usize, avail: f32) -> TabWindow {
-    let count = widths.len();
-    if avail <= 0.0 {
-        return TabWindow {
-            start: 0,
-            end: count,
-            left: false,
-            right: false,
-        };
-    }
-    let start = start.min(count.saturating_sub(1));
-    let left = start > 0;
-    let fit = |room: f32| {
-        let mut used = 0.0;
-        let mut end = start;
-        while end < count && (end == start || used + widths[end] <= room) {
-            used += widths[end];
-            end += 1;
-        }
-        end
-    };
-    let room = avail - if left { CHEVRON_WIDTH } else { 0.0 };
-    let mut end = fit(room);
-    let right = end < count;
-    if right {
-        end = fit(room - CHEVRON_WIDTH);
-    }
-    TabWindow {
-        start,
-        end,
-        left,
-        right,
-    }
+/// The text style a tab name paints in: 13 px, at weight 600 while current.
+fn name_style(current: bool) -> TextStyle {
+    TextStyle::sans(13.0, if current { 600.0 } else { 500.0 })
 }
 
-/// The first painted tab that keeps tab `current` painted: `start` itself when
-/// the window from it already holds `current`.
-fn start_showing(widths: &[f32], current: usize, start: usize, avail: f32) -> usize {
-    let mut start = start.min(current);
-    while tab_window(widths, start, avail).end <= current && start < current {
-        start += 1;
-    }
-    start
+/// A tab as the strip paints it this frame: its label, icon, and cut name.
+struct PaintedTab {
+    /// The tab's position in the catalog, which keys it.
+    position: usize,
+    label: String,
+    current: bool,
+    glyph: Option<ControlGlyph>,
+    lead: Option<ControlGlyph>,
+    cut: Option<String>,
+    onpress: Callback<()>,
+    attrs: Vec<Attribute>,
 }
 
-/// The top bar's tab strip: the tabs that fit, with a chevron at each edge that
-/// hides some.
+/// The painted tabs of `layout`, in paint order. A named tab shows its icon and
+/// its name; an icon-only tab shows its icon, and its tooltip gives the name.
+fn painted_tabs(tabs: &[BarTab], visible: &[usize], mode: TabNames) -> Vec<PaintedTab> {
+    visible
+        .iter()
+        .map(|&position| {
+            let tab = &tabs[position];
+            let named = match mode {
+                TabNames::All => true,
+                TabNames::Current | TabNames::CurrentCut(_) => tab.current,
+                TabNames::None => false,
+            };
+            let cut = match mode {
+                TabNames::CurrentCut(width) if tab.current => {
+                    Some(fit_text(&tab.label, &name_style(true), f64::from(width)))
+                }
+                _ => None,
+            };
+            PaintedTab {
+                position,
+                label: tab.label.clone(),
+                current: tab.current,
+                glyph: if named { None } else { tab.lead },
+                lead: if named { tab.lead } else { None },
+                cut,
+                onpress: tab.onpress,
+                attrs: tab.attrs.clone(),
+            }
+        })
+        .collect()
+}
+
+/// The top bar's tab strip: the tabs that fit, the "+N" button for the rest, and
+/// the card the button opens.
 #[component]
 pub fn BarTabs(props: BarTabsProps) -> Element {
-    let strip_width = use_signal(|| 0.0_f32);
-    let strip_resize = width_resize(strip_width);
-    let mut first_tab = use_signal(|| 0_usize);
-    // A new current tab, a new tab list, or a new strip width scrolls the
-    // current tab into view. The held first tab reads through `peek`, so a
-    // chevron press is never undone by this effect.
-    use_effect(use_reactive((&props.tabs,), move |(tabs,)| {
-        let width = strip_width.cloned();
-        let Some(current) = tabs.iter().position(|tab| tab.current) else {
-            return;
-        };
-        let start = start_showing(&tab_widths(&tabs), current, *first_tab.peek(), width);
-        if start != *first_tab.peek() && width > 0.0 {
-            first_tab.set(start);
+    // The strip's own width is the room the layout works in. The strip takes its
+    // width from its flex slot, not from its content, so a wider bar is seen.
+    let room = use_signal(|| 0.0_f32);
+    let room_resize = width_resize(room);
+    let labels: Vec<&str> = props.tabs.iter().map(|tab| tab.label.as_str()).collect();
+    let names = name_widths(&labels);
+    let current = props.tabs.iter().position(|tab| tab.current);
+    let layout = tab_layout(room.cloned(), &names, current);
+    let hidden = layout.hidden.clone();
+    let menu = props.menu;
+    // A strip that shows every tab has no card to hold, so its open fact clears
+    // here, in an effect, and not during the render.
+    let close = menu.close;
+    let no_hidden = hidden.is_empty();
+    use_effect(use_reactive(
+        (&no_hidden, &menu.open),
+        move |(no_hidden, open)| {
+            if no_hidden && open {
+                close.call(());
+            }
+        },
+    ));
+    let painted = painted_tabs(&props.tabs, &layout.visible, layout.names);
+    let hidden_tabs: Vec<BarTab> = hidden.iter().map(|&i| props.tabs[i].clone()).collect();
+    let count = hidden_tabs.len();
+    let entries: Vec<MenuEntry> = hidden
+        .iter()
+        .zip(&hidden_tabs)
+        .map(|(&position, tab)| MenuEntry {
+            // The chooser names its rows by key: the row carries the strip index
+            // the layout hid, as the painted tabs do.
+            key: Some(position.to_string()),
+            label: tab.label.clone(),
+            icon: tab.lead.map(|glyph| MenuIcon::new(glyph, MENU_ICON)),
+            ..MenuEntry::default()
+        })
+        .collect();
+    let on_select = Callback::new(move |index: usize| {
+        if let Some(tab) = hidden_tabs.get(index) {
+            tab.onpress.call(());
         }
-    }));
-    let widths = tab_widths(&props.tabs);
-    let window = tab_window(&widths, first_tab.cloned(), strip_width.cloned());
-    let tabs = props.tabs;
+        close.call(());
+    });
+    let toggle = menu.toggle;
     let mut attrs = vec![Attribute::new("data-bar-tabs", "", None, false)];
     attrs.extend(props.attrs);
     rsx! {
         div {
             class: "flex items-center",
-            onresize: strip_resize,
+            onresize: room_resize,
             ..attrs,
-            if window.left {
-                IconButton {
-                    glyph: ControlGlyph::ChevronStepLeft,
-                    label: "Previous tabs".to_owned(),
-                    tooltip: "Previous tabs".to_owned(),
-                    look: IconButtonLook::TabsChevron,
-                    attrs: vec![Attribute::new("data-library-tabs-left", "", None, false)],
-                    onpress: Some(Callback::new(move |()| {
-                        first_tab.set(window.start.saturating_sub(1));
-                    })),
-                }
-            }
-            for tab in tabs[window.start..window.end].iter() {
-                {
-                    let current = tab.current;
-                    let label = tab.label.clone();
-                    let glyph = tab.glyph;
-                    let lead = tab.lead;
-                    let attrs = tab.attrs.clone();
-                    let onpress = tab.onpress;
-                    rsx! {
-                        Tab {
-                            label,
-                            current,
-                            kind: TabKind::Bar,
-                            glyph,
-                            lead,
-                            attrs,
-                            onpress,
-                        }
+            div {
+                "data-bar-tabs-run": "",
+                for tab in painted {
+                    Tab {
+                        key: "{tab.position}",
+                        label: tab.label,
+                        current: tab.current,
+                        kind: TabKind::Bar,
+                        glyph: tab.glyph,
+                        lead: tab.lead,
+                        cut: tab.cut,
+                        attrs: tab.attrs,
+                        onpress: tab.onpress,
                     }
                 }
             }
-            if window.right {
-                IconButton {
-                    glyph: ControlGlyph::ChevronStepRight,
-                    label: "Next tabs".to_owned(),
-                    tooltip: "Next tabs".to_owned(),
-                    look: IconButtonLook::TabsChevron,
-                    attrs: vec![Attribute::new("data-library-tabs-right", "", None, false)],
-                    onpress: Some(Callback::new(move |()| {
-                        first_tab.set(window.start + 1);
-                    })),
+            if count > 0 {
+                // The wrapper stops a primary press before the strip's own
+                // handler, so the press that opens the card is not an outside
+                // press (as the Search scope trigger's press is not).
+                div {
+                    "data-library-tabs-more": "",
+                    onpointerdown: move |event: PointerEvent| {
+                        if matches!(event.data.trigger_button(), Some(MouseButton::Primary)) {
+                            event.stop_propagation();
+                        }
+                    },
+                    Pill {
+                        label: format!("+{count}"),
+                        kind: PillKind::Nav,
+                        trail: Some(if menu.open {
+                            ControlGlyph::ChevronUp
+                        } else {
+                            ControlGlyph::ChevronDown
+                        }),
+                        press: Some(toggle),
+                        attrs: vec![
+                            Attribute::new("aria-label", more_name(count), None, false),
+                            Attribute::new("aria-haspopup", "menu", None, false),
+                            Attribute::new("aria-expanded", menu.open.to_string(), None, false),
+                            Attribute::new("data-library-tabs-more-button", "", None, false),
+                        ],
+                    }
+                    if menu.open {
+                        Menu {
+                            look: MenuLook::Chooser,
+                            label: Some("More libraries".to_owned()),
+                            entries,
+                            on_select: Some(on_select),
+                            // The card stops a press inside itself, so the
+                            // strip's outside press does not close it first.
+                            on_press: Some(Callback::new(|()| {})),
+                            attrs: vec![Attribute::new("data-library-tabs-menu", "", None, false)],
+                        }
+                    }
                 }
             }
         }
@@ -267,6 +303,3 @@ pub fn BarSegment(props: BarSegmentProps) -> Element {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

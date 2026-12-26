@@ -9,6 +9,7 @@ use std::rc::Rc;
 use std::sync::{Arc, mpsc};
 
 use blitz_dom::Document as _;
+use blitz_traits::events::MouseEventButtons;
 use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
@@ -24,11 +25,12 @@ use super::{
 use crate::bridge::frame::library::GuiLibraryTabFrame;
 use crate::bridge::settings::GuiSettingsCommand;
 use crate::core_thread::CoreInput;
-use crate::gui_core::GuiLibraryIcon;
-use crate::window::app::SnapcastToggleFacts;
+use crate::gui_core::{GuiLibraryCommand, GuiLibraryIcon};
 use crate::window::app::views::MiniView;
+use crate::window::app::{ROOT_STYLE, SnapcastToggleFacts};
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
+use crate::window::input::f32_from_f64;
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
 use crate::window::pin::host::{
@@ -36,6 +38,9 @@ use crate::window::pin::host::{
 };
 use crate::window::pin::state::{PinState, PinnedView};
 use crate::window::sections::Sections;
+use crate::window::test_fixture::{
+    MountedBoxes, PointerKind, attribute_values, pointer, poll_until_idle,
+};
 
 /// A panel host that accepts every control call. The header test reads only
 /// whether the control paints, never the calls.
@@ -144,6 +149,16 @@ fn header_app(props: FixtureProps) -> Element {
             mini,
             queue_active,
         }
+    }
+}
+
+/// The header under the window's own stylesheet, so the strip is measured as the
+/// app measures it: its room is the bar's laid-out width.
+fn styled_header_app(props: FixtureProps) -> Element {
+    let stylesheet = ROOT_STYLE.as_str();
+    rsx! {
+        style { "{stylesheet}" }
+        {header_app(props)}
     }
 }
 
@@ -583,7 +598,10 @@ fn a_destination_tab_paints_its_icon_before_its_name() {
         icon: GuiLibraryIcon::Music,
         identity: tab_identity("lib-music"),
     }];
-    let (doc, _receiver) = built_with_tabs(tabs);
+    let (mut doc, _receiver) = built_with_tabs(tabs);
+    // The strip takes its room from the laid-out bar, so the names paint only
+    // after a layout has measured it.
+    doc.lay_out();
     assert!(
         presents(
             &doc,
@@ -604,3 +622,5 @@ fn a_destination_tab_paints_its_icon_before_its_name() {
         "the tab painted no name"
     );
 }
+
+mod strip;

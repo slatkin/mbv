@@ -62,6 +62,9 @@ pub(super) fn press(
     // The trigger's own press stops this handler, so the press that opens the
     // menu never closes it.
     library.close_search_scope_menu();
+    // The top bar's "+N" menu closes on a press outside it. Its button stops
+    // this handler, so the press that opens the menu never closes it.
+    library.close_tabs_menu();
     // A press anywhere closes the pointer-anchored menu: the press that opens
     // one is its row's own context press, which runs after this handler.
     anchor.close();

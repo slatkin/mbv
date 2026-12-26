@@ -108,6 +108,10 @@ pub struct LibraryState {
     /// the combo under the press that opens it: the trigger arms this guard on
     /// its own press, and the blur, the toggle, and the pick consume it.
     pub scope_press: Signal<bool>,
+    /// Whether the top bar's "+N" menu is open (`gui-library-tab-bar`): it lists
+    /// the destinations that do not fit the row. Escape and a press outside it
+    /// close it, and a pick closes it.
+    pub tabs_menu_open: Signal<bool>,
     /// The playhead's predicted position, in ticks (design D5): the
     /// Audiobooks chapter Workspace reads it to mark the playing chapter row.
     /// The playhead's own memo, shared — never a second prediction.
@@ -160,6 +164,7 @@ impl LibraryState {
             search: Signal::new(super::search::initial_library_search()),
             search_send: Signal::new(None),
             scope_press: Signal::new(false),
+            tabs_menu_open: Signal::new(false),
             playhead_position,
             sections,
             link,
@@ -255,6 +260,31 @@ impl LibraryState {
     #[must_use]
     pub fn search_expanded(&self) -> bool {
         self.ui.peek().search_expanded
+    }
+
+    /// Whether the top bar's "+N" menu is open (`gui-library-tab-bar`).
+    #[must_use]
+    pub fn tabs_menu_open(&self) -> bool {
+        *self.tabs_menu_open.peek()
+    }
+
+    /// Open or close the "+N" menu. A write that changes nothing does nothing.
+    pub fn set_tabs_menu_open(&self, open: bool) {
+        if self.tabs_menu_open() == open {
+            return;
+        }
+        let mut menu = self.tabs_menu_open;
+        menu.set(open);
+    }
+
+    /// Toggle the "+N" menu: the button's press.
+    pub fn toggle_tabs_menu(&self) {
+        self.set_tabs_menu_open(!self.tabs_menu_open());
+    }
+
+    /// Close the "+N" menu: Escape, an outside press, and a pick.
+    pub fn close_tabs_menu(&self) {
+        self.set_tabs_menu_open(false);
     }
 
     /// Whether the Narrow arrangement paints the Hero overlay (design D4, D3):

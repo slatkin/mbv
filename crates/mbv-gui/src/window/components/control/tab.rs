@@ -63,10 +63,10 @@ impl TabKind {
 }
 
 /// The lead glyph's box and stroke (design D2 of
-/// `add-miniview-navigation-rail`): the 16 px mark a destination tab paints
-/// before its label, 8 px from it as the stylesheet's tab gap sets.
+/// `add-miniview-navigation-rail`, 18 px in `gui-library-tab-bar`): the mark a
+/// destination tab paints before its label.
 const LEAD_GLYPH: GlyphPaint = GlyphPaint {
-    size: 16,
+    size: 18,
     stroke: 2.0,
 };
 
@@ -89,6 +89,10 @@ pub struct TabProps {
     /// tab without one paints its label alone.
     #[props(default)]
     pub lead: Option<ControlGlyph>,
+    /// The name the tab paints in place of its label, already cut to the room
+    /// left. The label stays the tab's tooltip and accessible name.
+    #[props(default)]
+    pub cut: Option<String>,
     /// A press on the tab: the consumer picks it.
     pub onpress: Callback<()>,
     /// The consumer's own attributes: its hooks and its position.
@@ -113,18 +117,20 @@ pub fn Tab(props: TabProps) -> Element {
     let page = kind == TabKind::Bar;
     let glyph = props.glyph.map(|glyph| glyph.paint(kind.glyph(), ""));
     let lead = props.lead.map(|lead| lead.paint(LEAD_GLYPH, ""));
-    let named = glyph.is_some();
     // A tab that paints a glyph in place of its label is an icon-only control,
-    // so its label is also its tooltip (design D1 of `gui-tooltips`). A tab
-    // that paints its label needs none.
-    let tooltip = named.then(|| props.label.clone());
+    // and a tab whose name is cut hides part of its label. Either way the full
+    // label is its tooltip and its accessible name (design D1 of `gui-tooltips`).
+    // A tab that paints its whole label needs neither.
+    let labelled = glyph.is_some() || props.cut.is_some();
+    let tooltip = labelled.then(|| props.label.clone());
+    let shown = props.cut.clone().unwrap_or_else(|| props.label.clone());
     rsx! {
         button {
             "type": "button",
             style: control_style(),
             "aria-current": (page && current).then_some("page"),
             "aria-checked": (kind == TabKind::Segment).then(|| current.to_string()),
-            "aria-label": named.then(|| props.label.clone()),
+            "aria-label": labelled.then(|| props.label.clone()),
             "data-tooltip": tooltip,
             role: (kind == TabKind::Segment).then_some("radio"),
             onclick: move |_| onpress.call(()),
@@ -135,7 +141,7 @@ pub fn Tab(props: TabProps) -> Element {
             if let Some(glyph) = glyph {
                 {glyph_box(glyph)}
             } else {
-                span { "data-control-run": "", "{props.label}" }
+                span { "data-control-run": "", "{shown}" }
             }
         }
     }

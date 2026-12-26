@@ -1639,17 +1639,37 @@ button[data-control] {
 }
 
 /* The Library top bar's tab strip: the tabs that fit the strip's measured
-   width, with a chevron at each edge that hides some. Its gap is the space
-   between the tabs' 6 px pills, which the tab measure counts
-   (`TAB_CHROME`, `bar/tabs.rs`). */
+   width, and a "+N" menu for the rest. Its gap is the space between the tabs.
+   The tab layout's `TAB_GAP` (`bar/tabs/layout.rs`) is the same space and must
+   match it; the sizes task sets both. */
 [data-bar-tabs] {
+	position: relative;
 	display: flex;
 	align-items: center;
 	flex: 1 1 0;
 	min-width: 120px;
 	height: 56px;
 	gap: 6px;
+	overflow: visible;
+}
+
+/* The strip's run of tabs: the clip box that hides the tabs the room does not
+   hold. The "+N" menu sits beside the run, so its card is never clipped. */
+[data-bar-tabs-run] {
+	display: flex;
+	flex: 1 1 0;
+	align-items: center;
+	min-width: 0;
 	overflow: hidden;
+}
+
+/* The "+N" button's wrapper is the menu card's containing block: the card
+   opens from the button's leading edge, as the chooser look places it. */
+[data-library-tabs-more] {
+	position: relative;
+	display: flex;
+	flex: none;
+	align-items: center;
 }
 
 /* The Queue header's filter control: the magnifier with the filter's text and

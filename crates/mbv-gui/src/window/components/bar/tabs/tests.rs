@@ -1,63 +1,100 @@
-//! Headless tests of the tab strip's measure (`add-miniview-navigation-rail`
-//! design D2): a destination tab's lead icon is part of its width, so the
-//! strip's overflow window counts it. The measure is pure; only the tabs'
-//! callbacks need a mounted scope.
+//! The strip's layout with the real font (`gui-library-tab-bar`, *Acceptance*):
+//! the names are measured as the strip measures them, so these tests read the
+//! same widths the window paints.
 
-use std::sync::mpsc::{Sender, channel};
+use super::layout::{ICON_TAB, NAMED_TAB_CHROME, NameWidth, TabNames, row_width, tab_layout};
+use super::name_widths;
 
-use dioxus_native::prelude::*;
+/// The eight libraries of the acceptance checks, in library order.
+const EIGHT: [&str; 8] = [
+    "Movies",
+    "TV",
+    "YouTube",
+    "Podcasts",
+    "Audiobooks",
+    "Music",
+    "Books",
+    "Feeds",
+];
 
-use super::{BarTab, tab_widths, tab_window};
-use crate::gui_core::GuiLibraryIcon;
-use crate::window::components::control::glyph::ControlGlyph;
+/// The twelve libraries of the acceptance checks, in library order: `EIGHT`, then
+/// four more. `YouTube`, the third, is current in the twelve-library checks.
+const TWELVE: [&str; 12] = [
+    "Movies",
+    "TV",
+    "YouTube",
+    "Podcasts",
+    "Audiobooks",
+    "Music",
+    "Books",
+    "Feeds",
+    "Kids",
+    "Concerts",
+    "Anime",
+    "Photos",
+];
 
-/// One destination tab labelled `label`, carrying `lead`.
-fn tab(label: &str, lead: Option<ControlGlyph>) -> BarTab {
-    BarTab {
-        label: label.to_owned(),
-        current: false,
-        glyph: None,
-        lead,
-        onpress: Callback::new(|()| {}),
-        attrs: Vec::new(),
+/// The index of `YouTube` in [`TWELVE`].
+const YOUTUBE: usize = 2;
+
+/// The room the libraries get in a 604 px bar, with no Close button.
+const ROOM_AT_604: f32 = 374.0;
+
+/// Contract (`gui-library-tab-bar`, *Acceptance* check 1): eight libraries fit in
+/// the room at 604 px, and each one of them can be the current library.
+#[test]
+fn eight_libraries_fit_the_room_whichever_is_current() {
+    let names = name_widths(&EIGHT);
+    assert!(
+        (0..EIGHT.len()).all(|current| tab_layout(ROOM_AT_604, &names, Some(current))
+            .hidden
+            .is_empty()),
+        "a library of the eight is in the \"+N\" menu at 604 px"
+    );
+}
+
+/// Contract (`gui-library-tab-bar`, *Acceptance* check 2): with twelve libraries
+/// and `YouTube` current, the room shows seven and moves five to the "+N" menu.
+#[test]
+fn twelve_libraries_show_seven_with_youtube_current_at_604_px() {
+    let names = name_widths(&TWELVE);
+    let layout = tab_layout(ROOM_AT_604, &names, Some(YOUTUBE));
+    assert_eq!(layout.visible.len(), 7);
+    assert_eq!(layout.hidden.len(), 5);
+}
+
+/// The width one tab paints, at the layout's own chosen names.
+fn tab_width(name: NameWidth, current: bool, names: TabNames) -> f32 {
+    match (names, current) {
+        (TabNames::All, _) => NAMED_TAB_CHROME + name.rest.ceil(),
+        (TabNames::Current, true) => NAMED_TAB_CHROME + name.current.ceil(),
+        (TabNames::CurrentCut(room), true) => NAMED_TAB_CHROME + room,
+        _ => ICON_TAB,
     }
 }
 
-/// The two tabs the measure is read over, with and without their lead glyph.
-fn tabs(lead: Option<ControlGlyph>) -> [BarTab; 2] {
-    [tab("Music", lead), tab("Movies", lead)]
+/// Whether the layout at `avail` keeps the current library in the row and paints
+/// a row that fits `avail`.
+fn row_fits_room(avail: f32, names: &[NameWidth], current: usize) -> bool {
+    let layout = tab_layout(avail, names, Some(current));
+    let row: Vec<f32> = layout
+        .visible
+        .iter()
+        .map(|&index| tab_width(names[index], index == current, layout.names))
+        .collect();
+    layout.visible.contains(&current) && row_width(&row, !layout.hidden.is_empty()) <= avail
 }
 
-/// The ends of the window a strip as wide as two bare tabs gives the bare tabs
-/// and the same tabs carrying their lead glyph: `(bare, lead)`. The tabs are
-/// built in a mounted scope, which `Callback::new` needs.
-fn window_ends() -> (usize, usize) {
-    let (sender, receiver) = channel::<(usize, usize)>();
-    let mut vdom = VirtualDom::new_with_props(
-        |sender: Sender<(usize, usize)>| {
-            let bare = tab_widths(&tabs(None));
-            let lead = tab_widths(&tabs(Some(ControlGlyph::Library(GuiLibraryIcon::Music))));
-            let avail = bare.iter().sum::<f32>();
-            let ends = (
-                tab_window(&bare, 0, avail).end,
-                tab_window(&lead, 0, avail).end,
-            );
-            let _ = sender.send(ends);
-            rsx! {}
-        },
-        sender,
-    );
-    vdom.rebuild_in_place();
-    receiver.try_recv().expect("the windows reach the test")
-}
-
-/// Contract (design D2 of `add-miniview-navigation-rail`; spec *The rail and
-/// the tab bar show the same icon*): a tab measures its lead glyph and the gap
-/// before its label wider, so a strip as wide as two bare tabs holds both of
-/// them and only the first of the two that carry their icon.
+/// Contract (`gui-library-tab-bar`, *The current library is always in the row*,
+/// and the row never runs past the room): at every width from 134 to 900 px, with
+/// twelve libraries and `YouTube` current, both hold.
 #[test]
-fn the_tab_window_counts_each_tabs_lead_glyph() {
-    let (bare, lead) = window_ends();
-    assert_eq!(bare, 2, "the window hid a bare tab it had room for");
-    assert_eq!(lead, 1, "the window did not count the lead glyph");
+fn every_width_keeps_the_current_library_and_fits_the_room() {
+    let names = name_widths(&TWELVE);
+    assert!(
+        (134_u16..=900)
+            .map(f32::from)
+            .all(|avail| row_fits_room(avail, &names, YOUTUBE)),
+        "a width kept no current library in the row, or painted past the room"
+    );
 }

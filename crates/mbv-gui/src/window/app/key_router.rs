@@ -11,7 +11,7 @@ use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
 use crate::window::components::reader::{ReaderKeys, route_reader_key};
 use crate::window::components::snapcast::SnapcastControls;
-use crate::window::input::KeyOutcome;
+use crate::window::input::{KeyOutcome, bare};
 use crate::window::library::keys::{core_target, route_library_key};
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
@@ -22,6 +22,19 @@ use crate::window::sections::Sections;
 use crate::window::settings::state::SettingsState;
 
 use super::render::ReaderSlot;
+
+/// The "+N" menu's Escape (`gui-library-tab-bar`, *Esc closes the menu*): an open
+/// card closes and takes the key. With no card open, the key passes on. The router
+/// runs this ahead of the screen gates, because the bar also shows above the
+/// Settings screen, where the gates take every key.
+#[must_use]
+pub(crate) fn tabs_menu_step(key: &DomKey, library: &LibraryState) -> Option<KeyOutcome> {
+    if library.tabs_menu_open() && key.key == "Escape" && bare(key) {
+        library.close_tabs_menu();
+        return Some(KeyOutcome::Handled);
+    }
+    None
+}
 
 /// The window's own key-time stores: the panel the pointer names, which a core
 /// answer carries (design D1 of `gui-pointer-target-interaction`), the reader's
@@ -92,6 +105,9 @@ pub(super) fn window_key_router(
     stores: KeyStores,
 ) -> impl Fn(&DomKey) -> KeyOutcome + 'static {
     move |key| {
+        if let Some(outcome) = tabs_menu_step(key, &library) {
+            return outcome;
+        }
         let pointer = stores.pointer.peek();
         if let Some(outcome) = route_screen_key(
             key,
@@ -137,3 +153,6 @@ pub(super) fn window_key_router(
         )
     }
 }
+
+#[cfg(test)]
+mod tests;

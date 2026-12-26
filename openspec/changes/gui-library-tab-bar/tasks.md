@@ -21,7 +21,7 @@
 
 ## 1. Layout function
 
-- [ ] 1.1 Add the pure layout function and its unit tests.
+- [x] 1.1 Add the pure layout function and its unit tests.
   - Files: new `crates/mbv-gui/src/window/components/bar/tabs/layout.rs`, and new `crates/mbv-gui/src/window/components/bar/tabs/layout/tests.rs`.
   - Change: `tab_layout(avail, names, current) -> TabLayout`, with `NameWidth`, `TabLayout`, and `TabNames` as in `design.md`, *Layout calculation*. Use the constants and the five steps given there. Round name widths up to whole pixels.
   - Contract under test: the layout choice at each width, the last-slot rule for the current library, the cut name, and the stable result for the same width after a narrowing and a widening. Use one `rstest` table only where the expected outcomes differ.
@@ -31,11 +31,11 @@
 
 ## 2. The "+N" open state
 
-- [ ] 2.1 Add the open fact for the "+N" menu.
+- [x] 2.1 Add the open fact for the "+N" menu.
   - Files: `crates/mbv-gui/src/window/library/state.rs` (`LibraryUiState`). Add `tabs_menu_open` with open, toggle, and close. Follow the pattern of the Search scope menu.
   - Confidence: high.
 
-- [ ] 2.2 Close the menu on an outside press and on Escape.
+- [x] 2.2 Close the menu on an outside press and on Escape.
   - Files: `crates/mbv-gui/src/window/app/pointer.rs`, beside `close_search_scope_menu`. `crates/mbv-gui/src/window/app/key_router.rs`.
   - Change: a press outside the menu closes it. Escape closes it before the screen gates, because the bar also shows above Settings.
   - Do not add arrow keys. The window's dropdowns take only Escape (`crates/mbv-gui/src/window/library/keys.rs`, `route_neutral_choice_key`).
@@ -45,7 +45,7 @@
 
 ## 3. Paint the new row
 
-- [ ] 3.1 Paint the tab row with the layout function.
+- [x] 3.1 Paint the tab row with the layout function.
   - Files: `crates/mbv-gui/src/window/components/bar/tabs.rs`, `crates/mbv-gui/src/window/components/control/tab.rs`, `crates/mbv-gui/src/window/components/library_top_bar.rs`.
   - Change:
     - `BarTabs` measures each name at 13 px, at weight 500 and at weight 600, with `text_width`. It calls `tab_layout` and paints the tabs in an inner box that clips.
