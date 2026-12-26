@@ -221,11 +221,7 @@ fn artist_row(
 /// alone.
 fn artist_hover_actions(key: &ArtistKey) -> Vec<GuiRowActionId> {
     match key {
-        ArtistKey::Service(_) => vec![
-            GuiRowActionId::Play,
-            GuiRowActionId::Enqueue,
-            GuiRowActionId::Shuffle,
-        ],
+        ArtistKey::Service(_) => crate::gui_core::gui_library::command::group_actions(),
         ArtistKey::Fallback(_) => Vec::new(),
     }
 }
@@ -258,11 +254,7 @@ fn album_row(collection_key: &str, depth: usize, album: &GuiMusicAlbum) -> GuiLi
         expandable: true,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
-            actions: vec![
-                GuiRowActionId::Play,
-                GuiRowActionId::Enqueue,
-                GuiRowActionId::Shuffle,
-            ],
+            actions: crate::gui_core::gui_library::command::group_actions(),
             toggle: true,
         },
     }

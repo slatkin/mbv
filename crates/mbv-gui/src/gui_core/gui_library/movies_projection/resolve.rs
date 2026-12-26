@@ -13,7 +13,7 @@ use super::{GuiMoviesSection, band_item_ids};
 use super::{picked_item, tree};
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
-use crate::gui_core::gui_library::command::{GuiGroup, group_verb};
+use crate::gui_core::gui_library::command::{GuiGroup, group_command};
 use crate::gui_core::{GuiCore, GuiLibraryMenuRow, GuiRowArtScope, GuiRowVerb};
 use mbv_ui_msg::QueueInsertAt;
 
@@ -48,13 +48,13 @@ pub(in crate::gui_core::gui_library) fn resolve(
             if GuiMoviesSection::from_row_id(key.as_str()).is_some() =>
         {
             let section = GuiMoviesSection::from_row_id(key.as_str())?;
-            Some(GuiLibraryCommand::Group {
-                group: GuiGroup::Movies {
+            group_command(
+                GuiGroup::Movies {
                     lib_idx,
                     ids: band_item_ids(&core.app, &core.gui, lib_idx, section),
                 },
-                verb: group_verb(*action)?,
-            })
+                *action,
+            )
         }
         GuiListAct::RowAction(key, action) => {
             let item_id = movies_item_id(key.as_str())?;

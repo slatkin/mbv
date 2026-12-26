@@ -2,8 +2,8 @@
 //! and the one mark painter every row that carries a play state uses — the
 //! flat row, the tree row, the Workspace table, and the queue. [`RowPlay`]
 //! maps a row's carried state to `Unplayed` or `Played`, and its look methods
-//! hand the painters the title tone and weight and the secondary tone, so no
-//! painter restates a value. Every text tone is the foreground token.
+//! hand the painters the title weight, so no painter restates it. Every text
+//! tone is the foreground token.
 //! [`PlayMark`] paints the mark itself: every row of a list that carries a
 //! play state keeps the same width for it, so no row moves when its state
 //! changes. [`PlayCluster`] paints the one trailing cluster — the mark, then
@@ -56,7 +56,7 @@ pub const PLAY_MARK_SLOT_PX: f32 = 18.0;
 /// The unplayed mark's green dot, in logical pixels, centred in the mark box.
 pub const PLAY_DOT_PX: f32 = 12.0;
 
-/// The playing bars mark's size in CSS pixels: matches [`PLAY_MARK_SLOT_PX`].
+/// The playing bars mark's size in CSS pixels, centred in the mark slot.
 pub const PLAYING_BARS_PX: u16 = 12;
 
 /// The animated playing bars mark, twelve pixels in the accent colour. Every
@@ -154,13 +154,6 @@ impl RowPlay {
         }
     }
 
-    /// The title's tone (design D1): the foreground token, played or not. The
-    /// weight tells the two apart.
-    #[must_use]
-    pub const fn title_tone(self) -> &'static str {
-        ef_var(EfToken::Fg)
-    }
-
     /// The title's weight (design D1).
     #[must_use]
     pub const fn title_weight(self) -> f32 {
@@ -168,12 +161,6 @@ impl RowPlay {
             Self::Unplayed => UNPLAYED_TITLE_WEIGHT,
             Self::Played => PLAYED_TITLE_WEIGHT,
         }
-    }
-
-    /// The subtitle's tone (design D1): the foreground token, played or not.
-    #[must_use]
-    pub const fn secondary_tone(self) -> &'static str {
-        ef_var(EfToken::Fg)
     }
 
     /// The `data-play-mark` value the slot carries (design D1).

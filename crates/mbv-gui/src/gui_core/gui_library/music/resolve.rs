@@ -20,7 +20,7 @@ use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::GuiRowArtScope;
-use crate::gui_core::gui_library::command::{GuiGroup, group_verb};
+use crate::gui_core::gui_library::command::{GuiGroup, group_command};
 use crate::gui_core::{
     GuiCore, GuiLibraryMenuRow, GuiMusicAlbum, GuiMusicArtist, GuiMusicArtistPage,
     GuiMusicCollection, GuiMusicHero, GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrack,
@@ -340,6 +340,23 @@ fn collection_row_of(key: &str) -> Option<&str> {
     collection_of_row_key(key).filter(|rest| !rest.contains('/'))
 }
 
+/// The Play or Enqueue intent over `target`, `None` for another control.
+fn play_or_enqueue(
+    dest: MusicDestination,
+    target: MusicRowTarget,
+    action: GuiRowActionId,
+) -> Option<GuiLibraryCommand> {
+    match action {
+        GuiRowActionId::Play => Some(GuiLibraryCommand::PlayMusic { dest, target }),
+        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::EnqueueMusic {
+            dest,
+            target,
+            at: QueueInsertAt::Tail,
+        }),
+        GuiRowActionId::Shuffle | GuiRowActionId::Delete => None,
+    }
+}
+
 /// A collection row's hover control. An Emby collection is a folder, so it
 /// plays whether or not its albums have landed; a Subsonic collection plays
 /// the albums it lists.
@@ -350,13 +367,13 @@ fn collection_action(
     action: GuiRowActionId,
 ) -> Option<GuiLibraryCommand> {
     if dest.service == mbv_queue::ServiceKind::Emby {
-        return Some(GuiLibraryCommand::Group {
-            group: GuiGroup::Folders {
+        return group_command(
+            GuiGroup::Folders {
                 lib_idx: dest.lib_idx,
                 ids: vec![collection_key.to_owned()],
             },
-            verb: group_verb(action)?,
-        });
+            action,
+        );
     }
     let album_ids: Vec<String> = collection_of(projection, collection_key)?
         .artists
@@ -369,12 +386,7 @@ fn collection_action(
     }
     let target = MusicRowTarget::Artist(album_ids.clone());
     match action {
-        GuiRowActionId::Play => Some(GuiLibraryCommand::PlayMusic { dest, target }),
-        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::EnqueueMusic {
-            dest,
-            target,
-            at: QueueInsertAt::Tail,
-        }),
+        GuiRowActionId::Play | GuiRowActionId::Enqueue => play_or_enqueue(dest, target, action),
         GuiRowActionId::Shuffle => Some(GuiLibraryCommand::ShuffleArtist { dest, album_ids }),
         GuiRowActionId::Delete => None,
     }
@@ -393,12 +405,7 @@ fn row_action(
     let row = list_row(projection, key)?;
     let target = music_row_target(&row)?;
     match action {
-        GuiRowActionId::Play => Some(GuiLibraryCommand::PlayMusic { dest, target }),
-        GuiRowActionId::Enqueue => Some(GuiLibraryCommand::EnqueueMusic {
-            dest,
-            target,
-            at: QueueInsertAt::Tail,
-        }),
+        GuiRowActionId::Play | GuiRowActionId::Enqueue => play_or_enqueue(dest, target, action),
         GuiRowActionId::Shuffle => match target {
             MusicRowTarget::Album(_) | MusicRowTarget::Artist(_) => {
                 Some(GuiLibraryCommand::Shuffle {

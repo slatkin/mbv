@@ -194,11 +194,7 @@ fn season_heading_row(season: &GuiShowsSeasonSection) -> GuiListRowFrame {
         expandable: true,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
-            actions: vec![
-                GuiRowActionId::Play,
-                GuiRowActionId::Enqueue,
-                GuiRowActionId::Shuffle,
-            ],
+            actions: crate::gui_core::gui_library::command::group_actions(),
             toggle: false,
         },
     }

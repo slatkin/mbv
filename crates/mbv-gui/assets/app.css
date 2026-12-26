@@ -756,7 +756,7 @@ button[data-control] {
 /* The summary carousel's edge chevron: the glyph alone in a 24 × 44 px box. The
    glyph is Fg at full strength, also when the carousel cannot scroll that way. The
    pointer fills it solid Bg2, and the shared veil stays off it. */
-[data-control="icon"][data-control-kind="tabs-chevron"] {
+[data-control="icon"][data-control-kind="carousel-chevron"] {
 	--control-width: 24px;
 	--control-height: 44px;
 	--control-padding: 0;
@@ -769,14 +769,14 @@ button[data-control] {
 	--hover-veil: transparent;
 }
 
-[data-control="icon"][data-control-kind="tabs-chevron"]:not(:disabled):hover {
+[data-control="icon"][data-control-kind="carousel-chevron"]:not(:disabled):hover {
 	--control-fill: var(--ef-bg2);
 }
 
 /* The disabled chevron keeps its Fg ink and full opacity. This selector has
    specificity 0,3,0, one class above the generic `[data-control]:disabled` rule
    (0,2,0), so it wins. */
-[data-control="icon"][data-control-kind="tabs-chevron"]:disabled {
+[data-control="icon"][data-control-kind="carousel-chevron"]:disabled {
 	--control-ink: var(--ef-fg);
 	opacity: 1;
 }
@@ -1494,7 +1494,7 @@ button[data-control] {
    border is part of the 44 px height: the base layer sets `box-sizing:
    border-box` on every element. */
 [data-bar="top-bar"] {
-	--bar-height: 44px;
+	--bar-height: var(--canvas-queue-header-height);
 	--bar-padding: 0 8px;
 	--bar-gap: 2px;
 	--bar-lead-gap: 2px;

@@ -37,6 +37,22 @@ pub(in crate::app) fn album_track_items(
     Ok(items)
 }
 
+/// The playable items under `folder_id`. `videos_only` keeps stray Audio items
+/// (theme songs) out of a TV library's fetch.
+pub(in crate::app) fn fetch_folder_items(
+    client: &mbv_emby::EmbyClient,
+    folder_id: &str,
+    videos_only: bool,
+) -> Result<Vec<EmbyItem>, mbv_emby::EmbyError> {
+    let mut items = if videos_only {
+        client.get_all_videos_recursive(folder_id)
+    } else {
+        client.get_all_playable_recursive(folder_id)
+    }?;
+    items.retain(|item| !item.is_folder);
+    Ok(items)
+}
+
 impl App {
     /// Shuffle from the generic Emby browser's component-resolved selected
     /// item (task 5.3d, Emby browser shuffle decoupling). `EmbyLibraryContent`
@@ -293,14 +309,8 @@ impl App {
             return;
         };
         let client = client.lock().unwrap();
-        let fetch = if is_tvshows {
-            client.get_all_videos_recursive(folder_id)
-        } else {
-            client.get_all_playable_recursive(folder_id)
-        };
-        match fetch {
+        match fetch_folder_items(&client, folder_id, is_tvshows) {
             Ok(mut items) => {
-                items.retain(|i| !i.is_folder);
                 if items.is_empty() {
                     drop(client);
                     self.flash("Nothing to shuffle".into(), ToastSeverity::Error);

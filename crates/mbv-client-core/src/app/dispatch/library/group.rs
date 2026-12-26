@@ -1,6 +1,7 @@
 //! Play, shuffle, and enqueue for a whole group of a Library list: the items
 //! under one tree root or category header.
 
+use super::shuffle_folder::fetch_folder_items;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::{App, PlayOrigin};
 use mbv_emby_model::EmbyItem;
@@ -28,8 +29,7 @@ pub enum GroupMember {
 
 /// Album order for music, season and episode order for shows, and name order
 /// for everything that carries no numbers.
-fn sort_folder_items(items: &mut Vec<EmbyItem>) {
-    items.retain(|item| !item.is_folder);
+fn sort_folder_items(items: &mut [EmbyItem]) {
     items.sort_by_cached_key(|item| {
         (
             natural_sort_key(&item.artist),
@@ -86,14 +86,7 @@ impl App {
             self.flash("Emby is unavailable".into(), ToastSeverity::Warning);
             return None;
         };
-        let fetched = {
-            let client = client.lock().unwrap();
-            if videos_only {
-                client.get_all_videos_recursive(folder_id)
-            } else {
-                client.get_all_playable_recursive(folder_id)
-            }
-        };
+        let fetched = fetch_folder_items(&client.lock().unwrap(), folder_id, videos_only);
         match fetched {
             Ok(mut items) => {
                 sort_folder_items(&mut items);

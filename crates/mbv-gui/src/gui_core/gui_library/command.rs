@@ -58,7 +58,7 @@ pub enum GuiGroup {
 }
 
 /// The group verb a hover control names, `None` for a control no group offers.
-pub(in crate::gui_core::gui_library) fn group_verb(action: GuiRowActionId) -> Option<GroupVerb> {
+fn group_verb(action: GuiRowActionId) -> Option<GroupVerb> {
     match action {
         GuiRowActionId::Play => Some(GroupVerb::Play),
         GuiRowActionId::Enqueue => Some(GroupVerb::Enqueue),
@@ -67,7 +67,20 @@ pub(in crate::gui_core::gui_library) fn group_verb(action: GuiRowActionId) -> Op
     }
 }
 
-/// The hover controls a tree root or category header offers.
+/// The command a group's hover control runs, `None` for a control no group
+/// offers.
+pub(in crate::gui_core::gui_library) fn group_command(
+    group: GuiGroup,
+    action: GuiRowActionId,
+) -> Option<GuiLibraryCommand> {
+    Some(GuiLibraryCommand::Group {
+        group,
+        verb: group_verb(action)?,
+    })
+}
+
+/// The play, enqueue, and shuffle hover controls a collection row or header
+/// offers.
 pub(in crate::gui_core::gui_library) fn group_actions() -> Vec<GuiRowActionId> {
     vec![
         GuiRowActionId::Play,

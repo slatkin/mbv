@@ -145,7 +145,6 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
     // The label and the chevron (design D3, D4): the foreground token, open or
     // closed. The open state shows in the chevron's direction alone.
     let tone = ef_var(EfToken::Fg);
-    let chevron_tone = ef_var(EfToken::Fg);
     // The label is the row's title upper-cased in Rust (design D4), so the cut
     // measures the text the band paints, over the style the measure reads.
     let label = row.cells.title.to_uppercase();
@@ -177,12 +176,12 @@ pub(super) fn band(paint: &LevelRow<'_, TreeExtra>) -> Element {
 
     let (glyph, mark) = if open {
         (
-            rsx! { ChevronDown { size: CHEVRON_PX, color: chevron_tone, class: "flex-none", stroke_width: CHEVRON_STROKE } },
+            rsx! { ChevronDown { size: CHEVRON_PX, color: tone, class: "flex-none", stroke_width: CHEVRON_STROKE } },
             "chevron-down",
         )
     } else {
         (
-            rsx! { ChevronRight { size: CHEVRON_PX, color: chevron_tone, class: "flex-none", stroke_width: CHEVRON_STROKE } },
+            rsx! { ChevronRight { size: CHEVRON_PX, color: tone, class: "flex-none", stroke_width: CHEVRON_STROKE } },
             "chevron-right",
         )
     };

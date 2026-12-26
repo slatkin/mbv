@@ -66,7 +66,7 @@ pub enum IconButtonLook {
     /// A Queue header icon: the 32 px control beside the switcher.
     QueueHeader,
     /// The summary carousel's edge chevron: the glyph alone in a 24 × 44 px box.
-    TabsChevron,
+    CarouselChevron,
     /// A navigation rail section: the glyph alone in one of the rail's slots,
     /// which share its height (change `add-miniview-navigation-rail` design D3).
     NavigationRail,
@@ -89,7 +89,7 @@ impl IconButtonLook {
             Self::TopBarHome => "top-bar-home",
             Self::TopBarTrail => "top-bar-trail",
             Self::QueueHeader => "queue-header",
-            Self::TabsChevron => "tabs-chevron",
+            Self::CarouselChevron => "carousel-chevron",
             Self::NavigationRail => "navigation-rail",
         }
     }
@@ -113,7 +113,7 @@ impl IconButtonLook {
                 size: 22,
                 stroke: 2.0,
             },
-            Self::Rail | Self::Chevron | Self::TabsChevron => GlyphPaint {
+            Self::Rail | Self::Chevron | Self::CarouselChevron => GlyphPaint {
                 size: 16,
                 stroke: 2.0,
             },

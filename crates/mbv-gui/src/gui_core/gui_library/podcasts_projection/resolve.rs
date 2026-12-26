@@ -32,7 +32,7 @@ use super::neutral::{HERO_ENQUEUE, HERO_PLAY};
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
-use crate::gui_core::gui_library::command::{GuiGroup, group_verb};
+use crate::gui_core::gui_library::command::{GuiGroup, group_command};
 use crate::gui_core::gui_library::podcasts::open_podcast_group;
 use crate::gui_core::{
     GuiCore, GuiLibraryMenuRow, GuiPodcastsHero, GuiPodcastsProjection, GuiRowArtScope,
@@ -68,13 +68,13 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Activate(key) => episode_act(lib_idx, key, GuiRowVerb::Play),
         GuiListAct::Menu(key) => menu(key),
         GuiListAct::RowAction(key, action) => match PodcastGroupKey::parse(key.as_str()) {
-            Some(band) => Some(GuiLibraryCommand::Group {
-                group: GuiGroup::Podcast {
+            Some(band) => group_command(
+                GuiGroup::Podcast {
                     lib_idx,
                     show_id: band.show_id().to_owned(),
                 },
-                verb: group_verb(*action)?,
-            }),
+                *action,
+            ),
             None => row_action(lib_idx, key, *action),
         },
         GuiListAct::Header(act) => header(*act),

@@ -10,6 +10,7 @@
 //! the mono face at [`LEAF_ROW_FONT_PX`], and a leaf label measures inside the
 //! same wrapper. The paint and the measure stay one number.
 
+use crate::window::theme::{EfToken, ef_var};
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{
@@ -39,7 +40,7 @@ pub(in crate::window::components::list) fn title(
     match play {
         Some(play) => {
             let play = RowPlay::of_row(play);
-            (play.title_tone().to_owned(), play.title_weight())
+            (ef_var(EfToken::Fg).to_owned(), play.title_weight())
         }
         None => (level_tone.to_owned(), level_weight),
     }
@@ -56,13 +57,15 @@ pub(in crate::window::components::list) fn flat_title_block(
     cells: &GuiRowCellsFrame,
     tone: &str,
     weight: f32,
-    subtitle_tone: &str,
     basis: Option<f32>,
     description: Option<&str>,
     playing: bool,
 ) -> Element {
     let title_css = format!("color: {tone}; font-weight: {weight};");
-    let subtitle_css = format!("font-size: {SMALL_TEXT_PX}px; color: {subtitle_tone};");
+    let subtitle_css = format!(
+        "font-size: {SMALL_TEXT_PX}px; color: {};",
+        ef_var(EfToken::Fg)
+    );
     let description_css = format!("font-size: {SMALL_TEXT_PX}px; color: var(--canvas-muted);");
     let subtitle = cells.subtitle.clone().filter(|text| !text.is_empty());
     let (class, basis) = match basis {

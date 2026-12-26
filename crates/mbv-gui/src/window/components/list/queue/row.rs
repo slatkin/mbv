@@ -105,7 +105,7 @@ fn row_look(cells: &QueueCells) -> RowLook {
     // The now-playing branch returns above, so every row here carries a play
     // state (design D4 of `gui-played-row-marks`).
     let play = RowPlay::of_queue(&cells.state).filter(|_| !cells.music);
-    let title = play.map_or(ef_var(EfToken::Fg), RowPlay::title_tone);
+    let title = ef_var(EfToken::Fg);
     RowLook {
         title,
         weight: play.map_or(400.0, RowPlay::title_weight),

@@ -236,7 +236,6 @@ fn flat<Extra: RowExtra>(
     let row_play = play.map(RowPlay::of_row);
     let (title_css, title_weight) =
         cells::title(play, ef_var(EfToken::Fg), LIBRARY_ROW_TITLE_WEIGHT);
-    let subtitle_tone = ef_var(EfToken::Fg);
     // The title block gives up its flexing while a Description column takes the
     // row's remaining width (gui-library-first-layout design D8): it keeps its
     // own minimum as a basis instead, so the description truly takes the rest.
@@ -257,7 +256,6 @@ fn flat<Extra: RowExtra>(
         &row.cells,
         &title_css,
         title_weight,
-        subtitle_tone,
         title_basis,
         description,
         row.playing,

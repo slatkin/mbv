@@ -26,7 +26,7 @@ use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiR
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::GuiRowArtScope;
 use crate::gui_core::GuiShowsSection;
-use crate::gui_core::gui_library::command::{GuiGroup, group_verb};
+use crate::gui_core::gui_library::command::{GuiGroup, group_command};
 use crate::gui_core::{
     GuiCore, GuiLibraryMenuRow, GuiRowDestination, GuiRowVerb, GuiShowsEpisodeRow, GuiShowsHero,
     GuiShowsProjection, GuiShowsRow, GuiShowsSeasonNode, GuiShowsSeries,
@@ -77,13 +77,13 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Activate(key) => activate(lib_idx, &projection, key),
         GuiListAct::Menu(key) => menu(&projection, key),
         GuiListAct::RowAction(key, action) => match GuiShowsSection::from_row_id(key.as_str()) {
-            Some(section) => Some(GuiLibraryCommand::Group {
-                group: GuiGroup::Folders {
+Some(section) => group_command(
+                GuiGroup::Folders {
                     lib_idx,
                     ids: section_series_ids(&projection, section),
                 },
-                verb: group_verb(*action)?,
-            }),
+                *action,
+            ),
             None => row_action(lib_idx, &projection, key, *action),
         },
         GuiListAct::Header(act) => header(*act),

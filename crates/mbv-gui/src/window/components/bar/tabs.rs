@@ -153,12 +153,17 @@ pub fn BarTabs(props: BarTabsProps) -> Element {
     let names = name_widths(&labels);
     let current = props.tabs.iter().position(|tab| tab.current);
     let layout = tab_layout(room.cloned(), &names, current);
-    let hidden = layout.hidden.clone();
+    let hidden: Vec<(usize, BarTab)> = layout
+        .hidden
+        .iter()
+        .map(|&position| (position, props.tabs[position].clone()))
+        .collect();
+    let count = hidden.len();
     let menu = props.menu;
     // A strip that shows every tab has no card to hold, so its open fact clears
     // here, in an effect, and not during the render.
     let close = menu.close;
-    let no_hidden = hidden.is_empty();
+    let no_hidden = count == 0;
     use_effect(use_reactive(
         (&no_hidden, &menu.open),
         move |(no_hidden, open)| {
@@ -168,12 +173,9 @@ pub fn BarTabs(props: BarTabsProps) -> Element {
         },
     ));
     let painted = painted_tabs(&props.tabs, &layout.visible, layout.names);
-    let hidden_tabs: Vec<BarTab> = hidden.iter().map(|&i| props.tabs[i].clone()).collect();
-    let count = hidden_tabs.len();
     let entries: Vec<MenuEntry> = hidden
         .iter()
-        .zip(&hidden_tabs)
-        .map(|(&position, tab)| MenuEntry {
+        .map(|(position, tab)| MenuEntry {
             // The chooser names its rows by key: the row carries the strip index
             // the layout hid, as the painted tabs do.
             key: Some(position.to_string()),
@@ -183,7 +185,7 @@ pub fn BarTabs(props: BarTabsProps) -> Element {
         })
         .collect();
     let on_select = Callback::new(move |index: usize| {
-        if let Some(tab) = hidden_tabs.get(index) {
+        if let Some((_, tab)) = hidden.get(index) {
             tab.onpress.call(());
         }
         close.call(());

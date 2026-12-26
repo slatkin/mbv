@@ -90,23 +90,17 @@ pub(super) fn root(paint: &LevelRow<'_, TreeExtra>) -> Element {
         "height: 100%; box-sizing: border-box; padding: 0 {TREE_INSET_PX}px 0 {indent}px; gap: {ROW_GAP_PX}px; border: 0; border-radius: 0; text-align: left; font-size: {TREE_ROW_FONT_PX}px; cursor: pointer; background: var(--row-fill);"
     );
 
-    // The row's play look (design D6): the title's tone and weight and the
-    // subtitle's tone come from the one play derivation, as the base's flat row
-    // takes them.
+    // The row's play look (design D6): the title's weight comes from the one
+    // play derivation, as the base's flat row takes it.
     let play = row.play.as_ref();
     let row_play = play.map(RowPlay::of_row);
     let (title_css, title_weight) = title(play, &canvas_var("text"), LIBRARY_ROW_TITLE_WEIGHT);
-    let subtitle_tone = row_play.map_or_else(
-        || ef_var(EfToken::Fg).to_owned(),
-        |play| play.secondary_tone().to_owned(),
-    );
     // A tree offers no List layout (design D6): the title block paints no
     // description line, and takes the row's remaining width.
     let title = flat_title_block(
         &row.cells,
         &title_css,
         title_weight,
-        &subtitle_tone,
         None,
         None,
         row.playing,
@@ -119,15 +113,15 @@ pub(super) fn root(paint: &LevelRow<'_, TreeExtra>) -> Element {
     let mark = play.and_then(RowPlay::mark_of_row);
     // A tray row paints its trailing text alone, with no mark beside it: the
     // mark leads the row instead.
-    let trail = if tray {
-        plain_trail(row.cells.trailing.as_ref(), tone, class)
+    let text_class = if !tray && row_play.is_some() {
+        trail_class(false)
     } else {
-        let text_class = if row_play.is_some() {
-            trail_class(false)
-        } else {
-            class
-        };
-        let text = plain_trail(row.cells.trailing.as_ref(), tone, text_class);
+        class
+    };
+    let text = plain_trail(row.cells.trailing.as_ref(), tone, text_class);
+    let trail = if tray {
+        text
+    } else {
         cluster(row_play, mark, class, text)
     };
 

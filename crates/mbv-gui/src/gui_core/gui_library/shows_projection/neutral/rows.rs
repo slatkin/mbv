@@ -180,11 +180,7 @@ fn series_row(
         expandable,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
-            actions: vec![
-                GuiRowActionId::Play,
-                GuiRowActionId::Enqueue,
-                GuiRowActionId::Shuffle,
-            ],
+            actions: crate::gui_core::gui_library::command::group_actions(),
             toggle: expandable,
         },
     }
@@ -221,11 +217,7 @@ fn season_row(
         expandable,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
-            actions: vec![
-                GuiRowActionId::Play,
-                GuiRowActionId::Enqueue,
-                GuiRowActionId::Shuffle,
-            ],
+            actions: crate::gui_core::gui_library::command::group_actions(),
             toggle: expandable,
         },
     }

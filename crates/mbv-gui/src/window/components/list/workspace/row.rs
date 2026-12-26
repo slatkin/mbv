@@ -101,7 +101,7 @@ fn is_section_row(row: &LevelRow<'_, WorkspaceCells>) -> bool {
 /// in the number cell alone names the playing row; change
 /// `artist-page-album-sections` design D2; change `shows-hero-season-sections`
 /// design D4). On a `Table` row the playing row takes its own heading tone,
-/// otherwise the tone [`RowPlay`] derives from the row's carried state, or the
+/// otherwise the foreground token on a row that carries a play state, or the
 /// text tone on a row that carries none.
 fn title_tone(row: &LevelRow<'_, WorkspaceCells>, playing: bool) -> String {
     if is_section_row(row) {
@@ -111,7 +111,7 @@ fn title_tone(row: &LevelRow<'_, WorkspaceCells>, playing: bool) -> String {
         return canvas_var("heading");
     }
     match row.row.play.as_ref() {
-        Some(state) => RowPlay::of_row(state).title_tone().to_owned(),
+        Some(_) => ef_var(EfToken::Fg).to_owned(),
         None => canvas_var("text"),
     }
 }
