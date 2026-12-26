@@ -139,7 +139,6 @@
 	--canvas-ghost-shadow: 0 8px 20px rgba(0, 0, 0, 0.5); /* the drag ghost's lift */
 	--canvas-insertion: #83c092; /* the drag's insertion line */
 	--canvas-destructive: #e67e80; /* the row menu's remove entry */
-	--canvas-pin-close: #e57e80; /* the pinned header's Close control ink */
 	--canvas-pin-ink: #dabd80; /* the pinned header's Pin and Unpin control ink */
 	--canvas-source: #7fbbb3; /* the sources' teal: a selected pill, a key hint, and the date hue */
 	--canvas-owner: #dbbc7f; /* the role-and-character hue: `--canvas-type-role` aliases it */
@@ -649,12 +648,12 @@ button[data-control] {
 }
 
 /* The Library top bar's routes and the Queue header's controls. The top bar
-   icons sit in the header's 56 px band, every one in the bar's one icon box
+   icons sit in the bar's 44 px row, every one in the bar's one icon box
    width (`--top-bar-icon-width`): the Home and Playlists marks, the Settings
    cog, the Search icon, the Connect-to-Snapserver shortcut, and the Pin
    control share it, so no two icons in the bar differ. Every control in that
-   band paints the same 34 px hover box height
-   (`--top-bar-control-height`, the cog's), so no two hovers in the bar differ
+   row paints the same 28 px hover box height
+   (`--top-bar-control-height`), so no two hovers in the bar differ
    (user request 2026-12-11). The Queue
    header's controls are
    the header's own 32 px squares on the queue's `--ef-*` palette, with its
@@ -666,30 +665,50 @@ button[data-control] {
 [data-control="icon"][data-control-kind="top-bar"],
 [data-control="icon"][data-control-kind="top-bar-home"],
 [data-control="icon"][data-control-kind="top-bar-trail"] {
-	--control-width: var(--top-bar-icon-width, 28px);
-	--control-height: var(--top-bar-control-height, 34px);
+	--control-width: var(--top-bar-icon-width, 32px);
+	--control-height: var(--top-bar-control-height, 28px);
 	--control-padding: 0;
 	--control-radius: 6px;
 	--control-fill: none;
 	--control-border: 0;
-	--control-ink: var(--canvas-muted);
+	--control-ink: var(--ef-fg);
 	--control-justify: center;
 	--control-flex: none;
 }
 
-/* The pinned header's Close control keeps the trail icons' bare, unfilled box
-   and paints its circle-x in the close's own red: the fill stays transparent
-   and only the ink (`--control-ink`) differs from the other trail icons. */
-[data-control="icon"][data-control-kind="top-bar-trail"][data-library-close] {
-	--control-fill: transparent;
-	--control-ink: var(--canvas-pin-close);
+/* A bar icon's pointer fill: the raised `--ef-bg1`, solid. A disabled icon takes
+   no fill, so it reads as an available one that is off. */
+[data-control="icon"][data-control-kind="top-bar"]:not(:disabled):hover,
+[data-control="icon"][data-control-kind="top-bar-home"]:not(:disabled):hover,
+[data-control="icon"][data-control-kind="top-bar-trail"]:not(:disabled):hover {
+	--control-fill: var(--ef-bg1);
 }
 
-/* The pinned header's Pin (and Unpin) control keeps the trail icons' own box
-   and fill, and paints only its glyph: the ink (`--control-ink`) is the pin's
-   gold in both states, so nothing but the icon's colour differs. */
+/* The pinned header's Close control paints its circle-x in the red. On the
+   pointer it fills solid red and its icon takes the bar's dim ink, which holds
+   5.79:1 on red. */
+[data-control="icon"][data-control-kind="top-bar-trail"][data-library-close] {
+	--control-fill: transparent;
+	--control-ink: var(--ef-red);
+}
+
+[data-control="icon"][data-control-kind="top-bar-trail"][data-library-close]:not(:disabled):hover {
+	--control-fill: var(--ef-red);
+	--control-ink: var(--ef-bg-dim);
+}
+
+/* The pinned header's Pin (and Unpin) control paints only its glyph, in the
+   pin's gold in both states. */
 [data-control="icon"][data-control-kind="top-bar-trail"][data-library-pin] {
-	--control-ink: var(--canvas-pin-ink);
+	--control-ink: var(--canvas-owner);
+}
+
+/* The Connect-to-Snapserver shortcut while Snapcast is not set up: its glyph
+   keeps the full ink, not the 70 % of a disabled control, and it takes no
+   pointer fill. */
+[data-control="icon"][data-control-kind="top-bar-trail"][data-library-snapcast]:disabled {
+	--control-ink: var(--ef-fg);
+	opacity: 1;
 }
 
 [data-control="icon"][data-control-kind="queue-header"] {
@@ -825,33 +844,40 @@ button[data-control] {
 	--control-ink: var(--mbv-tabSelectedUnderline);
 }
 
-/* The tab: a destination tab on the top bar, and a segment of a segmented
-   control. A destination tab is a 6 px pill on the bar: the quiet ones take the
-   raised fill a control on the canvas's dim bar takes, in the muted ink, and the
-   current one takes the accent fill around its icon and its name together, in
-   the dim ink the navigation rail's current section takes (user request
-   2026-12-22, the drawing's *Full tab bar*), so no tab of the strip paints an
-   underline. A segment is Fg text with no divider, the pointer fills it Bg2, and
-   the current segment is Green with Bg-dim text. A destination tab's lead icon sits before its label, in the tab's own ink, 8 px
-   from it (design D2 of `add-miniview-navigation-rail`). */
+/* A destination tab on the top bar (`gui-library-tab-bar`): a 6 px pill. A tab
+   with a name is 7 px + 18 px icon + 6 px + name + 7 px, and an icon-only tab is
+   7 px + 18 px + 7 px = 32 px: the layout's widths (`bar/tabs/layout.rs`). A tab
+   never shrinks. The quiet tabs have no fill and take `--ef-bg1` on the pointer;
+   the current one is `--ef-green` with the dim ink, at weight 600, so no tab of
+   the strip paints an underline. A segment of a segmented control is Fg text with
+   no divider, the pointer fills it Bg2, and the current segment is Green with
+   Bg-dim text. */
 [data-control="tab"][data-control-kind="bar"] {
-	--control-height: var(--top-bar-control-height, 34px);
-	--control-padding: 0 10px;
-	--control-gap: 8px;
+	--control-height: var(--top-bar-control-height, 28px);
+	--control-width: auto;
+	--control-padding: 0 7px;
+	--control-gap: 6px;
 	--control-radius: 6px;
-	--control-fill: var(--canvas-library-panel);
+	--control-fill: none;
 	--control-border: 0;
-	--control-ink: var(--canvas-muted);
-	--control-font-family: var(--font-mono);
-	--control-font-size: 14px;
-	--control-font-weight: 400;
-	--control-tracking: 0.14em;
-	--control-transform: uppercase;
+	--control-ink: var(--ef-fg);
+	--control-font-family: var(--font-sans);
+	--control-font-size: 13px;
+	--control-font-weight: 500;
+	--control-tracking: normal;
+	--control-transform: none;
+	--control-flex: none;
+	--hover-veil: transparent;
+}
+
+[data-control="tab"][data-control-kind="bar"]:not([data-control-current]):hover {
+	--control-fill: var(--ef-bg1);
 }
 
 [data-control="tab"][data-control-kind="bar"][data-control-current] {
-	--control-fill: var(--canvas-accent);
-	--control-ink: var(--canvas-dim);
+	--control-fill: var(--ef-green);
+	--control-ink: var(--ef-bg-dim);
+	--control-font-weight: 600;
 }
 
 /* A segment: Fg text on the segmented box, with no divider between segments.
@@ -1450,36 +1476,35 @@ button[data-control] {
 	gap: 16px;
 }
 
-/* The Library top bar: the global header above the panel row, in the canvas's
-   dim fill, with the current routes marked in the tab hue. */
+/* The Library top bar (`gui-library-tab-bar`): the global header above the panel
+   row. One 44 px row in the dim fill, with a 1 px `--ef-grey1` rule under it.
+   Its controls sit 2 px apart, and each control's pointer box is 28 px tall. The
+   current route takes the tab's green fill. The bar's tokens are the only sizes
+   and colours its controls read; the Mini arrangement is the same component. The
+   border is part of the 44 px height: the base layer sets `box-sizing:
+   border-box` on every element. */
 [data-bar="top-bar"] {
-	--bar-height: 56px;
-	--bar-padding: 0 12px 0 8px;
-	/* The bar's own controls hold no space between them (user request
-	   2026-12-12): each control's own 18 px glyph and hover box carry the
-	   separation, so the routes, the tabs, and the trail icons read as one
-	   run instead of one control per gap. */
-	--bar-gap: 0;
-	--bar-lead-gap: 0;
-	--bar-trail-gap: 0;
-	--bar-fill: var(--canvas-dim);
-	/* The band draws no rule under itself (user request 2026-12-11): the seam
-	   under the bar belongs to the panel below it, which closes it with its own
-	   1 px `--canvas-border` rule (user request 2026-12-20) — the Library
-	   panel's list column under the bar, and no rule over the Hero pane beside
-	   it. */
-	--bar-border-bottom: 0;
+	--bar-height: 44px;
+	--bar-padding: 0 8px;
+	--bar-gap: 2px;
+	--bar-lead-gap: 2px;
+	--bar-trail-gap: 2px;
+	--bar-fill: var(--ef-bg-dim);
+	--bar-border-bottom: 1px solid var(--ef-grey1);
 	--bar-title-flex: 1 1 0;
+	/* The tab strip keeps 82 px: one icon, the gap, and "+N". */
+	--bar-title-min-width: 82px;
 	/* The bar's one icon box width (user request 2026-12-12): the routes, the
 	   tabs beside them, and every trail icon — Search included, whose slide box
 	   at rest takes this width — paint the same box, so the glyph-to-glyph
 	   spacing is the same across the whole bar. */
-	--top-bar-icon-width: 28px;
-	/* The bar's one control height (user request 2026-12-11): the route marks,
-	   the destination tabs, and the trail icons all paint their 6 px hover box
-	   this tall, the Settings cog's height, so no two hovers in the bar
-	   differ. */
-	--top-bar-control-height: 34px;
+	--top-bar-icon-width: 32px;
+	/* The bar's one control height. Every control paints its pointer box this
+	   tall, so no two controls in the bar differ. */
+	--top-bar-control-height: 28px;
+	/* The bar's own pointer look is the fill rules below, not the shared veil.
+	   The controls inside it read this value through inheritance. */
+	--hover-veil: transparent;
 }
 
 /* The miniview's navigation rail (change `add-miniview-navigation-rail` design
@@ -1638,27 +1663,28 @@ button[data-control] {
 	min-width: 0;
 }
 
-/* The Library top bar's tab strip: the tabs that fit the strip's measured
-   width, and a "+N" menu for the rest. Its gap is the space between the tabs.
-   The tab layout's `TAB_GAP` (`bar/tabs/layout.rs`) is the same space and must
-   match it; the sizes task sets both. */
+/* The Library top bar's tab strip (`gui-library-tab-bar`): the tabs that fit the
+   strip's measured width, and a "+N" button for the rest. The strip is the
+   room the layout works in, and it keeps 82 px. Its 2 px gap is the layout's
+   `TAB_GAP` (`bar/tabs/layout.rs`): between the run and the "+N" button. */
 [data-bar-tabs] {
 	position: relative;
 	display: flex;
 	align-items: center;
 	flex: 1 1 0;
-	min-width: 120px;
-	height: 56px;
-	gap: 6px;
+	min-width: 82px;
+	gap: 2px;
 	overflow: visible;
 }
 
 /* The strip's run of tabs: the clip box that hides the tabs the room does not
-   hold. The "+N" menu sits beside the run, so its card is never clipped. */
+   hold. Its tabs are 2 px apart. The "+N" menu sits beside the run, so its card
+   is never clipped. */
 [data-bar-tabs-run] {
 	display: flex;
 	flex: 1 1 0;
 	align-items: center;
+	gap: 2px;
 	min-width: 0;
 	overflow: hidden;
 }
@@ -1670,6 +1696,75 @@ button[data-control] {
 	display: flex;
 	flex: none;
 	align-items: center;
+}
+
+/* The "+N" button: 48 px wide, so its width does not change with the count. It
+   has no fill, takes `--ef-bg1` on the pointer, and reads in the bar's ink. */
+[data-library-tabs-more] > [data-control="pill"][data-control-kind="nav"] {
+	--control-width: 48px;
+	--control-height: var(--top-bar-control-height, 28px);
+	--control-padding: 0;
+	--control-gap: 2px;
+	--control-justify: center;
+	--control-radius: 6px;
+	--control-fill: none;
+	--control-border: 0;
+	--control-ink: var(--ef-fg);
+	--control-font-family: var(--font-sans);
+	--control-font-size: 13px;
+	--control-font-weight: 500;
+	--control-flex: none;
+	--hover-veil: transparent;
+}
+
+[data-library-tabs-more] > [data-control="pill"][data-control-kind="nav"]:not(:disabled):hover {
+	--control-fill: var(--ef-bg1);
+}
+
+/* The "+N" card: the chooser look with the bar's own tokens, under its own
+   attribute, so no other chooser changes. Its rows are 32 px with 13 px text,
+   and a row takes `--ef-bg-dim` on the pointer. */
+[data-popup='chooser'][data-library-tabs-menu] {
+	--popup-fill: var(--ef-bg1);
+	--popup-border: 1px solid var(--ef-grey1);
+	--popup-radius: 6px;
+	--popup-min-width: 160px;
+	--menu-entry-height: 32px;
+	--menu-entry-font-size: 13px;
+	--menu-entry-ink: var(--ef-fg);
+}
+
+[data-library-tabs-menu] [data-menu-row]:hover {
+	--menu-entry-fill: var(--ef-bg-dim);
+}
+
+/* The divider after Playlists, shown only where tabs show (never in Mini). It is
+   1 x 20 px. Its 4 px margin and the bar's 2 px gap make 6 px on each side. */
+[data-bar-divider] {
+	flex: none;
+	width: 1px;
+	height: 20px;
+	margin: 0 4px;
+	background: var(--ef-grey1);
+}
+
+/* The top bar's lead and trail groups do not shrink, so the routes, the divider,
+   and the right-hand icons keep their width. The trail's Search field is the one
+   slot that gives way when the bar is narrow. */
+[data-bar="top-bar"] > [data-bar-lead] {
+	flex: none;
+}
+
+[data-bar="top-bar"] > [data-bar-trail] {
+	flex: 0 1 auto;
+	min-width: 0;
+}
+
+/* The Search control's wrapper: the expanded field's box may shrink with the
+   bar. The wrapper carries `flex-none` from its markup, so this rule sets it. */
+[data-bar="top-bar"] [data-library-search] {
+	flex: 0 1 auto;
+	min-width: 0;
 }
 
 /* The Queue header's filter control: the magnifier with the filter's text and
@@ -2031,6 +2126,14 @@ button[data-control] {
 	--field-clear-top: 50%;
 	--field-clear-transform: translateY(-50%);
 	--field-placeholder-inset: 9px;
+}
+
+/* The top bar sets `--hover-veil: transparent` for its own controls, and that
+   value reaches every descendant. The expanded Search field and its results card
+   sit in the bar, so they take the shared veil back and keep their hover look. */
+[data-library-search],
+[data-library-search-results] {
+	--hover-veil: var(--canvas-hover-veil);
 }
 
 /* The Global Search scope combo (change `expand-global-search-services` design

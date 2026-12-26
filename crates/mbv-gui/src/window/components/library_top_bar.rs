@@ -530,10 +530,13 @@ pub fn LibraryTopBar(props: LibraryTopBarProps) -> Element {
     trail.push(settings);
     trail.extend(pin_trail);
 
+    // The divider after Playlists shows only where tabs show, so Mini has none.
     let lead = if props.mini {
         vec![home]
-    } else {
+    } else if props.tabs.is_empty() {
         vec![home, playlists]
+    } else {
+        vec![home, playlists, BarSlot::Divider]
     };
 
     rsx! {

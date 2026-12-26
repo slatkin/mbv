@@ -68,7 +68,7 @@
 
 ## 4. Sizes
 
-- [ ] 4.1 Set the bar and tab sizes in the stylesheet, and remove the old tab-strip sizes.
+- [x] 4.1 Set the bar and tab sizes in the stylesheet, and remove the old tab-strip sizes.
   - Files: `crates/mbv-gui/assets/app.css`, `[data-bar="top-bar"]` and the `bar` tab. Then run `make gui-css`.
   - Change:
     - The bar is 44 px high, border included.
@@ -82,7 +82,7 @@
 
 ## 5. Colours
 
-- [ ] 5.1 Set the bar, tab, and menu colours in the stylesheet, and remove the bar's top border from the list column.
+- [x] 5.1 Set the bar, tab, and menu colours in the stylesheet, and remove the bar's top border from the list column.
   - Files: `crates/mbv-gui/assets/app.css`. `crates/mbv-gui/src/window/components/library.rs` (line 343, `border-t` in `#3d484d`).
   - Change: use these tokens.
 
@@ -106,7 +106,7 @@
 
 ## 6. Search gives way in a narrow bar
 
-- [ ] 6.1 Let the Search field shrink in the top bar, and keep room for the libraries.
+- [x] 6.1 Let the Search field shrink in the top bar, and keep room for the libraries.
   - Files: `crates/mbv-gui/assets/app.css` and `crates/mbv-gui/src/window/components/library_search_control.rs`.
   - Change: in the top bar, the libraries keep a minimum of 82 px. That is one icon, the gap, and "+N". The left icons do not shrink. The Search field's box may shrink. When Search is closed, nothing changes.
   - Mounted test, in the window's test modules, with the real stylesheet: at 480 px, with Search open and with it closed, and with and without the pin controls, every button's box is inside the bar. Contract: nothing is cut off at the narrowest bar that shows tabs.

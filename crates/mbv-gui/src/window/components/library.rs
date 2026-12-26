@@ -333,15 +333,13 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                 // painted by the level its frame's shape names. It sits left of
                 // the Hero pane so the Queue (left column) and Hero (right pane)
                 // bracket the list rather than placing two lists side by side.
-                // Its top rule closes the frame the Library column's `border-l`
-                // (`app.rs`) and the Hero pane's own open, in the same 1 px
-                // `--canvas-border`: it sits under the top bar and spans the
-                // list's width alone, so the Hero pane keeps no rule of its own
-                // there (user request 2026-12-20).
+                // It draws no top rule: the top bar's own 1 px `--ef-grey1`
+                // bottom border closes the bar, and it spans the Hero pane too.
+                // A second rule here would show two lines under the bar.
                 div {
                     "data-library-region": "list",
-                    class: "flex min-h-0 min-w-0 flex-1 flex-col border-t",
-                    style: "background: var(--canvas-library-panel); border-color: var(--canvas-border);",
+                    class: "flex min-h-0 min-w-0 flex-1 flex-col",
+                    style: "background: var(--canvas-library-panel);",
                     // The header band, then the destination's summary panel
                     // (`library-summary-panel` design D2), then the list: the
                     // panel stacks fixed between the two, so opening a node or

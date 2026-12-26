@@ -31,6 +31,26 @@ fn strip_tabs() -> Vec<GuiLibraryTabFrame> {
         .collect()
 }
 
+/// What the bar holds beyond its tabs: whether a panel host shows the Pin
+/// control, the Search control's state, and the window's pin state.
+#[derive(Clone)]
+struct Chrome {
+    panel_host: bool,
+    search: SearchFact,
+    pin: PinState,
+}
+
+impl Chrome {
+    /// The bar with no panel host, Search closed, and the window unpinned.
+    fn plain() -> Self {
+        Self {
+            panel_host: false,
+            search: SearchFact::Closed,
+            pin: PinState::Unpinned,
+        }
+    }
+}
+
 /// Build the header with `tabs` in the strip, `current_tab` picked, in a window
 /// `width` CSS pixels wide.
 fn built_strip(
@@ -38,13 +58,24 @@ fn built_strip(
     current_tab: Option<usize>,
     width: u32,
 ) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
+    built_bar(tabs, current_tab, width, &Chrome::plain())
+}
+
+/// Build the header with `tabs`, `current_tab` picked, and `chrome`, in a window
+/// `width` CSS pixels wide.
+fn built_bar(
+    tabs: Vec<GuiLibraryTabFrame>,
+    current_tab: Option<usize>,
+    width: u32,
+    chrome: &Chrome,
+) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
     let (sender, receiver) = mpsc::channel::<CoreInput>();
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
             styled_header_app,
             FixtureProps {
                 sender,
-                panel_host: false,
+                panel_host: chrome.panel_host,
                 screen: None,
                 snapcast: SnapcastToggleFacts {
                     enabled: true,
@@ -55,6 +86,10 @@ fn built_strip(
                 queue_active: false,
                 current_tab,
                 tabs,
+                search: chrome.search,
+                pin: chrome.pin,
+                menu: TabsMenuFact::Closed,
+                menu_seen: None,
             },
         ),
         DocumentConfig {
@@ -111,7 +146,7 @@ fn the_tab_row_paints_the_same_tabs_after_a_narrow_bar_and_a_wide_one() {
     let (mut doc, _receiver) = built_strip(strip_tabs(), Some(7), 1000);
     doc.lay_out();
     let wide = attribute_values(&doc, "data-library-tab");
-    resize_to(&mut doc, 420);
+    resize_to(&mut doc, 480);
     let narrow = attribute_values(&doc, "data-library-tab");
     resize_to(&mut doc, 1000);
     let again = attribute_values(&doc, "data-library-tab");
@@ -133,7 +168,7 @@ fn the_tab_row_paints_the_same_tabs_after_a_narrow_bar_and_a_wide_one() {
 fn a_pick_from_the_more_menu_opens_its_destination_and_closes_the_menu() {
     let (mut doc, receiver) = built_strip(strip_tabs(), Some(7), 1000);
     doc.lay_out();
-    resize_to(&mut doc, 420);
+    resize_to(&mut doc, 480);
     click(&mut doc, "[data-library-tabs-more-button]");
     assert!(
         presents(&doc, "[data-library-tabs-menu]"),
@@ -172,5 +207,77 @@ fn an_icon_only_tab_names_itself_in_its_tooltip() {
         attribute_of(&doc, "[data-library-tab='2']", "data-tooltip"),
         None,
         "the named current tab paints its name, so it has no tooltip"
+    );
+}
+
+/// The pinned state the Close control shows in.
+fn pinned() -> PinState {
+    PinState::Pinned {
+        view: PinnedView::Full,
+        pick: MiniView::Queue,
+    }
+}
+
+/// Whether every control of the bar, and the Search field's box, lies inside the
+/// bar's box.
+fn controls_inside_bar(doc: &DioxusDocument) -> bool {
+    let (bar_x, bar_y, bar_w, bar_h) = doc.box_rect("data-bar");
+    let inner = doc.inner();
+    let controls = inner
+        .query_selector_all("[data-bar] [data-control], [data-bar] [data-library-search]")
+        .expect("the selector is valid");
+    !controls.is_empty()
+        && controls.iter().all(|&id| {
+            let rect = inner
+                .get_client_bounding_rect(id)
+                .expect("the control is laid out");
+            let (x, y) = (f32_from_f64(rect.x), f32_from_f64(rect.y));
+            let (w, h) = (f32_from_f64(rect.width), f32_from_f64(rect.height));
+            x >= bar_x && y >= bar_y && x + w <= bar_x + bar_w && y + h <= bar_y + bar_h
+        })
+}
+
+/// Contract (`gui-library-tab-bar`, *Acceptance* check 8): at the narrowest bar
+/// with tabs, 480 px, every control of the bar lies inside the bar, whether the
+/// Search field is open or closed and whether the pin controls show.
+#[rstest]
+#[case::search_closed_without_pin_controls(SearchFact::Closed, false, PinState::Unpinned)]
+#[case::search_open_without_pin_controls(SearchFact::ScopedOpen, false, PinState::Unpinned)]
+#[case::search_closed_with_pin_controls(SearchFact::Closed, true, pinned())]
+#[case::search_open_with_pin_controls(SearchFact::ScopedOpen, true, pinned())]
+fn at_480_px_every_control_of_the_bar_lies_inside_it(
+    #[case] search: SearchFact,
+    #[case] panel_host: bool,
+    #[case] pin: PinState,
+) {
+    let chrome = Chrome {
+        panel_host,
+        search,
+        pin,
+    };
+    let (mut doc, _receiver) = built_bar(strip_tabs(), Some(7), 1000, &chrome);
+    doc.lay_out();
+    resize_to(&mut doc, 480);
+    assert_eq!(
+        presents(&doc, "[data-library-search]"),
+        search != SearchFact::Closed,
+        "the Search field did not take the state the case names"
+    );
+    assert_eq!(
+        presents(
+            &doc,
+            "[data-search-scope-combo] [data-library-search-scope]"
+        ),
+        search == SearchFact::ScopedOpen,
+        "the scoped case must paint the wider form with the scope trigger"
+    );
+    assert_eq!(
+        presents(&doc, "[data-library-pin]"),
+        panel_host,
+        "the pin control did not take the panel host the case names"
+    );
+    assert!(
+        controls_inside_bar(&doc),
+        "a control of the bar lies outside its box at 480 px"
     );
 }

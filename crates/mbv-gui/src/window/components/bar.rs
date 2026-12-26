@@ -106,7 +106,9 @@ pub enum BarSlot {
     Hint(BarHint),
     /// A Service destination's mark.
     Mark(BarMark),
-    /// A tab strip: the top bar's destination tabs, with their overflow window.
+    /// A 1 x 20 px rule between two groups of the bar. It takes no press.
+    Divider,
+    /// A tab strip: the top bar's destination tabs, with the "+N" menu for the rest.
     Tabs(BarTabsProps),
     /// A segmented control's tabs.
     Segment(BarSegmentProps),

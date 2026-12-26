@@ -36,6 +36,7 @@ impl BarSlot {
             Self::Pill(pill) => pill.paint(),
             Self::Hint(hint) => hint.paint(),
             Self::Mark(mark) => mark.paint(),
+            Self::Divider => rsx! { div { "data-bar-divider": "" } },
             Self::Tabs(tabs) => rsx! { BarTabs { ..tabs } },
             Self::Segment(segment) => rsx! { BarSegment { ..segment } },
             Self::Menu(menu) => menu.paint(),

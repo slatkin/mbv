@@ -256,7 +256,7 @@ pub fn LibrarySearchControl() -> Element {
                         "transition: width 160ms ease-out; flex: 0 1 {expanded_width}px; width: {expanded_width}px; min-width: 0;",
                     )
                 } else {
-                    "transition: width 160ms ease-out; flex: none; width: var(--top-bar-icon-width, 28px);"
+                    "transition: width 160ms ease-out; flex: none; width: var(--top-bar-icon-width, 32px);"
                         .to_owned()
                 },
                 if let Some(field) = field {

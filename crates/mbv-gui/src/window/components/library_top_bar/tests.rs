@@ -5,6 +5,7 @@
 //! state. The tests read the painted trail's child order. No test opens a
 //! window, sleeps, or reaches the core.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, mpsc};
 
@@ -17,12 +18,17 @@ use rstest::rstest;
 
 use mbv_config::TabIdentity;
 use mbv_queue::ServiceKind;
+use mbv_ui_model::search_sidebar::SearchService;
 
 use super::{
     BarSlot, HeaderScreen, LibraryTopBar, close_available, press_pins, settings_press,
     snapcast_toggle_icon,
 };
-use crate::bridge::frame::library::GuiLibraryTabFrame;
+use crate::bridge::frame::library::{GuiLibrarySection, GuiLibraryTabFrame};
+use crate::bridge::frame::list::{
+    GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListRefreshFrame,
+    GuiListShape,
+};
 use crate::bridge::settings::GuiSettingsCommand;
 use crate::core_thread::CoreInput;
 use crate::gui_core::{GuiLibraryCommand, GuiLibraryIcon};
@@ -37,7 +43,7 @@ use crate::window::pin::host::{
     Edge, Gutters, PanelError, PanelHost, PanelOptions, PinAvailability, Reserve,
 };
 use crate::window::pin::state::{PinState, PinnedView};
-use crate::window::sections::Sections;
+use crate::window::sections::{SectionRef, Sections};
 use crate::window::test_fixture::{
     MountedBoxes, PointerKind, attribute_values, pointer, poll_until_idle,
 };
@@ -85,6 +91,15 @@ impl PanelHost for IdleHost {
     }
 }
 
+/// The Search control's state the fixture starts in. `ScopedOpen` also gives the
+/// Library two searchable Services, so the expanded control paints its scope
+/// trigger.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SearchFact {
+    Closed,
+    ScopedOpen,
+}
+
 /// The harness's props: the mock core sender, whether a panel host is in
 /// context, and the screen the bar's routes show.
 #[derive(Clone)]
@@ -102,6 +117,59 @@ struct FixtureProps {
     current_tab: Option<usize>,
     /// The destination tabs the full bar's strip paints.
     tabs: Vec<GuiLibraryTabFrame>,
+    /// The Search control's state at mount.
+    search: SearchFact,
+    /// The window's pin state: a pinned window shows the Close control.
+    pin: PinState,
+    /// Whether the "+N" menu is open at mount.
+    menu: TabsMenuFact,
+    /// When set, the open fact each render of the bar reads, once per change.
+    menu_seen: Option<Rc<RefCell<Vec<bool>>>>,
+}
+
+/// Whether the "+N" menu is open at mount, for the Mini close contract.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TabsMenuFact {
+    Closed,
+    Open,
+}
+
+/// The Library section the scoped Search needs: two searchable Services, and
+/// nothing else the bar reads.
+fn scoped_section() -> GuiLibrarySection {
+    GuiLibrarySection {
+        list: GuiListFrame {
+            id: GuiListId::new("library"),
+            shape: GuiListShape::Flat,
+            selected: None,
+            header: Box::new(GuiListHeaderFrame {
+                heading: GuiListHeadingFrame::Title("Music".to_owned()),
+                sort: None,
+                layout: None,
+                columns: Vec::new(),
+                choices: Vec::new(),
+                filter: None,
+                refresh: GuiListRefreshFrame::None,
+                view_switch: None,
+            }),
+            rows: Vec::new().into(),
+            letters: None,
+            notice: None,
+            open_seed: None,
+            reveal: None,
+        },
+        hero: None,
+        summary: None,
+        tabs: Vec::new(),
+        current_tab: None,
+        home_active: false,
+        reveal_panel: 0,
+        searchable_services: vec![SearchService::Emby, SearchService::Feeds],
+        search_reset_epoch: 0,
+        find_clear_filter_id: 0,
+        rail_pins: Vec::new(),
+        opds: None,
+    }
 }
 
 /// The root: provides the contexts the header reads, then paints the header.
@@ -115,19 +183,58 @@ fn header_app(props: FixtureProps) -> Element {
         queue_active,
         current_tab,
         tabs,
+        search,
+        pin: pin_state,
+        menu,
+        menu_seen,
     } = props;
     let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
     let list_sender = sender.clone();
     provide_context(CoreLink::new(list_sender));
     provide_context(use_hook(ListStates::new));
-    let state = use_hook(move || {
-        LibraryState::new(
-            Sections::new(),
-            CoreLink::new(sender),
-            Memo::new(|| 0.0),
-            Arc::clone(&clock),
-        )
+    let sections = use_hook(Sections::new);
+    let state = use_hook({
+        let sections = sections.clone();
+        move || {
+            LibraryState::new(
+                sections,
+                CoreLink::new(sender),
+                Memo::new(|| 0.0),
+                Arc::clone(&clock),
+            )
+        }
     });
+    // The Library section and the expansion are written once the document
+    // polls, as the core's batch and the Search control's own key write them.
+    use_effect({
+        let state = state.clone();
+        move || {
+            if search == SearchFact::ScopedOpen {
+                let mut sections = sections.clone();
+                sections
+                    .library
+                    .set(Some(SectionRef::new(scoped_section())));
+            }
+            if search != SearchFact::Closed {
+                state.expand_search();
+            }
+        }
+    });
+    // The menu opens before the bar mounts, so the Mini effect is what closes it.
+    let menu_state = state.clone();
+    use_hook(move || {
+        if menu == TabsMenuFact::Open {
+            menu_state.set_tabs_menu_open(true);
+        }
+    });
+    if let Some(seen) = &menu_seen {
+        // `read`, not `peek`: the render must follow the signal for the log.
+        let open_now = *state.tabs_menu_open.read();
+        let mut seen = seen.borrow_mut();
+        if seen.last() != Some(&open_now) {
+            seen.push(open_now);
+        }
+    }
     provide_context(state);
     let availability = use_hook(move || {
         Rc::new(if panel_host {
@@ -137,7 +244,7 @@ fn header_app(props: FixtureProps) -> Element {
         })
     });
     provide_context(availability);
-    let pin = use_signal(|| PinState::Unpinned);
+    let pin = use_signal(move || pin_state);
     provide_context(pin);
     rsx! {
         LibraryTopBar {
@@ -207,6 +314,10 @@ fn built_with_snapcast_facts(
                 queue_active: false,
                 current_tab: None,
                 tabs,
+                search: SearchFact::Closed,
+                menu: TabsMenuFact::Closed,
+                menu_seen: None,
+                pin: PinState::Unpinned,
             },
         ),
         DocumentConfig {
@@ -457,6 +568,10 @@ fn built_mini(
                 queue_active,
                 current_tab,
                 tabs,
+                search: SearchFact::Closed,
+                menu: TabsMenuFact::Closed,
+                menu_seen: None,
+                pin: PinState::Unpinned,
             },
         ),
         DocumentConfig::default(),
@@ -624,3 +739,45 @@ fn a_destination_tab_paints_its_icon_before_its_name() {
 }
 
 mod strip;
+
+/// Contract (`gui-library-tab-bar`, Mini arrangement): when the bar turns Mini
+/// while its "+N" menu is open, the menu's open fact goes false, so the menu
+/// does not reopen when the bar returns to full width. The fixture cannot change
+/// `mini` after mount, so the bar mounts Mini with the fact already open; the log
+/// must show the fact open at the first render and closed after the effect.
+#[test]
+fn turning_mini_closes_an_open_tabs_menu() {
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let (sender, _receiver) = mpsc::channel::<CoreInput>();
+    let mut doc = DioxusDocument::new(
+        VirtualDom::new_with_props(
+            header_app,
+            FixtureProps {
+                sender,
+                panel_host: false,
+                screen: None,
+                snapcast: SnapcastToggleFacts {
+                    enabled: true,
+                    configured: false,
+                    play_here: false,
+                },
+                mini: true,
+                queue_active: false,
+                current_tab: None,
+                tabs: Vec::new(),
+                search: SearchFact::Closed,
+                pin: PinState::Unpinned,
+                menu: TabsMenuFact::Open,
+                menu_seen: Some(Rc::clone(&seen)),
+            },
+        ),
+        DocumentConfig::default(),
+    );
+    doc.initial_build();
+    poll_until_idle(&mut doc);
+    assert_eq!(
+        *seen.borrow(),
+        [true, false],
+        "the menu must open at mount, then the Mini effect must close it"
+    );
+}
