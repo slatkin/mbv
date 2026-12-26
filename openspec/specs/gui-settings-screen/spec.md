@@ -55,6 +55,7 @@ The GUI Client's one Settings screen: the window arrangement that replaces the p
 - [window-video-route](../window-video-route/spec.md)
 - [output-priority](../output-priority/spec.md)
 - [38 A repeated GUI shape has one mechanics owner](../../../docs/invariants/38-repeated-gui-shapes-have-one-mechanics-owner.md)
+- [opds-service](../opds-service/spec.md)
 
 ## Requirements
 
@@ -145,7 +146,7 @@ While the Settings screen is open, its status line SHALL NOT show the prefix-arm
 
 ### Requirement: The sidebar lists the sections in a fixed order
 
-The Settings sidebar SHALL list these entries in this order: the Services group heading, the five Service pages (Emby, Audiobookshelf, Subsonic, Feeds, Snapcast) beneath it, Playback, Display, Panel, Session, Library, Queue, Mpv, Actions, and Keys. The Services heading SHALL NOT be selectable: it takes no press, carries no cursor, and is never the shown section. A section whose every entry the GUI hides SHALL NOT be listed. Selecting a sidebar entry SHALL show that entry's content.
+The Settings sidebar SHALL list these entries in this order: the Services group heading, the six Service pages (Emby, Audiobookshelf, Subsonic, OPDS, Feeds, Snapcast) beneath it, Playback, Display, Panel, Session, Library, Queue, Mpv, Actions, and Keys. The Services heading SHALL NOT be selectable: it takes no press, carries no cursor, and is never the shown section. A section whose every entry the GUI hides SHALL NOT be listed. Selecting a sidebar entry SHALL show that entry's content.
 
 #### Scenario: Selecting a section
 
@@ -163,6 +164,11 @@ The Settings sidebar SHALL list these entries in this order: the Services group 
 
 - **WHEN** the user opens the Settings screen
 - **THEN** the sidebar lists Panel directly after Display
+
+#### Scenario: OPDS appears directly after Subsonic and before Feeds
+
+- **WHEN** the user opens the Settings screen
+- **THEN** the sidebar lists OPDS under the Services heading directly after Subsonic and before Feeds
 
 ### Requirement: The open actions open the screen at their section
 
@@ -356,7 +362,7 @@ The Library section SHALL list the routable libraries with each one's assigned d
 
 ### Requirement: Services shows each Service on its own page
 
-The Sources section SHALL show the Emby, Audiobookshelf, Subsonic, Feeds, and Snapcast Services, each with its Service state and an Enable toggle, and SHALL show no connection or subscription form. Each Service entry SHALL lead to that Service's own page. Emby and Audiobookshelf setup SHALL collect the server URL and credential on their own pages, and Subsonic setup SHALL collect the server URL, username, and password on its own page. Setup SHALL validate; the attempt's progress and its result SHALL show as toasts (`gui-toasts`), and the Service's page SHALL show neither.
+The Sources section SHALL list Emby, Audiobookshelf, Subsonic, OPDS, Feeds, and Snapcast with each Service's state, Enable toggle, and route to its own page, without inline forms. Emby and Audiobookshelf pages SHALL collect server URL and credential; Subsonic and OPDS pages SHALL collect server URL, username, and password. Validation progress and results SHALL show only as toasts (`gui-toasts`).
 
 #### Scenario: Emby setup succeeds
 
@@ -384,6 +390,17 @@ The Sources section SHALL show the Emby, Audiobookshelf, Subsonic, Feeds, and Sn
 
 - **WHEN** the user runs the Manage feeds action in the Sources section
 - **THEN** the screen shows the Feeds Service's page
+
+#### Scenario: OPDS setup succeeds
+
+- **GIVEN** OPDS is Not configured
+- **WHEN** the user submits a valid OPDS server URL, username, and password on the OPDS page
+- **THEN** a progress toast shows, and then OPDS shows as Ready
+
+#### Scenario: OPDS setup fails
+
+- **WHEN** the user submits an OPDS password that the server rejects on the OPDS page
+- **THEN** a failure toast shows, the previous OPDS setup is unchanged, and the frame carries no password
 
 ### Requirement: Secrets never return to the window
 
@@ -548,7 +565,7 @@ The Settings screen's cursor, keyboard position, scroll, form drafts, choice mar
 
 ### Requirement: The sidebar groups the Service pages under Services
 
-Sources SHALL be listed as a group with the five Service pages — Emby, Audiobookshelf, Subsonic, Feeds, and Snapcast, in this order — as child entries underneath it; the Feeds and Snapcast pages SHALL NOT also appear as top-level entries. Selecting a Service child entry SHALL show that Service's page.
+Sources SHALL be listed as a group with the six Service pages — Emby, Audiobookshelf, Subsonic, OPDS, Feeds, and Snapcast, in this order — as child entries underneath it; the OPDS, Feeds, and Snapcast pages SHALL NOT also appear as top-level entries. Selecting a Service child entry SHALL show that Service's page.
 
 #### Scenario: Selecting a Service page
 
@@ -556,9 +573,15 @@ Sources SHALL be listed as a group with the five Service pages — Emby, Audiobo
 - **WHEN** the user selects Subsonic underneath Sources in the sidebar
 - **THEN** the content shows the Subsonic Service's page
 
+#### Scenario: Selecting the OPDS Service page
+
+- **GIVEN** the Settings screen is open
+- **WHEN** the user selects OPDS underneath Services in the sidebar
+- **THEN** the content shows the OPDS Service's page
+
 ### Requirement: Each Service has its own page under Services
 
-The Settings screen SHALL provide one page per Service underneath the Sources group: Emby, Audiobookshelf, and Subsonic pages SHALL carry the connection settings (server URL and credential form with Save, Test, and Remove), and the Emby and Subsonic forms SHALL also carry the Library layout pick. The Feeds page SHALL carry the feed subscription management, and the Snapcast page SHALL carry one form with the Snapcast setup and the Snapclient settings, and the play-here preference.
+Each Service under Sources SHALL have its own page: Emby, Audiobookshelf, Subsonic, and OPDS SHALL carry connection settings (Save, Test, Remove), with Library layout on Emby and Subsonic and detected KOSync status on OPDS while Ready. Feeds SHALL carry subscription management, and Snapcast SHALL carry its setup, Snapclient settings, and play-here preference.
 
 #### Scenario: Opening the Emby page
 
@@ -585,6 +608,13 @@ The Settings screen SHALL provide one page per Service underneath the Sources gr
 - **GIVEN** Snapcast has a saved setup
 - **WHEN** the user selects Snapcast under Sources in the sidebar
 - **THEN** the content shows the Snapcast page with the saved host and port
+
+#### Scenario: Opening the OPDS page
+
+- **GIVEN** OPDS is Ready on a server with KOSync enabled
+- **WHEN** the user selects OPDS in the sidebar
+- **THEN** the content shows the OPDS page with its Enable toggle, URL/username/password form, Save/Test/Remove controls, and KOSync available status
+- **THEN** no other Service's form is shown
 
 ### Requirement: The setup fields show the saved values
 

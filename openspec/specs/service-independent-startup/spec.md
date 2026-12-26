@@ -15,10 +15,11 @@ Defines application entry and Remote Service initialization without making any S
 - [service-management](../service-management/spec.md)
 - [service-enablement](../service-enablement/spec.md)
 - [destination-latest-modes](../destination-latest-modes/spec.md)
+- [opds-service](../opds-service/spec.md)
 
 ## Requirements
 ### Requirement: Client start is independent of Remote Services
-mbv SHALL open its window without requiring an Emby or Audiobookshelf Service to be configured, authenticated, or reachable. Remote Service failure SHALL NOT terminate startup or redirect the user to a pre-application login form.
+mbv SHALL open its window without requiring Emby, Audiobookshelf, Subsonic, or OPDS to be configured, authenticated, or reachable. Remote Service failure SHALL NOT terminate startup or redirect the user to a pre-application login form.
 
 #### Scenario: No Remote Service is configured
 - **WHEN** mbv starts without a configured Emby or Audiobookshelf Service
@@ -40,6 +41,12 @@ mbv SHALL open its window without requiring an Emby or Audiobookshelf Service to
 - **THEN** the Audiobookshelf podcast tab's `Latest` pill and the Feeds tab's `Latest` pill SHALL show their available data without an Emby-related error and without requiring an Emby Service to become available
 - **THEN** the Home tab SHALL show Continue Watching, which MAY remain empty since it stays Emby-only
 
+#### Scenario: OPDS is unreachable at start
+
+- **WHEN** mbv starts with a configured OPDS Service whose server cannot be reached
+- **THEN** the Client SHALL remain open
+- **THEN** OPDS SHALL enter Unavailable without clearing its Service credential
+
 ### Requirement: Remote Services initialize after the Client starts
 mbv SHALL begin each configured Remote Service's connection independently after the Client has started. One Service's connection attempt or failure SHALL NOT delay another Service or the Feeds Service.
 
@@ -53,7 +60,7 @@ mbv SHALL begin each configured Remote Service's connection independently after 
 - **THEN** other Services SHALL continue initializing and operating independently
 
 ### Requirement: Empty setup opens Services settings
-When no enabled Remote Service is configured and the Feeds Service is disabled or has no subscriptions, mbv SHALL initially open Settings at the Services group's first page (Emby). This routing SHALL NOT create a separate setup wizard or prevent navigation elsewhere in the Client.
+When no enabled Remote Service (Emby, Audiobookshelf, Subsonic, or OPDS) is configured and the Feeds Service is disabled or has no subscriptions, mbv SHALL initially open Settings at the Services group's first page (Emby). This routing SHALL NOT create a separate setup wizard or prevent navigation elsewhere in the Client.
 
 #### Scenario: First launch has no content setup
 - **WHEN** mbv starts with no enabled, configured Remote Service and no feed subscriptions
@@ -67,6 +74,11 @@ When no enabled Remote Service is configured and the Feeds Service is disabled o
 #### Scenario: A configured Service is disabled
 - **WHEN** mbv starts with a saved Emby setup whose enabled flag is false and no other enabled Service
 - **THEN** the Client SHALL open directly to the Emby Service's page in Settings
+
+#### Scenario: OPDS is the only configured and enabled Service
+
+- **WHEN** mbv starts with an enabled, configured OPDS Service and no other configured Service or feed subscriptions
+- **THEN** mbv SHALL use ordinary content-oriented initial navigation rather than forcing Settings open
 
 ### Requirement: Local feed-entry state cannot gate startup or playback
 

@@ -18,10 +18,11 @@ Defines singleton Service setup, state, credential handling, migration, repair, 
 - [service-enablement](../service-enablement/spec.md)
 - [38 A repeated GUI shape has one mechanics owner](../../../docs/invariants/38-repeated-gui-shapes-have-one-mechanics-owner.md)
 - [43 Every path to Ready runs the one post-Ready step](../../../docs/invariants/43-every-path-to-ready-runs-the-one-post-ready-step.md)
+- [opds-service](../opds-service/spec.md)
 
 ## Requirements
 ### Requirement: Services have singleton lifecycle
-mbv SHALL model one Emby Service, one Audiobookshelf Service, and one Feeds Service. Each kind SHALL exist at most once; Feeds SHALL always be present even when it contains no subscriptions. Each Service SHALL carry a persisted enabled flag; a disabled Service SHALL NOT be started or connected, SHALL keep its saved setup, and SHALL report the Disabled state.
+mbv SHALL model one Emby Service, one Audiobookshelf Service, one Subsonic Service, one OPDS Service, one Feeds Service, and one Snapcast Service. Each kind SHALL exist at most once; Feeds SHALL always be present even when it contains no subscriptions. Each Service SHALL carry a persisted enabled flag; a disabled Service SHALL NOT be started or connected, SHALL keep its saved setup, and SHALL report the Disabled state.
 
 #### Scenario: A Service's Settings page is opened
 - **WHEN** the user opens a Service's page in Settings
@@ -29,7 +30,7 @@ mbv SHALL model one Emby Service, one Audiobookshelf Service, and one Feeds Serv
 - **THEN** feed subscriptions SHALL be managed as contents of the always-present Feeds Service's page
 
 #### Scenario: Remote Service is not configured
-- **WHEN** a supported Remote Service has no validated setup
+- **WHEN** a supported Remote Service (Emby, Audiobookshelf, Subsonic, or OPDS) has no validated setup
 - **THEN** its Service state SHALL be Not configured
 
 #### Scenario: Remote Service is disabled
@@ -86,11 +87,17 @@ Emby Service setup SHALL collect server URL, username, and password, authenticat
 - **THEN** the setup form SHALL remain available for correction
 
 ### Requirement: Service credentials are isolated local secrets
-Each Remote Service credential SHALL be stored separately from general configuration and separately from other Service credentials in a file restricted to the current user. Service credentials SHALL NOT require or be stored in optional shared-state infrastructure.
+Each Remote Service credential (Emby token, Audiobookshelf API key, Subsonic password, OPDS password) SHALL be stored separately from general configuration and separately from other Service credentials in a file restricted to the current user (mode `0600`). Service credentials SHALL NOT require or be stored in optional shared-state infrastructure.
 
 #### Scenario: Emby token is persisted
 - **WHEN** Emby setup completes successfully
 - **THEN** its token SHALL be written to the Emby Service's secret file with mode `0600`
+- **THEN** it SHALL NOT be written to `config.toml`
+
+#### Scenario: OPDS password is persisted
+
+- **WHEN** OPDS setup completes successfully
+- **THEN** its password SHALL be written to the OPDS Service's secret file with mode `0600`
 - **THEN** it SHALL NOT be written to `config.toml`
 
 #### Scenario: One Service credential is removed
@@ -129,7 +136,7 @@ Connectivity failures SHALL place a configured Remote Service in Unavailable whi
 - **THEN** it SHALL become Ready
 
 ### Requirement: Service replacement and removal clear owned state
-Any change of a Remote Service's server URL SHALL be a Service replacement, and mbv SHALL NOT keep or resume state that came from the previous server. The user's Save SHALL be the whole answer: no confirmation SHALL stand between the Save and the replacement. Replacing or removing a Service SHALL delete its credential and clear its queued and persisted item state, library positions, routes, and caches; removal SHALL return it to Not configured. User settings that name no item of the previous server SHALL be kept.
+Changing a Remote Service's server URL SHALL replace the Service immediately on Save without confirmation. Replacing or removing a Service SHALL delete its credential and clear its queued and persisted item state, library positions, routes, caches (including cached OPDS books and progress); removal SHALL return it to Not configured. Server-independent user settings (such as library layout or reader display preferences) SHALL be kept.
 
 #### Scenario: User replaces the Emby server
 - **WHEN** the user saves setup of a different Emby server
@@ -152,4 +159,9 @@ Any change of a Remote Service's server URL SHALL be a Service replacement, and 
 - **THEN** mbv SHALL delete the Emby setup and credential
 - **THEN** it SHALL clear Emby-owned local state and show Emby as Not configured
 - **THEN** the Client and Feeds Service SHALL remain usable
+
+#### Scenario: User replaces or removes OPDS
+
+- **WHEN** the user saves a new OPDS server URL or removes the OPDS Service
+- **THEN** mbv SHALL delete the prior OPDS credential, cached books, local reading progress, and catalog state while keeping reader display preferences and every other Service untouched
 
