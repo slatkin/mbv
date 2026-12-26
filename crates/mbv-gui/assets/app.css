@@ -684,6 +684,16 @@ button[data-control] {
 	--control-fill: var(--ef-bg1);
 }
 
+/* The current route (Home, Playlists) takes the current tab's fill and ink,
+   also on the pointer. */
+[data-control="icon"][data-control-kind="top-bar"][data-control-tone="selected"],
+[data-control="icon"][data-control-kind="top-bar"][data-control-tone="selected"]:not(:disabled):hover,
+[data-control="icon"][data-control-kind="top-bar-home"][data-control-tone="selected"],
+[data-control="icon"][data-control-kind="top-bar-home"][data-control-tone="selected"]:not(:disabled):hover {
+	--control-fill: var(--ef-green);
+	--control-ink: var(--ef-bg-dim);
+}
+
 /* The pinned header's Close control paints its circle-x in the red. On the
    pointer it fills solid red and its icon takes the bar's dim ink, which holds
    5.79:1 on red. */

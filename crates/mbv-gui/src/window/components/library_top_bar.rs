@@ -205,7 +205,7 @@ fn settings_attrs(active: bool) -> Vec<Attribute> {
 }
 
 /// The bar's route icon at `glyph`: the Home and Playlists marks share one
-/// look, and each marks itself current in the tab hue.
+/// look, and each marks itself current as the current tab does.
 fn route_icon(
     glyph: ControlGlyph,
     label: &str,
