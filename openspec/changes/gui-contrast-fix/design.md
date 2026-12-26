@@ -116,10 +116,10 @@ Both marks sit in an 18 px round box with the fill `BgDim`.
 
 ### D12. Pills
 
-- Track: `BgDim` fill, no border, square corners, 20 px high and centred in its band. The toggles are flat. This is a user decision that departs from the mockup.
-- Selected segment: `Green` fill, square corners, `BgDim` text, weight 600.
+- Track: `BgDim` fill, the filter text box's border and 6 px corner (`--field-border`, `--field-radius`), 20 px high and centred in its band. The border is low contrast on purpose: it carries no state. This is a user decision that departs from the mockup.
+- Selected segment: `Green` fill, clipped by the track's corners, `BgDim` text, weight 600.
 - Other segments: `Fg` text, weight 400.
-- No divider and no border between segments.
+- No divider between segments.
 
 ### D13. Watched art
 
@@ -155,7 +155,7 @@ The plan listed eleven conflicts between the spec, the code, and the mockup. Thi
 | 8 | A 1.5 px CSS border rounds down to 1 px. | The circle is an SVG stroke. D3. |
 | 9 | The chevron contrast is nominal. Edge smoothing lowers it. | The stroke follows the mockup (D5). Measure from hex values, not from screenshots. |
 | 10 | Rows that open or close fade for 150 ms. | Keep the animation. No row is faded at rest. |
-| 11 | Selected pills have a 1 px divider. | No divider and no border (user decision). D12. |
+| 11 | Selected pills have a 1 px divider. | No divider. D12. |
 
 ### D17. Answers to the code questions (carried from the plan)
 
@@ -178,7 +178,7 @@ The plan listed eleven conflicts between the spec, the code, and the mockup. Thi
 | Tree branch and leaf (`tree/branch.rs`, `tree/leaf.rs`) | Seasons, episodes, albums, tracks, playlist items | Facts, track numbers, and durations in `Fg`. An open season title moves from `#e9e1cc` to `Fg`, weight 500 kept. |
 | Flat row and tile (`list/host.rs`, `list/host/tile.rs`) | Home, plain Emby, Audiobooks, Feeds, Books, Search, the panel's List mode | Watched art at full colour, marks as in D3, text in `Fg`. |
 | `RowPlay` and `PlayMark` (`play_mark.rs`) | Also the Queue and the Hero's episode table | Watched Queue titles in `Fg` at 400. Queue numbers and durations stay as they are (see *Out of scope*). |
-| Pills (`BarSegment`) | Every Library list header: view switch, List layout switch (icons), sort | Solid green selection, no divider, no border. The icons use the same `Fg` ink. |
+| Pills (`BarSegment`) | Every Library list header: view switch, List layout switch (icons), sort | Solid green selection, no divider, the filter text box's border. The icons use the same `Fg` ink. |
 | Arrow look (`tabs-chevron`) | Carousel arrows. Also the top bar tab overflow arrows, which the `feat/gui-library-navigation-sidebar` branch removes. | `Fg`, solid hover, always at full strength. |
 | Card and summary header | Shows, Movies, home videos, plain Emby | Same as podcasts. Inactive tabs (Upcoming, Favourites) in `Fg`. |
 
@@ -213,7 +213,7 @@ The ratios use the WCAG 2 formula on the hex values of the tokens. They are calc
 | Card caption, tick, episode text: `Fg` on `BgDim` | 9.39 | 9.39 card, 6.20 row |
 | Unplayed dot: `Green` on `BgDim` | 7.93 | 5.24 (row) |
 | Row hover button: `Fg` on `Bg2` | 6.20 | 5.30 (`Bg3`) |
-| Pill border: none. The toggles are flat (user decision). | n/a | n/a |
+| Pill border: the filter text box's border, low contrast by user decision. It carries no state. | n/a | n/a |
 
 ## Acceptance checks
 

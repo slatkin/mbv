@@ -15,7 +15,7 @@ The library text and icons use grey tones from the Everforest palette. Several o
 - Both carousel arrows stay at full strength. A disabled arrow no longer fades.
 - Podcast episode rows under a show keep their art, their duration line, and their height. An expanded episode row sits on a dark tray. Its mark leads its title.
 - Hover uses a solid `bg2` fill. The 14 % veil and the card's dark layer are removed.
-- Pills have no divider between segments and no border. The toggles are flat. This is a user decision that departs from the mockup.
+- Pills have no divider between segments. They use the border and the corner of the filter text box, and they are 20 px high. This is a user decision that departs from the mockup.
 
 ## Capabilities
 

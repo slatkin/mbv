@@ -882,14 +882,15 @@ button[data-control] {
 
 /* The segmented control's box: the tab strip a consumer composes from segment
    tabs. It is one consumer's own box, so its look lives here rather than in a
-   token. The track is flat Bg-dim: no border, no divider, and square corners.
-   It is 20 px high, so a 32 px band shows 6 px above and below it. */
+   token. The track is Bg-dim with no divider, in the filter field's own border
+   and corner, so the toggles and the field read as one family. It is 20 px high, so a 32 px band shows 6 px above and below it. */
 [data-control-group="segmented"] {
 	display: flex;
 	align-items: center;
 	flex: none;
 	height: 20px;
-	border: 0;
+	border: var(--field-border);
+	border-radius: var(--field-radius);
 	background: var(--ef-bg-dim);
 	overflow: hidden;
 }
