@@ -532,10 +532,10 @@ fn log_ctrl_client_connected(client_id: u64, peer: &str) {
 
 impl CtrlClientSession {
     fn run(self, peer: &str, ev_tx: mpsc::Sender<CtrlOutbound>) {
-        // `_slot` holds the connection slot until the session ends.
+        // `slot` holds the connection slot until the session ends.
         let Self {
             stream,
-            slot: _slot,
+            slot,
             transport,
             merged_tx,
             ctrl_clients,
@@ -627,6 +627,9 @@ impl CtrlClientSession {
                 }
             }
         }
+        // Free the slot before the registry can drop this Client's sender: that
+        // closes the socket, and a peer that sees the close finds the slot free.
+        drop(slot);
         let _ = merged_tx.send(DaemonEvent::CtrlDisconnected(client_id));
     }
 }
