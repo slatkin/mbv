@@ -267,7 +267,7 @@ fn tile_grid() -> Element {
         scroll,
         store,
         viewport: use_signal(ListBox::default),
-        padding: scroller_padding(),
+        padding: scroller_padding(false),
         on_measure: Callback::new(|_: (f32, f32)| {}),
         on_scroll: Callback::new(|_: f32| {}),
         report_rows_in_view: true,

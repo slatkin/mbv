@@ -3139,6 +3139,13 @@ button:disabled {
 	background: var(--ef-bg2) !important;
 }
 
+/* The summary panel's plain Unplayed switch and Carousel / List icons take no
+   hover veil, background, or border. */
+[data-library-summary] [data-summary-hide-played],
+[data-library-summary] [data-summary-mode-option] {
+	--hover-veil: transparent;
+}
+
 /* The Queue rows' hover (gui-component-architecture task 10.2): the level root
    names the resting fill (`--row-fill`), and a resting row names none of its
    own, so the pointer's `:hover` here replaces it with the Queue's hovered

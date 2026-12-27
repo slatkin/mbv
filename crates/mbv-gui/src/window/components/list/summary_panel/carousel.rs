@@ -37,12 +37,11 @@ use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook};
 use crate::window::components::list::ListSink;
 use crate::window::components::list::geometry::TREE_GAP_PX;
-use crate::window::components::list::row::LIST_TOKENS;
 use crate::window::components::list::viewport::{ListWindow, in_view_span};
 use crate::window::layout::width_resize;
 use crate::window::sections::SectionRef;
 
-use super::summary_sink;
+use super::{SUMMARY_LIST_TOKENS, summary_sink};
 
 mod card;
 
@@ -515,9 +514,9 @@ pub(super) fn SummaryCarousel(props: SummaryCarouselProps) -> Element {
 
     rsx! {
         div {
-            // The row fills are the Library list's own, as List mode paints
-            // them, so a selected or played card reads the same as its row.
-            style: "{LIST_TOKENS} height: 100%; display: flex; align-items: center;",
+            // Resting card faces share the summary panel's `--ef-bg-dim`
+            // surface so rounded art corners sit flush on the body.
+            style: "{SUMMARY_LIST_TOKENS} height: 100%; display: flex; align-items: center;",
             "data-summary-carousel": "",
             div {
                 style: GUTTER_STYLE,

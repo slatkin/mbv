@@ -56,6 +56,11 @@ const ROWS_IN_VIEW: f32 = 5.0;
 /// nothing.
 pub const SUMMARY_BODY_HEIGHT_PX: f32 = ROWS_IN_VIEW * SUMMARY_ROW_HEIGHT_PX;
 
+/// The summary panel's own list fill tokens: every resting row and card face
+/// sits on the panel's `--ef-bg-dim` (`#1e2326`) surface, while selected and
+/// hovered rows keep `--ef-bg2`.
+pub(super) const SUMMARY_LIST_TOKENS: &str = "--list-frame-divider: 0; --list-row-fill: var(--ef-bg-dim); --list-row-fill-nested: var(--ef-bg-dim); --list-row-fill-selected: var(--ef-bg2);";
+
 /// The props of the summary panel.
 #[derive(Props, Debug, Clone, PartialEq)]
 pub struct LibrarySummaryPanelProps {
@@ -101,9 +106,9 @@ pub fn LibrarySummaryPanel(props: LibrarySummaryPanelProps) -> Element {
     let section = props.section;
     let drag = props.drag;
     let mode = section.mode;
-    // The body box's own fill (design D3): the recessed surface the cards and
-    // the rows sit on, so the panel reads as one block under the raised header.
-    let bg0 = ef_var(EfToken::Bg0);
+    // The body box's own fill: the dim `#1e2326` surface (`--ef-bg-dim`) below
+    // the tab row's bottom rule in both Carousel and List modes.
+    let bg_dim = ef_var(EfToken::BgDim);
     let body = match mode {
         GuiSummaryMode::Carousel => {
             rsx! { carousel::SummaryCarousel { section: SectionRef::clone(&section) } }
@@ -123,7 +128,7 @@ pub fn LibrarySummaryPanel(props: LibrarySummaryPanelProps) -> Element {
                 // The body carries the fixed height in both modes (design D3):
                 // a height of its own, no flex growth, and no scroll of its
                 // own — the list body under it scrolls inside this box.
-                style: "height: {SUMMARY_BODY_HEIGHT_PX}px; flex: none; overflow: hidden; background: {bg0};",
+                style: "height: {SUMMARY_BODY_HEIGHT_PX}px; flex: none; overflow: hidden; background: {bg_dim};",
                 {body}
             }
         }

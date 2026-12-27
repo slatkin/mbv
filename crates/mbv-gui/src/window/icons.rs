@@ -1,6 +1,6 @@
-//! The Lucide icons (D13 of `replace-tauri-with-blitz`): the 83 icons the window
+//! The Lucide icons (D13 of `replace-tauri-with-blitz`): the 84 icons the window
 //! paints, as inline `svg` components over the child elements of
-//! `@lucide/svelte` 1.70.0 — 56 in this module, 23 for the Library section in
+//! `@lucide/svelte` 1.70.0 — 57 in this module, 23 for the Library section in
 //! `library`, and 4 toast severities in `toast`. Lucide is ISC-licensed; the
 //! notice is `assets/vendor/lucide-ISC.txt`.
 //!
@@ -246,6 +246,14 @@ lucide_icons! {
         path { d: "M14.084 14.158a3 3 0 0 1-4.242-4.242" }
         path { d: "M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" }
         path { d: "m2 2 20 20" }
+    }
+
+    /// The Lucide `gallery-horizontal` icon: the summary panel's Carousel view
+    /// control. From Lucide's `icons/gallery-horizontal.svg`.
+    GalleryHorizontal("gallery-horizontal") {
+        path { d: "M2 3v18" }
+        rect { width: "12", height: "18", x: "6", y: "3", rx: "2" }
+        path { d: "M22 3v18" }
     }
 
     /// The Lucide `house` icon: the Library top bar's Home route.

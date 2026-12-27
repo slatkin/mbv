@@ -374,7 +374,11 @@ fn narrowing(filter: &str) -> bool {
 /// design D3): the Library panel passes it to the list it paints, and the
 /// Playlists screen passes nothing, so its rows arm no drag.
 #[component]
-pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag: bool) -> Element {
+pub fn LibraryTreeView(
+    section: SectionRef<GuiListFrame>,
+    #[props(default)] drag: bool,
+    #[props(default)] flush_top: bool,
+) -> Element {
     let states = consume_context::<ListStates>();
     let link = consume_context::<CoreLink>();
     let frame = &*section;
@@ -524,7 +528,7 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
         scroll: states.scroll(&id),
         store: states.store(&id),
         viewport: use_signal(ListBox::default),
-        padding: scroller_padding(),
+        padding: scroller_padding(flush_top),
         on_measure,
         on_scroll,
         report_rows_in_view: reports_art,

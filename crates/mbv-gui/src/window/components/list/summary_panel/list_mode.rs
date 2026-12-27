@@ -29,7 +29,6 @@ use dioxus_native::prelude::*;
 use crate::bridge::frame::list::{GuiListId, GuiListNoticeFrame, GuiListRowFrame, GuiRowKey};
 use crate::bridge::frame::summary::GuiSummaryFrame;
 use crate::window::components::list::enqueue_source::use_enqueue_source;
-use crate::window::components::list::row::LIST_TOKENS;
 use crate::window::components::list::viewport::{
     Collapse, RowHeights, ViewportWiring, list_viewport, use_list_rows,
 };
@@ -39,7 +38,7 @@ use crate::window::components::list_drag::resolve::ListBox;
 use crate::window::list_states::ListStates;
 use crate::window::sections::SectionRef;
 
-use super::{SUMMARY_ROW_HEIGHT_PX, summary_sink};
+use super::{SUMMARY_LIST_TOKENS, SUMMARY_ROW_HEIGHT_PX, summary_sink};
 
 /// The scroller's padding, as CSS spells it (design D3): the panel's content
 /// line at the right, where the list's own scrollbar paints, and no vertical
@@ -225,10 +224,9 @@ pub(super) fn SummaryList(props: SummaryListProps) -> Element {
         div {
             class: "flex min-h-0 min-w-0 flex-col",
             "data-summary-list": "",
-            // The row fills are the Library list's own (design D3): the panel's
-            // rows are that list's rows, painted at the same heights, so a
-            // selected or marked row reads the same on both.
-            style: "{LIST_TOKENS} height: 100%;",
+            // Resting rows share the summary panel's `--ef-bg-dim` surface
+            // while selected and hovered rows keep `--ef-bg2`.
+            style: "{SUMMARY_LIST_TOKENS} height: 100%;",
             {list_viewport(&wiring)}
         }
     }

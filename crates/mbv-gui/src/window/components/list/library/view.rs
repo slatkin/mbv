@@ -66,13 +66,15 @@ pub(super) fn scroller_inset_px() -> (f32, f32) {
 }
 
 /// The scroller's padding as CSS spells it, from [`scroller_inset_px`]: the
-/// shell's padding above the rows and its right inset, and none at the list's
-/// left and bottom edges (user request 2026-12-11), so a row's fill runs to
-/// them while its text keeps the row's own inset.
+/// shell's padding above the rows (omitted when `flush_top` sits the list
+/// directly under the summary panel) and its right inset, and none at the
+/// list's left and bottom edges (user request 2026-12-11), so a row's fill
+/// runs to them while its text keeps the row's own inset.
 #[must_use]
-pub(super) fn scroller_padding() -> Cow<'static, str> {
+pub(super) fn scroller_padding(flush_top: bool) -> Cow<'static, str> {
     let (left, right) = scroller_inset_px();
-    Cow::Owned(format!("{SHELL_PADDING_PX}px {right}px 0 {left}px"))
+    let top = if flush_top { 0.0 } else { SHELL_PADDING_PX };
+    Cow::Owned(format!("{top}px {right}px 0 {left}px"))
 }
 
 /// The row width a list's scroller leaves, in logical pixels, from the width
@@ -108,6 +110,7 @@ pub fn LibraryListView(
     section: SectionRef<GuiListFrame>,
     #[props(default)] drag: bool,
     #[props(default)] keep_pick_in_view: bool,
+    #[props(default)] flush_top: bool,
 ) -> Element {
     let states = consume_context::<ListStates>();
     let link = consume_context::<CoreLink>();
@@ -260,7 +263,7 @@ pub fn LibraryListView(
         scroll: states.scroll(&id),
         store: states.store(&id),
         viewport: use_signal(ListBox::default),
-        padding: scroller_padding(),
+        padding: scroller_padding(flush_top),
         on_measure,
         on_scroll,
         report_rows_in_view: reports_art,

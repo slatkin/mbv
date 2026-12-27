@@ -273,8 +273,23 @@ impl PaintedPanel {
         attribute_values(&self.doc, attribute)
     }
 
-    /// The points at the centre of the box the selector names.
-    fn centre(&self, selector: &str) -> (f32, f32) {
+    /// The attribute value of the first node matching `selector`.
+    fn attr(&self, selector: &str, name: &str) -> String {
+        let inner = self.doc.inner();
+        let node = inner
+            .query_selector(selector)
+            .expect("the selector is valid")
+            .expect("the panel paints the node");
+        inner
+            .get_node(node)
+            .and_then(|node| node.attr(name.into()))
+            .unwrap_or_default()
+            .to_owned()
+    }
+
+    /// The client bounding rect `(x, y, width, height)` of the node `selector`
+    /// names.
+    fn rect(&self, selector: &str) -> (f32, f32, f32, f32) {
         let inner = self.doc.inner();
         let node = inner
             .query_selector(selector)
@@ -284,9 +299,17 @@ impl PaintedPanel {
             .get_client_bounding_rect(node)
             .expect("the control is laid out");
         (
-            f32_from_f64(rect.x + rect.width / 2.0),
-            f32_from_f64(rect.y + rect.height / 2.0),
+            f32_from_f64(rect.x),
+            f32_from_f64(rect.y),
+            f32_from_f64(rect.width),
+            f32_from_f64(rect.height),
         )
+    }
+
+    /// The points at the centre of the box the selector names.
+    fn centre(&self, selector: &str) -> (f32, f32) {
+        let (x, y, width, height) = self.rect(selector);
+        (x + width / 2.0, y + height / 2.0)
     }
 
     /// A primary press and release on the box the selector names.
@@ -612,5 +635,160 @@ fn a_playing_row_paints_playing_bars_in_both_summary_modes(#[case] mode: GuiSumm
             .len(),
         1,
         "only the playing row paints playing bars in {mode:?} mode"
+    );
+}
+
+/// Contract: the summary tab row paints `#2e383c` (`--ef-bg1`) with a 2 px
+/// `#7fbbb3` (`--canvas-source`) bottom line inside its 32 px height, and the
+/// body and its list/carousel resting fill paint `#1e2326` (`--ef-bg-dim`) in
+/// both modes.
+#[rstest]
+#[case::carousel(GuiSummaryMode::Carousel, "[data-summary-carousel]")]
+#[case::list(GuiSummaryMode::List, "[data-summary-list]")]
+fn the_summary_header_rule_and_dim_body_paint_in_both_modes(
+    #[case] mode: GuiSummaryMode,
+    #[case] body_selector: &str,
+) {
+    let fixture = painted(frame(mode, Some(false), rows(3)));
+    let header_style = fixture.attr("[data-summary-header]", "style");
+    let body_style = fixture.attr("[data-summary-body]", "style");
+    let mode_style = fixture.attr(body_selector, "style");
+
+    assert!(
+        header_style.contains("background: var(--ef-bg1);"),
+        "the tab row did not use --ef-bg1: {header_style}"
+    );
+    assert!(
+        header_style.contains("border-bottom: 2px solid var(--canvas-source);"),
+        "the tab row did not paint the 2 px --canvas-source bottom rule: {header_style}"
+    );
+    assert!(
+        body_style.contains("background: var(--ef-bg-dim);"),
+        "the summary body did not use --ef-bg-dim: {body_style}"
+    );
+    assert!(
+        mode_style.contains("--list-row-fill: var(--ef-bg-dim);"),
+        "the {mode:?} body did not set --list-row-fill to --ef-bg-dim: {mode_style}"
+    );
+}
+
+/// Contract: the plain Unplayed switch toggles `SetHidePlayed`, swaps its 8 px
+/// ring/solid dot and colour between `--ef-fg` and `--ef-green`, carries the
+/// `"Unplayed only"` tooltip, stays at least 24 px high, and never shifts size
+/// across states.
+#[rstest]
+#[case::off(false, "ring", "var(--ef-fg)", true)]
+#[case::on(true, "solid", "var(--ef-green)", false)]
+fn the_unplayed_switch_toggles_state_without_shifting(
+    #[case] on: bool,
+    #[case] dot_kind: &str,
+    #[case] expected_tone: &str,
+    #[case] toggled_to: bool,
+) {
+    let mut fixture = painted(frame(GuiSummaryMode::Carousel, Some(on), Vec::new()));
+    let other = painted(frame(GuiSummaryMode::Carousel, Some(!on), Vec::new()));
+
+    assert_eq!(
+        fixture.attr("[data-summary-hide-played]", "data-tooltip"),
+        "Unplayed only"
+    );
+    assert_eq!(
+        fixture.attr("[data-summary-unplayed-dot]", "data-summary-unplayed-dot"),
+        dot_kind
+    );
+    assert!(
+        fixture
+            .attr("[data-summary-unplayed-dot]", "style")
+            .contains(&format!("color: {expected_tone};")),
+        "the unplayed dot did not paint in {expected_tone}"
+    );
+    let rect = fixture.rect("[data-summary-hide-played]");
+    let other_rect = other.rect("[data-summary-hide-played]");
+    assert!(
+        rect.3 >= 24.0,
+        "the unplayed click area is under 24 px tall"
+    );
+    assert_eq!(rect, other_rect, "toggling Unplayed shifted its box");
+
+    fixture.press("[data-summary-hide-played]");
+    assert_eq!(
+        fixture.summary_acts(),
+        [GuiSummaryAct::SetHidePlayed(toggled_to)]
+    );
+}
+
+/// Contract: the Carousel and List controls paint plain 16 px Lucide
+/// `gallery-horizontal` and `list` icons 10 px apart (24 px from Unplayed),
+/// highlight the active view in `--ef-green` and the inactive view in
+/// `--ef-fg`, carry their tooltips, keep at least 24 px hit height, and send
+/// `SetMode` without shifting.
+#[rstest]
+#[case::carousel_active(
+    GuiSummaryMode::Carousel,
+    "var(--ef-green)",
+    "var(--ef-fg)",
+    "[data-summary-mode-option=\"list\"]",
+    GuiSummaryMode::List
+)]
+#[case::list_active(
+    GuiSummaryMode::List,
+    "var(--ef-fg)",
+    "var(--ef-green)",
+    "[data-summary-mode-option=\"carousel\"]",
+    GuiSummaryMode::Carousel
+)]
+fn the_view_icons_switch_mode_with_fixed_spacing_and_colours(
+    #[case] mode: GuiSummaryMode,
+    #[case] carousel_tone: &str,
+    #[case] list_tone: &str,
+    #[case] click_selector: &str,
+    #[case] expected_mode: GuiSummaryMode,
+) {
+    let mut fixture = painted(frame(mode, Some(false), Vec::new()));
+    let other = painted(frame(expected_mode, Some(false), Vec::new()));
+
+    assert_eq!(
+        fixture.attr("[data-summary-mode-option=\"carousel\"]", "data-tooltip"),
+        "Carousel"
+    );
+    assert_eq!(
+        fixture.attr("[data-summary-mode-option=\"list\"]", "data-tooltip"),
+        "List"
+    );
+    assert!(
+        fixture
+            .attr(
+                "[data-summary-mode-option=\"carousel\"] svg.lucide-gallery-horizontal",
+                "style",
+            )
+            .contains(&format!("color: {carousel_tone};")),
+        "the carousel icon did not paint in {carousel_tone}"
+    );
+    assert!(
+        fixture
+            .attr(
+                "[data-summary-mode-option=\"list\"] svg.lucide-list",
+                "style"
+            )
+            .contains(&format!("color: {list_tone};")),
+        "the list icon did not paint in {list_tone}"
+    );
+
+    let unplayed = fixture.rect("[data-summary-hide-played]");
+    let carousel = fixture.rect("[data-summary-mode-option=\"carousel\"]");
+    let list = fixture.rect("[data-summary-mode-option=\"list\"]");
+    assert!(carousel.3 >= 24.0 && list.3 >= 24.0);
+    assert_eq!(carousel.0 - (unplayed.0 + unplayed.2), 24.0);
+    assert_eq!(list.0 - (carousel.0 + carousel.2), 10.0);
+    assert_eq!(
+        carousel,
+        other.rect("[data-summary-mode-option=\"carousel\"]")
+    );
+    assert_eq!(list, other.rect("[data-summary-mode-option=\"list\"]"));
+
+    fixture.press(click_selector);
+    assert_eq!(
+        fixture.summary_acts(),
+        [GuiSummaryAct::SetMode(expected_mode)]
     );
 }

@@ -153,13 +153,13 @@ fn use_frames(
 /// (`gui-native-drag-and-drop` design D3): the flag is passed here and nowhere
 /// else, so the Search results list and the Playlists tree — which mount the
 /// same levels — arm no drag.
-fn list_painter(section: &SectionRef<GuiListFrame>) -> Element {
+fn list_painter(section: &SectionRef<GuiListFrame>, flush_top: bool) -> Element {
     match section.shape {
         GuiListShape::Flat => rsx! {
-            LibraryListView { section: section.clone(), drag: true }
+            LibraryListView { section: section.clone(), drag: true, flush_top }
         },
         GuiListShape::Tree => rsx! {
-            LibraryTreeView { section: section.clone(), drag: true }
+            LibraryTreeView { section: section.clone(), drag: true, flush_top }
         },
     }
 }
@@ -351,7 +351,7 @@ pub fn LibraryPanel(props: LibraryPanelProps) -> Element {
                         {
                             LibrarySummaryPanel { section: summary.clone(), drag: true }
                         }
-                        { list_painter(section) }
+                        { list_painter(section, !mini_browse && summary_frame.is_some()) }
                     }
                 }
                 // The Wide Hero pane on the right of the list: its divider
