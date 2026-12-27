@@ -1,12 +1,12 @@
 //! The summary panel Carousel's card (design D2 of `gui-ui-refresh`): the one
-//! still the strip paints, the show title and the episode line on its lower
-//! part, and the plate under them.
+//! still the strip paints, with all four corners rounded, above the solid dim
+//! plate carrying the show title and the episode line.
 //!
-//! The card is the art alone. The still keeps the pre-refresh art box's height
-//! at the card's one width, and the two lines sit on it over a solid plate in
-//! the dim background. Each line is one [`Truncate`] box
-//! at the style the measure reads, so a long name ends in the ellipsis the rest
-//! of the window paints.
+//! The card keeps the pre-refresh art box's height at the card's one width. The
+//! art box takes the space above the plate with all four corners rounded, while
+//! the plate below it stays square on the bottom. Each line is one [`Truncate`]
+//! box at the style the measure reads, so a long name ends in the ellipsis the
+//! rest of the window paints.
 //!
 //! The item's date sits on the second line too: at the right of the subtitle,
 //! which cuts before it, or alone on that line on a card with a title only. It
@@ -84,12 +84,13 @@ fn face_style() -> String {
     )
 }
 
-/// The plate's box and fill (design D2): the art's bottom edge, inside the
-/// card's bounds, with the two lines one pixel apart on a solid dim band.
+/// The plate's box and fill (design D2): below the art box inside the card's
+/// bounds, with the two lines one pixel apart on a solid dim band and no
+/// rounded bottom corners.
 fn plate_style() -> String {
     format!(
-        "position: absolute; left: 0; right: 0; bottom: 0; display: flex; \
-         flex-direction: column; gap: 1px; background: {}; padding: 7px 10px 8px;",
+        "position: relative; flex: none; display: flex; flex-direction: column; \
+         gap: 1px; background: {}; padding: 7px 10px 8px;",
         ef_var(EfToken::BgDim)
     )
 }
@@ -146,14 +147,16 @@ pub(super) fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
          --summary-card-art-height: {CARD_ART_HEIGHT_PX}px;",
         width = facts.width
     );
-    let art = card_art(row, play.and_then(episode_progress).map(f32::from));
+    let mark = play.and_then(RowPlay::mark_of_row);
+    let art = card_art(row, mark);
+    let plate = card_plate(row, mark, play.and_then(episode_progress).map(f32::from));
     let face_style = face_style();
     let host_style = host::row_host_style(&fill, 0.0);
     // The card's ring (design D2): the stylesheet's box over the face's own
-    // bounds, at the row thumb's corner radius, with the border it always
-    // paints — transparent at rest, `--ef-green` under the pointer, the
-    // keyboard's focus, or the pick — so the state changes no width and nothing
-    // shifts.
+    // bounds, rounded on the top corners to match the art and square on the
+    // bottom around the plate, with the border it always paints — transparent
+    // at rest, `--ef-green` under the pointer, the keyboard's focus, or the
+    // pick — so the state changes no width and nothing shifts.
     rsx! {
         div {
             key: "{key}",
@@ -175,8 +178,9 @@ pub(super) fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
                     oncontextmenu: move |event: MouseEvent| context.call(event),
                     ..host::role_markers(row.role, state, row.playing),
                     {art}
+                    {plate}
                     span {
-                        style: "border-radius: {THUMB_RADIUS_PX}px;",
+                        style: "border-radius: {THUMB_RADIUS_PX}px {THUMB_RADIUS_PX}px 0 0;",
                         "data-summary-card-ring": "",
                     }
                 }
@@ -239,19 +243,30 @@ fn card_second_line(subtitle: Option<&str>, date: Option<&str>) -> Element {
     }
 }
 
-/// One card's still (design D2): the row's own art state in the card's shape,
-/// the two lines on the art's lower part over the plate, the run along the
-/// plate's top edge while the item is in progress, and the state's mark at the
-/// still's top-right corner — the List rows' thumb states, at the card's
-/// pixels. A card whose art is still loading paints the dim well, so the card
+/// One card's still (design D2): the row's own art state in the card's shape
+/// with all four corners rounded, and the state's mark at the still's top-right
+/// corner. A card whose art is still loading paints the dim well, so the card
 /// keeps its place.
-fn card_art(row: &GuiListRowFrame, progress: Option<f32>) -> Element {
-    let mark = row.play.as_ref().and_then(RowPlay::mark_of_row);
+fn card_art(row: &GuiListRowFrame, mark: Option<RowPlay>) -> Element {
     let box_style = format!(
-        "width: 100%; height: {CARD_ART_HEIGHT_PX}px; border-radius: {THUMB_RADIUS_PX}px; \
-         background: {};",
+        "border-radius: {THUMB_RADIUS_PX}px; background: {};",
         ef_var(EfToken::BgDim),
     );
+    rsx! {
+        span {
+            class: "relative flex flex-1 min-h-0 w-full items-center justify-center overflow-hidden",
+            style: "{box_style}",
+            "data-summary-card-art": "",
+            {card_media(row)}
+            {card_mark(mark)}
+        }
+    }
+}
+
+/// One card's text plate below the still (design D2): the two lines on a solid
+/// dim band with square bottom corners, and the run along its top edge while
+/// the item is in progress.
+fn card_plate(row: &GuiListRowFrame, mark: Option<RowPlay>, progress: Option<f32>) -> Element {
     // The watched look (design D2): the title drops to weight 400; a card not
     // played through keeps weight 600. Both lines paint the foreground token.
     let watched = mark == Some(RowPlay::Played);
@@ -305,17 +320,11 @@ fn card_art(row: &GuiListRowFrame, progress: Option<f32>) -> Element {
     };
     rsx! {
         span {
-            class: "relative flex flex-none items-center justify-center overflow-hidden",
-            style: "{box_style}",
-            "data-summary-card-art": "",
-            {card_media(row)}
-            span {
-                style: "{plate}",
-                {run}
-                {title_line}
-                {second_line}
-            }
-            {card_mark(mark)}
+            style: "{plate}",
+            "data-summary-card-plate": "",
+            {run}
+            {title_line}
+            {second_line}
         }
     }
 }

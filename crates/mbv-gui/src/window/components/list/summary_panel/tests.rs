@@ -771,3 +771,33 @@ fn the_view_icons_switch_mode_with_fixed_spacing_and_colours(
         [GuiSummaryAct::SetMode(expected_mode)]
     );
 }
+
+/// Contract: a carousel card rounds all four corners of its art box and leaves
+/// the text plate below it (and the ring's bottom corners) square.
+#[test]
+fn carousel_cards_round_all_art_corners_and_keep_the_text_plate_square() {
+    let fixture = painted(frame(GuiSummaryMode::Carousel, Some(false), rows(3)));
+
+    let art_style = fixture.attr("[data-summary-card-art]", "style");
+    let plate_style = fixture.attr("[data-summary-card-plate]", "style");
+    let ring_style = fixture.attr("[data-summary-card-ring]", "style");
+    let art_rect = fixture.rect("[data-summary-card-art]");
+    let plate_rect = fixture.rect("[data-summary-card-plate]");
+
+    assert!(
+        art_style.contains("border-radius: 3px;"),
+        "the carousel art box did not round all four corners: {art_style}"
+    );
+    assert!(
+        !plate_style.contains("border-radius"),
+        "the carousel text plate should not round its corners: {plate_style}"
+    );
+    assert!(
+        ring_style.contains("border-radius: 3px 3px 0 0;"),
+        "the carousel ring should leave bottom corners square: {ring_style}"
+    );
+    assert!(
+        plate_rect.1 >= art_rect.1 + art_rect.3 - 0.5,
+        "the text plate ({plate_rect:?}) overlapped the rounded art box ({art_rect:?})"
+    );
+}
