@@ -3,11 +3,11 @@
 //! mounts between its list header and its main list or tree.
 //!
 //! The panel paints one neutral [`GuiSummaryFrame`]: a `32 px` band-styled
-//! header carrying the destination's summary tabs and toolbar, and a fixed
-//! `220 px` body under it. The height is the frame's own, never the item count's
-//! and never the panel's width's (spec "The summary panel's content area SHALL
-//! maintain one fixed height"), so switching Carousel and List modes moves
-//! nothing above or below the panel.
+//! header carrying the destination's summary tabs and toolbar, and a body under
+//! it whose height the mode alone fixes: `220 px` in LIST mode and the shorter
+//! [`carousel::CAROUSEL_BODY_HEIGHT_PX`] in CAROUSEL mode, never the item
+//! count's and never the panel's width's (spec "The summary panel keeps one
+//! height per mode").
 //!
 //! The body is painted by the frame's mode: LIST mode paints five `44 px` rows
 //! through LIST BASE, so the panel's rows keep the one hover, mark, context-menu,
@@ -51,9 +51,8 @@ pub const SUMMARY_ROW_HEIGHT_PX: f32 = TREE_ROOT_ROW_HEIGHT;
 /// scrollable rows inside the fixed height").
 const ROWS_IN_VIEW: f32 = 5.0;
 
-/// The panel body's height, in logical pixels (design D3): the five rows List
-/// mode shows, and the same height in Carousel mode, so the mode switch moves
-/// nothing.
+/// The List mode body's height, in logical pixels (design D3): the five rows it
+/// shows.
 pub const SUMMARY_BODY_HEIGHT_PX: f32 = ROWS_IN_VIEW * SUMMARY_ROW_HEIGHT_PX;
 
 /// The summary panel's own list fill tokens: every resting row and card face
@@ -109,6 +108,10 @@ pub fn LibrarySummaryPanel(props: LibrarySummaryPanelProps) -> Element {
     // The body box's own fill: the dim `#1e2326` surface (`--ef-bg-dim`) below
     // the tab row's bottom rule in both Carousel and List modes.
     let bg_dim = ef_var(EfToken::BgDim);
+    let body_height = match mode {
+        GuiSummaryMode::Carousel => carousel::CAROUSEL_BODY_HEIGHT_PX,
+        GuiSummaryMode::List => SUMMARY_BODY_HEIGHT_PX,
+    };
     let body = match mode {
         GuiSummaryMode::Carousel => {
             rsx! { carousel::SummaryCarousel { section: SectionRef::clone(&section) } }
@@ -125,10 +128,10 @@ pub fn LibrarySummaryPanel(props: LibrarySummaryPanelProps) -> Element {
             header::SummaryHeader { section }
             div {
                 "data-summary-body": "",
-                // The body carries the fixed height in both modes (design D3):
-                // a height of its own, no flex growth, and no scroll of its
-                // own — the list body under it scrolls inside this box.
-                style: "height: {SUMMARY_BODY_HEIGHT_PX}px; flex: none; overflow: hidden; background: {bg_dim};",
+                // The body carries its mode's fixed height (design D3): a height
+                // of its own, no flex growth, and no scroll of its own — the
+                // list body under it scrolls inside this box.
+                style: "height: {body_height}px; flex: none; overflow: hidden; background: {bg_dim};",
                 {body}
             }
         }

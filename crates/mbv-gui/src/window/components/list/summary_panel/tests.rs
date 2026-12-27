@@ -1,8 +1,8 @@
 //! Headless tests of the summary panel's painted structure (design D3 of
-//! `library-summary-panel`): the fixed header and body heights in both modes,
-//! the Hide played toggle the frame decides, the five `44 px` rows List mode
-//! paints inside the body, the cards Carousel mode fits into it, the intent a
-//! header tab press sends, and the step its carousel controls take.
+//! `library-summary-panel`): the Hide played toggle the frame decides, the five
+//! `44 px` rows List mode paints inside the body, the cards Carousel mode fits
+//! into it, the intent a header tab press sends, and the step its carousel
+//! controls take.
 //!
 //! Each test mounts the panel over a laid-out document and reads the painted
 //! structure — a box's size, a marker's value, an act on the core channel. No
@@ -361,27 +361,6 @@ impl PaintedPanel {
             })
             .collect()
     }
-}
-
-/// Contract (spec "The summary panel's content area SHALL maintain one fixed
-/// height"): the panel paints its `32 px` header and its `220 px` body in
-/// Carousel mode and in List mode, so switching the mode moves nothing.
-#[rstest]
-#[case::carousel(GuiSummaryMode::Carousel)]
-#[case::list(GuiSummaryMode::List)]
-fn the_panel_keeps_its_fixed_header_and_body_height_in_both_modes(#[case] mode: GuiSummaryMode) {
-    let fixture = painted(frame(mode, Some(false), Vec::new()));
-
-    assert_eq!(
-        fixture.doc.box_rect("data-summary-header").3,
-        32.0,
-        "the header band is not 32 px tall"
-    );
-    assert_eq!(
-        fixture.doc.box_rect("data-summary-body").3,
-        220.0,
-        "the body is not 220 px tall"
-    );
 }
 
 /// Contract (spec "Shows Upcoming omits the Hide played toggle"): the toolbar

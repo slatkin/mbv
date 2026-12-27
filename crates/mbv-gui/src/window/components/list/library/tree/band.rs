@@ -34,18 +34,15 @@ use crate::window::theme::{EfToken, canvas_var, ef_var};
 use crate::window::truncate::{TextStyle, Truncate, text_width};
 
 use super::TreeExtra;
-use crate::window::components::list::geometry::{TREE_BAND_ROW_HEIGHT, TREE_GAP_PX};
+use crate::window::components::list::geometry::{
+    TREE_BAND_GAP_TOP_PX, TREE_BAND_ROW_HEIGHT, TREE_GAP_PX,
+};
 
 use super::geometry::TREE_INSET_PX;
 
-/// The gap the band keeps above its box, in logical pixels (design D4): the
-/// group gap, filled with the level's own `--ef-bg0`, which separates the band
-/// from the rows above it. The band's row height holds it (design D2).
-const BAND_GAP_TOP_PX: f32 = 2.0;
-
 /// The band box's height, in logical pixels (design D2, D4): the band row's
 /// height less the gap above it.
-const BAND_BOX_PX: f32 = TREE_BAND_ROW_HEIGHT - BAND_GAP_TOP_PX;
+const BAND_BOX_PX: f32 = TREE_BAND_ROW_HEIGHT - TREE_BAND_GAP_TOP_PX;
 
 /// The chevron's box, in CSS pixels: the 12 px slot the label starts after, so
 /// the label does not move when the glyph is larger.
@@ -124,7 +121,7 @@ fn band_boxes(fill: &str) -> BandBoxes {
     // span only the 30 px raised band rather than jutting into the gap above
     // it.
     let strip = format!(
-        "height: 100%; box-sizing: border-box; padding-top: {BAND_GAP_TOP_PX}px; background: {};",
+        "height: 100%; box-sizing: border-box; padding-top: {TREE_BAND_GAP_TOP_PX}px; background: {};",
         ef_var(EfToken::Bg0),
     );
     let host = row_host_style(fill, 0.0);

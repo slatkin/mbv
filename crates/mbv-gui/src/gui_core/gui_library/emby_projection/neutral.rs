@@ -312,7 +312,7 @@ fn rail(rows: &[GuiEmbyRow]) -> GuiLettersFrame {
 /// rides the trailing text any more, so the columns are the row's only gutter.
 /// The summary panel's cards paint the same row frame over the plain list's
 /// columns, so this mapping is the one both read. `date_added` is the row's own
-/// date, `row_date` over the item's `DateCreated`, which the card paints under
+/// date, `row_date` over the item's `DateCreated`, which the card paints on
 /// its art.
 pub(in crate::gui_core::gui_library) fn item_row(
     row: &GuiEmbyRow,

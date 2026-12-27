@@ -56,7 +56,7 @@ pub struct GuiShowsRow {
     pub subtitle: Option<String>,
     /// The row's date as `day month` text; a favourite row carries none.
     pub date: Option<String>,
-    /// The row's date added as `day month` text, the card's line under its art
+    /// The row's date added as `day month` text, on the card's second line
     /// (`row_date` over the episode's `DateCreated`): every episode row carries
     /// its own, a favourite row included, and a premiere carries none, because
     /// a premiere has no date added.
@@ -472,7 +472,7 @@ impl GuiCore {
                     )),
                     date: row_date(secs),
                     // A premiere is not in the library yet, so it carries no
-                    // date added and its card paints no date line.
+                    // date added and its card paints no date.
                     date_added: None,
                     // A premiere holds no played or resume state: the Upcoming
                     // tab is display-only (design D4).

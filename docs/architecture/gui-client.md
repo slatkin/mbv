@@ -1985,21 +1985,25 @@ back to a row the user had scrolled away. An eligible destination mounts one
 summary panel between the list header and the list or tree
 (`src/window/components/list/summary_panel.rs`): the destination-neutral
 `LibrarySummaryPanel`, which paints the frame's own tabs and toolbar as a fixed
-32 px header over a fixed 220 px body, so switching its Carousel and List modes
-moves nothing under it (the
+32 px header over a body whose height the mode alone fixes: 220 px in List mode
+and `CAROUSEL_BODY_HEIGHT_PX` (185 px) in Carousel mode, so a mode switch moves
+the list under it and a tab, an item count, or a width does not (the
 [*Library summary panel*](../../CONTEXT.md#library-summary-panel)). A Carousel
 card (`src/window/components/list/summary_panel/carousel/card.rs`) is the item's
 still, at the pre-refresh art box's 148 px height, so one height serves every
-art shape, plus one date line under it: the item's date added, or a podcast
-episode's publish date, the only text a card paints outside the art box.
-`CARD_HEIGHT_PX` is the one number both sides
-derive from — the 148 px art, the 4 px gap, and the 16 px line — so a card is
-168 px with or without a date, and the strip's body never clips it. The line is
-`row_date`'s `day month` text (Emby's `DateCreated`, and a podcast episode's
-publish instant, which its row already trails) in `--ef-fg` at the episode
-line's 12 px/400 type with tabular
-figures, cut by `Truncate` like every line in the window; a card whose item
-carries neither date paints no line and invents no date. The show title and
+art shape, with no text outside it. The Carousel body holds 26 px above the
+cards and ends so that 13 px separate the cards from the first letter-group
+header's raised band; the band row's own 2 px top gap is part of the 13 px. The
+chevrons' gutters carry a top padding that keeps them at the height they have in
+a 220 px body. The card's date is the item's date added, or a podcast episode's
+publish date: `row_date`'s `day month` text (Emby's `DateCreated`, and a podcast
+episode's publish instant, which its row already trails). It paints on the
+card's second line at the episode line's 12 px/400 type in `--canvas-type-date`.
+On a card with a subtitle it sits at the line's right end, 10 px from the card's
+edge, and never cuts; the subtitle's `Truncate` box takes the width left and
+stops 8 px before it. On a card with a title only it is the second line. A card
+whose item carries neither date paints none, reserves no space for one, and
+invents no date. The show title and
 the episode line paint in `--ef-fg`, one `Truncate` line each, on one solid
 `--ef-bg-dim` plate behind both lines. The plate has a 7, 10, 8 padding, so a
 still never shows through the text. The art never fades. An unplayed card shows
@@ -2007,8 +2011,7 @@ the shared 18 px unplayed mark, and a watched card shows the shared 18 px
 watched mark. Both marks sit 8 px in from the still's top and right edges. A
 card in progress shows a 3 px `--ef-bg2` track with a #DBBC7F run along the
 plate's top edge. A watched card sets its title at weight 400. Every card has
-the same 2 px ring. The face's own height is the art box's alone, so the ring
-frames the still and the date line sits outside it.
+the same 2 px ring, which frames the still.
 The ring is a
 border on an `inset: 0` span, transparent at rest, so hover, the keyboard's
 focus, and the destination's pick change a colour and shift nothing; a

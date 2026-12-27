@@ -326,7 +326,7 @@ pub struct GuiListRowFrame {
     /// carries its publish date here, the same date its trail holds, so a
     /// podcast card dates the episode by when it was published. `None` on an
     /// item that holds no such date, which paints none rather than an invented
-    /// one. The summary panel's card paints it under its art; no other surface
+    /// one. The summary panel's card paints it on its art; no other surface
     /// paints it.
     pub date_added: Option<String>,
     /// The hover controls the row offers.

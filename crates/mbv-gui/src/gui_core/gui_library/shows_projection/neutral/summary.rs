@@ -106,7 +106,7 @@ fn series_row(series: &GuiShowsSeries) -> GuiListRowFrame {
 }
 
 /// One episode or premiere card (design D4): its art, its date, its date added
-/// as the card's line under the art, and the played or resume state the tab's
+/// on the card's second line, and the played or resume state the tab's
 /// Hide played toggle reads. A display-only premiere
 /// offers no hover action and paints no state.
 fn item_row(

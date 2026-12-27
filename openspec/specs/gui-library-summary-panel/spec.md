@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the fixed, always-open tabbed summary panel mounted at the top of eligible GUI Library destinations: its summary tabs, fixed height across Carousel and List modes, mouse-driven single-card stepping carousel, scrollable five-row list view, toolbar controls, item actions, and per-library persistence.
+Defines the fixed, always-open tabbed summary panel mounted at the top of eligible GUI Library destinations: its summary tabs, one fixed height per Carousel and List mode, mouse-driven single-card stepping carousel, scrollable five-row list view, toolbar controls, item actions, and per-library persistence.
 
 ## Related
 
@@ -89,15 +89,15 @@ The summary panel SHALL show one tab per summary category offered by the destina
 - **WHEN** the user unfavourites that item and the server accepts the write
 - **THEN** the Favourites tab disappears and the active tab becomes Recent
 
-### Requirement: The summary panel keeps a fixed height regardless of mode or width
+### Requirement: The summary panel keeps one height per mode
 
-The summary panel's content area SHALL maintain one fixed height regardless of whether it displays Carousel mode or List mode, regardless of panel width, and regardless of how many items the active tab holds. Resizing the window or toggling between Carousel and List modes SHALL NOT change the summary panel's height.
+The summary panel's content area SHALL keep one fixed height in Carousel mode and one fixed height in List mode, regardless of panel width, of the active tab, and of how many items the active tab holds. The List mode height SHALL be the height of five rows. The Carousel mode height SHALL be the shorter one that leaves 13 px between the bottom of the cards and the first letter-group header below the panel, with or without dates on the cards. Resizing the window or switching tabs SHALL NOT change the summary panel's height.
 
-#### Scenario: Switching between Carousel and List keeps the panel height fixed
+#### Scenario: The Carousel leaves no empty space under its cards
 
-- **GIVEN** a library summary panel displaying in Carousel mode
-- **WHEN** the user switches the summary panel to List mode
-- **THEN** the summary panel keeps the exact same height and the main list below does not shift vertically
+- **GIVEN** a library summary panel in Carousel mode over a list that starts with a letter-group header
+- **WHEN** the panel paints, with dated or undated cards
+- **THEN** 13 px separate the bottom of the cards from that header
 
 #### Scenario: Resizing the panel keeps the panel height fixed
 
@@ -242,14 +242,14 @@ Typing in the Library header's filter field SHALL filter only the main list or t
 
 ### Requirement: A carousel card shows its titles on its art
 
-In Carousel mode, each card SHALL be the item's art alone, at one height for every card. The card's title and its second line SHALL show on the lower part of the art, inside the card's bounds, and the only text that SHALL show below the art is the card's date line (see *A carousel card shows its item's date under its art*). The titles SHALL sit on a transparent gradient scrim that is opaque at the art's bottom edge and clears upward, so the art shows above the lines. The card SHALL show its played state on the card: an unplayed mark, a progress run, or a watched mark. The card the destination's pick names SHALL show the same mark as a card under the pointer.
+In Carousel mode, each card SHALL be the item's art alone, at one height for every card. The card's title and its second line SHALL show on the lower part of the art, inside the card's bounds, and no text SHALL show below the art. The titles SHALL sit on a transparent gradient scrim that is opaque at the art's bottom edge and clears upward, so the art shows above the lines. The card SHALL show its played state on the card: an unplayed mark, a progress run, or a watched mark. The card the destination's pick names SHALL show the same mark as a card under the pointer.
 
 #### Scenario: The titles show on the art
 
 - **GIVEN** a Shows summary panel in Carousel mode on the Recent tab
 - **WHEN** a card paints for an episode
 - **THEN** the series title and the episode line show on the lower part of the card's art
-- **AND** the only text below the card's art is its date line
+- **AND** no text shows below the card's art
 
 #### Scenario: Every card has one height
 
@@ -275,19 +275,31 @@ In Carousel mode, each card SHALL be the item's art alone, at one height for eve
 - **WHEN** the strip paints with the pointer outside it
 - **THEN** the second card shows the same mark a card under the pointer shows
 
-### Requirement: A carousel card shows its item's date under its art
+### Requirement: A carousel card shows its item's date on its second line
 
-In Carousel mode, each card SHALL paint one date line of text below the art box, outside it, in the card's muted watched ink at its second line's type. The line SHALL show the date the item's own Service dates it by, as the one short `day month` date the Client paints for a row date: Emby's `DateCreated` on an Emby item, and a podcast episode's publish instant, which is the date its row trails. A card whose item carries neither date SHALL paint no line and SHALL NOT paint any other date in its place. The date line SHALL add its own height below the art box, and the art box SHALL keep its one height, so every card of a strip keeps one height and the panel's fixed body never clips it.
+In Carousel mode, a card whose item carries a date SHALL show it on the card's second line, on the art, at that line's type and in the Client's date colour. The date SHALL be the one the item's own Service dates it by, as the one short `day month` date the Client paints for a row date: Emby's `DateCreated` on an Emby item, and a podcast episode's publish instant, which is the date its row trails. On a card with a subtitle, the date SHALL sit at the right end of the subtitle's line, and the subtitle SHALL end in an ellipsis before it when both do not fit; the date SHALL never be cut. On a card with a title only, the date SHALL be the line under the title. A card whose item carries neither date SHALL show no date, SHALL NOT show any other date in its place, and SHALL reserve no space for one. A date SHALL NOT change the card's height.
 
-#### Scenario: A card shows its item's date under its art
+#### Scenario: An episode card shows its date beside its subtitle
 
-- **GIVEN** a Shows summary panel in Carousel mode on the Recent tab, with an episode the library added on 21 September
+- **GIVEN** a Shows summary panel in Carousel mode on the Recent tab, with an episode the library added on 21 September whose episode line is too long for the card
 - **WHEN** that episode's card paints
-- **THEN** one line below the card's art box shows the short date `21 Sep`
-- **AND** the card keeps the same height a card without a date keeps
+- **THEN** the short date `21 Sep` shows whole at the right end of the episode line
+- **AND** the episode line ends in an ellipsis before the date
+
+#### Scenario: A title-only card shows its date under its title
+
+- **GIVEN** a Movies summary panel in Carousel mode on the Recent tab, with a movie the library added on 25 December
+- **WHEN** that movie's card paints
+- **THEN** the short date `25 Dec` shows on the line under the title
 
 #### Scenario: A podcast card shows its episode's publish date
 
 - **GIVEN** a Podcasts summary panel in Carousel mode on the Recent tab, with an episode published on 14 November
 - **WHEN** that episode's card paints
-- **THEN** one line below the card's art box shows the short date `14 Nov`
+- **THEN** the short date `14 Nov` shows on the card's second line
+
+#### Scenario: A card without a date keeps its layout
+
+- **GIVEN** a card whose item carries no date
+- **WHEN** the card paints
+- **THEN** its title and subtitle take the whole width and no space is reserved for a date

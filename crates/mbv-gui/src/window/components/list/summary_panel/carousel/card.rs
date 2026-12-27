@@ -8,13 +8,10 @@
 //! at the style the measure reads, so a long name ends in the ellipsis the rest
 //! of the window paints.
 //!
-//! Under the art box, outside it, the card paints one date line: the item's
-//! date added, the only line the card paints off the still. It is the one
-//! [`Truncate`] line the art's lines are, at the watched episode line's type in
-//! `--ef-fg`, and it paints nothing at all while the item carries no date
-//! added — a card never invents a date. [`CARD_HEIGHT_PX`] is the art's height
-//! plus that line and its gap, so every card keeps one height whether it paints
-//! a date or not.
+//! The item's date sits on the second line too: at the right of the subtitle,
+//! which cuts before it, or alone on that line on a card with a title only. It
+//! paints nothing at all while the item carries no date added — a card never
+//! invents a date — and the card's lines then keep the whole width.
 //!
 //! The card's four states are design D2's: an unplayed card's green mark at the
 //! still's top-right corner, a card in progress's track and yellow run along
@@ -41,10 +38,9 @@ use crate::window::truncate::{TextStyle, Truncate};
 
 use super::super::super::host::{self, THUMB_ICON_PX, THUMB_PROGRESS_PX, THUMB_RADIUS_PX};
 
-/// The art box's height, in logical pixels (design D2): the pre-refresh art
-/// box's own, which the still keeps now that it is the card's face.
-/// [`CARD_HEIGHT_PX`] adds the date line under it.
-const CARD_ART_HEIGHT_PX: f32 = 148.0;
+/// The card's one height, in logical pixels (design D2): the pre-refresh art
+/// box's own, which the still keeps now that it is the whole card.
+pub(super) const CARD_ART_HEIGHT_PX: f32 = 148.0;
 
 /// The state mark's inset from the still's top and right edges, in logical
 /// pixels (design D2): the shared 18 px mark sits 8 px in.
@@ -72,24 +68,13 @@ const CARD_EPISODE_WEIGHT: f32 = 400.0;
 /// The episode line's line height, in logical pixels (design D2).
 const CARD_EPISODE_LINE_PX: f32 = 16.0;
 
-/// The date line's line height, in logical pixels (user request 2026-12-18):
-/// the episode line's own, because the date line paints at that line's type.
-const CARD_DATE_LINE_PX: f32 = CARD_EPISODE_LINE_PX;
-
-/// The gap between the art box's bottom edge and the date line, in logical
-/// pixels, so the date reads as the card's own line and never as the art's.
-const CARD_DATE_GAP_PX: f32 = 4.0;
-
-/// The card's whole height, in logical pixels: the art box, the gap under it,
-/// and the date line. The one number the card's box and the date line's own
-/// painting derive from, so a card with a date and a card without keep one
-/// height, and the strip's own height check reads it rather than a second copy.
-pub(super) const CARD_HEIGHT_PX: f32 = CARD_ART_HEIGHT_PX + CARD_DATE_GAP_PX + CARD_DATE_LINE_PX;
+/// The least gap between a cut subtitle and the date at its right, in logical
+/// pixels.
+const CARD_DATE_GAP_PX: f32 = 8.0;
 
 /// The card's face (design D2): the row's fill behind the still, so a selected
 /// or hovered card answers as its List mode row does, and the positioning box
-/// of the card's state ring. Its height is the art box's alone, so the ring
-/// frames the still and the date line under it stays outside the face.
+/// of the card's state ring.
 fn face_style() -> String {
     format!(
         "position: relative; height: {CARD_ART_HEIGHT_PX}px; box-sizing: border-box; \
@@ -122,8 +107,8 @@ pub(super) struct CardFacts<'a> {
 }
 
 /// One card of the strip (design D2): the item's still at the cards' one width
-/// with its two lines on it, the item's date added under the art, and the row's
-/// own press, double-click, right-press, and hover Play/Enqueue.
+/// with its two lines on it, and the row's own press, double-click,
+/// right-press, and hover Play/Enqueue.
 pub(super) fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
     let play = row.play.as_ref();
     let state = RowState {
@@ -157,20 +142,13 @@ pub(super) fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
     );
     let key = row.key.to_string();
     let card_style = format!(
-        "width: {width}px; height: {CARD_HEIGHT_PX}px; flex: none; \
+        "width: {width}px; height: {CARD_ART_HEIGHT_PX}px; flex: none; \
          --summary-card-art-height: {CARD_ART_HEIGHT_PX}px;",
         width = facts.width
     );
     let art = card_art(row, play.and_then(episode_progress).map(f32::from));
     let face_style = face_style();
-    // The host stacks the face and the date line (design D2): the face's art
-    // height and the line's own add to the card's one height, with no line box
-    // under the face, so nothing shifts the line past it.
-    let host_style = format!(
-        "{} display: flex; flex-direction: column;",
-        host::row_host_style(&fill, 0.0)
-    );
-    let date_line = card_date_line(row.date_added.as_deref());
+    let host_style = host::row_host_style(&fill, 0.0);
     // The card's ring (design D2): the stylesheet's box over the face's own
     // bounds, at the row thumb's corner radius, with the border it always
     // paints — transparent at rest, `--ef-green` under the pointer, the
@@ -203,39 +181,60 @@ pub(super) fn card(row: &GuiListRowFrame, facts: &CardFacts<'_>) -> Element {
                     }
                 }
                 {actions}
-                {date_line}
             }
         }
     }
 }
 
-/// The card's date line (user request 2026-12-18): the item's date added as one
-/// [`Truncate`] line under the art box, at the watched episode line's type in
-/// `--ef-fg` with tabular figures, so a date's digits never shift the line.
-/// A card whose item holds no date added paints no line at all — it never
-/// invents a date — and keeps its height from [`CARD_HEIGHT_PX`], so one
-/// strip's cards stay aligned.
-fn card_date_line(date_added: Option<&str>) -> Element {
-    let Some(date) = date_added.filter(|date| !date.is_empty()) else {
-        return rsx! {};
-    };
-    let css = format!(
-        "{} height: {CARD_DATE_LINE_PX}px; margin-top: {CARD_DATE_GAP_PX}px; \
-         font-variant-numeric: tabular-nums;",
-        line_css(
+/// The card's second line: the subtitle, the item's date, or both. With both,
+/// the subtitle takes the width the date leaves and ends in the ellipsis
+/// [`CARD_DATE_GAP_PX`] before it, and the date sits at the line's right end and
+/// never cuts. A card that carries neither paints no second line.
+fn card_second_line(subtitle: Option<&str>, date: Option<&str>) -> Element {
+    let subtitle = subtitle.filter(|line| !line.is_empty());
+    let date = date.filter(|date| !date.is_empty());
+    let text = subtitle.map(|line| {
+        let css = line_css(
             CARD_EPISODE_FONT_PX,
             CARD_EPISODE_WEIGHT,
-            CARD_DATE_LINE_PX,
+            CARD_EPISODE_LINE_PX,
             ef_var(EfToken::Fg),
-        ),
-    );
+        );
+        rsx! {
+            Truncate {
+                text: line.to_owned(),
+                class: "min-w-0 flex-1",
+                css,
+                style: TextStyle::sans(CARD_EPISODE_FONT_PX, CARD_EPISODE_WEIGHT),
+                attrs: vec![Attribute::new("data-summary-card-episode", "", None, false)],
+            }
+        }
+    });
+    let date = date.map(|date| {
+        let css = line_css(
+            CARD_EPISODE_FONT_PX,
+            CARD_EPISODE_WEIGHT,
+            CARD_EPISODE_LINE_PX,
+            &canvas_var("type-date"),
+        );
+        rsx! {
+            span {
+                class: "flex-none",
+                style: "{css} white-space: nowrap;",
+                "data-summary-card-date": "",
+                "{date}"
+            }
+        }
+    });
+    if text.is_none() && date.is_none() {
+        return rsx! {};
+    }
     rsx! {
-        Truncate {
-            text: date.to_owned(),
-            class: "min-w-0",
-            css,
-            style: TextStyle::sans(CARD_EPISODE_FONT_PX, CARD_EPISODE_WEIGHT),
-            attrs: vec![Attribute::new("data-summary-card-date", "", None, false)],
+        span {
+            class: "flex min-w-0",
+            style: "gap: {CARD_DATE_GAP_PX}px;",
+            {text}
+            {date}
         }
     }
 }
@@ -268,30 +267,9 @@ fn card_art(row: &GuiListRowFrame, progress: Option<f32>) -> Element {
         CARD_TITLE_LINE_PX,
         line_tone,
     );
-    let episode_css = line_css(
-        CARD_EPISODE_FONT_PX,
-        CARD_EPISODE_WEIGHT,
-        CARD_EPISODE_LINE_PX,
-        line_tone,
-    );
     let plate = plate_style();
     let run = progress.map(card_run);
-    let episode = row
-        .cells
-        .subtitle
-        .as_deref()
-        .filter(|line| !line.is_empty())
-        .map(|line| {
-            rsx! {
-                Truncate {
-                    text: line.to_owned(),
-                    class: "min-w-0",
-                    css: episode_css,
-                    style: TextStyle::sans(CARD_EPISODE_FONT_PX, CARD_EPISODE_WEIGHT),
-                    attrs: vec![Attribute::new("data-summary-card-episode", "", None, false)],
-                }
-            }
-        });
+    let second_line = card_second_line(row.cells.subtitle.as_deref(), row.date_added.as_deref());
     let title_line = if row.playing {
         rsx! {
             span {
@@ -335,7 +313,7 @@ fn card_art(row: &GuiListRowFrame, progress: Option<f32>) -> Element {
                 style: "{plate}",
                 {run}
                 {title_line}
-                {episode}
+                {second_line}
             }
             {card_mark(mark)}
         }
