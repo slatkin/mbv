@@ -202,7 +202,9 @@ impl GuiCore {
             self.gui.pending_find = None;
             self.close_gui_snapcast();
             self.close_gui_settings();
-            self.app.set_library_tab(position);
+            // A re-entry keeps the library's loaded level: the restore
+            // `set_library_tab` runs refetches rows the stores already hold.
+            self.app.select_library_tab_without_restore(position);
             self.open_gui_active_destination();
         } else {
             log_ignored_library_command(

@@ -8,7 +8,6 @@
 //! listings are App-owned caches, so they land on the shared library channel.
 
 use crate::app::App;
-use crate::app::PAGE_SIZE;
 use crate::app::state::library_fetch_events::LibraryFetchEvent;
 use crate::app::{LibEvent, MusicEvent};
 use mbv_emby::EmbyError;
@@ -74,6 +73,11 @@ where
     answers.into_iter().flatten().collect()
 }
 
+/// The rows one `fetch_all_pages` round trip asks for: a whole listing is
+/// wanted, so a large page cuts the sequential round trips (720 rows take two,
+/// not eight).
+const FULL_LISTING_PAGE_SIZE: usize = 500;
+
 /// Fetch every page of `parent_id`'s listing: the `get_items_sorted` call with
 /// the given parent and item-type filter and the name sort, paged until the
 /// server's total is reached. The Emby group album fetch and the GUI Library's
@@ -96,7 +100,7 @@ pub fn fetch_all_pages(
             item_types,
             false,
             items.len(),
-            PAGE_SIZE,
+            FULL_LISTING_PAGE_SIZE,
             "SortName",
             "Ascending",
         )?;
