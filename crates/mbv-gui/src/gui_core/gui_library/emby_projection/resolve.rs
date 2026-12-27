@@ -57,7 +57,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
     // A Movies library's grouped tree resolves its own acts, and its flat list
     // resolves the header's view switch alone (change `movies-grouped-tree-view`
     // design D3, D4).
-    let presentation = library_presentation(&core.app, &core.gui, lib_idx);
+    let presentation = library_presentation(&core.app, lib_idx);
     match presentation {
         LibraryPresentation::FeedTree => {
             return super::feed_tree::resolve::resolve(core, lib_idx, act);
@@ -301,7 +301,7 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
 ) -> Option<GuiLibraryCommand> {
     // A feed-view library's Hero describes the tree's picked row (change
     // `homevideos-grouped-tree-view` design D1, D2).
-    match library_presentation(&core.app, &core.gui, lib_idx) {
+    match library_presentation(&core.app, lib_idx) {
         LibraryPresentation::FeedTree => {
             return super::feed_tree::resolve::resolve_hero(core, lib_idx, act);
         }

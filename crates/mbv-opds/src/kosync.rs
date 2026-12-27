@@ -5,10 +5,6 @@
 //! server that does not answer the probe keeps reading progress local, and no
 //! `KOSync` failure ever fails the catalog.
 
-use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
-use std::path::Path;
-
 use md5::{Digest, Md5};
 use serde::{Deserialize, Serialize};
 
@@ -163,39 +159,34 @@ impl OpdsClient {
     }
 }
 
-/// The `KOReader` partial MD5 of the file at `path`: 32 lowercase hexadecimal
+/// The `KOReader` partial MD5 of a book file's `bytes`: 32 lowercase hexadecimal
 /// characters over 1024-byte samples at offset `0` and then at
 /// `1024 << (2 * i)` for `i` in `0..=10`, one sample per offset.
 ///
 /// A sample that starts past the end of the file contributes nothing, so a file
 /// smaller than the next offset samples the offsets it has. This is the
 /// checksum `KOSync` keys reading progress by, so the same file on a device
-/// running `KOReader` resolves to the same progress record.
-///
-/// # Errors
-///
-/// Returns [`OpdsError::Io`] when the file cannot be read.
-pub fn koreader_partial_md5(path: &Path) -> Result<String, OpdsError> {
-    let mut file = File::open(path)?;
-    let length = file.metadata()?.len();
+/// running `KOReader` resolves to the same progress record. A reader that read
+/// the file already hashes the bytes it holds, so it never reads them twice.
+#[must_use]
+pub fn koreader_partial_md5(bytes: &[u8]) -> String {
     let mut hasher = Md5::new();
-    let mut buffer = [0_u8; SAMPLE_BYTES];
     for offset in sample_offsets() {
-        if offset >= length {
+        let Ok(offset) = usize::try_from(offset) else {
             break;
-        }
-        let take = sample_len(length - offset);
-        file.seek(SeekFrom::Start(offset))?;
-        file.read_exact(&mut buffer[..take])?;
-        hasher.update(&buffer[..take]);
+        };
+        let Some(sample) = bytes.get(offset..) else {
+            break;
+        };
+        hasher.update(&sample[..sample_len(sample.len())]);
     }
-    Ok(hex(&hasher.finalize()))
+    hex(&hasher.finalize())
 }
 
 /// How many bytes one sample contributes: the sample length, or what is left
 /// of a file shorter than one sample.
-fn sample_len(remaining: u64) -> usize {
-    usize::try_from(remaining).map_or(SAMPLE_BYTES, |rest| rest.min(SAMPLE_BYTES))
+fn sample_len(remaining: usize) -> usize {
+    remaining.min(SAMPLE_BYTES)
 }
 
 /// The offsets one partial MD5 samples, in file order.

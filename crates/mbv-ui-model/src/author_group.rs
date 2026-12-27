@@ -11,7 +11,9 @@
 
 use std::cmp::Ordering;
 
-use mbv_audiobookshelf::{audiobook_author_sort_key, first_listed_author_sort_key};
+use mbv_audiobookshelf::first_listed_author_sort_key;
+
+use crate::ui_util::sort_letter;
 
 /// The row a catalog's books without an author group under.
 pub const UNKNOWN_AUTHOR: &str = "Unknown author";
@@ -49,10 +51,7 @@ impl AuthorGroup {
     /// letter, or `#` for the unknown-author row.
     #[must_use]
     pub fn letter(&self) -> char {
-        match self.sort_key.chars().next() {
-            Some(first) if first.is_ascii_alphabetic() => first.to_ascii_uppercase(),
-            Some(_) | None => '#',
-        }
+        sort_letter(&self.sort_key)
     }
 }
 
@@ -94,14 +93,6 @@ fn first_named(authors: &[String]) -> Option<&str> {
         .map(String::as_str)
         .map(str::trim)
         .find(|author| !author.is_empty())
-}
-
-/// The surname key one author name sorts by: the audiobook grouping's rule,
-/// which a caller outside the crate reads from here so no second copy of it
-/// exists.
-#[must_use]
-pub fn author_surname(name: &str) -> String {
-    audiobook_author_sort_key(name)
 }
 
 #[cfg(test)]

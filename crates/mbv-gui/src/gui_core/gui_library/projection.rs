@@ -627,8 +627,5 @@ fn failure_line(failed: &[String]) -> Option<String> {
 /// letter. Shared with the Shows rows' rail letters (design D12), which use
 /// the same rule over the item's sort name.
 pub(in crate::gui_core::gui_library) fn sort_letter(name: &str) -> char {
-    match strip_article(name).chars().next() {
-        Some(first) if first.is_ascii_alphabetic() => first.to_ascii_uppercase(),
-        Some(_) | None => '#',
-    }
+    mbv_ui_model::ui_util::sort_letter(strip_article(name))
 }

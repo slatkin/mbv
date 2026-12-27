@@ -148,7 +148,8 @@ impl Landing {
     /// per-node map of boxes exists.
     #[must_use]
     pub(super) fn attributes(&self, id: Option<&str>) -> Vec<Attribute> {
-        let Some(target) = self.target.cloned() else {
+        let pending = self.target.peek();
+        let Some(target) = pending.as_ref() else {
             return Vec::new();
         };
         if id != Some(target.id.as_str()) {

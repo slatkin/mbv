@@ -601,7 +601,7 @@ fn has_scheme(href: &str) -> bool {
 }
 
 /// Splits a href at its first query or fragment marker.
-fn split_suffix(href: &str) -> (&str, &str) {
+pub(crate) fn split_suffix(href: &str) -> (&str, &str) {
     let end = href.find(['?', '#']).unwrap_or(href.len());
     href.split_at(end)
 }

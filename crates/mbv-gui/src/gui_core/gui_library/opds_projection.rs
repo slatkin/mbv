@@ -237,7 +237,7 @@ pub(crate) fn section(core: &mut GuiCore, label: Option<&str>) -> GuiLibrarySect
     let rows = tree_rows(app);
     let picked = app.opds_catalog_selected();
     GuiLibrarySection::without_chrome(
-        list_frame(app, &core.gui.opds_open, label, &rows, picked),
+        list_frame(app, &core.gui.opds_open, label, rows, picked),
         picked.and_then(|id| hero_frame(core, id)),
         None,
     )
@@ -391,7 +391,7 @@ fn list_frame(
     app: &App,
     open: &GuiOpdsOpen,
     label: Option<&str>,
-    rows: &[GuiListRowFrame],
+    rows: Vec<GuiListRowFrame>,
     picked: Option<&str>,
 ) -> GuiListFrame {
     // The load line belongs to a walk that has landed no row (change
@@ -399,19 +399,23 @@ fn list_frame(
     // lands page after page paints its rows, and the Refresh that reloads them
     // in place keeps them, so the header's refresh control carries the
     // in-flight fact instead.
-    let loading = app.opds_catalog_loading() && rows.is_empty();
+    let empty = rows.is_empty();
+    let loading = app.opds_catalog_loading() && empty;
     let failed = app.opds_catalog_failed();
+    let selected = picked
+        .map(book_row_id)
+        .filter(|key| rows.iter().any(|row| row.key.as_str() == key))
+        .map(GuiRowKey::new);
+    let open_seed = open_seed(open, &rows);
     GuiListFrame {
         id: GuiListId::new(OPDS_LIST_ID),
         shape: GuiListShape::Tree,
-        selected: picked
-            .filter(|id| rows.iter().any(|row| row.key.as_str() == book_row_id(id)))
-            .map(|id| GuiRowKey::new(book_row_id(id))),
+        selected,
         header: Box::new(header(label)),
-        rows: Arc::from(rows.to_vec()),
+        rows: Arc::from(rows),
         letters: None,
-        notice: notice(loading, failed, rows.is_empty() && !loading, &TEXTS),
-        open_seed: open_seed(open, rows),
+        notice: notice(loading, failed, empty && !loading, &TEXTS),
+        open_seed,
         reveal: None,
     }
 }
@@ -670,7 +674,10 @@ fn hero_action(core: &mut GuiCore, id: &str) -> Option<GuiLibraryCommand> {
         pick_format(core, slug);
         return None;
     }
-    (id == READ_ACTION).then(|| read_command(core)).flatten()
+    if id != READ_ACTION {
+        return None;
+    }
+    picked_book(core).and_then(|book| read_command(core, book))
 }
 
 /// Mark the format a format pill named: the press picks it for the book the Hero
@@ -692,11 +699,10 @@ fn pick_format(core: &mut GuiCore, slug: &str) {
     }
 }
 
-/// The Read command the selected book runs: the book's stable id and the format
-/// its selector marks, or `None` while no book is picked or the catalog offers
-/// no format this build opens.
-fn read_command(core: &GuiCore) -> Option<GuiLibraryCommand> {
-    let book = picked_book(core)?;
+/// The Read command `book` runs: the book's stable id and the format its
+/// selector marks, or `None` while the catalog offers no format this build
+/// opens.
+fn read_command(core: &GuiCore, book: &OpdsBook) -> Option<GuiLibraryCommand> {
     let formats = supported_formats(book);
     let format = picked_format(core, book, &formats)?;
     Some(GuiLibraryCommand::OpdsReadBook {
@@ -708,13 +714,10 @@ fn read_command(core: &GuiCore) -> Option<GuiLibraryCommand> {
 /// The Read command one book row's double press runs: a row that names no book
 /// of the catalog opens nothing.
 fn read_book(core: &GuiCore, key: &GuiRowKey) -> Option<GuiLibraryCommand> {
-    let book = core.app.opds_catalog_book(book_id_of_row(key.as_str())?)?;
-    let formats = supported_formats(book);
-    let format = picked_format(core, book, &formats)?;
-    Some(GuiLibraryCommand::OpdsReadBook {
-        id: book.id.clone(),
-        format,
-    })
+    read_command(
+        core,
+        core.app.opds_catalog_book(book_id_of_row(key.as_str())?)?,
+    )
 }
 
 /// The book the Hero paints: the pick, while the catalog still holds it.

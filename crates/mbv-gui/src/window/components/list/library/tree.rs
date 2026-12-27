@@ -398,11 +398,9 @@ pub fn LibraryTreeView(
     // no frame after that can reopen a collection the user closed. A seed that
     // names a nested row — the Books tree's author row — opens its ancestors
     // with it (change `add-opds-ebook-reader`, design D4).
-    states.apply_open_seed(
-        &id,
-        frame.open_seed.as_ref(),
-        Some(&rows::parent_index(frame)),
-    );
+    if let Some(seed) = frame.open_seed.as_ref() {
+        states.apply_open_seed(&id, Some(seed), Some(&rows::parent_index(frame)));
+    }
     // When a restored selection lands in the tree (for example a Music album
     // under an artist, or a Shows season under a series), open its expandable
     // ancestors once and arm a one-shot scroll reveal so the highlighted row is

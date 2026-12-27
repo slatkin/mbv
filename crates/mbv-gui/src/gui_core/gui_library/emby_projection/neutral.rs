@@ -156,7 +156,7 @@ pub(in crate::gui_core::gui_library) fn section(
 ) -> GuiLibrarySection {
     // A Movies library paints the grouped tree, or the flat list under its view
     // switch (change `movies-grouped-tree-view` design D2).
-    let presentation = library_presentation(&core.app, &core.gui, lib_idx);
+    let presentation = library_presentation(&core.app, lib_idx);
     match presentation {
         LibraryPresentation::FeedTree => {
             return super::feed_tree::section(core, lib_idx, label);

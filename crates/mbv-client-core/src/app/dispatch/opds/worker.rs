@@ -329,7 +329,9 @@ fn read_book(job: &OpdsJob, ask: &OpdsReadAsk) -> Result<OpdsReaderBook, OpdsErr
         None => download(job, ask, &cache)?,
     };
     let bytes = std::fs::read(&path)?;
-    let partial_md5 = mbv_opds::koreader_partial_md5(&path)?;
+    // The book's `KOSync` identity comes from the bytes the reader opens, so no
+    // second read of the file stands between Read and the first page.
+    let partial_md5 = mbv_opds::koreader_partial_md5(&bytes);
     Ok(OpdsReaderBook {
         book_id: ask.book_id.clone(),
         title: ask.title.clone(),

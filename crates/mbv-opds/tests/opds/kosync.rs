@@ -2,8 +2,6 @@
 //! the sample-offset vectors, the availability probe, and the progress get and
 //! put calls. Every request goes over `MockHttp`: no test reaches a server.
 
-use std::path::{Path, PathBuf};
-
 use mbv_net::mock_http::MockHttp;
 use mbv_opds::{
     KosyncPlace, KosyncProgress, KosyncStatus, OpdsClient, koreader_partial_md5, kosync_place,
@@ -11,7 +9,7 @@ use mbv_opds::{
 use rstest::rstest;
 
 use super::client::{BASIC_USER_SECRET, authorization_value};
-use super::{error_kind, remove_dir, temp_dir};
+use super::error_kind;
 
 /// A URL that never leaves the process: the mock transport ignores it, but it
 /// must remain an IP literal so the default resolver never attempts DNS.
@@ -36,35 +34,17 @@ fn pattern(len: usize) -> Vec<u8> {
         .collect()
 }
 
-/// A file holding `bytes` in `dir`, for one hashing vector.
-fn book(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf {
-    let path = dir.join(name);
-    std::fs::write(&path, bytes).expect("the fixture file is written");
-    path
+#[test]
+fn an_empty_input_hashes_to_the_empty_digest() {
+    assert_eq!(koreader_partial_md5(b""), EMPTY_MD5);
 }
 
 #[test]
-fn an_empty_file_hashes_to_the_empty_digest() {
-    let dir = temp_dir("md5-empty");
-    let path = book(&dir, "empty.epub", b"");
-
+fn an_input_shorter_than_one_sample_hashes_whole() {
     assert_eq!(
-        koreader_partial_md5(&path).expect("the file hashes"),
-        EMPTY_MD5
-    );
-    remove_dir(&dir);
-}
-
-#[test]
-fn a_file_shorter_than_one_sample_hashes_whole() {
-    let dir = temp_dir("md5-short");
-    let path = book(&dir, "short.epub", b"KOReader partial MD5 sample");
-
-    assert_eq!(
-        koreader_partial_md5(&path).expect("the file hashes"),
+        koreader_partial_md5(b"KOReader partial MD5 sample"),
         "7f543351b12d4a38fd32f7a2b9cfa8b4"
     );
-    remove_dir(&dir);
 }
 
 #[rstest]
@@ -72,14 +52,7 @@ fn a_file_shorter_than_one_sample_hashes_whole() {
 #[case::two_samples(2 * 1024, "1544ef7a46131a30cf328f55979db73d")]
 #[case::five_mebibytes(5 * 1024 * 1024, "94c784935ab8dda597646e9bc916bbad")]
 fn the_power_of_four_offsets_are_sampled(#[case] len: usize, #[case] expected: &str) {
-    let dir = temp_dir(&format!("md5-offsets-{len}"));
-    let path = book(&dir, "sample.epub", &pattern(len));
-
-    assert_eq!(
-        koreader_partial_md5(&path).expect("the file hashes"),
-        expected
-    );
-    remove_dir(&dir);
+    assert_eq!(koreader_partial_md5(&pattern(len)), expected);
 }
 
 #[rstest]

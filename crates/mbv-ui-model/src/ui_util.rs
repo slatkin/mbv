@@ -180,6 +180,19 @@ pub fn natural_sort_key(s: &str) -> String {
     out
 }
 
+/// The letter heading a name sorts under: its first character, uppercased when
+/// that character is an ASCII letter, and `#` otherwise — a name that starts
+/// with a digit, a non-ASCII letter, or nothing at all. The one rule the
+/// Audiobookshelf and Books author rows and the Music and Shows rail letters
+/// share.
+#[must_use]
+pub fn sort_letter(name: &str) -> char {
+    match name.chars().next() {
+        Some(first) if first.is_ascii_alphabetic() => first.to_ascii_uppercase(),
+        Some(_) | None => '#',
+    }
+}
+
 /// Returns the letter-group bucket label for the sort key `key` given `total`
 /// items in the list. "#" for keys starting with a digit or non-ASCII-alphabetic
 /// character; individual letters for 250+ items; three-letter ranges below that.

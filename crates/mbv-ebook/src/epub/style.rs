@@ -45,34 +45,17 @@ pub(super) struct ClassStyle {
 impl ClassStyle {
     /// Whether this style records at least one property.
     fn has_any(self) -> bool {
-        self.bold.is_some()
-            || self.italic.is_some()
-            || self.underline.is_some()
-            || self.strikethrough.is_some()
-            || self.align.is_some()
-            || self.font_scale.is_some()
+        self != ClassStyle::default()
     }
 
     /// Overlays every property present in `other` onto `self`.
     fn merge(&mut self, other: Self) {
-        if other.bold.is_some() {
-            self.bold = other.bold;
-        }
-        if other.italic.is_some() {
-            self.italic = other.italic;
-        }
-        if other.underline.is_some() {
-            self.underline = other.underline;
-        }
-        if other.strikethrough.is_some() {
-            self.strikethrough = other.strikethrough;
-        }
-        if other.align.is_some() {
-            self.align = other.align;
-        }
-        if other.font_scale.is_some() {
-            self.font_scale = other.font_scale;
-        }
+        self.bold = other.bold.or(self.bold);
+        self.italic = other.italic.or(self.italic);
+        self.underline = other.underline.or(self.underline);
+        self.strikethrough = other.strikethrough.or(self.strikethrough);
+        self.align = other.align.or(self.align);
+        self.font_scale = other.font_scale.or(self.font_scale);
     }
 
     /// The heading level this style's relative font scale implies, or `None`
@@ -509,25 +492,16 @@ pub(super) fn is_heading_sized(nodes: &[EpubNode]) -> bool {
 
 /// The visible character count inside `nodes`.
 fn visible_text_len(nodes: &[EpubNode]) -> usize {
-    nodes
-        .iter()
-        .map(|node| match node {
-            EpubNode::Text(text) | EpubNode::Pre { text, .. } | EpubNode::Code { text } => {
-                text.chars().count()
-            }
-            EpubNode::Heading { children, .. }
-            | EpubNode::Paragraph { children, .. }
-            | EpubNode::Block { children, .. }
-            | EpubNode::BlockQuote { children, .. }
-            | EpubNode::Inline { children, .. }
-            | EpubNode::Link { children, .. } => visible_text_len(children),
-            EpubNode::List { items, .. } => items.iter().map(|item| visible_text_len(item)).sum(),
-            EpubNode::Table { rows, .. } => rows
-                .iter()
-                .flat_map(|row| row.cells.iter())
-                .map(|cell| visible_text_len(cell))
-                .sum(),
-            EpubNode::Image { .. } | EpubNode::LineBreak | EpubNode::HorizontalRule => 0,
-        })
-        .sum()
+    nodes.iter().map(visible_text_len_of).sum()
+}
+
+/// The visible character count inside one node: its own text, or the count of
+/// the nodes nested in it.
+fn visible_text_len_of(node: &EpubNode) -> usize {
+    match node {
+        EpubNode::Text(text) | EpubNode::Pre { text, .. } | EpubNode::Code { text } => {
+            text.chars().count()
+        }
+        other => other.children().map(visible_text_len_of).sum(),
+    }
 }

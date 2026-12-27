@@ -151,7 +151,7 @@ fn scope_layout(app: &App, gui: &GuiClientState, scope: GuiRowArtScope) -> Optio
             let lib_idx = active_library_index(app)?;
             // The Movies grouped tree paints Compact rows (change
             // `movies-grouped-tree-view` design D6); `hero_layout` carries that rule.
-            let presentation = library_presentation(app, gui, lib_idx);
+            let presentation = library_presentation(app, lib_idx);
             return super::movies_projection::hero_layout(app, gui, lib_idx, presentation);
         }
         GuiRowArtScope::Summary => {
@@ -283,7 +283,7 @@ fn library_summary_row_source(
     lib_idx: usize,
     row: &str,
 ) -> Option<GuiRowSource> {
-    match library_presentation(app, gui, lib_idx) {
+    match library_presentation(app, lib_idx) {
         LibraryPresentation::Flat => emby_summary_row_source(app, gui, row),
         LibraryPresentation::FeedTree => feed_summary_row_source(app, gui, row),
         LibraryPresentation::MoviesTree => movies_row_source(app, gui, row),

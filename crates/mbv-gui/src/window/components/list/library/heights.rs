@@ -45,9 +45,9 @@ const THUMBNAILS_ROW_BASE: f32 = 0.0;
 /// A letter heading's height, in logical pixels.
 const LETTER_HEADING_HEIGHT: f32 = 24.0;
 
-/// A section heading's height, in logical pixels (matching the summary panel's
-/// 32 px header band).
-const SECTION_HEADING_HEIGHT: f32 = 32.0;
+/// A section heading's height, in logical pixels: the tree band row the summary
+/// panel's header band paints at, so the two bands line up.
+const SECTION_HEADING_HEIGHT: f32 = TREE_BAND_ROW_HEIGHT;
 
 /// The gap between two sections, in logical pixels.
 const SECTION_SPACER_HEIGHT: f32 = 20.0;

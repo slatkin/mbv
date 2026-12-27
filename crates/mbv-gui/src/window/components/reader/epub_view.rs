@@ -47,47 +47,12 @@ pub(super) fn chapter(
 /// an `id` the chapter does not paint lands at the chapter's first line instead.
 #[must_use]
 pub(super) fn carries(nodes: &[EpubNode], id: &str) -> bool {
-    nodes.iter().any(|node| {
-        painted_id(node) == Some(id)
-            || match node {
-                EpubNode::Heading { children, .. }
-                | EpubNode::Paragraph { children, .. }
-                | EpubNode::Block { children, .. }
-                | EpubNode::BlockQuote { children, .. }
-                | EpubNode::Inline { children, .. }
-                | EpubNode::Link { children, .. } => carries(children, id),
-                EpubNode::List { items, .. } => items.iter().any(|item| carries(item, id)),
-                EpubNode::Table { rows, .. } => rows
-                    .iter()
-                    .any(|row| row.cells.iter().any(|cell| carries(cell, id))),
-                EpubNode::Text(_)
-                | EpubNode::Pre { .. }
-                | EpubNode::Code { .. }
-                | EpubNode::Image { .. }
-                | EpubNode::LineBreak
-                | EpubNode::HorizontalRule => false,
-            }
-    })
+    nodes.iter().any(|node| node_carries(node, id))
 }
 
-/// The `id` element `node` paints, when it paints one.
-fn painted_id(node: &EpubNode) -> Option<&str> {
-    match node {
-        EpubNode::Heading { id, .. }
-        | EpubNode::Paragraph { id, .. }
-        | EpubNode::Block { id, .. }
-        | EpubNode::BlockQuote { id, .. }
-        | EpubNode::Pre { id, .. }
-        | EpubNode::List { id, .. }
-        | EpubNode::Inline { id, .. }
-        | EpubNode::Link { id, .. }
-        | EpubNode::Image { id, .. }
-        | EpubNode::Table { id, .. } => id.as_deref(),
-        EpubNode::Text(_)
-        | EpubNode::Code { .. }
-        | EpubNode::LineBreak
-        | EpubNode::HorizontalRule => None,
-    }
+/// Whether `node` or a node nested in it paints `id`.
+fn node_carries(node: &EpubNode, id: &str) -> bool {
+    node.id() == Some(id) || node.children().any(|child| node_carries(child, id))
 }
 
 /// The attributes the element carrying `id` spreads (review fix for PR #1166): the

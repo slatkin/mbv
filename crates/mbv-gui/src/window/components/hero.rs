@@ -47,7 +47,10 @@ use crate::window::channel::CoreLink;
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::{ListStates, default_section, sections_decidable};
 
+pub(crate) use art::{ART_MAX_HEIGHT_PX, PORTRAIT_MAX_WIDTH_PX};
+pub(crate) use frame::HERO_TITLE_PX;
 use frame::LibraryHeroFrame;
+pub(crate) use section::TITLE_STYLE;
 
 /// The props of the Hero (design D5; `gui-library-first-layout` design D3): the
 /// neutral frame the core minted, the list the Hero paints for, whose identity

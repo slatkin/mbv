@@ -115,6 +115,17 @@ pub(crate) struct ReaderSlot {
 }
 
 impl ReaderSlot {
+    /// The slot a resume writes: the reader holds the Library panel's slot with
+    /// focus mode off, so resuming from the book library or from another
+    /// destination never keeps a focus the reader has left.
+    #[must_use]
+    pub(super) fn resumed() -> Self {
+        Self {
+            open: true,
+            focus_mode: false,
+        }
+    }
+
     /// The place a superseding screen leaves for the frame it opens in (design
     /// D7): Settings, Playlists, and Snapcast come first, so the reader closes
     /// and drops its focus, and closing that screen never strands the window
