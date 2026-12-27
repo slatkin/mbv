@@ -769,27 +769,18 @@ fn a_letter_group_band_paints_folder_icon_tile_and_count(
         "the count did not paint outside the tile"
     );
     let icon_style = node_style(&doc, &format!("svg.lucide-{icon}"));
-    assert!(
-        icon_style.contains("color: var(--ef-fg);"),
-        "the folder icon did not use --ef-fg: {icon_style}"
-    );
-    assert!(
-        !icon_style.contains("rotate"),
-        "the folder icon must not rotate: {icon_style}"
-    );
+    assert!(icon_style.contains("color: var(--ef-fg);"), "{icon_style}");
+    assert!(!icon_style.contains("rotate"), "{icon_style}");
     let tile_style = node_style(&doc, "[data-band-tile]");
     assert!(
         tile_style.contains(&format!("background: {tile_bg};")),
-        "the tile background mismatch: {tile_style}"
+        "{tile_style}"
     );
-    assert!(
-        tile_style.contains("border-radius: 4px;"),
-        "the tile radius must be 4px: {tile_style}"
-    );
+    assert!(tile_style.contains("border-radius: 4px;"), "{tile_style}");
     let label_style = node_style(&doc, "[data-list-title]");
     assert!(
         label_style.contains(&format!("color: {label_fg};")),
-        "the tile label colour mismatch: {label_style}"
+        "{label_style}"
     );
     let (icon_x, icon_y, icon_w, icon_h) = doc.box_rect(&format!("data-band-folder=\"{icon}\""));
     let (tile_x, tile_y, tile_w, tile_h) =
