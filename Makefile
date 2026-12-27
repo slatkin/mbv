@@ -33,8 +33,8 @@ build: gui-css
 	$(CARGO) build --release
 
 # The file set the AUR packages ship (PKGBUILD-git's package()).
-install: build
-	$(CARGO) build --release -p mbv-owner -p mbv-gui
+install: gui-css
+	$(CARGO) build --release -p mbvd -p mbv-owner -p mbv-gui
 	# A running Local Owner keeps the old build in memory, and its handshake
 	# refuses a Client of another build, so stop it before the binaries move.
 	# SIGTERM is the Owner's graceful shutdown: it persists its queue, announces
