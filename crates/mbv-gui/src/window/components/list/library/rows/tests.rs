@@ -272,7 +272,7 @@ fn a_large_row_paints_its_shaped_thumb_and_one_description_line() {
     );
     assert_eq!(
         (heights.heading, heights.spacer),
-        (28.0, 20.0),
+        (32.0, 20.0),
         "a heading or a spacer row changed height with the layout"
     );
 

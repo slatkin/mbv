@@ -191,8 +191,8 @@ fn spacer() -> Element {
 pub(super) fn heading(text: &str) -> Element {
     rsx! {
         div {
-            class: "flex items-end",
-            style: "height: 100%; padding: var(--list-heading-padding); font-family: var(--list-heading-family); font-size: var(--list-heading-size); font-weight: var(--list-heading-weight); letter-spacing: var(--list-heading-spacing); text-transform: var(--list-heading-transform); color: var(--list-heading-tone);",
+            class: "flex",
+            style: "height: 100%; box-sizing: border-box; align-items: var(--list-heading-align); padding: var(--list-heading-padding); background: var(--list-heading-fill); border-bottom: var(--list-heading-border-bottom); font-family: var(--list-heading-family); font-size: var(--list-heading-size); font-weight: var(--list-heading-weight); letter-spacing: var(--list-heading-spacing); text-transform: var(--list-heading-transform); color: var(--list-heading-tone);",
             "data-list-row": "heading",
             "data-list-heading": "{text}",
             "{text}"
