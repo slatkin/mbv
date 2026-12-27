@@ -188,6 +188,7 @@ pub fn band_row<T: AccordionTree>(
         span: None,
         art: None,
         expandable: true,
+        letter_group: true,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: super::command::group_actions(),

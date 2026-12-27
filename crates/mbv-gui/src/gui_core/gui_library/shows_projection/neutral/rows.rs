@@ -178,6 +178,7 @@ fn series_row(
             GuiRowMediaKindFrame::from(series.media),
         )),
         expandable,
+        letter_group: false,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: crate::gui_core::gui_library::command::group_actions(),
@@ -215,6 +216,7 @@ fn season_row(
         span: None,
         art: None,
         expandable,
+        letter_group: false,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: crate::gui_core::gui_library::command::group_actions(),
@@ -264,6 +266,7 @@ fn tree_episode_row(
         span: None,
         art: None,
         expandable: false,
+        letter_group: false,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],

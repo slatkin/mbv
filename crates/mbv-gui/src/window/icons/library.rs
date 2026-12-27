@@ -68,6 +68,11 @@ lucide_icons! {
         path { d: "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" }
     }
 
+    /// The Lucide `folder-open` icon: an expanded letter-group header in a library list.
+    FolderOpen("folder-open") {
+        path { d: "m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" }
+    }
+
     /// The Lucide `gamepad-2` icon: a Games Library.
     Gamepad2("gamepad-2") {
         line { x1: "6", x2: "10", y1: "11", y2: "11" }

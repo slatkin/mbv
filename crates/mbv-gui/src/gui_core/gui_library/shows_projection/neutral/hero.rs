@@ -191,6 +191,7 @@ fn season_heading_row(season: &GuiShowsSeasonSection) -> GuiListRowFrame {
         span: None,
         art: None,
         expandable: true,
+        letter_group: false,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: crate::gui_core::gui_library::command::group_actions(),
@@ -222,6 +223,7 @@ fn season_episode_row(episode: &GuiShowsEpisodeRow, playing: Option<&str>) -> Gu
         span: None,
         art: None,
         expandable: false,
+        letter_group: false,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],

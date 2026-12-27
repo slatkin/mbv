@@ -207,6 +207,7 @@ fn heading_row(text: &str) -> GuiListRowFrame {
         span: None,
         art: None,
         expandable: false,
+        letter_group: false,
         date_added: None,
         hover_actions: no_actions(),
     }
@@ -245,6 +246,7 @@ fn item_row(
             GuiRowMediaKindFrame::from(item.media),
         )),
         expandable: false,
+        letter_group: false,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: item_actions(item),

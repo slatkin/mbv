@@ -13,6 +13,7 @@ use blitz_dom::Document as _;
 use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
+use rstest::rstest;
 
 use crate::bridge::frame::list::{
     GuiFactColumn, GuiListFrame, GuiMetaKindFrame, GuiMetaSegmentFrame, GuiRowActionsFrame,
@@ -633,4 +634,171 @@ fn an_open_band_paints_its_chevron_then_label_then_count() {
         BAND_WIDTH_PX,
         "the band's hover control did not reach its own trailing end"
     );
+}
+
+/// A letter-group band row (`A-C`, `#`, etc.) painted through the host.
+fn letter_group_row(title: &str) -> ListRow<GuiRowKey, TreeExtra> {
+    let mut frame = role_row(title, GuiRowRole::Collection, 0, true);
+    frame.letter_group = true;
+    frame.cells.trailing = Some(GuiMetaSegmentFrame {
+        text: "12".to_owned(),
+        kind: GuiMetaKindFrame::Count,
+    });
+    frame.hover_actions = GuiRowActionsFrame {
+        actions: Vec::new(),
+        toggle: true,
+    };
+    ListRow::from_frame(frame, TreeExtra::None)
+}
+
+/// A painted letter-group header document for `title` and `open`.
+fn letter_group_document(title: &'static str, open: bool) -> DioxusDocument {
+    #[derive(Props, Clone, Copy, PartialEq)]
+    struct Props {
+        title: &'static str,
+        open: bool,
+    }
+    fn root(props: Props) -> Element {
+        band_body(letter_group_row(props.title), props.open)
+    }
+    let config = DocumentConfig {
+        viewport: Some(Viewport::new(400, 100, 1.0, ColorScheme::Dark)),
+        ..DocumentConfig::default()
+    };
+    let mut doc = DioxusDocument::new(
+        VirtualDom::new_with_props(root, Props { title, open }),
+        config,
+    );
+    doc.initial_build();
+    doc.lay_out();
+    doc
+}
+
+/// One node's inline `style` attribute from a CSS selector.
+fn node_style(doc: &DioxusDocument, selector: &str) -> String {
+    let dom = doc.inner();
+    let id = dom
+        .query_selector(selector)
+        .expect("the selector is valid")
+        .expect("the selector matched no node");
+    dom.get_node(id)
+        .and_then(|node| node.attr("style".into()))
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// Contract: a letter-group header replaces the chevron with a 16 px Lucide
+/// folder icon (`folder` collapsed, `folder-open` expanded, always `--ef-fg`)
+/// at x = 12 px, paints a 46 × 22 px tile (4 px radius) at x = 36 px vertically
+/// centred in the 30 px band with the state's solid fill and label colour, and
+/// leaves the count outside 10 px to the tile's right.
+#[rstest]
+#[case::ac_collapsed(
+    "A-C",
+    false,
+    "folder",
+    "collapsed",
+    "var(--ef-bg4)",
+    "var(--canvas-letter-tile-fg)"
+)]
+#[case::ac_expanded(
+    "A-C",
+    true,
+    "folder-open",
+    "expanded",
+    "var(--ef-green)",
+    "var(--ef-bg-dim)"
+)]
+#[case::other_collapsed(
+    "#",
+    false,
+    "folder",
+    "collapsed",
+    "var(--ef-bg4)",
+    "var(--canvas-letter-tile-fg)"
+)]
+#[case::other_expanded(
+    "#",
+    true,
+    "folder-open",
+    "expanded",
+    "var(--ef-green)",
+    "var(--ef-bg-dim)"
+)]
+fn a_letter_group_band_paints_folder_icon_tile_and_count(
+    #[case] title: &'static str,
+    #[case] open: bool,
+    #[case] icon: &str,
+    #[case] tile_state: &str,
+    #[case] tile_bg: &str,
+    #[case] label_fg: &str,
+) {
+    let doc = letter_group_document(title, open);
+    assert!(
+        doc.inner()
+            .query_selector("[data-band-chevron]")
+            .expect("the selector is valid")
+            .is_none(),
+        "a letter-group header must not paint a chevron"
+    );
+    assert_eq!(
+        marked_values(&doc, "data-band-folder", "data-band-folder"),
+        vec![icon.to_owned()],
+        "the letter-group header painted the wrong folder icon"
+    );
+    assert!(
+        doc.inner()
+            .query_selector(&format!("svg.lucide-{icon}"))
+            .expect("the selector is valid")
+            .is_some(),
+        "the folder icon did not render the Lucide {icon} svg"
+    );
+    assert_eq!(
+        marked_values(&doc, "data-band-tile", "data-band-tile"),
+        vec![tile_state.to_owned()],
+        "the tile did not reflect the expanded state"
+    );
+    assert_eq!(
+        marked_texts(&doc, "data-list-title"),
+        vec![title.to_owned()],
+        "the tile label did not match the group title"
+    );
+    assert_eq!(
+        marked_texts(&doc, "data-list-trailing"),
+        vec!["12".to_owned()],
+        "the count did not paint outside the tile"
+    );
+    let icon_style = node_style(&doc, &format!("svg.lucide-{icon}"));
+    assert!(
+        icon_style.contains("color: var(--ef-fg);"),
+        "the folder icon did not use --ef-fg: {icon_style}"
+    );
+    assert!(
+        !icon_style.contains("rotate"),
+        "the folder icon must not rotate: {icon_style}"
+    );
+    let tile_style = node_style(&doc, "[data-band-tile]");
+    assert!(
+        tile_style.contains(&format!("background: {tile_bg};")),
+        "the tile background mismatch: {tile_style}"
+    );
+    assert!(
+        tile_style.contains("border-radius: 4px;"),
+        "the tile radius must be 4px: {tile_style}"
+    );
+    let label_style = node_style(&doc, "[data-list-title]");
+    assert!(
+        label_style.contains(&format!("color: {label_fg};")),
+        "the tile label colour mismatch: {label_style}"
+    );
+    let (icon_x, icon_y, icon_w, icon_h) = doc.box_rect(&format!("data-band-folder=\"{icon}\""));
+    let (tile_x, tile_y, tile_w, tile_h) =
+        doc.box_rect(&format!("data-band-tile=\"{tile_state}\""));
+    let (count_x, _, _, _) = doc.box_rect("data-list-trailing");
+    let (_, button_y, _, button_h) = doc.box_rect("data-list-row=\"collection\"");
+    assert_eq!((icon_x, icon_w, icon_h), (12.0, 16.0, 16.0));
+    assert_eq!(icon_y, button_y + (button_h - 16.0) / 2.0);
+    assert_eq!((tile_x, tile_w, tile_h), (36.0, 46.0, 22.0));
+    assert_eq!(tile_y, button_y + (button_h - 22.0) / 2.0);
+    assert_eq!(count_x, tile_x + tile_w + 10.0);
 }

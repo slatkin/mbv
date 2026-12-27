@@ -259,6 +259,9 @@ pub struct ListRow<Key, Extra> {
     pub art: Option<GuiRowThumbFrame>,
     /// Whether the row opens to show children.
     pub expandable: bool,
+    /// Whether the row is a letter-group band header (`A-C` through `Y-Z`, or
+    /// `#`) painted with a folder icon and filled letter tile.
+    pub letter_group: bool,
     /// The hover controls the row offers.
     pub hover_actions: GuiRowActionsFrame,
     /// The painted pixels the row adds to its role's height, zero on a row that
@@ -298,6 +301,7 @@ impl<Extra> ListRow<GuiRowKey, Extra> {
             span: frame.span,
             art: frame.art,
             expandable: frame.expandable,
+            letter_group: frame.letter_group,
             hover_actions: frame.hover_actions,
             extra_height: 0.0,
             motion: RowMotion::None,
@@ -326,6 +330,7 @@ impl<Key, Extra> ListRow<Key, Extra> {
             span: self.span,
             art: self.art,
             expandable: self.expandable,
+            letter_group: self.letter_group,
             hover_actions: self.hover_actions,
             extra_height: self.extra_height,
             motion: self.motion,

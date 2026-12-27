@@ -380,6 +380,7 @@ fn track_row(
         span: None,
         art: None,
         expandable: false,
+        letter_group: false,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
@@ -576,6 +577,7 @@ fn album_heading_row(album: &GuiMusicAlbum) -> GuiListRowFrame {
         span: None,
         art: None,
         expandable: true,
+        letter_group: false,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: Vec::new(),
