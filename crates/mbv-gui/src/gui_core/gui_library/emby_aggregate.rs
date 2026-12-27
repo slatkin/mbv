@@ -310,7 +310,7 @@ impl GuiCore {
             library_name: self
                 .app
                 .emby_library_name(lead)
-                .map(str::to_string)
+                .map(mbv_text::capitalize_first)
                 .unwrap_or_default(),
             collections: Some(collections),
             collection_names,

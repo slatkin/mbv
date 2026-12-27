@@ -41,7 +41,7 @@ fn an_aggregate_is_one_library_and_the_sections_without_a_key_are_none() {
 
     assert_eq!(
         entries,
-        [("emby:1234".to_owned(), "movies".to_owned(), false)],
+        [("emby:1234".to_owned(), "Movies".to_owned(), false)],
         "one entry: the aggregate under its lead's key, with no saved choice"
     );
 }

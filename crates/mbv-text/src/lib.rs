@@ -8,3 +8,19 @@
 pub mod fuzzy_match;
 pub mod html;
 pub mod text_safety;
+
+/// `text` with its first character uppercased and the remainder preserved.
+/// Empty input stays empty.
+#[must_use]
+pub fn capitalize_first(text: &str) -> String {
+    let mut chars = text.chars();
+    let Some(first) = chars.next() else {
+        return String::new();
+    };
+    let mut out = String::with_capacity(text.len());
+    for ch in first.to_uppercase() {
+        out.push(ch);
+    }
+    out.push_str(chars.as_str());
+    out
+}

@@ -33,7 +33,7 @@ fn route_rows(
         .map(|v| {
             let lower = v.name.to_lowercase();
             let assigned = routes.get(&lower).cloned();
-            (lower, v.name.clone(), assigned)
+            (lower, mbv_text::capitalize_first(&v.name), assigned)
         })
         .collect()
 }

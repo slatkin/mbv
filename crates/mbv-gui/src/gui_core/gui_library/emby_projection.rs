@@ -331,7 +331,7 @@ impl GuiCore {
     fn emby_library_name(&self, lib_idx: usize) -> String {
         self.app
             .emby_library_name(lib_idx)
-            .map(str::to_string)
+            .map(mbv_text::capitalize_first)
             .unwrap_or_default()
     }
 
