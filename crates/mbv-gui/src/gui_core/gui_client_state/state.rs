@@ -378,6 +378,11 @@ pub struct GuiClientState {
     /// format, so each book keeps its own highest-priority acquisition as the
     /// pick. Session state: nothing saves it.
     pub(crate) opds_formats: Option<(String, mbv_opds::BookFormat)>,
+    /// The Books tree's open rows (change `add-opds-ebook-reader`, design D4):
+    /// the letter band and the author row the window last reported open, which
+    /// the launch file saves and the frame seeds. `Default` opens every band
+    /// closed, which is how the tree opens.
+    pub(crate) opds_open: crate::gui_core::gui_library::opds_projection::GuiOpdsOpen,
 }
 
 impl std::fmt::Debug for GuiClientState {
@@ -502,6 +507,7 @@ impl GuiClientState {
             pending_find: None,
             active_list_reveal: None,
             opds_formats: None,
+            opds_open: crate::gui_core::gui_library::opds_projection::GuiOpdsOpen::default(),
         }
     }
 

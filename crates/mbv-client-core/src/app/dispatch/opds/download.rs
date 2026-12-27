@@ -1,92 +1,55 @@
 //! The Books destination's book downloads (change `add-opds-ebook-reader`,
 //! task 5.2, design D4): the acquisition link one book offers in the format the
-//! reader asks for, streamed into the local book cache.
+//! reader asks for, streamed into the local book cache by a worker.
 //!
 //! The cache is the answer before the network is: a book already downloaded is
 //! returned as it is, so re-opening a book costs no request, and only a book the
-//! cache does not hold takes the acquisition link the feed advertised.
+//! cache does not hold takes the acquisition link the feed advertised. Which of
+//! the two it is, the worker decides (change `add-opds-ebook-reader`, review fix
+//! for PR #1166, findings 6 and 7): this module builds the ask from the catalog
+//! alone, so the core thread never opens the cache, scans its directory, or takes
+//! its lock.
 
 use crate::app::App;
-use crate::app::state::opds_library::fnv1a;
-use mbv_opds::{BookFormat, OpdsAcquisitionLink, OpdsBook, OpdsError};
-use std::path::PathBuf;
+use crate::app::dispatch::opds::worker::OpdsReadAsk;
+use mbv_opds::{BookFormat, OpdsAcquisitionLink, OpdsBook};
 
 impl App {
-    /// The local file holding `book_id` in `format`, downloading it when the
-    /// cache does not hold it yet.
+    /// The read request for `book_id` in `format` (change
+    /// `add-opds-ebook-reader`, review fix for PR #1166, finding 5): the identity
+    /// the file lives under, the acquisition link a cache miss downloads, and the
+    /// cache handle the worker opens.
     ///
     /// The book's identity in the cache is `<book_id>::<format>`, the key its
     /// reading position is recorded under, so one book in two formats is two
     /// entries and each opens where it was left.
-    ///
-    /// The download streams into a temporary file beside the cache and is
-    /// published by [`mbv_opds::BookCache::put_file`], which moves it into
-    /// place: a download that fails or is cut short leaves the cache unchanged,
-    /// and a book of any size never passes through memory.
-    ///
-    /// # Errors
-    ///
-    /// On a cache miss alone, returns [`OpdsError::NotFound`] when the Service
-    /// is not connected, when the feed on display does not carry the book, when
-    /// the book offers no acquisition in `format`, or when the cache directory
-    /// cannot be opened; and the classified transport or storage failure of a
-    /// download. A book the cache already holds is the answer whatever the
-    /// Service's state and whatever the feed displays.
-    pub fn download_opds_book(
-        &mut self,
-        book_id: &str,
-        format: BookFormat,
-    ) -> Result<PathBuf, OpdsError> {
-        self.opds_library.ensure_books();
-        let Some(cache) = self.opds_library.books.as_ref() else {
-            return Err(OpdsError::NotFound);
-        };
-        let key = opds_book_key(book_id, format);
-        if let Some(cached) = cache.get(&key, format) {
-            return Ok(cached);
+    pub(in crate::app) fn opds_read_ask(&self, book_id: &str, format: BookFormat) -> OpdsReadAsk {
+        // A cached book needs no acquisition link, whatever the feed displays
+        // today, and a cached book is the worker's to find: an ask that names no
+        // link opens the cached file and reports the miss otherwise.
+        let href = self.opds_acquisition_href(book_id, format);
+        let title = self
+            .opds_catalog
+            .book(book_id)
+            .map_or_else(|| book_id.to_owned(), |book| book.title.clone());
+        OpdsReadAsk {
+            book_id: book_id.to_owned(),
+            title,
+            format,
+            key: opds_book_key(book_id, format),
+            href,
+            cache: self.opds_library.books.clone(),
+            publish: std::sync::Arc::clone(&self.opds_library.publish),
         }
-        let href = self.opds_acquisition_href(book_id, format)?;
-        let client = self
-            .opds_runtime
-            .gate
-            .committed
-            .clone()
-            .ok_or(OpdsError::NotFound)?;
-        let temporary = cache.root().join(format!(
-            "download-{:016x}.{}.tmp",
-            fnv1a(book_id),
-            format.slug()
-        ));
-        let downloaded = client
-            .download_book(&href, &temporary)
-            .and_then(|()| cache.put_file(&key, format, &temporary));
-        // The file is inside the cache now, whether the move landed or not; the
-        // temporary file is never the cache's answer.
-        let _ = std::fs::remove_file(&temporary);
-        downloaded
     }
 
-    /// The acquisition link of `book_id` offering `format`, from the feed on
-    /// display: the file the download streams.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`OpdsError::NotFound`] when the feed does not carry the book or
-    /// the book offers no acquisition this build can open in `format`.
-    fn opds_acquisition_href(
-        &self,
-        book_id: &str,
-        format: BookFormat,
-    ) -> Result<String, OpdsError> {
-        let book = self
-            .opds_browse
-            .current_feed
-            .as_ref()
-            .and_then(|feed| feed.books.iter().find(|book| book.id == book_id))
-            .ok_or(OpdsError::NotFound)?;
-        acquisition_href(book, format)
-            .map(|link| link.href.clone())
-            .ok_or(OpdsError::NotFound)
+    /// The acquisition link of `book_id` offering `format`, from the catalog:
+    /// the file a cache miss downloads, and `None` when the catalog does not
+    /// carry the book or offers no acquisition this build can open in
+    /// `format`.
+    fn opds_acquisition_href(&self, book_id: &str, format: BookFormat) -> Option<String> {
+        let book = self.opds_catalog.book(book_id)?;
+        acquisition_href(book, format).map(|link| link.href.clone())
     }
 }
 

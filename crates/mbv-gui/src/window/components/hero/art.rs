@@ -1,13 +1,14 @@
 //! The Library Hero's artwork arm (gui-hero-design-polish design D2, the
 //! rework of `LibraryHeroArt`): every art paints inside a rounded frame, with
 //! no bezel or stroke around it. The box is the first part of the stacked
-//! column (`gui-library-first-layout` design D3). Landscape and portrait art
-//! take the column's inner width — the pane width less the stack's padding —
-//! and crop inside the pinned header's height budget (`ART_MAX_HEIGHT_PX`).
-//! Square art caps both axes at `ART_MAX_HEIGHT_PX` and centres inside a wider
-//! column, so square album and podcast covers stay square instead of cropping
-//! into a landscape strip when the Hero pane widens. Once art paints, it fills
-//! its box instead of shrinking to the image file's own pixel count.
+//! column (`gui-library-first-layout` design D3). Landscape art takes the
+//! column's inner width — the pane width less the stack's padding — and crops
+//! inside the pinned header's height budget (`ART_MAX_HEIGHT_PX`). Square art
+//! caps both axes at `ART_MAX_HEIGHT_PX`, and portrait art (book covers) caps
+//! its width at `PORTRAIT_MAX_WIDTH_PX` (2:3 at `ART_MAX_HEIGHT_PX`), each
+//! centred directly inside a wider column so neither crops into a landscape
+//! strip nor sits inside wide side-bars. Once art paints, it fills its box
+//! instead of shrinking to the image file's own pixel count.
 //!
 //! `attr` names the destination's own attributes (`data-library-shows-hero-art`),
 //! so a destination's tests keep their hook.
@@ -33,6 +34,11 @@ use crate::window::theme::canvas_var;
 /// painted still alike: taller art is cropped inside the box, never stretched,
 /// so its aspect stays its own.
 pub(super) const ART_MAX_HEIGHT_PX: f32 = 320.0;
+
+/// The widest a portrait book cover grows at [`ART_MAX_HEIGHT_PX`]: 2:3 book
+/// proportions (`320 * 2 / 3 ≈ 214`), centred directly in the Hero column so
+/// portrait covers neither crop vertically nor sit in a wider pillbox.
+pub(crate) const PORTRAIT_MAX_WIDTH_PX: f32 = 214.0;
 
 /// The frame's look: no bezel or stroke around the art, whose corners are
 /// rounded and clipped by the frame itself (user request 2026-12-04).
@@ -102,14 +108,14 @@ fn box_attrs(
 /// The Library Hero's artwork box: the inset frame's sizing per arm and the art over the placeholder fill.
 #[component]
 pub(in crate::window::components::hero) fn LibraryHeroArt(props: LibraryHeroArtProps) -> Element {
-    let square = props.shape == GuiArtShapeFrame::Square;
     let paintable = paintable(props.art.as_ref());
 
     // The root's placement in the Hero's stacked column (design D3 of
-    // `gui-library-first-layout`): the box takes the column's inner width and
-    // crops at the pinned header's height budget. Square art also caps its
-    // width there and centres (module doc). The corners round here too, so the
-    // cropped box keeps the frame's shape.
+    // `gui-library-first-layout`): landscape art takes the column's inner width
+    // and crops at the pinned header's height budget. Square art caps its width
+    // at `ART_MAX_HEIGHT_PX` and portrait book covers cap at
+    // `PORTRAIT_MAX_WIDTH_PX`, each centred directly in the parent column. The
+    // corners round here too, so the cropped box keeps the frame's shape.
     // The artwork is decorative and must take no pointer input: the inner
     // box can be taller than the cap (a tall image at the pane's width), and
     // the clipped overflow still hit-tests under the title and the scrolling
@@ -119,11 +125,20 @@ pub(in crate::window::components::hero) fn LibraryHeroArt(props: LibraryHeroArtP
     let mut root_style = format!(
         "position: relative; flex: none; min-width: 0; width: 100%; max-height: {ART_MAX_HEIGHT_PX}px; border-radius: 10px; overflow: hidden; pointer-events: none;"
     );
-    if square {
-        let _ = write!(
-            root_style,
-            " max-width: {ART_MAX_HEIGHT_PX}px; align-self: center;"
-        );
+    match props.shape {
+        GuiArtShapeFrame::Square => {
+            let _ = write!(
+                root_style,
+                " max-width: {ART_MAX_HEIGHT_PX}px; align-self: center;"
+            );
+        }
+        GuiArtShapeFrame::Portrait => {
+            let _ = write!(
+                root_style,
+                " max-width: {PORTRAIT_MAX_WIDTH_PX}px; align-self: center;"
+            );
+        }
+        GuiArtShapeFrame::Landscape => {}
     }
 
     // The frame's width: every arm fills the box its root sized. A loaded
@@ -143,7 +158,7 @@ pub(in crate::window::components::hero) fn LibraryHeroArt(props: LibraryHeroArtP
         match props.shape {
             GuiArtShapeFrame::Landscape => "aspect-ratio: 16 / 9;",
             GuiArtShapeFrame::Square => "aspect-ratio: 1 / 1;",
-            GuiArtShapeFrame::Portrait => "height: 450px;",
+            GuiArtShapeFrame::Portrait => "aspect-ratio: 2 / 3;",
         }
     };
     let area = format!(

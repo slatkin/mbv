@@ -114,6 +114,34 @@ fn a_settings_save_round_trips_the_reader_table() {
     assert_eq!(crate::parse_config(&text).unwrap().reader, cfg.reader);
 }
 
+/// Contract: the reader's own save writes `[reader]` alone, so a preference a
+/// reading changed never puts a stale snapshot's other tables back over what
+/// another client wrote.
+#[test]
+fn a_reader_section_save_rewrites_the_reader_table_alone() {
+    let scratch = crate::TestTempDir::new();
+    let path = scratch.join("config.toml");
+    std::fs::write(&path, "[queue]\nalways_play_next = true\n").unwrap();
+    let cfg = Config {
+        reader: ReaderSettings {
+            epub_font_size_px: 24,
+            epub_theme: ReaderTheme::Sepia,
+            page_fit_mode: PageFitMode::Custom,
+            page_zoom_percent: 150,
+        },
+        ..Config::default()
+    };
+
+    crate::save_config_section_at(&cfg, &path, crate::ConfigSection::Reader).unwrap();
+
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(crate::parse_config(&text).unwrap().reader, cfg.reader);
+    assert!(
+        text.contains("always_play_next = true"),
+        "another table survives the write:\n{text}"
+    );
+}
+
 /// Contract: design D3 — the font size clamps to `12..=32` and the page zoom to
 /// `50..=300`, so a hand-edited `config.toml` cannot push the reader off its
 /// scale.

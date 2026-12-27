@@ -38,8 +38,8 @@ impl GuiCore {
     /// Dismiss the open overlay without executing an entry: the outside
     /// press the canvas and the TUI's blocking context menu both take
     /// (add-tauri-gui-client row 6.5). A confirm's outside press answers
-    /// Esc — the same cancel the modal's own key applies — so a staged
-    /// transfer the prompt guarded still unwinds. A daemon-lost dialog is
+    /// Esc — the same cancel the modal's own key applies — so any confirm
+    /// action with an Esc branch runs its cancel path. A daemon-lost dialog is
     /// not dismissible: its recovery choice is the only way out
     /// (`daemon-disconnect-handling`: the dialog blocks all other input
     /// until the user chooses), so an outside press leaves it up.

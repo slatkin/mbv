@@ -55,11 +55,13 @@ use crate::window::{input, resize};
 use drain::{Drain, use_window_drain};
 use key_router::{KeyStores, window_key_router};
 use pinned_pick::use_pinned_pick_effects;
-use reader_wiring::use_reader_mount;
+use reader_wiring::{
+    ReaderTabState, destination_pressed_for_reader, use_reader_mount, use_reader_navigation,
+};
 use render::{
-    LibraryRail, QueueFacts, ReaderSlot, library_column, library_playback_panel, overlay_layer,
-    queue_column, queue_divider, reader_columns, slot_screen, top_bar, top_bar_props,
-    use_reader_reset,
+    LibraryRail, QueueFacts, ReaderColumn, ReaderSlot, library_column, library_playback_panel,
+    overlay_layer, queue_column, queue_divider, reader_columns, slot_screen, top_bar,
+    top_bar_props,
 };
 use views::{
     MiniView, destination_pressed, header_facts, header_screen, library_column_shows,
@@ -360,32 +362,15 @@ pub fn App() -> Element {
     let panel = sections.panel.cloned();
     let playlists_open = sections.playlists.read().is_some();
     let snapcast_open = sections.snapcast.read().screen_open;
-    // The reader's place in the Library panel's slot (design D7 of
-    // `add-opds-ebook-reader`): the window's own state, which the Read action
-    // writes as it opens a book. Settings, Playlists, and
-    // Snapcast come first, so a screen that opens over the row closes the
-    // reader and drops its focus: closing that screen never strands the window
-    // with the Queue hidden.
     let reader_slot = use_signal(ReaderSlot::default);
-    // The reset behind that mask (design D7): the effect writes the default
-    // into the signal, so closing the screen never brings the reader back in
-    // focus. It reads the screens itself, so their changes reach it.
-    let reset_sections = sections.clone();
-    use_reader_reset(reader_slot, move || {
-        reset_sections.settings.read().is_some()
-            || reset_sections.playlists.read().is_some()
-            || reset_sections.snapcast.read().screen_open
-    });
+    let reader_keys = use_signal(ReaderKeys::default);
+    let reader_tab = use_signal(ReaderTabState::default);
+    let reader_mount = use_reader_mount(reader_slot, reader_keys, reader_tab);
+    use_reader_navigation(reader_slot, reader_mount, reader_tab, &sections);
+    reader_wiring::provide_reader_window(reader_slot, reader_mount, reader_keys, reader_tab);
     let reader = reader_slot
         .cloned()
         .yielded(settings_open || playlists_open || snapcast_open);
-    // The state the reader paints and the window's key router moves (design D9
-    // of `add-opds-ebook-reader`), so a key and a toolbar pill move one reader.
-    let reader_keys = use_signal(ReaderKeys::default);
-    // The reader's mount (design D5 of `add-opds-ebook-reader`), which the Read
-    // action fills as it opens a book: none open keeps the slot's own box.
-    let reader_mount = use_reader_mount(reader_slot, reader_keys);
-    reader_wiring::provide_reader_window(reader_slot, reader_mount, reader_keys);
     // The one screen that takes the Library panel's slot.
     let slot = slot_screen(playlists_open, snapcast_open, reader);
     // Whether a screen takes the Library panel's slot.
@@ -475,6 +460,13 @@ pub fn App() -> Element {
     let mut opened_mini_view = mini_view;
     let mut opened_pin = pin_state;
     let on_destination_opened = Callback::new(move |press: HeaderPress| {
+        destination_pressed_for_reader(
+            press,
+            header_current_tab,
+            reader_slot,
+            reader_mount,
+            reader_tab,
+        );
         destination_pressed(
             arrangement,
             &mut opened_pin,
@@ -484,6 +476,12 @@ pub fn App() -> Element {
             header_home_active,
         );
     });
+    let reader_column = ReaderColumn {
+        mount: reader_mount.cloned(),
+        parked_bar: !reader.shows()
+            && reader_tab.read().tab.is_some()
+            && reader_tab.read().tab == header_current_tab,
+    };
     // The container's backdrop holds one fill at every focus state (user
     // decision 2026-11-15), unlike the TUI's focus-reactive
     // `panel_appearance_focus` pick.
@@ -744,7 +742,7 @@ pub fn App() -> Element {
                                         widths,
                                         mini_browse,
                                         library_rail,
-                                        reader_mount.cloned(),
+                                        reader_column.clone(),
                                     )}
                                 }
                             } else {
@@ -756,7 +754,7 @@ pub fn App() -> Element {
                                     widths,
                                     mini_browse,
                                     library_rail.clone(),
-                                    reader_mount.cloned(),
+                                    reader_column,
                                 )}
                             }
                             if let Some(view) = edge_view {

@@ -66,7 +66,19 @@ impl GuiCore {
         picks: &mut Vec<GuiLaunchListPick>,
     ) {
         match kind {
-            GuiDestinationKind::Home | GuiDestinationKind::Books | GuiDestinationKind::Feeds => {}
+            GuiDestinationKind::Home | GuiDestinationKind::Feeds => {}
+            // The Books tree's pick is the book row the tree fills (change
+            // `add-opds-ebook-reader`, design D4): one catalogue, one row per
+            // book, keyed by the book's own id.
+            GuiDestinationKind::Books => {
+                if let Some(id) = self.app.opds_catalog_selected() {
+                    picks.push(GuiLaunchListPick {
+                        destination: destination.clone(),
+                        scope: GuiLaunchPickScope::Primary,
+                        item_key: super::super::opds_projection::book_row_id(id),
+                    });
+                }
+            }
             GuiDestinationKind::Music { dest } => {
                 if let Some(item_key) = self.music_saved_pick_key(dest) {
                     picks.push(GuiLaunchListPick {
@@ -221,7 +233,17 @@ impl GuiCore {
             LaunchDestination::Unmatched => return true,
         };
         match kind {
-            GuiDestinationKind::Home | GuiDestinationKind::Books | GuiDestinationKind::Feeds => {}
+            GuiDestinationKind::Home | GuiDestinationKind::Feeds => {}
+            GuiDestinationKind::Books => {
+                // The walk lands its pages after the restore, so the pick waits
+                // for the page that holds its book rather than the settled
+                // catalog's answer (change `add-opds-ebook-reader`, review fix
+                // for PR #1166, finding 1). The session's own pick wins, and the
+                // walk's end drops a book the catalog does not hold.
+                if let Some(id) = super::super::opds_projection::book_id_of_row(&pick.item_key) {
+                    self.app.opds_restore_book_pick(id);
+                }
+            }
             GuiDestinationKind::Music { dest } => {
                 self.restore_music_pick(dest, &pick.item_key);
             }

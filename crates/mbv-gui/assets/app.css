@@ -3523,23 +3523,23 @@ button:disabled {
 	line-height: 17px;
 }
 
-/* A page whose rasterized pixels are the zoom's own size centres in the box
-   and never grows past it: a comic page is the archive's own image, so its
-   box, not the reader, decides how large it paints. */
+/* The box a page paints in (review fix for PR #1166): a page larger than it
+   scrolls here in both directions instead of being shrunk back into it. */
 .reader-pages {
 	box-sizing: border-box;
-	display: flex;
 	flex: 1 1 auto;
 	min-height: 0;
-	align-items: flex-start;
-	justify-content: center;
 	overflow: auto;
 	background: var(--reader-surface);
 }
 
+/* A page paints at the size the reader sets from its fit mode, zoom, and
+   natural size (review fix for PR #1166): its auto margins centre it while it
+   fits and stand at nothing once it does not, so its top and left edge stay
+   where the box scrolls to them. */
 .reader-page {
-	max-width: 100%;
-	max-height: 100%;
+	display: block;
+	margin: 0 auto;
 }
 
 .reader-toc {
@@ -3547,28 +3547,51 @@ button:disabled {
 	display: flex;
 	flex: 0 0 auto;
 	flex-direction: column;
-	width: 240px;
 	min-height: 0;
-	padding: 8px 0;
-	overflow-y: auto;
-	border-left: 1px solid var(--reader-rule);
-	background: var(--reader-surface);
-	color: var(--reader-ink);
+	border-left: 1px solid var(--canvas-border);
+	background: var(--canvas-dim);
+	color: var(--canvas-text);
 }
 
 .reader-toc-entry {
 	box-sizing: border-box;
 	display: block;
 	width: 100%;
-	padding: 6px 12px;
+	padding: 7px 10px;
 	border: 0;
-	background: none;
-	color: inherit;
-	font: inherit;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--canvas-text);
+	font-family: 'Lexend Deca', system-ui, sans-serif;
+	font-size: 12px;
+	font-weight: 400;
+	line-height: 18px;
 	text-align: left;
 	cursor: pointer;
 }
 
+.reader-toc-entry[data-reader-toc-striped] {
+	background: var(--canvas-list-stripe);
+}
+
+.reader-toc-entry[data-reader-toc-active] {
+	background: var(--canvas-playing-row);
+	color: var(--canvas-heading);
+	font-weight: 600;
+}
+
 .reader-toc-entry:hover {
-	background: var(--reader-code-surface);
+	background: var(--canvas-library-raise);
+	color: var(--canvas-heading);
+}
+
+.reader-toc-heading {
+	color: var(--canvas-muted);
+	font-weight: 600;
+	cursor: default;
+}
+
+.reader-toc-heading:hover {
+	background: transparent;
+	color: var(--canvas-muted);
 }

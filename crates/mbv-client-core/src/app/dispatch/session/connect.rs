@@ -301,6 +301,14 @@ impl App {
     ///
     /// Panics while reading the configuration when its lock is poisoned.
     pub(in crate::app) fn try_auto_reconnect(&mut self) {
+        self.try_auto_reconnect_at_launch(false);
+    }
+
+    /// Launch variant of [`Self::try_auto_reconnect`]: when Emby starts
+    /// asynchronously (`emby_starting_async` is true and no client is ready
+    /// yet), a saved `DirectSession` record is deferred until Emby startup
+    /// completes instead of failing with "Emby is unavailable".
+    pub(in crate::app) fn try_auto_reconnect_at_launch(&mut self, emby_starting_async: bool) {
         if !self.config.lock().unwrap().auto_reconnect {
             tracing::info!(name: "auto_reconnect.reconnect.disabled", target: "auto_reconnect", "auto-reconnect disabled; staying local");
             return;
@@ -314,6 +322,11 @@ impl App {
                 self.reconnect_library_route(&library);
             }
             mbv_config::LastRemoteConnection::DirectSession { device_name } => {
+                if emby_starting_async && self.emby_client().is_none() {
+                    tracing::info!(name: "auto_reconnect.direct_session.deferred", target: "auto_reconnect", device = %device_name, "deferring direct-session reconnect until Emby startup completes");
+                    self.pending_emby_auto_reconnect = true;
+                    return;
+                }
                 self.reconnect_direct_session(&device_name);
             }
         }

@@ -136,7 +136,10 @@ fn list_frame(
             layout,
             columns: COLUMNS.to_vec(),
             choices: Vec::new(),
-            filter: Some(GuiListFilterFrame::local("Filter home", "Filter home")),
+            filter: Some(GuiListFilterFrame {
+                placeholder: "Filter home".to_owned(),
+                label: "Filter home".to_owned(),
+            }),
             refresh: GuiListRefreshFrame::Idle,
             view_switch: None,
         }),

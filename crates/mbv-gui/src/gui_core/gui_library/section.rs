@@ -56,7 +56,6 @@ impl GuiCore {
             list: frames.list,
             hero: frames.hero,
             summary: frames.summary,
-            opds: frames.opds,
             rail_pins,
         })
     }
@@ -122,7 +121,7 @@ impl GuiCore {
             GuiDestinationKind::Podcasts { lib_idx } => {
                 podcasts_projection::neutral::section(self, lib_idx, label)
             }
-            GuiDestinationKind::Books => opds_projection::section(self),
+            GuiDestinationKind::Books => opds_projection::section(self, label),
             GuiDestinationKind::Feeds => feeds_projection::neutral::section(self),
         };
         frames.list.selected = frames

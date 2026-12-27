@@ -1,10 +1,9 @@
 //! A feed-view library's refresh (change `homevideos-grouped-tree-view` design
 //! D5; change `library-summary-panel` design D4): the header's press refetches
 //! the summary panel's `All` and favourites lists and the open folder band's,
-//! never a closed folder's videos, and a list whose refetch failed waits for
-//! the user's next Refresh rather than retrying on a repaint. The Emby boundary
-//! is the in-memory mock transport, so no request leaves the process and no
-//! worker outlives the assertion.
+//! never a closed folder's videos. The Emby boundary is the in-memory mock
+//! transport, so no request leaves the process and no worker outlives the
+//! assertion.
 
 use super::*;
 
@@ -279,38 +278,6 @@ fn a_refresh_of_a_closed_tree_refetches_the_panels_lists_alone() {
         )
         .is_empty(),
         "no closed folder's list is refetched"
-    );
-}
-
-/// A failed refetch of the panel's list records the terminal failure and starts
-/// no retry (design D5): the failure retires the fetch mark, marks the target
-/// failed beside the claim, and a later painting pass starts no fetch for it.
-#[test]
-fn a_failed_refetch_records_the_failure_and_never_retries_on_a_repaint() {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let http = MockHttp::new();
-    http.respond_when(ALL_NEEDLE, 500, "");
-    http.respond_when(FAVOURITES_NEEDLE, 200, EMPTY_FAVOURITES);
-    http.respond_when("SortBy=SortName", 200, ROOT_FOLDER_BODY);
-    http.respond_when("Items/Latest", 200, VIDEO_BODY);
-    let mut app = feed_group_app(&http, &[("folder-1", "Channel 1")]);
-
-    crate::gui_core::test_support::with_stub_gui(&mut app, |core| core.refresh_gui_feed_group(0));
-    land_root_listing(&mut app);
-    ensure_gui_destination(&mut app, GuiDestinationKind::Library { lib_idx: 0 });
-    land_until_fetched(&mut app);
-    let failed = http.request_count();
-    assert!(
-        painted_ids(&app, &FeedHomeVideoSelection::All).is_empty(),
-        "the failed refetch leaves the panel's list unloaded"
-    );
-
-    ensure_gui_destination(&mut app, GuiDestinationKind::Library { lib_idx: 0 });
-
-    assert_eq!(
-        http.request_count(),
-        failed,
-        "a repaint issues no request for the failed list"
     );
 }
 

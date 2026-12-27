@@ -46,6 +46,66 @@ pub struct KosyncProgress {
     pub timestamp: i64,
 }
 
+/// Where a `KOSync` record's `progress` token puts the reading (change
+/// `add-opds-ebook-reader`, design D8), in the terms this Client's own position
+/// uses.
+///
+/// A record another app wrote carries no `mbv:` chapter or page form: `KOReader`
+/// holds a crengine `XPointer` for an EPUB and a page number for a PDF or CBZ.
+/// Reading the token is what opens the book where that other device left it
+/// instead of at its start.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum KosyncPlace {
+    /// An EPUB: the document in the spine, counted from the first.
+    Chapter {
+        /// The document's index in the spine.
+        spine_idx: u64,
+        /// How far through the document's scroll range, `0.0` to `1.0`.
+        scroll_fraction: f64,
+    },
+    /// A PDF or CBZ: the page, counted from the first.
+    Page(u64),
+    /// The token names no place this build reads: the record's percentage is
+    /// everything it says about where the reading is.
+    Unnamed,
+}
+
+/// The place the `progress` token names (change `add-opds-ebook-reader`, design
+/// D8).
+///
+/// Both forms count from one: `KOReader` writes `/body/DocFragment[{n}]/…` for
+/// the `n`th document of an EPUB's spine, and a PDF's or CBZ's page number.
+/// An `XPointer`'s steps past the document, such as the paragraph and the
+/// character offset, name no place a chapter position can hold, so the document
+/// is the whole of what an EPUB token says. Any other token — this Client's own
+/// `mbv:` forms included — names no place here, and the record's percentage
+/// answers instead.
+#[must_use]
+pub fn kosync_place(token: &str) -> KosyncPlace {
+    if let Some(fragment) = doc_fragment(token) {
+        return KosyncPlace::Chapter {
+            spine_idx: fragment.saturating_sub(1),
+            scroll_fraction: 0.0,
+        };
+    }
+    match token.trim().parse::<u64>() {
+        Ok(page) => KosyncPlace::Page(page.saturating_sub(1)),
+        Err(_) => KosyncPlace::Unnamed,
+    }
+}
+
+/// The document `[n]` a crengine `XPointer`'s `DocFragment[n]` step names, `None`
+/// for a token without one.
+fn doc_fragment(token: &str) -> Option<u64> {
+    token
+        .split_once("DocFragment[")?
+        .1
+        .split_once(']')?
+        .0
+        .parse()
+        .ok()
+}
+
 impl OpdsClient {
     /// Whether this server answers `KOSync` requests.
     ///

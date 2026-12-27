@@ -395,3 +395,112 @@ fn a_table_caption_stays_before_the_table() {
         ]
     );
 }
+
+/// Regression (PR #1166 manual testing): Calibre cover pages wrap the cover in
+/// `<svg><image xlink:href="..."/></svg>`. Internal images survive as
+/// `EpubNode::Image`, while SVG scripts, shapes, text, and external URLs stay
+/// dropped.
+#[test]
+fn an_svg_cover_image_survives_while_svg_scripts_and_shapes_drop() {
+    let body = r#"<div>
+      <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+        <script>alert(1)</script>
+        <text>ignored</text>
+        <image width="333" height="500" xlink:href="../images/cover.jpeg"/>
+        <image href="https://evil.example/track.png"/>
+      </svg>
+    </div>"#;
+
+    assert_eq!(
+        parse_body(body),
+        [EpubNode::Block {
+            id: None,
+            children: vec![EpubNode::Image {
+                src_zip_path: "OEBPS/images/cover.jpeg".to_owned(),
+                alt: String::new(),
+                id: None,
+            }],
+        }]
+    );
+}
+
+/// Regression (PR #1166 manual testing): publishers style chapter titles and
+/// inline bold/italic via CSS classes (`<p class="PT">`, `<p class="CT">`,
+/// `<span class="calibre3">`, `<span class="ePub-I">`). Safe semantic CSS
+/// extraction promotes chapter titles to headings and preserves emphasis.
+#[test]
+fn css_heading_and_emphasis_classes_promote_titles_and_inlines() {
+    let xhtml = r#"<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml">
+  <head>
+    <style type="text/css">
+      .PT { font-size: 2em; text-align: center; }
+      .CT { font-size: 1.66667em; text-align: center; }
+      .calibre3 { font-size: 1.83333em; }
+      .ePub-B { font-weight: bold; }
+      .ePub-I { font-style: italic; }
+    </style>
+  </head>
+  <body>
+    <p class="PT" id="ch1"><span class="ePub-B">1</span></p>
+    <p class="CT"><span class="ePub-I">News Comes to Edonomee</span></p>
+    <p><span class="calibre3"><span class="ePub-B">PROLOGUE</span></span></p>
+    <p>Prose with <span class="ePub-I">emphasis</span>.</p>
+  </body>
+</html>"#;
+
+    let nodes = parse_chapter_xhtml(xhtml, "OEBPS/text", 0, &spine_hrefs()).unwrap();
+
+    assert_eq!(
+        nodes,
+        [
+            EpubNode::Heading {
+                level: 1,
+                id: Some("ch1".to_owned()),
+                align: TextAlign::Center,
+                children: vec![EpubNode::Inline {
+                    kind: InlineKind::Strong,
+                    id: None,
+                    children: vec![EpubNode::Text("1".to_owned())],
+                }],
+            },
+            EpubNode::Heading {
+                level: 2,
+                id: None,
+                align: TextAlign::Center,
+                children: vec![EpubNode::Inline {
+                    kind: InlineKind::Emphasis,
+                    id: None,
+                    children: vec![EpubNode::Text("News Comes to Edonomee".to_owned())],
+                }],
+            },
+            EpubNode::Heading {
+                level: 1,
+                id: None,
+                align: TextAlign::Left,
+                children: vec![EpubNode::Inline {
+                    kind: InlineKind::Span,
+                    id: None,
+                    children: vec![EpubNode::Inline {
+                        kind: InlineKind::Strong,
+                        id: None,
+                        children: vec![EpubNode::Text("PROLOGUE".to_owned())],
+                    }],
+                }],
+            },
+            EpubNode::Paragraph {
+                id: None,
+                align: TextAlign::Left,
+                children: vec![
+                    EpubNode::Text("Prose with ".to_owned()),
+                    EpubNode::Inline {
+                        kind: InlineKind::Emphasis,
+                        id: None,
+                        children: vec![EpubNode::Text("emphasis".to_owned())],
+                    },
+                    EpubNode::Text(".".to_owned()),
+                ],
+            },
+        ]
+    );
+}

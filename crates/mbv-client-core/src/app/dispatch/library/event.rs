@@ -86,6 +86,10 @@ impl App {
             // `handle_model_content_event`: both Clients' drains run it, and
             // the shell drain joins only its projection work after it.
             LibEvent::ModelContent(event) => self.handle_model_content_event(event),
+            // One OPDS worker's answer (change `add-opds-ebook-reader`, review
+            // fix for PR #1166, finding 5): the browse session or the reader
+            // applies it under its own generation and request serial.
+            LibEvent::Opds(completion) => self.apply_opds_completion(*completion),
             LibEvent::Error(error) => self.handle_error(&error),
         }
     }

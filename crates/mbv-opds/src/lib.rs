@@ -2,6 +2,7 @@
 //! the local book cache, and reading-progress persistence.
 
 mod atomic;
+pub mod books_feed;
 mod cache;
 mod client;
 mod error;
@@ -13,9 +14,6 @@ mod progress;
 pub use cache::{BookCache, DEFAULT_BOOK_CACHE_BYTES};
 pub use client::OpdsClient;
 pub use error::OpdsError;
-pub use feed::{
-    BookFormat, OpdsAcquisitionLink, OpdsBook, OpdsFeed, OpdsNavEntry, OpenSearchTemplate,
-    parse_feed, parse_opensearch_template,
-};
-pub use kosync::{KosyncProgress, KosyncStatus, koreader_partial_md5};
+pub use feed::{BookFormat, OpdsAcquisitionLink, OpdsBook, OpdsFeed, OpdsNavEntry, parse_feed};
+pub use kosync::{KosyncPlace, KosyncProgress, KosyncStatus, koreader_partial_md5, kosync_place};
 pub use progress::{LocalProgress, ReadingProgressStore, ReconcileResult};

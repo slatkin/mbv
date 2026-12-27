@@ -259,8 +259,6 @@ fn filtering_header() -> GuiListHeaderFrame {
     header.filter = Some(GuiListFilterFrame {
         placeholder: "Filter items".to_owned(),
         label: "Filter library".to_owned(),
-        search: false,
-        value: None,
     });
     header
 }

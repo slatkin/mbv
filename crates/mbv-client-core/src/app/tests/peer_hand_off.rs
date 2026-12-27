@@ -76,6 +76,8 @@ fn peer_owner_hand_off_app_with_peer_queue(
     let mut home_compat = mbv_ctrl::CtrlCompatibility::current();
     home_compat.set(mbv_ctrl::CTRL_CAP_PLAYBACK_OUTPUT, true);
     home_compat.set(mbv_ctrl::CTRL_CAP_EMBY_SESSION_OUTPUT, true);
+    home_compat.set(mbv_ctrl::CTRL_CAP_QUEUE_REPLACE_START_POSITION, true);
+    home_compat.set(mbv_ctrl::CTRL_CAP_ANSWERED_QUEUE_OPS, false);
     let (mut app, home_cmd_rx) =
         make_local_daemon_app_stub_with_cmd_rx_and_compat(Vec::new(), home_compat);
     app.seed_local_queue_items_with_active_for_test(vec![active], 0, 0);
@@ -237,12 +239,11 @@ fn a_paused_hand_off_pauses_the_peer_when_it_starts_the_slot() {
     );
 }
 
-/// Regression: when the peer already holds a populated queue, the fork's Enter
-/// answer raises the populated-queue replacement confirm instead of clobbering
-/// `pending_overlay` with a Sessions sidebar dismissal, and confirming it
-/// sends the queue copy to the peer.
+/// A populated peer queue is replaced without a confirmation prompt: the
+/// fork's Enter answer sends the handed-off queue copy immediately and
+/// requests dismissal of the Sessions sidebar.
 #[test]
-fn populated_peer_queue_keeps_its_replace_confirm_after_fork_enter() {
+fn populated_peer_queue_replaces_without_confirm_after_fork_enter() {
     let existing = mbv_emby_model::test_support::make_item("Existing", "Existing");
     let (mut app, _home_cmd_rx, peer_cmd_rx, target) =
         peer_owner_hand_off_app_with_peer_queue(podcast_slot(), false, vec![existing]);
@@ -252,23 +253,60 @@ fn populated_peer_queue_keeps_its_replace_confirm_after_fork_enter() {
     app.clear_pending_overlay_for_test();
     app.apply_confirm_action(fork_action, key(Key::Enter));
 
-    let replace_modal = pending_confirm_modal(&app);
     assert!(
         matches!(
-            replace_modal.on_confirm,
-            mbv_ui_model::confirm::ConfirmAction::ConfirmQueueTransfer(_)
+            app.pending_overlay_for_test(),
+            Some(mbv_ui_model::overlay::OverlayRequest::DismissSidebar(
+                mbv_ui_model::overlay::SidebarId::Sessions
+            ))
         ),
-        "the populated peer queue confirm stays in pending_overlay, got {:?}",
-        replace_modal.on_confirm
+        "no replace-queue confirmation is raised, got {:?}",
+        app.pending_overlay_for_test()
     );
-    let replace_action = replace_modal.on_confirm.clone();
-    app.apply_confirm_action(replace_action, key(Key::Enter));
-
     assert!(
         matches!(
             peer_cmd_rx.try_recv(),
             Ok(mbv_ctrl::CtrlCmd::UnifiedQueueReplace { .. })
         ),
-        "confirming the replace modal sends the handed-off queue copy"
+        "fork Enter sends the handed-off queue copy immediately over a populated peer queue"
+    );
+}
+
+/// Take over a populated local queue replaces it immediately with no
+/// confirmation prompt.
+#[test]
+fn take_replaces_a_populated_local_queue_without_confirm() {
+    let existing = mbv_emby_model::test_support::make_item("PeerTrack", "Audio");
+    let (mut app, home_cmd_rx, _peer_cmd_rx, target) =
+        peer_owner_hand_off_app_with_peer_queue(podcast_slot(), false, vec![existing.clone()]);
+    app.adopt_playing_queue_items_with_active_for_test(
+        vec![mbv_queue::QueueItem::Emby(Box::new(existing))],
+        0,
+        0,
+    );
+    app.player.remote().update_status(|status| {
+        status.active = true;
+        status.paused = false;
+        status.position_ticks = 15 * mbv_emby_model::TICKS_PER_SECOND;
+    });
+    assert!(app.local_view.total_queue_len() > 0);
+    app.clear_pending_overlay_for_test();
+
+    let key = mbv_ui_model::panel_targets::SessionTargetKey::Emby(target.id);
+    assert!(app.begin_queue_transfer(
+        crate::app::state::queue_transfer::QueueTransferDirection::Take,
+        &key,
+    ));
+    assert!(
+        app.pending_overlay_for_test().is_none(),
+        "no replace-queue confirmation is raised, got {:?}",
+        app.pending_overlay_for_test()
+    );
+    assert!(
+        matches!(
+            home_cmd_rx.try_recv(),
+            Ok(mbv_ctrl::CtrlCmd::UnifiedQueueReplace { .. })
+        ),
+        "Take sends the copied queue immediately over a populated local queue"
     );
 }

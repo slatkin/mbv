@@ -1,5 +1,5 @@
 //! The synchronous OPDS HTTP client: root-feed validation, feed fetching,
-//! search, cover bytes, and streaming book download.
+//! cover bytes, and streaming book download.
 //!
 //! Every request to the configured server's origin carries the configured
 //! username and password as RFC 7617 HTTP Basic authentication. The password
@@ -21,22 +21,19 @@ use std::fmt;
 use std::fs::File;
 use std::io;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 
 use crate::feed::HrefBase;
-use crate::{OpdsError, OpdsFeed, OpenSearchTemplate, parse_feed, parse_opensearch_template};
+use crate::{OpdsError, OpdsFeed, parse_feed};
 
 #[cfg(test)]
 mod tests;
 
 /// The path an OPDS server answers its root catalog feed at.
 const ROOT_FEED_PATH: &str = "/opds";
-
-/// The query parameter an OPDS search URI template carries.
-const SEARCH_TERMS: &str = "{searchTerms}";
 
 /// The largest cover body this client reads.
 const MAX_COVER_BYTES: u64 = 8 * 1024 * 1024;
@@ -65,9 +62,11 @@ impl OpdsClient {
     /// in this workspace sets.
     pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
-    /// The most one feed, search, description, cover, or `KOSync` request may
-    /// take end to end, body included: 30 seconds, Subsonic's listing bound. A
-    /// book download sets no such total; see [`OpdsClient::download_book`].
+    /// The most one feed, cover, or `KOSync` request may take end to end, body
+    /// included: 30 seconds, Subsonic's listing bound. It is the request's
+    /// whole budget, its redirects included, not a limit each hop takes again
+    /// ([`OpdsClient::follow`]). A book download sets no such total; see
+    /// [`OpdsClient::download_book`].
     pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
     /// The most redirects one request follows before it fails: enough for a
@@ -101,6 +100,19 @@ impl OpdsClient {
         self
     }
 
+    /// The absolute URL of the root catalog feed [`Self::fetch_root_feed`] asks.
+    ///
+    /// It is the configured server URL followed by `/opds`, or the configured
+    /// URL itself when it already ends with `/opds`.
+    #[must_use]
+    pub fn root_url(&self) -> String {
+        if self.server_url.ends_with(ROOT_FEED_PATH) {
+            self.server_url.clone()
+        } else {
+            format!("{}{ROOT_FEED_PATH}", self.server_url)
+        }
+    }
+
     /// The root catalog feed: `/opds` under the configured server URL, or the
     /// configured URL itself when it already names `/opds`.
     ///
@@ -111,12 +123,7 @@ impl OpdsClient {
     ///
     /// Returns the classified transport, authentication, or parse failure.
     pub fn fetch_root_feed(&self) -> Result<OpdsFeed, OpdsError> {
-        let url = if self.server_url.ends_with(ROOT_FEED_PATH) {
-            self.server_url.clone()
-        } else {
-            format!("{}{ROOT_FEED_PATH}", self.server_url)
-        };
-        self.fetch_feed(&url)
+        self.fetch_feed(&self.root_url())
     }
 
     /// One catalog feed at `url`, with every href it carries resolved against
@@ -128,34 +135,6 @@ impl OpdsClient {
     pub fn fetch_feed(&self, url: &str) -> Result<OpdsFeed, OpdsError> {
         let (body, url) = self.get_text(url)?;
         parse_feed(&body, &url)
-    }
-
-    /// One search feed: `template_url` with its `{searchTerms}` replaced by the
-    /// percent-encoded `query`.
-    ///
-    /// # Errors
-    ///
-    /// Returns the classified transport, authentication, or parse failure.
-    pub fn search(&self, template_url: &str, query: &str) -> Result<OpdsFeed, OpdsError> {
-        let encoded = mbv_net::encode_path_segment(query).to_string();
-        self.fetch_feed(&template_url.replace(SEARCH_TERMS, &encoded))
-    }
-
-    /// The search URI template one `OpenSearch` description advertises: `url`
-    /// fetched and parsed, with its template resolved against `url`, so a
-    /// relative template such as `/opds/search?query={searchTerms}` is an
-    /// absolute URL too.
-    ///
-    /// # Errors
-    ///
-    /// Returns the classified transport or authentication failure, and
-    /// [`OpdsError::Xml`] when the description declares no Atom `Url` template.
-    pub fn fetch_search_template(&self, url: &str) -> Result<OpenSearchTemplate, OpdsError> {
-        let (description, url) = self.get_text(url)?;
-        let template = parse_opensearch_template(&description)?;
-        Ok(OpenSearchTemplate {
-            url_template: HrefBase::parse(&url)?.resolve(&template.url_template),
-        })
     }
 
     /// The bytes of one cover image.
@@ -190,19 +169,20 @@ impl OpdsClient {
     /// Returns the classified transport or authentication failure, and
     /// [`OpdsError::Io`] when `dest` cannot be written.
     pub fn download_book(&self, url: &str, dest: &Path) -> Result<(), OpdsError> {
-        let (mut response, _answered) = Self::follow(url, RedirectPolicy::Read, |url| {
-            self.get_request(url)
-                .config()
-                .timeout_global(None)
-                .timeout_per_call(None)
-                .timeout_recv_body(None)
-                .timeout_recv_response(Some(Self::REQUEST_TIMEOUT))
-                .timeout_per_read(Some(Self::REQUEST_TIMEOUT))
-                .max_redirects(0)
-                .build()
-                .call()
-                .map_err(|error| transfer_error(&error))
-        })?;
+        let (mut response, _answered) =
+            Self::follow(url, RedirectPolicy::Read, None, |url, left| {
+                self.get_request(url)
+                    .config()
+                    .timeout_global(left)
+                    .timeout_per_call(None)
+                    .timeout_recv_body(None)
+                    .timeout_recv_response(Some(Self::REQUEST_TIMEOUT))
+                    .timeout_per_read(Some(Self::REQUEST_TIMEOUT))
+                    .max_redirects(0)
+                    .build()
+                    .call()
+                    .map_err(|error| transfer_error(&error))
+            })?;
         let mut reader = response.body_mut().as_reader();
         let mut file = File::create(dest)?;
         io::copy(&mut reader, &mut file)?;
@@ -233,14 +213,20 @@ impl OpdsClient {
         &self,
         url: &str,
     ) -> Result<(ureq::http::Response<ureq::Body>, String), OpdsError> {
-        Self::follow(url, RedirectPolicy::Read, |url| {
-            self.get_request(url)
-                .config()
-                .max_redirects(0)
-                .build()
-                .call()
-                .map_err(|error| transfer_error(&error))
-        })
+        Self::follow(
+            url,
+            RedirectPolicy::Read,
+            Some(Self::REQUEST_TIMEOUT),
+            |url, left| {
+                self.get_request(url)
+                    .config()
+                    .timeout_global(left)
+                    .max_redirects(0)
+                    .build()
+                    .call()
+                    .map_err(|error| transfer_error(&error))
+            },
+        )
     }
 
     /// The GET request `get` sends: `url`, with this client's credentials
@@ -257,20 +243,26 @@ impl OpdsClient {
     /// answered body is of no use to the caller, and a redirect is followed
     /// only when it keeps the method and the body.
     pub(crate) fn put_json(&self, url: &str, body: &str) -> Result<(), OpdsError> {
-        Self::follow(url, RedirectPolicy::Write, |url| {
-            let request = self.agent.put(url);
-            let request = match self.authorization_for(url) {
-                Some(credentials) => request.header("Authorization", &credentials),
-                None => request,
-            };
-            request
-                .header("Content-Type", "application/json")
-                .config()
-                .max_redirects(0)
-                .build()
-                .send(body)
-                .map_err(|error| transfer_error(&error))
-        })?;
+        Self::follow(
+            url,
+            RedirectPolicy::Write,
+            Some(Self::REQUEST_TIMEOUT),
+            |url, left| {
+                let request = self.agent.put(url);
+                let request = match self.authorization_for(url) {
+                    Some(credentials) => request.header("Authorization", &credentials),
+                    None => request,
+                };
+                request
+                    .header("Content-Type", "application/json")
+                    .config()
+                    .timeout_global(left)
+                    .max_redirects(0)
+                    .build()
+                    .send(body)
+                    .map_err(|error| transfer_error(&error))
+            },
+        )?;
         Ok(())
     }
 
@@ -283,15 +275,34 @@ impl OpdsClient {
     /// Sending each hop from here lets [`OpdsClient::authorization_for`] answer
     /// the same question per hop for a feed, a cover, a download, and a
     /// `KOSync` call alike.
+    ///
+    /// `budget` is the one time the whole request may take, its hops included:
+    /// each hop is dispatched with the time that is left, so a chain of
+    /// redirects cannot spend the limit again per hop. A download passes
+    /// `None`, which is the one request with no total limit.
     fn follow(
         url: &str,
         policy: RedirectPolicy,
-        hop: impl Fn(&str) -> Result<ureq::http::Response<ureq::Body>, OpdsError>,
+        budget: Option<Duration>,
+        hop: impl Fn(&str, Option<Duration>) -> Result<ureq::http::Response<ureq::Body>, OpdsError>,
     ) -> Result<(ureq::http::Response<ureq::Body>, String), OpdsError> {
+        let deadline = budget.map(|budget| Instant::now() + budget);
         let mut url = url.to_owned();
         for _ in 0..=Self::MAX_REDIRECTS {
-            let response = hop(&url)?;
+            let response = hop(&url, time_left(deadline, budget)?)?;
             match redirect_of(response.status()) {
+                // A redirect this client cannot follow — 300, 304, 305, and the
+                // rest — answered the request with a body of its own, which is
+                // a page, not the feed or the book that was asked for: the
+                // request failed instead of publishing it.
+                None if response.status().is_redirection() => {
+                    return Err(OpdsError::Http {
+                        detail: format!(
+                            "the server answered with HTTP {} instead of the requested resource",
+                            response.status().as_u16()
+                        ),
+                    });
+                }
                 None => return Ok((response, url)),
                 Some(Redirect::Kept) => url = location_url(&response, &url)?,
                 Some(Redirect::Dropped) if policy == RedirectPolicy::Read => {
@@ -361,6 +372,28 @@ fn redirect_of(status: ureq::http::StatusCode) -> Option<Redirect> {
         307 | 308 => Some(Redirect::Kept),
         _ => None,
     }
+}
+
+/// The time `deadline` leaves, or `None` while the request has no total limit:
+/// the value each hop of one request is bounded by. A request whose budget is
+/// spent fails here, so the hop after it is never sent.
+fn time_left(
+    deadline: Option<Instant>,
+    budget: Option<Duration>,
+) -> Result<Option<Duration>, OpdsError> {
+    let Some(deadline) = deadline else {
+        return Ok(None);
+    };
+    let left = deadline.saturating_duration_since(Instant::now());
+    if left.is_zero() {
+        return Err(OpdsError::Http {
+            detail: format!(
+                "the request took longer than {} s",
+                budget.unwrap_or_default().as_secs()
+            ),
+        });
+    }
+    Ok(Some(left))
 }
 
 /// The URL a response's `Location` names, resolved against the URL that

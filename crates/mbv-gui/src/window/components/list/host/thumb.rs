@@ -26,6 +26,7 @@ use crate::art::GuiArtRef;
 use crate::bridge::frame::list::{GuiRowMediaKind, GuiRowThumbFrame};
 use crate::gui_core::GuiListLayout;
 use crate::window::components::art_image::ArtImage;
+use crate::window::icons::library::BookOpen;
 use crate::window::icons::{EighthNotes, MonitorPlay};
 use crate::window::theme::{EfToken, ef_var};
 
@@ -88,7 +89,7 @@ const fn box_size(layout: GuiListLayout, media: GuiRowMediaKind) -> (f32, f32) {
         (GuiListLayout::Large, GuiRowMediaKind::Video) => {
             (LARGE_VIDEO_WIDTH_PX, LARGE_VIDEO_HEIGHT_PX)
         }
-        (GuiListLayout::Large, GuiRowMediaKind::Audio) => {
+        (GuiListLayout::Large, GuiRowMediaKind::Audio | GuiRowMediaKind::Book) => {
             (LARGE_AUDIO_WIDTH_PX, LARGE_AUDIO_HEIGHT_PX)
         }
         (GuiListLayout::Compact | GuiListLayout::Thumbnails, _) => {
@@ -245,6 +246,9 @@ pub(in crate::window::components::list) fn thumb_icon(
         },
         GuiRowMediaKind::Video => rsx! {
             MonitorPlay { size, color }
+        },
+        GuiRowMediaKind::Book => rsx! {
+            BookOpen { size, color }
         },
     }
 }

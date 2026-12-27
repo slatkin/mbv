@@ -15,7 +15,9 @@ use num_traits::ToPrimitive as _;
 
 use crate::book::page_url;
 
+use super::OpdsReadingPosition;
 use super::clamped_zoom;
+use super::keys::ReaderKeys;
 use super::toc_drawer::{TocEntry, TocTarget};
 
 /// The basis points that spell 1.0x, as `mbv-book://` pages are addressed
@@ -217,8 +219,9 @@ fn push_outline(entries: &[PdfOutlineEntry], depth: u8, out: &mut Vec<TocEntry>)
 /// `[reader]` zoom a custom fit holds.
 ///
 /// A page whose natural size the reader does not know — a comic page — fits
-/// nothing, so it paints at the custom zoom and its own box fits the image.
-/// The book host quantizes the answered zoom into its 5% steps.
+/// nothing, so it paints at the `[reader]` zoom, which is the box's own size
+/// times that zoom (review fix for PR #1166). The book host quantizes the
+/// answered zoom into its 5% steps.
 #[must_use]
 pub fn scale_bp(
     fit: PageFitMode,
@@ -261,16 +264,71 @@ pub fn stepped_zoom(percent: u16, step: i8) -> u16 {
     .unwrap_or(MIN_PAGE_ZOOM_PERCENT)
 }
 
-/// The page the reader shows (design D6): the image the book host answers on
-/// the open session's own URL, at the zoom the reader computed. `on_mounted`
-/// hands the reading pane to the reader, which the scroll keys move (design D9).
-pub(super) fn page(
-    session_id: u64,
-    page_idx: usize,
+/// The size a page paints at, in pixels (design D6; review fix for PR #1166): a
+/// page whose natural size the reader knows paints at its own points times the
+/// zoom, so a zoomed page is larger than the box that holds it and that box
+/// scrolls it; a comic page, whose natural size only its own bytes carry, paints
+/// at the zoom's share of the box — across it, or down it while the reader fits
+/// the page's height.
+///
+/// Every length is the page's minimum as well: Blitz paints a replaced element
+/// at the width of the box it sits in whatever width it names, and holds it at
+/// the size a minimum names (`blitz-dom` 0.3.0, `layout/replaced.rs`), so a
+/// width alone would leave the page the size of the box — the cap this removes.
+#[must_use]
+fn page_style(
+    fit: PageFitMode,
     scale_bp: u32,
+    page: Option<PageSize>,
+    viewport: (f32, f32),
+) -> String {
+    let zoom = f64::from(scale_bp) / f64::from(SCALE_BP_ONE);
+    let (width, height) = if let Some(page) = page {
+        (
+            format!("{:.0}px", f64::from(page.width) * zoom),
+            format!("{:.0}px", f64::from(page.height) * zoom),
+        )
+    } else {
+        let across = format!("{:.0}px", f64::from(viewport.0) * zoom);
+        let down = format!("{:.0}px", f64::from(viewport.1) * zoom);
+        match fit {
+            PageFitMode::FitHeight => ("auto".to_owned(), down),
+            PageFitMode::FitWidth | PageFitMode::Custom => (across, "auto".to_owned()),
+        }
+    };
+    format!("width: {width}; min-width: {width}; height: {height}; min-height: {height};")
+}
+
+/// The reader's page view (design D6): the page the reading position names, on
+/// the open session's own URL at the zoom the reader computed, painted at the
+/// size that zoom comes to (review fix for PR #1166). `on_mounted` hands the
+/// reading pane to the reader, which the scroll keys move (design D9). A page
+/// book the reader cannot show paints its reason instead.
+pub(super) fn pages(
+    document: &PageDocument,
+    session_id: u64,
+    state: &ReaderKeys,
+    reading: OpdsReadingPosition,
+    viewport: (f32, f32),
     on_resize: impl FnMut(Event<ResizeData>) + 'static,
     on_mounted: impl FnMut(Event<MountedData>) + 'static,
 ) -> Element {
+    if let Some(block) = document.block() {
+        return rsx! {
+            p {
+                class: "reader-chapter-error",
+                "data-reader-error": "",
+                "{block.detail()}"
+            }
+        };
+    }
+    let page_idx = reading
+        .page_index()
+        .unwrap_or(0)
+        .min(document.page_count().saturating_sub(1));
+    let size = document.page_size(page_idx);
+    let scale = scale_bp(state.fit, state.zoom_percent, size, viewport);
+    let style = page_style(state.fit, scale, size, viewport);
     rsx! {
         div {
             class: "reader-pages",
@@ -279,9 +337,10 @@ pub(super) fn page(
             onresize: on_resize,
             img {
                 class: "reader-page",
+                style: "{style}",
                 "data-reader-page": "{page_idx}",
-                "data-reader-scale-bp": "{scale_bp}",
-                src: page_url(session_id, page_idx, scale_bp),
+                "data-reader-scale-bp": "{scale}",
+                src: page_url(session_id, page_idx, scale),
                 alt: "{page_idx + 1}",
             }
         }

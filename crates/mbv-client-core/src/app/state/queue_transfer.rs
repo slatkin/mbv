@@ -62,33 +62,15 @@ pub(in crate::app) struct PendingQueueTransfer {
     /// (design D1 unconnected Take). It never became `self.player`, so the
     /// settlement's source stop and its close go through it. `None` when the
     /// source is (or was) the current attachment.
-    pub source_link: Option<StagedQueueTransferLink>,
+    pub source_link: Option<QueueTransferProbeLink>,
 }
 
-/// The link a transfer opened ahead of its confirmation (design D1): read
-/// with it, attached on confirm, dropped on cancel. Owned like every other
-/// connection the App holds, so the prompt's answer decides its fate.
-pub(in crate::app) struct StagedQueueTransferLink {
+/// The peer link an unconnected transfer opens (design D1): Hand off attaches
+/// it at once; Take carries it into [`PendingQueueTransfer`] so the settlement
+/// can stop the peer and close it.
+pub(in crate::app) struct QueueTransferProbeLink {
     pub remote: mbv_remote_player::RemotePlayer,
     pub remote_rx: mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
-}
-
-/// The transfer staged for its confirmation prompt (design D1): the resolved
-/// target plus, when the target link was not the current attachment, the
-/// link opened to read the target's queue. The connected case stages without
-/// a link, so one confirm arm runs both shapes.
-pub(in crate::app) struct StagedQueueTransfer {
-    pub direction: QueueTransferDirection,
-    /// The F3 target the transfer was started for (stable identity, D6).
-    pub target: SessionTargetKey,
-    /// The target's Emby Session row as the F3 snapshot named it: the attach
-    /// path reads the device name and session id from it.
-    pub sess: mbv_emby::SessionInfo,
-    pub endpoint: mbv_remote_player::DaemonEndpoint,
-    /// The link opened to read the target's queue before the prompt (design
-    /// D1 unconnected case). `None` when the target link was already the
-    /// current attachment.
-    pub link: Option<StagedQueueTransferLink>,
 }
 
 /// Why a pending transfer failed (design D2 failure causes). A replacement
@@ -124,9 +106,8 @@ impl App {
     /// cancel): the older transfer is dropped without a report and the source
     /// keeps playing.
     ///
-    /// Returns whether the transfer was staged or started: `false` means the
-    /// flow refused before anything was opened, staged, or sent, and the
-    /// caller keeps its own path.
+    /// Returns whether the transfer started: `false` means the flow refused
+    /// before anything was opened or sent, and the caller keeps its own path.
     pub fn begin_queue_transfer(
         &mut self,
         direction: QueueTransferDirection,
@@ -184,17 +165,16 @@ impl App {
         Some((sess, endpoint, name))
     }
 
-    /// Opens the peer link an unconnected transfer reads its source queue
-    /// through (design D1): Hand off attaches it after confirmation; Take
-    /// keeps it as the settlement's source stop. `None` after a failed
-    /// connect, which is reported here.
+    /// Opens the peer link an unconnected transfer uses (design D1): Hand off
+    /// attaches it right away; Take keeps it as the settlement's source stop.
+    /// `None` after a failed connect, which is reported here.
     fn open_queue_transfer_probe_link(
         &mut self,
         action: &str,
         endpoint: &mbv_remote_player::DaemonEndpoint,
         name: &str,
         device: &str,
-    ) -> Option<StagedQueueTransferLink> {
+    ) -> Option<QueueTransferProbeLink> {
         let (remote, remote_rx) = match self.connect_direct_endpoint(endpoint) {
             Ok(connect) => connect,
             Err(error) => {
@@ -214,62 +194,15 @@ impl App {
                 return None;
             }
         };
-        Some(StagedQueueTransferLink { remote, remote_rx })
+        Some(QueueTransferProbeLink { remote, remote_rx })
     }
 
-    /// The transfer prompt's confirm answer (design D1): run the staged
-    /// transfer. Every other key cancels it: an opened link is dropped and
-    /// nothing is sent (the confirm requirement).
-    pub(in crate::app) fn run_staged_queue_transfer(&mut self) {
-        let Some(staged) = self.staged_queue_transfer.take() else {
-            return;
-        };
-        match staged.direction {
-            QueueTransferDirection::HandOff => self.run_staged_queue_hand_off(staged),
-            QueueTransferDirection::Take => self.run_staged_queue_take(staged),
-        }
-    }
-
-    /// The transfer prompt's cancel answer (design D1): drop the staged
-    /// transfer and any link opened to read the target queue. Nothing is
-    /// sent to either Player owner.
-    pub(in crate::app) fn cancel_staged_queue_transfer(&mut self) {
-        self.drop_staged_queue_transfer();
-    }
-
-    /// Connection teardown drops a staged transfer and its prompt (PR #973
-    /// review): the confirm names a link the teardown took down, so its
-    /// answer must never run against a different owner — the connected
-    /// shape reads the peer link as `self.player`, which the restore has
-    /// already made the local Owner. The armed pending transfer survives:
-    /// its copy already landed and its settlement owns the report.
-    pub(in crate::app) fn drop_staged_queue_transfer_on_teardown(&mut self) {
-        if self.staged_queue_transfer.is_none() {
-            return;
-        }
-        self.drop_staged_queue_transfer();
-        self.dismiss_confirm();
-    }
-
-    /// Drop the staged transfer, closing a link opened for it (#233: an
-    /// explicit disconnect lets the connection's reader thread exit instead
-    /// of leaking).
-    fn drop_staged_queue_transfer(&mut self) {
-        if let Some(link) = self
-            .staged_queue_transfer
-            .take()
-            .and_then(|staged| staged.link)
-        {
-            link.remote.disconnect();
-        }
-    }
-
-    /// Close a transfer link: one the pre-checks refused before staging, or
-    /// the source link an unconnected Take carried (design D1 step 7). An
-    /// explicit disconnect lets the connection's reader thread exit instead
-    /// of leaking (#233). Free of `self` on purpose: the link is closed where
-    /// its owner settles it.
-    fn drop_staged_probe_link(link: Option<StagedQueueTransferLink>) {
+    /// Close a transfer probe link: one the pre-checks refused, or the source
+    /// link an unconnected Take carried (design D1 step 7). An explicit
+    /// disconnect lets the connection's reader thread exit instead of leaking
+    /// (#233). Free of `self` on purpose: the link is closed where its owner
+    /// settles it.
+    fn drop_probe_link(link: Option<QueueTransferProbeLink>) {
         if let Some(link) = link {
             link.remote.disconnect();
         }
@@ -277,13 +210,11 @@ impl App {
 
     /// Cancel the pending transfer without a report (design D2 cancel): a
     /// disconnect leaves both owners as they are, and the source keeps
-    /// playing. A newer F3 action or a disconnect also replaces a staged
-    /// transfer prompt, dropping any link opened for it.
+    /// playing.
     pub(in crate::app) fn cancel_pending_queue_transfer(&mut self) {
         if let Some(transfer) = self.pending_queue_transfer.take() {
-            Self::drop_staged_probe_link(transfer.source_link);
+            Self::drop_probe_link(transfer.source_link);
         }
-        self.drop_staged_queue_transfer();
     }
 
     /// Report a failed transfer and drop it (design D2 failure): the source
@@ -291,7 +222,7 @@ impl App {
     /// replacement's rejection travels through this same report path.
     pub(in crate::app) fn fail_pending_queue_transfer(&mut self, message: String) {
         if let Some(transfer) = self.pending_queue_transfer.take() {
-            Self::drop_staged_probe_link(transfer.source_link);
+            Self::drop_probe_link(transfer.source_link);
         }
         self.flash(message, ToastSeverity::Error);
     }
@@ -315,7 +246,7 @@ impl App {
             source_link,
         } = transfer;
         if self.transfer_target_link_lost(direction) {
-            Self::drop_staged_probe_link(source_link);
+            Self::drop_probe_link(source_link);
             let message = transfer_failure_message(direction, TransferFailure::LinkLost);
             self.fail_pending_queue_transfer(message);
             return true;
@@ -380,7 +311,7 @@ impl App {
         target: SessionTargetKey,
         start_slot: QueueSlotId,
         source_paused: bool,
-        source_link: Option<StagedQueueTransferLink>,
+        source_link: Option<QueueTransferProbeLink>,
     ) -> bool {
         let target_playing = self.transfer_target_playing(direction);
         let (target_active, target_pending, start_slot_present) = {
@@ -407,7 +338,7 @@ impl App {
             }
             self.stop_transfer_source(direction, &target, source_link.as_ref());
             self.run_queue_transfer_follow_up(direction, &target);
-            Self::drop_staged_probe_link(source_link);
+            Self::drop_probe_link(source_link);
             self.pending_queue_transfer = None;
             return true;
         }
@@ -430,7 +361,7 @@ impl App {
             "target no longer holds the start slot"
         );
         self.stop_transfer_target(direction);
-        Self::drop_staged_probe_link(source_link);
+        Self::drop_probe_link(source_link);
         let message = transfer_failure_message(direction, TransferFailure::StartSlotDropped);
         self.fail_pending_queue_transfer(message);
         true
@@ -456,7 +387,7 @@ impl App {
         &mut self,
         direction: QueueTransferDirection,
         target: &SessionTargetKey,
-        source_link: Option<&StagedQueueTransferLink>,
+        source_link: Option<&QueueTransferProbeLink>,
     ) {
         match direction {
             QueueTransferDirection::HandOff => self.stop_hand_off_source(),
@@ -487,7 +418,7 @@ impl App {
     fn stop_take_source(
         &mut self,
         target: &SessionTargetKey,
-        source_link: Option<&StagedQueueTransferLink>,
+        source_link: Option<&QueueTransferProbeLink>,
     ) {
         let Some(link) = source_link else {
             self.stop_attached_take_source(target);

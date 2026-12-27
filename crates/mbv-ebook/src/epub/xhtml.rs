@@ -11,15 +11,23 @@ use quick_xml::reader::Reader;
 
 use crate::EbookError;
 use crate::epub::ast::{EpubHref, EpubNode, EpubTableRow, InlineKind, TextAlign};
-use crate::epub::{attribute, percent_decode, resolve_href, resolve_relative_path, truncated};
+use crate::epub::style::{
+    ChapterStyles, ClassStyle, extract_chapter_css_sources, is_heading_sized, styled_span,
+    wrap_emphasis,
+};
+use crate::epub::{
+    attribute, is_absolute, percent_decode, resolve_href, resolve_relative_path, truncated,
+};
 
 /// The elements whose contents never reach the tree.
 ///
-/// The first eight are what sanitization forbids: a script, a stylesheet, an
-/// embedded document, a form control, or an SVG can each reach the network or
-/// the reader's own events. `head` and `title` hold no reading text.
-const DROPPED: [&str; 10] = [
-    "script", "style", "iframe", "object", "embed", "form", "input", "svg", "head", "title",
+/// The first seven are what sanitization forbids: a script, a stylesheet, an
+/// embedded document, or a form control can each reach the network or the
+/// reader's own events. `head` and `title` hold no reading text. `<svg>` is
+/// handled separately so embedded cover/illustration `<image>` elements survive
+/// while scripts, vector markup, and SVG text are still dropped.
+const DROPPED: [&str; 9] = [
+    "script", "style", "iframe", "object", "embed", "form", "input", "head", "title",
 ];
 
 /// Converts one spine document into the sanitized tree a reader renders.
@@ -42,6 +50,28 @@ pub fn parse_chapter_xhtml(
     chapter_spine_idx: usize,
     spine_hrefs: &[String],
 ) -> Result<Vec<EpubNode>, EbookError> {
+    let mut styles = ChapterStyles::default();
+    let (_, inline) = extract_chapter_css_sources(xhtml, chapter_zip_dir);
+    for css in &inline {
+        styles.parse_css(css);
+    }
+    parse_chapter_xhtml_with_styles(
+        xhtml,
+        chapter_zip_dir,
+        chapter_spine_idx,
+        spine_hrefs,
+        &styles,
+    )
+}
+
+/// Converts one spine document with pre-loaded stylesheet rules.
+pub(super) fn parse_chapter_xhtml_with_styles(
+    xhtml: &str,
+    chapter_zip_dir: &str,
+    chapter_spine_idx: usize,
+    spine_hrefs: &[String],
+    styles: &ChapterStyles,
+) -> Result<Vec<EpubNode>, EbookError> {
     let mut parser = XhtmlParser {
         frames: vec![Frame::new(Kind::Root)],
         context: Context {
@@ -49,7 +79,9 @@ pub fn parse_chapter_xhtml(
             chapter_spine_idx,
             spine_hrefs,
         },
+        styles,
         dropping: 0,
+        svg_depth: 0,
     };
     parser.read(xhtml)?;
     if let Some(error) = parser.truncation() {
@@ -73,8 +105,13 @@ struct XhtmlParser<'a> {
     /// The open elements, innermost last; the first frame is the root.
     frames: Vec<Frame>,
     context: Context<'a>,
+    /// Safe semantic styles extracted from the chapter's stylesheets.
+    styles: &'a ChapterStyles,
     /// How many elements of the drop list are open, their contents skipped.
     dropping: usize,
+    /// How many `<svg>` elements are open: inside an SVG, only internal
+    /// `<image href>` / `<image xlink:href>` entries are kept as raster images.
+    svg_depth: usize,
 }
 
 impl XhtmlParser<'_> {
@@ -85,7 +122,7 @@ impl XhtmlParser<'_> {
     /// at an element boundary used to parse to an empty chapter: every node
     /// read before the cut was still on the stack, and the stack was dropped.
     fn truncation(&self) -> Option<EbookError> {
-        let open = self.frames.len().saturating_sub(1) + self.dropping;
+        let open = self.frames.len().saturating_sub(1) + self.dropping + self.svg_depth;
         (open > 0).then(|| truncated("the chapter document", open))
     }
 
@@ -98,7 +135,7 @@ impl XhtmlParser<'_> {
                 .map_err(|error| EbookError::xml(error.to_string()))?;
             match event {
                 Event::Start(element) => self.start(&element)?,
-                Event::End(_) => self.end(),
+                Event::End(element) => self.end(element.local_name().into_inner()),
                 Event::Text(text) => self.text(text.as_ref()),
                 Event::CData(data) => self.text(data.as_ref()),
                 Event::GeneralRef(reference) => self.reference(&reference),
@@ -118,17 +155,58 @@ impl XhtmlParser<'_> {
             self.dropping = 1;
             return Ok(());
         }
+        if name == "svg" {
+            self.svg_depth += 1;
+            return Ok(());
+        }
+        if self.svg_depth > 0 {
+            if name == "image" {
+                self.collect_svg_image(element)?;
+            }
+            return Ok(());
+        }
         if self.open_verbatim_element() {
             return Ok(());
         }
-        let frame = self.frame(kind_of(name), element)?;
+        let frame = self.frame(kind_of(name), name, element)?;
         self.frames.push(frame);
         Ok(())
     }
 
-    fn end(&mut self) {
+    /// Extracts an internal `<image href>` or `<image xlink:href>` inside an
+    /// `<svg>` wrapper (the standard Calibre/EPUB cover-page pattern) as a
+    /// normal [`EpubNode::Image`], ignoring external URLs.
+    fn collect_svg_image(&mut self, element: &BytesStart<'_>) -> Result<(), EbookError> {
+        let href = attribute(element, "href")?.unwrap_or_default();
+        let href = href.trim();
+        if href.is_empty() || is_absolute(href) {
+            return Ok(());
+        }
+        let src_zip_path =
+            resolve_relative_path(self.context.chapter_zip_dir, &percent_decode(href));
+        if src_zip_path.is_empty() {
+            return Ok(());
+        }
+        let id = attribute(element, "id")?.filter(|id| !id.trim().is_empty());
+        if let Some(frame) = self.frames.last_mut() {
+            frame.children.push(EpubNode::Image {
+                src_zip_path,
+                alt: String::new(),
+                id,
+            });
+        }
+        Ok(())
+    }
+
+    fn end(&mut self, name: &str) {
         if self.dropping > 0 {
             self.dropping -= 1;
+            return;
+        }
+        if self.svg_depth > 0 {
+            if name == "svg" {
+                self.svg_depth -= 1;
+            }
             return;
         }
         if self.close_verbatim_element() {
@@ -138,24 +216,34 @@ impl XhtmlParser<'_> {
     }
 
     fn text(&mut self, content: &str) {
-        if self.dropping == 0 {
+        if self.dropping == 0 && self.svg_depth == 0 {
             self.collect_text(content);
         }
     }
 
     fn reference(&mut self, reference: &BytesRef<'_>) {
-        if self.dropping == 0 {
+        if self.dropping == 0 && self.svg_depth == 0 {
             self.collect_text(&resolve_reference(reference));
         }
     }
 
     /// The frame a newly opened element starts, carrying the attributes the
     /// node it becomes needs.
-    fn frame(&self, kind: Kind, element: &BytesStart<'_>) -> Result<Frame, EbookError> {
+    fn frame(&self, kind: Kind, name: &str, element: &BytesStart<'_>) -> Result<Frame, EbookError> {
         let mut frame = Frame::new(kind);
         frame.id = attribute(element, "id")?.filter(|id| !id.trim().is_empty());
+        let style = self.element_style(name, element)?;
         match kind {
-            Kind::Paragraph => frame.payload = Payload::Align(align_of(element)?),
+            Kind::Heading(_) => frame.payload = Payload::Align(align_of(element, style)?),
+            Kind::Paragraph => {
+                frame.payload = Payload::Align(align_of(element, style)?);
+                frame.promoted_heading = style.heading_level();
+                frame.emphasis = style;
+            }
+            Kind::Inline(InlineKind::Span) => {
+                frame.promoted_heading = style.heading_level();
+                frame.emphasis = style;
+            }
             Kind::Link => {
                 let href = attribute(element, "href")?.unwrap_or_default();
                 frame.payload = Payload::Href(resolve_href(
@@ -186,6 +274,20 @@ impl XhtmlParser<'_> {
             _ => {}
         }
         Ok(frame)
+    }
+
+    /// Resolves the safe typographic styles declared by an element's `class`
+    /// and inline `style` attributes.
+    fn element_style(
+        &self,
+        name: &str,
+        element: &BytesStart<'_>,
+    ) -> Result<ClassStyle, EbookError> {
+        let class_attr = attribute(element, "class")?;
+        let style_attr = attribute(element, "style")?;
+        Ok(self
+            .styles
+            .resolve(name, class_attr.as_deref(), style_attr.as_deref()))
     }
 
     /// Counts an element opening inside a `pre` or a `code`, whose markup the
@@ -234,6 +336,9 @@ impl XhtmlParser<'_> {
             return;
         };
         let caption = matches!(frame.kind, Kind::Caption);
+        let span_heading = matches!(frame.kind, Kind::Inline(InlineKind::Span))
+            .then_some(frame.promoted_heading)
+            .flatten();
         let nodes = frame.finish();
         let Some(parent) = self.frames.last_mut() else {
             return;
@@ -241,6 +346,13 @@ impl XhtmlParser<'_> {
         if caption && matches!(parent.kind, Kind::Table) {
             parent.caption = Some(nodes);
         } else {
+            if let Some(level) = span_heading
+                && matches!(parent.kind, Kind::Paragraph)
+                && parent.promoted_heading.is_none()
+                && parent.children.iter().all(is_blank_text)
+            {
+                parent.promoted_heading = Some(level);
+            }
             parent.children.extend(nodes);
         }
     }
@@ -310,6 +422,12 @@ struct Frame {
     skip: usize,
     /// The nodes collected inside the element.
     children: Vec<EpubNode>,
+    /// Heading level implied by this element's (or its sole heading span's)
+    /// CSS font scale.
+    promoted_heading: Option<u8>,
+    /// Safe CSS emphasis (bold, italic, underline, strikethrough) applied to
+    /// `<span>` or `<p>`.
+    emphasis: ClassStyle,
 }
 
 impl Frame {
@@ -323,6 +441,8 @@ impl Frame {
             text: String::new(),
             skip: 0,
             children: Vec::new(),
+            promoted_heading: None,
+            emphasis: ClassStyle::default(),
         }
     }
 
@@ -340,6 +460,8 @@ impl Frame {
             caption,
             text,
             children,
+            promoted_heading,
+            emphasis,
             ..
         } = self;
         let children = tidy(children, kind.trims_edges());
@@ -348,13 +470,29 @@ impl Frame {
             Kind::Heading(level) => vec![EpubNode::Heading {
                 level,
                 id,
-                children,
-            }],
-            Kind::Paragraph => vec![EpubNode::Paragraph {
-                id,
                 align: align_of_payload(&payload),
                 children,
             }],
+            Kind::Paragraph => {
+                let align = align_of_payload(&payload);
+                let children = wrap_emphasis(children, emphasis);
+                if let Some(level) = promoted_heading
+                    && is_heading_sized(&children)
+                {
+                    vec![EpubNode::Heading {
+                        level,
+                        id,
+                        align,
+                        children,
+                    }]
+                } else {
+                    vec![EpubNode::Paragraph {
+                        id,
+                        align,
+                        children,
+                    }]
+                }
+            }
             Kind::Pre => vec![EpubNode::Pre {
                 id,
                 text: preformatted(text),
@@ -369,6 +507,7 @@ impl Frame {
                 id,
                 items: list_items(children),
             }],
+            Kind::Inline(InlineKind::Span) => vec![styled_span(id, children, emphasis)],
             Kind::Inline(kind) => vec![EpubNode::Inline { kind, id, children }],
             Kind::Link => match payload {
                 Payload::Href(href) => vec![EpubNode::Link { href, id, children }],
@@ -450,24 +589,13 @@ fn is_dropped(name: &str) -> bool {
     DROPPED.contains(&name)
 }
 
-/// The alignment a paragraph declares, by attribute or by inline style.
-fn align_of(element: &BytesStart<'_>) -> Result<TextAlign, EbookError> {
+/// The alignment a paragraph or heading declares, by `align` attribute,
+/// inline `style`, or linked stylesheet class.
+fn align_of(element: &BytesStart<'_>, style: ClassStyle) -> Result<TextAlign, EbookError> {
     if let Some(align) = attribute(element, "align")? {
         return Ok(text_align(&align));
     }
-    Ok(
-        attribute(element, "style")?.map_or(TextAlign::Left, |style| {
-            style_align(&style).unwrap_or_default()
-        }),
-    )
-}
-
-/// The alignment a `text-align` declaration names, when a style carries one.
-fn style_align(style: &str) -> Option<TextAlign> {
-    let style = style.to_ascii_lowercase();
-    let (_, declaration) = style.split_once("text-align")?;
-    let (_, value) = declaration.split_once(':')?;
-    Some(text_align(value.split(';').next()?))
+    Ok(style.align.unwrap_or(TextAlign::Left))
 }
 
 /// The alignment a value names, left for everything it does not name.
@@ -478,6 +606,11 @@ fn text_align(value: &str) -> TextAlign {
         "justify" => TextAlign::Justify,
         _ => TextAlign::Left,
     }
+}
+
+/// Whether `node` is whitespace-only text.
+fn is_blank_text(node: &EpubNode) -> bool {
+    matches!(node, EpubNode::Text(text) if text.trim().is_empty())
 }
 
 /// The alignment a closed paragraph carries.

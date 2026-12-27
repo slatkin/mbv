@@ -142,7 +142,9 @@ pub(in crate::app) fn classify_opds_failure(error: &OpdsError) -> ServiceState {
         | OpdsError::Xml { .. }
         | OpdsError::Io(_)
         | OpdsError::InvalidUrl { .. }
-        | OpdsError::Json { .. } => ServiceState::Unavailable,
+        | OpdsError::Json { .. }
+        | OpdsError::Worker { .. }
+        | OpdsError::Cancelled => ServiceState::Unavailable,
     }
 }
 

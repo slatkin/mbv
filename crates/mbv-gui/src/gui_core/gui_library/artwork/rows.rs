@@ -31,11 +31,14 @@ use super::super::list_layout::{GuiListLayout, painted_row_size};
 mod tests;
 
 /// The media kind a row paints when it shows no image (design D4): the kind
-/// icon of the missing and the no-source state.
+/// icon of the missing and the no-source state. A book is its own kind (change
+/// `add-opds-ebook-reader`, design D4), so a book row paints no music or video
+/// icon in place of a cover.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuiRowMediaKind {
     Audio,
     Video,
+    Book,
 }
 
 /// The art one top-level Library row shows (design D4): its row-sized cached

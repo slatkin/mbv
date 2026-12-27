@@ -81,7 +81,6 @@ pub(in crate::gui_core::gui_library::emby_projection) fn resolve(
         // `core_thread::intents`, ahead of every destination's resolver.
         GuiListAct::Choose(..)
         | GuiListAct::Layout(_)
-        | GuiListAct::Search(_)
         | GuiListAct::Toggle(..)
         | GuiListAct::Rename(..)
         | GuiListAct::Reorder(..)

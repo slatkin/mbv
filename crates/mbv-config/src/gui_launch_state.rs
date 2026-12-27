@@ -247,6 +247,10 @@ pub enum GuiLaunchCollectionTarget {
     Shows,
     /// A Movies grouped tree's open top-level row: one section key.
     Movies,
+    /// A Books tree's open letter band and author row: one section key and, in
+    /// `picks`, the open author row's key (change `add-opds-ebook-reader`,
+    /// design D4).
+    Books,
 }
 
 /// The date order a saved feed-based list sorts by.

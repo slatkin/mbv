@@ -5,7 +5,9 @@
 use std::path::{Path, PathBuf};
 
 use mbv_net::mock_http::MockHttp;
-use mbv_opds::{KosyncProgress, KosyncStatus, OpdsClient, koreader_partial_md5};
+use mbv_opds::{
+    KosyncPlace, KosyncProgress, KosyncStatus, OpdsClient, koreader_partial_md5, kosync_place,
+};
 use rstest::rstest;
 
 use super::client::{BASIC_USER_SECRET, authorization_value};
@@ -130,6 +132,26 @@ fn an_unknown_document_has_no_progress() {
         client.get_progress("9e107d9d").expect("the lookup answers"),
         None
     );
+}
+
+/// Contract (change `add-opds-ebook-reader`, design D8; fix for PR #1166): a
+/// record's `progress` token names the place another reader spells in its own
+/// form — a crengine `XPointer`'s document and a page book's page, both counted
+/// from one — and a token this build reads no place from names none, so its
+/// percentage answers for it instead.
+#[test]
+fn a_record_names_the_place_its_token_spells() {
+    assert_eq!(
+        kosync_place("/body/DocFragment[12]/body/p[3]/text().0"),
+        KosyncPlace::Chapter {
+            spine_idx: 11,
+            scroll_fraction: 0.0
+        }
+    );
+    assert_eq!(kosync_place("7"), KosyncPlace::Page(6));
+    assert_eq!(kosync_place("mbv:epub:5:3500"), KosyncPlace::Unnamed);
+    assert_eq!(kosync_place("koreader:chapter-3"), KosyncPlace::Unnamed);
+    assert_eq!(kosync_place(""), KosyncPlace::Unnamed);
 }
 
 #[test]

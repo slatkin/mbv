@@ -322,3 +322,24 @@ pub fn route_reader_key(key: &DomKey, open: bool, keys: &mut ReaderKeys) -> Opti
     keys.route(key);
     Some(KeyOutcome::Handled)
 }
+
+/// The step the reader's pane paints (review fix for PR #1166): the chapter of
+/// an EPUB's reading order, or the page of a PDF's or a CBZ's. A reader that
+/// moves to another one starts it at the top.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ShownStep {
+    /// The chapter of the reading order that shows.
+    Chapter(usize),
+    /// The page of the document's order that shows.
+    Page(usize),
+}
+
+/// The step `position` names, `None` for a record that names neither a chapter
+/// nor a page, which the reader resolves into one before it paints (design D8).
+pub(super) fn shown_step(position: OpdsReadingPosition) -> Option<ShownStep> {
+    match position {
+        OpdsReadingPosition::Chapter { spine_idx, .. } => Some(ShownStep::Chapter(spine_idx)),
+        OpdsReadingPosition::Page { page_idx } => Some(ShownStep::Page(page_idx)),
+        OpdsReadingPosition::Start | OpdsReadingPosition::Fraction { .. } => None,
+    }
+}

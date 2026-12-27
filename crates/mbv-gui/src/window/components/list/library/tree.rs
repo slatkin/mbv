@@ -391,9 +391,14 @@ pub fn LibraryTreeView(section: SectionRef<GuiListFrame>, #[props(default)] drag
     }
     // The frame's open seed (change `tree-accordion-library-roots` design D10):
     // the core's saved collection opens one time once its row is present, and
-    // no frame after that can reopen a collection the user closed.
-    let collection_rows = rows::collections(frame);
-    states.apply_open_seed(&id, &collection_rows, frame.open_seed.as_ref());
+    // no frame after that can reopen a collection the user closed. A seed that
+    // names a nested row — the Books tree's author row — opens its ancestors
+    // with it (change `add-opds-ebook-reader`, design D4).
+    states.apply_open_seed(
+        &id,
+        frame.open_seed.as_ref(),
+        Some(&rows::parent_index(frame)),
+    );
     // When a restored selection lands in the tree (for example a Music album
     // under an artist, or a Shows season under a series), open its expandable
     // ancestors once and arm a one-shot scroll reveal so the highlighted row is

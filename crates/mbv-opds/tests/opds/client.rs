@@ -1,5 +1,5 @@
 //! Contract tests for `OpdsClient`: the Basic Auth header every request
-//! carries, root-feed fetching, status classification, search, cover bytes, and
+//! carries, root-feed fetching, status classification, cover bytes, and
 //! streaming book download. Every request goes over `MockHttp`: no test reaches
 //! a server.
 
@@ -107,22 +107,6 @@ fn a_body_that_is_not_an_atom_feed_is_an_xml_error() {
     let error = client.fetch_root_feed().expect_err("the request fails");
 
     assert_eq!(error_kind(&error), "xml");
-}
-
-#[test]
-fn search_substitutes_the_percent_encoded_query() {
-    let (client, http) = mock_client();
-    http.respond(200, &atom(""));
-    let template = format!("{TEST_URL}/opds/search?q={{searchTerms}}&mode=books");
-
-    let _feed = client
-        .search(&template, "dune messiah & more")
-        .expect("the search feed parses");
-
-    assert!(
-        http.requests()[0]
-            .starts_with("GET /opds/search?q=dune%20messiah%20%26%20more&mode=books HTTP/1.1")
-    );
 }
 
 /// PR #1166 review: every request used to carry the Basic credential, so a
@@ -274,35 +258,29 @@ fn a_book_download_follows_a_redirect() {
     remove_dir(&dir);
 }
 
-/// An `OpenSearch` description whose Atom template is relative to the
-/// description document, the shape an aggregating catalog advertises.
-fn relative_search_description() -> &'static str {
-    r#"<?xml version="1.0" encoding="UTF-8"?>
-<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/">
-  <Url type="application/atom+xml" template="/opds/search?q={searchTerms}&amp;feed=books"/>
-</OpenSearchDescription>"#
-}
-
-/// PR #1166 review: `fetch_search_template` returned the `template` attribute
-/// as written, so a relative template stayed relative, `search` sent it as a
-/// request path, and every search failed with a bad URI.
-#[test]
-fn a_relative_search_template_resolves_against_the_description_url() {
+/// PR #1166 review: [`OpdsClient::follow`] answers a redirect status it does
+/// not follow as the request's own answer, so a download streamed the body a
+/// `300 Multiple Choices` (or any other unhandled 3xx) carried — an HTML page
+/// — into the book cache and published it as the book. A 3xx the client cannot
+/// follow is the request's failure.
+#[rstest]
+#[case::multiple_choices(300)]
+#[case::not_modified(304)]
+#[case::use_proxy(305)]
+fn a_redirect_the_client_does_not_follow_fails_the_download(#[case] status: u16) {
     let (client, http) = mock_client();
-    http.respond(200, relative_search_description());
-    let description = format!("{TEST_URL}/opds/opensearch.xml");
+    http.respond(status, "<html><body>Not a book</body></html>");
+    let dir = temp_dir(&format!("download-unfollowed-{status}"));
+    let dest = dir.join("book.epub");
 
-    let template = client
-        .fetch_search_template(&description)
-        .expect("the description parses");
-    http.respond(200, &atom(""));
-    let _feed = client
-        .search(&template.url_template, "dune")
-        .expect("the search feed parses");
+    let error = client
+        .download_book(&format!("{TEST_URL}/books/1"), &dest)
+        .expect_err("an unfollowed redirect fails the request");
 
-    assert_eq!(
-        template.url_template,
-        format!("{TEST_URL}/opds/search?q={{searchTerms}}&feed=books")
+    assert_eq!(error_kind(&error), "http");
+    assert!(
+        !dest.exists(),
+        "no file is published from a redirect answer"
     );
-    assert!(http.requests()[1].starts_with("GET /opds/search?q=dune&feed=books HTTP/1.1"));
+    remove_dir(&dir);
 }

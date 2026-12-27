@@ -2,12 +2,14 @@
 
 ## Purpose
 
-Defines how the left panel identifies and dispatches Home, Emby, Audiobookshelf, and Feeds behavior without allowing one Service's browse actions to operate on another Service's state.
+Defines how the left panel identifies and dispatches Home, Emby, Audiobookshelf, Subsonic, OPDS, and Feeds behavior without allowing one Service's browse actions to operate on another Service's state.
 
 ## Related
 
 - [ADR 0018: Service-Independent Interactive Architecture](../../../docs/adr/0018-service-independent-interactive-architecture.md)
 - [Service browse dispatch / Browse target](../../../CONTEXT.md#service-browse-dispatch--browse-target)
+- [Subsonic Service](../../../CONTEXT.md#subsonic-service)
+- [OPDS Service](../../../CONTEXT.md#opds-service)
 - [Home view](../../../CONTEXT.md#home-view)
 - [Tab selection](../../../CONTEXT.md#tab-selection)
 - [Podcast](../../../CONTEXT.md#podcast)
@@ -20,20 +22,21 @@ Defines how the left panel identifies and dispatches Home, Emby, Audiobookshelf,
 - [Panel](../../../CONTEXT.md#panel)
 - [context-menu](../context-menu/spec.md)
 - [subsonic-music-library](../subsonic-music-library/spec.md)
+- [opds-service](../opds-service/spec.md)
+- [opds-book-browsing](../opds-book-browsing/spec.md)
 - [inline-library-search](../inline-library-search/spec.md)
 - [gui-client](../gui-client/spec.md)
-- [opds-book-browsing](../opds-book-browsing/spec.md)
 
 ## Requirements
 
 ### Requirement: Left-panel destinations dispatch exhaustively by browse target
 
-Every selected left-panel destination SHALL resolve to exactly one of Home, an Emby library, an Audiobookshelf library, a Subsonic library, or Feeds before destination-specific behavior executes. A destination-specific action SHALL NOT be selected by excluding the other destination kinds.
+Every selected left-panel destination SHALL resolve to exactly one of Home, an Emby library, an Audiobookshelf library, a Subsonic library, OPDS Books, or Feeds before destination-specific behavior executes. A destination-specific action SHALL NOT be selected by excluding the other destination kinds.
 
 #### Scenario: Keyboard input reaches its selected destination
 
 - **WHEN** the library panel has focus and the user invokes a destination-specific keyboard action
-- **THEN** mbv SHALL dispatch the action only to the selected Home, Emby, Audiobookshelf, Subsonic, or Feeds handler
+- **THEN** mbv SHALL dispatch the action only to the selected Home, Emby, Audiobookshelf, Subsonic, OPDS Books, or Feeds handler
 - **THEN** no other destination's cursor, selection, or browse state SHALL change
 
 #### Scenario: Mouse input reaches its selected destination
@@ -66,7 +69,7 @@ An Emby browse operation SHALL receive an explicitly selected Emby library ident
 
 ### Requirement: Mixed tab positions preserve destination identity
 
-Tab navigation SHALL map each visible Home, Emby library, Audiobookshelf library, and Feeds destination to a unique position in the displayed order.
+Tab navigation SHALL map each visible Home, Emby library, Audiobookshelf library, Subsonic library, OPDS Books, and Feeds destination to a unique position in the displayed order.
 
 #### Scenario: User navigates a mixed tab strip
 
@@ -123,11 +126,11 @@ A Service-specific context menu SHALL open only after dispatch resolves a suppor
 
 ### Requirement: Browse models remain Service-specific until explicit playback submission
 
-Emby, Audiobookshelf, Subsonic, and Feed catalog identities and browse state SHALL remain concrete and separate. Shared playback state SHALL be entered only by an explicit supported play or enqueue action that constructs the corresponding Service-native queue item. The Music rows that the shared Music flow reads are projections that name their Service, and are not a shared catalog.
+Emby, Audiobookshelf, Subsonic, OPDS, and Feed catalog identities and browse state SHALL remain concrete and separate. Shared playback state SHALL be entered only by an explicit supported play or enqueue action that constructs the corresponding Service-native queue item. The Music rows that the shared Music flow reads are projections that name their Service, and are not a shared catalog.
 
 #### Scenario: User navigates Service-specific content
 
-- **WHEN** the user navigates, filters, refreshes, or selects in an Emby, Audiobookshelf, Subsonic, or Feeds destination
+- **WHEN** the user navigates, filters, refreshes, or selects in an Emby, Audiobookshelf, Subsonic, OPDS Books, or Feeds destination
 - **THEN** mbv SHALL retain that Service's native browse identity and state
 - **THEN** it SHALL NOT convert the selection into another Service's browse model or a queue item
 
@@ -276,7 +279,7 @@ A Subsonic music folder SHALL be a left-panel destination of its own kind, resol
 - **THEN** mbv selects Home and performs no destination-specific part of the triggering operation
 
 ### Requirement: The OPDS Books catalog is a browse destination
-The OPDS Service SHALL expose one Books browse destination of its own kind, resolved explicitly before any destination-specific behavior runs. Its tab position SHALL follow every Subsonic destination and precede Feeds, and SHALL be unique. Refresh on it SHALL reload the active OPDS feed in place. It SHALL hold concrete OPDS catalog state separate from every playback Service, SHALL NOT construct queue items or submit playback commands, and SHALL NOT open an Emby context menu.
+The OPDS Service SHALL expose one Books browse destination of its own kind, resolved explicitly before any destination-specific behavior runs. Its tab position SHALL follow every Subsonic destination and precede Feeds, and SHALL be unique. Refresh on it SHALL reload the whole OPDS catalog in place. It SHALL hold concrete OPDS catalog state separate from every playback Service, SHALL NOT construct queue items or submit playback commands, and SHALL NOT open an Emby context menu.
 
 #### Scenario: OPDS Books destination is positioned between Subsonic and Feeds
 - **GIVEN** Subsonic, OPDS, and Feeds are all enabled and ready

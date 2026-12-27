@@ -22,6 +22,10 @@ const NAV_PROPERTY: &str = "nav";
 const NAV_TYPE: &str = "type";
 /// The purpose of the `nav` element an EPUB 3 book puts its contents in.
 const TOC_NAV: &str = "toc";
+/// The purpose of the `nav` element an EPUB 3 book puts its landmarks in.
+const LANDMARKS_NAV: &str = "landmarks";
+/// The landmark type marking the start of primary body content.
+const BODYMATTER_TYPE: &str = "bodymatter";
 
 impl EpubBook {
     /// Reads this book's table of contents from the archive `zip_bytes`.
@@ -70,6 +74,59 @@ impl EpubBook {
                     .find(|item| item.media_type == NCX_MEDIA_TYPE)
             });
         ncx.map(|item| (item.href.clone(), Navigation::Ncx))
+    }
+
+    /// The spine index marked as `bodymatter` in an EPUB 3 `landmarks` nav, if
+    /// present and resolving to a spine document.
+    pub(super) fn bodymatter_spine_idx(&self, zip_bytes: &[u8]) -> Option<usize> {
+        let (href, Navigation::Document) = self.navigation()? else {
+            return None;
+        };
+        let xml = utf8(self.read_resource(zip_bytes, &href).ok()?, &href).ok()?;
+        let spine_hrefs = self.spine_hrefs();
+        read_bodymatter(&xml, parent_dir(&href), &spine_hrefs)
+    }
+}
+
+/// Scans an EPUB 3 navigation document for `<nav epub:type="landmarks">` and
+/// returns the spine index of its `<a epub:type="bodymatter">` link, if any.
+fn read_bodymatter(xml: &str, base_dir: &str, spine_hrefs: &[String]) -> Option<usize> {
+    let mut reader = Reader::from_str(xml);
+    reader.config_mut().expand_empty_elements = true;
+    let mut in_landmarks = false;
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(element)) => {
+                let name = element.local_name().into_inner();
+                if name == "nav" {
+                    let declared = attribute(&element, NAV_TYPE).ok().flatten();
+                    in_landmarks = declared.is_some_and(|value| {
+                        value.split_whitespace().any(|token| token == LANDMARKS_NAV)
+                    });
+                } else if in_landmarks && name == "a" {
+                    let declared = attribute(&element, NAV_TYPE).ok().flatten();
+                    let is_body = declared.is_some_and(|value| {
+                        value
+                            .split_whitespace()
+                            .any(|token| token == BODYMATTER_TYPE)
+                    });
+                    if is_body
+                        && let Some(href) = attribute(&element, "href").ok().flatten()
+                        && let EpubHref::Internal { spine_idx, .. } =
+                            resolve_href(&href, base_dir, None, spine_hrefs)
+                    {
+                        return Some(spine_idx);
+                    }
+                }
+            }
+            Ok(Event::End(element)) => {
+                if in_landmarks && element.local_name().into_inner() == "nav" {
+                    in_landmarks = false;
+                }
+            }
+            Ok(Event::Eof) | Err(_) => return None,
+            _ => {}
+        }
     }
 }
 

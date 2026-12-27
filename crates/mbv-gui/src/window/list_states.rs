@@ -54,6 +54,8 @@ mod tests;
 mod selection_seed;
 pub use selection_seed::SelectionSeed;
 
+use selection_seed::open_ancestor;
+
 /// One list's rename draft (design D11): the row whose name is being edited,
 /// and the text the FIELD paints.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -600,27 +602,29 @@ impl ListStates {
     /// `tree-accordion-library-roots` design D10): the core's saved collection
     /// opens in the list the first frame that carries it paints, and no frame
     /// after that one does — an older frame, and a second destination visit,
-    /// cannot reopen a collection the user closed. A seed that names a
-    /// collection not yet in `collections` (for example, a saved Shows group
-    /// while series are still loading) stays unspent until that row lands or
-    /// the user toggles a node.
+    /// cannot reopen a collection the user closed. A seed that names a row not
+    /// yet in `parents` (for example, a saved Shows group while series are still
+    /// loading) stays unspent until that row lands or the user toggles a node.
+    ///
+    /// The seed opens the row it names and every expandable ancestor above it
+    /// (change `add-opds-ebook-reader`, design D4), so a tree whose saved row is
+    /// nested — the Books tree's author row under its band — reopens the path
+    /// the user left open, with the accordion holding at every depth.
     pub fn apply_open_seed(
         &self,
         id: &GuiListId,
-        collections: &[GuiRowKey],
         seed: Option<&GuiRowKey>,
+        parents: Option<&HashMap<GuiRowKey, Option<GuiRowKey>>>,
     ) {
         let Some(seed) = seed else {
             return;
         };
         self.write(id, |state| {
-            if state.seed_spent || (!collections.is_empty() && !collections.contains(seed)) {
+            if state.seed_spent || parents.is_some_and(|parents| !parents.contains_key(seed)) {
                 return;
             }
             state.seed_spent = true;
-            if !state.open.contains(seed) {
-                state.open.push(seed.clone());
-            }
+            open_ancestor(&mut state.open, seed, parents);
         });
     }
 

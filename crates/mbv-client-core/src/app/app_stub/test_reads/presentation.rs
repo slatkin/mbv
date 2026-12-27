@@ -92,32 +92,6 @@ impl App {
         self.feed_tab.pending_results
     }
 
-    /// Whether a queue transfer is staged behind its confirm prompt: the link
-    /// the cancel answer drops.
-    #[cfg(any(test, feature = "test"))]
-    #[must_use]
-    pub fn queue_transfer_is_staged_for_test(&self) -> bool {
-        self.staged_queue_transfer.is_some()
-    }
-
-    /// Hold a staged Hand off to `sess` over `endpoint` with no held link, as
-    /// a connected Hand off confirm re-stages the transfer after the peer
-    /// link died: the shape the copy's own link gate reads.
-    #[cfg(any(test, feature = "test"))]
-    pub fn seed_staged_hand_off_transfer_for_test(
-        &mut self,
-        sess: mbv_emby::SessionInfo,
-        endpoint: mbv_remote_player::DaemonEndpoint,
-    ) {
-        self.staged_queue_transfer = Some(crate::app::state::queue_transfer::StagedQueueTransfer {
-            direction: crate::app::state::queue_transfer::QueueTransferDirection::HandOff,
-            target: mbv_ui_model::panel_targets::SessionTargetKey::Emby(sess.device_name.clone()),
-            sess,
-            endpoint,
-            link: None,
-        });
-    }
-
     /// Hold the staged Hand off the settlement test settles: the local queue's
     /// copy to the peer `name` already started, waiting on the start slot
     /// `start_slot` to be observed playing.

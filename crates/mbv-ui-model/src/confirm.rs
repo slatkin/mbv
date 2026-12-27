@@ -38,13 +38,6 @@ pub enum ConfirmAction {
     /// no server item.
     RemoveOpds,
     RemoveSnapcast,
-    /// queue-handoff-and-take design D1/D2: the user answered the transfer
-    /// prompt that asks before a Hand off replaces a populated peer queue
-    /// (Take is row 8.1). The key names the target the prompt was raised
-    /// for; the staged transfer in the shell state carries the direction and
-    /// any link opened to read the target queue — confirming attaches that
-    /// link, cancelling drops it.
-    ConfirmQueueTransfer(SessionTargetKey),
     /// The session-switch hand-off fork (user decision: switching sessions
     /// must present the hand-off option; without it the prior playback
     /// continues). Enter selects the named Session as the local Owner's

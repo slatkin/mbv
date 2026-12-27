@@ -98,6 +98,7 @@ impl App {
             return;
         }
         self.direct_remote_connected = true;
+        self.pending_emby_auto_reconnect = false;
         // A new restore-able target is held again: a prior explicit leave no
         // longer applies (the `left_remote_this_run` window to the next one).
         self.left_remote_this_run = false;
@@ -149,6 +150,7 @@ impl App {
         self.direct_remote_connected = false;
         self.direct_remote_session_id = None;
         self.active_route = Some(library_name.to_string());
+        self.pending_emby_auto_reconnect = false;
         // A new restore-able target is held again: a prior explicit leave no
         // longer applies (the `left_remote_this_run` window to the next one).
         self.left_remote_this_run = false;

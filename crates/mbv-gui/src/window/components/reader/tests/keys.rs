@@ -19,12 +19,14 @@ use super::super::{
 use super::{book, click, laid_out};
 use crate::window::test_fixture::poll_until_idle;
 
-/// What one harness's reader reported: the closes it asked for and the reports
-/// it handed its sink, in order.
+/// What one harness's reader reported: the closes it asked for, the reports it
+/// handed its sink, and the display preferences it stored, in order.
 #[derive(Debug, Default)]
 struct SeenInner {
     /// Every report the reader handed the harness, in order.
     reports: RefCell<Vec<ProgressReport>>,
+    /// Every preference the reader handed the harness, in order.
+    settings: RefCell<Vec<ReaderSettings>>,
     /// How many times the reader asked to close.
     closes: Cell<u32>,
 }
@@ -42,6 +44,11 @@ impl Seen {
     /// Every report the reader handed the harness, in order.
     fn reports(&self) -> Vec<ProgressReport> {
         self.0.reports.borrow().clone()
+    }
+
+    /// Every preference the reader handed the harness, in order.
+    fn settings(&self) -> Vec<ReaderSettings> {
+        self.0.settings.borrow().clone()
     }
 
     /// How many times the reader asked to close.
@@ -97,6 +104,10 @@ fn Keyed(
     let on_progress = EventHandler::new(move |report: ProgressReport| {
         reported.0.reports.borrow_mut().push(report);
     });
+    let stored = seen.clone();
+    let on_settings = EventHandler::new(move |settings: ReaderSettings| {
+        stored.0.settings.borrow_mut().push(settings);
+    });
     let closed = seen;
     let on_close = EventHandler::new(move |()| {
         closed.0.closes.set(closed.0.closes.get() + 1);
@@ -109,6 +120,7 @@ fn Keyed(
             position,
             on_progress,
             on_close,
+            on_settings,
         }
     }
 }
@@ -169,7 +181,12 @@ impl KeyedReader {
 #[test]
 fn an_escape_request_closes_the_reader() {
     let mut reader = KeyedReader::open();
-
+    let moved = OpdsReadingPosition::chapter(1);
+    let mut keys = reader.keys;
+    reader
+        .doc
+        .vdom
+        .in_runtime(move || keys.write().position = moved);
     reader.request(ReaderRequest::Close);
 
     assert_eq!(reader.seen.closes(), 1, "the reader closed once");
@@ -180,6 +197,24 @@ fn an_escape_request_closes_the_reader() {
         .copied()
         .expect("the close reported the position it left");
     assert_eq!(report.kind, ProgressKind::Close);
+    assert_eq!(report.progress.position, moved);
+}
+
+// Contract (change `add-opds-ebook-reader`, design D8; review fix for PR #1166):
+// a reader that did not move reports nothing on close, so the position the core
+// settled is not written again and a newer one the server holds survives.
+#[test]
+fn a_close_that_did_not_move_reports_nothing() {
+    let mut reader = KeyedReader::open();
+
+    reader.request(ReaderRequest::Close);
+
+    assert_eq!(reader.seen.closes(), 1, "the reader still closes");
+    assert!(
+        reader.seen.reports().is_empty(),
+        "an unmoved reader reports no position: {:?}",
+        reader.seen.reports()
+    );
 }
 
 // Contract 5 and 6 (design D9): a turn a key handler writes into the reader's
@@ -227,4 +262,41 @@ fn the_toolbars_press_moves_the_state_the_keys_move() {
     click(&mut reader.doc, "[data-reader-focus-toggle]");
 
     assert!(reader.keys().focus, "the toolbar's press turned focus on");
+}
+
+// The reading size, theme, fit, and zoom are `[reader]` preferences that outlive
+// the book (design D3): a size press hands the new settings to the window, and a
+// write that changes no preference — focus mode — hands nothing, so the core
+// saves a preference only when the reader has one to save.
+#[test]
+fn a_size_press_reports_the_reader_settings_once() {
+    let mut reader = KeyedReader::open();
+    let mut keys = reader.keys;
+    reader
+        .doc
+        .vdom
+        .in_runtime(move || keys.write().font_step(1));
+    poll_until_idle(&mut reader.doc);
+
+    assert_eq!(
+        reader.seen.settings(),
+        vec![ReaderSettings {
+            epub_font_size_px: 20,
+            ..ReaderSettings::default()
+        }],
+        "the size the reading took, reported once"
+    );
+
+    let mut pressed = reader.keys;
+    reader
+        .doc
+        .vdom
+        .in_runtime(move || pressed.write().toggle_focus());
+    poll_until_idle(&mut reader.doc);
+
+    assert_eq!(
+        reader.seen.settings().len(),
+        1,
+        "focus mode is the reader's own, not a preference"
+    );
 }

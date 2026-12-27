@@ -527,6 +527,11 @@ pub enum LibEvent {
     /// design D3). Both Clients' fetch paths send it, and the GUI's store
     /// owns the terminal failure mark it records.
     FeedHomeVideoSelectionFailed(FeedHomeVideoSelectionFailed),
+    /// One OPDS worker's answer (change `add-opds-ebook-reader`, review fix for
+    /// PR #1166, finding 5): a catalog request, a book download, or a book file
+    /// read that ran off the core thread. The drain fences it by the Service
+    /// setup generation and by the request serial its slot holds.
+    Opds(Box<crate::app::dispatch::opds::worker::OpdsCompletion>),
     Error(String),
 }
 

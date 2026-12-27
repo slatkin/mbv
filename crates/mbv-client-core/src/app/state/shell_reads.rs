@@ -412,54 +412,24 @@ impl App {
         )
     }
 
-    /// The Books destination's browse modes: the OPDS root feed's navigation
-    /// entries, one selector pill each (change `add-opds-ebook-reader`, design
-    /// D4).
-    #[must_use]
-    pub fn opds_browse_modes(&self) -> &[mbv_opds::OpdsNavEntry] {
-        &self.opds_browse.root_entries
-    }
-
-    /// The selected browse mode, as an index into [`Self::opds_browse_modes`].
-    #[must_use]
-    pub fn opds_browse_active_mode(&self) -> usize {
-        self.opds_browse.active_mode_idx
-    }
-
-    /// The title of the feed a Back control restores, or `None` while the
-    /// browse sits at a mode's own root (change `add-opds-ebook-reader`,
-    /// design D4).
-    #[must_use]
-    pub fn opds_browse_back_title(&self) -> Option<&str> {
-        self.opds_browse
-            .breadcrumb
-            .last()
-            .map(|crumb| crumb.title.as_str())
-    }
-
-    /// The feed the Books destination displays.
-    #[must_use]
-    pub fn opds_browse_feed(&self) -> Option<&mbv_opds::OpdsFeed> {
-        self.opds_browse.current_feed.as_ref()
-    }
-
-    /// The book the Books destination picked, by its stable entry id.
-    #[must_use]
-    pub fn opds_browse_selected(&self) -> Option<&str> {
-        self.opds_browse.selected.as_deref()
-    }
-
-    /// Pick the book with the stable entry id `id` in the displayed feed
-    /// (change `add-opds-ebook-reader`, design D4). An id the feed does not
-    /// hold picks nothing, so a stale frame's row never becomes the pick.
+    /// Pick the book with the stable catalog id `id` (change
+    /// `add-opds-ebook-reader`, design D4). An id the catalog does not hold
+    /// picks nothing, so a stale frame's row never becomes the pick.
     pub fn opds_select_book(&mut self, id: &str) {
-        let held = self
-            .opds_browse
-            .current_feed
-            .as_ref()
-            .is_some_and(|feed| feed.books.iter().any(|book| book.id == id));
-        if held {
-            self.opds_browse.selected = Some(id.to_owned());
+        if self.opds_catalog.book(id).is_some() {
+            self.opds_catalog.selected = Some(id.to_owned());
+        }
+    }
+
+    /// Restore the launch file's book pick (change `add-opds-ebook-reader`,
+    /// review fix for PR #1166, finding 1): the pick is held even while the walk
+    /// has landed no page that holds its book, so a start that restores before
+    /// its catalog does not lose it, and the tree and the Hero fill with the
+    /// page that lands it. A pick the session already made wins, and the walk's
+    /// own end drops a pick the catalog turned out not to hold.
+    pub fn opds_restore_book_pick(&mut self, id: &str) {
+        if self.opds_catalog.selected.is_none() {
+            self.opds_catalog.selected = Some(id.to_owned());
         }
     }
 

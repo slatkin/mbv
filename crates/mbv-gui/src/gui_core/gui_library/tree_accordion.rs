@@ -38,6 +38,16 @@ impl AccordionTree for MoviesTree {
     const SECTION_PREFIX: &'static str = "movies-section:";
 }
 
+/// The Books tree's sections (change `add-opds-ebook-reader`, design D4): its
+/// letter bands group the catalog's authors the way the Shows and Movies bands
+/// group their series and films.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BooksTree;
+
+impl AccordionTree for BooksTree {
+    const SECTION_PREFIX: &'static str = "books-section:";
+}
+
 /// One three-letter group (`A-C`..`Y-Z`) or `#` of the tree `T` holds (design
 /// D1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

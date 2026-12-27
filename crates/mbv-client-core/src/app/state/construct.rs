@@ -125,7 +125,7 @@ impl App {
             tv_upcoming_fetches: std::collections::HashMap::new(),
             audiobookshelf_browse: Vec::new(),
             audiobookshelf_book_browse: Vec::new(),
-            opds_browse: crate::app::state::opds_browse::OpdsBrowseState::default(),
+            opds_catalog: crate::app::state::opds_catalog::OpdsCatalogState::default(),
             opds_library: crate::app::state::opds_library::OpdsLibraryState::default(),
             player: init.player,
             mpris: None,
@@ -192,7 +192,6 @@ impl App {
             pending_queue_surface_reset: false,
             last_queue_projection: None,
             pending_queue_transfer: None,
-            staged_queue_transfer: None,
             next_up_item: None,
             // #361: read the new prefs key, falling back to the pre-#361 one
             // for one release. `power_focus`/`power_left_tab`/`power_left_width`
@@ -281,6 +280,7 @@ impl App {
             focus_window_request: None,
             active_route: None,
             left_remote_this_run: false,
+            pending_emby_auto_reconnect: false,
             library_route_cache: std::collections::HashMap::new(),
             force_clear: false,
             prefix_armed: false,

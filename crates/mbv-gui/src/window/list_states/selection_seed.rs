@@ -137,7 +137,7 @@ impl ListStates {
 
 /// Open `ancestor` in `open`, closing any siblings that share its parent in
 /// `parents` so the accordion invariant holds at every depth.
-fn open_ancestor(
+pub(super) fn open_ancestor(
     open: &mut Vec<GuiRowKey>,
     ancestor: &GuiRowKey,
     parents: Option<&HashMap<GuiRowKey, Option<GuiRowKey>>>,

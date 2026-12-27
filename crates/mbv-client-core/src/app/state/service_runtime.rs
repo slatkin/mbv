@@ -260,6 +260,13 @@ pub(in crate::app) struct OpdsRuntime {
     /// failed attempt reports [`KosyncStatus::Unavailable`], because no
     /// committed connection is left to sync against.
     pub(in crate::app) kosync: KosyncStatus,
+    /// The fetch worker seam (change `add-opds-ebook-reader`, review fix for PR
+    /// #1166, finding 5), whose shape is
+    /// [`OpdsWorker`](crate::app::dispatch::opds::worker::OpdsWorker): every
+    /// catalog request and every book file runs off the core thread, and its one
+    /// completion lands on the Client's tick. Production spawns the thread; a
+    /// test answers the job at once, so no test starts one or waits for one.
+    pub(in crate::app) worker: crate::app::dispatch::opds::worker::OpdsWorker,
 }
 
 impl OpdsRuntime {
@@ -275,6 +282,7 @@ impl OpdsRuntime {
         Self {
             gate: SetupGate::with_credential(configured, credential_present),
             kosync: KosyncStatus::Unavailable,
+            worker: Box::new(crate::app::dispatch::opds::worker::spawn_opds_job),
         }
     }
 
@@ -327,7 +335,7 @@ impl OpdsRuntime {
 
 /// `Debug` is hand-written because [`OpdsClient`] holds a TLS agent the derive
 /// cannot print; the state, the generation, and whether a client is committed
-/// are the useful summary.
+/// are the useful summary. The worker seam is a closure, which prints as noise.
 impl std::fmt::Debug for OpdsRuntime {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("OpdsRuntime")
@@ -335,6 +343,7 @@ impl std::fmt::Debug for OpdsRuntime {
             .field("generation", &self.gate.generation())
             .field("client_committed", &self.gate.committed.is_some())
             .field("kosync", &self.kosync)
+            .field("worker", &"<opds fetch seam>")
             .finish()
     }
 }

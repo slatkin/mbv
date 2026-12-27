@@ -48,6 +48,10 @@ impl GuiCore {
         // design D5, spec `gui-navigation-rail`, "Pins persist").
         self.gui.rail_pins.clear();
         self.gui.movies_open.clear();
+        // The Books tree closes with them (change `add-opds-ebook-reader`,
+        // design D4): its band and its author row go the way the other trees'
+        // sections do.
+        self.gui.opds_open.clear();
         self.gui.tv_shows.clear();
         self.gui.emby_libs.clear();
         self.gui.abs_libs.clear();

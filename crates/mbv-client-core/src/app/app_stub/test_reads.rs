@@ -30,6 +30,12 @@ mod audio_output;
 /// within its line ceiling.
 mod audiobookshelf;
 
+/// The OPDS Service's test seeds and its worker seam (change
+/// `add-opds-ebook-reader`, review fix for PR #1166, finding 5) live in their
+/// own child module so `home` keeps within its line ceiling.
+#[cfg(any(test, feature = "test"))]
+mod opds;
+
 /// The music Workspace's artist-catalogue fixture (`split-tui-gui-clients`
 /// design D4b rule 5) lives in its own child module for the same reason.
 mod artists;

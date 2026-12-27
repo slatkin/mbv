@@ -84,7 +84,7 @@ impl GridHeights {
     pub fn art_height(self, media: GuiRowMediaKind) -> f32 {
         match media {
             GuiRowMediaKind::Video => self.tile_width * VIDEO_ART_RATIO,
-            GuiRowMediaKind::Audio => self.tile_width,
+            GuiRowMediaKind::Audio | GuiRowMediaKind::Book => self.tile_width,
         }
     }
 }

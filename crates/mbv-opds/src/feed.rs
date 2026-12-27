@@ -1,7 +1,5 @@
 //! OPDS 1.2 Atom catalog parsing: navigation entries, acquisition entries,
-//! the `rel="next"` page link, the `rel="search"` search link, cover links,
-//! relative href resolution, and the `OpenSearch` description that resolves a
-//! search template.
+//! the `rel="next"` page link, cover links, and relative href resolution.
 
 use quick_xml::XmlVersion;
 use quick_xml::escape::resolve_predefined_entity;
@@ -19,9 +17,6 @@ const COVER_REL: &str = "http://opds-spec.org/image";
 const THUMBNAIL_REL: &str = "http://opds-spec.org/image/thumbnail";
 /// The `rel` of the pagination link to the next page of a feed.
 const NEXT_REL: &str = "next";
-/// The `rel` of the search link, either a URI template or an `OpenSearch`
-/// description.
-const SEARCH_REL: &str = "search";
 /// The `rel` of the navigation link to a child catalog.
 const SUBSECTION_REL: &str = "subsection";
 /// The media type every OPDS catalog link declares, with or without a
@@ -85,8 +80,6 @@ pub struct OpdsFeed {
     pub books: Vec<OpdsBook>,
     /// The absolute URL of the next page, from the `rel="next"` link.
     pub next_href: Option<String>,
-    /// The absolute URL of the search document, from the `rel="search"` link.
-    pub search_href: Option<String>,
 }
 
 /// The ebook formats a reader can open, ordered by preference.
@@ -142,14 +135,6 @@ impl BookFormat {
     }
 }
 
-/// An `OpenSearch` 1.1 description's Atom search template.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OpenSearchTemplate {
-    /// The `template` attribute of the Atom `Url` element: a URI template
-    /// carrying `{searchTerms}`.
-    pub url_template: String,
-}
-
 /// Parses one OPDS 1.2 Atom document.
 ///
 /// Every href the document carries is resolved against `feed_url`, so the
@@ -164,48 +149,6 @@ pub fn parse_feed(xml: &str, feed_url: &str) -> Result<OpdsFeed, OpdsError> {
     let mut parser = FeedParser::new(HrefBase::parse(feed_url)?);
     parser.read(xml)?;
     Ok(parser.feed)
-}
-
-/// Parses the Atom `Url` template out of an `OpenSearch` 1.1 description.
-///
-/// # Errors
-///
-/// Returns [`OpdsError::Xml`] when the document is not well-formed XML or
-/// declares no Atom `Url` element with a `template`.
-pub fn parse_opensearch_template(xml: &str) -> Result<OpenSearchTemplate, OpdsError> {
-    let mut reader = Reader::from_str(xml);
-    reader.config_mut().expand_empty_elements = true;
-    loop {
-        let event = reader
-            .read_event()
-            .map_err(|error| OpdsError::xml(error.to_string()))?;
-        match event {
-            Event::Start(element) => {
-                let name = element.local_name();
-                if name.as_ref().eq_ignore_ascii_case("url")
-                    && let Some(url_template) = atom_template(&element)?
-                {
-                    return Ok(OpenSearchTemplate { url_template });
-                }
-            }
-            Event::Eof => break,
-            _ => {}
-        }
-    }
-    Err(OpdsError::xml(
-        "the OpenSearch description has no Atom URL template",
-    ))
-}
-
-/// The `template` of an `OpenSearch` `Url` element that advertises an Atom feed.
-fn atom_template(element: &BytesStart<'_>) -> Result<Option<String>, OpdsError> {
-    let Some(mime_type) = attribute(element, "type")? else {
-        return Ok(None);
-    };
-    if !mime_type.trim().to_ascii_lowercase().starts_with(ATOM_TYPE) {
-        return Ok(None);
-    }
-    attribute(element, "template")
 }
 
 /// The element text an Atom entry carries, and where it belongs.
@@ -435,8 +378,7 @@ impl FeedParser {
         }
     }
 
-    /// Reads one `<link>`: an entry link, or the feed's pagination or search
-    /// link.
+    /// Reads one `<link>`: an entry link, or the feed's pagination link.
     fn link(&mut self, element: &BytesStart<'_>) -> Result<(), OpdsError> {
         if self.in_source {
             return Ok(());
@@ -461,10 +403,8 @@ impl FeedParser {
             });
             return Ok(());
         }
-        match rel.as_deref() {
-            Some(NEXT_REL) => self.feed.next_href = Some(href),
-            Some(SEARCH_REL) => self.feed.search_href = Some(href),
-            _ => {}
+        if rel.as_deref() == Some(NEXT_REL) {
+            self.feed.next_href = Some(href);
         }
         Ok(())
     }

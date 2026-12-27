@@ -1,14 +1,13 @@
-//! Contract tests for the OPDS 1.2 Atom parser and the `OpenSearch` template
-//! parser. Every fixture is synthetic XML: no test reaches a server.
+//! Contract tests for the OPDS 1.2 Atom parser. Every fixture is synthetic XML:
+//! no test reaches a server.
 
-use mbv_opds::{
-    BookFormat, OpdsAcquisitionLink, OpdsBook, OpdsError, parse_feed, parse_opensearch_template,
-};
+use mbv_opds::{BookFormat, OpdsAcquisitionLink, OpdsBook, OpdsError, parse_feed};
 use rstest::rstest;
 
 mod opds {
     use super::*;
 
+    mod all_books;
     mod cache;
     mod client;
     mod kosync;
@@ -60,13 +59,12 @@ fn navigation_feed_with_href(href: &str) -> String {
 }
 
 /// An acquisition feed: one fully described book offering PDF, an unsupported
-/// MOBI, CBZ, and EPUB, plus the feed's pagination and search links.
+/// MOBI, CBZ, and EPUB, plus the feed's pagination link.
 fn acquisition_feed() -> String {
     atom(
         r#"  <id>urn:uuid:new</id>
   <title>New arrivals</title>
   <link rel="next" href="page/2"/>
-  <link rel="search" type="application/atom+xml" href="opensearch.xml"/>
   <entry>
     <id>urn:uuid:book-1</id>
     <title>Deep Work</title>
@@ -103,18 +101,6 @@ fn content_only_feed() -> String {
     <link rel="http://opds-spec.org/acquisition" type="application/pdf" href="books/2.pdf"/>
   </entry>"#,
     )
-}
-
-/// An `OpenSearch` description whose first `Url` is HTML and whose second is the
-/// Atom template mbv searches with.
-fn opensearch_description() -> &'static str {
-    r#"<?xml version="1.0" encoding="UTF-8"?>
-<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/">
-  <ShortName>Catalog</ShortName>
-  <Description>Search the catalog</Description>
-  <Url type="text/html" template="https://catalog.example.org/opds/search?q={searchTerms}"/>
-  <Url type="application/atom+xml" template="https://catalog.example.org/opds/search?q={searchTerms}&amp;feed=books"/>
-</OpenSearchDescription>"#
 }
 
 /// An acquisition feed whose book writes its title and summary as CDATA, the
@@ -316,16 +302,6 @@ fn pagination_next_link_resolves() {
     );
 }
 
-#[test]
-fn search_link_resolves() {
-    let feed = parse_feed(&acquisition_feed(), FEED_URL).unwrap();
-
-    assert_eq!(
-        feed.search_href.as_deref(),
-        Some("https://catalog.example.org/opds/opensearch.xml")
-    );
-}
-
 #[rstest]
 #[case("shelf/next.xml", "https://catalog.example.org/opds/shelf/next.xml")]
 #[case("./here.xml", "https://catalog.example.org/opds/here.xml")]
@@ -338,29 +314,6 @@ fn relative_hrefs_resolve_against_the_feed_url(#[case] href: &str, #[case] expec
     let feed = parse_feed(&navigation_feed_with_href(href), FEED_URL).unwrap();
 
     assert_eq!(feed.nav_entries[0].href, expected);
-}
-
-#[test]
-fn opensearch_template_parses() {
-    let template = parse_opensearch_template(opensearch_description()).unwrap();
-
-    assert_eq!(
-        template.url_template,
-        "https://catalog.example.org/opds/search?q={searchTerms}&feed=books"
-    );
-}
-
-#[test]
-fn opensearch_description_without_an_atom_template_is_an_xml_error() {
-    let description = r#"<?xml version="1.0"?>
-<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/">
-  <Url type="text/html" template="https://catalog.example.org/search?q={searchTerms}"/>
-</OpenSearchDescription>"#;
-
-    assert!(matches!(
-        parse_opensearch_template(description),
-        Err(OpdsError::Xml { .. })
-    ));
 }
 
 #[rstest]
@@ -472,6 +425,8 @@ fn error_kind(error: &OpdsError) -> &'static str {
         OpdsError::Io(_) => "io",
         OpdsError::InvalidUrl { .. } => "invalid url",
         OpdsError::Json { .. } => "json",
+        OpdsError::Worker { .. } => "worker",
+        OpdsError::Cancelled => "cancelled",
     }
 }
 

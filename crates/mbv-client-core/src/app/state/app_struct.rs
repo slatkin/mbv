@@ -85,11 +85,11 @@ pub struct App {
         Vec<mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseState>,
     pub(in crate::app) audiobookshelf_book_browse:
         Vec<mbv_ui_model::audiobookshelf_browse::AudiobookshelfBookBrowseState>,
-    /// The Books destination's OPDS browse session (change
-    /// `add-opds-ebook-reader`, design D4): its root-derived modes, the
-    /// breadcrumb trail, the feed on display, and its inline search. A setup
-    /// replacement or a removal clears it.
-    pub(in crate::app) opds_browse: crate::app::state::opds_browse::OpdsBrowseState,
+    /// The Books destination's OPDS catalog (change `add-opds-ebook-reader`,
+    /// design D4): the whole catalog the tree groups by letter and author, the
+    /// page walk that fills it, and the picked book. A setup replacement or a
+    /// removal clears it.
+    pub(in crate::app) opds_catalog: crate::app::state::opds_catalog::OpdsCatalogState,
     /// The OPDS Service's local reading state (change `add-opds-ebook-reader`,
     /// design D4, D8): the downloaded books, the recorded positions, and the
     /// `KOSync` uploads waiting on their idle timer. Both stores open on first
@@ -291,13 +291,6 @@ pub struct App {
     /// settled in the tick phase that adopts owner snapshots.
     pub(in crate::app) pending_queue_transfer:
         Option<crate::app::state::queue_transfer::PendingQueueTransfer>,
-    /// The queue transfer staged for its confirmation prompt
-    /// (queue-handoff-and-take design D1): the resolved target plus, when the
-    /// target link was not the current attachment, the link opened to read
-    /// the target's queue. Confirm attaches that link; cancel drops it.
-    /// `None` when nothing is staged.
-    pub(in crate::app) staged_queue_transfer:
-        Option<crate::app::state::queue_transfer::StagedQueueTransfer>,
     pub(in crate::app) next_up_item: Option<EmbyItem>,
     // Main UI scalars.
     // reuses shared self.libs.
@@ -499,6 +492,8 @@ pub struct App {
     /// restore, a mid-run daemon death -- must not erase the record
     /// another Client saved.
     pub(in crate::app) left_remote_this_run: bool,
+    /// Deferred launch `DirectSession` auto-reconnect waiting for async Emby startup.
+    pub(in crate::app) pending_emby_auto_reconnect: bool,
     /// Per-item cache of ancestor-lookup library-route resolution for
     /// cross-library aggregate views (Continue Watching/Next Up,
     /// Favorites), keyed by item id. `Some(name)` = resolved to that

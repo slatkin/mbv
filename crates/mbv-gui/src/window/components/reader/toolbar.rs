@@ -11,7 +11,7 @@ use mbv_config::{PageFitMode, ReaderTheme};
 
 use crate::window::components::control::pill::{Pill, PillTone};
 
-use super::clamped_zoom;
+use super::{ChapterTurn, clamped_zoom};
 
 /// What the toolbar paints.
 #[derive(Debug, Clone, PartialEq)]
@@ -60,7 +60,9 @@ pub(super) enum FormatControls {
 /// The presses the toolbar reports, one handler per control.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct ToolbarPresses {
-    /// The way back to the Books destination.
+    /// Switch back to the book library without closing the open book.
+    pub(super) library: EventHandler<()>,
+    /// Close the open book and return to the book library.
     pub(super) close: EventHandler<()>,
     /// The contents drawer's toggle.
     pub(super) contents: EventHandler<()>,
@@ -70,6 +72,8 @@ pub(super) struct ToolbarPresses {
     pub(super) font: EventHandler<i8>,
     /// The theme cycle.
     pub(super) theme: EventHandler<()>,
+    /// The chapter turn.
+    pub(super) chapter: EventHandler<ChapterTurn>,
     /// The page turn: `-1` back, `1` forward.
     pub(super) page: EventHandler<i8>,
     /// The fit a fit control names.
@@ -78,12 +82,19 @@ pub(super) struct ToolbarPresses {
     pub(super) zoom: EventHandler<i8>,
 }
 
-/// The toolbar: the bar the reader holds above its page.
+/// The toolbar: the bar the reader holds above its page, with tab pills to
+/// switch between the book library and the open book plus a close control.
 pub(super) fn toolbar(view: &ToolbarView, presses: &ToolbarPresses) -> Element {
     let title = view.title.clone();
     let place = view.place.clone();
     let percent = view.percent;
-    let close = pill("Back", "data-reader-close", presses.close);
+    let library = toned_pill(
+        "Library",
+        PillTone::Raised,
+        "data-reader-library",
+        presses.library,
+    );
+    let reading = active_tab_pill("Reading", "data-reader-reading");
     let controls = format_controls(view, presses);
     let contents = (view.contents > 0).then(|| {
         let label = if view.contents_open {
@@ -94,15 +105,27 @@ pub(super) fn toolbar(view: &ToolbarView, presses: &ToolbarPresses) -> Element {
         pill(label, "data-reader-toc-toggle", presses.contents)
     });
     let focus = if view.focus {
-        pill("Focus On", "data-reader-focus-toggle", presses.focus)
+        toned_pill(
+            "Focus On",
+            PillTone::Accent,
+            "data-reader-focus-toggle",
+            presses.focus,
+        )
     } else {
         pill("Focus", "data-reader-focus-toggle", presses.focus)
     };
+    let close = toned_pill(
+        "Close",
+        PillTone::Raised,
+        "data-reader-close",
+        presses.close,
+    );
     rsx! {
         div {
             class: "reader-toolbar",
             "data-reader-toolbar": "",
-            {close}
+            {library}
+            {reading}
             div {
                 class: "flex min-w-0 flex-1 flex-col",
                 p {
@@ -119,6 +142,43 @@ pub(super) fn toolbar(view: &ToolbarView, presses: &ToolbarPresses) -> Element {
             {controls}
             {contents}
             {focus}
+            {close}
+        }
+    }
+}
+
+/// The matching tab bar painted above the book library while a book is open and
+/// parked, so the user can flip straight back into the open book or close it.
+pub(crate) fn parked_book_bar(
+    title: &str,
+    on_resume: Callback<()>,
+    on_close: Callback<()>,
+) -> Element {
+    let library = active_tab_pill("Library", "data-reader-library");
+    let resume = rsx! {
+        Pill {
+            label: title.to_owned(),
+            tone: PillTone::Raised,
+            press: Some(on_resume),
+            attrs: vec![Attribute::new("data-reader-resume", "", None, false)],
+        }
+    };
+    let close = rsx! {
+        Pill {
+            label: "Close".to_owned(),
+            tone: PillTone::Neutral,
+            press: Some(on_close),
+            attrs: vec![Attribute::new("data-reader-parked-close", "", None, false)],
+        }
+    };
+    rsx! {
+        div {
+            class: "reader-toolbar reader-theme-default",
+            "data-reader-parked-bar": "",
+            {library}
+            {resume}
+            div { class: "flex-1" }
+            {close}
         }
     }
 }
@@ -127,10 +187,22 @@ pub(super) fn toolbar(view: &ToolbarView, presses: &ToolbarPresses) -> Element {
 fn format_controls(view: &ToolbarView, presses: &ToolbarPresses) -> Element {
     match view.controls {
         FormatControls::EpubMedia { font_px, theme } => {
+            let previous = pill(
+                "Prev",
+                "data-reader-chapter-prev",
+                turn(presses.chapter, ChapterTurn::Previous),
+            );
+            let next = pill(
+                "Next",
+                "data-reader-chapter-next",
+                turn(presses.chapter, ChapterTurn::Next),
+            );
             let smaller = pill("A-", "data-reader-font-down", step(presses.font, -1));
             let larger = pill("A+", "data-reader-font-up", step(presses.font, 1));
             let theme = pill(theme_label(theme), "data-reader-theme", presses.theme);
             rsx! {
+                {previous}
+                {next}
                 {smaller}
                 span {
                     "data-reader-font-size": "{font_px}",
@@ -204,11 +276,36 @@ fn fit_pill(fit: PageFitMode, active: PageFitMode, press: EventHandler<PageFitMo
 
 /// One pill that reports a press with no argument.
 fn pill(label: &str, marker: &'static str, press: EventHandler<()>) -> Element {
+    toned_pill(label, PillTone::Neutral, marker, press)
+}
+
+/// One pressable pill painted with an explicit tone.
+fn toned_pill(
+    label: &str,
+    tone: PillTone,
+    marker: &'static str,
+    press: EventHandler<()>,
+) -> Element {
     rsx! {
         Pill {
             label: label.to_owned(),
+            tone,
             press: Some(Callback::new(move |()| press.call(()))),
             attrs: vec![Attribute::new(marker, "", None, false)],
+        }
+    }
+}
+
+/// The active tab pill in the Library / Reading switcher.
+fn active_tab_pill(label: &str, marker: &'static str) -> Element {
+    rsx! {
+        Pill {
+            label: label.to_owned(),
+            tone: PillTone::Accent,
+            attrs: vec![
+                Attribute::new(marker, "", None, false),
+                Attribute::new("data-reader-active", "", None, false),
+            ],
         }
     }
 }
@@ -216,6 +313,11 @@ fn pill(label: &str, marker: &'static str, press: EventHandler<()>) -> Element {
 /// A pill's press of `step`, folded into the handler the toolbar reports.
 fn step(press: EventHandler<i8>, step: i8) -> EventHandler<()> {
     EventHandler::new(move |()| press.call(step))
+}
+
+/// A pill's press of `turn`, folded into the handler the toolbar reports.
+fn turn(press: EventHandler<ChapterTurn>, turn: ChapterTurn) -> EventHandler<()> {
+    EventHandler::new(move |()| press.call(turn))
 }
 
 /// The theme cycle's label: the theme the reader paints.

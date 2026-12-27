@@ -493,7 +493,7 @@ A valid candidate SHALL be saved to `[keys]` at once and SHALL fire its action i
 
 ### Requirement: Playlists offers the playlist actions
 
-The Playlists screen SHALL list the saved Emby playlists and SHALL let the user open a playlist to its items, play, shuffle, or add a playlist or one item, rename and delete a playlist, and refresh. A play that replaces a populated queue SHALL ask first. A delete SHALL ask for confirmation.
+The Playlists screen SHALL list the saved Emby playlists and SHALL let the user open a playlist to its items, play, shuffle, or add a playlist or one item, rename and delete a playlist, and refresh. A play that replaces a populated queue SHALL run without a confirmation prompt. A delete SHALL ask for confirmation.
 
 #### Scenario: Playing a playlist
 

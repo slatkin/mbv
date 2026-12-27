@@ -29,6 +29,13 @@ pub enum OpdsError {
     InvalidUrl { url: String },
     /// A JSON body was malformed.
     Json { detail: String },
+    /// The worker running a request stopped without answering it: its job
+    /// panicked, or no thread could be started for it.
+    Worker { detail: String },
+    /// The Service that asked for this work was replaced or removed while it
+    /// ran, so its answer would land in a catalog, a cache, or a secret that no
+    /// longer exists.
+    Cancelled,
 }
 
 impl OpdsError {
@@ -59,6 +66,10 @@ impl fmt::Display for OpdsError {
             Self::Io(source) => write!(f, "OPDS storage failed: {source}"),
             Self::InvalidUrl { url } => write!(f, "invalid OPDS URL: {url}"),
             Self::Json { detail } => write!(f, "invalid OPDS JSON: {detail}"),
+            Self::Worker { detail } => {
+                write!(f, "the OPDS worker stopped without answering: {detail}")
+            }
+            Self::Cancelled => write!(f, "the OPDS Service that asked for this is gone"),
         }
     }
 }

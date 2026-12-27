@@ -26,6 +26,7 @@ impl Default for UiConfig {
 }
 
 pub mod audiobookshelf_browse;
+pub mod author_group;
 pub mod browse;
 pub mod confirm;
 pub mod context_menu;

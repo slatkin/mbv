@@ -145,6 +145,7 @@ fn remote_app_without_service_setup_opens_services_settings() {
         &mbv_remote_player::DaemonEndpoint::Tcp("127.0.0.1:0".parse().unwrap()),
         crate::app::config::Config::default(),
         mbv_images::ImageDecode::Pixels,
+        crate::app::state::client_capabilities::ClientCapabilities::empty(),
     );
 
     assert_eq!(

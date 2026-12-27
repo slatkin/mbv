@@ -376,6 +376,10 @@ impl App {
                     .sessions
                     .iter()
                     .any(|session| &session.id == id && &session.device_id == device_id),
+                (Some(mbv_ctrl::OutputState::Local) | None, SessionTargetKey::Emby(id)) => {
+                    self.direct_remote_connected
+                        && self.direct_remote_session_id.as_deref() == Some(id.as_str())
+                }
                 _ => false,
             };
             let is_direct_peer = match target {

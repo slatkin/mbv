@@ -25,17 +25,19 @@ use mbv_config::{
     MAX_EPUB_FONT_SIZE_PX, MAX_PAGE_ZOOM_PERCENT, MIN_EPUB_FONT_SIZE_PX, MIN_PAGE_ZOOM_PERCENT,
     PageFitMode, ReaderSettings, ReaderTheme,
 };
-use mbv_ebook::EpubTocEntry;
 use num_traits::ToPrimitive as _;
 
 use crate::window::input::f32_from_f64;
+use crate::window::resize::LIBRARY_HERO_RANGE;
 
 mod chapter;
 mod document;
 mod epub_view;
 mod keys;
+mod landing;
 mod page_view;
 mod progress;
+mod settings;
 mod toc_drawer;
 mod toolbar;
 
@@ -46,14 +48,20 @@ pub use document::EpubDocument;
 pub use keys::{ReaderKeys, ReaderLayout, ReaderRequest, ScrollStep, route_reader_key};
 pub use mbv_client_core::OpdsReadingPosition;
 pub use page_view::{PageBlock, PageDocument, PageSize};
+pub(crate) use progress::open_position;
 pub use progress::{
     PROGRESS_IDLE, ProgressDebounce, ProgressKind, ProgressReport, ReadingProgress,
 };
 pub use toc_drawer::{TocEntry, TocTarget};
+pub(crate) use toolbar::parked_book_bar;
 
 use chapter::ChapterCache;
 use epub_view::EpubJump;
-use progress::{epub_percentage, page_percentage};
+use keys::{ShownStep, shown_step};
+use landing::{scroll_to_top, use_landing};
+use progress::{live_position, progress_of};
+use settings::use_settings_sink;
+use toc_drawer::epub_toc;
 use toolbar::{FormatControls, ToolbarPresses, ToolbarView};
 
 /// How far one press of the reading size's control moves it, in CSS pixels.
@@ -83,6 +91,32 @@ impl ReaderBook {
         match self {
             Self::Epub(book) => book.title(),
             Self::Pages(book) => book.title(),
+        }
+    }
+
+    /// The authors the book declares, empty for formats without package
+    /// metadata.
+    #[must_use]
+    pub fn authors(&self) -> &[String] {
+        match self {
+            Self::Epub(book) => book.authors(),
+            Self::Pages(_) => &[],
+        }
+    }
+
+    /// The `mbv-book://` URL of the book's cover image, when available.
+    #[must_use]
+    pub fn cover_url(&self, session_id: u64) -> Option<String> {
+        if session_id == 0 {
+            return None;
+        }
+        match self {
+            Self::Epub(book) => book
+                .cover_path()
+                .map(|path| crate::book::resource_url(session_id, path)),
+            Self::Pages(book) => {
+                (book.page_count() > 0).then(|| crate::book::page_url(session_id, 0, 10_000))
+            }
         }
     }
 
@@ -146,10 +180,11 @@ impl ReaderBook {
                     spine_idx,
                     scroll_fraction,
                 },
-            ) => epub_percentage(book.spine_bytes(), spine_idx, scroll_fraction),
+            ) => progress::epub_percentage(book.spine_bytes(), spine_idx, scroll_fraction),
             (Self::Pages(book), OpdsReadingPosition::Page { page_idx }) => {
-                page_percentage(page_idx, book.page_count())
+                progress::page_percentage(page_idx, book.page_count())
             }
+            (_, OpdsReadingPosition::Fraction { fraction }) => fraction,
             _ => 0.0,
         }
     }
@@ -219,10 +254,16 @@ pub struct ReaderProps {
     /// Whether focus mode is on (design D7).
     #[props(default)]
     pub focus_mode: bool,
+    /// The width of the Library Hero pane mirrored by the Contents sidebar.
+    #[props(default = LIBRARY_HERO_RANGE.default)]
+    pub hero_width: f32,
     /// Every position the reader reaches, and why it moved (design D8). The
     /// window's own reporter debounces it onto a `KOSync` upload.
     #[props(default)]
     pub on_progress: Option<EventHandler<ProgressReport>>,
+    /// Switch back to the book library without closing the open book.
+    #[props(default)]
+    pub on_library: Option<EventHandler<()>>,
     /// The way back to the Books destination (design D7).
     #[props(default)]
     pub on_close: Option<EventHandler<()>>,
@@ -230,42 +271,11 @@ pub struct ReaderProps {
     /// (design D7).
     #[props(default)]
     pub on_focus: Option<EventHandler<bool>>,
-}
-
-/// The flattened contents of an EPUB's declared tree, indented by depth.
-#[must_use]
-fn epub_toc(entries: &[EpubTocEntry]) -> Vec<TocEntry> {
-    let mut flat = Vec::new();
-    push_toc(entries, 0, &mut flat);
-    flat
-}
-
-/// Appends `entries` to `flat`, `depth` levels deep, and their children one
-/// level deeper.
-fn push_toc(entries: &[EpubTocEntry], depth: u8, flat: &mut Vec<TocEntry>) {
-    for entry in entries {
-        flat.push(TocEntry {
-            title: entry.title.clone(),
-            depth,
-            target: toc_target(&entry.href),
-        });
-        push_toc(&entry.children, depth.saturating_add(1), flat);
-    }
-}
-
-/// The target an EPUB contents entry names: a chapter, and never a link out of
-/// the window (design D9).
-fn toc_target(href: &mbv_ebook::EpubHref) -> TocTarget {
-    match href {
-        mbv_ebook::EpubHref::Internal {
-            spine_idx,
-            fragment,
-        } => TocTarget::Chapter {
-            spine_idx: *spine_idx,
-            fragment: fragment.clone(),
-        },
-        mbv_ebook::EpubHref::External(_) => TocTarget::None,
-    }
+    /// The `[reader]` settings a font, theme, fit, or zoom control moved
+    /// (design D3), which the window stores so the next book and the next
+    /// launch read at them.
+    #[props(default)]
+    pub on_settings: Option<EventHandler<ReaderSettings>>,
 }
 
 /// Which way a chapter turn goes (design D9).
@@ -376,53 +386,6 @@ pub fn place_label(book: &ReaderBook, position: OpdsReadingPosition) -> String {
     }
 }
 
-/// The position a reader opens at, resolved against the book it shows: a
-/// position of the other format names nothing this book holds, so the reader
-/// opens at the book's own first step (design D8).
-#[must_use]
-fn open_position(book: &ReaderBook, position: OpdsReadingPosition) -> OpdsReadingPosition {
-    match book {
-        ReaderBook::Epub(book) => OpdsReadingPosition::chapter(turned_chapter(
-            position.spine_idx().unwrap_or(0),
-            book.spine_len(),
-            ChapterTurn::Jump,
-        )),
-        ReaderBook::Pages(book) => OpdsReadingPosition::page(turned_page(
-            position.page_index().unwrap_or(0),
-            book.page_count(),
-            0,
-        )),
-    }
-}
-
-/// The position with the live scroll fraction folded in: a chapter position
-/// carries the fraction a scroll moved, which paints nothing.
-#[must_use]
-fn live_position(position: OpdsReadingPosition, scroll_fraction: f64) -> OpdsReadingPosition {
-    match position {
-        OpdsReadingPosition::Chapter { spine_idx, .. } => OpdsReadingPosition::Chapter {
-            spine_idx,
-            scroll_fraction,
-        },
-        page @ OpdsReadingPosition::Page { .. } => page,
-    }
-}
-
-/// The report the reader hands its sink for `position` (design D8).
-fn progress_of(
-    book: &ReaderBook,
-    position: OpdsReadingPosition,
-    kind: ProgressKind,
-) -> ProgressReport {
-    ProgressReport {
-        progress: ReadingProgress {
-            position,
-            percentage: book.percentage(position),
-        },
-        kind,
-    }
-}
-
 /// The zoom a `[reader]` value names, held inside the range the rasterizer and
 /// the settings accept.
 #[must_use]
@@ -477,10 +440,21 @@ pub fn Reader(props: ReaderProps) -> Element {
     // event reports the position of (design D8, D9).
     let mounted: Signal<Option<Event<MountedData>>> = use_signal(|| None);
     let cache = use_hook(ChapterCache::default);
-    // The fraction of the chapter's scroll range the reader sits at, kept off
-    // the signal graph: a scroll moves it without re-rendering the chapter
-    // (design D8), and the toolbar paints the value as of its last render.
-    let fraction = use_hook(|| Rc::new(Cell::new(0.0_f64)));
+    // The chapter a scroll last measured and the fraction it found there, kept
+    // off the signal graph: a scroll moves it without re-rendering the chapter
+    // (design D8), and the toolbar paints the value as of its last render. A
+    // measurement names the chapter it was taken in, so a turn never reports the
+    // fraction of the chapter it left (review fix for PR #1166).
+    let fraction = use_hook(|| Rc::new(Cell::new(None::<(usize, f64)>)));
+    // Where a jump lands inside the chapter it names (design D9; review fix for
+    // PR #1166): the pane is moved onto the node the `id` a contents entry or an
+    // internal link carries names, which only that node measures.
+    let landing = use_landing(keys, mounted, Rc::clone(&fraction), cache.clone());
+    // Where the reader opened: the position the core settled for this book, held
+    // off the signal graph, so a close tells a reading that moved from one that
+    // only looked at its book (change `add-opds-ebook-reader`, review fix for PR
+    // #1166).
+    let settled = use_hook(|| Rc::new(Cell::new(keys.peek().position)));
     // The props re-seed the reader when the book they name changes (design D5,
     // D8): the position the core settled after the mount — a `KOSync`
     // reconciliation — or a second book opened without a close replaces where
@@ -489,6 +463,7 @@ pub fn Reader(props: ReaderProps) -> Element {
     // keeps the state it moved to.
     let mut seeded = use_signal(|| (props.session_id, props.position, props.settings));
     let reseeded_fraction = Rc::clone(&fraction);
+    let reseeded_settled = Rc::clone(&settled);
     let mut reseeded = keys;
     use_effect(move || {
         let now = (props.session_id, props.position, props.settings);
@@ -496,14 +471,40 @@ pub fn Reader(props: ReaderProps) -> Element {
             return;
         }
         seeded.set(now);
-        reseeded.write().reseed(
-            &props.book,
-            &props.settings,
-            open_position(&props.book, props.position),
-        );
-        reseeded_fraction.set(0.0);
+        let opening = open_position(&props.book, props.position);
+        reseeded_settled.set(opening);
+        reseeded
+            .write()
+            .reseed(&props.book, &props.settings, opening);
+        reseeded_fraction.set(None);
+    });
+    // The chapter or page the pane paints (review fix for PR #1166): a chapter
+    // turn, a page turn, a contents entry, an internal link, and a position the
+    // core settles all move it, and every one the reader lands on starts at its
+    // top rather than at the offset the one before it sat at. A jump that is
+    // landing inside the chapter moves the pane itself, so it owes no reset
+    // here.
+    let watched = keys;
+    let mut watching = landing.clone();
+    let shown = use_hook(|| Cell::new(None::<ShownStep>));
+    use_effect(move || {
+        let Some(step) = shown_step(watched.read().position) else {
+            return;
+        };
+        if shown.get() == Some(step) {
+            return;
+        }
+        shown.set(Some(step));
+        if let ShownStep::Chapter(spine_idx) = step
+            && watching.armed_in(spine_idx)
+        {
+            return;
+        }
+        watching.disarm();
+        scroll_to_top(mounted);
     });
     let on_progress = props.on_progress;
+    let on_library = props.on_library;
     let on_close = props.on_close;
     let on_focus = props.on_focus;
     let session_id = props.session_id;
@@ -527,10 +528,10 @@ pub fn Reader(props: ReaderProps) -> Element {
                 event.scroll_height(),
                 event.client_height(),
             );
-            scrolled.set(at);
             let Some(spine_idx) = scrolled_keys.peek().position.spine_idx() else {
                 return;
             };
+            scrolled.set(Some((spine_idx, at)));
             scrolled_report(
                 OpdsReadingPosition::Chapter {
                     spine_idx,
@@ -540,45 +541,62 @@ pub fn Reader(props: ReaderProps) -> Element {
             );
         }
     };
-    let mut jumped_keys = keys;
     let on_jump = EventHandler::new({
         let book = book.clone();
-        let jumped = Rc::clone(&fraction);
-        move |jump: EpubJump| {
-            let spine_idx = turned_chapter(jump.spine_idx, book.len(), ChapterTurn::Jump);
-            jumped_keys
-                .write()
-                .jump(OpdsReadingPosition::chapter(spine_idx));
-            jumped.set(0.0);
-        }
+        let mut landed = landing.clone();
+        move |jump: EpubJump| landed.jump(&book, jump.spine_idx, jump.fragment)
     });
     let mut turned_keys = keys;
     let on_page = EventHandler::new(move |step: i8| turned_keys.write().turn_page(step));
     let mut toc_keys = keys;
     let on_toc_jump = EventHandler::new({
         let book = book.clone();
-        let jumped = Rc::clone(&fraction);
-        move |target: TocTarget| {
-            let next = match target {
-                TocTarget::Chapter { spine_idx, .. } => OpdsReadingPosition::chapter(
-                    turned_chapter(spine_idx, book.len(), ChapterTurn::Jump),
-                ),
-                TocTarget::Page(page_idx) => {
-                    OpdsReadingPosition::page(turned_page(page_idx, book.len(), 0))
-                }
-                TocTarget::None => return,
-            };
-            toc_keys.write().jump(next);
-            jumped.set(0.0);
+        let mut landed = landing.clone();
+        move |target: TocTarget| match target {
+            TocTarget::Chapter {
+                spine_idx,
+                fragment,
+            } => landed.jump(&book, spine_idx, fragment),
+            TocTarget::Page(page_idx) => toc_keys.write().jump(OpdsReadingPosition::page(
+                turned_page(page_idx, book.len(), 0),
+            )),
+            TocTarget::None => {}
+        }
+    });
+    let show_library = EventHandler::new({
+        let book = book.clone();
+        let stopped = Rc::clone(&fraction);
+        let leaving_settled = Rc::clone(&settled);
+        let leaving_keys = keys;
+        move |()| {
+            let at = live_position(leaving_keys.peek().position, stopped.get());
+            if at != leaving_settled.get()
+                && let Some(sink) = on_progress
+            {
+                sink.call(progress_of(&book, at, ProgressKind::Close));
+            }
+            if let Some(library) = on_library {
+                library.call(());
+            } else if let Some(close) = on_close {
+                close.call(());
+            }
         }
     });
     let close = EventHandler::new({
         let book = book.clone();
         let stopped = Rc::clone(&fraction);
+        let closing_settled = Rc::clone(&settled);
         let closing_keys = keys;
         move |()| {
             let at = live_position(closing_keys.peek().position, stopped.get());
-            if let Some(sink) = on_progress {
+            // A reader that did not move reports nothing (change
+            // `add-opds-ebook-reader`, review fix for PR #1166): the position it
+            // opened at is the record the core settled, so reporting it again
+            // would write a position the reading never reached and could push it
+            // over a newer one the server holds.
+            if at != closing_settled.get()
+                && let Some(sink) = on_progress
+            {
                 sink.call(progress_of(&book, at, ProgressKind::Close));
             }
             if let Some(close) = on_close {
@@ -622,7 +640,12 @@ pub fn Reader(props: ReaderProps) -> Element {
             sink.call(focus);
         }
     });
+    // The reading size, theme, fit, and zoom are `[reader]` values (design D3):
+    // the window stores each change the toolbar or a key makes, so the
+    // preference outlives the book and the launch.
+    use_settings_sink(keys, props.on_settings);
     let presses = ToolbarPresses {
+        library: show_library,
         close,
         contents: EventHandler::new(move |()| keys.write().toggle_contents()),
         focus: EventHandler::new(move |()| {
@@ -630,6 +653,7 @@ pub fn Reader(props: ReaderProps) -> Element {
         }),
         font: EventHandler::new(move |step: i8| keys.write().font_step(step)),
         theme: EventHandler::new(move |()| keys.write().cycle_theme()),
+        chapter: EventHandler::new(move |turn: ChapterTurn| keys.write().turn_chapter(turn)),
         page: on_page,
         fit: EventHandler::new(move |mode: PageFitMode| keys.write().fit = mode),
         zoom: EventHandler::new(move |step: i8| keys.write().zoom_step(step)),
@@ -683,7 +707,7 @@ pub fn Reader(props: ReaderProps) -> Element {
             );
             let chapter = cache.chapter(document, chapter_index);
             let body = match &*chapter {
-                Ok(nodes) => epub_view::chapter(session_id, nodes, on_jump),
+                Ok(nodes) => epub_view::chapter(session_id, nodes, on_jump, Some(&landing)),
                 Err(detail) => rsx! {
                     p {
                         class: "reader-chapter-error",
@@ -708,31 +732,26 @@ pub fn Reader(props: ReaderProps) -> Element {
                 }
             }
         }
-        ReaderBook::Pages(document) => {
-            if let Some(block) = document.block() {
-                rsx! {
-                    p {
-                        class: "reader-chapter-error",
-                        "data-reader-error": "",
-                        "{block.detail()}"
-                    }
-                }
-            } else {
-                let page_idx = reading
-                    .page_index()
-                    .unwrap_or(0)
-                    .min(document.page_count().saturating_sub(1));
-                let scale_bp = page_view::scale_bp(
-                    state.fit,
-                    state.zoom_percent,
-                    document.page_size(page_idx),
-                    viewport(),
-                );
-                page_view::page(session_id, page_idx, scale_bp, on_resize, on_mounted)
-            }
-        }
+        ReaderBook::Pages(document) => page_view::pages(
+            document,
+            session_id,
+            &state,
+            reading,
+            viewport(),
+            on_resize,
+            on_mounted,
+        ),
     };
-    let drawer = contents.map(|entries| toc_drawer::drawer(&entries, on_toc_jump));
+    let drawer = contents.map(|entries| {
+        let header = toc_drawer::TocHeader {
+            title: book.title(),
+            authors: book.authors(),
+            cover_url: book.cover_url(session_id),
+            width: props.hero_width,
+            reading,
+        };
+        toc_drawer::drawer(&header, &entries, on_toc_jump)
+    });
     rsx! {
         div {
             class: "flex min-h-0 min-w-0 flex-1 flex-col {theme_class(theme)}",

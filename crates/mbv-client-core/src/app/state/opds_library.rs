@@ -6,10 +6,13 @@
 //! Neither store is built at launch. Both open on first use from the configured
 //! cache and state directories, so a Client that never opens a book touches no
 //! file, and a Service replacement or removal purges the directories themselves
-//! and clears this state.
+//! and clears this state. The book cache opens on the worker that first needs it
+//! (review fix for PR #1166, findings 6 and 7), never on the core thread.
 
-use mbv_opds::{BookCache, BookFormat, KosyncProgress, LocalProgress, ReadingProgressStore};
-use std::sync::Arc;
+use mbv_opds::{
+    BookCache, BookFormat, KosyncProgress, LocalProgress, OpdsError, ReadingProgressStore,
+};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 /// How long one reading-progress update waits for the next before it is
@@ -25,15 +28,129 @@ pub(in crate::app) const KOSYNC_DEVICE: &str = "mbv";
 /// positions, and the uploads waiting on the idle timer.
 #[derive(Debug, Default)]
 pub(in crate::app) struct OpdsLibraryState {
-    /// The bounded book cache under `<cache_dir>/opds/books/`.
-    pub(in crate::app) books: Option<BookCache>,
-    /// The reading-progress document under `<state_dir>/opds/progress.json`.
-    pub(in crate::app) progress: Option<ReadingProgressStore>,
+    /// The bounded book cache under `<cache_dir>/opds/books/`, one handle every
+    /// worker shares (change `add-opds-ebook-reader`, review fix for PR #1166,
+    /// findings 6 and 7): the worker that first needs it opens it, so no core
+    /// thread step creates, scans, or locks the directory.
+    pub(in crate::app) books: BookCacheHandle,
+    /// The reading-progress document under `<state_dir>/opds/progress.json`, one
+    /// shared handle for the same reason.
+    pub(in crate::app) progress: Option<Arc<ReadingProgressStore>>,
+    /// The gate the downloads of the Service generation this state belongs to
+    /// publish through (change `add-opds-ebook-reader`, review fix for PR #1166,
+    /// finding 9): the purge of a replacement or a removal cancels it first, and
+    /// the next setup gets a fresh one.
+    pub(in crate::app) publish: Arc<OpdsPublishGate>,
     /// The progress updates one reading has produced and not yet uploaded.
     pub(in crate::app) uploads: OpdsKosyncUploads,
     /// The book the reader has open, `None` while the window has opened none
     /// (design D4).
     pub(in crate::app) reader: Option<OpdsReaderBook>,
+    /// The position the open book's reading starts at (design D8): the record
+    /// the open settled, carried to the reader's mount. The top of the book
+    /// while no record was settled yet.
+    pub(in crate::app) reader_position: OpdsReadingPosition,
+    /// Whether the open reading has moved since it opened (design D8, fix for
+    /// PR #1166): a position the reader reports that names another place than
+    /// [`OpdsLibraryState::reader_position`] sets it, and a `KOSync` answer
+    /// that lands after it moves nothing — the reader already left the place
+    /// the answer would settle.
+    pub(in crate::app) reader_moved: bool,
+    /// The serial of the Read that opened the book now on display (design D4,
+    /// fix for PR #1166): bumped by every Read that opens a book, so the window
+    /// shows the reader again for a Read it has not shown yet and a settled
+    /// position alone never lifts the reader over a screen that took its slot.
+    pub(in crate::app) reader_serial: u64,
+    /// The book a worker is settling the reading position of, with the serial
+    /// its answer must still carry: a later open takes over, so a late answer
+    /// never moves the reader it no longer shows.
+    pub(in crate::app) reconciling: Option<OpdsOpening>,
+    /// The book a worker is opening for the reader, with the serial its answer
+    /// must still carry: a second press on the same book starts no second
+    /// download, and a press on another book takes over.
+    pub(in crate::app) opening: Option<OpdsOpening>,
+    /// The serial the next read-path request takes. It never resets, so a
+    /// completion a Service clear outlived can never name a later request.
+    pub(in crate::app) next_read_request: u64,
+}
+
+/// The book cache the Service's workers share (change `add-opds-ebook-reader`,
+/// review fix for PR #1166, findings 6 and 7): the first worker that needs it
+/// opens it, and every later worker and the reading state share that one
+/// instance, so the usage order eviction reads stays one order.
+#[derive(Debug, Clone, Default)]
+pub(in crate::app) struct BookCacheHandle {
+    /// The cache once a worker opened it.
+    cache: Arc<OnceLock<Arc<BookCache>>>,
+}
+
+impl BookCacheHandle {
+    /// The cache, opened here when no worker opened one yet.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`OpdsError::Io`] when the cache directory cannot be read or
+    /// created.
+    pub(in crate::app) fn open(&self) -> Result<Arc<BookCache>, OpdsError> {
+        if let Some(cache) = self.cache.get() {
+            return Ok(Arc::clone(cache));
+        }
+        let opened = BookCache::new(&mbv_config::cache_dir(), mbv_opds::DEFAULT_BOOK_CACHE_BYTES)?;
+        // Two workers can open one at once: both name one directory and one
+        // budget, so either instance is the cache, and the first one shared is
+        // the one every later caller reads.
+        Ok(Arc::clone(self.cache.get_or_init(|| Arc::new(opened))))
+    }
+}
+
+/// The gate one Service generation's book downloads publish through (change
+/// `add-opds-ebook-reader`, review fix for PR #1166, finding 9): a worker claims
+/// it to move a download into the cache, and a replacement or a removal cancels
+/// it under the same lock, so the purge that follows never races a publish and a
+/// book of the removed server can never land after it.
+#[derive(Debug, Default)]
+pub(in crate::app) struct OpdsPublishGate {
+    /// Whether the Service generation this gate belongs to was replaced or
+    /// removed, held by whichever step is publishing or cancelling.
+    cancelled: Mutex<bool>,
+}
+
+impl OpdsPublishGate {
+    /// The right to publish one file, `None` once this generation was replaced
+    /// or removed. The claim holds the gate until it is dropped, so the cancel
+    /// that follows waits for the publish in flight instead of running beside
+    /// it.
+    pub(in crate::app) fn claim(&self) -> Option<MutexGuard<'_, bool>> {
+        let cancelled = self.lock();
+        (!*cancelled).then_some(cancelled)
+    }
+
+    /// Refuse every later claim, waiting for a publish already claimed to
+    /// finish: the purge that follows this runs with nothing of the generation
+    /// on its way into the cache.
+    pub(in crate::app) fn cancel(&self) {
+        *self.lock() = true;
+    }
+
+    /// The gate, taken back from a panic that poisoned it: it orders one publish
+    /// against one purge, and a panic leaves it as it was.
+    fn lock(&self) -> MutexGuard<'_, bool> {
+        self.cancelled
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// One read-path request in flight and the book it names: the open a worker is
+/// running, and the reading position a worker is settling (design D4, D8).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::app) struct OpdsOpening {
+    /// The serial the request was issued under.
+    pub(in crate::app) request: u64,
+    /// The book's stable catalog id.
+    pub(in crate::app) book_id: String,
+    /// The format the book opens.
+    pub(in crate::app) format: BookFormat,
 }
 
 /// The book the reader has open (design D4): the identity its reading progress
@@ -55,10 +172,16 @@ pub struct OpdsReaderBook {
     pub partial_md5: String,
 }
 
-/// Where a reader is, as its progress record stores it (design D8): the EPUB
-/// spine document and its scroll fraction, or the PDF or CBZ page.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// Where a reader is, as its progress record stores it (design D8): no saved
+/// position yet (`Start`), the EPUB spine document and its scroll fraction, the
+/// PDF or CBZ page, or — for a record that names neither — how far through the
+/// whole book the reading is.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub enum OpdsReadingPosition {
+    /// No reading position recorded yet: open at the book's natural starting
+    /// point (the first content chapter of an EPUB, or page 0 of a PDF or CBZ).
+    #[default]
+    Start,
     /// An EPUB: the document in the reading order, and how far through its
     /// scroll range the reader sits.
     Chapter {
@@ -72,13 +195,13 @@ pub enum OpdsReadingPosition {
         /// The index of the page in the document's order.
         page_idx: usize,
     },
-}
-
-impl Default for OpdsReadingPosition {
-    /// The top of the book.
-    fn default() -> Self {
-        Self::chapter(0)
-    }
+    /// A record that names no chapter and no page: how far through the whole
+    /// book the reading is, which the reader resolves into a place once it has
+    /// measured the book (design D8).
+    Fraction {
+        /// How far through the book, `0.0` to `1.0`.
+        fraction: f64,
+    },
 }
 
 impl OpdsReadingPosition {
@@ -97,52 +220,47 @@ impl OpdsReadingPosition {
         Self::Page { page_idx }
     }
 
-    /// The spine document this position names, `None` for a page position.
+    /// The spine document this position names, `None` for a page or unresolved
+    /// position.
     #[must_use]
     pub const fn spine_idx(self) -> Option<usize> {
         match self {
             Self::Chapter { spine_idx, .. } => Some(spine_idx),
-            Self::Page { .. } => None,
+            Self::Start | Self::Page { .. } | Self::Fraction { .. } => None,
         }
     }
 
     /// How far through the spine document this position sits, `None` for a
-    /// page position.
+    /// page or unresolved position.
     #[must_use]
     pub fn scroll_fraction(self) -> Option<f64> {
         match self {
             Self::Chapter {
                 scroll_fraction, ..
             } => Some(scroll_fraction),
-            Self::Page { .. } => None,
+            Self::Start | Self::Page { .. } | Self::Fraction { .. } => None,
         }
     }
 
-    /// The page this position names, `None` for a chapter position.
+    /// The page this position names, `None` for a chapter or unresolved
+    /// position.
     #[must_use]
     pub const fn page_index(self) -> Option<usize> {
         match self {
-            Self::Chapter { .. } => None,
+            Self::Start | Self::Chapter { .. } | Self::Fraction { .. } => None,
             Self::Page { page_idx } => Some(page_idx),
         }
+    }
+
+    /// The position the share `fraction` of the whole book falls in, before a
+    /// reader has measured the book (design D8).
+    #[must_use]
+    pub const fn fraction(fraction: f64) -> Self {
+        Self::Fraction { fraction }
     }
 }
 
 impl OpdsLibraryState {
-    /// Open the book cache when it is not open yet. A directory that cannot be
-    /// created leaves it closed, so a download reports the failure instead of
-    /// writing somewhere else.
-    pub(in crate::app) fn ensure_books(&mut self) {
-        if self.books.is_some() {
-            return;
-        }
-        if let Ok(cache) =
-            BookCache::new(&mbv_config::cache_dir(), mbv_opds::DEFAULT_BOOK_CACHE_BYTES)
-        {
-            self.books = Some(cache);
-        }
-    }
-
     /// Open the reading-progress store when it is not open yet. A document this
     /// build cannot read leaves the store closed rather than starting an empty
     /// one over the reader's positions.
@@ -151,16 +269,31 @@ impl OpdsLibraryState {
             return;
         }
         if let Ok(store) = ReadingProgressStore::new(&mbv_config::state_dir()) {
-            self.progress = Some(store);
+            self.progress = Some(Arc::new(store));
         }
     }
 
-    /// Forget both stores and the pending uploads: a Service replacement or a
-    /// removal purges the directories, so the handles must not outlive them.
+    /// Forget both stores, the pending uploads, and the book on display: a
+    /// Service replacement or a removal purges the directories, so the handles
+    /// on them must not outlive them. The read serial keeps counting, so a
+    /// completion the clear outlived can never name a later request.
+    ///
+    /// The publish gate is cancelled before the handles go (change
+    /// `add-opds-ebook-reader`, review fix for PR #1166, finding 9): a download
+    /// of this generation either published already or finds the gate shut, so
+    /// the purge that follows removes every book this setup owned. A fresh gate
+    /// takes the next setup's downloads.
     pub(in crate::app) fn clear(&mut self) {
-        self.books = None;
+        self.publish.cancel();
+        self.publish = Arc::new(OpdsPublishGate::default());
+        self.books = BookCacheHandle::default();
         self.progress = None;
         self.uploads.clear();
+        self.reader = None;
+        self.reader_position = OpdsReadingPosition::default();
+        self.reader_moved = false;
+        self.reconciling = None;
+        self.opening = None;
     }
 }
 

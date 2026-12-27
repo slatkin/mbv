@@ -11,7 +11,7 @@
 use std::sync::Arc;
 
 use mbv_ebook::epub::EpubBook;
-use mbv_ebook::{EbookError, EpubNode, EpubTocEntry, parse_chapter_xhtml};
+use mbv_ebook::{EbookError, EpubNode, EpubTocEntry};
 
 /// An EPUB open for reading: its bytes and the package document parsed from
 /// them.
@@ -30,6 +30,9 @@ pub struct EpubDocument {
     /// The contents the book declares, read once with the package document. A
     /// book that declares none answers none.
     toc: Vec<EpubTocEntry>,
+    /// The spine index where an unread book opens: the first content chapter,
+    /// skipping leading cover and front-matter pages.
+    content_start: usize,
 }
 
 impl EpubDocument {
@@ -42,19 +45,41 @@ impl EpubDocument {
         // A contents document the archive cannot give leaves the book without
         // a table of contents, never unreadable (design D7).
         let toc = book.toc(&bytes).unwrap_or_default();
+        let content_start = book.content_start(&bytes, &toc);
         Self {
             bytes,
             book,
             spine_hrefs,
             spine_bytes,
             toc,
+            content_start,
         }
+    }
+
+    /// The spine index where an unread book starts reading: the first content
+    /// chapter, keeping `Prev` and the table of contents able to visit earlier
+    /// pages.
+    #[must_use]
+    pub fn content_start(&self) -> usize {
+        self.content_start
     }
 
     /// The title the package document declares.
     #[must_use]
     pub fn title(&self) -> &str {
         &self.book.metadata.title
+    }
+
+    /// The authors the package document declares.
+    #[must_use]
+    pub fn authors(&self) -> &[String] {
+        &self.book.metadata.authors
+    }
+
+    /// The archive path of the book's cover image, when the package declares one.
+    #[must_use]
+    pub fn cover_path(&self) -> Option<&str> {
+        self.book.cover_path()
     }
 
     /// The number of documents in the reading order.
@@ -92,20 +117,8 @@ impl EpubDocument {
     /// cannot answer for the document's path or the document is not
     /// well-formed XHTML.
     pub fn chapter(&self, spine_idx: usize) -> Result<Vec<EpubNode>, EbookError> {
-        let href = self
-            .book
-            .spine
-            .get(spine_idx)
-            .map(|item| item.href.clone())
-            .ok_or(EbookError::OutOfRange {
-                index: spine_idx,
-                count: self.book.spine.len(),
-            })?;
-        let bytes = self.book.read_resource(&self.bytes, &href)?;
-        let xhtml = String::from_utf8(bytes).map_err(|error| EbookError::InvalidEpub {
-            detail: format!("{href} is not UTF-8: {error}"),
-        })?;
-        parse_chapter_xhtml(&xhtml, parent_dir(&href), spine_idx, &self.spine_hrefs)
+        self.book
+            .parse_chapter(&self.bytes, spine_idx, &self.spine_hrefs)
     }
 }
 
@@ -124,9 +137,4 @@ fn count_entries(entries: &[EpubTocEntry]) -> usize {
         .iter()
         .map(|entry| 1 + count_entries(&entry.children))
         .sum()
-}
-
-/// The directory `path` lives in inside the archive, empty at its root.
-fn parent_dir(path: &str) -> &str {
-    path.rsplit_once('/').map_or("", |(dir, _)| dir)
 }

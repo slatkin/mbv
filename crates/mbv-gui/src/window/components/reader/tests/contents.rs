@@ -37,6 +37,11 @@ fn the_toggle_opens_the_drawer_with_the_books_entries() {
     click(&mut doc, "[data-reader-toc-toggle]");
     assert_eq!(painted(&doc, "[data-reader-toc]"), 1);
     assert_eq!(
+        painted(&doc, "[data-reader-toc] [data-reader-toc-cover]"),
+        1,
+        "the Contents sidebar paints the book's cover image in its Hero header"
+    );
+    assert_eq!(
         painted(&doc, "[data-reader-toc] [data-reader-toc-entry]"),
         3
     );

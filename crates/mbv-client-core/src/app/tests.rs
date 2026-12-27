@@ -46,9 +46,11 @@ mod library_position;
 #[cfg(test)]
 mod named_queues;
 #[cfg(test)]
-mod opds_browse;
+mod opds_catalog;
 #[cfg(test)]
 mod opds_reading;
+#[cfg(test)]
+mod opds_requests;
 #[cfg(test)]
 mod opds_setup;
 #[cfg(test)]

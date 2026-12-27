@@ -8,11 +8,10 @@
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::queue::QueueOpEdit;
 use crate::app::state::queue_transfer::{
-    PendingQueueTransfer, QueueTransferDirection, StagedQueueTransfer, StagedQueueTransferLink,
+    PendingQueueTransfer, QueueTransferDirection, QueueTransferProbeLink,
 };
 use crate::app::{App, QueueLink, QueueTarget};
 use mbv_queue::QueueSlotId;
-use mbv_ui_model::confirm::{ConfirmAction, ConfirmModal};
 use mbv_ui_model::panel_targets::SessionTargetKey;
 
 /// The Take source's copy inputs read from one link (design D1 step 3): the
@@ -57,13 +56,15 @@ impl App {
         );
     }
 
-    /// Take (design D1 right column): ask before replacing a populated local
-    /// Owner queue, read the peer's queue and position through its link —
-    /// the current attachment when connected, a probe link otherwise — and
-    /// copy them onto the local Owner. The tick-phase settlement then waits
-    /// for the local Owner to observe the start slot before the peer stops.
-    /// Take never touches a library route (ADR 0012): it severs nothing and
-    /// the flow's only connection change is the follow-up's F3 disconnect.
+    /// Take (design D1 right column): read the peer's queue and position
+    /// through its link — the current attachment when connected, a probe link
+    /// otherwise — and copy them onto the local Owner without asking to
+    /// confirm replacing an existing local queue. The tick-phase settlement
+    /// then waits for the local Owner to observe the start slot before the
+    /// peer stops. Take never touches a library route (ADR 0012): it severs
+    /// nothing and the flow's only connection change is the follow-up's F3
+    /// disconnect.
+    ///
     /// The local Owner link the Take's copy must reach: the suspended home
     /// link behind the attachment, or the current player when it is the
     /// local daemon. None means the home link is already gone — the copy
@@ -102,7 +103,7 @@ impl App {
             return false;
         }
         let connected = self.queue_transfer_peer_link_is_current(&sess.id);
-        let staged_link = if connected {
+        let probe_link = if connected {
             None
         } else {
             let Some(link) = self.open_queue_transfer_probe_link(
@@ -117,58 +118,24 @@ impl App {
         };
         // Take needs playback on the source (queue-handoff spec): a stale F3
         // row reports and sends nothing.
-        if !self.queue_take_source_is_playing(staged_link.as_ref()) {
-            Self::drop_staged_probe_link(staged_link);
+        if !self.queue_take_source_is_playing(probe_link.as_ref()) {
+            Self::drop_probe_link(probe_link);
             self.flash_nothing_plays_on_the_peer();
             return false;
         }
-        let staged = StagedQueueTransfer {
-            direction: QueueTransferDirection::Take,
-            target: target.clone(),
-            sess,
-            endpoint,
-            link: staged_link,
-        };
-        // The confirm requirement: ask before replacing a populated local
-        // Owner queue, naming the target — here the local Owner itself. An
-        // empty local queue runs without a prompt.
-        self.staged_queue_transfer = Some(staged);
-        if self.local_view.total_queue_len() > 0 {
-            self.ask_confirm(ConfirmModal::two_button(
-                format!("Replace the queue on {}?", mbv_emby::device_name()),
-                "Take",
-                "Cancel",
-                ConfirmAction::ConfirmQueueTransfer(target.clone()),
-            ));
+        if probe_link
+            .as_ref()
+            .is_some_and(|link| link.remote.is_disconnected())
+        {
+            self.flash(
+                "Take failed: the peer connection was lost".to_string(),
+                ToastSeverity::Error,
+            );
+            Self::drop_probe_link(probe_link);
             return true;
         }
-        self.run_staged_queue_transfer();
+        self.send_queue_take_copy(target, probe_link);
         true
-    }
-
-    /// Run the staged Take past its confirm gate (design D1 steps 2-3): the
-    /// unconnected shape's probe link is never attached — the Client stays
-    /// unconnected — and is carried into the pending transfer, where the
-    /// settlement's source stop reaches the probe.
-    pub(super) fn run_staged_queue_take(&mut self, staged: StagedQueueTransfer) {
-        let StagedQueueTransfer { target, link, .. } = staged;
-        let source_link = match link {
-            Some(link) if link.remote.is_disconnected() => {
-                // The link opened for the transfer died while the prompt was
-                // up: report and drop it, so nothing is sent. The loss is
-                // the peer's, so the message names the peer (review P2,
-                // row 8.1) — the settlement's link-lost failure names the
-                // local Owner, its own lost link.
-                self.flash(
-                    "Take failed: the peer connection was lost".to_string(),
-                    ToastSeverity::Error,
-                );
-                Self::drop_staged_probe_link(Some(link));
-                return;
-            }
-            other => other,
-        };
-        self.send_queue_take_copy(&target, source_link);
     }
 
     /// Take steps 3-4 (design D1): read the peer snapshot and the peer status
@@ -179,13 +146,10 @@ impl App {
     fn send_queue_take_copy(
         &mut self,
         target: &SessionTargetKey,
-        source_link: Option<StagedQueueTransferLink>,
+        source_link: Option<QueueTransferProbeLink>,
     ) {
-        // The target gate, re-checked at the copy (review P2, row 8.1): the
-        // home link can die while the confirm prompt is up, and the copy
-        // would then reach the peer attachment instead of the local Owner.
         if !self.queue_take_target_link_present() {
-            Self::drop_staged_probe_link(source_link);
+            Self::drop_probe_link(source_link);
             self.flash(
                 "Take failed: the local Owner connection was lost".to_string(),
                 ToastSeverity::Error,
@@ -195,12 +159,12 @@ impl App {
         let Some(read) = self.queue_take_source_read(source_link.as_ref()) else {
             // A stale F3 row (design D2): the Client sends nothing, changes
             // nothing, and reports that nothing plays on the source.
-            Self::drop_staged_probe_link(source_link);
+            Self::drop_probe_link(source_link);
             self.flash_nothing_plays_on_the_peer();
             return;
         };
         let Some((start_slot, start_idx, position_secs)) = read.start() else {
-            Self::drop_staged_probe_link(source_link);
+            Self::drop_probe_link(source_link);
             self.flash_nothing_plays_on_the_peer();
             return;
         };
@@ -230,7 +194,7 @@ impl App {
             // The answered-edit bound reported the rejection or the timeout
             // (design D2 failure): the pending transfer fails and the source
             // keeps playing.
-            Self::drop_staged_probe_link(source_link);
+            Self::drop_probe_link(source_link);
             self.fail_pending_queue_transfer(
                 "Take failed: the local Owner did not take the queue copy".to_string(),
             );
@@ -254,7 +218,7 @@ impl App {
     /// holds no readable queue.
     fn queue_take_source_read(
         &self,
-        source_link: Option<&StagedQueueTransferLink>,
+        source_link: Option<&QueueTransferProbeLink>,
     ) -> Option<QueueTakeSource> {
         if let Some(link) = source_link {
             let snapshot = link.remote.unified_queue_state()?;
@@ -278,10 +242,9 @@ impl App {
         }
     }
 
-    /// Whether the Take source currently plays (design D6's source gate,
-    /// re-checked at staging and at the copy): the peer has a readable queue
-    /// and audible playback of an active slot.
-    fn queue_take_source_is_playing(&self, source_link: Option<&StagedQueueTransferLink>) -> bool {
+    /// Whether the Take source currently plays (design D6's source gate): the
+    /// peer has a readable queue and audible playback of an active slot.
+    fn queue_take_source_is_playing(&self, source_link: Option<&QueueTransferProbeLink>) -> bool {
         self.queue_take_source_read(source_link)
             .and_then(|read| read.start())
             .is_some()

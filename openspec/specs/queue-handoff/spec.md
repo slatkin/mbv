@@ -78,20 +78,19 @@ After a successful Take, the Client SHALL be disconnected from the peer and SHAL
 - **THEN** the local Owner SHALL receive the copy
 - **AND** the Client SHALL stay unconnected
 
-### Requirement: Replacing a populated target queue asks first
+### Requirement: Replacing a populated target queue runs without a confirmation prompt
 
-Hand off SHALL ask the user to confirm before it replaces a peer queue that is not empty, and Take SHALL ask before it replaces a local Owner queue that is not empty. The prompt SHALL name the target. Cancel SHALL change nothing on either Player owner.
+Hand off SHALL replace the peer queue and Take SHALL replace the local Owner queue without asking for confirmation, whether the target queue is populated or empty.
 
 #### Scenario: Peer already holds a queue
 
 - **WHEN** the user hands off to a peer whose queue holds items
-- **THEN** the Client SHALL ask for confirmation before it sends the copy
-- **AND** cancel SHALL leave both queues and both playbacks unchanged
+- **THEN** the Client SHALL send the copy without a confirmation prompt
 
-#### Scenario: Target queue is empty
+#### Scenario: Local Owner already holds a queue
 
-- **WHEN** the target queue is empty
-- **THEN** Hand off or Take SHALL proceed without a prompt
+- **WHEN** the user takes from a peer while the local Owner's queue holds items
+- **THEN** the Client SHALL send the copy without a confirmation prompt
 
 ### Requirement: A failed Hand off or Take leaves the source playing
 

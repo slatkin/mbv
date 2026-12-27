@@ -25,6 +25,7 @@ use crate::bridge::frame::list::{GuiRowMediaKind, GuiRowThumbFrame};
 use crate::window::components::art_image::ArtImage;
 use crate::window::components::gesture::DragPoint;
 use crate::window::components::list_drag::{DragPreview, ListDragSession};
+use crate::window::icons::library::BookOpen;
 use crate::window::icons::{EighthNotes, MonitorPlay};
 use crate::window::theme::canvas_var;
 use crate::window::truncate::{TextStyle, Truncate};
@@ -187,6 +188,9 @@ fn media_icon(media: GuiRowMediaKind) -> Element {
         },
         GuiRowMediaKind::Video => rsx! {
             MonitorPlay { size: ICON_PX, color }
+        },
+        GuiRowMediaKind::Book => rsx! {
+            BookOpen { size: ICON_PX, color }
         },
     }
 }

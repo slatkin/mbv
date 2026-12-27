@@ -22,7 +22,7 @@ use dioxus_native::prelude::*;
 use mbv_feed::FeedPlatform;
 use mbv_ui_model::search_sidebar::SearchService;
 
-use crate::window::icons::library::Layers;
+use crate::window::icons::library::{BookOpen, Layers};
 use crate::window::icons::{House, Rss};
 use crate::window::theme::canvas_var;
 
@@ -102,6 +102,10 @@ pub enum ServiceMark {
     Rss,
     /// A feed on a known Feed platform.
     Feed(FeedPlatform),
+    /// The OPDS Service's Books catalog (change `add-opds-ebook-reader`, design
+    /// D4), painted with the Lucide `book-open` icon the Library icons name for
+    /// a Books library.
+    Opds,
 }
 
 impl ServiceMark {
@@ -133,6 +137,7 @@ impl ServiceMark {
             Self::Snapcast => MarkPaint::brand("snapcast", "Snapcast", "#FFC107", SNAPCAST_PATH),
             Self::Subsonic => MarkPaint::brand("subsonic", "Subsonic", "#33B5E5", SUBSONIC_PATH),
             Self::Rss => MarkPaint::new("rss", "RSS", Fill::Lucide(LucideIcon::Rss)),
+            Self::Opds => MarkPaint::new("opds", "OPDS", Fill::Lucide(LucideIcon::BookOpen)),
             Self::Feed(platform) => match platform {
                 FeedPlatform::YouTube => {
                     MarkPaint::brand("youtube", "YouTube", "#FF0000", YOUTUBE_PATH)
@@ -190,6 +195,8 @@ enum LucideIcon {
     Rss,
     /// The house icon: Home's route mark.
     House,
+    /// The open book icon: the OPDS Books catalog's mark.
+    BookOpen,
 }
 
 /// How a mark's glyph fills.
@@ -344,7 +351,8 @@ fn mark_glyph(mark: ServiceMark, size: u16, attrs: Vec<Attribute>) -> Element {
 fn lucide_mark(icon: Option<LucideIcon>, size: u16, color: String) -> Element {
     match icon {
         Some(LucideIcon::House) => rsx! { House { size, color } },
-        _ => rsx! { Rss { size, color } },
+        Some(LucideIcon::BookOpen) => rsx! { BookOpen { size, color } },
+        Some(LucideIcon::Rss) | None => rsx! { Rss { size, color } },
     }
 }
 

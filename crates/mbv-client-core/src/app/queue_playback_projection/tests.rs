@@ -90,6 +90,27 @@ fn target_choices_mark_the_attached_output() {
                 != ChooserTargetKey::Target(SessionTargetKey::Emby("session-2".to_string())))
             .all(|choice| !choice.is_active)
     );
+
+    // Direct remote control marks its connected peer session row active while
+    // the peer's own output is local or not yet reported.
+    app.playback_output = Some(mbv_ctrl::OutputState::Local);
+    app.direct_remote_connected = true;
+    app.direct_remote_session_id = Some("session-1".to_string());
+    let choices = app.queue_playback_projection().target_choices;
+    let peer = choices
+        .iter()
+        .find(|choice| {
+            choice.key == ChooserTargetKey::Target(SessionTargetKey::Emby("session-1".to_string()))
+        })
+        .expect("the direct peer session is a choice");
+    assert!(peer.is_active);
+    assert!(
+        choices
+            .iter()
+            .filter(|choice| choice.key
+                != ChooserTargetKey::Target(SessionTargetKey::Emby("session-1".to_string())))
+            .all(|choice| !choice.is_active)
+    );
 }
 
 /// The target control's icon follows the Owner's attached output, not the

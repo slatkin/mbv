@@ -506,12 +506,12 @@ struct FeedsLoads;
 impl GuiDestinationLoads for FeedsLoads {}
 
 /// The Books destination's load steps (change `add-opds-ebook-reader`, design
-/// D4): its root list is the OPDS catalog, so the root step fetches `/opds` once
-/// per session. The session's own attempt mark is what makes it once (review
-/// fix): a fetch that failed, and a root feed that names no browse mode, leave
-/// the mode list empty while the Service stays Ready, exactly as a failed
-/// Audiobookshelf chain leaves its catalog unloaded, so without the mark every
-/// repaint would fire the blocking request again. The header's Refresh, a new
+/// D4): its root list is the OPDS catalog, so the root step asks a worker for
+/// `/opds` once per session. The session's own attempt mark is what makes it
+/// once (review fix): a fetch that failed, and a root feed that names no browse
+/// mode, leave the mode list empty while the Service stays Ready, exactly as a
+/// failed Audiobookshelf chain leaves its catalog unloaded, so without the mark
+/// every repaint would ask for the catalog again. The header's Refresh, a new
 /// Service, and a reconnected one clear the mark, so a user's own ask, or the
 /// connection the ask should have reached, loads the catalog again.
 struct BooksLoads;

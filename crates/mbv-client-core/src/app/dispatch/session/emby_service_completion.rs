@@ -158,13 +158,15 @@ impl App {
             self.sync_subtitle_prefs_from_emby();
         }
         // An app launch without an Emby client at construction
-        // can't call `try_auto_reconnect` synchronously the way an
-        // attached launch does -- it waits for async startup here.
-        // Guarded on
-        // `player_endpoint` being still unset so this only fires on
-        // that first-ever completion, not on a later reconfigure
-        // that also flows through this branch.
-        if self.player_endpoint.is_none() {
+        // can't resolve a saved `DirectSession` synchronously the way a
+        // cached-client launch does -- it defers to async startup here.
+        // Run once on the first-ever completion while still local, never on a
+        // later reconfigure or after the user connected manually.
+        let deferred = std::mem::take(&mut self.pending_emby_auto_reconnect);
+        if (self.player_endpoint.is_none() || deferred)
+            && !self.direct_remote_connected
+            && self.active_route.is_none()
+        {
             self.try_auto_reconnect();
         }
         content

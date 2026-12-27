@@ -167,12 +167,6 @@ impl GuiCore {
             | GuiLibraryCommand::SearchClose
             | GuiLibraryCommand::FindInLibrary(_)
             | GuiLibraryCommand::RowsInView { .. }
-            | GuiLibraryCommand::OpdsMode { .. }
-            | GuiLibraryCommand::OpdsBack
-            | GuiLibraryCommand::OpdsNavigateInto { .. }
-            | GuiLibraryCommand::OpdsNextPage
-            | GuiLibraryCommand::OpdsSearch { .. }
-            | GuiLibraryCommand::OpdsClearSearch
             | GuiLibraryCommand::OpdsReadBook { .. }
             | GuiLibraryCommand::OpenUrl { .. } => {
                 self.dispatch_gui_library_destination_command(command);

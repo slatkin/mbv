@@ -56,7 +56,10 @@ impl GuiCore {
     #[must_use]
     pub fn gui_destination_refreshing(&self) -> bool {
         match self.gui_active_destination() {
-            None | Some(GuiDestinationKind::Books) => false,
+            None => false,
+            // The catalog's refresh is the browse request in flight (change
+            // `add-opds-ebook-reader`, review fix for PR #1166, finding 5).
+            Some(GuiDestinationKind::Books) => self.app.opds_catalog_loading(),
             // The Home refresh's Continue Watching half runs synchronously
             // inside the dispatch, so only the two Services' Recently added
             // workers can still be out.
@@ -149,10 +152,10 @@ impl GuiCore {
         }
         match kind {
             GuiDestinationKind::Home => self.app.refresh_home_content(),
-            // The catalog reloads from its root, as the spec's in-place
-            // refresh asks (change `add-opds-ebook-reader`, design D4). The
-            // press also clears the session's root-load mark, so a load that
-            // failed or found no browse mode is tried again.
+            // The catalog reloads the whole catalog in place, so the bands, the
+            // authors, and the pick the user made stay while the pages land
+            // (spec `opds-book-browsing` *Refresh reloads the whole OPDS
+            // catalog in place*).
             GuiDestinationKind::Books => self.app.opds_refresh_catalog(),
             GuiDestinationKind::Music { dest } => {
                 refresh_music(&mut self.app, &mut self.gui, dest, album_ids);

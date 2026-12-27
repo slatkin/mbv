@@ -362,7 +362,6 @@ impl App {
             }
             PlayerEvent::RemoteDisconnected(_) => {
                 self.suspended_local = None;
-                self.drop_staged_queue_transfer_on_teardown();
                 self.raise_daemon_lost_modal();
             }
             PlayerEvent::DaemonShutdownAnnounced => {

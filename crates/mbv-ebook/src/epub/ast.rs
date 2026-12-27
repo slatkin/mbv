@@ -71,6 +71,7 @@ pub enum EpubNode {
     Heading {
         level: u8,
         id: Option<String>,
+        align: TextAlign,
         children: Vec<EpubNode>,
     },
     /// A paragraph.

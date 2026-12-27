@@ -1,22 +1,33 @@
 //! The reader's section (change `add-opds-ebook-reader`, design D4, D5, D8):
-//! the book the reader has open and the `[reader]` settings it paints with.
-//! The window builds the reader's mount from it, and the bytes travel as one
-//! shared handle, so a section clone copies a pointer and never a book.
+//! the book the reader has open, the `[reader]` settings it paints with, and
+//! the position its reading opens at. The window builds the reader's mount from
+//! it, and the bytes travel as one shared handle, so a section clone copies a
+//! pointer and never a book.
 
 use std::fmt;
 use std::sync::Arc;
 
+use mbv_client_core::OpdsReadingPosition;
 use mbv_config::ReaderSettings;
 use mbv_opds::BookFormat;
 
-/// The reader's section: the open book and the settings the reader paints it
-/// with. An absent section is a window that has opened no book.
+/// The reader's section: the open book, the settings the reader paints it with,
+/// and where its reading starts. An absent section is a window that has opened
+/// no book.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GuiReaderFrame {
     /// The book the reader has open.
     pub book: GuiReaderBook,
     /// The `[reader]` settings the reader paints with.
     pub settings: ReaderSettings,
+    /// The position the open book's reading starts at, once the core settled
+    /// this device's record against `KOSync` (design D8).
+    pub position: OpdsReadingPosition,
+    /// The serial of the Read that opened the book (design D4, fix for PR
+    /// #1166): every Read that opens a book takes the next one, so the window
+    /// shows the reader again for a Read it has not shown and leaves a screen
+    /// that took the slot alone when only the settled position changed.
+    pub read: u64,
 }
 
 /// The book the reader has open: the identity its reading progress is recorded

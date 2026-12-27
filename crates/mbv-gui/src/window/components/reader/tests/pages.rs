@@ -4,19 +4,22 @@
 //! shows, an encrypted PDF paints its reason instead of a page, and the toolbar
 //! holds every control the format names.
 //!
-//! The viewport the reader measures comes from `onresize`, which no headless
-//! document raises: the fit tests call [`scale_bp`] with the viewport a window
-//! would report, and the painted page stays at the `[reader]` zoom.
+//! The viewport the reader measures comes from `onresize`, which the box's own
+//! layout raises: the fit tests call [`scale_bp`] with the viewport a window
+//! would report, and the layout tests frame the reader in a pane and read the
+//! boxes it paints.
 
 use blitz_dom::Document as _;
+use dioxus_native::DioxusDocument;
 use mbv_config::{PageFitMode, ReaderSettings};
 
 use super::super::page_view::{PageSize, scale_bp, stepped_zoom};
 use super::super::{OpdsReadingPosition, PageBlock, PageDocument, turned_page, whole_percent};
 use super::{
-    SESSION, attribute, built, click, comic_props, harnessed, pages_props, painted, pdf_props,
-    text, two_page_pdf,
+    SESSION, attribute, built, chapter_idx, click, comic_props, framed, harnessed, pages_props,
+    painted, pdf_props, text, two_page_pdf,
 };
+use crate::window::test_fixture::MountedBoxes;
 
 /// US Letter's natural size, in points.
 const PAGE: PageSize = PageSize {
@@ -100,6 +103,32 @@ fn the_page_controls_turn_one_page_at_a_time() {
 /// The page the painted viewer shows, from its own marker.
 fn node_page(doc: &dioxus_native::DioxusDocument) -> String {
     attribute(doc, "[data-reader-pages] img", "data-reader-page")
+}
+
+/// Contract (design D7, D9; review fix for PR #1166): an EPUB's toolbar turns
+/// one chapter at a time, the way the chapter keys do, and neither control
+/// leaves the reading order — a book that lists no contents is still readable
+/// by pointer.
+#[test]
+fn the_chapter_controls_turn_one_chapter_at_a_time() {
+    let mut doc = built(super::props(settings()));
+    assert_eq!(chapter_idx(&doc), "0");
+    click(&mut doc, "[data-reader-chapter-next]");
+    assert_eq!(
+        chapter_idx(&doc),
+        "1",
+        "the next control did not turn the chapter"
+    );
+    click(&mut doc, "[data-reader-chapter-next]");
+    assert_eq!(chapter_idx(&doc), "2");
+    click(&mut doc, "[data-reader-chapter-next]");
+    assert_eq!(
+        chapter_idx(&doc),
+        "2",
+        "a turn past the last chapter left the reading order"
+    );
+    click(&mut doc, "[data-reader-chapter-prev]");
+    assert_eq!(chapter_idx(&doc), "1");
 }
 
 /// Contract (design D6): a fit measures the viewport against the page's natural
@@ -333,4 +362,102 @@ fn the_toolbar_paints_the_pages_share_of_the_book() {
     assert_eq!(whole_percent(4.0 / 9.0), 44);
     assert_eq!(whole_percent(1.0), 100);
     assert_eq!(whole_percent(-1.0), 0);
+}
+
+/// The `[reader]` settings that paint every page at twice its own size,
+/// whatever the box is.
+fn doubled() -> ReaderSettings {
+    ReaderSettings {
+        page_fit_mode: PageFitMode::Custom,
+        page_zoom_percent: 200,
+        ..ReaderSettings::default()
+    }
+}
+
+/// The `[data-reader-pages]` box the painted page sits in, as `(x, y, width,
+/// height)`, and the size its content takes — the range it scrolls.
+fn page_box(doc: &DioxusDocument) -> ((f32, f32, f32, f32), (f32, f32)) {
+    let box_rect = doc.box_rect("data-reader-pages");
+    let dom = doc.inner();
+    let content = dom
+        .get_node(doc.boxed("data-reader-pages"))
+        .map_or((0.0, 0.0), |node| {
+            (node.scroll_width(), node.scroll_height())
+        });
+    (box_rect, content)
+}
+
+/// Contract (design D6; review fix for PR #1166): a page the reader zooms past
+/// the box holds the size its fit, zoom, and natural size come to, and the box
+/// scrolls it in both directions from the page's own top left edge — a page
+/// larger than the box stays scrollable instead of being shrunk back into it.
+#[test]
+fn a_zoomed_page_outgrows_the_box_that_scrolls_it() {
+    let mut doc = framed(pdf_props(&two_page_pdf(), doubled()));
+    let ((left, top, box_width, box_height), (content_width, content_height)) = page_box(&doc);
+    let (page_left, page_top, page_width, page_height) = doc.box_rect("data-reader-page");
+    assert!(
+        page_width > box_width && page_height > box_height,
+        "a doubled {PAGE:?} painted {page_width}x{page_height} in a {box_width}x{box_height} box"
+    );
+    assert!(
+        content_width > box_width && content_height > box_height,
+        "the box holds {content_width}x{content_height} of content, no overflow to scroll"
+    );
+    assert!(
+        (page_left - left).abs() < 0.5 && (page_top - top).abs() < 0.5,
+        "the page starts at ({page_left}, {page_top}) in a box that starts at ({left}, {top})"
+    );
+    doc.wheel_over("data-reader-pages", -5.0);
+    assert!(
+        doc.box_scroll_offset("data-reader-pages") > 0.0,
+        "the box did not scroll the page it holds"
+    );
+}
+
+/// Contract (design D6; review fix for PR #1166): a comic page, whose natural
+/// size only its own bytes carry, takes the zoom's share of the box across it —
+/// all of the box at the fit, twice of it at twice the zoom. The page carries no
+/// image in a headless document, so this reads the size it is painted at and not
+/// the box's range, which an image with no height leaves empty.
+#[test]
+fn a_zoomed_comic_page_takes_the_zooms_share_of_the_box() {
+    let fitted = framed(comic_props(3, ReaderSettings::default()));
+    let (_, _, fitted_width, _) = fitted.box_rect("data-reader-page");
+    let box_width = page_box(&fitted).0.2;
+    assert!(
+        (fitted_width - box_width).abs() < 0.5,
+        "a comic page at its fit painted {fitted_width} in a {box_width} box"
+    );
+    let zoomed = framed(comic_props(3, doubled()));
+    let (_, _, zoomed_width, _) = zoomed.box_rect("data-reader-page");
+    let twice = page_box(&zoomed).0.2 * 2.0;
+    assert!(
+        (zoomed_width - twice).abs() < 0.5,
+        "a comic page at twice the zoom painted {zoomed_width}, not {twice}"
+    );
+}
+
+/// Contract (design D6, D9; review fix for PR #1166): the page a turn lands on
+/// starts at the top of the box — the box keeps painting across a turn, so
+/// nothing but its own reset moves it there.
+#[test]
+fn a_turned_to_page_starts_at_the_top() {
+    let mut doc = framed(pdf_props(&two_page_pdf(), doubled()));
+    doc.wheel_over("data-reader-pages", -5.0);
+    assert!(
+        doc.box_scroll_offset("data-reader-pages") > 0.0,
+        "the fixture page did not scroll"
+    );
+    click(&mut doc, "[data-reader-page-next]");
+    assert_eq!(
+        node_page(&doc),
+        "1",
+        "the next control did not turn the page"
+    );
+    assert_eq!(
+        doc.box_scroll_offset("data-reader-pages"),
+        0.0,
+        "the page the turn landed on opened at the offset the one before it sat at"
+    );
 }

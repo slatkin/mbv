@@ -7,11 +7,10 @@ use crate::app::QueueTarget;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::queue::QueueOpEdit;
 use crate::app::state::queue_transfer::{
-    QueueTransferDirection, StagedQueueTransfer, TransferFailure, transfer_failure_message,
+    QueueTransferDirection, TransferFailure, transfer_failure_message,
 };
 use crate::app::{App, QueueLink};
 use mbv_queue::QueueSlotId;
-use mbv_ui_model::confirm::{ConfirmAction, ConfirmModal};
 use mbv_ui_model::panel_targets::SessionTargetKey;
 
 /// The Hand off source's copy inputs (design D1 step 3): the local active
@@ -26,20 +25,20 @@ struct HandOffStart {
 }
 
 impl App {
-    /// Hand off (design D1 left column): ask before replacing a populated
-    /// peer queue, attach the peer when its link is not the current
-    /// attachment, copy the local queue with its position, and arm the
-    /// pending transfer. The tick-phase settlement then waits for the peer
-    /// to observe the start slot before local playback stops.
+    /// Hand off (design D1 left column): attach the peer when its link is not
+    /// the current attachment, copy the local queue with its position without
+    /// asking to confirm replacing an existing peer queue, and arm the pending
+    /// transfer. The tick-phase settlement then waits for the peer to observe
+    /// the start slot before local playback stops.
     ///
-    /// Returns whether the transfer was staged or started: `false` means the
-    /// flow refused before anything was opened, staged, or sent.
+    /// Returns whether the transfer started: `false` means the flow refused
+    /// before anything was opened or sent.
     pub(super) fn begin_queue_hand_off(&mut self, target: &SessionTargetKey) -> bool {
         let Some((sess, endpoint, name)) = self.resolve_queue_transfer_target(target) else {
             return false;
         };
         let connected = self.queue_transfer_peer_link_is_current(&sess.id);
-        let staged_link = if connected {
+        let probe_link = if connected {
             None
         } else {
             let Some(link) = self.open_queue_transfer_probe_link(
@@ -52,30 +51,26 @@ impl App {
             };
             Some(link)
         };
-        let (supports_start_position, target_audio_only, peer_queue_len) = if connected {
+        let (supports_start_position, target_audio_only) = if connected {
             let remote = self.player.remote();
             (
                 remote.supports_queue_replace_start_position(),
                 remote.supports_audio_only(),
-                self.queue_for_link(QueueLink::Peer).total_queue_len(),
             )
         } else {
-            let link = staged_link
+            let link = probe_link
                 .as_ref()
                 .map(|link| &link.remote)
-                .expect("probe link staged");
-            let snapshot = link.unified_queue_state();
+                .expect("probe link opened");
             (
                 link.supports_queue_replace_start_position(),
                 link.supports_audio_only(),
-                snapshot.map_or(0, |state| state.slots.len()),
             )
         };
         // The capability gate (queue-handoff spec, "Hand off and Take need a
-        // peer that accepts a start position"): refuse before anything is
-        // asked or sent.
+        // peer that accepts a start position"): refuse before anything is sent.
         if !supports_start_position {
-            Self::drop_staged_probe_link(staged_link);
+            Self::drop_probe_link(probe_link);
             self.flash(
                 format!("Hand off: {name} does not support Hand off"),
                 ToastSeverity::Warning,
@@ -86,7 +81,7 @@ impl App {
         // stale F3 row reports and sends nothing. A paused slot counts — the
         // settlement restores the pause on the target.
         if !self.queue_hand_off_source_has_active_slot() {
-            Self::drop_staged_probe_link(staged_link);
+            Self::drop_probe_link(probe_link);
             self.flash(
                 "Hand off: nothing is playing on the local Owner".to_string(),
                 ToastSeverity::Warning,
@@ -96,51 +91,15 @@ impl App {
         // Design D3 admission pre-check: an audio-only target cannot hold a
         // non-audio active item, so the copy is refused before it is sent.
         if target_audio_only && !self.queue_hand_off_active_item_is_audio() {
-            Self::drop_staged_probe_link(staged_link);
+            Self::drop_probe_link(probe_link);
             self.flash(
                 format!("Hand off: {name} cannot play the active item"),
                 ToastSeverity::Warning,
             );
             return false;
         }
-        let staged = StagedQueueTransfer {
-            direction: QueueTransferDirection::HandOff,
-            target: target.clone(),
-            sess,
-            endpoint,
-            link: staged_link,
-        };
-        // The confirm requirement: ask before replacing a populated target
-        // queue, naming the target. An empty target queue runs without a
-        // prompt.
-        self.staged_queue_transfer = Some(staged);
-        if peer_queue_len > 0 {
-            self.ask_confirm(ConfirmModal::two_button(
-                format!("Replace the queue on {name}?"),
-                "Hand off",
-                "Cancel",
-                ConfirmAction::ConfirmQueueTransfer(target.clone()),
-            ));
-            return true;
-        }
-        self.run_staged_queue_transfer();
-        true
-    }
-
-    /// Run the staged Hand off past its confirm gate (design D1 steps 2-4):
-    /// attach the peer when a link was opened for the transfer, then copy the
-    /// local queue onto it.
-    pub(super) fn run_staged_queue_hand_off(&mut self, staged: StagedQueueTransfer) {
-        let StagedQueueTransfer {
-            sess,
-            endpoint,
-            link,
-            ..
-        } = staged;
-        if let Some(link) = link {
+        if let Some(link) = probe_link {
             if link.remote.is_disconnected() {
-                // The link opened for the transfer died while the prompt was
-                // up: report and drop it, so nothing is sent.
                 self.flash(
                     transfer_failure_message(
                         QueueTransferDirection::HandOff,
@@ -148,8 +107,8 @@ impl App {
                     ),
                     ToastSeverity::Error,
                 );
-                Self::drop_staged_probe_link(Some(link));
-                return;
+                Self::drop_probe_link(Some(link));
+                return true;
             }
             // Design D1 step 2: sever the current connection and attach the
             // peer, as by Connect — the Hand off ends connected (step 7).
@@ -160,7 +119,8 @@ impl App {
             self.sever_connections_without_output_change();
             self.switch_to_direct_remote(&sess, link.remote, link.remote_rx, &endpoint);
         }
-        self.send_queue_hand_off_copy(&staged.target);
+        self.send_queue_hand_off_copy(target);
+        true
     }
 
     /// Hand off steps 3-4 (design D1): read the local snapshot and the

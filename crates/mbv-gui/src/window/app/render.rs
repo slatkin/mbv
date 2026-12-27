@@ -22,7 +22,7 @@ use crate::window::components::panel::{
 use crate::window::components::playlists::PlaylistsScreen;
 use crate::window::components::reader::ReaderMount;
 
-use super::reader_wiring::ReaderHost;
+use super::reader_wiring::{ParkedBookBar, ReaderHost};
 use crate::window::components::snapcast::SnapcastScreen;
 use crate::window::layout::height_resize;
 use crate::window::resize::{PanelWidths, PanelWidthsStore};
@@ -228,15 +228,26 @@ pub(super) fn library_playback_panel(container: Option<LayoutSize>) -> Element {
     }
 }
 
+/// The reader facts passed into [`library_column`]: the mounted book (if any),
+/// and whether the parked-book tab bar should paint above the library panel.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct ReaderColumn {
+    /// The mounted book, painted when `screen == Some(SlotScreen::Reader)`.
+    pub(super) mount: Option<ReaderMount>,
+    /// Whether the parked-book tab bar should paint above the library panel
+    /// (true when a book is open, the reader is parked, and the book's own
+    /// destination tab is showing).
+    pub(super) parked_bar: bool,
+}
+
 /// The Library panel's slot (design D8): the Playlists, Snapcast, or Reader
 /// screen while one shows, the active destination's Library panel while the
 /// window holds one, and nothing otherwise. The Queue divider and the Queue
 /// column mount after it.
 /// The miniview's rail mounts at its left edge (design D3), inside the row the
 /// column measures, so the 52 px it takes never reaches the queue.
-/// `reader` is the book the window has open (design D5 of
-/// `add-opds-ebook-reader`), which the Reader screen paints and the other
-/// screens leave alone.
+/// `reader` carries the open book (design D5 of `add-opds-ebook-reader`) and
+/// whether to show the parked-book tab bar above the library panel.
 pub(super) fn library_column(
     visible: bool,
     screen: Option<SlotScreen>,
@@ -245,7 +256,7 @@ pub(super) fn library_column(
     widths: PanelWidths,
     mini_browse: bool,
     mount: Option<LibraryRail>,
-    reader: Option<ReaderMount>,
+    reader: ReaderColumn,
 ) -> Element {
     if !visible {
         return rsx! {};
@@ -276,11 +287,24 @@ pub(super) fn library_column(
             div {
                 class: "flex min-h-0 min-w-0 flex-1 flex-col",
                 "data-reader-slot": "",
-                {reader_pane(reader)}
+                {reader_pane(reader.mount, widths.hero)}
             }
         }
     } else if has_library_list {
+        let parked_title = reader
+            .parked_bar
+            .then(|| {
+                reader
+                    .mount
+                    .as_ref()
+                    .and_then(|mounted| mounted.book.as_ref())
+                    .map(|book| book.title().to_owned())
+            })
+            .flatten();
         rsx! {
+            if let Some(title) = parked_title {
+                ParkedBookBar { title }
+            }
             LibraryPanel {
                 arrangement,
                 hero_width: widths.hero,
@@ -319,12 +343,12 @@ pub(super) fn library_column(
 /// The book the core opened becomes the mount the reader paints, and the
 /// reader's own controls write the window's two facts (design D7) and report
 /// the positions it reaches (design D8), so the host owns both.
-fn reader_pane(mount: Option<ReaderMount>) -> Element {
+fn reader_pane(mount: Option<ReaderMount>, hero_width: f32) -> Element {
     let Some(mount) = mount else {
         return rsx! {};
     };
     rsx! {
-        ReaderHost { mount }
+        ReaderHost { mount, hero_width }
     }
 }
 

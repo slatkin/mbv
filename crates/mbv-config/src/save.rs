@@ -643,6 +643,9 @@ pub enum ConfigSection {
     /// The `[keys]` table, written by the Keys editor's accepted edit
     /// (`add-gui-settings-screen` D8). A settings save never writes it.
     Keys,
+    /// The `[reader]` table, written as the reader's own controls change a
+    /// display preference (`add-opds-ebook-reader` D3).
+    Reader,
 }
 
 /// Rewrite only `section` from `cfg`, leaving every other section in the
@@ -664,6 +667,7 @@ pub(super) fn save_config_section_at(
             write_string_table(table, "library_routes", &cfg.library_routes);
         }
         ConfigSection::Keys => write_keys_section(table, cfg),
+        ConfigSection::Reader => write_reader_section(table, cfg),
     })
 }
 

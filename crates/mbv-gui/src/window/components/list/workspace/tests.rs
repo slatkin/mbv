@@ -589,7 +589,6 @@ fn names_the_row(intent: &GuiListIntent, key: &GuiRowKey) -> bool {
         | GuiListAct::Header(_)
         | GuiListAct::Choose(_, _)
         | GuiListAct::Layout(_)
-        | GuiListAct::Search(_)
         | GuiListAct::RowsInView(_)
         | GuiListAct::OpenRowsInView(_) => false,
     }

@@ -228,14 +228,11 @@ fn row_source(
             let book = state.books.iter().find(|book| book.library_item_id == id)?;
             catalog_book_row_source(book)
         }
-        // The catalog's rows are the books of the feed on display, and the
-        // book's key is its own stable id.
+        // The catalog's rows are the books of the catalog, and a book row's key
+        // carries the book's own stable id (change `add-opds-ebook-reader`,
+        // design D4). A band or an author row names no art source.
         GuiRowArtScope::Opds => {
-            let book = app
-                .opds_browse_feed()?
-                .books
-                .iter()
-                .find(|book| book.id == id)?;
+            let book = app.opds_catalog_book(super::opds_projection::book_id_of_row(id)?)?;
             opds_cover_row_source(book.cover_href.as_deref())
         }
         GuiRowArtScope::Feeds => {

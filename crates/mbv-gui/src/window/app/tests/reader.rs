@@ -14,9 +14,10 @@ use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 use mbv_config::ReaderSettings;
 
-use super::super::reader_wiring::{ReaderWindow, provide_reader_window};
+use super::super::reader_wiring::{ReaderTabState, ReaderWindow, provide_reader_window};
 use super::super::render::{
-    ReaderSlot, SlotScreen, library_column, reader_columns, slot_screen, use_reader_reset,
+    ReaderColumn, ReaderSlot, SlotScreen, library_column, reader_columns, slot_screen,
+    use_reader_reset,
 };
 use crate::window::arrangement::GuiArrangement;
 use crate::window::components::reader::{
@@ -147,7 +148,7 @@ fn slot_app(props: SlotProps) -> Element {
                 widths,
                 false,
                 None,
-                None,
+                ReaderColumn::default(),
             )}
         }
     }
@@ -385,7 +386,8 @@ fn window_host(props: WindowProps) -> Element {
             OpdsReadingPosition::default(),
         )
     });
-    provide_reader_window(slot, mount, keys);
+    let tab_state = use_signal(ReaderTabState::default);
+    provide_reader_window(slot, mount, keys, tab_state);
     let window = try_consume_context::<ReaderWindow>().expect("the host provides the window");
     handle.borrow_mut().replace(WindowFacts { slot, mount });
     let mut focal = window.clone();

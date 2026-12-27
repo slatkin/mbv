@@ -175,7 +175,6 @@ fn resolve_summary_row(core: &mut GuiCore, act: &GuiListAct) -> Option<ResolvedC
         | GuiListAct::Header(..)
         | GuiListAct::Choose(..)
         | GuiListAct::Layout(..)
-        | GuiListAct::Search(_)
         | GuiListAct::OpenRowsInView(..) => None,
     }
 }
@@ -253,7 +252,6 @@ fn resolve_marks(core: &mut GuiCore, painted: PaintedFrames<'_>, intent: &GuiLis
         | GuiListAct::Header(..)
         | GuiListAct::Choose(..)
         | GuiListAct::Layout(..)
-        | GuiListAct::Search(_)
         | GuiListAct::RowsInView(_)
         | GuiListAct::OpenRowsInView(_) => false,
     }
@@ -331,7 +329,6 @@ fn resolve_queue(queue: &mut QueueSurface, act: &GuiListAct, press: GuiPressMode
         | GuiListAct::Rename(..)
         | GuiListAct::Header(..)
         | GuiListAct::Layout(..)
-        | GuiListAct::Search(_)
         | GuiListAct::Choose(..)
         | GuiListAct::OpenCollection(..)
         | GuiListAct::OpenRowsInView(..)

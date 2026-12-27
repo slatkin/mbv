@@ -23,9 +23,9 @@ impl App {
     /// (it advertises a direct endpoint): its own Player owner plays the
     /// queue, so the hand-off carries every Service kind that peer admits,
     /// with the Queue credentials those items need, and the Client ends
-    /// attached to the peer as by Connect. Returns whether the transfer was
-    /// staged: `false` means it refused before anything was opened, staged, or
-    /// sent, and the caller keeps its own path.
+    /// attached to the peer as by Connect. Returns whether the transfer
+    /// started: `false` means it refused before anything was opened or sent,
+    /// and the caller keeps its own path.
     pub(in crate::app) fn hand_off_queue_to_session(
         &mut self,
         sess: &mbv_emby::SessionInfo,
@@ -41,12 +41,7 @@ impl App {
             return false;
         }
         tracing::info!(name: "sessions.output.handoff.queue_copy", target: "sessions", device = %sess.device_name, device_id = %sess.device_id, "handing the queue to the Session's own Player owner");
-        // `pending_overlay` is a single slot: when the transfer staged a
-        // populated-queue confirm modal, dismissing the Sessions sidebar here
-        // would overwrite that modal and leave the transfer stranded.
-        if self.pending_overlay.is_none() {
-            self.request_sidebar_dismiss(mbv_ui_model::overlay::SidebarId::Sessions);
-        }
+        self.request_sidebar_dismiss(mbv_ui_model::overlay::SidebarId::Sessions);
         true
     }
 }

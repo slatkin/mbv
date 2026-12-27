@@ -234,3 +234,119 @@ fn a_truncated_package_document_is_an_xml_error() {
 
     assert!(matches!(EpubBook::open(&zip), Err(EbookError::Xml { .. })));
 }
+
+/// Regression (PR #1166 manual testing): an unread EPUB opens at its first
+/// content chapter, skipping leading Calibre cover and front-matter pages while
+/// keeping exact spine indices.
+#[test]
+fn content_start_skips_calibre_front_matter_to_first_content_chapter() {
+    let opf = r#"<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="2.0">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:title>Sample</dc:title>
+    <dc:creator>Katherine Addison</dc:creator>
+  </metadata>
+  <manifest>
+    <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+    <item id="titlepage" href="titlepage.xhtml" media-type="application/xhtml+xml"/>
+    <item id="halftitle1" href="halftitle1.xhtml" media-type="application/xhtml+xml"/>
+    <item id="adcard" href="adcard.xhtml" media-type="application/xhtml+xml"/>
+    <item id="copyright" href="copyright.xhtml" media-type="application/xhtml+xml"/>
+    <item id="part1" href="part1.xhtml" media-type="application/xhtml+xml"/>
+    <item id="chapter1" href="chapter1.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine toc="ncx">
+    <itemref idref="titlepage"/>
+    <itemref idref="halftitle1"/>
+    <itemref idref="adcard"/>
+    <itemref idref="copyright"/>
+    <itemref idref="part1"/>
+    <itemref idref="chapter1"/>
+  </spine>
+  <guide>
+    <reference type="cover" title="Cover" href="titlepage.xhtml"/>
+  </guide>
+</package>"#;
+    let ncx = r#"<?xml version="1.0" encoding="utf-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+  <navMap>
+    <navPoint id="n1"><navLabel><text>Cover</text></navLabel><content src="titlepage.xhtml"/></navPoint>
+    <navPoint id="n2"><navLabel><text>Half Title</text></navLabel><content src="halftitle1.xhtml"/></navPoint>
+    <navPoint id="n3"><navLabel><text>By Katherine Addison</text></navLabel><content src="adcard.xhtml"/></navPoint>
+    <navPoint id="n4"><navLabel><text>Copyright</text></navLabel><content src="copyright.xhtml"/></navPoint>
+    <navPoint id="n5"><navLabel><text>Part One</text></navLabel><content src="part1.xhtml"/></navPoint>
+    <navPoint id="n6"><navLabel><text>Chapter 1</text></navLabel><content src="chapter1.xhtml"/></navPoint>
+  </navMap>
+</ncx>"#;
+    let zip = epub_holding(
+        opf,
+        &[
+            ("OEBPS/toc.ncx", ncx),
+            ("OEBPS/titlepage.xhtml", CHAPTER_1),
+            ("OEBPS/halftitle1.xhtml", CHAPTER_1),
+            ("OEBPS/adcard.xhtml", CHAPTER_1),
+            ("OEBPS/copyright.xhtml", CHAPTER_1),
+            ("OEBPS/part1.xhtml", CHAPTER_1),
+            ("OEBPS/chapter1.xhtml", CHAPTER_1),
+        ],
+    );
+    let book = EpubBook::open(&zip).unwrap();
+    let toc = book.toc(&zip).unwrap();
+
+    assert_eq!(book.content_start(&zip, &toc), 4);
+}
+
+/// EPUB 2 `<guide type="text">` and EPUB 3 `landmarks` `bodymatter` take
+/// precedence over heuristics.
+#[test]
+fn content_start_honors_opf_guide_text_reference() {
+    let opf = r#"<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="2.0">
+  <manifest>
+    <item id="s0" href="s0.xhtml" media-type="application/xhtml+xml"/>
+    <item id="s1" href="s1.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine>
+    <itemref idref="s0"/>
+    <itemref idref="s1"/>
+  </spine>
+  <guide>
+    <reference type="text" title="Start" href="s1.xhtml#begin"/>
+  </guide>
+</package>"#;
+    let zip = epub_holding(
+        opf,
+        &[("OEBPS/s0.xhtml", CHAPTER_1), ("OEBPS/s1.xhtml", CHAPTER_1)],
+    );
+    let book = EpubBook::open(&zip).unwrap();
+
+    assert_eq!(book.content_start(&zip, &[]), 1);
+}
+
+#[test]
+fn cover_path_reads_epub2_meta_cover_and_epub3_cover_image() {
+    let epub2_opf = r#"<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="2.0">
+  <metadata><meta name="cover" content="cover-img"/></metadata>
+  <manifest>
+    <item id="cover-img" href="images/front.jpg" media-type="image/jpeg"/>
+    <item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine><itemref idref="c1"/></spine>
+</package>"#;
+    let epub2 =
+        EpubBook::open(&epub_holding(epub2_opf, &[("OEBPS/ch1.xhtml", CHAPTER_1)])).unwrap();
+    assert_eq!(epub2.cover_path(), Some("OEBPS/images/front.jpg"));
+
+    let epub3_opf = r#"<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+  <manifest>
+    <item id="ci" href="cover.png" media-type="image/png" properties="cover-image"/>
+    <item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine><itemref idref="c1"/></spine>
+</package>"#;
+    let epub3 =
+        EpubBook::open(&epub_holding(epub3_opf, &[("OEBPS/ch1.xhtml", CHAPTER_1)])).unwrap();
+    assert_eq!(epub3.cover_path(), Some("OEBPS/cover.png"));
+}

@@ -28,6 +28,7 @@ use super::{
     ReaderBook, ReaderProps, font_size_px, scroll_fraction, theme_class, turned_chapter,
 };
 use crate::book::resource_url;
+use crate::window::app::ROOT_STYLE;
 use crate::window::input::f32_from_f64;
 use crate::window::test_fixture::{MountedBoxes, PointerKind, pointer};
 
@@ -35,6 +36,7 @@ mod contents;
 mod keys;
 mod pages;
 mod progress;
+mod scroll;
 
 /// The `mbv-book://` session every fixture book answers on.
 const SESSION: u64 = 7;
@@ -161,9 +163,12 @@ fn props_over(book: ReaderBook, settings: ReaderSettings) -> ReaderProps {
         settings,
         position: OpdsReadingPosition::default(),
         focus_mode: false,
+        hero_width: 368.0,
         on_progress: None,
+        on_library: None,
         on_close: None,
         on_focus: None,
+        on_settings: None,
     }
 }
 
@@ -205,6 +210,40 @@ fn laid_out(vdom: VirtualDom) -> DioxusDocument {
     doc.initial_build();
     doc.lay_out();
     doc
+}
+
+/// A document that paints one reader in a fixed-size pane over the window's
+/// stylesheet, which is the only box a page or a chapter has a scroll range in.
+fn framed(props: ReaderProps) -> DioxusDocument {
+    let ReaderProps {
+        book,
+        settings,
+        position,
+        ..
+    } = props;
+    laid_out(VirtualDom::new_with_props(
+        Framed,
+        FramedProps {
+            book,
+            settings,
+            position,
+        },
+    ))
+}
+
+/// A fixed-size window frame around one reader, over the window's stylesheet
+/// (design D5, D6): a bare document grows with the chapter or the page it
+/// paints, so only a bounded pane gives the reading box a scroll range.
+#[component]
+fn Framed(book: ReaderBook, settings: ReaderSettings, position: OpdsReadingPosition) -> Element {
+    let style = ROOT_STYLE.as_str();
+    rsx! {
+        style { "{style}" }
+        div {
+            style: "display: flex; flex-direction: column; width: 900px; height: 600px;",
+            Reader { book, session_id: SESSION, settings, position }
+        }
+    }
 }
 
 /// The number of painted nodes `selector` names.

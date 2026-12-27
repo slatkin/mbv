@@ -39,8 +39,14 @@ pub struct BookCache {
     root: PathBuf,
     /// The most bytes the directory may hold.
     budget_bytes: u64,
-    /// The order entries were last asked for, for eviction.
+    /// The order entries were last asked for, for eviction. Held only for the
+    /// in-memory index: a reader that marks an access never waits for a write's
+    /// directory scan or its deletions (review fix for PR #1166, finding 6).
     usage: Mutex<Usage>,
+    /// The one write at a time that scans the directory and evicts. It is held
+    /// across that scan and its deletions, so two writes over the budget cannot
+    /// each delete the file the other just published, and no reader takes it.
+    publishing: Mutex<()>,
 }
 
 impl BookCache {
@@ -58,6 +64,7 @@ impl BookCache {
             root,
             budget_bytes,
             usage: Mutex::new(Usage::default()),
+            publishing: Mutex::new(()),
         };
         cache.seed_usage()?;
         Ok(cache)
@@ -127,12 +134,18 @@ impl BookCache {
     /// so eviction keeps it longer.
     #[must_use]
     pub fn get(&self, key: &str, format: BookFormat) -> Option<PathBuf> {
-        let path = self.path(key, format);
-        if !path.is_file() {
-            return None;
-        }
+        let path = self.file(key, format)?;
         self.usage().touch(&file_name(key, format));
         Some(path)
+    }
+
+    /// The file holding this book, when the cache has it, without counting an
+    /// access: a caller that only needs the path for the file's own identity
+    /// takes no lock, so it never waits for a write's eviction.
+    #[must_use]
+    pub fn file(&self, key: &str, format: BookFormat) -> Option<PathBuf> {
+        let path = self.path(key, format);
+        path.is_file().then_some(path)
     }
 
     /// Whether the cache holds this book, without counting an access.
@@ -156,6 +169,7 @@ impl BookCache {
     /// Returns [`OpdsError::Io`] when the directory exists but cannot be
     /// removed.
     pub fn purge(&self) -> Result<(), OpdsError> {
+        let _publishing = self.publish();
         self.usage().stamps.clear();
         match std::fs::remove_dir_all(&self.root) {
             Ok(()) => Ok(()),
@@ -172,24 +186,30 @@ impl BookCache {
     /// Records a write that landed in `path` under the cache file `name` and
     /// evicts down to the budget, never removing the file it just published.
     ///
-    /// The index is taken once across both the stamp and the eviction it rules,
-    /// so two writes over the budget cannot each delete the file the other just
-    /// returned. The bytes are already on disk, so the write itself stays
-    /// outside the lock.
+    /// The write holds the publishing lock across the scan and the deletions it
+    /// rules, so two writes over the budget cannot each delete the file the
+    /// other just returned. The usage index is taken for the stamp alone and
+    /// handed on as a copy, so a reader marking its own access never waits for
+    /// the filesystem work (review fix for PR #1166, finding 6).
     fn record_write(&self, path: PathBuf, name: &str) -> Result<PathBuf, OpdsError> {
-        let mut usage = self.usage();
-        usage.touch(name);
-        self.evict(&usage.stamps, name)?;
+        let _publishing = self.publish();
+        let stamps = {
+            let mut usage = self.usage();
+            usage.touch(name);
+            usage.stamps.clone()
+        };
+        self.evict(&stamps, name)?;
         Ok(path)
     }
 
     /// Dates every file already in the directory by its modification time, so a
     /// cache left by an earlier run evicts its oldest files first.
     fn seed_usage(&self) -> Result<(), OpdsError> {
+        let entries = self.entries()?;
         let mut usage = self.usage();
         usage.stamps.clear();
         usage.clock = 0;
-        for entry in self.entries()? {
+        for entry in entries {
             let stamp = entry.written_millis;
             usage.clock = usage.clock.max(stamp);
             usage.stamps.insert(entry.name, stamp);
@@ -200,9 +220,10 @@ impl BookCache {
     /// Removes least recently used entries until the directory fits the budget,
     /// never removing `keep`.
     ///
-    /// `stamps` is the usage index the caller holds locked: choosing the
-    /// entries and removing them has to be one step, or two writes over the
-    /// budget would each delete the file the other just committed.
+    /// `stamps` is the usage index as the caller's write left it, and the
+    /// caller holds the publishing lock: choosing the entries and removing them
+    /// has to be one step, or two writes over the budget would each delete the
+    /// file the other just committed.
     fn evict(&self, stamps: &HashMap<String, u64>, keep: &str) -> Result<(), OpdsError> {
         let mut entries: Vec<(u64, CachedFile)> = self
             .entries()?
@@ -277,6 +298,14 @@ impl BookCache {
     /// stamp is an ordering hint, never a correctness invariant.
     fn usage(&self) -> MutexGuard<'_, Usage> {
         self.usage.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The publishing lock, taken back from a panic that poisoned it for the
+    /// same reason: it orders one write's eviction against another's.
+    fn publish(&self) -> MutexGuard<'_, ()> {
+        self.publishing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 }
 

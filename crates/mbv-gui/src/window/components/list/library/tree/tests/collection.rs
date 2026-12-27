@@ -326,7 +326,7 @@ fn a_frames_open_seed_opens_the_saved_collection() {
             let states = use_hook(ListStates::new);
             let _link = use_hook(move || CoreLink::new(tx));
             let id = frame.id.clone();
-            states.apply_open_seed(&id, &collections(&frame), frame.open_seed.as_ref());
+            states.apply_open_seed(&id, frame.open_seed.as_ref(), Some(&parent_index(&frame)));
             *captured.borrow_mut() = states.state(&id).open;
             rsx! {}
         },
@@ -361,9 +361,9 @@ fn a_pending_seed_opens_when_its_collection_arrives() {
         )| {
             let states = use_hook(ListStates::new);
             let id = loading_frame.id.clone();
-            states.apply_open_seed(&id, &collections(&loading_frame), Some(&seed));
+            states.apply_open_seed(&id, Some(&seed), Some(&parent_index(&loading_frame)));
             let during_load = states.state(&id).open;
-            states.apply_open_seed(&id, &collections(&loaded_frame), Some(&seed));
+            states.apply_open_seed(&id, Some(&seed), Some(&parent_index(&loaded_frame)));
             let after_load = states.state(&id).open;
             *captured.borrow_mut() = (during_load, after_load);
             rsx! {}
@@ -404,12 +404,11 @@ fn a_collection_the_user_closed_stays_closed() {
             let states = use_hook(ListStates::new);
             let link = use_hook(move || CoreLink::new(tx));
             let id = frame.id.clone();
-            let cols = collections(&frame);
-            states.apply_open_seed(&id, &cols, frame.open_seed.as_ref());
+            states.apply_open_seed(&id, frame.open_seed.as_ref(), Some(&parent_index(&frame)));
             let opened = states.state(&id);
             publish_key_facts(&states, &frame, &opened);
             key_activate(&states, &id, &key("Jazz"), &frame, &link);
-            states.apply_open_seed(&id, &cols, frame.open_seed.as_ref());
+            states.apply_open_seed(&id, frame.open_seed.as_ref(), Some(&parent_index(&frame)));
             *captured.borrow_mut() = states.state(&id).open;
             rsx! {}
         },

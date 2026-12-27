@@ -8,7 +8,7 @@ use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 use rstest::rstest;
 
-use super::{ART_MAX_HEIGHT_PX, LibraryHeroArt};
+use super::{ART_MAX_HEIGHT_PX, LibraryHeroArt, PORTRAIT_MAX_WIDTH_PX};
 use crate::art::{GuiArtRef, art_url};
 use crate::bridge::frame::library::GuiArtShapeFrame;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
@@ -82,15 +82,20 @@ fn built(shape: GuiArtShapeFrame, offered_width: f32, art: GuiArtRef) -> DioxusD
     doc
 }
 
-/// Contract (2026-11-29 regression; user direction 2026-12-07; user report
-/// 2026-12-24): landscape and portrait Hero art fill the column's inner width,
-/// while square Hero art (Music albums, Podcasts) caps its width at
-/// `ART_MAX_HEIGHT_PX` (320 px) and centres inside a wider column — and shrinks
-/// to fit a narrower one — so square album art never crops into a landscape
-/// rectangle.
+/// Contract (2026-11-29 regression; user direction 2026-12-07; user reports
+/// 2026-12-24 and 2026-12-25): landscape Hero art fills the column's inner
+/// width, square Hero art (Music albums, Podcasts) caps its width at
+/// `ART_MAX_HEIGHT_PX` (320 px), and portrait book covers cap at
+/// `PORTRAIT_MAX_WIDTH_PX` (214 px, 2:3 at 320 px), each centred directly in a
+/// wider column and shrinking to fit a narrower one.
 #[rstest]
 #[case::landscape_fills_wide(GuiArtShapeFrame::Landscape, OFFERED_WIDTH, OFFERED_WIDTH, 0.0)]
-#[case::portrait_fills_wide(GuiArtShapeFrame::Portrait, OFFERED_WIDTH, OFFERED_WIDTH, 0.0)]
+#[case::portrait_caps_and_centres_in_wide(
+    GuiArtShapeFrame::Portrait,
+    OFFERED_WIDTH,
+    PORTRAIT_MAX_WIDTH_PX,
+    (OFFERED_WIDTH - PORTRAIT_MAX_WIDTH_PX) / 2.0
+)]
 #[case::square_caps_and_centres_in_wide(
     GuiArtShapeFrame::Square,
     OFFERED_WIDTH,

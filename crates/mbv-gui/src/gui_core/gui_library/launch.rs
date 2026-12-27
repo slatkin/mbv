@@ -70,6 +70,10 @@ impl GuiCore {
             GuiLaunchCollectionTarget::Movies,
             movies_lib_idx,
         ));
+        // The Books tree's open band and author row save as one entry of their
+        // own (change `add-opds-ebook-reader`, design D4): the destination names
+        // itself, so no library index is walked for it.
+        collections.extend(super::opds_projection::launch_entry(&self.app, &self.gui));
         self.append_retained_launch_collections(&presented, &mut collections);
         GuiLaunchState {
             version: GUI_LAUNCH_STATE_VERSION,
@@ -288,6 +292,15 @@ impl GuiCore {
         if entry.target == GuiLaunchCollectionTarget::Movies {
             if let Some(lib_idx) = movies_lib_idx(&self.app, kind) {
                 restore_accordion_entry(&mut self.gui.movies_open, lib_idx, entry);
+            }
+            return true;
+        }
+        // The Books tree's open band and author row restore through the tree
+        // alone (change `add-opds-ebook-reader`, design D4): the destination
+        // paints no dropdown.
+        if entry.target == GuiLaunchCollectionTarget::Books {
+            if let GuiDestinationKind::Books = kind {
+                super::opds_projection::restore_entry(self, entry);
             }
             return true;
         }

@@ -10,7 +10,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use serde::{Deserialize, Serialize};
 
 use crate::atomic::write_atomically;
-use crate::{BookFormat, KosyncProgress, OpdsError};
+use crate::{BookFormat, KosyncPlace, KosyncProgress, OpdsError, kosync_place};
 
 /// The document layout this build writes.
 const DOCUMENT_VERSION: u32 = 1;
@@ -158,8 +158,9 @@ impl ReadingProgressStore {
     /// instant already describes the local position, so nothing is pushed, and
     /// a book neither side holds a position for opens at its start.
     ///
-    /// A position taken from the server carries its percentage only: the reader
-    /// resolves the chapter or page once it has measured the book.
+    /// A position taken from the server carries the chapter or page its token
+    /// names, or its percentage alone when the token names neither: the reader
+    /// resolves that percentage once it has measured the book.
     #[must_use]
     pub fn reconcile(
         local: Option<&LocalProgress>,
@@ -241,14 +242,27 @@ fn key(book_id: &str, format: BookFormat) -> String {
 }
 
 /// The local record a `KOSync` record maps to: the same percentage, dated by the
-/// server's write, leaving the reader to resolve the chapter or page.
+/// server's write, and the chapter or page its token names when it names one
+/// (change `add-opds-ebook-reader`, fix for PR #1166, design D8).
+///
+/// A token this build reads no place from leaves the percentage alone, which the
+/// reader resolves once it has measured the book: the record still says how far
+/// through the book the reading is, so it never opens at the start.
 fn from_remote(remote: &KosyncProgress) -> LocalProgress {
+    let (epub_spine_idx, epub_scroll_fraction, page_index) = match kosync_place(&remote.progress) {
+        KosyncPlace::Chapter {
+            spine_idx,
+            scroll_fraction,
+        } => (Some(spine_idx), Some(scroll_fraction), None),
+        KosyncPlace::Page(page) => (None, None, Some(page)),
+        KosyncPlace::Unnamed => (None, None, None),
+    };
     LocalProgress {
         partial_md5: remote.document.clone(),
         percentage: remote.percentage,
-        epub_spine_idx: None,
-        epub_scroll_fraction: None,
-        page_index: None,
+        epub_spine_idx,
+        epub_scroll_fraction,
+        page_index,
         updated_at_unix: remote.timestamp,
     }
 }

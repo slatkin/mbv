@@ -225,11 +225,16 @@ impl App {
             endpoint,
             config,
             mbv_images::ImageDecode::Pixels,
+            crate::app::state::client_capabilities::ClientCapabilities::empty(),
         )
     }
 
     /// The remote App a Client attaches with. `image_decode` is the Client's
     /// image setting (design D14): the TUI keeps pixels, the GUI keeps source.
+    /// `capabilities` are recorded before launch auto-reconnect so a restored
+    /// peer connection selects the peer queue entry instead of leaving
+    /// `shown_entry` unset for the local Owner's first `NamedQueueList` to
+    /// claim.
     #[must_use]
     pub(in crate::app) fn new_remote_optional_with_config(
         client: Option<EmbyClient>,
@@ -238,6 +243,7 @@ impl App {
         endpoint: &DaemonEndpoint,
         app_config: crate::app::config::Config,
         image_decode: mbv_images::ImageDecode,
+        capabilities: crate::app::state::client_capabilities::ClientCapabilities,
     ) -> Self {
         let (_, ws_rx) = mpsc::channel::<mbv_ws::WsEvent>();
         let (_, transport_rx) = mpsc::channel::<mbv_ctrl::TransportCommand>();
@@ -315,10 +321,11 @@ impl App {
         });
         app.mpris = mpris_handle;
         app.player_endpoint = Some(endpoint.clone());
+        app.set_client_capabilities(capabilities);
         app.sync_subtitle_prefs_to_player();
         debug_assert!(app.player_endpoint.is_some(), "player-endpoint invariant");
         if endpoint.is_local() {
-            app.try_auto_reconnect();
+            app.try_auto_reconnect_at_launch(emby_configured_without_client);
         }
         initialize_service_startup(
             &mut app,
@@ -343,6 +350,7 @@ mod tests {
             &DaemonEndpoint::Tcp("127.0.0.1:0".parse().unwrap()),
             config,
             mbv_images::ImageDecode::Pixels,
+            crate::app::state::client_capabilities::ClientCapabilities::empty(),
         )
     }
 

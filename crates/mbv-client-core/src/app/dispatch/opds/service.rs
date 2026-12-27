@@ -51,10 +51,22 @@ impl App {
     /// new setup's catalog is fetched by the next load pass. A replacement runs
     /// this before the new setup commits, and a removal runs it once the setup
     /// is gone, so nothing of the old server survives the swap.
+    ///
+    /// [`crate::app::state::opds_library::OpdsLibraryState::clear`] cancels the
+    /// generation's publish gate before the purge below (change
+    /// `add-opds-ebook-reader`, review fix for PR #1166, finding 9): a book
+    /// downloading for the setup being removed either published already or finds
+    /// the gate shut, so the purge takes every book that setup owned and the
+    /// download can never put one back.
     pub(in crate::app) fn clear_opds_catalog(&mut self) {
         self.opds_runtime.gate.committed = None;
         self.opds_runtime.kosync = KosyncStatus::Unavailable;
-        self.opds_browse = crate::app::state::opds_browse::OpdsBrowseState::default();
+        // The request serials keep counting across the clear (change
+        // `add-opds-ebook-reader`, review fix for PR #1166, finding 5): a worker
+        // the clear outlived must never name a request the new session issues.
+        let next_request = self.opds_catalog.next_request;
+        self.opds_catalog = crate::app::state::opds_catalog::OpdsCatalogState::default();
+        self.opds_catalog.next_request = next_request;
         // The book cache and the progress document are purged below, so the
         // handles on them, and the uploads that named them, go first.
         self.opds_library.clear();

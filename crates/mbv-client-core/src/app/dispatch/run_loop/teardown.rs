@@ -97,6 +97,12 @@ impl App {
         // Advance the queue lineage so any late work from this process cannot
         // be applied after teardown.
         self.advance_queue_epoch();
+        // The reading position a quit would otherwise lose (fix for PR #1166):
+        // a position the reader left inside its idle window is pushed now, and
+        // the wait for it is the quit timeout the shutdown request below
+        // already carries, so an endpoint that does not answer cannot hang the
+        // quit.
+        self.flush_opds_kosync_uploads_at_exit(quit_timeout);
         // #236: persist the active remote connection before anything below or
         // in the caller's cleanup path clears route identity. The full gating
         // rationale lives on `persist_auto_reconnect_target_on_teardown`.

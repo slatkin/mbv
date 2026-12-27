@@ -36,13 +36,6 @@ impl App {
             ConfirmAction::RemoveOpds => self.confirm_remove_opds(key),
             ConfirmAction::RemoveSnapcast => self.confirm_remove_snapcast(key),
             ConfirmAction::PlayLocallyInstead => self.confirm_play_locally(key),
-            // queue-handoff-and-take design D1: the confirmed transfer runs its
-            // staged flow (attach a link opened for it, copy, arm the pending
-            // transfer); every other key cancels and drops an opened link.
-            ConfirmAction::ConfirmQueueTransfer(_target) => match key.code {
-                Key::Enter => self.run_staged_queue_transfer(),
-                _ => self.cancel_staged_queue_transfer(),
-            },
             // The session-switch hand-off fork: Enter selects the Session as
             // the owner's playback output; Esc runs the plain switch, which
             // stops no playback.

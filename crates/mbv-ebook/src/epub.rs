@@ -23,6 +23,8 @@ use zip::result::ZipError;
 use crate::EbookError;
 
 mod ast;
+mod start;
+mod style;
 mod toc;
 mod xhtml;
 
@@ -79,6 +81,15 @@ pub struct EpubSpineItem {
     pub linear: bool,
 }
 
+/// One `<guide><reference>` entry from an EPUB 2 OPF package document.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EpubGuideReference {
+    /// The OPF guide reference type (for example `cover`, `toc`, `text`).
+    pub kind: String,
+    /// The resolved resource path inside the archive, without any `#fragment`.
+    pub href: String,
+}
+
 /// An opened EPUB: where its package document lives, what it lists, and the
 /// order those resources are read in.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -89,9 +100,13 @@ pub struct EpubBook {
     pub manifest: Vec<EpubManifestItem>,
     /// The spine, in reading order.
     pub spine: Vec<EpubSpineItem>,
+    /// The `<guide>` references declared by an EPUB 2 package document.
+    pub guide: Vec<EpubGuideReference>,
     /// The manifest `id` the spine names as its table of contents, which an
     /// EPUB 2 book points at its NCX file with.
     pub toc_idref: Option<String>,
+    /// The manifest `id` named by an EPUB 2 `<meta name="cover" content="..."/>`.
+    pub cover_id: Option<String>,
     /// The book metadata a reader displays.
     pub metadata: EpubMetadata,
 }
@@ -133,6 +148,79 @@ impl EpubBook {
     pub fn read_resource(&self, zip_bytes: &[u8], path: &str) -> Result<Vec<u8>, EbookError> {
         let mut archive = ZipArchive::new(Cursor::new(zip_bytes))?;
         read_entry(&mut archive, path)?.ok_or(EbookError::Zip(ZipError::FileNotFound))
+    }
+
+    /// Parses the spine chapter at `spine_idx`, extracting safe semantic styles
+    /// (headings, bold, italic, alignment) from its linked and inline
+    /// stylesheets so publisher CSS classes render distinctly without loading
+    /// untrusted CSS into Blitz.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EbookError::OutOfRange`] when `spine_idx` is past the end of
+    /// the spine, [`EbookError::Zip`] or [`EbookError::Io`] when the chapter
+    /// entry cannot be read, [`EbookError::InvalidEpub`] when it is not UTF-8,
+    /// and [`EbookError::Xml`] when it is not well-formed XHTML.
+    pub fn parse_chapter(
+        &self,
+        zip_bytes: &[u8],
+        spine_idx: usize,
+        spine_hrefs: &[String],
+    ) -> Result<Vec<EpubNode>, EbookError> {
+        let href = self
+            .spine
+            .get(spine_idx)
+            .map(|item| item.href.as_str())
+            .ok_or(EbookError::OutOfRange {
+                index: spine_idx,
+                count: self.spine.len(),
+            })?;
+        let xhtml = utf8(self.read_resource(zip_bytes, href)?, href)?;
+        let chapter_dir = parent_dir(href);
+        let (linked, inline) = style::extract_chapter_css_sources(&xhtml, chapter_dir);
+        let mut styles = style::ChapterStyles::default();
+        for css_path in &linked {
+            if let Ok(bytes) = self.read_resource(zip_bytes, css_path)
+                && let Ok(css) = String::from_utf8(bytes)
+            {
+                styles.parse_css(&css);
+            }
+        }
+        for css in &inline {
+            styles.parse_css(css);
+        }
+        xhtml::parse_chapter_xhtml_with_styles(&xhtml, chapter_dir, spine_idx, spine_hrefs, &styles)
+    }
+
+    /// The archive path of the book's cover image, when the package manifest
+    /// declares one: EPUB 3 `properties="cover-image"`, then EPUB 2
+    /// `<meta name="cover" content="..."/>`, then a manifest image item whose
+    /// `id` is `cover` or `cover-image`.
+    #[must_use]
+    pub fn cover_path(&self) -> Option<&str> {
+        if let Some(item) = self.manifest.iter().find(|item| {
+            item.properties
+                .iter()
+                .any(|property| property == "cover-image")
+        }) {
+            return Some(item.href.as_str());
+        }
+        if let Some(cover_id) = self.cover_id.as_deref()
+            && let Some(item) = self
+                .manifest
+                .iter()
+                .find(|item| item.id == cover_id && item.media_type.starts_with("image/"))
+        {
+            return Some(item.href.as_str());
+        }
+        self.manifest
+            .iter()
+            .find(|item| {
+                item.media_type.starts_with("image/")
+                    && (item.id.eq_ignore_ascii_case("cover")
+                        || item.id.eq_ignore_ascii_case("cover-image"))
+            })
+            .map(|item| item.href.as_str())
     }
 
     /// The resolved href of every spine item, in reading order.
@@ -214,7 +302,7 @@ pub fn resolve_href(
 }
 
 /// Whether `href` names an absolute target instead of a path in the archive.
-fn is_absolute(href: &str) -> bool {
+pub(super) fn is_absolute(href: &str) -> bool {
     let Some((scheme, _)) = href.split_once(':') else {
         return false;
     };
@@ -402,6 +490,7 @@ enum Section {
     Metadata,
     Manifest,
     Spine,
+    Guide,
 }
 
 /// One metadata element whose text is being collected.
@@ -474,8 +563,11 @@ impl OpfParser {
             "metadata" => self.section = Section::Metadata,
             "manifest" => self.section = Section::Manifest,
             "spine" => self.spine(element)?,
+            "guide" => self.section = Section::Guide,
             "item" if self.section == Section::Manifest => self.manifest_item(element)?,
             "itemref" if self.section == Section::Spine => self.spine_item(element)?,
+            "reference" if self.section == Section::Guide => self.guide_reference(element)?,
+            "meta" if self.section == Section::Metadata => self.meta_item(element)?,
             _ => {
                 if self.section == Section::Metadata
                     && let Some(field) = MetadataField::of(name)
@@ -505,7 +597,7 @@ impl OpfParser {
         }
         if matches!(
             element.local_name().into_inner(),
-            "metadata" | "manifest" | "spine"
+            "metadata" | "manifest" | "spine" | "guide"
         ) {
             self.section = Section::Package;
         }
@@ -573,6 +665,45 @@ impl OpfParser {
             media_type,
             linear,
         });
+        Ok(())
+    }
+
+    /// Records an EPUB 2 `<meta name="cover" content="..."/>` cover id.
+    fn meta_item(&mut self, element: &BytesStart<'_>) -> Result<(), EbookError> {
+        let Some(name) = attribute(element, "name")? else {
+            return Ok(());
+        };
+        if !name.trim().eq_ignore_ascii_case("cover") {
+            return Ok(());
+        }
+        if let Some(content) = attribute(element, "content")? {
+            let content = content.trim();
+            if !content.is_empty() && self.book.cover_id.is_none() {
+                self.book.cover_id = Some(content.to_owned());
+            }
+        }
+        Ok(())
+    }
+
+    /// Adds one `<guide><reference>` to the book.
+    fn guide_reference(&mut self, element: &BytesStart<'_>) -> Result<(), EbookError> {
+        let Some(kind) = attribute(element, "type")? else {
+            return Ok(());
+        };
+        let Some(href) = attribute(element, "href")? else {
+            return Ok(());
+        };
+        let (path, _) = split_fragment(href.trim());
+        if path.is_empty() || is_absolute(path) {
+            return Ok(());
+        }
+        let resolved = resolve_relative_path(&self.opf_dir, &percent_decode(path));
+        if !resolved.is_empty() {
+            self.book.guide.push(EpubGuideReference {
+                kind: kind.trim().to_owned(),
+                href: resolved,
+            });
+        }
         Ok(())
     }
 

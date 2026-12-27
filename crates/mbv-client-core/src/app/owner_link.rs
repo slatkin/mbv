@@ -163,9 +163,9 @@ pub fn attach_owner(
         &DaemonEndpoint::Local,
         config.clone(),
         image_decode,
+        capabilities,
     );
     app.set_owner_exe(owner_exe.map(Path::to_path_buf));
-    app.set_client_capabilities(capabilities);
     Ok(app)
 }
 
