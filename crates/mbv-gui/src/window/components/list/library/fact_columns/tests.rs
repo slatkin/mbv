@@ -5,8 +5,8 @@
 //!
 //! The widths below are design D8's, summed the way the fit sums them: the
 //! base a row spends before its first column (28 px padding, the layout's art
-//! box, 200 px title minimum, 18 px mark place, and the 12 px gaps either side
-//! of the title — 342 px with the Compact layout's 72 px thumb and 366 px with
+//! box, 200 px title minimum, 16 px mark place, and the 12 px gaps either side
+//! of the title — 340 px with the Compact layout's 72 px thumb and 364 px with
 //! the Large layout's 96 px one), and then each column's own width plus the
 //! 12 px gap before it. The Large layout reserves its widest art box, the 96 px
 //! audio one, because one fit serves every row of the list (design D9).
@@ -20,11 +20,11 @@ use super::{fit_fact_columns, fit_tree_fact_columns};
 
 /// The width a Compact row spends before its first Fact column, in logical
 /// pixels: the layout's 72 px art box.
-const BASE_ROW_PX: f32 = 28.0 + 72.0 + 200.0 + 18.0 + 2.0 * 12.0;
+const BASE_ROW_PX: f32 = 28.0 + 72.0 + 200.0 + 16.0 + 2.0 * 12.0;
 
 /// The width a Large row spends before its first Fact column, in logical
 /// pixels: the layout's widest art box, the 96 px audio one.
-const LARGE_BASE_ROW_PX: f32 = 28.0 + 96.0 + 200.0 + 18.0 + 2.0 * 12.0;
+const LARGE_BASE_ROW_PX: f32 = 28.0 + 96.0 + 200.0 + 16.0 + 2.0 * 12.0;
 
 /// The Year column's width and the gap before it.
 const YEAR_PX: f32 = 48.0 + 12.0;
@@ -94,9 +94,9 @@ fn the_measured_row_width_holds_the_first_columns_that_fit(
 
 /// The width a tray row spends before its first Fact column, in logical pixels
 /// (change `movies-grouped-tree-view` design D5): the 40 px tray inset, the 14 px
-/// right inset, the 72 px tree thumb, the title's 200 px minimum, the 18 px mark
+/// right inset, the 72 px tree thumb, the title's 200 px minimum, the 16 px mark
 /// place, and the three 12 px gaps.
-const TREE_BASE_ROW_PX: f32 = 40.0 + 14.0 + 72.0 + 200.0 + 18.0 + 3.0 * 12.0;
+const TREE_BASE_ROW_PX: f32 = 40.0 + 14.0 + 72.0 + 200.0 + 16.0 + 3.0 * 12.0;
 
 /// Contract (change `movies-grouped-tree-view` design D5): a tree root's fit
 /// takes its columns from the front of the header's order, drops the ones the

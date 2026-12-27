@@ -51,10 +51,10 @@ pub fn episode_progress(state: &GuiHomeRowStateFrame) -> Option<u8> {
 
 /// The mark slot's width and height in logical pixels (design D1): the size of
 /// the shared mark box, so the trailing text never moves when the state changes.
-pub const PLAY_MARK_SLOT_PX: f32 = 18.0;
+pub const PLAY_MARK_SLOT_PX: f32 = 16.0;
 
 /// The unplayed mark's green dot, in logical pixels, centred in the mark box.
-pub const PLAY_DOT_PX: f32 = 12.0;
+pub const PLAY_DOT_PX: f32 = 10.0;
 
 /// The playing bars mark's size in CSS pixels, centred in the mark slot.
 pub const PLAYING_BARS_PX: u16 = 12;
@@ -76,7 +76,7 @@ pub fn playing_bars() -> Element {
 pub const PLAY_MARK_GAP_PX: f32 = 6.0;
 
 /// The progress circle's box in logical pixels (user direction 2026-12-07): 12
-/// px, which the circle keeps inside the 18 px mark slot.
+/// px, which the circle keeps inside the 16 px mark slot.
 const PROGRESS_RING_PX: f32 = 12.0;
 
 /// The progress circle's geometry in logical pixels (user direction
@@ -268,20 +268,20 @@ pub fn watched_mark() -> Element {
             xmlns: "http://www.w3.org/2000/svg",
             width: "{PLAY_MARK_SLOT_PX}",
             height: "{PLAY_MARK_SLOT_PX}",
-            view_box: "0 0 18 18",
+            view_box: "0 0 16 16",
             fill: "none",
             stroke: "currentColor",
             style: "color: {fg};",
             "aria-hidden": "true",
             circle {
-                cx: "9",
-                cy: "9",
-                r: "8.25",
+                cx: "8",
+                cy: "8",
+                r: "7.25",
                 stroke_width: "1.5",
             }
             path {
-                d: "M5 9l3 3l5 -6",
-                stroke_width: "1.6",
+                d: "M4.5 8l2.5 2.5l4.5 -5",
+                stroke_width: "1.5",
             }
         }
     })
@@ -298,7 +298,7 @@ pub fn unplayed_mark() -> Element {
     })
 }
 
-/// The shared mark box (design D1, D2): an 18 px round box filled with the dim
+/// The shared mark box (design D1, D2): a 16 px round box filled with the dim
 /// background, which centres `content`.
 fn mark_box(content: Element) -> Element {
     let dim = ef_var(EfToken::BgDim);

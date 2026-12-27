@@ -26,7 +26,7 @@
 //! - the art thumb, `thumb_width(layout)` — 72 px in the Compact layout and
 //!   96 px in the Large one;
 //! - the title's minimum, `TITLE_MINIMUM_PX` — 200 px;
-//! - the played/unplayed mark place, `PLAY_MARK_SLOT_PX` — 18 px, which keeps
+//! - the played/unplayed mark place, `PLAY_MARK_SLOT_PX` — 16 px, which keeps
 //!   its one place after the columns and never drops with them;
 //! - the two flex gaps either side of the title, `2 × ROW_GAP_PX` — 24 px;
 //!
