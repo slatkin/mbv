@@ -4,7 +4,7 @@
 //! fetched image decodes. None of it builds a protocol value, so it stays
 //! beside the transport rather than in the TUI shell.
 
-use super::emby::{emby_type_url, first_image};
+use super::emby::{emby_type_url, first_image, fits_rendition, shrink_row_image};
 use super::transport::{FetchedBytes, decode_fetched, request_failure};
 use crate::app::tests::make_app_stub;
 use mbv_images::{
@@ -212,4 +212,55 @@ fn a_row_request_url_asks_the_width_its_size_class_needs(
             "https://emby.example/Items/item-1/Images/Primary?{size_param}&quality=60&api_key=secret"
         )
     );
+}
+
+fn jpeg(width: u32, height: u32) -> Vec<u8> {
+    let mut out = Vec::new();
+    image(width, height)
+        .to_rgb8()
+        .write_with_encoder(image::codecs::jpeg::JpegEncoder::new(&mut out))
+        .expect("a test JPEG encodes");
+    out
+}
+
+fn dimensions(bytes: &[u8]) -> (u32, u32) {
+    image::load_from_memory(bytes)
+        .map(|decoded| (decoded.width(), decoded.height()))
+        .expect("the bytes decode")
+}
+
+/// Live probe 2026-12-27 (Emby 4.10.3.0): items 479683 and 586495 answered
+/// `maxWidth=128` with the 3840 x 2160 original, so oversized row bytes are
+/// scaled down to the row bound.
+#[rstest::rstest]
+#[case::compact_landscape(RowSize::Compact, false, (128, 72))]
+#[case::large_square(RowSize::Large, true, (192, 192))]
+fn an_oversized_row_image_shrinks_to_its_size_class(
+    #[case] size: RowSize,
+    #[case] square: bool,
+    #[case] expected: (u32, u32),
+) {
+    let ImageRendition::Row(row) = row_rendition(size, square, None) else {
+        unreachable!("row_rendition builds a Row");
+    };
+
+    let shrunk = shrink_row_image(jpeg(1920, 1080), &row);
+
+    let (width, height) = dimensions(&shrunk);
+    assert!(width <= expected.0 && height <= expected.0.max(expected.1));
+    assert!(shrunk.len() < 20_000);
+}
+
+/// The same report: a cached 4K row entry must read as a miss, and a Hero
+/// entry of any size as a hit.
+#[rstest::rstest]
+#[case::oversized_row(row_rendition(RowSize::Compact, false, None), 3840, false)]
+#[case::fitting_row(row_rendition(RowSize::Compact, false, None), 128, true)]
+#[case::hero(ImageRendition::Hero, 3840, true)]
+fn a_cached_image_fits_when_inside_its_rendition(
+    #[case] rendition: ImageRendition,
+    #[case] width: u32,
+    #[case] fits: bool,
+) {
+    assert_eq!(fits_rendition(&jpeg(width, width / 2), &rendition), fits);
 }

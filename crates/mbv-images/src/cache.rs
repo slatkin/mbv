@@ -312,6 +312,22 @@ impl ImageCache {
         self.image_fetches_active += 1;
     }
 
+    /// Mark `key` as loading for a fetch the caller completes at once from a
+    /// local source (the disk cache), counting it in flight until its outcome
+    /// drains. `false` when the key is cached, loading, or waiting out a retry,
+    /// so the caller starts nothing.
+    pub fn begin_local_fetch(&mut self, key: &str) -> bool {
+        if self.card_image_loading.contains(key)
+            || self.card_image_states.contains_key(key)
+            || self.is_fetch_retry_waiting(key)
+        {
+            return false;
+        }
+        self.card_image_loading.insert(key.to_owned());
+        self.image_fetches_active += 1;
+        true
+    }
+
     /// Replace the waiting row fetches with `requests` (design D7): each
     /// `RowsInView` set replaces the queue, so a row that left the view before
     /// its fetch started is dropped. Dropping a request clears its loading

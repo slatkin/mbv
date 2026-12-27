@@ -50,6 +50,7 @@ impl GuiCore {
         gui.rows_in_view.insert(scope, ids);
         app.stamp_navigation();
         app.drop_pending_row_fetches();
+        warm_in_view_row_fetches(app, gui);
         queue_in_view_row_fetches(app, gui);
     }
 
@@ -72,9 +73,27 @@ pub(crate) fn queue_in_view_row_fetches(app: &mut App, gui: &mut GuiClientState)
     if !app.navigation_idle() || !app.image_cache().protocol_enabled() {
         return;
     }
-    let Some(main) = row_art_scope(app) else {
+    if let Some(requests) = in_view_row_requests(app, gui) {
+        app.fetch_row_images(requests);
+    }
+}
+
+/// Start the in-view rows the disk cache already holds, without the idle wait:
+/// the wait guards the network against a scroll's fetch storm, and a local read
+/// costs none of that, so a warm library paints its art at once.
+fn warm_in_view_row_fetches(app: &mut App, gui: &mut GuiClientState) {
+    if !app.image_cache().protocol_enabled() {
         return;
-    };
+    }
+    if let Some(requests) = in_view_row_requests(app, gui) {
+        app.fetch_warm_row_images(requests);
+    }
+}
+
+/// The `Row` requests of both scopes the active destination paints, or `None`
+/// for a destination that paints no rows.
+fn in_view_row_requests(app: &mut App, gui: &mut GuiClientState) -> Option<Vec<ImageFetchReq>> {
+    let main = row_art_scope(app)?;
     let mut requests = scope_row_fetches(app, gui, main);
     // A summary set exists only while the panel paints its rows, so the stored
     // set is the panel's own presentation signal.
@@ -83,9 +102,7 @@ pub(crate) fn queue_in_view_row_fetches(app: &mut App, gui: &mut GuiClientState)
     }
     // A destination that paints no rows at all keeps the waiting fetches it
     // already has, as it did while one scope decided the pass.
-    if let Some(requests) = requests {
-        app.fetch_row_images(requests);
-    }
+    requests
 }
 
 /// The `Row` fetches one stored set names (design D7), or `None` while the

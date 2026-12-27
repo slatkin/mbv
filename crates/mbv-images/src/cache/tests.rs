@@ -233,3 +233,17 @@ fn reported_movie_primary_reservation_does_not_block_queue_backdrop_fetch() {
         FetchReservation::Start(_)
     ));
 }
+
+/// A local (disk-cache) fetch reserves its key like any fetch: a second begin
+/// of the same key is refused while it loads, and a completed key is refused too.
+#[test]
+fn a_local_fetch_reserves_its_key_once() {
+    let mut cache = cache(2);
+
+    assert!(cache.begin_local_fetch("k"), "a fresh key begins");
+    assert!(cache.is_loading("k"));
+    assert!(!cache.begin_local_fetch("k"), "a loading key is refused");
+
+    cache.complete_fetch("k".into(), image());
+    assert!(!cache.begin_local_fetch("k"), "a cached key is refused");
+}

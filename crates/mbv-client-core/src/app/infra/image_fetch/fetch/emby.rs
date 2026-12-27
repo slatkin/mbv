@@ -51,9 +51,16 @@ pub(in crate::app) fn fetch_emby_image(
     token: &str,
 ) -> FetchedBytes {
     if let Some(cached) = mbv_config::read_image_disk_cache(cache_key) {
-        // Local-only cache hits power dim-then-undim cycles for warm-cache modals.
-        tracing::debug!(name: "images.disk_cache.hit", target: "images", item = %item_id, "image disk cache hit");
-        return FetchedBytes::Bytes(cached);
+        if fits_rendition(&cached, rendition) {
+            // Local-only cache hits power dim-then-undim cycles for warm-cache modals.
+            tracing::debug!(name: "images.disk_cache.hit", target: "images", item = %item_id, "image disk cache hit");
+            return FetchedBytes::Bytes(cached);
+        }
+        if let ImageRendition::Row(row) = rendition {
+            let shrunk = shrink_row_image(cached, row);
+            mbv_config::write_image_disk_cache(cache_key, &shrunk);
+            return FetchedBytes::Bytes(shrunk);
+        }
     }
     // A row that resolved a declared tag asks for that one kind and tag
     // (design D6); every other request walks `types` untagged.
@@ -79,12 +86,70 @@ pub(in crate::app) fn fetch_emby_image(
             )
         },
     );
-    // Cache original server bytes as-is; Emby already resized these to
-    // `IMAGE_FETCH_MAX_SIDE`.
+    // A Hero keeps the server's bytes as-is. A Row image is held to its
+    // size class here, because Emby 4.10 answers some items with the
+    // full-size original whatever size the URL asks for (a 3840 x 2160 `Thumb`
+    // for `maxWidth=128`), and a multi-megabyte JPEG stalls the list's decode.
+    let fetched = match (fetched, rendition) {
+        (FetchedBytes::Bytes(bytes), ImageRendition::Row(row)) => {
+            FetchedBytes::Bytes(shrink_row_image(bytes, row))
+        }
+        (fetched, _) => fetched,
+    };
     if let FetchedBytes::Bytes(ref bytes) = fetched {
         mbv_config::write_image_disk_cache(cache_key, bytes);
     }
     fetched
+}
+
+/// The widest and tallest a row image may be: the size the URL asks for. A
+/// landscape or portrait arm bounds only the width; a Square arm bounds both
+/// sides.
+fn row_bound(row: &RowRendition) -> (u32, u32) {
+    let (width, square_side) = row_sizes(row);
+    if row.square {
+        (square_side, square_side)
+    } else {
+        (width, u32::MAX)
+    }
+}
+
+/// Whether cached or fetched bytes already fit the rendition. A Hero always
+/// fits; a Row image fits when its header names dimensions inside the row
+/// bound. Bytes whose header cannot be read count as fitting, so the decode
+/// path reports them as it always has.
+pub(super) fn fits_rendition(bytes: &[u8], rendition: &ImageRendition) -> bool {
+    let ImageRendition::Row(row) = rendition else {
+        return true;
+    };
+    let (max_width, max_height) = row_bound(row);
+    image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()
+        .and_then(|reader| reader.into_dimensions().ok())
+        .is_none_or(|(width, height)| width <= max_width && height <= max_height)
+}
+
+/// Scales an oversized row image down to its bound and re-encodes it at the
+/// row quality. Bytes already inside the bound, or that do not decode, pass
+/// through unchanged.
+pub(super) fn shrink_row_image(bytes: Vec<u8>, row: &RowRendition) -> Vec<u8> {
+    if fits_rendition(&bytes, &ImageRendition::Row(row.clone())) {
+        return bytes;
+    }
+    let Ok(decoded) = image::load_from_memory(&bytes) else {
+        return bytes;
+    };
+    let (max_width, max_height) = row_bound(row);
+    let small = decoded
+        .resize(max_width, max_height, image::imageops::FilterType::Triangle)
+        .to_rgb8();
+    let mut out = Vec::new();
+    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, ROW_IMAGE_QUALITY);
+    match small.write_with_encoder(encoder) {
+        Ok(()) => out,
+        Err(_) => bytes,
+    }
 }
 
 /// Walks the image kinds in order: only `Missing` moves on to the next kind.
@@ -202,14 +267,19 @@ fn emby_image_url(
     )
 }
 
-/// The size parameter one row size class asks for (design D10): twice the
-/// painted width, and on both sides for a Square arm.
-fn row_size_param(row: &RowRendition) -> String {
-    let (width, square_side) = match row.size {
+/// The requested width and Square side of one row size class.
+fn row_sizes(row: &RowRendition) -> (u32, u32) {
+    match row.size {
         RowSize::Compact => (ROW_COMPACT_WIDTH, ROW_COMPACT_SQUARE_SIDE),
         RowSize::Large => (ROW_LARGE_WIDTH, ROW_LARGE_SQUARE_SIDE),
         RowSize::Tile => (ROW_TILE_SIDE, ROW_TILE_SIDE),
-    };
+    }
+}
+
+/// The size parameter one row size class asks for (design D10): twice the
+/// painted width, and on both sides for a Square arm.
+fn row_size_param(row: &RowRendition) -> String {
+    let (width, square_side) = row_sizes(row);
     if row.square {
         format!("maxWidth={square_side}&maxHeight={square_side}")
     } else {
