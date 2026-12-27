@@ -141,7 +141,6 @@ fn list_frame(
                 label: "Filter home".to_owned(),
             }),
             refresh: GuiListRefreshFrame::Idle,
-            view_switch: None,
         }),
         rows: Arc::from(home_rows(app, &projection.rows)),
         letters: None,

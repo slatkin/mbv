@@ -14,7 +14,6 @@
 use crate::bridge::frame::summary::{GuiSummaryMode, GuiSummaryTab};
 use crate::gui_core::gui_client_state::GuiOverlay;
 use crate::gui_core::gui_client_state::GuiRailPins;
-use crate::gui_core::gui_client_state::GuiViewModes;
 use crate::gui_core::gui_client_state::marks::ListMarks;
 use crate::gui_core::gui_library::GuiLibraryMenuRow;
 use crate::gui_core::gui_library::Pick;
@@ -302,13 +301,6 @@ pub struct GuiClientState {
     /// stable identity and held in the order the destinations were first laid
     /// out.
     pub(crate) list_layouts: Vec<(TabIdentity, GuiListLayout)>,
-    /// The chosen view mode per destination, keyed by the destination's stable
-    /// identity and held in the order the destinations were first switched
-    /// (change `share-tree-accordion-and-view-modes` design D5). A mode is the
-    /// switch option's own key, so a saved mode installs before any catalog
-    /// lands and a mode of a destination this session does not present stays in
-    /// the store for the next save.
-    pub(crate) view_modes: GuiViewModes,
     /// The top-level row each Movies grouped tree has open, by library index
     /// (change `share-tree-accordion-and-view-modes` design D2): `None` after
     /// the user closed every one. A library with no entry shows every section
@@ -485,7 +477,6 @@ impl GuiClientState {
             feeds_platform: None,
             list_sorts: Vec::new(),
             list_layouts: Vec::new(),
-            view_modes: GuiViewModes::default(),
             movies_open: GuiOpenSections::default(),
             search: GuiSearchStore::default(),
             panel_toggles: PanelToggles::default(),

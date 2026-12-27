@@ -429,7 +429,6 @@ fn header(label: Option<&str>) -> GuiListHeaderFrame {
             label: "Filter books".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
-        view_switch: None,
     }
 }
 

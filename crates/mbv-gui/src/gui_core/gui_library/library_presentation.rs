@@ -4,7 +4,7 @@
 
 use mbv_client_core::App;
 
-use super::movies_projection::{GuiMoviesViewMode, is_movies_library, movies_view_mode};
+use super::movies_projection::is_movies_library;
 use crate::gui_core::GuiClientState;
 
 /// What an Emby library paints in its Library panel.
@@ -16,25 +16,20 @@ pub(in crate::gui_core::gui_library) enum LibraryPresentation {
     FeedTree,
     /// The Movies grouped tree (change `movies-grouped-tree-view` design D2).
     MoviesTree,
-    /// A Movies library whose view switch shows the flat list.
-    MoviesFlat,
 }
 
 /// Resolve what `lib_idx` paints. The feed check comes first, as a feed-view
-/// library is never a Movies library; the view-mode lookup runs only for a
-/// Movies library.
+/// library is never a Movies library.
 pub(in crate::gui_core::gui_library) fn library_presentation(
     app: &App,
-    gui: &GuiClientState,
+    _gui: &GuiClientState,
     lib_idx: usize,
 ) -> LibraryPresentation {
     if app.is_feed_home_video_library(lib_idx) {
         LibraryPresentation::FeedTree
-    } else if !is_movies_library(app, lib_idx) {
-        LibraryPresentation::Flat
-    } else if movies_view_mode(app, gui, lib_idx) == GuiMoviesViewMode::Grouped {
+    } else if is_movies_library(app, lib_idx) {
         LibraryPresentation::MoviesTree
     } else {
-        LibraryPresentation::MoviesFlat
+        LibraryPresentation::Flat
     }
 }

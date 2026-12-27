@@ -286,9 +286,7 @@ fn library_summary_row_source(
     match library_presentation(app, gui, lib_idx) {
         LibraryPresentation::Flat => emby_summary_row_source(app, gui, row),
         LibraryPresentation::FeedTree => feed_summary_row_source(app, gui, row),
-        LibraryPresentation::MoviesTree | LibraryPresentation::MoviesFlat => {
-            movies_row_source(app, gui, row)
-        }
+        LibraryPresentation::MoviesTree => movies_row_source(app, gui, row),
     }
 }
 

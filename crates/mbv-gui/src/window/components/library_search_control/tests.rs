@@ -129,7 +129,6 @@ fn library_section(searchable: Vec<SearchService>) -> GuiLibrarySection {
                 choices: Vec::new(),
                 filter: None,
                 refresh: GuiListRefreshFrame::None,
-                view_switch: None,
             }),
             rows: Vec::new().into(),
             letters: None,
@@ -201,7 +200,6 @@ fn grouped_results() -> GuiListFrame {
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,
-            view_switch: None,
         }),
         rows: vec![
             row("group:music", GuiRowRole::Heading, "Music"),

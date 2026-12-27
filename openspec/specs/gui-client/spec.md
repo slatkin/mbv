@@ -1137,16 +1137,11 @@ The GUI Library panel SHALL show no pill row or selector row between the top bar
 
 ### Requirement: Each flat Library list has a sort control
 
-A plain non-movie Emby library, a Movies library in Flat mode, Audiobooks, and Feeds SHALL each show one single-choice sort control in the list header. Audiobooks SHALL offer Title, Author, Newest, and Oldest; every other flat list SHALL offer Title, Newest, and Oldest. Home, Music, Shows, Movies Grouped, homevideos feed views, Podcasts, Search, and Playlists SHALL show no sort control.
+A plain non-movie Emby library, Audiobooks, and Feeds SHALL each show one single-choice sort control in the list header. Audiobooks SHALL offer Title, Author, Newest, and Oldest; every other flat list SHALL offer Title, Newest, and Oldest. Home, Music, Shows, Movies, homevideos feed views, Podcasts, Search, and Playlists SHALL show no sort control.
 
-#### Scenario: A Movies library offers three sorts
+#### Scenario: A Movies library shows no sort control
 
-- **WHEN** a Movies library in Flat mode paints its list
-- **THEN** the list header shows the sort control with Title, Newest, and Oldest, and Title is active
-
-#### Scenario: A Movies library in Grouped mode shows no sort control
-
-- **WHEN** a Movies library in Grouped mode paints its tree
+- **WHEN** a Movies library paints its tree
 - **THEN** no sort control shows
 
 #### Scenario: Audiobooks offers four sorts
@@ -1176,22 +1171,17 @@ A plain non-movie Emby library, a Movies library in Flat mode, Audiobooks, and F
 
 ### Requirement: The sort control is the rightmost item of the title line
 
-The sort control SHALL sit at the right end of the list header's title line, directly right of any collection dropdown trigger. Any Grouped/Flat toggle SHALL sit directly right of the refresh control, ahead of any List layout switch, collection dropdown trigger, or sort control. Where no view-mode toggle paints, any List layout switch SHALL sit directly right of the refresh control. The sort control SHALL NOT add a row.
+The sort control SHALL sit at the right end of the list header's title line, directly right of any collection dropdown trigger. Any List layout switch SHALL sit directly right of the refresh control, ahead of any collection dropdown trigger or sort control. The sort control SHALL NOT add a row.
 
 #### Scenario: Podcasts title line
 
 - **WHEN** the Podcasts destination paints its tree
 - **THEN** the title line shows the Service mark at the left, the filter field, and the refresh button, with no List layout switch, no dropdown trigger, and no sort control
 
-#### Scenario: A Movies library title line in Flat mode
+#### Scenario: A Movies library title line
 
-- **WHEN** a single Movies library paints in Flat mode
-- **THEN** the title line shows the Service mark at the left, then the refresh button, then the Grouped/Flat toggle, then the List layout switch, then the sort control at the right end
-
-#### Scenario: A Movies library title line in Grouped mode
-
-- **WHEN** a single Movies library paints in Grouped mode
-- **THEN** the title line shows the Service mark at the left, then the refresh button, then the Grouped/Flat toggle at the right end
+- **WHEN** a single Movies library paints its tree
+- **THEN** the title line shows the Service mark at the left, the filter field, and the refresh button, with no List layout switch, no view-mode toggle, and no sort control
 
 #### Scenario: A plain library title line
 
@@ -1844,16 +1834,16 @@ When the artist page first shows an artist in a session, the album of the playin
 
 ### Requirement: The letter rail jumps a name-sorted list
 
-A Library list sorted by name SHALL show letter headings and a letter rail from A to Z. A flat list SHALL count as sorted by name exactly while its active sort is Title or Author. In a Music tree with collection rows, the rail SHALL show and jump only inside the open collection (`gui-tree-navigation`). A Movies library in Grouped mode SHALL show no letter headings and no letter rail; in Flat mode sorted by Title it SHALL show letter headings and the letter rail. The rail SHALL show only the letters that have rows. A press on a letter SHALL scroll the list to the first row whose sort key starts with that letter; it SHALL pick and select nothing. In the Shows tree a press on a letter SHALL open that letter's row (`gui-tree-navigation`). The rail's keyboard path SHALL be the list's `/` filter. A list sorted by date SHALL show no letter headings and no rail. The Library summary panel SHALL show no letter headings and no rail. An Emby library that is not a homevideos feed view SHALL show no collection dropdown: the rail or grouped tree covers its letters, as it does for Shows.
+A Library list sorted by name SHALL show letter headings and a letter rail from A to Z. A flat list SHALL count as sorted by name exactly while its active sort is Title or Author. In a Music tree with collection rows, the rail SHALL show and jump only inside the open collection (`gui-tree-navigation`). A Movies library SHALL show no letter headings and no letter rail. The rail SHALL show only the letters that have rows. A press on a letter SHALL scroll the list to the first row whose sort key starts with that letter; it SHALL pick and select nothing. In the Shows tree a press on a letter SHALL open that letter's row (`gui-tree-navigation`). The rail's keyboard path SHALL be the list's `/` filter. A list sorted by date SHALL show no letter headings and no rail. The Library summary panel SHALL show no letter headings and no rail. An Emby library that is not a homevideos feed view SHALL show no collection dropdown: the rail or grouped tree covers its letters, as it does for Shows.
 
 #### Scenario: A plain Emby library paints the rail and no collection dropdown
 
-- **WHEN** a Movies library in Flat mode paints its list sorted by Title
+- **WHEN** a plain non-movie Emby library paints its list sorted by Title
 - **THEN** the list is flat and sorted by name, it shows the letter rail, and no collection dropdown shows
 
 #### Scenario: A date sort hides the rail
 
-- **WHEN** the user sorts a Movies library in Flat mode by Newest
+- **WHEN** the user sorts a plain non-movie Emby library by Newest
 - **THEN** the list shows no letter headings and no rail
 
 #### Scenario: A title sort shows the rail on a feed list
@@ -3424,56 +3414,21 @@ When the Hero shows a series, the Client core SHALL load the episodes of every s
 - **WHEN** the Hero shows the series
 - **THEN** the Client core loads a few seasons at a time and the rest wait their turn
 
-### Requirement: A Movies library toggles between Grouped and Flat views
+### Requirement: A Movies library presents the grouped tree below its summary panel
 
-An Emby Movies library SHALL show a Grouped / Flat toggle in its list header, defaulting to Grouped, and SHALL mount its summary panel (`gui-library-summary-panel`) above the list in both modes. Grouped SHALL present the letter-group tree with no letter rail, sort control, or List layout switch; Flat SHALL present the flat list with List layout, sort control, and Title letter rail. Switching modes SHALL preserve the Hero pick.
+An Emby Movies library SHALL mount its summary panel (`gui-library-summary-panel`) above the Movies letter-group tree (`gui-tree-navigation`), with no Grouped/Flat toggle, no letter rail, no sort control, and no List layout switch.
 
-#### Scenario: Movies opens in Grouped mode by default
+#### Scenario: Movies opens as the grouped tree
 
-- **GIVEN** no saved view mode for a Movies library
-- **WHEN** the user opens the Movies library
-- **THEN** the toolbar toggle marks Grouped, the Movies summary panel shows at the top, and the list below paints as the Movies grouped tree with no letter rail, no sort control, and no List layout switch
+- **WHEN** the user opens a Movies library
+- **THEN** the Movies summary panel shows at the top, and the list below paints as the Movies grouped tree with no view-mode toggle, no letter rail, no sort control, and no List layout switch
 
-#### Scenario: Switching from Grouped to Flat
-
-- **GIVEN** a Movies library in Grouped mode with a movie selected in the Hero
-- **WHEN** the user presses Flat in the toolbar toggle
-- **THEN** the toolbar toggle marks Flat, the Movies summary panel stays at the top, the list below paints the full flat movie list with List layout, sort control, and letter rail, and the Hero still shows that movie
-
-#### Scenario: Switching from Flat to Grouped
-
-- **GIVEN** a Movies library in Flat mode with a movie selected in the Hero
-- **WHEN** the user presses Grouped in the toolbar toggle
-- **THEN** the toolbar toggle marks Grouped, the Movies summary panel stays at the top, the list below paints the Movies grouped tree with no letter rail, and the Hero still shows that movie
-
-#### Scenario: Aggregate Movies library keeps its member selector in both modes
+#### Scenario: Aggregate Movies library keeps its member selector
 
 - **GIVEN** an aggregate Movies destination of two Movies libraries
-- **WHEN** the user views the library in Grouped mode or in Flat mode
-- **THEN** the list header shows the member-library dropdown in both modes
-- **AND** changing the checked members updates the summary panel's Recent and Favourites tabs as well as the main list below
-
-### Requirement: The Movies view mode persists per destination
-
-Each Movies library SHALL persist its chosen view mode (`Grouped` or `Flat`) by stable destination identity whenever it changes and at orderly exit, and restore it at start. Two Movies libraries SHALL keep separate view modes. An older launch-location file without a saved Movies view mode SHALL open every Movies library in `Grouped` mode. Reset UI State SHALL clear saved Movies view modes and open Movies sections back to defaults (`Grouped`, all sections closed).
-
-#### Scenario: Flat mode survives a restart
-
-- **GIVEN** the user switched a Movies library to Flat mode
-- **WHEN** the GUI Client restarts and the user opens that Movies library
-- **THEN** the library opens in Flat mode
-
-#### Scenario: Two Movies libraries keep separate view modes
-
-- **GIVEN** the user switched Movies A to Flat mode and left Movies B in Grouped mode
-- **WHEN** the user opens Movies B
-- **THEN** Movies B paints in Grouped mode
-
-#### Scenario: Reset UI State restores Grouped default
-
-- **GIVEN** a Movies library saved in Flat mode
-- **WHEN** the user runs Reset UI State
-- **THEN** the Movies library returns to Grouped mode with all sections closed
+- **WHEN** the user views the library
+- **THEN** the list header shows the member-library dropdown
+- **AND** changing the checked members updates the summary panel's Recent and Favourites tabs as well as the tree below
 
 ### Requirement: The GUI Client opens its window only after the attach completes
 
@@ -3518,22 +3473,6 @@ The GUI Client SHALL complete the Owner attach before it opens a window. When th
 - **WHEN** the attach fails and the GUI Client was started from a terminal
 - **THEN** the reason goes to standard error
 - **AND** when the GUI Client was started with no terminal, the reason goes to a desktop notification
-
-### Requirement: A launch location from an earlier build still restores Movies view modes
-
-A launch-location file that an earlier build saved with Movies view modes SHALL restore each saved mode by stable destination identity, as a file that the current build saved does. A saved mode that no Movies view offers SHALL leave that library in Grouped mode.
-
-#### Scenario: A Flat mode saved by an earlier build restores
-
-- **GIVEN** a launch-location file that an earlier build wrote with a Movies library in Flat mode
-- **WHEN** the GUI Client starts and the user opens that Movies library
-- **THEN** the library opens in Flat mode
-
-#### Scenario: A mode no view offers opens Grouped
-
-- **GIVEN** a launch-location file that holds a view mode for a Movies library which the Movies views do not offer
-- **WHEN** the GUI Client starts and the user opens that Movies library
-- **THEN** the library opens in Grouped mode
 
 ### Requirement: A Podcasts library restores only the launch keys the current build writes
 

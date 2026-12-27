@@ -175,7 +175,7 @@ pub(crate) fn collections_for_test(
 ) -> GuiCollections {
     self::collection_command::collections(app, gui, target)
 }
-pub use self::movies_projection::{GuiMoviesSection, GuiMoviesViewMode};
+pub use self::movies_projection::GuiMoviesSection;
 pub use self::shows_projection::{
     GuiShowsEpisodeRow, GuiShowsHero, GuiShowsLetterGroup, GuiShowsProjection, GuiShowsRow,
     GuiShowsSeasonNode, GuiShowsSeasonSection, GuiShowsSection, GuiShowsSeries, GuiShowsWorkspace,

@@ -10,19 +10,17 @@ use std::sync::Arc;
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::library::collections::collections_choice;
 use crate::bridge::frame::list::{
-    GuiChoiceId, GuiHeaderSwitchFrame, GuiHeaderSwitchOptionFrame, GuiListFilterFrame,
-    GuiListFrame, GuiListHeaderFrame, GuiListId, GuiListNoticeFrame, GuiListRefreshFrame,
-    GuiListShape, GuiRowKey, GuiServiceMarkFrame,
+    GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListId, GuiListNoticeFrame,
+    GuiListRefreshFrame, GuiListShape, GuiRowKey, GuiServiceMarkFrame,
 };
 use crate::bridge::frame::summary::GuiSummaryFrame;
+use crate::gui_core::GuiCore;
 use crate::gui_core::gui_library::emby_projection::neutral::{
     COLLECTIONS_CHOICE_ID, PLAIN_COLUMNS, emby_hero_frame, filter_placeholder,
 };
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::neutral_common::heading_mark;
-use crate::gui_core::{GuiCore, GuiMoviesViewMode};
 
-use super::keys::VIEW_MODE_CHOICE_ID;
 use super::{GuiMoviesTree, tree};
 
 /// The word the list paints while its catalog has not landed.
@@ -92,9 +90,9 @@ fn list_frame(lib_idx: usize, tree: GuiMoviesTree, label: Option<&str>) -> GuiLi
     }
 }
 
-/// The grouped tree's header (design D4): the Emby mark, the Grouped/Flat
-/// switch, the member selector only on an aggregate, the filter field, and
-/// Refresh; no sort, no List layout, and no letter rail.
+/// The grouped tree's header: the Emby mark, the member selector only on an
+/// aggregate, the filter field, and Refresh; no sort, no List layout, and no
+/// letter rail.
 fn list_header(tree: &GuiMoviesTree, label: Option<&str>) -> GuiListHeaderFrame {
     let placeholder = filter_placeholder(&tree.collection_names, "Filter movies");
     GuiListHeaderFrame {
@@ -108,32 +106,11 @@ fn list_header(tree: &GuiMoviesTree, label: Option<&str>) -> GuiListHeaderFrame 
             .map(|collections| collections_choice(COLLECTIONS_CHOICE_ID, collections))
             .into_iter()
             .collect(),
-        view_switch: Some(view_switch(GuiMoviesViewMode::Grouped)),
         filter: Some(GuiListFilterFrame {
             placeholder,
             label: "Filter movies".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
-    }
-}
-
-/// The header's destination-neutral `Grouped` / `Flat` switch (design D3), the
-/// active choice marked.
-pub(in crate::gui_core::gui_library) fn view_switch(
-    mode: GuiMoviesViewMode,
-) -> GuiHeaderSwitchFrame {
-    let option = |candidate: GuiMoviesViewMode, label: &str| GuiHeaderSwitchOptionFrame {
-        key: crate::bridge::frame::list::GuiChoiceKey::new(candidate.key()),
-        label: label.to_owned(),
-        active: candidate == mode,
-    };
-    GuiHeaderSwitchFrame {
-        id: GuiChoiceId::new(VIEW_MODE_CHOICE_ID),
-        label: "View mode".to_owned(),
-        options: vec![
-            option(GuiMoviesViewMode::Grouped, "Grouped"),
-            option(GuiMoviesViewMode::Flat, "Flat"),
-        ],
     }
 }
 

@@ -9,7 +9,7 @@ pub(crate) mod keys;
 pub(super) mod neutral;
 pub(super) mod resolve;
 
-pub use self::keys::{GuiMoviesSection, GuiMoviesViewMode};
+pub use self::keys::GuiMoviesSection;
 
 use std::collections::BTreeMap;
 
@@ -22,16 +22,12 @@ use super::collection::{GuiCollectionTarget, GuiCollections};
 use super::emby::GuiEmbyRootItems;
 use super::emby_projection::neutral::{PLAIN_COLUMNS, item_row};
 use super::emby_projection::rows::plain_row;
-use super::launch::destinations::destination_identity;
 use super::letter_group::GuiLetterGroup;
 use super::library_presentation::LibraryPresentation;
 use super::list_layout::{GuiLayoutList, GuiListLayout, list_layout};
-use super::log_ignored_library_command;
 use super::neutral_common::child_count;
 use super::projection::sort_letter;
-use super::tabs::GuiDestinationKind;
 use crate::bridge::frame::list::{GuiListRowFrame, GuiRowKey, GuiRowRole};
-use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 
 /// One library's movie catalog, in Title order (design D4): a single
@@ -255,8 +251,8 @@ pub(crate) fn is_movies_library(app: &App, lib_idx: usize) -> bool {
 }
 
 /// The List layout a library's Hero builds its artwork at (design D6): none in
-/// the Movies grouped tree, whose Hero keeps the default portrait poster policy
-/// and never a Flat layout override, else the library's own stored layout.
+/// the Movies grouped tree, whose Hero keeps the default portrait poster policy,
+/// else the library's own stored layout.
 pub(in crate::gui_core::gui_library) fn hero_layout(
     app: &App,
     gui: &GuiClientState,
@@ -265,66 +261,8 @@ pub(in crate::gui_core::gui_library) fn hero_layout(
 ) -> Option<GuiListLayout> {
     match presentation {
         LibraryPresentation::MoviesTree => None,
-        LibraryPresentation::Flat
-        | LibraryPresentation::FeedTree
-        | LibraryPresentation::MoviesFlat => list_layout(app, gui, GuiLayoutList::Library(lib_idx)),
-    }
-}
-
-/// The view mode a Movies library paints: the stored key by destination
-/// identity read back through [`GuiMoviesViewMode::from_key`], else Grouped
-/// (design D2, D5). A key this build does not know reads as Grouped and stays
-/// in the store.
-#[must_use]
-pub(in crate::gui_core::gui_library) fn movies_view_mode(
-    app: &App,
-    gui: &GuiClientState,
-    lib_idx: usize,
-) -> GuiMoviesViewMode {
-    destination_identity(app, GuiDestinationKind::Library { lib_idx })
-        .and_then(|identity| {
-            gui.view_modes
-                .get(&identity)
-                .and_then(GuiMoviesViewMode::from_key)
-        })
-        .unwrap_or_default()
-}
-
-/// Apply the view-mode switch's command (design D3): install the mode, drop
-/// the waiting row requests the previous mode queued, and re-request the rows
-/// in view at the new mode's size.
-pub(in crate::gui_core::gui_library) fn apply_movies_view_mode(
-    app: &mut App,
-    gui: &mut GuiClientState,
-    lib_idx: usize,
-    mode: GuiMoviesViewMode,
-) {
-    if !is_movies_library(app, lib_idx) {
-        log_ignored_library_command(
-            "moviesSetViewMode",
-            format_args!("the library {lib_idx} is not a Movies library"),
-        );
-        return;
-    }
-    let Some(identity) = destination_identity(app, GuiDestinationKind::Library { lib_idx }) else {
-        log_ignored_library_command(
-            "moviesSetViewMode",
-            "the destination's identity does not resolve yet",
-        );
-        return;
-    };
-    gui.view_modes.set(identity, mode.key());
-    app.drop_pending_row_fetches();
-    super::rows_in_view::queue_in_view_row_fetches(app, gui);
-}
-
-impl GuiCore {
-    /// Apply the Movies view-mode switch command (design D3).
-    pub(in crate::gui_core::gui_library) fn apply_gui_movies_set_view_mode(
-        &mut self,
-        lib_idx: usize,
-        mode: GuiMoviesViewMode,
-    ) {
-        apply_movies_view_mode(&mut self.app, &mut self.gui, lib_idx, mode);
+        LibraryPresentation::Flat | LibraryPresentation::FeedTree => {
+            list_layout(app, gui, GuiLayoutList::Library(lib_idx))
+        }
     }
 }

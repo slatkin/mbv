@@ -65,28 +65,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
         LibraryPresentation::MoviesTree => {
             return movies_projection::resolve::resolve(core, lib_idx, act);
         }
-        LibraryPresentation::Flat | LibraryPresentation::MoviesFlat => {}
-    }
-    if let GuiListAct::Choose(id, key) = act
-        && presentation == LibraryPresentation::MoviesFlat
-        && let Some(command) = movies_projection::resolve::view_mode_command(lib_idx, id, key)
-    {
-        return Some(command);
-    }
-    // The summary panel paints above this flat list too, and its branch-scoped
-    // card keys name no flat row, so the Movies destination resolves a card's
-    // item acts as its tree does (change `library-summary-panel` design D4, D7).
-    if presentation == LibraryPresentation::MoviesFlat && is_summary_act(act) {
-        return movies_projection::resolve::resolve(core, lib_idx, act);
-    }
-    // A flat row's press makes the flat list the pressed surface, so a summary
-    // panel card's stored band no longer holds the highlight (change
-    // `library-summary-panel` design D7).
-    if presentation == LibraryPresentation::MoviesFlat
-        && let GuiListAct::Press(key) = act
-        && movies_projection::keys::movies_item_id(key.as_str()).is_none()
-    {
-        core.gui.emby_libs.entry(lib_idx).or_default().picked_band = None;
+        LibraryPresentation::Flat => {}
     }
     // The plain library's own summary panel paints above this flat list too
     // (change `library-summary-panel` design D4), so a card's branch-scoped key
@@ -173,32 +152,6 @@ fn summary_card_act(
         | GuiListAct::OpenCollection(..)
         | GuiListAct::OpenRowsInView(_)
         | GuiListAct::Drop(..) => None,
-    }
-}
-
-/// Whether `act` is one of the summary panel's item acts (change
-/// `library-summary-panel` design D1, D4): the panel keys each card by the
-/// branch that paints it, so only the Movies destination names the movie the
-/// card carries.
-fn is_summary_act(act: &GuiListAct) -> bool {
-    match act {
-        GuiListAct::Press(key)
-        | GuiListAct::Activate(key)
-        | GuiListAct::Menu(key)
-        | GuiListAct::RowAction(key, _) => {
-            movies_projection::keys::movies_item_id(key.as_str()).is_some()
-        }
-        GuiListAct::Header(_)
-        | GuiListAct::Layout(_)
-        | GuiListAct::Choose(..)
-        | GuiListAct::RowsInView(_)
-        | GuiListAct::SetMarks(..)
-        | GuiListAct::Toggle(..)
-        | GuiListAct::Rename(..)
-        | GuiListAct::Reorder(..)
-        | GuiListAct::OpenCollection(..)
-        | GuiListAct::OpenRowsInView(_)
-        | GuiListAct::Drop(..) => false,
     }
 }
 
@@ -355,7 +308,7 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
         LibraryPresentation::MoviesTree => {
             return movies_projection::resolve::resolve_hero(core, lib_idx, act);
         }
-        LibraryPresentation::Flat | LibraryPresentation::MoviesFlat => {}
+        LibraryPresentation::Flat => {}
     }
     let projection = core.gui_emby_projection(lib_idx);
     match act {

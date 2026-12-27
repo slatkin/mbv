@@ -224,7 +224,6 @@ fn a_saved_feeds_location_applies_no_saved_selection() {
         playlists_pick: None,
         incoming_windows: Vec::new(),
         summary_prefs: Vec::new(),
-        view_modes: Vec::new(),
         rail_pins: Vec::new(),
     };
 

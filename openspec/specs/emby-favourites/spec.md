@@ -97,7 +97,7 @@ flip. On failure mbv SHALL leave the state unchanged and SHALL show an error toa
 
 ### Requirement: Each Emby library lists its own favourites
 
-Every non-music Emby library destination (Shows, Movies in Grouped and Flat modes, homevideos feed views, and plain Emby libraries) SHALL list its own favourites — and no other library's — in the Favourites tab of its summary panel (`gui-library-summary-panel`), omitting the tab when empty. A Grouped Music library SHALL have no Favourites tab.
+Every non-music Emby library destination (Shows, Movies, homevideos feed views, and plain Emby libraries) SHALL list its own favourites — and no other library's — in the Favourites tab of its summary panel (`gui-library-summary-panel`), omitting the tab when empty. A Grouped Music library SHALL have no Favourites tab.
 
 #### Scenario: TV library Favourites section
 
@@ -108,7 +108,7 @@ Every non-music Emby library destination (Shows, Movies in Grouped and Flat mode
 #### Scenario: Movies library Favourites section
 
 - **GIVEN** a Movies library with two favourite movies and one unfavourited movie
-- **WHEN** the user selects the Favourites tab of its summary panel in Grouped or Flat mode
+- **WHEN** the user selects the Favourites tab of its summary panel
 - **THEN** it shows the two favourite movies in Title order and not the unfavourited movie
 
 #### Scenario: Plain Emby library Favourites tab

@@ -89,7 +89,6 @@ fn frame() -> GuiListFrame {
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,
-            view_switch: None,
         }),
         rows: Arc::from([
             heading('A'),
@@ -197,7 +196,6 @@ fn large_frame() -> GuiListFrame {
         choices: Vec::new(),
         filter: None,
         refresh: GuiListRefreshFrame::None,
-        view_switch: None,
     });
     frame.letters = None;
     frame.rows = Arc::from([

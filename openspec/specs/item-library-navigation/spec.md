@@ -105,11 +105,11 @@ the current view unchanged.
 - **AND** its Subsonic Music destination opens with the album's collection and
   artist expanded and the album row focused and expanded
 
-#### Scenario: Movie in the queue finds its movie in Grouped or Flat mode
+#### Scenario: Movie in the queue finds its movie in the Movies tree
 
 - **WHEN** the user chooses "Find in Library" on a queued Movie
 - **THEN** the Movies destination becomes active with the movie row focused and
-  scrolled into view (expanding its letter band in Grouped mode)
+  scrolled into view with its letter band expanded
 
 #### Scenario: Audiobooks, Podcasts, Homevideos, and Feeds items find their rows
 

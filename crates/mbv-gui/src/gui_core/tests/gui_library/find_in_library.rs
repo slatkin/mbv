@@ -90,21 +90,6 @@ fn movies_grouped_and_flat_reveal_the_exact_movie_row() {
         grouped.hero.as_ref().map(|h| h.title.as_str()),
         Some("Dune")
     );
-
-    // Flat mode: row lives at bare id `mov-1`.
-    core.apply_gui_library_command(GuiLibraryCommand::MoviesSetViewMode {
-        lib_idx: 0,
-        mode: GuiMoviesViewMode::Flat,
-    });
-    core.app
-        .seed_pending_library_find_for_test(LibraryFindTarget::EmbyItem {
-            lib_idx: 0,
-            item_id: "mov-1".into(),
-        });
-    let flat = core
-        .gui_library_section()
-        .expect("Movies Flat section paints");
-    assert_reveal_in_painted_rows(&flat, "mov-1", false);
 }
 
 #[test]

@@ -75,9 +75,7 @@ fn settle_plain_or_movies(
                 expand: false,
             }
         }
-        LibraryPresentation::Flat
-        | LibraryPresentation::MoviesFlat
-        | LibraryPresentation::FeedTree => {
+        LibraryPresentation::Flat | LibraryPresentation::FeedTree => {
             selection.picked_band = None;
             FindStep::Ready {
                 key: GuiRowKey::new(item_id.to_owned()),

@@ -167,17 +167,12 @@ fn an_aggregate_header_paints_only_the_member_selector() {
         [ALL_KEY, "lib-a", "lib-b"],
         "the selector lists the All row then the member libraries"
     );
-    assert!(
-        section.list.header.view_switch.is_none(),
-        "a non-Movies library paints no view switch"
-    );
 }
 
-/// Contract (change `movies-grouped-tree-view` design D4, D6): an aggregate
-/// Movies destination's grouped header paints the member selector and the
-/// view switch, and never the `All / Favourites` view dropdown.
+/// Contract: an aggregate Movies destination's grouped header paints the member
+/// selector alone, and never the `All / Favourites` view dropdown.
 #[test]
-fn an_aggregate_movies_header_paints_the_member_selector_and_the_view_switch() {
+fn an_aggregate_movies_header_paints_the_member_selector() {
     let mut app = app_with_movie_members();
     app.seed_gui_emby_roots_for_test(0, vec![movie("m-b", "Beta")]);
     app.seed_gui_emby_roots_for_test(1, vec![movie("m-a", "Alpha")]);
@@ -194,18 +189,6 @@ fn an_aggregate_movies_header_paints_the_member_selector_and_the_view_switch() {
             .collect::<Vec<_>>(),
         ["collections"],
         "the Movies header paints its member selector alone"
-    );
-    let switch = header
-        .view_switch
-        .as_ref()
-        .expect("the Movies header paints the view switch");
-    assert_eq!(
-        switch
-            .options
-            .iter()
-            .map(|option| (option.key.as_str(), option.active))
-            .collect::<Vec<_>>(),
-        [("grouped", true), ("flat", false)]
     );
 }
 

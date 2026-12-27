@@ -26,7 +26,6 @@ mod speaker;
 mod state;
 mod summary;
 mod target;
-mod view_modes;
 
 #[cfg(test)]
 mod tests;
@@ -41,7 +40,6 @@ pub(crate) use self::rail_pins::GuiRailPins;
 pub use self::state::GuiClientState;
 pub(crate) use self::state::GuiLibraryRowMenuTargets;
 pub(crate) use self::state::player_auto_hide_from_prefs;
-pub(crate) use self::view_modes::GuiViewModes;
 
 use crate::gui_core::GuiCore;
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};

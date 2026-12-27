@@ -38,12 +38,6 @@ Every Emby Shows, Emby Movies (Grouped and Flat), Emby homevideos feed-view, pla
 - **THEN** the tabbed summary panel paints fixed at the top directly under the list header
 - **AND** scrolling the main list or tree below leaves the summary panel in place
 
-#### Scenario: Movies keeps the summary panel in both Grouped and Flat modes
-
-- **GIVEN** an Emby Movies destination
-- **WHEN** the user switches between Grouped mode and Flat mode
-- **THEN** the tabbed summary panel remains mounted at the top in both modes
-
 #### Scenario: Excluded destinations paint no summary panel
 
 - **WHEN** the user opens Home, a Music destination, Audiobooks, or Feeds

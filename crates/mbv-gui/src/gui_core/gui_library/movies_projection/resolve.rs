@@ -8,7 +8,7 @@ use super::super::super::GuiLibraryCommand;
 use super::super::emby_projection::neutral::COLLECTIONS_CHOICE_ID;
 use super::super::emby_projection::resolve::{hero_action, row_act};
 use super::super::emby_projection::{GuiHeroHeart, emby_item, hero_item};
-use super::keys::{GuiMoviesViewMode, VIEW_MODE_CHOICE_ID, movies_item_id};
+use super::keys::movies_item_id;
 use super::{GuiMoviesSection, band_item_ids};
 use super::{picked_item, tree};
 use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowActionId, GuiRowKey};
@@ -98,9 +98,8 @@ fn header(act: GuiListHeaderAct) -> Option<GuiLibraryCommand> {
     }
 }
 
-/// The header's dropdown and view-switch presses (design D3, D4): the member
-/// selector toggles its member or selects All, and the view switch selects a
-/// view mode.
+/// The header's dropdown presses: the member selector toggles its member or
+/// selects All.
 fn choose(
     core: &GuiCore,
     lib_idx: usize,
@@ -112,29 +111,8 @@ fn choose(
             .collections
             .as_ref()
             .map(|collections| collections.pressed(key.as_str())),
-        VIEW_MODE_CHOICE_ID => set_view_mode_command(lib_idx, key),
         _ => None,
     }
-}
-
-/// The command the header's view switch runs in either mode (design D3): a
-/// `Choose` on the switch's id names the mode its option key carries. Any other
-/// choice, or an unknown key, runs nothing.
-pub(in crate::gui_core::gui_library) fn view_mode_command(
-    lib_idx: usize,
-    id: &GuiChoiceId,
-    key: &GuiChoiceKey,
-) -> Option<GuiLibraryCommand> {
-    if id.as_str() != VIEW_MODE_CHOICE_ID {
-        return None;
-    }
-    set_view_mode_command(lib_idx, key)
-}
-
-/// The command the view switch's option `key` runs, `None` for an unknown key.
-fn set_view_mode_command(lib_idx: usize, key: &GuiChoiceKey) -> Option<GuiLibraryCommand> {
-    GuiMoviesViewMode::from_key(key.as_str())
-        .map(|mode| GuiLibraryCommand::MoviesSetViewMode { lib_idx, mode })
 }
 
 /// The rows in view the tree paints (design D6): the rows' bare movie ids,

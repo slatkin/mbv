@@ -9,14 +9,10 @@
 
 use super::*;
 
-use crate::bridge::frame::list::{
-    GuiChoiceId, GuiChoiceKey, GuiFactColumn, GuiListFrame, GuiListId, GuiRowKey, GuiRowRole,
-};
+use crate::bridge::frame::list::{GuiFactColumn, GuiListFrame, GuiListId, GuiRowKey, GuiRowRole};
 use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryTab};
 use crate::bridge::intent::GuiListAct;
-use crate::gui_core::GuiMoviesViewMode;
 use mbv_client_core::dispatch::library::stores::ClientLibraryEffect;
-use rstest::rstest;
 
 /// A stub `App` whose one Movies library is the active destination.
 fn movies_app(items: Vec<EmbyItem>) -> App {
@@ -103,14 +99,6 @@ fn keys_at(list: &GuiListFrame, depth: usize) -> Vec<String> {
         .collect()
 }
 
-/// Switch `app`'s Movies library to `mode`.
-fn set_mode(app: &mut App, mode: GuiMoviesViewMode) {
-    apply_gui_library_command(
-        app,
-        GuiLibraryCommand::MoviesSetViewMode { lib_idx: 0, mode },
-    );
-}
-
 /// Contract (change `library-summary-panel` design D4): the grouped tree paints
 /// one band for each three-letter group that holds a movie, in `A-C` through
 /// `Y-Z` order with `#` last, and holds no Recent band, no Favourites band, and
@@ -141,21 +129,14 @@ fn the_grouped_tree_paints_only_its_letter_bands() {
 }
 
 /// Contract (change `library-summary-panel` design D4): the summary panel paints
-/// in both the grouped tree and the flat list, over the same Recent tab, so the
-/// view switch keeps the panel.
+/// above the Movies tree over its Recent tab.
 #[test]
-fn the_summary_panel_paints_in_both_modes() {
+fn the_summary_panel_paints_above_the_movies_tree() {
     let mut app = movies_app(january_movies(2));
 
     let grouped = summary_of(&mut app);
     assert_eq!(grouped.id, GuiListId::new("summary:movies:0"));
     assert_eq!(grouped.rows.len(), 2);
-
-    set_mode(&mut app, GuiMoviesViewMode::Flat);
-
-    let flat = summary_of(&mut app);
-    assert_eq!(flat.id, GuiListId::new("summary:movies:0"));
-    assert_eq!(flat.rows.len(), 2);
 }
 
 /// Contract (change `library-summary-panel` design D4): the Recent tab holds the
@@ -258,55 +239,17 @@ fn a_grouped_movie_row_keeps_the_flat_fact_columns() {
     );
 }
 
-/// Contract (design D6): a Movies library offers no `All / Favourites` view
-/// dropdown in either mode, and its header carries the view switch with the
-/// mode's own option active.
-#[rstest]
-#[case::grouped(GuiMoviesViewMode::Grouped, "grouped")]
-#[case::flat(GuiMoviesViewMode::Flat, "flat")]
-fn a_movies_header_offers_the_switch_and_no_view_dropdown(
-    #[case] mode: GuiMoviesViewMode,
-    #[case] active: &str,
-) {
+/// Contract: a Movies library offers no `All / Favourites` view dropdown, no
+/// sort control, and no List layout switch.
+#[test]
+fn a_movies_header_offers_no_view_dropdown_sort_or_layout() {
     let mut app = movies_app(vec![undated("m-a", "Alpha")]);
-    set_mode(&mut app, mode);
 
     let header = list_of(&mut app).header;
 
     assert!(header.choices.is_empty(), "the header kept a dropdown");
-    let switch = header.view_switch.expect("the header paints the switch");
-    let active_keys: Vec<&str> = switch
-        .options
-        .iter()
-        .filter(|option| option.active)
-        .map(|option| option.key.as_str())
-        .collect();
-    assert_eq!(active_keys, [active]);
-}
-
-/// Contract (design D3, D6): the switch's `Choose` resolves to the set-mode
-/// command in both modes, and the Flat mode keeps the flat list.
-#[rstest]
-#[case::grouped_to_flat(GuiMoviesViewMode::Grouped, "flat", GuiMoviesViewMode::Flat)]
-#[case::flat_to_grouped(GuiMoviesViewMode::Flat, "grouped", GuiMoviesViewMode::Grouped)]
-fn the_view_switch_resolves_to_the_set_mode_command(
-    #[case] from: GuiMoviesViewMode,
-    #[case] key: &str,
-    #[case] to: GuiMoviesViewMode,
-) {
-    let mut app = movies_app(vec![undated("m-a", "Alpha")]);
-    set_mode(&mut app, from);
-    let act = GuiListAct::Choose(GuiChoiceId::new("view-mode"), GuiChoiceKey::new(key));
-
-    let command = with_stub_gui(&mut app, |core| core.resolve_library_list(&act));
-
-    assert_eq!(
-        command,
-        Some(GuiLibraryCommand::MoviesSetViewMode {
-            lib_idx: 0,
-            mode: to
-        })
-    );
+    assert!(header.sort.is_none(), "the header kept a sort control");
+    assert!(header.layout.is_none(), "the header kept a layout switch");
 }
 
 /// Press the movie row `key` of the active Movies library.
@@ -316,70 +259,6 @@ fn pick(app: &mut App, key: &str) {
     })
     .expect("a movie row press resolves a select");
     apply_gui_library_command(app, command);
-}
-
-/// The selected row key and whether the Hero paints, for the active section.
-fn selection(app: &mut App) -> (Option<String>, bool) {
-    let section = with_stub_gui(app, GuiCore::gui_library_section)
-        .expect("the Movies library paints its section");
-    (
-        section.list.selected.map(|key| key.as_str().to_owned()),
-        section.hero.is_some(),
-    )
-}
-
-/// Contract (design D6): the picked movie and its Hero survive a Grouped ->
-/// Flat -> Grouped round trip: the flat list highlights the movie by its bare
-/// id, and the tree returns to the same branch row.
-#[test]
-fn the_pick_and_hero_survive_a_grouped_flat_round_trip() {
-    let mut app = movies_app(vec![undated("m-a", "Alpha"), undated("m-b", "Beta")]);
-    pick(&mut app, "movies-letter:m-b");
-    assert_eq!(
-        selection(&mut app),
-        (Some("movies-letter:m-b".to_owned()), true)
-    );
-
-    set_mode(&mut app, GuiMoviesViewMode::Flat);
-    assert_eq!(selection(&mut app), (Some("m-b".to_owned()), true));
-
-    set_mode(&mut app, GuiMoviesViewMode::Grouped);
-    assert_eq!(
-        selection(&mut app),
-        (Some("movies-letter:m-b".to_owned()), true)
-    );
-}
-
-/// Contract (change `library-summary-panel` design D4, D7): a Recent card's
-/// press in the Flat mode keeps the movie's Hero and leaves the flat list dark —
-/// the card's key names no flat row, so only the panel highlights it, and the
-/// press resolved nothing at all before.
-#[test]
-fn a_flat_press_on_a_recent_card_keeps_the_hero_and_leaves_the_list_dark() {
-    let mut app = movies_app(january_movies(2));
-    set_mode(&mut app, GuiMoviesViewMode::Flat);
-
-    pick(&mut app, "movies-recent:m-2");
-
-    let section = section_of(&mut app);
-    let pick = section
-        .list
-        .selected
-        .expect("the list's frame carries the destination's pick");
-    assert_eq!(
-        pick.as_str(),
-        "movies-recent:m-2",
-        "the list's frame carries the pressed card's key"
-    );
-    assert!(
-        section.list.rows.iter().all(|row| row.key != pick),
-        "no flat row names the card, so the list paints no highlight"
-    );
-    assert_eq!(
-        section.hero.map(|hero| hero.title),
-        Some("Movie 2".to_owned()),
-        "the Hero still describes the card's movie"
-    );
 }
 
 /// Contract (change `library-summary-panel` design D7): a Recent card's press in
@@ -456,14 +335,9 @@ fn an_unfavourited_panel_pick_keeps_its_hero_and_clears_the_highlight() {
     );
 }
 
-/// Contract (design D2): a library with no stored mode opens Grouped, and its
-/// Flat list keeps the `emby:{lib}` identity the flat window state keys by.
+/// Contract: a Movies library opens as the grouped tree (`emby:{lib}:movies-tree`).
 #[test]
-fn a_library_opens_grouped_and_its_flat_list_keeps_its_own_identity() {
+fn a_movies_library_opens_as_the_grouped_tree() {
     let mut app = movies_app(vec![undated("m-a", "Alpha")]);
     assert_eq!(list_of(&mut app).id, GuiListId::new("emby:0:movies-tree"));
-
-    set_mode(&mut app, GuiMoviesViewMode::Flat);
-
-    assert_eq!(list_of(&mut app).id, GuiListId::new("emby:0"));
 }

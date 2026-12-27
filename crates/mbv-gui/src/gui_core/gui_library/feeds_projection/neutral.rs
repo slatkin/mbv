@@ -226,7 +226,6 @@ fn list_header(list: &GuiFeedsProjection, layout: Option<GuiListLayout>) -> GuiL
             label: "Filter entries".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
-        view_switch: None,
     }
 }
 
@@ -292,7 +291,6 @@ fn hero_body(hero: &GuiFeedsHero, projection: &GuiFeedsProjection) -> GuiListFra
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,
-            view_switch: None,
         }),
         rows: Arc::from(rows),
         letters: None,

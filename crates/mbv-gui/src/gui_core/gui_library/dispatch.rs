@@ -157,7 +157,6 @@ impl GuiCore {
             // arms, named here so a new variant is a compile error.
             GuiLibraryCommand::HomeRow { .. }
             | GuiLibraryCommand::Row { .. }
-            | GuiLibraryCommand::MoviesSetViewMode { .. }
             | GuiLibraryCommand::ShowsOpenInView { .. }
             | GuiLibraryCommand::MusicOpenInView { .. }
             | GuiLibraryCommand::Refresh { .. }

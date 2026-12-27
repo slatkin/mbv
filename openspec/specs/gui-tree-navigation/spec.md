@@ -300,7 +300,7 @@ In a Music tree with collection rows, the letter rail SHALL show while a collect
 
 ### Requirement: Music collections start closed and the open category persists
 
-Music with collection rows, Shows, homevideos feed views, Movies Grouped, and Podcasts SHALL start with all category rows closed when none is saved, persist the open category whenever changed and at orderly exit, and restore it at start. A saved category the tree no longer holds — including legacy Incoming, Recent, Upcoming, or Favourites entries — SHALL restore none. An older launch location SHALL restore its one checked Music collection, one checked homevideos folder, or one checked Podcast show as open, and none when it held All or several.
+Music with collection rows, Shows, homevideos feed views, Movies, and Podcasts SHALL start with all category rows closed when none is saved, persist the open category whenever changed and at orderly exit, and restore it at start. A saved category the tree no longer holds — including legacy Incoming, Recent, Upcoming, or Favourites entries — SHALL restore none. An older launch location SHALL restore its one checked Music collection, one checked homevideos folder, or one checked Podcast show as open, and none when it held All or several.
 
 #### Scenario: The first start
 
@@ -558,7 +558,7 @@ Closed folder counts SHALL come from the root folder listing without fetching fo
 
 ### Requirement: A Movies grouped tree organizes movies into three-letter sections
 
-An Emby Movies library in Grouped mode SHALL paint one tree list below its summary panel (`gui-library-summary-panel`) with no letter rail. Its top-level rows SHALL be one row per non-empty three-letter group (`A-C` through `Y-Z`, `#` last) holding its movies in Title order, with no Recent or Favourites tree rows and no top spacer.
+An Emby Movies library SHALL paint one tree list below its summary panel (`gui-library-summary-panel`) with no letter rail. Its top-level rows SHALL be one row per non-empty three-letter group (`A-C` through `Y-Z`, `#` last) holding its movies in Title order, with no Recent or Favourites tree rows and no top spacer.
 
 #### Scenario: Movies grouped tree opens for the first time
 

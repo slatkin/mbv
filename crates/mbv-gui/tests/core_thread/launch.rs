@@ -198,7 +198,6 @@ fn music_location(keys: &[&str], picks: &[GuiGroupPick]) -> GuiLaunchState {
         playlists_pick: None,
         incoming_windows: Vec::new(),
         summary_prefs: Vec::new(),
-        view_modes: Vec::new(),
         rail_pins: Vec::new(),
     }
 }
@@ -220,7 +219,6 @@ fn every_start_opens_on_home_whatever_destination_was_saved() {
         playlists_pick: None,
         incoming_windows: Vec::new(),
         summary_prefs: Vec::new(),
-        view_modes: Vec::new(),
         rail_pins: Vec::new(),
     })
     .unwrap();

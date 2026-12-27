@@ -121,7 +121,6 @@ fn moved_band_location() -> mbv_config::GuiLaunchState {
         playlists_pick: None,
         incoming_windows: Vec::new(),
         summary_prefs: Vec::new(),
-        view_modes: Vec::new(),
         rail_pins: Vec::new(),
     }
 }

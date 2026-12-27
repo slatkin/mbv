@@ -112,13 +112,6 @@ pub struct GuiLaunchState {
     /// and each destination opens the carousel with played rows shown.
     #[serde(default)]
     pub summary_prefs: Vec<GuiLaunchSummaryPrefs>,
-    /// One entry per destination whose view mode the session changed, in the
-    /// store's order. An older file without the field loads as no saved mode,
-    /// and each destination opens on its own default view. The field was
-    /// `movies_view_modes`, and that name still loads: an older file's
-    /// `{destination, mode: "grouped"|"flat"}` entries land here.
-    #[serde(default, alias = "movies_view_modes")]
-    pub view_modes: Vec<GuiLaunchViewMode>,
     /// The pinned window's navigation rail, in rail order (change
     /// `add-miniview-navigation-rail` design D5). An older file without the
     /// field loads as no saved pin, and the rail shows the Queue and Playlists
@@ -272,16 +265,6 @@ pub struct GuiGroupPick {
     pub album_id: String,
 }
 
-/// The saved view mode of one destination: its stable identity, never a tab or
-/// a library position, and the mode name that identity held. The names and each
-/// destination's default are the Client's, so a name this build no longer
-/// offers falls back to that destination's default.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct GuiLaunchViewMode {
-    pub destination: TabIdentity,
-    pub mode: String,
-}
-
 /// The saved `Incoming` window of one destination: its stable identity, never
 /// a tab or a library position, and the window that identity held. Absent
 /// means no saved window, and the Client opens the seven-day window.
@@ -379,7 +362,6 @@ pub fn first_launch() -> GuiLaunchState {
         playlists_pick: None,
         incoming_windows: Vec::new(),
         summary_prefs: Vec::new(),
-        view_modes: Vec::new(),
         rail_pins: Vec::new(),
     }
 }

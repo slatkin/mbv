@@ -387,7 +387,6 @@ fn results_frame(rows: Vec<GuiListRowFrame>) -> GuiListFrame {
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::Idle,
-            view_switch: None,
         }),
         rows: Arc::from(rows),
         letters: None,

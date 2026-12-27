@@ -257,7 +257,6 @@ fn list_header(
             label: "Filter books".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
-        view_switch: None,
     }
 }
 
@@ -375,7 +374,6 @@ fn hero_body(projection: &GuiAudiobooksProjection, hero: &GuiAudiobooksHero) -> 
             choices: Vec::new(),
             filter: None,
             refresh: GuiListRefreshFrame::None,
-            view_switch: None,
         }),
         rows: Arc::from(rows),
         letters: None,

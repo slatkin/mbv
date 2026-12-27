@@ -51,61 +51,29 @@ fn two_movies_launch_app() -> App {
     app
 }
 
-/// The mode the Movies view paints for the stub's one library: the store's
-/// saved key read back the way the projection reads it, and Grouped when the
-/// store holds no key or a key no view offers.
-fn painted_mode() -> GuiMoviesViewMode {
-    let identity = emby_library_identity(MOVIES);
-    stub_gui_state(|gui| {
-        gui.view_modes
-            .get(&identity)
-            .and_then(GuiMoviesViewMode::from_key)
-    })
-    .unwrap_or_default()
-}
-
 /// The section the GUI holds open for the stub's one Movies library.
 fn held_section() -> Option<GuiMoviesSection> {
     stub_gui_state(|gui| gui.movies_open.open(0))
 }
 
-/// Contract (design D7): the mode and the open section save under the
-/// destination's identity, and a fresh start restores both from the file. The
-/// section is a letter group, because an entry naming a summary band (`recent`,
-/// `favourites`) restores every section closed (change `library-summary-panel`
-/// design D6).
+/// Contract: the open section saves under the destination's identity, and a
+/// fresh start restores it from the file.
 #[test]
-fn a_saved_movies_mode_and_open_section_restore() {
+fn a_saved_movies_open_section_restores() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut source = movies_launch_app();
     let open = GuiListAct::OpenCollection(Some(GuiRowKey::new("movies-section:group-a-c")));
     crate::gui_core::test_support::with_stub_gui(&mut source, |core| {
         core.resolve_library_list(&open);
     });
-    apply_gui_library_command(
-        &mut source,
-        GuiLibraryCommand::MoviesSetViewMode {
-            lib_idx: 0,
-            mode: GuiMoviesViewMode::Flat,
-        },
-    );
     let saved =
         crate::gui_core::test_support::with_stub_gui(&mut source, |core| core.gui_launch_state());
-    assert_eq!(
-        saved.view_modes,
-        vec![mbv_config::GuiLaunchViewMode {
-            destination: emby_library_identity(MOVIES),
-            mode: "flat".to_owned(),
-        }]
-    );
     let entry = saved.collections.first().expect("the open section saves");
     assert_eq!(entry.target, mbv_config::GuiLaunchCollectionTarget::Movies);
     assert_eq!(entry.group_ids, ["group-a-c".to_string()].as_slice());
 
     mbv_config::save_gui_launch_state(&saved).expect("the snapshot is written");
     let loaded = mbv_config::load_gui_launch_state().expect("the snapshot is read");
-    // The Client state belongs to one Client, so the fresh start begins with a
-    // fresh one: the mode and the section must come from the file.
     stub_gui_state(|state| {
         *state = crate::gui_core::GuiClientState::new(false);
     });
@@ -120,12 +88,11 @@ fn a_saved_movies_mode_and_open_section_restore() {
         &loaded.destination
     ));
 
-    assert_eq!(painted_mode(), GuiMoviesViewMode::Flat);
     assert_eq!(held_section(), GuiMoviesSection::from_key("group-a-c"));
 }
 
-/// Contract (design D7): a file with no Movies entry restores nothing, so a
-/// library opens Grouped with every section closed.
+/// Contract: a file with no Movies entry restores nothing, so a library opens
+/// with every section closed.
 #[test]
 fn a_launch_file_without_movies_entries_restores_none() {
     let mut app = movies_launch_app();
@@ -135,43 +102,13 @@ fn a_launch_file_without_movies_entries_restores_none() {
         GuiLaunchOpen::Opened(_)
     ));
 
-    assert_eq!(
-        (painted_mode(), held_section()),
-        (GuiMoviesViewMode::Grouped, None)
-    );
+    assert_eq!(held_section(), None);
 }
 
-/// Contract (change `share-tree-accordion-and-view-modes`, spec delta
-/// `gui-client`, regression for issue #1143): a saved key that no Movies view
-/// offers installs as the file holds it, so the library opens Grouped.
+/// Contract: Reset UI State clears the session's open Movies section.
 #[test]
-fn a_saved_mode_no_movies_view_offers_opens_grouped() {
+fn reset_ui_state_clears_the_movies_open_section() {
     let mut app = movies_launch_app();
-    let mut state = mbv_config::first_launch();
-    state.view_modes = vec![mbv_config::GuiLaunchViewMode {
-        destination: emby_library_identity(MOVIES),
-        mode: "carousel".to_owned(),
-    }];
-    assert!(matches!(
-        crate::gui_core::test_support::open_launch_destination(&mut app, &state),
-        GuiLaunchOpen::Opened(_)
-    ));
-
-    assert_eq!(painted_mode(), GuiMoviesViewMode::Grouped);
-}
-
-/// Contract (design D2): Reset UI State clears the session's Movies mode and
-/// open section.
-#[test]
-fn reset_ui_state_clears_the_movies_mode_and_open_section() {
-    let mut app = movies_launch_app();
-    apply_gui_library_command(
-        &mut app,
-        GuiLibraryCommand::MoviesSetViewMode {
-            lib_idx: 0,
-            mode: GuiMoviesViewMode::Flat,
-        },
-    );
     stub_gui_state(|gui| {
         gui.movies_open
             .set(0, GuiMoviesSection::from_key("group-a-c"));
@@ -182,10 +119,7 @@ fn reset_ui_state_clears_the_movies_mode_and_open_section() {
         crate::gui_core::GuiCore::reset_gui_ui_state,
     );
 
-    assert_eq!(
-        (painted_mode(), held_section()),
-        (GuiMoviesViewMode::Grouped, None)
-    );
+    assert_eq!(held_section(), None);
 }
 
 /// Contract (change `share-tree-accordion-and-view-modes`, regression for the

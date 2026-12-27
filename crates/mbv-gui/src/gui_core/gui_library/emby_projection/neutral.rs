@@ -91,7 +91,6 @@ use crate::gui_core::gui_library::library_presentation::{
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, list_layout};
 use crate::gui_core::gui_library::list_notice::{NoticeTexts, list_notice as notice};
 use crate::gui_core::gui_library::movies_projection;
-use crate::gui_core::gui_library::movies_projection::neutral::view_switch as movies_view_switch;
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
 use crate::gui_core::gui_library::neutral_common::item_row as flat_row;
 use crate::gui_core::gui_library::neutral_common::{
@@ -99,7 +98,7 @@ use crate::gui_core::gui_library::neutral_common::{
 };
 use crate::gui_core::{
     GuiCore, GuiEmbyHero, GuiEmbyProjection, GuiEmbyRow, GuiEmbyRowKind, GuiHeroHeart,
-    GuiListLayout, GuiMoviesViewMode,
+    GuiListLayout,
 };
 
 /// The choice id the header's collection selector carries (design D7): the
@@ -165,21 +164,13 @@ pub(in crate::gui_core::gui_library) fn section(
         LibraryPresentation::MoviesTree => {
             return movies_projection::neutral::section(core, lib_idx, label);
         }
-        LibraryPresentation::Flat | LibraryPresentation::MoviesFlat => {}
+        LibraryPresentation::Flat => {}
     }
     let projection = core.gui_emby_projection(lib_idx);
     let layout = list_layout(&core.app, &core.gui, GuiLayoutList::Library(lib_idx));
-    // A Movies library paints its summary panel in this mode too, from the same
-    // projection the grouped tree hands it, so the Grouped <-> Flat switch keeps
-    // the panel, its active tab, and its pick (change `library-summary-panel`
-    // design D4), and a plain library paints its own panel above this list.
-    let summary = match presentation {
-        LibraryPresentation::MoviesFlat => movies_projection::neutral::summary_frame(core, lib_idx),
-        LibraryPresentation::Flat => super::summary::frame(core, lib_idx),
-        LibraryPresentation::FeedTree | LibraryPresentation::MoviesTree => None,
-    };
+    let summary = super::summary::frame(core, lib_idx);
     GuiLibrarySection::without_chrome(
-        list_frame(lib_idx, &projection, layout, presentation, label),
+        list_frame(lib_idx, &projection, layout, label),
         projection.hero.as_ref().map(emby_hero_frame),
         summary,
     )
@@ -191,7 +182,6 @@ fn list_frame(
     lib_idx: usize,
     projection: &GuiEmbyProjection,
     layout: Option<GuiListLayout>,
-    presentation: LibraryPresentation,
     label: Option<&str>,
 ) -> GuiListFrame {
     let (rows, letters) = lettered_rows(&projection.rows, &PLAIN_COLUMNS);
@@ -199,7 +189,7 @@ fn list_frame(
         id: GuiListId::new(format!("emby:{lib_idx}")),
         shape: GuiListShape::Flat,
         selected: projection.selected.as_deref().map(GuiRowKey::new),
-        header: Box::new(list_header(projection, layout, presentation, label)),
+        header: Box::new(list_header(projection, layout, label)),
         rows: Arc::from(rows),
         letters,
         notice: list_notice(projection),
@@ -214,7 +204,6 @@ fn list_frame(
 fn list_header(
     projection: &GuiEmbyProjection,
     layout: Option<GuiListLayout>,
-    presentation: LibraryPresentation,
     label: Option<&str>,
 ) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
@@ -228,12 +217,6 @@ fn list_header(
             label: "Filter items".to_owned(),
         }),
         refresh: GuiListRefreshFrame::Idle,
-        view_switch: match presentation {
-            LibraryPresentation::MoviesFlat => Some(movies_view_switch(GuiMoviesViewMode::Flat)),
-            LibraryPresentation::Flat
-            | LibraryPresentation::FeedTree
-            | LibraryPresentation::MoviesTree => None,
-        },
     }
 }
 

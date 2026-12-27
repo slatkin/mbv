@@ -8,7 +8,7 @@
 use super::home;
 use super::{
     GuiCollectionTarget, GuiLayoutList, GuiLibraryMenuRow, GuiListLayout, GuiListSort,
-    GuiMoviesViewMode, GuiSortTarget,
+    GuiSortTarget,
 };
 use super::{MusicDestination, MusicRowTarget};
 use crate::bridge::frame::list::GuiRowActionId;
@@ -173,13 +173,6 @@ pub enum GuiLibraryCommand {
         id: String,
         /// The format the Hero's selector had picked.
         format: mbv_opds::BookFormat,
-    },
-    /// Select a Movies library's view mode (change `movies-grouped-tree-view`
-    /// design D3): the header switch's `Grouped` or `Flat` press. A library
-    /// that is no Movies library changes nothing.
-    MoviesSetViewMode {
-        lib_idx: usize,
-        mode: GuiMoviesViewMode,
     },
     /// Set or clear the item's favourite state (emby-favourites design D10):
     /// the Hero heart's press, which runs the same write the menu entry runs.
