@@ -39,12 +39,12 @@ Defines how the GUI tree lists (Music, Shows, Emby homevideos feed views, and th
 
 ### Requirement: Opening a tree node closes its open siblings
 
-In every GUI tree list, at every level, a node that opens SHALL close every open sibling: every open row with the same parent row, or every open top-level row for a top-level node. This SHALL hold for each way a node opens: a double-click, the hover Expand/collapse control, and a key that opens a node. A node that closes SHALL close no other node. The open state of a closed sibling's descendants SHALL NOT change.
+In every GUI tree list, at every level, a node that opens SHALL close every open sibling: every open row with the same parent row, or every open top-level row for a top-level node. This SHALL hold for each way a node opens: a single click, the hover Expand/collapse control, and a key that opens a node. A node that closes SHALL close no other node. The open state of a closed sibling's descendants SHALL NOT change.
 
 #### Scenario: A second artist opens
 
 - **GIVEN** the Music list shows the open collection Jazz with the artist Coltrane open
-- **WHEN** the user double-clicks the closed artist row Davis in Jazz
+- **WHEN** the user clicks the closed artist row Davis in Jazz
 - **THEN** Davis opens and Coltrane closes
 - **AND** Jazz stays open
 
@@ -57,7 +57,7 @@ In every GUI tree list, at every level, a node that opens SHALL close every open
 #### Scenario: A second collection opens
 
 - **GIVEN** the Music list shows the open collection Jazz
-- **WHEN** the user double-clicks the closed collection row Soul
+- **WHEN** the user clicks the closed collection row Soul
 - **THEN** Soul opens and Jazz closes
 
 #### Scenario: A second series opens
@@ -69,7 +69,7 @@ In every GUI tree list, at every level, a node that opens SHALL close every open
 #### Scenario: A second playlist opens
 
 - **GIVEN** the Playlists screen shows an open playlist
-- **WHEN** the user double-clicks another playlist row
+- **WHEN** the user clicks another playlist row
 - **THEN** that playlist opens and the first playlist closes
 
 #### Scenario: A key opens a node
@@ -107,7 +107,7 @@ When a node opens and that closes a sibling above it, the list SHALL scroll so t
 #### Scenario: An open sibling above closes
 
 - **GIVEN** the artist Coltrane is open with many album rows, and the list is scrolled so the artist row Davis, below them, sits in the middle of the view
-- **WHEN** the user double-clicks Davis
+- **WHEN** the user clicks Davis
 - **THEN** Coltrane closes, Davis opens, and the Davis row stays in the middle of the view
 
 ### Requirement: The headers of a tree list stay pinned at the top
@@ -228,7 +228,7 @@ A Music destination whose collections are member libraries or Music groups SHALL
 
 #### Scenario: A collection opens
 
-- **WHEN** the user double-clicks the closed collection row Jazz
+- **WHEN** the user clicks the closed collection row Jazz
 - **THEN** Jazz's artist rows show under it in place, sorted by name with a letter heading above the first artist of each letter
 - **AND** the destination does not change
 
@@ -250,13 +250,13 @@ An artist with albums in two collections SHALL show one artist row under each of
 
 ### Requirement: A collection row opens and closes and does nothing else
 
-A press on a collection row SHALL pick nothing and SHALL NOT change the Hero. A double-click on a collection row, its hover Expand/collapse control, and the node keys SHALL open and close it. A collection row SHALL show no hover control other than Expand/collapse, SHALL open no right-click menu, and SHALL start no drag. Opening or closing a collection SHALL NOT change the Hero.
+A single click on a collection row, its hover Expand/collapse control, and the node keys SHALL open and close it, and SHALL pick nothing and SHALL NOT change the Hero. A collection row SHALL show no hover control other than Expand/collapse, SHALL open no right-click menu, and SHALL start no drag. Opening or closing a collection SHALL NOT change the Hero.
 
-#### Scenario: A collection row is pressed
+#### Scenario: A collection row is clicked
 
 - **GIVEN** the Hero shows Blue Train
-- **WHEN** the user presses the closed collection row Soul once
-- **THEN** Soul stays closed and the Hero still shows Blue Train
+- **WHEN** the user clicks the closed collection row Soul once
+- **THEN** Soul opens and the Hero still shows Blue Train
 
 #### Scenario: A collection is opened
 
@@ -444,19 +444,19 @@ Each three-letter group row (`A-C` through `Y-Z`, and `#` last) of a Shows tree 
 #### Scenario: A second section opens
 
 - **GIVEN** the A-C row shows open
-- **WHEN** the user double-clicks the D-F row
+- **WHEN** the user clicks the D-F row
 - **THEN** D-F opens and A-C closes
 
-#### Scenario: A section row is pressed
+#### Scenario: A section row is clicked
 
 - **GIVEN** the Hero shows a series
-- **WHEN** the user presses the D-F row once
-- **THEN** D-F stays as it was and the Hero still shows that series
+- **WHEN** the user clicks the closed D-F row once
+- **THEN** D-F opens and the Hero still shows that series
 
 #### Scenario: Closing the open section collapses it
 
 - **GIVEN** A-C shows open
-- **WHEN** the user double-clicks A-C or presses Left on A-C
+- **WHEN** the user clicks A-C or presses Left on A-C
 - **THEN** A-C closes and every section row shows closed
 
 ### Requirement: A parent with one child opens to its grandchildren
