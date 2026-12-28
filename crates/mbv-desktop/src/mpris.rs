@@ -21,9 +21,7 @@ use std::thread;
 use std::time::Duration;
 
 #[cfg(not(test))]
-use zbus::zvariant;
-#[cfg(not(test))]
-use zbus::{connection, interface};
+use zbus::{ObjectPath, Variant, connection, interface};
 
 use mbv_ctrl::TransportCommand;
 #[cfg(not(test))]
@@ -251,7 +249,7 @@ impl MediaPlayer2Player {
         clippy::needless_pass_by_value,
         reason = "zbus interface method signature is fixed by the macro dispatch (approved, issue #804)"
     )]
-    fn set_position(&self, track_id: zvariant::ObjectPath<'_>, position_us: i64) {
+    fn set_position(&self, track_id: ObjectPath<'_>, position_us: i64) {
         // Per MPRIS spec: ignore if track_id doesn't match current track or position is negative.
         if track_id.as_str() != "/org/mpris/MediaPlayer2/TrackList/Track1" {
             return;
@@ -318,7 +316,7 @@ impl MediaPlayer2Player {
     }
 
     #[zbus(property)]
-    fn metadata(&self) -> HashMap<String, zvariant::Value<'static>> {
+    fn metadata(&self) -> HashMap<String, Variant<'static>> {
         make_metadata(&self.snapshot.lock().unwrap(), &*self.config.art)
     }
 
@@ -444,9 +442,9 @@ async fn poll_status(
 /// name from the polling loop, so the interfaces are live before any claim.
 #[cfg(not(test))]
 async fn serve_session(player_iface: MediaPlayer2Player) -> Result<zbus::Connection, zbus::Error> {
-    connection::Builder::session()?
-        .serve_at("/org/mpris/MediaPlayer2", MediaPlayer2)?
-        .serve_at("/org/mpris/MediaPlayer2", player_iface)?
+    connection::Builder::session()
+        .serve_at("/org/mpris/MediaPlayer2", MediaPlayer2)
+        .serve_at("/org/mpris/MediaPlayer2", player_iface)
         .build()
         .await
 }

@@ -118,7 +118,7 @@ fn show_hide_item(label: &'static str) -> ksni::MenuItem<MbvTray> {
 
     StandardItem {
         label: label.into(),
-        activate: Box::new(|tray: &mut MbvTray| tray.request_panel_toggle()),
+        activate: Box::new(|tray: &mut MbvTray, _xdg_token| tray.request_panel_toggle()),
         ..Default::default()
     }
     .into()
@@ -135,7 +135,7 @@ fn open_and_pin_items(attached_clients: AttachedClients) -> Vec<ksni::MenuItem<M
         items.push(
             StandardItem {
                 label: "Open".into(),
-                activate: Box::new(|tray: &mut MbvTray| {
+                activate: Box::new(|tray: &mut MbvTray, _xdg_token| {
                     let _ = tray
                         .transport_tx
                         .send(TransportCommand::OwnerAction(OwnerAction::Open));
@@ -148,7 +148,7 @@ fn open_and_pin_items(attached_clients: AttachedClients) -> Vec<ksni::MenuItem<M
     items.push(
         StandardItem {
             label: pin_toggle_label(attached_clients).into(),
-            activate: Box::new(|tray: &mut MbvTray| {
+            activate: Box::new(|tray: &mut MbvTray, _xdg_token| {
                 // Owner actions route through the same transport channel
                 // as the player commands; the Owner resolves the toggle
                 // from its own state, not from this label.
@@ -185,7 +185,7 @@ fn snapclient_item(label: &'static str) -> ksni::MenuItem<MbvTray> {
 
     StandardItem {
         label: label.into(),
-        activate: Box::new(|tray: &mut MbvTray| {
+        activate: Box::new(|tray: &mut MbvTray, _xdg_token| {
             if let Err(e) = tray.transport_tx.send(TransportCommand::ToggleSnapclient) {
                 tracing::debug!(
                     name: "tray.snapclient_toggle.dropped",
@@ -221,7 +221,7 @@ impl ksni::Tray for MbvTray {
     /// panel: hide it when it is shown, show it when it is hidden
     /// (tray-panel-toggle design D1). The Owner decides whether a pinned
     /// panel exists, so the click sends the request and nothing more.
-    fn activate(&mut self, _x: i32, _y: i32) {
+    fn activate(&mut self, _x: i32, _y: i32, _xdg_token: Option<String>) {
         self.request_panel_toggle();
     }
 
@@ -237,14 +237,16 @@ impl ksni::Tray for MbvTray {
                 } else {
                     "media-playback-start".into()
                 },
-                activate: Box::new(|tray: &mut Self| tray.send_command(PlayerCommand::TogglePause)),
+                activate: Box::new(|tray: &mut Self, _xdg_token| {
+                    tray.send_command(PlayerCommand::TogglePause);
+                }),
                 ..Default::default()
             }
             .into(),
             StandardItem {
                 label: "Next".into(),
                 icon_name: "media-skip-forward".into(),
-                activate: Box::new(|tray: &mut Self| {
+                activate: Box::new(|tray: &mut Self, _xdg_token| {
                     let _ = tray
                         .transport_tx
                         .send(TransportCommand::Step(Direction::Next));
@@ -255,7 +257,7 @@ impl ksni::Tray for MbvTray {
             StandardItem {
                 label: "Previous".into(),
                 icon_name: "media-skip-backward".into(),
-                activate: Box::new(|tray: &mut Self| {
+                activate: Box::new(|tray: &mut Self, _xdg_token| {
                     let _ = tray
                         .transport_tx
                         .send(TransportCommand::Step(Direction::Previous));
@@ -271,7 +273,7 @@ impl ksni::Tray for MbvTray {
                 StandardItem {
                     label: "Playing".into(),
                     enabled: false,
-                    activate: Box::new(|_: &mut Self| {}),
+                    activate: Box::new(|_: &mut Self, _xdg_token| {}),
                     ..Default::default()
                 }
                 .into(),
@@ -280,7 +282,7 @@ impl ksni::Tray for MbvTray {
                 StandardItem {
                     label: status.title.clone(),
                     enabled: false,
-                    activate: Box::new(|_: &mut Self| {}),
+                    activate: Box::new(|_: &mut Self, _xdg_token| {}),
                     ..Default::default()
                 }
                 .into(),
@@ -307,7 +309,7 @@ impl ksni::Tray for MbvTray {
             StandardItem {
                 label: "Quit".into(),
                 icon_name: "application-exit".into(),
-                activate: Box::new(|tray: &mut Self| {
+                activate: Box::new(|tray: &mut Self, _xdg_token| {
                     tracing::info!(
                         name: "tray.quit.requested",
                         target: "tray",
@@ -398,7 +400,7 @@ fn spawn_tray_state_watcher(
             let mut attached = attached_clients.snapshot();
             let mut snapclient_state = snapclient.snapshot();
             loop {
-                if handle.is_closed() {
+                if handle.is_stopped() {
                     return;
                 }
                 let now = attached_clients.snapshot();
@@ -416,7 +418,7 @@ fn spawn_tray_state_watcher(
 /// Owning wrapper around the ksni handle: dropping it stops the tray
 /// service and waits for that to complete, so dropping the boxed value
 /// removes the icon. Dropping a raw ksni handle does not stop the service
-/// (ksni 0.3.6 `service.rs` ignores a closed handle channel).
+/// (ksni 0.4.0 `service.rs` ignores a closed handle channel).
 ///
 /// That wait is a thread join, and the drop is reachable on the daemon's
 /// tick path (`TrayState::reconcile`), so the stop runs on a short-lived
@@ -529,7 +531,7 @@ mod tests {
             if let ksni::menu::MenuItem::Standard(item) = item
                 && item.label == label
             {
-                (item.activate)(tray);
+                (item.activate)(tray, None);
             }
         }
     }
@@ -566,7 +568,7 @@ mod tests {
     fn clicking_the_icon_sends_the_panel_toggle_request() {
         let (mut tray, rx) = spy_tray(status(true, false, "A Song"), AttachedClients::Pinned);
 
-        tray.activate(0, 0);
+        tray.activate(0, 0, None);
 
         assert!(matches!(rx.try_recv(), Ok(TransportCommand::TogglePanel)));
     }

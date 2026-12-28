@@ -8,14 +8,14 @@ use zbus::fdo::{RequestNameFlags, RequestNameReply};
 
 /// Claims `name` for this connection (owner-mpris-fallback design D2/D4).
 ///
-/// `ReplaceExisting | DoNotQueue` without `AllowReplacement`: the local
+/// `REPLACE_EXISTING | DO_NOT_QUEUE` without `ALLOW_REPLACEMENT`: the local
 /// player's publisher takes its fixed name from a Client of an older build that
 /// still holds it at upgrade time, and no later claim can take the name from
 /// the current owner.
 async fn claim_name(conn: &zbus::Connection, name: &str) -> Result<RequestNameReply, zbus::Error> {
     conn.request_name_with_flags(
         name,
-        RequestNameFlags::ReplaceExisting | RequestNameFlags::DoNotQueue,
+        RequestNameFlags::REPLACE_EXISTING | RequestNameFlags::DO_NOT_QUEUE,
     )
     .await
 }
@@ -118,7 +118,7 @@ impl NameClaim {
     /// settles the claim from the bus's answer.
     ///
     /// The request does not steal: it asks for the name without
-    /// `ReplaceExisting` or `AllowReplacement`, so it can only report whether
+    /// `REPLACE_EXISTING` or `ALLOW_REPLACEMENT`, so it can only report whether
     /// this connection still owns it. `PrimaryOwner` and `AlreadyOwner` say it
     /// does, and a later tick releases again. Any other answer — or
     /// `Error::NameTaken`, which zbus returns for `Exists` — says another
@@ -127,7 +127,7 @@ impl NameClaim {
     /// stale, and the next tick restores it again.
     async fn restore(&mut self, conn: &zbus::Connection, name: &str) {
         let still_owns = match conn
-            .request_name_with_flags(name, RequestNameFlags::DoNotQueue.into())
+            .request_name_with_flags(name, RequestNameFlags::DO_NOT_QUEUE)
             .await
         {
             Ok(RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner) => true,

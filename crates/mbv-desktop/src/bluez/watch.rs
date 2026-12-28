@@ -22,8 +22,7 @@ use std::time::Duration;
 
 use zbus::export::futures_core::Stream;
 use zbus::message::Message;
-use zbus::zvariant::{OwnedObjectPath, OwnedValue};
-use zbus::{MatchRule, MessageStream};
+use zbus::{MatchRule, MessageStream, OwnedObjectPath, OwnedVariant};
 
 use super::{DeviceDelta, DeviceState, PairedAudioDevice, paired_audio_device};
 
@@ -51,7 +50,7 @@ const RECONNECT_DELAY: Duration = Duration::from_secs(1);
 const MAX_RECONNECT_DELAY: Duration = Duration::from_secs(60);
 
 /// One object's property values, as the bus delivers them.
-type PropertyMap = HashMap<String, OwnedValue>;
+type PropertyMap = HashMap<String, OwnedVariant>;
 
 /// The interfaces one object holds, each with its property values.
 type Interfaces = HashMap<String, PropertyMap>;
@@ -190,8 +189,8 @@ async fn open() -> zbus::Result<Watch> {
 fn bluez_signals() -> zbus::Result<zbus::OwnedMatchRule> {
     Ok(MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
-        .sender(BLUEZ)?
-        .build()
+        .sender(BLUEZ)
+        .build()?
         .into())
 }
 
@@ -200,12 +199,12 @@ fn bluez_signals() -> zbus::Result<zbus::OwnedMatchRule> {
 fn owner_changes() -> zbus::Result<zbus::OwnedMatchRule> {
     Ok(MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
-        .sender(BUS_DAEMON)?
-        .interface(BUS_DAEMON)?
-        .member("NameOwnerChanged")?
-        .path(BUS_PATH)?
-        .arg(0, BLUEZ)?
-        .build()
+        .sender(BUS_DAEMON)
+        .interface(BUS_DAEMON)
+        .member("NameOwnerChanged")
+        .path(BUS_PATH)
+        .arg(0, BLUEZ)
+        .build()?
         .into())
 }
 
@@ -354,7 +353,7 @@ fn delta(properties: &PropertyMap) -> DeviceDelta {
 }
 
 /// The text of one property value.
-fn text(value: Option<&OwnedValue>) -> Option<String> {
+fn text(value: Option<&OwnedVariant>) -> Option<String> {
     value
         .and_then(|value| <&str>::try_from(value).ok())
         .map(ToOwned::to_owned)
