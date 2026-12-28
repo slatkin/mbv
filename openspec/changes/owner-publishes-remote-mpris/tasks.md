@@ -5,8 +5,8 @@ leave the workspace unbuildable until group 6 is done; each task names the packa
 
 ## 1. Protocol vocabulary (design D5, D9)
 
-- [ ] 1.1 In `mbv-ctrl`, add `CtrlCmd::FollowRemoteOwner { endpoint: Option<String> }` with its pinned wire tag, its arms in `requires_owner` (`OwnerGate::Any`) and `mutates_owner_queue` (`false`), the constants `CTRL_CAP_REMOTE_FOLLOW` (`remote-follow`) and `CTRL_CAP_PLAYBACK_FOLLOWER` (`playback-follower`) with doc comments and re-exports, and the `CtrlHello` builders `with_remote_follow` and `with_playback_follower`. Add the command to the pinned-tag and round-trip table in `tests/ctrl/wire.rs`. Verify with `make test PKG=mbv-ctrl` (the conformance test can fail until 1.2).
-- [ ] 1.2 Add the command fixture and a `playback-follower` hello fixture under `protocol/ctrl/v10/fixtures/`, regenerate the schemas with `MBV_PROTOCOL_BLESS=1 cargo nextest run -p mbv-ctrl conformance`, and review the diff: only additions are correct. Verify with `make test PKG=mbv-ctrl`.
+- [x] 1.1 In `mbv-ctrl`, add `CtrlCmd::FollowRemoteOwner { endpoint: Option<String> }` with its pinned wire tag, its arms in `requires_owner` (`OwnerGate::Any`) and `mutates_owner_queue` (`false`), the constants `CTRL_CAP_REMOTE_FOLLOW` (`remote-follow`) and `CTRL_CAP_PLAYBACK_FOLLOWER` (`playback-follower`) with doc comments and re-exports, and the `CtrlHello` builders `with_remote_follow` and `with_playback_follower`. Add the command to the pinned-tag and round-trip table in `tests/ctrl/wire.rs`. Verify with `make test PKG=mbv-ctrl` (the conformance test can fail until 1.2).
+- [x] 1.2 Add the command fixture and a `playback-follower` hello fixture under `protocol/ctrl/v10/fixtures/`, regenerate the schemas with `MBV_PROTOCOL_BLESS=1 cargo nextest run -p mbv-ctrl conformance`, and review the diff: only additions are correct. Verify with `make test PKG=mbv-ctrl`.
 
 ## 2. The follower role on the Player owner (design D9)
 
