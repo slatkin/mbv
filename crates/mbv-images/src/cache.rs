@@ -14,7 +14,7 @@ const ROW_IMAGE_CACHE_CAPACITY: usize = 512;
 
 /// How many of the image fetch slots row fetches may hold (design D7). The
 /// other slots stay free for a Hero or queue-card fetch, which starts first.
-const ROW_IMAGE_FETCH_LIMIT: usize = 4;
+const ROW_IMAGE_FETCH_LIMIT: usize = 6;
 
 pub struct ImageCache {
     card_image_states: foldhash::HashMap<String, CachedImage>,

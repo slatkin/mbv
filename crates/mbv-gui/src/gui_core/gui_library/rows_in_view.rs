@@ -46,11 +46,17 @@ impl GuiCore {
     pub(crate) fn apply_gui_rows_in_view(&mut self, scope: GuiRowArtScope, ids: Vec<String>) {
         let app = &mut self.app;
         let gui = &mut self.gui;
-        touch_in_view_row_images(app, gui, scope, &ids);
+        // The reported rows resolve once: their cache keys are the reads they
+        // already are, and their warm hits start from the same requests, so a
+        // scroll scans the stored rows once instead of twice.
+        let reported = scope_row_fetches_for(app, gui, scope, &ids);
+        for req in &reported {
+            app.touch_row_image(&req.cache_key);
+        }
         gui.rows_in_view.insert(scope, ids);
         app.stamp_navigation();
         app.drop_pending_row_fetches();
-        warm_in_view_row_fetches(app, gui);
+        warm_row_fetches(app, gui, scope, reported);
         queue_in_view_row_fetches(app, gui);
     }
 
@@ -80,12 +86,28 @@ pub(crate) fn queue_in_view_row_fetches(app: &mut App, gui: &mut GuiClientState)
 
 /// Start the in-view rows the disk cache already holds, without the idle wait:
 /// the wait guards the network against a scroll's fetch storm, and a local read
-/// costs none of that, so a warm library paints its art at once.
-fn warm_in_view_row_fetches(app: &mut App, gui: &mut GuiClientState) {
+/// costs none of that, so a warm library paints its art at once. `reported`
+/// holds the requests of the scope the caller just resolved, so only the other
+/// scope the destination paints is looked up here.
+fn warm_row_fetches(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    reported_scope: GuiRowArtScope,
+    reported: Vec<ImageFetchReq>,
+) {
     if !app.image_cache().protocol_enabled() {
         return;
     }
-    if let Some(requests) = in_view_row_requests(app, gui) {
+    // The panel and the main list paint beside each other, so a set either one
+    // reports warms the other's rows too.
+    let other = if reported_scope == GuiRowArtScope::Summary {
+        row_art_scope(app).and_then(|main| scope_row_fetches(app, gui, main))
+    } else {
+        scope_row_fetches(app, gui, GuiRowArtScope::Summary)
+    };
+    let mut requests = reported;
+    requests.extend(other.unwrap_or_default());
+    if !requests.is_empty() {
         app.fetch_warm_row_images(requests);
     }
 }
@@ -106,14 +128,25 @@ fn in_view_row_requests(app: &mut App, gui: &mut GuiClientState) -> Option<Vec<I
 }
 
 /// The `Row` fetches one stored set names (design D7), or `None` while the
-/// scope holds no set: a row whose artwork policy declares no source makes no
-/// request, so the ids a source resolves nothing for cost nothing.
+/// scope holds no set.
 fn scope_row_fetches(
     app: &mut App,
     gui: &GuiClientState,
     scope: GuiRowArtScope,
 ) -> Option<Vec<ImageFetchReq>> {
-    let ids = gui.rows_in_view.get(&scope).cloned()?;
+    let ids = gui.rows_in_view.get(&scope)?.clone();
+    Some(scope_row_fetches_for(app, gui, scope, &ids))
+}
+
+/// The `Row` fetches `ids` name in `scope`: a row whose artwork policy declares
+/// no source makes no request, so the ids a source resolves nothing for cost
+/// nothing.
+fn scope_row_fetches_for(
+    app: &mut App,
+    gui: &GuiClientState,
+    scope: GuiRowArtScope,
+    ids: &[String],
+) -> Vec<ImageFetchReq> {
     if scope == GuiRowArtScope::Music {
         for name in ids
             .iter()
@@ -123,34 +156,10 @@ fn scope_row_fetches(
         }
     }
     let layout = scope_layout(app, gui, scope);
-    Some(
-        ids.iter()
-            .filter_map(|id| row_source(app, gui, scope, id))
-            .filter_map(|source| row_fetch_req(app, layout, &source))
-            .collect(),
-    )
-}
-
-/// Mark the cached image of every in-view row as read, so the row cache
-/// evicts rows the window scrolled past before rows it still paints. It
-/// runs on every set, ahead of the idle gate, because a scroll is the
-/// moment the cache fills.
-fn touch_in_view_row_images(
-    app: &mut App,
-    gui: &GuiClientState,
-    scope: GuiRowArtScope,
-    ids: &[String],
-) {
-    let layout = scope_layout(app, gui, scope);
-    let keys: Vec<String> = ids
-        .iter()
+    ids.iter()
         .filter_map(|id| row_source(app, gui, scope, id))
         .filter_map(|source| row_fetch_req(app, layout, &source))
-        .map(|req| req.cache_key)
-        .collect();
-    for key in keys {
-        app.touch_row_image(&key);
-    }
+        .collect()
 }
 
 /// The List layout whose row image size the rows in view of `scope` take

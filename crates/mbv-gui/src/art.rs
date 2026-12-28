@@ -98,6 +98,10 @@ pub enum ArtResponse {
         /// handler as the net stack's own `Bytes`, so a source the cache hands
         /// over and a static placeholder cross without a copy.
         bytes: Bytes,
+        /// The pixel size the cache's entry already holds, so an answered load
+        /// reads no image header again. `None` for bytes whose size the answer
+        /// does not know, and the window then reads it from the header.
+        dimensions: Option<(u32, u32)>,
     },
     /// The cache holds nothing under the path's key, or the path is malformed.
     Missing,

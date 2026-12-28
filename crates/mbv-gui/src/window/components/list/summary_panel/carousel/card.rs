@@ -344,6 +344,7 @@ fn card_media(row: &GuiListRowFrame) -> Element {
                 alt: String::new(),
                 class: "h-full w-full object-cover".to_owned(),
                 style: String::new(),
+                uncapped: true,
             }
         },
         Some(GuiRowThumbFrame::Missing(media) | GuiRowThumbFrame::NoSource(media)) => {

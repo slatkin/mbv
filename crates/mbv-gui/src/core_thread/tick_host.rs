@@ -64,6 +64,7 @@ impl CoreThread {
                 (request.reply)(ArtResponse::Found {
                     mime: "image/webp",
                     bytes: Bytes::from_static(QUEUE_CARD_PLACEHOLDER_BYTES),
+                    dimensions: None,
                 });
             }
             Some(ArtPath::Card(key)) => {
@@ -72,7 +73,10 @@ impl CoreThread {
                         .gui_art_source(&key)
                         .map_or(ArtResponse::Missing, |source| ArtResponse::Found {
                             mime: source.mime,
-                            bytes: Bytes::from(source.bytes),
+                            dimensions: Some(source.dimensions),
+                            // The cache's own handle: the answer hands it to the
+                            // net stack with no image copy.
+                            bytes: Bytes::from_owner(source.bytes),
                         });
                 (request.reply)(response);
             }

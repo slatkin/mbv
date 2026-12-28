@@ -127,6 +127,7 @@ fn found_artwork_gives_the_img_node_a_raster_and_reports_the_source_size() {
     (request.reply)(ArtResponse::Found {
         mime: "image/png",
         bytes: Bytes::from(source_png(64, 48)),
+        dimensions: Some((64, 48)),
     });
     doc.inner_mut().handle_messages();
 

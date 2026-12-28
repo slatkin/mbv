@@ -78,11 +78,13 @@ fn expected_answer(art_case: ArtCase) -> ArtResponse {
             ArtResponse::Found {
                 mime: "image/png",
                 bytes: Bytes::from(png.into_inner()),
+                dimensions: Some((4, 4)),
             }
         }
         ArtCase::Placeholder => ArtResponse::Found {
             mime: "image/webp",
             bytes: Bytes::from_static(QUEUE_CARD_PLACEHOLDER_BYTES),
+            dimensions: None,
         },
         ArtCase::UnknownCard | ArtCase::MalformedPath => ArtResponse::Missing,
     }

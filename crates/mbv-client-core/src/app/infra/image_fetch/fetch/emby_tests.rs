@@ -52,7 +52,7 @@ fn an_interrupted_kind_stops_the_image_chain() {
 fn a_fetched_image_carries_the_servers_bytes_unchanged() {
     let bytes = crate::app::app_stub::test_source(&image(4, 4)).bytes;
 
-    let outcome = decode_fetched(bytes.clone(), ImageDecode::Pixels);
+    let outcome = decode_fetched(bytes.to_vec(), ImageDecode::Pixels);
 
     let ImageFetchOutcome::Image { source, .. } = outcome else {
         panic!("a decodable image yields an image outcome: {outcome:?}");
@@ -72,7 +72,7 @@ fn a_fetch_decodes_pixels_only_in_a_pixel_client(
 ) {
     let bytes = crate::app::app_stub::test_source(&image(4, 3)).bytes;
 
-    let outcome = decode_fetched(bytes.clone(), decode);
+    let outcome = decode_fetched(bytes.to_vec(), decode);
 
     let ImageFetchOutcome::Image { img, source } = outcome else {
         panic!("a decodable image yields an image outcome: {outcome:?}");
@@ -89,7 +89,7 @@ fn a_source_only_completion_caches_the_source_and_no_pixels() {
     const KEY: &str = "gui-card:P";
     let mut app = make_app_stub();
     let bytes = crate::app::app_stub::test_source(&image(4, 3)).bytes;
-    let outcome = decode_fetched(bytes, ImageDecode::SourceOnly);
+    let outcome = decode_fetched(bytes.to_vec(), ImageDecode::SourceOnly);
     app.images
         .card_image_tx()
         .send((KEY.to_owned(), outcome))

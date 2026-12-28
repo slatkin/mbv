@@ -5,7 +5,10 @@ use std::time::Duration;
 use std::time::Instant;
 
 pub(in crate::app) const NAV_IDLE_DELAY: Duration = Duration::from_millis(150);
-const MAX_IMAGE_FETCHES: usize = 6;
+/// How many image fetches may be in flight at once: `ROW_IMAGE_FETCH_LIMIT`
+/// row fetches at most, so two slots always stay free for a Hero or queue-card
+/// fetch, which starts first (design D7).
+const MAX_IMAGE_FETCHES: usize = 8;
 
 /// What one card-image completion drain changed (design D10): whether any
 /// completion arrived, and whether one landed under a Series-family key. Only

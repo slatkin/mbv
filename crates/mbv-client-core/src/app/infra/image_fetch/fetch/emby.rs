@@ -114,20 +114,34 @@ fn row_bound(row: &RowRendition) -> (u32, u32) {
     }
 }
 
+/// Whether dimensions already fit the rendition. A Hero always fits; a Row
+/// image fits when its dimensions sit inside the row bound.
+pub(super) fn dims_fit_rendition(dimensions: (u32, u32), rendition: &ImageRendition) -> bool {
+    let ImageRendition::Row(row) = rendition else {
+        return true;
+    };
+    let (max_width, max_height) = row_bound(row);
+    dimensions.0 <= max_width && dimensions.1 <= max_height
+}
+
 /// Whether cached or fetched bytes already fit the rendition. A Hero always
 /// fits; a Row image fits when its header names dimensions inside the row
 /// bound. Bytes whose header cannot be read count as fitting, so the decode
 /// path reports them as it always has.
 pub(super) fn fits_rendition(bytes: &[u8], rendition: &ImageRendition) -> bool {
-    let ImageRendition::Row(row) = rendition else {
-        return true;
-    };
-    let (max_width, max_height) = row_bound(row);
+    match header_dimensions(bytes) {
+        Some(dimensions) => dims_fit_rendition(dimensions, rendition),
+        None => true,
+    }
+}
+
+/// The size `bytes`' image header declares, read without decoding the pixels,
+/// or `None` when the header does not read.
+pub(in crate::app) fn header_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
     image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()
         .ok()
         .and_then(|reader| reader.into_dimensions().ok())
-        .is_none_or(|(width, height)| width <= max_width && height <= max_height)
 }
 
 /// Scales an oversized row image down to its bound and re-encodes it at the
