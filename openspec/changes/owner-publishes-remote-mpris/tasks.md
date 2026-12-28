@@ -40,8 +40,8 @@ leave the workspace unbuildable until group 6 is done; each task names the packa
 
 ## 7. Documents (design D10)
 
-- [ ] 7.1 Add the *Followed owner* and *Follower* terms to `CONTEXT.md`, and state in *Direct remote control* that the local Owner follows the connected Player owner for MPRIS only. Verify with `make docs-links`.
-- [ ] 7.2 Read `docs/adr/README.md`, then amend ADR 0044 with the three added crates (`mbv-remote-player`, `mbv-queue`, `mbv-images`) and the reason. Update the MPRIS statements in `docs/invariants/40-*.md` and `docs/invariants/41-*.md`, and the MPRIS comments in `crates/mbv-daemon/src/lib.rs`, `crates/mbv-client-core/src/app/owner_link.rs`, `crates/mbv-config/src/image_cache.rs`, and `crates/mbv-ctrl/src/player.rs`. Verify with `make docs-links` and with `rg "instance<pid>|client_publishes|resolve_art_url" crates docs CONTEXT.md`, which must find nothing.
+- [x] 7.1 Add the *Followed owner* and *Follower* terms to `CONTEXT.md`, and state in *Direct remote control* that the local Owner follows the connected Player owner for MPRIS only. Verify with `make docs-links`.
+- [x] 7.2 Read `docs/adr/README.md`, then amend ADR 0044 with the three added crates (`mbv-remote-player`, `mbv-queue`, `mbv-images`) and the reason. Update the MPRIS statements in `docs/invariants/40-*.md` and `docs/invariants/41-*.md`, and the MPRIS comments in `crates/mbv-daemon/src/lib.rs`, `crates/mbv-client-core/src/app/owner_link.rs`, `crates/mbv-config/src/image_cache.rs`, and `crates/mbv-ctrl/src/player.rs`. Verify with `make docs-links` and with `rg "instance<pid>|client_publishes|resolve_art_url" crates docs CONTEXT.md`, which must find nothing.
 
 ## 8. Integration
 
