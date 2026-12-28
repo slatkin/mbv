@@ -2540,6 +2540,29 @@
       "const": "ApplyOutputPriority",
       "description": "Reread the saved Output priority and apply it. The command carries no\nranking: the ranking is owner-local configuration (design D6).\nRequires the `output-devices` capability; additive — no\nprotocol-version bump.",
       "type": "string"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Tell this machine's Owner which Player owner it should follow, or —\nwith `endpoint` absent — that it should stop following and publish its\nown playback again (design D5). Requires the `remote-follow`\ncapability; additive — no protocol-version bump. Only a local ctrl\nconnection may send it: a remote peer's report would otherwise change\nwhat this machine's Owner follows. A follow report changes what the\nOwner publishes, not its queue (design D9).",
+      "properties": {
+        "FollowRemoteOwner": {
+          "properties": {
+            "endpoint": {
+              "default": null,
+              "description": "The daemon endpoint to follow; `None` follows nothing.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "FollowRemoteOwner"
+      ],
+      "type": "object"
     }
   ],
   "title": "mbv ctrl command (protocol version 10)"

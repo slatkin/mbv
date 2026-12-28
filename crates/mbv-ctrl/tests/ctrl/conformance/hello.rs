@@ -39,6 +39,9 @@ enum HelloShape {
     /// A GUI Client hello: the single-window claim and the launch's
     /// activation token (design D16, D17).
     SingleGuiWindow,
+    /// A playback follower hello: the queue-transport capabilities and the
+    /// follower role, with no window claim (design D9).
+    PlaybackFollower,
 }
 
 impl HelloShape {
@@ -53,6 +56,7 @@ impl HelloShape {
             HelloShape::OwnerAction => "owner-action",
             HelloShape::AudioOnlyDaemon => "audio-only-daemon",
             HelloShape::SingleGuiWindow => "single-gui-window",
+            HelloShape::PlaybackFollower => "playback-follower",
         }
     }
 }
@@ -141,6 +145,13 @@ fn build(shape: HelloShape) -> CtrlHello {
                 .push(CTRL_CAP_SINGLE_GUI_WINDOW.to_owned());
             value.control_token = Some(CONTROL_TOKEN.to_owned());
             value.activation_token = Some(ACTIVATION_TOKEN.to_owned());
+            value
+        }
+        HelloShape::PlaybackFollower => {
+            let mut value = hello(required_capabilities());
+            value
+                .capabilities
+                .push(CTRL_CAP_PLAYBACK_FOLLOWER.to_owned());
             value
         }
     }

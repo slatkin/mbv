@@ -358,6 +358,21 @@ pub enum CtrlCmd {
     /// protocol-version bump.
     #[serde(rename = "ApplyOutputPriority")]
     ApplyOutputPriority,
+
+    // ── Remote-follow commands (require `remote-follow`) ────────────────
+    /// Tell this machine's Owner which Player owner it should follow, or —
+    /// with `endpoint` absent — that it should stop following and publish its
+    /// own playback again (design D5). Requires the `remote-follow`
+    /// capability; additive — no protocol-version bump. Only a local ctrl
+    /// connection may send it: a remote peer's report would otherwise change
+    /// what this machine's Owner follows. A follow report changes what the
+    /// Owner publishes, not its queue (design D9).
+    #[serde(rename = "FollowRemoteOwner")]
+    FollowRemoteOwner {
+        /// The daemon endpoint to follow; `None` follows nothing.
+        #[serde(default)]
+        endpoint: Option<String>,
+    },
 }
 
 /// Reply a gated command's `OwnerGate` failure sends. Carried by
@@ -456,7 +471,10 @@ impl CtrlCmd {
             | CtrlCmd::UnifiedQueueApplyProgress { .. }
             | CtrlCmd::SelectPlaybackOutput(_)
             | CtrlCmd::SwitchPlaybackOutput(_)
-            | CtrlCmd::ReportPinnedWindow { .. } => OwnerGate::Any,
+            | CtrlCmd::ReportPinnedWindow { .. }
+            // A follow report is neither an owner-only nor a non-owner action:
+            // the connection's locality decides, not the daemon role.
+            | CtrlCmd::FollowRemoteOwner { .. } => OwnerGate::Any,
         }
     }
 
@@ -512,7 +530,10 @@ impl CtrlCmd {
             // Choosing a sink and rereading the Output priority write the
             // owner's output, not its queue (design D2).
             | CtrlCmd::ChooseOutputDevice { .. }
-            | CtrlCmd::ApplyOutputPriority => false,
+            | CtrlCmd::ApplyOutputPriority
+            // Following another Player owner changes what this Owner
+            // publishes, not its queue (design D5).
+            | CtrlCmd::FollowRemoteOwner { .. } => false,
         }
     }
 
