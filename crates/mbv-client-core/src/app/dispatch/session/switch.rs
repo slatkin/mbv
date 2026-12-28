@@ -63,7 +63,6 @@ impl App {
             self.player_rx = self.waking_player_rx(remote_rx);
         }
         self.sync_subtitle_prefs_to_player();
-        self.rebind_mpris_to_current_player();
 
         let daemon_view = replacement_view(initial_unified_state.as_ref());
         let shown_before = self.playing_queue_link();
@@ -224,46 +223,6 @@ impl App {
         self.player_endpoint = Some(mbv_remote_player::DaemonEndpoint::Local);
     }
 
-    pub(in crate::app) fn rebind_mpris_to_current_player(&self) {
-        if let Some(handle) = &self.mpris {
-            let status_player = self.player.clone();
-            let send_player = self.player.clone();
-            let disconnect_player = self.player.clone();
-            let publish = self.mpris_publish_rule();
-            mbv_desktop::mpris::rebind(
-                handle,
-                move || status_player.status_snapshot(),
-                move |transport| send_player.send_transport(transport),
-                Some(move || disconnect_player.is_remote_disconnected()),
-                publish,
-            );
-        }
-    }
-
-    /// The Client publishing rule's inputs (owner-mpris-fallback design D3):
-    /// whether the attached endpoint is the local Owner, and the suspended
-    /// local link's status.
-    ///
-    /// The suspended link is read live, because the local Owner can start or
-    /// stop playing while this Client controls a remote Player owner. A
-    /// disconnected link, like an absent one, reports no local status: the
-    /// Client cannot observe local playback, and the Owner publishes its own
-    /// name either way.
-    fn mpris_publish_rule(&self) -> impl Fn() -> bool + Send + Sync + 'static {
-        let endpoint_is_local = self.is_local_daemon();
-        let suspended_local = self
-            .suspended_local
-            .as_ref()
-            .map(|session| session.player.clone());
-        move || {
-            let local_status = suspended_local
-                .as_ref()
-                .filter(|player| !player.is_remote_disconnected())
-                .map(PlayerProxy::status_snapshot);
-            mbv_desktop::mpris::client_publishes(endpoint_is_local, local_status.as_ref())
-        }
-    }
-
     /// Clear attachment and route presentation after the local player is
     /// ready. Both ordinary restoration and confirmed fall-through use this
     /// tail so no path can leave the old owner presented or commandable.
@@ -283,7 +242,6 @@ impl App {
         // local queue shows (gui-named-queues design D7).
         self.show_local_current_entry();
         self.next_up_item = None;
-        self.rebind_mpris_to_current_player();
         self.flash(status, ToastSeverity::Warning);
     }
 

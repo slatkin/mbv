@@ -128,7 +128,6 @@ impl App {
             opds_catalog: crate::app::state::opds_catalog::OpdsCatalogState::default(),
             opds_library: crate::app::state::opds_library::OpdsLibraryState::default(),
             player: init.player,
-            mpris: None,
             client_waker: client_waker.clone(),
             library_fetch_events: crate::app::state::library_fetch_events::LibraryFetchEvents::new(
                 client_waker.clone(),

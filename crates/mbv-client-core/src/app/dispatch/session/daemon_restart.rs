@@ -79,7 +79,6 @@ impl App {
         self.player = PlayerProxy::from_remote(remote, always_play_next);
         self.player_rx = self.waking_player_rx(remote_rx);
         self.suspended_local = None;
-        self.rebind_mpris_to_current_player();
 
         self.local_view = bootstrap.local_view;
         self.reset_local_daemon_queue_view();
