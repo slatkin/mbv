@@ -45,7 +45,7 @@ leave the workspace unbuildable until group 6 is done; each task names the packa
 
 ## 8. Integration
 
-- [ ] 8.1 Run `make format`, `make checks`, `make checks PKG=mbv-gui`, `make checks PKG=mbvd`, `make test`, and `make check-code-file-lines`, and fix every failure.
+- [x] 8.1 Run `make format`, `make checks`, `make checks PKG=mbv-gui`, `make checks PKG=mbvd`, `make test`, and `make check-code-file-lines`, and fix every failure.
 
 ## Workflow follow-up
 
