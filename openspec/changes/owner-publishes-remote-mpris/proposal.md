@@ -54,4 +54,5 @@ None.
 - `protocol/ctrl/v10`: one command fixture, one hello fixture, and the regenerated schemas. The
   protocol version does not change.
 - No new or upgraded external dependency. `mbv-owner` gains the in-repository crates
-  `mbv-remote-player` and `mbv-queue`, which it already links through `mbv-daemon`.
+  `mbv-remote-player`, `mbv-queue`, and `mbv-images`, which it already links through `mbv-daemon`
+  and `mbv-desktop`; `mbv-desktop` drops its now-unused `mbv-images` dependency.

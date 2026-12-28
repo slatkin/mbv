@@ -27,7 +27,8 @@ SHALL carry a player endpoint and no credential.
 
 #### Scenario: The endpoint names the local Owner or is not valid
 
-- **WHEN** `FollowRemoteOwner` carries the local endpoint or text that is not an endpoint
+- **WHEN** `FollowRemoteOwner` carries a non-TCP endpoint (such as the local endpoint or a Unix
+  socket) or text that is not a valid TCP endpoint
 - **THEN** the Owner SHALL follow no Player owner
 
 ### Requirement: A follower connection reads state and sends transport commands only

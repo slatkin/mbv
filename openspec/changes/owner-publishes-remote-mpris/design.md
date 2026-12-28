@@ -74,14 +74,18 @@ one `start_publisher(PublisherConfig)`. The config holds the bus name and four c
 two calls in `mbv-owner` differ only in the config. Test builds keep the D-Bus code compiled out.
 
 `art` answers the current item's `Option<PathBuf>`. It replaces the `art_path` lookup function, and
-`resolve_art_url` moves its cache-key order into D8's resolver.
+`resolve_art_url` moves its cache-key order into D8's resolver. `tick.rs` calls `art` only while
+`status.active && !status.title.is_empty()` (matching `metadata.rs`), so a stopped publisher never
+resolves or fetches artwork.
 
 ### D5 — The command and its capability
 
 `CtrlCmd::FollowRemoteOwner { endpoint: Option<String> }`, wire tag `FollowRemoteOwner`, gated by
-`CTRL_CAP_REMOTE_FOLLOW` (`remote-follow`). The endpoint uses the text form that
-`DaemonEndpoint` displays and parses. `mutates_owner_queue` answers `false`, and `requires_owner`
-answers `OwnerGate::Any`.
+`CTRL_CAP_REMOTE_FOLLOW` (`remote-follow`). The endpoint uses `DaemonEndpoint::Tcp`'s
+`tcp://host:port` text form; the Owner accepts only `DaemonEndpoint::Tcp(_)` (matching
+`resolve_library_route`, because `DaemonEndpoint::parse` treats any string without `://` —
+including `Local`'s display text — as a `Unix` path) and treats everything else as no target.
+`mutates_owner_queue` answers `false`, and `requires_owner` answers `OwnerGate::Any`.
 
 The daemon library carries the command but not the link. `LocalOutputHooks` gains
 `follow_remote: Box<dyn Fn(Option<String>) + Send>`, which only the Local entry supplies, so `mbvd`
