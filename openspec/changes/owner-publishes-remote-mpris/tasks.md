@@ -34,9 +34,9 @@ leave the workspace unbuildable until group 6 is done; each task names the packa
 
 ## 6. The Client reports and stops publishing (design D6)
 
-- [ ] 6.1 In `mbv-client-core`, remove `App::mpris`, `start_mpris`, `rebind_mpris_to_current_player`, `mpris_publish_rule`, and their comments. Keep the `mbv-desktop` dependency, which `owner_link/start.rs` uses. Verify that `rg -i mpris crates/mbv-client-core/src` shows no MPRIS code.
-- [ ] 6.2 Add `App::report_followed_owner`, which sends `FollowRemoteOwner` on `local_owner_link` when that link supports `remote-follow`. Call it from `attach_remote_owner` and from the reattach in `session/connect.rs` with the remote endpoint. Verify with `make checks PKG=mbv-client-core`.
-- [ ] 6.3 Add the `RemoteExit` argument to `restore_local_mode` and `finish_local_mode`. Pass `Lost` from the three callers in `player_event.rs` and `Left` from every other caller. Report none only for `Left`. Keep `switch.rs` under 800 lines. Add one test module on the existing link stubs for the contracts *a connect reports the endpoint on the home link*, *a disconnect by the user reports none*, *a lost connection reports nothing*, and *teardown reports nothing*. Verify with `make test PKG=mbv-client-core`.
+- [x] 6.1 In `mbv-client-core`, remove `App::mpris`, `start_mpris`, `rebind_mpris_to_current_player`, `mpris_publish_rule`, and their comments. Keep the `mbv-desktop` dependency, which `owner_link/start.rs` uses. Verify that `rg -i mpris crates/mbv-client-core/src` shows no MPRIS code.
+- [x] 6.2 Add `App::report_followed_owner`, which sends `FollowRemoteOwner` on `local_owner_link` when that link supports `remote-follow`. Call it from `attach_remote_owner` and from the reattach in `session/connect.rs` with the remote endpoint. Verify with `make checks PKG=mbv-client-core`.
+- [x] 6.3 Add the `RemoteExit` argument to `restore_local_mode` and `finish_local_mode`. Pass `Lost` from the three callers in `player_event.rs` and `Left` from every other caller. Report none only for `Left`. Keep `switch.rs` under 800 lines. Add one test module on the existing link stubs for the contracts *a connect reports the endpoint on the home link*, *a disconnect by the user reports none*, *a lost connection reports nothing*, and *teardown reports nothing*. Verify with `make test PKG=mbv-client-core`.
 
 ## 7. Documents (design D10)
 
