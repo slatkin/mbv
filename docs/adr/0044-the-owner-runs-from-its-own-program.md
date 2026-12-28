@@ -12,7 +12,8 @@ connection of its own to that owner (`mbv-remote-player`), reads the active
 `QueueItem` of the owner it publishes (`mbv-queue`), and resolves that item's art
 with the shared cache-key builders (`mbv-images`). No Client publishes MPRIS. The
 [`local-owner-mpris`](../../openspec/specs/local-owner-mpris/spec.md) spec holds
-the publishing rule.
+the publishing rule, and [invariant 50](../invariants/50-only-a-user-leave-drops-the-followed-owner.md)
+holds what a Client reports about the owner it follows.
 
 **Amended (2026-12-01):** the Owner no longer launches `mbv-tui` for a pinned TUI panel. The TUI Pin swap is removed, and the Tray's Pin and Unpin act on the GUI window. The Owner holds one sibling program, `mbv`, from start, for Pin with no GUI window and for Open. The [`owner-actions`](../../openspec/specs/owner-actions/spec.md) and [`gui-pin-window`](../../openspec/specs/gui-pin-window/spec.md) specs hold the current launch rules.
 
