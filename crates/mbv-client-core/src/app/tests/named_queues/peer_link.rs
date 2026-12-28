@@ -7,6 +7,7 @@
 //! shown owner rather than the connection.
 
 use super::*;
+use crate::app::dispatch::session::switch::RemoteExit;
 use crate::app::tests::route_state::stub_endpoint;
 
 /// A GUI Client connected to a peer shows the local Named queue it picked
@@ -400,7 +401,7 @@ fn the_connection_is_lost_shows_the_current_queue() {
     app.queue_filter = "kid".to_string();
     app.queue_filter_active = true;
 
-    app.restore_local_mode("lost");
+    app.restore_local_mode("lost", RemoteExit::Left);
 
     assert_eq!(
         app.shown_entry,

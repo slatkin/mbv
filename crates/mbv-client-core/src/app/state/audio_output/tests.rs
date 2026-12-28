@@ -1,5 +1,6 @@
 use super::AudioOutputAvailability;
 use crate::app::App;
+use crate::app::dispatch::session::switch::RemoteExit;
 use crate::app::tests::route_state::stub_endpoint;
 use crate::app::tests::{
     make_app_stub, make_local_daemon_app_stub_with_cmd_rx_and_compat, make_remote_app_stub,
@@ -181,7 +182,7 @@ fn a_state_from_the_home_link_shows_after_the_client_returns_to_local() {
         .expect("the home link drain is live");
 
     app.drain_home_event();
-    app.restore_local_mode("Local playback restored");
+    app.restore_local_mode("Local playback restored", RemoteExit::Left);
 
     assert_eq!(app.audio_output_snapshot(), Some(&newest));
 }

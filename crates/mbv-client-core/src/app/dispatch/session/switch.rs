@@ -21,6 +21,19 @@ fn session_display_name(sess: &mbv_emby::SessionInfo) -> String {
     }
 }
 
+/// How this Client's attachment to a remote Player owner ended, which decides
+/// what the local Owner is told (design D6). Every caller states its case, so a
+/// new one cannot report the wrong thing silently: only a user's leave drops
+/// the followed owner.
+#[derive(Clone, Copy)]
+pub(in crate::app) enum RemoteExit {
+    /// The user left the device: the local Owner stops following it.
+    Left,
+    /// The connection dropped or its owner stopped: the local Owner keeps the
+    /// link it holds and retries it, so it is told nothing.
+    Lost,
+}
+
 impl App {
     fn attach_remote_owner(
         &mut self,
@@ -33,7 +46,7 @@ impl App {
         let always_play_next = self.config.lock().unwrap().always_play_next;
         if endpoint.is_local() && (self.suspended_local.is_some() || current_is_home) {
             remote.disconnect();
-            self.restore_local_mode("Local playback restored");
+            self.restore_local_mode("Local playback restored", RemoteExit::Left);
             return false;
         }
         self.player_endpoint = Some(endpoint.clone());
@@ -232,7 +245,16 @@ impl App {
     /// Clear attachment and route presentation after the local player is
     /// ready. Both ordinary restoration and confirmed fall-through use this
     /// tail so no path can leave the old owner presented or commandable.
-    fn finish_local_mode(&mut self, status: String, reconnected_local_daemon: Option<QueueView>) {
+    ///
+    /// `exit` decides what the local Owner is told about the owner this Client
+    /// followed (design D6): a user's leave reports none, so it stops
+    /// publishing; a lost connection reports nothing, so it keeps the link.
+    fn finish_local_mode(
+        &mut self,
+        status: String,
+        reconnected_local_daemon: Option<QueueView>,
+        exit: RemoteExit,
+    ) {
         if let Some(local_view) = reconnected_local_daemon {
             self.local_view = local_view;
         }
@@ -248,6 +270,9 @@ impl App {
         // local queue shows (gui-named-queues design D7).
         self.show_local_current_entry();
         self.next_up_item = None;
+        if let RemoteExit::Left = exit {
+            self.report_followed_owner(None);
+        }
         self.flash(status, ToastSeverity::Warning);
     }
 
@@ -296,6 +321,7 @@ impl App {
             }
             .into(),
             None,
+            RemoteExit::Left,
         );
         self.execute_pending_queue_action(action);
     }
@@ -315,11 +341,11 @@ impl App {
         }
     }
 
-    pub(in crate::app) fn restore_local_mode(&mut self, status: &str) {
+    pub(in crate::app) fn restore_local_mode(&mut self, status: &str, exit: RemoteExit) {
         let previous_route = self.active_route.clone();
         tracing::info!(name: "library_route.playback_route.restoring_local", target: "library_route", previous_route = ?previous_route, reason = %status, "restoring local playback");
         if self.is_local_daemon() && self.suspended_local.is_none() {
-            self.finish_local_mode(status.to_string(), None);
+            self.finish_local_mode(status.to_string(), None, exit);
             return;
         }
         self.player.disconnect_remote();
@@ -363,7 +389,7 @@ impl App {
                 }
             }
         }
-        self.finish_local_mode(status, reconnected_local_daemon);
+        self.finish_local_mode(status, reconnected_local_daemon, exit);
     }
 
     /// Applies the route resolved by `resolve_route_for_play` before a
@@ -439,7 +465,7 @@ impl App {
         was_routed: bool,
     ) {
         if endpoint.is_local() && (self.suspended_local.is_some() || self.is_local_daemon()) {
-            self.restore_local_mode("Local playback restored");
+            self.restore_local_mode("Local playback restored", RemoteExit::Left);
             return;
         }
         match self.try_daemon_route_connect(endpoint, name) {
@@ -451,7 +477,7 @@ impl App {
                 let warning =
                     format!("\u{26a0} {name} route unreachable, using local playback (mbv.log)");
                 if was_routed {
-                    self.restore_local_mode(&warning);
+                    self.restore_local_mode(&warning, RemoteExit::Left);
                 } else {
                     self.flash(warning, ToastSeverity::Warning);
                 }
@@ -465,7 +491,7 @@ impl App {
         match self.active_route.clone() {
             Some(current) => {
                 tracing::info!(name: "library_route.playback_route.unresolved", target: "library_route", current_route = %current, item = %target, "no route resolved while routed; restoring local");
-                self.restore_local_mode("Local playback restored");
+                self.restore_local_mode("Local playback restored", RemoteExit::Left);
             }
             None => {
                 tracing::info!(name: "library_route.playback_route.unresolved", target: "library_route", item = %target, "no route resolved while local; staying local");
@@ -493,7 +519,7 @@ impl App {
             return Ok(false);
         };
         if endpoint.is_local() && (self.suspended_local.is_some() || self.is_local_daemon()) {
-            self.restore_local_mode("Local playback restored");
+            self.restore_local_mode("Local playback restored", RemoteExit::Left);
             return Ok(true);
         }
         match self.connect_direct_endpoint(&endpoint) {

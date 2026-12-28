@@ -19,8 +19,8 @@ impl App {
     }
 
     /// Report the Player owner this Client follows on the local Owner link
-    /// (design D6 of `owner-publishes-remote-mpris`): the local Owner publishes
-    /// that owner's playback, so the Client says which endpoint it controls,
+    /// (design D6): the local Owner publishes that owner's playback, so the
+    /// Client says which endpoint it controls,
     /// and `None` says it follows nothing. The same endpoint again is no
     /// change, so the Owner keeps the link it holds. Best-effort, and no report
     /// at all when this Client holds no local link or the local Owner predates

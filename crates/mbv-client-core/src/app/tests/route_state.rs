@@ -1,5 +1,7 @@
 #[cfg(test)]
 use super::*;
+#[cfg(test)]
+use crate::app::dispatch::session::switch::RemoteExit;
 use mbv_remote_player::DaemonEndpoint;
 
 #[cfg(test)]
@@ -154,7 +156,7 @@ fn restore_local_mode_disconnects_the_remote_before_restoring_local() {
     app.switch_to_library_route("music", remote, rx, &stub_endpoint());
     assert!(!app.player.is_remote_disconnected());
 
-    app.restore_local_mode("test: ending library route session");
+    app.restore_local_mode("test: ending library route session", RemoteExit::Left);
 
     daemon
         .join()
@@ -190,7 +192,7 @@ fn restore_local_mode_reconnects_when_suspended_home_is_disconnected() {
         .unwrap();
     dead_home_peer.join().unwrap();
 
-    app.restore_local_mode("Local playback restored");
+    app.restore_local_mode("Local playback restored", RemoteExit::Left);
 
     assert!(app.suspended_local.is_none());
     assert!(app.is_local_daemon());

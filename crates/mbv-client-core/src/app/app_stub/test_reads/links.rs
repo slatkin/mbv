@@ -10,6 +10,7 @@
 //! links apart, which is exactly how an inverted link mapping went unnoticed.
 
 use super::super::App;
+use crate::app::dispatch::session::switch::RemoteExit;
 use mbv_ctrl::CtrlCmd;
 use std::sync::mpsc;
 
@@ -304,7 +305,7 @@ impl App {
     /// transfer teardown does after a peer link is lost.
     #[cfg(any(test, feature = "test"))]
     pub fn restore_local_mode_for_test(&mut self, status: &str) {
-        self.restore_local_mode(status);
+        self.restore_local_mode(status, RemoteExit::Left);
     }
 
     /// Detach the direct peer through the production path, as a user leaving
