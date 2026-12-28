@@ -271,7 +271,7 @@ fn only_the_packaged_owner_advertises_queue_credentials() {
 fn only_the_local_output_hooks_advertise_output_devices() {
     let with_hooks = daemon_hello(
         DaemonHelloCaps {
-            output_devices: crate::ctrl::Capability::Supported,
+            local_hooks: crate::ctrl::Capability::Supported,
             ..Default::default()
         },
         DaemonRole::Local,

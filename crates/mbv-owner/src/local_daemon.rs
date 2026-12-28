@@ -309,6 +309,7 @@ pub fn run_local_daemon_main() -> ! {
             cast_connector: mbv_daemon::local_cast_connector(),
             emby_session_output: true,
             output_devices,
+            follow_remote: Box::new(|_| {}),
         },
     );
     eprintln!("mbv: local daemon: {error}");

@@ -23,6 +23,7 @@ pub mod window_video;
 mod connection_limit;
 mod context;
 mod error;
+mod local_outputs;
 mod owner_settings;
 #[doc(inline)]
 pub use context::{

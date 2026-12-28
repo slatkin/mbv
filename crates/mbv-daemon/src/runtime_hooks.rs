@@ -161,6 +161,11 @@ pub struct LocalOutputHooks {
     /// worker failed to start: the Owner then reports `PipeWire` unreachable
     /// in the state it sends (design D6).
     pub output_devices: Option<Box<dyn OutputDeviceHost>>,
+    /// What this Owner follows (owner-publishes-remote-mpris design D5): the
+    /// destination of `CtrlCmd::FollowRemoteOwner`, with the endpoint it names
+    /// and `None` to follow nothing. Only the Local entry supplies it, so the
+    /// packaged entry cannot follow anything by construction.
+    pub follow_remote: Box<dyn Fn(Option<String>) + Send>,
 }
 
 impl std::fmt::Debug for LocalOutputHooks {
@@ -175,26 +180,9 @@ impl std::fmt::Debug for LocalOutputHooks {
                 "output_devices",
                 &self.output_devices.as_ref().map(|_| "<host>"),
             )
+            .field("follow_remote", &"<callback>")
             .finish()
     }
-}
-
-/// Takes this run's output-device host out of the Local entry's hooks, and
-/// answers the `output-devices` capability they imply (output-priority design
-/// D6). The capability follows the hooks, not the host: a host that failed to
-/// start is `None` and travels as an unreachable state in the event, so only a
-/// runtime that supplies no hooks at all — the packaged `mbvd` — advertises
-/// nothing.
-pub(crate) fn take_output_devices(
-    hooks: Option<&mut LocalOutputHooks>,
-) -> (crate::ctrl::Capability, Option<Box<dyn OutputDeviceHost>>) {
-    let Some(hooks) = hooks else {
-        return (crate::ctrl::Capability::Unsupported, None);
-    };
-    (
-        crate::ctrl::Capability::Supported,
-        hooks.output_devices.take(),
-    )
 }
 
 impl DaemonRuntimeHooks {
