@@ -168,6 +168,17 @@ impl RemotePlayer {
         connect::connect_endpoint(endpoint, claims)
     }
 
+    /// Connect to `endpoint` as a playback follower: the link a process opens
+    /// to follow this Player owner's playback, sending transport commands and
+    /// reading status and queue state (`owner-publishes-remote-mpris` design
+    /// D9). The hello claims `playback-follower`, so the Owner holds no Client
+    /// place for this connection, and it claims no window.
+    pub fn connect_follower(
+        endpoint: &DaemonEndpoint,
+    ) -> Result<(Self, mpsc::Receiver<PlayerEvent>), RemotePlayerError> {
+        connect::connect_follower(endpoint)
+    }
+
     #[must_use]
     pub fn is_disconnected(&self) -> bool {
         self.disconnected.load(Ordering::SeqCst)

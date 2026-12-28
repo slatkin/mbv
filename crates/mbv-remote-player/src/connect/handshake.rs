@@ -17,16 +17,19 @@ use mbv_net::stream::SocketStream;
 // tighter than `EmbyClient::AUTHENTICATE_HARD_BOUND`.
 pub(super) const DAEMON_HANDSHAKE_HARD_BOUND: Duration = Duration::from_secs(5);
 
-/// Which non-Client role a handshake plays, mirroring the daemon's
+/// Which role a handshake plays, mirroring the daemon's
 /// `CtrlConnectionRole` (`mbv-daemon/src/ctrl.rs`): a Client connects as a
 /// full control peer; the two restricted roles each allow only their own
 /// command (`ApplyServiceSetup` / `RunOwnerAction`) and are never counted as
-/// a Client by the Owner (tray-pin-swap design D7).
+/// a Client by the Owner (tray-pin-swap design D7); a Follower follows the
+/// Owner's playback with transport commands only and holds no Client place
+/// (`owner-publishes-remote-mpris` design D9).
 #[derive(Clone, Copy)]
 pub(super) enum HandshakeRole {
     Client,
     ServiceSetupAdmin,
     OwnerAction,
+    Follower,
 }
 
 /// Test-only entry point to the handshake, on `stream`. Production goes
@@ -171,6 +174,17 @@ where
                 None => CtrlHello::current(),
             };
             hello.with_swap_token(claims.swap_token.clone())
+        }
+        // A follower opens the plain Client hello — which already carries the
+        // queue-transport capabilities, so every item kind arrives — plus
+        // `playback-follower` (design D9 of `owner-publishes-remote-mpris`). It
+        // claims no window and no launch token: it has neither.
+        HandshakeRole::Follower => {
+            let hello = match control_token {
+                Some(control_token) => CtrlHello::current_control_client(control_token),
+                None => CtrlHello::current(),
+            };
+            hello.with_playback_follower()
         }
     };
     // A Client connection negotiates `playback-output` (cast-owner-output

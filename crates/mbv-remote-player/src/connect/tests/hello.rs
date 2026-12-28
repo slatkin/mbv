@@ -1,5 +1,6 @@
 //! The Client Hello's claims: the window launch token, `named-queues`,
-//! `pinned-window`, and `window-video-route`.
+//! `pinned-window`, and `window-video-route`; and the follower Hello's one
+//! claim (`owner-publishes-remote-mpris` design D9).
 
 use super::*;
 
@@ -159,6 +160,85 @@ fn the_client_hello_advertisement_follows_the_connect_claims(
         single_gui_window,
         "the Hello's activation token goes out with the single-gui-window claim"
     );
+}
+
+/// Contract: `owner-publishes-remote-mpris` design D9 — the follower hello
+/// claims `playback-follower` and no window capability, so the Owner admits it
+/// as a restricted transport peer that holds no Client place. It keeps the plain
+/// Client hello's queue-transport capabilities, so every item kind arrives.
+#[test]
+fn the_follower_hello_claims_playback_follower_and_no_window_capability() {
+    let (client, daemon) = UnixStream::pair().unwrap();
+    let (hello_tx, hello_rx) = mpsc::channel::<String>();
+    let peer = std::thread::spawn(move || {
+        let mut writer = daemon.try_clone().unwrap();
+        let mut reader = BufReader::new(daemon);
+        writeln!(
+            writer,
+            "{}",
+            serde_json::to_string(&CtrlEvent::Hello(CtrlHello::current())).unwrap()
+        )
+        .unwrap();
+        let mut client_hello = String::new();
+        reader.read_line(&mut client_hello).unwrap();
+        hello_tx.send(client_hello).unwrap();
+        writeln!(
+            writer,
+            "{}",
+            serde_json::to_string(&CtrlEvent::UnifiedQueueState(UnifiedQueueStateData {
+                queue: None,
+                start_slot: None,
+                status: PlayerStatus::default(),
+                slots: Vec::new(),
+                active_slot: None,
+                revision: 0,
+                source: QueueSource::Unknown,
+                lineage: mbv_queue::QueueLineage::default(),
+                in_flight_transition: None,
+                queued_latest_transition: None,
+            }))
+            .unwrap()
+        )
+        .unwrap();
+    });
+
+    let (_player, _events) = connect_stream_as(
+        SocketStream::Unix(client),
+        HandshakeRole::Follower,
+        &crate::ClientHelloClaims::default(),
+        PLAYBACK_OUTPUT_SEED_READ_TIMEOUT,
+    )
+    .unwrap();
+    peer.join().unwrap();
+
+    let client_hello = hello_rx.recv().unwrap();
+    assert!(
+        client_hello.contains(mbv_ctrl::CTRL_CAP_PLAYBACK_FOLLOWER),
+        "the follower hello claims playback-follower — the claim is what the Owner \
+         classifies the connection by"
+    );
+    for window_capability in [
+        mbv_ctrl::CTRL_CAP_PINNED_WINDOW,
+        mbv_ctrl::CTRL_CAP_WINDOW_VIDEO_ROUTE,
+        mbv_ctrl::CTRL_CAP_SINGLE_GUI_WINDOW,
+    ] {
+        assert!(
+            !client_hello.contains(window_capability),
+            "a follower has no window, so its hello claims no {window_capability}"
+        );
+    }
+    for transport in [
+        mbv_ctrl::CTRL_CAP_ABS_QUEUE,
+        mbv_ctrl::CTRL_CAP_ABS_BOOK_QUEUE,
+        mbv_ctrl::CTRL_CAP_TWITCH_QUEUE,
+        mbv_ctrl::CTRL_CAP_SUBSONIC_QUEUE,
+    ] {
+        assert!(
+            client_hello.contains(transport),
+            "the follower hello keeps the {transport} queue transport, so a queue of \
+             that kind arrives whole"
+        );
+    }
 }
 
 /// The Owner's build identity is reported, never compared (issue #949 item 3):
