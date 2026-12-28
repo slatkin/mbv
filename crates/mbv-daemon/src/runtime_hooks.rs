@@ -42,11 +42,46 @@ impl DaemonArtworkHandle {
         self.player.fetch_for_item(&item)
     }
 
+    /// The queue item the local player is on, or `None` when the shared queue
+    /// is not attached or holds nothing.
+    ///
+    /// The last slot the player reported wins, then the queue's own active
+    /// slot. There is no `start_slot` fallback: that names the slot a queued
+    /// start will begin at, not the one now playing, so a publisher reading
+    /// this never shows the art of a track that has not started.
+    #[must_use]
+    pub fn active_item(&self) -> Option<QueueItem> {
+        let (_, observed, _) = self.queue.lock().ok()?.clone()?;
+        let target_id = *observed.lock().ok()?;
+        self.item_now_playing(target_id)
+    }
+
+    /// The path of the on-disk image cache entry `PlayerArtworkHandle`'s
+    /// `fetch_for_item` reads and writes for `item`, or `None` when nothing is
+    /// cached for it yet.
+    #[must_use]
+    pub fn cached_path_for_item(&self, item: &QueueItem) -> Option<std::path::PathBuf> {
+        self.player.cached_path_for_item(item)
+    }
+
+    /// Fetches and caches `item`'s stage artwork with the daemon's live Service
+    /// credentials (including Queue credentials for Audiobookshelf and
+    /// `Subsonic`).
+    #[must_use]
+    pub fn fetch_for_item(&self, item: &QueueItem) -> Option<Vec<u8>> {
+        self.player.fetch_for_item(item)
+    }
+
     fn resolve_item(&self, slot_id: Option<QueueSlotId>) -> Option<QueueItem> {
-        let (queue, observed, start) = self.queue.lock().ok()?.clone()?;
+        let (_, observed, start) = self.queue.lock().ok()?.clone()?;
         let target_id = slot_id
             .or_else(|| *observed.lock().ok()?)
             .or_else(|| *start.lock().ok()?);
+        self.item_now_playing(target_id)
+    }
+
+    fn item_now_playing(&self, target_id: Option<QueueSlotId>) -> Option<QueueItem> {
+        let (queue, _, _) = self.queue.lock().ok()?.clone()?;
         let queue = queue.lock().ok()?;
         let slot = target_id
             .and_then(|id| queue.slots().iter().find(|slot| slot.slot_id == id))
