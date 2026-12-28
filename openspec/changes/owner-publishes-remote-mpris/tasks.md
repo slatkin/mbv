@@ -17,8 +17,8 @@ leave the workspace unbuildable until group 6 is done; each task names the packa
 
 ## 3. The follow command on the local Owner (design D5)
 
-- [ ] 3.1 In `mbv-daemon`, add `follow_remote: Box<dyn Fn(Option<String>) + Send>` to `LocalOutputHooks`, its `Debug` field, and a field on `DaemonLoop`. Advertise `remote-follow` through `DaemonHelloCaps` only when the Local hooks exist. Put the new code in a child module and keep `run.rs` under 800 lines. Verify with `make checks PKG=mbv-daemon`.
-- [ ] 3.2 Handle `FollowRemoteOwner` in the event loop before `dispatch_ctrl_command`: call the hook for a local connection, ignore the command from a TCP connection, and give `dispatch_ctrl_command` a documented no-op arm. Add one test for the contract *only a local connection changes what the Owner follows* (local and TCP cases). Verify with `make test PKG=mbv-daemon`.
+- [x] 3.1 In `mbv-daemon`, add `follow_remote: Box<dyn Fn(Option<String>) + Send>` to `LocalOutputHooks`, its `Debug` field, and a field on `DaemonLoop`. Advertise `remote-follow` through `DaemonHelloCaps` only when the Local hooks exist. Put the new code in a child module and keep `run.rs` under 800 lines. Verify with `make checks PKG=mbv-daemon`.
+- [x] 3.2 Handle `FollowRemoteOwner` in the event loop before `dispatch_ctrl_command`: call the hook for a local connection, ignore the command from a TCP connection, and give `dispatch_ctrl_command` a documented no-op arm. Add one test for the contract *only a local connection changes what the Owner follows* (local and TCP cases). Verify with `make test PKG=mbv-daemon`.
 
 ## 4. The publisher (design D2, D3, D4)
 
