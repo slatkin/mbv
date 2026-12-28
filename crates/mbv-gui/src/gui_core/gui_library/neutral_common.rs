@@ -84,7 +84,6 @@ pub(in crate::gui_core::gui_library) fn item_row(
             GuiRowMediaKindFrame::from(media),
         )),
         expandable: false,
-        letter_group: false,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions,
@@ -114,7 +113,6 @@ pub(super) fn spacer_row(key: String) -> GuiListRowFrame {
         span: None,
         art: None,
         expandable: false,
-        letter_group: false,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: Vec::new(),
@@ -188,7 +186,6 @@ pub(super) fn letter_heading(key: String, title: String) -> GuiListRowFrame {
         span: None,
         art: None,
         expandable: false,
-        letter_group: false,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: Vec::new(),

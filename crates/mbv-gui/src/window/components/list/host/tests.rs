@@ -128,7 +128,6 @@ fn row_of(role: GuiRowRole, expandable: bool) -> ListRow<GuiRowKey, ()> {
             span: None,
             art: None,
             expandable,
-            letter_group: false,
             date_added: None,
             hover_actions: GuiRowActionsFrame {
                 actions: Vec::new(),

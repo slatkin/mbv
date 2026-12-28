@@ -317,9 +317,6 @@ pub struct GuiListRowFrame {
     /// Whether the row opens to show children: a tree parent, or a flat row
     /// whose item the core expands.
     pub expandable: bool,
-    /// Whether the row is a letter-group band header (`A-C` through `Y-Z`, or
-    /// `#`) painted with a folder icon and filled letter tile.
-    pub letter_group: bool,
     /// The item's date as the one short row date (`day month`, the shared
     /// `row_date` over the field its Service dates the item by: Emby's
     /// `DateCreated`, a podcast episode's `publishedAt`). A podcast episode row

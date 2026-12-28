@@ -304,7 +304,6 @@ fn author_row(author: &AuthorGroup, books: usize) -> GuiListRowFrame {
         span: None,
         art: None,
         expandable: true,
-        letter_group: false,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: Vec::new(),
@@ -335,7 +334,6 @@ fn book_row(app: &App, book: &OpdsBook) -> GuiListRowFrame {
         span: None,
         art: Some(book_thumb(app, book)),
         expandable: false,
-        letter_group: false,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: Vec::new(),

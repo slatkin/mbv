@@ -478,10 +478,10 @@ fn a_restored_nested_selection_opens_its_collection_and_artist_once() {
 /// `400` its viewport names, which the band's row spans.
 const BAND_WIDTH_PX: f32 = 400.0;
 
-/// The band's row: an open Shows section carrying its count, as the projection
-/// mints one.
-fn band_row() -> ListRow<GuiRowKey, TreeExtra> {
-    let mut frame = role_row("Recent", GuiRowRole::Collection, 0, true);
+/// A collection band row (`A-C`, `#`, `Jazz`, `Recent`, etc.) painted through
+/// the host.
+fn band_row(title: &str) -> ListRow<GuiRowKey, TreeExtra> {
+    let mut frame = role_row(title, GuiRowRole::Collection, 0, true);
     frame.cells.trailing = Some(GuiMetaSegmentFrame {
         text: "12".to_owned(),
         kind: GuiMetaKindFrame::Count,
@@ -524,24 +524,24 @@ fn band_body(row: ListRow<GuiRowKey, TreeExtra>, open: bool) -> Element {
     }
 }
 
-/// The band's plain row as its root: the host's `open` prop.
-fn band_root(open: bool) -> Element {
-    band_body(band_row(), open)
-}
-
-/// The painted band, after its first build settled and laid out.
-fn band_document(open: bool) -> DioxusDocument {
-    band_document_of(band_root, open)
-}
-
-/// The band the `root` component paints, after its first build settled and laid
-/// out.
-fn band_document_of(root: fn(bool) -> Element, open: bool) -> DioxusDocument {
+/// A painted collection band header document for `title` and `open`.
+fn band_document(title: &'static str, open: bool) -> DioxusDocument {
+    #[derive(Props, Clone, Copy, PartialEq)]
+    struct Props {
+        title: &'static str,
+        open: bool,
+    }
+    fn root(props: Props) -> Element {
+        band_body(band_row(props.title), props.open)
+    }
     let config = DocumentConfig {
         viewport: Some(Viewport::new(400, 100, 1.0, ColorScheme::Dark)),
         ..DocumentConfig::default()
     };
-    let mut doc = DioxusDocument::new(VirtualDom::new_with_props(root, open), config);
+    let mut doc = DioxusDocument::new(
+        VirtualDom::new_with_props(root, Props { title, open }),
+        config,
+    );
     doc.initial_build();
     doc.lay_out();
     doc
@@ -551,14 +551,14 @@ fn band_document_of(root: fn(bool) -> Element, open: bool) -> DioxusDocument {
 fn band_order(doc: &DioxusDocument) -> Vec<&'static str> {
     let dom = doc.inner();
     let nodes = dom
-        .query_selector_all("[data-band-chevron], [data-list-title], [data-list-trailing]")
+        .query_selector_all("[data-band-folder], [data-list-title], [data-list-trailing]")
         .expect("the selector is valid");
     nodes
         .into_iter()
         .map(|id| {
             let node = dom.get_node(id).expect("the band paints its parts");
-            if node.attr("data-band-chevron".into()).is_some() {
-                "chevron"
+            if node.attr("data-band-folder".into()).is_some() {
+                "folder"
             } else if node.attr("data-list-title".into()).is_some() {
                 "label"
             } else {
@@ -582,21 +582,21 @@ fn band_button_style(doc: &DioxusDocument) -> String {
 }
 
 /// Contract (change `tree-list-visual-hierarchy` design D4, spec "The collection
-/// row SHALL paint as a raised band"): an open band paints the down chevron
-/// before its upper-cased label, its count directly after the label rather than
+/// row SHALL paint as a raised band"): an open band paints the folder-open icon
+/// before its upper-cased label, its count directly after the tile rather than
 /// at the row's right end, and no divider.
 #[test]
-fn an_open_band_paints_its_chevron_then_label_then_count() {
-    let doc = band_document(true);
+fn an_open_band_paints_its_folder_then_label_then_count() {
+    let doc = band_document("Recent", true);
     assert_eq!(
         band_order(&doc),
-        vec!["chevron", "label", "count"],
+        vec!["folder", "label", "count"],
         "the band painted its parts out of order"
     );
     assert_eq!(
-        marked_values(&doc, "data-band-chevron", "data-band-chevron"),
-        vec!["chevron-down".to_owned()],
-        "the open band painted no down chevron"
+        marked_values(&doc, "data-band-folder", "data-band-folder"),
+        vec!["folder-open".to_owned()],
+        "the open band painted no folder-open icon"
     );
     assert_eq!(
         marked_texts(&doc, "data-list-title"),
@@ -636,44 +636,6 @@ fn an_open_band_paints_its_chevron_then_label_then_count() {
     );
 }
 
-/// A letter-group band row (`A-C`, `#`, etc.) painted through the host.
-fn letter_group_row(title: &str) -> ListRow<GuiRowKey, TreeExtra> {
-    let mut frame = role_row(title, GuiRowRole::Collection, 0, true);
-    frame.letter_group = true;
-    frame.cells.trailing = Some(GuiMetaSegmentFrame {
-        text: "12".to_owned(),
-        kind: GuiMetaKindFrame::Count,
-    });
-    frame.hover_actions = GuiRowActionsFrame {
-        actions: Vec::new(),
-        toggle: true,
-    };
-    ListRow::from_frame(frame, TreeExtra::None)
-}
-
-/// A painted letter-group header document for `title` and `open`.
-fn letter_group_document(title: &'static str, open: bool) -> DioxusDocument {
-    #[derive(Props, Clone, Copy, PartialEq)]
-    struct Props {
-        title: &'static str,
-        open: bool,
-    }
-    fn root(props: Props) -> Element {
-        band_body(letter_group_row(props.title), props.open)
-    }
-    let config = DocumentConfig {
-        viewport: Some(Viewport::new(400, 100, 1.0, ColorScheme::Dark)),
-        ..DocumentConfig::default()
-    };
-    let mut doc = DioxusDocument::new(
-        VirtualDom::new_with_props(root, Props { title, open }),
-        config,
-    );
-    doc.initial_build();
-    doc.lay_out();
-    doc
-}
-
 /// One node's inline `style` attribute from a CSS selector.
 fn node_style(doc: &DioxusDocument, selector: &str) -> String {
     let dom = doc.inner();
@@ -687,109 +649,119 @@ fn node_style(doc: &DioxusDocument, selector: &str) -> String {
         .to_owned()
 }
 
-/// Contract: a letter-group header replaces the chevron with a 16 px Lucide
+/// Expected paint tokens for a collapsed or expanded collection band.
+struct BandExpect {
+    icon: &'static str,
+    tile_state: &'static str,
+    tile_bg: &'static str,
+    label_fg: &'static str,
+}
+
+const COLLAPSED_BAND: BandExpect = BandExpect {
+    icon: "folder",
+    tile_state: "collapsed",
+    tile_bg: "var(--ef-bg4)",
+    label_fg: "var(--canvas-band-tile-fg)",
+};
+
+const EXPANDED_BAND: BandExpect = BandExpect {
+    icon: "folder-open",
+    tile_state: "expanded",
+    tile_bg: "var(--ef-green)",
+    label_fg: "var(--ef-bg-dim)",
+};
+
+/// Assert a painted band's tile width: exact 46 px for short labels, wider for
+/// longer labels.
+fn assert_tile_width(tile_w: f32, wider_than_min: bool) {
+    if wider_than_min {
+        assert!(
+            tile_w > 46.0,
+            "expected tile wider than 46 px, got {tile_w}"
+        );
+    } else {
+        assert_eq!(tile_w, 46.0);
+    }
+}
+
+/// Contract: every collection band replaces the chevron with a 16 px Lucide
 /// folder icon (`folder` collapsed, `folder-open` expanded, always `--ef-fg`)
-/// at x = 12 px, paints a 46 × 22 px tile (4 px radius) at x = 36 px vertically
-/// centred in the 30 px band with the state's solid fill and label colour, and
-/// leaves the count outside 10 px to the tile's right.
+/// at x = 12 px, paints a rounded tile (at least 46 × 22 px, 4 px radius,
+/// growing for longer titles) at x = 36 px vertically centred in the 30 px band
+/// with the state's solid fill and label colour, and leaves the count outside
+/// 10 px to the tile's right.
 #[rstest]
-#[case::ac_collapsed(
-    "A-C",
-    false,
-    "folder",
-    "collapsed",
-    "var(--ef-bg4)",
-    "var(--canvas-letter-tile-fg)"
-)]
-#[case::ac_expanded(
-    "A-C",
-    true,
-    "folder-open",
-    "expanded",
-    "var(--ef-green)",
-    "var(--ef-bg-dim)"
-)]
-#[case::other_collapsed(
-    "#",
-    false,
-    "folder",
-    "collapsed",
-    "var(--ef-bg4)",
-    "var(--canvas-letter-tile-fg)"
-)]
-#[case::other_expanded(
-    "#",
-    true,
-    "folder-open",
-    "expanded",
-    "var(--ef-green)",
-    "var(--ef-bg-dim)"
-)]
-fn a_letter_group_band_paints_folder_icon_tile_and_count(
+#[case::ac_collapsed("A-C", false, COLLAPSED_BAND, false)]
+#[case::ac_expanded("A-C", true, EXPANDED_BAND, false)]
+#[case::other_collapsed("#", false, COLLAPSED_BAND, false)]
+#[case::collection_collapsed("Music Collection", false, COLLAPSED_BAND, true)]
+#[case::collection_expanded("Music Collection", true, EXPANDED_BAND, true)]
+fn every_collection_band_paints_folder_icon_tile_and_count(
     #[case] title: &'static str,
     #[case] open: bool,
-    #[case] icon: &str,
-    #[case] tile_state: &str,
-    #[case] tile_bg: &str,
-    #[case] label_fg: &str,
+    #[case] expect: BandExpect,
+    #[case] wider_than_min: bool,
 ) {
-    let doc = letter_group_document(title, open);
+    let doc = band_document(title, open);
     assert!(
         doc.inner()
             .query_selector("[data-band-chevron]")
             .expect("the selector is valid")
             .is_none(),
-        "a letter-group header must not paint a chevron"
+        "a collection band header must not paint a chevron"
     );
     assert_eq!(
         marked_values(&doc, "data-band-folder", "data-band-folder"),
-        vec![icon.to_owned()],
-        "the letter-group header painted the wrong folder icon"
+        vec![expect.icon.to_owned()],
+        "the collection band painted the wrong folder icon"
     );
     assert!(
         doc.inner()
-            .query_selector(&format!("svg.lucide-{icon}"))
+            .query_selector(&format!("svg.lucide-{}", expect.icon))
             .expect("the selector is valid")
             .is_some(),
-        "the folder icon did not render the Lucide {icon} svg"
+        "the folder icon did not render the Lucide {} svg",
+        expect.icon
     );
     assert_eq!(
         marked_values(&doc, "data-band-tile", "data-band-tile"),
-        vec![tile_state.to_owned()],
+        vec![expect.tile_state.to_owned()],
         "the tile did not reflect the expanded state"
     );
     assert_eq!(
         marked_texts(&doc, "data-list-title"),
-        vec![title.to_owned()],
-        "the tile label did not match the group title"
+        vec![title.to_uppercase()],
+        "the tile label did not match the upper-cased band title"
     );
     assert_eq!(
         marked_texts(&doc, "data-list-trailing"),
         vec!["12".to_owned()],
         "the count did not paint outside the tile"
     );
-    let icon_style = node_style(&doc, &format!("svg.lucide-{icon}"));
+    let icon_style = node_style(&doc, &format!("svg.lucide-{}", expect.icon));
     assert!(icon_style.contains("color: var(--ef-fg);"), "{icon_style}");
     assert!(!icon_style.contains("rotate"), "{icon_style}");
     let tile_style = node_style(&doc, "[data-band-tile]");
     assert!(
-        tile_style.contains(&format!("background: {tile_bg};")),
+        tile_style.contains(&format!("background: {};", expect.tile_bg)),
         "{tile_style}"
     );
     assert!(tile_style.contains("border-radius: 4px;"), "{tile_style}");
     let label_style = node_style(&doc, "[data-list-title]");
     assert!(
-        label_style.contains(&format!("color: {label_fg};")),
+        label_style.contains(&format!("color: {};", expect.label_fg)),
         "{label_style}"
     );
-    let (icon_x, icon_y, icon_w, icon_h) = doc.box_rect(&format!("data-band-folder=\"{icon}\""));
+    let (icon_x, icon_y, icon_w, icon_h) =
+        doc.box_rect(&format!("data-band-folder=\"{}\"", expect.icon));
     let (tile_x, tile_y, tile_w, tile_h) =
-        doc.box_rect(&format!("data-band-tile=\"{tile_state}\""));
+        doc.box_rect(&format!("data-band-tile=\"{}\"", expect.tile_state));
     let (count_x, _, _, _) = doc.box_rect("data-list-trailing");
     let (_, button_y, _, button_h) = doc.box_rect("data-list-row=\"collection\"");
     assert_eq!((icon_x, icon_w, icon_h), (12.0, 16.0, 16.0));
     assert_eq!(icon_y, button_y + (button_h - 16.0) / 2.0);
-    assert_eq!((tile_x, tile_w, tile_h), (36.0, 46.0, 22.0));
+    assert_eq!((tile_x, tile_h), (36.0, 22.0));
+    assert_tile_width(tile_w, wider_than_min);
     assert_eq!(tile_y, button_y + (button_h - 22.0) / 2.0);
     assert_eq!(count_x, tile_x + tile_w + 10.0);
 }

@@ -123,7 +123,7 @@
 	--canvas-ordinal: #7f897d; /* the row ordinal */
 	--canvas-muted: #9da9a0; /* the second header line, inactive segments, watched text, Length values */
 	--canvas-text: #d3c6aa; /* the row title */
-	--canvas-letter-tile-fg: #e6dcc3; /* a collapsed letter-group tile's label */
+	--canvas-band-tile-fg: #e6dcc3; /* a collapsed collection band tile's label */
 	--canvas-heading: #e9e1cc; /* the header's heading, active segment, hovered row text, and drag ghost text */
 	--canvas-accent: #a7c080; /* the active row's fill and the Ends-at values */
 	--canvas-partial: #e69875; /* the partial-progress fill */

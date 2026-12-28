@@ -42,7 +42,6 @@ fn row(key: &str) -> ListRow<GuiRowKey, ()> {
             span: None,
             art: None,
             expandable: false,
-            letter_group: false,
             date_added: None,
             hover_actions: GuiRowActionsFrame {
                 actions: Vec::new(),

@@ -114,7 +114,6 @@ fn plain_row(key: GuiRowKey, role: GuiRowRole, title: &str) -> GuiListRowFrame {
         key,
         role,
         expandable: false,
-        letter_group: false,
         art: None,
         cells: GuiRowCellsFrame {
             facts: Vec::new(),

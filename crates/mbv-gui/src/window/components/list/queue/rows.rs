@@ -70,7 +70,6 @@ fn painted_row(row: &GuiQueueRow, index: usize) -> ListRow<QueueSlotId, QueueCel
             span: None,
             art: None,
             expandable: false,
-            letter_group: false,
             // The hovered row's Play control takes the duration's place
             // (design D6 of `gui-row-hover-actions`); the base's slot paints
             // it and sends the row's `Play` act.
@@ -118,7 +117,6 @@ fn structural_row(
         span: None,
         art: None,
         expandable: false,
-        letter_group: false,
         hover_actions: GuiRowActionsFrame {
             actions: Vec::new(),
             toggle: false,
