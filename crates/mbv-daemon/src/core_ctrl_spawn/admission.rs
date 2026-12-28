@@ -8,7 +8,7 @@
 use super::HelloClassification;
 use crate::DaemonRole;
 use crate::ctrl::{CtrlConnectionRole, CtrlTransport};
-use mbv_ctrl::{CtrlCmd, CtrlEvent};
+use mbv_ctrl::{CtrlCmd, CtrlEvent, PlaybackIntentAction};
 
 /// What `send_admission_refusal` decided about one Hello.
 pub(super) enum AdmissionOutcome {
@@ -143,12 +143,16 @@ pub(super) fn restricted_command_rejection(
         // A follower drives this Owner's transport through its own player: it
         // may play, pause, step, seek, and stop that run, and it holds no
         // queue of its own, so every queue edit and every lifecycle request
-        // stays rejected (design D9).
+        // stays rejected (design D9). A `Play` intent starts a run from item
+        // ids, which replaces the queue, so it is a queue edit whatever it is
+        // called.
         CtrlConnectionRole::Follower
-            if matches!(
-                cmd,
-                CtrlCmd::PlayerCmd(_) | CtrlCmd::PlaybackIntent(_) | CtrlCmd::Stop
-            ) =>
+            if matches!(cmd, CtrlCmd::PlayerCmd(_) | CtrlCmd::Stop)
+                || matches!(
+                    cmd,
+                    CtrlCmd::PlaybackIntent(intent)
+                        if !matches!(intent.action, PlaybackIntentAction::Play { .. })
+                ) =>
         {
             None
         }

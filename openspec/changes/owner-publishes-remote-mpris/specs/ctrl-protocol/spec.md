@@ -35,9 +35,10 @@ SHALL carry a player endpoint and no credential.
 
 A connection whose hello advertises `playback-follower` SHALL be a follower. The Player owner SHALL
 send it the initial state and the state broadcasts, and SHALL accept from it only playback commands,
-playback intents, and stop. It SHALL reject every other command. The capability SHALL be additive
-within protocol version 10. A peer that does not know it SHALL treat the connection as an ordinary
-Client.
+playback intents that do not start a run, and stop. It SHALL reject every other command, including a
+playback intent that starts a run from item ids, because that replaces the queue. The capability
+SHALL be additive within protocol version 10. A peer that does not know it SHALL treat the
+connection as an ordinary Client.
 
 #### Scenario: A follower sends a media-key command
 

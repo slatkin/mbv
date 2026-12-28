@@ -354,9 +354,23 @@ fn the_service_setup_admin_role_admits_both_setup_rereads() {
 
 /// Contract: design D9 — a follower connection sends this Owner's transport
 /// commands and nothing else. A transport command is admitted, and a queue
-/// edit that would change what the Owner holds is rejected with a reason.
+/// edit that would change what the Owner holds is rejected with a reason,
+/// including a `Play` intent, which starts a run from item ids.
 #[rstest]
 #[case(CtrlCmd::PlayerCmd(mbv_ctrl::WireCommand::TogglePause), true)]
+#[case(
+    CtrlCmd::PlaybackIntent(mbv_ctrl::PlaybackIntent {
+        request_id: 1,
+        generation: 1,
+        action: mbv_ctrl::PlaybackIntentAction::Play {
+            item_ids: vec!["a".into()],
+            start_idx: 0,
+            start_ticks: 0,
+            source: mbv_queue::QueueSource::Album,
+        },
+    }),
+    false
+)]
 #[case(
     CtrlCmd::UnifiedQueueRemoveSlot {
         slot_id: 7,

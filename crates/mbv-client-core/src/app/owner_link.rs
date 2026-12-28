@@ -133,9 +133,9 @@ pub fn owner_program() -> PathBuf {
 /// `org.mpris.MediaPlayer2.mbv.remote` for the Player owner this Client follows.
 /// A Client says which owner that is, and nothing else:
 /// `App::report_followed_owner` sends `FollowRemoteOwner` on this link when it
-/// supports `remote-follow`, from `App::switch_to_direct_remote` and
-/// `App::restore_local_mode`. `mbvd` has no D-Bus/zbus dependency; its
-/// Player-ready hook is a no-op (design D5).
+/// supports `remote-follow`, from `App::attach_remote_owner`,
+/// `App::attach_reattached_daemon`, and `App::finish_local_mode`. `mbvd` has no
+/// D-Bus/zbus dependency; its Player-ready hook is a no-op (design D5).
 ///
 /// `image_decode` is the calling Client's image setting (design D14): the TUI
 /// keeps decoded pixels, the GUI keeps the server's bytes only.

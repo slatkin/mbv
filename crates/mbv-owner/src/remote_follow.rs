@@ -197,21 +197,29 @@ impl FollowState {
         }
     }
 
-    /// The state a target report leads to: the same target keeps whatever the
-    /// link is doing, and no target or another target comes to rest.
+    /// The state a target report leads to: the same target keeps the live
+    /// link, a report mid-connect makes the attempt due at once, and no target
+    /// or another target comes to rest.
     fn retarget(self, target: Option<DaemonEndpoint>) -> Self {
-        match target {
-            None => Self::Idle,
-            Some(endpoint) => match &self {
-                Self::Connecting { target, .. } | Self::Linked { target }
-                    if *target == endpoint =>
-                {
-                    self
-                }
-                _ => Self::Connecting {
-                    target: endpoint,
+        match (self, target) {
+            (_, None) => Self::Idle,
+            // The report the Client sends on every reattach keeps the link
+            // that is already up.
+            (Self::Linked { target }, Some(endpoint)) if target == endpoint => {
+                Self::Linked { target }
+            }
+            // Someone reported the endpoint again, so they want it now: the
+            // attempt is due at once, not after the retry wait that would
+            // otherwise hide the reconnect for up to `MAX_RETRY` seconds.
+            (Self::Connecting { target, .. }, Some(endpoint)) if target == endpoint => {
+                Self::Connecting {
+                    target,
                     failures: 0,
-                },
+                }
+            }
+            (_, Some(endpoint)) => Self::Connecting {
+                target: endpoint,
+                failures: 0,
             },
         }
     }
@@ -448,9 +456,17 @@ mod tests {
         // A link resets the schedule, and a link that drops waits a second.
         let linked = state.on(Event::Linked);
         assert_eq!(linked.wait(), None);
+        let dropped = linked.on(Event::Dropped);
+        assert_eq!(dropped.wait(), Some(Duration::from_secs(1)));
+        // A report of the endpoint mid-connect makes the attempt due at once,
+        // so a user who reconnects never waits out the retry.
+        let reconnecting = dropped.on(Event::Failed);
+        assert!(reconnecting.wait().is_some());
         assert_eq!(
-            linked.on(Event::Dropped).wait(),
-            Some(Duration::from_secs(1))
+            reconnecting
+                .on(Event::Target(Some(ENDPOINT.to_string())))
+                .wait(),
+            None
         );
     }
 }

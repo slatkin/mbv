@@ -72,9 +72,11 @@ enum State {
     #[default]
     Unasked,
     /// The one fetch is running. Nothing answers until it ends, and a failed
-    /// fetch stays failed for as long as this item plays.
+    /// fetch is never retried for this item.
     Fetching,
-    /// The cache reads and the one fetch have run: the answer, or `None`.
+    /// The cache reads and the one fetch have run: the answer, or `None`. A
+    /// missing answer is read from the cache again on each ask, so art cached
+    /// later in the same track still shows.
     Done(Option<PathBuf>),
 }
 
@@ -118,7 +120,15 @@ impl ArtResolver {
             };
         }
         match &answer.state {
-            State::Done(path) => return path.clone(),
+            State::Done(Some(path)) => return Some(path.clone()),
+            // The one fetch is spent, but a window can cache this track's art
+            // after the fetch ran: read the cache again instead of fetching
+            // again, so art that arrives later in the same track still shows.
+            State::Done(None) => {
+                let path = cached(&self.sources, item);
+                answer.state = State::Done(path.clone());
+                return path;
+            }
             State::Fetching => return None,
             State::Unasked => {}
         }
@@ -170,7 +180,7 @@ fn cached(sources: &ArtSources, item: &QueueItem) -> Option<PathBuf> {
 mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
     use mbv_queue::{QueueItem, QueueItemContentId};
 
@@ -222,6 +232,37 @@ mod tests {
         let item = emby_item("a");
         assert_eq!(resolver.resolve(&item), None);
         assert_eq!(resolver.resolve(&item), None);
+        assert_eq!(fetches.load(Ordering::Relaxed), 1);
+    }
+
+    /// Contract: design D8 — the one fetch per item is spent, but a window
+    /// that caches this track's art afterwards still shows it. A `None` answer
+    /// reads the cache again, and never fetches again.
+    #[test]
+    fn art_cached_after_the_fetch_shows_without_another_fetch() {
+        let fetches = Arc::new(AtomicUsize::new(0));
+        let cached_later = Arc::new(AtomicBool::new(false));
+        let counted = Arc::clone(&fetches);
+        let flag = Arc::clone(&cached_later);
+        let resolver = inline(ArtSources {
+            cache_path: Box::new(move |_| {
+                flag.load(Ordering::Relaxed)
+                    .then(|| PathBuf::from("/cache/later"))
+            }),
+            item_path: Box::new(|_| None),
+            fetch: Box::new(move |_| {
+                counted.fetch_add(1, Ordering::Relaxed);
+            }),
+        });
+
+        let item = emby_item("a");
+        assert_eq!(resolver.resolve(&item), None);
+        // The window caches the art after the fetch has already ended.
+        cached_later.store(true, Ordering::Relaxed);
+        assert_eq!(
+            resolver.resolve(&item).as_deref(),
+            Some(Path::new("/cache/later"))
+        );
         assert_eq!(fetches.load(Ordering::Relaxed), 1);
     }
 
