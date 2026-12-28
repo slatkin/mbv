@@ -1758,7 +1758,7 @@
         },
         "art_item_id": {
           "default": "",
-          "description": "Id of the current track's Emby item, used by the root `mbv` crate to\nresolve `mpris:artUrl` against the on-disk image cache. Deliberately\nNOT a ready-made URL: `mbv-core` has no access to the disk cache\n(that lives in the root crate's `config` module) and, per #158's\nrecorded triage decision, must never build a token-bearing Emby URL\nas a fallback. See `mbv-desktop::mpris::resolve_art_url`.",
+          "description": "Id of the current item, filled for every Service. Deliberately NOT a\nready-made URL: a status writer must never build a token-bearing Emby URL\nas a fallback, per #158's recorded triage decision. The MPRIS art answer\ndoes not read it, because an id alone does not say which Service holds it:\nthe publisher's `art` closure resolves the active `QueueItem` through\n`mbv_owner::art_resolver`.",
           "type": "string"
         },
         "artist": {
