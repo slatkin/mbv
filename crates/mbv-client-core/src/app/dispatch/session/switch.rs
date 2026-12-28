@@ -63,6 +63,12 @@ impl App {
             self.player_rx = self.waking_player_rx(remote_rx);
         }
         self.sync_subtitle_prefs_to_player();
+        // The local Owner publishes the Player owner this Client follows, so a
+        // peer attach reports it (design D6). A local endpoint is this
+        // Client's own Owner: nothing to follow.
+        if !endpoint.is_local() {
+            self.report_followed_owner(Some(endpoint.to_string()));
+        }
 
         let daemon_view = replacement_view(initial_unified_state.as_ref());
         let shown_before = self.playing_queue_link();
