@@ -3619,7 +3619,6 @@ dependencies = [
  "ksni",
  "mbv-ctrl",
  "mbv-emby-model",
- "mbv-images",
  "mbv-queue",
  "nix",
  "rstest",

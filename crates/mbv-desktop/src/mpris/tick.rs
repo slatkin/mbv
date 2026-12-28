@@ -9,18 +9,7 @@
 use mbv_ctrl::player::PlayerStatus;
 use mbv_emby_model::TICKS_PER_SECOND;
 
-use super::{MediaPlayer2Player, MprisHandle, resolve_art_url};
-
-/// Forces `s` to look inactive (Stopped/NoTrack, no metadata) when
-/// `disconnected` is true -- see `start`'s doc comment. Pure and cheap so
-/// it's cloned/called every poll tick without hesitation; kept independent of
-/// the D-Bus connection.
-pub(super) fn effective_status(mut s: PlayerStatus, disconnected: bool) -> PlayerStatus {
-    if disconnected {
-        s.active = false;
-    }
-    s
-}
+use super::{MediaPlayer2Player, PublisherConfig, art_url};
 
 /// One polling tick's published values, read from the live source.
 pub(super) struct TickView {
@@ -32,30 +21,26 @@ pub(super) struct TickView {
     volume: i64,
 }
 
-/// Reads the live source once and derives the values this tick publishes.
-pub(super) fn read_tick(
-    source: &MprisHandle,
-    art_path: fn(&str) -> Option<std::path::PathBuf>,
-) -> (PlayerStatus, TickView) {
-    let (disconnected, publish, raw) = {
-        let source = source.lock().unwrap();
-        (
-            source.disconnected.as_ref().is_some_and(|signal| signal()),
-            (source.publish)(),
-            (source.status)(),
-        )
-    };
-    let status = effective_status(raw, disconnected);
+/// Reads the publisher's config once and derives the values this tick
+/// publishes.
+pub(super) fn read_tick(config: &PublisherConfig) -> (PlayerStatus, TickView) {
+    let publish = (config.publish)();
+    let status = (config.status)();
     let status_name = match (status.active, status.paused) {
         (false, _) => "Stopped",
         (true, true) => "Paused",
         (true, false) => "Playing",
     };
     let position_us = status.position_ticks * 1_000_000 / TICKS_PER_SECOND;
-    // Include the resolved cache path so artwork appearing mid-track triggers
-    // a metadata change instead of remaining absent.
-    let art_key =
-        resolve_art_url(&status.art_item_id, &status.art_album_id, art_path).unwrap_or_default();
+    // Include the resolved art URI so artwork appearing mid-track triggers a
+    // metadata change instead of remaining absent. `art` is read only while a
+    // track shows, like `make_metadata`: a stopped publisher never resolves or
+    // fetches artwork.
+    let art_key = if status.active && !status.title.is_empty() {
+        art_url(&*config.art).unwrap_or_default()
+    } else {
+        String::new()
+    };
     let tick = TickView {
         publish,
         status_name,
