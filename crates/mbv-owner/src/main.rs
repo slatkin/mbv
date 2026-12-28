@@ -12,6 +12,7 @@
 mod art_resolver;
 mod local_daemon;
 mod output_host;
+mod remote_follow;
 
 use mimalloc::MiMalloc;
 

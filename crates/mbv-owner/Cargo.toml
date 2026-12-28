@@ -85,6 +85,7 @@ mbv-daemon = { path = "../mbv-daemon" }
 mbv-desktop = { path = "../mbv-desktop" }
 mbv-images = { path = "../mbv-images" }
 mbv-queue = { path = "../mbv-queue" }
+mbv-remote-player = { path = "../mbv-remote-player" }
 libc.workspace = true
 mimalloc.workspace = true
 nix = { workspace = true, features = ["signal"] }
