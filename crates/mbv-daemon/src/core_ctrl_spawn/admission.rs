@@ -140,5 +140,20 @@ pub(super) fn restricted_command_rejection(
         CtrlConnectionRole::OwnerAction => {
             Some("owner action connections cannot send other commands".to_string())
         }
+        // A follower drives this Owner's transport through its own player: it
+        // may play, pause, step, seek, and stop that run, and it holds no
+        // queue of its own, so every queue edit and every lifecycle request
+        // stays rejected (design D9).
+        CtrlConnectionRole::Follower
+            if matches!(
+                cmd,
+                CtrlCmd::PlayerCmd(_) | CtrlCmd::PlaybackIntent(_) | CtrlCmd::Stop
+            ) =>
+        {
+            None
+        }
+        CtrlConnectionRole::Follower => {
+            Some("playback follower connections can send transport commands only".to_string())
+        }
     }
 }

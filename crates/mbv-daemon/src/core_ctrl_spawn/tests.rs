@@ -4,6 +4,7 @@
 use super::*;
 use crate::ctrl::CtrlClients;
 use mbv_ctrl::{CTRL_CAP_QUEUE_CREDENTIALS, CTRL_CAP_QUEUE_MOVE_SLOTS, CTRL_CAP_SNAPCLIENT_HOST};
+use rstest::rstest;
 
 /// A peer that delivers one byte of its Hello line per read and never a
 /// newline, with the read bounds it was given.
@@ -349,6 +350,32 @@ fn the_service_setup_admin_role_admits_both_setup_rereads() {
         None
     );
     assert!(restricted_command_rejection(CtrlConnectionRole::ServiceSetupAdmin, &other).is_some());
+}
+
+/// Contract: design D9 — a follower connection sends this Owner's transport
+/// commands and nothing else. A transport command is admitted, and a queue
+/// edit that would change what the Owner holds is rejected with a reason.
+#[rstest]
+#[case(CtrlCmd::PlayerCmd(mbv_ctrl::WireCommand::TogglePause), true)]
+#[case(
+    CtrlCmd::UnifiedQueueRemoveSlot {
+        slot_id: 7,
+        op: None,
+        queue: None,
+    },
+    false
+)]
+fn a_follower_sends_transport_commands_and_nothing_else(
+    #[case] cmd: CtrlCmd,
+    #[case] admitted: bool,
+) {
+    let rejection = restricted_command_rejection(CtrlConnectionRole::Follower, &cmd);
+
+    assert_eq!(
+        rejection.is_none(),
+        admitted,
+        "rejection reason: {rejection:?}"
+    );
 }
 
 /// A registry with one local Client attached, so `has_driver` is true and

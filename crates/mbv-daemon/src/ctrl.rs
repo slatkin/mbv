@@ -69,13 +69,18 @@ pub(crate) struct CtrlClients {
 
 /// Which role a ctrl connection plays, classified from its Hello
 /// (tray-pin-swap design D7). `Client` is a full TUI; the two admin roles
-/// are restricted single-command connections that keep the admin admission
-/// and registry rules — never a driver, never held, never a Pin target.
+/// are restricted single-command connections, and `Follower` is a restricted
+/// transport-only one. All of them keep the admin admission and registry
+/// rules — never a driver, never held, never a Pin target.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum CtrlConnectionRole {
     Client,
     ServiceSetupAdmin,
     OwnerAction,
+    /// A connection that follows this Owner's playback: it receives status and
+    /// sends transport commands, and holds no Client place (design D9 of
+    /// `owner-publishes-remote-mpris`).
+    Follower,
 }
 
 /// Transport identity for a ctrl client connection.

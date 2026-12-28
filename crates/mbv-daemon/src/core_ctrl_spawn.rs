@@ -13,9 +13,9 @@ use mbv_ctrl::{
     CTRL_CAP_ABS_BOOK_PROGRESS, CTRL_CAP_ABS_BOOK_QUEUE, CTRL_CAP_ABS_PROGRESS, CTRL_CAP_ABS_QUEUE,
     CTRL_CAP_EMBY_SESSION_OUTPUT, CTRL_CAP_NAMED_QUEUES, CTRL_CAP_OUTPUT_DEVICES,
     CTRL_CAP_OWNER_ACTION, CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PINNED_WINDOW,
-    CTRL_CAP_PLAYBACK_OUTPUT, CTRL_CAP_SERVICE_SETUP_ADMIN, CTRL_CAP_SINGLE_GUI_WINDOW,
-    CTRL_CAP_SUBSONIC_QUEUE, CTRL_CAP_TWITCH_QUEUE, CTRL_CAP_WINDOW_VIDEO_HANDOFF,
-    CTRL_CAP_WINDOW_VIDEO_ROUTE, CtrlCmd, CtrlEvent, CtrlHello,
+    CTRL_CAP_PLAYBACK_FOLLOWER, CTRL_CAP_PLAYBACK_OUTPUT, CTRL_CAP_SERVICE_SETUP_ADMIN,
+    CTRL_CAP_SINGLE_GUI_WINDOW, CTRL_CAP_SUBSONIC_QUEUE, CTRL_CAP_TWITCH_QUEUE,
+    CTRL_CAP_WINDOW_VIDEO_HANDOFF, CTRL_CAP_WINDOW_VIDEO_ROUTE, CtrlCmd, CtrlEvent, CtrlHello,
 };
 use mbv_net::stream::SocketStream;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
@@ -191,18 +191,26 @@ fn hello_credentials_valid(info: &CtrlHello, control_credential: Option<&str>) -
 }
 
 /// The connection role a Hello advertises; a Hello claiming both admin
-/// capabilities is rejected (tray-pin-swap design D7).
+/// capabilities, or `playback-follower` beside an admin one, is rejected
+/// (tray-pin-swap design D7, design D9 of `owner-publishes-remote-mpris`).
 fn connection_role_from_hello(info: &CtrlHello) -> Option<CtrlConnectionRole> {
     let service_setup_admin = info.supports(CTRL_CAP_SERVICE_SETUP_ADMIN);
     let owner_action = info.supports(CTRL_CAP_OWNER_ACTION);
+    let playback_follower = info.supports(CTRL_CAP_PLAYBACK_FOLLOWER);
     if service_setup_admin && owner_action {
         tracing::warn!(name: "daemon.ctrl_client.hello_conflicting_admin_roles", target: "daemon", "ctrl client rejected: hello advertises both admin capabilities");
+        return None;
+    }
+    if playback_follower && (service_setup_admin || owner_action) {
+        tracing::warn!(name: "daemon.ctrl_client.hello_conflicting_follower_role", target: "daemon", "ctrl client rejected: hello advertises a follower beside an admin capability");
         return None;
     }
     Some(if service_setup_admin {
         CtrlConnectionRole::ServiceSetupAdmin
     } else if owner_action {
         CtrlConnectionRole::OwnerAction
+    } else if playback_follower {
+        CtrlConnectionRole::Follower
     } else {
         CtrlConnectionRole::Client
     })
