@@ -607,7 +607,7 @@ fn spawn_status_broadcast(
     std::thread::spawn(move || {
         loop {
             std::thread::sleep(broadcast_interval);
-            if !ctrl_clients.lock().unwrap().has_driver() {
+            if !ctrl_clients.lock().unwrap().has_status_reader() {
                 continue;
             }
             let status = player_status.lock().unwrap().clone();

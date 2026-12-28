@@ -252,9 +252,13 @@ impl CtrlClients {
         &self.pending_open
     }
 
-    fn notify_last_client_gone(&self, was_nonempty: bool) {
-        if was_nonempty
-            && self.connection.is_empty()
+    /// Reports the loss of the last Client to the daemon loop. A follower keeps
+    /// no Client place, so its connection never keeps a Stay-alive-off Owner
+    /// alive (design D9 of `owner-publishes-remote-mpris`): the report follows
+    /// `has_driver`, not the connection count.
+    fn notify_last_client_gone(&self, had_driver: bool) {
+        if had_driver
+            && !self.has_driver()
             && self.held_client
             && let Some(merged_tx) = &self.merged_tx
         {
@@ -263,9 +267,10 @@ impl CtrlClients {
     }
 
     fn retain_clients(&mut self, keep: impl FnMut(&CtrlClient) -> bool) {
+        let had_driver = self.has_driver();
         let before = self.connection.len();
         self.connection.retain(keep);
-        self.notify_last_client_gone(before > 0);
+        self.notify_last_client_gone(had_driver);
         if self.connection.len() != before {
             self.drop_route_of_a_closed_holder();
             self.refresh_attached_clients();
@@ -528,7 +533,9 @@ impl CtrlClients {
 
     pub(crate) fn remove(&mut self, id: CtrlClientId) {
         self.retain_clients(|client| client.id != id);
-        if self.connection.is_empty() && self.authority == AuthorityHolder::Ctrl {
+        // Authority belongs to the Clients, so a follower that stays never holds
+        // it (design D9 of `owner-publishes-remote-mpris`).
+        if !self.has_driver() && self.authority == AuthorityHolder::Ctrl {
             self.authority = AuthorityHolder::None;
         }
     }
@@ -640,6 +647,19 @@ impl CtrlClients {
         self.connection
             .iter()
             .any(|client| client.role == CtrlConnectionRole::Client)
+    }
+
+    /// Whether a connection reads the status broadcast: a Client or a follower.
+    /// Admission and exit keep asking [`Self::has_driver`], so the two answers
+    /// differ exactly while a follower follows (design D9 of
+    /// `owner-publishes-remote-mpris`).
+    pub(crate) fn has_status_reader(&self) -> bool {
+        self.connection.iter().any(|client| {
+            matches!(
+                client.role,
+                CtrlConnectionRole::Client | CtrlConnectionRole::Follower
+            )
+        })
     }
 
     /// Broadcast `json` to all connected ctrl clients. Removes any client

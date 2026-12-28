@@ -23,6 +23,32 @@ fn connect_plain_client(clients: &mut CtrlClients, transport: CtrlTransport) -> 
     )
 }
 
+/// Attaches one follower on `transport`: the link the followed Owner's publisher
+/// opens (design D9 of `owner-publishes-remote-mpris`).
+fn connect_follower(clients: &mut CtrlClients, transport: CtrlTransport) -> CtrlClientId {
+    let (tx, _rx) = mpsc::channel();
+    clients.connect_with_role(
+        tx,
+        transport,
+        false,
+        false,
+        PeerHelloCapabilities::default(),
+        CtrlConnectionRole::Follower,
+    )
+}
+
+/// A registry and the receiver of the events it sends the daemon loop, so a
+/// test reads what the loop would.
+fn clients_with_loop_events() -> (CtrlClients, mpsc::Receiver<crate::DaemonEvent>) {
+    let (tx, events) = mpsc::channel();
+    let clients = CtrlClients::new(
+        tx,
+        Arc::new(AttachedClientsCell::default()),
+        Arc::new(crate::PendingOpenToken::default()),
+    );
+    (clients, events)
+}
+
 /// Contract: spec owner-actions "An Owner action request is not a
 /// Client" / design D7 — the two admin roles keep the admin registry
 /// rules: never a driver, never the authority holder.
@@ -50,6 +76,48 @@ fn non_client_roles_are_never_drivers_or_authority_holders() {
 
     assert!(!clients.has_driver());
     assert_eq!(clients.authority, AuthorityHolder::None);
+}
+
+/// Contract: owner-publishes-remote-mpris design D9 — the last Client's exit is
+/// reported while a follower stays, so a Stay-alive-off Owner never outlives its
+/// Client because another computer follows it. The follower keeps the status
+/// broadcast and holds no `Ctrl` authority.
+#[test]
+fn the_last_clients_exit_is_reported_while_a_follower_stays() {
+    let (mut clients, events) = clients_with_loop_events();
+    let client = connect_plain_client(&mut clients, CtrlTransport::Local);
+    connect_follower(&mut clients, CtrlTransport::Tcp);
+    assert_eq!(clients.authority, AuthorityHolder::Ctrl);
+
+    clients.remove(client);
+
+    assert!(matches!(
+        events.try_recv(),
+        Ok(crate::DaemonEvent::LastClientGone)
+    ));
+    assert_eq!(clients.authority, AuthorityHolder::None);
+    assert!(!clients.has_driver());
+    assert!(
+        clients.has_status_reader(),
+        "the follower still reads the status broadcast"
+    );
+}
+
+/// Contract: owner-publishes-remote-mpris design D9 — a follower never takes the
+/// one Client place. The admission rule asks `has_driver`, so a Client that
+/// attaches after a follower is still admitted.
+#[test]
+fn a_follower_never_takes_the_one_client_place() {
+    let mut clients = clients();
+    connect_follower(&mut clients, CtrlTransport::Tcp);
+
+    assert!(!clients.has_driver());
+    assert!(!clients.held_client);
+    assert_eq!(clients.authority, AuthorityHolder::None);
+
+    connect_plain_client(&mut clients, CtrlTransport::Local);
+
+    assert!(clients.has_driver());
 }
 
 /// Contract: local-daemon-tray "The Tray offers a Show/Hide item" — a GUI
