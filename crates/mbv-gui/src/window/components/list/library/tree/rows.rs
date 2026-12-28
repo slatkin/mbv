@@ -19,6 +19,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use dioxus_native::prelude::*;
+use num_traits::ToPrimitive as _;
 
 use crate::bridge::frame::list::{GuiListFrame, GuiListRowFrame, GuiRowKey, GuiRowRole};
 use crate::window::channel::CoreLink;
@@ -79,6 +80,11 @@ struct Deps {
     filter_closed: Vec<GuiRowKey>,
     rename: Option<RenameDraft>,
     motion: Option<TreeMotion>,
+    /// The viewport height a running motion's trim reads, in whole pixels, or
+    /// `None` while no motion runs: a list measured or resized during the
+    /// animation rebuilds its rows and retrims them, and a resize at any other
+    /// time still rebuilds nothing.
+    motion_viewport_px: Option<u32>,
     /// How many of the header's Fact columns the root rows hold at the
     /// measured width: the fit's count, never the raw width, so a tree with no
     /// columns rebuilds on no resize.
@@ -105,6 +111,14 @@ pub(super) fn use_tree_rows(
     states: &ListStates,
     shown_columns: usize,
 ) -> TreeRows {
+    // A running motion's trim reads the viewport height, so the rows key on it
+    // while one runs: the list can be measured or resized mid-animation, and
+    // the rows then retrim. With no motion the height is no fact of the paint,
+    // so a resize outside an animation still rebuilds nothing.
+    let motion_viewport_px = state
+        .motion
+        .is_some()
+        .then(|| viewport_px(states.scroll(&section.id).viewport_height));
     let deps = Deps {
         section: SectionRef::clone(section),
         filter: state.filter.clone(),
@@ -112,6 +126,7 @@ pub(super) fn use_tree_rows(
         filter_closed: state.filter_closed.clone(),
         rename: state.rename.clone(),
         motion: state.motion.clone(),
+        motion_viewport_px,
         shown_columns,
     };
     let mut cache: Cache = use_hook(|| CopyValue::new(None));
@@ -127,6 +142,13 @@ pub(super) fn use_tree_rows(
         .as_ref()
         .map(|(_, tree)| tree.clone())
         .expect("the tree rows hook builds on its first call")
+}
+
+/// A viewport height as whole pixels: rounded, never negative, saturating. The
+/// trim's cache key reads it, so two sub-pixel measurements of one viewport
+/// retrim no more than a whole-pixel change does.
+fn viewport_px(height: f32) -> u32 {
+    height.round().max(0.0).to_u32().unwrap_or(u32::MAX)
 }
 
 /// The parent index one frame builds (design D1): each expandable row's nearest
@@ -257,6 +279,9 @@ fn build(
     // keys, so a key's index still names its span.
     let leaving = leaving_keys(&rows);
     let keys = painted_keys(&rows);
+    // The trim reads the height this render measured: the value
+    // `Deps::motion_viewport_px` keys the rows on, read again at full precision,
+    // so a list measured mid-animation retrims on the build it causes.
     if let Some(motion) = state.motion.as_ref() {
         trim_leaving(
             &mut rows,
