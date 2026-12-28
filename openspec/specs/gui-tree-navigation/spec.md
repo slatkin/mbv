@@ -34,6 +34,7 @@ Defines how the GUI tree lists (Music, Shows, Emby homevideos feed views, and th
 - [grouped-music-tree-browser](../grouped-music-tree-browser/spec.md)
 - [23 A freely scrolled viewport re-anchors only through the origin-carrying operation vocabulary](../../../docs/invariants/23-viewport-re-anchor.md)
 - [38 A repeated GUI shape has one mechanics owner](../../../docs/invariants/38-repeated-gui-shapes-have-one-mechanics-owner.md)
+- [49 The pick reveal yields to the offset a user's toggle owns](../../../docs/invariants/49-the-pick-reveal-yields-to-a-toggles-offset.md)
 
 ## Requirements
 
