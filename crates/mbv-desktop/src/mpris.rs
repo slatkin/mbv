@@ -51,7 +51,7 @@ mod tick;
 
 #[cfg(not(test))]
 pub use owner::start_owner;
-pub use rule::client_publishes;
+pub use rule::remote_publishes;
 
 #[cfg(not(test))]
 struct MediaPlayer2;
@@ -139,9 +139,9 @@ pub struct MprisSource {
     status: Box<dyn Fn() -> PlayerStatus + Send + Sync>,
     send: Box<dyn Fn(TransportCommand) + Send + Sync>,
     disconnected: Option<Box<dyn Fn() -> bool + Send + Sync>>,
-    /// Whether the name should be on the bus right now. The Owner's publisher
-    /// answers true for as long as it runs; a Client answers through
-    /// [`client_publishes`].
+    /// Whether the name should be on the bus right now. The local player's
+    /// publisher answers true for as long as it runs; the followed player's
+    /// answers through [`remote_publishes`].
     publish: Box<dyn Fn() -> bool + Send + Sync>,
 }
 
