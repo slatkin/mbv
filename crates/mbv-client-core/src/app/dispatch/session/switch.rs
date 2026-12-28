@@ -32,6 +32,10 @@ pub(in crate::app) enum RemoteExit {
     /// The connection dropped or its owner stopped: the local Owner keeps the
     /// link it holds and retries it, so it is told nothing.
     Lost,
+    /// The Client left no remote attachment because it was already local: the
+    /// restore is a no-op, so it reports nothing and the local Owner keeps
+    /// whatever it follows.
+    Stayed,
 }
 
 impl App {
@@ -345,7 +349,9 @@ impl App {
         let previous_route = self.active_route.clone();
         tracing::info!(name: "library_route.playback_route.restoring_local", target: "library_route", previous_route = ?previous_route, reason = %status, "restoring local playback");
         if self.is_local_daemon() && self.suspended_local.is_none() {
-            self.finish_local_mode(status.to_string(), None, exit);
+            // Nothing to restore: this Client is already local and holds no
+            // remote attachment, so it has no leave to report (design D6).
+            self.finish_local_mode(status.to_string(), None, RemoteExit::Stayed);
             return;
         }
         self.player.disconnect_remote();

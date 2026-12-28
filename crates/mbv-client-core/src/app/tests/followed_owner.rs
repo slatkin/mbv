@@ -87,6 +87,24 @@ fn a_lost_connection_reports_nothing() {
     assert_eq!(followed_reports(&mut home), Vec::<Option<String>>::new());
 }
 
+/// Contract: spec `local-owner-mpris`, design D6. A restore that is a no-op
+/// because this Client is already local reports nothing: it held no remote
+/// attachment to leave, so the Owner must not drop the owner another window
+/// follows.
+#[test]
+fn a_no_op_restore_reports_nothing() {
+    let (mut app, mut home) = app_reporting_to_its_owner();
+    while home.try_recv().is_ok() {}
+    assert!(
+        app.is_local_daemon_for_test() && !app.home_link_is_suspended_for_test(),
+        "the restore is a no-op: this Client is already local and holds no remote attachment"
+    );
+
+    app.restore_local_mode_for_test("Local playback restored");
+
+    assert_eq!(followed_reports(&mut home), Vec::<Option<String>>::new());
+}
+
 /// Contract: design D6. The exit teardown reports nothing, which is what keeps
 /// the player of a window that closed.
 #[test]
