@@ -517,9 +517,9 @@ fn dispatch_ctrl_command(
         // this dispatcher (`control_events::handle_ctrl_event`, add-gui-pin-window
         // D12); a direct caller has no registry to record it in, so it is a no-op here.
         CtrlCmd::ApplyServiceSetup { .. } | CtrlCmd::ReportPinnedWindow { .. } => {}
-        // A follow report changes what the Owner follows, not its queue: the
-        // event loop hands it to the Owner's follow hook, and only for a local
-        // connection (design D5, D9).
+        // A follow report changes which Player owner this Owner publishes
+        // from, not its queue, and only a local connection may send one: the
+        // event loop hands it to the Owner's follow hook (design D3, D5).
         CtrlCmd::FollowRemoteOwner { .. } => log_follow_outside_loop(),
         // The Local Owner's host sits on the event loop, so the two commands
         // are checked against the peer's `output-devices` capability here and

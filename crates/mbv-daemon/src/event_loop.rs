@@ -122,6 +122,10 @@ pub(crate) struct DaemonLoop {
     /// reporting `PipeWire` unreachable. The loop subscribes it once at start
     /// (`start_output_devices`) and asks it for the newest state on each change.
     pub(super) output_devices: Option<Box<dyn crate::OutputDeviceHost>>,
+    /// What this Owner follows (owner-publishes-remote-mpris design D5), which
+    /// the ctrl command `FollowRemoteOwner` reaches. `None` on the packaged
+    /// role, which supplies no Local hooks and so follows nothing.
+    pub(super) follow_remote: Option<crate::local_outputs::FollowRemoteHook>,
     /// The Snapclient supervisor the Local role hosts (add-snapcast-service
     /// design D11/D12). `None` on the packaged role, which hosts no
     /// Snapclient output.

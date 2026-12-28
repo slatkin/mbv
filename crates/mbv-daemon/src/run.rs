@@ -757,6 +757,7 @@ fn run_with_owner_outputs(
         emby_session_output,
         emby_session_worker: None,
         output_devices: local.host,
+        follow_remote: local.follow_remote,
         snapclient,
         snapclient_tray,
     };

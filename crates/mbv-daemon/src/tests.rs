@@ -82,6 +82,7 @@ mod named_queues;
 mod output_devices;
 mod output_devices_control;
 mod queue_credentials;
+mod remote_follow;
 mod snapclient_setup;
 mod stop_release;
 mod window_video_route;
