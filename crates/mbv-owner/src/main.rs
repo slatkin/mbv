@@ -9,6 +9,7 @@
 //! worker and the Output priority host the daemon drives (output-priority
 //! design D1).
 
+mod art_resolver;
 mod local_daemon;
 mod output_host;
 
