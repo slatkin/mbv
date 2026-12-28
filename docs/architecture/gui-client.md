@@ -3352,9 +3352,12 @@ open siblings; a close shrinks its own node. Rows that shrink above the opened
 row would carry it down by their height, so the anchor settle records that
 height as the record's `shift`, and the shell starts the scroll content that far
 up and slides it back (`list-collapse-shift`, the same span and curve), which
-keeps the opened row still. Only the shrinking rows nearest the opened row, as
-far as its offset in view, stay painted. Headings and spacers move with the row
-they come before. The row build marks every row under a grow key `Enter`
+keeps the opened row still. Only the shrinking rows the viewport reaches stay
+painted: those above the opened row as far as its offset in view, and one
+viewport's height below it, which is also all of a direct close's run, measured
+from its first row. A closed Movies letter group can hold a hundred rows, and
+every one of them lays out at one top edge. Headings and spacers move with the
+row they come before. The row build marks every row under a grow key `Enter`
 and every row under a shrink key `Leave` — a closed node's rows still paint
 while they shrink, which the plain open chain would drop at once — and the
 shell puts `data-row-motion="enter|leave"` on the row's `li`, which the
@@ -3375,7 +3378,8 @@ scrolls. Only the user's own writes animate: the frame's open seed and the
 Playlists screen's Refresh open move no row, a filter's typing animates
 nothing, and a pinned row paints the final state. While a row moves, the shell
 paints the rows below the window too, as many as the height the moving row has
-not reached, so the strip they slide over shows rows and not background.
+not reached and never more than one viewport, so the strip they slide over shows
+rows and not background.
 
 The pinned band is an overlay, not a scroll position. The tree level's shell
 is `position: relative`, and the band paints absolutely at the top of the

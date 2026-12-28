@@ -408,6 +408,9 @@ fn collapse_attrs(collapse: Collapse) -> Vec<Attribute> {
 /// layout has already given away — painting the next rows covers the strip that
 /// would otherwise show at the window's bottom, and the spacers below give back
 /// exactly those rows' heights, so the list's scroll range does not move.
+///
+/// The push is capped at one viewport: no row that slides below it can paint, so
+/// a long run of moving rows never mounts the rows below it.
 fn painted_window<Key, Extra>(
     rows: &[ListRow<Key, Extra>],
     layout: &RowLayout,
@@ -429,7 +432,7 @@ fn painted_window<Key, Extra>(
         .filter(|row| row.motion.moves())
         .map(|row| heights.of(row))
         .sum::<f32>();
-    layout.extended_below(window, moving)
+    layout.extended_below(window, moving.min(view.viewport_height.max(0.0)))
 }
 
 /// One display row of the window (design D3; gui-library-first-layout design
