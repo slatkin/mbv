@@ -6,7 +6,8 @@
 //! Unlike the Hero's chain walk, the row request asks for exactly one kind: the
 //! first in the row chain whose tag the addressed source declares. An item that
 //! declares no tag in the chain asks for the whole chain, untagged. A Large or
-//! Tile row asks its item's own `Primary` image alone instead (design D10).
+//! Tile row prefers the item's own `Primary` image first and falls back to the
+//! rest of the row chain when no `Primary` is declared (design D10).
 
 use crate::{
     ImageFetchReq, ImageRendition, ImageSource, RowEmbyImage, RowRendition, RowSize,
@@ -17,8 +18,14 @@ use mbv_emby_model::{EmbyImageTags, EmbyItem};
 /// The fixed row image chain, in preference order (design D6).
 const ROW_IMAGE_KINDS: [&str; 4] = ["Thumb", "Backdrop", "Logo", "Primary"];
 
-/// The kind the Large and Tile size classes ask for (design D10): the item's
-/// own poster or cover, never the chain's series art.
+/// The image chain for Large and Tile rows (design D10): the item's own
+/// `Primary` poster or cover first, falling back to the rest of the row chain
+/// when the item declares no `Primary` (such as a home video that carries only
+/// a `Thumb` or `Backdrop`).
+const ROW_PRIMARY_FIRST_KINDS: [&str; 4] = ["Primary", "Thumb", "Backdrop", "Logo"];
+
+/// The kind requested for an item whose only wanted image is its own `Primary`
+/// (such as a Music artist).
 const ROW_PRIMARY_KIND: &str = "Primary";
 
 /// The `Row` request for one Emby item: the item its art is addressed to, its
@@ -83,9 +90,9 @@ pub fn emby_row_request_for(
     }
 }
 
-/// The image the request asks for: the Compact size walks the row chain, and
-/// the Large and Tile sizes ask the item's own `Primary` image alone (design
-/// D10).
+/// The image the request asks for: the Compact size walks the landscape-first
+/// row chain, and the Large and Tile sizes prefer the item's own `Primary`
+/// image before falling back to the rest of the chain (design D10).
 fn row_image(tags: &EmbyImageTags, series_id: &str, size: RowSize) -> Option<RowEmbyImage> {
     row_kinds(size).iter().find_map(|kind| {
         let tag = declared_tag(tags, series_id, kind);
@@ -96,12 +103,13 @@ fn row_image(tags: &EmbyImageTags, series_id: &str, size: RowSize) -> Option<Row
     })
 }
 
-/// The image kinds a row of `size` walks, in order: the row chain for Compact,
-/// and the item's own `Primary` alone for Large and Tile (design D10).
+/// The image kinds a row of `size` walks, in order: the landscape-first row
+/// chain for Compact, and `Primary` first with fallback to the rest of the
+/// chain for Large and Tile (design D10).
 const fn row_kinds(size: RowSize) -> &'static [&'static str] {
     match size {
         RowSize::Compact => &ROW_IMAGE_KINDS,
-        RowSize::Large | RowSize::Tile => &[ROW_PRIMARY_KIND],
+        RowSize::Large | RowSize::Tile => &ROW_PRIMARY_FIRST_KINDS,
     }
 }
 
