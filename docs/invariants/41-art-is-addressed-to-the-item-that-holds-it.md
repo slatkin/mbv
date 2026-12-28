@@ -40,6 +40,11 @@ names it. Addressing every track's album fixed the first shape and broke the sec
 - Music's chain is `Primary` then the `AudioChild` child-audio lookup
   (`MUSIC_ALBUM_IMAGE_TYPES`), shared by an album row and a track. The lookup is what serves an
   album container that declares no image while its tracks do.
+- MPRIS builds no address of its own. The publisher's `art` closure hands the active `QueueItem` to
+  `crates/mbv-owner/src/art_resolver.rs`, which reads the entry under the shared card key and then
+  the landscape key, and otherwise asks `PlayerArtworkHandle::cached_path_for_item` for the entry
+  that `fetch_for_item` reads and writes. A published track therefore no longer waits on a Client
+  surface: the Owner fetches once per item, and the device receives no request for art.
 
 ## Where it still fails
 
@@ -49,6 +54,7 @@ names it. Addressing every track's album fixed the first shape and broke the sec
   image paints the placeholder until some Hero or card fetch fills the shared cache key.
 - The queue card's slotless path (`project_slotless_session`) holds a watched Session's now-playing
   payload without an `EmbyItem`, so an audio item there still addresses its own id.
-- MPRIS resolves a cached file under the `{album}:P` key and fetches nothing itself
-  (`crates/mbv-desktop/src/mpris.rs`), so a track's published art waits on a Client surface having
-  fetched that album.
+- MPRIS reads three keys only: the card key, the landscape key, and the player's own derivation. An
+  entry that only a Library row or a Hero filled under its own rendition is not read, so the
+  published art of that item stays the placeholder. A failed fetch is not repeated until the item
+  changes, which keeps the placeholder for the rest of that item.

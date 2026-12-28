@@ -46,12 +46,12 @@ pub struct PlayerStatus {
     pub artist: String,
     #[serde(default)]
     pub album: String,
-    /// Id of the current track's Emby item, used by the root `mbv` crate to
-    /// resolve `mpris:artUrl` against the on-disk image cache. Deliberately
-    /// NOT a ready-made URL: `mbv-core` has no access to the disk cache
-    /// (that lives in the root crate's `config` module) and, per #158's
-    /// recorded triage decision, must never build a token-bearing Emby URL
-    /// as a fallback. See `mbv-desktop::mpris::resolve_art_url`.
+    /// Id of the current item, filled for every Service. Deliberately NOT a
+    /// ready-made URL: a status writer must never build a token-bearing Emby URL
+    /// as a fallback, per #158's recorded triage decision. The MPRIS art answer
+    /// does not read it, because an id alone does not say which Service holds it:
+    /// the publisher's `art` closure resolves the active `QueueItem` through
+    /// `mbv_owner::art_resolver`.
     #[serde(default)]
     pub art_item_id: String,
     /// Album id for the current track, when it's a grouped audio track

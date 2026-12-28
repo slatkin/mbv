@@ -4,6 +4,16 @@ status: accepted
 
 # The Owner Runs From Its Own Program
 
+**Amended (2026-12-28):** the dependency list below gains three crates:
+`mbv-remote-player`, `mbv-queue`, and `mbv-images`. The rule stands: the Owner
+process links no Client crate and no GUI toolkit. The Owner publishes MPRIS for
+the Player owner it follows as well as for its own playback, so it opens a ctrl
+connection of its own to that owner (`mbv-remote-player`), reads the active
+`QueueItem` of the owner it publishes (`mbv-queue`), and resolves that item's art
+with the shared cache-key builders (`mbv-images`). No Client publishes MPRIS. The
+[`local-owner-mpris`](../../openspec/specs/local-owner-mpris/spec.md) spec holds
+the publishing rule.
+
 **Amended (2026-12-01):** the Owner no longer launches `mbv-tui` for a pinned TUI panel. The TUI Pin swap is removed, and the Tray's Pin and Unpin act on the GUI window. The Owner holds one sibling program, `mbv`, from start, for Pin with no GUI window and for Open. The [`owner-actions`](../../openspec/specs/owner-actions/spec.md) and [`gui-pin-window`](../../openspec/specs/gui-pin-window/spec.md) specs hold the current launch rules.
 
 
