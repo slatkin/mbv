@@ -317,6 +317,13 @@ impl App {
             self.install_suspended_local(suspended);
             self.sync_subtitle_prefs_to_player();
         }
+        // A Client that was already local held no remote attachment to leave,
+        // so its local link reports nothing and keeps the owner it follows.
+        let exit = if already_local {
+            RemoteExit::Stayed
+        } else {
+            RemoteExit::Left
+        };
         self.finish_local_mode(
             if already_local {
                 "Already local"
@@ -325,7 +332,7 @@ impl App {
             }
             .into(),
             None,
-            RemoteExit::Left,
+            exit,
         );
         self.execute_pending_queue_action(action);
     }

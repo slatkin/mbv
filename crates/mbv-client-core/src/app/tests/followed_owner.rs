@@ -105,6 +105,21 @@ fn a_no_op_restore_reports_nothing() {
     assert_eq!(followed_reports(&mut home), Vec::<Option<String>>::new());
 }
 
+/// Contract: spec `local-owner-mpris`, design D6. A confirmed local play on a
+/// Client that is already local held no remote attachment to leave, so the
+/// local link reports nothing and keeps the owner another window follows.
+#[test]
+fn a_confirmed_local_play_that_is_already_local_reports_nothing() {
+    let (mut app, mut home) = app_reporting_to_its_owner();
+    while home.try_recv().is_ok() {}
+    app.queue_deferrals
+        .hold_local_play(PendingQueueAction::ClearQueue);
+
+    app.play_pending_local_play();
+
+    assert_eq!(followed_reports(&mut home), Vec::<Option<String>>::new());
+}
+
 /// Contract: design D6. The exit teardown reports nothing, which is what keeps
 /// the player of a window that closed.
 #[test]
