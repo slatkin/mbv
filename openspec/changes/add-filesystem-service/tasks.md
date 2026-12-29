@@ -44,9 +44,9 @@ already covers.
 
 ## 6. The share ctrl command
 
-- [ ] 6.1 Add `CTRL_CAP_FILESYSTEM_SHARE`, advertised only by the Local role on a Unix connection; add `CtrlCmd::ShareFilesystemTracks { op, addr, tracks }`, `CtrlEvent::FilesystemTracksShared`, and `CtrlEvent::FilesystemShareRejected` per the recipe, and re-bless the fixtures (D8). Verify with tests: the TCP hello of the Owner and the hello of packaged `mbvd` omit `filesystem-share`.
-- [ ] 6.2 Dispatch `ShareFilesystemTracks` in the Owner to `ShareRegistry::share`: all-or-nothing answer in request order, `CommandRejected` on a TCP connection (D8). Verify with tests: a TCP request is rejected and binds no listener; one refused track rejects the request and keeps no token of it.
-- [ ] 6.3 Accept `ApplyServiceSetup { kind: Filesystem }` on the Owner's Unix socket, reread `[filesystem]` and the enabled flag, and call `ShareRegistry::apply`; packaged `mbvd` answers `UnsupportedService` (D8, spec `ctrl-protocol` *Packaged owner-service reconciliation is local-only*). Verify with the two tests of that requirement's Filesystem scenarios.
+- [x] 6.1 Add `CTRL_CAP_FILESYSTEM_SHARE`, advertised only by the Local role on a Unix connection; add `CtrlCmd::ShareFilesystemTracks { op, addr, tracks }`, `CtrlEvent::FilesystemTracksShared`, and `CtrlEvent::FilesystemShareRejected` per the recipe, and re-bless the fixtures (D8). Verify with tests: the TCP hello of the Owner and the hello of packaged `mbvd` omit `filesystem-share`.
+- [x] 6.2 Dispatch `ShareFilesystemTracks` in the Owner to `ShareRegistry::share`: all-or-nothing answer in request order, `CommandRejected` on a TCP connection (D8). Verify with tests: a TCP request is rejected and binds no listener; one refused track rejects the request and keeps no token of it.
+- [x] 6.3 Accept `ApplyServiceSetup { kind: Filesystem }` on the Owner's Unix socket, reread `[filesystem]` and the enabled flag, and call `ShareRegistry::apply`; packaged `mbvd` answers `UnsupportedService` (D8, spec `ctrl-protocol` *Packaged owner-service reconciliation is local-only*). Verify with the two tests of that requirement's Filesystem scenarios.
 
 ## 7. The Client Service runtime, Settings page, and folder picker
 
