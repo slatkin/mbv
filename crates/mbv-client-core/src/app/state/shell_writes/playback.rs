@@ -18,6 +18,22 @@ impl App {
         })
     }
 
+    /// Report the Player owner this Client follows on the local Owner link
+    /// (design D6): the local Owner publishes that owner's playback, so the
+    /// Client says which endpoint it controls,
+    /// and `None` says it follows nothing. The same endpoint again is no
+    /// change, so the Owner keeps the link it holds. Best-effort, and no report
+    /// at all when this Client holds no local link or the local Owner predates
+    /// `remote-follow`.
+    pub(in crate::app) fn report_followed_owner(&self, endpoint: Option<String>) {
+        if let Some(owner) = self
+            .local_owner_link()
+            .filter(|owner| owner.remote().supports(mbv_ctrl::CTRL_CAP_REMOTE_FOLLOW))
+        {
+            let _ = owner.send_ctrl_cmd(CtrlCmd::FollowRemoteOwner { endpoint });
+        }
+    }
+
     /// How many Owner connections this Client has opened to its local Owner. A
     /// Client compares it across ticks to learn that its pinned fact needs a
     /// re-report on the new connection (`gui-pin-window` D12).

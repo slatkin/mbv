@@ -1,4 +1,5 @@
 use crate::app::dispatch::notify::ToastSeverity;
+use crate::app::dispatch::session::switch::RemoteExit;
 use crate::app::{App, QueueView};
 use mbv_ctrl::player::PlayerEvent;
 use mbv_emby::parse_mbv_direct_tcp_port;
@@ -266,7 +267,10 @@ impl App {
         self.player = PlayerProxy::from_remote(remote, always_play_next);
         self.player_rx = self.waking_player_rx(remote_rx);
         self.player_endpoint = Some(endpoint.clone());
-        self.rebind_mpris_to_current_player();
+        // The reattached owner is the one this Client follows: the local Owner
+        // publishes it from here on (design D6). The same endpoint again is no
+        // change, so an Owner that kept its link keeps it.
+        self.report_followed_owner(Some(endpoint.to_string()));
         let tab = initial_unified_state
             .as_ref()
             .map_or_else(QueueView::default, QueueView::from_snapshot);
@@ -357,7 +361,7 @@ impl App {
             return;
         };
         if endpoint.is_local() && (self.suspended_local.is_some() || self.is_local_daemon()) {
-            self.restore_local_mode("Local playback restored");
+            self.restore_local_mode("Local playback restored", RemoteExit::Left);
             return;
         }
         match self.try_daemon_route_connect(&endpoint, &name) {

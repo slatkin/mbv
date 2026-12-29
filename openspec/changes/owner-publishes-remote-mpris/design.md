@@ -159,7 +159,9 @@ open. Both came from the same missing fetch, and one resolver is less code than 
 `CtrlConnectionRole::Follower`. `HandshakeRole::Follower` builds the plain Client hello plus this
 capability, with the queue-transport capabilities, so all item kinds arrive.
 
-- `restricted_command_rejection` allows `PlayerCmd`, `PlaybackIntent`, and `Stop`.
+- `restricted_command_rejection` allows `PlayerCmd`, `Stop`, and `PlaybackIntent` for every action
+  but `Play`. A `Play` intent starts a run from item ids, so it replaces the queue and stays
+  rejected like any other queue edit.
 - Admission already lets a non-Client role pass the one-client rule.
 - `notify_last_client_gone` and the release of `Ctrl` authority must ignore followers. Today both
   test `connection.is_empty()`. An unchanged test would keep a Stay-alive-off Owner alive for as

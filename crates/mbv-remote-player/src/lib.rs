@@ -168,6 +168,17 @@ impl RemotePlayer {
         connect::connect_endpoint(endpoint, claims)
     }
 
+    /// Connect to `endpoint` as a playback follower: the link a process opens
+    /// to follow this Player owner's playback, sending transport commands and
+    /// reading status and queue state (`owner-publishes-remote-mpris` design
+    /// D9). The hello claims `playback-follower`, so the Owner holds no Client
+    /// place for this connection, and it claims no window.
+    pub fn connect_follower(
+        endpoint: &DaemonEndpoint,
+    ) -> Result<(Self, mpsc::Receiver<PlayerEvent>), RemotePlayerError> {
+        connect::connect_follower(endpoint)
+    }
+
     #[must_use]
     pub fn is_disconnected(&self) -> bool {
         self.disconnected.load(Ordering::SeqCst)
@@ -669,6 +680,22 @@ impl RemotePlayer {
     #[must_use]
     pub fn unified_queue_state(&self) -> Option<mbv_ctrl::UnifiedQueueStateData> {
         self.unified_queue.lock().unwrap().clone()
+    }
+
+    /// The item in the active slot of the queue state this connection
+    /// mirrors. Clones that one item, not the queue.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the `unified_queue` mutex is poisoned: a previous owner
+    /// panicked while holding it.
+    #[must_use]
+    pub fn active_queue_item(&self) -> Option<mbv_queue::QueueItem> {
+        let state = self.unified_queue.lock().unwrap();
+        let state = state.as_ref()?;
+        let active = state.active_slot?;
+        let slot = state.slots.iter().find(|slot| slot.slot_id == active)?;
+        Some(slot.item.clone())
     }
 
     /// The owner's active playback output as last reported on this

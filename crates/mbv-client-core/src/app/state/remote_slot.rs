@@ -1,4 +1,5 @@
 use crate::app::dispatch::notify::ToastSeverity;
+use crate::app::dispatch::session::switch::RemoteExit;
 use crate::app::{App, RemoteSlotState};
 use mbv_ctrl::{CtrlCmd, OutputSelection};
 use mbv_remote_player::DaemonEndpoint;
@@ -147,7 +148,7 @@ impl App {
             // (queue-handoff-and-take design D2): both owners keep what they
             // play, and the source keeps playing.
             self.cancel_pending_queue_transfer();
-            self.restore_local_mode("Disconnected from direct remote session");
+            self.restore_local_mode("Disconnected from direct remote session", RemoteExit::Left);
         } else {
             self.flash("No session selected".to_string(), ToastSeverity::Neutral);
         }
@@ -219,7 +220,10 @@ impl App {
     /// always the owner's own output selection, asked for separately.
     pub(in crate::app) fn sever_connections_without_output_change(&mut self) {
         if self.active_route.is_some() {
-            self.restore_local_mode("Local playback restored before connecting");
+            self.restore_local_mode(
+                "Local playback restored before connecting",
+                RemoteExit::Left,
+            );
         }
         if self.can_disconnect_remote() {
             self.disconnect_remote();

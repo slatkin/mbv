@@ -164,6 +164,12 @@ fn queue_item_person_payload_without_image_fields_decodes_empty() {
     false
 )]
 #[case::apply_output_priority(CtrlCmd::ApplyOutputPriority, false)]
+#[case::follow_remote_owner(
+    CtrlCmd::FollowRemoteOwner {
+        endpoint: Some("tcp://10.42.0.9:7877".to_owned()),
+    },
+    false
+)]
 fn owner_persists_only_after_queue_edits(#[case] cmd: CtrlCmd, #[case] persists: bool) {
     assert_eq!(cmd.mutates_owner_queue(), persists);
 }
@@ -536,4 +542,30 @@ fn output_device_payloads_without_optional_members_decode() {
     assert_eq!(state.default_sink, None);
     assert_eq!(state.chosen, None);
     assert_eq!(state.paired_bluetooth, Vec::new());
+}
+
+// owner-publishes-remote-mpris task 1.1: the follow report is additive within
+// protocol version 10 (design D5), so its tag is pinned by an explicit
+// `serde(rename)` and round-trips, with and without an endpoint to follow.
+#[rstest::rstest]
+#[case(
+    CtrlCmd::FollowRemoteOwner {
+        endpoint: Some("tcp://10.42.0.9:7877".to_owned()),
+    },
+    r#"{"FollowRemoteOwner":{"endpoint":"tcp://10.42.0.9:7877"}}"#
+)]
+#[case(
+    CtrlCmd::FollowRemoteOwner { endpoint: None },
+    r#"{"FollowRemoteOwner":{"endpoint":null}}"#
+)]
+fn follow_remote_owner_keeps_its_pinned_tag(#[case] cmd: CtrlCmd, #[case] wire: &str) {
+    assert_eq!(
+        serde_json::to_string(&cmd).expect("the command encodes"),
+        wire
+    );
+    let decoded: CtrlCmd = serde_json::from_str(wire).expect("the command decodes");
+    assert_eq!(
+        serde_json::to_string(&decoded).expect("the decoded command encodes"),
+        wire
+    );
 }

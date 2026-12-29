@@ -1,0 +1,5 @@
+{
+  "FollowRemoteOwner": {
+    "endpoint": "tcp://10.42.0.9:7877"
+  }
+}

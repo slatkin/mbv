@@ -48,6 +48,17 @@ impl DaemonLoop {
                 .set_pinned_window_reported(client_id, pinned, hidden);
             return EventOutcome::CONTINUE;
         }
+        if let CtrlCmd::FollowRemoteOwner { endpoint } = cmd {
+            // Only a local connection changes what this Owner follows (design
+            // D5): a report over TCP would make this Owner open connections.
+            // A runtime with no hook — the packaged `mbvd` — follows nothing
+            // by construction.
+            let from_local = self.ctrl_clients.lock().unwrap().is_local_client(client_id);
+            if from_local && let Some(follow) = &self.follow_remote {
+                follow(endpoint);
+            }
+            return EventOutcome::CONTINUE;
+        }
         if let CtrlCmd::RunOwnerAction(action) = cmd {
             // Owner actions run through the one owner-action handler
             // (tray-pin-swap design D7); the reply goes to this connection

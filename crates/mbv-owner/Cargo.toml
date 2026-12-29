@@ -83,10 +83,14 @@ mbv-core = { path = "../mbv-core" }
 mbv-ctrl = { path = "../mbv-ctrl" }
 mbv-daemon = { path = "../mbv-daemon" }
 mbv-desktop = { path = "../mbv-desktop" }
+mbv-images = { path = "../mbv-images" }
+mbv-queue = { path = "../mbv-queue" }
+mbv-remote-player = { path = "../mbv-remote-player" }
 libc.workspace = true
 mimalloc.workspace = true
 nix = { workspace = true, features = ["signal"] }
 tracing.workspace = true
 
 [dev-dependencies]
+mbv-emby-model = { path = "../mbv-emby-model", features = ["test"] }
 rstest.workspace = true

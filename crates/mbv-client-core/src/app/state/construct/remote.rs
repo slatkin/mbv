@@ -11,45 +11,6 @@ use mbv_player::PlayerProxy;
 use mbv_remote_player::DaemonEndpoint;
 use std::sync::{Arc, Mutex, mpsc};
 
-/// Start MPRIS against the daemon's `RemotePlayer` (#175, previously done in
-/// `main.rs::run_remote_app` before the constructor ran). Moved here so App
-/// owns the resulting handle and can `rebind` it later if
-/// `switch_to_direct_remote` / `restore_local_mode` swap which target owns
-/// playback. Each closure gets its own cheap `RemotePlayer` clone (shared
-/// connection state), so MPRIS reads status and the disconnect signal
-/// through behavior, never through shared-state handles.
-///
-/// The publishing rule (owner-mpris-fallback design D3) reads the attached
-/// endpoint: a Client attached to the local Owner holds no name, because the
-/// Owner holds `org.mpris.MediaPlayer2.mbv` for its lifetime. A Client that
-/// controls a remote Player owner claims
-/// `org.mpris.MediaPlayer2.mbv.instance<pid>` while the local Owner is not
-/// playing. A freshly constructed Client has no suspended local link yet, so
-/// its local status counts as not `Playing`; every later change of attachment
-/// rebinds the rule (`rebind_mpris_to_current_player`).
-///
-/// Test builds leave `mpris` unset (`build()` initializes it to None):
-/// `mpris::start` serves a D-Bus connection from a thread with no shutdown
-/// path -- leaked into every test process that constructs a remote App, where
-/// process teardown races it (issue #757). Tests leave `mpris` unset.
-#[cfg(not(any(test, feature = "test")))]
-fn start_mpris(
-    remote: &mbv_remote_player::RemotePlayer,
-    endpoint: &DaemonEndpoint,
-) -> mbv_desktop::mpris::MprisHandle {
-    let status_remote = remote.clone();
-    let send_remote = remote.clone();
-    let disconnect_remote = remote.clone();
-    let endpoint_is_local = endpoint.is_local();
-    mbv_desktop::mpris::start(
-        move || status_remote.status_snapshot(),
-        move |transport| send_remote.send_transport(transport),
-        Some(move || disconnect_remote.is_disconnected()),
-        move || mbv_desktop::mpris::client_publishes(endpoint_is_local, None),
-        mbv_config::image_disk_cache_path,
-    )
-}
-
 /// The daemon-side queue snapshot an attaching session seeds its queue
 /// link, local-daemon bootstrap, and queue tabs from.
 struct RemoteSnapshot {
@@ -260,12 +221,9 @@ impl App {
             crate::app::dispatch::session::service_startup::should_open_services(&app_config);
         let system_notifications = app_config.system_notifications;
         let snapcast_configured = app_config.snapcast_setup.is_some();
-        // Both side effects below touch real system state, so test builds
-        // must never run them (issue #757): the eviction thread scans and
-        // prunes the user's real image-cache dir, and `mpris::start` serves a
-        // D-Bus connection on the real session bus from a thread that has no
-        // shutdown path -- leaked into every test process that constructs a
-        // remote App, where process teardown races it.
+        // The eviction below touches real system state, so test builds must
+        // never run it (issue #757): its thread scans and prunes the user's
+        // real image-cache dir.
         #[cfg(not(any(test, feature = "test")))]
         mbv_config::evict_old_image_cache();
         // EmbyClient retains this snapshot only for constructing Emby API
@@ -276,10 +234,6 @@ impl App {
         let config = Arc::new(Mutex::new(app_config));
         let snapshot = RemoteSnapshot::take(&remote);
         let local_daemon_bootstrap = endpoint.is_local().then(|| snapshot.local_bootstrap());
-        #[cfg(not(any(test, feature = "test")))]
-        let mpris_handle = Some(start_mpris(&remote, endpoint));
-        #[cfg(any(test, feature = "test"))]
-        let mpris_handle = None;
         let player = PlayerProxy::from_remote(remote, always_play_next);
         let startup = services.startup;
         let (local_view, remote_view) =
@@ -319,7 +273,6 @@ impl App {
             channels,
             idle_feed: None,
         });
-        app.mpris = mpris_handle;
         app.player_endpoint = Some(endpoint.clone());
         app.set_client_capabilities(capabilities);
         app.sync_subtitle_prefs_to_player();

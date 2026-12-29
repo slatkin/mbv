@@ -96,17 +96,6 @@ pub struct App {
     /// use, so a Client that opens no book touches no file.
     pub(in crate::app) opds_library: crate::app::state::opds_library::OpdsLibraryState,
     pub(in crate::app) player: PlayerProxy,
-    /// Handle to the live MPRIS D-Bus registration, if one was started for
-    /// this session (`App::new` / `App::new_remote` both start one; test
-    /// construction via `build()` does not). `None` in tests so they never
-    /// spin up a real D-Bus connection.
-    ///
-    /// `switch_to_direct_remote` and `restore_local_mode` call
-    /// `mpris::rebind` on this whenever they swap `player` between a local
-    /// `Player` and a `RemotePlayer` (#175): MPRIS must always publish
-    /// whichever one currently owns playback, not whatever was live when
-    /// the D-Bus service was first registered.
-    pub(in crate::app) mpris: Option<mbv_desktop::mpris::MprisHandle>,
     /// The shared wake handle (design D7 of `extract-client-core`): the
     /// Owner-snapshot link relays clone it and call `wake` after each
     /// forwarded event. `ClientCore` shares this handle, so a Client's
