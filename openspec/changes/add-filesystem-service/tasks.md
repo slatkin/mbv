@@ -7,9 +7,9 @@ already covers.
 
 ## 1. Configuration
 
-- [ ] 1.1 Add `Service::Filesystem` to `mbv_config::Service` after `Subsonic` and before `Opds` in `Service::ALL`, so that `[services]` reads and writes `filesystem` (D2). Verify with one `mbv-config` test: a config with no `filesystem` key reads it as enabled, and a save writes it after `subsonic` and before `opds`.
-- [ ] 1.2 Add `FilesystemSettings { folders, revision, music }` and read `[filesystem]` (`folders`, `revision`) and `[filesystem.music]` (`levels`, `aggregate_libraries` default on, `aggregate_name` default `Filesystem`) with the `[subsonic.music]` helpers (D2). A relative path or non-text entry is logged by name and skipped. Verify with `#[case]` tests for: folders in order, a relative path skipped, defaults when absent.
-- [ ] 1.3 Add the save of `[filesystem]` and `[filesystem.music]`: `folders` and `revision` are written in one save, and unknown keys are kept (D2). Verify with one round-trip test that keeps an unknown key.
+- [x] 1.1 Add `Service::Filesystem` to `mbv_config::Service` after `Subsonic` and before `Opds` in `Service::ALL`, so that `[services]` reads and writes `filesystem` (D2). Verify with one `mbv-config` test: a config with no `filesystem` key reads it as enabled, and a save writes it after `subsonic` and before `opds`.
+- [x] 1.2 Add `FilesystemSettings { folders, revision, music }` and read `[filesystem]` (`folders`, `revision`) and `[filesystem.music]` (`levels`, `aggregate_libraries` default on, `aggregate_name` default `Filesystem`) with the `[subsonic.music]` helpers (D2). A relative path or non-text entry is logged by name and skipped. Verify with `#[case]` tests for: folders in order, a relative path skipped, defaults when absent.
+- [x] 1.3 Add the save of `[filesystem]` and `[filesystem.music]`: `folders` and `revision` are written in one save, and unknown keys are kept (D2). Verify with one round-trip test that keeps an unknown key.
 
 ## 2. The `mbv-filesystem` crate
 
