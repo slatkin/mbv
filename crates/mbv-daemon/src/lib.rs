@@ -32,6 +32,9 @@ pub use context::{
 };
 #[doc(inline)]
 pub use error::{DaemonLibError, LocalStartupError};
+mod filesystem_share;
+#[doc(inline)]
+pub use filesystem_share::{ShareRefusal, ShareRefusalReason, ShareRegistry, ShareTrack};
 #[cfg(test)]
 pub(crate) use owner_settings::OwnerSettings;
 pub(crate) use owner_settings::OwnerSettingsReader;

@@ -84,6 +84,10 @@ zip = { version = "9.10.1", default-features = false, features = ["deflate-flate
 hayro = "0.10.0"
 hayro-syntax = "0.10.0"
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
+# The Owner's share listener (change `add-filesystem-service`, design D7): one
+# synchronous, thread-based HTTP server with no TLS and no async runtime, so the
+# `tokio` edge rule holds. It does no byte ranges itself; the handler does.
+tiny_http = "0.12.0"
 
 [workspace.lints.clippy]
 mod_module_files = "deny"

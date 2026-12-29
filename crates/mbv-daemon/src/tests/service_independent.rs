@@ -215,6 +215,7 @@ fn run_local_with_options_refuses_a_packaged_startup() {
         emby: None,
         audiobookshelf: None,
         subsonic: None,
+        filesystem_share: None,
         external_mpv_ipc: None,
         shutdown: None,
     };

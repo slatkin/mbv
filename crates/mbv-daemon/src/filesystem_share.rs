@@ -1,0 +1,181 @@
+//! The Owner's share registry: the Filesystem tracks this machine offers to a
+//! remote Player owner or a Cast receiver, and the tokens that name them.
+//!
+//! Only the Local role holds a registry (`add-filesystem-service` design D7),
+//! so packaged `mbvd` has no code path that can share. A token is a secret: it
+//! is the key the share listener answers, the registry keeps it in memory only,
+//! and no `Debug` form carries one.
+
+use std::collections::HashMap;
+use std::fmt;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use mbv_filesystem::is_audio;
+use rand::Rng;
+
+/// One track a share request names: the added folder that holds it and its path
+/// in that folder, as a Filesystem queue item carries them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShareTrack {
+    /// The added folder that holds the track: an absolute path, as saved.
+    pub library: String,
+    /// The track's path relative to `library`, `/`-separated.
+    pub path: String,
+}
+
+/// Why the Owner refused a track of a share request, and which track it was.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShareRefusal {
+    /// The refused track's library folder, as the request named it.
+    pub library: String,
+    /// The refused track's path in that folder, as the request named it.
+    pub path: String,
+    /// The rule the track breaks.
+    pub reason: ShareRefusalReason,
+}
+
+impl ShareRefusal {
+    /// `track` refused for `reason`.
+    fn of(track: &ShareTrack, reason: ShareRefusalReason) -> Self {
+        Self {
+            library: track.library.clone(),
+            path: track.path.clone(),
+            reason,
+        }
+    }
+}
+
+/// The rule a [`ShareRefusal`] breaks (design D7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShareRefusalReason {
+    /// The Filesystem Service is disabled.
+    ServiceDisabled,
+    /// The track's library is not one of the Owner's current folders.
+    LibraryNotAdded,
+    /// The track's path resolves outside its library folder, or to no file.
+    OutsideLibrary,
+    /// The track is not a regular file that [`is_audio`] accepts.
+    NotAudioFile,
+    /// The track cannot be opened for reading.
+    Unreadable,
+}
+
+/// What this machine may share: the tracks of its enabled Filesystem Service,
+/// each named by a token that only this process holds.
+///
+/// The folder list and the enabled flag come from the config at Owner start
+/// (design D7).
+pub struct ShareRegistry {
+    /// The Filesystem Service's folders, as the config saves them.
+    folders: Vec<PathBuf>,
+    /// Whether the Filesystem Service is enabled.
+    enabled: bool,
+    /// The token of each shared file, keyed by its canonical path, so a second
+    /// share of one file reuses the token it already has.
+    by_path: HashMap<PathBuf, String>,
+}
+
+/// Prints the registry's sizes and never a token (design D7): a share token
+/// reaches no log, and no `Debug` form carries one either.
+impl fmt::Debug for ShareRegistry {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ShareRegistry")
+            .field("folders", &self.folders.len())
+            .field("enabled", &self.enabled)
+            .field("shares", &self.by_path.len())
+            .finish()
+    }
+}
+
+impl ShareRegistry {
+    /// The registry a starting Owner fills: the Filesystem Service's `folders`
+    /// and its `enabled` flag, with no share yet.
+    #[must_use]
+    pub fn new(folders: Vec<PathBuf>, enabled: bool) -> Self {
+        Self {
+            folders,
+            enabled,
+            by_path: HashMap::new(),
+        }
+    }
+
+    /// Share `tracks`, all or none (design D7): each must sit inside a current
+    /// folder of the enabled Service, be a regular file that [`is_audio`]
+    /// accepts, and be readable. Every track is checked before the first token
+    /// is minted, so one refused track answers the request and keeps no token.
+    ///
+    /// Answers each track's token in request order: 16 random bytes in hex. A
+    /// file already shared keeps the token it got.
+    ///
+    /// # Errors
+    ///
+    /// [`ShareRefusal`] naming the first refused track and the rule it breaks.
+    pub fn share(&mut self, tracks: &[ShareTrack]) -> Result<Vec<String>, ShareRefusal> {
+        let mut files = Vec::with_capacity(tracks.len());
+        for track in tracks {
+            files.push(self.resolve(track)?);
+        }
+        Ok(files.into_iter().map(|path| self.token_of(path)).collect())
+    }
+
+    /// The canonical path of `track`, once every rule of a share accepts it.
+    fn resolve(&self, track: &ShareTrack) -> Result<PathBuf, ShareRefusal> {
+        if !self.enabled {
+            return Err(ShareRefusal::of(track, ShareRefusalReason::ServiceDisabled));
+        }
+        let folder = Path::new(&track.library);
+        if !self.folders.iter().any(|added| added == folder) {
+            return Err(ShareRefusal::of(track, ShareRefusalReason::LibraryNotAdded));
+        }
+        // Both sides are canonicalized, so `..` and a symlink out of the folder
+        // resolve to the file they name and the containment check refuses it.
+        let canonical_folder = fs::canonicalize(folder)
+            .map_err(|_error| ShareRefusal::of(track, ShareRefusalReason::LibraryNotAdded))?;
+        let file = fs::canonicalize(folder.join(&track.path))
+            .map_err(|_error| ShareRefusal::of(track, ShareRefusalReason::OutsideLibrary))?;
+        if !file.starts_with(&canonical_folder) {
+            return Err(ShareRefusal::of(track, ShareRefusalReason::OutsideLibrary));
+        }
+        let is_regular_file = fs::metadata(&file).is_ok_and(|metadata| metadata.is_file());
+        if !is_regular_file || !is_audio(&file) {
+            return Err(ShareRefusal::of(track, ShareRefusalReason::NotAudioFile));
+        }
+        if fs::File::open(&file).is_err() {
+            return Err(ShareRefusal::of(track, ShareRefusalReason::Unreadable));
+        }
+        Ok(file)
+    }
+
+    /// The token of the file at `path`, minting one when the file is not shared
+    /// yet. A token is 16 random bytes in hex: 32 characters, and never one that
+    /// already names another file.
+    fn token_of(&mut self, path: PathBuf) -> String {
+        if let Some(token) = self.by_path.get(&path) {
+            return token.clone();
+        }
+        let token = loop {
+            let mut bytes = [0_u8; 16];
+            rand::rng().fill_bytes(&mut bytes);
+            let token = hex(&bytes);
+            if !self.by_path.values().any(|shared| shared == &token) {
+                break token;
+            }
+        };
+        self.by_path.insert(path, token.clone());
+        token
+    }
+}
+
+/// `bytes` as lower-case hex, two characters per byte.
+fn hex(bytes: &[u8]) -> String {
+    const DIGITS: [char; 16] = [
+        '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f',
+    ];
+    let mut text = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        text.push(DIGITS[usize::from(byte >> 4)]);
+        text.push(DIGITS[usize::from(byte & 0x0f)]);
+    }
+    text
+}
