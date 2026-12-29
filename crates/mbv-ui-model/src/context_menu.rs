@@ -120,9 +120,10 @@ pub enum FindInLibraryRequest {
 
 impl FindInLibraryRequest {
     /// Derive the library lookup request for a queue item, or `None` for item
-    /// kinds that belong to no library (Twitch, or a legacy identity-less Feed
-    /// entry). A queue item never knows its library id, so every derived
-    /// request leaves `library_id` absent.
+    /// kinds that belong to no library (Twitch, a Filesystem track until its
+    /// request shape lands (task 8.7), or a legacy identity-less Feed entry). A
+    /// queue item never knows its library id, so every derived request leaves
+    /// `library_id` absent.
     #[must_use]
     pub fn from_queue_item(item: &QueueItem) -> Option<Self> {
         match item {
@@ -154,7 +155,11 @@ impl FindInLibraryRequest {
                 feed_url: feed_url.clone(),
                 guid: entry.guid.clone(),
             }),
-            QueueItem::Twitch(_) => None,
+            // Neither a Twitch item nor a Filesystem track resolves a library
+            // destination: a Twitch item belongs to no library, and a
+            // Filesystem track's request shape and landing arrive with the Find
+            // in Library task (task 8.7).
+            QueueItem::Twitch(_) | QueueItem::Filesystem(_) => None,
         }
     }
 }

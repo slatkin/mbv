@@ -31,8 +31,11 @@ impl DaemonLoop {
         for kind in self.owner.service_runtimes.take() {
             match kind {
                 // The Emby runtime follows its stored setup, never a Queue
-                // credential (design D5).
-                ServiceKind::Emby => {}
+                // credential (design D5). Filesystem needs no Queue credential
+                // and no Service runtime: the Owner's share registry follows
+                // `[filesystem]` instead (task 5.1), so a credential change
+                // leaves both kinds as they are.
+                ServiceKind::Emby | ServiceKind::Filesystem => {}
                 ServiceKind::Audiobookshelf => self.apply_audiobookshelf_runtime(),
                 ServiceKind::Subsonic => self.apply_subsonic_runtime(),
             }
@@ -55,6 +58,10 @@ impl DaemonLoop {
                 .subsonic_runtime
                 .as_ref()
                 .map(|runtime| runtime.generation),
+            // The Owner runs no Filesystem runtime, so the kind has no
+            // generation; its share registry is not a setup generation
+            // (task 5.1).
+            ServiceKind::Filesystem => None,
         }
     }
 
@@ -67,8 +74,9 @@ impl DaemonLoop {
         match kind {
             // An Emby authentication failure is a reported failure that keeps
             // the runtime: the store never holds an Emby credential, so the
-            // rejection path never reaches it (design D5).
-            ServiceKind::Emby => {}
+            // rejection path never reaches it (design D5). Filesystem holds no
+            // credential either, so no rejection ever names it.
+            ServiceKind::Emby | ServiceKind::Filesystem => {}
             ServiceKind::Audiobookshelf => {
                 self.audiobookshelf_runtime = None;
                 crate::install_daemon_audiobookshelf_context(&self.player, None, &self.merged_tx);

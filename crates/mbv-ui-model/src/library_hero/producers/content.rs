@@ -6,8 +6,8 @@
 use mbv_emby_model::{EmbyItem, TICKS_PER_SECOND};
 use mbv_music_model::MusicAlbum;
 use mbv_queue::{
-    AudiobookshelfBookQueueItem, AudiobookshelfQueueItem, FeedEntry, QueueItem, ServiceKind,
-    SubsonicQueueItem, TwitchItem,
+    AudiobookshelfBookQueueItem, AudiobookshelfQueueItem, FeedEntry, FilesystemQueueItem,
+    QueueItem, ServiceKind, SubsonicQueueItem, TwitchItem,
 };
 
 use crate::library_hero::{ArtworkShape, HeroArtwork, HeroFacts, HeroLink};
@@ -293,6 +293,7 @@ pub fn hero_content_queue(item: &QueueItem) -> HeroContentData {
         QueueItem::Feed(entry) => hero_content_feed(entry),
         QueueItem::Twitch(item) => hero_content_twitch(item),
         QueueItem::Subsonic(item) => hero_content_subsonic(item),
+        QueueItem::Filesystem(item) => hero_content_filesystem(item),
     }
 }
 
@@ -309,6 +310,42 @@ pub fn hero_content_subsonic(item: &SubsonicQueueItem) -> HeroContentData {
         duration_row = Some(meta_rows.len());
         meta_rows.push(vec![MetaSegment::new(
             fmt_duration_hms(i64::try_from(item.duration_secs).unwrap_or(i64::MAX)),
+            MetaKind::Time,
+        )]);
+    }
+    let facts = HeroFacts {
+        title: item.title.clone(),
+        meta_rows,
+        duration_row,
+        progress_row: None,
+        links: Vec::new(),
+        artwork: HeroArtwork {
+            shape: ArtworkShape::Square,
+            source: None,
+            decoration: None,
+            image: HeroImageState::None,
+        },
+    };
+    HeroContentData {
+        facts,
+        overview: None,
+        credits: None,
+    }
+}
+
+/// The Filesystem track producer (add-filesystem-service design D5): the
+/// track's title, its artist and album name as meta rows, and the file's
+/// reported length as the duration row. The track's cover is a file on the
+/// origin machine, read through the `File` image source that lands with task
+/// 8.4, so the hero paints the placeholder of its Square box until then.
+#[must_use]
+pub fn hero_content_filesystem(item: &FilesystemQueueItem) -> HeroContentData {
+    let mut meta_rows = secondary_rows([item.artist.as_str(), item.album.as_str()]);
+    let mut duration_row = None;
+    if let Some(duration_secs) = item.duration().filter(|secs| *secs > 0) {
+        duration_row = Some(meta_rows.len());
+        meta_rows.push(vec![MetaSegment::new(
+            fmt_duration_hms(i64::try_from(duration_secs).unwrap_or(i64::MAX)),
             MetaKind::Time,
         )]);
     }

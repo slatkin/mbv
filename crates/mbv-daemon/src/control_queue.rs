@@ -126,6 +126,9 @@ pub(crate) fn unified_queue_state_for_peer(
             QueueItem::Twitch(_) => queue_transport.twitch,
             QueueItem::Subsonic(_) => queue_transport.subsonic.is_supported(),
             QueueItem::Emby(_) | QueueItem::Feed(_) => true,
+            // The `filesystem-queue` capability that gates the slot lands with
+            // task 3.4, so no peer is sent a Filesystem slot until then.
+            QueueItem::Filesystem(_) => false,
         })
         .map(|s| mbv_ctrl::UnifiedQueueSlot {
             slot_id: mbv_ctrl::slot_id_to_u64(s.slot_id),
@@ -291,6 +294,10 @@ pub(crate) fn daemon_admits(item: &QueueItem, admission: DaemonAdmission) -> boo
             // Audiobookshelf has its own input below, which decides whether
             // the Owner holds a runtime for it.
             mbv_queue::ServiceKind::Audiobookshelf => true,
+            // A Filesystem item is admitted by its play target and the
+            // negotiated queue capability (design D6), which land with tasks
+            // 3.4 and 4.1; until then no Owner admits one.
+            mbv_queue::ServiceKind::Filesystem => false,
         },
         services.audiobookshelf,
     )
@@ -324,6 +331,10 @@ fn service_held(services: OwnerServices, kind: mbv_queue::ServiceKind) -> bool {
         mbv_queue::ServiceKind::Emby => services.emby,
         mbv_queue::ServiceKind::Audiobookshelf => services.audiobookshelf,
         mbv_queue::ServiceKind::Subsonic => services.subsonic,
+        // A packaged Owner can serve a Filesystem track only through a share
+        // it can read (design D6), which lands with task 4.1; until then it
+        // holds no capability for the kind.
+        mbv_queue::ServiceKind::Filesystem => false,
     }
 }
 
@@ -341,6 +352,13 @@ fn missing_service_item_reason(kind: mbv_queue::ServiceKind) -> String {
             kind.display_name(),
             kind.display_name()
         ),
+        // The design D6 reason names the play target the Owner cannot
+        // resolve; until that rule exists (task 4.1), the reason says the
+        // Owner serves no Filesystem track.
+        mbv_queue::ServiceKind::Filesystem => {
+            "no Filesystem source; an edit that adds a Filesystem item needs a track this owner can read"
+                .to_string()
+        }
     }
 }
 

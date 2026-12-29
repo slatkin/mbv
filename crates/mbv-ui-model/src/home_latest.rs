@@ -39,11 +39,13 @@ pub fn provider_timestamp_secs(item: &QueueItem) -> Option<u64> {
         QueueItem::Audiobookshelf(mbv_queue::AudiobookshelfItem::Episode(episode)) => {
             episode.pub_date_secs
         }
-        // Neither an Audiobookshelf book, a Twitch item, nor a Subsonic track
-        // carries a provider timestamp, so all belong to no Latest window.
+        // Neither an Audiobookshelf book, a Twitch item, a Subsonic track, nor
+        // a Filesystem track carries a provider timestamp, so all belong to no
+        // Latest window.
         QueueItem::Audiobookshelf(mbv_queue::AudiobookshelfItem::Book(_))
         | QueueItem::Twitch(_)
-        | QueueItem::Subsonic(_) => None,
+        | QueueItem::Subsonic(_)
+        | QueueItem::Filesystem(_) => None,
     }
 }
 

@@ -188,8 +188,11 @@ pub fn music_album_source(album: &MusicAlbum, service: ServiceKind) -> Option<Ar
                 cover_id: cover_id.to_owned(),
             }),
         // The Audiobookshelf Service holds books and podcasts, never Music, so
-        // no album row of its kind has art.
-        ServiceKind::Audiobookshelf => None,
+        // no album row of its kind has art. A Filesystem album's cover is a
+        // file on the origin machine, read with `album_cover` through the
+        // `File` image source that lands with task 8.4, so its album row paints
+        // the placeholder until then.
+        ServiceKind::Audiobookshelf | ServiceKind::Filesystem => None,
     }
 }
 

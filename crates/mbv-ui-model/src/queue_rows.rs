@@ -163,6 +163,17 @@ fn queue_row_fields(
             },
             item.duration_ticks(),
         ),
+        // A Filesystem track keeps no resume position either; its length is
+        // the duration the file reports.
+        QueueItem::Filesystem(item) => (
+            item.title.clone(),
+            if is_active {
+                playback.position_ticks
+            } else {
+                stored_ticks
+            },
+            item.duration_ticks(),
+        ),
     }
 }
 

@@ -149,7 +149,7 @@ impl fmt::Debug for CastResolveContext {
 /// profile and `PlaybackInfo`, a feed entry through its enclosure URL, an
 /// Audiobookshelf episode through a bounded session open that stays open for
 /// progress reporting, a Subsonic track through its own stream URL, and an
-/// Audiobookshelf book as uncastable outright.
+/// Audiobookshelf book or a Filesystem track as uncastable outright.
 /// Network-touching: run it through [`spawn_cast_resolve`], never on the
 /// event-loop thread.
 pub fn prepare_cast_source(
@@ -179,6 +179,16 @@ pub fn prepare_cast_source(
         )),
         QueueItem::Subsonic(track) => resolve_subsonic_cast_item(track, ctx)
             .map_err(|error| Uncastable::for_item(&name, &error)),
+        // A Filesystem track is castable through the share the Owner mints for
+        // it (design D10), which lands with task 9.3; until then the item is
+        // uncastable.
+        QueueItem::Filesystem(track) => Err(Uncastable {
+            item: name.clone(),
+            reason: format!(
+                "\"{}\" is a Filesystem track and can't be cast",
+                track.title
+            ),
+        }),
     }
 }
 
