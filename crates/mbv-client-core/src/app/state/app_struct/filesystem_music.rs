@@ -48,6 +48,11 @@ pub(in crate::app) struct FilesystemMusic {
     /// only a refresh clears the mark, so a hard failure never retries on every
     /// paint.
     groups_failed: std::collections::HashSet<String>,
+    /// The serial of the newest play intent (change `add-filesystem-service`,
+    /// task 8.6): a play reads its album folders off the core thread, so the
+    /// block a slower first play built is dropped once a later play has taken a
+    /// serial of its own.
+    play_serial: u64,
 }
 
 impl FilesystemMusic {
@@ -63,6 +68,7 @@ impl FilesystemMusic {
             loading: std::collections::HashSet::new(),
             groups_loading: std::collections::HashSet::new(),
             groups_failed: std::collections::HashSet::new(),
+            play_serial: 0,
         }
     }
 
@@ -183,9 +189,24 @@ impl FilesystemMusic {
         self.loading.remove(album);
     }
 
+    /// The serial a new play intent takes: every later play answers a different
+    /// serial, so the landing of an earlier play can tell it was overtaken.
+    pub(in crate::app) fn next_play_serial(&mut self) -> u64 {
+        self.play_serial = self.play_serial.wrapping_add(1);
+        self.play_serial
+    }
+
+    /// Whether the play `serial` still names the newest play intent, so the
+    /// block it built may replace the queue.
+    #[must_use]
+    pub(in crate::app) fn accepts_play(&self, serial: u64) -> bool {
+        serial == self.play_serial
+    }
+
     /// Drop every row and mark the seam holds: a folder list change runs this,
     /// so no row of a folder the user removed survives the change. The reads
-    /// stay.
+    /// stay, and the play serial moves on, so a block read for the folders that
+    /// changed places nothing.
     pub(in crate::app) fn clear(&mut self) {
         self.groups.clear();
         self.albums.clear();
@@ -194,6 +215,7 @@ impl FilesystemMusic {
         self.loading.clear();
         self.groups_loading.clear();
         self.groups_failed.clear();
+        self.play_serial = self.play_serial.wrapping_add(1);
     }
 }
 
@@ -208,6 +230,7 @@ impl std::fmt::Debug for FilesystemMusic {
             .field("loading", &self.loading)
             .field("groups_loading", &self.groups_loading)
             .field("groups_failed", &self.groups_failed)
+            .field("play_serial", &self.play_serial)
             .finish()
     }
 }

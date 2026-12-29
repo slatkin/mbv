@@ -78,6 +78,28 @@ impl App {
         self.filesystem_runtime = runtime;
     }
 
+    /// Admit or refuse Filesystem queue items on the stub owner (change
+    /// `add-filesystem-service`, task 8.6): the transport the Owner negotiates,
+    /// and the commands it then receives. The construction's own preference
+    /// sync lands on the channel before the caller starts, as
+    /// `stub_app_with_queue_and_cmd_rx` drains it.
+    #[cfg(any(test, feature = "test"))]
+    pub fn set_filesystem_admission_for_test(
+        &mut self,
+        admitted: bool,
+    ) -> std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd> {
+        let (mut remote, player_rx, command_rx) =
+            mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
+        let mut compatibility = mbv_ctrl::CtrlCompatibility::current();
+        compatibility.set(mbv_ctrl::CTRL_CAP_FILESYSTEM_QUEUE, admitted);
+        remote.set_ctrl_compatibility_for_test(compatibility);
+        let always_play_next = self.player.always_play_next;
+        self.player = mbv_player::PlayerProxy::from_remote(remote, always_play_next);
+        self.player_rx = player_rx;
+        while command_rx.try_recv().is_ok() {}
+        command_rx
+    }
+
     /// Hold the Audiobookshelf runtime in `starting`: the catalog is still
     /// landing, so a saved launch location waits for it.
     #[cfg(any(test, feature = "test"))]

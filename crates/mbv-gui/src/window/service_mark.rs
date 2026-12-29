@@ -312,12 +312,15 @@ pub fn scope_mark(mark: Option<ServiceMark>, size: u16) -> Element {
 /// The mark the Search scope paints for `service`: its own brand mark, and the
 /// generic RSS mark for Feeds. The row's label stays
 /// [`SearchService::display_name`]'s (`"Feeds"`), never the mark's `"RSS"`.
+/// Global Search lists no Filesystem scope, so its own folder mark never paints
+/// here; the arm keeps the mapping total.
 #[must_use]
 pub fn search_service_mark(service: SearchService) -> ServiceMark {
     match service {
         SearchService::Emby => ServiceMark::Emby,
         SearchService::Audiobookshelf => ServiceMark::Audiobookshelf,
         SearchService::Subsonic => ServiceMark::Subsonic,
+        SearchService::Filesystem => ServiceMark::Filesystem,
         SearchService::Feeds => ServiceMark::Rss,
     }
 }

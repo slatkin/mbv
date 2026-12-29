@@ -615,8 +615,10 @@ fn home_hero(
         }),
         // A track's library target arrives with the Subsonic Music library
         // (task 9.1), so no Home hero of another kind names one. A Filesystem
-        // item finds its library through its own folder facts
-        // (`add-filesystem-service` task 8.7), so it names none yet.
+        // Home row paints none either: a Home title link names an item id and
+        // type, and a Filesystem find names the machine, the folder, and the
+        // path of the queue row it was opened on (`add-filesystem-service`
+        // task 8.7).
         QueueItem::Feed(_)
         | QueueItem::Audiobookshelf(_)
         | QueueItem::Twitch(_)

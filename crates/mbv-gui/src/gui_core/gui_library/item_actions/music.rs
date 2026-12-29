@@ -230,9 +230,15 @@ fn intent_target(
         // An artist row fans out over its albums, as the artist page's own
         // Play, Shuffle, and Enqueue do (gui-music-artist-page design D2).
         MusicRowTarget::Artist(album_ids) => Some(MusicTarget::Albums(album_ids.clone())),
-        // A Subsonic track row plays its album from the named track (design
-        // D12), so no cached tracklist is needed.
-        MusicRowTarget::Track { album_id, track_id } if dest.service == ServiceKind::Subsonic => {
+        // A folder Service's track row plays its album from the named track
+        // (design D12), so no cached tracklist is needed: the album folder's
+        // own read names the sequence.
+        MusicRowTarget::Track { album_id, track_id }
+            if matches!(
+                dest.service,
+                ServiceKind::Subsonic | ServiceKind::Filesystem
+            ) =>
+        {
             Some(MusicTarget::AlbumTrack {
                 album_id: album_id.clone(),
                 track_id: track_id.clone(),
@@ -278,12 +284,15 @@ pub(in crate::gui_core::gui_library) fn play_artist_track(
     let Some(library) = music_library(app, dest, "playArtistTrack") else {
         return;
     };
-    // A Subsonic track row plays its album from that track (change
+    // A folder Service's track plays its album from that track (change
     // `add-subsonic-service` design D12): the listing that holds the track
     // names the album, and the Service builds the sequence from the album's
     // own folder listing.
-    if library.service == ServiceKind::Subsonic {
-        play_subsonic_artist_track(app, &library, album_ids, track_id);
+    if matches!(
+        library.service,
+        ServiceKind::Subsonic | ServiceKind::Filesystem
+    ) {
+        play_folder_artist_track(app, &library, album_ids, track_id);
         return;
     }
     let mut tracks: Vec<EmbyItem> = Vec::new();
@@ -313,11 +322,12 @@ pub(in crate::gui_core::gui_library) fn play_artist_track(
     app.play_music(&library, MusicTarget::Tracks { tracks, start_idx }, false);
 }
 
-/// Play a Subsonic artist page's track (change `add-subsonic-service` design
-/// D12): the album whose cached listing holds `track_id` is the one the play
-/// starts in, so the sequence is that album's tracks in disc and track order
-/// from the named track. A track no listing holds logs and plays nothing.
-fn play_subsonic_artist_track(
+/// Play a folder Service artist page's track (change `add-subsonic-service`
+/// design D12; change `add-filesystem-service` task 8.6): the album whose cached
+/// listing holds `track_id` is the one the play starts in, so the sequence is
+/// that album's tracks in disc and track order from the named track. A track no
+/// listing holds logs and plays nothing.
+fn play_folder_artist_track(
     app: &mut App,
     library: &MusicLibraryRef,
     album_ids: &[String],
@@ -325,7 +335,7 @@ fn play_subsonic_artist_track(
 ) {
     let album_id = album_ids.iter().find(|album_id| {
         app.music_album_tracks(&MusicKey {
-            service: ServiceKind::Subsonic,
+            service: library.service,
             id: (*album_id).clone(),
         })
         .iter()

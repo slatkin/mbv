@@ -183,6 +183,12 @@ impl App {
                 album,
                 result,
             } => self.handle_filesystem_album_tracks_fetched(generation, &album, result),
+            MusicEvent::FilesystemBlockBuilt {
+                generation,
+                library,
+                edit,
+                block,
+            } => self.land_filesystem_block_built(generation, &library, edit, block),
         }
     }
 

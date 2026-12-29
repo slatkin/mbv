@@ -71,6 +71,10 @@ impl App {
             SearchService::Feeds => {
                 self.service_enabled(Service::Feeds) && self.has_feeds_subscriptions()
             }
+            // Global Search reads no Filesystem folder (change
+            // `add-filesystem-service` adds no folder search), so the Service
+            // is never searchable.
+            SearchService::Filesystem => false,
         }
     }
 
@@ -148,6 +152,9 @@ impl App {
                 self.spawn_audiobookshelf_global_search(query_id, query);
                 None
             }
+            // Global Search reads no Filesystem folder, so the Service starts
+            // no search (change `add-filesystem-service`).
+            SearchService::Filesystem => None,
         }
     }
 

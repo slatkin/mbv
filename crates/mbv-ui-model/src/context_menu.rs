@@ -116,14 +116,21 @@ pub enum FindInLibraryRequest {
     FeedSubscription { feed_url: String },
     /// A Feed entry identified by its subscription URL and entry guid.
     Feed { feed_url: String, guid: String },
+    /// A Filesystem track (change `add-filesystem-service`, task 8.7):
+    /// `origin` is the machine that holds the file, `library` the added folder's
+    /// absolute path, and `path` the track's path relative to that folder.
+    Filesystem {
+        origin: String,
+        library: String,
+        path: String,
+    },
 }
 
 impl FindInLibraryRequest {
     /// Derive the library lookup request for a queue item, or `None` for item
-    /// kinds that belong to no library (Twitch, a Filesystem track until its
-    /// request shape lands (task 8.7), or a legacy identity-less Feed entry). A
-    /// queue item never knows its library id, so every derived request leaves
-    /// `library_id` absent.
+    /// kinds that belong to no library (Twitch, or a legacy identity-less Feed
+    /// entry). A queue item never knows its library id, so every derived request
+    /// leaves `library_id` absent.
     #[must_use]
     pub fn from_queue_item(item: &QueueItem) -> Option<Self> {
         match item {
@@ -155,11 +162,16 @@ impl FindInLibraryRequest {
                 feed_url: feed_url.clone(),
                 guid: entry.guid.clone(),
             }),
-            // Neither a Twitch item nor a Filesystem track resolves a library
-            // destination: a Twitch item belongs to no library, and a
-            // Filesystem track's request shape and landing arrive with the Find
-            // in Library task (task 8.7).
-            QueueItem::Twitch(_) | QueueItem::Filesystem(_) => None,
+            // A Filesystem track carries the machine that holds its file, its
+            // folder, and its own path there, which is all its find needs
+            // (change `add-filesystem-service`, task 8.7).
+            QueueItem::Filesystem(track) => Some(Self::Filesystem {
+                origin: track.origin.clone(),
+                library: track.library.clone(),
+                path: track.path.clone(),
+            }),
+            // A Twitch item belongs to no library, so it names no destination.
+            QueueItem::Twitch(_) => None,
         }
     }
 }
@@ -547,6 +559,20 @@ mod tests {
         })
     }
 
+    fn filesystem() -> QueueItem {
+        QueueItem::Filesystem(Box::new(mbv_queue::FilesystemQueueItem {
+            origin: "machine-1".into(),
+            library: "/library/music".into(),
+            path: "De La Soul/First Album/1-01 One.flac".into(),
+            title: "One".into(),
+            artist: "De La Soul".into(),
+            album: "First Album".into(),
+            duration_secs: Some(120),
+            extension: "flac".into(),
+            share: None,
+        }))
+    }
+
     fn twitch() -> QueueItem {
         QueueItem::Twitch(TwitchItem {
             url: "https://twitch.tv/streamer".into(),
@@ -605,6 +631,14 @@ mod tests {
         })
     )]
     #[case(feed(None), None)]
+    #[case(
+        filesystem(),
+        Some(FindInLibraryRequest::Filesystem {
+            origin: "machine-1".into(),
+            library: "/library/music".into(),
+            path: "De La Soul/First Album/1-01 One.flac".into(),
+        })
+    )]
     #[case(twitch(), None)]
     fn from_queue_item_maps_every_item_kind(
         #[case] item: QueueItem,

@@ -11,6 +11,7 @@
 use crate::app::state::service_setup::FilesystemMusicReads;
 use mbv_filesystem::FilesystemError;
 use mbv_music_model::{MusicAlbum, MusicGroup, MusicTrack};
+use mbv_queue::{FilesystemQueueItem, QueueItem};
 use std::path::Path;
 
 /// The absolute text id of `id` under `root`, or `None` when the path is not
@@ -97,4 +98,131 @@ pub(in crate::app) fn album_tracks(
 pub fn this_machine() -> &'static str {
     static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     ID.get_or_init(|| mbv_filesystem::this_machine().as_str().to_owned())
+}
+
+/// The queue block one Filesystem play or enqueue reads (change
+/// `add-filesystem-service`, task 8.6, design D11): the albums' tracks as this
+/// machine's queue items, in the caller's album order and then in disc and
+/// track order, and where a named track starts.
+#[derive(Debug)]
+pub struct QueueBlock {
+    /// The block's items, in queue order and unshuffled, so the caller alone
+    /// decides the order the queue takes.
+    pub(in crate::app) items: Vec<QueueItem>,
+    /// The slot the target's named track sits at, or `None` when the target
+    /// named none, or named one the album folders no longer hold.
+    pub(in crate::app) start_idx: Option<usize>,
+    /// Whether the caller named one track rather than albums: the play then
+    /// keeps album order, so no shuffle reorders it (design D12).
+    pub(in crate::app) names_track: bool,
+}
+
+/// Build the queue block of `albums`, in the caller's album order (change
+/// `add-filesystem-service`, task 8.6, design D11).
+///
+/// One album folder is listed with one disc level, which is what
+/// [`album_tracks`] reads, so a multi-disc album's tracks follow their disc
+/// tags. `start_track` is the absolute path of a row id: an item's `path` is
+/// relative to the library and a row id is that path qualified, so both name
+/// the same track.
+///
+/// # Errors
+///
+/// [`FilesystemError`] from reading an album folder. The whole block fails, so
+/// a play never starts on a partial album.
+pub(in crate::app) fn queue_block(
+    reads: &FilesystemMusicReads,
+    root: &Path,
+    library: &str,
+    origin: &str,
+    albums: &[String],
+    start_track: Option<&str>,
+) -> Result<QueueBlock, FilesystemError> {
+    let mut items = Vec::new();
+    let mut start_idx = None;
+    for album in albums {
+        let rows = queue_items(reads, root, library, origin, album)?;
+        if let Some(track_id) = start_track
+            && let Some(offset) = rows
+                .iter()
+                .position(|row| is_track(root, &row.path, track_id))
+        {
+            start_idx = Some(items.len() + offset);
+        }
+        items.extend(
+            rows.into_iter()
+                .map(|row| QueueItem::Filesystem(Box::new(row))),
+        );
+    }
+    if start_track.is_some() && start_idx.is_none() {
+        tracing::info!(
+            name: "music.filesystem_track.missing",
+            target: "music",
+            library,
+            albums = ?albums,
+            "the album folders do not hold the named track, so the block names no start slot"
+        );
+    }
+    Ok(QueueBlock {
+        items,
+        start_idx,
+        names_track: start_track.is_some(),
+    })
+}
+
+/// The queue items of one album folder: its tracks in disc and track order, each
+/// an item of `origin` with no share, so the machine that holds the file plays
+/// it from its own disk (design D5).
+///
+/// # Errors
+///
+/// [`FilesystemError`] from reading `album`.
+fn queue_items(
+    reads: &FilesystemMusicReads,
+    root: &Path,
+    library: &str,
+    origin: &str,
+    album: &str,
+) -> Result<Vec<FilesystemQueueItem>, FilesystemError> {
+    let album_name = Path::new(album)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default()
+        .to_owned();
+    let rows = (reads.tracks)(root, &root.join(album))?;
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            let extension = extension(&row.id);
+            FilesystemQueueItem {
+                origin: origin.to_owned(),
+                library: library.to_owned(),
+                path: row.id,
+                title: row.title,
+                artist: row.artist,
+                album: album_name.clone(),
+                // A folder read reports no length as zero, and a queued item
+                // reports a length the file gave or none at all.
+                duration_secs: (row.duration_secs > 0).then_some(row.duration_secs),
+                extension,
+                share: None,
+            }
+        })
+        .collect())
+}
+
+/// Whether the item's library-relative `path` is the row id `track_id`, which
+/// is that path qualified with the library folder.
+fn is_track(root: &Path, path: &str, track_id: &str) -> bool {
+    root.join(path).to_str() == Some(track_id)
+}
+
+/// The lower-case file extension of the track `path`, which the Cast output
+/// maps to the receiver's content type.
+fn extension(path: &str) -> String {
+    Path::new(path)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(str::to_lowercase)
+        .unwrap_or_default()
 }

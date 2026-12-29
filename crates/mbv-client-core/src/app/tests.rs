@@ -38,6 +38,8 @@ mod feeds;
 #[cfg(test)]
 mod filesystem_browse;
 #[cfg(test)]
+mod filesystem_find_in_library;
+#[cfg(test)]
 mod filesystem_folders;
 #[cfg(test)]
 mod filesystem_startup;

@@ -1,3 +1,4 @@
+use crate::app::music::filesystem::QueueBlock;
 use crate::app::state::playback::{DestinationLatestSource, HomeContent};
 use mbv_core::service_runtime::SetupGeneration;
 use mbv_emby_model::EmbyItem;
@@ -343,6 +344,31 @@ pub enum MusicEvent {
         album: String,
         result: Result<Vec<mbv_music_model::MusicTrack>, mbv_filesystem::FilesystemError>,
     },
+    /// The queue block one Filesystem play or enqueue read (change
+    /// `add-filesystem-service`, task 8.6, design D11): the album folders'
+    /// tracks as this machine's queue items, built off the core thread. The
+    /// landing submits `edit` when the folder list change `generation` names
+    /// still holds, so a read the change outlived places no item.
+    FilesystemBlockBuilt {
+        generation: SetupGeneration,
+        library: MusicLibraryRef,
+        edit: FilesystemBlockEdit,
+        block: Result<QueueBlock, mbv_filesystem::FilesystemError>,
+    },
+}
+
+/// The one queue edit a built Filesystem block is for (change
+/// `add-filesystem-service`, task 8.6, design D11): the play that replaces the
+/// queue, or the append that adds the block ahead of `before`.
+#[derive(Clone, Copy, Debug)]
+pub enum FilesystemBlockEdit {
+    /// Replace the queue with the block and play it from its start slot,
+    /// shuffled when asked. `serial` is the play intent's own: a block whose
+    /// reads finish after a later play's are dropped, so a slower first play
+    /// never replaces the queue a newer one placed.
+    Play { serial: u64, shuffle: bool },
+    /// Append the block from its start slot on, ahead of `before`.
+    Enqueue { shuffle: bool, before: Option<u64> },
 }
 
 #[derive(Debug)]

@@ -7,11 +7,16 @@ use crate::context_menu::FindInLibraryRequest;
 /// D1). The variants are declared in the canonical presentation order, and
 /// every surface that lists Services reads [`Self::ALL`] instead of writing an
 /// order of its own.
+///
+/// `Filesystem` is the one Service Global Search queries nothing of (change
+/// `add-filesystem-service` adds no folder search), so [`Self::ALL`] never lists
+/// it: a Filesystem track's [`FindInLibraryRequest`] target names it instead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SearchService {
     Emby,
     Audiobookshelf,
     Subsonic,
+    Filesystem,
     Feeds,
 }
 
@@ -33,6 +38,7 @@ impl SearchService {
             Self::Emby => ServiceKind::Emby.display_name(),
             Self::Audiobookshelf => ServiceKind::Audiobookshelf.display_name(),
             Self::Subsonic => ServiceKind::Subsonic.display_name(),
+            Self::Filesystem => ServiceKind::Filesystem.display_name(),
             Self::Feeds => "Feeds",
         }
     }
@@ -95,6 +101,10 @@ impl GlobalSearchHit {
             FindInLibraryRequest::FeedSubscription { .. } | FindInLibraryRequest::Feed { .. } => {
                 SearchService::Feeds
             }
+            // A Global Search answers no Filesystem hit, because no search
+            // reads a folder (change `add-filesystem-service`); a Filesystem
+            // target is a queue item's alone.
+            FindInLibraryRequest::Filesystem { .. } => SearchService::Filesystem,
         }
     }
 }
