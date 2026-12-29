@@ -1,9 +1,9 @@
 use crate::app::dispatch::session::service_startup::{
     AccountNameReceiver, AudiobookshelfCatalogReceiver, AudiobookshelfMarkReceiver,
     AudiobookshelfSetupCompletion, AudiobookshelfSetupTestCompletion,
-    AudiobookshelfStartupReceiver, EmbySetupTestCompletion, OpdsSetupCompletion,
-    OpdsSetupTestCompletion, OpdsStartupReceiver, SetupCompletion, SnapcastSetupCompletion,
-    SnapcastSetupTestCompletion, StartupReceiver, SubsonicSetupCompletion,
+    AudiobookshelfStartupReceiver, EmbySetupTestCompletion, FilesystemFolderReceiver,
+    OpdsSetupCompletion, OpdsSetupTestCompletion, OpdsStartupReceiver, SetupCompletion,
+    SnapcastSetupCompletion, SnapcastSetupTestCompletion, StartupReceiver, SubsonicSetupCompletion,
     SubsonicSetupTestCompletion, SubsonicStartupReceiver,
 };
 use crate::app::dispatch::session::services_forms::{
@@ -54,6 +54,20 @@ pub(in crate::app) type SubsonicFolderLoad = Box<
             crate::app::config::Config,
             mbv_core::service_runtime::SetupGeneration,
         ) -> SubsonicStartupReceiver
+        + Send,
+>;
+
+/// The Filesystem folder read seam (change `add-filesystem-service`, design
+/// D3): the launch and every enable hands it the added folders and the
+/// generation the runtime holds, and it reports whether each folder can be read
+/// off the core thread. Production builds it over
+/// `service_startup::start_filesystem_folder_read`; a test answers it with the
+/// folders it names, so no test reads a real path.
+pub(in crate::app) type FilesystemFolderRead = Box<
+    dyn Fn(
+            Vec<std::path::PathBuf>,
+            mbv_core::service_runtime::SetupGeneration,
+        ) -> FilesystemFolderReceiver
         + Send,
 >;
 
@@ -128,6 +142,9 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) subsonic_startup_request: Option<StartupRequest>,
     /// Active Subsonic setup form, if one is open.
     pub(in crate::app) subsonic_setup_form: Option<SubsonicSetupForm>,
+    /// Worker for a Filesystem folder read, which the launch and every enable
+    /// issue.
+    pub(in crate::app) filesystem_folder_rx: Option<FilesystemFolderReceiver>,
     /// Result channel for an OPDS setup validation.
     pub(in crate::app) opds_setup_rx: Option<mpsc::Receiver<OpdsSetupCompletion>>,
     /// Result channel for an OPDS setup Test (the Service page's Test button),
@@ -183,6 +200,7 @@ impl ServiceSetup {
             subsonic_startup_rx: None,
             subsonic_startup_request: None,
             subsonic_setup_form: None,
+            filesystem_folder_rx: None,
             opds_setup_rx: None,
             opds_test_rx: None,
             opds_startup_rx: None,

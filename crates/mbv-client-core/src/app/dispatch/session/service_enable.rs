@@ -73,6 +73,13 @@ impl App {
         if service == Service::Snapcast {
             self.signal_snapclient_reread();
         }
+        // The Owner holds the Filesystem share listeners and the tokens of the
+        // shares they serve (change `add-filesystem-service`, design D3 and
+        // D7), so the flag reaches it the same way: it rereads its committed
+        // folders and flag and closes what the new list drops.
+        if service == Service::Filesystem {
+            self.signal_filesystem_local_owner();
+        }
     }
 
     /// Start `service`'s worker from its saved setup, as the startup step
@@ -155,9 +162,10 @@ impl App {
                     );
                 }
             }
-            // Filesystem has no worker yet (change `add-filesystem-service`,
-            // design D13): enabling it starts nothing.
-            Service::Filesystem => {}
+            // Filesystem has no server and no credential: enabling it reads its
+            // folders again, under a generation that discards the read the
+            // toggle turned off (change `add-filesystem-service`, design D3).
+            Service::Filesystem => self.start_filesystem_folder_read(),
         }
     }
 
@@ -198,9 +206,10 @@ impl App {
                 self.opds_runtime.remove_setup();
                 self.opds_runtime.gate.state = ServiceState::Disabled;
             }
-            // Filesystem holds no worker and no credential, so stopping it
-            // changes nothing yet (change `add-filesystem-service`, design D13).
-            Service::Filesystem => {}
+            // Filesystem holds no worker and no credential: stopping it refuses
+            // the folder read in flight and reports Disabled, keeping the
+            // folder list (change `add-filesystem-service`, design D3).
+            Service::Filesystem => self.filesystem_runtime.stop(),
         }
     }
 

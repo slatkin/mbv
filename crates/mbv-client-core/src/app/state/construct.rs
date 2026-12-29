@@ -89,6 +89,16 @@ impl App {
             subsonic_folder_load: Box::new(
                 crate::app::dispatch::session::service_startup::start_subsonic_folder_load,
             ),
+            filesystem_setup_signal: Box::new(|revision| {
+                mbv_remote_player::signal_local_daemon_service_setup(
+                    mbv_queue::ServiceKind::Filesystem,
+                    revision,
+                )
+                .map_err(|error| error.to_string())
+            }),
+            filesystem_folder_read: Box::new(
+                crate::app::dispatch::session::service_startup::start_filesystem_folder_read,
+            ),
             opds_setup_validation: Box::new(
                 crate::app::dispatch::session::service_startup::start_opds_setup,
             ),
@@ -117,6 +127,7 @@ impl App {
             snapcast_runtime: init.snapcast_runtime,
             subsonic_runtime: init.subsonic_runtime,
             opds_runtime: init.opds_runtime,
+            filesystem_runtime: init.filesystem_runtime,
             setup,
             channels,
             audiobookshelf_libraries: Vec::new(),

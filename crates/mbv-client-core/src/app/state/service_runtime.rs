@@ -4,6 +4,7 @@ use mbv_emby::EmbyClient;
 use mbv_opds::{KosyncStatus, OpdsClient};
 use mbv_snapcast::{Coalesced, PendingRequest, RpcRequests, SnapState, SnapcastSender};
 use mbv_subsonic::{MusicFolder, SubsonicClient};
+use std::path::PathBuf;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 
@@ -86,6 +87,15 @@ impl<T> SetupGate<T> {
     pub(crate) fn begin_setup(&mut self) -> SetupGeneration {
         self.generation = self.generation.next();
         self.state = ServiceState::Connecting;
+        self.generation
+    }
+
+    /// Move the generation on without changing the state, so every completion
+    /// of the attempt it replaces is refused and the Service keeps reporting
+    /// what it last answered. The Filesystem folder reads use it: their state
+    /// follows the folders and is never Connecting.
+    pub(crate) fn advance_generation(&mut self) -> SetupGeneration {
+        self.generation = self.generation.next();
         self.generation
     }
 
@@ -345,6 +355,104 @@ impl std::fmt::Debug for OpdsRuntime {
             .field("kosync", &self.kosync)
             .field("worker", &"<opds fetch seam>")
             .finish()
+    }
+}
+
+/// One added Filesystem folder and whether mbv can read it (change
+/// `add-filesystem-service`, design D3): the path as the configuration saved
+/// it, and the answer of that folder's own `metadata` read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::app) struct FolderStatus {
+    pub(in crate::app) path: PathBuf,
+    pub(in crate::app) readable: bool,
+}
+
+/// The Filesystem Service's state (spec `filesystem-service` *The Filesystem
+/// Service state follows its folders*, design D3): Not configured without a
+/// folder, Disabled while the Service is off, Ready when one or more added
+/// folders can be read, and Unavailable when folders are added and none can
+/// be. The Service has no server and no credential, so it is never Connecting
+/// or Needs authentication.
+#[must_use]
+pub(in crate::app) fn filesystem_state(enabled: bool, folders: &[FolderStatus]) -> ServiceState {
+    if folders.is_empty() {
+        ServiceState::NotConfigured
+    } else if !enabled {
+        ServiceState::Disabled
+    } else if folders.iter().any(|folder| folder.readable) {
+        ServiceState::Ready
+    } else {
+        ServiceState::Unavailable
+    }
+}
+
+/// Runtime-only Filesystem availability and the folder list a read answered
+/// (change `add-filesystem-service`, design D3). Every folder starts unread
+/// until its own `metadata` read lands, and the gate carries the generation
+/// that read was issued under, so a folder list a toggle or a later read
+/// replaced never applies.
+#[derive(Debug)]
+pub(in crate::app) struct FilesystemRuntime {
+    pub(in crate::app) gate: SetupGate<()>,
+    pub(in crate::app) folders: Vec<FolderStatus>,
+}
+
+impl FilesystemRuntime {
+    /// A runtime for the saved `folders`, reporting the state their own answer
+    /// gives before any read: no folder is Not configured, a Service turned off
+    /// Disabled, and folders Unavailable until one is known readable.
+    #[must_use]
+    pub fn new(folders: Vec<PathBuf>, enabled: bool) -> Self {
+        let folders: Vec<FolderStatus> = folders
+            .into_iter()
+            .map(|path| FolderStatus {
+                path,
+                readable: false,
+            })
+            .collect();
+        let mut gate = SetupGate::new(false);
+        gate.state = filesystem_state(enabled, &folders);
+        Self { gate, folders }
+    }
+
+    #[must_use]
+    pub fn accepts(&self, generation: SetupGeneration) -> bool {
+        self.gate.accepts(generation)
+    }
+
+    /// Start a folder read under a generation that refuses the answer of the
+    /// read it replaces, and report the state the folders held give a Service
+    /// that is `enabled`. The Service is never Connecting, so the read's own
+    /// answer is what moves it: folders that are not known readable yet report
+    /// Unavailable.
+    pub(in crate::app) fn begin_read(&mut self, enabled: bool) -> SetupGeneration {
+        let generation = self.gate.advance_generation();
+        self.gate.state = filesystem_state(enabled, &self.folders);
+        generation
+    }
+
+    /// Store a read's answer once its generation still holds, and report the
+    /// state the folders now give. A superseded read applies nothing.
+    pub(in crate::app) fn apply_read(
+        &mut self,
+        generation: SetupGeneration,
+        folders: Vec<FolderStatus>,
+        enabled: bool,
+    ) -> bool {
+        if !self.accepts(generation) {
+            return false;
+        }
+        self.folders = folders;
+        self.gate.state = filesystem_state(enabled, &self.folders);
+        true
+    }
+
+    /// Stop the runtime: refuse every read in flight and report the state the
+    /// folders give a Service that is off. The folder list stays, so turning the
+    /// Service back on reads the same folders.
+    pub(in crate::app) fn stop(&mut self) {
+        self.gate.advance_generation();
+        self.gate.state = filesystem_state(false, &self.folders);
     }
 }
 

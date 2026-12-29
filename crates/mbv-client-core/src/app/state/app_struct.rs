@@ -9,7 +9,8 @@ use crate::app::state::playback::{
 use crate::app::state::queue_owner::QueueEpoch;
 use crate::app::state::queue_view::QueueView;
 use crate::app::state::service_runtime::{
-    AudiobookshelfRuntime, EmbyRuntime, OpdsRuntime, SnapcastRuntime, SubsonicRuntime,
+    AudiobookshelfRuntime, EmbyRuntime, FilesystemRuntime, OpdsRuntime, SnapcastRuntime,
+    SubsonicRuntime,
 };
 use crate::app::state::window_video::WindowVideoState;
 use indexmap::IndexMap;
@@ -58,6 +59,9 @@ pub struct App {
     /// server (change `add-opds-ebook-reader`, design D3). It holds no queue
     /// coupling: the catalog is a reading destination, not a playback one.
     pub(in crate::app) opds_runtime: OpdsRuntime,
+    /// The Filesystem Service's availability and its folder read states
+    /// (change `add-filesystem-service`, design D3).
+    pub(in crate::app) filesystem_runtime: FilesystemRuntime,
     /// The Subsonic Music cache (design D2 of `add-subsonic-service`): the
     /// folder listings of the collection selector and the album listings the
     /// reads map. Cleared on a setup replacement or a removal.
@@ -704,6 +708,10 @@ pub struct App {
     /// test installs its own recording closure, so no test touches a real
     /// socket.
     pub(in crate::app) subsonic_setup_signal: Box<dyn Fn(u64) -> Result<(), String> + Send>,
+    /// The Filesystem enabled flag's local-Owner signal seam (change
+    /// `add-filesystem-service`, task 7.2), shaped as the Subsonic setup signal
+    /// is; a test installs a recording closure.
+    pub(in crate::app) filesystem_setup_signal: Box<dyn Fn(u64) -> Result<(), String> + Send>,
     /// The Subsonic setup validation seam (change `add-subsonic-service`, task
     /// 8.3), whose shape is [`SubsonicSetupValidation`]: a submit validates the
     /// typed values off the core thread, so no test opens a real connection.
@@ -717,6 +725,11 @@ pub struct App {
     /// path that reaches Ready lists the committed setup's Music folders off
     /// the core thread, and a test answers them without a request.
     pub(in crate::app) subsonic_folder_load: crate::app::state::service_setup::SubsonicFolderLoad,
+    /// The Filesystem folder read seam (change `add-filesystem-service`, design
+    /// D3), whose shape is
+    /// [`FilesystemFolderRead`](crate::app::state::service_setup::FilesystemFolderRead).
+    pub(in crate::app) filesystem_folder_read:
+        crate::app::state::service_setup::FilesystemFolderRead,
     /// The OPDS setup validation seam (change `add-opds-ebook-reader`, task
     /// 5.1), whose shape is [`OpdsSetupValidation`]: a submit validates the
     /// typed values off the core thread, so no test opens a real connection.

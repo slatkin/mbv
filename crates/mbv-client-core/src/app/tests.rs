@@ -36,6 +36,8 @@ mod emby_layout;
 #[cfg(test)]
 mod feeds;
 #[cfg(test)]
+mod filesystem_startup;
+#[cfg(test)]
 mod find_in_library;
 #[cfg(test)]
 mod followed_owner;

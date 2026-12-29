@@ -1,5 +1,6 @@
 mod audiobookshelf;
 mod emby;
+mod filesystem;
 mod opds;
 mod snapcast;
 mod subsonic;
@@ -27,6 +28,9 @@ pub(in crate::app) use self::emby::{
     start, start_account_name, start_emby_saved_credential_test, start_emby_setup_test,
     start_saved_credential_setup, start_setup, startup_status,
 };
+pub(in crate::app) use self::filesystem::{
+    FilesystemFolderCompletion, FilesystemFolderReceiver, start_filesystem_folder_read,
+};
 pub(in crate::app) use self::opds::{
     OpdsSetupCompletion, OpdsSetupRequest, OpdsSetupTestCompletion, OpdsStartupCompletion,
     OpdsStartupReceiver, OpdsValidatedCandidate, classify_opds_failure, start_opds_setup,
@@ -45,19 +49,25 @@ pub(in crate::app) use self::subsonic::{
 use mbv_config::Service;
 
 /// Initial routing uses only validated setup, the `[services]` flags, and local
-/// feed subscriptions (change `per-source-settings-pages`, design D4; spec
-/// `gui-settings-screen` *The screen opens at Services when nothing is set
-/// up*). A configured Remote Service the user turned off asks for nothing, and
-/// a disabled Feeds Service asks for nothing whatever subscriptions it still
-/// holds, so the screen opens at the Services group's first page. Legacy `[server]` data is
-/// intentionally not consulted.
+/// feed subscriptions and Filesystem folders (change `per-source-settings-pages`,
+/// design D4; spec `gui-settings-screen` *The screen opens at Services when
+/// nothing is set up*, spec `service-independent-startup` *Empty setup opens
+/// Services settings*). A configured Remote Service the user turned off asks for
+/// nothing, a disabled Feeds Service asks for nothing whatever subscriptions it
+/// still holds, and a disabled Filesystem Service asks for nothing whatever
+/// folders it still holds, so the screen opens at the Services group's first
+/// page. Legacy `[server]` data is intentionally not consulted.
 pub(in crate::app) fn should_open_services(config: &crate::app::config::Config) -> bool {
     let remote_enabled = (config.emby_setup.is_some() && config.service_enabled(Service::Emby))
         || (config.audiobookshelf_setup.is_some()
             && config.service_enabled(Service::Audiobookshelf))
         || (config.subsonic_setup.is_some() && config.service_enabled(Service::Subsonic))
         || (config.opds_setup.is_some() && config.service_enabled(Service::Opds));
-    !remote_enabled && (!config.service_enabled(Service::Feeds) || config.feeds.is_empty())
+    let filesystem_has_content =
+        config.service_enabled(Service::Filesystem) && !config.filesystem.folders.is_empty();
+    !remote_enabled
+        && (!config.service_enabled(Service::Feeds) || config.feeds.is_empty())
+        && !filesystem_has_content
 }
 
 #[cfg(test)]
@@ -159,6 +169,26 @@ mod tests {
         assert!(!should_open_services(&config));
 
         config.set_service_enabled(Service::Feeds, false);
+        assert!(should_open_services(&config));
+    }
+
+    /// Contract (spec `service-independent-startup` *Empty setup opens Services
+    /// settings*, scenario *Only Filesystem folders are set up*; change
+    /// `add-filesystem-service` task 7.2, design D3): an enabled Filesystem
+    /// Service with a folder is content, so the launch keeps its ordinary
+    /// navigation; a disabled one asks for nothing whatever folders it holds,
+    /// and one with no folder asks for nothing either.
+    #[test]
+    fn filesystem_counts_only_while_it_is_enabled_and_has_a_folder() {
+        let mut config = crate::app::config::Config::default();
+        config.filesystem.folders = vec![std::path::PathBuf::from("/music")];
+        assert!(!should_open_services(&config));
+
+        config.set_service_enabled(Service::Filesystem, false);
+        assert!(should_open_services(&config));
+
+        config.set_service_enabled(Service::Filesystem, true);
+        config.filesystem.folders.clear();
         assert!(should_open_services(&config));
     }
 }
