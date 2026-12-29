@@ -155,6 +155,9 @@ impl App {
                     );
                 }
             }
+            // Filesystem has no worker yet (change `add-filesystem-service`,
+            // design D13): enabling it starts nothing.
+            Service::Filesystem => {}
         }
     }
 
@@ -195,6 +198,9 @@ impl App {
                 self.opds_runtime.remove_setup();
                 self.opds_runtime.gate.state = ServiceState::Disabled;
             }
+            // Filesystem holds no worker and no credential, so stopping it
+            // changes nothing yet (change `add-filesystem-service`, design D13).
+            Service::Filesystem => {}
         }
     }
 
@@ -229,6 +235,7 @@ const fn service_name(service: Service) -> &'static str {
         Service::Emby => "Emby",
         Service::Audiobookshelf => "Audiobookshelf",
         Service::Subsonic => "Subsonic",
+        Service::Filesystem => "Filesystem",
         Service::Opds => "OPDS",
         Service::Feeds => "Feeds",
         Service::Snapcast => "Snapcast",

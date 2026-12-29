@@ -1,8 +1,8 @@
 //! The per-Service setup sections: `[server]`, `[audiobookshelf]`,
 //! `[subsonic]`, `[snapcast]`, and the `[services]` enabled flags.
 use crate::{
-    AudiobookshelfSetup, EmbySetup, Mixer, OpdsSetup, Player, Service, ServicesEnabled,
-    SnapcastSetup, SubsonicMusicSettings, SubsonicSetup,
+    AudiobookshelfSetup, EmbySetup, FilesystemMusicSettings, FilesystemSettings, Mixer, OpdsSetup,
+    Player, Service, ServicesEnabled, SnapcastSetup, SubsonicMusicSettings, SubsonicSetup,
 };
 
 /// Parse `[services]` (change `per-source-settings-pages`, design D2): one
@@ -113,29 +113,104 @@ pub(super) fn parse_subsonic_music_section(
     let music = subsonic.and_then(|section| section.get("music"));
     let mut settings = SubsonicMusicSettings::default();
     if let Some(levels) = music.and_then(|section| section.get("levels")) {
-        settings.levels = subsonic_levels(levels);
+        let named = named_music_levels(levels);
+        if music_levels_supported(&named) {
+            settings.levels = named;
+        } else {
+            tracing::warn!(
+                name: "config.subsonic.levels",
+                target: "config",
+                levels = %named.join(", "),
+                "unsupported [subsonic.music] levels; using groups, then albums"
+            );
+        }
     }
-    if let Some(aggregate_libraries) = music
-        .and_then(|section| section.get("aggregate_libraries"))
-        .and_then(toml::Value::as_bool)
-    {
-        settings.aggregate_libraries = aggregate_libraries;
-    }
-    if let Some(aggregate_name) = music
-        .and_then(|section| section.get("aggregate_name"))
-        .and_then(toml::Value::as_str)
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-    {
-        settings.aggregate_name = aggregate_name.to_string();
+    settings.aggregate_libraries =
+        music_aggregate_libraries(music).unwrap_or(settings.aggregate_libraries);
+    if let Some(aggregate_name) = music_aggregate_name(music) {
+        settings.aggregate_name = aggregate_name;
     }
     settings
 }
 
-/// The levels `[subsonic.music]` may name (design D6). Any other value logs one
-/// warning and means the default.
-fn subsonic_levels(levels: &toml::Value) -> Vec<String> {
-    let named: Vec<String> = levels
+/// Parse `[filesystem]` (change `add-filesystem-service`, design D2): the
+/// folders in the order the user added them, the revision raised once for each
+/// folder add or remove, and the `[filesystem.music]` settings. A relative path
+/// or an entry that is not text is logged by name and skipped. An absent table
+/// is no folder at revision 0.
+pub(super) fn parse_filesystem_section(filesystem: Option<&toml::Value>) -> FilesystemSettings {
+    let mut settings = FilesystemSettings {
+        folders: Vec::new(),
+        revision: filesystem
+            .and_then(|section| section.get("revision"))
+            .and_then(toml::Value::as_integer)
+            .and_then(|revision| u64::try_from(revision).ok())
+            .unwrap_or_default(),
+        music: parse_filesystem_music_section(filesystem),
+    };
+    let Some(folders) = filesystem
+        .and_then(|section| section.get("folders"))
+        .and_then(toml::Value::as_array)
+    else {
+        return settings;
+    };
+    for entry in folders {
+        let Some(folder) = entry.as_str() else {
+            tracing::warn!(
+                name: "config.filesystem.folders",
+                target: "config",
+                entry = %entry,
+                "skipping a [filesystem] folder that is not text"
+            );
+            continue;
+        };
+        let path = std::path::Path::new(folder);
+        if !path.is_absolute() {
+            tracing::warn!(
+                name: "config.filesystem.folders",
+                target: "config",
+                folder = %folder,
+                "skipping a [filesystem] folder that is not an absolute path"
+            );
+            continue;
+        }
+        settings.folders.push(path.to_path_buf());
+    }
+    settings
+}
+
+/// Parse `[filesystem.music]` (change `add-filesystem-service`, design D2) with
+/// the `[subsonic.music]` rules: `levels` accepts only `["album"]` and
+/// `["group", "album"]`; `aggregate_libraries` defaults to on and
+/// `aggregate_name` to `Filesystem`.
+fn parse_filesystem_music_section(filesystem: Option<&toml::Value>) -> FilesystemMusicSettings {
+    let music = filesystem.and_then(|section| section.get("music"));
+    let mut settings = FilesystemMusicSettings::default();
+    if let Some(levels) = music.and_then(|section| section.get("levels")) {
+        let named = named_music_levels(levels);
+        if music_levels_supported(&named) {
+            settings.levels = named;
+        } else {
+            tracing::warn!(
+                name: "config.filesystem.levels",
+                target: "config",
+                levels = %named.join(", "),
+                "unsupported [filesystem.music] levels; using groups, then albums"
+            );
+        }
+    }
+    settings.aggregate_libraries =
+        music_aggregate_libraries(music).unwrap_or(settings.aggregate_libraries);
+    if let Some(aggregate_name) = music_aggregate_name(music) {
+        settings.aggregate_name = aggregate_name;
+    }
+    settings
+}
+
+/// The text entries a `[...music] levels` list names, in order. An entry that
+/// is not text is dropped.
+fn named_music_levels(levels: &toml::Value) -> Vec<String> {
+    levels
         .as_array()
         .map(|array| {
             array
@@ -144,22 +219,35 @@ fn subsonic_levels(levels: &toml::Value) -> Vec<String> {
                 .map(String::from)
                 .collect()
         })
-        .unwrap_or_default();
-    let album_only = matches!(named.as_slice(), [only] if only == "album");
-    let group_and_album = matches!(
-        named.as_slice(),
-        [group, album] if group == "group" && album == "album"
-    );
-    if album_only || group_and_album {
-        return named;
-    }
-    tracing::warn!(
-        name: "config.subsonic.levels",
-        target: "config",
-        levels = %named.join(", "),
-        "unsupported [subsonic.music] levels; using groups, then albums"
-    );
-    SubsonicMusicSettings::default().levels
+        .unwrap_or_default()
+}
+
+/// The levels lists a `[...music]` table may name (change `add-subsonic-service`,
+/// design D6): `["album"]` and `["group", "album"]`. Every other list means the
+/// default, and its parser logs the warning that names it.
+fn music_levels_supported(named: &[String]) -> bool {
+    let album_only = matches!(named, [only] if only == "album");
+    let group_and_album = matches!(named, [group, album] if group == "group" && album == "album");
+    album_only || group_and_album
+}
+
+/// The `[...music] aggregate_libraries` flag, or `None` when the table names
+/// none this build can read.
+fn music_aggregate_libraries(music: Option<&toml::Value>) -> Option<bool> {
+    music
+        .and_then(|section| section.get("aggregate_libraries"))
+        .and_then(toml::Value::as_bool)
+}
+
+/// The `[...music] aggregate_name` label, trimmed, or `None` when the table
+/// names none this build can read.
+fn music_aggregate_name(music: Option<&toml::Value>) -> Option<String> {
+    music
+        .and_then(|section| section.get("aggregate_name"))
+        .and_then(toml::Value::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(String::from)
 }
 
 /// Parse `[snapcast]` (change `add-snapcast-service`, design D7): an

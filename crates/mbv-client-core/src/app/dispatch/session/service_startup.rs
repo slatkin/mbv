@@ -111,7 +111,9 @@ mod tests {
                     "alice",
                 ));
             }
-            Service::Feeds | Service::Snapcast => {}
+            // Feeds and Snapcast hold no remote setup, and Filesystem's setup is
+            // its folders (change `add-filesystem-service`, design D2).
+            Service::Feeds | Service::Snapcast | Service::Filesystem => {}
         }
         config.set_service_enabled(service, enabled);
         config
