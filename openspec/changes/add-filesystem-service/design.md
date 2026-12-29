@@ -220,7 +220,9 @@ One function, `mbv_filesystem::play_target(item, this_machine) -> Option<PlayTar
   block every other request while one player is paused or slow. FFmpeg opens the new connection of a
   seek before it closes the old one, so such a seek would hang. Each request is handled
   by one function that matches exactly `GET` or `HEAD` and the path `/fs/<32 hex>`. Every other
-  method or path is 404. A known token opens the file at that time, answers `Content-Type` from
+  method or path is 404. At request time the stored path must canonicalize to itself and still be a
+  regular audio file, so a file or folder replaced by a symlink after its share answers 404 like an
+  unknown token. A known token opens the file at that time, answers `Content-Type` from
   `audio_content_type`, `Accept-Ranges: bytes`, and the body. A `Range` header with one range
   (`bytes=a-b`, `bytes=a-`, `bytes=-n`) answers 206 with `Content-Range`. An unsatisfiable range
   answers 416. A multi-range request is answered as a full 200. The handler never builds a path from

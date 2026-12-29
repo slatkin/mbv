@@ -64,6 +64,22 @@ fn a_second_request_is_answered_while_the_first_body_is_unread() {
     assert_eq!(answer.body, track);
 }
 
+/// Contract: spec `filesystem-playback` *The share listener serves only the
+/// bytes of shared tracks* — a file replaced by a symlink after its share
+/// answers 404, never the bytes of the file outside its folder (row 5.3, design
+/// D7).
+#[test]
+fn a_track_replaced_by_a_symlink_answers_404() {
+    let root = scratch::dir("a_track_replaced_by_a_symlink_answers_404");
+    let library = scratch::files(&root, 1024);
+    let mut registry = ShareRegistry::new(vec![library.clone()], true);
+    let listener = scratch::listen(&mut registry, &library);
+    scratch::replace_track_with_link(&root, &library);
+    let answer = listener.get(listener.path());
+    assert_eq!(answer.status, 404);
+    assert!(answer.body.is_empty(), "not found sends no body bytes");
+}
+
 /// Contract: design D7 — a body of 32768 bytes or more goes out with a
 /// `Content-Length` rather than chunked, because each file answer raises
 /// `tiny_http`'s chunked threshold (row 5.3).

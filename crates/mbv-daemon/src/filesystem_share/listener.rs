@@ -7,14 +7,14 @@
 //! registry's map turns that into the file the Owner shared.
 
 use std::collections::HashMap;
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 
-use mbv_filesystem::audio_content_type;
+use mbv_filesystem::{audio_content_type, is_audio};
 use tiny_http::{Header, Method, Request, Response, ResponseBox, Server, StatusCode};
 
 use super::SharedFile;
@@ -185,12 +185,22 @@ fn answer_of(request: &Request, tokens: &Tokens) -> Answered {
 }
 
 /// The shared file a request names, `None` when it names no token of this
-/// registry, another method, or a file that no longer opens (design D7).
+/// registry, another method, or a file that no longer opens at the path its
+/// share named (design D7).
 fn served(request: &Request, tokens: &Tokens) -> Option<Served> {
     if !matches!(request.method(), Method::Get | Method::Head) {
         return None;
     }
     let path = tokens.path_of(token_of(request.url())?)?;
+    // A file or folder replaced by a symlink after the share resolves to a path
+    // of its own, so it answers not found rather than serving bytes from outside
+    // every saved folder (design D7).
+    let unchanged = fs::canonicalize(&path).is_ok_and(|current| current == path);
+    let audio_file =
+        fs::metadata(&path).is_ok_and(|metadata| metadata.is_file()) && is_audio(&path);
+    if !unchanged || !audio_file {
+        return None;
+    }
     let file = File::open(&path).ok()?;
     let length = file.metadata().ok()?.len();
     let wanted = wanted(range_header(request), length);

@@ -18,8 +18,8 @@ use mbv_daemon::{ShareRegistry, ShareTrack};
 /// The audio track a case may share, relative to its library.
 pub const TRACK_PATH: &str = "Artist/Album/01 - Track.flac";
 
-/// The file beside the library folder that the climbing and symlink cases aim
-/// at.
+/// The file beside the library folder that the climbing, symlink, and
+/// replacement cases aim at.
 pub const OUTSIDE_FILE: &str = "outside.flac";
 
 /// The symlink inside the library that resolves to [`OUTSIDE_FILE`].
@@ -54,6 +54,16 @@ pub fn files(root: &Path, track_len: usize) -> PathBuf {
     let outside = write(root, OUTSIDE_FILE, b"");
     symlink(outside, library.join(ESCAPING_LINK)).expect("link out of the library");
     library
+}
+
+/// Replace the case's shared track with a symlink to an audio file beside the
+/// library, so serving its token would send bytes from outside every saved
+/// folder.
+pub fn replace_track_with_link(root: &Path, library: &Path) {
+    let outside = write(root, OUTSIDE_FILE, &ramp(1024));
+    let track = library.join(TRACK_PATH);
+    fs::remove_file(&track).expect("remove the shared track");
+    symlink(outside, &track).expect("link the track out of the library");
 }
 
 /// Another library folder named `name` beside the case's library, holding one
