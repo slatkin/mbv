@@ -3644,6 +3644,7 @@ name = "mbv-filesystem"
 version = "0.35.0"
 dependencies = [
  "lofty",
+ "mbv-music-model",
  "md-5",
  "rstest",
  "tracing",

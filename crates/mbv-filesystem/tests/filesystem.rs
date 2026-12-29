@@ -9,6 +9,7 @@ mod filesystem {
     mod fixtures;
     mod folder;
     mod machine;
+    mod music;
     mod scratch;
     mod track;
 }
