@@ -3645,6 +3645,8 @@ version = "0.35.0"
 dependencies = [
  "lofty",
  "md-5",
+ "rstest",
+ "tracing",
 ]
 
 [[package]]

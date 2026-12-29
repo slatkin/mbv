@@ -5,7 +5,10 @@
 
 mod filesystem {
     mod audio;
+    mod cover;
+    mod fixtures;
     mod folder;
     mod machine;
     mod scratch;
+    mod track;
 }

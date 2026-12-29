@@ -2,19 +2,26 @@
 //!
 //! This crate is the one seam that touches a library folder, so the daemon and
 //! every Client share a single read contract. `folder` lists one directory,
-//! `audio` classifies a path by its extension alone, and `machine` names this
+//! `audio` classifies a path by its extension alone, `track` reads a file's
+//! facts, `cover` names an album's cover image, and `machine` names this
 //! machine. It carries no Client, ctrl, or daemon dependency.
 
 mod audio;
+mod cover;
 mod error;
 mod folder;
 mod machine;
+mod track;
 
 #[doc(inline)]
 pub use audio::{audio_content_type, is_audio};
+#[doc(inline)]
+pub use cover::{Cover, album_cover};
 #[doc(inline)]
 pub use error::FilesystemError;
 #[doc(inline)]
 pub use folder::{Entry, list_folder};
 #[doc(inline)]
 pub use machine::{MachineId, machine_id_from, this_machine};
+#[doc(inline)]
+pub use track::{TrackFacts, read_track};
