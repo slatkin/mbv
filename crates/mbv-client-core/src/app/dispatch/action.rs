@@ -25,6 +25,7 @@ use crate::app::input::resolver::KeyChord;
 use mbv_ctrl::Direction;
 use mbv_ctrl::player::PlayerCommand;
 use mbv_queue::{NamedQueueId, QueueSlotId};
+use mbv_ui_model::playback::QueueLink;
 use mbv_ui_msg::{QueueMove, TrackChipKind};
 
 /// A UI command: the seam between key-event translation (`input.rs`) and
@@ -649,7 +650,7 @@ impl App {
         // the QueueView's queue exactly.
         let owner_can_admit_audiobookshelf =
             self.shown_queue_owner_player().can_admit_audiobookshelf();
-        let eligible: Vec<_> = all_slots
+        let mut eligible: Vec<_> = all_slots
             .into_iter()
             .filter(|slot| {
                 slot.item.admissible_for_owner_with_audiobookshelf(
@@ -679,6 +680,18 @@ impl App {
                     .count()
                     .min(eligible.len().saturating_sub(1))
             });
+        // A replacement that leaves for another Player owner carries this
+        // machine's Filesystem tracks only in their shared form, so the share
+        // step runs before the Queue credentials and refuses to send anything
+        // when it fails (change `add-filesystem-service`, design D10).
+        let link = self.playing_queue_link();
+        if link != QueueLink::Local
+            && self
+                .share_filesystem_slot_items(eligible.iter_mut().map(|slot| &mut slot.item), link)
+                .is_err()
+        {
+            return;
+        }
         // This replacement does not pass `App::queue_op`, so it names its own
         // Queue credentials: the owner drops the ones it held.
         let credentials = if self

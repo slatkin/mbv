@@ -42,6 +42,8 @@ mod filesystem_find_in_library;
 #[cfg(test)]
 mod filesystem_folders;
 #[cfg(test)]
+mod filesystem_share;
+#[cfg(test)]
 mod filesystem_startup;
 #[cfg(test)]
 mod find_in_library;

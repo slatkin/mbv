@@ -9,7 +9,8 @@
 
 use super::{App, QueueLink, QueueTarget, ToastSeverity};
 use mbv_ctrl::player::PlayerEvent;
-use mbv_ctrl::{QueueOpId, UnifiedQueueStateData};
+use mbv_ctrl::{FilesystemShareRejection, QueueOpId, UnifiedQueueStateData};
+use mbv_queue::FilesystemShare;
 use std::time::{Duration, Instant};
 
 /// Whether an edit sent through [`App::send_queue_edit`] reached the
@@ -26,6 +27,38 @@ pub(in crate::app) enum QueueOpEdit {
 /// How long `await_queue_op` waits for the owner's answer before reporting
 /// the owner did not respond and leaving the edit unapplied (design D6).
 pub(in crate::app) const QUEUE_OP_ANSWER_BOUND: Duration = Duration::from_millis(250);
+
+/// The Filesystem track a local Owner refused to share, and the rule it
+/// breaks (change `add-filesystem-service`, design D8).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::app) struct ShareRefusal {
+    pub(in crate::app) library: String,
+    pub(in crate::app) path: String,
+    pub(in crate::app) reason: FilesystemShareRejection,
+}
+
+/// The answer [`App::pump_owner_answer`] waits for on its link: one owner
+/// request of the two the Client correlates by an id it minted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::app) enum AnswerWait {
+    /// The owner's own answer to queue operation `op`.
+    QueueOp(QueueOpId),
+    /// The local Owner's answer to Filesystem share request `op`.
+    Share(u64),
+}
+
+/// What [`App::pump_owner_answer`] ended on.
+pub(in crate::app) enum PumpedAnswer {
+    /// The awaited queue operation reached the owner's queue.
+    Applied,
+    /// The local Owner shared every track of the awaited request.
+    Shared(Vec<FilesystemShare>),
+    /// The awaited request was refused: the refused track of a share request,
+    /// or `None` for a refused queue operation, whose pump reports it.
+    Refused(Option<ShareRefusal>),
+    /// No answer arrived within the bound, or the link closed first.
+    NoAnswer,
+}
 
 impl App {
     /// Send a whole-queue replacement to the Player owner `target` names as an
@@ -100,11 +133,22 @@ impl App {
     /// gets its Queue credentials here (design D7 of `mbvd-queue-credentials`).
     /// The one replacement that does not pass here, the cold start of a queue
     /// play, attaches its own.
+    ///
+    /// A Replace or an Append that leaves for an owner other than the local
+    /// Owner gets the shares of its Filesystem tracks first, and sends nothing
+    /// when one cannot be shared (change `add-filesystem-service`, design D10).
     pub(in crate::app) fn queue_op(
         &mut self,
         target: QueueTarget,
         mut operation: mbv_remote_player::QueueOp,
     ) -> QueueOpEdit {
+        if target.link != QueueLink::Local
+            && self
+                .share_filesystem_items(&mut operation, target.link)
+                .is_err()
+        {
+            return QueueOpEdit::NotApplied;
+        }
         if self
             .queue_link(target.link)
             .0
@@ -153,18 +197,28 @@ impl App {
         id: QueueOpId,
         bound: Duration,
     ) -> bool {
-        self.pump_queue_op_answer(link, id, bound)
+        matches!(
+            self.pump_owner_answer(link, AnswerWait::QueueOp(id), bound),
+            PumpedAnswer::Applied
+        )
     }
 
-    /// Pump `link`'s link receiver until `QueueOpResult{op: id}` or `bound`.
-    /// Adopted inline: `UnifiedQueueUpdated`, the local link's Named-queue
-    /// traffic, and the matching `Applied`. The new-queue control's answer is
-    /// routed to its own request when it is the foreign op that arrives first
-    /// (design D8 of `gui-named-queues`). Deferred to the next tick's
-    /// source-link drain: every other event. Returns whether the matching
-    /// answer was `Applied`; a late or unmatched `Applied` is adopted as a
-    /// background snapshot, a late `Rejected` reports nothing more.
-    fn pump_queue_op_answer(&mut self, link: QueueLink, id: QueueOpId, bound: Duration) -> bool {
+    /// Pump `link`'s link receiver until `wait` answers or `bound`. Adopted
+    /// inline: `UnifiedQueueUpdated`, the local link's Named-queue traffic, and
+    /// the awaited answer. The new-queue control's answer is routed to its own
+    /// request when it is the foreign op that arrives first (design D8 of
+    /// `gui-named-queues`). Deferred to the next tick's source-link drain:
+    /// every other event. A queue operation's refusal and timeout are reported
+    /// here, its late or unmatched `Applied` is adopted as a background
+    /// snapshot, and a late `Rejected` reports nothing more. A share request
+    /// reports nothing here: its caller names the track the local Owner refused
+    /// (change `add-filesystem-service`, design D10).
+    pub(in crate::app) fn pump_owner_answer(
+        &mut self,
+        link: QueueLink,
+        wait: AnswerWait,
+        bound: Duration,
+    ) -> PumpedAnswer {
         let deferred_home = link == QueueLink::Local && self.suspended_local.is_some();
         let deadline = Instant::now() + bound;
         loop {
@@ -174,16 +228,37 @@ impl App {
                 Ok(PlayerEvent::UnifiedQueueUpdated(snapshot)) => {
                     self.adopt_queue_op_snapshot(link, &snapshot, false);
                 }
-                Ok(PlayerEvent::QueueOpResult { op, outcome }) if op == id => match outcome {
-                    mbv_ctrl::QueueOpOutcome::Applied(snapshot) => {
-                        self.adopt_queue_op_snapshot(link, &snapshot, true);
-                        return true;
+                Ok(PlayerEvent::QueueOpResult { op, outcome })
+                    if wait == AnswerWait::QueueOp(op) =>
+                {
+                    match outcome {
+                        mbv_ctrl::QueueOpOutcome::Applied(snapshot) => {
+                            self.adopt_queue_op_snapshot(link, &snapshot, true);
+                            return PumpedAnswer::Applied;
+                        }
+                        mbv_ctrl::QueueOpOutcome::Rejected(reason) => {
+                            self.flash(reason, ToastSeverity::Error);
+                            return PumpedAnswer::Refused(None);
+                        }
                     }
-                    mbv_ctrl::QueueOpOutcome::Rejected(reason) => {
-                        self.flash(reason, ToastSeverity::Error);
-                        return false;
-                    }
-                },
+                }
+                Ok(PlayerEvent::FilesystemTracksShared { op, shares })
+                    if wait == AnswerWait::Share(op) =>
+                {
+                    return PumpedAnswer::Shared(shares);
+                }
+                Ok(PlayerEvent::FilesystemShareRejected {
+                    op,
+                    library,
+                    path,
+                    reason,
+                }) if wait == AnswerWait::Share(op) => {
+                    return PumpedAnswer::Refused(Some(ShareRefusal {
+                        library,
+                        path,
+                        reason,
+                    }));
+                }
                 Ok(PlayerEvent::QueueOpResult { op, outcome }) => {
                     let _ = self.route_queue_op_answer(link, op, outcome);
                 }
@@ -205,14 +280,19 @@ impl App {
                     }
                 }
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                    self.flash(
-                        "Playback owner did not respond to the queue edit".to_string(),
-                        ToastSeverity::Error,
-                    );
-                    return false;
+                    // A share request reports its own timeout with the track
+                    // that could not be shared (design D10 of
+                    // `add-filesystem-service`).
+                    if matches!(wait, AnswerWait::QueueOp(_)) {
+                        self.flash(
+                            "Playback owner did not respond to the queue edit".to_string(),
+                            ToastSeverity::Error,
+                        );
+                    }
+                    return PumpedAnswer::NoAnswer;
                 }
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                    return false;
+                    return PumpedAnswer::NoAnswer;
                 }
             }
         }
