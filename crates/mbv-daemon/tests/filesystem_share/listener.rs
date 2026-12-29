@@ -31,12 +31,16 @@ fn a_range_request_answers_that_range() {
 
 /// Contract: spec `filesystem-playback` *The share listener serves only the
 /// bytes of shared tracks* — a token the Owner never minted and a path that is
-/// no token both answer 404, with no file bytes (row 5.3, design D7).
+/// no token both answer 404, with no file bytes (row 5.3, design D7). Each case
+/// names its own scratch directory, so the two never build over each other.
 #[rstest]
-#[case("/fs/00000000000000000000000000000000")]
-#[case("/Artist/Album/cover.jpg")]
-fn a_request_that_names_no_token_answers_404(#[case] path: &str) {
-    let root = scratch::dir("a_request_that_names_no_token_answers_404");
+#[case(
+    "/fs/00000000000000000000000000000000",
+    "a_token_the_owner_never_minted_answers_404"
+)]
+#[case("/Artist/Album/cover.jpg", "a_path_that_is_no_token_answers_404")]
+fn a_request_that_names_no_token_answers_404(#[case] path: &str, #[case] name: &str) {
+    let root = scratch::dir(name);
     let library = scratch::files(&root, 0);
     let mut registry = ShareRegistry::new(vec![library.clone()], true);
     let listener = scratch::listen(&mut registry, &library);

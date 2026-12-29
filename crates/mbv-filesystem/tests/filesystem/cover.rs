@@ -97,15 +97,25 @@ fn the_folder_image_wins_over_the_embedded_picture(
 /// Contract (change `add-filesystem-service`, design D1, D4): the loader reads
 /// the `CoverFront` picture first and the first picture otherwise, whatever
 /// order the tag holds them in — a track that tags a back cover first still
-/// answers its front cover.
+/// answers its front cover. Each case names its own scratch directory, so the
+/// two never build over each other.
 #[rstest]
-#[case::cover_front_first(PictureType::CoverFront, true)]
-#[case::the_first_picture_without_a_front_cover(PictureType::CoverBack, false)]
+#[case::cover_front_first(
+    "the_cover_front_picture_answers_wherever_it_sits",
+    PictureType::CoverFront,
+    true
+)]
+#[case::the_first_picture_without_a_front_cover(
+    "the_first_picture_answers_without_a_front_cover",
+    PictureType::CoverBack,
+    false
+)]
 fn the_loader_reads_the_cover_front_picture_first(
+    #[case] name: &str,
     #[case] second: PictureType,
     #[case] front_second: bool,
 ) {
-    let album_dir = scratch::dir("the_loader_reads_the_cover_front_picture_first");
+    let album_dir = scratch::dir(name);
     let track = album_dir.join("01 First Track.wav");
     let (first, last) = if front_second {
         (PictureType::CoverBack, second)

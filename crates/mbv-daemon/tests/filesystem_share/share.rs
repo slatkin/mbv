@@ -184,6 +184,13 @@ fn a_share_logs_its_count_and_address_and_no_token() {
     let root = scratch::dir("a_share_logs_its_count_and_address_and_no_token");
     let library = scratch::files(&root, 0);
     let mut registry = ShareRegistry::new(vec![library.clone()], true);
+    // `tracing` caches a callsite's interest for the whole process. A case that
+    // first logs this event while the capture below is the only subscriber
+    // cached it as uninteresting, and the capture then saw no line. Sharing once
+    // first registers the callsite before the capture installs its subscriber.
+    registry
+        .share(&[scratch::track(&library, TRACK_PATH)], scratch::LOOPBACK)
+        .expect("the folder's track shares before the capture");
     let url_slot = std::cell::RefCell::new(None);
     let lines = mbv_core::applog::test_support::capture_log_lines(|| {
         let shares = registry
