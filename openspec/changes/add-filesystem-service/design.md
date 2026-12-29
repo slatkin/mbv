@@ -12,7 +12,8 @@ The parts that exist now:
   folder-view browse, a `levels` setting, the artist fill from the first five tracks, and per-Service
   aggregation. A Filesystem library uses all of these. Only the data source is new.
 - `mbv_queue::ServiceKind` is `Emby | Audiobookshelf | Subsonic`. `mbv_config::Service` is the
-  `[services]` flag enum with five kinds.
+  `[services]` flag enum with six kinds (`Emby`, `Audiobookshelf`, `Subsonic`, `Opds`, `Feeds`,
+  `Snapcast`).
 - A Client sends queue edits straight to the Player owner it targets. `App::queue_op`
   (`crates/mbv-client-core/src/app/dispatch/queue/queue_op.rs`) attaches Queue credentials when the
   owner advertised `queue-credentials`. The cold start of a queue play
@@ -25,8 +26,8 @@ The parts that exist now:
 - Admission is `daemon_admits` and `missing_service_reason`
   (`crates/mbv-daemon/src/control_queue.rs`). Source preparation is `prepare_source` and
   `prepare_cast_source` in `mbv-player` and the daemon's Cast path.
-- `mbv-gui` depends on `mbv-desktop`, and `mbv-desktop` owns zbus 5.19.0 and tokio for MPRIS and the
-  tray (`ksni` 0.3.9).
+- `mbv-gui` depends on `mbv-desktop`, and `mbv-desktop` owns zbus 6 and tokio for MPRIS and the
+  tray (`ksni` 0.4).
 
 ## Goals / Non-Goals
 
@@ -35,7 +36,7 @@ The parts that exist now:
 - One new data source behind the existing Music flow. No change to Emby or Subsonic behaviour.
 - The share listener can serve nothing but the bytes of tracks that the Owner shared. The code
   structure, not a check at each call, makes any other answer impossible.
-- No new async runtime and no new zbus major.
+- No new async runtime and no second zbus major.
 
 **Non-Goals:**
 
@@ -92,8 +93,8 @@ ServiceKind::Filesystem, library_id }` names a library, so the Service-qualified
 
 ### D2. The Service in configuration
 
-- `mbv_config::Service` gets `Filesystem`, placed after `Subsonic` in `Service::ALL`, so
-  `[services]` writes `filesystem` after `subsonic`.
+- `mbv_config::Service` gets `Filesystem`, placed after `Subsonic` and before `Opds` in
+  `Service::ALL`, so `[services]` writes `filesystem` after `subsonic` and before `opds`.
 - `[filesystem]` holds `folders` (array of text) and `revision` (integer, 0 when absent).
   `[filesystem.music]` holds `levels`, `aggregate_libraries`, and `aggregate_name`, read with the
   same helpers as `[subsonic.music]`. `FilesystemSettings { folders, revision, music }` joins the
@@ -122,9 +123,12 @@ ServiceKind::Filesystem, library_id }` names a library, so the Service-qualified
 
 ### D4. Destinations, browse, and artwork
 
-- `TabSelection` gets `FilesystemLibrary(usize)`, placed after the Subsonic libraries. The panel key
-  is `LibraryKey::Service { service: Filesystem, kind: Music }`. `TabIdentity::ServiceLibrary {
-  kind: Filesystem, library_id }` restores launch state with no new shape.
+- `TabSelection` already uses `TabSelection::Library { service: ServiceKind, index }` ahead of
+  `TabTail { books, feeds }`, so Filesystem joins the tab strip's section list after
+  `ServiceKind::Subsonic` (and before OPDS Books and Feeds) with no new `TabSelection` variant. The
+  panel key is `LibraryKey::Service { service: Filesystem, kind: Music }`.
+  `TabIdentity::ServiceLibrary { kind: Filesystem, library_id }` restores launch state with no new
+  shape.
 - Aggregation: the per-Service Music destination mapping of `add-subsonic-service` D13 gets a
   Filesystem mapping that reads `[filesystem.music]`. No mapping mixes Services.
 - Browse reads run on worker threads in the Client core, like the Subsonic folder calls. The artist
@@ -177,8 +181,10 @@ One function, `mbv_filesystem::play_target(item, this_machine) -> Option<PlayTar
 `PlayTarget::File(abs_path)` when `item.origin == this_machine` and the file can be read,
 `PlayTarget::Url(share.url)` when the item has a share, and `None` otherwise. Every caller uses it:
 
-- `prepare_source` in `mbv-player` gets a Filesystem arm: a file path or the URL, start 0. `None`
-  is a load failure with the item name, which follows the existing failed-load path.
+- `prepare_source` in `mbv-player` gets a Filesystem arm: a file path or the URL, start 0, with
+  `credential_in_url: true` for `PlayTarget::Url` so `PreparedSource::has_sensitive_source()`
+  suppresses mpv log forwarding while a shared track plays. `None` is a load failure with the item
+  name, which follows the existing failed-load path.
 - `daemon_admits` gets a Filesystem input: the item is admissible when `play_target` is `Some` and
   the peer negotiated `filesystem-queue`. The boolean parameters already moved to a params struct in
   `add-subsonic-service` D10; the struct gets one more field.
@@ -198,14 +204,21 @@ One function, `mbv_filesystem::play_target(item, this_machine) -> Option<PlayTar
 
 - State: `tokens: HashMap<Token, SharedFile { abs_path, library }>`, `by_path: HashMap<PathBuf,
   Token>`, `listeners: HashMap<IpAddr, ShareListener>`, and the folder list with the enabled flag of
-  the last `ApplyServiceSetup`.
+  the Filesystem Service. The Local role fills that list and flag from `DaemonStartupContext.config`
+  at Owner start, and each `ApplyServiceSetup` replaces them. The Client sends `ApplyServiceSetup`
+  only after a setup change, never at attach, so a registry that waited for it would refuse every
+  share after an Owner start. The start fill opens no listener.
 - `share(tracks, addr: IpAddr) -> Vec<Result<FilesystemShare, ShareRefusal>>`: each track must be
   inside a current folder (`library` is one of the folders and the canonical path of `library/path`
   starts with the canonical folder path, so `..` and symlinks out of the folder are refused), must be
   a regular file that `is_audio` accepts, and must be readable. A path already shared reuses its
   token. A new token is 16 bytes from `rand::rng()` (the thread-local CSPRNG of `rand` 0.10, already
   a workspace dependency), hex encoded. The first share for `addr` binds its listener.
-- `ShareListener`: `tiny_http::Server::http((addr, 0))` on its own thread. Each request is handled
+- `ShareListener`: `tiny_http::Server::http((addr, 0))` on its own thread. That thread only receives
+  requests and hands each one to its own detached thread, which sends the answer.
+  `Request::respond` writes the full body before it returns, so a body on the listener thread would
+  block every other request while one player is paused or slow. FFmpeg opens the new connection of a
+  seek before it closes the old one, so such a seek would hang. Each request is handled
   by one function that matches exactly `GET` or `HEAD` and the path `/fs/<32 hex>`. Every other
   method or path is 404. A known token opens the file at that time, answers `Content-Type` from
   `audio_content_type`, `Accept-Ranges: bytes`, and the body. A `Range` header with one range
@@ -215,13 +228,19 @@ One function, `mbv_filesystem::play_target(item, this_machine) -> Option<PlayTar
 - `apply(folders, enabled)`: on `ApplyServiceSetup { kind: Filesystem }`, the Owner reads
   `[filesystem]` and the flag, removes the tokens whose library is gone, and, when no folder remains
   or the Service is disabled, removes every token and closes every listener (`Server::unblock`, then
-  join the thread). Owner exit drops the registry and closes all.
+  join the listener thread only). It never joins a thread that sends a body: a paused player can hold
+  that write open with no end, and the join would stop the daemon loop. Owner exit drops the
+  registry and closes all.
 - Logging: a share logs the count and the address, never a token or a URL. A request logs the
-  method, the status, and the byte count, never the path.
+  method, the status, and the byte count, never the path. `mbv_core::applog::UrlPath` also redacts
+  `/fs/<token>` to `/fs/<redacted>`, so existing `mbv-player` load logs, `mbv-daemon` Cast load
+  logs, and `CastLoadedItem` `Debug` output never log a share token.
 
 Dependency: **`tiny_http` 0.12.0**, no features (no TLS). It is the latest stable release (checked
 2026-12-21). It is synchronous and thread-based, which fits *Prefer synchronous code* and keeps
-tokio out of `mbv-daemon`. It does not do ranges itself; the handler above does. Alternatives
+tokio out of `mbv-daemon`. It does not do ranges itself; the handler above does. By default
+it sends a body of 32768 bytes or more as chunked with no `Content-Length`, so each file answer sets
+`with_chunked_threshold(usize::MAX)` and a receiver always learns the size. Alternatives
 considered: `axum` or `hyper`, which need tokio in the Owner (against the tokio edge rule); a
 hand-written HTTP/1.1 parser on `std::net::TcpListener`, which is bespoke protocol code with more
 risk than one small crate.
@@ -252,13 +271,12 @@ parent window, the title, and the options `directory: true`, `modal: true`, then
 `Response` signal on the returned `org.freedesktop.portal.Request` object. Response 0 gives the
 first URI, which is decoded from `file://` with `percent-encoding` (a workspace dependency) to an
 absolute path. Response 1 is `Ok(None)` (cancelled). Any other response, or no portal on the bus, is
-`Err(PortalError)`, which the GUI shows as the failure toast. It uses the crate's existing zbus
-**5.19.0** with its tokio runtime, on a thread off the frame, and sends the result to the core as
+`Err(PortalError)`, which the GUI shows as the failure toast. It uses the zbus 6 that the
+crate already has, with its tokio runtime, on a thread off the frame, and sends the result to the core as
 one message. `PortalError` is a custom domain error type.
 
-Why not `ashpd`: the latest `ashpd`, 0.14.3, needs zbus `^6`, and `ksni` 0.3.9 (the latest) needs
-zbus 5. `ashpd` would put two zbus majors in the GUI. zbus 6.8.0 is the latest zbus; mbv stays on
-5.19.0 for that reason. The portal call is one method and one signal, so a direct proxy is small.
+Why not `ashpd`: the portal call is one method and one signal, so a direct proxy on the zbus that
+the crate already has is small and adds no dependency.
 
 ### D10. Share before send in the Client
 
@@ -266,20 +284,27 @@ One `App` method, `share_filesystem_items(&mut self, op: &mut QueueOp, link) -> 
 ShareFailure>`, runs at the three sites named in the Context, before the Queue credential step,
 when the target link is not the local Owner:
 
-1. Collect the Filesystem items of the Replace or Append that have no share. Return when there are
-   none.
+1. Collect the Filesystem items of the Replace or Append whose `origin` is `this_machine()`, also
+   those that already carry a share. Return when there are none. An item that came back through Take,
+   or that is in a peer's queue, carries an earlier share whose token can be dead and whose address
+   can be wrong for this target. The registry reuses the token of a path that is still shared, so
+   this mints nothing extra. An item of another origin keeps the share it has.
 2. Take the address from the target link: for a TCP endpoint, the IP of the socket's `local_addr()`
    (`mbv-remote-player` exposes `local_ip()` beside `correlation_peer`); for a Unix endpoint, the
    loopback address, because that owner is on this machine but may run as another user.
 3. Send `ShareFilesystemTracks` to the local Owner link and wait with the same bound and pump as
    `await_queue_op`.
-4. Put each share into its item. On a rejection, a missing `filesystem-share` capability, or a
+4. Put each share into its item, in place of any earlier share. On a rejection, a missing `filesystem-share` capability, or a
    timeout, send nothing to the target, flash the failure with the track name, and return.
 
 Cast does not pass here. The Owner's Cast arm uses `play_target`:
 
-- `File(path)`: the Owner shares the track on its own registry with the IP of the Cast
-  connection's `local_addr()` (`mbv-cast` exposes it from its TLS stream).
+- `File(path)`: the Owner shares the track on its own registry with the local IP that routes to the
+  receiver. Because `rust_cast` 0.21 keeps its TLS/TCP stream private inside `CastDevice` and
+  `CastClient` lives on the `!Send` worker thread, the Owner resolves that local IP from
+  `CastOutput.receiver.host` and `port` via an OS route lookup (`UdpSocket::bind` matching the
+  address family, `connect((host, port))`, `local_addr().ip()`, cached on `CastOutput` or computed
+  on `DaemonLoop` with an injectable test seam).
 - `Url(url)`: the track came from another machine (for example, a Client on machine A plays to
   this peer Owner, and this Owner casts). The receiver gets the item's share URL as it is. This
   Owner's registry holds no folder of that machine, so a share here would be refused.
@@ -305,7 +330,7 @@ library route comes from `resolve_route_for_library` with the folder name.
 
 ### D12. Documentation
 
-- `CONTEXT.md`: *Service* lists six kinds. New terms: *Filesystem Service*, *Filesystem library*,
+- `CONTEXT.md`: *Service* lists seven kinds. New terms: *Filesystem Service*, *Filesystem library*,
   and *Shared track* (avoid: local library, local playback, local file, share link). *Owner
   admission* and *Content identity* name the Filesystem rule and identity.
 - New ADR 0053, *The Owner serves Filesystem tracks for playback only*: the context (no other host

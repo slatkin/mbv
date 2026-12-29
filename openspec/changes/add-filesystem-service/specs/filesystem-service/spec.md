@@ -8,7 +8,7 @@ libraries, its folder list, its Service state, its enabled flag, and its Setting
 ## ADDED Requirements
 
 ### Requirement: Filesystem is a singleton Service that is always present
-mbv SHALL treat Filesystem as one singleton Service beside Emby, Audiobookshelf, Subsonic, Feeds, and Snapcast. It SHALL always be present, also with no folder. It SHALL have no server, no Service credential, and no setup validation against a remote system. Its failure SHALL NOT delay or change another Service.
+mbv SHALL treat Filesystem as one singleton Service beside Emby, Audiobookshelf, Subsonic, OPDS, Feeds, and Snapcast. It SHALL always be present, also with no folder. It SHALL have no server, no Service credential, and no setup validation against a remote system. Its failure SHALL NOT delay or change another Service.
 
 #### Scenario: No folder added
 - **GIVEN** the configuration holds no Filesystem folder

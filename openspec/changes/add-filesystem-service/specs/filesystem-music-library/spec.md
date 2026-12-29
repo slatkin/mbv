@@ -9,11 +9,11 @@ act on it, with the same Music behaviour as an Emby or Subsonic library.
 ## ADDED Requirements
 
 ### Requirement: Each readable Filesystem folder is a Music destination
-While the Filesystem Service is enabled, each added folder that mbv can read SHALL be one Music library destination. Its tab SHALL sit after every Subsonic library and before Feeds, in the order the folders were added, and SHALL be labelled with the folder name. Its identity SHALL be the Service, the folder's absolute path, and the Music kind. A folder that cannot be read SHALL have no tab.
+While the Filesystem Service is enabled, each added folder that mbv can read SHALL be one Music library destination. Its tab SHALL sit after every Subsonic library and before OPDS Books and Feeds, in the order the folders were added, and SHALL be labelled with the folder name. Its identity SHALL be the Service, the folder's absolute path, and the Music kind. A folder that cannot be read SHALL have no tab.
 
 #### Scenario: Two folders are added
 - **WHEN** two readable folders are added and the Filesystem Service is enabled
-- **THEN** two Music destinations appear after the Subsonic libraries and before Feeds
+- **THEN** two Music destinations appear after the Subsonic libraries and before OPDS Books and Feeds
 
 #### Scenario: A folder cannot be read
 - **WHEN** an added folder is on a mount that is not present

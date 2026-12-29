@@ -11,7 +11,7 @@ cannot read this machine's disk.
 ## What Changes
 
 - New: **Filesystem is a Service.** It is a singleton Service beside Emby, Audiobookshelf, Subsonic,
-  Feeds, and Snapcast. It is always present, like Feeds. It has no server and no Service credential.
+  OPDS, Feeds, and Snapcast. It is always present, like Feeds. It has no server and no Service credential.
   Its setup is a list of folders. Its states are Not configured (no folder), Disabled, Ready (one or
   more folders can be read), and Unavailable (no folder can be read). It has an enabled flag
   `filesystem` in `[services]`.
@@ -20,9 +20,9 @@ cannot read this machine's disk.
   album, the artist comes from the track tags, and several folders aggregate into one destination.
   mbv reads the tags and finds the covers itself. It keeps no index and does no full scan. Album art
   is the folder image first, then the embedded picture of the first track. Only audio files are
-  tracks. The tabs sit after the Subsonic tabs and before Feeds. The list header shows a text title,
+  tracks. The tabs sit after the Subsonic tabs and before OPDS Books and Feeds. The list header shows a text title,
   because Filesystem has no brand mark.
-- New: **a Filesystem page under Services in Settings.** It sits between Subsonic and Feeds. It
+- New: **a Filesystem page under Services in Settings.** It sits between Subsonic and OPDS. It
   shows the folders, each with its state, an Add action that opens the XDG desktop portal folder
   picker, a Remove action for each folder, and the Library layout pick. Filesystem settings are
   `[filesystem]` (`folders`) and `[filesystem.music]` (`levels`, `aggregate_libraries`,
@@ -49,7 +49,7 @@ cannot read this machine's disk.
   Emby Session output refuses a filesystem item under its current rule, so that rule does not change.
 - Changed: **the start rule for the Settings screen.** mbv opens Settings at start only when, in
   addition to the current conditions, the Filesystem Service is disabled or has no folder.
-- Vocabulary: `CONTEXT.md` widens *Service* to six kinds and adds *Filesystem Service*, *Filesystem
+- Vocabulary: `CONTEXT.md` widens *Service* to seven kinds and adds *Filesystem Service*, *Filesystem
   library*, and *Shared track*. A new ADR records that the Owner serves filesystem tracks for
   playback only.
 
@@ -102,13 +102,15 @@ cannot read this machine's disk.
 - `crates/mbv-config/`: `[filesystem]`, `[filesystem.music]`, and `Service::Filesystem`.
 - `crates/mbv-queue/`: the filesystem item kind and every exhaustive arm that follows.
 - `crates/mbv-ctrl/`: the two capabilities, the share request, and its answers.
+- `crates/mbv-core/`: `UrlPath` redacts `/fs/<token>` so playback and Cast logs never write a share
+  token.
 - `crates/mbv-daemon/`: admission, the share registry, and the share listener. New dependency
   `tiny_http` 0.12.0.
 - `crates/mbv-player/`: source preparation (path or shared URL) and resume.
 - `crates/mbv-cast/`: the filesystem item's URL from the share.
 - `crates/mbv-client-core/`: the Filesystem runtime, destinations, the share-before-send step on
   every remote send path, and the Settings state.
-- `crates/mbv-desktop/`: the FileChooser portal call through the zbus 5 that the crate already uses.
+- `crates/mbv-desktop/`: the FileChooser portal call through the zbus that the crate already uses.
 - `crates/mbv-ui-model/`, `crates/mbv-gui/`, `crates/mbv-images/`: the destination, the Settings page,
   and cover art from disk.
 - Docs: `CONTEXT.md`, `docs/architecture/gui-client.md`, and a new ADR.

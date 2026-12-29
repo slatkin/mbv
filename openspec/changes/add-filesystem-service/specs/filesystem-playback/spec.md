@@ -73,7 +73,7 @@ A Filesystem track SHALL start from its beginning whichever way it is reached. I
 - **THEN** it starts at the beginning
 
 ### Requirement: A Client shares Filesystem tracks before it sends them elsewhere
-Before a Client sends Filesystem tracks to a Player owner other than its local Owner, by any queue edit, Queue handoff, or routed play, it SHALL get a share for each track from its local Owner, giving the local address of its connection to that owner, and SHALL send the shared form. When a share fails, the Client SHALL send nothing and SHALL report the failure.
+Before a Client sends Filesystem tracks to a Player owner other than its local Owner, by any queue edit, Queue handoff, or routed play, it SHALL get a share from its local Owner for each track whose file this machine holds, giving the local address of its connection to that owner, and SHALL send the shared form. When a share fails, the Client SHALL send nothing and SHALL report the failure.
 
 #### Scenario: Play to a connected peer
 - **GIVEN** the Client is connected to a peer by Direct remote control
@@ -88,12 +88,25 @@ Before a Client sends Filesystem tracks to a Player owner other than its local O
 - **WHEN** the local Owner refuses a share for a track of the submission
 - **THEN** the Client sends nothing to the peer and reports which track could not be shared
 
+### Requirement: A Client replaces an earlier share of its own tracks
+When a track whose file this machine holds already carries a share, the Client SHALL get a new share for it before it sends the track to another Player owner, and the new share SHALL replace the earlier one. A track that another machine shared SHALL keep its share.
+
+#### Scenario: A taken queue is handed off again
+- **GIVEN** the user took a queue of shared tracks back to the local Owner, and the Owner process restarted
+- **WHEN** the user hands off that queue to a peer
+- **THEN** the replacement that reaches the peer holds new shares that the running Owner minted
+
 ### Requirement: Only the local Owner shares and only over its Unix socket
 The per-user Owner process SHALL accept a share request only on its Unix socket. It SHALL NOT accept one over TCP. Packaged `mbvd` SHALL NOT share. The Owner SHALL share only a readable audio file inside a folder of its enabled Filesystem Service, and SHALL refuse any other path with a reason.
 
 #### Scenario: A share request arrives over TCP
 - **WHEN** a peer sends a share request to the Owner's TCP control listener
 - **THEN** the Owner refuses it and opens no listener
+
+#### Scenario: The first share after an Owner start
+- **GIVEN** the configuration holds a readable Filesystem folder and the Owner process just started
+- **WHEN** a Client asks for a share of a track in that folder, with no setup change since the start
+- **THEN** the Owner shares the track
 
 #### Scenario: A path outside every folder
 - **WHEN** a share request names a file that is in no added folder
@@ -116,6 +129,11 @@ The listener SHALL answer only a GET or HEAD request for the token of a shared t
 #### Scenario: A seek on a shared track
 - **WHEN** a remote player requests a byte range of a shared track
 - **THEN** the listener answers with that range
+
+#### Scenario: One player does not read its answer
+- **GIVEN** a paused player holds an answer of the listener open
+- **WHEN** another request for a shared track arrives on that listener
+- **THEN** the listener answers it with no wait for the paused player
 
 #### Scenario: An unknown token
 - **WHEN** a request names a token that the Owner did not mint
