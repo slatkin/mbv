@@ -45,8 +45,9 @@ pub fn play_target(item: &FilesystemQueueItem, this_machine: &MachineId) -> Opti
 /// the process can read it.
 fn readable_file(item: &FilesystemQueueItem) -> Option<PathBuf> {
     let path = library_file(item)?;
-    // A regular file is the only playable kind, and the only kind whose open
-    // cannot block; the open itself is what proves the process may read it.
+    // A regular file is the only playable kind, and the open itself is what
+    // proves the process may read it. On a hung network mount that open blocks
+    // until the mount answers; nothing here bounds the wait.
     if !fs::metadata(&path).is_ok_and(|metadata| metadata.is_file()) {
         return None;
     }
