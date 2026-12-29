@@ -6,12 +6,18 @@
 //! is the key the share listener answers, the registry keeps it in memory only,
 //! and no `Debug` form carries one.
 
+mod listener;
+
 use std::collections::HashMap;
 use std::fmt;
 use std::fs;
+use std::io;
+use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 
+use listener::{ShareListener, Tokens};
 use mbv_filesystem::is_audio;
+use mbv_queue::FilesystemShare;
 use rand::Rng;
 
 /// One track a share request names: the added folder that holds it and its path
@@ -61,6 +67,22 @@ pub enum ShareRefusalReason {
     Unreadable,
 }
 
+/// Why a share request answered no share URL (design D7).
+#[derive(Debug)]
+pub enum ShareError {
+    /// The first track the Owner refuses; no token of the request is kept.
+    Refused(ShareRefusal),
+    /// No listener could bind on the request's address, so no track of the
+    /// request is served.
+    ListenerUnavailable(io::Error),
+}
+
+impl From<ShareRefusal> for ShareError {
+    fn from(refusal: ShareRefusal) -> Self {
+        Self::Refused(refusal)
+    }
+}
+
 /// What this machine may share: the tracks of its enabled Filesystem Service,
 /// each named by a token that only this process holds.
 ///
@@ -74,49 +96,88 @@ pub struct ShareRegistry {
     /// The token of each shared file, keyed by its canonical path, so a second
     /// share of one file reuses the token it already has.
     by_path: HashMap<PathBuf, String>,
+    /// What every listener answers: the canonical file of each token.
+    tokens: Tokens,
+    /// The listener of each address that has one, bound by the first share for
+    /// that address and reused after it (design D7).
+    listeners: HashMap<IpAddr, ShareListener>,
 }
 
 /// Prints the registry's sizes and never a token (design D7): a share token
-/// reaches no log, and no `Debug` form carries one either.
+/// reaches no log, and no `Debug` form carries one either. The tokens are left
+/// out rather than counted twice, so the form is non-exhaustive.
 impl fmt::Debug for ShareRegistry {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ShareRegistry")
             .field("folders", &self.folders.len())
             .field("enabled", &self.enabled)
             .field("shares", &self.by_path.len())
-            .finish()
+            .field("listeners", &self.listeners.len())
+            .finish_non_exhaustive()
     }
 }
 
 impl ShareRegistry {
     /// The registry a starting Owner fills: the Filesystem Service's `folders`
-    /// and its `enabled` flag, with no share yet.
+    /// and its `enabled` flag, with no share and no listener yet.
     #[must_use]
     pub fn new(folders: Vec<PathBuf>, enabled: bool) -> Self {
         Self {
             folders,
             enabled,
             by_path: HashMap::new(),
+            tokens: Tokens::empty(),
+            listeners: HashMap::new(),
         }
     }
 
-    /// Share `tracks`, all or none (design D7): each must sit inside a current
-    /// folder of the enabled Service, be a regular file that [`is_audio`]
+    /// Share `tracks` on `addr`, all or none (design D7): each must sit inside a
+    /// current folder of the enabled Service, be a regular file that [`is_audio`]
     /// accepts, and be readable. Every track is checked before the first token
     /// is minted, so one refused track answers the request and keeps no token.
     ///
-    /// Answers each track's token in request order: 16 random bytes in hex. A
-    /// file already shared keeps the token it got.
+    /// The first share for `addr` binds that address's listener at a port the
+    /// system picks, and later shares reuse it. Each answer is the track's share
+    /// URL there: `http://<addr>/fs/<token>`, with 16 random bytes in hex as the
+    /// token, and the token a file already got when it was shared before.
     ///
     /// # Errors
     ///
-    /// [`ShareRefusal`] naming the first refused track and the rule it breaks.
-    pub fn share(&mut self, tracks: &[ShareTrack]) -> Result<Vec<String>, ShareRefusal> {
+    /// [`ShareError::Refused`] naming the first refused track and the rule it
+    /// breaks, or [`ShareError::ListenerUnavailable`] when no listener can bind
+    /// on `addr`.
+    pub fn share(
+        &mut self,
+        tracks: &[ShareTrack],
+        addr: IpAddr,
+    ) -> Result<Vec<FilesystemShare>, ShareError> {
         let mut files = Vec::with_capacity(tracks.len());
         for track in tracks {
             files.push(self.resolve(track)?);
         }
-        Ok(files.into_iter().map(|path| self.token_of(path)).collect())
+        let serving = self.listen(addr)?;
+        Ok(files
+            .into_iter()
+            .map(|path| {
+                let token = self.token_of(path);
+                FilesystemShare {
+                    url: format!("http://{serving}/fs/{token}"),
+                }
+            })
+            .collect())
+    }
+
+    /// The address and port of the listener for `addr`, which this call binds
+    /// when the registry has none there yet (design D7).
+    fn listen(&mut self, addr: IpAddr) -> Result<SocketAddr, ShareError> {
+        if let Some(listener) = self.listeners.get(&addr) {
+            return Ok(listener.addr());
+        }
+        let listener = ShareListener::bind(addr, self.tokens.clone())
+            .map_err(ShareError::ListenerUnavailable)?;
+        let bound = listener.addr();
+        self.listeners.insert(addr, listener);
+        Ok(bound)
     }
 
     /// The canonical path of `track`, once every rule of a share accepts it.
@@ -162,7 +223,8 @@ impl ShareRegistry {
                 break token;
             }
         };
-        self.by_path.insert(path, token.clone());
+        self.by_path.insert(path.clone(), token.clone());
+        self.tokens.add(token.clone(), path);
         token
     }
 }

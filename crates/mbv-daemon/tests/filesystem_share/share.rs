@@ -1,10 +1,11 @@
-//! `ShareRegistry::share` answers a token for a readable audio file of a current
-//! folder of the enabled Service, and refuses every other path with a reason
-//! (design D7).
+//! `ShareRegistry::share` answers a share URL for a readable audio file of a
+//! current folder of the enabled Service, and refuses every other path with a
+//! reason (design D7).
 
 use std::path::Path;
 
-use mbv_daemon::{ShareRefusalReason, ShareRegistry};
+use mbv_daemon::{ShareError, ShareRefusalReason, ShareRegistry};
+use mbv_queue::FilesystemShare;
 use rstest::rstest;
 
 use crate::filesystem_share::scratch::{
@@ -113,40 +114,59 @@ impl Case {
 )]
 fn share_refuses_a_track_it_may_not_serve(#[case] case: Case, #[case] reason: ShareRefusalReason) {
     let root = scratch::dir(case.name);
-    let library = scratch::files(&root);
+    let library = scratch::files(&root, 0);
     let mut registry = case.registry(&library);
-    let result = registry.share(&[scratch::track(&library, &case.path.text())]);
-    assert_eq!(result.map_err(|refusal| refusal.reason), Err(reason));
+    let result = registry.share(
+        &[scratch::track(&library, &case.path.text())],
+        scratch::LOOPBACK,
+    );
+    assert_eq!(refused_reason(result), reason);
+}
+
+/// The reason `result` was refused; a case panics when the request was served
+/// or its listener could not bind instead.
+fn refused_reason(result: Result<Vec<FilesystemShare>, ShareError>) -> ShareRefusalReason {
+    match result {
+        Err(ShareError::Refused(refusal)) => refusal.reason,
+        Err(ShareError::ListenerUnavailable(error)) => {
+            panic!("a refused share should bind no listener: {error}")
+        }
+        Ok(shares) => panic!("a refused share should answer no URL: {shares:?}"),
+    }
 }
 
 /// Contract: design D7 and row 5.2 — a path already shared reuses its token, so
-/// a second share of one track answers the token it already has.
+/// a second share of one track answers the same share URL.
 #[test]
 fn a_second_share_of_one_file_keeps_its_token() {
     let root = scratch::dir("a_second_share_of_one_file_keeps_its_token");
-    let library = scratch::files(&root);
+    let library = scratch::files(&root, 0);
     let mut registry = ShareRegistry::new(vec![library.clone()], true);
     let track = scratch::track(&library, TRACK_PATH);
     let first = registry
-        .share(std::slice::from_ref(&track))
+        .share(std::slice::from_ref(&track), scratch::LOOPBACK)
         .expect("the first share of one track");
     let second = registry
-        .share(&[track])
+        .share(&[track], scratch::LOOPBACK)
         .expect("the second share of the same track");
     assert_eq!(first, second);
 }
 
-/// Contract: design D7 and row 5.2 — a token is 16 random bytes in hex, so 32
-/// lower-case hexadecimal characters.
+/// Contract: design D7 and row 5.2 — a token is 16 random bytes in hex, so the
+/// share URL's last path segment is 32 lower-case hexadecimal characters.
 #[test]
 fn a_share_token_is_32_hex_characters() {
     let root = scratch::dir("a_share_token_is_32_hex_characters");
-    let library = scratch::files(&root);
+    let library = scratch::files(&root, 0);
     let mut registry = ShareRegistry::new(vec![library.clone()], true);
     let shares = registry
-        .share(&[scratch::track(&library, TRACK_PATH)])
+        .share(&[scratch::track(&library, TRACK_PATH)], scratch::LOOPBACK)
         .expect("the folder's track shares");
-    let token = shares.first().expect("one track answered one share");
+    let url = &shares.first().expect("one track answered one share").url;
+    let token = url
+        .rsplit_once('/')
+        .expect("a share URL ends in its token")
+        .1;
     assert!(
         token.len() == 32
             && token

@@ -25,13 +25,13 @@ fn only_the_local_role_holds_a_share_registry(#[case] role: DaemonRole, #[case] 
 #[test]
 fn a_local_start_shares_a_track_of_a_configured_folder() {
     let root = scratch::dir("a_local_start_shares_a_track_of_a_configured_folder");
-    let library = scratch::files(&root);
+    let library = scratch::files(&root, 0);
     let startup = DaemonStartupContext::new(config_with_folder(&library), DaemonRole::Local);
     let mut registry = startup
         .filesystem_share
         .expect("the Local role holds a share registry");
     let shares = registry
-        .share(&[scratch::track(&library, TRACK_PATH)])
+        .share(&[scratch::track(&library, TRACK_PATH)], scratch::LOOPBACK)
         .expect("the configured folder's track shares");
     assert_eq!(shares.len(), 1);
 }
