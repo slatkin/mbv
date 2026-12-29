@@ -362,6 +362,18 @@ fn owner_administration_is_local_transport_only() {
         mbv_queue::ServiceKind::Emby,
         Some(CtrlTransport::Local)
     ));
+    // The Filesystem setup reaches the Local Owner's share registry, and only
+    // over its own Unix socket (add-filesystem-service design D8).
+    assert!(owner_admin_transport_allowed(
+        DaemonRole::Local,
+        mbv_queue::ServiceKind::Filesystem,
+        Some(CtrlTransport::Local)
+    ));
+    assert!(!owner_admin_transport_allowed(
+        DaemonRole::Local,
+        mbv_queue::ServiceKind::Filesystem,
+        Some(CtrlTransport::Tcp)
+    ));
 }
 
 #[test]

@@ -416,6 +416,21 @@ fn audiobookshelf_queue_item_wire_fields_exact() {
     );
 }
 
+// add-filesystem-service task 6.1: `filesystem-share` is additive and only the
+// per-user Owner advertises it, on its Unix socket, so `current()` never does.
+// A Client that reads it off the peer asks that Owner to share a Filesystem
+// track (design D8); one that does not finds nothing to ask.
+#[test]
+fn supports_filesystem_share_follows_the_capability() {
+    assert_eq!(CTRL_CAP_FILESYSTEM_SHARE, "filesystem-share");
+
+    let advertised = CtrlHello::current().with_filesystem_share();
+    assert!(advertised.supports(CTRL_CAP_FILESYSTEM_SHARE));
+    advertised.validate_peer().unwrap();
+
+    assert!(!CtrlHello::current().supports(CTRL_CAP_FILESYSTEM_SHARE));
+}
+
 // add-snapcast-service task 4.1: the snapclient-host capability is additive,
 // so a hello that lists it reads true and one that does not reads false —
 // the Client must not send `ApplySnapclientSetup` to that peer. Only the

@@ -25,6 +25,7 @@ use super::control_queue::{
 use crate::window_video::WindowVideoCoreOutcome;
 
 mod named_queue;
+mod no_ops;
 mod playback;
 mod queue_edit;
 mod queue_setup;
@@ -53,6 +54,11 @@ pub(crate) fn intent_span(
     )
 }
 
+use no_ops::{
+    log_follow_outside_loop, log_output_selection_outside_loop, log_owner_action_outside_loop,
+    log_share_outside_loop, log_unexpected_hello_after_negotiation,
+    log_window_video_route_switch_outside_loop,
+};
 pub(crate) use playback::play_resolved_items;
 pub(crate) use queue_setup::start_queue_enrichment;
 
@@ -525,6 +531,10 @@ fn dispatch_ctrl_command(
         // from, not its queue, and only a local connection may send one: the
         // event loop hands it to the Owner's follow hook (design D3, D5).
         CtrlCmd::FollowRemoteOwner { .. } => log_follow_outside_loop(),
+        // The share registry lives on the event loop, so the loop answers a
+        // share request before this dispatcher (change
+        // `add-filesystem-service`, design D8).
+        CtrlCmd::ShareFilesystemTracks { .. } => log_share_outside_loop(),
         // The Local Owner's host sits on the event loop, so the two commands
         // are checked against the peer's `output-devices` capability here and
         // handed to the loop as one event (output-priority design D1, D6).
@@ -751,39 +761,6 @@ fn reject_stale_index_jump(ctx: &CtrlContext<'_>) {
     );
 }
 
-/// Documented no-op: the event loop's owner-action handler takes
-/// `RunOwnerAction`.
-fn log_owner_action_outside_loop() {
-    tracing::debug!(name: "daemon.ctrl_owner_action.ignored", target: "daemon", "ignoring RunOwnerAction outside the event-loop owner-action path");
-}
-
-/// Documented no-op: the Cast connector lives on the event loop, which
-/// `CtrlContext` does not carry.
-fn log_output_selection_outside_loop() {
-    tracing::debug!(name: "daemon.ctrl_select_output.ignored", target: "daemon", "ignoring an output selection outside the event-loop selection path");
-}
-
-/// Documented no-op: a route switch hands an active run to another playback
-/// host, so it needs the event loop's owner state, which `CtrlContext` does not
-/// carry (change `toggle-video-in-window`, design D2).
-fn log_window_video_route_switch_outside_loop() {
-    tracing::debug!(name: "daemon.ctrl_window_video_route_switch.ignored", target: "daemon", "ignoring a window video route switch outside the event-loop hand-off path");
-}
-
-/// Documented no-op: a follow report reaches the Owner's follow hook, which
-/// the event loop holds and `CtrlContext` does not carry (design D5).
-fn log_follow_outside_loop() {
-    tracing::debug!(name: "daemon.ctrl_follow_remote_owner.ignored", target: "daemon", "ignoring a follow report outside the event-loop follow path");
-}
-
-fn log_unexpected_hello_after_negotiation() {
-    tracing::warn!(
-        name: "daemon.ctrl_client_hello.unexpected",
-        target: "daemon",
-        "unexpected ctrl protocol hello after negotiation"
-    );
-}
-
 pub(crate) fn owner_admin_transport_allowed(
     role: crate::DaemonRole,
     kind: mbv_queue::ServiceKind,
@@ -792,7 +769,9 @@ pub(crate) fn owner_admin_transport_allowed(
     let role_allowed = role == crate::DaemonRole::Packaged
         || matches!(
             kind,
-            mbv_queue::ServiceKind::Audiobookshelf | mbv_queue::ServiceKind::Subsonic
+            mbv_queue::ServiceKind::Audiobookshelf
+                | mbv_queue::ServiceKind::Subsonic
+                | mbv_queue::ServiceKind::Filesystem
         );
     role_allowed && transport == Some(CtrlTransport::Local)
 }

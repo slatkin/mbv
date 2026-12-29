@@ -584,6 +584,27 @@ pub(super) fn reconcile_packaged_subsonic(
     Ok(())
 }
 
+/// Reconcile the Local owner's share registry by rereading owner storage
+/// (design D8): the committed `[filesystem]` folders and the Filesystem enabled
+/// flag replace the registry's, so the tokens of a folder the new list drops
+/// end and a Service with no folder left closes every share listener (design
+/// D7). A mismatched revision or unreadable storage rejects without changing
+/// the registry.
+pub(super) fn reconcile_filesystem_share(
+    requested_revision: u64,
+    registry: &mut crate::ShareRegistry,
+) -> Result<(), ServiceSetupRejection> {
+    let config = load_owner_config()?;
+    if config.filesystem.revision != requested_revision {
+        return Err(ServiceSetupRejection::RevisionMismatch);
+    }
+    registry.apply(
+        config.filesystem.folders.clone(),
+        config.service_enabled(mbv_config::Service::Filesystem),
+    );
+    Ok(())
+}
+
 /// Finalize any live active Audiobookshelf session within the teardown budget
 /// before its owner context is dropped or replaced. Reuses the player's
 /// existing shutdown coordination point, mirroring Emby replacement.

@@ -671,6 +671,24 @@
       ],
       "type": "object"
     },
+    "FilesystemTrackRef": {
+      "description": "One Filesystem track a share request names: the added folder that holds it\nand the track's path in that folder, as a Filesystem queue item carries them\n(design D8 of `add-filesystem-service`). The request never carries a token:\nthe Owner mints those.",
+      "properties": {
+        "library": {
+          "description": "The added folder that holds the track: an absolute path, as saved.",
+          "type": "string"
+        },
+        "path": {
+          "description": "The track's path relative to `library`, `/`-separated.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "library",
+        "path"
+      ],
+      "type": "object"
+    },
     "NamedQueueId": {
       "description": "The identity of one Named queue, minted by the Owner and persisted with it.\nIt is stable across renames and restarts and is never reused within one\nstate file (design D3 of `gui-named-queues`).",
       "format": "uint64",
@@ -1691,7 +1709,7 @@
     },
     {
       "additionalProperties": false,
-      "description": "Reread a committed owner-local Service setup. The Local daemon accepts\nit for Audiobookshelf and Subsonic. Packaged `mbvd` refuses it for every\nkind. Setup values never cross ctrl. Service credentials cross ctrl\nonly as Queue credentials, on `UnifiedQueueReplace` and\n`UnifiedQueueAppend`.",
+      "description": "Reread a committed owner-local Service setup. The Local daemon accepts\nit for Audiobookshelf, Subsonic, and Filesystem. Packaged `mbvd` refuses\nit for every kind. Setup values never cross ctrl. Service credentials\ncross ctrl\nonly as Queue credentials, on `UnifiedQueueReplace` and\n`UnifiedQueueAppend`.",
       "properties": {
         "ApplyServiceSetup": {
           "properties": {
@@ -2686,6 +2704,43 @@
       },
       "required": [
         "FollowRemoteOwner"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Share Filesystem tracks this machine holds, so a peer that reaches\n`addr` can fetch them (design D8). The Owner answers\n`CtrlEvent::FilesystemTracksShared` with one share per track, in request\norder, or `CtrlEvent::FilesystemShareRejected` naming the first track it\nrefuses. Requires the `filesystem-share` capability, which only the\nper-user Owner advertises and only on its Unix socket; additive — no\nprotocol-version bump. A Client never sends it to another machine's\nOwner, which holds no file of this machine.",
+      "properties": {
+        "ShareFilesystemTracks": {
+          "properties": {
+            "addr": {
+              "description": "The address of this machine that the peer reaches, as the Client\nread it off the link to that peer.",
+              "format": "ip",
+              "type": "string"
+            },
+            "op": {
+              "description": "Correlates the answer with this request.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "tracks": {
+              "items": {
+                "$ref": "#/$defs/FilesystemTrackRef"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "op",
+            "addr",
+            "tracks"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "ShareFilesystemTracks"
       ],
       "type": "object"
     }

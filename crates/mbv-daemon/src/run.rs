@@ -1,29 +1,21 @@
-use super::core::{
-    DaemonEvent, NamedQueueListSeed, QueuePersistenceRequest, bind_ctrl_listener, broadcast,
-};
+use super::core::{DaemonEvent, NamedQueueListSeed, QueuePersistenceRequest, broadcast};
 use super::{
-    AudiobookshelfOwnerContext, CtrlTransport, DaemonLoop, DaemonPlayerHandle, DaemonPlayerOwner,
-    DaemonRole, DaemonRuntimeHooks, DaemonShutdown, DaemonStartupContext, EmbyOwnerContext,
-    LocalOutputHooks, LoopFlow, SharedQueueState, SubsonicOwnerContext, TrayState,
-    broadcast_queue_state, install_daemon_audiobookshelf_context, install_daemon_subsonic_context,
-    pid_file, project_queue_state, setup_shutdown_signal, spawn_ctrl_client,
-    start_queue_enrichment,
+    AudiobookshelfOwnerContext, DaemonLoop, DaemonPlayerHandle, DaemonPlayerOwner, DaemonRole,
+    DaemonRuntimeHooks, DaemonShutdown, DaemonStartupContext, EmbyOwnerContext, LocalOutputHooks,
+    LoopFlow, SharedQueueState, SubsonicOwnerContext, TrayState, broadcast_queue_state,
+    install_daemon_audiobookshelf_context, install_daemon_subsonic_context, pid_file,
+    project_queue_state, setup_shutdown_signal, start_queue_enrichment,
 };
 use crate::LocalStartupError;
 use crate::OpenLaunchState;
-use crate::connection_limit::{
-    ConnectionLimit, MAX_TCP_CTRL_CONNECTIONS, MAX_TCP_CTRL_CONNECTIONS_PER_PEER,
-};
 use crate::owner_lock::{OwnerLockError, PidFileLock, lock_pid_file};
-use crate::{AcceptedCtrl, ClientRegistry, CtrlClients};
+use crate::{ClientRegistry, CtrlClients};
 use mbv_ctrl::{AttachedClientsCell, CtrlEvent};
-use mbv_emby::{EmbyClient, mbv_direct_tcp_port_command};
+use mbv_emby::EmbyClient;
 use mbv_emby_model::EmbyItem;
-use mbv_net::stream::SocketStream;
 use mbv_player::{Player, PlayerOwnerState};
 use mbv_queue::QueueSlotId;
 use std::convert::Infallible;
-use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
@@ -67,6 +59,10 @@ struct DaemonStarted {
     emby_runtime: Option<EmbyOwnerContext>,
     audiobookshelf_runtime: Option<AudiobookshelfOwnerContext>,
     subsonic_runtime: Option<SubsonicOwnerContext>,
+    /// The Local role's share registry, taken from the startup context and
+    /// carried to the event loop that answers the share commands (design D7).
+    /// The packaged role holds none.
+    filesystem_share: Option<crate::ShareRegistry>,
     client: Arc<Mutex<EmbyClient>>,
     control_credential: Option<String>,
     player: Player,
@@ -196,6 +192,21 @@ pub(crate) fn daemon_player(
     }
 }
 
+/// The signal-truth PID record lock a starting daemon holds.
+///
+/// Only the packaged Owner records its PID in `mbv.pid`; the Local role's PID
+/// record is its single-instance lock file (design D2). The flock is taken
+/// first and the guard held for the whole run, so whoever locks the file first
+/// is the daemon and the recorded PID is always the live lock holder. A held
+/// lock refuses the start with an error naming the record
+/// (harden-owner-process-boundaries 1.3).
+fn take_pid_lock(role: DaemonRole) -> Result<Option<PidFileLock>, OwnerLockError> {
+    match role {
+        DaemonRole::Packaged => Some(lock_pid_file(&pid_file())).transpose(),
+        DaemonRole::Local => Ok(None),
+    }
+}
+
 fn start_daemon(
     startup: DaemonStartupContext,
     hooks: DaemonRuntimeHooks,
@@ -208,21 +219,13 @@ fn start_daemon(
     let emby_runtime = startup.emby;
     let audiobookshelf_runtime = startup.audiobookshelf;
     let subsonic_runtime = startup.subsonic;
+    let filesystem_share = startup.filesystem_share;
     let external_mpv_ipc = startup.external_mpv_ipc;
     let in_process_shutdown = startup.shutdown;
     let (cast_connector, emby_session_output) = local_outputs.map_or((None, false), |o| {
         (Some(o.cast_connector), o.emby_session_output)
     });
-    // Only the packaged Owner records its PID in `mbv.pid`; the Local
-    // role's PID record is its single-instance lock file (design D2).
-    // The flock is taken first and the guard held for the whole run, so
-    // whoever locks the file first is the daemon and the recorded PID is
-    // always the live lock holder. A held lock refuses the start with an
-    // error naming the record (harden-owner-process-boundaries 1.3).
-    let pid_lock = match role {
-        DaemonRole::Packaged => Some(lock_pid_file(&pid_file())?),
-        DaemonRole::Local => None,
-    };
+    let pid_lock = take_pid_lock(role)?;
 
     let (shutdown_signal_tx, shutdown_signal_rx) = setup_shutdown_signal();
     let client = emby_runtime.as_ref().map_or_else(
@@ -322,6 +325,7 @@ fn start_daemon(
         emby_runtime,
         audiobookshelf_runtime,
         subsonic_runtime,
+        filesystem_share,
         client,
         control_credential,
         player,
@@ -461,138 +465,6 @@ fn initialize_queue(role: DaemonRole, player: &Player) -> (DaemonPlayerOwner, Sh
     (owner, shared_queue)
 }
 
-fn start_local_control_server(
-    role: DaemonRole,
-    caps: crate::DaemonHelloCaps,
-    merged_tx: &mpsc::Sender<DaemonEvent>,
-    ctrl_clients: &ClientRegistry,
-    player: &Player,
-    shared_queue: &SharedQueueState,
-    control_credential: Option<&String>,
-    owner_settings: crate::OwnerSettingsReader,
-) -> bool {
-    // Bind and start the control socket only once the daemon can immediately
-    // accept and speak the protocol, so local clients never connect and hang
-    // waiting for the daemon hello.
-    let Some(listener) = bind_ctrl_listener() else {
-        return false;
-    };
-    let ctrl_clients = Arc::clone(ctrl_clients);
-    let merged_tx2 = merged_tx.clone();
-    let player_status = Arc::clone(&player.status);
-    let shared_queue = shared_queue.clone();
-    let control_credential = control_credential.cloned();
-    std::thread::spawn(move || {
-        let settings_reader = owner_settings;
-        for stream in listener.incoming() {
-            let Ok(stream) = stream else { continue };
-            spawn_ctrl_client(
-                AcceptedCtrl {
-                    stream: SocketStream::Unix(stream),
-                    transport: CtrlTransport::Local,
-                    slot: None,
-                },
-                merged_tx2.clone(),
-                Arc::clone(&ctrl_clients),
-                control_credential.clone(),
-                Arc::clone(&player_status),
-                shared_queue.clone(),
-                caps,
-                role,
-                Arc::clone(&settings_reader),
-            );
-        }
-    });
-    true
-}
-
-fn bind_tcp_control(
-    listen: &str,
-    direct_commands: &mut Vec<String>,
-) -> Result<Option<TcpListener>, std::io::Error> {
-    if listen.trim().is_empty() {
-        return Ok(None);
-    }
-    let listener = TcpListener::bind(listen.trim())?;
-    let port = listener.local_addr().map_or(0, |addr| addr.port());
-    if port > 0 {
-        direct_commands.push(mbv_direct_tcp_port_command(port));
-        tracing::info!(name: "daemon.ctrl_tcp_listen.started", target: "daemon", address = %listener.local_addr().map_or_else(|_| listen.to_string(), |addr| addr.to_string()), "daemon TCP control listening");
-    }
-    Ok(Some(listener))
-}
-
-fn register_capabilities(
-    client: &Arc<Mutex<EmbyClient>>,
-    emby_runtime: Option<&EmbyOwnerContext>,
-    direct_commands: &[String],
-    audio_only: bool,
-) {
-    // Register capabilities off the startup path so it doesn't block on the
-    // Emby HTTP round trip.
-    if emby_runtime.is_some() {
-        let client = client.lock().unwrap().clone();
-        let direct_commands = direct_commands.to_vec();
-        std::thread::spawn(move || {
-            client.register_capabilities_with_options(&direct_commands, audio_only);
-        });
-    }
-}
-
-fn serve_tcp_control(
-    listener: Option<TcpListener>,
-    role: DaemonRole,
-    caps: crate::DaemonHelloCaps,
-    ctrl_clients: &ClientRegistry,
-    merged_tx: &mpsc::Sender<DaemonEvent>,
-    player: &Player,
-    shared_queue: &SharedQueueState,
-    control_credential: Option<&String>,
-    owner_settings: crate::OwnerSettingsReader,
-) {
-    if let Some(listener) = listener {
-        let ctrl_clients = Arc::clone(ctrl_clients);
-        let merged_tx2 = merged_tx.clone();
-        let player_status = Arc::clone(&player.status);
-        let shared_queue = shared_queue.clone();
-        let control_credential = control_credential.cloned();
-        let limit =
-            ConnectionLimit::new(MAX_TCP_CTRL_CONNECTIONS, MAX_TCP_CTRL_CONNECTIONS_PER_PEER);
-        std::thread::spawn(move || {
-            let settings_reader = owner_settings;
-            for stream in listener.incoming() {
-                let Ok(stream) = stream else { continue };
-                // A peer address is what the per-peer cap counts, so a stream
-                // that cannot name its peer takes no slot.
-                let Ok(peer) = stream.peer_addr() else {
-                    tracing::warn!(name: "daemon.ctrl_tcp_client.refused_no_peer", target: "daemon", "ctrl TCP client refused: no peer address");
-                    continue;
-                };
-                let Some(slot) = limit.try_acquire(peer.ip()) else {
-                    // Dropping the stream closes it.
-                    tracing::warn!(name: "daemon.ctrl_tcp_client.refused_at_limit", target: "daemon", peer = %peer, max = MAX_TCP_CTRL_CONNECTIONS, per_peer = MAX_TCP_CTRL_CONNECTIONS_PER_PEER, "ctrl TCP client refused: connection limit reached");
-                    continue;
-                };
-                spawn_ctrl_client(
-                    AcceptedCtrl {
-                        stream: SocketStream::Tcp(stream),
-                        transport: CtrlTransport::Tcp,
-                        slot: Some(slot),
-                    },
-                    merged_tx2.clone(),
-                    Arc::clone(&ctrl_clients),
-                    control_credential.clone(),
-                    Arc::clone(&player_status),
-                    shared_queue.clone(),
-                    caps,
-                    role,
-                    Arc::clone(&settings_reader),
-                );
-            }
-        });
-    }
-}
-
 fn spawn_status_broadcast(
     client: &Arc<Mutex<EmbyClient>>,
     player: &Player,
@@ -674,6 +546,7 @@ fn run_with_owner_outputs(
         emby_runtime,
         audiobookshelf_runtime,
         subsonic_runtime,
+        filesystem_share,
         client,
         control_credential,
         player,
@@ -738,6 +611,7 @@ fn run_with_owner_outputs(
         emby_runtime,
         audiobookshelf_runtime,
         subsonic_runtime,
+        filesystem_share,
         merged_tx,
         ws_send_tx,
         direct_commands,

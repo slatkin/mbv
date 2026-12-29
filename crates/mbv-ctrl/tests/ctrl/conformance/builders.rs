@@ -4,6 +4,8 @@
 //! clock. The `events/` corpus and the later `shared/` unit both build from
 //! these, so a payload literal changes in exactly one place.
 
+use std::net::IpAddr;
+
 use mbv_emby_model::{EmbyImageTags, EmbyItem};
 use mbv_queue::{
     AudiobookshelfBookQueueItem, AudiobookshelfItem, AudiobookshelfQueueItem, FeedEntry, FeedKind,
@@ -30,6 +32,15 @@ pub(crate) const FILESYSTEM_ORIGIN: &str = "filesystem-machine-1";
 pub(crate) const FILESYSTEM_LIBRARY: &str = "/music";
 pub(crate) const FILESYSTEM_PATH: &str =
     "Conformance Artist/Conformance Album/01 - Conformance Track.flac";
+/// The share URL the Filesystem fixtures carry, on the address a share
+/// request names.
+pub(crate) const FILESYSTEM_SHARE_URL: &str =
+    "http://192.0.2.10:41234/fs/conformance-filesystem-token";
+/// The address a Filesystem share request names: this machine, as the peer
+/// reaches it (design D8).
+pub(crate) fn filesystem_share_addr() -> IpAddr {
+    IpAddr::from([192, 0, 2, 10])
+}
 pub(crate) const PLAYLIST_NAME: &str = "Conformance Playlist";
 pub(crate) const REQUEST_ID: u64 = 7;
 pub(crate) const GENERATION: u64 = 3;
@@ -191,9 +202,26 @@ pub(crate) fn filesystem_queue_item() -> QueueItem {
         duration_secs: Some(180),
         extension: "flac".to_owned(),
         share: Some(FilesystemShare {
-            url: "http://192.0.2.10:41234/fs/conformance-filesystem-token".to_owned(),
+            url: FILESYSTEM_SHARE_URL.to_owned(),
         }),
     }))
+}
+
+/// The one share a Filesystem answer carries, on the address a share request
+/// names (design D8).
+pub(crate) fn filesystem_share() -> FilesystemShare {
+    FilesystemShare {
+        url: FILESYSTEM_SHARE_URL.to_owned(),
+    }
+}
+
+/// The one Filesystem track a share request names, and the one share the
+/// answer carries for it (design D8).
+pub(crate) fn filesystem_track_ref() -> FilesystemTrackRef {
+    FilesystemTrackRef {
+        library: FILESYSTEM_LIBRARY.to_owned(),
+        path: FILESYSTEM_PATH.to_owned(),
+    }
 }
 
 /// The two-slot list both `UnifiedQueueReplace` fixture rows carry.

@@ -786,6 +786,36 @@
       ],
       "type": "object"
     },
+    "FilesystemShareRejection": {
+      "description": "Why the Owner refused a Filesystem track of a share request (design D8).\nEvery wire tag is pinned with `serde(rename)` so a Rust-side rename cannot\nmove the wire.",
+      "oneOf": [
+        {
+          "const": "ServiceDisabled",
+          "description": "The Filesystem Service is disabled on the Owner.",
+          "type": "string"
+        },
+        {
+          "const": "LibraryNotAdded",
+          "description": "The track's library is not one of the Owner's current folders.",
+          "type": "string"
+        },
+        {
+          "const": "OutsideLibrary",
+          "description": "The track's path resolves outside its library folder, or to no file.",
+          "type": "string"
+        },
+        {
+          "const": "NotAudioFile",
+          "description": "The track is not a regular file that the Owner reads as audio.",
+          "type": "string"
+        },
+        {
+          "const": "Unreadable",
+          "description": "The track cannot be opened for reading.",
+          "type": "string"
+        }
+      ]
+    },
     "ItemId": {
       "description": "Emby item identifier (movies, episodes, albums, tracks).",
       "type": "string"
@@ -1763,6 +1793,71 @@
           },
           "required": [
             "WindowVideoCoreRequest"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The Owner shared every track of a `CtrlCmd::ShareFilesystemTracks`\nrequest, forwarded from `CtrlEvent::FilesystemTracksShared` (design D8\nof `add-filesystem-service`). The shares are in request order, and each\none's `Debug` form redacts its token. The request that carries `op`\npumps this answer off the link; nothing else acts on it.",
+          "properties": {
+            "FilesystemTracksShared": {
+              "properties": {
+                "op": {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "shares": {
+                  "items": {
+                    "$ref": "#/$defs/FilesystemShare"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "op",
+                "shares"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "FilesystemTracksShared"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The Owner refused one track of a share request, forwarded from\n`CtrlEvent::FilesystemShareRejected`: no token of any track of that\nrequest was kept, and the answer names the track and the rule it breaks\n(design D8 of `add-filesystem-service`).",
+          "properties": {
+            "FilesystemShareRejected": {
+              "properties": {
+                "library": {
+                  "type": "string"
+                },
+                "op": {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "reason": {
+                  "$ref": "#/$defs/FilesystemShareRejection"
+                }
+              },
+              "required": [
+                "op",
+                "library",
+                "path",
+                "reason"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "FilesystemShareRejected"
           ],
           "type": "object"
         },
@@ -2774,6 +2869,71 @@
       },
       "required": [
         "SnapclientSetupRejected"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "The Owner shared every track of `CtrlCmd::ShareFilesystemTracks`, in\nrequest order. Each `FilesystemShare` carries the URL a peer fetches the\ntrack from, and its `Debug` form redacts the token, so no log line\ncarries one (design D7, D8).",
+      "properties": {
+        "FilesystemTracksShared": {
+          "properties": {
+            "op": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "shares": {
+              "items": {
+                "$ref": "#/$defs/FilesystemShare"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "op",
+            "shares"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "FilesystemTracksShared"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "The Owner refused one track of the share request, so it kept no token of\nany track of it (design D8): the answer names the track and the rule it\nbreaks. Sent instead of `FilesystemTracksShared`.",
+      "properties": {
+        "FilesystemShareRejected": {
+          "properties": {
+            "library": {
+              "type": "string"
+            },
+            "op": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "path": {
+              "type": "string"
+            },
+            "reason": {
+              "$ref": "#/$defs/FilesystemShareRejection"
+            }
+          },
+          "required": [
+            "op",
+            "library",
+            "path",
+            "reason"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "FilesystemShareRejected"
       ],
       "type": "object"
     },

@@ -459,6 +459,25 @@ pub enum PlayerEvent {
         socket_path: String,
         options: Vec<String>,
     },
+    /// The Owner shared every track of a `CtrlCmd::ShareFilesystemTracks`
+    /// request, forwarded from `CtrlEvent::FilesystemTracksShared` (design D8
+    /// of `add-filesystem-service`). The shares are in request order, and each
+    /// one's `Debug` form redacts its token. The request that carries `op`
+    /// pumps this answer off the link; nothing else acts on it.
+    FilesystemTracksShared {
+        op: u64,
+        shares: Vec<mbv_queue::FilesystemShare>,
+    },
+    /// The Owner refused one track of a share request, forwarded from
+    /// `CtrlEvent::FilesystemShareRejected`: no token of any track of that
+    /// request was kept, and the answer names the track and the rule it breaks
+    /// (design D8 of `add-filesystem-service`).
+    FilesystemShareRejected {
+        op: u64,
+        library: String,
+        path: String,
+        reason: crate::FilesystemShareRejection,
+    },
     /// The Owner withdrew the core request for `run` before this Client answered
     /// it, forwarded from `CtrlEvent::WindowVideoCoreStop` (`window-video-route`
     /// capability; change `toggle-video-in-window`, review finding 4). No run

@@ -1,0 +1,8 @@
+{
+  "FilesystemShareRejected": {
+    "library": "/music",
+    "op": 7,
+    "path": "Conformance Artist/Conformance Album/01 - Conformance Track.flac",
+    "reason": "ServiceDisabled"
+  }
+}

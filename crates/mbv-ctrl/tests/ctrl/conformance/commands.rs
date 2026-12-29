@@ -11,8 +11,9 @@ use super::builders::{
     ACTIVATION_TOKEN, CAST_HOST, CAST_NAME, CAST_PORT, CAST_RECEIVER_ID, EMBY_DEVICE_ID,
     EMBY_DEVICE_NAME, EMBY_ITEM_ID, GENERATION, NAMED_QUEUE_NAME, OUTPUT_SINK_NAME, REQUEST_ID,
     REVISION, START_POSITION_SECS, WINDOW_VIDEO_FAILURE_REASON, WINDOW_VIDEO_RUN, emby_queue_item,
-    feed_queue_item, named_queue_id, progress_update, queue_credentials, queue_source,
-    resting_queue_id, subsonic_queue_credential, unified_queue_replace_slots,
+    feed_queue_item, filesystem_share_addr, filesystem_track_ref, named_queue_id, progress_update,
+    queue_credentials, queue_source, resting_queue_id, subsonic_queue_credential,
+    unified_queue_replace_slots,
 };
 use super::*;
 
@@ -60,6 +61,7 @@ enum CommandShape {
     ChooseOutputDevice,
     ApplyOutputPriority,
     FollowRemoteOwner,
+    ShareFilesystemTracks,
 }
 
 impl CommandShape {
@@ -110,7 +112,8 @@ impl CommandShape {
                 | CommandShape::FocusGuiWindow
                 | CommandShape::ChooseOutputDevice
                 | CommandShape::ApplyOutputPriority
-                | CommandShape::FollowRemoteOwner => shapes.push(shape),
+                | CommandShape::FollowRemoteOwner
+                | CommandShape::ShareFilesystemTracks => shapes.push(shape),
             }
         }
         shapes
@@ -150,6 +153,7 @@ impl CommandShape {
             CommandShape::ChooseOutputDevice => "ChooseOutputDevice".into(),
             CommandShape::ApplyOutputPriority => "ApplyOutputPriority".into(),
             CommandShape::FollowRemoteOwner => "FollowRemoteOwner".into(),
+            CommandShape::ShareFilesystemTracks => "ShareFilesystemTracks".into(),
             CommandShape::SelectPlaybackOutput(choice) => {
                 format!("SelectPlaybackOutput.{}", choice.name())
             }
@@ -223,6 +227,11 @@ impl CommandShape {
                 sink_name: Some(OUTPUT_SINK_NAME.to_owned()),
             },
             CommandShape::ApplyOutputPriority => CtrlCmd::ApplyOutputPriority,
+            CommandShape::ShareFilesystemTracks => CtrlCmd::ShareFilesystemTracks {
+                op: REQUEST_ID,
+                addr: filesystem_share_addr(),
+                tracks: vec![filesystem_track_ref()],
+            },
             CommandShape::FollowRemoteOwner => CtrlCmd::FollowRemoteOwner {
                 endpoint: Some(FOLLOW_ENDPOINT.to_owned()),
             },
@@ -540,6 +549,7 @@ fn shape_of(cmd: &CtrlCmd) -> CommandShape {
         CtrlCmd::ChooseOutputDevice { .. } => CommandShape::ChooseOutputDevice,
         CtrlCmd::ApplyOutputPriority => CommandShape::ApplyOutputPriority,
         CtrlCmd::FollowRemoteOwner { .. } => CommandShape::FollowRemoteOwner,
+        CtrlCmd::ShareFilesystemTracks { .. } => CommandShape::ShareFilesystemTracks,
         CtrlCmd::SelectPlaybackOutput(selection) => {
             CommandShape::SelectPlaybackOutput(output_of(selection))
         }

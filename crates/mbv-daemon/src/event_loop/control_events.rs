@@ -2,11 +2,11 @@
 //! intents, client disconnects, and graceful shutdown.
 
 use super::super::{
-    CtrlClientId, CtrlContext, CtrlSender, DaemonLoop, DaemonOwnerContext, DaemonRole,
-    audio_only_rejection, handle_ctrl_for_role, install_daemon_audiobookshelf_context,
+    CtrlClientId, CtrlContext, CtrlSender, CtrlTransport, DaemonLoop, DaemonOwnerContext,
+    DaemonRole, audio_only_rejection, handle_ctrl_for_role, install_daemon_audiobookshelf_context,
     install_daemon_subsonic_context, owner_admin_transport_allowed, play_resolved_items,
-    reconcile_packaged_audiobookshelf, reconcile_packaged_emby, reconcile_packaged_subsonic,
-    reset_slot_jumps, send_to,
+    reconcile_filesystem_share, reconcile_packaged_audiobookshelf, reconcile_packaged_emby,
+    reconcile_packaged_subsonic, reset_slot_jumps, send_to,
 };
 use super::EventOutcome;
 use crate::control::intent_span;
@@ -57,6 +57,13 @@ impl DaemonLoop {
             if from_local && let Some(follow) = &self.follow_remote {
                 follow(endpoint);
             }
+            return EventOutcome::CONTINUE;
+        }
+        if let CtrlCmd::ShareFilesystemTracks { op, addr, tracks } = cmd {
+            // The share registry lives on the loop, so the answer is built
+            // here; a share is a canonical-path check, a stat, and at most one
+            // bind, so it is fast enough for the loop (design D7, D8).
+            self.share_filesystem_tracks(op, addr, &tracks, client_id, reply_tx);
             return EventOutcome::CONTINUE;
         }
         if let CtrlCmd::RunOwnerAction(action) = cmd {
@@ -255,11 +262,12 @@ impl DaemonLoop {
                     },
                 ),
                 // The Filesystem setup reaches the Owner's share registry
-                // (design D8), which lands with task 6.3; until then no role
-                // applies it.
-                mbv_queue::ServiceKind::Filesystem => {
-                    Err(mbv_ctrl::ServiceSetupRejection::UnsupportedService)
-                }
+                // (design D8): the reread folders and enabled flag replace the
+                // ones the registry started with.
+                mbv_queue::ServiceKind::Filesystem => match &mut self.filesystem_share {
+                    Some(registry) => reconcile_filesystem_share(revision, registry),
+                    None => Err(mbv_ctrl::ServiceSetupRejection::UnsupportedService),
+                },
             }
         } else {
             Err(mbv_ctrl::ServiceSetupRejection::TransitionRejected)
@@ -294,6 +302,69 @@ impl DaemonLoop {
         }
         EventOutcome::CONTINUE
     }
+    /// `CtrlCmd::ShareFilesystemTracks`: share every named track, or none
+    /// (design D8). Only the per-user Owner, on its Unix socket, holds a
+    /// registry, so any other sender is refused and binds no listener. A
+    /// refused track answers the request and keeps no token of it; a listener
+    /// that cannot bind has no dedicated answer, so it is an owner-computed
+    /// `CommandRejected`, whose text names the address and no token.
+    fn share_filesystem_tracks(
+        &mut self,
+        op: u64,
+        addr: std::net::IpAddr,
+        tracks: &[mbv_ctrl::FilesystemTrackRef],
+        client_id: CtrlClientId,
+        reply_tx: &CtrlSender,
+    ) {
+        let transport = self.ctrl_clients.lock().unwrap().transport(client_id);
+        let Some(registry) = self
+            .filesystem_share
+            .as_mut()
+            .filter(|_| transport == Some(CtrlTransport::Local))
+        else {
+            tracing::warn!(name: "daemon.filesystem_share.refused", target: "filesystem", tracks = tracks.len(), "refused a Filesystem share request: this connection cannot share");
+            send_to(
+                reply_tx,
+                &CtrlEvent::CommandRejected(
+                    "Filesystem shares are served only on this machine's Owner socket".to_string(),
+                ),
+            );
+            return;
+        };
+        let requested: Vec<crate::ShareTrack> = tracks
+            .iter()
+            .map(|track| crate::ShareTrack {
+                library: track.library.clone(),
+                path: track.path.clone(),
+            })
+            .collect();
+        match registry.share(&requested, addr) {
+            Ok(shares) => {
+                send_to(reply_tx, &CtrlEvent::FilesystemTracksShared { op, shares });
+            }
+            Err(crate::ShareError::Refused(refusal)) => {
+                send_to(
+                    reply_tx,
+                    &CtrlEvent::FilesystemShareRejected {
+                        op,
+                        library: refusal.library,
+                        path: refusal.path,
+                        reason: share_rejection(refusal.reason),
+                    },
+                );
+            }
+            Err(crate::ShareError::ListenerUnavailable(error)) => {
+                tracing::warn!(name: "daemon.filesystem_share.listen_failed", target: "filesystem", addr = %addr, error = %error, "no share listener could bind on the requested address");
+                send_to(
+                    reply_tx,
+                    &CtrlEvent::CommandRejected(format!(
+                        "no Filesystem share listener could bind on {addr}"
+                    )),
+                );
+            }
+        }
+    }
+
     pub(super) fn handle_playback_resolved(
         &mut self,
         start_idx: usize,
@@ -481,6 +552,25 @@ impl DaemonLoop {
         if let Err(error) = self.persist_named_queues() {
             tracing::error!(name: "daemon.named_queues_persist.failed", target: "queue", error = %error, "failed to persist the Named queues on shutdown");
         }
+    }
+}
+
+/// The wire form of one [`crate::ShareRefusalReason`], so the Owner's answer
+/// names the rule the track breaks without the Client knowing a daemon type
+/// (design D8).
+fn share_rejection(reason: crate::ShareRefusalReason) -> mbv_ctrl::FilesystemShareRejection {
+    match reason {
+        crate::ShareRefusalReason::ServiceDisabled => {
+            mbv_ctrl::FilesystemShareRejection::ServiceDisabled
+        }
+        crate::ShareRefusalReason::LibraryNotAdded => {
+            mbv_ctrl::FilesystemShareRejection::LibraryNotAdded
+        }
+        crate::ShareRefusalReason::OutsideLibrary => {
+            mbv_ctrl::FilesystemShareRejection::OutsideLibrary
+        }
+        crate::ShareRefusalReason::NotAudioFile => mbv_ctrl::FilesystemShareRejection::NotAudioFile,
+        crate::ShareRefusalReason::Unreadable => mbv_ctrl::FilesystemShareRejection::Unreadable,
     }
 }
 

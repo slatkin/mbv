@@ -170,6 +170,17 @@ fn queue_item_person_payload_without_image_fields_decodes_empty() {
     },
     false
 )]
+#[case::share_filesystem_tracks(
+    CtrlCmd::ShareFilesystemTracks {
+        op: 1,
+        addr: std::net::IpAddr::from([192, 0, 2, 10]),
+        tracks: vec![FilesystemTrackRef {
+            library: "/music".to_owned(),
+            path: "Artist/Album/01 - Track.flac".to_owned(),
+        }],
+    },
+    false
+)]
 fn owner_persists_only_after_queue_edits(#[case] cmd: CtrlCmd, #[case] persists: bool) {
     assert_eq!(cmd.mutates_owner_queue(), persists);
 }
@@ -200,6 +211,21 @@ fn snapclient_setup_applied_round_trips() {
         serde_json::from_str::<CtrlEvent>(&serde_json::to_string(&applied).unwrap()).unwrap(),
         CtrlEvent::SnapclientSetupApplied { revision: 7 }
     ));
+}
+
+// add-filesystem-service task 6.1: a share answer's `Debug` form carries no
+// token, so no log line, error text, or test failure message of the ctrl
+// vocabulary shows one (design D7 of `add-filesystem-service`).
+#[test]
+fn filesystem_share_answer_debug_names_no_token() {
+    let shared = CtrlEvent::FilesystemTracksShared {
+        op: 1,
+        shares: vec![mbv_queue::FilesystemShare {
+            url: "http://192.0.2.10:41234/fs/secret-share-token".to_owned(),
+        }],
+    };
+
+    assert!(!format!("{shared:?}").contains("secret-share-token"));
 }
 
 // add-snapcast-service task 4.1: every rejection reason keeps its pinned

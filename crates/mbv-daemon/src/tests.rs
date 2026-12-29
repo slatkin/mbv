@@ -79,6 +79,7 @@ mod emby_session_support;
 mod emby_session_transport;
 mod filesystem_admission;
 mod filesystem_queue;
+mod filesystem_share_command;
 mod r#loop;
 mod named_queues;
 mod output_devices;

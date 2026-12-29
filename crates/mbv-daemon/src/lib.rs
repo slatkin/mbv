@@ -134,7 +134,8 @@ pub use reconciliation::{
 pub(crate) use reconciliation::{
     AudiobookshelfRuntimeValues, SubsonicRuntimeValues, drop_audiobookshelf_runtime,
     drop_subsonic_runtime, install_audiobookshelf_runtime, install_subsonic_runtime,
-    reconcile_packaged_audiobookshelf, reconcile_packaged_emby, reconcile_packaged_subsonic,
+    reconcile_filesystem_share, reconcile_packaged_audiobookshelf, reconcile_packaged_emby,
+    reconcile_packaged_subsonic,
 };
 
 #[cfg(test)]

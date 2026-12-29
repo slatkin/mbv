@@ -24,6 +24,18 @@ pub struct UnifiedQueueSlotRun {
     pub before: Option<u64>,
 }
 
+/// One Filesystem track a share request names: the added folder that holds it
+/// and the track's path in that folder, as a Filesystem queue item carries them
+/// (design D8 of `add-filesystem-service`). The request never carries a token:
+/// the Owner mints those.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct FilesystemTrackRef {
+    /// The added folder that holds the track: an absolute path, as saved.
+    pub library: String,
+    /// The track's path relative to `library`, `/`-separated.
+    pub path: String,
+}
+
 #[derive(Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub enum CtrlCmd {
     Hello(CtrlHello),
@@ -39,8 +51,9 @@ pub enum CtrlCmd {
     RequestShutdown,
 
     /// Reread a committed owner-local Service setup. The Local daemon accepts
-    /// it for Audiobookshelf and Subsonic. Packaged `mbvd` refuses it for every
-    /// kind. Setup values never cross ctrl. Service credentials cross ctrl
+    /// it for Audiobookshelf, Subsonic, and Filesystem. Packaged `mbvd` refuses
+    /// it for every kind. Setup values never cross ctrl. Service credentials
+    /// cross ctrl
     /// only as Queue credentials, on `UnifiedQueueReplace` and
     /// `UnifiedQueueAppend`.
     ApplyServiceSetup {
@@ -373,6 +386,25 @@ pub enum CtrlCmd {
         #[serde(default)]
         endpoint: Option<String>,
     },
+
+    // ── Filesystem share commands (require `filesystem-share`) ──────────
+    /// Share Filesystem tracks this machine holds, so a peer that reaches
+    /// `addr` can fetch them (design D8). The Owner answers
+    /// `CtrlEvent::FilesystemTracksShared` with one share per track, in request
+    /// order, or `CtrlEvent::FilesystemShareRejected` naming the first track it
+    /// refuses. Requires the `filesystem-share` capability, which only the
+    /// per-user Owner advertises and only on its Unix socket; additive — no
+    /// protocol-version bump. A Client never sends it to another machine's
+    /// Owner, which holds no file of this machine.
+    #[serde(rename = "ShareFilesystemTracks")]
+    ShareFilesystemTracks {
+        /// Correlates the answer with this request.
+        op: u64,
+        /// The address of this machine that the peer reaches, as the Client
+        /// read it off the link to that peer.
+        addr: std::net::IpAddr,
+        tracks: Vec<FilesystemTrackRef>,
+    },
 }
 
 /// Reply a gated command's `OwnerGate` failure sends. Carried by
@@ -474,7 +506,11 @@ impl CtrlCmd {
             | CtrlCmd::ReportPinnedWindow { .. }
             // A follow report is neither an owner-only nor a non-owner action:
             // the connection's locality decides, not the daemon role.
-            | CtrlCmd::FollowRemoteOwner { .. } => OwnerGate::Any,
+            | CtrlCmd::FollowRemoteOwner { .. }
+            // A share request is answered by the Owner that holds the file, and
+            // only on its own Unix socket: the transport decides, not the role,
+            // so the event loop refuses it elsewhere (design D8).
+            | CtrlCmd::ShareFilesystemTracks { .. } => OwnerGate::Any,
         }
     }
 
@@ -533,7 +569,10 @@ impl CtrlCmd {
             | CtrlCmd::ApplyOutputPriority
             // Following another Player owner changes what this Owner
             // publishes, not its queue (design D5).
-            | CtrlCmd::FollowRemoteOwner { .. } => false,
+            | CtrlCmd::FollowRemoteOwner { .. }
+            // Sharing mints owner-local tokens and serves files; the queue is
+            // untouched (design D8).
+            | CtrlCmd::ShareFilesystemTracks { .. } => false,
         }
     }
 
