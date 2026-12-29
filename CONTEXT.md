@@ -5,7 +5,7 @@ mbv is a media client for Emby, Audiobookshelf, and Feeds. It browses catalogs a
 ## Services
 
 ### Service
-One of the singleton media integrations in mbv. The six kinds are Emby, Audiobookshelf, Subsonic, OPDS, Feeds, and Snapcast. Each kind exists at most one time in mbv. Feeds is always present, even with no subscriptions. A Snapcast Service is a *Management Service*, not a Remote Service.
+One of the singleton media integrations in mbv. The seven kinds are Emby, Audiobookshelf, Subsonic, Filesystem, OPDS, Feeds, and Snapcast. Each kind exists at most one time in mbv. Feeds is always present, even with no subscriptions, and Filesystem is always present, even with no folder. A Snapcast Service is a *Management Service*, not a Remote Service.
 _Avoid_: account, provider, backend, source, Source
 
 ### Remote Service
@@ -15,6 +15,18 @@ _Avoid_: account, remote provider, backend
 ### Subsonic Service
 The Remote Service that connects mbv to one Subsonic server for browsing and playing music. It is a singleton Service beside Emby and Audiobookshelf. Its setup is a server URL, a username, and a password. The password is its Service credential, carried on each request as the token that hashes the password with a fresh salt. Each of its music folders is a Music library destination of its own kind.
 _Avoid_: gonic, Navidrome, Airsonic (brand names; write Subsonic server), Subsonic provider, Subsonic backend
+
+### Filesystem Service
+The singleton Service that turns folders on this machine into Music libraries. It is the seventh Service kind, and it sits directly after Subsonic. It has no server, no Service credential, and no test against a remote system. It is always present, also with no folder, and its failure changes no other Service. Its folder list is `[filesystem] folders`, with a `[filesystem] revision` that every add and every remove raises and that the local Owner follows, and the layout of its libraries is `[filesystem.music]`. Its Service state is Not configured with no folder, Disabled while the Service is off, Ready when one added folder can be read, and Unavailable when no added folder can be read. It is never Connecting and never Needs authentication. Its Settings page is the folder list with Add and Remove and the Library layout pick, and it carries no connection form and no Save. Removing a folder deletes no file on disk and keeps its tracks in the queue.
+_Avoid_: local filesystem service, folder provider, local media service
+
+### Filesystem library
+One added Filesystem folder. Its library identity is a Music library reference of the Filesystem kind, where the id is that folder's absolute path as text, exactly as the configuration saved it, so a folder's id never matches a Subsonic id. Its group, album, and track ids are paths relative to the folder root, with `/` as the separator. Its `[filesystem.music]` levels shape it into Music rows of its own kind, as a Subsonic folder is shaped. A folder that the configuration reads with a relative path, or with an entry that is not text, is logged by name and skipped, so it is no library.
+_Avoid_: local library, music folder (a folder is a library only after it is added), folder tab
+
+### Shared track
+A Filesystem track that the local Owner process serves over HTTP to a remote Player owner or a Cast receiver, for playback only. The Owner mints one 32-hex-character token for the track and keeps it in memory only: the share URL `http://<address>:<port>/fs/<token>` is the whole authorization, and the queue item carries it in place of the file. The listener answers `GET` and `HEAD` on `/fs/<token>` with the file's bytes, its content type from the file extension, and one byte range. It binds no listener until the first share, and a token ends when its folder leaves the list, when the Service is disabled, or when the Owner exits. A second share of one path returns the same URL, and a share request answers every track or none. Packaged mbvd shares nothing and plays the share URL that it holds. No log line and no `Debug` form carries a token.
+_Avoid_: local file, share link, shared file
 
 ### OPDS Service
 The singleton Remote Service that browses and downloads ebooks from one OPDS 1.2 catalog server. It is a `mbv_config::Service` beside Emby, Audiobookshelf, Subsonic, and Feeds, and it is driven from `mbv-client-core`, which links `mbv-opds` for the Atom XML client. Its password is its *Service credential*, kept in the `0600` secret file `opds.json` and never in `config.toml`. It holds no playback coupling: it never names `mbv_queue::ServiceKind`, never makes a QueueItem, and never touches `mbv-owner`, `mbvd`, `mbv-ctrl`, or `mbv-daemon`. It differs from a *Management Service*, which holds no media at all, and from the *Snapcast Service*, which manages playback devices.
@@ -33,7 +45,7 @@ The guarantee that mbv shows its GUI window before any Remote Service authentica
 _Avoid_: no-auth mode, offline mode, provider mode
 
 ### Services view
-The *Settings screen*'s Services group: the non-selectable Services heading and the six Service pages beneath it (Emby, Audiobookshelf, Subsonic, OPDS, Feeds, Snapcast), one page per Service, each page carrying its Service's state and Enable toggle. mbv opens the screen on it at start when no enabled Remote Service is configured and the Feeds Service has no subscriptions, at the group's first page (Emby).
+The *Settings screen*'s Services group: the non-selectable Services heading and the seven Service pages beneath it (Emby, Audiobookshelf, Subsonic, Filesystem, OPDS, Feeds, Snapcast), one page per Service, each page carrying its Service's state and Enable toggle. mbv opens the screen on it at start when no enabled Remote Service is configured and the Feeds Service has no subscriptions, at the group's first page (Emby).
 _Avoid_: login screen, setup wizard, authentication gate, Sources, Services section (for the heading alone)
 
 ### Service state
@@ -73,7 +85,7 @@ The brand mark that names a Service destination in the GUI Library list header, 
 _Avoid_: Mark (that is Multi-selection membership), badge, logo
 
 ### Owner admission / Service eligibility
-The rule by which a Player owner accepts a QueueItem into its Bound queue. It tests media kind, that is audio against video. It tests whether the required Service credential is available to that owner process. The Local Owner tests whether the Remote Service setup and credential are loaded. Packaged mbvd admits an Emby item when its stored Emby runtime is loaded, and an Audiobookshelf or Subsonic item when the queue holds, or the edit carries, a Queue credential for that item's kind. It tests whether ctrl peers negotiated transport for that item kind. Audio-only owners admit only the audio subset of a mixed submission. `daemon_admits` (`crates/mbv-daemon`) owns the per-Service rule.
+The rule by which a Player owner accepts a QueueItem into its Bound queue. It tests media kind, that is audio against video. It tests whether the required Service credential is available to that owner process. The Local Owner tests whether the Remote Service setup and credential are loaded. Packaged mbvd admits an Emby item when its stored Emby runtime is loaded, and an Audiobookshelf or Subsonic item when the queue holds, or the edit carries, a Queue credential for that item's kind. It tests whether ctrl peers negotiated transport for that item kind. A Filesystem item is admitted when the owner can play it: the file at its own path on the machine that holds it, or the item's share URL in every other case. Packaged mbvd admits a shared Filesystem item with no Queue credential, and it rejects an unshared one from another machine with a reason that names Filesystem. Audio-only owners admit only the audio subset of a mixed submission. `daemon_admits` (`crates/mbv-daemon`) owns the per-Service rule.
 _Avoid_: owner capability, queue capability, supported kinds
 
 ### Management Service
@@ -260,7 +272,7 @@ One separately addressable occurrence of a QueueItem in a canonical queue. Two s
 _Avoid_: queue item, content ID, playlist index
 
 ### Content identity
-The Service-qualified identity of media content. It differs from the identity of each Queue slot that holds it. It is an Emby ID, a Feed guid, or an Audiobookshelf tuple (`libraryItemId` plus `episodeId`).
+The Service-qualified identity of media content. It differs from the identity of each Queue slot that holds it. It is an Emby ID, a Feed guid, an Audiobookshelf tuple (`libraryItemId` plus `episodeId`), or a Filesystem tuple (the origin machine id, the library folder, and the track's path relative to that folder).
 _Avoid_: item ID, queue ID, slot ID
 
 ### Queue source
