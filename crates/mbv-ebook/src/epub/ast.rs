@@ -129,6 +129,54 @@ pub enum EpubNode {
     HorizontalRule,
 }
 
+impl EpubNode {
+    /// The `id` this node paints, when it paints one.
+    #[must_use]
+    pub fn id(&self) -> Option<&str> {
+        match self {
+            EpubNode::Heading { id, .. }
+            | EpubNode::Paragraph { id, .. }
+            | EpubNode::Block { id, .. }
+            | EpubNode::BlockQuote { id, .. }
+            | EpubNode::Pre { id, .. }
+            | EpubNode::List { id, .. }
+            | EpubNode::Inline { id, .. }
+            | EpubNode::Link { id, .. }
+            | EpubNode::Image { id, .. }
+            | EpubNode::Table { id, .. } => id.as_deref(),
+            EpubNode::Text(_)
+            | EpubNode::Code { .. }
+            | EpubNode::LineBreak
+            | EpubNode::HorizontalRule => None,
+        }
+    }
+
+    /// The nodes nested directly inside this one, in document order: a
+    /// container's children, each list item's nodes, and each table cell's.
+    pub fn children(&self) -> impl Iterator<Item = &EpubNode> {
+        let (children, items, rows): (&[EpubNode], &[Vec<EpubNode>], &[EpubTableRow]) = match self {
+            EpubNode::Heading { children, .. }
+            | EpubNode::Paragraph { children, .. }
+            | EpubNode::Block { children, .. }
+            | EpubNode::BlockQuote { children, .. }
+            | EpubNode::Inline { children, .. }
+            | EpubNode::Link { children, .. } => (children, &[], &[]),
+            EpubNode::List { items, .. } => (&[], items, &[]),
+            EpubNode::Table { rows, .. } => (&[], &[], rows),
+            EpubNode::Text(_)
+            | EpubNode::Pre { .. }
+            | EpubNode::Code { .. }
+            | EpubNode::Image { .. }
+            | EpubNode::LineBreak
+            | EpubNode::HorizontalRule => (&[], &[], &[]),
+        };
+        children
+            .iter()
+            .chain(items.iter().flatten())
+            .chain(rows.iter().flat_map(|row| row.cells.iter().flatten()))
+    }
+}
+
 /// One table-of-contents entry, with the entries nested under it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EpubTocEntry {

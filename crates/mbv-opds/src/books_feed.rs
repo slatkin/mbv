@@ -8,6 +8,7 @@
 //! navigation feeds the walk may fetch before it gives up.
 
 use crate::OpdsFeed;
+use crate::feed::split_suffix;
 
 /// The most navigation feeds the walk may fetch before it gives up.
 ///
@@ -97,10 +98,7 @@ fn href_with_path_suffix<'a>(feed: &'a OpdsFeed, suffix: &str) -> Option<&'a str
 
 /// The path portion of `href`, without any query, fragment, or trailing slash.
 fn href_path(href: &str) -> &str {
-    href.split(['?', '#'])
-        .next()
-        .unwrap_or(href)
-        .trim_end_matches('/')
+    split_suffix(href).0.trim_end_matches('/')
 }
 
 /// `title` trimmed and lowercased, so a catalog's padding and capitalization

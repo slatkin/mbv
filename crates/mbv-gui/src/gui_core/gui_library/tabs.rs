@@ -396,7 +396,9 @@ fn destination_label(app: &App, kind: GuiDestinationKind) -> Option<String> {
         GuiDestinationKind::Books => Some("Books".to_string()),
         GuiDestinationKind::Feeds => Some("Feeds".to_string()),
         GuiDestinationKind::Audiobooks { lib_idx } | GuiDestinationKind::Podcasts { lib_idx } => {
-            Some(app.audiobookshelf_library(lib_idx)?.name.clone())
+            Some(mbv_text::capitalize_first(
+                &app.audiobookshelf_library(lib_idx)?.name,
+            ))
         }
         GuiDestinationKind::Music { dest } => match dest.service {
             ServiceKind::Emby => {

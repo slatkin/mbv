@@ -9,7 +9,31 @@
 use super::super::super::super::App;
 use super::super::{CardImageDrain, MAX_IMAGE_FETCHES};
 use super::transport::{FetchedBytes, decode_fetched, fetch_image_bytes};
-use mbv_images::{CachedImage, ImageFetchOutcome, ImageFetchReq, ImageSource};
+use mbv_images::{
+    CachedImage, ImageDecode, ImageFetchOutcome, ImageFetchReq, ImageRendition, ImageSource,
+    SourceImage,
+};
+
+/// The source-only outcome of `bytes`, or `None` when they hold no image or an
+/// Emby row entry that overflows its rendition (design D6, D14). One header
+/// parse settles the size, the MIME type, and the row bound, so a warm hit does
+/// not read the same header twice.
+fn source_outcome(
+    bytes: Vec<u8>,
+    source: &ImageSource,
+    rendition: &ImageRendition,
+) -> Option<ImageFetchOutcome> {
+    let image = SourceImage::sniff(bytes)?;
+    if matches!(source, ImageSource::Emby)
+        && !super::emby::dims_fit_rendition(image.dimensions, rendition)
+    {
+        return None;
+    }
+    Some(ImageFetchOutcome::Image {
+        img: None,
+        source: image,
+    })
+}
 
 impl App {
     /// Spawn queued image fetches until the in-flight limit is reached. Called
@@ -67,8 +91,71 @@ impl App {
         drained
     }
 
+    /// Complete one reserved fetch from the image disk cache at once, with no
+    /// thread. Only a source-only Client does this: its decode reads the header
+    /// alone, so the hit costs microseconds. Oversized Emby row entries fall
+    /// through to the worker thread, which shrinks and rewrites them off the
+    /// core thread. The outcome still travels the completion channel, so one
+    /// drain folds every hit into one pass.
+    fn complete_from_disk_cache(&self, req: &ImageFetchReq) -> bool {
+        if self.image_decode != ImageDecode::SourceOnly {
+            return false;
+        }
+        let Some(bytes) = mbv_config::read_image_disk_cache(&req.cache_key) else {
+            return false;
+        };
+        let Some(outcome) = source_outcome(bytes, &req.source, &req.rendition) else {
+            return false;
+        };
+        self.send_card_image_completion(req.cache_key.clone(), outcome);
+        true
+    }
+
+    /// Start the in-view row fetches whose bytes the disk cache already holds,
+    /// whatever the navigation clock says: the idle gate protects the network
+    /// from a scroll's fetch storm, and a local read costs none of that. Any
+    /// request without a fitting hit is left to the idle pass.
+    pub fn fetch_warm_row_images(&mut self, requests: Vec<ImageFetchReq>) {
+        if self.image_decode != ImageDecode::SourceOnly {
+            return;
+        }
+        let mut completed = false;
+        for req in requests {
+            if self.images.is_loading(&req.cache_key)
+                || self.images.is_cached(&req.cache_key)
+                || self.images.is_fetch_retry_waiting(&req.cache_key)
+            {
+                continue;
+            }
+            let Some(bytes) = mbv_config::read_image_disk_cache(&req.cache_key) else {
+                continue;
+            };
+            let Some(outcome) = source_outcome(bytes, &req.source, &req.rendition) else {
+                continue;
+            };
+            if self.images.begin_local_fetch(&req.cache_key) {
+                let _ = self.images.card_image_tx().send((req.cache_key, outcome));
+                completed = true;
+            }
+        }
+        if completed {
+            self.client_waker().wake();
+        }
+    }
+
+    /// Send one card-image completion and wake the Client (design D7): a
+    /// completion that waited out the idle cadence delayed both its own cache
+    /// entry and the slot it frees for the next fetch.
+    fn send_card_image_completion(&self, cache_key: String, outcome: ImageFetchOutcome) {
+        let _ = self.images.card_image_tx().send((cache_key, outcome));
+        self.client_waker().wake();
+    }
+
     pub(super) fn spawn_image_fetch(&mut self, req: ImageFetchReq) {
         self.images.start_fetch();
+        if self.complete_from_disk_cache(&req) {
+            return;
+        }
         let (server_url, token) = if matches!(req.source, ImageSource::Emby) {
             let Some(client) = self.emby_client() else {
                 self.images.fetch_start_failed(req.cache_key);
@@ -100,6 +187,7 @@ impl App {
             None
         };
         let tx = self.images.card_image_tx().clone();
+        let waker = self.client_waker();
         let decode = self.image_decode;
         std::thread::spawn(move || {
             // catch_unwind so a panic during fetch/decode still reports a result,
@@ -108,6 +196,7 @@ impl App {
             let cache_key = req.cache_key.clone();
             let cache_key_outer = cache_key.clone();
             let tx_outer = tx.clone();
+            let waker_outer = waker.clone();
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 // Decode off the UI thread; the main loop only builds the protocol.
                 let outcome =
@@ -118,9 +207,11 @@ impl App {
                         FetchedBytes::Interrupted => ImageFetchOutcome::Interrupted,
                     };
                 let _ = tx.send((cache_key, outcome));
+                waker.wake();
             }));
             if result.is_err() {
                 let _ = tx_outer.send((cache_key_outer, ImageFetchOutcome::Empty));
+                waker_outer.wake();
             }
         });
     }

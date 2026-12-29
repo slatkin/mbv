@@ -5,7 +5,6 @@
 use mbv_client_core::App;
 
 use super::movies_projection::is_movies_library;
-use crate::gui_core::GuiClientState;
 
 /// What an Emby library paints in its Library panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,7 +21,6 @@ pub(in crate::gui_core::gui_library) enum LibraryPresentation {
 /// library is never a Movies library.
 pub(in crate::gui_core::gui_library) fn library_presentation(
     app: &App,
-    _gui: &GuiClientState,
     lib_idx: usize,
 ) -> LibraryPresentation {
     if app.is_feed_home_video_library(lib_idx) {

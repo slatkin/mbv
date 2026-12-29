@@ -14,7 +14,7 @@ const ROW_IMAGE_CACHE_CAPACITY: usize = 512;
 
 /// How many of the image fetch slots row fetches may hold (design D7). The
 /// other slots stay free for a Hero or queue-card fetch, which starts first.
-const ROW_IMAGE_FETCH_LIMIT: usize = 4;
+const ROW_IMAGE_FETCH_LIMIT: usize = 6;
 
 pub struct ImageCache {
     card_image_states: foldhash::HashMap<String, CachedImage>,
@@ -310,6 +310,22 @@ impl ImageCache {
 
     pub fn start_fetch(&mut self) {
         self.image_fetches_active += 1;
+    }
+
+    /// Mark `key` as loading for a fetch the caller completes at once from a
+    /// local source (the disk cache), counting it in flight until its outcome
+    /// drains. `false` when the key is cached, loading, or waiting out a retry,
+    /// so the caller starts nothing.
+    pub fn begin_local_fetch(&mut self, key: &str) -> bool {
+        if self.card_image_loading.contains(key)
+            || self.card_image_states.contains_key(key)
+            || self.is_fetch_retry_waiting(key)
+        {
+            return false;
+        }
+        self.card_image_loading.insert(key.to_owned());
+        self.image_fetches_active += 1;
+        true
     }
 
     /// Replace the waiting row fetches with `requests` (design D7): each

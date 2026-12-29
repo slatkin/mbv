@@ -113,6 +113,25 @@ fn fetch_opds_image(
     }
 }
 
+/// The Audiobookshelf client every cover of `server_url` shares: one agent, one
+/// TLS connector, and one connection pool from the first cover to the last,
+/// rebuilt only when the configured server changes.
+fn audiobookshelf_client(server_url: &str) -> Option<mbv_audiobookshelf::AudiobookshelfClient> {
+    type Held = Option<(String, mbv_audiobookshelf::AudiobookshelfClient)>;
+    static CLIENT: std::sync::Mutex<Held> = std::sync::Mutex::new(None);
+    let mut held = CLIENT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((url, client)) = held.as_ref()
+        && url == server_url
+    {
+        return Some(client.clone());
+    }
+    let client = mbv_audiobookshelf::AudiobookshelfClient::new(server_url).ok()?;
+    *held = Some((server_url.to_owned(), client.clone()));
+    Some(client)
+}
+
 fn fetch_audiobookshelf_image(
     cache_key: &str,
     server_url: &str,
@@ -123,7 +142,7 @@ fn fetch_audiobookshelf_image(
     if let Some(cached) = mbv_config::read_image_disk_cache(cache_key) {
         return FetchedBytes::Bytes(cached);
     }
-    let Ok(client) = mbv_audiobookshelf::AudiobookshelfClient::new(server_url) else {
+    let Some(client) = audiobookshelf_client(server_url) else {
         return FetchedBytes::Missing;
     };
     let bound = mbv_audiobookshelf::AudiobookshelfClient::REQUEST_HARD_BOUND;
@@ -165,13 +184,23 @@ pub(in crate::app) fn abs_row_cover_width(row: &RowRendition) -> u32 {
     }
 }
 
+/// One plain image GET's agent, built once for the process (design D6): an
+/// `Agent` owns the connection pool and the TLS connector, so a thumbnail
+/// reuses the handshake of the one before it. A fresh agent per request would
+/// keep no connection alive and pay a full TLS handshake for every image.
+fn image_agent() -> &'static ureq::Agent {
+    static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
+    AGENT.get_or_init(|| {
+        mbv_net::native_tls_agent(
+            mbv_net::HttpService::Emby,
+            None,
+            Some(std::time::Duration::from_secs(10)),
+        )
+    })
+}
+
 pub(in crate::app) fn fetch_url(url: &str) -> FetchedBytes {
-    let agent = mbv_net::native_tls_agent(
-        mbv_net::HttpService::Emby,
-        None,
-        Some(std::time::Duration::from_secs(10)),
-    );
-    let response = match agent.get(url).call() {
+    let response = match image_agent().get(url).call() {
         Ok(response) => response,
         Err(error) => return request_failure(&error),
     };

@@ -331,7 +331,7 @@ impl GuiCore {
     fn emby_library_name(&self, lib_idx: usize) -> String {
         self.app
             .emby_library_name(lib_idx)
-            .map(str::to_string)
+            .map(mbv_text::capitalize_first)
             .unwrap_or_default()
     }
 
@@ -359,7 +359,7 @@ impl GuiCore {
     /// at the chain the destination's List layout names and the movie's cast
     /// built through the shared cast helper.
     fn hero(&mut self, lib_idx: usize, item: &EmbyItem) -> GuiEmbyHero {
-        let presentation = library_presentation(&self.app, &self.gui, lib_idx);
+        let presentation = library_presentation(&self.app, lib_idx);
         let layout =
             super::movies_projection::hero_layout(&self.app, &self.gui, lib_idx, presentation);
         emby_hero(&mut self.app, layout, item)
@@ -523,7 +523,7 @@ fn emby_hero_source(
     if !hero_item(app, lib_idx, &item) {
         return None;
     }
-    let presentation = library_presentation(app, gui, lib_idx);
+    let presentation = library_presentation(app, lib_idx);
     let layout = super::movies_projection::hero_layout(app, gui, lib_idx, presentation);
     super::artwork::layout_hero_artwork(layout, &item, hero_content_emby(&item).facts.artwork)
         .source

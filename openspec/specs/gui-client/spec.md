@@ -2512,33 +2512,27 @@ Each surface of the window SHALL paint the markup structure, class strings, and 
 - **THEN** the panel fills that column
 - **AND** no band of a colour that the Svelte panel did not paint appears
 
-### Requirement: GUI tree parent rows open and close on double-click
+### Requirement: GUI tree parent rows open and close on single click
 
-A GUI tree parent row is a row that opens to child rows in the same list: a Music collection, artist, or album, a Shows series or season under its section row, and a Playlists screen playlist. On every screen, a press on a parent row SHALL pick it, a Music collection row excepted, and SHALL NOT open or close it. An opening parent row SHALL close its open siblings. A double-click on a parent row SHALL open it when closed and close it when open, and SHALL NOT play it.
+A GUI tree parent row is a row that opens to child rows in the same list: a Music collection, artist, or album, a Shows series or season under its section row, and a Playlists screen playlist. On every screen, a plain single click on a parent row SHALL open it when closed and close it when open, and SHALL also pick it (a collection or section band row excepted), and SHALL NOT play it. A Ctrl or Shift click SHALL mark or extend the selection without opening or closing the row. An opening parent row SHALL close its open siblings. A double-click on a parent row SHALL NOT send an extra toggle or play it.
 
-#### Scenario: A series is double-clicked
+#### Scenario: A series is clicked
 
 - **GIVEN** the Shows list shows a closed series row under its section
-- **WHEN** the user double-clicks the series row
+- **WHEN** the user clicks the series row
 - **THEN** the series opens and its season rows show under it
 - **AND** the Hero shows the series
 
-#### Scenario: A series is pressed
-
-- **GIVEN** a series row is open
-- **WHEN** the user presses the series row once
-- **THEN** the series stays open and the Hero shows the series
-
-#### Scenario: An open artist is double-clicked
+#### Scenario: An open artist is clicked
 
 - **GIVEN** an artist row is open
-- **WHEN** the user double-clicks the artist row
+- **WHEN** the user clicks the artist row
 - **THEN** the artist closes and its album rows no longer show
 
-#### Scenario: A playlist is double-clicked
+#### Scenario: A playlist is clicked
 
 - **GIVEN** the Playlists screen shows a closed playlist row and the queue holds other items
-- **WHEN** the user double-clicks the playlist row
+- **WHEN** the user clicks the playlist row
 - **THEN** the playlist opens and its item rows show under it
 - **AND** the queue does not change and nothing starts to play
 
@@ -2548,10 +2542,10 @@ A GUI tree parent row is a row that opens to child rows in the same list: a Musi
 - **WHEN** the user presses the playlist's Play control or the Play entry of its right-click menu
 - **THEN** the playlist plays
 
-#### Scenario: A node the filter opened is double-clicked
+#### Scenario: A node the filter opened is clicked
 
 - **GIVEN** the Library filter shows an artist row open because one of its albums matches
-- **WHEN** the user double-clicks the artist row
+- **WHEN** the user clicks the artist row
 - **THEN** the artist closes while the filter text stays
 
 ### Requirement: An open GUI tree parent joins its child rows as one group
@@ -2777,7 +2771,7 @@ Play, Enqueue, and Shuffle SHALL each have the same effect as the entry of the s
 
 ### Requirement: A GUI tree parent row shows an expand control on hover
 
-A GUI tree parent row SHALL show an Expand/collapse control with its other hover controls. A press on the control SHALL open the node when it is closed and close it when it is open, as a double-click on the row does. The control SHALL show which of the two a press does now. A row that is not a parent row SHALL show no Expand/collapse control.
+A GUI tree parent row SHALL show an Expand/collapse control with its other hover controls. A press on the control SHALL open the node when it is closed and close it when it is open, as a single click on the row does. The control SHALL show which of the two a press does now. A row that is not a parent row SHALL show no Expand/collapse control.
 
 #### Scenario: A closed artist is expanded from its control
 

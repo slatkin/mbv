@@ -22,7 +22,7 @@ use crate::window::components::list::workspace::WorkspaceLook;
 
 /// The section title's look: the label style (design D2), in the artboard's
 /// small muted capitals.
-const TITLE_STYLE: &str = "font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--canvas-muted);";
+pub(crate) const TITLE_STYLE: &str = "font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--canvas-muted);";
 
 /// The props of the list band (the `LibraryHeroSection` props, in order).
 #[derive(Props, Clone, PartialEq)]

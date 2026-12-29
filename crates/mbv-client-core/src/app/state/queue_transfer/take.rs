@@ -45,15 +45,15 @@ impl QueueTakeSource {
     }
 }
 
+/// Take's warning for a source with nothing playing.
+const NOTHING_PLAYS_ON_PEER: &str = "Take: nothing is playing on the peer";
+
 impl App {
     /// The stale-F3-row report (queue-handoff spec, "Hand off and Take need
     /// playback on the source"): the peer snapshot has no audible active
     /// slot, so nothing is sent and nothing changes.
     fn flash_nothing_plays_on_the_peer(&mut self) {
-        self.flash(
-            "Take: nothing is playing on the peer".to_string(),
-            ToastSeverity::Warning,
-        );
+        self.flash(NOTHING_PLAYS_ON_PEER.to_string(), ToastSeverity::Warning);
     }
 
     /// Take (design D1 right column): read the peer's queue and position
@@ -119,9 +119,7 @@ impl App {
         // Take needs playback on the source (queue-handoff spec): a stale F3
         // row reports and sends nothing.
         if !self.queue_take_source_is_playing(probe_link.as_ref()) {
-            Self::drop_probe_link(probe_link);
-            self.flash_nothing_plays_on_the_peer();
-            return false;
+            return self.refuse_transfer(probe_link, NOTHING_PLAYS_ON_PEER.to_string());
         }
         if probe_link
             .as_ref()

@@ -2,10 +2,11 @@ use super::{
     CTRL_CAP_ABS_BOOK_PROGRESS, CTRL_CAP_ABS_BOOK_QUEUE, CTRL_CAP_ABS_PROGRESS, CTRL_CAP_ABS_QUEUE,
     CTRL_CAP_ANSWERED_QUEUE_OPS, CTRL_CAP_CONTROL_AUTH, CTRL_CAP_EMBY_PERSON_IMAGES,
     CTRL_CAP_LIFECYCLE_SHUTDOWN, CTRL_CAP_OUTPUT_DEVICES, CTRL_CAP_OWNER_ACTION,
-    CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PINNED_WINDOW, CTRL_CAP_QUEUE_MOVE_SLOTS,
-    CTRL_CAP_QUEUE_REPLACE_START_POSITION, CTRL_CAP_QUEUE_SHUFFLE, CTRL_CAP_QUEUE_STATE,
-    CTRL_CAP_SERVICE_SETUP_ADMIN, CTRL_CAP_SINGLE_GUI_WINDOW, CTRL_CAP_SNAPCLIENT_HOST,
-    CTRL_CAP_START_INDEX, CTRL_CAP_STATUS_ONLY, CTRL_CAP_SUBSONIC_QUEUE, CTRL_CAP_TWITCH_QUEUE,
+    CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PINNED_WINDOW, CTRL_CAP_PLAYBACK_FOLLOWER,
+    CTRL_CAP_QUEUE_MOVE_SLOTS, CTRL_CAP_QUEUE_REPLACE_START_POSITION, CTRL_CAP_QUEUE_SHUFFLE,
+    CTRL_CAP_QUEUE_STATE, CTRL_CAP_REMOTE_FOLLOW, CTRL_CAP_SERVICE_SETUP_ADMIN,
+    CTRL_CAP_SINGLE_GUI_WINDOW, CTRL_CAP_SNAPCLIENT_HOST, CTRL_CAP_START_INDEX,
+    CTRL_CAP_STATUS_ONLY, CTRL_CAP_SUBSONIC_QUEUE, CTRL_CAP_TWITCH_QUEUE,
     CTRL_CAP_WINDOW_VIDEO_ROUTE, CTRL_PROTOCOL_VERSION,
 };
 use serde::{Deserialize, Serialize};
@@ -168,6 +169,24 @@ impl CtrlHello {
     #[must_use]
     pub fn with_output_devices(mut self) -> Self {
         self.capabilities.push(CTRL_CAP_OUTPUT_DEVICES.to_string());
+        self
+    }
+
+    /// Add the `remote-follow` capability to the Hello of an Owner that follows
+    /// the Player owner a Client reports to it (design D5).
+    #[must_use]
+    pub fn with_remote_follow(mut self) -> Self {
+        self.capabilities.push(CTRL_CAP_REMOTE_FOLLOW.to_string());
+        self
+    }
+
+    /// Add the `playback-follower` capability to the Hello of a connection that
+    /// follows this Owner's playback: it receives status and sends transport
+    /// commands, and holds no Client place (design D9).
+    #[must_use]
+    pub fn with_playback_follower(mut self) -> Self {
+        self.capabilities
+            .push(CTRL_CAP_PLAYBACK_FOLLOWER.to_string());
         self
     }
 

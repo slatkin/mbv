@@ -38,6 +38,8 @@ mod feeds;
 #[cfg(test)]
 mod find_in_library;
 #[cfg(test)]
+mod followed_owner;
+#[cfg(test)]
 mod global_search;
 #[cfg(test)]
 mod library_navigate_reveal;

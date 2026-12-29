@@ -42,11 +42,48 @@ impl DaemonArtworkHandle {
         self.player.fetch_for_item(&item)
     }
 
+    /// The queue item the local player is on, or `None` when the shared queue
+    /// is not attached or holds nothing.
+    ///
+    /// The last slot the player reported wins, then the queue's own active
+    /// slot. There is no `start_slot` fallback: that names the slot a queued
+    /// start will begin at, not the one now playing, so a publisher reading
+    /// this never shows the art of a track that has not started.
+    #[must_use]
+    pub fn active_item(&self) -> Option<QueueItem> {
+        let (queue, observed, _) = self.queue.lock().ok()?.clone()?;
+        let target_id = *observed.lock().ok()?;
+        Self::item_now_playing(&queue, target_id)
+    }
+
+    /// The path of the on-disk image cache entry `PlayerArtworkHandle`'s
+    /// `fetch_for_item` reads and writes for `item`, or `None` when nothing is
+    /// cached for it yet.
+    #[must_use]
+    pub fn cached_path_for_item(&self, item: &QueueItem) -> Option<std::path::PathBuf> {
+        self.player.cached_path_for_item(item)
+    }
+
+    /// Fetches and caches `item`'s stage artwork with the daemon's live Service
+    /// credentials (including Queue credentials for Audiobookshelf and
+    /// `Subsonic`).
+    #[must_use]
+    pub fn fetch_for_item(&self, item: &QueueItem) -> Option<Vec<u8>> {
+        self.player.fetch_for_item(item)
+    }
+
     fn resolve_item(&self, slot_id: Option<QueueSlotId>) -> Option<QueueItem> {
         let (queue, observed, start) = self.queue.lock().ok()?.clone()?;
         let target_id = slot_id
             .or_else(|| *observed.lock().ok()?)
             .or_else(|| *start.lock().ok()?);
+        Self::item_now_playing(&queue, target_id)
+    }
+
+    fn item_now_playing(
+        queue: &Mutex<PlaybackQueue>,
+        target_id: Option<QueueSlotId>,
+    ) -> Option<QueueItem> {
         let queue = queue.lock().ok()?;
         let slot = target_id
             .and_then(|id| queue.slots().iter().find(|slot| slot.slot_id == id))
@@ -161,6 +198,11 @@ pub struct LocalOutputHooks {
     /// worker failed to start: the Owner then reports `PipeWire` unreachable
     /// in the state it sends (design D6).
     pub output_devices: Option<Box<dyn OutputDeviceHost>>,
+    /// What this Owner follows (owner-publishes-remote-mpris design D5): the
+    /// destination of `CtrlCmd::FollowRemoteOwner`, with the endpoint it names
+    /// and `None` to follow nothing. Only the Local entry supplies it, so the
+    /// packaged entry cannot follow anything by construction.
+    pub follow_remote: Option<Box<dyn Fn(Option<String>) + Send>>,
 }
 
 impl std::fmt::Debug for LocalOutputHooks {
@@ -175,26 +217,9 @@ impl std::fmt::Debug for LocalOutputHooks {
                 "output_devices",
                 &self.output_devices.as_ref().map(|_| "<host>"),
             )
+            .field("follow_remote", &"<callback>")
             .finish()
     }
-}
-
-/// Takes this run's output-device host out of the Local entry's hooks, and
-/// answers the `output-devices` capability they imply (output-priority design
-/// D6). The capability follows the hooks, not the host: a host that failed to
-/// start is `None` and travels as an unreachable state in the event, so only a
-/// runtime that supplies no hooks at all — the packaged `mbvd` — advertises
-/// nothing.
-pub(crate) fn take_output_devices(
-    hooks: Option<&mut LocalOutputHooks>,
-) -> (crate::ctrl::Capability, Option<Box<dyn OutputDeviceHost>>) {
-    let Some(hooks) = hooks else {
-        return (crate::ctrl::Capability::Unsupported, None);
-    };
-    (
-        crate::ctrl::Capability::Supported,
-        hooks.output_devices.take(),
-    )
 }
 
 impl DaemonRuntimeHooks {

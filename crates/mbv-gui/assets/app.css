@@ -123,7 +123,7 @@
 	--canvas-ordinal: #7f897d; /* the row ordinal */
 	--canvas-muted: #9da9a0; /* the second header line, inactive segments, watched text, Length values */
 	--canvas-text: #d3c6aa; /* the row title */
-	--canvas-letter-tile-fg: #e6dcc3; /* a collapsed letter-group tile's label */
+	--canvas-band-tile-fg: #e6dcc3; /* a collapsed collection band tile's label */
 	--canvas-heading: #e9e1cc; /* the header's heading, active segment, hovered row text, and drag ghost text */
 	--canvas-accent: #a7c080; /* the active row's fill and the Ends-at values */
 	--canvas-partial: #e69875; /* the partial-progress fill */
@@ -271,7 +271,10 @@
 	--list-row-ghost: var(--canvas-ghost); /* the drag ghost card's fill */
 	--list-row-ghost-shadow: var(--canvas-ghost-shadow); /* the drag ghost card's lift */
 	--list-row-hover-inset: 4px; /* the hover controls' inset from the row's trailing edge */
+	--list-heading-align: flex-end; /* a heading's vertical alignment */
 	--list-heading-padding: 0 8px 2px; /* a heading's box: the letter heading's line */
+	--list-heading-fill: transparent; /* a heading's background */
+	--list-heading-border-bottom: 0; /* a heading's bottom rule */
 	--list-heading-family: var(--font-mono); /* a heading's face */
 	--list-heading-size: 14px; /* a heading's size: the canvas's letter-group label */
 	--list-heading-weight: 400; /* a heading's weight */

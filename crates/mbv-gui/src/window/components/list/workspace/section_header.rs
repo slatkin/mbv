@@ -48,7 +48,7 @@ use dioxus_native::prelude::*;
 use crate::window::components::list::host::{row_fill, row_host_style};
 use crate::window::components::list::role_name;
 use crate::window::components::list::row::LevelRow;
-use crate::window::icons::{ChevronDown, ChevronRight};
+use crate::window::icons::library::{Folder, FolderOpen};
 use crate::window::list_states::ListStates;
 use crate::window::swatch::swatch_var;
 use crate::window::theme::{EfToken, canvas_var, ef_var, section_header_text_style};
@@ -69,7 +69,7 @@ const HEADER_FONT_PX: f32 = 13.0;
 const HEADER_COUNT_FONT_PX: f32 = 12.0;
 
 /// The state mark's size, in CSS pixels (design D6).
-const HEADER_MARK_PX: u16 = 12;
+const HEADER_MARK_PX: u16 = 14;
 
 /// The swatch rule under the bar, in logical pixels (change `gui-ui-refresh`
 /// design D3): the canvas's 2 px bottom border, inside the header's height, and
@@ -120,8 +120,8 @@ pub(super) const SECTION_BLOCK_HEIGHT: f32 =
 const HEADER_ACTIONS_END_PX: f32 = HEADER_PADDING_PX + HEADER_MARK_PX as f32 + HEADER_GAP_PX;
 
 /// The header's one line (design D6): the section's name in the colour of its
-/// position, its subtitle while the Service names one, and the chevron its open
-/// state names. A season's open section paints its block below it.
+/// position, its subtitle while the Service names one, and the folder icon its
+/// open state names. A season's open section paints its block below it.
 pub(super) fn section_header(paint: &LevelRow<'_, WorkspaceCells>, section: &Section) -> Element {
     let states = consume_context::<ListStates>();
     let cells = &paint.row.cells;
@@ -251,19 +251,27 @@ fn section_block(paint: &LevelRow<'_, WorkspaceCells>) -> Element {
     }
 }
 
-/// The state mark (design D6): the chevron that names the section's open state,
-/// twelve pixels in the muted tone. It does not shrink and it is no press
-/// target, so the header's press stays its own.
+/// The state mark (design D6): the folder icon that names the section's open
+/// state (`folder` collapsed, `folder-open` expanded), in the muted tone. It
+/// does not shrink and it is no press target, so the header's press stays its
+/// own.
 fn state_mark(open: bool) -> Element {
-    let glyph = if open {
-        rsx! { ChevronDown { size: HEADER_MARK_PX, color: ef_var(EfToken::Grey2) } }
+    let (glyph, mark) = if open {
+        (
+            rsx! { FolderOpen { size: HEADER_MARK_PX, color: ef_var(EfToken::Grey2) } },
+            "folder-open",
+        )
     } else {
-        rsx! { ChevronRight { size: HEADER_MARK_PX, color: ef_var(EfToken::Grey2) } }
+        (
+            rsx! { Folder { size: HEADER_MARK_PX, color: ef_var(EfToken::Grey2) } },
+            "folder",
+        )
     };
     rsx! {
         span {
             class: "pointer-events-none flex-none",
             style: "display: flex; align-items: center;",
+            "data-section-folder": "{mark}",
             {glyph}
         }
     }

@@ -2,10 +2,10 @@
 
 **Scope:** the artwork projections that resolve one item's art from its Service's ids: the queue
 card (`crates/mbv-client-core/src/app/state/projection/card.rs`), the Library rows and Hero
-(`crates/mbv-gui/src/gui_core/gui_library/artwork.rs`), and MPRIS
-(`crates/mbv-desktop/src/mpris.rs`). Landed by the Subsonic queue-card report: a Subsonic track
-played to a packaged `mbvd` painted the album cover in the Hero and the placeholder in the Queue
-panel.
+(`crates/mbv-gui/src/gui_core/gui_library/artwork.rs`), and MPRIS, which the Owner's art resolver
+answers for both of its publishers (`crates/mbv-owner/src/art_resolver.rs`). Landed by the Subsonic
+queue-card report: a Subsonic track played to a packaged `mbvd` painted the album cover in the Hero
+and the placeholder in the Queue panel.
 
 ## The invariant
 
@@ -38,6 +38,12 @@ on `mbvd`.
   reads whatever key the core named: `App::queue_card_artwork` answers the cache entry, so no
   window file builds or parses an art key.
 - Only the server's ids and the requested size enter a key; no credential, token, or salt does.
+- MPRIS names each Service's cover source. The publisher's `art` closure hands the active
+  `QueueItem` to one `ArtResolver` per publisher (`crates/mbv-owner/src/art_resolver.rs`): an Emby
+  item reads the shared card key and then the shared landscape key, and every other item asks the
+  player's own `PlayerArtworkHandle` for the cached path and for its one fetch, so the entry the
+  resolver reads is the entry that Service's fetch writes. `crates/mbv-desktop/src/mpris` only
+  builds the `file://` URI of the path the resolver answers.
 
 ## Where it still fails
 
@@ -45,6 +51,6 @@ on `mbvd`.
   reaches the placeholder silently, and only a manual run of that Service on that surface shows it.
 - The pin is one test for one arm: `crates/mbv-client-core/tests/core_api/card_artwork.rs` covers
   the Subsonic queue card only.
-- MPRIS publishes no art for a Subsonic or Audiobookshelf track: the Owner clears both art ids for
-  such an item, because no on-disk entry is keyed by anything but an Emby id
-  (`crates/mbv-ctrl/src/player.rs`).
+- MPRIS art for an item whose Service holds a cover under a key that the card, the landscape, and
+  the player's own derivation do not name paints the placeholder. No test runs the resolver over
+  one Service of each kind.

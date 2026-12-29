@@ -13,17 +13,23 @@
 //! - The **Owner process** is the `mbv-owner` program, entered via
 //!   [`run_local_daemon_main`], which never returns.
 //!
-//! Only the Owner's own half lives here: the window launch, the tray hooks, and
-//! the run loop. The Client half — the argv, the display environment, and the
-//! detached spawn that waits for the control socket — lives beside the Owner
-//! link in `mbv_client_core::owner_link`, because a Client starts the Owner.
+//! Only the Owner's own half lives here: the window launch, the tray hooks,
+//! the MPRIS publishers it starts, and the run loop. The Client half — the
+//! argv, the display environment, and the detached spawn that waits for the
+//! control socket — lives beside the Owner link in
+//! `mbv_client_core::owner_link`, because a Client starts the Owner.
 
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use mbv_daemon::DaemonArtworkHandle;
 use mbv_desktop::launch::detach;
+use mbv_desktop::mpris::PublisherConfig;
+
+use crate::art_resolver::{ArtResolver, ArtSources};
+use crate::remote_follow::{self, FollowedPlayer};
 
 /// The GUI Client program: Open and the Tray's Pin with no GUI window start it.
 const GUI_PROGRAM: &str = "mbv";
@@ -162,22 +168,118 @@ fn launch_open_command(
     Ok(detached_open_command(&argv))
 }
 
-/// The Local role's Player-ready hook: starts the Owner's MPRIS publisher for
-/// local playback (owner-mpris-fallback design D5) and stores the handle the
-/// Tray reads when it starts. The packaged `mbvd` passes a no-op hook, so it
-/// starts no publisher, and test builds construct neither publisher.
+/// The Local role's Player-ready hook: starts the Owner's two MPRIS publishers
+/// (owner-publishes-remote-mpris design D8) and stores the handle the Tray
+/// reads when it starts. The packaged `mbvd` passes a no-op hook, so it starts
+/// no publisher.
 fn owner_player_ready_hook(
     player_handle: std::sync::Arc<std::sync::Mutex<Option<mbv_daemon::DaemonPlayerHandle>>>,
+    followed: FollowedPlayer,
 ) -> Box<dyn FnOnce(mbv_daemon::DaemonPlayerHandle)> {
     Box::new(move |handle| {
-        #[cfg(not(test))]
-        mbv_desktop::mpris::start_owner(
-            std::sync::Arc::clone(&handle.status),
-            handle.transport_tx.clone(),
-            mbv_config::image_disk_cache_path,
-        );
+        start_publishers(&handle, &followed);
         *player_handle.lock().unwrap() = Some(handle);
     })
+}
+
+/// Starts the Owner's two publishers (design D2): local playback under the
+/// local name, and the Player owner the Owner follows under the remote name.
+///
+/// Test builds build both configs and drop them, so the wiring stays
+/// type-checked without a test process claiming an MPRIS bus name (issue
+/// #757).
+fn start_publishers(handle: &mbv_daemon::DaemonPlayerHandle, followed: &FollowedPlayer) {
+    let publishers = [
+        local_publisher(handle),
+        followed_publisher(handle, followed),
+    ];
+    #[cfg(not(test))]
+    for config in publishers {
+        mbv_desktop::mpris::start_publisher(config);
+    }
+    #[cfg(test)]
+    drop(publishers);
+}
+
+/// The local player's publisher (design D2): the local bus name, a rule that
+/// always holds while the Owner runs, and its own art resolver.
+fn local_publisher(handle: &mbv_daemon::DaemonPlayerHandle) -> PublisherConfig {
+    let status = std::sync::Arc::clone(&handle.status);
+    let transport = handle.transport_tx.clone();
+    let artwork = handle.artwork.clone();
+    let resolver = art_resolver(&handle.artwork);
+    PublisherConfig {
+        name: mbv_desktop::mpris::LOCAL_PLAYER_NAME,
+        status: Box::new(move || status.lock().unwrap().clone()),
+        send: Box::new(move |command| {
+            let _ = transport.send(command);
+        }),
+        publish: Box::new(|| true),
+        art: Box::new(move || resolver.resolve(&artwork.active_item()?)),
+    }
+}
+
+/// The followed Player owner's publisher (design D2, D3): the remote bus name,
+/// `remote_publishes` as its rule, and its own art resolver fed from the
+/// followed queue's active slot.
+fn followed_publisher(
+    handle: &mbv_daemon::DaemonPlayerHandle,
+    followed: &FollowedPlayer,
+) -> PublisherConfig {
+    let local = std::sync::Arc::clone(&handle.status);
+    let rule = followed.clone();
+    let status = followed.clone();
+    let send = followed.clone();
+    let active = followed.clone();
+    let resolver = art_resolver(&handle.artwork);
+    PublisherConfig {
+        name: mbv_desktop::mpris::REMOTE_PLAYER_NAME,
+        status: Box::new(move || status.status().unwrap_or_default()),
+        send: Box::new(move |command| send.send(command)),
+        publish: Box::new(move || {
+            let local = local.lock().unwrap().clone();
+            mbv_desktop::mpris::remote_publishes(rule.status().as_ref(), &local)
+        }),
+        art: Box::new(move || resolver.resolve(&active.active_item()?)),
+    }
+}
+
+/// One publisher's art resolver (design D8): the image cache the queue cards
+/// write, the stage entry `PlayerArtworkHandle` reads and writes, and at most
+/// one fetch per item on a worker thread.
+///
+/// Both publishers read the local user's own Service credentials through
+/// `artwork`, and each keeps its own answer, so one publisher's item never
+/// answers the other's.
+fn art_resolver(artwork: &DaemonArtworkHandle) -> ArtResolver {
+    let item_path = artwork.clone();
+    let fetch = artwork.clone();
+    ArtResolver::new(
+        ArtSources {
+            cache_path: Box::new(mbv_config::image_disk_cache_path),
+            item_path: Box::new(move |item| item_path.cached_path_for_item(item)),
+            fetch: Box::new(move |item| {
+                let _ = fetch.fetch_for_item(item);
+            }),
+        },
+        Box::new(spawn_fetch),
+    )
+}
+
+/// Runs one art fetch on its own thread, so no publisher's poll waits for a
+/// server (design D8).
+fn spawn_fetch(job: Box<dyn FnOnce() + Send>) {
+    if let Err(error) = std::thread::Builder::new()
+        .name("owner-art-fetch".to_string())
+        .spawn(job)
+    {
+        tracing::warn!(
+            name: "local_daemon.art_fetch.spawn_failed",
+            target: "local_daemon",
+            error = %error,
+            "art fetch thread failed to start"
+        );
+    }
 }
 
 /// The `mbv-owner` entry: the Owner process run loop. Never returns.
@@ -268,6 +370,12 @@ pub fn run_local_daemon_main() -> ! {
         std::sync::Arc::new(std::sync::Mutex::new(None));
     let player_handle_for_tray = std::sync::Arc::clone(&player_handle);
 
+    // The Owner's link to the Player owner it follows (owner-publishes-remote-mpris
+    // design D7): the ctrl hook reports targets, the follower thread owns the
+    // connect, and both publishers read the live link.
+    let followed = FollowedPlayer::default();
+    let follow_remote = remote_follow::start(followed.clone());
+
     // Hold the sibling `mbv` from start (design D9): a Pin or Open window
     // launch after the installed file changes still starts the build this
     // Owner runs. The file stays open for the Owner's lifetime; the launches
@@ -288,7 +396,7 @@ pub fn run_local_daemon_main() -> ! {
         mbv_daemon::DaemonStartupContext::new(config, mbv_daemon::DaemonRole::Local),
         false,
         mbv_daemon::DaemonRuntimeHooks {
-            on_player_ready: owner_player_ready_hook(player_handle),
+            on_player_ready: owner_player_ready_hook(player_handle, followed),
             on_tray_ready: Box::new(move |shutdown_tx| {
                 let handle = player_handle_for_tray.lock().unwrap().clone()?;
                 mbv_desktop::tray::spawn(
@@ -309,6 +417,7 @@ pub fn run_local_daemon_main() -> ! {
             cast_connector: mbv_daemon::local_cast_connector(),
             emby_session_output: true,
             output_devices,
+            follow_remote: Some(follow_remote),
         },
     );
     eprintln!("mbv: local daemon: {error}");

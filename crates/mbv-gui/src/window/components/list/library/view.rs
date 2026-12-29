@@ -88,8 +88,10 @@ pub(super) fn row_width(measured: f32) -> f32 {
 }
 
 /// The section-heading look a list whose frame carries no rail paints: the
-/// heading cells' type values, which the base's heading reads (design D10).
-pub(super) const SECTION_HEADING_TOKENS: &str = "--list-heading-padding: 0 8px 4px; --list-heading-family: inherit; --list-heading-weight: 600; --list-heading-spacing: 0.06em; --list-heading-transform: uppercase; --list-heading-tone: var(--canvas-muted);";
+/// heading cells' band tokens, matching the summary panel's header bar (`32 px`
+/// `--ef-bg1` band with a `2 px` `--canvas-source` bottom rule and `11 px`
+/// uppercase mono `0.14 em` text, design D10).
+pub(super) const SECTION_HEADING_TOKENS: &str = "--list-heading-align: center; --list-heading-padding: 0 14px; --list-heading-fill: var(--ef-bg1); --list-heading-border-bottom: 2px solid var(--canvas-source); --list-heading-family: var(--font-mono); --list-heading-size: 11px; --list-heading-weight: 500; --list-heading-spacing: 0.14em; --list-heading-transform: uppercase; --list-heading-tone: var(--ef-fg);";
 
 /// One Library destination's list (design D1, D4): the rows over native
 /// scroll, and the letter rail where the frame carries one. The header band and

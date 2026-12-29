@@ -337,7 +337,6 @@ fn band_row(key: String, title: &str, trailing: Option<GuiMetaSegmentFrame>) -> 
         span: None,
         art: None,
         expandable: true,
-        letter_group: false,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: crate::gui_core::gui_library::command::group_actions(),
@@ -378,7 +377,7 @@ pub(super) struct EpisodeRow<'a> {
 }
 
 /// One episode row (design D3, D5): its subtitle from the surface it paints on,
-/// its publish date as the trail and as the card's line under the art, the art
+/// its publish date as the trail and on the card's second line, the art
 /// its surface already read for the show, and the played or resume mark the
 /// episode's progress gives it.
 pub(super) fn episode_row(
@@ -403,7 +402,7 @@ pub(super) fn episode_row(
         GuiRowMediaKind::Audio,
         vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],
     );
-    // The card's date line is the episode's publish date (user request
+    // The card's date is the episode's publish date (user request
     // 2026-12-18): a podcast dates an episode by when it was published, which is
     // the same short date the row trails (design D3).
     card.playing = row.playing;

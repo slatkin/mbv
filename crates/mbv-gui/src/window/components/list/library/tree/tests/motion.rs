@@ -12,19 +12,21 @@ use std::time::{Duration, Instant};
 use dioxus_native::prelude::*;
 use rstest::rstest;
 
-use crate::bridge::frame::list::GuiListFrame;
+use crate::bridge::frame::list::{GuiListFrame, GuiRowKey, GuiRowRole};
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::core_thread::CoreInput;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
-use crate::window::components::list::RowMotion;
+use crate::window::components::list::viewport::RowHeights;
+use crate::window::components::list::{ListRow, RowMotion};
 use crate::window::list_states::{ListState, ListStates, TreeMotion};
 
+use super::super::TreeExtra;
 use super::super::intent_sink;
 use super::super::motion::{MOTION_MS, armed_after, retire};
 use super::super::paint::{TreePaint, painted};
-use super::super::rows::{collections, parent_index, without};
-use super::{accordion_frame, key, list_id, painted_list, publish_facts, wells_frame};
+use super::super::rows::{collections, parent_index, trim_leaving, without};
+use super::{accordion_frame, key, list_id, painted_list, publish_facts, role_row, wells_frame};
 
 /// A vdom scope for the motion rules: the store and the timer router hold
 /// signals, so the scope creates them and every write runs inside its runtime.
@@ -330,5 +332,47 @@ fn a_row_shrinking_out_is_no_published_key_or_parent() {
     assert!(
         parents.contains_key(&key("Season")),
         "the filter dropped a row that stays"
+    );
+}
+
+/// The height a fixture row paints at, in logical pixels.
+const LEAF_HEIGHT: f32 = 44.0;
+
+/// `count` leaf rows a close shrinks out, in paint order.
+fn leaving_rows(count: usize) -> Vec<ListRow<GuiRowKey, TreeExtra>> {
+    (0..count)
+        .map(|index| {
+            let frame = role_row(&format!("leaf-{index}"), GuiRowRole::Leaf, 1, false);
+            let mut row = ListRow::from_frame(frame, TreeExtra::None);
+            row.motion = RowMotion::Leave;
+            row
+        })
+        .collect()
+}
+
+/// Contract (change `tree-accordion-animated-toggles`): a close keeps only the
+/// leaving rows one viewport can show. A closed Movies letter group lays its
+/// whole run at one top edge, so an uncapped record paints, mounts, and
+/// animates every row of it on every frame.
+#[test]
+fn a_close_keeps_one_viewports_height_of_leaving_rows() {
+    let mut rows = leaving_rows(20);
+    let motion = TreeMotion {
+        shrink: vec![key("Show")],
+        ..TreeMotion::default()
+    };
+
+    trim_leaving(
+        &mut rows,
+        &motion,
+        RowHeights::uniform(LEAF_HEIGHT),
+        2.0 * LEAF_HEIGHT,
+    );
+
+    let kept: Vec<GuiRowKey> = rows.iter().map(|row| row.key.clone()).collect();
+    assert_eq!(
+        kept,
+        vec![key("leaf-0"), key("leaf-1")],
+        "the trim kept more leaving rows than one viewport shows"
     );
 }

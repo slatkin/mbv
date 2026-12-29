@@ -35,7 +35,7 @@ fn cached_cover() -> CachedImage {
     CachedImage {
         img: None,
         source: Some(SourceImage {
-            bytes: Vec::new(),
+            bytes: Vec::new().into(),
             mime: "image/png",
             dimensions: (1, 1),
         }),

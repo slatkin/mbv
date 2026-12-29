@@ -85,10 +85,12 @@ pub(crate) fn emby_destinations(app: &App) -> Vec<GuiEmbyDestination> {
                     if members.first() == Some(&lib_idx) {
                         destinations.push(GuiEmbyDestination {
                             lead: lib_idx,
-                            label: settings
-                                .aggregate_name
-                                .clone()
-                                .unwrap_or_else(|| collection_type.to_string()),
+                            label: mbv_text::capitalize_first(
+                                settings
+                                    .aggregate_name
+                                    .as_deref()
+                                    .unwrap_or(collection_type),
+                            ),
                             members: members.clone(),
                         });
                     }
@@ -141,7 +143,7 @@ pub(crate) fn member_scopes(app: &App, lead: usize) -> Vec<(String, String)> {
         .filter_map(|member| {
             let id = app.emby_library_id(member)?;
             let name = app.emby_library_name(member)?;
-            Some((id.to_string(), name.to_string()))
+            Some((id.to_string(), mbv_text::capitalize_first(name)))
         })
         .collect()
 }
@@ -343,7 +345,7 @@ fn aggregate_type<'a>(app: &'a App, config: &Config, lib_idx: usize) -> Option<&
 fn single_destination(lib_idx: usize, name: &str) -> GuiEmbyDestination {
     GuiEmbyDestination {
         lead: lib_idx,
-        label: name.to_string(),
+        label: mbv_text::capitalize_first(name),
         members: vec![lib_idx],
     }
 }
@@ -375,9 +377,7 @@ pub(crate) struct GuiSubsonicDestination {
 /// `aggregate_name`, so an unnamed folder labels like the aggregate.
 #[must_use]
 pub(crate) fn subsonic_folder_label(app: &App, index: usize) -> String {
-    app.subsonic_music_folder_name(index)
-        .unwrap_or("Subsonic")
-        .to_string()
+    mbv_text::capitalize_first(app.subsonic_music_folder_name(index).unwrap_or("Subsonic"))
 }
 
 #[must_use]
@@ -388,7 +388,7 @@ pub(crate) fn subsonic_destinations(app: &App) -> Vec<GuiSubsonicDestination> {
         if settings.aggregate_libraries && count >= 2 {
             return vec![GuiSubsonicDestination {
                 lead: 0,
-                label: settings.aggregate_name.clone(),
+                label: mbv_text::capitalize_first(&settings.aggregate_name),
                 members: (0..count).collect(),
             }];
         }

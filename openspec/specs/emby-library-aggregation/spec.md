@@ -72,7 +72,7 @@ An aggregate destination SHALL have one tab in the GUI, labelled with the type's
 
 #### Scenario: Strip shows the aggregate name only
 - **WHEN** three Music libraries aggregate under the name `music`
-- **THEN** the tab strip shows one tab labelled `music` and no member name
+- **THEN** the tab strip shows one tab labelled `Music` and no member name
 
 #### Scenario: Position follows the first member
 - **WHEN** Movies, then two Music libraries, then TV shows are the Emby libraries

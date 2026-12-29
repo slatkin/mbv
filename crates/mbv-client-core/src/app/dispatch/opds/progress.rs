@@ -144,7 +144,9 @@ impl App {
                 self.save_opds_reading_position(&book_id, format, &position);
                 self.opds_library.reader_position = reading_position_of(&position);
             }
-            ReconcileResult::PushLocal(position) => self.queue_opds_kosync_upload(&position),
+            ReconcileResult::PushLocal(position) => {
+                self.queue_opds_kosync_upload(&position, Instant::now());
+            }
             ReconcileResult::UseLocal(_) | ReconcileResult::Default => {}
         }
     }
@@ -163,12 +165,7 @@ impl App {
         now: Instant,
     ) {
         self.save_opds_reading_position(book_id, format, position);
-        if self.opds_runtime.kosync != KosyncStatus::Available || position.partial_md5.is_empty() {
-            return;
-        }
-        self.opds_library
-            .uploads
-            .enqueue(kosync_body(position), now);
+        self.queue_opds_kosync_upload(position, now);
     }
 
     /// Push the pending position now: the flush a chapter change, a page jump,
@@ -229,15 +226,15 @@ impl App {
         }
     }
 
-    /// Queue `position` for upload behind the idle timer, when the server syncs
-    /// progress at all.
-    fn queue_opds_kosync_upload(&mut self, position: &LocalProgress) {
+    /// Queue `position` for upload behind the idle timer it was taken at, when
+    /// the server syncs progress at all.
+    fn queue_opds_kosync_upload(&mut self, position: &LocalProgress, now: Instant) {
         if self.opds_runtime.kosync != KosyncStatus::Available || position.partial_md5.is_empty() {
             return;
         }
         self.opds_library
             .uploads
-            .enqueue(kosync_body(position), Instant::now());
+            .enqueue(kosync_body(position), now);
     }
 
     /// Hand `body` to a worker, or put it back when no client is committed to

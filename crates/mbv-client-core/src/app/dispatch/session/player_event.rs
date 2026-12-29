@@ -1,3 +1,4 @@
+use super::switch::RemoteExit;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::{App, DaemonLostModal, QUIT_REQUESTED, QueueLink, QueueTarget};
 use mbv_ctrl::player::{PlayerCommand, PlayerEvent};
@@ -289,7 +290,10 @@ impl App {
                 Some("mbv: the Owner process was stopped — exiting.".to_string());
             QUIT_REQUESTED.store(true, Ordering::Relaxed);
         } else {
-            self.restore_local_mode("Daemon disconnected — returned to local mode");
+            self.restore_local_mode(
+                "Daemon disconnected — returned to local mode",
+                RemoteExit::Lost,
+            );
             self.refresh_after_stop();
         }
     }
@@ -398,7 +402,10 @@ impl App {
         } else if self.try_reattach_remote_daemon() {
             return true;
         } else {
-            self.restore_local_mode("Daemon disconnected — returned to local mode");
+            self.restore_local_mode(
+                "Daemon disconnected — returned to local mode",
+                RemoteExit::Lost,
+            );
         }
         self.refresh_after_stop();
         true
@@ -705,7 +712,7 @@ impl App {
         if self.try_reattach_remote_daemon() {
             return true;
         }
-        self.restore_local_mode(reason);
+        self.restore_local_mode(reason, RemoteExit::Lost);
         self.refresh_after_stop();
         true
     }

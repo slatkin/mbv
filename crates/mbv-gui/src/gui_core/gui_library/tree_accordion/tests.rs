@@ -2,7 +2,7 @@
 //! `share-tree-accordion-and-view-modes` design D1): a section's row id names
 //! that section back, and a row id the other tree minted names no section.
 
-use super::{BooksTree, GuiTreeSection, MoviesTree, ShowsTree, band_row};
+use super::{GuiTreeSection, MoviesTree, ShowsTree};
 use crate::gui_core::gui_library::letter_group::GuiLetterGroup;
 
 #[test]
@@ -24,18 +24,5 @@ fn a_section_row_id_names_its_section_back() {
     assert_eq!(
         GuiTreeSection::<MoviesTree>::from_row_id(&shows.row_id()),
         None
-    );
-}
-
-#[test]
-fn accordion_band_rows_mark_letter_group() {
-    assert!(band_row(GuiTreeSection::<ShowsTree>::new(GuiLetterGroup::Ac), None).letter_group);
-    assert!(band_row(GuiTreeSection::<MoviesTree>::new(GuiLetterGroup::Ac), None).letter_group);
-    assert!(
-        band_row(
-            GuiTreeSection::<BooksTree>::new(GuiLetterGroup::Other),
-            None
-        )
-        .letter_group
     );
 }

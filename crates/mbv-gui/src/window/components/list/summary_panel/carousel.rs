@@ -1,6 +1,7 @@
 //! The summary panel's Carousel body (design D3 of `library-summary-panel`):
-//! the horizontal strip of media-shaped cards inside the panel's fixed `220 px`
-//! body, with its `<` and `>` stepping controls and its wheel stepping.
+//! the horizontal strip of media-shaped cards inside the panel's body
+//! ([`CAROUSEL_BODY_HEIGHT_PX`]), with its `<` and `>` stepping controls and its
+//! wheel stepping.
 //!
 //! The cards are sized by the frame's art shape ([`GuiSummaryArtShape`]): the
 //! track reports its border-box width, and the number of cards it shows follows
@@ -36,12 +37,12 @@ use crate::bridge::intent::GuiListAct;
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::icon_button::{IconButton, IconButtonLook};
 use crate::window::components::list::ListSink;
-use crate::window::components::list::geometry::TREE_GAP_PX;
+use crate::window::components::list::geometry::{TREE_BAND_GAP_TOP_PX, TREE_GAP_PX};
 use crate::window::components::list::viewport::{ListWindow, in_view_span};
 use crate::window::layout::width_resize;
 use crate::window::sections::SectionRef;
 
-use super::{SUMMARY_LIST_TOKENS, summary_sink};
+use super::{SUMMARY_BODY_HEIGHT_PX, SUMMARY_LIST_TOKENS, summary_sink};
 
 mod card;
 
@@ -59,6 +60,19 @@ const MAX_CARDS: u16 = 64;
 /// gap, so the panel's strip and the destination's rows keep one 10 px rhythm.
 const CARD_GAP_PX: f32 = TREE_GAP_PX;
 
+/// The space above the cards inside the body, in logical pixels.
+const CARDS_TOP_PX: f32 = 26.0;
+
+/// The space between the cards' bottom edge and the first letter-group header
+/// under the panel, in logical pixels.
+const CARDS_TO_HEADER_PX: f32 = 13.0;
+
+/// The Carousel body's height, in logical pixels: the cards and the space above
+/// and below them. The header's own row holds the last
+/// [`TREE_BAND_GAP_TOP_PX`] of the space below, so the body leaves that out.
+pub(super) const CAROUSEL_BODY_HEIGHT_PX: f32 =
+    CARDS_TOP_PX + card::CARD_ART_HEIGHT_PX + CARDS_TO_HEADER_PX - TREE_BAND_GAP_TOP_PX;
+
 /// The accumulated pixel delta a trackpad gesture crosses before stepping the
 /// strip by one card: keeps two-finger horizontal swipes smooth and controllable
 /// rather than stepping on every small pixel event.
@@ -72,21 +86,24 @@ const TRACK_STYLE: &str = concat!(
 );
 
 /// The cards' run (design D3): one card width each, at the [`CARD_GAP_PX`] gap,
-/// inside the body's `8 px` padding above and below. The body's inner height is
-/// `SUMMARY_BODY_HEIGHT_PX` less those two paddings, which holds
-/// [`card::CARD_HEIGHT_PX`] with room to spare, so a card with its date line
-/// never clips.
-const STRIP_STYLE: &str = concat!(
-    "display: flex; align-items: center; gap: 10px; height: 100%; ",
-    "padding: 8px 0; box-sizing: border-box;",
-);
+/// [`CARDS_TOP_PX`] below the body's top edge.
+fn strip_style() -> String {
+    format!(
+        "display: flex; align-items: flex-start; gap: {CARD_GAP_PX}px; height: 100%; \
+         padding-top: {CARDS_TOP_PX}px; box-sizing: border-box;"
+    )
+}
 
 /// One stepping control's gutter (design D3): the `28 px` slot each chevron
-/// reserves beside the track.
-const GUTTER_STYLE: &str = concat!(
-    "width: 28px; flex: none; height: 100%; display: flex; ",
-    "align-items: center; justify-content: center;",
-);
+/// reserves beside the track. The top padding centres the chevron on the List
+/// mode body's height, so the shorter Carousel body does not move it.
+fn gutter_style() -> String {
+    format!(
+        "width: 28px; flex: none; height: 100%; display: flex; align-items: center; \
+         justify-content: center; box-sizing: border-box; padding-top: {}px;",
+        SUMMARY_BODY_HEIGHT_PX - CAROUSEL_BODY_HEIGHT_PX
+    )
+}
 
 /// The card width an art shape aims for, in logical pixels (design D3): the
 /// strip shows how many of those slots fit.
@@ -395,8 +412,8 @@ pub(super) struct SummaryCarouselProps {
     pub section: SectionRef<GuiSummaryFrame>,
 }
 
-/// The Carousel body (design D3): the frame's cards inside the panel's fixed
-/// body, between the two stepping controls, with the wheel stepping over them.
+/// The Carousel body (design D3): the frame's cards inside the panel's body,
+/// between the two stepping controls, with the wheel stepping over them.
 ///
 /// The body holds the strip's own offset and its measured track width, and
 /// nothing else: the pick, the tab, the mode, and the rows are the core's, and
@@ -512,6 +529,8 @@ pub(super) fn SummaryCarousel(props: SummaryCarouselProps) -> Element {
         },
     ));
 
+    let strip_style = strip_style();
+    let gutter_style = gutter_style();
     rsx! {
         div {
             // Resting card faces share the summary panel's `--ef-bg-dim`
@@ -519,7 +538,7 @@ pub(super) fn SummaryCarousel(props: SummaryCarouselProps) -> Element {
             style: "{SUMMARY_LIST_TOKENS} height: 100%; display: flex; align-items: center;",
             "data-summary-carousel": "",
             div {
-                style: GUTTER_STYLE,
+                style: "{gutter_style}",
                 IconButton {
                     glyph: ControlGlyph::ChevronStepLeft,
                     label: "Previous summary item".to_owned(),
@@ -537,14 +556,14 @@ pub(super) fn SummaryCarousel(props: SummaryCarouselProps) -> Element {
                 onresize: width_resize(width),
                 onwheel: on_wheel,
                 div {
-                    style: STRIP_STYLE,
+                    style: "{strip_style}",
                     for card in cards {
                         {card}
                     }
                 }
             }
             div {
-                style: GUTTER_STYLE,
+                style: "{gutter_style}",
                 IconButton {
                     glyph: ControlGlyph::ChevronStepRight,
                     label: "Next summary item".to_owned(),

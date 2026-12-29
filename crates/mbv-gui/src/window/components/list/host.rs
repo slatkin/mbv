@@ -191,8 +191,8 @@ fn spacer() -> Element {
 pub(super) fn heading(text: &str) -> Element {
     rsx! {
         div {
-            class: "flex items-end",
-            style: "height: 100%; padding: var(--list-heading-padding); font-family: var(--list-heading-family); font-size: var(--list-heading-size); font-weight: var(--list-heading-weight); letter-spacing: var(--list-heading-spacing); text-transform: var(--list-heading-transform); color: var(--list-heading-tone);",
+            class: "flex",
+            style: "height: 100%; box-sizing: border-box; align-items: var(--list-heading-align); padding: var(--list-heading-padding); background: var(--list-heading-fill); border-bottom: var(--list-heading-border-bottom); font-family: var(--list-heading-family); font-size: var(--list-heading-size); font-weight: var(--list-heading-weight); letter-spacing: var(--list-heading-spacing); text-transform: var(--list-heading-transform); color: var(--list-heading-tone);",
             "data-list-row": "heading",
             "data-list-heading": "{text}",
             "{text}"
@@ -323,17 +323,20 @@ fn flat<Extra: RowExtra>(
 }
 
 /// The row's acts (design D7): a press, a double-click, and a right-press. A
-/// tree parent's double-click toggles it; every other row's activates it. A
-/// right-press picks the row as a press does and opens its menu, which the core
-/// resolves — the window keeps the pointer point the popover paints at, because
-/// the core never sees a coordinate. A collection row's right-press is no
-/// gesture at all: it opens no menu (design D5).
+/// plain press on an expandable tree parent picks it and toggles it; a modified
+/// press (Ctrl or Shift) only marks or extends the selection. A double-click
+/// activates a non-expandable row and is a no-op on a tree parent, since a
+/// single click already toggles it. A right-press picks the row as a press does
+/// and opens its menu, which the core resolves — the window keeps the pointer
+/// point the popover paints at, because the core never sees a coordinate. A
+/// collection row's right-press is no gesture at all: it opens no menu (design
+/// D5).
 #[derive(Clone, Debug)]
 pub struct RowHandlers {
-    /// The row's press: it picks the row, in the selection the click's
-    /// modifiers request.
+    /// The row's press: it picks the row in the selection the click's modifiers
+    /// request, and toggles an expandable tree parent on a plain press.
     pub press: Callback<MouseEvent>,
-    /// The row's double-click: the toggle of a tree parent, or the activation.
+    /// The row's double-click: the activation of a non-expandable row.
     pub double: Callback<()>,
     /// The row's right-press: it opens the row's menu, which the core resolves.
     pub context: Callback<MouseEvent>,
@@ -366,14 +369,13 @@ impl RowHandlers {
         let context_sender = sender.clone();
         let anchor = try_consume_context::<MenuAnchor>();
         Self {
-            press: press(sender, key.clone()),
+            press: press(sender, key.clone(), expandable, open),
             double: Callback::new(move |()| {
-                let act = if expandable {
-                    crate::bridge::intent::GuiListAct::Toggle(double_key.clone(), !open)
-                } else {
-                    crate::bridge::intent::GuiListAct::Activate(double_key.clone())
-                };
-                double_sender.send(act);
+                if !expandable {
+                    double_sender.send(crate::bridge::intent::GuiListAct::Activate(
+                        double_key.clone(),
+                    ));
+                }
             }),
             context: Callback::new(move |event: MouseEvent| {
                 // A collection row opens no menu (design D5): the right-press
@@ -397,9 +399,10 @@ impl RowHandlers {
     }
 }
 
-/// The row's press callback: it sends `Press` for the row's key, with the
-/// selection the click's modifiers request.
-fn press(sender: &RowSender, key: GuiRowKey) -> Callback<MouseEvent> {
+/// The row's press callback: it sends `Press` for the row's key with the
+/// selection the click's modifiers request, and toggles an expandable tree
+/// parent on a plain press.
+fn press(sender: &RowSender, key: GuiRowKey, expandable: bool, open: bool) -> Callback<MouseEvent> {
     let sender = sender.clone();
     // A drag's release raises a click too, and that click is the drag's, not a
     // press on the row it ends over (design D9): the window's gesture records
@@ -410,7 +413,14 @@ fn press(sender: &RowSender, key: GuiRowKey) -> Callback<MouseEvent> {
         if gesture.is_some_and(|gesture| gesture.took_release()) {
             return;
         }
-        sender.send_press(key.clone(), press_mode(event.modifiers()));
+        let mode = press_mode(event.modifiers());
+        sender.send_press(key.clone(), mode);
+        if expandable && mode == GuiPressMode::Plain {
+            sender.send(crate::bridge::intent::GuiListAct::Toggle(
+                key.clone(),
+                !open,
+            ));
+        }
     })
 }
 

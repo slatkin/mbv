@@ -146,14 +146,14 @@ fn cache_epub(app: &mut App, book_bytes: &[u8]) -> String {
         .books
         .open()
         .expect("the test opens the book cache");
-    let path = cache
+    cache
         .put(
             &opds_book_key(BOOK_ID, BookFormat::Epub),
             BookFormat::Epub,
             book_bytes,
         )
         .expect("the book bytes land in the cache");
-    mbv_opds::koreader_partial_md5(&path).expect("a written file has a partial MD5")
+    mbv_opds::koreader_partial_md5(book_bytes)
 }
 
 /// Contract (design D4 *Covers*): an `Opds` source fetches the feed's

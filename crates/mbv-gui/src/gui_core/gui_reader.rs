@@ -71,7 +71,7 @@ impl GuiCore {
                 format: book.format,
                 bytes: Arc::clone(&book.bytes),
             },
-            settings: self.app.config_snapshot().reader.clamped(),
+            settings: self.app.reader_settings(),
             position: self.app.opds_reader_position(),
             read: self.app.opds_reader_serial(),
         })

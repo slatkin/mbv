@@ -187,7 +187,8 @@ impl App {
                 id: library.library_id.clone(),
                 name: self.subsonic_runtime.folders[index]
                     .name
-                    .clone()
+                    .as_deref()
+                    .map(mbv_text::capitalize_first)
                     .unwrap_or_default(),
                 child_count: None,
             }];

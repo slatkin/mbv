@@ -588,10 +588,8 @@ fn closing_a_node_that_shrinks_the_scroll_range_clamps_the_scroll_store() {
     tree.scroll(-100.0);
     assert!(tree.offset() > 0.0, "the open tree did not scroll");
 
-    // Two presses at one point inside Blitz's interval are its double-click,
-    // which closes a tree parent.
+    // A single press on an open tree parent closes it.
     let root_row = format!("[{ROW_ATTRIBUTE}=\"{BAND_ROOT}\"] button");
-    tree.click(&root_row);
     tree.click(&root_row);
     tree.retire_motion();
 

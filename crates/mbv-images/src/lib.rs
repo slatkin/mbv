@@ -256,9 +256,13 @@ pub enum ImageDecode {
 /// bytes declare, and the size the header declares. A Client that paints no
 /// terminal protocol hands these to its own image pipeline unchanged, so the
 /// pixels it shows are the pixels the terminal protocols decode.
+///
+/// The bytes are shared, so cloning a source — the cache hands one out on every
+/// `mbv-art` load, and a Hero projection clones its own per frame — costs a
+/// refcount and copies no image.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SourceImage {
-    pub bytes: Vec<u8>,
+    pub bytes: std::sync::Arc<[u8]>,
     pub mime: &'static str,
     /// The pixel size the header of `bytes` declares, read without decoding
     /// the pixels.
@@ -269,7 +273,8 @@ impl SourceImage {
     /// The image `bytes` hold, or `None` when they are not a recognised image
     /// format or their header declares no size. Reads the header only.
     #[must_use]
-    pub fn sniff(bytes: Vec<u8>) -> Option<Self> {
+    pub fn sniff(bytes: impl Into<std::sync::Arc<[u8]>>) -> Option<Self> {
+        let bytes: std::sync::Arc<[u8]> = bytes.into();
         let reader = image::ImageReader::new(std::io::Cursor::new(&bytes))
             .with_guessed_format()
             .ok()?;

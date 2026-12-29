@@ -126,7 +126,7 @@ pub(in crate::window::components::hero) fn own(attr: &'static str, part: &str) -
 
 /// The Hero title's size, in CSS pixels (user request 2026-12-08; change
 /// `gui-ui-refresh` design D1): the canvas's detail-pane title, 18 px.
-const HERO_TITLE_PX: f32 = 18.0;
+pub(crate) const HERO_TITLE_PX: f32 = 18.0;
 
 /// The pinned header's padding, in CSS pixels: the top and the sides are one
 /// inset, so the art stands clear of the top bar's rule. The header's bottom

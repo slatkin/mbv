@@ -185,7 +185,7 @@ fn spawn_peer(t: &TestLoop, capability: Capability) -> BufReader<UnixStream> {
         Arc::clone(&t.event_loop.player.status),
         t.event_loop.shared_queue.clone(),
         crate::DaemonHelloCaps {
-            output_devices: Capability::Supported,
+            local_hooks: Capability::Supported,
             ..Default::default()
         },
         t.event_loop.role,

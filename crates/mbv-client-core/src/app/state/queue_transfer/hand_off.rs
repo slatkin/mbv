@@ -70,33 +70,27 @@ impl App {
         // The capability gate (queue-handoff spec, "Hand off and Take need a
         // peer that accepts a start position"): refuse before anything is sent.
         if !supports_start_position {
-            Self::drop_probe_link(probe_link);
-            self.flash(
+            return self.refuse_transfer(
+                probe_link,
                 format!("Hand off: {name} does not support Hand off"),
-                ToastSeverity::Warning,
             );
-            return false;
         }
         // Hand off needs an active slot on the source (queue-handoff spec): a
         // stale F3 row reports and sends nothing. A paused slot counts — the
         // settlement restores the pause on the target.
         if !self.queue_hand_off_source_has_active_slot() {
-            Self::drop_probe_link(probe_link);
-            self.flash(
+            return self.refuse_transfer(
+                probe_link,
                 "Hand off: nothing is playing on the local Owner".to_string(),
-                ToastSeverity::Warning,
             );
-            return false;
         }
         // Design D3 admission pre-check: an audio-only target cannot hold a
         // non-audio active item, so the copy is refused before it is sent.
         if target_audio_only && !self.queue_hand_off_active_item_is_audio() {
-            Self::drop_probe_link(probe_link);
-            self.flash(
+            return self.refuse_transfer(
+                probe_link,
                 format!("Hand off: {name} cannot play the active item"),
-                ToastSeverity::Warning,
             );
-            return false;
         }
         if let Some(link) = probe_link {
             if link.remote.is_disconnected() {

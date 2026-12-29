@@ -74,14 +74,18 @@ one `start_publisher(PublisherConfig)`. The config holds the bus name and four c
 two calls in `mbv-owner` differ only in the config. Test builds keep the D-Bus code compiled out.
 
 `art` answers the current item's `Option<PathBuf>`. It replaces the `art_path` lookup function, and
-`resolve_art_url` moves its cache-key order into D8's resolver.
+`resolve_art_url` moves its cache-key order into D8's resolver. `tick.rs` calls `art` only while
+`status.active && !status.title.is_empty()` (matching `metadata.rs`), so a stopped publisher never
+resolves or fetches artwork.
 
 ### D5 — The command and its capability
 
 `CtrlCmd::FollowRemoteOwner { endpoint: Option<String> }`, wire tag `FollowRemoteOwner`, gated by
-`CTRL_CAP_REMOTE_FOLLOW` (`remote-follow`). The endpoint uses the text form that
-`DaemonEndpoint` displays and parses. `mutates_owner_queue` answers `false`, and `requires_owner`
-answers `OwnerGate::Any`.
+`CTRL_CAP_REMOTE_FOLLOW` (`remote-follow`). The endpoint uses `DaemonEndpoint::Tcp`'s
+`tcp://host:port` text form; the Owner accepts only `DaemonEndpoint::Tcp(_)` (matching
+`resolve_library_route`, because `DaemonEndpoint::parse` treats any string without `://` —
+including `Local`'s display text — as a `Unix` path) and treats everything else as no target.
+`mutates_owner_queue` answers `false`, and `requires_owner` answers `OwnerGate::Any`.
 
 The daemon library carries the command but not the link. `LocalOutputHooks` gains
 `follow_remote: Box<dyn Fn(Option<String>) + Send>`, which only the Local entry supplies, so `mbvd`
@@ -155,7 +159,9 @@ open. Both came from the same missing fetch, and one resolver is less code than 
 `CtrlConnectionRole::Follower`. `HandshakeRole::Follower` builds the plain Client hello plus this
 capability, with the queue-transport capabilities, so all item kinds arrive.
 
-- `restricted_command_rejection` allows `PlayerCmd`, `PlaybackIntent`, and `Stop`.
+- `restricted_command_rejection` allows `PlayerCmd`, `Stop`, and `PlaybackIntent` for every action
+  but `Play`. A `Play` intent starts a run from item ids, so it replaces the queue and stays
+  rejected like any other queue edit.
 - Admission already lets a non-Client role pass the one-client rule.
 - `notify_last_client_gone` and the release of `Ctrl` authority must ignore followers. Today both
   test `connection.is_empty()`. An unchanged test would keep a Stay-alive-off Owner alive for as

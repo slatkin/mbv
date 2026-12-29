@@ -208,6 +208,19 @@ impl App {
         }
     }
 
+    /// Refuse a transfer before anything is sent (design D2 failure): close the
+    /// probe link the flow opened, report `message` as a warning, and answer
+    /// that nothing started.
+    fn refuse_transfer(
+        &mut self,
+        probe_link: Option<QueueTransferProbeLink>,
+        message: String,
+    ) -> bool {
+        Self::drop_probe_link(probe_link);
+        self.flash(message, ToastSeverity::Warning);
+        false
+    }
+
     /// Cancel the pending transfer without a report (design D2 cancel): a
     /// disconnect leaves both owners as they are, and the source keeps
     /// playing.

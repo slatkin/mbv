@@ -5,6 +5,7 @@
 
 use crate::app::App;
 use crate::forms::FormRefusal;
+use mbv_config::ReaderSettings;
 use mbv_ui_model::settings::SettingsDestination;
 
 /// The fields a mounted setup form carries, as the Settings screen and its
@@ -519,6 +520,21 @@ impl App {
     #[must_use]
     pub fn quit_timeout(&self) -> std::time::Duration {
         std::time::Duration::from_secs(self.config.lock().unwrap().quit_timeout_secs)
+    }
+
+    /// The `[reader]` display preferences, clamped to the range the reader
+    /// paints within.
+    ///
+    /// The reader reads these on every tick, so this takes the lock for the one
+    /// table instead of cloning the whole configuration ([`App::config_snapshot`]).
+    ///
+    /// # Panics
+    ///
+    /// Panics when the configuration lock is poisoned, as every core reader
+    /// of it already does.
+    #[must_use]
+    pub fn reader_settings(&self) -> ReaderSettings {
+        self.config.lock().unwrap().reader.clamped()
     }
 
     /// A copy of the configuration this App was built with.

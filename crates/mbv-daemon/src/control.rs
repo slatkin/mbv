@@ -517,6 +517,10 @@ fn dispatch_ctrl_command(
         // this dispatcher (`control_events::handle_ctrl_event`, add-gui-pin-window
         // D12); a direct caller has no registry to record it in, so it is a no-op here.
         CtrlCmd::ApplyServiceSetup { .. } | CtrlCmd::ReportPinnedWindow { .. } => {}
+        // A follow report changes which Player owner this Owner publishes
+        // from, not its queue, and only a local connection may send one: the
+        // event loop hands it to the Owner's follow hook (design D3, D5).
+        CtrlCmd::FollowRemoteOwner { .. } => log_follow_outside_loop(),
         // The Local Owner's host sits on the event loop, so the two commands
         // are checked against the peer's `output-devices` capability here and
         // handed to the loop as one event (output-priority design D1, D6).
@@ -760,6 +764,12 @@ fn log_output_selection_outside_loop() {
 /// carry (change `toggle-video-in-window`, design D2).
 fn log_window_video_route_switch_outside_loop() {
     tracing::debug!(name: "daemon.ctrl_window_video_route_switch.ignored", target: "daemon", "ignoring a window video route switch outside the event-loop hand-off path");
+}
+
+/// Documented no-op: a follow report reaches the Owner's follow hook, which
+/// the event loop holds and `CtrlContext` does not carry (design D5).
+fn log_follow_outside_loop() {
+    tracing::debug!(name: "daemon.ctrl_follow_remote_owner.ignored", target: "daemon", "ignoring a follow report outside the event-loop follow path");
 }
 
 fn log_unexpected_hello_after_negotiation() {

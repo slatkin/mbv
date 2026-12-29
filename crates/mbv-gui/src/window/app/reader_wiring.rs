@@ -47,6 +47,15 @@ pub(super) struct ReaderTabState {
     pub(super) preferred: bool,
 }
 
+/// Whether a screen that supersedes the reader shows (design D7): Settings,
+/// Playlists, and Snapcast come first, so the reader closes while one of them
+/// is open and closing it never strands the window with the Queue hidden.
+fn superseding(sections: &Sections) -> bool {
+    sections.settings.read().is_some()
+        || sections.playlists.read().is_some()
+        || sections.snapcast.read().screen_open
+}
+
 /// Keeps the reader slot in sync with superseding screens (Settings, Playlists,
 /// Snapcast) and destination tab switches: switching away to another tab parks
 /// the reader so multitasking works immediately, and switching back to the
@@ -58,18 +67,12 @@ pub(super) fn use_reader_navigation(
     sections: &Sections,
 ) {
     let reset_sections = sections.clone();
-    super::render::use_reader_reset(slot, move || {
-        reset_sections.settings.read().is_some()
-            || reset_sections.playlists.read().is_some()
-            || reset_sections.snapcast.read().screen_open
-    });
+    super::render::use_reader_reset(slot, move || superseding(&reset_sections));
     let mut screens_before = use_signal(|| false);
     let mut tab_before = use_signal(|| None::<Option<usize>>);
     let nav_sections = sections.clone();
     use_effect(move || {
-        let superseding = nav_sections.settings.read().is_some()
-            || nav_sections.playlists.read().is_some()
-            || nav_sections.snapcast.read().screen_open;
+        let superseding = superseding(&nav_sections);
         let current_tab = nav_sections
             .library
             .read()
@@ -102,10 +105,7 @@ pub(super) fn use_reader_navigation(
                 && mount.peek().is_some()
                 && !slot.peek().shows()
             {
-                slot.set(ReaderSlot {
-                    open: true,
-                    focus_mode: false,
-                });
+                slot.set(ReaderSlot::resumed());
             }
         }
     });
@@ -140,10 +140,7 @@ pub(super) fn destination_pressed_for_reader(
         && state.preferred
         && mount.peek().is_some()
     {
-        slot.set(ReaderSlot {
-            open: true,
-            focus_mode: false,
-        });
+        slot.set(ReaderSlot::resumed());
     }
 }
 
@@ -415,10 +412,7 @@ impl ReaderWindow {
             preferred: true,
             ..state
         });
-        self.slot.set(ReaderSlot {
-            open: true,
-            focus_mode: false,
-        });
+        self.slot.set(ReaderSlot::resumed());
     }
 
     /// Closes the reader: the core drops the book it has open (design D4), and

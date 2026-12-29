@@ -106,7 +106,7 @@ fn an_aggregate_paints_its_saved_choice_before_its_members_type_icon(
     save_films_choice(&mut app, saved);
 
     assert_eq!(
-        tab_icon(&app, "movies"),
+        tab_icon(&app, "Movies"),
         Some(icon),
         "the aggregate destination painted neither its saved choice nor its members' type's icon"
     );

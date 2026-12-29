@@ -317,16 +317,13 @@ pub struct GuiListRowFrame {
     /// Whether the row opens to show children: a tree parent, or a flat row
     /// whose item the core expands.
     pub expandable: bool,
-    /// Whether the row is a letter-group band header (`A-C` through `Y-Z`, or
-    /// `#`) painted with a folder icon and filled letter tile.
-    pub letter_group: bool,
     /// The item's date as the one short row date (`day month`, the shared
     /// `row_date` over the field its Service dates the item by: Emby's
     /// `DateCreated`, a podcast episode's `publishedAt`). A podcast episode row
     /// carries its publish date here, the same date its trail holds, so a
     /// podcast card dates the episode by when it was published. `None` on an
     /// item that holds no such date, which paints none rather than an invented
-    /// one. The summary panel's card paints it under its art; no other surface
+    /// one. The summary panel's card paints it on its art; no other surface
     /// paints it.
     pub date_added: Option<String>,
     /// The hover controls the row offers.

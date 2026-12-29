@@ -2,7 +2,7 @@
 //! role a Library list paints.
 //!
 //! A lettered list's letter heading is a 24 px band and a section list's heading
-//! is a 28 px one, so the heading height follows the frame's rail: a list whose
+//! is a 32 px one (matching the summary panel's header bar), so the heading height follows the frame's rail: a list whose
 //! frame carries letters paints letter headings, and a list whose frame carries
 //! none paints section headings (design D6). A flat list's rows are 56 px. A
 //! tree list states the tree's own heights (change
@@ -45,8 +45,9 @@ const THUMBNAILS_ROW_BASE: f32 = 0.0;
 /// A letter heading's height, in logical pixels.
 const LETTER_HEADING_HEIGHT: f32 = 24.0;
 
-/// A section heading's height, in logical pixels.
-const SECTION_HEADING_HEIGHT: f32 = 28.0;
+/// A section heading's height, in logical pixels: the tree band row the summary
+/// panel's header band paints at, so the two bands line up.
+const SECTION_HEADING_HEIGHT: f32 = TREE_BAND_ROW_HEIGHT;
 
 /// The gap between two sections, in logical pixels.
 const SECTION_SPACER_HEIGHT: f32 = 20.0;

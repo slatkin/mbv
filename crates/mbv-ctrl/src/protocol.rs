@@ -198,6 +198,17 @@ pub const CTRL_CAP_SINGLE_GUI_WINDOW: &str = "single-gui-window";
 /// Owner would otherwise send its own sinks, and the Client would show them as
 /// this machine's. Additive — no protocol-version bump.
 pub const CTRL_CAP_OUTPUT_DEVICES: &str = "output-devices";
+/// Peer takes `CtrlCmd::FollowRemoteOwner`, the report of which Player owner
+/// this machine's Owner should follow (design D5). The local Owner advertises
+/// it only while it can follow one, and a Client reports only to a peer that
+/// advertised it. Additive — no protocol-version bump.
+pub const CTRL_CAP_REMOTE_FOLLOW: &str = "remote-follow";
+/// The role capability of a connection that follows this Owner's playback: it
+/// receives status and sends transport commands, and nothing else (design D9).
+/// The Owner never counts a follower as a Client — a follower holds no Client
+/// place, and the last Client's exit is still reported while one stays.
+/// Additive — no protocol-version bump.
+pub const CTRL_CAP_PLAYBACK_FOLLOWER: &str = "playback-follower";
 
 pub type PlaybackRequestId = u64;
 pub type PlaybackGeneration = u64;

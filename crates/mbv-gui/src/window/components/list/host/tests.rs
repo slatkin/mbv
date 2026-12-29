@@ -20,6 +20,7 @@ use dioxus_native::prelude::dioxus_html::input_data::{
     MouseButton, MouseButtonSet, decode_mouse_button_set,
 };
 use dioxus_native::prelude::*;
+use rstest::rstest;
 
 use crate::bridge::frame::list::{
     GuiListId, GuiListRowFrame, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
@@ -44,11 +45,13 @@ fn key() -> GuiRowKey {
     GuiRowKey::new(ROW)
 }
 
-/// A right-press: the row's context act reads the click's point and its
-/// modifiers, and names the secondary button.
-struct RightPress;
+/// A mouse press with the given trigger button and modifier keys.
+struct MousePress {
+    button: MouseButton,
+    modifiers: Modifiers,
+}
 
-impl InteractionLocation for RightPress {
+impl InteractionLocation for MousePress {
     fn client_coordinates(&self) -> ClientPoint {
         ClientPoint::new(0.0, 0.0)
     }
@@ -62,21 +65,21 @@ impl InteractionLocation for RightPress {
     }
 }
 
-impl InteractionElementOffset for RightPress {
+impl InteractionElementOffset for MousePress {
     fn element_coordinates(&self) -> ElementPoint {
         ElementPoint::new(0.0, 0.0)
     }
 }
 
-impl ModifiersInteraction for RightPress {
+impl ModifiersInteraction for MousePress {
     fn modifiers(&self) -> Modifiers {
-        Modifiers::default()
+        self.modifiers
     }
 }
 
-impl PointerInteraction for RightPress {
+impl PointerInteraction for MousePress {
     fn trigger_button(&self) -> Option<MouseButton> {
-        Some(MouseButton::Secondary)
+        Some(self.button)
     }
 
     fn held_buttons(&self) -> MouseButtonSet {
@@ -84,20 +87,28 @@ impl PointerInteraction for RightPress {
     }
 }
 
-impl HasMouseData for RightPress {
+impl HasMouseData for MousePress {
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
 }
 
+/// A mouse press with the given button and modifiers.
+fn mouse_press(button: MouseButton, modifiers: Modifiers) -> MouseEvent {
+    MouseEvent::new(
+        Rc::new(MouseData::new(MousePress { button, modifiers })),
+        true,
+    )
+}
+
 /// A right-press with no modifier held, as a bare context click hands one to
 /// the row.
 fn right_press() -> MouseEvent {
-    MouseEvent::new(Rc::new(MouseData::new(RightPress)), true)
+    mouse_press(MouseButton::Secondary, Modifiers::default())
 }
 
 /// The pressed row: one top-level row of `role`.
-fn row_of(role: GuiRowRole) -> ListRow<GuiRowKey, ()> {
+fn row_of(role: GuiRowRole, expandable: bool) -> ListRow<GuiRowKey, ()> {
     ListRow::from_frame(
         GuiListRowFrame {
             key: key(),
@@ -116,8 +127,7 @@ fn row_of(role: GuiRowRole) -> ListRow<GuiRowKey, ()> {
             playing: false,
             span: None,
             art: None,
-            expandable: false,
-            letter_group: false,
+            expandable,
             date_added: None,
             hover_actions: GuiRowActionsFrame {
                 actions: Vec::new(),
@@ -129,7 +139,12 @@ fn row_of(role: GuiRowRole) -> ListRow<GuiRowKey, ()> {
 }
 
 /// The row's acts, sent to the test's channel.
-fn row_handlers(tx: &mpsc::Sender<GuiListIntent>, role: GuiRowRole) -> RowHandlers {
+fn row_handlers(
+    tx: &mpsc::Sender<GuiListIntent>,
+    role: GuiRowRole,
+    expandable: bool,
+    open: Option<bool>,
+) -> RowHandlers {
     let tx = tx.clone();
     let sink = ListSink::new(
         list_id(),
@@ -138,7 +153,11 @@ fn row_handlers(tx: &mpsc::Sender<GuiListIntent>, role: GuiRowRole) -> RowHandle
         }),
         Callback::new(|key: GuiRowKey| key),
     );
-    RowHandlers::new(&row_of(role), RowState::default(), &sink.sender())
+    let state = RowState {
+        open,
+        ..RowState::default()
+    };
+    RowHandlers::new(&row_of(role, expandable), state, &sink.sender())
 }
 
 /// The next intent the row sent, if any.
@@ -156,7 +175,7 @@ fn a_context_press_on_a_row_picks_it_then_asks_for_its_menu() {
     let (tx, rx) = mpsc::channel();
     let mut vdom = VirtualDom::new_with_props(
         |tx: mpsc::Sender<GuiListIntent>| {
-            let handlers = row_handlers(&tx, GuiRowRole::Leaf);
+            let handlers = row_handlers(&tx, GuiRowRole::Leaf, false, None);
             handlers.context.call(right_press());
             rsx! {}
         },
@@ -189,7 +208,7 @@ fn a_context_press_on_a_collection_row_sends_nothing() {
     let (tx, rx) = mpsc::channel();
     let mut vdom = VirtualDom::new_with_props(
         |tx: mpsc::Sender<GuiListIntent>| {
-            let handlers = row_handlers(&tx, GuiRowRole::Collection);
+            let handlers = row_handlers(&tx, GuiRowRole::Collection, true, Some(false));
             handlers.context.call(right_press());
             rsx! {}
         },
@@ -198,4 +217,104 @@ fn a_context_press_on_a_collection_row_sends_nothing() {
     vdom.rebuild_in_place();
 
     assert_eq!(sent(&rx), None, "the collection row opened a menu");
+}
+
+/// Collect every intent sent during one handler call.
+fn drain(rx: &mpsc::Receiver<GuiListIntent>) -> Vec<GuiListIntent> {
+    std::iter::from_fn(|| sent(rx)).collect()
+}
+
+/// Contract: a single plain click on an expandable tree parent row picks it and
+/// toggles its open state, while Ctrl/Shift clicks only mark/extend selection
+/// and never toggle; a double-click on an expandable row sends nothing so two
+/// rapid clicks do not toggle three times.
+#[rstest]
+#[case::closed_plain_opens(
+    true,
+    Some(false),
+    Modifiers::default(),
+    vec![
+        GuiListIntent::new(list_id(), GuiListAct::Press(key())),
+        GuiListIntent::new(list_id(), GuiListAct::Toggle(key(), true)),
+    ],
+)]
+#[case::open_plain_closes(
+    true,
+    Some(true),
+    Modifiers::default(),
+    vec![
+        GuiListIntent::new(list_id(), GuiListAct::Press(key())),
+        GuiListIntent::new(list_id(), GuiListAct::Toggle(key(), false)),
+    ],
+)]
+#[case::ctrl_click_marks_without_toggling(
+    true,
+    Some(false),
+    Modifiers::CONTROL,
+    vec![GuiListIntent {
+        list: list_id(),
+        act: GuiListAct::Press(key()),
+        press: GuiPressMode::Toggle,
+    }],
+)]
+#[case::leaf_plain_only_picks(
+    false,
+    None,
+    Modifiers::default(),
+    vec![GuiListIntent::new(list_id(), GuiListAct::Press(key()))],
+)]
+fn a_primary_press_toggles_an_expandable_row_only_on_a_plain_click(
+    #[case] expandable: bool,
+    #[case] open: Option<bool>,
+    #[case] modifiers: Modifiers,
+    #[case] expected: Vec<GuiListIntent>,
+) {
+    let (tx, rx) = mpsc::channel();
+    let mut vdom = VirtualDom::new_with_props(
+        |(tx, expandable, open, modifiers): (
+            mpsc::Sender<GuiListIntent>,
+            bool,
+            Option<bool>,
+            Modifiers,
+        )| {
+            let handlers = row_handlers(&tx, GuiRowRole::Root, expandable, open);
+            handlers
+                .press
+                .call(mouse_press(MouseButton::Primary, modifiers));
+            rsx! {}
+        },
+        (tx, expandable, open, modifiers),
+    );
+    vdom.rebuild_in_place();
+
+    assert_eq!(drain(&rx), expected);
+}
+
+/// Contract: double-clicking an expandable row sends no extra `Toggle` or
+/// `Activate` act (single click already toggles it), while a non-expandable row
+/// still activates on double-click.
+#[rstest]
+#[case::expandable_noop(true, vec![])]
+#[case::leaf_activates(false, vec![GuiListIntent::new(list_id(), GuiListAct::Activate(key()))])]
+fn a_double_click_activates_only_non_expandable_rows(
+    #[case] expandable: bool,
+    #[case] expected: Vec<GuiListIntent>,
+) {
+    let (tx, rx) = mpsc::channel();
+    let mut vdom = VirtualDom::new_with_props(
+        |(tx, expandable): (mpsc::Sender<GuiListIntent>, bool)| {
+            let handlers = row_handlers(
+                &tx,
+                GuiRowRole::Root,
+                expandable,
+                expandable.then_some(false),
+            );
+            handlers.double.call(());
+            rsx! {}
+        },
+        (tx, expandable),
+    );
+    vdom.rebuild_in_place();
+
+    assert_eq!(drain(&rx), expected);
 }

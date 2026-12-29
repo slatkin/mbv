@@ -16,6 +16,10 @@ use super::builders::{
 };
 use super::*;
 
+/// The daemon endpoint a follow report names. The command carries it as an
+/// opaque text, so the corpus pins one plausible form.
+const FOLLOW_ENDPOINT: &str = "tcp://10.42.0.9:7877";
+
 /// One command shape in the corpus. Coverage is compile-forced: every shape
 /// enum derives `EnumIter`, `all()` iterates the top-level shapes and
 /// expands each payload-carrying variant over its nested enum, and the
@@ -54,6 +58,7 @@ enum CommandShape {
     FocusGuiWindow,
     ChooseOutputDevice,
     ApplyOutputPriority,
+    FollowRemoteOwner,
 }
 
 impl CommandShape {
@@ -102,7 +107,8 @@ impl CommandShape {
                 | CommandShape::WindowVideoCoreFailed
                 | CommandShape::FocusGuiWindow
                 | CommandShape::ChooseOutputDevice
-                | CommandShape::ApplyOutputPriority => shapes.push(shape),
+                | CommandShape::ApplyOutputPriority
+                | CommandShape::FollowRemoteOwner => shapes.push(shape),
             }
         }
         shapes
@@ -140,6 +146,7 @@ impl CommandShape {
             CommandShape::FocusGuiWindow => "FocusGuiWindow".into(),
             CommandShape::ChooseOutputDevice => "ChooseOutputDevice".into(),
             CommandShape::ApplyOutputPriority => "ApplyOutputPriority".into(),
+            CommandShape::FollowRemoteOwner => "FollowRemoteOwner".into(),
             CommandShape::SelectPlaybackOutput(choice) => {
                 format!("SelectPlaybackOutput.{}", choice.name())
             }
@@ -209,6 +216,9 @@ impl CommandShape {
                 sink_name: Some(OUTPUT_SINK_NAME.to_owned()),
             },
             CommandShape::ApplyOutputPriority => CtrlCmd::ApplyOutputPriority,
+            CommandShape::FollowRemoteOwner => CtrlCmd::FollowRemoteOwner {
+                endpoint: Some(FOLLOW_ENDPOINT.to_owned()),
+            },
             CommandShape::UnifiedAdoptQueue => CtrlCmd::UnifiedAdoptQueue {
                 items: vec![emby_queue_item()],
                 cursor: 1,
@@ -521,6 +531,7 @@ fn shape_of(cmd: &CtrlCmd) -> CommandShape {
         CtrlCmd::FocusGuiWindow { .. } => CommandShape::FocusGuiWindow,
         CtrlCmd::ChooseOutputDevice { .. } => CommandShape::ChooseOutputDevice,
         CtrlCmd::ApplyOutputPriority => CommandShape::ApplyOutputPriority,
+        CtrlCmd::FollowRemoteOwner { .. } => CommandShape::FollowRemoteOwner,
         CtrlCmd::SelectPlaybackOutput(selection) => {
             CommandShape::SelectPlaybackOutput(output_of(selection))
         }

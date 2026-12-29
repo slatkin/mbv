@@ -461,7 +461,7 @@ impl App {
                 .map(|v| {
                     let lower = v.name.to_lowercase();
                     let is_hidden = selected_list.contains(&lower);
-                    (lower, v.name.clone(), is_hidden)
+                    (lower, mbv_text::capitalize_first(&v.name), is_hidden)
                 })
                 .collect(),
         )

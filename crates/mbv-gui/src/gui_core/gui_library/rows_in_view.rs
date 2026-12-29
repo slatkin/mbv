@@ -46,10 +46,17 @@ impl GuiCore {
     pub(crate) fn apply_gui_rows_in_view(&mut self, scope: GuiRowArtScope, ids: Vec<String>) {
         let app = &mut self.app;
         let gui = &mut self.gui;
-        touch_in_view_row_images(app, gui, scope, &ids);
+        // The reported rows resolve once: their cache keys are the reads they
+        // already are, and their warm hits start from the same requests, so a
+        // scroll scans the stored rows once instead of twice.
+        let reported = scope_row_fetches_for(app, gui, scope, &ids);
+        for req in &reported {
+            app.touch_row_image(&req.cache_key);
+        }
         gui.rows_in_view.insert(scope, ids);
         app.stamp_navigation();
         app.drop_pending_row_fetches();
+        warm_row_fetches(app, gui, scope, reported);
         queue_in_view_row_fetches(app, gui);
     }
 
@@ -72,9 +79,43 @@ pub(crate) fn queue_in_view_row_fetches(app: &mut App, gui: &mut GuiClientState)
     if !app.navigation_idle() || !app.image_cache().protocol_enabled() {
         return;
     }
-    let Some(main) = row_art_scope(app) else {
+    if let Some(requests) = in_view_row_requests(app, gui) {
+        app.fetch_row_images(requests);
+    }
+}
+
+/// Start the in-view rows the disk cache already holds, without the idle wait:
+/// the wait guards the network against a scroll's fetch storm, and a local read
+/// costs none of that, so a warm library paints its art at once. `reported`
+/// holds the requests of the scope the caller just resolved, so only the other
+/// scope the destination paints is looked up here.
+fn warm_row_fetches(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    reported_scope: GuiRowArtScope,
+    reported: Vec<ImageFetchReq>,
+) {
+    if !app.image_cache().protocol_enabled() {
         return;
+    }
+    // The panel and the main list paint beside each other, so a set either one
+    // reports warms the other's rows too.
+    let other = if reported_scope == GuiRowArtScope::Summary {
+        row_art_scope(app).and_then(|main| scope_row_fetches(app, gui, main))
+    } else {
+        scope_row_fetches(app, gui, GuiRowArtScope::Summary)
     };
+    let mut requests = reported;
+    requests.extend(other.unwrap_or_default());
+    if !requests.is_empty() {
+        app.fetch_warm_row_images(requests);
+    }
+}
+
+/// The `Row` requests of both scopes the active destination paints, or `None`
+/// for a destination that paints no rows.
+fn in_view_row_requests(app: &mut App, gui: &mut GuiClientState) -> Option<Vec<ImageFetchReq>> {
+    let main = row_art_scope(app)?;
     let mut requests = scope_row_fetches(app, gui, main);
     // A summary set exists only while the panel paints its rows, so the stored
     // set is the panel's own presentation signal.
@@ -83,20 +124,29 @@ pub(crate) fn queue_in_view_row_fetches(app: &mut App, gui: &mut GuiClientState)
     }
     // A destination that paints no rows at all keeps the waiting fetches it
     // already has, as it did while one scope decided the pass.
-    if let Some(requests) = requests {
-        app.fetch_row_images(requests);
-    }
+    requests
 }
 
 /// The `Row` fetches one stored set names (design D7), or `None` while the
-/// scope holds no set: a row whose artwork policy declares no source makes no
-/// request, so the ids a source resolves nothing for cost nothing.
+/// scope holds no set.
 fn scope_row_fetches(
     app: &mut App,
     gui: &GuiClientState,
     scope: GuiRowArtScope,
 ) -> Option<Vec<ImageFetchReq>> {
-    let ids = gui.rows_in_view.get(&scope).cloned()?;
+    let ids = gui.rows_in_view.get(&scope)?.clone();
+    Some(scope_row_fetches_for(app, gui, scope, &ids))
+}
+
+/// The `Row` fetches `ids` name in `scope`: a row whose artwork policy declares
+/// no source makes no request, so the ids a source resolves nothing for cost
+/// nothing.
+fn scope_row_fetches_for(
+    app: &mut App,
+    gui: &GuiClientState,
+    scope: GuiRowArtScope,
+    ids: &[String],
+) -> Vec<ImageFetchReq> {
     if scope == GuiRowArtScope::Music {
         for name in ids
             .iter()
@@ -106,34 +156,10 @@ fn scope_row_fetches(
         }
     }
     let layout = scope_layout(app, gui, scope);
-    Some(
-        ids.iter()
-            .filter_map(|id| row_source(app, gui, scope, id))
-            .filter_map(|source| row_fetch_req(app, layout, &source))
-            .collect(),
-    )
-}
-
-/// Mark the cached image of every in-view row as read, so the row cache
-/// evicts rows the window scrolled past before rows it still paints. It
-/// runs on every set, ahead of the idle gate, because a scroll is the
-/// moment the cache fills.
-fn touch_in_view_row_images(
-    app: &mut App,
-    gui: &GuiClientState,
-    scope: GuiRowArtScope,
-    ids: &[String],
-) {
-    let layout = scope_layout(app, gui, scope);
-    let keys: Vec<String> = ids
-        .iter()
+    ids.iter()
         .filter_map(|id| row_source(app, gui, scope, id))
         .filter_map(|source| row_fetch_req(app, layout, &source))
-        .map(|req| req.cache_key)
-        .collect();
-    for key in keys {
-        app.touch_row_image(&key);
-    }
+        .collect()
 }
 
 /// The List layout whose row image size the rows in view of `scope` take
@@ -151,7 +177,7 @@ fn scope_layout(app: &App, gui: &GuiClientState, scope: GuiRowArtScope) -> Optio
             let lib_idx = active_library_index(app)?;
             // The Movies grouped tree paints Compact rows (change
             // `movies-grouped-tree-view` design D6); `hero_layout` carries that rule.
-            let presentation = library_presentation(app, gui, lib_idx);
+            let presentation = library_presentation(app, lib_idx);
             return super::movies_projection::hero_layout(app, gui, lib_idx, presentation);
         }
         GuiRowArtScope::Summary => {
@@ -283,7 +309,7 @@ fn library_summary_row_source(
     lib_idx: usize,
     row: &str,
 ) -> Option<GuiRowSource> {
-    match library_presentation(app, gui, lib_idx) {
+    match library_presentation(app, lib_idx) {
         LibraryPresentation::Flat => emby_summary_row_source(app, gui, row),
         LibraryPresentation::FeedTree => feed_summary_row_source(app, gui, row),
         LibraryPresentation::MoviesTree => movies_row_source(app, gui, row),

@@ -165,6 +165,7 @@ pub(super) fn test_loop_with_queue(
         emby_session_output: false,
         emby_session_worker: None,
         output_devices: None,
+        follow_remote: None,
         snapclient: None,
         snapclient_tray: Arc::new(mbv_ctrl::SnapclientTrayCell::default()),
     };

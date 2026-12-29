@@ -44,8 +44,9 @@ pub fn read_image_disk_cache(key: &str) -> Option<Vec<u8>> {
 
 /// Path to the on-disk cached image file for `key`, if one is already
 /// present -- without reading its bytes. Used to build `mpris:artUrl`
-/// `file://` URIs (see `mbv-desktop::mpris::resolve_art_url`), which need the
-/// path itself, not the decoded image data.
+/// `file://` URIs, which need the path itself, not the decoded image data: the
+/// Owner's art resolver (`mbv_owner::art_resolver`) keeps the path, and
+/// `crates/mbv-desktop/src/mpris` turns it into the URI.
 #[cfg(not(test))]
 #[must_use]
 pub fn image_disk_cache_path(key: &str) -> Option<PathBuf> {

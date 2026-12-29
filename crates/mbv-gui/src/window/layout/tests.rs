@@ -474,6 +474,7 @@ impl ImageWindow {
             Ok(CoreInput::Art(request)) => (request.reply)(ArtResponse::Found {
                 mime: "image/png",
                 bytes: Bytes::from(bytes),
+                dimensions: None,
             }),
             other => panic!("the image load reached the core as an art request: {other:?}"),
         }

@@ -67,24 +67,55 @@ fn a_series_addressed_row_takes_the_series_tag_not_the_items_own() {
     assert_eq!(request.series_id, "series-1");
 }
 
-/// Design D10: only the Compact size walks the row chain; the Large and Tile
-/// sizes ask the item's own `Primary` image alone, and every size class keys
-/// its request with its own suffix.
+/// Design D10: Compact prefers landscape (`Thumb`) over `Primary`, while Large
+/// and Tile prefer `Primary` first and fall back to the rest of the row chain
+/// when the item declares no `Primary` (e.g. a home video with only a `Thumb`).
 #[rstest::rstest]
-#[case::compact(
+#[case::compact_prefers_thumb(
     RowSize::Compact,
+    "primary-1",
+    "thumb-1",
     "row:item-1:Thumb:thumb-1",
     vec!["Thumb".to_owned()]
 )]
-#[case::large(RowSize::Large, "row:item-1:untagged:L", vec!["Primary".to_owned()])]
-#[case::tile(RowSize::Tile, "row:item-1:untagged:T", vec!["Primary".to_owned()])]
+#[case::large_prefers_primary(
+    RowSize::Large,
+    "primary-1",
+    "thumb-1",
+    "row:item-1:Primary:primary-1:L",
+    vec!["Primary".to_owned()]
+)]
+#[case::tile_prefers_primary(
+    RowSize::Tile,
+    "primary-1",
+    "thumb-1",
+    "row:item-1:Primary:primary-1:T",
+    vec!["Primary".to_owned()]
+)]
+#[case::large_falls_back_to_thumb(
+    RowSize::Large,
+    "",
+    "thumb-1",
+    "row:item-1:Thumb:thumb-1:L",
+    vec!["Thumb".to_owned()]
+)]
+#[case::tile_falls_back_to_thumb(
+    RowSize::Tile,
+    "",
+    "thumb-1",
+    "row:item-1:Thumb:thumb-1:T",
+    vec!["Thumb".to_owned()]
+)]
 fn a_row_request_asks_the_image_its_size_class_names(
     #[case] size: RowSize,
+    #[case] primary: &str,
+    #[case] thumb: &str,
     #[case] key: &str,
     #[case] types: Vec<String>,
 ) {
     let tags = EmbyImageTags {
-        thumb: "thumb-1".into(),
+        primary: primary.into(),
+        thumb: thumb.into(),
         ..Default::default()
     };
 

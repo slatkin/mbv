@@ -46,7 +46,7 @@ fn two_visible_members_aggregate_under_the_collection_type_name() {
         vec![
             GuiEmbyDestination {
                 lead: 0,
-                label: "music".to_string(),
+                label: "Music".to_string(),
                 members: vec![0, 2],
             },
             GuiEmbyDestination {
@@ -278,7 +278,7 @@ fn an_aggregate_presents_one_frame_with_its_name_at_its_first_members_position()
         vec![
             GuiLibraryTab {
                 position: 1,
-                label: "music".to_string(),
+                label: "Music".to_string(),
                 icon: GuiLibraryIcon::Music,
                 identity: emby_identity(),
             },
@@ -370,7 +370,7 @@ fn count_aware_positions_keep_aggregates_audiobookshelf_and_feeds_apart() {
             .map(|tab| (tab.position, tab.label.as_str()))
             .collect::<Vec<_>>(),
         [
-            (1, "music"),
+            (1, "Music"),
             (2, "Movies"),
             (4, "Audiobooks"),
             (5, "Podcasts"),
@@ -420,7 +420,7 @@ fn every_tab_carries_its_destinations_icon() {
             .map(|tab| (tab.label.as_str(), tab.icon))
             .collect::<Vec<_>>(),
         [
-            ("music", GuiLibraryIcon::Music),
+            ("Music", GuiLibraryIcon::Music),
             ("Movies", GuiLibraryIcon::Movies),
             ("Audiobooks", GuiLibraryIcon::Audiobooks),
             ("Podcasts", GuiLibraryIcon::Podcasts),
@@ -438,7 +438,7 @@ fn every_tab_carries_its_destinations_icon() {
 /// mints the identity per Service: an Emby aggregate, a plain Emby library, an
 /// Audiobookshelf book and podcast library, a Subsonic folder, and Feeds.
 #[rstest]
-#[case::music(TabSelection::library(ServiceKind::Emby, 0), "music")]
+#[case::music(TabSelection::library(ServiceKind::Emby, 0), "Music")]
 #[case::movies(TabSelection::library(ServiceKind::Emby, 1), "Movies")]
 #[case::audiobooks(TabSelection::library(ServiceKind::Audiobookshelf, 0), "Audiobooks")]
 #[case::podcasts(TabSelection::library(ServiceKind::Audiobookshelf, 1), "Podcasts")]
@@ -505,7 +505,7 @@ fn hiding_a_member_reverts_the_destination_and_clears_its_state() {
 
     let aggregate = with_stub_gui(&mut app, GuiCore::gui_library_section)
         .expect("the aggregate destination paints its section");
-    assert_eq!(aggregate.tabs[0].label, "music");
+    assert_eq!(aggregate.tabs[0].label, "Music");
 
     app.config_for_test(|config| config.hidden_libraries.push("music b".to_string()));
     let reverted = with_stub_gui(&mut app, GuiCore::gui_library_section)
@@ -698,4 +698,39 @@ fn an_interrupted_art_retry_comes_due_in_the_window_that_holds_it() {
         !gui_art_retry_due(&app, later, later + hour),
         "the next window starts after the retry time"
     );
+}
+
+/// Library display names uppercase their first letter across Emby,
+/// Audiobookshelf, and Subsonic even when the server or configuration defines
+/// them in lowercase.
+#[test]
+fn lowercase_library_names_uppercase_their_first_letter() {
+    let http = MockHttp::new();
+    let mut app = app_with_libraries(&[("movies", "movies")]);
+    app.seed_audiobookshelf_libraries_for_test(vec![mbv_audiobookshelf::AudiobookshelfLibrary {
+        id: "abs-1".to_string(),
+        name: "audiobooks".to_string(),
+        media_type: "book".to_string(),
+    }]);
+    app.install_subsonic_music_for_test(
+        vec![MusicFolder {
+            id: "sub-1".to_string(),
+            name: Some("my subsonic".to_string()),
+        }],
+        SubsonicClient::new(
+            "http://127.0.0.1:1",
+            "reader",
+            &SubsonicAuth::Password("secret".into()),
+        )
+        .expect("the client builds")
+        .with_test_agent(http.agent()),
+    );
+
+    let labels: Vec<String> = gui_library_tabs(&app)
+        .tabs
+        .into_iter()
+        .map(|tab| tab.label)
+        .collect();
+
+    assert_eq!(labels, ["Movies", "Audiobooks", "My subsonic"]);
 }

@@ -19,6 +19,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use dioxus_native::prelude::*;
+use num_traits::ToPrimitive as _;
 
 use crate::bridge::frame::list::{GuiListFrame, GuiListRowFrame, GuiRowKey, GuiRowRole};
 use crate::window::channel::CoreLink;
@@ -79,6 +80,11 @@ struct Deps {
     filter_closed: Vec<GuiRowKey>,
     rename: Option<RenameDraft>,
     motion: Option<TreeMotion>,
+    /// The viewport height a running motion's trim reads, in whole pixels, or
+    /// `None` while no motion runs: a list measured or resized during the
+    /// animation rebuilds its rows and retrims them, and a resize at any other
+    /// time still rebuilds nothing.
+    motion_viewport_px: Option<u32>,
     /// How many of the header's Fact columns the root rows hold at the
     /// measured width: the fit's count, never the raw width, so a tree with no
     /// columns rebuilds on no resize.
@@ -105,6 +111,14 @@ pub(super) fn use_tree_rows(
     states: &ListStates,
     shown_columns: usize,
 ) -> TreeRows {
+    // A running motion's trim reads the viewport height, so the rows key on it
+    // while one runs: the list can be measured or resized mid-animation, and
+    // the rows then retrim. With no motion the height is no fact of the paint,
+    // so a resize outside an animation still rebuilds nothing.
+    let motion_viewport_px = state
+        .motion
+        .is_some()
+        .then(|| viewport_px(states.scroll(&section.id).viewport_height));
     let deps = Deps {
         section: SectionRef::clone(section),
         filter: state.filter.clone(),
@@ -112,6 +126,7 @@ pub(super) fn use_tree_rows(
         filter_closed: state.filter_closed.clone(),
         rename: state.rename.clone(),
         motion: state.motion.clone(),
+        motion_viewport_px,
         shown_columns,
     };
     let mut cache: Cache = use_hook(|| CopyValue::new(None));
@@ -127,6 +142,13 @@ pub(super) fn use_tree_rows(
         .as_ref()
         .map(|(_, tree)| tree.clone())
         .expect("the tree rows hook builds on its first call")
+}
+
+/// A viewport height as whole pixels: rounded, never negative, saturating. The
+/// trim's cache key reads it, so two sub-pixel measurements of one viewport
+/// retrim no more than a whole-pixel change does.
+fn viewport_px(height: f32) -> u32 {
+    height.round().max(0.0).to_u32().unwrap_or(u32::MAX)
 }
 
 /// The parent index one frame builds (design D1): each expandable row's nearest
@@ -257,8 +279,16 @@ fn build(
     // keys, so a key's index still names its span.
     let leaving = leaving_keys(&rows);
     let keys = painted_keys(&rows);
+    // The trim reads the height this render measured: the value
+    // `Deps::motion_viewport_px` keys the rows on, read again at full precision,
+    // so a list measured mid-animation retrims on the build it causes.
     if let Some(motion) = state.motion.as_ref() {
-        trim_leaving_above(&mut rows, motion, heights);
+        trim_leaving(
+            &mut rows,
+            motion,
+            heights,
+            states.scroll(&id).viewport_height,
+        );
     }
     let layout = if leaving.is_empty() {
         None
@@ -290,34 +320,87 @@ fn build(
     }
 }
 
-/// Drop the rows shrinking out above the opened row that the user cannot see:
-/// only the ones nearest it, as far as its offset in view, animate. A closed
-/// sibling can hold hundreds of rows.
-pub(super) fn trim_leaving_above(
+/// Drop the rows shrinking out that no frame can show: only the ones the
+/// viewport reaches keep their mark, so a closed node's children animate at
+/// most one viewport's worth above and below the row the write names.
+///
+/// A closed Movies letter group can hold a hundred rows. They all lay out at
+/// no height, so they share one top edge: the window holds every one of them,
+/// the shell mounts them all, and every one of them animates its own height on
+/// every frame. A direct close has no opened row to measure from, so the first
+/// row the write closes is the reference; the rows above it keep only the
+/// height the opened row's offset in view leaves visible, which is the height
+/// that animates above it.
+pub(super) fn trim_leaving(
     rows: &mut Vec<ListRow<GuiRowKey, TreeExtra>>,
     motion: &TreeMotion,
     heights: RowHeights,
+    viewport_height: f32,
 ) {
-    let Some(anchor) = motion.anchor else {
+    let Some(reference) = reference_row(rows, motion) else {
         return;
     };
-    let Some(opened) = rows.iter().position(|row| motion.grow.contains(&row.key)) else {
-        return;
+    // A viewport that was never measured paints no row, and nothing says where
+    // its window ends: every leaving row stays, as it did before the cap.
+    let below = if viewport_height > 0.0 {
+        viewport_height
+    } else {
+        f32::INFINITY
     };
+    let start = covered_above(rows, reference, motion.anchor.unwrap_or(0.0), heights);
+    let end = covered_below(rows, reference, below, heights);
+    let mut index = 0;
+    rows.retain(|row| {
+        let held = index >= start && index < end;
+        index += 1;
+        held || row.motion != RowMotion::Leave
+    });
+}
+
+/// The row the trim measures from: the row the write opened, or the first row
+/// it closes when it opened none, which is a direct close.
+fn reference_row(rows: &[ListRow<GuiRowKey, TreeExtra>], motion: &TreeMotion) -> Option<usize> {
+    rows.iter()
+        .position(|row| motion.grow.contains(&row.key))
+        .or_else(|| rows.iter().position(|row| row.motion == RowMotion::Leave))
+}
+
+/// The first row the trim keeps: the rows from `reference` up to `height`
+/// pixels of leaving rows above it.
+fn covered_above(
+    rows: &[ListRow<GuiRowKey, TreeExtra>],
+    reference: usize,
+    height: f32,
+    heights: RowHeights,
+) -> usize {
     let mut covered = 0.0;
-    let mut start = opened;
-    while start > 0 && covered < anchor {
+    let mut start = reference;
+    while start > 0 && covered < height {
         start -= 1;
         if rows[start].motion == RowMotion::Leave {
             covered += heights.of(&rows[start]);
         }
     }
-    let mut index = 0;
-    rows.retain(|row| {
-        let hidden = index < start && row.motion == RowMotion::Leave;
-        index += 1;
-        !hidden
-    });
+    start
+}
+
+/// One past the last row the trim keeps: the rows from `reference` down to
+/// `height` pixels of leaving rows below it, or the list's end.
+fn covered_below(
+    rows: &[ListRow<GuiRowKey, TreeExtra>],
+    reference: usize,
+    height: f32,
+    heights: RowHeights,
+) -> usize {
+    let mut covered = 0.0;
+    let mut end = reference;
+    while end < rows.len() && covered < height {
+        if rows[end].motion == RowMotion::Leave {
+            covered += heights.of(&rows[end]);
+        }
+        end += 1;
+    }
+    end
 }
 
 /// The keys of the rows one revision shrinks out, in paint order.

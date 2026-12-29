@@ -174,14 +174,24 @@ impl MbvNetProvider {
         let events = self.events.clone();
         let loads = self.loads.clone();
         let reply = Box::new(move |answer: ArtResponse| match answer {
-            ArtResponse::Found { bytes, .. } => {
-                let read = image::ImageReader::new(Cursor::new(&bytes))
-                    .with_guessed_format()
-                    .and_then(|reader| {
-                        reader
-                            .into_dimensions()
-                            .map_err(|error| io::Error::other(error.to_string()))
-                    });
+            ArtResponse::Found {
+                bytes, dimensions, ..
+            } => {
+                // The cache answered with the header it already read, so an
+                // answered load parses no image again; bytes whose size the
+                // answer does not carry have their header read here.
+                let read = dimensions.map_or_else(
+                    || {
+                        image::ImageReader::new(Cursor::new(&bytes))
+                            .with_guessed_format()
+                            .and_then(|reader| {
+                                reader
+                                    .into_dimensions()
+                                    .map_err(|error| io::Error::other(error.to_string()))
+                            })
+                    },
+                    Ok,
+                );
                 match read {
                     Ok((width, height)) => {
                         let _ = events.unbounded_send(WindowEvent::Art(ArtEvent::Loaded {

@@ -36,7 +36,9 @@ const RETRY_CAP_MS: u64 = 30_000;
 /// [`ArtEvent::Failed`] counts one more miss since the URL's last load.
 #[derive(Clone, Copy, Debug)]
 pub struct ArtEvents {
-    statuses: Signal<HashMap<String, ArtStatus>>,
+    /// One signal per URL, so an answer wakes only the images that paint that
+    /// URL. The map itself is never subscribed to: it is read with `peek`.
+    statuses: Signal<HashMap<String, Signal<Option<ArtStatus>>>>,
 }
 
 impl Default for ArtEvents {
@@ -54,34 +56,48 @@ impl ArtEvents {
         }
     }
 
+    /// The signal of `url`, made on first use.
+    fn entry(&self, url: &str) -> Signal<Option<ArtStatus>> {
+        let mut map = self.statuses;
+        if let Some(entry) = map.peek().get(url) {
+            return *entry;
+        }
+        let entry = Signal::new_in_scope(None, ScopeId::APP);
+        map.write().insert(url.to_owned(), entry);
+        entry
+    }
+
     /// One art answer arrived (D7): the root's drain task forwards it.
     pub fn push(&mut self, event: ArtEvent) {
-        let mut statuses = self.statuses.write();
         match event {
             ArtEvent::Loaded { url, width, height } => {
-                statuses.insert(url, ArtStatus::Loaded { width, height });
+                self.entry(&url)
+                    .set(Some(ArtStatus::Loaded { width, height }));
             }
             ArtEvent::Failed { url } => {
-                let misses = match statuses.get(&url) {
+                let mut entry = self.entry(&url);
+                let misses = match *entry.peek() {
                     Some(ArtStatus::Failed { misses }) => misses + 1,
                     _ => 1,
                 };
-                statuses.insert(url, ArtStatus::Failed { misses });
+                entry.set(Some(ArtStatus::Failed { misses }));
             }
         }
     }
 
-    /// The last fact `url` reported, `None` while it reported nothing.
+    /// The last fact `url` reported, `None` while it reported nothing. It
+    /// subscribes the caller to `url` alone.
     #[must_use]
     pub fn status(&self, url: &str) -> Option<ArtStatus> {
-        self.statuses.cloned().get(url).copied()
+        *self.entry(url).read()
     }
 
     /// The last fact `url` reported without subscribing — the source-change
     /// reset reads it while it must not re-run on an art answer.
     #[must_use]
     pub fn status_peek(&self, url: &str) -> Option<ArtStatus> {
-        self.statuses.peek().get(url).copied()
+        let entry = self.statuses.peek().get(url).copied()?;
+        *entry.peek()
     }
 }
 
@@ -330,12 +346,12 @@ pub fn ArtImage(props: ArtImageProps) -> Element {
     // the retry timer clears the wait.
     let url = src.clone();
     let clock_arm = Arc::clone(&clock);
-    use_effect(move || {
-        let Some(url) = url.clone() else {
+    use_effect(use_reactive((&url,), move |(url,)| {
+        let Some(url) = url else {
             return;
         };
         record_failure(state, &art_events, &*clock_arm, &url);
-    });
+    }));
 
     // The retry: the armed timer fired and the root forwarded its id, so the
     // wait ends and the `img` is recreated with the same `src`.
@@ -350,8 +366,13 @@ pub fn ArtImage(props: ArtImageProps) -> Element {
     // The effect reads the URL reactively too: Blitz serves an already-cached
     // URL from its image cache without a fetch, so no new `Loaded` arrives —
     // the URL change itself must re-read the store, or the cap is lost.
+    // An uncapped image paints no cap, so it never reads the size.
     let url = src.clone();
-    use_effect(use_reactive((&url,), move |(url,)| {
+    let uncapped = props.uncapped;
+    use_effect(use_reactive((&url, &uncapped), move |(url, uncapped)| {
+        if uncapped {
+            return;
+        }
         loaded_natural(state, &art_events, url.as_deref().unwrap_or(""));
     }));
 

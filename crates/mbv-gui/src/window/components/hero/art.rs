@@ -33,7 +33,7 @@ use crate::window::theme::canvas_var;
 /// threshold less the 40 px Status bar). The cap holds the empty reserve and a
 /// painted still alike: taller art is cropped inside the box, never stretched,
 /// so its aspect stays its own.
-pub(super) const ART_MAX_HEIGHT_PX: f32 = 320.0;
+pub(crate) const ART_MAX_HEIGHT_PX: f32 = 320.0;
 
 /// The widest a portrait book cover grows at [`ART_MAX_HEIGHT_PX`]: 2:3 book
 /// proportions (`320 * 2 / 3 ≈ 214`), centred directly in the Hero column so

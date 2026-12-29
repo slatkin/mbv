@@ -156,7 +156,7 @@ pub(in crate::gui_core::gui_library) fn section(
 ) -> GuiLibrarySection {
     // A Movies library paints the grouped tree, or the flat list under its view
     // switch (change `movies-grouped-tree-view` design D2).
-    let presentation = library_presentation(&core.app, &core.gui, lib_idx);
+    let presentation = library_presentation(&core.app, lib_idx);
     match presentation {
         LibraryPresentation::FeedTree => {
             return super::feed_tree::section(core, lib_idx, label);
@@ -312,7 +312,7 @@ fn rail(rows: &[GuiEmbyRow]) -> GuiLettersFrame {
 /// rides the trailing text any more, so the columns are the row's only gutter.
 /// The summary panel's cards paint the same row frame over the plain list's
 /// columns, so this mapping is the one both read. `date_added` is the row's own
-/// date, `row_date` over the item's `DateCreated`, which the card paints under
+/// date, `row_date` over the item's `DateCreated`, which the card paints on
 /// its art.
 pub(in crate::gui_core::gui_library) fn item_row(
     row: &GuiEmbyRow,

@@ -158,7 +158,6 @@ pub(super) fn neutral_row(
             GuiRowMediaKindFrame::from(row.media),
         )),
         expandable: false,
-        letter_group: false,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: vec![GuiRowActionId::Play, GuiRowActionId::Enqueue],

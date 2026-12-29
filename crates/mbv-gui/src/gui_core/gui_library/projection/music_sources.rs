@@ -61,7 +61,7 @@ fn emby_music_sources(app: &App, dest: MusicDestination) -> Vec<MusicSource> {
                 Some(MusicSource {
                     store: dest.with_library_index(member),
                     key: id.to_string(),
-                    label: app.emby_library_name(member).unwrap_or(id).to_string(),
+                    label: mbv_text::capitalize_first(app.emby_library_name(member).unwrap_or(id)),
                 })
             })
             .collect();

@@ -27,16 +27,18 @@ SHALL carry a player endpoint and no credential.
 
 #### Scenario: The endpoint names the local Owner or is not valid
 
-- **WHEN** `FollowRemoteOwner` carries the local endpoint or text that is not an endpoint
+- **WHEN** `FollowRemoteOwner` carries a non-TCP endpoint (such as the local endpoint or a Unix
+  socket) or text that is not a valid TCP endpoint
 - **THEN** the Owner SHALL follow no Player owner
 
 ### Requirement: A follower connection reads state and sends transport commands only
 
 A connection whose hello advertises `playback-follower` SHALL be a follower. The Player owner SHALL
 send it the initial state and the state broadcasts, and SHALL accept from it only playback commands,
-playback intents, and stop. It SHALL reject every other command. The capability SHALL be additive
-within protocol version 10. A peer that does not know it SHALL treat the connection as an ordinary
-Client.
+playback intents that do not start a run, and stop. It SHALL reject every other command, including a
+playback intent that starts a run from item ids, because that replaces the queue. The capability
+SHALL be additive within protocol version 10. A peer that does not know it SHALL treat the
+connection as an ordinary Client.
 
 #### Scenario: A follower sends a media-key command
 

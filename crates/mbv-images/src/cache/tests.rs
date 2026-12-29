@@ -4,6 +4,11 @@ use super::{
 };
 use std::sync::mpsc;
 
+/// The in-flight limit a Client passes to `take_pending_fetch`: the row limit
+/// plus the two slots a Hero or queue-card fetch keeps free (`MAX_IMAGE_FETCHES`
+/// in `mbv-client-core`).
+const MAX_FETCHES: usize = ROW_IMAGE_FETCH_LIMIT + 2;
+
 fn cache(capacity: usize) -> ImageCache {
     let (card_image_tx, card_image_rx) = mpsc::channel();
     let mut cache = ImageCache::new(capacity, None, true, card_image_tx, card_image_rx);
@@ -181,21 +186,21 @@ fn a_waiting_hero_request_is_taken_before_a_waiting_row_request() {
         cache
             .replace_pending_row_fetches(row_reqs(ROW_IMAGE_FETCH_LIMIT))
             .is_empty(),
-        "rows wait while four fetches are in flight"
+        "rows wait while the row slots are taken"
     );
 
     let first = cache
-        .take_pending_fetch(6)
+        .take_pending_fetch(MAX_FETCHES)
         .expect("the waiting Hero starts first");
     assert_eq!(first.cache_key, "item:P");
     assert!(
-        cache.take_pending_fetch(6).is_none(),
+        cache.take_pending_fetch(MAX_FETCHES).is_none(),
         "no row starts while its slots are taken"
     );
 
     cache.fetch_interrupted("item:P".into());
     let row = cache
-        .take_pending_fetch(6)
+        .take_pending_fetch(MAX_FETCHES)
         .expect("a freed slot starts the first waiting row");
     assert!(row.cache_key.starts_with("row:"));
 }
@@ -232,4 +237,18 @@ fn reported_movie_primary_reservation_does_not_block_queue_backdrop_fetch() {
         cache.reserve_card_image_fetch(landscape, 2),
         FetchReservation::Start(_)
     ));
+}
+
+/// A local (disk-cache) fetch reserves its key like any fetch: a second begin
+/// of the same key is refused while it loads, and a completed key is refused too.
+#[test]
+fn a_local_fetch_reserves_its_key_once() {
+    let mut cache = cache(2);
+
+    assert!(cache.begin_local_fetch("k"), "a fresh key begins");
+    assert!(cache.is_loading("k"));
+    assert!(!cache.begin_local_fetch("k"), "a loading key is refused");
+
+    cache.complete_fetch("k".into(), image());
+    assert!(!cache.begin_local_fetch("k"), "a cached key is refused");
 }

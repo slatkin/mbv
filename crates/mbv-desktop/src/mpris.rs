@@ -1,17 +1,19 @@
-// Two publishers serve these interfaces (owner-mpris-fallback design D1): the
-// local Owner process holds `org.mpris.MediaPlayer2.mbv` for its lifetime
-// (`owner::start_owner`), and a Client that controls a remote Player owner
-// holds `org.mpris.MediaPlayer2.mbv.instance<pid>` only while the local Owner
-// is not playing (`start`, with the rule in `rule.rs`). The two names never
-// contend, so no process polls for a free name and no handoff can leave a gap.
+// One publisher code path serves both MPRIS bus names (design D2/D4): the local
+// player's publisher holds `LOCAL_PLAYER_NAME`, and the local Owner's second
+// publisher holds `REMOTE_PLAYER_NAME` for the Player owner it follows. A
+// publisher holds its name exactly while its `publish` rule says so (the rule
+// in `rule.rs`), so no process polls for a free name and no handoff can leave
+// a gap.
 //
 // In test builds the D-Bus-serving machinery below is compiled out: nothing
 // may claim an MPRIS bus name on the real session bus from a test process
-// (issue #757), so both publishers are only reachable from production.
+// (issue #757), so `start_publisher` is only reachable from production.
 // Production builds keep full dead-code checking.
 
 #[cfg(not(test))]
 use std::collections::HashMap;
+use std::path::PathBuf;
+#[cfg(not(test))]
 use std::sync::{Arc, Mutex};
 #[cfg(not(test))]
 use std::thread;
@@ -19,9 +21,7 @@ use std::thread;
 use std::time::Duration;
 
 #[cfg(not(test))]
-use zbus::zvariant;
-#[cfg(not(test))]
-use zbus::{connection, interface};
+use zbus::{ObjectPath, Variant, connection, interface};
 
 use mbv_ctrl::TransportCommand;
 #[cfg(not(test))]
@@ -31,7 +31,7 @@ use mbv_ctrl::player::PlayerStatus;
 use mbv_emby_model::{TICKS_PER_SECOND, saturating_i64_from_f64};
 
 #[cfg(not(test))]
-use claim::{NameClaim, instance_name};
+use claim::NameClaim;
 #[cfg(not(test))]
 use metadata::make_metadata;
 #[cfg(not(test))]
@@ -41,17 +41,24 @@ use tick::{SignalCache, emit_changes, read_tick};
 mod claim;
 #[cfg(not(test))]
 mod metadata;
-#[cfg(not(test))]
-mod owner;
 mod rule;
 #[cfg(test)]
 mod tests;
 #[cfg(not(test))]
 mod tick;
 
-#[cfg(not(test))]
-pub use owner::start_owner;
-pub use rule::client_publishes;
+pub use rule::remote_publishes;
+
+/// The bus name the local player's publisher holds (design D2).
+pub const LOCAL_PLAYER_NAME: &str = "org.mpris.MediaPlayer2.mbv";
+
+/// The bus name the publisher of the followed Player owner holds (design D2).
+///
+/// The MPRIS Bus Name Policy asks for a dot and a unique identifier that does
+/// not start with a digit, and one Owner runs per user, so the followed player
+/// takes a fixed sibling name: a desktop consumer keeps its state across
+/// window restarts.
+pub const REMOTE_PLAYER_NAME: &str = "org.mpris.MediaPlayer2.mbv.remote";
 
 #[cfg(not(test))]
 struct MediaPlayer2;
@@ -120,90 +127,57 @@ impl MediaPlayer2 {
     }
 }
 
-/// The live status-source/command-sender/disconnect-signal/publish-rule set
-/// MPRIS publishes.
+/// Everything one MPRIS publisher needs (design D4).
 ///
 /// Each member is a plain closure so callers hand over behavior, not shared
-/// state: the status source returns a fresh snapshot per call, the optional
-/// disconnect signal answers whether the owner connection has dropped, and the
-/// publish rule answers whether this Client should hold its instance name at
-/// all (design D3). Kept behind a handle (rather than baked directly into
-/// `MediaPlayer2Player` and the polling loop's captured variables) so `rebind`
-/// (#175) can re-point an already-registered MPRIS service at a different
-/// playback source without restarting the D-Bus connection: the App swaps
-/// between playback owners at runtime (`switch_to_direct_remote` /
-/// `restore_local_mode`), and MPRIS must track whichever one currently owns
-/// playback rather than staying wired to whatever was live when `start` was
-/// first called.
-pub struct MprisSource {
-    status: Box<dyn Fn() -> PlayerStatus + Send + Sync>,
-    send: Box<dyn Fn(TransportCommand) + Send + Sync>,
-    disconnected: Option<Box<dyn Fn() -> bool + Send + Sync>>,
-    /// Whether the name should be on the bus right now. The Owner's publisher
-    /// answers true for as long as it runs; a Client answers through
-    /// [`client_publishes`].
-    publish: Box<dyn Fn() -> bool + Send + Sync>,
+/// state: `status` returns a fresh snapshot per call, `send` delivers one
+/// transport command, `publish` answers whether this publisher holds `name`
+/// right now (`rule.rs`), and `art` answers the current item's cached cover
+/// art. Nothing re-points a publisher any more, so the source needs no lock of
+/// its own: only the snapshot the property getters read is shared.
+pub struct PublisherConfig {
+    /// The bus name this publisher claims while `publish` holds.
+    pub name: &'static str,
+    /// The live playback status, read once per poll tick and per property read.
+    pub status: Box<dyn Fn() -> PlayerStatus + Send + Sync>,
+    /// Sends a transport command to the player this publisher serves.
+    pub send: Box<dyn Fn(TransportCommand) + Send + Sync>,
+    /// Whether the name should be on the bus right now.
+    pub publish: Box<dyn Fn() -> bool + Send + Sync>,
+    /// The current item's cached cover art, or `None` when it has none yet.
+    pub art: Box<dyn Fn() -> Option<PathBuf> + Send + Sync>,
 }
 
-impl std::fmt::Debug for MprisSource {
+impl std::fmt::Debug for PublisherConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MprisSource").finish_non_exhaustive()
+        f.debug_struct("PublisherConfig")
+            .field("name", &self.name)
+            .finish_non_exhaustive()
     }
 }
-
-/// Handle returned by `start`; pass it to `rebind` to re-point a live MPRIS
-/// registration at a different playback source. Callers outside this module
-/// (`main.rs`, `app.rs`) only ever move this opaque handle around and
-/// pass it back into `rebind` -- they never touch `MprisSource`'s fields
-/// directly, which stay module-private.
-pub type MprisHandle = Arc<Mutex<MprisSource>>;
 
 #[cfg(not(test))]
 struct MediaPlayer2Player {
-    /// The current status-source/command-sender/disconnect-signal triple,
-    /// shared with `start`'s polling thread. Rebindable at runtime via
-    /// `rebind` (#175) so the same live D-Bus registration can be re-pointed
-    /// at a different playback source (e.g. after
-    /// `App::switch_to_direct_remote` swaps which owner holds playback, or
-    /// back) without tearing down and re-registering the MPRIS bus name.
-    source: MprisHandle,
+    /// The behavior this publisher serves, shared with the polling thread.
+    config: Arc<PublisherConfig>,
     /// Snapshot updated every 500ms by the polling loop so all property reads
     /// within one D-Bus call batch see consistent state.
     snapshot: Arc<Mutex<PlayerStatus>>,
-    art_path: fn(&str) -> Option<std::path::PathBuf>,
 }
 
-/// Resolve `mpris:artUrl` to a local `file://` URI for the current track's
-/// cover art, or `None` when it isn't cached yet.
+/// The `file://` form of the publisher's current cover art, or `None` when it
+/// has none yet.
 ///
 /// Per the #158 triage decision this must NEVER fall back to an Emby image
-/// URL: that would embed the API token in a query string and leak it onto
-/// the session D-Bus. An uncached track simply omits `mpris:artUrl`.
+/// URL: that would embed the API token in a query string and leak it onto the
+/// session D-Bus. An uncached track simply omits `mpris:artUrl`.
 ///
-/// Uses the same cache-key builders as the queue-card projection
-/// (`mbv_images::emby_card_cache_key`, then the Movie-only
-/// `mbv_images::emby_queue_landscape_cache_key`), so this lookup can never
-/// drift from what the card projection actually wrote to disk (issue #833).
-/// A Movie's card writes the landscape key `{id}:QB`, so the portrait lookup
-/// alone omitted `mpris:artUrl` for a now-playing Movie.
-///
-/// `resolve_path` is injected so the URI decision stays pure and never
-/// touches a real cache directory; the caller supplies the path lookup.
-fn resolve_art_url(
-    item_id: &str,
-    album_id: &str,
-    resolve_path: impl Fn(&str) -> Option<std::path::PathBuf>,
-) -> Option<String> {
-    if item_id.is_empty() && album_id.is_empty() {
-        return None;
-    }
-    let path = resolve_path(&mbv_images::emby_card_cache_key(item_id, album_id)).or_else(|| {
-        if item_id.is_empty() {
-            return None;
-        }
-        resolve_path(&mbv_images::emby_queue_landscape_cache_key(item_id))
-    })?;
-    Some(format!("file://{}", path.display()))
+/// `art` answers a path from the on-disk image cache only, so the cache-key
+/// order stays in the resolver that fills it (design D8) and never drifts from
+/// what wrote the file.
+#[cfg(not(test))]
+fn art_url(art: &dyn Fn() -> Option<PathBuf>) -> Option<String> {
+    art().map(|path| format!("file://{}", path.display()))
 }
 
 /// Convert a microsecond position to seconds; exact while |µs| < 2^53 (about 285 years of media).
@@ -218,19 +192,16 @@ fn us_to_seconds(microseconds: i64) -> f64 {
 
 #[cfg(not(test))]
 impl MediaPlayer2Player {
-    /// Reads a fresh status snapshot through the source's closure and drops
-    /// the source lock before the caller acts, so no caller below holds both
-    /// `self.source`'s lock and any state the source closure locks, and every
-    /// read sees whatever `rebind` (#175) most recently set rather than
-    /// something captured once at registration time.
+    /// Reads a fresh status through the config's closure. There is no source
+    /// lock to hold: nothing re-points a publisher, so the closure cannot be
+    /// swapped under a reader (design D4).
     fn current_status(&self) -> PlayerStatus {
-        (self.source.lock().unwrap().status)()
+        (self.config.status)()
     }
 
-    /// Dispatches a transport command through the source's sender closure,
-    /// holding the source lock only for the call itself.
+    /// Dispatches a transport command through the config's sender closure.
     fn dispatch_transport(&self, transport: TransportCommand) {
-        (self.source.lock().unwrap().send)(transport);
+        (self.config.send)(transport);
     }
 }
 
@@ -278,7 +249,7 @@ impl MediaPlayer2Player {
         clippy::needless_pass_by_value,
         reason = "zbus interface method signature is fixed by the macro dispatch (approved, issue #804)"
     )]
-    fn set_position(&self, track_id: zvariant::ObjectPath<'_>, position_us: i64) {
+    fn set_position(&self, track_id: ObjectPath<'_>, position_us: i64) {
         // Per MPRIS spec: ignore if track_id doesn't match current track or position is negative.
         if track_id.as_str() != "/org/mpris/MediaPlayer2/TrackList/Track1" {
             return;
@@ -345,8 +316,8 @@ impl MediaPlayer2Player {
     }
 
     #[zbus(property)]
-    fn metadata(&self) -> HashMap<String, zvariant::Value<'static>> {
-        make_metadata(&self.snapshot.lock().unwrap(), self.art_path)
+    fn metadata(&self) -> HashMap<String, Variant<'static>> {
+        make_metadata(&self.snapshot.lock().unwrap(), &*self.config.art)
     }
 
     #[zbus(property)]
@@ -431,33 +402,30 @@ impl MediaPlayer2Player {
     }
 }
 
-/// The polling loop both publishers run (owner-mpris-fallback design D2/D4).
+/// The polling loop every publisher runs (design D2/D4).
 ///
-/// Every 500 ms it re-reads the source, refreshes the snapshot the property
-/// getters read, keeps `name` claimed exactly while the source's publish rule
+/// Every 500 ms it re-reads the config, refreshes the snapshot the property
+/// getters read, keeps the config's name claimed exactly while its publish rule
 /// holds, and signals whatever property changed. A publisher that holds no name
-/// publishes no property signals, so a released Client stays silent.
+/// publishes no property signals, so a released name stays silent.
 #[cfg(not(test))]
 async fn poll_status(
     conn: zbus::Connection,
-    name: String,
-    source_poll: MprisHandle,
+    config_poll: Arc<PublisherConfig>,
     snapshot_poll: Arc<Mutex<PlayerStatus>>,
-    art_path: fn(&str) -> Option<std::path::PathBuf>,
 ) {
     let mut claim = NameClaim::default();
     let mut cache = SignalCache::empty();
 
     loop {
         tokio::time::sleep(Duration::from_millis(500)).await;
-        // Re-read the source every tick so a rebind takes effect immediately.
-        let (status, tick) = read_tick(&source_poll, art_path);
+        let (status, tick) = read_tick(&config_poll);
         let publish = tick.publish;
         *snapshot_poll.lock().unwrap() = status;
         // A name that has just appeared on the bus reports its full state:
         // drop the change caches so nothing is suppressed by a value carried
         // over from before.
-        if claim.sync(&conn, &name, publish).await {
+        if claim.sync(&conn, config_poll.name, publish).await {
             cache = SignalCache::empty();
         }
         // A publisher that holds no name emits nothing, and one whose rule says
@@ -474,26 +442,34 @@ async fn poll_status(
 /// name from the polling loop, so the interfaces are live before any claim.
 #[cfg(not(test))]
 async fn serve_session(player_iface: MediaPlayer2Player) -> Result<zbus::Connection, zbus::Error> {
-    connection::Builder::session()?
-        .serve_at("/org/mpris/MediaPlayer2", MediaPlayer2)?
-        .serve_at("/org/mpris/MediaPlayer2", player_iface)?
+    connection::Builder::session()
+        .serve_at("/org/mpris/MediaPlayer2", MediaPlayer2)
+        .serve_at("/org/mpris/MediaPlayer2", player_iface)
         .build()
         .await
 }
 
-/// Starts the publisher thread both entry points share (design D2/D6).
+/// Starts an MPRIS publisher (design D2/D4).
 ///
-/// The thread builds its own single-threaded runtime, serves the interfaces,
-/// and runs [`poll_status`] until the process ends. A runtime or connection
-/// failure is logged and parks the thread: a missing session bus is not an
-/// error, and playback never depends on it.
+/// The one entry point for both bus names: callers differ only in the
+/// [`PublisherConfig`] they pass, so nothing re-points a live registration and
+/// no source needs a lock. Every 500 ms the polling loop reads `config.status`,
+/// keeps `config.name` claimed exactly while `config.publish` holds, and
+/// republishes whatever changed. A missing session bus is not an error (design
+/// D4): it is logged and the thread parks, and a claim the bus refuses is
+/// retried on the next tick. Playback never depends on it.
+///
+/// # Panics
+///
+/// This call and the publisher thread panic if `config.status` panics (for
+/// example because the cell it reads behind is poisoned).
 #[cfg(not(test))]
-fn spawn_publisher(
-    name: String,
-    source: MprisHandle,
-    snapshot: Arc<Mutex<PlayerStatus>>,
-    art_path: fn(&str) -> Option<std::path::PathBuf>,
-) {
+pub fn start_publisher(config: PublisherConfig) {
+    // The property getters read this snapshot, never the live status source:
+    // the poll writes the snapshot every tick, so sharing the live source would
+    // let a poll that read the status before an update write the older value
+    // back over it.
+    let snapshot = Arc::new(Mutex::new((config.status)()));
     thread::spawn(move || {
         let rt = match tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -511,10 +487,10 @@ fn spawn_publisher(
             }
         };
         rt.block_on(async move {
+            let config = Arc::new(config);
             let player_iface = MediaPlayer2Player {
-                source: Arc::clone(&source),
+                config: Arc::clone(&config),
                 snapshot: Arc::clone(&snapshot),
-                art_path,
             };
             let conn = match serve_session(player_iface).await {
                 Ok(c) => c,
@@ -529,88 +505,7 @@ fn spawn_publisher(
                 }
             };
 
-            poll_status(conn, name, source, snapshot, art_path).await;
+            poll_status(conn, config, snapshot).await;
         });
     });
-}
-
-/// Starts the Client's MPRIS D-Bus service against the `status` source
-/// closure, forwarding player commands via `send`.
-///
-/// The connection serves both interfaces without requesting a name: `publish`
-/// is the Client publishing rule (design D3), and the polling loop claims
-/// `org.mpris.MediaPlayer2.mbv.instance<pid>` on a tick where the rule holds
-/// and releases it while the rule does not (design D4). A Client attached to
-/// the local Owner therefore holds no name at all, and a playing local Owner
-/// wins over the remote playback this Client publishes.
-///
-/// `disconnected` (#160) is the daemon-connection drop signal for the
-/// remote-client case (`RemotePlayer::is_disconnected`); pass `None`
-/// for the local, non-daemon player, which has no such connection to lose.
-/// When set and answering true, published state is forced to
-/// `Stopped`/`NoTrack` regardless of what's still reported by `status` --
-/// see `effective_status`. This is a defense-in-depth net:
-/// `RemotePlayer::connect_endpoint` also clears its status directly at the
-/// point it detects an "expected" (silent) disconnect, but polling can
-/// race that update, so the signal is checked independently on every tick.
-///
-/// Returns a handle that `rebind` (#175) can later use to re-point this
-/// same live registration at a different
-/// `status`/`send`/`disconnected`/`publish` set -- needed because
-/// `App::switch_to_direct_remote` / `restore_local_mode` swap which owner
-/// holds playback at runtime, and MPRIS must follow whichever one is current
-/// rather than staying wired to whatever was live when `start` was first
-/// called.
-///
-/// # Panics
-///
-/// Panics if the `status` source closure panics (for example because the
-/// state mutex it reads behind is poisoned).
-#[cfg(not(test))]
-pub fn start(
-    status: impl Fn() -> PlayerStatus + Send + Sync + 'static,
-    send: impl Fn(TransportCommand) + Send + Sync + 'static,
-    disconnected: Option<impl Fn() -> bool + Send + Sync + 'static>,
-    publish: impl Fn() -> bool + Send + Sync + 'static,
-    art_path: fn(&str) -> Option<std::path::PathBuf>,
-) -> MprisHandle {
-    let snapshot = Arc::new(Mutex::new(status()));
-    let source: MprisHandle = Arc::new(Mutex::new(MprisSource {
-        status: Box::new(status),
-        send: Box::new(send),
-        disconnected: disconnected
-            .map(|disconnected| Box::new(disconnected) as Box<dyn Fn() -> bool + Send + Sync>),
-        publish: Box::new(publish),
-    }));
-    spawn_publisher(instance_name(), Arc::clone(&source), snapshot, art_path);
-    source
-}
-
-/// Re-points an already-registered MPRIS service (from `start`) at a
-/// different `status`/`send`/`disconnected`/`publish` set, without
-/// restarting the D-Bus connection. The polling loop claims or releases the
-/// instance name on its next tick, as the new rule says.
-///
-/// #175: `App::switch_to_direct_remote` and `restore_local_mode` swap which
-/// owner currently holds playback; before this existed,
-/// MPRIS stayed wired to whatever was live when `start` was first called,
-/// so local desktop MPRIS never picked up a remote daemon's playback after
-/// a mid-session takeover.
-///
-/// # Panics
-///
-/// Panics if `handle`'s mutex is poisoned.
-pub fn rebind(
-    handle: &MprisHandle,
-    status: impl Fn() -> PlayerStatus + Send + Sync + 'static,
-    send: impl Fn(TransportCommand) + Send + Sync + 'static,
-    disconnected: Option<impl Fn() -> bool + Send + Sync + 'static>,
-    publish: impl Fn() -> bool + Send + Sync + 'static,
-) {
-    let mut source = handle.lock().unwrap();
-    source.status = Box::new(status);
-    source.send = Box::new(send);
-    source.disconnected = disconnected
-        .map(|disconnected| Box::new(disconnected) as Box<dyn Fn() -> bool + Send + Sync>);
-    source.publish = Box::new(publish);
 }

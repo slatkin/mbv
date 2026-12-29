@@ -154,6 +154,7 @@ pub(super) fn use_reveal_on_resize<S: ListSource>(
         wiring.scroll.viewport_height > 0.0,
         pressed,
         wiring.keep_pick_in_view,
+        rows.iter().any(|row| row.motion.moves()),
     );
     (measured, content)
 }
@@ -194,15 +195,41 @@ fn cursor_span<S: ListSource>(
     Some((cursor.clone(), span))
 }
 
-/// The picked row and its span, as [`cursor_span`] reads the cursor's.
+/// A row's span: its top edge and its painted height, in logical pixels.
+type Span = (f32, f32);
+
+/// The picked row's key and, while the window paints that row, its span (as
+/// [`cursor_span`] reads the cursor's): a pick the tree hides — a collapsed
+/// parent, or a `/` filter with no match — still names its key, so the reveal
+/// tells a hidden pick from no pick at all.
 fn pick_span<S: ListSource>(
     rows: &[ListRow<S::Key, S::Extra>],
     layout: &RowLayout,
     source: &S,
-) -> Option<(S::Key, (f32, f32))> {
+) -> Option<(S::Key, Option<Span>)> {
     let pick = source.pick()?;
-    let index = rows.iter().position(|row| &row.key == pick)?;
-    Some((pick.clone(), layout.span(index)?))
+    let span = rows
+        .iter()
+        .position(|row| &row.key == pick)
+        .and_then(|index| layout.span(index));
+    Some((pick.clone(), span))
+}
+
+/// What the pick reveal has taken as its own (design D7): the list, the picked
+/// key, the offset its last write left, and whether a user's toggle painted the
+/// row in. The key is remembered whether or not the window paints its row, so a
+/// parent the user collapses and opens again reads as the same pick rather than
+/// as a navigation.
+#[derive(Clone, PartialEq)]
+struct Picked<Key> {
+    list: String,
+    key: Key,
+    /// The offset this hook last wrote for `key`, `None` until it writes: a pick
+    /// whose row lands after it (a page of Search results) still reveals once.
+    written: Option<f32>,
+    /// Whether a user's open or close painted the row in. The accordion's anchor
+    /// owns that offset, so the reveal leaves the key's scroll alone from then on.
+    toggled: bool,
 }
 
 /// Scroll a list to its picked row when a navigation moves the pick: a pick a
@@ -220,20 +247,48 @@ fn pick_span<S: ListSource>(
 /// hook wrote, the user owns the scroll and the hook leaves it alone. `place` is
 /// the list's identity and painted height, which the effect needs fresh because
 /// its closure is not renewed.
-fn use_pick_reveal<Key: Clone + PartialEq + 'static>(
+///
+/// A pick whose row the window does not paint is still a pick: the tree paints
+/// no child of a closed node, so collapsing the group of the picked Movies row
+/// takes its span away without moving the core's pick. The key stays recorded
+/// through that, and `toggling` — a row of this list carrying an open or close
+/// mark — keeps the reveal off a row the user's own toggle painted in, because
+/// the accordion's anchor owns the offset while its rows animate.
+pub(super) fn use_pick_reveal<Key: Clone + PartialEq + 'static>(
     store: Signal<ListScroll>,
     place: (String, f32),
-    pick: Option<(Key, (f32, f32))>,
+    pick: Option<(Key, Option<Span>)>,
     measured: bool,
     pressed: Signal<Option<Key>>,
     keep_in_view: bool,
+    toggling: bool,
 ) {
-    let mut shown: Signal<Option<(String, Key, f32)>> = use_signal(|| None);
+    let mut picked: Signal<Option<Picked<Key>>> = use_signal(|| None);
     use_effect(use_reactive(
-        &(place, pick, measured),
-        move |((list, total), pick, measured)| {
+        &(place, pick, measured, toggling),
+        move |((list, total), pick, measured, toggling)| {
             let Some((key, span)) = pick else {
-                shown.set(None);
+                // The list holds no pick at all: the next one is a navigation.
+                picked.set(None);
+                return;
+            };
+            let held = picked
+                .peek()
+                .clone()
+                .filter(|held| held.list == list && held.key == key);
+            // The row is not painted — its tree parent is closed, or the `/`
+            // filter hides it. That is no fact of the pick's: remember the key
+            // and keep what this key already recorded, so reopening the parent
+            // is the same pick and not a navigation.
+            let Some(span) = span else {
+                if held.is_none() {
+                    picked.set(Some(Picked {
+                        list,
+                        key,
+                        written: None,
+                        toggled: toggling,
+                    }));
+                }
                 return;
             };
             if !measured {
@@ -243,15 +298,27 @@ fn use_pick_reveal<Key: Clone + PartialEq + 'static>(
             // the row stays where the press found it, and the reveal writes
             // nothing.
             if pressed.peek().as_ref() == Some(&key) {
-                shown.set(None);
+                picked.set(None);
                 return;
             }
-            if let Some((held_list, held_key, written)) = shown.peek().as_ref()
-                && *held_list == list
-                && *held_key == key
-                && (store.peek().scroll_top - written).abs() > 1.0
-            {
-                return;
+            if let Some(held) = held {
+                // A user's toggle painted the row in, or did already: the
+                // accordion's anchor owns the offset then, and the reveal keeps
+                // its hands off this key.
+                if held.toggled || toggling {
+                    picked.set(Some(Picked {
+                        toggled: true,
+                        ..held
+                    }));
+                    return;
+                }
+                // Once the offset differs from the one this hook wrote, the user
+                // owns the scroll.
+                if let Some(written) = held.written
+                    && (store.peek().scroll_top - written).abs() > 1.0
+                {
+                    return;
+                }
             }
             let written = if keep_in_view {
                 reveal_span(store, total, span);
@@ -259,7 +326,12 @@ fn use_pick_reveal<Key: Clone + PartialEq + 'static>(
             } else {
                 scroll_span_to_top(store, total, span)
             };
-            shown.set(Some((list, key, written)));
+            picked.set(Some(Picked {
+                list,
+                key,
+                written: Some(written),
+                toggled: false,
+            }));
         },
     ));
 }

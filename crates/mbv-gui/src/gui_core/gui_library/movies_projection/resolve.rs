@@ -1,8 +1,8 @@
 //! The Movies grouped tree's list and Hero acts (change
 //! `movies-grouped-tree-view` design D4, D6): a band's open stores the
 //! open section, a movie row's press/activate/menu/hover acts name the movie
-//! its branch-scoped key carries, the view-mode switch resolves to the
-//! `MoviesSetViewMode` command, and every band or spacer act is a no-op.
+//! its branch-scoped key carries, the header's member selector toggles its
+//! member or selects All, and every band or spacer act is a no-op.
 
 use super::super::super::GuiLibraryCommand;
 use super::super::emby_projection::neutral::COLLECTIONS_CHOICE_ID;

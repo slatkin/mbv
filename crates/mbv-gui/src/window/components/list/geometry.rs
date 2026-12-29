@@ -23,6 +23,11 @@ pub(super) const TREE_ROOT_ROW_HEIGHT: f32 = 44.0;
 /// the panel's tab bar reads as the band it sits under.
 pub(super) const TREE_BAND_ROW_HEIGHT: f32 = 32.0;
 
+/// The gap above a collection band inside its row, in logical pixels: the
+/// level's own tone, so the band below it reads as raised. The summary panel's
+/// Carousel body counts it in the space it leaves over the first band.
+pub(super) const TREE_BAND_GAP_TOP_PX: f32 = 2.0;
+
 /// The gap between a row's parts, in logical pixels (change
 /// `tree-list-visual-hierarchy` design D2, D4, D7): the swatch's or index's side
 /// of the title, and the title's side of the facts, the duration, or the count.

@@ -78,7 +78,6 @@ fn collection_row(collection: &GuiMusicCollection) -> GuiListRowFrame {
         span: None,
         art: None,
         expandable: true,
-        letter_group: false,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: crate::gui_core::gui_library::command::group_actions(),
@@ -208,7 +207,6 @@ fn artist_row(
             GuiRowMediaKindFrame::from(artist.media),
         )),
         expandable: true,
-        letter_group: false,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: artist_hover_actions(&artist.artist_key),
@@ -254,7 +252,6 @@ fn album_row(collection_key: &str, depth: usize, album: &GuiMusicAlbum) -> GuiLi
         span: None,
         art: None,
         expandable: true,
-        letter_group: false,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: crate::gui_core::gui_library::command::group_actions(),

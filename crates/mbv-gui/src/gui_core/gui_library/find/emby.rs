@@ -59,7 +59,7 @@ fn settle_plain_or_movies(
         return FindStep::Failed("Item is no longer in this library".into());
     };
 
-    let presentation = library_presentation(app, gui, lead);
+    let presentation = library_presentation(app, lead);
     let selection = gui.emby_libs.entry(lead).or_default();
     selection.picked_row.set(item_id.to_owned());
 

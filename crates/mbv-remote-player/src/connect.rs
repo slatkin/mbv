@@ -51,6 +51,24 @@ pub(crate) fn connect_endpoint(
     connect_stream(stream, claims)
 }
 
+/// Connects to `endpoint` as a playback follower (design D9 of
+/// `owner-publishes-remote-mpris`): the link a process opens to follow this
+/// Player owner's playback, sending transport commands and receiving status and
+/// queue state. Its hello claims no window and no launch token, so the Owner
+/// holds no Client place for it.
+pub(crate) fn connect_follower(
+    endpoint: &DaemonEndpoint,
+) -> Result<(RemotePlayer, mpsc::Receiver<PlayerEvent>), crate::RemotePlayerError> {
+    let stream = endpoint.connect_stream()?;
+    tracing::info!(name: "remote.daemon_connection.started", target: "remote", endpoint = %endpoint, "connecting to daemon endpoint as a playback follower");
+    connect_stream_as(
+        stream,
+        HandshakeRole::Follower,
+        &ClientHelloClaims::default(),
+        PLAYBACK_OUTPUT_SEED_READ_TIMEOUT,
+    )
+}
+
 struct ReaderThreadState {
     status: Arc<Mutex<PlayerStatus>>,
     unified_queue: Arc<Mutex<Option<UnifiedQueueStateData>>>,
@@ -84,6 +102,7 @@ struct HandshakeOutcome {
 /// TCP-level connect, not these blocking reads (issue #191 fix #5).
 fn run_bounded_handshake(
     handshake_stream: SocketStream,
+    role: HandshakeRole,
     claims: ClientHelloClaims,
     seed_read_timeout: Duration,
 ) -> Result<HandshakeOutcome, crate::RemotePlayerError> {
@@ -93,7 +112,7 @@ fn run_bounded_handshake(
                 perform_handshake_with_role(
                     handshake_stream,
                     || Ok(mbv_config::load_or_create_control_credential()?),
-                    HandshakeRole::Client,
+                    role,
                     &claims,
                 )?;
             // An Owner that advertises `playback-output` cold-seeds a
@@ -104,7 +123,13 @@ fn run_bounded_handshake(
             // carries its own short timeout, and an absent or late seed
             // just returns None and degrades to the reader-thread path —
             // the connect never fails or hangs on the seed.
-            let seed = if ctrl_compatibility.supports(mbv_ctrl::CTRL_CAP_PLAYBACK_OUTPUT) {
+            //
+            // Only a Client claims the capability, so only its connection is
+            // ever seeded; another role's connect must not wait for a line the
+            // Owner will not send (design D9 of `owner-publishes-remote-mpris`).
+            let seed = if role.claims_playback_output()
+                && ctrl_compatibility.supports(mbv_ctrl::CTRL_CAP_PLAYBACK_OUTPUT)
+            {
                 read_playback_output_seed(&mut reader, seed_read_timeout)
             } else {
                 SeedLineRead::default()
@@ -141,6 +166,19 @@ fn connect_stream_with_seed_timeout(
     claims: &ClientHelloClaims,
     seed_read_timeout: Duration,
 ) -> Result<(RemotePlayer, mpsc::Receiver<PlayerEvent>), crate::RemotePlayerError> {
+    connect_stream_as(stream, HandshakeRole::Client, claims, seed_read_timeout)
+}
+
+/// [`connect_stream_with_seed_timeout`] with the handshake role as a parameter:
+/// the playback follower opens the same kind of connection under
+/// [`HandshakeRole::Follower`], whose hello claims `playback-follower`
+/// (design D9 of `owner-publishes-remote-mpris`).
+fn connect_stream_as(
+    stream: SocketStream,
+    role: HandshakeRole,
+    claims: &ClientHelloClaims,
+    seed_read_timeout: Duration,
+) -> Result<(RemotePlayer, mpsc::Receiver<PlayerEvent>), crate::RemotePlayerError> {
     // Kept aside for `disconnect()` (#233) -- taken before `stream` is
     // moved into the writer thread below.
     let disconnect_stream = stream.try_clone()?;
@@ -174,7 +212,7 @@ fn connect_stream_with_seed_timeout(
         ctrl_compatibility,
         owner_build,
         seed,
-    } = run_bounded_handshake(stream.try_clone()?, claims.clone(), seed_read_timeout)?;
+    } = run_bounded_handshake(stream.try_clone()?, role, claims.clone(), seed_read_timeout)?;
     let SeedLineRead {
         event: playback_output_seed,
         consumed: replayed_bytes,

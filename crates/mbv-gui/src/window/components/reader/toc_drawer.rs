@@ -12,6 +12,9 @@ use dioxus_native::prelude::*;
 use mbv_client_core::OpdsReadingPosition;
 use mbv_ebook::EpubTocEntry;
 
+use crate::window::components::hero::{
+    ART_MAX_HEIGHT_PX, HERO_TITLE_PX, PORTRAIT_MAX_WIDTH_PX, TITLE_STYLE,
+};
 use crate::window::theme::HEADING_STYLE;
 
 /// Where a table of contents entry points.
@@ -100,19 +103,6 @@ const INDENT_PX: u32 = 12;
 /// Base left padding of a Workspace TOC row, in CSS pixels.
 const ROW_BASE_PAD_PX: u32 = 10;
 
-/// Hero title font size, matching `hero/frame.rs::HERO_TITLE_PX`.
-const HERO_TITLE_PX: f32 = 18.0;
-
-/// Hero artwork max height, matching `hero/art.rs::ART_MAX_HEIGHT_PX`.
-const ART_MAX_HEIGHT_PX: f32 = 320.0;
-
-/// Portrait book cover max width (2:3 at 320 px), matching
-/// `hero/art.rs::PORTRAIT_MAX_WIDTH_PX`.
-const PORTRAIT_MAX_WIDTH_PX: f32 = 214.0;
-
-/// Section heading style, matching `hero/section.rs::TITLE_STYLE`.
-const SECTION_TITLE_STYLE: &str = "font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--canvas-muted);";
-
 /// The Contents sidebar: mirrors the Library Hero Workspace with a pinned
 /// cover + title header and a scrolling Workspace-styled contents list.
 pub(super) fn drawer(
@@ -174,7 +164,7 @@ pub(super) fn drawer(
                         style: "gap: 12px;",
                         span {
                             class: "font-mono",
-                            style: "{SECTION_TITLE_STYLE}",
+                            style: "{TITLE_STYLE}",
                             "Contents"
                         }
                         div {

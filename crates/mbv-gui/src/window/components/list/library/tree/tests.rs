@@ -92,7 +92,6 @@ fn field_row() -> GuiListRowFrame {
         span: None,
         art: None,
         expandable: false,
-        letter_group: false,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: Vec::new(),
@@ -121,7 +120,6 @@ fn role_row(name: &str, role: GuiRowRole, depth: usize, expandable: bool) -> Gui
         span: None,
         art: None,
         expandable,
-        letter_group: false,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
             actions: Vec::new(),
