@@ -1,0 +1,34 @@
+//! The Filesystem Library layout write (change `add-filesystem-service`, task
+//! 7.5, design D2): the Settings page's layout pick writes `[filesystem.music]`
+//! levels at once, because that page carries no connection form and so no Save
+//! to carry the pick.
+
+use crate::app::App;
+use crate::app::dispatch::notify::ToastSeverity;
+use crate::forms::levels_for_layout;
+
+impl App {
+    /// Write the Library layout a pick chose to `[filesystem.music]` levels
+    /// (change `add-filesystem-service`, design D2, D3). A failed write keeps
+    /// the layout in force and reports it in a toast, as the Emby and Subsonic
+    /// layout writes do.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned.
+    pub fn commit_filesystem_layout(&mut self, layout: &str) {
+        let levels = levels_for_layout(layout);
+        let (previous, snapshot) = {
+            let mut config = self.config.lock().unwrap();
+            let previous = std::mem::replace(&mut config.filesystem.music.levels, levels);
+            (previous, config.clone())
+        };
+        if let Err(error) = mbv_config::save_config_settings(&snapshot) {
+            self.config.lock().unwrap().filesystem.music.levels = previous;
+            self.flash(
+                format!("Could not save the Filesystem library layout: {error}"),
+                ToastSeverity::Warning,
+            );
+        }
+    }
+}

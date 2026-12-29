@@ -33,6 +33,7 @@ use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSe
 use crate::window::arrangement::{GuiArrangement, SETTINGS_SIDEBAR_WIDTH_PX};
 use crate::window::components::control::pill::{Pill, PillKind};
 use crate::window::components::settings_feeds::SettingsFeeds;
+use crate::window::components::settings_filesystem::SettingsFilesystem;
 use crate::window::components::settings_keys::SettingsKeys;
 use crate::window::components::settings_library::SettingsLibrary;
 use crate::window::components::settings_output_priority;
@@ -61,6 +62,7 @@ pub(crate) fn section_label(section: GuiSettingsSection) -> &'static str {
         GuiSettingsSection::ServiceEmby => "Emby",
         GuiSettingsSection::ServiceAudiobookshelf => "Audiobookshelf",
         GuiSettingsSection::ServiceSubsonic => "Subsonic",
+        GuiSettingsSection::ServiceFilesystem => "Filesystem",
         GuiSettingsSection::ServiceOpds => "OPDS",
         GuiSettingsSection::ServiceFeeds => "Feeds",
         GuiSettingsSection::ServiceSnapcast => "Snapcast",
@@ -85,6 +87,7 @@ pub(crate) fn section_wire(section: GuiSettingsSection) -> &'static str {
         GuiSettingsSection::ServiceEmby => "service-emby",
         GuiSettingsSection::ServiceAudiobookshelf => "service-audiobookshelf",
         GuiSettingsSection::ServiceSubsonic => "service-subsonic",
+        GuiSettingsSection::ServiceFilesystem => "service-filesystem",
         GuiSettingsSection::ServiceOpds => "service-opds",
         GuiSettingsSection::ServiceFeeds => "service-feeds",
         GuiSettingsSection::ServiceSnapcast => "service-snapcast",
@@ -460,6 +463,7 @@ fn content_pane(frame: &GuiSettingsFrame) -> Element {
         | GuiSettingsContent::ServiceSubsonic { .. }
         | GuiSettingsContent::ServiceOpds { .. } => rsx! { SettingsServicePage {} },
         GuiSettingsContent::ServiceFeeds { .. } => rsx! { SettingsFeeds {} },
+        GuiSettingsContent::ServiceFilesystem { .. } => rsx! { SettingsFilesystem {} },
         GuiSettingsContent::Keys { .. } => rsx! { SettingsKeys {} },
         GuiSettingsContent::ServiceSnapcast { .. } => rsx! { SettingsSnapcast {} },
     }

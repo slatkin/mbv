@@ -12,6 +12,10 @@
 //! footer buttons ([`super::service_setup`] owns both lists), never a Service
 //! action the card stopped painting (PR 1091 review, 2026-12-03).
 
+mod filesystem;
+
+use self::filesystem::filesystem_entries;
+
 use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::feeds::GuiSettingsFeed;
 use crate::bridge::frame::settings::library::{
@@ -61,6 +65,7 @@ pub mod entry_id {
             GuiServiceEntry::Emby => "emby",
             GuiServiceEntry::Audiobookshelf => "audiobookshelf",
             GuiServiceEntry::Subsonic => "subsonic",
+            GuiServiceEntry::Filesystem => "filesystem",
             GuiServiceEntry::Opds => "opds",
             GuiServiceEntry::Feeds => "feeds",
             GuiServiceEntry::Snapcast => "snapcast",
@@ -174,6 +179,25 @@ pub mod entry_id {
     #[must_use]
     pub fn feed_remove(url: &str) -> String {
         format!("feedRemove:{url}")
+    }
+
+    /// The Filesystem page's Add action (change `add-filesystem-service`, task
+    /// 7.5): the folder chooser's control.
+    #[must_use]
+    pub fn filesystem_add() -> String {
+        "filesystemAdd".to_owned()
+    }
+
+    /// One added Filesystem folder's remove control.
+    #[must_use]
+    pub fn filesystem_remove(path: &str) -> String {
+        format!("filesystemRemove:{path}")
+    }
+
+    /// The Filesystem page's Library layout pick.
+    #[must_use]
+    pub fn filesystem_layout() -> String {
+        "filesystemLayout".to_owned()
     }
 
     /// One Keys binding target.
@@ -293,6 +317,16 @@ pub enum SettingsEntry {
         card: SetupCard,
         field: String,
     },
+    /// The Filesystem page's Add action: activating it opens the desktop
+    /// portal's folder chooser off the frame (change `add-filesystem-service`,
+    /// task 7.5).
+    FilesystemFolderAdd { id: String },
+    /// One added Filesystem folder's remove control: activating it sends the
+    /// folder's path for removal.
+    FilesystemFolderRemove { id: String, path: String },
+    /// The Filesystem page's Library layout pick: activating it opens the
+    /// pick's menu, the way a press on the pick does.
+    FilesystemLayout { id: String },
     /// The feed section's add control.
     FeedAdd { id: String },
     /// One feed subscription: Enter opens its edit form.
@@ -499,6 +533,13 @@ pub fn settings_entries(
             }))
             .collect(),
         ),
+        // A disabled Filesystem page paints its folder list and layout
+        // read-only and offers no Add, no Remove, and no pick (change
+        // `per-source-settings-pages`, design D8), so only its Enable toggle
+        // remains.
+        GuiSettingsContent::ServiceFilesystem {
+            folders, enabled, ..
+        } => filesystem_entries(folders, *enabled),
         GuiSettingsContent::Keys { prefix, rows, .. } => keys_entries(prefix.as_deref(), rows),
     }
 }

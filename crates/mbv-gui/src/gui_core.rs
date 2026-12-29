@@ -76,13 +76,14 @@ pub(crate) use self::gui_settings::is_gui_panel_row;
 pub(crate) use self::gui_settings::snapcast_state_label;
 pub use self::gui_settings::{
     GuiSettingsChoiceProjection, GuiSettingsCommand, GuiSettingsFeedProjection,
-    GuiSettingsFeedsProjection, GuiSettingsGroup, GuiSettingsKeyRefusalProjection,
-    GuiSettingsKeyRowProjection, GuiSettingsKeysProjection, GuiSettingsKosyncProjection,
-    GuiSettingsLibraryIconProjection, GuiSettingsLibraryProjection, GuiSettingsOpdsProjection,
-    GuiSettingsRouteDeviceProjection, GuiSettingsRouteProjection, GuiSettingsRowKind,
-    GuiSettingsRowProjection, GuiSettingsSection, GuiSettingsServiceProjection,
-    GuiSettingsSetupProjection, GuiSettingsSnapcastProjection, GuiSettingsSnapcastSetupProjection,
-    GuiSettingsState, GuiSetupAttempt, GuiSetupService, SetupSecret, SnapcastSettingsCommand,
+    GuiSettingsFeedsProjection, GuiSettingsFilesystemProjection, GuiSettingsFolderProjection,
+    GuiSettingsGroup, GuiSettingsKeyRefusalProjection, GuiSettingsKeyRowProjection,
+    GuiSettingsKeysProjection, GuiSettingsKosyncProjection, GuiSettingsLibraryIconProjection,
+    GuiSettingsLibraryProjection, GuiSettingsOpdsProjection, GuiSettingsRouteDeviceProjection,
+    GuiSettingsRouteProjection, GuiSettingsRowKind, GuiSettingsRowProjection, GuiSettingsSection,
+    GuiSettingsServiceProjection, GuiSettingsSetupProjection, GuiSettingsSnapcastProjection,
+    GuiSettingsSnapcastSetupProjection, GuiSettingsState, GuiSetupAttempt, GuiSetupService,
+    SetupSecret, SnapcastSettingsCommand,
 };
 pub use self::gui_snapcast::GuiSnapcastCommand;
 pub use self::input::GuiSurfaceLeaf;

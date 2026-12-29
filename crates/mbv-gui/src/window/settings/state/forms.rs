@@ -18,7 +18,9 @@ use crate::bridge::settings::{GuiSettingsCommand, SnapcastSettingsCommand};
 use super::{
     ChoiceMenu, FEED_URL_RULE, FeedFormDraft, FieldAsk, SettingsForm, SettingsState, feed_name_rule,
 };
-use crate::window::settings::service_setup::{self, FooterAction, SetupCard};
+use crate::window::settings::service_setup::{
+    self, FILESYSTEM_LAYOUT_FIELD, FooterAction, LAYOUTS, SetupCard,
+};
 
 impl SettingsState {
     /// A form's text field holds the keyboard (`state.ts`'s
@@ -235,16 +237,27 @@ impl SettingsState {
         });
     }
 
-    /// Choose the row `cursor` names in the pick `field` names. Every pick is a
-    /// field of its form (change `unify-service-setup-lifecycle`, design D2, D9):
-    /// the choice writes the card's field and sends nothing, so it saves only
-    /// when the user presses the form's Save. The menu closes either way, and a
-    /// cursor past the pick's rows changes nothing.
+    /// Choose the row `cursor` names in the pick `field` names. Every pick but
+    /// the Filesystem page's Library layout is a field of its form (change
+    /// `unify-service-setup-lifecycle`, design D2, D9): the choice writes the
+    /// card's field and sends nothing, so it saves only when the user presses
+    /// the form's Save. That page carries no Save, so its layout choice is the
+    /// write (change `add-filesystem-service`, task 7.5): the row sends the
+    /// layout at once. The menu closes either way, and a cursor past the pick's
+    /// rows changes nothing.
     pub fn choose_choice(&self, field: &'static str, cursor: usize) {
         let mut ui = self.ui;
         ui.with_mut(|ui| {
             ui.choice_menu = None;
         });
+        if field == FILESYSTEM_LAYOUT_FIELD {
+            if let Some((layout, _)) = LAYOUTS.get(cursor) {
+                self.link.settings(GuiSettingsCommand::FilesystemLayout {
+                    layout: (*layout).to_owned(),
+                });
+            }
+            return;
+        }
         if let Some((card, value)) = service_setup::pick_choice(field, cursor) {
             self.edit_setup_field(card, field, None, value);
         }

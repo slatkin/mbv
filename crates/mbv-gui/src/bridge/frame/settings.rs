@@ -9,6 +9,7 @@
 //! carries a password, an API key, or any other Service credential.
 
 pub mod feeds;
+pub mod filesystem;
 pub mod keys;
 pub mod library;
 pub mod rows;
@@ -19,6 +20,7 @@ use mbv_ui_model::output_priority::OutputPriorityCard;
 use mbv_ui_model::settings::ServiceEntry;
 
 use self::feeds::GuiSettingsFeed;
+use self::filesystem::GuiSettingsFolder;
 use self::keys::{GuiSettingsKeyRefusal, GuiSettingsKeyRow};
 use self::library::{GuiSettingsLibraryIcon, GuiSettingsRoute, GuiSettingsRouteDevice};
 use self::rows::GuiSettingRow;
@@ -86,6 +88,9 @@ pub enum GuiSettingsSection {
     /// The Subsonic Service's own page (change `add-subsonic-service`, design
     /// D9).
     ServiceSubsonic,
+    /// The Filesystem Service's own page (change `add-filesystem-service`,
+    /// task 7.5).
+    ServiceFilesystem,
     /// The OPDS catalog's own page (change `add-opds-ebook-reader`, design D3).
     ServiceOpds,
     ServiceFeeds,
@@ -108,6 +113,7 @@ impl From<CoreSettingsSection> for GuiSettingsSection {
             CoreSettingsSection::ServiceEmby => Self::ServiceEmby,
             CoreSettingsSection::ServiceAudiobookshelf => Self::ServiceAudiobookshelf,
             CoreSettingsSection::ServiceSubsonic => Self::ServiceSubsonic,
+            CoreSettingsSection::ServiceFilesystem => Self::ServiceFilesystem,
             CoreSettingsSection::ServiceOpds => Self::ServiceOpds,
             CoreSettingsSection::ServiceFeeds => Self::ServiceFeeds,
             CoreSettingsSection::ServiceSnapcast => Self::ServiceSnapcast,
@@ -131,6 +137,7 @@ impl From<GuiSettingsSection> for CoreSettingsSection {
             GuiSettingsSection::ServiceEmby => Self::ServiceEmby,
             GuiSettingsSection::ServiceAudiobookshelf => Self::ServiceAudiobookshelf,
             GuiSettingsSection::ServiceSubsonic => Self::ServiceSubsonic,
+            GuiSettingsSection::ServiceFilesystem => Self::ServiceFilesystem,
             GuiSettingsSection::ServiceOpds => Self::ServiceOpds,
             GuiSettingsSection::ServiceFeeds => Self::ServiceFeeds,
             GuiSettingsSection::ServiceSnapcast => Self::ServiceSnapcast,
@@ -191,6 +198,16 @@ pub enum GuiSettingsContent {
     ServiceSubsonic {
         state: String,
         setup: GuiSettingsSetup,
+    },
+    /// The Filesystem page (change `add-filesystem-service`, task 7.5, design
+    /// D2, D3): the Service's state, its enabled flag, the folder list with
+    /// each folder's readable fact, and the Library layout in force. The page
+    /// carries no connection form and no credential.
+    ServiceFilesystem {
+        state: String,
+        folders: Vec<GuiSettingsFolder>,
+        enabled: bool,
+        layout: String,
     },
     /// The OPDS page (change `add-opds-ebook-reader`, design D3): the
     /// catalog's state, its connection form's facts, and whether its server
@@ -345,6 +362,7 @@ impl GuiSettingsContent {
             CoreSettingsSection::ServiceEmby => Self::service_emby(core),
             CoreSettingsSection::ServiceAudiobookshelf => Self::service_audiobookshelf(core),
             CoreSettingsSection::ServiceSubsonic => Self::service_subsonic(core),
+            CoreSettingsSection::ServiceFilesystem => Self::service_filesystem(core),
             CoreSettingsSection::ServiceOpds => Self::service_opds(core),
             CoreSettingsSection::ServiceFeeds => Self::service_feeds(core),
             CoreSettingsSection::ServiceSnapcast => Self::service_snapcast(core),
@@ -429,6 +447,23 @@ impl GuiSettingsContent {
         Self::ServiceSubsonic {
             state: row.state.to_owned(),
             setup: GuiSettingsSetup::page(&core.gui_settings_subsonic_setup(), row.enabled),
+        }
+    }
+
+    /// The Filesystem page's content (change `add-filesystem-service`, task
+    /// 7.5): the Service's state, its enabled flag, the folder list, and the
+    /// Library layout in force.
+    fn service_filesystem(core: &GuiCore) -> Self {
+        let projection = core.gui_settings_filesystem();
+        Self::ServiceFilesystem {
+            state: projection.state.to_owned(),
+            folders: projection
+                .folders
+                .iter()
+                .map(GuiSettingsFolder::from)
+                .collect(),
+            enabled: projection.enabled,
+            layout: projection.layout.to_owned(),
         }
     }
 

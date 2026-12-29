@@ -5,6 +5,8 @@
 //! a feed URL, a chord — never row positions, so a command built from a stale
 //! window addresses what that window painted or nothing.
 
+use std::path::PathBuf;
+
 use mbv_ui_model::context_menu::MultiSelectKind;
 use mbv_ui_model::output_priority::OutputDeviceId;
 use mbv_ui_model::settings::SettingKey;
@@ -91,6 +93,21 @@ pub enum GuiSettingsCommand {
     /// confirmation, and the play-here preference with the Snapclient
     /// overrides, as [`SnapcastSettingsCommand`] names them.
     Snapcast(SnapcastSettingsCommand),
+    /// Add the Filesystem folder the shell's pick answered (change
+    /// `add-filesystem-service`, task 7.5, design D9): the picked path, or no
+    /// folder for the cancelled pick.
+    FilesystemFolderAdd { picked: Option<PathBuf> },
+    /// Remove `path` from the Filesystem folder list (change
+    /// `add-filesystem-service`, task 7.5): the folder row's Remove control.
+    FilesystemFolderRemove { path: PathBuf },
+    /// Write the Library layout the Filesystem page's pick chose to
+    /// `[filesystem.music]` at once (change `add-filesystem-service`, task
+    /// 7.5): the page carries no Save.
+    FilesystemLayout { layout: String },
+    /// Report the desktop portal's refusal of the Filesystem page's Add pick
+    /// (change `add-filesystem-service`, task 7.5, design D9), as the failure
+    /// toast's text.
+    FilesystemPickFailed { reason: String },
     /// Raise the OPDS removal confirmation (change `add-opds-ebook-reader`,
     /// design D3): the catalog page's Remove button.
     RemoveOpds,
@@ -242,6 +259,14 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
             field,
         },
         GuiSettingsCommand::Snapcast(command) => Core::Snapcast(neutral_snapcast(command)),
+        GuiSettingsCommand::FilesystemFolderAdd { picked } => Core::FilesystemFolderAdd { picked },
+        GuiSettingsCommand::FilesystemFolderRemove { path } => {
+            Core::FilesystemFolderRemove { path }
+        }
+        GuiSettingsCommand::FilesystemLayout { layout } => Core::FilesystemLayout { layout },
+        GuiSettingsCommand::FilesystemPickFailed { reason } => {
+            Core::FilesystemPickFailed { reason }
+        }
         GuiSettingsCommand::RemoveOpds => Core::RemoveOpds,
         GuiSettingsCommand::FeedAdd { name, url, kind } => Core::FeedAdd { name, url, kind },
         GuiSettingsCommand::FeedEdit { url, name, kind } => Core::FeedEdit { url, name, kind },

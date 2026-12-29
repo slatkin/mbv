@@ -42,6 +42,7 @@ mod gui_playlists;
 mod gui_playlists_resolve;
 mod gui_reader;
 mod gui_settings;
+mod gui_settings_filesystem;
 mod gui_settings_subsonic;
 mod gui_snapcast;
 mod named_queue_controls;

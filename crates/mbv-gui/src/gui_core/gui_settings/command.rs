@@ -4,6 +4,9 @@
 //! feed URL, a chord — never row positions, so a command built from a stale
 //! frame addresses what that frame painted or nothing.
 
+use std::path::PathBuf;
+
+use mbv_client_core::dispatch::notify::ToastSeverity;
 use mbv_config::PanelConfig;
 use mbv_queue::FeedKind;
 use mbv_ui_model::context_menu::MultiSelectKind;
@@ -152,6 +155,21 @@ pub enum GuiSettingsCommand {
     /// its play-here preference with the Snapclient overrides, as
     /// [`SnapcastSettingsCommand`] names them.
     Snapcast(SnapcastSettingsCommand),
+    /// Add the Filesystem folder the shell's pick answered (change
+    /// `add-filesystem-service`, task 7.5, design D3): the picked path, or no
+    /// folder for the cancelled pick, which changes nothing.
+    FilesystemFolderAdd { picked: Option<PathBuf> },
+    /// Remove `path` from the `[filesystem] folders` list (change
+    /// `add-filesystem-service`, task 7.5): the folder row's Remove control.
+    FilesystemFolderRemove { path: PathBuf },
+    /// Write the Library layout the Filesystem page's pick chose to
+    /// `[filesystem.music]` at once (change `add-filesystem-service`, task
+    /// 7.5): the page carries no Save, so a choice is the write.
+    FilesystemLayout { layout: String },
+    /// Flash the desktop portal's failure as the Filesystem page's Add
+    /// failure toast (change `add-filesystem-service`, task 7.5, design D9):
+    /// the pick answered no folder and named why.
+    FilesystemPickFailed { reason: String },
     /// Raise the OPDS removal confirmation (change `add-opds-ebook-reader`,
     /// design D3): the page's Remove button. The catalog has no
     /// `ServiceActionIntent` row, and its removal asks
@@ -276,6 +294,21 @@ impl GuiCore {
             }
             GuiSettingsCommand::Snapcast(command) => {
                 self.apply_gui_settings_snapcast_command(command);
+            }
+            GuiSettingsCommand::FilesystemFolderAdd { picked } => {
+                self.app.add_filesystem_folder(picked);
+            }
+            GuiSettingsCommand::FilesystemFolderRemove { path } => {
+                self.app.remove_filesystem_folder(&path);
+            }
+            GuiSettingsCommand::FilesystemLayout { layout } => {
+                self.app.commit_filesystem_layout(&layout);
+            }
+            GuiSettingsCommand::FilesystemPickFailed { reason } => {
+                self.app.flash(
+                    format!("Could not pick a Filesystem folder: {reason}"),
+                    ToastSeverity::Error,
+                );
             }
             GuiSettingsCommand::RemoveOpds => self.app.request_opds_removal(),
             GuiSettingsCommand::FeedAdd { name, url, kind } => {

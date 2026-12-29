@@ -30,7 +30,7 @@ use crate::window::pin::panel_settings::PanelSettingOutcome;
 
 use super::entries::{SettingsEntry, settings_entries, step_delta};
 use super::pin::PinnedSettings;
-use super::service_setup::{self, SetupCard};
+use super::service_setup::{self, FILESYSTEM_LAYOUT_FIELD, LAYOUTS, SetupCard};
 
 pub use ui::{
     Capture, ChoiceMenu, FEED_KINDS, FEED_URL_RULE, FeedFormDraft, FieldAsk, PendingCursor,
@@ -43,6 +43,10 @@ mod ui;
 /// The rows a Page Up or Page Down step spans in a Settings pane (`state.ts`'s
 /// `SETTINGS_PAGE`).
 const SETTINGS_PAGE: usize = 10;
+
+/// The title the Filesystem page's Add asks the desktop portal's folder chooser
+/// to show (change `add-filesystem-service`, task 7.5, design D9).
+const FILESYSTEM_FOLDER_PICK_TITLE: &str = "Add a Filesystem folder";
 
 /// The entries the section's content pane walks (`state.ts`'s
 /// `currentSettingsEntries`, design D11): the flat list the cursor indexes
@@ -107,6 +111,9 @@ pub fn entry_id_string(entry: &SettingsEntry) -> String {
         | SettingsEntry::ServiceFooter { id, .. }
         | SettingsEntry::ServiceField { id, .. }
         | SettingsEntry::ServiceReveal { id, .. }
+        | SettingsEntry::FilesystemFolderAdd { id }
+        | SettingsEntry::FilesystemFolderRemove { id, .. }
+        | SettingsEntry::FilesystemLayout { id }
         | SettingsEntry::FeedAdd { id }
         | SettingsEntry::Feed { id, .. }
         | SettingsEntry::FeedRemove { id, .. }
@@ -362,6 +369,24 @@ impl SettingsState {
             .settings(GuiSettingsCommand::SetServiceEnabled { service, enabled });
     }
 
+    /// The Filesystem page's Add action (change `add-filesystem-service`, task
+    /// 7.5, design D9): the desktop portal's folder chooser blocks until the
+    /// user answers, so it runs on a thread of its own and its answer comes
+    /// back as one command. A cancelled pick sends the empty answer, which
+    /// changes nothing; the portal's refusal sends its reason, which the core
+    /// flashes as the failure toast.
+    fn add_filesystem_folder(&self) {
+        let link = self.link.clone();
+        std::thread::spawn(move || {
+            match mbv_desktop::portal::pick_folder(FILESYSTEM_FOLDER_PICK_TITLE) {
+                Ok(picked) => link.settings(GuiSettingsCommand::FilesystemFolderAdd { picked }),
+                Err(error) => link.settings(GuiSettingsCommand::FilesystemPickFailed {
+                    reason: error.to_string(),
+                }),
+            }
+        });
+    }
+
     /// Activate one content entry (`state.ts`'s `activateSettingsEntry`,
     /// design D11's Enter, and Space on a toggle or a choice mark): the
     /// cursor row's own command, or the edit the row opens. `content` is the
@@ -446,6 +471,20 @@ impl SettingsState {
                 // keyboard reaches what the pointer's press does (design D6 of
                 // `unify-service-setup-lifecycle`).
                 self.toggle_secret_shown(*card, field);
+            }
+            SettingsEntry::FilesystemFolderAdd { .. } => self.add_filesystem_folder(),
+            SettingsEntry::FilesystemFolderRemove { path, .. } => {
+                self.link
+                    .settings(GuiSettingsCommand::FilesystemFolderRemove {
+                        path: std::path::PathBuf::from(path),
+                    });
+            }
+            SettingsEntry::FilesystemLayout { .. } => {
+                self.toggle_choice_menu(Some(ChoiceMenu {
+                    field: FILESYSTEM_LAYOUT_FIELD,
+                    cursor: filesystem_layout_cursor(content),
+                    entries: LAYOUTS.len(),
+                }));
             }
             SettingsEntry::FeedAdd { .. } => self.open_feed_form(None),
             SettingsEntry::Feed { feed, .. } => self.open_feed_form(Some(feed)),
@@ -603,6 +642,18 @@ fn service_field_menu(
         SettingsForm::AudiobookshelfSetup | SettingsForm::Feed => return None,
     };
     service_setup::pick_menu(field, &state.setup_field_values(card))
+}
+
+/// The row the Filesystem page's layout menu opens on: the layout in force as
+/// [`LAYOUTS`] lists it, and the first row for a section that is no Filesystem
+/// page (change `add-filesystem-service`, task 7.5).
+fn filesystem_layout_cursor(content: &GuiSettingsContent) -> usize {
+    match content {
+        GuiSettingsContent::ServiceFilesystem { layout, .. } => {
+            service_setup::layout_choice_index(layout)
+        }
+        _ => 0,
+    }
 }
 
 /// Whether a wire row name is a GUI Panel row: the same predicate the core's

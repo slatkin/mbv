@@ -151,14 +151,41 @@ pub fn pick_choice(field: &str, cursor: usize) -> Option<(SetupCard, String)> {
     }
 }
 
-/// The Library layouts the Emby and Subsonic forms' picks offer, in menu order
-/// (change `unify-service-setup-lifecycle`, design D9): the value the form's
-/// field holds and the label the pick paints. The grouped shape, the default,
-/// comes first.
+/// The Filesystem page's Library layout pick's `data-settings-field` name
+/// (change `add-filesystem-service`, task 7.5). The pick is no form field — the
+/// page carries no connection form — so the name is the page's own, and the
+/// choice menu and the cursor's entry both read it from here.
+pub const FILESYSTEM_LAYOUT_FIELD: &str = "filesystemLayout";
+
+/// The Library layouts the Emby, Subsonic, and Filesystem picks offer, in menu
+/// order (change `unify-service-setup-lifecycle`, design D9): the value the
+/// pick holds and the label it paints. The grouped shape, the default, comes
+/// first.
 pub const LAYOUTS: [(&str, &str); 2] = [
     (LAYOUT_GROUPED, "Groups, then albums"),
     (LAYOUT_ALBUM_ONLY, "Albums only"),
 ];
+
+/// The row [`LAYOUTS`] lists the layout value `layout` on, or the first row for
+/// a value it names none of: the row an open pick menu's cursor rests on, for
+/// the layout in force.
+#[must_use]
+pub fn layout_choice_index(layout: &str) -> usize {
+    LAYOUTS
+        .iter()
+        .position(|(value, _)| *value == layout)
+        .unwrap_or_default()
+}
+
+/// The label [`LAYOUTS`] gives the layout value `layout`, empty for a value it
+/// names none of: the label a layout pick paints for the layout in force.
+#[must_use]
+pub fn layout_label(layout: &str) -> &'static str {
+    LAYOUTS
+        .iter()
+        .find(|(value, _)| *value == layout)
+        .map_or("", |(_, label)| *label)
+}
 
 /// The name of the Library layout pick a card paints, `None` for a card whose
 /// form carries none.
