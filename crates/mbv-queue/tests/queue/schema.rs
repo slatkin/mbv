@@ -5,8 +5,8 @@
 use super::*;
 
 /// The `QueueItem` schema's variant branches pin one `kind` tag per branch:
-/// `Emby`, `Feed`, `Audiobookshelf`, `AudiobookshelfBook`, `Twitch`, and
-/// `Subsonic`.
+/// `Emby`, `Feed`, `Audiobookshelf`, `AudiobookshelfBook`, `Twitch`,
+/// `Subsonic`, and `Filesystem`.
 #[test]
 fn queue_item_schema_offers_all_kind_tags() {
     let schema = schemars::schema_for!(QueueItem);
@@ -33,6 +33,7 @@ fn queue_item_schema_offers_all_kind_tags() {
             "AudiobookshelfBook".to_owned(),
             "Twitch".to_owned(),
             "Subsonic".to_owned(),
+            "Filesystem".to_owned(),
         ])
     );
 }

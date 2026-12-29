@@ -323,8 +323,10 @@ impl ActiveItemLifecycle {
                 Self::Subsonic(Box::new(reporter))
             }
             // Neither a Feed entry nor a Twitch item owns a playback
-            // lifecycle: a Twitch item keeps no playback state.
-            QueueItem::Feed(_) | QueueItem::Twitch(_) => Self::None,
+            // lifecycle: a Twitch item keeps no playback state. Nor does a
+            // Filesystem track, which keeps no resume position and reports no
+            // play (`add-filesystem-service` design D5).
+            QueueItem::Feed(_) | QueueItem::Twitch(_) | QueueItem::Filesystem(_) => Self::None,
         }
     }
 

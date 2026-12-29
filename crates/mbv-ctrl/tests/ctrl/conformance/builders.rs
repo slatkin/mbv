@@ -7,8 +7,8 @@
 use mbv_emby_model::{EmbyImageTags, EmbyItem};
 use mbv_queue::{
     AudiobookshelfBookQueueItem, AudiobookshelfItem, AudiobookshelfQueueItem, FeedEntry, FeedKind,
-    NamedQueueId, QueueItem, QueueItemContentId, QueueLineage, QueueSource, SubsonicQueueItem,
-    TwitchItem,
+    FilesystemQueueItem, FilesystemShare, NamedQueueId, QueueItem, QueueItemContentId,
+    QueueLineage, QueueSource, SubsonicQueueItem, TwitchItem,
 };
 
 use super::*;
@@ -26,6 +26,10 @@ pub(crate) const TWITCH_URL: &str = "https://twitch.tv/conformance";
 pub(crate) const SUBSONIC_LIBRARY_ID: &str = "subsonic-library-1";
 pub(crate) const SUBSONIC_ALBUM_ID: &str = "subsonic-album-1";
 pub(crate) const SUBSONIC_TRACK_ID: &str = "subsonic-track-1";
+pub(crate) const FILESYSTEM_ORIGIN: &str = "filesystem-machine-1";
+pub(crate) const FILESYSTEM_LIBRARY: &str = "/music";
+pub(crate) const FILESYSTEM_PATH: &str =
+    "Conformance Artist/Conformance Album/01 - Conformance Track.flac";
 pub(crate) const PLAYLIST_NAME: &str = "Conformance Playlist";
 pub(crate) const REQUEST_ID: u64 = 7;
 pub(crate) const GENERATION: u64 = 3;
@@ -171,6 +175,24 @@ pub(crate) fn subsonic_queue_item() -> QueueItem {
         duration_secs: 180,
         cover_id: Some("subsonic-cover-1".to_owned()),
         suffix: Some("flac".to_owned()),
+    }))
+}
+
+/// The canonical Filesystem track: one Music-library track in its shared form,
+/// as a peer receives it, with the token its share URL carries.
+pub(crate) fn filesystem_queue_item() -> QueueItem {
+    QueueItem::Filesystem(Box::new(FilesystemQueueItem {
+        origin: FILESYSTEM_ORIGIN.to_owned(),
+        library: FILESYSTEM_LIBRARY.to_owned(),
+        path: FILESYSTEM_PATH.to_owned(),
+        title: "Conformance Track".to_owned(),
+        artist: "Conformance Artist".to_owned(),
+        album: "Conformance Album".to_owned(),
+        duration_secs: Some(180),
+        extension: "flac".to_owned(),
+        share: Some(FilesystemShare {
+            url: "http://192.0.2.10:41234/fs/conformance-filesystem-token".to_owned(),
+        }),
     }))
 }
 

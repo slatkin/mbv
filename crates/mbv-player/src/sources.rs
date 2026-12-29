@@ -354,6 +354,14 @@ pub(super) fn prepare_source(
         QueueItem::Subsonic(track) => {
             prepare_subsonic_source(item, track, contexts.subsonic.lock().unwrap().as_ref())
         }
+        // `add-filesystem-service` task 4.2 fills this arm through
+        // `mbv_filesystem::play_target`: the file on the machine that holds it,
+        // or the share URL, starting at 0. Until then the load fails, naming
+        // Filesystem, rather than play a source no owner resolved (design D6).
+        QueueItem::Filesystem(track) => Err(AudiobookshelfError::from_message(
+            AudiobookshelfFailureClass::Unavailable,
+            format!("Filesystem tracks cannot be played yet: {}", track.title),
+        )),
     }
 }
 

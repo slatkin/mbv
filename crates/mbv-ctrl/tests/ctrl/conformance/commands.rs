@@ -40,6 +40,7 @@ enum CommandShape {
     ApplyServiceSetupEmby,
     ApplyServiceSetupAudiobookshelf,
     ApplyServiceSetupSubsonic,
+    ApplyServiceSetupFilesystem,
     ApplySnapclientSetup,
     RunOwnerActionSwapPanel,
     RunOwnerActionOpen,
@@ -94,6 +95,7 @@ impl CommandShape {
                 | CommandShape::ApplyServiceSetupEmby
                 | CommandShape::ApplyServiceSetupAudiobookshelf
                 | CommandShape::ApplyServiceSetupSubsonic
+                | CommandShape::ApplyServiceSetupFilesystem
                 | CommandShape::ApplySnapclientSetup
                 | CommandShape::RunOwnerActionSwapPanel
                 | CommandShape::RunOwnerActionOpen
@@ -130,6 +132,7 @@ impl CommandShape {
                 "ApplyServiceSetup.Audiobookshelf".into()
             }
             CommandShape::ApplyServiceSetupSubsonic => "ApplyServiceSetup.Subsonic".into(),
+            CommandShape::ApplyServiceSetupFilesystem => "ApplyServiceSetup.Filesystem".into(),
             CommandShape::ApplySnapclientSetup => "ApplySnapclientSetup".into(),
             CommandShape::RunOwnerActionSwapPanel => "RunOwnerAction.SwapPanel".into(),
             CommandShape::RunOwnerActionOpen => "RunOwnerAction.Open".into(),
@@ -178,6 +181,10 @@ impl CommandShape {
             },
             CommandShape::ApplyServiceSetupSubsonic => CtrlCmd::ApplyServiceSetup {
                 kind: ServiceKind::Subsonic,
+                revision: REVISION,
+            },
+            CommandShape::ApplyServiceSetupFilesystem => CtrlCmd::ApplyServiceSetup {
+                kind: ServiceKind::Filesystem,
                 revision: REVISION,
             },
             CommandShape::ApplySnapclientSetup => {
@@ -478,6 +485,7 @@ fn shape_of(cmd: &CtrlCmd) -> CommandShape {
             ServiceKind::Emby => CommandShape::ApplyServiceSetupEmby,
             ServiceKind::Audiobookshelf => CommandShape::ApplyServiceSetupAudiobookshelf,
             ServiceKind::Subsonic => CommandShape::ApplyServiceSetupSubsonic,
+            ServiceKind::Filesystem => CommandShape::ApplyServiceSetupFilesystem,
         },
         CtrlCmd::ApplySnapclientSetup { .. } => CommandShape::ApplySnapclientSetup,
         CtrlCmd::RunOwnerAction(action) => match action {

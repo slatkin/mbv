@@ -340,6 +340,9 @@ fn compatibility_with(capabilities: &[&str]) -> CtrlCompatibility {
     false
 )]
 #[case::subsonic(mbv_queue::ServiceKind::Subsonic, &[CTRL_CAP_SUBSONIC_QUEUE][..], false)]
+// `add-filesystem-service` task 3.4 names the capability in a constant and
+// advertises it; until then no peer holds it, so no peer admits the kind.
+#[case::filesystem(mbv_queue::ServiceKind::Filesystem, &["filesystem-queue"][..], false)]
 fn a_service_kind_names_the_capabilities_its_items_require(
     #[case] kind: mbv_queue::ServiceKind,
     #[case] required: &[&str],

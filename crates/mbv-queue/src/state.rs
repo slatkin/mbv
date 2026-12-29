@@ -65,12 +65,13 @@ impl QueueState {
             .iter()
             .filter_map(|qi| match qi {
                 crate::QueueItem::Emby(e) => Some((**e).clone()),
-                // Feed, Audiobookshelf, Twitch, and Subsonic items have no
-                // Emby counterpart.
+                // Feed, Audiobookshelf, Twitch, Subsonic, and Filesystem
+                // items have no Emby counterpart.
                 crate::QueueItem::Feed(_)
                 | crate::QueueItem::Audiobookshelf(_)
                 | crate::QueueItem::Twitch(_)
-                | crate::QueueItem::Subsonic(_) => None,
+                | crate::QueueItem::Subsonic(_)
+                | crate::QueueItem::Filesystem(_) => None,
             })
             .collect()
     }

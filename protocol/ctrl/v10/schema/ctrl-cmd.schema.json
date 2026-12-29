@@ -596,6 +596,81 @@
       ],
       "type": "string"
     },
+    "FilesystemQueueItem": {
+      "description": "One queued Filesystem track.",
+      "properties": {
+        "album": {
+          "description": "The track's album, as its file tag reports it.",
+          "type": "string"
+        },
+        "artist": {
+          "description": "The track's artist, as its file tag reports it.",
+          "type": "string"
+        },
+        "duration_secs": {
+          "description": "The track's length in whole seconds; absent when the file reports none.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "extension": {
+          "description": "The lower-case file extension the content type is derived from.",
+          "type": "string"
+        },
+        "library": {
+          "description": "The added folder that holds the track: an absolute path, as saved.",
+          "type": "string"
+        },
+        "origin": {
+          "description": "`this_machine()` of the machine that holds the file.",
+          "type": "string"
+        },
+        "path": {
+          "description": "The track's path relative to `library`, `/`-separated.",
+          "type": "string"
+        },
+        "share": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FilesystemShare"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The share of a track another machine holds; absent when the item's own\norigin plays it from disk."
+        },
+        "title": {
+          "description": "The track's title, as its file tag reports it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "origin",
+        "library",
+        "path",
+        "title",
+        "artist",
+        "album",
+        "extension"
+      ],
+      "type": "object"
+    },
+    "FilesystemShare": {
+      "description": "The share URL the Owner that holds a file mints for a peer:\n`http://<ip>:<port>/fs/<token>`. The token is the only key its listener\nanswers to, so it is never printed.",
+      "properties": {
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
     "NamedQueueId": {
       "description": "The identity of one Named queue, minted by the Owner and persisted with it.\nIt is stable across renames and restarts and is never reused within one\nstate file (design D3 of `gui-named-queues`).",
       "format": "uint64",
@@ -949,6 +1024,19 @@
             "kind"
           ],
           "type": "object"
+        },
+        {
+          "$ref": "#/$defs/FilesystemQueueItem",
+          "properties": {
+            "kind": {
+              "const": "Filesystem",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -1072,6 +1160,38 @@
               "required": [
                 "library_id",
                 "track_id"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "provider",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "provider": {
+              "const": "Filesystem",
+              "type": "string"
+            },
+            "value": {
+              "properties": {
+                "library": {
+                  "type": "string"
+                },
+                "origin": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "origin",
+                "library",
+                "path"
               ],
               "type": "object"
             }
@@ -1214,6 +1334,11 @@
         {
           "const": "Subsonic",
           "description": "Reserved; the Subsonic Service identity only. Its setup, runtime, and\nqueue items arrive in the later tasks of `add-subsonic-service`\n(design D9).",
+          "type": "string"
+        },
+        {
+          "const": "Filesystem",
+          "description": "The Filesystem Service: a Music library read from the folders the user\nadds. It is one Service kind because it makes queue items\n(`add-filesystem-service` design D3).",
           "type": "string"
         }
       ]

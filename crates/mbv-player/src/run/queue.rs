@@ -682,6 +682,19 @@ fn initial_item_state(item: &QueueItem) -> InitialItemState {
             intro_end: 0,
             past: false,
         },
+        // A Filesystem track keeps no playback state either: it starts at its
+        // beginning and carries its own title (`add-filesystem-service`
+        // design D5).
+        QueueItem::Filesystem(item) => InitialItemState {
+            position_ticks: 0,
+            osd_title: item.title.clone(),
+            series_id: ItemId::empty(),
+            season: 0,
+            episode: 0,
+            intro_start: 0,
+            intro_end: 0,
+            past: false,
+        },
         QueueItem::Audiobookshelf(item) => {
             let runtime = i64::try_from(item.duration().unwrap_or(0)).unwrap_or(i64::MAX);
             let position_ticks = item.playback_position_ticks();

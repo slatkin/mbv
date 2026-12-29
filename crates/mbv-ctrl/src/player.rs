@@ -117,6 +117,16 @@ impl PlayerStatus {
                 self.art_item_id.clear();
                 self.art_album_id.clear();
             }
+            // A Filesystem track carries the same three display facts. Its art
+            // is read from the holding machine's own disk (design D4), so no
+            // provider art identity is set.
+            QueueItem::Filesystem(item) => {
+                self.title.clone_from(&item.title);
+                self.artist.clone_from(&item.artist);
+                self.album.clone_from(&item.album);
+                self.art_item_id.clear();
+                self.art_album_id.clear();
+            }
         }
     }
 

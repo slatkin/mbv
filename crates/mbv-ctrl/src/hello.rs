@@ -31,6 +31,11 @@ pub fn service_queue_capabilities(kind: mbv_queue::ServiceKind) -> &'static [&'s
         mbv_queue::ServiceKind::Emby => &[],
         mbv_queue::ServiceKind::Audiobookshelf => &[CTRL_CAP_ABS_QUEUE, CTRL_CAP_ABS_BOOK_QUEUE],
         mbv_queue::ServiceKind::Subsonic => &[CTRL_CAP_SUBSONIC_QUEUE],
+        // `add-filesystem-service` task 3.4 names this capability in a
+        // constant beside `subsonic-queue` and advertises it in
+        // `CtrlHello::current()`. Until it does, no peer holds the name, so
+        // every peer refuses a Filesystem item (design D8).
+        mbv_queue::ServiceKind::Filesystem => &["filesystem-queue"],
     }
 }
 
