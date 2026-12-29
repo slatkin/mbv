@@ -1,10 +1,9 @@
 //! The Music reads themselves (add-subsonic-service D2): one exhaustive
 //! `match` per read on the Service that owns the library or the row, and one
-//! arm per Service. Emby maps its own cached items and Subsonic its own
-//! listings; Audiobookshelf holds no Music library and answers nothing, and a
-//! Filesystem library reads its folders on the worker threads that arrive with
-//! the destination (task 8.2 of `add-filesystem-service`), so it answers
-//! nothing yet.
+//! arm per Service. Emby maps its own cached items, Subsonic its own listings,
+//! and Filesystem the folder reads its cache holds (change
+//! `add-filesystem-service`, task 8.2); Audiobookshelf holds no Music library
+//! and answers nothing.
 
 use crate::app::App;
 use mbv_music_model::{MusicGroup, MusicKey, MusicLibraryRef, MusicTrack};
@@ -23,10 +22,10 @@ impl App {
             ServiceKind::Emby => self.emby_music_groups(library),
             // Audiobookshelf holds books and podcasts and never a Music
             // library, so it has no group level to read. A Filesystem
-            // library's group rows are the levels its folders are read with,
-            // which arrive with the destination's browse reads
-            // (`add-filesystem-service` task 8.2).
-            ServiceKind::Audiobookshelf | ServiceKind::Filesystem => Vec::new(),
+            // library's group rows are the folder read the cache holds, or the
+            // one implicit group of the album-only shape.
+            ServiceKind::Audiobookshelf => Vec::new(),
+            ServiceKind::Filesystem => self.filesystem_music_groups(library),
             ServiceKind::Subsonic => self.subsonic_music_groups(library),
         }
     }
@@ -39,9 +38,12 @@ impl App {
         match key.service {
             ServiceKind::Emby => self.emby_music_album_tracks(key),
             // Audiobookshelf caches no album tracks: its books carry chapters.
-            // A Filesystem album's tracks come from its folder read, which
-            // arrives with the destination's browse reads (task 8.2).
-            ServiceKind::Audiobookshelf | ServiceKind::Filesystem => Vec::new(),
+            // A Filesystem album's tracks come from its folder read.
+            ServiceKind::Audiobookshelf => Vec::new(),
+            ServiceKind::Filesystem => self
+                .filesystem_music
+                .album_tracks(&key.id)
+                .map_or_else(Vec::new, <[MusicTrack]>::to_vec),
             ServiceKind::Subsonic => self.subsonic_music_album_tracks(key),
         }
     }
@@ -58,9 +60,10 @@ impl App {
                 self.album_tracks(&key.id).is_some() && !self.album_tracks_failed.contains(&key.id)
             }
             // Audiobookshelf caches no album tracks, so none is ever pending.
-            // No Filesystem track list is cached yet either: the folder read
-            // that lands one arrives with task 8.2.
-            ServiceKind::Audiobookshelf | ServiceKind::Filesystem => true,
+            // A Filesystem album has landed once its folder read stored its
+            // rows.
+            ServiceKind::Audiobookshelf => true,
+            ServiceKind::Filesystem => self.filesystem_music.album_tracks(&key.id).is_some(),
             ServiceKind::Subsonic => self.subsonic_music.album_tracks(&key.id).is_some(),
         }
     }
@@ -79,10 +82,10 @@ impl App {
                 self.album_tracks_loading(&key.id)
                     || self.pending_album_track_fetches.contains(&key.id)
             }
-            // Audiobookshelf caches no album tracks. A Filesystem album starts
-            // no fetch yet, so it never owes one either (task 8.2 starts the
-            // folder reads).
-            ServiceKind::Audiobookshelf | ServiceKind::Filesystem => false,
+            // Audiobookshelf caches no album tracks. A Filesystem album owes
+            // its list for as long as its folder read runs.
+            ServiceKind::Audiobookshelf => false,
+            ServiceKind::Filesystem => self.filesystem_music.is_loading(&key.id),
             ServiceKind::Subsonic => self.subsonic_music.is_loading(&key.id),
         }
     }
@@ -94,9 +97,9 @@ impl App {
         match key.service {
             ServiceKind::Subsonic => self.subsonic_music.track_count(&key.id),
             // An Emby album row carries its own count, and Audiobookshelf
-            // holds no album. A Filesystem album row carries the count its
-            // folder read fills, which arrives with task 8.2.
-            ServiceKind::Emby | ServiceKind::Audiobookshelf | ServiceKind::Filesystem => None,
+            // holds no album.
+            ServiceKind::Emby | ServiceKind::Audiobookshelf => None,
+            ServiceKind::Filesystem => self.filesystem_music.track_count(&key.id),
         }
     }
 
@@ -109,9 +112,9 @@ impl App {
         match library.service {
             ServiceKind::Emby => self.emby_music_album_artists(library),
             // Audiobookshelf fills no album-artist rows. The Filesystem level
-            // fill reads its albums' tags on the same worker threads, which
-            // arrive with task 8.2.
-            ServiceKind::Audiobookshelf | ServiceKind::Filesystem => HashMap::new(),
+            // fill votes over the tags it read, as the Subsonic fill does.
+            ServiceKind::Audiobookshelf => HashMap::new(),
+            ServiceKind::Filesystem => self.filesystem_music_album_artists(library),
             ServiceKind::Subsonic => self.subsonic_music_album_artists(library),
         }
     }
@@ -127,9 +130,13 @@ impl App {
     #[must_use]
     pub fn music_groups_landed(&self, library: &MusicLibraryRef) -> bool {
         match library.service {
-            // No Filesystem group listing is started yet, so none is pending:
-            // the folder read behind it arrives with task 8.2.
-            ServiceKind::Emby | ServiceKind::Audiobookshelf | ServiceKind::Filesystem => true,
+            // The album-only shape's one group is the folder itself, so it is
+            // settled with the folder read's own landing.
+            ServiceKind::Emby | ServiceKind::Audiobookshelf => true,
+            ServiceKind::Filesystem => {
+                self.filesystem_album_only()
+                    || self.filesystem_music.groups_landed(&library.library_id)
+            }
             ServiceKind::Subsonic => {
                 self.subsonic_album_only_for(&library.library_id)
                     || self.subsonic_music.roots_landed(&library.library_id)
@@ -148,11 +155,57 @@ impl App {
     #[must_use]
     pub fn music_groups_failed(&self, library: &MusicLibraryRef) -> bool {
         match library.service {
-            // No Filesystem group listing is started yet, so none fails: the
-            // folder read behind it arrives with task 8.2.
-            ServiceKind::Emby | ServiceKind::Audiobookshelf | ServiceKind::Filesystem => false,
+            ServiceKind::Emby | ServiceKind::Audiobookshelf => false,
+            ServiceKind::Filesystem => self.filesystem_music.is_groups_failed(&library.library_id),
             ServiceKind::Subsonic => self.subsonic_music.is_roots_failed(&library.library_id),
         }
+    }
+
+    /// The Filesystem group rows (change `add-filesystem-service`, design D4):
+    /// in the `["group", "album"]` shape the folder read's rows, each one group
+    /// the folder holds sub-folders for; in the `["album"]` shape the one
+    /// implicit group, which is the library folder itself, as Subsonic's
+    /// album-only shape names its own. A folder that is no longer readable
+    /// answers no rows.
+    fn filesystem_music_groups(&self, library: &MusicLibraryRef) -> Vec<MusicGroup> {
+        let Some(index) = self.filesystem_music_folder_index_of(&library.library_id) else {
+            return Vec::new();
+        };
+        if self.filesystem_album_only() {
+            let Some(path) = self.filesystem_music_folder_path(index) else {
+                return Vec::new();
+            };
+            return vec![MusicGroup {
+                id: path.to_owned(),
+                name: self
+                    .filesystem_music_folder_name(index)
+                    .unwrap_or_default()
+                    .to_owned(),
+                child_count: None,
+            }];
+        }
+        self.filesystem_music
+            .groups(&library.library_id)
+            .map_or_else(Vec::new, <[MusicGroup]>::to_vec)
+    }
+
+    /// The Filesystem album-artist rows its level fills voted (change
+    /// `add-filesystem-service`, task 8.2): the cache rows of this Service,
+    /// keyed by the bare album id the grouped plan reads. An album whose read
+    /// failed, or whose tracks named no artist, has no row, so the read leaves
+    /// it on the artist its folder name gives.
+    fn filesystem_music_album_artists(&self, library: &MusicLibraryRef) -> HashMap<String, String> {
+        if self
+            .filesystem_music_folder_index_of(&library.library_id)
+            .is_none()
+        {
+            return HashMap::new();
+        }
+        self.album_artist_cache
+            .iter()
+            .filter(|(key, _)| key.service == ServiceKind::Filesystem)
+            .map(|(key, artist)| (key.id.clone(), artist.clone()))
+            .collect()
     }
 
     fn emby_music_groups(&self, library: &MusicLibraryRef) -> Vec<MusicGroup> {

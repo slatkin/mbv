@@ -1,5 +1,6 @@
-use crate::app::state::app_struct::SubsonicMusicCache;
+use crate::app::state::app_struct::{FilesystemMusic, SubsonicMusicCache};
 use crate::app::state::playback::HomeContent;
+use crate::app::state::service_setup::FilesystemMusicReads;
 use crate::app::{App, AppInit, spawn_waking_relay};
 use indexmap::IndexMap;
 use mbv_ui_model::layout::LEFT_WIDTH_DEFAULT;
@@ -311,6 +312,7 @@ impl App {
             level_artist_warmups_in_flight: std::collections::HashSet::new(),
             album_tracks_cache: IndexMap::new(),
             subsonic_music: SubsonicMusicCache::default(),
+            filesystem_music: FilesystemMusic::new(FilesystemMusicReads::disk()),
             album_tracks_loading: std::collections::HashSet::new(),
             album_tracks_failed: std::collections::HashSet::new(),
             pending_album_track_fetches: std::collections::VecDeque::new(),

@@ -4,6 +4,7 @@
 use crate::app::App;
 use crate::app::music::music_key;
 use mbv_audiobookshelf::AudiobookshelfChapter;
+use mbv_music_model::MusicLibraryRef;
 use mbv_queue::ServiceKind;
 use mbv_ui_model::audiobookshelf_browse::{
     AudiobookshelfBookBrowseState, AudiobookshelfBrowseState,
@@ -62,11 +63,14 @@ impl App {
     }
 
     /// The left panel's library sections in strip order: each Service with how
-    /// many libraries it lists. Home takes position 0 and Feeds the position
-    /// after the last section, so every tab position resolves from this one
-    /// list.
+    /// many libraries it lists. Home takes position 0 and the trailing tabs —
+    /// the Books catalog, then Feeds — follow the last section, so every tab
+    /// position resolves from this one list. The Filesystem section sits after
+    /// Subsonic and before the trailing tabs (change `add-filesystem-service`,
+    /// design D4), and counts the added folders that can be read: a folder that
+    /// cannot be read presents no tab.
     #[must_use]
-    pub fn tab_sections(&self) -> [(ServiceKind, usize); 3] {
+    pub fn tab_sections(&self) -> [(ServiceKind, usize); 4] {
         [
             (ServiceKind::Emby, self.libs.len()),
             (
@@ -74,7 +78,85 @@ impl App {
                 self.audiobookshelf_libraries.len(),
             ),
             (ServiceKind::Subsonic, self.subsonic_runtime.folders.len()),
+            (
+                ServiceKind::Filesystem,
+                self.filesystem_music_folder_count(),
+            ),
         ]
+    }
+
+    /// How many added Filesystem folders can be read, in the order they were
+    /// added: the count the tab strip places after the Subsonic Music folders
+    /// (change `add-filesystem-service`, design D4).
+    #[must_use]
+    pub fn filesystem_music_folder_count(&self) -> usize {
+        self.filesystem_runtime
+            .folders
+            .iter()
+            .filter(|folder| folder.readable)
+            .count()
+    }
+
+    /// The readable Filesystem folder at `index`, as the configuration saved
+    /// it: the library id its destination, its cache keys, and its queue items
+    /// carry.
+    #[must_use]
+    pub fn filesystem_music_folder_path(&self, index: usize) -> Option<&str> {
+        self.readable_filesystem_folders()
+            .nth(index)
+            .and_then(|folder| folder.path.to_str())
+    }
+
+    /// The name the readable Filesystem folder at `index` shows: its last path
+    /// component, which is the folder's own name.
+    #[must_use]
+    pub fn filesystem_music_folder_name(&self, index: usize) -> Option<&str> {
+        self.readable_filesystem_folders()
+            .nth(index)?
+            .path
+            .file_name()
+            .and_then(|name| name.to_str())
+    }
+
+    /// The paths of the readable Filesystem folders, in the order they were
+    /// added: the list a stored folder path resolves against
+    /// (`TabSelection::from_filesystem_folder_path`).
+    #[must_use]
+    pub fn filesystem_music_folder_paths(&self) -> Vec<String> {
+        self.readable_filesystem_folders()
+            .filter_map(|folder| folder.path.to_str().map(ToOwned::to_owned))
+            .collect()
+    }
+
+    /// The index of the readable Filesystem folder `path` sits at, in the order
+    /// the folders were added: the library index a destination addresses that
+    /// folder by, or `None` while the folder is gone or cannot be read.
+    #[must_use]
+    pub fn filesystem_music_folder_index_of(&self, path: &str) -> Option<usize> {
+        self.readable_filesystem_folders()
+            .position(|folder| folder.path.to_str() == Some(path))
+    }
+
+    /// The neutral identity of the Filesystem Music folder at `index`, or `None`
+    /// when no readable folder sits there. The folder's absolute path is the
+    /// library id its cache keys and its queue items carry.
+    #[must_use]
+    pub fn filesystem_music_library_ref(&self, index: usize) -> Option<MusicLibraryRef> {
+        Some(MusicLibraryRef {
+            service: ServiceKind::Filesystem,
+            library_id: self.filesystem_music_folder_path(index)?.to_owned(),
+        })
+    }
+
+    /// The added Filesystem folders that can be read, in the order the
+    /// configuration added them.
+    fn readable_filesystem_folders(
+        &self,
+    ) -> impl Iterator<Item = &crate::app::state::service_runtime::FolderStatus> {
+        self.filesystem_runtime
+            .folders
+            .iter()
+            .filter(|folder| folder.readable)
     }
 
     /// The Emby library tabs, in tab order.

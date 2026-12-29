@@ -71,6 +71,73 @@ pub(in crate::app) type FilesystemFolderRead = Box<
         + Send,
 >;
 
+/// One Filesystem Music folder read (change `add-filesystem-service`, design
+/// D4): the library folder as its root, and the folder the read lists. It
+/// answers the rows `mbv-filesystem` maps for that folder.
+pub(in crate::app) type FilesystemFolderReadFn<T> = std::sync::Arc<
+    dyn Fn(&std::path::Path, &std::path::Path) -> Result<Vec<T>, mbv_filesystem::FilesystemError>
+        + Send
+        + Sync,
+>;
+
+/// The Filesystem group read: the library folder as its root, and the
+/// `[filesystem.music] levels` list the shape is read with.
+pub(in crate::app) type FilesystemGroupsReadFn = std::sync::Arc<
+    dyn Fn(
+            &std::path::Path,
+            &[String],
+        ) -> Result<Vec<mbv_music_model::MusicGroup>, mbv_filesystem::FilesystemError>
+        + Send
+        + Sync,
+>;
+
+/// The Filesystem Music folder reads (change `add-filesystem-service`, design
+/// D4): the disk reads a Music destination makes, each off the core thread.
+/// Every read takes the library folder as its root, so the ids it answers stay
+/// inside the library. Production builds them over the `mbv_filesystem` mapping
+/// functions; a test answers them with the rows it names, so no test reads a
+/// real path. The value is a plain cloneable seam, so a worker thread holds its
+/// own copy and no read ever runs on the core thread.
+#[derive(Clone)]
+pub(in crate::app) struct FilesystemMusicReads {
+    /// The group rows of a library folder, in the shape `levels` names.
+    pub(in crate::app) groups: FilesystemGroupsReadFn,
+    /// The album rows of one group folder (the library folder itself in the
+    /// album-only shape).
+    pub(in crate::app) albums: FilesystemFolderReadFn<mbv_music_model::MusicAlbum>,
+    /// The track rows of one album folder, in disc and then track order.
+    pub(in crate::app) tracks: FilesystemFolderReadFn<mbv_music_model::MusicTrack>,
+}
+
+impl FilesystemMusicReads {
+    /// The reads a real disk answers: the `mbv_filesystem` folder mapping.
+    #[must_use]
+    pub(in crate::app) fn disk() -> Self {
+        Self {
+            groups: std::sync::Arc::new(mbv_filesystem::music_groups),
+            albums: std::sync::Arc::new(mbv_filesystem::music_albums),
+            tracks: std::sync::Arc::new(mbv_filesystem::album_tracks),
+        }
+    }
+
+    /// The reads that answer no row and touch no disk, for a stub session. A
+    /// test that drives a Music read installs its own answer.
+    #[must_use]
+    pub(in crate::app) fn nothing() -> Self {
+        Self {
+            groups: std::sync::Arc::new(|_root, _levels| Ok(Vec::new())),
+            albums: std::sync::Arc::new(|_root, _dir| Ok(Vec::new())),
+            tracks: std::sync::Arc::new(|_root, _album| Ok(Vec::new())),
+        }
+    }
+}
+
+impl std::fmt::Debug for FilesystemMusicReads {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("FilesystemMusicReads")
+    }
+}
+
 /// The OPDS setup validation seam (change `add-opds-ebook-reader`, task 5.1):
 /// a submit hands it the typed values, the attempt generation, and the rollback
 /// target, and it validates the catalog off the core thread. Production builds

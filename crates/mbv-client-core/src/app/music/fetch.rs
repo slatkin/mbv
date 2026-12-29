@@ -15,9 +15,11 @@ use mbv_emby_model::EmbyItem;
 use mbv_music_model::{MusicAlbum, MusicLibraryRef};
 use mbv_queue::ServiceKind;
 use mbv_subsonic::{DirectoryChild, SubsonicClient, SubsonicError, SubsonicTrack};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::MusicFetchError;
+use super::filesystem;
 
 /// How many folder listings one Subsonic flow keeps in flight, the bound design
 /// D7 names: a level fill's album listings, one album's disc listings, and the
@@ -190,9 +192,9 @@ impl App {
             ServiceKind::Emby => self.emby_fetch_group_albums(library, group),
             // Audiobookshelf holds books and podcasts and never a Music
             // library, so it has no group album list to fetch. A Filesystem
-            // group's albums are a folder read on its own worker thread, which
-            // arrives with the destination (task 8.2).
-            ServiceKind::Audiobookshelf | ServiceKind::Filesystem => {}
+            // group's albums are one folder read on its own worker thread.
+            ServiceKind::Audiobookshelf => {}
+            ServiceKind::Filesystem => self.filesystem_fetch_group_albums(library, group),
             ServiceKind::Subsonic => self.subsonic_fetch_group_albums(library, group),
         }
     }
@@ -203,11 +205,11 @@ impl App {
     /// `getIndexes` listing, which the `["group", "album"]` shape shows as the
     /// groups. A Client that starts this load for an Emby library asks for
     /// nothing and changes nothing. A Filesystem library's group listing is its
-    /// folder read, which arrives with the destination (task 8.2 of
-    /// `add-filesystem-service`), so its arm fetches nothing either.
+    /// folder read (change `add-filesystem-service`, task 8.2).
     pub fn music_fetch_groups(&mut self, library: &MusicLibraryRef) {
         match library.service {
-            ServiceKind::Emby | ServiceKind::Audiobookshelf | ServiceKind::Filesystem => {}
+            ServiceKind::Emby | ServiceKind::Audiobookshelf => {}
+            ServiceKind::Filesystem => self.filesystem_fetch_groups(library),
             ServiceKind::Subsonic => self.subsonic_fetch_groups(library),
         }
     }
@@ -217,12 +219,12 @@ impl App {
     /// in flight starts nothing, so a per-frame load issues one request. Emby
     /// keeps its own bounded per-album fan-out; a Subsonic album folder also
     /// holds its disc sub-folders, so its listing is assembled one level deep.
-    /// A Filesystem album's tracks are its folder read, which arrives with the
-    /// destination (task 8.2).
+    /// A Filesystem album's tracks are its folder read.
     pub fn music_fetch_album_tracks(&mut self, library: &MusicLibraryRef, album: &str) {
         match library.service {
             ServiceKind::Emby => self.fetch_album_tracks(album.to_owned()),
-            ServiceKind::Audiobookshelf | ServiceKind::Filesystem => {}
+            ServiceKind::Audiobookshelf => {}
+            ServiceKind::Filesystem => self.filesystem_fetch_album_tracks(library, album),
             ServiceKind::Subsonic => self.subsonic_fetch_album_tracks(album),
         }
     }
@@ -261,9 +263,10 @@ impl App {
             ServiceKind::Emby => self.refetch_album_tracks(album.to_owned()),
             // Audiobookshelf holds books and podcasts and never a Music
             // album, so it has no tracklist to reload. A Filesystem album
-            // rereads its folder on the refresh's own worker threads, which
-            // arrive with task 8.2.
-            ServiceKind::Audiobookshelf | ServiceKind::Filesystem => {}
+            // rereads its folder, and the rows it holds stay painted until the
+            // reread replaces them.
+            ServiceKind::Audiobookshelf => {}
+            ServiceKind::Filesystem => self.filesystem_refetch_album_tracks(library, album),
             ServiceKind::Subsonic => self.subsonic_refetch_album_tracks(album),
         }
     }
@@ -379,9 +382,17 @@ impl App {
         match library.service {
             // An Emby library's groups arrive with its own library load and an
             // Audiobookshelf library holds none, so neither reloads here. A
-            // Filesystem refresh rereads its folders off the frame, which
-            // arrives with task 8.2.
-            ServiceKind::Emby | ServiceKind::Audiobookshelf | ServiceKind::Filesystem => {}
+            // Filesystem refresh rereads its folder, and the group rows it
+            // holds stay painted until the reread replaces them.
+            ServiceKind::Emby | ServiceKind::Audiobookshelf => {}
+            ServiceKind::Filesystem => {
+                if self.filesystem_music.is_loading_groups(&library.library_id) {
+                    return;
+                }
+                self.filesystem_music
+                    .clear_groups_failed(&library.library_id);
+                self.start_filesystem_group_read(library);
+            }
             ServiceKind::Subsonic => {
                 if self.subsonic_music.is_loading_roots(&library.library_id) {
                     return;
@@ -453,6 +464,113 @@ impl App {
             let _ = tx.send(LibEvent::Music(MusicEvent::SubsonicAlbumTracksFetched {
                 generation,
                 album_id,
+                result,
+            }));
+        });
+    }
+
+    /// The Filesystem arm of [`App::music_fetch_group_albums`]: one read of the
+    /// group folder, whose album rows land on the Client-only fetch channel
+    /// under the destination that asked. The read runs off the core thread, so a
+    /// mount that is slow or absent never holds a frame.
+    fn filesystem_fetch_group_albums(&self, library: &MusicLibraryRef, group: &str) {
+        let Some(lib_idx) = self.filesystem_music_folder_index_of(&library.library_id) else {
+            tracing::info!(
+                name: "music.group_albums.stale_library",
+                target: "music",
+                library_id = %library.library_id,
+                "the folder is not readable, so its group album list is not read"
+            );
+            return;
+        };
+        let tx = self.library_fetch_event_sender();
+        let reads = self.filesystem_music.reads();
+        let library = library.clone();
+        let root = PathBuf::from(&library.library_id);
+        let dir = PathBuf::from(group);
+        let group_id = group.to_owned();
+        std::thread::spawn(move || {
+            let result =
+                filesystem::music_albums(&reads, &root, &dir).map_err(MusicFetchError::Filesystem);
+            tx.send(group_albums_rows_event(lib_idx, library, group_id, result));
+        });
+    }
+
+    /// The Filesystem arm of [`App::music_fetch_groups`]: the library folder's
+    /// group rows. A landed read, a read in flight, and a failed read all start
+    /// nothing, so a per-frame ensure issues one read and a hard failure never
+    /// retries on every paint; a refresh of the destination clears the failure
+    /// and reads again.
+    fn filesystem_fetch_groups(&mut self, library: &MusicLibraryRef) {
+        if self.filesystem_music.is_loading_groups(&library.library_id)
+            || self.filesystem_music.is_groups_failed(&library.library_id)
+            || self.filesystem_music.groups_landed(&library.library_id)
+        {
+            return;
+        }
+        self.start_filesystem_group_read(library);
+    }
+
+    /// Start one group-read worker for `library`: the in-flight mark is taken
+    /// before the spawn, so a second request while it runs starts nothing, and
+    /// the landing clears it. The rows it reads stay behind until they land, so a
+    /// refresh keeps painting the rows it holds.
+    fn start_filesystem_group_read(&mut self, library: &MusicLibraryRef) {
+        self.filesystem_music
+            .mark_loading_groups(&library.library_id);
+        let generation = self.filesystem_runtime.gate.generation();
+        let reads = self.filesystem_music.reads();
+        let levels = self.filesystem_music_levels();
+        let library = library.clone();
+        let tx = self.channels.lib_tx.clone();
+        std::thread::spawn(move || {
+            let root = PathBuf::from(&library.library_id);
+            let result = filesystem::music_groups(&reads, &root, &levels);
+            let _ = tx.send(LibEvent::Music(MusicEvent::FilesystemGroupsFetched {
+                generation,
+                library,
+                result,
+            }));
+        });
+    }
+
+    /// The Filesystem arm of [`App::music_fetch_album_tracks`]: one read of the
+    /// album folder. A cached list or a read in flight starts nothing, so a
+    /// per-frame load issues one read.
+    fn filesystem_fetch_album_tracks(&mut self, library: &MusicLibraryRef, album: &str) {
+        if self.filesystem_music.is_loading(album)
+            || self.filesystem_music.album_tracks(album).is_some()
+        {
+            return;
+        }
+        self.start_filesystem_album_read(library, album);
+    }
+
+    /// The Filesystem arm of [`App::music_refetch_album_tracks`]: the same read,
+    /// started for an album the cache already holds, so the held rows stay
+    /// painted until the reread replaces them and a failed reread keeps them. A
+    /// read already in flight starts nothing.
+    fn filesystem_refetch_album_tracks(&mut self, library: &MusicLibraryRef, album: &str) {
+        if self.filesystem_music.is_loading(album) {
+            return;
+        }
+        self.start_filesystem_album_read(library, album);
+    }
+
+    /// Start one album-read worker: the mark is taken before the spawn, so a
+    /// second request while it runs starts nothing, and the landing clears it.
+    fn start_filesystem_album_read(&mut self, library: &MusicLibraryRef, album: &str) {
+        self.filesystem_music.mark_loading(album);
+        let generation = self.filesystem_runtime.gate.generation();
+        let reads = self.filesystem_music.reads();
+        let root = PathBuf::from(&library.library_id);
+        let album_id = album.to_owned();
+        let tx = self.channels.lib_tx.clone();
+        std::thread::spawn(move || {
+            let result = filesystem::album_tracks(&reads, &root, &album_id);
+            let _ = tx.send(LibEvent::Music(MusicEvent::FilesystemAlbumTracksFetched {
+                generation,
+                album: album_id,
                 result,
             }));
         });

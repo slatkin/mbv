@@ -55,6 +55,16 @@ impl App {
             self.tab = TabSelection::Home;
             return true;
         }
+        // A Filesystem folder the user removed, or one that can no longer be
+        // read, presents no tab, so the tab it held becomes Home (change
+        // `add-filesystem-service`, design D4; spec `service-browse-dispatch`,
+        // "The selected folder is removed").
+        if let Some(index) = self.tab.library_index(ServiceKind::Filesystem)
+            && index >= self.filesystem_music_folder_count()
+        {
+            self.tab = TabSelection::Home;
+            return true;
+        }
         // The OPDS Service answered Ready no longer (disabled, removed, or
         // unreachable), so the Books catalog presents nothing
         // (change `add-opds-ebook-reader`, design D4).

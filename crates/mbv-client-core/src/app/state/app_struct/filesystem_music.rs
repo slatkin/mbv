@@ -1,0 +1,186 @@
+//! The Filesystem Music cache `App` carries (change `add-filesystem-service`,
+//! design D4), split out of `app_struct.rs` along its own seam.
+//!
+//! A Filesystem library is a folder on this machine, so every row is read from
+//! the disk on a worker thread and lands here. An id is the row's own absolute
+//! path, not the path relative to the library root the folder mapping answers:
+//! one `MusicKey` names a row across every library, so two folders that hold an
+//! album of the same name in two libraries must never share one key.
+
+use indexmap::IndexMap;
+use mbv_music_model::{MusicGroup, MusicTrack};
+
+use super::fill_state::{MAX_ALBUM_TRACKS_CACHE, insert_capped};
+use crate::app::state::service_setup::FilesystemMusicReads;
+
+/// The Filesystem Music seam: the folder reads a Music destination makes and the
+/// rows they land. One library folder's group rows sit per library, one album
+/// folder's track rows per album, and the marks the browse's per-frame loads
+/// read.
+pub(in crate::app) struct FilesystemMusic {
+    /// The disk reads every worker runs, so no read touches the core thread.
+    reads: FilesystemMusicReads,
+    /// Each library folder's group rows, keyed by the folder's absolute path. A
+    /// group's id is the group folder's absolute path.
+    groups: std::collections::HashMap<String, Vec<MusicGroup>>,
+    /// Each album folder's track rows, keyed by the album folder's absolute
+    /// path and bounded at `MAX_ALBUM_TRACKS_CACHE` as Emby's cache is: an
+    /// album folder holds disc sub-folders, so these lists are the heaviest rows
+    /// the Service caches.
+    albums: IndexMap<String, Vec<MusicTrack>>,
+    /// Each album's track count, keyed by the album folder's absolute path: the
+    /// level fill reads every album folder, and folder view reports no count.
+    track_counts: std::collections::HashMap<String, u32>,
+    /// Album folders whose track read is in flight, so a per-frame load starts
+    /// no second read of the same folder.
+    loading: std::collections::HashSet<String>,
+    /// Library folders whose group read is in flight, so a per-frame group load
+    /// starts no second read of the same folder.
+    groups_loading: std::collections::HashSet<String>,
+    /// Library folders whose group read failed: a frame starts no retry, and
+    /// only a refresh clears the mark, so a hard failure never retries on every
+    /// paint.
+    groups_failed: std::collections::HashSet<String>,
+}
+
+impl FilesystemMusic {
+    /// The seam over `reads`: a destination reads from the disk through it.
+    #[must_use]
+    pub(in crate::app) fn new(reads: FilesystemMusicReads) -> Self {
+        Self {
+            reads,
+            groups: std::collections::HashMap::new(),
+            albums: IndexMap::new(),
+            track_counts: std::collections::HashMap::new(),
+            loading: std::collections::HashSet::new(),
+            groups_loading: std::collections::HashSet::new(),
+            groups_failed: std::collections::HashSet::new(),
+        }
+    }
+
+    /// The reads a worker holds while it runs.
+    #[must_use]
+    pub(in crate::app) fn reads(&self) -> FilesystemMusicReads {
+        self.reads.clone()
+    }
+
+    /// The group rows of the library folder `library`, while the cache holds
+    /// them.
+    #[must_use]
+    pub(in crate::app) fn groups(&self, library: &str) -> Option<&[MusicGroup]> {
+        self.groups.get(library).map(Vec::as_slice)
+    }
+
+    /// Whether the group read of `library` is in flight.
+    #[must_use]
+    pub(in crate::app) fn is_loading_groups(&self, library: &str) -> bool {
+        self.groups_loading.contains(library)
+    }
+
+    /// Record that the group read of `library` is in flight.
+    pub(in crate::app) fn mark_loading_groups(&mut self, library: &str) {
+        self.groups_loading.insert(library.to_owned());
+    }
+
+    /// Retire the in-flight mark of `library`'s group read, whether its rows
+    /// landed or the read failed.
+    pub(in crate::app) fn clear_loading_groups(&mut self, library: &str) {
+        self.groups_loading.remove(library);
+    }
+
+    /// Whether `library`'s group read failed since the last refresh.
+    #[must_use]
+    pub(in crate::app) fn is_groups_failed(&self, library: &str) -> bool {
+        self.groups_failed.contains(library)
+    }
+
+    /// Record that `library`'s group read failed, so no frame retries it.
+    pub(in crate::app) fn mark_groups_failed(&mut self, library: &str) {
+        self.groups_failed.insert(library.to_owned());
+    }
+
+    /// Clear `library`'s failure mark, as its read succeeding or a refresh of
+    /// it does.
+    pub(in crate::app) fn clear_groups_failed(&mut self, library: &str) {
+        self.groups_failed.remove(library);
+    }
+
+    /// Take `rows` as `library`'s group rows, replacing the held ones.
+    pub(in crate::app) fn store_groups(&mut self, library: String, rows: Vec<MusicGroup>) {
+        self.groups.insert(library, rows);
+    }
+
+    /// Whether `library`'s group read has landed, a read that named no group
+    /// included: the cache holds an entry for the folder from then on, so a
+    /// per-frame load starts no second read of it and a refresh replaces the
+    /// entry.
+    #[must_use]
+    pub(in crate::app) fn groups_landed(&self, library: &str) -> bool {
+        self.groups.contains_key(library)
+    }
+
+    /// `album`'s track count, once a level fill read its folder.
+    #[must_use]
+    pub(in crate::app) fn track_count(&self, album: &str) -> Option<u32> {
+        self.track_counts.get(album).copied()
+    }
+
+    /// Take the `(album path, track count)` rows one level fill read.
+    pub(in crate::app) fn store_track_counts(&mut self, counts: Vec<(String, u32)>) {
+        self.track_counts.extend(counts);
+    }
+
+    /// `album`'s track rows, while the cache holds them.
+    #[must_use]
+    pub(in crate::app) fn album_tracks(&self, album: &str) -> Option<&[MusicTrack]> {
+        self.albums.get(album).map(Vec::as_slice)
+    }
+
+    /// Take `tracks` as `album`'s rows, replacing the held ones.
+    pub(in crate::app) fn store_album(&mut self, album: String, tracks: Vec<MusicTrack>) {
+        insert_capped(&mut self.albums, MAX_ALBUM_TRACKS_CACHE, album, tracks);
+    }
+
+    /// Whether a read of `album` is in flight.
+    #[must_use]
+    pub(in crate::app) fn is_loading(&self, album: &str) -> bool {
+        self.loading.contains(album)
+    }
+
+    /// Record that a read of `album` is in flight.
+    pub(in crate::app) fn mark_loading(&mut self, album: &str) {
+        self.loading.insert(album.to_owned());
+    }
+
+    /// Retire `album`'s in-flight mark, whether its rows landed or the read
+    /// failed.
+    pub(in crate::app) fn clear_loading(&mut self, album: &str) {
+        self.loading.remove(album);
+    }
+
+    /// Drop every row and mark the seam holds: a folder list change runs this,
+    /// so no row of a folder the user removed survives the change. The reads
+    /// stay.
+    pub(in crate::app) fn clear(&mut self) {
+        self.groups.clear();
+        self.albums.clear();
+        self.track_counts.clear();
+        self.loading.clear();
+        self.groups_loading.clear();
+        self.groups_failed.clear();
+    }
+}
+
+impl std::fmt::Debug for FilesystemMusic {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FilesystemMusic")
+            .field("reads", &self.reads)
+            .field("groups", &self.groups)
+            .field("albums", &self.albums)
+            .field("track_counts", &self.track_counts)
+            .field("loading", &self.loading)
+            .field("groups_loading", &self.groups_loading)
+            .field("groups_failed", &self.groups_failed)
+            .finish()
+    }
+}

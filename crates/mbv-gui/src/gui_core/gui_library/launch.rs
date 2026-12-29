@@ -13,6 +13,8 @@
 //! targets share.
 
 mod accordion;
+mod destination;
+pub(super) use self::destination::LaunchDestination;
 pub(super) mod destinations;
 pub(super) mod feed;
 mod pending;
@@ -421,10 +423,16 @@ impl GuiCore {
                     .map_or(TabIdentity::Home, |library| {
                         library_identity(ServiceKind::Audiobookshelf, &library.id)
                     }),
-                // A Filesystem tab restores through its own folder identity
-                // once the section is in the strip (`add-filesystem-service`
-                // task 8.1), so no Filesystem tab saves one yet.
-                ServiceKind::Filesystem => TabIdentity::Home,
+                // A Filesystem tab is named by its folder's own absolute path,
+                // which is its library id, so a stored folder the list holds
+                // still restores its destination (change
+                // `add-filesystem-service`, design D4).
+                ServiceKind::Filesystem => self
+                    .app
+                    .filesystem_music_folder_path(index)
+                    .map_or(TabIdentity::Home, |path| {
+                        library_identity(ServiceKind::Filesystem, path)
+                    }),
             },
         }
     }
@@ -612,77 +620,6 @@ impl GuiCore {
             CollectionOp::Restore { set },
         );
     }
-
-    /// The presented destination a saved collection entry names (design D9),
-    /// or why none resolves: the presented destination whose identity matches,
-    /// never a substitute for one the presented set does not hold, because
-    /// every destination the GUI serves is presented now.
-    ///
-    /// The restore waits only while a catalog can still land: the saved
-    /// identity's own Service still connecting, or no destination presented at
-    /// all. Once a destination is presented and the saved identity's Service
-    /// has settled, an identity the presented set does not hold is gone, and
-    /// the caller finishes the restore rather than waiting for it.
-    fn launch_destination(&self, destination: &TabIdentity) -> LaunchDestination {
-        let saved = match destination {
-            TabIdentity::ServiceLibrary { kind, library_id } => Some((*kind, library_id.as_str())),
-            // OPDS Books names no Service library and no item of one — one
-            // catalog is configured per file (change `add-opds-ebook-reader`,
-            // design D3) — so it resolves through the presented set's own
-            // identities below, as Home and Feeds do.
-            TabIdentity::Home | TabIdentity::Feeds | TabIdentity::OpdsBooks => None,
-        };
-        // A saved Service library whose Service can still publish its catalog
-        // waits, so a startup that has not finished is never read as a library
-        // the catalog lost.
-        if saved.is_some_and(|(kind, _)| self.launch_catalog_pending(kind)) {
-            return LaunchDestination::Pending;
-        }
-        let presented = presented_destinations(&self.app);
-        // Nothing is presented yet: no catalog has landed, so the restore
-        // waits for one, and the window stays interactive meanwhile.
-        if presented.is_empty() {
-            return LaunchDestination::Pending;
-        }
-        // The Feeds destination names no library: the saved identity matches
-        // the presented kind or nothing, and the subscriptions land with the
-        // config, so its Service is never pending.
-        if *destination == TabIdentity::Feeds {
-            return presented
-                .iter()
-                .copied()
-                .find(|kind| matches!(kind, GuiDestinationKind::Feeds))
-                .map_or(LaunchDestination::Unmatched, LaunchDestination::Open);
-        }
-        // A Subsonic Music folder resolves through the folder-id rule, so a
-        // stored folder the server no longer lists restores nothing
-        // (change `add-subsonic-service`, design D13; spec
-        // `subsonic-music-library` *A stored folder is gone*).
-        if let Some((ServiceKind::Subsonic, library_id)) = saved {
-            let listed = self.app.subsonic_music_folder_ids();
-            let folder = TabSelection::from_subsonic_folder_id(library_id, &listed);
-            let matched = folder
-                .library_index(ServiceKind::Subsonic)
-                .and_then(|index| {
-                    let lead = super::aggregate::music_destination_of(
-                        &self.app,
-                        MusicDestination::subsonic(index),
-                    );
-                    presented.iter().copied().find(|kind| {
-                        matches!(
-                            kind,
-                            GuiDestinationKind::Music { dest } if *dest == lead
-                        )
-                    })
-                });
-            return matched.map_or(LaunchDestination::Unmatched, LaunchDestination::Open);
-        }
-        let matched = presented
-            .iter()
-            .copied()
-            .find(|kind| destination_identity(&self.app, *kind).as_ref() == Some(destination));
-        matched.map_or(LaunchDestination::Unmatched, LaunchDestination::Open)
-    }
 }
 
 /// What the launch location's first phase found (add-gui-library-panel
@@ -696,16 +633,6 @@ pub enum GuiLaunchOpen {
     /// collection sets apply while it stays active. The identity is the
     /// saved file's.
     Opened(TabIdentity),
-}
-
-/// A saved destination's resolution inside this module (design D9).
-enum LaunchDestination {
-    /// The presented destination to open.
-    Open(GuiDestinationKind),
-    /// A catalog can still land: the caller retries.
-    Pending,
-    /// The settled presented set holds no such destination.
-    Unmatched,
 }
 
 /// The launch file's dropdown kind for one core target. The target's index

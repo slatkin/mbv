@@ -9,6 +9,7 @@
 //! Service added later must state what each read answers.
 
 pub(crate) mod fetch;
+mod filesystem;
 mod fill;
 pub(crate) mod intents;
 mod reads;
@@ -30,6 +31,8 @@ pub enum MusicFetchError {
     Emby(mbv_emby::EmbyError),
     /// The Subsonic listing failed.
     Subsonic(mbv_subsonic::SubsonicError),
+    /// The Filesystem folder read failed.
+    Filesystem(mbv_filesystem::FilesystemError),
 }
 
 impl std::fmt::Display for MusicFetchError {
@@ -37,6 +40,7 @@ impl std::fmt::Display for MusicFetchError {
         match self {
             Self::Emby(error) => write!(f, "{error}"),
             Self::Subsonic(error) => write!(f, "{error}"),
+            Self::Filesystem(error) => write!(f, "{error}"),
         }
     }
 }
@@ -46,6 +50,7 @@ impl std::error::Error for MusicFetchError {
         match self {
             Self::Emby(error) => Some(error),
             Self::Subsonic(error) => Some(error),
+            Self::Filesystem(error) => Some(error),
         }
     }
 }
@@ -59,6 +64,12 @@ impl From<mbv_emby::EmbyError> for MusicFetchError {
 impl From<mbv_subsonic::SubsonicError> for MusicFetchError {
     fn from(error: mbv_subsonic::SubsonicError) -> Self {
         Self::Subsonic(error)
+    }
+}
+
+impl From<mbv_filesystem::FilesystemError> for MusicFetchError {
+    fn from(error: mbv_filesystem::FilesystemError) -> Self {
+        Self::Filesystem(error)
     }
 }
 
@@ -96,6 +107,32 @@ impl App {
     pub(in crate::app) fn subsonic_shape_album_only(&self) -> bool {
         let levels = self.config.lock().unwrap().subsonic_music.levels.clone();
         matches!(levels.as_slice(), [only] if only == "album")
+    }
+
+    /// The `[filesystem.music] levels` list the Filesystem folder shape is read
+    /// with (change `add-filesystem-service`, design D2, D4).
+    ///
+    /// # Panics
+    ///
+    /// Panics when the configuration lock is poisoned, as every core reader of
+    /// it already does.
+    #[must_use]
+    pub(in crate::app) fn filesystem_music_levels(&self) -> Vec<String> {
+        self.config.lock().unwrap().filesystem.music.levels.clone()
+    }
+
+    /// Whether the Filesystem shape is the album-only one, `["album"]`: the
+    /// folder's own sub-folders are then the albums of one implicit group,
+    /// which is the library folder itself (change `add-filesystem-service`,
+    /// design D4).
+    ///
+    /// # Panics
+    ///
+    /// Panics when the configuration lock is poisoned, as every core reader of
+    /// it already does.
+    #[must_use]
+    pub(in crate::app) fn filesystem_album_only(&self) -> bool {
+        matches!(self.filesystem_music_levels().as_slice(), [only] if only == "album")
     }
 
     /// Whether the Subsonic library `library_id` presents its folder's own

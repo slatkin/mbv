@@ -160,7 +160,7 @@ pub(in crate::gui_core::gui_library) fn load_music_album_tracks(
 ) {
     match dest.service {
         ServiceKind::Emby => app.request_albums_tracks(album_ids),
-        ServiceKind::Subsonic => {
+        ServiceKind::Subsonic | ServiceKind::Filesystem => {
             let Some(library) = dest.library_ref(app) else {
                 return;
             };
@@ -168,10 +168,8 @@ pub(in crate::gui_core::gui_library) fn load_music_album_tracks(
                 app.music_fetch_album_tracks(&library, &album_id);
             }
         }
-        // The Audiobookshelf Service holds no Music album to load. A Filesystem
-        // album's tracks come from its folder read, which arrives with the
-        // destination's browse reads (`add-filesystem-service` task 8.2).
-        ServiceKind::Audiobookshelf | ServiceKind::Filesystem => {}
+        // The Audiobookshelf Service holds no Music album to load.
+        ServiceKind::Audiobookshelf => {}
     }
 }
 

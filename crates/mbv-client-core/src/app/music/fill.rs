@@ -1,8 +1,10 @@
-//! The level fill (add-subsonic-service D2, D7): the shared Music flow's one
+//! The level fill (add-subsonic-service D2, D7; change
+//! `add-filesystem-service`, design D4): the shared Music flow's one
 //! album-artist fill per level, dispatched on the Service that owns the
 //! library. Emby keeps its recursive `Audio` listing and five-track vote; a
 //! Subsonic level lists each of its album folders, reads the album artist its
-//! tags name, and votes its tracks only when the tags name nobody. The fill
+//! tags name, and votes its tracks only when the tags name nobody; a Filesystem
+//! level reads each album folder's tracks and votes over their tags. The fill
 //! state keys by `MusicKey`, so equal level ids of two Services never share one
 //! fill.
 
@@ -12,11 +14,15 @@ use crate::app::{LibEvent, MusicEvent};
 use mbv_music_model::MusicLibraryRef;
 use mbv_queue::ServiceKind;
 use mbv_subsonic::SubsonicClient;
+use std::path::PathBuf;
 
 use super::fetch::{
     MAX_LEVEL_ALBUM_LISTINGS, fetch_bounded, subsonic_album_listing, subsonic_group_albums,
 };
+use super::filesystem;
 use super::music_level_key;
+use crate::app::state::service_setup::FilesystemMusicReads;
+use std::path::Path;
 
 impl App {
     /// Fill the album-artist rows of `level` in `library` (design D2). The
@@ -27,10 +33,10 @@ impl App {
         match library.service {
             ServiceKind::Emby => self.emby_fill_level(library, level),
             // Audiobookshelf holds books and podcasts and never a Music
-            // library, so it has no level to fill. A Filesystem level fill
-            // reads the tags of its albums' first tracks on the same worker
-            // threads, which arrive with task 8.2 of `add-filesystem-service`.
-            ServiceKind::Audiobookshelf | ServiceKind::Filesystem => {}
+            // library, so it has no level to fill. A Filesystem level fill reads
+            // the tags of its albums' first tracks on the same worker threads.
+            ServiceKind::Audiobookshelf => {}
+            ServiceKind::Filesystem => self.filesystem_fill_level(library, level),
             ServiceKind::Subsonic => self.subsonic_fill_level(library, level),
         }
     }
@@ -103,11 +109,105 @@ impl App {
             }));
         });
     }
+
+    /// The Filesystem arm of `music_fill_level` (change `add-filesystem-service`,
+    /// design D4): the level's album folders are read, at most
+    /// `MAX_LEVEL_ALBUM_LISTINGS` at a time, and each album's artist is the one
+    /// most of its first five tracks name. One `AlbumArtistLevelFetched` carries
+    /// every resolved album of the level; an album whose read fails, or whose
+    /// tracks name no artist, has no entry, so the album keeps the artist parsed
+    /// from its folder name, and then `Unknown Artist`. The fill never fills the
+    /// track cache: one cache owner per track list keeps eviction simple.
+    ///
+    /// Deduped on the level-fill state through the single shared decision
+    /// (`LevelFillState::action_for`), so a warm-up and a candidate request for
+    /// one level never both run. A folder that is no longer readable starts
+    /// nothing.
+    fn filesystem_fill_level(&mut self, library: &MusicLibraryRef, level: &str) {
+        if self
+            .filesystem_music_folder_index_of(&library.library_id)
+            .is_none()
+        {
+            tracing::info!(
+                name: "music.level_fill.stale_library",
+                target: "music",
+                library_id = %library.library_id,
+                "the folder is not readable, so its level fill does not start"
+            );
+            return;
+        }
+        let level_key = music_level_key(library, level);
+        // A candidate may start a level while it is still pending in the
+        // warm-up queue. Remove that stale queue entry before the shared action
+        // gate so a failed request cannot be repeated as a second warm-up
+        // request on the same level.
+        self.pending_level_artist_warmups
+            .retain(|(queued_library, queued_level)| {
+                music_level_key(queued_library, queued_level) != level_key
+            });
+        if matches!(
+            LevelFillState::action_for(self.album_artist_levels.get(&level_key)),
+            LevelFillAction::NoWork
+        ) {
+            return;
+        }
+        self.album_artist_levels.insert(
+            level_key.clone(),
+            LevelFillState::Loading { orphan_risk: false },
+        );
+        let generation = self.filesystem_runtime.gate.generation();
+        let reads = self.filesystem_music.reads();
+        let tx = self.channels.lib_tx.clone();
+        let root = PathBuf::from(&library.library_id);
+        let level_id = level.to_owned();
+        std::thread::spawn(move || {
+            let (artists, track_counts) = filesystem_level_artists(&reads, &root, &level_id);
+            let _ = tx.send(LibEvent::Music(MusicEvent::AlbumArtistLevelFetched {
+                level: level_key,
+                generation,
+                artists,
+                track_counts,
+            }));
+        });
+    }
 }
 
 /// The `(album id, resolved artist)` and `(album id, track count)` rows of one
 /// Subsonic level.
 type LevelListing = (Vec<(String, String)>, Vec<(String, u32)>);
+
+/// The artist and the track count of each album folder of one Filesystem level
+/// (change `add-filesystem-service`, design D4): the level's album folders, read
+/// at most `MAX_LEVEL_ALBUM_LISTINGS` at a time, each album's artist voted over
+/// its first five track rows by [`mbv_music_model::majority_artist`]. An album
+/// whose read fails has no entry in either list, so it keeps the fallback artist
+/// its row already applies, and a failed read loses neither the level's other
+/// albums nor their counts. An album whose sampled tracks name no artist has no
+/// artist entry, so it falls back to its folder name, and then to
+/// `Unknown Artist`.
+pub(in crate::app) fn filesystem_level_artists(
+    reads: &FilesystemMusicReads,
+    root: &Path,
+    level: &str,
+) -> LevelListing {
+    let Ok(albums) = filesystem::music_albums(reads, root, &root.join(level)) else {
+        return LevelListing::default();
+    };
+    let listed = fetch_bounded(&albums, MAX_LEVEL_ALBUM_LISTINGS, |album| {
+        let tracks = filesystem::album_tracks(reads, root, &album.id).ok()?;
+        let count = u32::try_from(tracks.len()).unwrap_or(u32::MAX);
+        let artist = mbv_music_model::majority_artist(tracks.iter().map(|row| row.artist.as_str()))
+            .map(str::to_owned);
+        Some((album.id.clone(), artist, count))
+    });
+    let mut artists = Vec::new();
+    let mut track_counts = Vec::new();
+    for (album_id, artist, count) in listed.into_iter().flatten() {
+        artists.extend(artist.map(|artist| (album_id.clone(), artist)));
+        track_counts.push((album_id, count));
+    }
+    (artists, track_counts)
+}
 
 /// The artist and the track count of each album folder of one Subsonic level
 /// (design D7): the level's album folders, listed at most

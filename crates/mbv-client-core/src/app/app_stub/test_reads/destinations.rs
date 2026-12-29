@@ -42,6 +42,42 @@ impl App {
         })
     }
 
+    /// Seed the Filesystem runtime with `folders`, each readable as its own
+    /// answer says and the Service Ready when one can be read (change
+    /// `add-filesystem-service`, task 8.1): a Client's test drives the Filesystem
+    /// Music destinations with no path read.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the configuration lock is poisoned, as every core reader of
+    /// it does.
+    #[cfg(any(test, feature = "test"))]
+    pub fn seed_filesystem_folders_for_test(&mut self, folders: &[(&str, bool)]) {
+        let paths: Vec<std::path::PathBuf> = folders
+            .iter()
+            .map(|(path, _)| std::path::PathBuf::from(path))
+            .collect();
+        self.config
+            .lock()
+            .unwrap()
+            .filesystem
+            .folders
+            .clone_from(&paths);
+        let statuses: Vec<crate::app::state::service_runtime::FolderStatus> = folders
+            .iter()
+            .map(
+                |(path, readable)| crate::app::state::service_runtime::FolderStatus {
+                    path: std::path::PathBuf::from(path),
+                    readable: *readable,
+                },
+            )
+            .collect();
+        let mut runtime = crate::app::state::service_runtime::FilesystemRuntime::new(paths, true);
+        runtime.gate.state = crate::app::state::service_runtime::filesystem_state(true, &statuses);
+        runtime.folders = statuses;
+        self.filesystem_runtime = runtime;
+    }
+
     /// Hold the Audiobookshelf runtime in `starting`: the catalog is still
     /// landing, so a saved launch location waits for it.
     #[cfg(any(test, feature = "test"))]

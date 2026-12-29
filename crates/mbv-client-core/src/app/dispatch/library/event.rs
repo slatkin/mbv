@@ -171,6 +171,16 @@ impl App {
                 group,
                 albums,
             } => self.handle_subsonic_album_rows_fetched(generation, listing, group, albums),
+            MusicEvent::FilesystemGroupsFetched {
+                generation,
+                library,
+                result,
+            } => self.handle_filesystem_groups_fetched(generation, &library, result),
+            MusicEvent::FilesystemAlbumTracksFetched {
+                generation,
+                album,
+                result,
+            } => self.handle_filesystem_album_tracks_fetched(generation, &album, result),
         }
     }
 
@@ -295,16 +305,30 @@ impl App {
         }
     }
 
-    /// Keep the track counts a Subsonic level fill read, before its artists
-    /// land. A fill the replaced setup outlived stores nothing.
+    /// Keep the track counts a level fill read, before its artists land, in the
+    /// cache of the Service that read them. A fill the replaced setup outlived
+    /// stores nothing.
     fn store_music_track_counts(
         &mut self,
         service: mbv_queue::ServiceKind,
         generation: mbv_core::service_runtime::SetupGeneration,
         track_counts: Vec<(String, u32)>,
     ) {
-        if self.music_generation_accepts(service, generation) {
-            self.subsonic_music.store_track_counts(track_counts);
+        if !self.music_generation_accepts(service, generation) {
+            return;
+        }
+        match service {
+            mbv_queue::ServiceKind::Subsonic => {
+                self.subsonic_music.store_track_counts(track_counts);
+            }
+            // A Filesystem level fill reads every album folder it votes over, so
+            // the folder view reports the count it read.
+            mbv_queue::ServiceKind::Filesystem => {
+                self.filesystem_music.store_track_counts(track_counts);
+            }
+            // Neither Service's level fill reports a count: an Emby album row
+            // carries its own, and Audiobookshelf fills no Music level.
+            mbv_queue::ServiceKind::Emby | mbv_queue::ServiceKind::Audiobookshelf => {}
         }
     }
 

@@ -265,11 +265,12 @@ pub(in crate::gui_core::gui_library) fn music_destination(app: &App) -> Option<M
             ServiceKind::Subsonic => (index < app.subsonic_music_folder_count()).then(|| {
                 super::aggregate::music_destination_of(app, MusicDestination::subsonic(index))
             }),
+            // A readable Filesystem folder is a Music destination of its own
+            // (change `add-filesystem-service`, design D4).
+            ServiceKind::Filesystem => (index < app.filesystem_music_folder_count())
+                .then(|| MusicDestination::filesystem(index)),
             // The Audiobookshelf Service holds books and podcasts, never Music.
-            // The Filesystem section of the tab strip arrives with its own
-            // destination mapping (`add-filesystem-service` task 8.1), so no
-            // Filesystem tab names a Music destination yet.
-            ServiceKind::Audiobookshelf | ServiceKind::Filesystem => None,
+            ServiceKind::Audiobookshelf => None,
         },
     }
 }

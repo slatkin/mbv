@@ -36,6 +36,8 @@ mod emby_layout;
 #[cfg(test)]
 mod feeds;
 #[cfg(test)]
+mod filesystem_browse;
+#[cfg(test)]
 mod filesystem_folders;
 #[cfg(test)]
 mod filesystem_startup;

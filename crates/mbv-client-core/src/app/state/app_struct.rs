@@ -31,12 +31,14 @@ use std::sync::mpsc;
 use std::time::Instant;
 
 mod app_impls;
+mod filesystem_music;
 mod fill_state;
 mod home_content;
 mod home_recently_added;
 mod subsonic_music;
 mod waker;
 
+pub(in crate::app) use self::filesystem_music::FilesystemMusic;
 pub(in crate::app) use self::fill_state::{
     LevelFillAction, LevelFillState, MAX_ALBUM_TRACKS_CACHE, MAX_SERIES_DETAIL_CACHE,
     TvUpcomingFetchState, insert_capped,
@@ -66,6 +68,8 @@ pub struct App {
     /// folder listings of the collection selector and the album listings the
     /// reads map. Cleared on a setup replacement or a removal.
     pub(in crate::app) subsonic_music: SubsonicMusicCache,
+    /// The Filesystem Music seam (change `add-filesystem-service`, design D4).
+    pub(in crate::app) filesystem_music: FilesystemMusic,
     pub(in crate::app) setup: crate::app::state::service_setup::ServiceSetup,
     pub(in crate::app) audiobookshelf_libraries: Vec<mbv_audiobookshelf::AudiobookshelfLibrary>,
     /// Most-recent `Newest Episodes` shelf per podcast library (async shelf

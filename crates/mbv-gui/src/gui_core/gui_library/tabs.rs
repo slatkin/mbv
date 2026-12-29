@@ -49,6 +49,17 @@ impl MusicDestination {
         }
     }
 
+    /// The Filesystem folder at `lib_idx` of the added folders that can be read,
+    /// in the order they were added: the same index space its tab takes and its
+    /// folder reads key by (change `add-filesystem-service`, design D4).
+    #[must_use]
+    pub fn filesystem(lib_idx: usize) -> Self {
+        Self {
+            service: ServiceKind::Filesystem,
+            lib_idx,
+        }
+    }
+
     /// The same destination's other library of the same Service: an aggregate
     /// destination's member, whose index counts its own Service's catalog.
     #[must_use]
@@ -69,10 +80,10 @@ impl MusicDestination {
             ServiceKind::Emby => app.emby_music_library_ref(self.lib_idx),
             // The Audiobookshelf Service holds books and podcasts, never
             // Music, so no destination of its kind names a Music library. A
-            // Filesystem folder's library ref arrives with the destination's
-            // folder reads (`add-filesystem-service` task 8.2), so it names none
-            // yet either.
-            ServiceKind::Audiobookshelf | ServiceKind::Filesystem => None,
+            // Filesystem folder's library is the folder itself (change
+            // `add-filesystem-service`, design D4).
+            ServiceKind::Audiobookshelf => None,
+            ServiceKind::Filesystem => app.filesystem_music_library_ref(self.lib_idx),
             ServiceKind::Subsonic => app.subsonic_music_library_ref(self.lib_idx),
         }
     }
@@ -325,11 +336,15 @@ pub(crate) fn active_destination(app: &App) -> Option<GuiDestinationKind> {
                     super::aggregate::music_destination_of(app, MusicDestination::subsonic(index));
                 Some(GuiDestinationKind::Music { dest: lead })
             }
+            // A readable Filesystem folder is a Music destination of its own
+            // (change `add-filesystem-service`, design D4).
+            ServiceKind::Filesystem if index < app.filesystem_music_folder_count() => {
+                Some(GuiDestinationKind::Music {
+                    dest: MusicDestination::filesystem(index),
+                })
+            }
             // A guarded destination whose guard fails names no destination: an
-            // index the counted libraries no longer hold. The Filesystem
-            // section of the tab strip arrives with its own destination mapping
-            // (`add-filesystem-service` task 8.1), so no Filesystem tab names
-            // one yet either.
+            // index the counted libraries no longer hold.
             ServiceKind::Emby
             | ServiceKind::Audiobookshelf
             | ServiceKind::Subsonic
@@ -368,9 +383,11 @@ pub(crate) fn destination_position(app: &App, kind: GuiDestinationKind) -> Optio
                 .emby_library_index()
                 .map(|lib_idx| position(ServiceKind::Emby, lib_idx)),
             ServiceKind::Subsonic => Some(position(ServiceKind::Subsonic, dest.lib_idx)),
-            // A Filesystem destination takes its tab position once its section
-            // is in the strip (`add-filesystem-service` task 8.1).
-            ServiceKind::Audiobookshelf | ServiceKind::Filesystem => None,
+            // A Filesystem destination takes its tab position from the readable
+            // folder it names, so its section's own count places it (change
+            // `add-filesystem-service`, design D4).
+            ServiceKind::Filesystem => Some(position(ServiceKind::Filesystem, dest.lib_idx)),
+            ServiceKind::Audiobookshelf => None,
         },
         GuiDestinationKind::Shows { lib_idx } | GuiDestinationKind::Library { lib_idx } => {
             Some(position(ServiceKind::Emby, lib_idx))
@@ -425,9 +442,15 @@ fn destination_label(app: &App, kind: GuiDestinationKind) -> Option<String> {
                 .into_iter()
                 .find(|destination| destination.lead == dest.lib_idx)
                 .map(|destination| destination.label),
-            // A Filesystem destination's label comes from its own
-            // `[filesystem.music]` mapping (`add-filesystem-service` task 8.3).
-            ServiceKind::Audiobookshelf | ServiceKind::Filesystem => None,
+            // A Filesystem destination's label is the folder's own name
+            // (change `add-filesystem-service`, design D4; spec
+            // `filesystem-music-library`, *Each readable Filesystem folder is a
+            // Music destination*). The aggregate's configured name arrives with
+            // its own mapping (`add-filesystem-service` task 8.3).
+            ServiceKind::Filesystem => app
+                .filesystem_music_folder_name(dest.lib_idx)
+                .map(ToOwned::to_owned),
+            ServiceKind::Audiobookshelf => None,
         },
         GuiDestinationKind::Shows { lib_idx } | GuiDestinationKind::Library { lib_idx } => {
             super::aggregate::emby_destinations(app)

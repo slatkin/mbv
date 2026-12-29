@@ -136,6 +136,11 @@ impl App {
     /// new list, and tell this machine's Local Owner on `revision`, so it ends
     /// the shares of a folder the list dropped.
     fn filesystem_folders_changed(&mut self, revision: u64) {
+        // A removed folder presents no tab and a read under the new list may land
+        // other rows, so the Music rows of the list it replaced are dropped here
+        // rather than painted against a destination the list no longer holds
+        // (change `add-filesystem-service`, task 8.2).
+        self.filesystem_music.clear();
         self.start_filesystem_folder_read();
         self.signal_filesystem_owner(revision);
     }

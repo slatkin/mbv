@@ -3468,6 +3468,7 @@ dependencies = [
  "mbv-emby",
  "mbv-emby-model",
  "mbv-feed",
+ "mbv-filesystem",
  "mbv-ids",
  "mbv-images",
  "mbv-keybinds",

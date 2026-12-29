@@ -85,10 +85,12 @@ fn music_client_ready(app: &App, dest: MusicDestination) -> bool {
         ServiceKind::Emby => app.emby_snapshot().is_some(),
         ServiceKind::Subsonic => app.subsonic_music_client_ready(),
         // The Audiobookshelf Service holds no Music library, so it holds no
-        // Music client either. A Filesystem library is read from the disk, and
-        // its folder reads arrive with the destination's browse reads
-        // (`add-filesystem-service` task 8.2), so no client answers it yet.
-        ServiceKind::Audiobookshelf | ServiceKind::Filesystem => false,
+        // Music client either. A Filesystem library is read from the disk, so
+        // its own gate is the folder: a folder the list no longer holds, or one
+        // that can no longer be read, answers no read and is not a failure
+        // (change `add-filesystem-service`, design D4).
+        ServiceKind::Audiobookshelf => false,
+        ServiceKind::Filesystem => app.filesystem_music_folder_path(dest.lib_idx).is_some(),
     }
 }
 

@@ -40,11 +40,10 @@ pub(super) fn music_sources(app: &App, dest: MusicDestination) -> Vec<MusicSourc
     match dest.service {
         ServiceKind::Emby => emby_music_sources(app, dest),
         ServiceKind::Subsonic => subsonic_music_sources(app, dest),
+        ServiceKind::Filesystem => filesystem_music_sources(app, dest),
         // The Audiobookshelf Service holds books and podcasts and never a
-        // Music library, so it names no collection. A Filesystem destination's
-        // collections are its folder levels, which arrive with its browse reads
-        // (`add-filesystem-service` task 8.2).
-        ServiceKind::Audiobookshelf | ServiceKind::Filesystem => Vec::new(),
+        // Music library, so it names no collection.
+        ServiceKind::Audiobookshelf => Vec::new(),
     }
 }
 
@@ -79,6 +78,25 @@ fn emby_music_sources(app: &App, dest: MusicDestination) -> Vec<MusicSource> {
             store: dest,
             key: group.id.clone(),
             label: group.name.clone(),
+        })
+        .collect()
+}
+
+/// The Filesystem destination's collections (change `add-filesystem-service`,
+/// design D4): the folder's own group rows, which are the folder itself in the
+/// album-only shape. A group read that has not landed yields no source, so the
+/// ensure pass starts its read first. The aggregate's members arrive with its
+/// own mapping (task 8.3).
+fn filesystem_music_sources(app: &App, dest: MusicDestination) -> Vec<MusicSource> {
+    let Some(library) = dest.library_ref(app) else {
+        return Vec::new();
+    };
+    app.music_groups(&library)
+        .into_iter()
+        .map(|group| MusicSource {
+            store: dest,
+            key: group.id,
+            label: group.name,
         })
         .collect()
 }

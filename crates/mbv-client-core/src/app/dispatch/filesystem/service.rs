@@ -53,6 +53,32 @@ impl App {
                 target: "startup",
                 "ignored stale Filesystem folder read"
             );
+            return;
+        }
+        self.spawn_filesystem_music_group_warmup();
+    }
+
+    /// Queue the level fills that resolve the album artists of every readable
+    /// folder (change `add-filesystem-service`, design D4): the album-only shape
+    /// queues each folder's one level directly, and the group shape starts each
+    /// folder's group read, whose landing queues one fill per group. The fills
+    /// dedupe through the shared level-fill state and run through the same
+    /// bounded warm-up queue as the Emby and Subsonic ones, so a repeated Ready
+    /// does no double work.
+    fn spawn_filesystem_music_group_warmup(&mut self) {
+        if self.filesystem_runtime.gate.state != mbv_core::service_runtime::ServiceState::Ready {
+            return;
+        }
+        let album_only = self.filesystem_album_only();
+        for index in 0..self.filesystem_music_folder_count() {
+            let Some(library) = self.filesystem_music_library_ref(index) else {
+                continue;
+            };
+            if album_only {
+                self.enqueue_level_artist_warmup(&library, &library.library_id);
+            } else {
+                self.music_fetch_groups(&library);
+            }
         }
     }
 
