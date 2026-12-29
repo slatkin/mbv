@@ -22,6 +22,7 @@ mbv-audiobookshelf = { path = "../mbv-audiobookshelf" }
 mbv-cast = { path = "../mbv-cast" }
 mbv-ctrl = { path = "../mbv-ctrl" }
 mbv-config = { path = "../mbv-config" }
+mbv-filesystem = { path = "../mbv-filesystem" }
 mbv-queue = { path = "../mbv-queue" }
 mbv-ids = { path = "../mbv-ids" }
 mbv-net = { path = "../mbv-net" }

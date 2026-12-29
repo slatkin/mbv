@@ -239,13 +239,14 @@ fn admission_verdict(daemon: &DaemonLoop, candidate: &QueueItem) -> AdmissionVer
     };
     let admitted = crate::control_queue::daemon_admits(
         candidate,
-        crate::control_queue::DaemonAdmission {
+        &crate::control_queue::DaemonAdmission {
             audio_only: daemon.audio_only,
             services: crate::control_queue::OwnerServices {
                 emby: crate::control::has_emby(&daemon.client),
                 audiobookshelf: daemon.audiobookshelf_runtime.is_some(),
                 subsonic: daemon.subsonic_runtime.is_some(),
             },
+            this_machine: mbv_filesystem::this_machine(),
         },
     );
     if !admitted {

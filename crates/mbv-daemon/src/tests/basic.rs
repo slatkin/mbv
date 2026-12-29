@@ -102,6 +102,34 @@ pub fn filesystem_qi(path: &str) -> QueueItem {
     }))
 }
 
+/// A track another machine holds and shares.
+pub fn shared_filesystem_qi(path: &str) -> QueueItem {
+    let QueueItem::Filesystem(mut track) = filesystem_qi(path) else {
+        panic!("a Filesystem item");
+    };
+    track.share = Some(mbv_queue::FilesystemShare {
+        url: "http://192.168.1.5:41234/fs/0a1b2c3d4e5f6071".into(),
+    });
+    QueueItem::Filesystem(track)
+}
+
+/// This Owner's own machine label: the hostname fallback at a machine-id path
+/// that does not exist, so no test writes a file and no item fixture's origin
+/// ("machine-1") can equal it.
+pub fn this_machine() -> mbv_filesystem::MachineId {
+    mbv_filesystem::machine_id_from(std::path::Path::new("/nonexistent/machine-id"))
+}
+
+/// Every input admission reads for an Owner holding no Service runtime and no
+/// Queue credential.
+pub fn admission() -> DaemonAdmission {
+    DaemonAdmission {
+        audio_only: false,
+        services: OwnerServices::default(),
+        this_machine: this_machine(),
+    }
+}
+
 /// An Audiobookshelf Queue credential (design D1 of `mbvd-queue-credentials`).
 pub fn abs_credential(server_url: &str, api_key: &str) -> mbv_ctrl::QueueCredential {
     mbv_ctrl::QueueCredential::Audiobookshelf {

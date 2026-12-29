@@ -72,7 +72,7 @@ pub(super) fn handle_adopt_queue(
         );
         return;
     }
-    let (items, next_cursor) = admit_queue_items(items, Some(cursor), ctx.admission());
+    let (items, next_cursor) = admit_queue_items(items, Some(cursor), &ctx.admission());
     ctx.player.set_initial_queue(&items, next_cursor);
     reset_slot_jumps(
         &mut ctx.owner.core.transitions,
@@ -345,10 +345,10 @@ fn prepare_replacement_slots(
     )
     .map_err(crate::DaemonLibError::queue_setup)?;
     let admission = ctx.admission_for(&candidate);
-    if let Some(reason) = missing_service_reason(ctx.role, admission.services, &submitted_items) {
+    if let Some(reason) = missing_service_reason(ctx.role, &admission, &submitted_items) {
         return Err(crate::DaemonLibError::queue_setup(reason));
     }
-    let (slots, next_cursor) = admit_queue_slots(submitted_slots, start_idx, admission);
+    let (slots, next_cursor) = admit_queue_slots(submitted_slots, start_idx, &admission);
     if slots.is_empty() {
         return Err(crate::DaemonLibError::queue_setup(
             "Playback owner rejected the queue replacement",
@@ -688,11 +688,11 @@ fn admit_append_items(
         }
     };
     let admission = ctx.admission_for(&candidate);
-    if let Some(reason) = missing_service_reason(ctx.role, admission.services, &items) {
+    if let Some(reason) = missing_service_reason(ctx.role, &admission, &items) {
         reject(&reason);
         return None;
     }
-    items.retain(|item| daemon_admits(item, admission));
+    items.retain(|item| daemon_admits(item, &admission));
     if items.is_empty() {
         reject("Playback owner rejected the queue append");
         return None;

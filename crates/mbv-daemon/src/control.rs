@@ -103,8 +103,8 @@ impl CtrlContext<'_> {
     }
 
     /// Every input `daemon_admits` reads for this command of the current queue
-    /// (add-subsonic-service design D10): the audio-only rule and the Service
-    /// capabilities the Owner holds.
+    /// (add-subsonic-service design D10): the audio-only rule, the Service
+    /// capabilities the Owner holds, and this machine's own label.
     pub(super) fn admission(&self) -> DaemonAdmission {
         self.admission_for(&self.owner.queue_credentials)
     }
@@ -114,10 +114,14 @@ impl CtrlContext<'_> {
     /// Emby runtime they hold: the Local role the one it installed, the
     /// packaged role the one its stored setup loads (design D4 of
     /// `mbvd-emby-stored-setup`). The queue credentials the edit stages feed
-    /// only the other two kinds (design D4 of `mbvd-queue-credentials`).
+    /// only the other two kinds (design D4 of `mbvd-queue-credentials`). The
+    /// machine label is this process's own, so a Filesystem track whose origin
+    /// names it plays from disk and one from another machine needs its share
+    /// (design D6 of `add-filesystem-service`).
     pub(super) fn admission_for(&self, credentials: &crate::QueueCredentials) -> DaemonAdmission {
         DaemonAdmission {
             audio_only: self.audio_only,
+            this_machine: mbv_filesystem::this_machine(),
             services: match self.role {
                 crate::DaemonRole::Local => OwnerServices {
                     emby: self.has_emby(),

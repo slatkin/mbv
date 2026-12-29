@@ -45,7 +45,7 @@ pub(crate) fn admit<'a>(
     let QueueItem::Emby(emby_item) = item else {
         return Err(SessionAdmission {
             item: item.display_name(),
-            reason: "the Emby Session output plays only Emby items".to_string(),
+            reason: non_emby_reason(item),
         });
     };
     let kind = emby_item.media_type.as_str();
@@ -60,6 +60,19 @@ pub(crate) fn admit<'a>(
         item: item.display_name(),
         reason: format!("the Session does not play {kind} items"),
     })
+}
+
+/// Why the Session output refuses a non-Emby item (design D7). A Filesystem
+/// track names Filesystem, because the output has no Emby item to point the
+/// device at and the track plays on the machine that holds it or through the
+/// share it carries (design D6 of `add-filesystem-service`).
+fn non_emby_reason(item: &QueueItem) -> String {
+    match item {
+        QueueItem::Filesystem(_) => String::from(
+            "the Emby Session output plays only Emby items; it plays no Filesystem track",
+        ),
+        _ => String::from("the Emby Session output plays only Emby items"),
+    }
 }
 
 /// Registers the transition a funnel's load belongs to and dispatches it

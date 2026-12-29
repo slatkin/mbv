@@ -2,6 +2,7 @@ use super::{
     ClientRegistry, DaemonPlayerOwner, QueueTransport, SharedQueueState, serialize_ctrl_event,
 };
 use mbv_ctrl::CtrlEvent;
+use mbv_filesystem::{MachineId, play_target};
 use mbv_player::Player;
 use mbv_queue::{AudiobookshelfItem, PlaybackQueue, QueueItem};
 
@@ -222,13 +223,18 @@ pub(crate) struct OwnerServices {
     pub(crate) subsonic: bool,
 }
 
-/// Every input `daemon_admits` reads: the audio-only rule and the Service
-/// runtimes the Owner holds. A params struct, not a growing list of booleans
-/// (add-subsonic-service design D10).
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+/// Every input `daemon_admits` reads: the audio-only rule, the Service runtimes
+/// the Owner holds, and this process's own machine label. A params struct, not a
+/// growing list of booleans (add-subsonic-service design D10).
+#[derive(Debug, Eq, PartialEq)]
 pub(crate) struct DaemonAdmission {
     pub(crate) audio_only: bool,
     pub(crate) services: OwnerServices,
+    /// This Owner's own machine label, the `this_machine` `play_target` reads:
+    /// a Filesystem track is admissible when its origin names this machine and
+    /// the file reads, or when it carries a share (design D6 of
+    /// `add-filesystem-service`).
+    pub(crate) this_machine: MachineId,
 }
 
 /// Filters `original` to the entries the daemon admits, in one pass, and
@@ -239,7 +245,7 @@ pub(crate) struct DaemonAdmission {
 fn admit_queue<T>(
     original: Vec<T>,
     requested_cursor: Option<usize>,
-    admission: DaemonAdmission,
+    admission: &DaemonAdmission,
     item_of: impl Fn(&T) -> &QueueItem,
 ) -> (Vec<T>, usize) {
     let requested = requested_cursor.unwrap_or(0);
@@ -267,7 +273,7 @@ fn admit_queue<T>(
 pub(crate) fn admit_queue_items(
     original: Vec<QueueItem>,
     requested_cursor: Option<usize>,
-    admission: DaemonAdmission,
+    admission: &DaemonAdmission,
 ) -> (Vec<QueueItem>, usize) {
     admit_queue(original, requested_cursor, admission, |item| item)
 }
@@ -275,12 +281,12 @@ pub(crate) fn admit_queue_items(
 pub(crate) fn admit_queue_slots(
     original: Vec<(mbv_queue::QueueSlotId, QueueItem)>,
     requested_cursor: Option<usize>,
-    admission: DaemonAdmission,
+    admission: &DaemonAdmission,
 ) -> (Vec<(mbv_queue::QueueSlotId, QueueItem)>, usize) {
     admit_queue(original, requested_cursor, admission, |(_, item)| item)
 }
 
-pub(crate) fn daemon_admits(item: &QueueItem, admission: DaemonAdmission) -> bool {
+pub(crate) fn daemon_admits(item: &QueueItem, admission: &DaemonAdmission) -> bool {
     let services = admission.services;
     if item.is_emby() && !services.emby {
         return false;
@@ -293,53 +299,70 @@ pub(crate) fn daemon_admits(item: &QueueItem, admission: DaemonAdmission) -> boo
             // Audiobookshelf has its own input below, which decides whether
             // the Owner holds a runtime for it.
             mbv_queue::ServiceKind::Audiobookshelf => true,
-            // A Filesystem item is admitted by its play target (design D6),
-            // which lands with task 4.1; until then no Owner admits one.
-            mbv_queue::ServiceKind::Filesystem => false,
+            // A Filesystem track is admitted by where this Owner can play it
+            // from (design D6 of `add-filesystem-service`).
+            mbv_queue::ServiceKind::Filesystem => plays_filesystem(item, admission),
         },
         services.audiobookshelf,
     )
 }
 
-/// Returns a rejection reason when `items` contains an item of a Service kind
-/// the Owner holds no capability for (design D3 step 4 of
-/// `mbvd-queue-credentials`, design D4 of `mbvd-emby-stored-setup`): Emby by
-/// the runtime it runs, Audiobookshelf and Subsonic by a Queue credential. A
-/// Service item is never dropped silently. The `Local` role keeps its own
-/// rule: it admits an item by the runtimes it installed, so an item without a
-/// Queue credential is not its rejection.
-pub(crate) fn missing_service_reason<'a>(
-    role: crate::DaemonRole,
-    services: OwnerServices,
-    items: impl IntoIterator<Item = &'a QueueItem>,
-) -> Option<String> {
-    if role != crate::DaemonRole::Packaged {
-        return None;
-    }
-    items
-        .into_iter()
-        .filter_map(QueueItem::service_kind)
-        .find(|kind| !service_held(services, *kind))
-        .map(missing_service_item_reason)
+/// Whether this Owner can play `item` from where design D6 of
+/// `add-filesystem-service` resolves it: the file on this machine, or the share
+/// the machine that holds it serves.
+fn plays_filesystem(item: &QueueItem, admission: &DaemonAdmission) -> bool {
+    let QueueItem::Filesystem(track) = item else {
+        return false;
+    };
+    play_target(track, &admission.this_machine).is_some()
 }
 
-/// Whether the Owner holds the capability of the Service `kind` names.
-fn service_held(services: OwnerServices, kind: mbv_queue::ServiceKind) -> bool {
+/// Returns a rejection reason when `items` contains an item the Owner cannot
+/// serve (design D3 step 4 of `mbvd-queue-credentials`, design D4 of
+/// `mbvd-emby-stored-setup`, design D6 of `add-filesystem-service`): Emby by
+/// the runtime it runs, Audiobookshelf and Subsonic by a Queue credential, a
+/// Filesystem track by where its owner can play it from. A Service item is
+/// never dropped silently. The `Local` role keeps its own rule for the
+/// credential kinds: it admits an item by the runtimes it installed, so an item
+/// without a Queue credential is not its rejection. A Filesystem track needs no
+/// credential, so every role rejects one it cannot play.
+pub(crate) fn missing_service_reason<'a>(
+    role: crate::DaemonRole,
+    admission: &DaemonAdmission,
+    items: impl IntoIterator<Item = &'a QueueItem>,
+) -> Option<String> {
+    items.into_iter().find_map(|item| {
+        let kind = item.service_kind()?;
+        (!service_held(role, admission, item, kind)).then(|| missing_service_item_reason(kind))
+    })
+}
+
+/// Whether the Owner holds the capability the Service `kind` of `item` names.
+fn service_held(
+    role: crate::DaemonRole,
+    admission: &DaemonAdmission,
+    item: &QueueItem,
+    kind: mbv_queue::ServiceKind,
+) -> bool {
     match kind {
-        mbv_queue::ServiceKind::Emby => services.emby,
-        mbv_queue::ServiceKind::Audiobookshelf => services.audiobookshelf,
-        mbv_queue::ServiceKind::Subsonic => services.subsonic,
-        // A packaged Owner can serve a Filesystem track only through a share
-        // it can read (design D6), which lands with task 4.1; until then it
-        // holds no capability for the kind.
-        mbv_queue::ServiceKind::Filesystem => false,
+        // A Filesystem track needs no credential: it is held only by where the
+        // track plays from, for every role (design D6).
+        mbv_queue::ServiceKind::Filesystem => plays_filesystem(item, admission),
+        // The other kinds are packaged `mbvd`'s rule; the `Local` role admits an
+        // item by the runtimes it installed.
+        _ if role != crate::DaemonRole::Packaged => true,
+        mbv_queue::ServiceKind::Emby => admission.services.emby,
+        mbv_queue::ServiceKind::Audiobookshelf => admission.services.audiobookshelf,
+        mbv_queue::ServiceKind::Subsonic => admission.services.subsonic,
     }
 }
 
 /// The reason a queue edit is rejected because it adds an item of `kind` the
 /// Owner cannot serve: Audiobookshelf and Subsonic need the Queue credential
-/// the edit must carry, Emby the runtime its stored setup installs. The reason
-/// names the kind and no secret (design D9 of `mbvd-queue-credentials`).
+/// the edit must carry, Emby the runtime its stored setup installs, and a
+/// Filesystem track a path the Owner can play from. The reason names the kind
+/// and no secret (design D9 of `mbvd-queue-credentials`, design D6 of
+/// `add-filesystem-service`).
 fn missing_service_item_reason(kind: mbv_queue::ServiceKind) -> String {
     match kind {
         mbv_queue::ServiceKind::Emby => {
@@ -350,9 +373,6 @@ fn missing_service_item_reason(kind: mbv_queue::ServiceKind) -> String {
             kind.display_name(),
             kind.display_name()
         ),
-        // The design D6 reason names the play target the Owner cannot
-        // resolve; until that rule exists (task 4.1), the reason says the
-        // Owner serves no Filesystem track.
         mbv_queue::ServiceKind::Filesystem => {
             "no Filesystem source; an edit that adds a Filesystem item needs a track this owner can read"
                 .to_string()
