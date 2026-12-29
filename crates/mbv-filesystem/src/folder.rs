@@ -22,17 +22,29 @@ pub struct Entry {
 /// Names that start with a dot are skipped. Symlinks are followed, so a
 /// symlinked folder reports `is_dir`, and a symlink that does not resolve
 /// reports a plain entry. The read never recurses, so a symlink loop cannot
-/// hang it.
+/// hang it. One entry that cannot be read is logged and left out.
 ///
 /// # Errors
 ///
 /// [`FilesystemError::NotFound`], [`FilesystemError::PermissionDenied`],
 /// [`FilesystemError::NotADirectory`], or [`FilesystemError::Io`] carrying the
-/// kind the operating system returned.
+/// kind the operating system returned, from opening `path` itself.
 pub fn list_folder(path: &Path) -> Result<Vec<Entry>, FilesystemError> {
     let mut entries = Vec::new();
     for entry in fs::read_dir(path)? {
-        let entry = entry?;
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                tracing::warn!(
+                    name: "filesystem.folder.entry.read_failed",
+                    target: "filesystem",
+                    dir = %path.display(),
+                    error = %error,
+                    "reading one directory entry failed; leaving it out"
+                );
+                continue;
+            }
+        };
         let name = entry.file_name();
         if name.to_string_lossy().starts_with('.') {
             continue;

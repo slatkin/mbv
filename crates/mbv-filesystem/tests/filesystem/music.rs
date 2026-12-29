@@ -1,7 +1,10 @@
 //! The folder view's mapping: the group rows, the album rows, and the track
 //! rows with their disc folders and their order.
 
+use std::ffi::OsStr;
 use std::fs;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use lofty::tag::Accessor;
@@ -37,6 +40,12 @@ fn unnumbered(dir: &Path, file_name: &str) {
 fn track_path(dir: &Path, file_name: &str) -> PathBuf {
     fs::create_dir_all(dir).expect("create the track's folder");
     dir.join(file_name)
+}
+
+/// Set `path`'s permissions to `mode`, so a test can make a folder unreadable
+/// and put the mode back.
+fn set_mode(path: &Path, mode: u32) {
+    fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("set the folder's mode");
 }
 
 /// The ids of the rows, in the order the read answers them.
@@ -97,6 +106,28 @@ fn the_group_shape_names_a_folder_with_a_sub_folder_as_a_group() {
     );
 }
 
+/// A group folder that cannot be read is left out, and the other groups stay.
+#[test]
+fn an_unreadable_group_folder_is_left_out_and_the_other_groups_stay() {
+    let root = scratch::dir("an_unreadable_group_folder_is_left_out_and_the_other_groups_stay");
+    numbered(&root.join("ABBA").join("Arrival"), "01.wav", "Arrival", 1);
+    numbered(&root.join("Quiet").join("Album"), "01.wav", "Album", 1);
+    let quiet = root.join("Quiet");
+    set_mode(&quiet, 0o000);
+
+    let groups = music_groups(&root, &grouped_levels());
+
+    set_mode(&quiet, 0o755);
+    assert_eq!(
+        groups,
+        Ok(vec![MusicGroup {
+            id: String::from("ABBA"),
+            name: String::from("ABBA"),
+            child_count: Some(1),
+        }])
+    );
+}
+
 /// A group's sub-folders are its albums, whose ids are their paths relative to
 /// the library root and whose rows carry no artist, no year, and no cover id.
 #[test]
@@ -121,12 +152,48 @@ fn a_groups_sub_folders_are_its_albums_under_their_relative_path() {
     assert_eq!(first.cover_id, None);
 }
 
-/// An album folder's immediate sub-folders are its discs: the album lists the
-/// tracks of every disc folder, each disc taking the position of its folder
-/// because the stored files carry no disc tag.
+/// An id is text, so a group, an album, or a track whose name is not valid
+/// UTF-8 has no row, and the rows around it stay.
 #[test]
-fn a_multi_disc_album_lists_every_disc_folder_in_order() {
-    let root = scratch::dir("a_multi_disc_album_lists_every_disc_folder_in_order");
+fn a_name_that_is_not_utf8_has_no_row() {
+    let root = scratch::dir("a_name_that_is_not_utf8_has_no_row");
+    let group = root.join("ABBA");
+    let album = group.join("Arrival");
+    numbered(&album, "01.wav", "Arrival", 1);
+    fs::write(album.join(OsStr::from_bytes(b"02\xff.wav")), b"")
+        .expect("write the track whose name is not UTF-8");
+    fs::create_dir(group.join(OsStr::from_bytes(b"B\xffd")))
+        .expect("create the album whose name is not UTF-8");
+    fs::create_dir_all(root.join(OsStr::from_bytes(b"G\xffp")).join("Album"))
+        .expect("create the group whose name is not UTF-8");
+
+    let groups = music_groups(&root, &grouped_levels()).expect("list the groups");
+    assert_eq!(
+        groups
+            .iter()
+            .map(|group| group.id.as_str())
+            .collect::<Vec<_>>(),
+        ["ABBA"]
+    );
+    let albums = music_albums(&root, &group).expect("list the group's albums");
+    assert_eq!(
+        albums
+            .iter()
+            .map(|album| album.id.as_str())
+            .collect::<Vec<_>>(),
+        ["ABBA/Arrival"]
+    );
+    let tracks = album_tracks(&root, &album).expect("list the album's tracks");
+    assert_eq!(ids(&tracks), ["ABBA/Arrival/01.wav"]);
+}
+
+/// An album folder's immediate sub-folders are its discs: the album lists the
+/// tracks of every readable disc folder, each disc taking the position of its
+/// folder because the stored files carry no disc tag. A disc folder that cannot
+/// be read is left out.
+#[test]
+fn a_multi_disc_album_lists_every_readable_disc_folder_in_order() {
+    let root = scratch::dir("a_multi_disc_album_lists_every_readable_disc_folder_in_order");
     let album = root.join("Arrival");
     numbered(&album.join("CD1"), "02 Waterloo.wav", "Waterloo", 2);
     numbered(&album.join("CD1"), "01 Arrival.wav", "Arrival", 1);
@@ -137,8 +204,14 @@ fn a_multi_disc_album_lists_every_disc_folder_in_order() {
         "Dancing Queen",
         2,
     );
+    numbered(&album.join("CD3"), "01 Voulez-Vous.wav", "Voulez-Vous", 1);
+    let quiet = album.join("CD3");
+    set_mode(&quiet, 0o000);
 
-    let tracks = album_tracks(&root, &album).expect("list the album's tracks");
+    let tracks = album_tracks(&root, &album);
+
+    set_mode(&quiet, 0o755);
+    let tracks = tracks.expect("list the album's tracks");
     assert_eq!(
         ids(&tracks),
         [

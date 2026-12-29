@@ -8,9 +8,9 @@
 //! is an audio file of an album folder (spec `filesystem-music-library`,
 //! *Albums, groups, and tracks come from folders*). Every id is the row's path
 //! relative to the library root with `/` between its components, so a Filesystem
-//! id never takes the shape of a Service's own ids (design D1).
+//! id never takes the shape of a Service's own ids (design D1). An id is text,
+//! so an entry whose name is not valid UTF-8 has no row.
 
-use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
 use mbv_music_model::{MusicAlbum, MusicGroup, MusicTrack};
@@ -33,22 +33,40 @@ use crate::track::read_track;
 /// At the group level a folder that holds no sub-folder is not a group: it has
 /// no album to open, so it is left out.
 ///
+/// A group folder that cannot be read is logged and left out, so one unreadable
+/// folder does not fail the listing of the others.
+///
 /// # Errors
 ///
-/// [`FilesystemError`] from reading the library folder or one of its folders.
+/// [`FilesystemError`] from reading the library folder itself.
 pub fn music_groups(root: &Path, levels: &[String]) -> Result<Vec<MusicGroup>, FilesystemError> {
     if is_album_only(levels) {
         return Ok(Vec::new());
     }
     let mut groups = Vec::new();
     for entry in sub_folders(root)? {
-        let albums = sub_folders(&entry.path)?;
+        let Some((id, name)) = text_entry(root, &entry) else {
+            continue;
+        };
+        let albums = match sub_folders(&entry.path) {
+            Ok(albums) => albums,
+            Err(error) => {
+                tracing::warn!(
+                    name: "filesystem.music.group.read_failed",
+                    target: "filesystem",
+                    path = %entry.path.display(),
+                    error = %error,
+                    "reading a group's folders failed; leaving the group out"
+                );
+                continue;
+            }
+        };
         if albums.is_empty() {
             continue;
         }
         groups.push(MusicGroup {
-            id: id(root, &entry.path),
-            name: entry.name.to_string_lossy().into_owned(),
+            id,
+            name,
             child_count: Some(count(albums.len())),
         });
     }
@@ -69,9 +87,10 @@ pub fn music_groups(root: &Path, levels: &[String]) -> Result<Vec<MusicGroup>, F
 pub fn music_albums(root: &Path, dir: &Path) -> Result<Vec<MusicAlbum>, FilesystemError> {
     let albums = sub_folders(dir)?
         .into_iter()
-        .map(|entry| MusicAlbum {
-            id: id(root, &entry.path),
-            name: entry.name.to_string_lossy().into_owned(),
+        .filter_map(|entry| text_entry(root, &entry))
+        .map(|(id, name)| MusicAlbum {
+            id,
+            name,
             artist: String::new(),
             artist_refs: Vec::new(),
             year: 0,
@@ -91,33 +110,63 @@ pub fn music_albums(root: &Path, dir: &Path) -> Result<Vec<MusicAlbum>, Filesyst
 /// number follow the numbered tracks of their disc, in file name order (spec
 /// *Track facts come from the file tags*).
 ///
+/// A disc folder that cannot be read is logged and its tracks left out, so one
+/// unreadable disc does not discard the other discs.
+///
 /// # Errors
 ///
-/// [`FilesystemError`] from reading `album` or one of its disc folders.
+/// [`FilesystemError`] from reading `album` itself.
 pub fn album_tracks(root: &Path, album: &Path) -> Result<Vec<MusicTrack>, FilesystemError> {
-    let album_id = id(root, album);
-    let folders = std::iter::once(album.to_path_buf())
-        .chain(sub_folders(album)?.into_iter().map(|entry| entry.path));
+    let Some(album_id) = id(root, album) else {
+        log_not_text(album);
+        return Ok(Vec::new());
+    };
     let mut rows = Vec::new();
-    for (position, folder) in folders.enumerate() {
-        for entry in audio_files(&folder)? {
-            rows.push(row(root, &album_id, count(position), entry));
+    push_rows(&mut rows, root, &album_id, 0, audio_files(album)?);
+    for (position, disc) in sub_folders(album)?.into_iter().enumerate() {
+        let folder_disc = count(position.saturating_add(1));
+        match audio_files(&disc.path) {
+            Ok(files) => push_rows(&mut rows, root, &album_id, folder_disc, files),
+            Err(error) => tracing::warn!(
+                name: "filesystem.music.disc.read_failed",
+                target: "filesystem",
+                path = %disc.path.display(),
+                error = %error,
+                "reading a disc folder failed; leaving its tracks out"
+            ),
         }
     }
     rows.sort_by(|left, right| left.key().cmp(&right.key()));
     Ok(rows.into_iter().map(|row| row.track).collect())
 }
 
+/// Push the track rows of the audio files `files`, whose disc is `folder_disc`
+/// when a file's tags name none.
+fn push_rows(
+    rows: &mut Vec<Row>,
+    root: &Path,
+    album_id: &str,
+    folder_disc: u32,
+    files: Vec<Entry>,
+) {
+    rows.extend(
+        files
+            .into_iter()
+            .filter_map(|entry| row(root, album_id, folder_disc, &entry)),
+    );
+}
+
 /// The track row of one audio file of `folder`, whose disc is `folder_disc`
-/// when the file's tags name none.
-fn row(root: &Path, album_id: &str, folder_disc: u32, entry: Entry) -> Row {
+/// when the file's tags name none, or `None` when the file has no text id.
+fn row(root: &Path, album_id: &str, folder_disc: u32, entry: &Entry) -> Option<Row> {
+    let (id, name) = text_entry(root, entry)?;
     let facts = read_track(&entry.path);
     let number = facts.track;
-    Row {
+    Some(Row {
         unnumbered: number.is_none(),
-        name: entry.name,
+        name,
         track: MusicTrack {
-            id: id(root, &entry.path),
+            id,
             title: facts.title,
             album_id: album_id.to_owned(),
             disc: facts.disc.unwrap_or(folder_disc),
@@ -125,7 +174,7 @@ fn row(root: &Path, album_id: &str, folder_disc: u32, entry: Entry) -> Row {
             duration_secs: facts.duration.map_or(0, |duration| duration.as_secs()),
             artist: facts.artist.unwrap_or_default(),
         },
-    }
+    })
 }
 
 /// One track row, with the parts its album sorts it by.
@@ -134,7 +183,7 @@ struct Row {
     /// numbered rows of its disc.
     unnumbered: bool,
     /// The file name, the order of the unnumbered rows of one disc.
-    name: OsString,
+    name: String,
     /// The row itself.
     track: MusicTrack,
 }
@@ -142,12 +191,12 @@ struct Row {
 impl Row {
     /// The order of an album's rows: disc, then the numbered rows before the
     /// unnumbered ones, then the track number, then the file name.
-    fn key(&self) -> (u32, bool, u32, &OsStr) {
+    fn key(&self) -> (u32, bool, u32, &str) {
         (
             self.track.disc,
             self.unnumbered,
             self.track.number,
-            &self.name,
+            self.name.as_str(),
         )
     }
 }
@@ -179,14 +228,36 @@ fn is_album_only(levels: &[String]) -> bool {
 }
 
 /// The id of `path`: its text relative to the library root, with `/` between
-/// the components. A path outside the root answers its own text.
-fn id(root: &Path, path: &Path) -> String {
+/// the components, or `None` when a component is not valid UTF-8. A path
+/// outside the root answers its own text.
+fn id(root: &Path, path: &Path) -> Option<String> {
     path.strip_prefix(root)
         .unwrap_or(path)
         .components()
-        .map(|component| component.as_os_str().to_string_lossy().into_owned())
-        .collect::<Vec<String>>()
-        .join("/")
+        .map(|component| component.as_os_str().to_str().map(ToOwned::to_owned))
+        .collect::<Option<Vec<String>>>()
+        .map(|components| components.join("/"))
+}
+
+/// The id and name of `entry`, or `None` when a name on its path is not valid
+/// UTF-8: an id is text (design D1), so the entry has no row.
+fn text_entry(root: &Path, entry: &Entry) -> Option<(String, String)> {
+    if let (Some(id), Some(name)) = (id(root, &entry.path), entry.name.to_str()) {
+        Some((id, name.to_owned()))
+    } else {
+        log_not_text(&entry.path);
+        None
+    }
+}
+
+/// Log one entry that is left out because its name is not valid UTF-8.
+fn log_not_text(path: &Path) {
+    tracing::warn!(
+        name: "filesystem.music.name_not_utf8",
+        target: "filesystem",
+        path = %path.display(),
+        "a name is not valid UTF-8; leaving the entry out"
+    );
 }
 
 /// One count as a row's `u32`, saturating where a folder holds more than one.
