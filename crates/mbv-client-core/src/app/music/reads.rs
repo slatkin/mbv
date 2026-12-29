@@ -30,6 +30,24 @@ impl App {
         }
     }
 
+    /// The album `album`'s cover on this machine (change
+    /// `add-filesystem-service`, design D4): the folder image the level fill
+    /// resolved, the picture its first track carries, or nothing while the album
+    /// records its miss. The read is the cache's alone, so the row and the Hero
+    /// paint from it and no folder is read on the core thread.
+    #[must_use]
+    pub fn filesystem_album_cover(&self, album: &str) -> Option<&mbv_filesystem::Cover> {
+        self.filesystem_music.cover(album)
+    }
+
+    /// This machine's Filesystem label (change `add-filesystem-service`, design
+    /// D4, D5): the `origin` a queue item of this machine carries, and the label
+    /// a row's art compares it with.
+    #[must_use]
+    pub fn filesystem_origin(&self) -> &'static str {
+        crate::app::music::filesystem::this_machine()
+    }
+
     /// The tracks of the album a `MusicKey` addresses, as its Service cached
     /// them. Emby maps the cached `EmbyItem` track list of the open album; an
     /// album whose list has not landed answers no tracks.
@@ -171,7 +189,7 @@ impl App {
         let Some(index) = self.filesystem_music_folder_index_of(&library.library_id) else {
             return Vec::new();
         };
-        if self.filesystem_album_only() {
+        if self.filesystem_album_only_for(&library.library_id) {
             let Some(path) = self.filesystem_music_folder_path(index) else {
                 return Vec::new();
             };

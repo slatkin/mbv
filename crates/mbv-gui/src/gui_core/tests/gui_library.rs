@@ -32,6 +32,7 @@ mod artist_page;
 mod audiobooks_podcasts_feeds_resolve;
 mod branch_facts;
 mod destinations;
+mod filesystem_music;
 mod find_in_library;
 mod home_emby_resolve;
 mod icons;

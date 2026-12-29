@@ -80,10 +80,42 @@ pub(in crate::app) fn fetch_image_bytes(
         // The request's `item_id` is the resolved cover URL (design D4): the
         // feed already made it absolute against the entry's own URL.
         ImageSource::Opds => fetch_opds_image(&cache_key, opds_client, &item_id),
+        // Both Filesystem arms read the disk on this worker, never on the core
+        // thread (`add-filesystem-service`, design D4).
+        ImageSource::File { path } => fetch_filesystem_file(&cache_key, &path),
+        ImageSource::EmbeddedPicture { track } => fetch_filesystem_picture(&cache_key, &track),
         ImageSource::Emby => fetch_emby_image(
             &cache_key, &item_id, &series_id, &types, &rendition, emby_url, token,
         ),
     }
+}
+
+/// An album folder's cover image (change `add-filesystem-service`, design D4):
+/// the file's own bytes, read whole, so the shared decode and resize path
+/// settles the size the rendition asks for.
+fn fetch_filesystem_file(cache_key: &str, path: &str) -> FetchedBytes {
+    if let Some(cached) = mbv_config::read_image_disk_cache(cache_key) {
+        return FetchedBytes::Bytes(cached);
+    }
+    let Ok(bytes) = std::fs::read(path) else {
+        return FetchedBytes::Missing;
+    };
+    mbv_config::write_image_disk_cache(cache_key, &bytes);
+    FetchedBytes::Bytes(bytes)
+}
+
+/// The picture embedded in a track's tags (change `add-filesystem-service`,
+/// design D4): `mbv-filesystem` takes the `CoverFront` picture first and the
+/// first picture otherwise, so this loader never picks one itself.
+fn fetch_filesystem_picture(cache_key: &str, track: &str) -> FetchedBytes {
+    if let Some(cached) = mbv_config::read_image_disk_cache(cache_key) {
+        return FetchedBytes::Bytes(cached);
+    }
+    let Some(bytes) = mbv_filesystem::embedded_picture(std::path::Path::new(track)) else {
+        return FetchedBytes::Missing;
+    };
+    mbv_config::write_image_disk_cache(cache_key, &bytes);
+    FetchedBytes::Bytes(bytes)
 }
 
 /// An OPDS cover is the feed's own `cover_href`, fetched with the committed

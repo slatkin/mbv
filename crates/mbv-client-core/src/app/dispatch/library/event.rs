@@ -108,8 +108,10 @@ impl App {
                 generation,
                 artists,
                 track_counts,
+                covers,
             } => {
                 self.store_music_track_counts(level.service, generation, track_counts);
+                self.store_music_covers(level.service, generation, covers);
                 self.handle_album_artist_level_fetched(level, generation, artists);
             }
             MusicEvent::ArtistItemIdsFetched { artist_items } => {

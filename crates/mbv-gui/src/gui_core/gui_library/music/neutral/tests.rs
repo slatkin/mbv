@@ -8,7 +8,7 @@
 
 use super::tree::list_rows;
 use crate::bridge::frame::list::GuiRowActionId;
-use crate::bridge::frame::list::{GuiListRowFrame, GuiRowKey, GuiRowRole};
+use crate::bridge::frame::list::{GuiListHeadingFrame, GuiListRowFrame, GuiRowKey, GuiRowRole};
 use crate::gui_core::{
     GuiMusicAlbum, GuiMusicArtist, GuiMusicCollection, GuiMusicProjection, GuiMusicTrack,
     GuiRowArt, GuiRowMediaKind, MusicDestination,
@@ -90,6 +90,7 @@ fn album_of(
         tracks_landed: true,
         total: None,
         track_count,
+        art: None,
     }
 }
 
@@ -447,5 +448,19 @@ fn the_header_carries_no_choice_and_names_the_destination() {
             .map(|filter| filter.placeholder.as_str()),
         Some("Filter Jazz"),
         "the placeholder names the destination the filter narrows"
+    );
+}
+
+/// Contract (spec `filesystem-music-library`, *The list header names a
+/// Filesystem destination with text*): a Filesystem destination's header shows
+/// its name as text and carries no Service mark.
+#[test]
+fn a_filesystem_header_titles_the_destination() {
+    let header = super::list_header(ServiceKind::Filesystem, Some("music"));
+
+    assert_eq!(
+        header.heading,
+        GuiListHeadingFrame::Title("music".to_owned()),
+        "the destination's name titles the header with no Service mark"
     );
 }

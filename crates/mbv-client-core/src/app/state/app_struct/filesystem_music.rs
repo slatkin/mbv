@@ -31,6 +31,13 @@ pub(in crate::app) struct FilesystemMusic {
     /// Each album's track count, keyed by the album folder's absolute path: the
     /// level fill reads every album folder, and folder view reports no count.
     track_counts: std::collections::HashMap<String, u32>,
+    /// Each album's cover, keyed by the album folder's absolute path (change
+    /// `add-filesystem-service`, task 8.4). An album with no cover holds `None`,
+    /// which records the miss: the row and the Hero paint the placeholder and
+    /// read no folder again until the album's list is reloaded. The level fill
+    /// resolves it off the core thread, because the folder and image reads never
+    /// run there.
+    covers: std::collections::HashMap<String, Option<mbv_filesystem::Cover>>,
     /// Album folders whose track read is in flight, so a per-frame load starts
     /// no second read of the same folder.
     loading: std::collections::HashSet<String>,
@@ -52,6 +59,7 @@ impl FilesystemMusic {
             groups: std::collections::HashMap::new(),
             albums: IndexMap::new(),
             track_counts: std::collections::HashMap::new(),
+            covers: std::collections::HashMap::new(),
             loading: std::collections::HashSet::new(),
             groups_loading: std::collections::HashSet::new(),
             groups_failed: std::collections::HashSet::new(),
@@ -130,6 +138,23 @@ impl FilesystemMusic {
         self.track_counts.extend(counts);
     }
 
+    /// `album`'s cover, while the last read of the album recorded one: the row
+    /// and the Hero read it here, so neither touches the disk. An album with no
+    /// cover records the miss, which answers `None` as an unread album does.
+    #[must_use]
+    pub(in crate::app) fn cover(&self, album: &str) -> Option<&mbv_filesystem::Cover> {
+        self.covers.get(album).and_then(Option::as_ref)
+    }
+
+    /// Take the `(album path, cover)` rows one level fill read: an album with no
+    /// cover stores its miss, so no later frame reads the folder again.
+    pub(in crate::app) fn store_covers(
+        &mut self,
+        covers: Vec<(String, Option<mbv_filesystem::Cover>)>,
+    ) {
+        self.covers.extend(covers);
+    }
+
     /// `album`'s track rows, while the cache holds them.
     #[must_use]
     pub(in crate::app) fn album_tracks(&self, album: &str) -> Option<&[MusicTrack]> {
@@ -165,6 +190,7 @@ impl FilesystemMusic {
         self.groups.clear();
         self.albums.clear();
         self.track_counts.clear();
+        self.covers.clear();
         self.loading.clear();
         self.groups_loading.clear();
         self.groups_failed.clear();
@@ -178,6 +204,7 @@ impl std::fmt::Debug for FilesystemMusic {
             .field("groups", &self.groups)
             .field("albums", &self.albums)
             .field("track_counts", &self.track_counts)
+            .field("covers", &self.covers)
             .field("loading", &self.loading)
             .field("groups_loading", &self.groups_loading)
             .field("groups_failed", &self.groups_failed)

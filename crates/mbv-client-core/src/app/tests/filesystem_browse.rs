@@ -58,6 +58,7 @@ fn a_failed_refresh_keeps_the_held_track_rows() {
             }
             Err(FilesystemError::NotFound)
         }),
+        covers: Arc::new(|_album: &Path, _first_track: Option<&Path>| None),
     });
     let album = format!("{ROOT}/First Album");
     let key = MusicKey {

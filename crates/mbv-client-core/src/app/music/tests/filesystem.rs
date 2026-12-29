@@ -58,6 +58,7 @@ fn reads(
             }
             Ok(tracks.clone())
         }),
+        covers: Arc::new(|_album: &Path, _first_track: Option<&Path>| None),
     }
 }
 
@@ -76,7 +77,7 @@ fn an_album_takes_the_artist_four_of_its_five_tracks_name() {
     ];
     let reads = reads(vec![album_row("First Album")], tracks, None);
 
-    let (artists, counts) = filesystem_level_artists(&reads, Path::new(ROOT), ROOT);
+    let (artists, counts, _) = filesystem_level_artists(&reads, Path::new(ROOT), ROOT);
 
     assert_eq!(
         artists,
@@ -103,7 +104,7 @@ fn a_failed_album_read_keeps_the_album_on_its_fallback_artist() {
         Some("Gone Album"),
     );
 
-    let (artists, counts) = filesystem_level_artists(&reads, Path::new(ROOT), ROOT);
+    let (artists, counts, _) = filesystem_level_artists(&reads, Path::new(ROOT), ROOT);
 
     assert_eq!(
         artists,

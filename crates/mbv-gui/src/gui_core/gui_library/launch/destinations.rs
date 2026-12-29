@@ -94,13 +94,15 @@ pub(crate) fn presented_destinations(app: &App) -> Vec<GuiDestinationKind> {
     );
     // The readable Filesystem folders follow the Subsonic Music folders and hold
     // the positions before the Books catalog (change `add-filesystem-service`,
-    // design D4): one destination per folder that can be read, in the order the
-    // folders were added, so a folder that cannot be read presents no tab.
-    presented.extend((0..app.filesystem_music_folder_count()).map(|index| {
-        GuiDestinationKind::Music {
-            dest: MusicDestination::filesystem(index),
-        }
-    }));
+    // design D4): one destination per folder that can be read, or one per
+    // aggregate of them, so a folder that cannot be read presents no tab.
+    presented.extend(
+        super::super::aggregate::filesystem_destinations(app)
+            .into_iter()
+            .map(|destination| GuiDestinationKind::Music {
+                dest: MusicDestination::filesystem(destination.lead),
+            }),
+    );
     // The Books catalog follows every Service library and precedes Feeds
     // (change `add-opds-ebook-reader`, design D4): it presents while the OPDS
     // Service is Ready, so a Service that has not answered presents no tab.

@@ -29,7 +29,8 @@ mod rows;
 pub(in crate::gui_core::gui_library) use self::rows::{
     ARTIST_NAME_ROW_ID_PREFIX, artist_id_row_source, artist_row_source, catalog_book_row_source,
     catalog_show_row_source, emby_media_kind, emby_row_source, episode_row_source, feed_media_kind,
-    feed_row_source, opds_cover_row_source, queue_item_media_kind, subsonic_cover_id_row_source,
+    feed_row_source, filesystem_cover_id_row_source, filesystem_cover_rows_in_view_id,
+    opds_cover_row_source, queue_item_media_kind, subsonic_cover_id_row_source,
     subsonic_cover_rows_in_view_id, upcoming_row_source,
 };
 pub use self::rows::{GuiRowArt, GuiRowMediaKind, GuiRowSource, artist_rows_in_view_id};
@@ -243,8 +244,10 @@ pub(in crate::gui_core::gui_library) fn library_artwork(
     if !app.image_cache().protocol_enabled() {
         return GuiLibraryArtwork::Placeholder;
     }
-    if dest.service == ServiceKind::Subsonic {
-        return subsonic_album_art(app, dest, album);
+    match dest.service {
+        ServiceKind::Subsonic => return subsonic_album_art(app, dest, album),
+        ServiceKind::Filesystem => return filesystem_album_art(app, album),
+        ServiceKind::Emby | ServiceKind::Audiobookshelf => {}
     }
     let Some((cache_key, item_id, series_id, image_types)) =
         music_album_source(album, dest.service).and_then(emby_fetch_parts)
@@ -277,6 +280,24 @@ fn subsonic_album_art(
     else {
         return GuiLibraryArtwork::Placeholder;
     };
+    resolve_gui_art(app, &cache_key)
+}
+
+/// The Filesystem album's Hero artwork (change `add-filesystem-service`, design
+/// D4): the cover the album's last read resolved — its folder's image, else its
+/// first track's embedded picture — fetched at the Hero size. An album with no
+/// cover, and one whose list has not been read yet, paint the placeholder and
+/// fetch nothing; a recorded miss stays a miss until the list reloads.
+fn filesystem_album_art(app: &mut App, album: &MusicAlbum) -> GuiLibraryArtwork {
+    let rendition = mbv_images::ImageRendition::Hero;
+    let Some(req) = app
+        .filesystem_album_cover(&album.id)
+        .and_then(|cover| app.filesystem_cover_request(cover, &rendition))
+    else {
+        return GuiLibraryArtwork::Placeholder;
+    };
+    let cache_key = req.cache_key.clone();
+    app.fetch_sized_image(req);
     resolve_gui_art(app, &cache_key)
 }
 

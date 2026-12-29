@@ -5,6 +5,7 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use lofty::file::TaggedFileExt;
+use lofty::picture::PictureType;
 
 use crate::list_folder;
 
@@ -21,6 +22,17 @@ pub enum Cover {
     File(PathBuf),
     /// The picture embedded in the album's first track.
     Embedded(PathBuf),
+}
+
+impl Cover {
+    /// The path the loader reads: the image file, or the track whose tags carry
+    /// the picture. The cache key is built from it.
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        match self {
+            Self::File(path) | Self::Embedded(path) => path,
+        }
+    }
 }
 
 /// The cover image of an album folder, or the picture in its first track.
@@ -69,4 +81,24 @@ fn embedded_cover(track: &Path) -> Option<Cover> {
         return None;
     }
     Some(Cover::Embedded(track.to_path_buf()))
+}
+
+/// The bytes of the picture embedded in `track`'s tags: the `CoverFront`
+/// picture first, then the tag's first picture.
+///
+/// [`Cover::Embedded`] carries the track's path alone, so the picture the loader
+/// takes is chosen here, once: a track that tags a back cover before its front
+/// cover still answers its front cover, and a track with no front cover answers
+/// whatever picture it holds. A read failure and a tag with no picture answer
+/// `None`.
+#[must_use]
+pub fn embedded_picture(track: &Path) -> Option<Vec<u8>> {
+    let tagged = lofty::read_from_path(track).ok()?;
+    let tag = tagged.primary_tag().or_else(|| tagged.first_tag())?;
+    let pictures = tag.pictures();
+    let picture = pictures
+        .iter()
+        .find(|picture| picture.pic_type() == PictureType::CoverFront)
+        .or_else(|| pictures.first())?;
+    Some(picture.data().to_vec())
 }

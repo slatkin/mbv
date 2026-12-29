@@ -88,3 +88,13 @@ pub(in crate::app) fn album_tracks(
         })
         .collect())
 }
+
+/// This machine's Filesystem label (change `add-filesystem-service`, design D4,
+/// D5), read once per process: every Filesystem queue item carries the origin
+/// that minted it, and the row art compares an item's origin with this label on
+/// each paint, so the machine-id read must not run there.
+#[must_use]
+pub fn this_machine() -> &'static str {
+    static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ID.get_or_init(|| mbv_filesystem::this_machine().as_str().to_owned())
+}

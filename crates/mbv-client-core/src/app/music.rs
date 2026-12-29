@@ -9,7 +9,7 @@
 //! Service added later must state what each read answers.
 
 pub(crate) mod fetch;
-mod filesystem;
+pub mod filesystem;
 mod fill;
 pub(crate) mod intents;
 mod reads;
@@ -124,7 +124,10 @@ impl App {
     /// Whether the Filesystem shape is the album-only one, `["album"]`: the
     /// folder's own sub-folders are then the albums of one implicit group,
     /// which is the library folder itself (change `add-filesystem-service`,
-    /// design D4).
+    /// design D4). Two or more readable folders with aggregation on take the
+    /// same shape, because an aggregate's members are its collections and their
+    /// own sub-folders are its albums (spec `filesystem-music-library`,
+    /// *Filesystem folders aggregate on their own*).
     ///
     /// # Panics
     ///
@@ -132,7 +135,19 @@ impl App {
     /// it already does.
     #[must_use]
     pub(in crate::app) fn filesystem_album_only(&self) -> bool {
-        matches!(self.filesystem_music_levels().as_slice(), [only] if only == "album")
+        let settings = self.config.lock().unwrap().filesystem.music.clone();
+        matches!(settings.levels.as_slice(), [only] if only == "album")
+            || (settings.aggregate_libraries && self.filesystem_music_folder_count() >= 2)
+    }
+
+    /// Whether the Filesystem folder `library_id` presents its own children as
+    /// the albums of one implicit group (change `add-filesystem-service`, design
+    /// D4): the configured album-only shape, or a Client's album-only override
+    /// of that folder. An aggregate destination's members take the override, so
+    /// their shape stays the album-only shape its collections report.
+    #[must_use]
+    pub(in crate::app) fn filesystem_album_only_for(&self, library_id: &str) -> bool {
+        self.album_only_music_libraries.contains(library_id) || self.filesystem_album_only()
     }
 
     /// Whether the Subsonic library `library_id` presents its folder's own

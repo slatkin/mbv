@@ -20,7 +20,7 @@ mod track;
 #[doc(inline)]
 pub use audio::{audio_content_type, is_audio};
 #[doc(inline)]
-pub use cover::{Cover, album_cover};
+pub use cover::{Cover, album_cover, embedded_picture};
 #[doc(inline)]
 pub use error::FilesystemError;
 #[doc(inline)]

@@ -91,6 +91,15 @@ pub(in crate::app) type FilesystemGroupsReadFn = std::sync::Arc<
         + Sync,
 >;
 
+/// The Filesystem cover read: the album folder, and the album's first track
+/// when its read found one. It answers where the album's cover is, the folder
+/// image first and the track's embedded picture otherwise.
+pub(in crate::app) type FilesystemCoverReadFn = std::sync::Arc<
+    dyn Fn(&std::path::Path, Option<&std::path::Path>) -> Option<mbv_filesystem::Cover>
+        + Send
+        + Sync,
+>;
+
 /// The Filesystem Music folder reads (change `add-filesystem-service`, design
 /// D4): the disk reads a Music destination makes, each off the core thread.
 /// Every read takes the library folder as its root, so the ids it answers stay
@@ -107,6 +116,9 @@ pub(in crate::app) struct FilesystemMusicReads {
     pub(in crate::app) albums: FilesystemFolderReadFn<mbv_music_model::MusicAlbum>,
     /// The track rows of one album folder, in disc and then track order.
     pub(in crate::app) tracks: FilesystemFolderReadFn<mbv_music_model::MusicTrack>,
+    /// One album folder's cover, resolved off the core thread with the album's
+    /// first track.
+    pub(in crate::app) covers: FilesystemCoverReadFn,
 }
 
 impl FilesystemMusicReads {
@@ -117,6 +129,7 @@ impl FilesystemMusicReads {
             groups: std::sync::Arc::new(mbv_filesystem::music_groups),
             albums: std::sync::Arc::new(mbv_filesystem::music_albums),
             tracks: std::sync::Arc::new(mbv_filesystem::album_tracks),
+            covers: std::sync::Arc::new(mbv_filesystem::album_cover),
         }
     }
 
@@ -128,6 +141,7 @@ impl FilesystemMusicReads {
             groups: std::sync::Arc::new(|_root, _levels| Ok(Vec::new())),
             albums: std::sync::Arc::new(|_root, _dir| Ok(Vec::new())),
             tracks: std::sync::Arc::new(|_root, _album| Ok(Vec::new())),
+            covers: std::sync::Arc::new(|_album, _first_track| None),
         }
     }
 }

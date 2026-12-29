@@ -69,17 +69,35 @@ impl App {
         if self.filesystem_runtime.gate.state != mbv_core::service_runtime::ServiceState::Ready {
             return;
         }
-        let album_only = self.filesystem_album_only();
         for index in 0..self.filesystem_music_folder_count() {
             let Some(library) = self.filesystem_music_library_ref(index) else {
                 continue;
             };
-            if album_only {
+            if self.filesystem_album_only_for(&library.library_id) {
                 self.enqueue_level_artist_warmup(&library, &library.library_id);
             } else {
                 self.music_fetch_groups(&library);
             }
         }
+    }
+
+    /// Store the covers one level fill resolved (change `add-filesystem-service`,
+    /// task 8.4). Only the Filesystem Service reads its albums' folder images and
+    /// embedded pictures, so only its fill carries them, and a landing the folder
+    /// list change outlived stores nothing.
+    pub(in crate::app) fn store_music_covers(
+        &mut self,
+        service: mbv_queue::ServiceKind,
+        generation: mbv_core::service_runtime::SetupGeneration,
+        covers: Vec<(String, Option<mbv_filesystem::Cover>)>,
+    ) {
+        if covers.is_empty()
+            || service != mbv_queue::ServiceKind::Filesystem
+            || !self.filesystem_runtime.accepts(generation)
+        {
+            return;
+        }
+        self.filesystem_music.store_covers(covers);
     }
 
     /// Report a folder read that stopped without answering. The state stays the

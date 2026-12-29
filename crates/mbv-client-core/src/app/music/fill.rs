@@ -99,13 +99,14 @@ impl App {
         let level_id = level.to_owned();
         let album_only = self.subsonic_album_only_for(&library.library_id);
         std::thread::spawn(move || {
-            let (artists, track_counts) =
+            let (artists, track_counts, covers) =
                 subsonic_level_artists(&client, &library, &level_id, album_only);
             let _ = tx.send(LibEvent::Music(MusicEvent::AlbumArtistLevelFetched {
                 level: level_key,
                 generation,
                 artists,
                 track_counts,
+                covers,
             }));
         });
     }
@@ -161,30 +162,42 @@ impl App {
         let root = PathBuf::from(&library.library_id);
         let level_id = level.to_owned();
         std::thread::spawn(move || {
-            let (artists, track_counts) = filesystem_level_artists(&reads, &root, &level_id);
+            let (artists, track_counts, covers) =
+                filesystem_level_artists(&reads, &root, &level_id);
             let _ = tx.send(LibEvent::Music(MusicEvent::AlbumArtistLevelFetched {
                 level: level_key,
                 generation,
                 artists,
                 track_counts,
+                covers,
             }));
         });
     }
 }
 
-/// The `(album id, resolved artist)` and `(album id, track count)` rows of one
-/// Subsonic level.
-type LevelListing = (Vec<(String, String)>, Vec<(String, u32)>);
+/// The `(album id, resolved artist)` rows, the `(album id, track count)` rows,
+/// and the `(album id, cover)` rows of one level.
+type LevelListing = (
+    Vec<(String, String)>,
+    Vec<(String, u32)>,
+    Vec<(String, Option<mbv_filesystem::Cover>)>,
+);
 
-/// The artist and the track count of each album folder of one Filesystem level
-/// (change `add-filesystem-service`, design D4): the level's album folders, read
-/// at most `MAX_LEVEL_ALBUM_LISTINGS` at a time, each album's artist voted over
-/// its first five track rows by [`mbv_music_model::majority_artist`]. An album
-/// whose read fails has no entry in either list, so it keeps the fallback artist
-/// its row already applies, and a failed read loses neither the level's other
-/// albums nor their counts. An album whose sampled tracks name no artist has no
-/// artist entry, so it falls back to its folder name, and then to
-/// `Unknown Artist`.
+/// The artist, the track count, and the cover of each album folder of one
+/// Filesystem level (change `add-filesystem-service`, design D4): the level's
+/// album folders, read at most `MAX_LEVEL_ALBUM_LISTINGS` at a time, each
+/// album's artist voted over its first five track rows by
+/// [`mbv_music_model::majority_artist`]. An album whose read fails has no entry
+/// in any list, so it keeps the fallback artist its row already applies, and a
+/// failed read loses neither the level's other albums nor their counts. An album
+/// whose sampled tracks name no artist has no artist entry, so it falls back to
+/// its folder name, and then to `Unknown Artist`.
+///
+/// The cover is the same read's answer (task 8.4): the album folder's image, or
+/// the embedded picture of the album's first track — the first row of the disc
+/// and track order the track read answers. An album with neither carries its
+/// miss, so the row and the Hero paint the placeholder and read no folder again
+/// until the list reloads.
 pub(in crate::app) fn filesystem_level_artists(
     reads: &FilesystemMusicReads,
     root: &Path,
@@ -198,15 +211,19 @@ pub(in crate::app) fn filesystem_level_artists(
         let count = u32::try_from(tracks.len()).unwrap_or(u32::MAX);
         let artist = mbv_music_model::majority_artist(tracks.iter().map(|row| row.artist.as_str()))
             .map(str::to_owned);
-        Some((album.id.clone(), artist, count))
+        let first_track = tracks.first().map(|row| Path::new(&row.id));
+        let cover = (reads.covers)(&root.join(&album.id), first_track);
+        Some((album.id.clone(), artist, count, cover))
     });
     let mut artists = Vec::new();
     let mut track_counts = Vec::new();
-    for (album_id, artist, count) in listed.into_iter().flatten() {
+    let mut covers = Vec::new();
+    for (album_id, artist, count, cover) in listed.into_iter().flatten() {
         artists.extend(artist.map(|artist| (album_id.clone(), artist)));
-        track_counts.push((album_id, count));
+        track_counts.push((album_id.clone(), count));
+        covers.push((album_id, cover));
     }
-    (artists, track_counts)
+    (artists, track_counts, covers)
 }
 
 /// The artist and the track count of each album folder of one Subsonic level
@@ -254,5 +271,5 @@ fn subsonic_level_artists(
         artists.extend(artist.map(|artist| (album_id.clone(), artist)));
         track_counts.push((album_id, count));
     }
-    (artists, track_counts)
+    (artists, track_counts, Vec::new())
 }

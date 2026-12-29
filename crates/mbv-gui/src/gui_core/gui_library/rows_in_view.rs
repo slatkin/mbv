@@ -21,8 +21,8 @@ use super::GuiRowArtScope;
 use super::artwork::{
     ARTIST_NAME_ROW_ID_PREFIX, GuiRowSource, artist_id_row_source, artist_row_source,
     audiobookshelf_updated_at_ms, catalog_book_row_source, emby_row_source, episode_row_source,
-    feed_row_source, opds_cover_row_source, queue_item_row_source, row_fetch_req,
-    subsonic_cover_id_row_source, upcoming_row_source as upcoming_source,
+    feed_row_source, filesystem_cover_id_row_source, opds_cover_row_source, queue_item_row_source,
+    row_fetch_req, subsonic_cover_id_row_source, upcoming_row_source as upcoming_source,
 };
 use super::feeds_projection::{GuiFeedEntryId, feed_entry_matches};
 use super::home::GuiHomeRowId;
@@ -369,7 +369,8 @@ fn emby_summary_row_source(app: &App, gui: &GuiClientState, row: &str) -> Option
 /// cover, a Service artist's own id, else the Emby artist item its name
 /// resolves to.
 fn music_row_source(app: &App, id: &str) -> Option<GuiRowSource> {
-    subsonic_cover_id_row_source(id)
+    filesystem_cover_id_row_source(id)
+        .or_else(|| subsonic_cover_id_row_source(id))
         .or_else(|| artist_id_row_source(id))
         .or_else(|| {
             let name = id.strip_prefix(ARTIST_NAME_ROW_ID_PREFIX)?;

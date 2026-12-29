@@ -103,6 +103,11 @@ pub struct GuiMusicAlbum {
     /// length, else the count the Service gave before that load; `None` while
     /// neither is known.
     pub track_count: Option<usize>,
+    /// The album row's thumb (change `add-filesystem-service`, design D4): the
+    /// Filesystem album's resolved cover, and nothing for a Service whose album
+    /// rows carry no art. The read is the cache's alone, so the projection
+    /// fetches nothing.
+    pub art: Option<GuiRowArt>,
 }
 
 /// One tracklist row of the album block (design D5, D7).
@@ -449,7 +454,7 @@ fn music_artists(
         };
         rows[position]
             .albums
-            .push(music_album(app, dest, album, year, name));
+            .push(music_album(app, layout, dest, album, year, name));
     }
     if dest.service == ServiceKind::Subsonic
         && let Some(library) = dest.library_ref(app)
@@ -476,6 +481,7 @@ fn music_artists(
 /// landed, and such an album paints no block.
 fn music_album(
     app: &App,
+    layout: Option<GuiListLayout>,
     dest: MusicDestination,
     album: &MusicAlbum,
     year: &str,
@@ -498,7 +504,27 @@ fn music_album(
         tracks: landed.map(gui_music_tracks),
         tracks_landed: app.music_album_landed(&key),
         track_count,
+        art: music_album_row_art(app, layout, dest.service, album),
     }
+}
+
+/// One album row's thumb (change `add-filesystem-service`, design D4): a
+/// Filesystem album shows its resolved cover, and a Service whose album rows
+/// carry no art shows none. The read is the row cache's alone, so a cached
+/// cover paints and no fetch starts here.
+fn music_album_row_art(
+    app: &App,
+    layout: Option<GuiListLayout>,
+    service: ServiceKind,
+    album: &MusicAlbum,
+) -> Option<GuiRowArt> {
+    if service != ServiceKind::Filesystem {
+        return None;
+    }
+    let source = super::artwork::GuiRowSource::Filesystem {
+        album: album.id.clone(),
+    };
+    Some(row_art(app, layout, Some(&source)))
 }
 
 /// The List layout the Music tree carries (design D10): the tree offers no

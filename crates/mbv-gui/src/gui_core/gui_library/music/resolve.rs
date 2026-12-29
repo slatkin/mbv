@@ -15,7 +15,7 @@
 //! rows resolve.
 
 use super::super::GuiLibraryCommand;
-use super::super::artwork::subsonic_cover_rows_in_view_id;
+use super::super::artwork::{filesystem_cover_rows_in_view_id, subsonic_cover_rows_in_view_id};
 use crate::bridge::frame::hero::GuiHeroActionId;
 use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
@@ -114,10 +114,10 @@ fn open_rows_in_view(projection: &GuiMusicProjection, keys: &[GuiRowKey]) -> Gui
 
 /// The rows in view the list paints (design D3): the Music scope's report,
 /// with each painted artist row's identity — the encoding the row-art fetch
-/// matches, which differs from the neutral row key the act carries. The tree's
-/// only row art is the artist row's thumb (gui-delineated-rows design D7): a
-/// nested album or track row names no thumb, and a heading names no item, so
-/// they carry no fetch.
+/// matches, which differs from the neutral row key the act carries. A track row
+/// names no thumb, and a heading names no item, so they carry no fetch. A
+/// Filesystem album row names its own album, so the cover its row paints fetches
+/// while it is in view (change `add-filesystem-service`, design D4).
 fn rows_in_view(
     core: &GuiCore,
     dest: MusicDestination,
@@ -127,7 +127,7 @@ fn rows_in_view(
     let subsonic_library_id = (dest.service == mbv_queue::ServiceKind::Subsonic)
         .then(|| dest.library_ref(core.app()).map(|lib| lib.library_id))
         .flatten();
-    let ids = keys
+    let mut ids: Vec<String> = keys
         .iter()
         .filter_map(|key| artist_row(projection, key))
         .filter_map(|artist| match subsonic_library_id.as_deref() {
@@ -139,6 +139,21 @@ fn rows_in_view(
             None => Some(artist_rows_in_view_id(&artist.artist_key)),
         })
         .collect();
+    if dest.service == mbv_queue::ServiceKind::Filesystem {
+        ids.extend(
+            keys.iter()
+                .filter_map(|key| list_row(projection, key))
+                .filter_map(|row| match row {
+                    MusicListRow::Album(album) => Some(album.album_id.clone()),
+                    MusicListRow::Artist(artist) => match artist.albums.as_slice() {
+                        [album] => Some(album.album_id.clone()),
+                        _ => None,
+                    },
+                    MusicListRow::Track { .. } => None,
+                })
+                .map(|album| filesystem_cover_rows_in_view_id(&album)),
+        );
+    }
     GuiLibraryCommand::RowsInView {
         scope: GuiRowArtScope::Music,
         ids,

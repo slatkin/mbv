@@ -83,11 +83,24 @@ fn emby_music_sources(app: &App, dest: MusicDestination) -> Vec<MusicSource> {
 }
 
 /// The Filesystem destination's collections (change `add-filesystem-service`,
-/// design D4): the folder's own group rows, which are the folder itself in the
+/// design D4): each member folder of an aggregate under the folder's own id,
+/// else the folder's own group rows, which are the folder itself in the
 /// album-only shape. A group read that has not landed yields no source, so the
-/// ensure pass starts its read first. The aggregate's members arrive with its
-/// own mapping (task 8.3).
+/// ensure pass starts its read first.
 fn filesystem_music_sources(app: &App, dest: MusicDestination) -> Vec<MusicSource> {
+    if let Some(members) = super::super::aggregate::music_aggregate_members(app, dest) {
+        return members
+            .into_iter()
+            .filter_map(|member| {
+                let library = member.library_ref(app)?;
+                Some(MusicSource {
+                    store: member,
+                    key: library.library_id.clone(),
+                    label: super::super::aggregate::filesystem_folder_label(app, member.lib_idx),
+                })
+            })
+            .collect();
+    }
     let Some(library) = dest.library_ref(app) else {
         return Vec::new();
     };

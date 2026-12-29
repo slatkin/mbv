@@ -170,6 +170,38 @@ pub fn opds_cover_cache_key(cover_href: &str) -> String {
     format!("{OPDS_CACHE_KEY_PREFIX}{:016x}", url_hash(cover_href))
 }
 
+/// Prefix of every Filesystem cover cache key, so the entries of a folder that
+/// left the configuration can be dropped together.
+pub const FILESYSTEM_CACHE_KEY_PREFIX: &str = "fs:";
+
+/// The pixel size a Filesystem cover request asks for in a `Row` rendition: the
+/// row width the other Services' square row covers ask for. The file is read
+/// whole and resized by the shared decode path, so the size separates one
+/// rendition's entry from another's.
+pub const FILESYSTEM_ROW_COVER_SIZE: u32 = 128;
+
+/// The pixel size a Filesystem cover request asks for in a `Hero` rendition.
+pub const FILESYSTEM_HERO_COVER_SIZE: u32 = 600;
+
+/// The `size` a Filesystem cover request asks for in one rendition (change
+/// `add-filesystem-service`, design D4).
+#[must_use]
+pub fn filesystem_cover_size(rendition: &ImageRendition) -> u32 {
+    match rendition {
+        ImageRendition::Row(_) => FILESYSTEM_ROW_COVER_SIZE,
+        ImageRendition::Hero => FILESYSTEM_HERO_COVER_SIZE,
+    }
+}
+
+/// Cache key for a Filesystem cover: `fs:{absolute path}:{size}` (change
+/// `add-filesystem-service`, design D4). The path is the file the loader reads —
+/// an album folder's image or the track whose tags carry the picture — so a
+/// replaced image is a new key only when its path changes.
+#[must_use]
+pub fn filesystem_cover_cache_key(path: &str, size: u32) -> String {
+    format!("{FILESYSTEM_CACHE_KEY_PREFIX}{path}:{size}")
+}
+
 /// The infix opening a Series artwork key: `{id}{SERIES_IMAGE_CACHE_KEY_INFIX}{types}`.
 /// No other cache-key namespace uses it, which is what lets the image-completion
 /// gate recognise the whole Series family from the key alone.
@@ -467,6 +499,20 @@ pub enum ImageSource {
     /// URL and the fetch rides the committed `OpdsClient`, whose credential
     /// stays in-process with it.
     Opds,
+    /// A Filesystem album folder's cover image (change
+    /// `add-filesystem-service`, design D4): the coordinator's `album_cover`
+    /// answered this path, so the loader reads the file's bytes as they are.
+    /// The read runs on the fetch's worker thread, never on the core thread.
+    File {
+        path: String,
+    },
+    /// The picture embedded in a Filesystem track's tags (change
+    /// `add-filesystem-service`, design D4): the loader opens `track` and takes
+    /// the `CoverFront` picture first and the first picture otherwise, so the
+    /// source carries the path alone and the choice stays in one place.
+    EmbeddedPicture {
+        track: String,
+    },
 }
 
 /// The word a credential renders as.
@@ -498,6 +544,11 @@ impl std::fmt::Debug for ImageSource {
                 .field("password", &REDACTED)
                 .finish_non_exhaustive(),
             Self::Opds => f.write_str("Opds"),
+            Self::File { path } => f.debug_struct("File").field("path", path).finish(),
+            Self::EmbeddedPicture { track } => f
+                .debug_struct("EmbeddedPicture")
+                .field("track", track)
+                .finish(),
         }
     }
 }

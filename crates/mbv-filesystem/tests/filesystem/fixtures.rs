@@ -19,9 +19,14 @@ pub fn tagged_wav(path: &Path, build: impl FnOnce(&mut Tag)) {
 
 /// Push a `CoverFront` PNG picture with placeholder bytes; no decoder sees them.
 pub fn cover_front_picture(tag: &mut Tag) {
+    picture(tag, PictureType::CoverFront, b"placeholder png bytes");
+}
+
+/// Push one PNG picture of `kind` carrying `bytes`.
+pub fn picture(tag: &mut Tag, kind: PictureType, bytes: &[u8]) {
     tag.push_picture(
-        Picture::unchecked(b"placeholder png bytes".to_vec())
-            .pic_type(PictureType::CoverFront)
+        Picture::unchecked(bytes.to_vec())
+            .pic_type(kind)
             .mime_type(MimeType::Png)
             .build(),
     );

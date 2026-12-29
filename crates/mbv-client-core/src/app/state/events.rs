@@ -228,6 +228,11 @@ pub enum MusicEvent {
         /// read. Only a Subsonic fill reads them: an Emby album row carries
         /// its count itself.
         track_counts: Vec<(String, u32)>,
+        /// `(album id, cover)` for each album whose folder and first track the
+        /// fill read, a miss included. Only a Filesystem fill reads them
+        /// (change `add-filesystem-service`, task 8.4), and only there does a
+        /// miss record that nothing more is read until the list reloads.
+        covers: Vec<(String, Option<mbv_filesystem::Cover>)>,
     },
     /// The Service artist item ids a level fill's tracks named for its voted
     /// artist names, as `(name, id)` pairs. They fill the Music row art map

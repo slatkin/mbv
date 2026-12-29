@@ -442,14 +442,14 @@ fn destination_label(app: &App, kind: GuiDestinationKind) -> Option<String> {
                 .into_iter()
                 .find(|destination| destination.lead == dest.lib_idx)
                 .map(|destination| destination.label),
-            // A Filesystem destination's label is the folder's own name
-            // (change `add-filesystem-service`, design D4; spec
-            // `filesystem-music-library`, *Each readable Filesystem folder is a
-            // Music destination*). The aggregate's configured name arrives with
-            // its own mapping (`add-filesystem-service` task 8.3).
-            ServiceKind::Filesystem => app
-                .filesystem_music_folder_name(dest.lib_idx)
-                .map(ToOwned::to_owned),
+            // A Filesystem destination's label is the folder's own name, or the
+            // aggregate's configured name (change `add-filesystem-service`,
+            // design D4; spec `filesystem-music-library`, *Each readable
+            // Filesystem folder is a Music destination*).
+            ServiceKind::Filesystem => super::aggregate::filesystem_destinations(app)
+                .into_iter()
+                .find(|destination| destination.lead == dest.lib_idx)
+                .map(|destination| destination.label),
             ServiceKind::Audiobookshelf => None,
         },
         GuiDestinationKind::Shows { lib_idx } | GuiDestinationKind::Library { lib_idx } => {

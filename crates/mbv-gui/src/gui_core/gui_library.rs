@@ -61,6 +61,8 @@ pub(crate) mod shows_projection;
 pub(crate) mod store;
 mod summary;
 #[cfg(test)]
+pub(crate) use self::aggregate::filesystem_destinations;
+#[cfg(test)]
 pub(crate) use self::aggregate::sync_destination_members;
 #[cfg(test)]
 pub(crate) use self::aggregate::{GuiEmbyDestination, destination_of, emby_destinations, members};

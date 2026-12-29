@@ -2,7 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
-use mbv_filesystem::{Cover, album_cover};
+use lofty::picture::PictureType;
+
+use mbv_filesystem::{Cover, album_cover, embedded_picture};
 use rstest::rstest;
 
 use crate::filesystem::{fixtures, scratch};
@@ -91,3 +93,44 @@ fn the_folder_image_wins_over_the_embedded_picture(
         expected.cover(&album_dir, &first_track)
     );
 }
+
+/// Contract (change `add-filesystem-service`, design D1, D4): the loader reads
+/// the `CoverFront` picture first and the first picture otherwise, whatever
+/// order the tag holds them in — a track that tags a back cover first still
+/// answers its front cover.
+#[rstest]
+#[case::cover_front_first(PictureType::CoverFront, true)]
+#[case::the_first_picture_without_a_front_cover(PictureType::CoverBack, false)]
+fn the_loader_reads_the_cover_front_picture_first(
+    #[case] second: PictureType,
+    #[case] front_second: bool,
+) {
+    let album_dir = scratch::dir("the_loader_reads_the_cover_front_picture_first");
+    let track = album_dir.join("01 First Track.wav");
+    let (first, last) = if front_second {
+        (PictureType::CoverBack, second)
+    } else {
+        (second, PictureType::CoverBack)
+    };
+    fixtures::tagged_wav(&track, |tag| {
+        fixtures::picture(tag, first, FIRST_PICTURE);
+        fixtures::picture(tag, last, SECOND_PICTURE);
+    });
+
+    let picture = embedded_picture(&track).expect("the track carries a picture");
+
+    let expected = if front_second {
+        SECOND_PICTURE
+    } else {
+        FIRST_PICTURE
+    };
+    assert_eq!(
+        picture, expected,
+        "the front cover wins, and the first picture answers without one"
+    );
+}
+
+/// The two pictures the loader's test writes: the `CoverFront` one second in one
+/// case, first in the other.
+const FIRST_PICTURE: &[u8] = b"first picture bytes";
+const SECOND_PICTURE: &[u8] = b"second picture bytes";
