@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use crate::app::App;
 use crate::app::TabSelection;
 use crate::app::dispatch::notify::ToastSeverity;
+use mbv_config::Service;
 use mbv_queue::ServiceKind;
 
 impl App {
@@ -22,6 +23,11 @@ impl App {
     /// again, and this machine's Local Owner is told on the revision just
     /// written, so its share listeners follow the new list.
     ///
+    /// A disabled Filesystem Service accepts no folder edit (spec
+    /// `service-enablement` *The enabled flag gates the Service page's
+    /// settings*): its page paints Add inactive, and an activation built from a
+    /// stale frame changes nothing.
+    ///
     /// # Panics
     ///
     /// Panics while reading the configuration when its lock is poisoned.
@@ -29,6 +35,9 @@ impl App {
         let Some(picked) = picked else {
             return;
         };
+        if !self.service_enabled(Service::Filesystem) {
+            return;
+        }
         let path = folder_path(&picked);
         let folders = {
             let config = self.config.lock().unwrap();
@@ -52,12 +61,17 @@ impl App {
     /// Remove `folder` from the list (design D3). Remove changes no file on
     /// disk and keeps the queue: only the folder list and the folder statuses
     /// follow. The tab of the removed folder normalizes to Home, so the selected
-    /// destination never outlives the folder it browsed.
+    /// destination never outlives the folder it browsed. A disabled Filesystem
+    /// Service accepts no folder edit (spec `service-enablement` *The enabled
+    /// flag gates the Service page's settings*), so its Remove changes nothing.
     ///
     /// # Panics
     ///
     /// Panics while reading the configuration when its lock is poisoned.
     pub fn remove_filesystem_folder(&mut self, folder: &Path) {
+        if !self.service_enabled(Service::Filesystem) {
+            return;
+        }
         let path = folder_path(folder);
         let (folders, removed) = {
             let config = self.config.lock().unwrap();

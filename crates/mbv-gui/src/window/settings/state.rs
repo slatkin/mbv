@@ -133,6 +133,7 @@ impl SettingsState {
             ui: Signal::new(SettingsUiState::initial()),
             pick_menu: Signal::new(None),
             link,
+            folder_pick: ui::FolderPick::default(),
             pinned: None,
         }
     }
@@ -374,9 +375,15 @@ impl SettingsState {
     /// user answers, so it runs on a thread of its own and its answer comes
     /// back as one command. A cancelled pick sends the empty answer, which
     /// changes nothing; the portal's refusal sends its reason, which the core
-    /// flashes as the failure toast.
+    /// flashes as the failure toast. One pick owns the dialog, so a second Add
+    /// while one is in flight opens no second one, and every outcome — the
+    /// picked folder, the cancel, and the refusal — releases it.
     fn add_filesystem_folder(&self) {
+        if !self.folder_pick.claim() {
+            return;
+        }
         let link = self.link.clone();
+        let pick = self.folder_pick.clone();
         std::thread::spawn(move || {
             match mbv_desktop::portal::pick_folder(FILESYSTEM_FOLDER_PICK_TITLE) {
                 Ok(picked) => link.settings(GuiSettingsCommand::FilesystemFolderAdd { picked }),
@@ -384,6 +391,7 @@ impl SettingsState {
                     reason: error.to_string(),
                 }),
             }
+            pick.release();
         });
     }
 

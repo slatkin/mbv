@@ -10,6 +10,8 @@
 use super::filesystem_startup::app_with_folders;
 use super::*;
 use crate::app::config::TestStateDirGuard;
+use crate::forms::LAYOUT_ALBUM_ONLY;
+use mbv_config::Service;
 use mbv_core::service_runtime::ServiceState;
 use mbv_queue::ServiceKind;
 use std::path::{Path, PathBuf};
@@ -26,6 +28,20 @@ fn record_owner_signals(app: &mut App) -> mpsc::Receiver<u64> {
         Ok(())
     });
     rx
+}
+
+/// Turn `app`'s Filesystem Service off, so the edits below arrive on a stale
+/// page: its Add, Remove, and Library layout pick paint inactive.
+fn disable_filesystem_service(app: &mut App) {
+    app.config
+        .lock()
+        .unwrap()
+        .set_service_enabled(Service::Filesystem, false);
+}
+
+/// The saved Library layout of `app`'s `[filesystem.music]` table.
+fn saved_levels(app: &App) -> Vec<String> {
+    app.config.lock().unwrap().filesystem.music.levels.clone()
 }
 
 /// The saved folder list of `app`.
@@ -117,4 +133,65 @@ fn removing_the_selected_folder_normalizes_to_home() {
     assert_eq!(saved_folders(&app), vec![PathBuf::from("/other")]);
     assert_eq!(saved_revision(&app), 1);
     assert_eq!(signals.try_recv(), Ok(1));
+}
+
+/// Contract (spec `service-enablement` *The enabled flag gates the Service
+/// page's settings*, scenario *Disabled Filesystem page*, change
+/// `add-filesystem-service`): an Add whose pick answers while the Filesystem
+/// Service is disabled saves nothing, reads no folder, and signals no Owner.
+#[test]
+fn an_add_while_filesystem_is_disabled_changes_nothing() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_folders(&["/music"], &[true]);
+    let signals = record_owner_signals(&mut app);
+    disable_filesystem_service(&mut app);
+
+    app.add_filesystem_folder(Some(PathBuf::from("/other")));
+
+    assert_eq!(saved_folders(&app), vec![PathBuf::from("/music")]);
+    assert_eq!(saved_revision(&app), 0);
+    assert!(app.setup.filesystem_folder_rx.is_none());
+    assert_eq!(signals.try_recv(), Err(TryRecvError::Empty));
+}
+
+/// Contract (spec `service-enablement` *The enabled flag gates the Service
+/// page's settings*, scenario *Disabled Filesystem page*, change
+/// `add-filesystem-service`): a Remove while the Filesystem Service is disabled
+/// keeps the folder, its tab, the revision, and the Owner signal.
+#[test]
+fn a_remove_while_filesystem_is_disabled_changes_nothing() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_folders(&["/music", "/other"], &[true, true]);
+    let signals = record_owner_signals(&mut app);
+    app.tab = TabSelection::library(ServiceKind::Filesystem, 0);
+    disable_filesystem_service(&mut app);
+
+    app.remove_filesystem_folder(Path::new("/music"));
+
+    assert_eq!(app.tab, TabSelection::library(ServiceKind::Filesystem, 0));
+    assert_eq!(
+        saved_folders(&app),
+        vec![PathBuf::from("/music"), PathBuf::from("/other")]
+    );
+    assert_eq!(saved_revision(&app), 0);
+    assert!(app.setup.filesystem_folder_rx.is_none());
+    assert_eq!(signals.try_recv(), Err(TryRecvError::Empty));
+}
+
+/// Contract (spec `service-enablement` *The enabled flag gates the Service
+/// page's settings*, scenario *Disabled Filesystem page*, change
+/// `add-filesystem-service`): a Library layout pick while the Filesystem Service
+/// is disabled writes no level.
+#[test]
+fn a_layout_pick_while_filesystem_is_disabled_changes_nothing() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_folders(&["/music"], &[true]);
+    disable_filesystem_service(&mut app);
+
+    app.commit_filesystem_layout(LAYOUT_ALBUM_ONLY);
+
+    assert_eq!(
+        saved_levels(&app),
+        vec!["group".to_owned(), "album".to_owned()]
+    );
 }

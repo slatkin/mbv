@@ -6,17 +6,23 @@
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::forms::levels_for_layout;
+use mbv_config::Service;
 
 impl App {
     /// Write the Library layout a pick chose to `[filesystem.music]` levels
     /// (change `add-filesystem-service`, design D2, D3). A failed write keeps
     /// the layout in force and reports it in a toast, as the Emby and Subsonic
-    /// layout writes do.
+    /// layout writes do. A disabled Filesystem Service accepts no layout edit
+    /// (spec `service-enablement` *The enabled flag gates the Service page's
+    /// settings*), so its pick writes nothing.
     ///
     /// # Panics
     ///
     /// Panics while reading the configuration when its lock is poisoned.
     pub fn commit_filesystem_layout(&mut self, layout: &str) {
+        if !self.service_enabled(Service::Filesystem) {
+            return;
+        }
         let levels = levels_for_layout(layout);
         let (previous, snapshot) = {
             let mut config = self.config.lock().unwrap();

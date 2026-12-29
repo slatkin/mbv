@@ -1,11 +1,12 @@
 //! The XDG desktop portal folder picker (change `add-filesystem-service`,
-//! design D9): `FileChooser.OpenFile` with `directory` and `modal`, then the
-//! `Response` signal on the request object the portal names for the call.
+//! design D9): `FileChooser.OpenFile` with `directory`, `modal`, and a handle
+//! token, then the `Response` signal on the request object path the token
+//! derives, which is subscribed before the call.
 //!
-//! The response mapping and the `file://` decode are plain values, so they are
-//! unit-tested with no bus. The bus side in [`pick`] is compiled out of test
-//! builds, as the MPRIS publisher and the `BlueZ` watcher are: no test opens a
-//! session-bus connection to a portal.
+//! The response mapping, the `file://` decode, and the request path the token
+//! derives are plain values, so they are unit-tested with no bus. The bus side
+//! in [`pick`] is compiled out of test builds, as the MPRIS publisher and the
+//! `BlueZ` watcher are: no test opens a session-bus connection to a portal.
 
 use std::fmt::{self, Display, Formatter};
 use std::path::PathBuf;
@@ -79,11 +80,20 @@ fn decode_file_uri(uri: &str) -> Result<PathBuf, PortalError> {
     Ok(path)
 }
 
+/// The object path a pick's `Response` arrives on (design D9), by the portal's
+/// own Request convention: the caller's unique bus name without its leading
+/// `:`, and every `.` in it as `_`, then the handle token the call carries. So
+/// the caller knows the path before it calls and subscribes there first, and an
+/// answer that beats the call's reply is still on the stream.
+fn request_path(sender: &str, handle_token: &str) -> String {
+    let sender = sender.trim_start_matches(':').replace('.', "_");
+    format!("/org/freedesktop/portal/desktop/request/{sender}/{handle_token}")
+}
+
 #[cfg(not(test))]
 mod pick;
 #[cfg(not(test))]
 #[doc(inline)]
 pub use pick::pick_folder;
-
 #[cfg(test)]
 mod tests;

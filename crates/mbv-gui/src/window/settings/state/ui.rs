@@ -9,6 +9,9 @@ use dioxus_native::prelude::*;
 use mbv_client_core::forms::{FormFieldRule, FormRefusal, Requirement};
 use mbv_ui_model::output_priority::{OutputDeviceId, OutputPriorityCard};
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use crate::window::channel::CoreLink;
 use crate::window::settings::pick_menu::PickMenuState;
 use crate::window::settings::pin::PinnedSettings;
@@ -428,10 +431,38 @@ pub struct SettingsState {
     /// The core link the Settings commands go through
     /// (`lib/bridge/settings.ts`'s `sendSettingsCommand`).
     pub link: CoreLink,
+    /// Whether the Filesystem page's Add already opened the desktop portal's
+    /// folder chooser (change `add-filesystem-service`, task 7.5, design D9):
+    /// the pick runs on a thread of its own and its dialog stays open until the
+    /// user answers, so a second Add opens nothing while it is held. The fact
+    /// lives beside the frame-folded state, not in it, so a screen reset leaves
+    /// the open dialog known. The store's methods live in the parent module, so
+    /// the field is visible to them.
+    pub(super) folder_pick: FolderPick,
     /// The pinned Panel-step context (design D9). `None` leaves every Panel step
     /// on the ordinary `PanelStep` path. The store's methods live in the parent
     /// module, so the field is visible to them.
     pub(super) pinned: Option<PinnedSettings>,
+}
+
+/// The Filesystem page's Add guard (change `add-filesystem-service`, task 7.5,
+/// design D9): one portal folder chooser at a time. A plain atomic flag, not a
+/// signal: nothing in the tree subscribes to it, and the pick's own thread
+/// releases it.
+#[derive(Clone, Debug, Default)]
+pub(super) struct FolderPick(Arc<AtomicBool>);
+
+impl FolderPick {
+    /// Claim the pick, answering `false` while another one already holds it.
+    pub(super) fn claim(&self) -> bool {
+        !self.0.swap(true, Ordering::AcqRel)
+    }
+
+    /// Release the pick: the picked folder, the cancelled pick, and the
+    /// portal's refusal all end it.
+    pub(super) fn release(&self) {
+        self.0.store(false, Ordering::Release);
+    }
 }
 
 impl std::fmt::Debug for SettingsState {
