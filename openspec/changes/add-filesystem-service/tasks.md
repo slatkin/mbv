@@ -76,7 +76,7 @@ already covers.
 
 ## 10. Integration check
 
-- [ ] 10.1 Run `make checks`, `make test`, and `make format-check` for the whole workspace and fix every failure. Verify all three pass.
+- [x] 10.1 Run `make checks`, `make test`, and `make format-check` for the whole workspace and fix every failure. Verify all three pass.
 
 ## Workflow follow-up
 
