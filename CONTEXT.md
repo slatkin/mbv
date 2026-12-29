@@ -336,7 +336,7 @@ The Emby-side item type of the queue. It is the serialized record of an Emby lib
 _Avoid_: MediaItem, media item, emby entry
 
 ### QueueItem
-The media snapshot of the queue. It is an EmbyItem, a FeedEntry, an AudiobookshelfItem (`Episode(AudiobookshelfQueueItem)` or `Book(AudiobookshelfBookQueueItem)`), or a TwitchItem. Generic queue operations use shared presentation and identity behavior. Service admission, source preparation, lifecycle, progress, and cleanup stay as explicit boundaries. Stored data round-trips tagged QueueItem values. Legacy untagged Emby-only payloads stay readable.
+The media snapshot of the queue. It is an EmbyItem, a FeedEntry, an AudiobookshelfItem (`Episode(AudiobookshelfQueueItem)` or `Book(AudiobookshelfBookQueueItem)`), a Filesystem item (`FilesystemQueueItem`), or a TwitchItem. A Filesystem item names the machine that holds its file, the library folder, and the track's path in that folder, and it carries a *Shared track* in place of the file when another machine plays it. Generic queue operations use shared presentation and identity behavior. Service admission, source preparation, lifecycle, progress, and cleanup stay as explicit boundaries. Stored data round-trips tagged QueueItem values. Legacy untagged Emby-only payloads stay readable.
 _Avoid_: queue entry, playable, mixed item
 
 ### Twitch item
