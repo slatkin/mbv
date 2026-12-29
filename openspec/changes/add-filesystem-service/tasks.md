@@ -30,9 +30,9 @@ already covers.
 
 ## 4. Admission and Owner playback
 
-- [ ] 4.1 Add the Filesystem field to the `daemon_admits` params struct and the Filesystem reason to `missing_service_reason`, both through `play_target` (D6). Verify with tests: packaged `mbvd` admits a shared item with no Queue credential; a remote owner rejects an unshared item from another origin with a reason that names Filesystem.
-- [ ] 4.2 Add the Filesystem arm to `prepare_source` in `mbv-player`: file path or share URL, start 0, setting `credential_in_url: true` for `PlayTarget::Url` so mpv log forwarding is suppressed; `None` is a load failure with the item name on the existing failed-load path (D6, spec `filesystem-playback` *A failed fetch of a shared track is reported*). Verify with one test that a `None` target reports the item by name and loads nothing else on an explicit play, and one test that a `PlayTarget::Url` marks the prepared source sensitive.
-- [ ] 4.3 Make the Emby Session load refuse a Filesystem item through its existing non-Emby arm, with a reason that names Filesystem (D6). Verify with one test in the existing Emby Session load test family.
+- [x] 4.1 Add the Filesystem field to the `daemon_admits` params struct and the Filesystem reason to `missing_service_reason`, both through `play_target` (D6). Verify with tests: packaged `mbvd` admits a shared item with no Queue credential; a remote owner rejects an unshared item from another origin with a reason that names Filesystem.
+- [x] 4.2 Add the Filesystem arm to `prepare_source` in `mbv-player`: file path or share URL, start 0, setting `credential_in_url: true` for `PlayTarget::Url` so mpv log forwarding is suppressed; `None` is a load failure with the item name on the existing failed-load path (D6, spec `filesystem-playback` *A failed fetch of a shared track is reported*). Verify with one test that a `None` target reports the item by name and loads nothing else on an explicit play, and one test that a `PlayTarget::Url` marks the prepared source sensitive.
+- [x] 4.3 Make the Emby Session load refuse a Filesystem item through its existing non-Emby arm, with a reason that names Filesystem (D6). Verify with one test in the existing Emby Session load test family.
 
 ## 5. The share registry and listener
 
