@@ -207,6 +207,7 @@ fn broadcast_projects_abs_slots_per_connection_capability() {
             owner_settings: crate::owner_settings::fixed_reader(false),
             role: crate::DaemonRole::Local,
             op: std::cell::Cell::new(None),
+            filesystem_share: None,
         },
     );
     let _queue = owner.core.queue;
@@ -284,6 +285,7 @@ fn old_peer_submitting_abs_items_is_transport_rejected() {
             owner_settings: crate::owner_settings::fixed_reader(false),
             role: crate::DaemonRole::Packaged,
             op: std::cell::Cell::new(None),
+            filesystem_share: None,
         },
     );
     let queue = owner.core.queue;
@@ -350,6 +352,7 @@ fn old_peer_submitting_a_twitch_item_is_transport_rejected() {
             owner_settings: crate::owner_settings::fixed_reader(false),
             role: crate::DaemonRole::Packaged,
             op: std::cell::Cell::new(None),
+            filesystem_share: None,
         },
     );
     let queue = owner.core.queue;
@@ -420,6 +423,7 @@ fn capable_peer_abs_item_is_admission_ineligible_with_no_queue_credential() {
             owner_settings: crate::owner_settings::fixed_reader(false),
             role: crate::DaemonRole::Packaged,
             op: std::cell::Cell::new(None),
+            filesystem_share: None,
         },
     );
     let queue = owner.core.queue;
@@ -480,6 +484,7 @@ fn capable_peer_submitting_abs_items_passes_transport_gate() {
             owner_settings: crate::owner_settings::fixed_reader(false),
             role: crate::DaemonRole::Packaged,
             op: std::cell::Cell::new(None),
+            filesystem_share: None,
         },
     );
     let _queue = owner.core.queue;
@@ -557,6 +562,7 @@ fn capable_peer_abs_item_is_admitted_with_a_held_credential() {
             owner_settings: crate::owner_settings::fixed_reader(false),
             role: crate::DaemonRole::Packaged,
             op: std::cell::Cell::new(None),
+            filesystem_share: None,
         },
     );
     let queue = owner.core.queue;

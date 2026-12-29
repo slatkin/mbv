@@ -35,6 +35,7 @@ fn dispatch(t: &TestLoop, clients: &ClientRegistry, client_id: CtrlClientId, cmd
             owner_settings: crate::owner_settings::fixed_reader(false),
             role: crate::DaemonRole::Local,
             op: std::cell::Cell::new(None),
+            filesystem_share: None,
         },
     );
 }

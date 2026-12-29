@@ -169,6 +169,7 @@ impl DaemonLoop {
             ctrl_clients: &self.ctrl_clients,
             audiobookshelf: self.audiobookshelf_runtime.as_ref(),
             subsonic: self.subsonic_runtime.as_ref(),
+            filesystem_share: self.filesystem_share.as_mut(),
             snapclient: self.snapclient.as_deref(),
             merged_tx: &self.merged_tx,
             owner_settings: Arc::clone(&self.owner_settings),
@@ -220,6 +221,7 @@ impl DaemonLoop {
                         merged_tx: &self.merged_tx,
                         audiobookshelf: self.audiobookshelf_runtime.as_ref(),
                         subsonic: self.subsonic_runtime.as_ref(),
+                        filesystem_share: self.filesystem_share.as_mut(),
                     },
                 ),
                 mbv_queue::ServiceKind::Audiobookshelf => reconcile_packaged_audiobookshelf(
@@ -238,6 +240,7 @@ impl DaemonLoop {
                         merged_tx: &self.merged_tx,
                         audiobookshelf: None,
                         subsonic: self.subsonic_runtime.as_ref(),
+                        filesystem_share: self.filesystem_share.as_mut(),
                     },
                 ),
                 // The context gates Subsonic item admission only; the
@@ -259,6 +262,7 @@ impl DaemonLoop {
                         merged_tx: &self.merged_tx,
                         audiobookshelf: self.audiobookshelf_runtime.as_ref(),
                         subsonic: None,
+                        filesystem_share: self.filesystem_share.as_mut(),
                     },
                 ),
                 // The Filesystem setup reaches the Owner's share registry
@@ -465,6 +469,7 @@ impl DaemonLoop {
                     merged_tx: &self.merged_tx,
                     audiobookshelf: self.audiobookshelf_runtime.as_ref(),
                     subsonic: self.subsonic_runtime.as_ref(),
+                    filesystem_share: self.filesystem_share.as_mut(),
                 },
                 fetched_items,
                 start_idx,

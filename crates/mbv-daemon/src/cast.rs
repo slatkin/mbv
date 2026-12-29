@@ -46,6 +46,7 @@ pub(crate) mod advance;
 mod command;
 mod connect;
 mod feed_events;
+pub(super) mod filesystem;
 pub(crate) mod progress;
 mod status;
 
@@ -336,6 +337,7 @@ pub(super) fn owner_context(daemon: &mut DaemonLoop) -> super::core::DaemonOwner
         merged_tx: &daemon.merged_tx,
         audiobookshelf: daemon.audiobookshelf_runtime.as_ref(),
         subsonic: daemon.subsonic_runtime.as_ref(),
+        filesystem_share: daemon.filesystem_share.as_mut(),
     }
 }
 
@@ -365,8 +367,15 @@ pub(super) fn dispatch_cast_load(
     // The queue's own active marker follows the target: the snapshot that
     // the caller broadcasts resolves it once the status confirms the load.
     let _ = ctx.owner.core.queue.set_active_slot(transition.target);
-    let resolve_ctx =
+    let mut resolve_ctx =
         crate::cast_resolve::owner_resolve_context(ctx.client, ctx.audiobookshelf, ctx.subsonic);
+    // A Filesystem track's share is minted here, on the loop, because the
+    // registry is the loop's and never crosses a thread (design D10).
+    resolve_ctx.filesystem = filesystem::cast_share(
+        ctx.filesystem_share.as_deref_mut(),
+        &ctx.owner.output,
+        &item,
+    );
     ctx.owner.pending_cast_resolve = Some(PendingCastResolve {
         transition,
         start_ticks,

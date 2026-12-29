@@ -38,6 +38,7 @@ fn cold_ctrl_player_command_keeps_connection_as_driver() {
             owner_settings: crate::owner_settings::fixed_reader(false),
             role: crate::DaemonRole::Local,
             op: std::cell::Cell::new(None),
+            filesystem_share: None,
         },
     );
     let _queue = owner.core.queue;
@@ -95,6 +96,7 @@ fn unified_adopt_queue_seeds_status_without_starting_playback_when_cold() {
             owner_settings: crate::owner_settings::fixed_reader(false),
             role: crate::DaemonRole::Packaged,
             op: std::cell::Cell::new(None),
+            filesystem_share: None,
         },
     );
     assert!(
@@ -159,6 +161,7 @@ fn a_packaged_adoption_keeps_only_the_kinds_it_holds_a_credential_for() {
             owner_settings: crate::owner_settings::fixed_reader(false),
             role: crate::DaemonRole::Packaged,
             op: std::cell::Cell::new(None),
+            filesystem_share: None,
         },
     );
 
@@ -419,6 +422,7 @@ fn unified_adopt_queue_rejection_sends_authoritative_state_to_sole_client() {
             owner_settings: crate::owner_settings::fixed_reader(false),
             role: crate::DaemonRole::Packaged,
             op: std::cell::Cell::new(None),
+            filesystem_share: None,
         },
     );
     let queue = owner.core.queue;

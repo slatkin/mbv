@@ -7,11 +7,12 @@
 //! from the context's own setup.
 
 use mbv_daemon::{
-    CastProgressTarget, CastResolveContext, SubsonicCastContext, prepare_cast_source,
+    CastProgressTarget, CastResolveContext, FilesystemCastShare, SubsonicCastContext,
+    prepare_cast_source,
 };
 use mbv_queue::{
-    AudiobookshelfBookQueueItem, AudiobookshelfItem, FeedEntry, QueueItem, SubsonicQueueItem,
-    TwitchItem,
+    AudiobookshelfBookQueueItem, AudiobookshelfItem, FeedEntry, FilesystemQueueItem,
+    FilesystemShare, QueueItem, SubsonicQueueItem, TwitchItem,
 };
 use rstest::rstest;
 
@@ -79,10 +80,31 @@ fn subsonic_context() -> CastResolveContext {
     }
 }
 
+/// One Filesystem track with no share of its own: what the event loop resolves
+/// for a file this machine holds is what makes it castable (design D10).
+fn filesystem_item(extension: &str) -> QueueItem {
+    QueueItem::Filesystem(Box::new(FilesystemQueueItem {
+        origin: "machine-1".into(),
+        library: "/music".into(),
+        path: "Album/track-1.flac".into(),
+        title: "A Track".into(),
+        artist: "An Artist".into(),
+        album: "An Album".into(),
+        duration_secs: Some(200),
+        extension: extension.into(),
+        share: None,
+    }))
+}
+
 #[rstest]
 #[case::abs_book(book_item(), "A Long Book", "multi-file audiobook")]
 #[case::feed_without_media_url(feed_item_without_url(), "An Episode", "no media URL to cast")]
 #[case::twitch_page_url(twitch_item(), "somechannel", "is a Twitch URL and can't be cast")]
+#[case::filesystem_without_share(
+    filesystem_item("flac"),
+    "A Track",
+    "has no share a receiver can fetch"
+)]
 fn an_uncastable_item_is_classified_with_its_name_and_reason(
     #[case] item: QueueItem,
     #[case] name: &str,
@@ -134,5 +156,31 @@ fn a_subsonic_track_resolves_to_its_stream_url_and_receiver_content_type(
     assert!(
         matches!(source.progress, CastProgressTarget::Subsonic),
         "the track's progress is the Subsonic scrobble target"
+    );
+}
+
+/// Contract: change `add-filesystem-service` task 9.3 and design D10 (spec
+/// `cast-media-dispatch` *Filesystem tracks use their share URL*) — the resolve
+/// hands the receiver the share the event loop resolved for the track, labelled
+/// with the receiver content type of the file's extension, and reports no
+/// progress to a provider.
+#[test]
+fn a_filesystem_track_resolves_to_its_share_url_and_content_type() {
+    let share = FilesystemShare {
+        url: "http://192.168.1.9:41234/fs/9f8e7d6c5b4a3928".into(),
+    };
+    let ctx = CastResolveContext {
+        filesystem: Some(FilesystemCastShare::Shared(share.clone())),
+        ..CastResolveContext::default()
+    };
+
+    let source = prepare_cast_source(&filesystem_item("flac"), &ctx)
+        .expect("the share the loop resolved serves the track");
+
+    assert_eq!(source.media.url, share.url);
+    assert_eq!(source.media.content_type, "audio/flac");
+    assert!(
+        matches!(source.progress, CastProgressTarget::Filesystem),
+        "a Filesystem track reports to no provider"
     );
 }

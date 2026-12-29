@@ -162,6 +162,7 @@ fn a_play_with_no_items_starts_the_start_slot() {
             owner_settings: crate::owner_settings::fixed_reader(false),
             role: crate::DaemonRole::Local,
             op: std::cell::Cell::new(None),
+            filesystem_share: None,
         },
     );
 

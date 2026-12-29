@@ -92,6 +92,10 @@ pub(super) struct CtrlContext<'a> {
     /// item admission only; `None` still leaves the `subsonic-queue`
     /// capability advertised.
     pub(super) subsonic: Option<&'a crate::SubsonicOwnerContext>,
+    /// The Local role's share registry, when this Owner holds one: a command
+    /// that plays a Filesystem track on a Cast receiver reaches the registry
+    /// through here (change `add-filesystem-service`, design D10).
+    pub(super) filesystem_share: Option<&'a mut crate::ShareRegistry>,
     /// The Snapclient supervisor the Local role hosts (add-snapcast-service
     /// design D12); `None` on the packaged role and in direct-caller tests
     /// that never send `ApplySnapclientSetup`.

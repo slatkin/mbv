@@ -189,6 +189,7 @@ impl SourceUpdateFixture {
                 owner_settings: crate::owner_settings::fixed_reader(true),
                 role,
                 op: std::cell::Cell::new(None),
+                filesystem_share: None,
             },
         );
     }

@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The track a case shares, relative to its library.
-const TRACK_PATH: &str = "Artist/Album/01 - Track.flac";
+pub(super) const TRACK_PATH: &str = "Artist/Album/01 - Track.flac";
 
 /// The address a case shares on. No case reaches a bind: every case here
 /// either has no registry for the request, is refused before the first token,
@@ -20,7 +20,7 @@ const ADDR: std::net::IpAddr = std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOS
 /// A per-case directory under the workspace's build directory: the same place
 /// the integration tests' `CARGO_TARGET_TMPDIR` names, which a library test
 /// does not receive. No case writes outside it.
-fn scratch(name: &str) -> PathBuf {
+pub(super) fn scratch(name: &str) -> PathBuf {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../target/mbv-daemon-test-scratch")
         .join(name);
@@ -30,7 +30,7 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 /// The library folder of a case, holding one shareable track.
-fn library(root: &Path) -> PathBuf {
+pub(super) fn library(root: &Path) -> PathBuf {
     let library = root.join("library");
     let track = library.join(TRACK_PATH);
     fs::create_dir_all(track.parent().expect("the track sits in a folder"))

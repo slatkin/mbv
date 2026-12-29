@@ -422,10 +422,17 @@ fn spawn_handoff_resolve(daemon: &mut DaemonLoop, handoff: HandoffPlayback) {
         return;
     };
     let item = slot.item.clone();
-    let resolve_ctx = crate::cast_resolve::owner_resolve_context(
+    let mut resolve_ctx = crate::cast_resolve::owner_resolve_context(
         &daemon.client,
         daemon.audiobookshelf_runtime.as_ref(),
         daemon.subsonic_runtime.as_ref(),
+    );
+    // A Filesystem track's share is minted here, on the loop, because the
+    // registry is the loop's and never crosses a thread (design D10).
+    resolve_ctx.filesystem = super::filesystem::cast_share(
+        daemon.filesystem_share.as_mut(),
+        &daemon.owner.output,
+        &item,
     );
     let merged_tx = daemon.merged_tx.clone();
     let slot_id = handoff.slot;

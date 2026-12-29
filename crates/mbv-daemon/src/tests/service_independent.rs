@@ -483,6 +483,7 @@ fn reconcile_abs_with_queue(
             merged_tx: &merged_tx,
             audiobookshelf: None,
             subsonic: None,
+            filesystem_share: None,
         },
     );
     *queue = owner.core.queue;
@@ -696,6 +697,7 @@ fn reconcile_emby(
             merged_tx: &merged_tx,
             audiobookshelf: None,
             subsonic: None,
+            filesystem_share: None,
         },
     )
 }

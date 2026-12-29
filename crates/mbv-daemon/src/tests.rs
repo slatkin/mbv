@@ -63,6 +63,7 @@ mod queue_ops;
 pub use queue_ops::owner_with;
 
 mod cast_feed_events;
+mod cast_filesystem;
 mod cast_handoff;
 mod cast_output;
 mod cast_playback;

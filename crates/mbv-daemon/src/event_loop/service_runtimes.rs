@@ -126,6 +126,7 @@ impl DaemonLoop {
                 merged_tx: &self.merged_tx,
                 audiobookshelf: None,
                 subsonic: self.subsonic_runtime.as_ref(),
+                filesystem_share: self.filesystem_share.as_mut(),
             };
             if let Err(error) =
                 crate::drop_audiobookshelf_runtime(&mut self.audiobookshelf_runtime, &mut context)
@@ -179,6 +180,7 @@ impl DaemonLoop {
                 merged_tx: &self.merged_tx,
                 audiobookshelf: self.audiobookshelf_runtime.as_ref(),
                 subsonic: None,
+                filesystem_share: self.filesystem_share.as_mut(),
             };
             if let Err(error) =
                 crate::drop_subsonic_runtime(&mut self.subsonic_runtime, &mut context)

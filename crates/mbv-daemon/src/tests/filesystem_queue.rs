@@ -128,6 +128,7 @@ fn an_incapable_peer_submitting_a_filesystem_item_is_transport_rejected() {
             owner_settings: crate::owner_settings::fixed_reader(false),
             role: crate::DaemonRole::Packaged,
             op: std::cell::Cell::new(None),
+            filesystem_share: None,
         },
     );
 
