@@ -33,7 +33,7 @@ fn mock_folder_read(app: &mut App, readable: Vec<bool>) {
 
 /// A stub holding `folders`, whose runtime has read none of them yet, with a
 /// mocked read that reports each folder readable as `readable` says.
-fn app_with_folders(folders: &[&str], readable: &[bool]) -> App {
+pub(super) fn app_with_folders(folders: &[&str], readable: &[bool]) -> App {
     let mut app = make_app_stub();
     let paths: Vec<PathBuf> = folders.iter().map(PathBuf::from).collect();
     app.config.lock().unwrap().filesystem.folders = paths.clone();

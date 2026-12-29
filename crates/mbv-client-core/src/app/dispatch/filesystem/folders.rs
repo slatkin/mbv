@@ -1,0 +1,138 @@
+//! The Filesystem folder add and remove intents (change
+//! `add-filesystem-service`, task 7.4, design D3): the Settings page's two
+//! edits of `[filesystem] folders`.
+//!
+//! The picker itself belongs to the GUI shell
+//! (`mbv_desktop::portal::pick_folder`, design D9), so the core takes its answer
+//! as one value and opens no dialog: the shell runs the pick off the frame and
+//! hands the path back as one message.
+
+use std::path::{Path, PathBuf};
+
+use crate::app::App;
+use crate::app::TabSelection;
+use crate::app::dispatch::notify::ToastSeverity;
+use mbv_queue::ServiceKind;
+
+impl App {
+    /// Add the folder a pick answered (design D3): `None` is the shell's
+    /// cancelled pick, which changes nothing, and a folder the list already
+    /// holds is dropped, so the same folder is never added twice. Otherwise the
+    /// folder is saved with the revision raised, the folder statuses are read
+    /// again, and this machine's Local Owner is told on the revision just
+    /// written, so its share listeners follow the new list.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned.
+    pub fn add_filesystem_folder(&mut self, picked: Option<PathBuf>) {
+        let Some(picked) = picked else {
+            return;
+        };
+        let path = folder_path(&picked);
+        let folders = {
+            let config = self.config.lock().unwrap();
+            if config
+                .filesystem
+                .folders
+                .iter()
+                .any(|folder| folder_path(folder) == path)
+            {
+                return;
+            }
+            let mut folders = config.filesystem.folders.clone();
+            folders.push(path);
+            folders
+        };
+        if let Some(revision) = self.save_filesystem_folders(folders) {
+            self.filesystem_folders_changed(revision);
+        }
+    }
+
+    /// Remove `folder` from the list (design D3). Remove changes no file on
+    /// disk and keeps the queue: only the folder list and the folder statuses
+    /// follow. The tab of the removed folder normalizes to Home, so the selected
+    /// destination never outlives the folder it browsed.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned.
+    pub fn remove_filesystem_folder(&mut self, folder: &Path) {
+        let path = folder_path(folder);
+        let (folders, removed) = {
+            let config = self.config.lock().unwrap();
+            let Some(index) = config
+                .filesystem
+                .folders
+                .iter()
+                .position(|folder| folder_path(folder) == path)
+            else {
+                return;
+            };
+            let mut folders = config.filesystem.folders.clone();
+            folders.remove(index);
+            (folders, index)
+        };
+        let Some(revision) = self.save_filesystem_folders(folders) else {
+            return;
+        };
+        if self.tab.library_index(ServiceKind::Filesystem) == Some(removed) {
+            self.tab = TabSelection::Home;
+        }
+        self.filesystem_folders_changed(revision);
+    }
+
+    /// Save the Filesystem folder list `folders` with its revision raised, and
+    /// answer the revision written (design D3). A failed save puts the folders
+    /// and the revision back and reports it, so memory never contradicts the
+    /// disk.
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned.
+    fn save_filesystem_folders(&mut self, folders: Vec<PathBuf>) -> Option<u64> {
+        let (previous, snapshot) = {
+            let mut config = self.config.lock().unwrap();
+            let previous = (
+                config.filesystem.folders.clone(),
+                config.filesystem.revision,
+            );
+            config.filesystem.folders = folders;
+            config.filesystem.revision = config.filesystem.revision.saturating_add(1);
+            (previous, config.clone())
+        };
+        match mbv_config::save_config_settings(&snapshot) {
+            Ok(()) => Some(snapshot.filesystem.revision),
+            Err(error) => {
+                let mut config = self.config.lock().unwrap();
+                config.filesystem.folders = previous.0;
+                config.filesystem.revision = previous.1;
+                drop(config);
+                self.flash(
+                    format!("Could not save the Filesystem folders: {error}"),
+                    ToastSeverity::Error,
+                );
+                None
+            }
+        }
+    }
+
+    /// The step both folder edits end with (design D3): read each folder's
+    /// status again under a raised generation, so the Service state follows the
+    /// new list, and tell this machine's Local Owner on `revision`, so it ends
+    /// the shares of a folder the list dropped.
+    fn filesystem_folders_changed(&mut self, revision: u64) {
+        self.start_filesystem_folder_read();
+        self.signal_filesystem_owner(revision);
+    }
+}
+
+/// The path a folder is compared and saved by (design D3): one trailing `/` is
+/// trimmed, so picking `/music/` again is the folder `/music` the list already
+/// holds. A path that is only `/` keeps it, because the root is its own folder.
+fn folder_path(path: &Path) -> PathBuf {
+    match path.to_str().and_then(|text| text.strip_suffix('/')) {
+        Some(trimmed) if !trimmed.is_empty() => PathBuf::from(trimmed),
+        _ => path.to_path_buf(),
+    }
+}

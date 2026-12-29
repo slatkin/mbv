@@ -84,8 +84,15 @@ impl App {
             .ok()
             .map(|config| config.filesystem.revision);
         if let Some(revision) = revision {
-            let signal = (self.filesystem_setup_signal)(revision);
-            self.report_refused_owner_signal(signal);
+            self.signal_filesystem_owner(revision);
         }
+    }
+
+    /// Signal this machine's running Local Owner on `revision`, the one a write
+    /// just committed (task 7.4): a folder edit tells the Owner to reread the
+    /// list it does not have to read off the disk first.
+    pub(in crate::app) fn signal_filesystem_owner(&mut self, revision: u64) {
+        let signal = (self.filesystem_setup_signal)(revision);
+        self.report_refused_owner_signal(signal);
     }
 }

@@ -3587,6 +3587,7 @@ dependencies = [
  "mbv-emby-model",
  "mbv-queue",
  "nix",
+ "percent-encoding",
  "rstest",
  "tokio",
  "tracing",

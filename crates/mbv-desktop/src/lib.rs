@@ -1,5 +1,5 @@
-//! Desktop surfaces for a Local process: MPRIS D-Bus server, system tray, and
-//! the launches a Local process starts.
+//! Desktop surfaces for a Local process: MPRIS D-Bus server, system tray, the
+//! launches a Local process starts, and the desktop portal folder picker.
 //!
 //! The `mpris` media-player endpoint serves the local Owner process, which runs
 //! `mpris::start_publisher` twice: it holds `org.mpris.MediaPlayer2.mbv` for its own
@@ -12,4 +12,5 @@
 pub mod bluez;
 pub mod launch;
 pub mod mpris;
+pub mod portal;
 pub mod tray;
