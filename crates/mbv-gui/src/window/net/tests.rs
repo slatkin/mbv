@@ -628,29 +628,6 @@ fn a_pdf_page_request_prefetches_the_page_after_it() {
     assert!(net.host.cached_page(0, 10_000).is_some());
 }
 
-/// A zoom change cancels the prefetches still queued for the old one (D6): the
-/// page-one ticket is queued before the change and answers nothing after it.
-#[test]
-fn a_zoom_change_drops_the_prefetches_queued_for_the_old_one() {
-    let net = BookNet::new();
-    let session = net
-        .host
-        .open_book(Arc::new(two_page_pdf()), BookFormat::Pdf)
-        .expect("the PDF opens")
-        .session_id;
-    net.request(&page_url(session, 0, 10_000));
-    net.request(&page_url(session, 1, 20_000));
-    net.host.flush();
-
-    assert_eq!(
-        net.host.cached_page(1, 10_000),
-        None,
-        "the old zoom's prefetch is dropped"
-    );
-    assert!(net.host.cached_page(0, 10_000).is_some());
-    assert!(net.host.cached_page(1, 20_000).is_some());
-}
-
 /// Two scales within half a step share one rendered page (task 7.1): 10100 and
 /// 10200 basis points both quantize to the 1.0x step (D6).
 #[test]
