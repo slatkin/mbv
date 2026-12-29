@@ -142,9 +142,11 @@ impl App {
             TabSelection::OpdsBooks => self.opds_load_catalog(),
             // A Subsonic Music destination reloads its own folders, which
             // land with the destination (change `add-subsonic-service`,
-            // design D13).
+            // design D13). A Filesystem Music destination refreshes by
+            // rereading its folders, which arrives with task 8.2 of
+            // `add-filesystem-service`.
             TabSelection::Library {
-                service: ServiceKind::Subsonic,
+                service: ServiceKind::Subsonic | ServiceKind::Filesystem,
                 ..
             } => {}
         }
@@ -473,8 +475,10 @@ impl App {
             }
             // Subsonic's Home shelf arrives with its Client-core runtime in
             // task 7.x of add-subsonic-service: no fetch goes out, so no
-            // pending mark is taken for it either.
-            mbv_queue::ServiceKind::Subsonic => {}
+            // pending mark is taken for it either. Filesystem contributes no
+            // Home shelf: its folder read lands with the destination's
+            // Client-core reads (task 8.2 of `add-filesystem-service`).
+            mbv_queue::ServiceKind::Subsonic | mbv_queue::ServiceKind::Filesystem => {}
         }
     }
 

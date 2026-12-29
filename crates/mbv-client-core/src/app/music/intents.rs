@@ -63,8 +63,10 @@ impl App {
         match library.service {
             ServiceKind::Emby => self.play_emby_music(library, target, shuffle),
             // Audiobookshelf holds books and podcasts and never a Music
-            // library, so it has no Music to play.
-            ServiceKind::Audiobookshelf => {}
+            // library, so it has no Music to play. A Filesystem album plays
+            // through its folder read and `this_machine()` origin, which
+            // arrives with task 8.6 of `add-filesystem-service`.
+            ServiceKind::Audiobookshelf | ServiceKind::Filesystem => {}
             ServiceKind::Subsonic => self.play_subsonic_music(library, &target, shuffle),
         }
     }
@@ -87,8 +89,9 @@ impl App {
         match library.service {
             ServiceKind::Emby => self.enqueue_emby_music(library, target, shuffle, before),
             // Audiobookshelf holds no Music library, so it has nothing to
-            // append.
-            ServiceKind::Audiobookshelf => {}
+            // append. A Filesystem block appends through the same folder read
+            // and origin, which arrives with task 8.6.
+            ServiceKind::Audiobookshelf | ServiceKind::Filesystem => {}
             ServiceKind::Subsonic => self.enqueue_subsonic_music(library, &target, shuffle, before),
         }
     }

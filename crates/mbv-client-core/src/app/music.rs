@@ -147,7 +147,9 @@ impl App {
             ServiceKind::Emby => self.emby_runtime.accepts(generation),
             ServiceKind::Subsonic => self.subsonic_runtime.accepts(generation),
             // Audiobookshelf fills no Music level, so it accepts no result.
-            ServiceKind::Audiobookshelf => false,
+            // The Filesystem runtime and its generations arrive with task 7.1,
+            // so no Filesystem result can be checked against a setup yet.
+            ServiceKind::Audiobookshelf | ServiceKind::Filesystem => false,
         }
     }
 }

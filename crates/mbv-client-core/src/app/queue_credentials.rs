@@ -144,8 +144,10 @@ fn credentials_for(kinds: &[ServiceKind], sources: &ServiceCredentials) -> Vec<Q
 fn credential_for(kind: ServiceKind, sources: &ServiceCredentials) -> Option<QueueCredential> {
     match kind {
         // Emby takes no credential from the edit (design D8 of
-        // `mbvd-emby-stored-setup`).
-        ServiceKind::Emby => None,
+        // `mbvd-emby-stored-setup`). Filesystem needs none either: the item
+        // carries the share URL another machine serves, or the path the owner
+        // reads itself (`add-filesystem-service` design D2, D6).
+        ServiceKind::Emby | ServiceKind::Filesystem => None,
         ServiceKind::Audiobookshelf => {
             let (setup, api_key) = sources.audiobookshelf.as_ref()?;
             Some(QueueCredential::Audiobookshelf {

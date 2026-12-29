@@ -124,8 +124,12 @@ impl App {
                 }
                 // A Subsonic Music folder owns its own browse state, which
                 // lands with its destination (design D13), so it settles focus
-                // alone as Feeds does.
-                ServiceKind::Subsonic => self.set_panel_focus(PanelFocus::Library),
+                // alone as Feeds does. A Filesystem folder owns its browse
+                // state the same way, and its folder read arrives with the
+                // destination (task 8.2 of `add-filesystem-service`).
+                ServiceKind::Subsonic | ServiceKind::Filesystem => {
+                    self.set_panel_focus(PanelFocus::Library);
+                }
             },
         }
         // Tab-strip scroll is TUI presentation (design D6b): the core only
@@ -183,7 +187,11 @@ impl App {
                     self.activate_audiobookshelf_position(index);
                     self.activate_audiobookshelf_book_position(index);
                 }
-                ServiceKind::Subsonic => self.set_panel_focus(PanelFocus::Library),
+                // A Subsonic Music folder and a Filesystem folder each settle
+                // focus alone: neither browse state is restored here.
+                ServiceKind::Subsonic | ServiceKind::Filesystem => {
+                    self.set_panel_focus(PanelFocus::Library);
+                }
             },
         }
         self.tab_reveal_requested = true;

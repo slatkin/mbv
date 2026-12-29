@@ -27,8 +27,10 @@ impl App {
         match library.service {
             ServiceKind::Emby => self.emby_fill_level(library, level),
             // Audiobookshelf holds books and podcasts and never a Music
-            // library, so it has no level to fill.
-            ServiceKind::Audiobookshelf => {}
+            // library, so it has no level to fill. A Filesystem level fill
+            // reads the tags of its albums' first tracks on the same worker
+            // threads, which arrive with task 8.2 of `add-filesystem-service`.
+            ServiceKind::Audiobookshelf | ServiceKind::Filesystem => {}
             ServiceKind::Subsonic => self.subsonic_fill_level(library, level),
         }
     }

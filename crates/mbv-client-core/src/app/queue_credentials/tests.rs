@@ -6,7 +6,8 @@
 use mbv_config::{AudiobookshelfSetup, SubsonicSetup};
 use mbv_ctrl::QueueCredential;
 use mbv_queue::{
-    AudiobookshelfItem, AudiobookshelfQueueItem, QueueItem, ServiceKind, SubsonicQueueItem,
+    AudiobookshelfItem, AudiobookshelfQueueItem, FilesystemQueueItem, QueueItem, ServiceKind,
+    SubsonicQueueItem,
 };
 
 use super::{ServiceCredentials, credentials_for, service_kinds};
@@ -51,6 +52,22 @@ fn subsonic_item() -> QueueItem {
     }))
 }
 
+/// A track this machine holds: it carries no share, so the owner that plays it
+/// reads the file from disk and takes no credential from the edit.
+fn filesystem_item() -> QueueItem {
+    QueueItem::Filesystem(Box::new(FilesystemQueueItem {
+        origin: "machine-a".into(),
+        library: "/music".into(),
+        path: "Album/1 Track.flac".into(),
+        title: "Track".into(),
+        artist: "Artist".into(),
+        album: "Album".into(),
+        duration_secs: Some(120),
+        extension: "flac".into(),
+        share: None,
+    }))
+}
+
 fn audiobookshelf_setup() -> (AudiobookshelfSetup, String) {
     (
         AudiobookshelfSetup::new("http://abs.test:13378"),
@@ -80,7 +97,9 @@ fn kinds_of(credentials: &[QueueCredential]) -> Vec<ServiceKind> {
 /// setup and a secret, and no credential for a kind that holds no setup. An
 /// Emby item among them gives no credential at all, because packaged `mbvd`
 /// plays Emby with the setup it holds (scenario *Client plays Emby on packaged
-/// mbvd*).
+/// mbvd*). A Filesystem item gives none either: the item carries the share URL
+/// another machine serves, or the path the owner reads itself
+/// (`add-filesystem-service` design D2, D6).
 #[rstest::rstest]
 #[case::both_kinds_hold_a_setup(
     true,
@@ -93,7 +112,12 @@ fn a_mixed_item_list_gives_one_credential_for_each_kind_with_a_setup(
 ) {
     let mut sources = sources();
     sources.audiobookshelf = audiobookshelf_configured.then(audiobookshelf_setup);
-    let items = [emby_item(), audiobookshelf_item(), subsonic_item()];
+    let items = [
+        emby_item(),
+        audiobookshelf_item(),
+        subsonic_item(),
+        filesystem_item(),
+    ];
 
     let credentials = credentials_for(&service_kinds(&items), &sources);
 
