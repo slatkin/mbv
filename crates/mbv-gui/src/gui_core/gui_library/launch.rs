@@ -15,6 +15,7 @@
 mod accordion;
 pub(super) mod destinations;
 pub(super) mod feed;
+mod pending;
 mod picks;
 pub(super) mod podcasts;
 mod rail;
@@ -420,6 +421,10 @@ impl GuiCore {
                     .map_or(TabIdentity::Home, |library| {
                         library_identity(ServiceKind::Audiobookshelf, &library.id)
                     }),
+                // A Filesystem tab restores through its own folder identity
+                // once the section is in the strip (`add-filesystem-service`
+                // task 8.1), so no Filesystem tab saves one yet.
+                ServiceKind::Filesystem => TabIdentity::Home,
             },
         }
     }
@@ -677,35 +682,6 @@ impl GuiCore {
             .copied()
             .find(|kind| destination_identity(&self.app, *kind).as_ref() == Some(destination));
         matched.map_or(LaunchDestination::Unmatched, LaunchDestination::Open)
-    }
-
-    /// Whether the Service `kind`'s catalog can still land (design D9): the
-    /// restore then retries instead of reading the saved identity as gone.
-    /// Emby publishes its libraries when its startup attempt completes,
-    /// Audiobookshelf publishes them when its catalog fetch answers, and
-    /// Subsonic publishes its folders when its startup lists them, so each
-    /// Service's own pending mark is the signal.
-    fn launch_catalog_pending(&self, kind: ServiceKind) -> bool {
-        match kind {
-            ServiceKind::Emby => {
-                self.app.emby_service_state() == mbv_core::service_runtime::ServiceState::Connecting
-            }
-            ServiceKind::Audiobookshelf => self.gui_abs_catalog_pending(),
-            ServiceKind::Subsonic => {
-                self.app.subsonic_service_state()
-                    == mbv_core::service_runtime::ServiceState::Connecting
-            }
-        }
-    }
-
-    /// Whether the Audiobookshelf catalog can still land (row 9.1): the
-    /// startup is still running, or its catalog fetch is still in flight —
-    /// either way the libraries list is not final, and a saved
-    /// Audiobookshelf destination's resolution must wait for it.
-    fn gui_abs_catalog_pending(&self) -> bool {
-        self.app.audiobookshelf_service_state()
-            == mbv_core::service_runtime::ServiceState::Connecting
-            || self.app.audiobookshelf_catalog_fetching()
     }
 }
 

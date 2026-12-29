@@ -312,13 +312,16 @@ pub(in crate::gui_core::gui_library) fn feed_media_kind(entry: &FeedEntry) -> Gu
 
 /// The media kind a queue item's row shows without art (design D4): an Emby
 /// item's own kind, an Audiobookshelf book or episode's audio, a feed entry's
-/// declared kind, and a Twitch stream's video. A Subsonic track is audio.
+/// declared kind, and a Twitch stream's video. A Subsonic track and a Filesystem
+/// track are audio.
 #[must_use]
 pub(in crate::gui_core::gui_library) fn queue_item_media_kind(item: &QueueItem) -> GuiRowMediaKind {
     match item {
         QueueItem::Emby(emby) => emby_media_kind(emby),
         QueueItem::Feed(entry) => feed_media_kind(entry),
-        QueueItem::Audiobookshelf(_) | QueueItem::Subsonic(_) => GuiRowMediaKind::Audio,
+        QueueItem::Audiobookshelf(_) | QueueItem::Subsonic(_) | QueueItem::Filesystem(_) => {
+            GuiRowMediaKind::Audio
+        }
         QueueItem::Twitch(_) => GuiRowMediaKind::Video,
     }
 }
@@ -468,8 +471,10 @@ pub(crate) fn queue_item_row_source(app: &App, item: &QueueItem) -> Option<GuiRo
         }
         QueueItem::Feed(entry) => feed_row_source(entry),
         // A track's row art source rides the Subsonic image source (task 9.5),
-        // so it declares none until then.
-        QueueItem::Twitch(_) | QueueItem::Subsonic(_) => None,
+        // so it declares none until then. A Filesystem row's art reads the
+        // album's cover file through the `File` source
+        // (`add-filesystem-service` task 8.4), so it declares none yet.
+        QueueItem::Twitch(_) | QueueItem::Subsonic(_) | QueueItem::Filesystem(_) => None,
     }
 }
 

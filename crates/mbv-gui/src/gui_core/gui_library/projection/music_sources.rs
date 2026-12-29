@@ -41,8 +41,10 @@ pub(super) fn music_sources(app: &App, dest: MusicDestination) -> Vec<MusicSourc
         ServiceKind::Emby => emby_music_sources(app, dest),
         ServiceKind::Subsonic => subsonic_music_sources(app, dest),
         // The Audiobookshelf Service holds books and podcasts and never a
-        // Music library, so it names no collection.
-        ServiceKind::Audiobookshelf => Vec::new(),
+        // Music library, so it names no collection. A Filesystem destination's
+        // collections are its folder levels, which arrive with its browse reads
+        // (`add-filesystem-service` task 8.2).
+        ServiceKind::Audiobookshelf | ServiceKind::Filesystem => Vec::new(),
     }
 }
 

@@ -95,8 +95,10 @@ fn unlanded_catalog(core: &GuiCore, dest: MusicDestination) -> Option<FindStep> 
                 .then_some(FindStep::Waiting)
         }
         // The Audiobookshelf Service holds books and podcasts, never a Music
-        // library, so it has no catalog to wait for.
-        ServiceKind::Audiobookshelf => None,
+        // library, so it has no catalog to wait for. Neither does a Filesystem
+        // destination yet: its folder listing arrives with the destination's
+        // browse reads (`add-filesystem-service` task 8.2).
+        ServiceKind::Audiobookshelf | ServiceKind::Filesystem => None,
         ServiceKind::Subsonic => {
             let library = dest.library_ref(&core.app)?;
             if core.app.music_groups_landed(&library) {

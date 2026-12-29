@@ -280,7 +280,7 @@ fn picked_name(hero: &GuiMusicHero) -> String {
 /// no choice and no sort control.
 fn list_header(service: ServiceKind, label: Option<&str>) -> GuiListHeaderFrame {
     GuiListHeaderFrame {
-        heading: heading_mark(service_mark(service), label),
+        heading: destination_heading(service, label),
         sort: None,
         layout: offered_layout(GuiLayoutList::MusicTree),
         columns: Vec::new(),
@@ -293,17 +293,32 @@ fn list_header(service: ServiceKind, label: Option<&str>) -> GuiListHeaderFrame 
     }
 }
 
+/// The destination's heading (design D6; change `add-filesystem-service` design
+/// D4): the mark of the Service that owns the library beside the destination's
+/// name, and, for a Filesystem destination, the name as a plain text title with
+/// no Service mark.
+fn destination_heading(service: ServiceKind, label: Option<&str>) -> GuiListHeadingFrame {
+    match service_mark(service) {
+        Some(mark) => heading_mark(mark, label),
+        // The destination names no library yet, and the Filesystem aggregate's
+        // default name is `Filesystem` (design D2).
+        None => GuiListHeadingFrame::Title(label.unwrap_or("Filesystem").to_owned()),
+    }
+}
+
 /// The destination's Service mark (design D6; change `add-subsonic-service`
 /// design D13): the mark of the Service that owns the library, so an Emby
 /// destination paints the Emby mark and a Subsonic destination the Subsonic
-/// one.
-fn service_mark(service: ServiceKind) -> GuiServiceMarkFrame {
+/// one. `None` for a Filesystem destination, whose header carries its name as
+/// text (change `add-filesystem-service` design D4).
+fn service_mark(service: ServiceKind) -> Option<GuiServiceMarkFrame> {
     match service {
-        ServiceKind::Emby => GuiServiceMarkFrame::Emby,
-        ServiceKind::Subsonic => GuiServiceMarkFrame::Subsonic,
+        ServiceKind::Emby => Some(GuiServiceMarkFrame::Emby),
+        ServiceKind::Subsonic => Some(GuiServiceMarkFrame::Subsonic),
         // The Audiobookshelf Service holds books and podcasts, never Music, so
         // no Music destination of its kind reaches this header.
-        ServiceKind::Audiobookshelf => GuiServiceMarkFrame::Audiobookshelf,
+        ServiceKind::Audiobookshelf => Some(GuiServiceMarkFrame::Audiobookshelf),
+        ServiceKind::Filesystem => None,
     }
 }
 

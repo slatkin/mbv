@@ -138,8 +138,12 @@ fn music_artist_source(
             ServiceKind::Emby => ArtistNameLookup::item_id(app, name)?,
             // The Audiobookshelf Service holds no Music, so it names no
             // artist. Subsonic resolves a fallback artist name once its folder
-            // listing feeds the artist cache (task 9.6).
-            ServiceKind::Audiobookshelf | ServiceKind::Subsonic => return None,
+            // listing feeds the artist cache (task 9.6). A Filesystem artist is
+            // a fallback name read from track tags and no Service id names one,
+            // so it resolves none either (`add-filesystem-service` task 8.4).
+            ServiceKind::Audiobookshelf | ServiceKind::Filesystem | ServiceKind::Subsonic => {
+                return None;
+            }
         },
     };
     if id.is_empty() {
@@ -153,8 +157,10 @@ fn music_artist_source(
             cache_key: mbv_images::emby_card_cache_key(id, ""),
         }),
         // Subsonic album and artist art arrives with its `ImageSource` in
-        // task 9.5 of add-subsonic-service.
-        ServiceKind::Audiobookshelf | ServiceKind::Subsonic => None,
+        // task 9.5 of add-subsonic-service. A Filesystem artist's art awaits the
+        // `File` and `EmbeddedPicture` image sources (`add-filesystem-service`
+        // task 8.4).
+        ServiceKind::Audiobookshelf | ServiceKind::Filesystem | ServiceKind::Subsonic => None,
     }
 }
 

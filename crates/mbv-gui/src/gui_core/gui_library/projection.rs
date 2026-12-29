@@ -266,7 +266,10 @@ pub(in crate::gui_core::gui_library) fn music_destination(app: &App) -> Option<M
                 super::aggregate::music_destination_of(app, MusicDestination::subsonic(index))
             }),
             // The Audiobookshelf Service holds books and podcasts, never Music.
-            ServiceKind::Audiobookshelf => None,
+            // The Filesystem section of the tab strip arrives with its own
+            // destination mapping (`add-filesystem-service` task 8.1), so no
+            // Filesystem tab names a Music destination yet.
+            ServiceKind::Audiobookshelf | ServiceKind::Filesystem => None,
         },
     }
 }
@@ -534,8 +537,12 @@ pub(crate) fn music_artist_row_art(
         },
         // The Audiobookshelf Service holds books and podcasts, never Music, so
         // it names no artist row with art. Subsonic artist row art arrives
-        // with its `ImageSource` in task 9.5.
-        ServiceKind::Audiobookshelf | ServiceKind::Subsonic => GuiRowArt::NoSource,
+        // with its `ImageSource` in task 9.5. A Filesystem artist's art awaits
+        // the `File` and `EmbeddedPicture` image sources
+        // (`add-filesystem-service` task 8.4).
+        ServiceKind::Audiobookshelf | ServiceKind::Filesystem | ServiceKind::Subsonic => {
+            GuiRowArt::NoSource
+        }
     }
 }
 

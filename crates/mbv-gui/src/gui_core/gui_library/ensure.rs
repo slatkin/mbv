@@ -214,8 +214,10 @@ impl GuiDestinationLoads for MusicLoads {
             ServiceKind::Emby => emby_music_root(app, self.dest),
             ServiceKind::Subsonic => subsonic_music_root(app, self.dest),
             // The Audiobookshelf Service holds books and podcasts and never a
-            // Music library, so its root has no Music work.
-            ServiceKind::Audiobookshelf => GuiStepOutcome::Continue,
+            // Music library, so its root has no Music work. A Filesystem root's
+            // folder reads arrive with its destination (`add-filesystem-service`
+            // task 8.2), so it has none yet either.
+            ServiceKind::Audiobookshelf | ServiceKind::Filesystem => GuiStepOutcome::Continue,
         }
     }
 

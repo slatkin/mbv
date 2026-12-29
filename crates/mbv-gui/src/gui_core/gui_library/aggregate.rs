@@ -427,8 +427,10 @@ pub(crate) fn music_members(app: &App, dest: MusicDestination) -> Vec<MusicDesti
                 },
             ),
         // Audiobookshelf holds books and podcasts and never a Music library,
-        // so it has no members.
-        ServiceKind::Audiobookshelf => Vec::new(),
+        // so it has no members. A Filesystem destination's members come from
+        // its own `[filesystem.music]` mapping (`add-filesystem-service` task
+        // 8.3), so it has none yet.
+        ServiceKind::Audiobookshelf | ServiceKind::Filesystem => Vec::new(),
     }
 }
 
@@ -456,6 +458,8 @@ pub(crate) fn music_destination_of(app: &App, dest: MusicDestination) -> MusicDe
                 .map_or(dest.lib_idx, |destination| destination.lead);
             MusicDestination::subsonic(lead)
         }
-        ServiceKind::Audiobookshelf => dest,
+        // A Filesystem destination is its own lead until the aggregate mapping
+        // of `add-filesystem-service` task 8.3 gives it members.
+        ServiceKind::Audiobookshelf | ServiceKind::Filesystem => dest,
     }
 }

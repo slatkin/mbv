@@ -110,6 +110,18 @@ impl GuiHomeRowId {
                     track_id,
                 }
             }
+            // The origin and the library are the two length-prefixed fields, so
+            // the pair nests: the outer split reads the origin and hands the
+            // library and the path to the inner one.
+            "Filesystem" => {
+                let (origin, rest) = split_len_pair(value)?;
+                let (library, path) = split_len_pair(&rest)?;
+                QueueItemContentId::Filesystem {
+                    origin,
+                    library,
+                    path,
+                }
+            }
             _ => return None,
         };
         Some(Self::Recent(content_id))
@@ -155,6 +167,22 @@ fn content_id_parts(id: &QueueItemContentId) -> (&'static str, String) {
             "Subsonic",
             format!("{}:{library_id}:{track_id}", library_id.len()),
         ),
+        // A Filesystem item's identity is its origin, its library folder, and
+        // the track's path (`add-filesystem-service` D5): the first two are
+        // length-prefixed so two field lists cannot join into the same text, and
+        // the path, which is last, takes the rest.
+        QueueItemContentId::Filesystem {
+            origin,
+            library,
+            path,
+        } => (
+            "Filesystem",
+            format!(
+                "{}:{origin}:{}:{library}:{path}",
+                origin.len(),
+                library.len()
+            ),
+        ),
     }
 }
 
@@ -189,6 +217,15 @@ fn content_id_text(id: &QueueItemContentId) -> String {
             library_id,
             track_id,
         } => format!("subsonic:{}:{library_id}:{track_id}", library_id.len()),
+        QueueItemContentId::Filesystem {
+            origin,
+            library,
+            path,
+        } => format!(
+            "filesystem:{}:{origin}:{}:{library}:{path}",
+            origin.len(),
+            library.len()
+        ),
     }
 }
 
@@ -577,11 +614,14 @@ fn home_hero(
             item_type: emby.item_type.clone(),
         }),
         // A track's library target arrives with the Subsonic Music library
-        // (task 9.1), so no Home hero of another kind names one.
+        // (task 9.1), so no Home hero of another kind names one. A Filesystem
+        // item finds its library through its own folder facts
+        // (`add-filesystem-service` task 8.7), so it names none yet.
         QueueItem::Feed(_)
         | QueueItem::Audiobookshelf(_)
         | QueueItem::Twitch(_)
-        | QueueItem::Subsonic(_) => None,
+        | QueueItem::Subsonic(_)
+        | QueueItem::Filesystem(_) => None,
     };
     Some(GuiHomeHero {
         title: content.facts.title.clone(),

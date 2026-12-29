@@ -68,8 +68,11 @@ impl MusicDestination {
         match self.service {
             ServiceKind::Emby => app.emby_music_library_ref(self.lib_idx),
             // The Audiobookshelf Service holds books and podcasts, never
-            // Music, so no destination of its kind names a Music library.
-            ServiceKind::Audiobookshelf => None,
+            // Music, so no destination of its kind names a Music library. A
+            // Filesystem folder's library ref arrives with the destination's
+            // folder reads (`add-filesystem-service` task 8.2), so it names none
+            // yet either.
+            ServiceKind::Audiobookshelf | ServiceKind::Filesystem => None,
             ServiceKind::Subsonic => app.subsonic_music_library_ref(self.lib_idx),
         }
     }
@@ -81,8 +84,8 @@ impl MusicDestination {
         match self.service {
             ServiceKind::Emby => Some(self.lib_idx),
             // Subsonic's library index names its own music folders, never an
-            // Emby library.
-            ServiceKind::Audiobookshelf | ServiceKind::Subsonic => None,
+            // Emby library, and a Filesystem folder is no Emby library either.
+            ServiceKind::Audiobookshelf | ServiceKind::Subsonic | ServiceKind::Filesystem => None,
         }
     }
 
@@ -323,8 +326,14 @@ pub(crate) fn active_destination(app: &App) -> Option<GuiDestinationKind> {
                 Some(GuiDestinationKind::Music { dest: lead })
             }
             // A guarded destination whose guard fails names no destination: an
-            // index the counted libraries no longer hold.
-            ServiceKind::Emby | ServiceKind::Audiobookshelf | ServiceKind::Subsonic => None,
+            // index the counted libraries no longer hold. The Filesystem
+            // section of the tab strip arrives with its own destination mapping
+            // (`add-filesystem-service` task 8.1), so no Filesystem tab names
+            // one yet either.
+            ServiceKind::Emby
+            | ServiceKind::Audiobookshelf
+            | ServiceKind::Subsonic
+            | ServiceKind::Filesystem => None,
         },
         // The Feeds tab's guard failed above: no subscription makes it. The
         // Books guard failed too: the OPDS Service is not Ready.
@@ -359,7 +368,9 @@ pub(crate) fn destination_position(app: &App, kind: GuiDestinationKind) -> Optio
                 .emby_library_index()
                 .map(|lib_idx| position(ServiceKind::Emby, lib_idx)),
             ServiceKind::Subsonic => Some(position(ServiceKind::Subsonic, dest.lib_idx)),
-            ServiceKind::Audiobookshelf => None,
+            // A Filesystem destination takes its tab position once its section
+            // is in the strip (`add-filesystem-service` task 8.1).
+            ServiceKind::Audiobookshelf | ServiceKind::Filesystem => None,
         },
         GuiDestinationKind::Shows { lib_idx } | GuiDestinationKind::Library { lib_idx } => {
             Some(position(ServiceKind::Emby, lib_idx))
@@ -414,7 +425,9 @@ fn destination_label(app: &App, kind: GuiDestinationKind) -> Option<String> {
                 .into_iter()
                 .find(|destination| destination.lead == dest.lib_idx)
                 .map(|destination| destination.label),
-            ServiceKind::Audiobookshelf => None,
+            // A Filesystem destination's label comes from its own
+            // `[filesystem.music]` mapping (`add-filesystem-service` task 8.3).
+            ServiceKind::Audiobookshelf | ServiceKind::Filesystem => None,
         },
         GuiDestinationKind::Shows { lib_idx } | GuiDestinationKind::Library { lib_idx } => {
             super::aggregate::emby_destinations(app)
