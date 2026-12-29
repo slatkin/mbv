@@ -83,11 +83,24 @@ impl From<ShareRefusal> for ShareError {
     }
 }
 
+/// One file the Owner serves, and the folder it was shared from.
+///
+/// The folder is the request's `library` as it named it, which is the folder
+/// list's own entry, so a list that drops the folder ends its tokens
+/// (design D7).
+#[derive(Clone)]
+struct SharedFile {
+    /// The file's canonical path.
+    path: PathBuf,
+    /// The added folder that holds the file, as the share request named it.
+    library: PathBuf,
+}
+
 /// What this machine may share: the tracks of its enabled Filesystem Service,
 /// each named by a token that only this process holds.
 ///
-/// The folder list and the enabled flag come from the config at Owner start
-/// (design D7).
+/// The folder list and the enabled flag come from the config at Owner start,
+/// and an applied Filesystem setup replaces them (design D7).
 pub struct ShareRegistry {
     /// The Filesystem Service's folders, as the config saves them.
     folders: Vec<PathBuf>,
@@ -96,7 +109,8 @@ pub struct ShareRegistry {
     /// The token of each shared file, keyed by its canonical path, so a second
     /// share of one file reuses the token it already has.
     by_path: HashMap<PathBuf, String>,
-    /// What every listener answers: the canonical file of each token.
+    /// What every listener answers: each token's file and the folder it came
+    /// from, so a dropped folder's tokens can end (design D7).
     tokens: Tokens,
     /// The listener of each address that has one, bound by the first share for
     /// that address and reused after it (design D7).
@@ -156,15 +170,65 @@ impl ShareRegistry {
             files.push(self.resolve(track)?);
         }
         let serving = self.listen(addr)?;
-        Ok(files
+        let shares: Vec<FilesystemShare> = files
             .into_iter()
-            .map(|path| {
-                let token = self.token_of(path);
+            .map(|shared| {
+                let token = self.token_of(shared);
                 FilesystemShare {
                     url: format!("http://{serving}/fs/{token}"),
                 }
             })
-            .collect())
+            .collect();
+        // The count and the address only: a share URL carries its token, which
+        // is the whole authorization for the file (design D7).
+        tracing::info!(
+            name: "filesystem.share.shared",
+            target: "filesystem",
+            shares = shares.len(),
+            addr = %addr,
+            "shared Filesystem tracks with a remote Player owner"
+        );
+        Ok(shares)
+    }
+
+    /// Replace the folders and the enabled flag, as the Owner's applied
+    /// Filesystem setup does (design D7).
+    ///
+    /// Every token of a folder the new list drops ends, so a removed folder's
+    /// tracks answer not found. When the new list is empty or the Service is
+    /// disabled, every token ends and every listener closes. A close joins only
+    /// a listener's receive thread: an answer thread may hold a paused player's
+    /// write open with no end, and waiting for it would stop the daemon loop.
+    pub fn apply(&mut self, folders: Vec<PathBuf>, enabled: bool) {
+        self.folders = folders;
+        self.enabled = enabled;
+        if !self.enabled || self.folders.is_empty() {
+            self.end_all();
+        } else {
+            self.end_dropped_folders();
+        }
+    }
+
+    /// End every token of a folder that the current list no longer holds, and
+    /// keep the listeners: a remaining folder may still serve on them
+    /// (design D7).
+    fn end_dropped_folders(&mut self) {
+        for (token, shared) in self.tokens.entries() {
+            if self.folders.contains(&shared.library) {
+                continue;
+            }
+            self.tokens.end(&token);
+            self.by_path.remove(&shared.path);
+        }
+    }
+
+    /// End every token and close every listener, for a Service with no folder
+    /// left or one that is disabled (design D7). A listener closes when it is
+    /// dropped.
+    fn end_all(&mut self) {
+        self.by_path.clear();
+        self.tokens.clear();
+        self.listeners.clear();
     }
 
     /// The address and port of the listener for `addr`, which this call binds
@@ -180,8 +244,9 @@ impl ShareRegistry {
         Ok(bound)
     }
 
-    /// The canonical path of `track`, once every rule of a share accepts it.
-    fn resolve(&self, track: &ShareTrack) -> Result<PathBuf, ShareRefusal> {
+    /// The file of `track`, with the folder it was shared from, once every rule
+    /// of a share accepts it.
+    fn resolve(&self, track: &ShareTrack) -> Result<SharedFile, ShareRefusal> {
         if !self.enabled {
             return Err(ShareRefusal::of(track, ShareRefusalReason::ServiceDisabled));
         }
@@ -205,26 +270,29 @@ impl ShareRegistry {
         if fs::File::open(&file).is_err() {
             return Err(ShareRefusal::of(track, ShareRefusalReason::Unreadable));
         }
-        Ok(file)
+        Ok(SharedFile {
+            path: file,
+            library: folder.to_path_buf(),
+        })
     }
 
-    /// The token of the file at `path`, minting one when the file is not shared
-    /// yet. A token is 16 random bytes in hex: 32 characters, and never one that
+    /// The token of `shared`, minting one when its file is not shared yet. A
+    /// token is 16 random bytes in hex: 32 characters, and never one that
     /// already names another file.
-    fn token_of(&mut self, path: PathBuf) -> String {
-        if let Some(token) = self.by_path.get(&path) {
+    fn token_of(&mut self, shared: SharedFile) -> String {
+        if let Some(token) = self.by_path.get(&shared.path) {
             return token.clone();
         }
         let token = loop {
             let mut bytes = [0_u8; 16];
             rand::rng().fill_bytes(&mut bytes);
             let token = hex(&bytes);
-            if !self.by_path.values().any(|shared| shared == &token) {
+            if !self.by_path.values().any(|existing| existing == &token) {
                 break token;
             }
         };
-        self.by_path.insert(path.clone(), token.clone());
-        self.tokens.add(token.clone(), path);
+        self.by_path.insert(shared.path.clone(), token.clone());
+        self.tokens.add(token.clone(), shared);
         token
     }
 }

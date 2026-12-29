@@ -175,3 +175,40 @@ fn a_share_token_is_32_hex_characters() {
         "the token is 32 lower-case hex characters: {token}"
     );
 }
+
+/// Contract: spec `filesystem-playback` *The share listener serves only the
+/// bytes of shared tracks* — a share line names its count and its address, and
+/// never a token or a share URL (row 5.5, design D7).
+#[test]
+fn a_share_logs_its_count_and_address_and_no_token() {
+    let root = scratch::dir("a_share_logs_its_count_and_address_and_no_token");
+    let library = scratch::files(&root, 0);
+    let mut registry = ShareRegistry::new(vec![library.clone()], true);
+    let url_slot = std::cell::RefCell::new(None);
+    let lines = mbv_core::applog::test_support::capture_log_lines(|| {
+        let shares = registry
+            .share(&[scratch::track(&library, TRACK_PATH)], scratch::LOOPBACK)
+            .expect("the folder's track shares");
+        *url_slot.borrow_mut() = shares.first().map(|share| share.url.clone());
+    });
+    let url = url_slot
+        .into_inner()
+        .expect("the track the case shared answers one URL");
+    let token = url
+        .rsplit_once('/')
+        .expect("a share URL ends in its token")
+        .1;
+    let logged: Vec<&String> = lines
+        .iter()
+        .filter(|line| line.contains("event=filesystem.share.shared"))
+        .collect();
+    let line = logged
+        .first()
+        .unwrap_or_else(|| panic!("no share line in {lines:?}"));
+    assert!(
+        !line.contains(token),
+        "the share line carries no token: {line}"
+    );
+    assert!(line.contains("shares=1"), "{line}");
+    assert!(line.contains("addr=127.0.0.1"), "{line}");
+}

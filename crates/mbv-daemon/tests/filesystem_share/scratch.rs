@@ -56,6 +56,15 @@ pub fn files(root: &Path, track_len: usize) -> PathBuf {
     library
 }
 
+/// Another library folder named `name` beside the case's library, holding one
+/// audio track, so a case can apply a folder list that drops the folder it
+/// shared from.
+pub fn folder(root: &Path, name: &str) -> PathBuf {
+    let library = root.join(name);
+    write(&library, TRACK_PATH, b"");
+    library
+}
+
 /// The share request for `path`, read in `library`.
 pub fn track(library: &Path, path: &str) -> ShareTrack {
     ShareTrack {
@@ -263,6 +272,14 @@ fn status_of(head: &[u8]) -> u16 {
 fn header_of(line: &str) -> Option<(String, String)> {
     let (name, value) = line.split_once(':')?;
     Some((name.to_owned(), value.trim().to_owned()))
+}
+
+/// Whether `registry` holds no share listener, which its debug form prints as
+/// `listeners: 0`. A listener belongs to the registry alone and holds no public
+/// view of its own, so the form is the one place a case can read the count
+/// (design D7).
+pub fn holds_no_listener(registry: &ShareRegistry) -> bool {
+    format!("{registry:?}").contains("listeners: 0")
 }
 
 /// Write `bytes` at `relative` under `folder`, answering its path.

@@ -12,19 +12,21 @@ use std::io::{self, Read, Seek, SeekFrom};
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::thread;
+use std::thread::{self, JoinHandle};
 
 use mbv_filesystem::audio_content_type;
 use tiny_http::{Header, Method, Request, Response, ResponseBox, Server, StatusCode};
 
-/// The tokens the Owner minted, and the canonical file each one names.
+use super::SharedFile;
+
+/// The tokens the Owner minted, and the file each one names.
 ///
 /// The registry mints on the Owner's loop while every answer thread reads, so
 /// the map sits behind one short lock. A clone is an `Arc` clone: that is how
 /// each listener and each answer thread gets the map without owning it.
 pub(super) struct Tokens {
     /// The file each token answers, keyed by the token itself.
-    shared: Arc<Mutex<HashMap<String, PathBuf>>>,
+    shared: Arc<Mutex<HashMap<String, SharedFile>>>,
 }
 
 impl Clone for Tokens {
@@ -43,19 +45,41 @@ impl Tokens {
         }
     }
 
-    /// `token` answers the bytes of `path` from now on.
-    pub(super) fn add(&self, token: String, path: PathBuf) {
-        self.lock().insert(token, path);
+    /// `token` answers the bytes of `shared`'s file from now on.
+    pub(super) fn add(&self, token: String, shared: SharedFile) {
+        self.lock().insert(token, shared);
+    }
+
+    /// End `token`, so it answers not found from now on (design D7).
+    pub(super) fn end(&self, token: &str) {
+        // The removed file needs nothing more: the registry owns it too.
+        drop(self.lock().remove(token));
+    }
+
+    /// End every token, so no token answers from now on (design D7).
+    pub(super) fn clear(&self) {
+        self.lock().clear();
+    }
+
+    /// Every token this registry minted and the file it serves, so the registry
+    /// can end the tokens of a folder its list dropped (design D7). The entries
+    /// are copies because the registry ends them in this map, which no guard is
+    /// held across.
+    pub(super) fn entries(&self) -> Vec<(String, SharedFile)> {
+        self.lock()
+            .iter()
+            .map(|(token, shared)| (token.clone(), shared.clone()))
+            .collect()
     }
 
     /// The file `token` names, `None` for a token this registry never minted.
     pub(super) fn path_of(&self, token: &str) -> Option<PathBuf> {
-        self.lock().get(token).cloned()
+        self.lock().get(token).map(|shared| shared.path.clone())
     }
 
     /// The map, with a guard held only across one entry. An answer thread that
     /// panicked leaves every entry intact, so a poisoned lock still serves them.
-    fn lock(&self) -> MutexGuard<'_, HashMap<String, PathBuf>> {
+    fn lock(&self) -> MutexGuard<'_, HashMap<String, SharedFile>> {
         self.shared.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -63,6 +87,10 @@ impl Tokens {
 /// One share listener: a `tiny_http` server bound on one local address at the
 /// port the system picked, whose own thread only receives (design D7).
 pub(super) struct ShareListener {
+    /// The server the listener bound, kept so a close can stop its thread.
+    server: Arc<Server>,
+    /// The thread that receives requests: the only thread a close joins.
+    receiving: Option<JoinHandle<()>>,
     /// The address and port that this listener's share URLs name.
     addr: SocketAddr,
 }
@@ -77,13 +105,38 @@ impl ShareListener {
             .to_ip()
             .expect("a listener bound on an IP address should report an IP address");
         let receiving = Arc::clone(&server);
-        thread::spawn(move || receive(&receiving, &tokens));
-        Ok(Self { addr: bound })
+        let thread = thread::spawn(move || receive(&receiving, &tokens));
+        Ok(Self {
+            server,
+            receiving: Some(thread),
+            addr: bound,
+        })
     }
 
     /// The address and port that this listener's share URLs name.
     pub(super) fn addr(&self) -> SocketAddr {
         self.addr
+    }
+
+    /// Stop receiving requests and join the receive thread (design D7).
+    ///
+    /// The join waits for that thread only: an answer thread may hold a paused
+    /// player's write open with no end, so the Owner never waits on one.
+    fn close(&mut self) {
+        self.server.unblock();
+        if let Some(receiving) = self.receiving.take() {
+            // A receive thread that panicked has nothing left to stop, and its
+            // panic already ended it.
+            drop(receiving.join());
+        }
+    }
+}
+
+impl Drop for ShareListener {
+    /// The Owner's exit and an `apply` that ends every share both drop the
+    /// listener, which closes it (design D7).
+    fn drop(&mut self) {
+        self.close();
     }
 }
 
@@ -101,18 +154,33 @@ fn receive(server: &Server, tokens: &Tokens) {
 /// Answer one request off the listener thread: a token's file for a `GET` or
 /// `HEAD` of `/fs/<32 hex>`, and 404 for every other method and path
 /// (design D7).
+///
+/// The line it logs names the method, the status, and the byte count, and never
+/// the request's path or its token (design D7).
 fn answer(request: Request, tokens: &Tokens) {
-    let response = answer_of(&request, tokens);
+    let answered = answer_of(&request, tokens);
+    tracing::info!(
+        name: "filesystem.share.answered",
+        target: "filesystem",
+        method = %request.method(),
+        status = answered.status,
+        bytes = answered.bytes,
+        "answered a share request"
+    );
     // A peer that closed its socket first leaves nothing to send, and no part of
     // the Owner waits on an answer thread, so the write's outcome ends here.
-    drop(request.respond(response));
+    drop(request.respond(answered.response));
 }
 
 /// The response a request asks for: a shared file's bytes, or 404.
-fn answer_of(request: &Request, tokens: &Tokens) -> ResponseBox {
+fn answer_of(request: &Request, tokens: &Tokens) -> Answered {
     match served(request, tokens) {
         Some(served) => served.answer(),
-        None => Response::empty(StatusCode(404)).boxed(),
+        None => Answered {
+            response: Response::empty(StatusCode(404)).boxed(),
+            status: 404,
+            bytes: 0,
+        },
     }
 }
 
@@ -151,7 +219,7 @@ struct Served {
 impl Served {
     /// The file's bytes, the one range the request asks for, or 416 for a range
     /// that starts past its end (design D7).
-    fn answer(mut self) -> ResponseBox {
+    fn answer(mut self) -> Answered {
         let content_type = header(
             "Content-Type",
             audio_content_type(&extension_of(&self.path)),
@@ -162,29 +230,51 @@ impl Served {
             Wanted::Range { first, last } => (StatusCode(206), first, last - first + 1),
             Wanted::Unsatisfiable => {
                 let range = format!("bytes */{}", self.length);
-                return Response::empty(StatusCode(416))
-                    .with_header(header("Content-Range", &range))
-                    .boxed();
+                return Answered {
+                    response: Response::empty(StatusCode(416))
+                        .with_header(header("Content-Range", &range))
+                        .boxed(),
+                    status: 416,
+                    bytes: 0,
+                };
             }
         };
         if self.file.seek(SeekFrom::Start(start)).is_err() {
-            return Response::empty(StatusCode(404)).boxed();
+            return Answered {
+                response: Response::empty(StatusCode(404)).boxed(),
+                status: 404,
+                bytes: 0,
+            };
         }
         let mut headers = vec![content_type, accept_ranges];
         if let Wanted::Range { first, last } = self.wanted {
             let range = format!("bytes {first}-{last}/{}", self.length);
             headers.push(header("Content-Range", &range));
         }
-        Response::new(
-            status,
-            headers,
-            self.file.take(count),
-            content_length(count),
-            None,
-        )
-        .with_chunked_threshold(usize::MAX)
-        .boxed()
+        Answered {
+            response: Response::new(
+                status,
+                headers,
+                self.file.take(count),
+                content_length(count),
+                None,
+            )
+            .with_chunked_threshold(usize::MAX)
+            .boxed(),
+            status: status.0,
+            bytes: count,
+        }
     }
+}
+
+/// The answer to one request, with the two facts its log line names.
+struct Answered {
+    /// What the listener writes back.
+    response: ResponseBox,
+    /// The status code of the answer.
+    status: u16,
+    /// How many body bytes the answer carries.
+    bytes: u64,
 }
 
 /// What a request asks for out of a file (design D7).
