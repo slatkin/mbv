@@ -174,9 +174,11 @@ impl App {
     /// Land one Filesystem album folder's track rows (change
     /// `add-filesystem-service`, task 8.2). A failed read keeps the rows the
     /// cache holds, so a refresh never blanks a painted tracklist and a failed
-    /// refresh reports nothing the user asked to see, and the in-flight mark
-    /// retires before the generation check for the reason the group landing
-    /// states: a stale read must never leave the album marked loading.
+    /// refresh reports nothing the user asked to see, and it marks the album
+    /// failed, so no frame retries the read until a refresh of the album clears
+    /// the mark. The in-flight mark retires before the generation check for the
+    /// reason the group landing states: a stale read must never leave the album
+    /// marked loading.
     pub(in crate::app) fn handle_filesystem_album_tracks_fetched(
         &mut self,
         generation: SetupGeneration,
@@ -188,14 +190,20 @@ impl App {
             return;
         }
         match result {
-            Ok(rows) => self.filesystem_music.store_album(album.to_owned(), rows),
-            Err(error) => tracing::info!(
-                name: "music.filesystem_album_tracks.failed",
-                target: "music",
-                album,
-                error = %error,
-                "the album read failed, so the album keeps the rows it held"
-            ),
+            Ok(rows) => {
+                self.filesystem_music.clear_failed(album);
+                self.filesystem_music.store_album(album.to_owned(), rows);
+            }
+            Err(error) => {
+                self.filesystem_music.mark_failed(album);
+                tracing::info!(
+                    name: "music.filesystem_album_tracks.failed",
+                    target: "music",
+                    album,
+                    error = %error,
+                    "the album read failed, so the album keeps the rows it held and is not retried until its refresh"
+                );
+            }
         }
     }
 }

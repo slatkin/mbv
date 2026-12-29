@@ -533,16 +533,16 @@ fn filesystem_row_source(app: &App, item: &FilesystemQueueItem) -> Option<GuiRow
     if item.origin != app.filesystem_origin() {
         return None;
     }
-    let album = filesystem_track_album(item)?;
+    let album = filesystem_track_album(app, item)?;
     Some(GuiRowSource::Filesystem { album })
 }
 
 /// The album folder of a Filesystem queue item (change `add-filesystem-service`,
-/// design D4): the track's own folder, which is its album's folder and, for a
-/// track of a disc folder, the disc's.
-fn filesystem_track_album(item: &FilesystemQueueItem) -> Option<String> {
-    let path = std::path::Path::new(&item.library).join(&item.path);
-    path.parent()?.to_str().map(ToOwned::to_owned)
+/// design D4): the folder its album's cover and track count are cached under. It
+/// is the core's own album-depth rule, so a track of a disc folder resolves to
+/// the album folder that holds the disc rather than to the disc itself.
+fn filesystem_track_album(app: &App, item: &FilesystemQueueItem) -> Option<String> {
+    app.filesystem_album_folder(&item.library, &item.path)
 }
 
 /// The last update time the browse catalogs hold for a library item (design

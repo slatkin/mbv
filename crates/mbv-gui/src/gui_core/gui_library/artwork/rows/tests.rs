@@ -130,6 +130,26 @@ fn an_emby_row_without_declared_images_has_no_source() {
     assert_eq!(row_art(&app, None, None), GuiRowArt::NoSource);
 }
 
+/// Contract (change `add-filesystem-service`, design D4): a track of a disc
+/// sub-folder reads its album folder's cover — the folder that holds the disc,
+/// which is the key the covers are cached under — so a multi-disc album's rows
+/// paint the album's art and not the disc's.
+#[test]
+fn a_disc_folder_track_reads_its_album_folders_cover() {
+    let app = make_app_stub();
+    let origin = app.filesystem_origin().to_owned();
+    let mut item = filesystem_item(&origin);
+    item.path = "De La Soul/3 Feet High/Disc 2/01 Eye Know.flac".to_owned();
+
+    assert_eq!(
+        queue_item_row_source(&app, &QueueItem::Filesystem(Box::new(item))),
+        Some(GuiRowSource::Filesystem {
+            album: "/music/De La Soul/3 Feet High".to_owned(),
+        }),
+        "a disc folder's track names the album folder's cover"
+    );
+}
+
 /// A row that is not cached yet is loading, whatever the fetch's state: the
 /// projection reads the cache alone and never waits on a fetch.
 #[test]

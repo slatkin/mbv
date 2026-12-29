@@ -270,10 +270,12 @@ pub(in crate::gui_core::gui_library) fn music_destination(app: &App) -> Option<M
             ServiceKind::Subsonic => (index < app.subsonic_music_folder_count()).then(|| {
                 super::aggregate::music_destination_of(app, MusicDestination::subsonic(index))
             }),
-            // A readable Filesystem folder is a Music destination of its own
+            // A readable Filesystem folder resolves to the destination that
+            // holds it, which is the aggregate's lead for a member of one
             // (change `add-filesystem-service`, design D4).
-            ServiceKind::Filesystem => (index < app.filesystem_music_folder_count())
-                .then(|| MusicDestination::filesystem(index)),
+            ServiceKind::Filesystem => (index < app.filesystem_music_folder_count()).then(|| {
+                super::aggregate::music_destination_of(app, MusicDestination::filesystem(index))
+            }),
             // The Audiobookshelf Service holds books and podcasts, never Music.
             ServiceKind::Audiobookshelf => None,
         },

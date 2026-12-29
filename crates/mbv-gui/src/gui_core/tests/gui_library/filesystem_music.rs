@@ -112,6 +112,35 @@ fn a_subsonic_and_a_filesystem_library_stay_separate() {
     );
 }
 
+/// Contract (change `add-filesystem-service`, design D4): a member folder of a
+/// Filesystem aggregate resolves to its destination's lead, so the active tab
+/// names the aggregate and the top bar marks the one tab it paints instead of a
+/// position no tab holds. With aggregation off each folder keeps its own
+/// destination, so the second folder's own position is current.
+#[rstest]
+#[case::aggregated(true, MusicDestination::filesystem(0), Some(1))]
+#[case::separate(false, MusicDestination::filesystem(1), Some(2))]
+fn a_member_folder_tab_names_the_destination_that_holds_it(
+    #[case] aggregate: bool,
+    #[case] expected: MusicDestination,
+    #[case] current: Option<usize>,
+) {
+    let mut app = app_with_filesystem_folders(&[(FOLDER_A, true), (FOLDER_B, true)]);
+    app.config_for_test(|config| config.filesystem.music.aggregate_libraries = aggregate);
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Filesystem, 1));
+
+    assert_eq!(
+        gui_active_destination(&app),
+        Some(GuiDestinationKind::Music { dest: expected }),
+        "the active tab names the destination that holds the folder"
+    );
+    assert_eq!(
+        gui_library_tabs(&app).current,
+        current,
+        "the current mark names the position of a painted tab"
+    );
+}
+
 /// A client over `http`, as the committed Subsonic setup carries one.
 fn subsonic_client(http: &MockHttp) -> mbv_subsonic::SubsonicClient {
     mbv_subsonic::SubsonicClient::new(

@@ -16,6 +16,11 @@ impl App {
     /// (spec `service-enablement` *The enabled flag gates the Service page's
     /// settings*), so its pick writes nothing.
     ///
+    /// A pick that names another layout drops the Music state that describes
+    /// the one it replaces ([`Self::clear_filesystem_listings`]), as the Subsonic
+    /// layout write does: the rows of one folder shape are not the rows of the
+    /// other, and a level fill of the old shape must not stay `Loading`.
+    ///
     /// # Panics
     ///
     /// Panics while reading the configuration when its lock is poisoned.
@@ -35,6 +40,10 @@ impl App {
                 format!("Could not save the Filesystem library layout: {error}"),
                 ToastSeverity::Warning,
             );
+            return;
+        }
+        if previous != snapshot.filesystem.music.levels {
+            self.clear_filesystem_listings();
         }
     }
 }

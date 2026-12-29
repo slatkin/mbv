@@ -190,6 +190,18 @@ impl App {
         Some((group, library_path(library, &components[..depth])))
     }
 
+    /// The album folder a Filesystem track's library-relative `path` names
+    /// (change `add-filesystem-service`, design D4): the path the album's Music
+    /// key, its cover, and its track count are stored under, so a reader that
+    /// holds only a queue item resolves the same folder a Find landing does —
+    /// the folder that holds the track, or that folder's parent for a disc
+    /// sub-folder, at the depth the folder shape reads of it.
+    #[must_use]
+    pub fn filesystem_album_folder(&self, library: &str, path: &str) -> Option<String> {
+        self.filesystem_album_of(library, path)
+            .map(|(_, album)| album)
+    }
+
     /// Resolve an Audiobookshelf book find. A named `library_id` (a Global
     /// Search hit) is authoritative, so a library that is gone is the
     /// library-error path rather than a landing in a different one; a request

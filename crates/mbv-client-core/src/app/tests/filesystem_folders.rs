@@ -10,9 +10,12 @@
 use super::filesystem_startup::app_with_folders;
 use super::*;
 use crate::app::config::TestStateDirGuard;
+use crate::app::music::music_level_key;
+use crate::app::state::app_struct::LevelFillState;
 use crate::forms::LAYOUT_ALBUM_ONLY;
 use mbv_config::Service;
 use mbv_core::service_runtime::ServiceState;
+use mbv_music_model::MusicLibraryRef;
 use mbv_queue::ServiceKind;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -133,6 +136,76 @@ fn removing_the_selected_folder_normalizes_to_home() {
     assert_eq!(saved_folders(&app), vec![PathBuf::from("/other")]);
     assert_eq!(saved_revision(&app), 1);
     assert_eq!(signals.try_recv(), Ok(1));
+}
+
+/// Contract (spec `filesystem-service` *The user removes a folder from the
+/// Filesystem page*; change `add-filesystem-service`, design D3): a removed
+/// folder takes its Music state with it — the album-only shape a Client applied
+/// to it and the level fills the Service held — so the shape cannot carry onto
+/// the same path added again and no fill of the replaced list stays `Loading`,
+/// as a Subsonic catalog clear leaves none.
+#[test]
+fn removing_a_folder_drops_the_music_state_it_held() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_folders(&["/music", "/other"], &[true, true]);
+    let _signals = record_owner_signals(&mut app);
+    let library = MusicLibraryRef {
+        service: ServiceKind::Filesystem,
+        library_id: "/music".to_owned(),
+    };
+    app.set_library_music_album_only("/music");
+    app.album_artist_levels.insert(
+        music_level_key(&library, "/music"),
+        LevelFillState::Loading { orphan_risk: false },
+    );
+
+    app.remove_filesystem_folder(Path::new("/music"));
+
+    assert!(
+        app.album_only_music_libraries.is_empty(),
+        "the removed folder keeps no album-only shape"
+    );
+    assert!(
+        app.album_artist_levels.is_empty(),
+        "the level fill of the list it replaced ends"
+    );
+}
+
+/// Contract (spec `filesystem-music-library` *The folder shape comes from the
+/// Filesystem levels setting*; change `add-filesystem-service`, design D2): a
+/// Layout pick changes the shape the folder reads took, so the rows and the
+/// level fills of the shape it replaced go with it, as a Subsonic layout write
+/// clears its listings.
+#[test]
+fn a_layout_pick_drops_the_rows_and_fills_of_the_old_shape() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_folders(&["/music"], &[true]);
+    let library = MusicLibraryRef {
+        service: ServiceKind::Filesystem,
+        library_id: "/music".to_owned(),
+    };
+    app.filesystem_music
+        .store_groups("/music".to_owned(), Vec::new());
+    app.album_artist_levels.insert(
+        music_level_key(&library, "/music/group"),
+        LevelFillState::Loading { orphan_risk: false },
+    );
+
+    app.commit_filesystem_layout(LAYOUT_ALBUM_ONLY);
+
+    assert_eq!(
+        saved_levels(&app),
+        crate::forms::levels_for_layout(LAYOUT_ALBUM_ONLY),
+        "the pick writes the layout it names"
+    );
+    assert!(
+        !app.filesystem_music.groups_landed("/music"),
+        "the group rows of the old shape go"
+    );
+    assert!(
+        app.album_artist_levels.is_empty(),
+        "the level fills of the old shape end"
+    );
 }
 
 /// Contract (spec `service-enablement` *The enabled flag gates the Service

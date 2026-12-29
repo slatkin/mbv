@@ -54,7 +54,7 @@ impl App {
             folders
         };
         if let Some(revision) = self.save_filesystem_folders(folders) {
-            self.filesystem_folders_changed(revision);
+            self.filesystem_folders_changed(revision, &[]);
         }
     }
 
@@ -73,7 +73,7 @@ impl App {
             return;
         }
         let path = folder_path(folder);
-        let (folders, removed) = {
+        let (folders, removed_index, removed) = {
             let config = self.config.lock().unwrap();
             let Some(index) = config
                 .filesystem
@@ -84,16 +84,16 @@ impl App {
                 return;
             };
             let mut folders = config.filesystem.folders.clone();
-            folders.remove(index);
-            (folders, index)
+            let removed = folders.remove(index);
+            (folders, index, removed)
         };
         let Some(revision) = self.save_filesystem_folders(folders) else {
             return;
         };
-        if self.tab.library_index(ServiceKind::Filesystem) == Some(removed) {
+        if self.tab.library_index(ServiceKind::Filesystem) == Some(removed_index) {
             self.tab = TabSelection::Home;
         }
-        self.filesystem_folders_changed(revision);
+        self.filesystem_folders_changed(revision, std::slice::from_ref(&removed));
     }
 
     /// Save the Filesystem folder list `folders` with its revision raised, and
@@ -135,12 +135,27 @@ impl App {
     /// status again under a raised generation, so the Service state follows the
     /// new list, and tell this machine's Local Owner on `revision`, so it ends
     /// the shares of a folder the list dropped.
-    fn filesystem_folders_changed(&mut self, revision: u64) {
+    ///
+    /// `removed` names the folders the edit took out of the list. Their Music
+    /// state goes with them, as a Service replacement clears its catalog
+    /// ([`Self::clear_filesystem_listings`]): an album-only shape a Client
+    /// applied to a dropped folder would otherwise carry onto the same path the
+    /// list adds again, and a level fill of the replaced list would stay
+    /// `Loading` for the rest of the session, because the raised generation
+    /// drops its landing.
+    fn filesystem_folders_changed(&mut self, revision: u64, removed: &[PathBuf]) {
         // A removed folder presents no tab and a read under the new list may land
-        // other rows, so the Music rows of the list it replaced are dropped here
+        // other rows, so the Music state of the list it replaced is dropped here
         // rather than painted against a destination the list no longer holds
-        // (change `add-filesystem-service`, task 8.2).
-        self.filesystem_music.clear();
+        // (change `add-filesystem-service`, task 8.2). The album-only shape a
+        // Client applied to a dropped folder ends with the folder, so the same
+        // path added again takes the configured shape.
+        for folder in removed {
+            if let Some(library_id) = folder.to_str() {
+                self.album_only_music_libraries.remove(library_id);
+            }
+        }
+        self.clear_filesystem_listings();
         self.start_filesystem_folder_read();
         self.signal_filesystem_owner(revision);
     }

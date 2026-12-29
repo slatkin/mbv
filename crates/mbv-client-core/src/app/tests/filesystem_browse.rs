@@ -86,6 +86,36 @@ fn a_failed_refresh_keeps_the_held_track_rows() {
     );
 }
 
+/// Contract (spec `filesystem-music-library` *Refresh rereads the shown
+/// content*; change `add-filesystem-service`, design D4): a failed album read
+/// is not retried by the next frame, so a hard failure never re-reads on every
+/// paint, and a refresh of the album clears the failure and reads again.
+#[test]
+fn a_failed_album_read_is_not_retried_until_its_refresh() {
+    let mut app = app_with_folders(&[ROOT], &[true]);
+    app.filesystem_music = FilesystemMusic::new(FilesystemMusicReads {
+        groups: Arc::new(|_root: &Path, _levels: &[String]| Ok(Vec::new())),
+        albums: Arc::new(|_root: &Path, _dir: &Path| Ok(Vec::<MusicAlbum>::new())),
+        tracks: Arc::new(|_root: &Path, _album: &Path| Err(FilesystemError::NotFound)),
+        covers: Arc::new(|_album: &Path, _first_track: Option<&Path>| None),
+    });
+    let album = format!("{ROOT}/First Album");
+
+    app.music_fetch_album_tracks(&library(), &album);
+    land_music_event(&mut app);
+    app.music_fetch_album_tracks(&library(), &album);
+    assert!(
+        !app.filesystem_music.is_loading(&album),
+        "the frame after a failed read starts no second read"
+    );
+
+    app.music_refetch_album_tracks(&library(), &album);
+    assert!(
+        app.filesystem_music.is_loading(&album),
+        "the refresh clears the failure and reads the folder again"
+    );
+}
+
 /// Land the one Filesystem read the worker sent on the shared library channel.
 fn land_music_event(app: &mut App) {
     let event = app

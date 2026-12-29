@@ -41,6 +41,10 @@ pub(in crate::app) struct FilesystemMusic {
     /// Album folders whose track read is in flight, so a per-frame load starts
     /// no second read of the same folder.
     loading: std::collections::HashSet<String>,
+    /// Album folders whose track read failed: a frame starts no retry, and only
+    /// a refresh of the album clears the mark, so a hard failure never retries
+    /// on every paint.
+    failed: std::collections::HashSet<String>,
     /// Library folders whose group read is in flight, so a per-frame group load
     /// starts no second read of the same folder.
     groups_loading: std::collections::HashSet<String>,
@@ -66,6 +70,7 @@ impl FilesystemMusic {
             track_counts: std::collections::HashMap::new(),
             covers: std::collections::HashMap::new(),
             loading: std::collections::HashSet::new(),
+            failed: std::collections::HashSet::new(),
             groups_loading: std::collections::HashSet::new(),
             groups_failed: std::collections::HashSet::new(),
             play_serial: 0,
@@ -189,6 +194,22 @@ impl FilesystemMusic {
         self.loading.remove(album);
     }
 
+    /// Whether `album`'s track read failed since the last refresh of it.
+    #[must_use]
+    pub(in crate::app) fn is_failed(&self, album: &str) -> bool {
+        self.failed.contains(album)
+    }
+
+    /// Record that `album`'s track read failed, so no frame retries it.
+    pub(in crate::app) fn mark_failed(&mut self, album: &str) {
+        self.failed.insert(album.to_owned());
+    }
+
+    /// Clear `album`'s failure mark, as a refresh of the album does.
+    pub(in crate::app) fn clear_failed(&mut self, album: &str) {
+        self.failed.remove(album);
+    }
+
     /// The serial a new play intent takes: every later play answers a different
     /// serial, so the landing of an earlier play can tell it was overtaken.
     pub(in crate::app) fn next_play_serial(&mut self) -> u64 {
@@ -213,6 +234,7 @@ impl FilesystemMusic {
         self.track_counts.clear();
         self.covers.clear();
         self.loading.clear();
+        self.failed.clear();
         self.groups_loading.clear();
         self.groups_failed.clear();
         self.play_serial = self.play_serial.wrapping_add(1);
@@ -228,6 +250,7 @@ impl std::fmt::Debug for FilesystemMusic {
             .field("track_counts", &self.track_counts)
             .field("covers", &self.covers)
             .field("loading", &self.loading)
+            .field("failed", &self.failed)
             .field("groups_loading", &self.groups_loading)
             .field("groups_failed", &self.groups_failed)
             .field("play_serial", &self.play_serial)

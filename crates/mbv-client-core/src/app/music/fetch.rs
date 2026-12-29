@@ -535,10 +535,13 @@ impl App {
     }
 
     /// The Filesystem arm of [`App::music_fetch_album_tracks`]: one read of the
-    /// album folder. A cached list or a read in flight starts nothing, so a
-    /// per-frame load issues one read.
+    /// album folder. A cached list, a read in flight, and a failed read all
+    /// start nothing, so a per-frame load issues one read and a hard failure
+    /// never retries on every paint; a refresh of the album clears the failure
+    /// and reads again.
     fn filesystem_fetch_album_tracks(&mut self, library: &MusicLibraryRef, album: &str) {
         if self.filesystem_music.is_loading(album)
+            || self.filesystem_music.is_failed(album)
             || self.filesystem_music.album_tracks(album).is_some()
         {
             return;
@@ -549,11 +552,13 @@ impl App {
     /// The Filesystem arm of [`App::music_refetch_album_tracks`]: the same read,
     /// started for an album the cache already holds, so the held rows stay
     /// painted until the reread replaces them and a failed reread keeps them. A
-    /// read already in flight starts nothing.
+    /// read already in flight starts nothing, and the refresh clears the failure
+    /// a first read left, so a later frame can start the read again.
     fn filesystem_refetch_album_tracks(&mut self, library: &MusicLibraryRef, album: &str) {
         if self.filesystem_music.is_loading(album) {
             return;
         }
+        self.filesystem_music.clear_failed(album);
         self.start_filesystem_album_read(library, album);
     }
 

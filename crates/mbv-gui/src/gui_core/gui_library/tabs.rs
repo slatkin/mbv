@@ -336,12 +336,16 @@ pub(crate) fn active_destination(app: &App) -> Option<GuiDestinationKind> {
                     super::aggregate::music_destination_of(app, MusicDestination::subsonic(index));
                 Some(GuiDestinationKind::Music { dest: lead })
             }
-            // A readable Filesystem folder is a Music destination of its own
-            // (change `add-filesystem-service`, design D4).
+            // A member folder of a Filesystem aggregate resolves to its
+            // destination's lead, so a member presents the aggregate destination
+            // and never one of its own (change `add-filesystem-service`, design
+            // D4).
             ServiceKind::Filesystem if index < app.filesystem_music_folder_count() => {
-                Some(GuiDestinationKind::Music {
-                    dest: MusicDestination::filesystem(index),
-                })
+                let lead = super::aggregate::music_destination_of(
+                    app,
+                    MusicDestination::filesystem(index),
+                );
+                Some(GuiDestinationKind::Music { dest: lead })
             }
             // A guarded destination whose guard fails names no destination: an
             // index the counted libraries no longer hold.

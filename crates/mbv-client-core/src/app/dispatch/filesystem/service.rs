@@ -9,8 +9,21 @@ use crate::app::App;
 use crate::app::dispatch::session::service_startup::FilesystemFolderCompletion;
 use mbv_config::Service;
 use mbv_core::service_runtime::SetupGeneration;
+use mbv_queue::ServiceKind;
 
 impl App {
+    /// Drop the Music state the folder shape that just left described: the rows
+    /// the folder reads landed, the covers and counts the level fills resolved,
+    /// and every level fill of this Service, so no fill of the replaced shape
+    /// stays `Loading` and no row of it paints (change
+    /// `add-filesystem-service`, design D2, D3). The read seam stays, so the
+    /// folder read a folder edit starts lands under the new list. It is the
+    /// Filesystem counterpart of [`Self::clear_subsonic_listings`].
+    pub(in crate::app) fn clear_filesystem_listings(&mut self) {
+        self.filesystem_music.clear();
+        self.clear_level_artist_state(ServiceKind::Filesystem);
+    }
+
     /// Read the added Filesystem folders (design D3): the launch step and every
     /// enable run it, one `metadata` call per folder off the core thread. The
     /// read is issued under the runtime's current generation, so the answer of a
