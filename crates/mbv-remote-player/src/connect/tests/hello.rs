@@ -11,6 +11,50 @@ const OPEN_LAUNCH_TOKEN: &str = "open-launch-token-7f3a";
 /// design D17 to D19).
 const ACTIVATION_TOKEN: &str = "activation-token-4c81";
 
+/// A fake daemon that sends its Hello, captures the connecting side's Hello
+/// line, and answers an empty queue state. Returns the connecting side's stream,
+/// the captured line and the peer thread.
+fn spawn_hello_capture_peer() -> (
+    std::os::unix::net::UnixStream,
+    mpsc::Receiver<String>,
+    std::thread::JoinHandle<()>,
+) {
+    let (client, daemon) = UnixStream::pair().unwrap();
+    let (hello_tx, hello_rx) = mpsc::channel::<String>();
+    let peer = std::thread::spawn(move || {
+        let mut writer = daemon.try_clone().unwrap();
+        let mut reader = BufReader::new(daemon);
+        writeln!(
+            writer,
+            "{}",
+            serde_json::to_string(&CtrlEvent::Hello(CtrlHello::current())).unwrap()
+        )
+        .unwrap();
+        let mut client_hello = String::new();
+        reader.read_line(&mut client_hello).unwrap();
+        hello_tx.send(client_hello).unwrap();
+        writeln!(
+            writer,
+            "{}",
+            serde_json::to_string(&CtrlEvent::UnifiedQueueState(UnifiedQueueStateData {
+                queue: None,
+                start_slot: None,
+                status: PlayerStatus::default(),
+                slots: Vec::new(),
+                active_slot: None,
+                revision: 0,
+                source: QueueSource::Unknown,
+                lineage: mbv_queue::QueueLineage::default(),
+                in_flight_transition: None,
+                queued_latest_transition: None,
+            }))
+            .unwrap()
+        )
+        .unwrap();
+    });
+    (client, hello_rx, peer)
+}
+
 /// The Hello advertisement follows the connect's claims
 /// (`extract-client-core` EDGE-1 fix; gui-named-queues design D7): the GUI
 /// Client's local link advertises `named-queues`. The swap token goes out so
@@ -81,42 +125,7 @@ fn the_client_hello_advertisement_follows_the_connect_claims(
     #[case] claims: crate::ClientHelloClaims,
     #[case] advertised: (bool, bool, bool, bool, bool),
 ) {
-    use std::io::{BufRead, BufReader, Write};
-    use std::os::unix::net::UnixStream;
-
-    let (client, daemon) = UnixStream::pair().unwrap();
-    let (hello_tx, hello_rx) = mpsc::channel::<String>();
-    let peer = std::thread::spawn(move || {
-        let mut writer = daemon.try_clone().unwrap();
-        let mut reader = BufReader::new(daemon);
-        writeln!(
-            writer,
-            "{}",
-            serde_json::to_string(&CtrlEvent::Hello(CtrlHello::current())).unwrap()
-        )
-        .unwrap();
-        let mut client_hello = String::new();
-        reader.read_line(&mut client_hello).unwrap();
-        hello_tx.send(client_hello).unwrap();
-        writeln!(
-            writer,
-            "{}",
-            serde_json::to_string(&CtrlEvent::UnifiedQueueState(UnifiedQueueStateData {
-                queue: None,
-                start_slot: None,
-                status: PlayerStatus::default(),
-                slots: Vec::new(),
-                active_slot: None,
-                revision: 0,
-                source: QueueSource::Unknown,
-                lineage: mbv_queue::QueueLineage::default(),
-                in_flight_transition: None,
-                queued_latest_transition: None,
-            }))
-            .unwrap()
-        )
-        .unwrap();
-    });
+    let (client, hello_rx, peer) = spawn_hello_capture_peer();
 
     perform_handshake_with_role(
         SocketStream::Unix(client),
@@ -168,39 +177,7 @@ fn the_client_hello_advertisement_follows_the_connect_claims(
 /// Client hello's queue-transport capabilities, so every item kind arrives.
 #[test]
 fn the_follower_hello_claims_playback_follower_and_no_window_capability() {
-    let (client, daemon) = UnixStream::pair().unwrap();
-    let (hello_tx, hello_rx) = mpsc::channel::<String>();
-    let peer = std::thread::spawn(move || {
-        let mut writer = daemon.try_clone().unwrap();
-        let mut reader = BufReader::new(daemon);
-        writeln!(
-            writer,
-            "{}",
-            serde_json::to_string(&CtrlEvent::Hello(CtrlHello::current())).unwrap()
-        )
-        .unwrap();
-        let mut client_hello = String::new();
-        reader.read_line(&mut client_hello).unwrap();
-        hello_tx.send(client_hello).unwrap();
-        writeln!(
-            writer,
-            "{}",
-            serde_json::to_string(&CtrlEvent::UnifiedQueueState(UnifiedQueueStateData {
-                queue: None,
-                start_slot: None,
-                status: PlayerStatus::default(),
-                slots: Vec::new(),
-                active_slot: None,
-                revision: 0,
-                source: QueueSource::Unknown,
-                lineage: mbv_queue::QueueLineage::default(),
-                in_flight_transition: None,
-                queued_latest_transition: None,
-            }))
-            .unwrap()
-        )
-        .unwrap();
-    });
+    let (client, hello_rx, peer) = spawn_hello_capture_peer();
 
     let (_player, _events) = connect_stream_as(
         SocketStream::Unix(client),
@@ -246,9 +223,6 @@ fn the_follower_hello_claims_playback_follower_and_no_window_capability() {
 /// the values the Owner's Hello carried, as Settings shows them.
 #[test]
 fn local_handshake_accepts_an_owner_with_a_different_build_id() {
-    use std::io::{BufRead, BufReader, Write};
-    use std::os::unix::net::UnixStream;
-
     let (client, daemon) = UnixStream::pair().unwrap();
     let peer = std::thread::spawn(move || {
         let mut writer = daemon.try_clone().unwrap();
@@ -303,9 +277,6 @@ fn local_handshake_accepts_an_owner_with_a_different_build_id() {
 /// Client sends nothing (no Hello, no credential) before it closes.
 #[test]
 fn a_daemon_on_another_protocol_version_is_refused_before_the_client_sends_anything() {
-    use std::io::{BufRead, BufReader, Write};
-    use std::os::unix::net::UnixStream;
-
     let (client, daemon) = UnixStream::pair().unwrap();
     let (sent_tx, sent_rx) = mpsc::channel::<usize>();
     let peer = std::thread::spawn(move || {

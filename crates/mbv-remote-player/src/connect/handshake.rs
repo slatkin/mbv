@@ -24,12 +24,20 @@ pub(super) const DAEMON_HANDSHAKE_HARD_BOUND: Duration = Duration::from_secs(5);
 /// a Client by the Owner (tray-pin-swap design D7); a Follower follows the
 /// Owner's playback with transport commands only and holds no Client place
 /// (`owner-publishes-remote-mpris` design D9).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum HandshakeRole {
     Client,
     ServiceSetupAdmin,
     OwnerAction,
     Follower,
+}
+
+impl HandshakeRole {
+    /// Whether this role's Hello claims `playback-output`, so the Owner seeds
+    /// the connection with its output right after the initial state.
+    pub(super) fn claims_playback_output(self) -> bool {
+        self == Self::Client
+    }
 }
 
 /// Test-only entry point to the handshake, on `stream`. Production goes
@@ -168,23 +176,21 @@ where
                 )
             })?)
         }
-        HandshakeRole::Client => {
+        HandshakeRole::Client | HandshakeRole::Follower => {
             let hello = match control_token {
                 Some(control_token) => CtrlHello::current_control_client(control_token),
                 None => CtrlHello::current(),
             };
-            hello.with_swap_token(claims.swap_token.clone())
-        }
-        // A follower opens the plain Client hello — which already carries the
-        // queue-transport capabilities, so every item kind arrives — plus
-        // `playback-follower` (design D9 of `owner-publishes-remote-mpris`). It
-        // claims no window and no launch token: it has neither.
-        HandshakeRole::Follower => {
-            let hello = match control_token {
-                Some(control_token) => CtrlHello::current_control_client(control_token),
-                None => CtrlHello::current(),
-            };
-            hello.with_playback_follower()
+            // A follower opens the plain Client hello — which already carries
+            // the queue-transport capabilities, so every item kind arrives —
+            // plus `playback-follower` (design D9 of
+            // `owner-publishes-remote-mpris`). It claims no window and no
+            // launch token: it has neither.
+            if role == HandshakeRole::Follower {
+                hello.with_playback_follower()
+            } else {
+                hello.with_swap_token(claims.swap_token.clone())
+            }
         }
     };
     // A Client connection negotiates `playback-output` (cast-owner-output
@@ -198,7 +204,7 @@ where
     // list and the shown resting queue's snapshots only to a Client that
     // advertises it. Restricted-role hellos stay plain, so the Owner never
     // seeds them an unread line and never publishes Named queues to them.
-    if matches!(role, HandshakeRole::Client) {
+    if role.claims_playback_output() {
         client_hello
             .capabilities
             .push(mbv_ctrl::CTRL_CAP_PLAYBACK_OUTPUT.to_string());

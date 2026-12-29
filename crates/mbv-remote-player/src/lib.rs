@@ -682,6 +682,22 @@ impl RemotePlayer {
         self.unified_queue.lock().unwrap().clone()
     }
 
+    /// The item in the active slot of the queue state this connection
+    /// mirrors. Clones that one item, not the queue.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the `unified_queue` mutex is poisoned: a previous owner
+    /// panicked while holding it.
+    #[must_use]
+    pub fn active_queue_item(&self) -> Option<mbv_queue::QueueItem> {
+        let state = self.unified_queue.lock().unwrap();
+        let state = state.as_ref()?;
+        let active = state.active_slot?;
+        let slot = state.slots.iter().find(|slot| slot.slot_id == active)?;
+        Some(slot.item.clone())
+    }
+
     /// The owner's active playback output as last reported on this
     /// connection, retained from the handshake cold seed and every
     /// `CtrlEvent::PlaybackOutput` since (cast-owner-output design D3).

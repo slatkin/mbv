@@ -127,7 +127,7 @@ fn run_bounded_handshake(
             // Only a Client claims the capability, so only its connection is
             // ever seeded; another role's connect must not wait for a line the
             // Owner will not send (design D9 of `owner-publishes-remote-mpris`).
-            let seed = if matches!(role, HandshakeRole::Client)
+            let seed = if role.claims_playback_output()
                 && ctrl_compatibility.supports(mbv_ctrl::CTRL_CAP_PLAYBACK_OUTPUT)
             {
                 read_playback_output_seed(&mut reader, seed_read_timeout)

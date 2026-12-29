@@ -78,13 +78,7 @@ impl FollowedPlayer {
     /// previous owner panicked while holding it.
     #[must_use]
     pub fn active_item(&self) -> Option<QueueItem> {
-        let state = self.player()?.unified_queue_state()?;
-        let active = state.active_slot?;
-        state
-            .slots
-            .iter()
-            .find(|slot| slot.slot_id == active)
-            .map(|slot| slot.item.clone())
+        self.player()?.active_queue_item()
     }
 
     /// The live link, or `None` when none is up. A link whose connection
@@ -208,15 +202,9 @@ impl FollowState {
             (Self::Linked { target }, Some(endpoint)) if target == endpoint => {
                 Self::Linked { target }
             }
-            // Someone reported the endpoint again, so they want it now: the
-            // attempt is due at once, not after the retry wait that would
-            // otherwise hide the reconnect for up to `MAX_RETRY` seconds.
-            (Self::Connecting { target, .. }, Some(endpoint)) if target == endpoint => {
-                Self::Connecting {
-                    target,
-                    failures: 0,
-                }
-            }
+            // Anything else makes an attempt due at once. That includes the
+            // endpoint reported again mid-connect: someone wants it now, not
+            // after a retry wait of up to `MAX_RETRY` seconds.
             (_, Some(endpoint)) => Self::Connecting {
                 target: endpoint,
                 failures: 0,

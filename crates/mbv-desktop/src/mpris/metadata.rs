@@ -13,19 +13,25 @@ use zbus::{ObjectPath, Variant};
 
 use super::art_url;
 
+/// Whether a track shows. Art is resolved only while one does, because
+/// resolving it can start a fetch.
+pub(super) fn shows_track(s: &PlayerStatus) -> bool {
+    s.active && !s.title.is_empty()
+}
+
 pub(super) fn make_metadata(
     s: &PlayerStatus,
     art: &dyn Fn() -> Option<PathBuf>,
 ) -> HashMap<String, Variant<'static>> {
     let mut m = HashMap::new();
-    let track_id = ObjectPath::try_from(if s.active && !s.title.is_empty() {
+    let track_id = ObjectPath::try_from(if shows_track(s) {
         "/org/mpris/MediaPlayer2/TrackList/Track1"
     } else {
         "/org/mpris/MediaPlayer2/TrackList/NoTrack"
     })
     .unwrap();
     m.insert("mpris:trackid".to_string(), Variant::new(track_id));
-    if s.active && !s.title.is_empty() {
+    if shows_track(s) {
         m.insert("xesam:title".to_string(), Variant::new(s.title.clone()));
         if s.runtime_ticks > 0 {
             let length_us = s.runtime_ticks * 1_000_000 / TICKS_PER_SECOND;

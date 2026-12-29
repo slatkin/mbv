@@ -172,8 +172,8 @@ impl CtrlHello {
         self
     }
 
-    /// Add the `remote-follow` capability to the Hello of a Client that reports
-    /// which Player owner this machine's Owner should follow (design D5).
+    /// Add the `remote-follow` capability to the Hello of an Owner that follows
+    /// the Player owner a Client reports to it (design D5).
     #[must_use]
     pub fn with_remote_follow(mut self) -> Self {
         self.capabilities.push(CTRL_CAP_REMOTE_FOLLOW.to_string());

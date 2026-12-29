@@ -51,9 +51,9 @@ impl DaemonArtworkHandle {
     /// this never shows the art of a track that has not started.
     #[must_use]
     pub fn active_item(&self) -> Option<QueueItem> {
-        let (_, observed, _) = self.queue.lock().ok()?.clone()?;
+        let (queue, observed, _) = self.queue.lock().ok()?.clone()?;
         let target_id = *observed.lock().ok()?;
-        self.item_now_playing(target_id)
+        Self::item_now_playing(&queue, target_id)
     }
 
     /// The path of the on-disk image cache entry `PlayerArtworkHandle`'s
@@ -73,15 +73,17 @@ impl DaemonArtworkHandle {
     }
 
     fn resolve_item(&self, slot_id: Option<QueueSlotId>) -> Option<QueueItem> {
-        let (_, observed, start) = self.queue.lock().ok()?.clone()?;
+        let (queue, observed, start) = self.queue.lock().ok()?.clone()?;
         let target_id = slot_id
             .or_else(|| *observed.lock().ok()?)
             .or_else(|| *start.lock().ok()?);
-        self.item_now_playing(target_id)
+        Self::item_now_playing(&queue, target_id)
     }
 
-    fn item_now_playing(&self, target_id: Option<QueueSlotId>) -> Option<QueueItem> {
-        let (queue, _, _) = self.queue.lock().ok()?.clone()?;
+    fn item_now_playing(
+        queue: &Mutex<PlaybackQueue>,
+        target_id: Option<QueueSlotId>,
+    ) -> Option<QueueItem> {
         let queue = queue.lock().ok()?;
         let slot = target_id
             .and_then(|id| queue.slots().iter().find(|slot| slot.slot_id == id))
@@ -200,7 +202,7 @@ pub struct LocalOutputHooks {
     /// destination of `CtrlCmd::FollowRemoteOwner`, with the endpoint it names
     /// and `None` to follow nothing. Only the Local entry supplies it, so the
     /// packaged entry cannot follow anything by construction.
-    pub follow_remote: Box<dyn Fn(Option<String>) + Send>,
+    pub follow_remote: Option<Box<dyn Fn(Option<String>) + Send>>,
 }
 
 impl std::fmt::Debug for LocalOutputHooks {

@@ -449,14 +449,27 @@ async fn serve_session(player_iface: MediaPlayer2Player) -> Result<zbus::Connect
         .await
 }
 
-/// Starts the publisher thread `start_publisher` runs (design D2/D4).
+/// Starts an MPRIS publisher (design D2/D4).
 ///
-/// The thread builds its own single-threaded runtime, serves the interfaces,
-/// and runs [`poll_status`] until the process ends. A runtime or connection
-/// failure is logged and parks the thread: a missing session bus is not an
-/// error, and playback never depends on it.
+/// The one entry point for both bus names: callers differ only in the
+/// [`PublisherConfig`] they pass, so nothing re-points a live registration and
+/// no source needs a lock. Every 500 ms the polling loop reads `config.status`,
+/// keeps `config.name` claimed exactly while `config.publish` holds, and
+/// republishes whatever changed. A missing session bus is not an error (design
+/// D4): it is logged and the thread parks, and a claim the bus refuses is
+/// retried on the next tick. Playback never depends on it.
+///
+/// # Panics
+///
+/// This call and the publisher thread panic if `config.status` panics (for
+/// example because the cell it reads behind is poisoned).
 #[cfg(not(test))]
-fn spawn_publisher(config: PublisherConfig, snapshot: Arc<Mutex<PlayerStatus>>) {
+pub fn start_publisher(config: PublisherConfig) {
+    // The property getters read this snapshot, never the live status source:
+    // the poll writes the snapshot every tick, so sharing the live source would
+    // let a poll that read the status before an update write the older value
+    // back over it.
+    let snapshot = Arc::new(Mutex::new((config.status)()));
     thread::spawn(move || {
         let rt = match tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -495,28 +508,4 @@ fn spawn_publisher(config: PublisherConfig, snapshot: Arc<Mutex<PlayerStatus>>) 
             poll_status(conn, config, snapshot).await;
         });
     });
-}
-
-/// Starts an MPRIS publisher (design D2/D4).
-///
-/// The one entry point for both bus names: callers differ only in the
-/// [`PublisherConfig`] they pass, so nothing re-points a live registration and
-/// no source needs a lock. Every 500 ms the polling loop reads `config.status`,
-/// keeps `config.name` claimed exactly while `config.publish` holds, and
-/// republishes whatever changed. A missing session bus is not an error (design
-/// D4): it is logged and the thread parks, and a claim the bus refuses is
-/// retried on the next tick.
-///
-/// # Panics
-///
-/// This call and the publisher thread panic if `config.status` panics (for
-/// example because the cell it reads behind is poisoned).
-#[cfg(not(test))]
-pub fn start_publisher(config: PublisherConfig) {
-    // The property getters read this snapshot, never the live status source:
-    // the poll writes the snapshot every tick, so sharing the live source would
-    // let a poll that read the status before an update write the older value
-    // back over it.
-    let snapshot = Arc::new(Mutex::new((config.status)()));
-    spawn_publisher(config, snapshot);
 }

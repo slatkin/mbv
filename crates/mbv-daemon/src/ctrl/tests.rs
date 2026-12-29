@@ -10,8 +10,12 @@ fn clients() -> CtrlClients {
     )
 }
 
-/// Attaches one plain Client on `transport`.
-fn connect_plain_client(clients: &mut CtrlClients, transport: CtrlTransport) -> CtrlClientId {
+/// Attaches one connection of `role` on `transport`.
+fn connect_as(
+    clients: &mut CtrlClients,
+    transport: CtrlTransport,
+    role: CtrlConnectionRole,
+) -> CtrlClientId {
     let (tx, _rx) = mpsc::channel();
     clients.connect_with_role(
         tx,
@@ -19,22 +23,19 @@ fn connect_plain_client(clients: &mut CtrlClients, transport: CtrlTransport) -> 
         false,
         false,
         PeerHelloCapabilities::default(),
-        CtrlConnectionRole::Client,
+        role,
     )
+}
+
+/// Attaches one plain Client on `transport`.
+fn connect_plain_client(clients: &mut CtrlClients, transport: CtrlTransport) -> CtrlClientId {
+    connect_as(clients, transport, CtrlConnectionRole::Client)
 }
 
 /// Attaches one follower on `transport`: the link the followed Owner's publisher
 /// opens (design D9 of `owner-publishes-remote-mpris`).
 fn connect_follower(clients: &mut CtrlClients, transport: CtrlTransport) -> CtrlClientId {
-    let (tx, _rx) = mpsc::channel();
-    clients.connect_with_role(
-        tx,
-        transport,
-        false,
-        false,
-        PeerHelloCapabilities::default(),
-        CtrlConnectionRole::Follower,
-    )
+    connect_as(clients, transport, CtrlConnectionRole::Follower)
 }
 
 /// A registry and the receiver of the events it sends the daemon loop, so a

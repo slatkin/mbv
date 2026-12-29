@@ -9,6 +9,7 @@
 use mbv_ctrl::player::PlayerStatus;
 use mbv_emby_model::TICKS_PER_SECOND;
 
+use super::metadata::shows_track;
 use super::{MediaPlayer2Player, PublisherConfig, art_url};
 
 /// One polling tick's published values, read from the live source.
@@ -33,10 +34,9 @@ pub(super) fn read_tick(config: &PublisherConfig) -> (PlayerStatus, TickView) {
     };
     let position_us = status.position_ticks * 1_000_000 / TICKS_PER_SECOND;
     // Include the resolved art URI so artwork appearing mid-track triggers a
-    // metadata change instead of remaining absent. `art` is read only while a
-    // track shows, like `make_metadata`: a stopped publisher never resolves or
-    // fetches artwork.
-    let art_key = if status.active && !status.title.is_empty() {
+    // metadata change instead of remaining absent. `art` is read only while the
+    // publisher publishes a track: nothing else resolves or fetches artwork.
+    let art_key = if publish && shows_track(&status) {
         art_url(&*config.art).unwrap_or_default()
     } else {
         String::new()

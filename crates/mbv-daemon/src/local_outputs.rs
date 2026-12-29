@@ -36,11 +36,6 @@ pub(crate) fn take(hooks: Option<&mut LocalOutputHooks>) -> LocalOutputs {
     LocalOutputs {
         local_hooks: Capability::Supported,
         host: hooks.output_devices.take(),
-        // The loop holds the hook from here, and nothing reads the entry's
-        // copy again: a reference cannot empty a field that is not `Option`.
-        follow_remote: Some(std::mem::replace(
-            &mut hooks.follow_remote,
-            Box::new(|_| {}),
-        )),
+        follow_remote: hooks.follow_remote.take(),
     }
 }
