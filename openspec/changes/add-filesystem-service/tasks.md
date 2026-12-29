@@ -23,9 +23,9 @@ already covers.
 
 ## 3. Service kind, queue item, and ctrl transport
 
-- [ ] 3.1 Add `ServiceKind::Filesystem` to `mbv_queue::ServiceKind` (D3). This leaves the workspace unbuildable until task 3.3 fills every exhaustive match.
-- [ ] 3.2 Add `crates/mbv-queue/src/filesystem.rs` with `FilesystemQueueItem` and `FilesystemShare` (hand-written `Debug` that redacts the token), `QueueItem::Filesystem(Box<..>)`, `QueueItemKind::Filesystem`, and `QueueItemContentId::Filesystem { origin, library, path }`, serde tag `"Filesystem"`; audio, music, requires `ServiceKind::Filesystem`, no position (D5). Verify with one serde round-trip test and one test that the `Debug` text of a shared item holds no token.
-- [ ] 3.3 Fill every exhaustive match on `ServiceKind` and `QueueItem` across the workspace with an explicit Filesystem arm and no wildcard; `resume_source` is `Beginning` (D3, D5). Verify `make checks` passes for the whole workspace. This task restores the build that 3.1 broke.
+- [x] 3.1 Add `ServiceKind::Filesystem` to `mbv_queue::ServiceKind` (D3). This leaves the workspace unbuildable until task 3.3 fills every exhaustive match.
+- [x] 3.2 Add `crates/mbv-queue/src/filesystem.rs` with `FilesystemQueueItem` and `FilesystemShare` (hand-written `Debug` that redacts the token), `QueueItem::Filesystem(Box<..>)`, `QueueItemKind::Filesystem`, and `QueueItemContentId::Filesystem { origin, library, path }`, serde tag `"Filesystem"`; audio, music, requires `ServiceKind::Filesystem`, no position (D5). Verify with one serde round-trip test and one test that the `Debug` text of a shared item holds no token.
+- [x] 3.3 Fill every exhaustive match on `ServiceKind` and `QueueItem` across the workspace with an explicit Filesystem arm and no wildcard; `resume_source` is `Beginning` (D3, D5). Verify `make checks` passes for the whole workspace. This task restores the build that 3.1 broke.
 - [ ] 3.4 Add `CTRL_CAP_FILESYSTEM_QUEUE = "filesystem-queue"` to `CtrlHello::current()` beside `subsonic-queue`, gate the Filesystem slot in queue state and the rejection of a submitted Filesystem item on it, following `docs/recipes.md` *Add a ctrl protocol variant*, and re-bless the `protocol/ctrl/v10/` fixtures (D8). Verify with the tests of spec `ctrl-protocol` *Filesystem item transport is additively negotiated*: an older peer gets the slot omitted, and its submitted item is rejected.
 
 ## 4. Admission and Owner playback
