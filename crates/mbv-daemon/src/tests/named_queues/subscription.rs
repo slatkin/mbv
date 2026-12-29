@@ -27,6 +27,7 @@ fn connect_named_queue_client(
                 abs_book: true,
                 twitch: true,
                 subsonic: SubsonicQueueTransport::Supported,
+                filesystem: FilesystemQueueTransport::Supported,
             },
             ..Default::default()
         },

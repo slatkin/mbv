@@ -1,12 +1,12 @@
 use super::{
     CTRL_CAP_ABS_BOOK_PROGRESS, CTRL_CAP_ABS_BOOK_QUEUE, CTRL_CAP_ABS_PROGRESS, CTRL_CAP_ABS_QUEUE,
     CTRL_CAP_ANSWERED_QUEUE_OPS, CTRL_CAP_CONTROL_AUTH, CTRL_CAP_EMBY_PERSON_IMAGES,
-    CTRL_CAP_LIFECYCLE_SHUTDOWN, CTRL_CAP_OUTPUT_DEVICES, CTRL_CAP_OWNER_ACTION,
-    CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PINNED_WINDOW, CTRL_CAP_PLAYBACK_FOLLOWER,
-    CTRL_CAP_QUEUE_MOVE_SLOTS, CTRL_CAP_QUEUE_REPLACE_START_POSITION, CTRL_CAP_QUEUE_SHUFFLE,
-    CTRL_CAP_QUEUE_STATE, CTRL_CAP_REMOTE_FOLLOW, CTRL_CAP_SERVICE_SETUP_ADMIN,
-    CTRL_CAP_SINGLE_GUI_WINDOW, CTRL_CAP_SNAPCLIENT_HOST, CTRL_CAP_START_INDEX,
-    CTRL_CAP_STATUS_ONLY, CTRL_CAP_SUBSONIC_QUEUE, CTRL_CAP_TWITCH_QUEUE,
+    CTRL_CAP_FILESYSTEM_QUEUE, CTRL_CAP_LIFECYCLE_SHUTDOWN, CTRL_CAP_OUTPUT_DEVICES,
+    CTRL_CAP_OWNER_ACTION, CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PINNED_WINDOW,
+    CTRL_CAP_PLAYBACK_FOLLOWER, CTRL_CAP_QUEUE_MOVE_SLOTS, CTRL_CAP_QUEUE_REPLACE_START_POSITION,
+    CTRL_CAP_QUEUE_SHUFFLE, CTRL_CAP_QUEUE_STATE, CTRL_CAP_REMOTE_FOLLOW,
+    CTRL_CAP_SERVICE_SETUP_ADMIN, CTRL_CAP_SINGLE_GUI_WINDOW, CTRL_CAP_SNAPCLIENT_HOST,
+    CTRL_CAP_START_INDEX, CTRL_CAP_STATUS_ONLY, CTRL_CAP_SUBSONIC_QUEUE, CTRL_CAP_TWITCH_QUEUE,
     CTRL_CAP_WINDOW_VIDEO_ROUTE, CTRL_PROTOCOL_VERSION,
 };
 use serde::{Deserialize, Serialize};
@@ -20,8 +20,8 @@ use super::CtrlError;
 /// negotiate decodes them. Audiobookshelf needs both of its transport
 /// capabilities — episodes and books are separate capabilities, and a peer
 /// holding one and not the other cannot carry a whole Audiobookshelf queue.
-/// Subsonic items need the one additive transport capability
-/// (add-subsonic-service design D10).
+/// Subsonic and Filesystem items need their one additive transport capability
+/// each (add-subsonic-service design D10, add-filesystem-service design D8).
 ///
 /// The match is exhaustive over `ServiceKind`, so a new kind fails to compile
 /// until it names its capabilities.
@@ -31,11 +31,7 @@ pub fn service_queue_capabilities(kind: mbv_queue::ServiceKind) -> &'static [&'s
         mbv_queue::ServiceKind::Emby => &[],
         mbv_queue::ServiceKind::Audiobookshelf => &[CTRL_CAP_ABS_QUEUE, CTRL_CAP_ABS_BOOK_QUEUE],
         mbv_queue::ServiceKind::Subsonic => &[CTRL_CAP_SUBSONIC_QUEUE],
-        // `add-filesystem-service` task 3.4 names this capability in a
-        // constant beside `subsonic-queue` and advertises it in
-        // `CtrlHello::current()`. Until it does, no peer holds the name, so
-        // every peer refuses a Filesystem item (design D8).
-        mbv_queue::ServiceKind::Filesystem => &["filesystem-queue"],
+        mbv_queue::ServiceKind::Filesystem => &[CTRL_CAP_FILESYSTEM_QUEUE],
     }
 }
 
@@ -98,6 +94,7 @@ impl CtrlHello {
                 CTRL_CAP_QUEUE_REPLACE_START_POSITION.to_string(),
                 CTRL_CAP_TWITCH_QUEUE.to_string(),
                 CTRL_CAP_SUBSONIC_QUEUE.to_string(),
+                CTRL_CAP_FILESYSTEM_QUEUE.to_string(),
                 CTRL_CAP_EMBY_PERSON_IMAGES.to_string(),
             ],
             control_token: None,

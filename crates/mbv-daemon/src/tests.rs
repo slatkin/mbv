@@ -39,9 +39,9 @@ use crate::{
 mod basic;
 // Re-export helper functions from basic so all test modules can use them
 pub(super) use basic::{
-    abs_credential, cold_player, connect_client, emby_qi, empty_queue, holder_connected, item,
-    recv_event, revision_mint, shared_queue_state, subsonic_credential, subsonic_qi, test_clients,
-    twitch_qi, video_feed_qi,
+    abs_credential, cold_player, connect_client, emby_qi, empty_queue, filesystem_qi,
+    holder_connected, item, recv_event, revision_mint, shared_queue_state, subsonic_credential,
+    subsonic_qi, test_clients, twitch_qi, video_feed_qi,
 };
 
 mod abs_queue;
@@ -77,6 +77,7 @@ mod emby_session_output;
 mod emby_session_status;
 mod emby_session_support;
 mod emby_session_transport;
+mod filesystem_queue;
 mod r#loop;
 mod named_queues;
 mod output_devices;

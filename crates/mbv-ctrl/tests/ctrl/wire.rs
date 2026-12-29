@@ -269,20 +269,26 @@ fn queue_credential_debug_names_no_secret(
     assert!(debug.contains("<redacted>"), "{debug} must mark a secret");
 }
 
-// add-subsonic-service task 6.3: the capability's wire string is pinned so a
-// constant rename cannot move it, and a hello that carries it round-trips —
-// the corpus pins the hello shapes it builds, and `current()` is not one.
-#[test]
-fn subsonic_queue_capability_wire_string_is_pinned() {
-    assert_eq!(CTRL_CAP_SUBSONIC_QUEUE, "subsonic-queue");
+// add-subsonic-service task 6.3 and add-filesystem-service task 3.4: these
+// capabilities' wire strings are pinned so a constant rename cannot move them,
+// and a hello that carries one round-trips — the corpus pins the hello shapes
+// it builds, and `current()` is not one.
+#[rstest::rstest]
+#[case::subsonic(CTRL_CAP_SUBSONIC_QUEUE, "subsonic-queue")]
+#[case::filesystem(CTRL_CAP_FILESYSTEM_QUEUE, "filesystem-queue")]
+fn a_static_queue_capability_wire_string_is_pinned(
+    #[case] capability: &str,
+    #[case] wire_name: &str,
+) {
+    assert_eq!(capability, wire_name);
     let hello = CtrlHello::current();
     let wire = serde_json::to_string(&hello).expect("the hello encodes");
     assert!(
-        wire.contains(r#""subsonic-queue""#),
-        "{wire} carries the pinned subsonic-queue capability"
+        wire.contains(&format!("\"{wire_name}\"")),
+        "{wire} carries the pinned {wire_name} capability"
     );
     let decoded: CtrlHello = serde_json::from_str(&wire).unwrap();
-    assert!(decoded.supports(CTRL_CAP_SUBSONIC_QUEUE));
+    assert!(decoded.supports(capability));
 }
 
 // add-gui-inline-video task 3.2: the window video route vocabulary is additive

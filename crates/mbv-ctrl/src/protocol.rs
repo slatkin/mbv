@@ -148,6 +148,13 @@ pub const CTRL_CAP_TWITCH_QUEUE: &str = "twitch-queue";
 /// Static protocol support only — does not imply a daemon owner is eligible to
 /// bind or play the item. Additive — no protocol-version bump.
 pub const CTRL_CAP_SUBSONIC_QUEUE: &str = "subsonic-queue";
+/// Peer can decode `QueueItem::Filesystem` in unified queue commands,
+/// snapshots, and broadcasts. A static transport capability: every binary of
+/// the `add-filesystem-service` change advertises it, whether or not the Owner
+/// can serve a Filesystem track. Static protocol support only — does not imply
+/// an owner is eligible to bind or play the item. Additive — no
+/// protocol-version bump.
+pub const CTRL_CAP_FILESYSTEM_QUEUE: &str = "filesystem-queue";
 /// The Owner holds several Named queues and serves the `NamedQueue*` commands
 /// and events; with it, every queue edit names its queue in `queue`. Only the
 /// local Owner advertises it — a packaged `mbvd` keeps one queue (design D3 of

@@ -95,10 +95,11 @@ pub enum CtrlTransport {
 /// Which `QueueItem` kinds a ctrl peer transports in unified-queue
 /// commands, snapshots, and broadcasts, each independently negotiated at
 /// Hello (`abs-queue` for Audiobookshelf episodes, `abs-book-queue` for
-/// books, `twitch-queue` for Twitch, `subsonic-queue` for Subsonic; specs
-/// *Twitch item transport is additively negotiated* and *Subsonic item
-/// transport is additively negotiated*). Gates transport in both
-/// directions: the slots the Owner sends and the items a peer submits.
+/// books, `twitch-queue` for Twitch, `subsonic-queue` for Subsonic,
+/// `filesystem-queue` for Filesystem; specs *Twitch item transport is
+/// additively negotiated*, *Subsonic item transport is additively negotiated*,
+/// and *Filesystem item transport is additively negotiated*). Gates transport
+/// in both directions: the slots the Owner sends and the items a peer submits.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 pub(crate) struct QueueTransport {
     pub(crate) abs_episode: bool,
@@ -108,6 +109,9 @@ pub(crate) struct QueueTransport {
     /// state rather than a bool, like [`NamedQueues`], keeps this struct and
     /// `DaemonHelloCaps` under the excessive-bools lint.
     pub(crate) subsonic: SubsonicQueueTransport,
+    /// The `filesystem-queue` transport (add-filesystem-service design D8), a
+    /// state for the same reason as [`Self::subsonic`].
+    pub(crate) filesystem: FilesystemQueueTransport,
 }
 
 /// Whether one Hello advertised an optional capability. A state rather than a
@@ -140,6 +144,9 @@ impl Capability {
 
 /// The `subsonic-queue` transport of `QueueItem::Subsonic`.
 pub(crate) type SubsonicQueueTransport = Capability;
+
+/// The `filesystem-queue` transport of `QueueItem::Filesystem`.
+pub(crate) type FilesystemQueueTransport = Capability;
 
 /// `named-queues` (gui-named-queues design D3): a peer either holds several
 /// Named queues and reads the `NamedQueue*` events, or it holds one queue and

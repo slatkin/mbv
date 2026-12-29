@@ -11,11 +11,12 @@ use admission::{
 };
 use mbv_ctrl::{
     CTRL_CAP_ABS_BOOK_PROGRESS, CTRL_CAP_ABS_BOOK_QUEUE, CTRL_CAP_ABS_PROGRESS, CTRL_CAP_ABS_QUEUE,
-    CTRL_CAP_EMBY_SESSION_OUTPUT, CTRL_CAP_NAMED_QUEUES, CTRL_CAP_OUTPUT_DEVICES,
-    CTRL_CAP_OWNER_ACTION, CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PINNED_WINDOW,
-    CTRL_CAP_PLAYBACK_FOLLOWER, CTRL_CAP_PLAYBACK_OUTPUT, CTRL_CAP_SERVICE_SETUP_ADMIN,
-    CTRL_CAP_SINGLE_GUI_WINDOW, CTRL_CAP_SUBSONIC_QUEUE, CTRL_CAP_TWITCH_QUEUE,
-    CTRL_CAP_WINDOW_VIDEO_HANDOFF, CTRL_CAP_WINDOW_VIDEO_ROUTE, CtrlCmd, CtrlEvent, CtrlHello,
+    CTRL_CAP_EMBY_SESSION_OUTPUT, CTRL_CAP_FILESYSTEM_QUEUE, CTRL_CAP_NAMED_QUEUES,
+    CTRL_CAP_OUTPUT_DEVICES, CTRL_CAP_OWNER_ACTION, CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE,
+    CTRL_CAP_PINNED_WINDOW, CTRL_CAP_PLAYBACK_FOLLOWER, CTRL_CAP_PLAYBACK_OUTPUT,
+    CTRL_CAP_SERVICE_SETUP_ADMIN, CTRL_CAP_SINGLE_GUI_WINDOW, CTRL_CAP_SUBSONIC_QUEUE,
+    CTRL_CAP_TWITCH_QUEUE, CTRL_CAP_WINDOW_VIDEO_HANDOFF, CTRL_CAP_WINDOW_VIDEO_ROUTE, CtrlCmd,
+    CtrlEvent, CtrlHello,
 };
 use mbv_net::stream::SocketStream;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
@@ -159,6 +160,9 @@ fn ctrl_client_capabilities(
                         twitch: info.supports(CTRL_CAP_TWITCH_QUEUE),
                         subsonic: crate::ctrl::SubsonicQueueTransport::of(
                             info.supports(CTRL_CAP_SUBSONIC_QUEUE),
+                        ),
+                        filesystem: crate::ctrl::FilesystemQueueTransport::of(
+                            info.supports(CTRL_CAP_FILESYSTEM_QUEUE),
                         ),
                     },
                 },

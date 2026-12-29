@@ -18,9 +18,9 @@ use std::sync::{Arc, Mutex, mpsc};
 
 use super::control_queue::{
     DaemonAdmission, OwnerServices, abs_queue_transport_rejection, admit_queue_items,
-    admit_queue_slots, broadcast_queue_state, daemon_admits, missing_service_reason,
-    project_queue_state, subsonic_queue_transport_rejection, twitch_queue_transport_rejection,
-    unified_queue_state_for_peer,
+    admit_queue_slots, broadcast_queue_state, daemon_admits, filesystem_queue_transport_rejection,
+    missing_service_reason, project_queue_state, subsonic_queue_transport_rejection,
+    twitch_queue_transport_rejection, unified_queue_state_for_peer,
 };
 use crate::window_video::WindowVideoCoreOutcome;
 

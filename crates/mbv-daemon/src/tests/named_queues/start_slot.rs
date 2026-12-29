@@ -23,6 +23,7 @@ fn projected_start_slot(owner: &DaemonPlayerOwner, shared_queue: &SharedQueueSta
             abs_book: true,
             twitch: true,
             subsonic: SubsonicQueueTransport::Supported,
+            filesystem: FilesystemQueueTransport::Supported,
         },
     ) else {
         panic!("expected UnifiedQueueState");

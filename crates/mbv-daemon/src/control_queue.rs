@@ -93,9 +93,10 @@ pub(crate) fn project_queue_state(
 /// connection. Audiobookshelf slots are included only when the peer
 /// negotiated the matching capability (`abs-queue` for episodes,
 /// `abs-book-queue` for books), Twitch slots only with `twitch-queue`
-/// (twitch-url-playback design D6), and Subsonic slots only with
-/// `subsonic-queue` (add-subsonic-service design D10); when a slot is
-/// dropped, `active_slot` is cleared too if the active slot was itself
+/// (twitch-url-playback design D6), Subsonic slots only with
+/// `subsonic-queue` (add-subsonic-service design D10), and Filesystem slots
+/// only with `filesystem-queue` (add-filesystem-service design D8); when a
+/// slot is dropped, `active_slot` is cleared too if the active slot was itself
 /// dropped, so a peer never receives an `active_slot` pointing at a slot
 /// missing from `slots`.
 /// `start_slot` is the current queue's start slot (gui-named-queues design D4)
@@ -125,10 +126,8 @@ pub(crate) fn unified_queue_state_for_peer(
             QueueItem::Audiobookshelf(AudiobookshelfItem::Book(_)) => queue_transport.abs_book,
             QueueItem::Twitch(_) => queue_transport.twitch,
             QueueItem::Subsonic(_) => queue_transport.subsonic.is_supported(),
+            QueueItem::Filesystem(_) => queue_transport.filesystem.is_supported(),
             QueueItem::Emby(_) | QueueItem::Feed(_) => true,
-            // The `filesystem-queue` capability that gates the slot lands with
-            // task 3.4, so no peer is sent a Filesystem slot until then.
-            QueueItem::Filesystem(_) => false,
         })
         .map(|s| mbv_ctrl::UnifiedQueueSlot {
             slot_id: mbv_ctrl::slot_id_to_u64(s.slot_id),
@@ -294,9 +293,8 @@ pub(crate) fn daemon_admits(item: &QueueItem, admission: DaemonAdmission) -> boo
             // Audiobookshelf has its own input below, which decides whether
             // the Owner holds a runtime for it.
             mbv_queue::ServiceKind::Audiobookshelf => true,
-            // A Filesystem item is admitted by its play target and the
-            // negotiated queue capability (design D6), which land with tasks
-            // 3.4 and 4.1; until then no Owner admits one.
+            // A Filesystem item is admitted by its play target (design D6),
+            // which lands with task 4.1; until then no Owner admits one.
             mbv_queue::ServiceKind::Filesystem => false,
         },
         services.audiobookshelf,
@@ -421,4 +419,21 @@ pub(crate) fn subsonic_queue_transport_rejection<'a>(
             .into_iter()
             .any(|item| matches!(item, QueueItem::Subsonic(_))))
     .then(|| "peer did not negotiate Subsonic queue transport".to_string())
+}
+
+/// Returns a rejection reason when `items` contains a Filesystem item
+/// submitted by a peer that did not negotiate the `filesystem-queue` queue
+/// transport (add-filesystem-service design D8, spec *Filesystem item
+/// transport is additively negotiated*). Checked ahead of queue mutation so an
+/// incapable peer's operation is refused outright rather than silently
+/// dropping the unsupported item.
+pub(crate) fn filesystem_queue_transport_rejection<'a>(
+    items: impl IntoIterator<Item = &'a QueueItem>,
+    queue_transport: QueueTransport,
+) -> Option<String> {
+    (!queue_transport.filesystem.is_supported()
+        && items
+            .into_iter()
+            .any(|item| matches!(item, QueueItem::Filesystem(_))))
+    .then(|| "peer did not negotiate Filesystem queue transport".to_string())
 }

@@ -17,7 +17,7 @@ pub(crate) use ctrl::{
     send_to, serialize_ctrl_event, take_authority_for_emby_remote,
 };
 #[cfg(test)]
-pub(crate) use ctrl::{CtrlOutbound, SubsonicQueueTransport};
+pub(crate) use ctrl::{CtrlOutbound, FilesystemQueueTransport, SubsonicQueueTransport};
 pub mod window_video;
 
 mod connection_limit;

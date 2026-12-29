@@ -275,40 +275,25 @@ fn hello_current_advertises_abs_capabilities() {
     );
 }
 
-// twitch-url-playback task 4.1: the Twitch queue transport is additive —
-// the current hello advertises `twitch-queue` and every peer accepts it as
-// an unknown capability.
-#[test]
-fn hello_current_advertises_twitch_queue_capability() {
+// The per-item-kind queue transports are additive and static, so every
+// capability `current()` advertises is a capability no peer has to opt into:
+// twitch-url-playback task 4.1, add-subsonic-service design D10, and
+// add-filesystem-service design D8. A peer that lacks one never receives that
+// kind's slot, so each must be in the hello every binary sends.
+#[rstest::rstest]
+#[case::twitch(CTRL_CAP_TWITCH_QUEUE, "twitch-queue")]
+#[case::subsonic(CTRL_CAP_SUBSONIC_QUEUE, "subsonic-queue")]
+#[case::filesystem(CTRL_CAP_FILESYSTEM_QUEUE, "filesystem-queue")]
+fn hello_current_advertises_each_queue_transport_capability(
+    #[case] capability: &str,
+    #[case] wire_name: &str,
+) {
+    assert_eq!(capability, wire_name);
     let hello = CtrlHello::current();
+    assert!(hello.supports(capability));
     assert!(
-        hello.supports(CTRL_CAP_TWITCH_QUEUE),
-        "hello must advertise twitch-queue"
-    );
-    assert!(
-        hello
-            .capabilities
-            .iter()
-            .any(|c| c == CTRL_CAP_TWITCH_QUEUE)
-    );
-}
-
-// add-subsonic-service task 6.3: the Subsonic queue transport is additive and
-// static — `current()` advertises `subsonic-queue` beside `twitch-queue` and
-// `abs-queue`, so a fresh Owner with no stored Subsonic setup still advertises
-// it (design D10).
-#[test]
-fn hello_current_advertises_subsonic_queue_capability() {
-    let hello = CtrlHello::current();
-    assert!(
-        hello.supports(CTRL_CAP_SUBSONIC_QUEUE),
-        "hello must advertise subsonic-queue"
-    );
-    assert!(
-        hello
-            .capabilities
-            .iter()
-            .any(|c| c == CTRL_CAP_SUBSONIC_QUEUE)
+        hello.capabilities.iter().any(|held| held == capability),
+        "{capability} is advertised once"
     );
 }
 
@@ -340,9 +325,11 @@ fn compatibility_with(capabilities: &[&str]) -> CtrlCompatibility {
     false
 )]
 #[case::subsonic(mbv_queue::ServiceKind::Subsonic, &[CTRL_CAP_SUBSONIC_QUEUE][..], false)]
-// `add-filesystem-service` task 3.4 names the capability in a constant and
-// advertises it; until then no peer holds it, so no peer admits the kind.
-#[case::filesystem(mbv_queue::ServiceKind::Filesystem, &["filesystem-queue"][..], false)]
+#[case::filesystem(
+    mbv_queue::ServiceKind::Filesystem,
+    &[CTRL_CAP_FILESYSTEM_QUEUE][..],
+    false
+)]
 fn a_service_kind_names_the_capabilities_its_items_require(
     #[case] kind: mbv_queue::ServiceKind,
     #[case] required: &[&str],

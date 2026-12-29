@@ -87,6 +87,21 @@ pub fn subsonic_qi(track_id: &str) -> QueueItem {
         suffix: Some("flac".into()),
     }))
 }
+
+pub fn filesystem_qi(path: &str) -> QueueItem {
+    QueueItem::Filesystem(Box::new(mbv_queue::FilesystemQueueItem {
+        origin: "machine-1".into(),
+        library: "/music".into(),
+        path: path.into(),
+        title: path.into(),
+        artist: "Artist".into(),
+        album: "Album".into(),
+        duration_secs: Some(200),
+        extension: "flac".into(),
+        share: None,
+    }))
+}
+
 /// An Audiobookshelf Queue credential (design D1 of `mbvd-queue-credentials`).
 pub fn abs_credential(server_url: &str, api_key: &str) -> mbv_ctrl::QueueCredential {
     mbv_ctrl::QueueCredential::Audiobookshelf {
@@ -124,6 +139,7 @@ pub fn connect_client(clients: &mut CtrlClients) -> (u64, mpsc::Receiver<CtrlOut
                 abs_book: true,
                 twitch: true,
                 subsonic: SubsonicQueueTransport::Supported,
+                filesystem: FilesystemQueueTransport::Supported,
             },
             ..Default::default()
         },
