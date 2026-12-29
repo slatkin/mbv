@@ -1,0 +1,75 @@
+//! Where a Player owner plays one Filesystem track from.
+
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+
+use mbv_queue::{FilesystemQueueItem, FilesystemShare};
+
+use crate::MachineId;
+
+/// Where a Player owner plays a Filesystem track from (design D6).
+#[derive(Debug, Clone, PartialEq)]
+pub enum PlayTarget {
+    /// The file on this machine's disk.
+    File(PathBuf),
+    /// The share served by the machine that holds the file. The share's
+    /// `Debug` prints its address and redacts its token, so a logged target
+    /// never shows one (design D5).
+    Url(FilesystemShare),
+}
+
+/// Where the owner named by `this_machine` plays `item` from.
+///
+/// The machine that holds the file plays it from disk when it can read it. Any
+/// other owner, and one that cannot read the file, plays the item's share when
+/// it carries one (spec `filesystem-playback`, *An owner plays the file on its
+/// machine and the share elsewhere*). With neither, the item is unplayable.
+///
+/// `this_machine` is this process's own id, the answer of [`crate::this_machine`].
+///
+/// The item can arrive from a peer over ctrl, so its path is untrusted: it
+/// resolves inside the item's library folder or nowhere. An absolute path, and
+/// one that climbs with `..`, name no file here instead of one outside the
+/// folder.
+#[must_use]
+pub fn play_target(item: &FilesystemQueueItem, this_machine: &MachineId) -> Option<PlayTarget> {
+    if item.origin == this_machine.as_str()
+        && let Some(path) = readable_file(item)
+    {
+        return Some(PlayTarget::File(path));
+    }
+    item.share.clone().map(PlayTarget::Url)
+}
+
+/// The item's file on this machine, when it lies inside the item's library and
+/// the process can read it.
+fn readable_file(item: &FilesystemQueueItem) -> Option<PathBuf> {
+    let path = library_file(item)?;
+    // A regular file is the only playable kind, and the only kind whose open
+    // cannot block; the open itself is what proves the process may read it.
+    if !fs::metadata(&path).is_ok_and(|metadata| metadata.is_file()) {
+        return None;
+    }
+    fs::File::open(&path).ok()?;
+    Some(path)
+}
+
+/// The absolute path `item.path` names under `item.library`.
+///
+/// Only relative components are taken, so the answer stays inside the library
+/// folder. A path that names no component at all names nothing.
+fn library_file(item: &FilesystemQueueItem) -> Option<PathBuf> {
+    let mut path = PathBuf::from(&item.library);
+    let mut named = false;
+    for component in Path::new(&item.path).components() {
+        match component {
+            Component::Normal(name) => {
+                path.push(name);
+                named = true;
+            }
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+    named.then_some(path)
+}

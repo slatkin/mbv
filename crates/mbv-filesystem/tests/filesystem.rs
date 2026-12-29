@@ -10,6 +10,7 @@ mod filesystem {
     mod folder;
     mod machine;
     mod music;
+    mod play;
     mod scratch;
     mod track;
 }

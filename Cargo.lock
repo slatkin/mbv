@@ -3645,6 +3645,7 @@ version = "0.35.0"
 dependencies = [
  "lofty",
  "mbv-music-model",
+ "mbv-queue",
  "md-5",
  "rstest",
  "tracing",

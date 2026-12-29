@@ -4,8 +4,9 @@
 //! every Client share a single read contract. `folder` lists one directory,
 //! `audio` classifies a path by its extension alone, `track` reads a file's
 //! facts, `cover` names an album's cover image, `music` maps a library's folders
-//! to the neutral Music rows, and `machine` names this machine. It carries no
-//! Client, ctrl, or daemon dependency.
+//! to the neutral Music rows, `machine` names this machine, and `play` picks
+//! where a Player owner plays one queued track from. It carries no Client, ctrl,
+//! or daemon dependency.
 
 mod audio;
 mod cover;
@@ -13,6 +14,7 @@ mod error;
 mod folder;
 mod machine;
 mod music;
+mod play;
 mod track;
 
 #[doc(inline)]
@@ -27,5 +29,7 @@ pub use folder::{Entry, list_folder};
 pub use machine::{MachineId, machine_id_from, this_machine};
 #[doc(inline)]
 pub use music::{album_tracks, music_albums, music_groups};
+#[doc(inline)]
+pub use play::{PlayTarget, play_target};
 #[doc(inline)]
 pub use track::{TrackFacts, read_track};
