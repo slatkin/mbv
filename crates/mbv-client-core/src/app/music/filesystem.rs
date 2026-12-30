@@ -8,6 +8,7 @@
 //! row leaves the read. A row whose path is not valid UTF-8 has no id and is
 //! left out, as the folder mapping leaves it out.
 
+use crate::app::music::fetch::{MAX_LEVEL_ALBUM_LISTINGS, fetch_bounded};
 use crate::app::state::service_setup::FilesystemMusicReads;
 use mbv_filesystem::FilesystemError;
 use mbv_music_model::{MusicAlbum, MusicGroup, MusicTrack};
@@ -96,8 +97,7 @@ pub(in crate::app) fn album_tracks(
 /// each paint, so the machine-id read must not run there.
 #[must_use]
 pub fn this_machine() -> &'static str {
-    static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    ID.get_or_init(|| mbv_filesystem::this_machine().as_str().to_owned())
+    mbv_filesystem::this_machine_str()
 }
 
 /// The queue block one Filesystem play or enqueue reads (change
@@ -138,10 +138,13 @@ pub(in crate::app) fn queue_block(
     albums: &[String],
     start_track: Option<&str>,
 ) -> Result<QueueBlock, FilesystemError> {
+    let album_rows = fetch_bounded(albums, MAX_LEVEL_ALBUM_LISTINGS, |album| {
+        queue_items(reads, root, library, origin, album)
+    });
     let mut items = Vec::new();
     let mut start_idx = None;
-    for album in albums {
-        let rows = queue_items(reads, root, library, origin, album)?;
+    for rows in album_rows {
+        let rows = rows?;
         if let Some(track_id) = start_track
             && let Some(offset) = rows
                 .iter()

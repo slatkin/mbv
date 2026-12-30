@@ -130,24 +130,10 @@ impl App {
         );
     }
 
-    /// Tell this machine's running Local Owner to reread its Filesystem folders
-    /// and enabled flag (design D3, D8), so it ends the shares of a folder the
-    /// list dropped and closes the share listeners of a Service turned off. The
-    /// revision carried is the committed record's own, or the Owner's reread is
-    /// rejected as stale: with no committed record there is nothing to reread,
-    /// and nothing to signal.
-    pub(in crate::app) fn signal_filesystem_local_owner(&mut self) {
-        let revision = mbv_config::load_config()
-            .ok()
-            .map(|config| config.filesystem.revision);
-        if let Some(revision) = revision {
-            self.signal_filesystem_owner(revision);
-        }
-    }
-
     /// Signal this machine's running Local Owner on `revision`, the one a write
-    /// just committed (task 7.4): a folder edit tells the Owner to reread the
-    /// list it does not have to read off the disk first.
+    /// just committed (task 7.4): a folder edit or Service toggle tells the
+    /// Owner to reread its committed folders and enabled flag without rereading
+    /// the config file first.
     pub(in crate::app) fn signal_filesystem_owner(&mut self, revision: u64) {
         let signal = (self.filesystem_setup_signal)(revision);
         self.report_refused_owner_signal(signal);

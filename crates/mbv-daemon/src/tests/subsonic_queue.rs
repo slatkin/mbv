@@ -105,7 +105,7 @@ fn the_subsonic_transport_gate_follows_the_peer_capability(
 ) {
     let items = vec![subsonic_qi("track-1"), emby_qi("movie1", "Video", "Movie")];
 
-    let rejection = crate::control_queue::subsonic_queue_transport_rejection(
+    let rejection = crate::control_queue::queue_transport_rejection(
         &items,
         QueueTransport {
             subsonic: SubsonicQueueTransport::of(advertised),
@@ -448,7 +448,7 @@ fn a_local_owner_without_a_subsonic_setup_refuses_the_item_at_admission() {
     let (client_id, _client_rx) = connect_client(&mut t.event_loop.ctrl_clients.lock().unwrap());
 
     assert!(
-        crate::control_queue::subsonic_queue_transport_rejection(
+        crate::control_queue::queue_transport_rejection(
             &[subsonic_qi("track-1")],
             QueueTransport {
                 subsonic: SubsonicQueueTransport::Supported,

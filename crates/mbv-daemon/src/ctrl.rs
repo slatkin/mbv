@@ -114,6 +114,39 @@ pub(crate) struct QueueTransport {
     pub(crate) filesystem: FilesystemQueueTransport,
 }
 
+impl QueueTransport {
+    /// The rejection reason if `item` requires a queue transport this peer did
+    /// not negotiate, or `None` when the peer can carry `item`.
+    pub(crate) fn rejection_for(self, item: &mbv_queue::QueueItem) -> Option<&'static str> {
+        use mbv_queue::{AudiobookshelfItem, QueueItem};
+        match item {
+            QueueItem::Audiobookshelf(AudiobookshelfItem::Episode(_)) if !self.abs_episode => {
+                Some("peer did not negotiate Audiobookshelf queue transport")
+            }
+            QueueItem::Audiobookshelf(AudiobookshelfItem::Book(_)) if !self.abs_book => {
+                Some("peer did not negotiate Audiobookshelf book queue transport")
+            }
+            QueueItem::Twitch(_) if !self.twitch => {
+                Some("peer did not negotiate Twitch queue transport")
+            }
+            QueueItem::Subsonic(_) if !self.subsonic.is_supported() => {
+                Some("peer did not negotiate Subsonic queue transport")
+            }
+            QueueItem::Filesystem(_) if !self.filesystem.is_supported() => {
+                Some("peer did not negotiate Filesystem queue transport")
+            }
+            QueueItem::Emby(_)
+            | QueueItem::Feed(_)
+            | QueueItem::Audiobookshelf(
+                AudiobookshelfItem::Episode(_) | AudiobookshelfItem::Book(_),
+            )
+            | QueueItem::Twitch(_)
+            | QueueItem::Subsonic(_)
+            | QueueItem::Filesystem(_) => None,
+        }
+    }
+}
+
 /// Whether one Hello advertised an optional capability. A state rather than a
 /// bool keeps [`PeerHelloCapabilities`] and `DaemonHelloCaps` under the
 /// excessive-bools lint.

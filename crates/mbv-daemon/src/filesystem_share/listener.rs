@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::net::{IpAddr, SocketAddr};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 
@@ -50,10 +50,9 @@ impl Tokens {
         self.lock().insert(token, shared);
     }
 
-    /// End `token`, so it answers not found from now on (design D7).
-    pub(super) fn end(&self, token: &str) {
-        // The removed file needs nothing more: the registry owns it too.
-        drop(self.lock().remove(token));
+    /// Whether `token` is already in use by this registry.
+    pub(super) fn contains(&self, token: &str) -> bool {
+        self.lock().contains_key(token)
     }
 
     /// End every token, so no token answers from now on (design D7).
@@ -61,15 +60,20 @@ impl Tokens {
         self.lock().clear();
     }
 
-    /// Every token this registry minted and the file it serves, so the registry
-    /// can end the tokens of a folder its list dropped (design D7). The entries
-    /// are copies because the registry ends them in this map, which no guard is
-    /// held across.
-    pub(super) fn entries(&self) -> Vec<(String, SharedFile)> {
-        self.lock()
-            .iter()
-            .map(|(token, shared)| (token.clone(), shared.clone()))
-            .collect()
+    /// Drop every token whose library is not in `folders` under one lock,
+    /// returning the dropped canonical paths so the registry can clear its
+    /// reverse index (design D7).
+    pub(super) fn retain_folders(&self, folders: &[PathBuf]) -> Vec<PathBuf> {
+        let mut dropped = Vec::new();
+        self.lock().retain(|_, shared| {
+            if folders.contains(&shared.library) {
+                true
+            } else {
+                dropped.push(shared.path.clone());
+                false
+            }
+        });
+        dropped
     }
 
     /// The file `token` names, `None` for a token this registry never minted.
@@ -230,10 +234,12 @@ impl Served {
     /// The file's bytes, the one range the request asks for, or 416 for a range
     /// that starts past its end (design D7).
     fn answer(mut self) -> Answered {
-        let content_type = header(
-            "Content-Type",
-            audio_content_type(&extension_of(&self.path)),
-        );
+        let ext = self
+            .path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .unwrap_or_default();
+        let content_type = header("Content-Type", audio_content_type(ext));
         let accept_ranges = header("Accept-Ranges", "bytes");
         let (status, start, count) = match self.wanted {
             Wanted::Whole => (StatusCode(200), 0, self.length),
@@ -367,14 +373,6 @@ fn token_of(url: &str) -> Option<&str> {
     let token = url.strip_prefix("/fs/")?;
     let is_token = token.len() == 32 && token.bytes().all(|byte| byte.is_ascii_hexdigit());
     is_token.then_some(token)
-}
-
-/// The lower-case extension of `path`, the key [`audio_content_type`] takes.
-fn extension_of(path: &Path) -> String {
-    path.extension()
-        .and_then(|extension| extension.to_str())
-        .map(str::to_ascii_lowercase)
-        .unwrap_or_default()
 }
 
 /// `count` as the byte count `tiny_http` writes a `Content-Length` from, which a

@@ -127,14 +127,23 @@ impl App {
     /// only selects the Service, and only a live library answers rows.
     #[must_use]
     pub fn music_album_artists(&self, library: &MusicLibraryRef) -> HashMap<String, String> {
-        match library.service {
-            ServiceKind::Emby => self.emby_music_album_artists(library),
-            // Audiobookshelf fills no album-artist rows. The Filesystem level
-            // fill votes over the tags it read, as the Subsonic fill does.
-            ServiceKind::Audiobookshelf => HashMap::new(),
-            ServiceKind::Filesystem => self.filesystem_music_album_artists(library),
-            ServiceKind::Subsonic => self.subsonic_music_album_artists(library),
+        let live = match library.service {
+            ServiceKind::Emby => self.emby_library_index_of(&library.library_id).is_some(),
+            // Audiobookshelf fills no album-artist rows.
+            ServiceKind::Audiobookshelf => false,
+            ServiceKind::Filesystem => self
+                .filesystem_music_folder_index_of(&library.library_id)
+                .is_some(),
+            ServiceKind::Subsonic => self.subsonic_folder_index_of(&library.library_id).is_some(),
+        };
+        if !live {
+            return HashMap::new();
         }
+        self.album_artist_cache
+            .iter()
+            .filter(|(key, _)| key.service == library.service)
+            .map(|(key, artist)| (key.id.clone(), artist.clone()))
+            .collect()
     }
 
     /// Whether `library`'s group listing has landed, so a per-frame load starts
@@ -207,25 +216,6 @@ impl App {
             .map_or_else(Vec::new, <[MusicGroup]>::to_vec)
     }
 
-    /// The Filesystem album-artist rows its level fills voted (change
-    /// `add-filesystem-service`, task 8.2): the cache rows of this Service,
-    /// keyed by the bare album id the grouped plan reads. An album whose read
-    /// failed, or whose tracks named no artist, has no row, so the read leaves
-    /// it on the artist its folder name gives.
-    fn filesystem_music_album_artists(&self, library: &MusicLibraryRef) -> HashMap<String, String> {
-        if self
-            .filesystem_music_folder_index_of(&library.library_id)
-            .is_none()
-        {
-            return HashMap::new();
-        }
-        self.album_artist_cache
-            .iter()
-            .filter(|(key, _)| key.service == ServiceKind::Filesystem)
-            .map(|(key, artist)| (key.id.clone(), artist.clone()))
-            .collect()
-    }
-
     fn emby_music_groups(&self, library: &MusicLibraryRef) -> Vec<MusicGroup> {
         let Some(lib_idx) = self.emby_library_index_of(&library.library_id) else {
             return Vec::new();
@@ -253,17 +243,6 @@ impl App {
         self.album_tracks(&key.id).map_or_else(Vec::new, |tracks| {
             tracks.iter().map(mbv_emby::music_track).collect()
         })
-    }
-
-    fn emby_music_album_artists(&self, library: &MusicLibraryRef) -> HashMap<String, String> {
-        if self.emby_library_index_of(&library.library_id).is_none() {
-            return HashMap::new();
-        }
-        self.album_artist_cache
-            .iter()
-            .filter(|(key, _)| key.service == ServiceKind::Emby)
-            .map(|(key, artist)| (key.id.clone(), artist.clone()))
-            .collect()
     }
 
     /// The Subsonic group rows (design D6): in the `["group", "album"]` shape
@@ -294,21 +273,6 @@ impl App {
                     .filter_map(mbv_subsonic::music_group)
                     .collect()
             })
-    }
-
-    /// The Subsonic album-artist rows its level fills voted (design D7): the
-    /// cache rows of this Service, keyed by the bare album id the grouped plan
-    /// reads. An album whose listing failed, or whose tracks named no artist,
-    /// has no row, so the read leaves it on the artist its folder name gives.
-    fn subsonic_music_album_artists(&self, library: &MusicLibraryRef) -> HashMap<String, String> {
-        if self.subsonic_folder_index_of(&library.library_id).is_none() {
-            return HashMap::new();
-        }
-        self.album_artist_cache
-            .iter()
-            .filter(|(key, _)| key.service == ServiceKind::Subsonic)
-            .map(|(key, artist)| (key.id.clone(), artist.clone()))
-            .collect()
     }
 
     /// The Subsonic tracks of one album, from the listing the album load

@@ -10,13 +10,15 @@
 //! origin keeps the share it has. A share URL carries a token, so nothing here
 //! logs one.
 
+use std::ops::ControlFlow;
 use std::time::Duration;
 
 use mbv_ctrl::FilesystemTrackRef;
+use mbv_ctrl::player::PlayerEvent;
 use mbv_queue::{FilesystemQueueItem, QueueItem};
 use mbv_remote_player::QueueOp;
 
-use super::queue_op::{AnswerWait, PumpedAnswer, QUEUE_OP_ANSWER_BOUND, ShareRefusal};
+use super::queue_op::{PumpOutcome, QUEUE_OP_ANSWER_BOUND, ShareRefusal, op_items_mut};
 use super::{App, QueueLink};
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::music::filesystem::this_machine;
@@ -136,14 +138,25 @@ impl App {
             ShareFailure::NoAnswer
         })?;
         tracing::info!(name: "queue.share.requested", target: "queue", tracks = tracks.len(), addr = %addr, "asked the local Owner to share Filesystem tracks for another Player owner");
-        match self.pump_owner_answer(QueueLink::Local, AnswerWait::Share(op), bound) {
-            PumpedAnswer::Shared(shares) => Ok(shares),
-            PumpedAnswer::Refused(Some(refusal)) => Err(ShareFailure::Refused(refusal)),
-            // A share wait ends on a share answer only: every other outcome
-            // means no share arrived.
-            PumpedAnswer::Refused(None) | PumpedAnswer::Applied | PumpedAnswer::NoAnswer => {
-                Err(ShareFailure::NoAnswer)
-            }
+        match self.pump_owner_until(QueueLink::Local, bound, |_app, event| match event {
+            PlayerEvent::FilesystemTracksShared {
+                op: answer_op,
+                shares,
+            } if answer_op == op => ControlFlow::Break(Ok(shares)),
+            PlayerEvent::FilesystemShareRejected {
+                op: answer_op,
+                library,
+                path,
+                reason,
+            } if answer_op == op => ControlFlow::Break(Err(ShareFailure::Refused(ShareRefusal {
+                library,
+                path,
+                reason,
+            }))),
+            other => ControlFlow::Continue(other),
+        }) {
+            PumpOutcome::Matched(result) => result,
+            PumpOutcome::Timeout | PumpOutcome::Disconnected => Err(ShareFailure::NoAnswer),
         }
     }
 
@@ -199,22 +212,7 @@ fn share_answer_bound(track_count: usize) -> Duration {
 /// holds: the items the Client shares before the edit leaves (design D10). An
 /// item of another origin keeps the share it has, so it is left out.
 fn op_tracks<'a>(op: &'a mut QueueOp, this_machine: &str) -> Vec<&'a mut FilesystemQueueItem> {
-    match op {
-        QueueOp::Replace { items, .. } => {
-            items_of_this_machine(items.iter_mut().map(|slot| &mut slot.item), this_machine)
-        }
-        QueueOp::Append { items, .. } => items_of_this_machine(items.iter_mut(), this_machine),
-        QueueOp::RemoveSlot { .. }
-        | QueueOp::RemoveSlots { .. }
-        | QueueOp::MoveSlot { .. }
-        | QueueOp::MoveSlots { .. }
-        | QueueOp::PlaySlot { .. }
-        | QueueOp::PlayQueue { .. }
-        | QueueOp::Clear
-        | QueueOp::SourceUpdate { .. }
-        | QueueOp::Refresh
-        | QueueOp::ApplyProgress { .. } => Vec::new(),
-    }
+    items_of_this_machine(op_items_mut(op), this_machine)
 }
 
 /// The items of `items` that hold a Filesystem track of this machine.

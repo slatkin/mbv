@@ -65,21 +65,9 @@ impl App {
             );
             return;
         }
-        let level_key = music_level_key(library, level);
-        // A candidate may start a level while it is still pending in the
-        // warm-up queue. Remove that stale queue entry before the shared action
-        // gate so a failed request cannot be repeated as a second warm-up
-        // request on the same level.
-        self.pending_level_artist_warmups
-            .retain(|(queued_library, queued_level)| {
-                music_level_key(queued_library, queued_level) != level_key
-            });
-        if matches!(
-            LevelFillState::action_for(self.album_artist_levels.get(&level_key)),
-            LevelFillAction::NoWork
-        ) {
+        let Some(level_key) = self.begin_folder_level_fill(library, level) else {
             return;
-        }
+        };
         let Some(client) = self.subsonic_runtime.gate.committed.clone() else {
             // No client: mark `Failed` so the next request retries instead of
             // waiting on a fill that can never start.
@@ -137,21 +125,9 @@ impl App {
             );
             return;
         }
-        let level_key = music_level_key(library, level);
-        // A candidate may start a level while it is still pending in the
-        // warm-up queue. Remove that stale queue entry before the shared action
-        // gate so a failed request cannot be repeated as a second warm-up
-        // request on the same level.
-        self.pending_level_artist_warmups
-            .retain(|(queued_library, queued_level)| {
-                music_level_key(queued_library, queued_level) != level_key
-            });
-        if matches!(
-            LevelFillState::action_for(self.album_artist_levels.get(&level_key)),
-            LevelFillAction::NoWork
-        ) {
+        let Some(level_key) = self.begin_folder_level_fill(library, level) else {
             return;
-        }
+        };
         self.album_artist_levels.insert(
             level_key.clone(),
             LevelFillState::Loading { orphan_risk: false },
@@ -172,6 +148,29 @@ impl App {
                 covers,
             }));
         });
+    }
+
+    /// Evict any stale warm-up entry for `(library, level)` and check the
+    /// shared level-fill action gate, returning the level key when a fill
+    /// should start.
+    fn begin_folder_level_fill(
+        &mut self,
+        library: &MusicLibraryRef,
+        level: &str,
+    ) -> Option<mbv_music_model::MusicKey> {
+        let level_key = music_level_key(library, level);
+        // A candidate may start a level while it is still pending in the
+        // warm-up queue. Remove that stale queue entry before the shared action
+        // gate so a failed request cannot be repeated as a second warm-up
+        // request on the same level.
+        self.pending_level_artist_warmups
+            .retain(|(queued_library, queued_level)| {
+                music_level_key(queued_library, queued_level) != level_key
+            });
+        match LevelFillState::action_for(self.album_artist_levels.get(&level_key)) {
+            LevelFillAction::NoWork => None,
+            LevelFillAction::Request => Some(level_key),
+        }
     }
 
     /// Re-request the level fills a Filesystem Refresh shows (PR 1174 review).

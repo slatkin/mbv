@@ -110,26 +110,21 @@ pub(super) fn parse_opds_section(opds: Option<&toml::Value>) -> Option<OpdsSetup
 pub(super) fn parse_subsonic_music_section(
     subsonic: Option<&toml::Value>,
 ) -> SubsonicMusicSettings {
-    let music = subsonic.and_then(|section| section.get("music"));
     let mut settings = SubsonicMusicSettings::default();
-    if let Some(levels) = music.and_then(|section| section.get("levels")) {
-        let named = named_music_levels(levels);
-        if music_levels_supported(&named) {
-            settings.levels = named;
-        } else {
+    parse_folder_music_fields(
+        subsonic,
+        &mut settings.levels,
+        &mut settings.aggregate_libraries,
+        &mut settings.aggregate_name,
+        |named| {
             tracing::warn!(
                 name: "config.subsonic.levels",
                 target: "config",
                 levels = %named.join(", "),
                 "unsupported [subsonic.music] levels; using groups, then albums"
             );
-        }
-    }
-    settings.aggregate_libraries =
-        music_aggregate_libraries(music).unwrap_or(settings.aggregate_libraries);
-    if let Some(aggregate_name) = music_aggregate_name(music) {
-        settings.aggregate_name = aggregate_name;
-    }
+        },
+    );
     settings
 }
 
@@ -184,27 +179,47 @@ pub(super) fn parse_filesystem_section(filesystem: Option<&toml::Value>) -> File
 /// `["group", "album"]`; `aggregate_libraries` defaults to on and
 /// `aggregate_name` to `Filesystem`.
 fn parse_filesystem_music_section(filesystem: Option<&toml::Value>) -> FilesystemMusicSettings {
-    let music = filesystem.and_then(|section| section.get("music"));
     let mut settings = FilesystemMusicSettings::default();
-    if let Some(levels) = music.and_then(|section| section.get("levels")) {
-        let named = named_music_levels(levels);
-        if music_levels_supported(&named) {
-            settings.levels = named;
-        } else {
+    parse_folder_music_fields(
+        filesystem,
+        &mut settings.levels,
+        &mut settings.aggregate_libraries,
+        &mut settings.aggregate_name,
+        |named| {
             tracing::warn!(
                 name: "config.filesystem.levels",
                 target: "config",
                 levels = %named.join(", "),
                 "unsupported [filesystem.music] levels; using groups, then albums"
             );
+        },
+    );
+    settings
+}
+
+/// Shared `[<service>.music]` parser for folder-backed Music Services
+/// (Subsonic and Filesystem): validates `levels`, and overrides
+/// `aggregate_libraries` and `aggregate_name` when present.
+fn parse_folder_music_fields(
+    parent: Option<&toml::Value>,
+    levels_out: &mut Vec<String>,
+    aggregate_libraries_out: &mut bool,
+    aggregate_name_out: &mut String,
+    warn_unsupported: impl FnOnce(&[String]),
+) {
+    let music = parent.and_then(|section| section.get("music"));
+    if let Some(levels) = music.and_then(|section| section.get("levels")) {
+        let named = named_music_levels(levels);
+        if music_levels_supported(&named) {
+            *levels_out = named;
+        } else {
+            warn_unsupported(&named);
         }
     }
-    settings.aggregate_libraries =
-        music_aggregate_libraries(music).unwrap_or(settings.aggregate_libraries);
+    *aggregate_libraries_out = music_aggregate_libraries(music).unwrap_or(*aggregate_libraries_out);
     if let Some(aggregate_name) = music_aggregate_name(music) {
-        settings.aggregate_name = aggregate_name;
+        *aggregate_name_out = aggregate_name;
     }
-    settings
 }
 
 /// The text entries a `[...music] levels` list names, in order. An entry that

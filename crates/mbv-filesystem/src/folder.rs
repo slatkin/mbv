@@ -50,7 +50,13 @@ pub fn list_folder(path: &Path) -> Result<Vec<Entry>, FilesystemError> {
             continue;
         }
         let path = entry.path();
-        let is_dir = fs::metadata(&path).is_ok_and(|metadata| metadata.is_dir());
+        // Use the dirent file type directly when available; only symlinks (and
+        // filesystems without d_type) fall back to `fs::metadata` to resolve
+        // the target.
+        let is_dir = match entry.file_type() {
+            Ok(file_type) if !file_type.is_symlink() => file_type.is_dir(),
+            _ => fs::metadata(&path).is_ok_and(|metadata| metadata.is_dir()),
+        };
         entries.push(Entry { name, path, is_dir });
     }
     Ok(entries)

@@ -2,7 +2,7 @@ use super::{
     ClientRegistry, DaemonPlayerOwner, QueueTransport, SharedQueueState, serialize_ctrl_event,
 };
 use mbv_ctrl::CtrlEvent;
-use mbv_filesystem::{MachineId, play_target};
+use mbv_filesystem::{MachineId, canonical_folders, play_target_in_canonical};
 use mbv_player::Player;
 use mbv_queue::{AudiobookshelfItem, PlaybackQueue, QueueItem};
 
@@ -254,11 +254,12 @@ fn admit_queue<T>(
 ) -> (Vec<T>, usize) {
     let requested = requested_cursor.unwrap_or(0);
     let mut rebased = 0;
+    let mut canonical: Option<Vec<std::path::PathBuf>> = None;
     let admitted: Vec<T> = original
         .into_iter()
         .enumerate()
         .filter(|(index, entry)| {
-            let admitted = daemon_admits(item_of(entry), admission);
+            let admitted = daemon_admits_with_canonical(item_of(entry), admission, &mut canonical);
             if admitted && *index < requested {
                 rebased += 1;
             }
@@ -291,10 +292,21 @@ pub(crate) fn admit_queue_slots(
 }
 
 pub(crate) fn daemon_admits(item: &QueueItem, admission: &DaemonAdmission) -> bool {
+    let mut canonical = None;
+    daemon_admits_with_canonical(item, admission, &mut canonical)
+}
+
+fn daemon_admits_with_canonical(
+    item: &QueueItem,
+    admission: &DaemonAdmission,
+    canonical: &mut Option<Vec<std::path::PathBuf>>,
+) -> bool {
     let services = admission.services;
     if item.is_emby() && !services.emby {
         return false;
     }
+    let plays_fs =
+        matches!(item, QueueItem::Filesystem(_)) && plays_filesystem(item, admission, canonical);
     item.admissible_for_owner_with_audiobookshelf(
         admission.audio_only,
         |kind| match kind {
@@ -305,7 +317,7 @@ pub(crate) fn daemon_admits(item: &QueueItem, admission: &DaemonAdmission) -> bo
             mbv_queue::ServiceKind::Audiobookshelf => true,
             // A Filesystem track is admitted by where this Owner can play it
             // from (design D6 of `add-filesystem-service`).
-            mbv_queue::ServiceKind::Filesystem => plays_filesystem(item, admission),
+            mbv_queue::ServiceKind::Filesystem => plays_fs,
         },
         services.audiobookshelf,
     )
@@ -313,12 +325,18 @@ pub(crate) fn daemon_admits(item: &QueueItem, admission: &DaemonAdmission) -> bo
 
 /// Whether this Owner can play `item` from where design D6 of
 /// `add-filesystem-service` resolves it: the file on this machine, or the share
-/// the machine that holds it serves.
-fn plays_filesystem(item: &QueueItem, admission: &DaemonAdmission) -> bool {
+/// the machine that holds it serves. `canonical` caches the canonicalized
+/// folder list across one admission batch.
+fn plays_filesystem(
+    item: &QueueItem,
+    admission: &DaemonAdmission,
+    canonical: &mut Option<Vec<std::path::PathBuf>>,
+) -> bool {
     let QueueItem::Filesystem(track) = item else {
         return false;
     };
-    play_target(track, &admission.this_machine, &admission.local_folders).is_some()
+    let folders = canonical.get_or_insert_with(|| canonical_folders(&admission.local_folders));
+    play_target_in_canonical(track, &admission.this_machine, folders).is_some()
 }
 
 /// Returns a rejection reason when `items` contains an item the Owner cannot
@@ -335,9 +353,11 @@ pub(crate) fn missing_service_reason<'a>(
     admission: &DaemonAdmission,
     items: impl IntoIterator<Item = &'a QueueItem>,
 ) -> Option<String> {
+    let mut canonical = None;
     items.into_iter().find_map(|item| {
         let kind = item.service_kind()?;
-        (!service_held(role, admission, item, kind)).then(|| missing_service_item_reason(kind))
+        (!service_held(role, admission, item, kind, &mut canonical))
+            .then(|| missing_service_item_reason(kind))
     })
 }
 
@@ -347,11 +367,12 @@ fn service_held(
     admission: &DaemonAdmission,
     item: &QueueItem,
     kind: mbv_queue::ServiceKind,
+    canonical: &mut Option<Vec<std::path::PathBuf>>,
 ) -> bool {
     match kind {
         // A Filesystem track needs no credential: it is held only by where the
         // track plays from, for every role (design D6).
-        mbv_queue::ServiceKind::Filesystem => plays_filesystem(item, admission),
+        mbv_queue::ServiceKind::Filesystem => plays_filesystem(item, admission, canonical),
         // The other kinds are packaged `mbvd`'s rule; the `Local` role admits an
         // item by the runtimes it installed.
         _ if role != crate::DaemonRole::Packaged => true,
@@ -384,80 +405,17 @@ fn missing_service_item_reason(kind: mbv_queue::ServiceKind) -> String {
     }
 }
 
-/// Returns a rejection reason when `items` contains an Audiobookshelf item
-/// submitted by a peer that did not negotiate the matching queue transport
-/// (`abs-queue` for episodes, `abs-book-queue` for books). Checked ahead of
-/// queue mutation so an incapable peer's operation is refused outright rather
-/// than silently dropping the unsupported item.
-pub(crate) fn abs_queue_transport_rejection<'a>(
-    items: impl IntoIterator<Item = &'a QueueItem> + Clone,
-    queue_transport: QueueTransport,
-) -> Option<String> {
-    if !queue_transport.abs_episode
-        && items
-            .clone()
-            .into_iter()
-            .any(|item| item.as_audiobookshelf().is_some())
-    {
-        Some("peer did not negotiate Audiobookshelf queue transport".to_string())
-    } else if !queue_transport.abs_book
-        && items
-            .into_iter()
-            .any(|item| item.as_audiobookshelf_book().is_some())
-    {
-        Some("peer did not negotiate Audiobookshelf book queue transport".to_string())
-    } else {
-        None
-    }
-}
-
-/// Returns a rejection reason when `items` contains a Twitch item submitted
-/// by a peer that did not negotiate the `twitch-queue` queue transport
-/// (twitch-url-playback design D6, spec *Twitch item transport is additively
-/// negotiated*). Checked ahead of queue mutation so an incapable peer's
-/// operation is refused outright rather than silently dropping the
-/// unsupported item.
-pub(crate) fn twitch_queue_transport_rejection<'a>(
+/// Returns a rejection reason when `items` contains an item submitted by a peer
+/// that did not negotiate the matching queue transport (`abs-queue`,
+/// `abs-book-queue`, `twitch-queue`, `subsonic-queue`, or `filesystem-queue`).
+/// Checked ahead of queue mutation so an incapable peer's operation is refused
+/// outright rather than silently dropping unsupported items.
+pub(crate) fn queue_transport_rejection<'a>(
     items: impl IntoIterator<Item = &'a QueueItem>,
     queue_transport: QueueTransport,
 ) -> Option<String> {
-    (!queue_transport.twitch
-        && items
-            .into_iter()
-            .any(|item| matches!(item, QueueItem::Twitch(_))))
-    .then(|| "peer did not negotiate Twitch queue transport".to_string())
-}
-
-/// Returns a rejection reason when `items` contains a Subsonic item submitted
-/// by a peer that did not negotiate the `subsonic-queue` queue transport
-/// (add-subsonic-service design D10, spec *Subsonic item transport is
-/// additively negotiated*). Checked ahead of queue mutation so an incapable
-/// peer's operation is refused outright rather than silently dropping the
-/// unsupported item.
-pub(crate) fn subsonic_queue_transport_rejection<'a>(
-    items: impl IntoIterator<Item = &'a QueueItem>,
-    queue_transport: QueueTransport,
-) -> Option<String> {
-    (!queue_transport.subsonic.is_supported()
-        && items
-            .into_iter()
-            .any(|item| matches!(item, QueueItem::Subsonic(_))))
-    .then(|| "peer did not negotiate Subsonic queue transport".to_string())
-}
-
-/// Returns a rejection reason when `items` contains a Filesystem item
-/// submitted by a peer that did not negotiate the `filesystem-queue` queue
-/// transport (add-filesystem-service design D8, spec *Filesystem item
-/// transport is additively negotiated*). Checked ahead of queue mutation so an
-/// incapable peer's operation is refused outright rather than silently
-/// dropping the unsupported item.
-pub(crate) fn filesystem_queue_transport_rejection<'a>(
-    items: impl IntoIterator<Item = &'a QueueItem>,
-    queue_transport: QueueTransport,
-) -> Option<String> {
-    (!queue_transport.filesystem.is_supported()
-        && items
-            .into_iter()
-            .any(|item| matches!(item, QueueItem::Filesystem(_))))
-    .then(|| "peer did not negotiate Filesystem queue transport".to_string())
+    items
+        .into_iter()
+        .find_map(|item| queue_transport.rejection_for(item))
+        .map(str::to_owned)
 }

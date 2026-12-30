@@ -5,7 +5,9 @@ use std::borrow::Cow;
 use std::path::Path;
 use std::time::Duration;
 
+use lofty::config::ParseOptions;
 use lofty::file::{AudioFile, TaggedFile, TaggedFileExt};
+use lofty::probe::Probe;
 use lofty::tag::Accessor;
 
 /// What a Music row needs from one audio file.
@@ -27,12 +29,15 @@ pub struct TrackFacts {
 
 /// The facts of one audio file: its tags and audio properties, or its path.
 ///
-/// The primary tag answers first, then the first tag. A failed read is logged
-/// once and answered with the path's facts, so one unreadable file never fails
-/// the listing that read it.
+/// The primary tag answers first, then the first tag. Cover art is skipped so
+/// track-row reads never allocate or copy picture bytes they discard. A failed
+/// read is logged once and answered with the path's facts, so one unreadable
+/// file never fails the listing that read it.
 #[must_use]
 pub fn read_track(path: &Path) -> TrackFacts {
-    match lofty::read_from_path(path) {
+    let options = ParseOptions::new().read_cover_art(false);
+    let read = Probe::open(path).and_then(|probe| probe.options(options).read());
+    match read {
         Ok(tagged) => tagged_facts(&tagged, path),
         Err(error) => {
             tracing::warn!(

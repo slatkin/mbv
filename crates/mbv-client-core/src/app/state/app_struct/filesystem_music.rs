@@ -17,6 +17,7 @@ use crate::app::state::service_setup::FilesystemMusicReads;
 /// rows they land. One library folder's group rows sit per library, one album
 /// folder's track rows per album, and the marks the browse's per-frame loads
 /// read.
+#[derive(Debug)]
 pub(in crate::app) struct FilesystemMusic {
     /// The disk reads every worker runs, so no read touches the core thread.
     reads: FilesystemMusicReads,
@@ -263,31 +264,7 @@ impl FilesystemMusic {
     /// stay, and the play serial moves on, so a block read for the folders that
     /// changed places nothing.
     pub(in crate::app) fn clear(&mut self) {
-        self.groups.clear();
-        self.albums.clear();
-        self.track_counts.clear();
-        self.covers.clear();
-        self.loading.clear();
-        self.failed.clear();
-        self.groups_loading.clear();
-        self.groups_failed.clear();
+        self.clear_listings();
         self.play_serial = self.play_serial.wrapping_add(1);
-    }
-}
-
-impl std::fmt::Debug for FilesystemMusic {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("FilesystemMusic")
-            .field("reads", &self.reads)
-            .field("groups", &self.groups)
-            .field("albums", &self.albums)
-            .field("track_counts", &self.track_counts)
-            .field("covers", &self.covers)
-            .field("loading", &self.loading)
-            .field("failed", &self.failed)
-            .field("groups_loading", &self.groups_loading)
-            .field("groups_failed", &self.groups_failed)
-            .field("play_serial", &self.play_serial)
-            .finish()
     }
 }

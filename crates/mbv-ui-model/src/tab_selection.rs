@@ -107,34 +107,29 @@ impl TabSelection {
         }
     }
 
+    /// The tab a Service library id (such as a Subsonic folder id or a
+    /// Filesystem folder path) names in `listed`, or Home when `listed` no
+    /// longer holds `id`.
+    #[must_use]
+    pub fn from_service_folder_id(service: ServiceKind, id: &str, listed: &[String]) -> Self {
+        listed
+            .iter()
+            .position(|entry| entry == id)
+            .map_or(Self::Home, |index| Self::library(service, index))
+    }
+
     /// The tab a Subsonic Music folder id names (spec
-    /// `subsonic-music-library`). A folder id is the server's own id, so a
-    /// server that re-lists its folders can move it: an id the listed folders
-    /// no longer hold restores Home rather than another folder's Music.
+    /// `subsonic-music-library`).
     #[must_use]
     pub fn from_subsonic_folder_id(folder_id: &str, folder_ids: &[String]) -> Self {
-        folder_ids
-            .iter()
-            .position(|listed| listed == folder_id)
-            .map_or(Self::Home, |index| {
-                Self::library(ServiceKind::Subsonic, index)
-            })
+        Self::from_service_folder_id(ServiceKind::Subsonic, folder_id, folder_ids)
     }
 
     /// The tab a Filesystem folder path names (spec
     /// `filesystem-music-library`, change `add-filesystem-service` design D4).
-    /// `folders` is the added folders that can be read, in the order they were
-    /// added, so the index it answers counts those alone: a folder removed
-    /// since the launch state was saved, or one that can no longer be read,
-    /// restores Home rather than another folder's Music.
     #[must_use]
     pub fn from_filesystem_folder_path(folder: &str, folders: &[String]) -> Self {
-        folders
-            .iter()
-            .position(|listed| listed == folder)
-            .map_or(Self::Home, |index| {
-                Self::library(ServiceKind::Filesystem, index)
-            })
+        Self::from_service_folder_id(ServiceKind::Filesystem, folder, folders)
     }
 
     /// The tab at strip position `pos` (spec `service-browse-dispatch`).

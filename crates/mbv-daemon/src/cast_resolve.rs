@@ -368,22 +368,23 @@ pub(crate) fn subsonic_cast_context(
 }
 
 /// The resolve context a dispatch on the event-loop thread builds (design
-/// D4/D6): the owner's Emby client, and — when a Service runtime is
-/// connected — the context that Service's items need to resolve. Every
-/// construction is local (no network): the resolve thread does the network
-/// work.
+/// D4/D6/D10): the owner's Emby client, the connected Service runtimes' resolve
+/// contexts, and — for a Filesystem track — the share minted on the event loop.
+/// Every construction is local (no network): the resolve thread does the
+/// network work.
 pub(crate) fn owner_resolve_context(
     client: &std::sync::Arc<std::sync::Mutex<EmbyClient>>,
     audiobookshelf: Option<&super::AudiobookshelfOwnerContext>,
     subsonic: Option<&super::SubsonicOwnerContext>,
+    filesystem_share: Option<&mut crate::ShareRegistry>,
+    output: &crate::cast::PlaybackOutput,
+    item: &QueueItem,
 ) -> CastResolveContext {
     CastResolveContext {
         emby: Some(client.lock().unwrap().clone()),
         abs: audiobookshelf.and_then(abs_cast_context),
         subsonic: subsonic.and_then(subsonic_cast_context),
-        // The Filesystem share is the loop's to mint: the dispatch site sets
-        // it before the resolve thread starts (design D10).
-        filesystem: None,
+        filesystem: crate::cast::cast_share(filesystem_share, output, item),
     }
 }
 

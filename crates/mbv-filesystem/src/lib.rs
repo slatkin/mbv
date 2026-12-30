@@ -26,10 +26,10 @@ pub use error::FilesystemError;
 #[doc(inline)]
 pub use folder::{Entry, list_folder};
 #[doc(inline)]
-pub use machine::{MachineId, machine_id_from, this_machine};
+pub use machine::{MachineId, machine_id_from, this_machine, this_machine_str};
 #[doc(inline)]
 pub use music::{album_tracks, music_albums, music_groups};
 #[doc(inline)]
-pub use play::{PlayTarget, play_target};
+pub use play::{PlayTarget, canonical_folders, play_target, play_target_in_canonical};
 #[doc(inline)]
 pub use track::{TrackFacts, read_track};

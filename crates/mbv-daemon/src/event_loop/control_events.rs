@@ -335,14 +335,7 @@ impl DaemonLoop {
             );
             return;
         };
-        let requested: Vec<crate::ShareTrack> = tracks
-            .iter()
-            .map(|track| crate::ShareTrack {
-                library: track.library.clone(),
-                path: track.path.clone(),
-            })
-            .collect();
-        match registry.share(&requested, addr) {
+        match registry.share(tracks, addr) {
             Ok(shares) => {
                 send_to(reply_tx, &CtrlEvent::FilesystemTracksShared { op, shares });
             }
@@ -353,7 +346,7 @@ impl DaemonLoop {
                         op,
                         library: refusal.library,
                         path: refusal.path,
-                        reason: share_rejection(refusal.reason),
+                        reason: refusal.reason,
                     },
                 );
             }
@@ -557,25 +550,6 @@ impl DaemonLoop {
         if let Err(error) = self.persist_named_queues() {
             tracing::error!(name: "daemon.named_queues_persist.failed", target: "queue", error = %error, "failed to persist the Named queues on shutdown");
         }
-    }
-}
-
-/// The wire form of one [`crate::ShareRefusalReason`], so the Owner's answer
-/// names the rule the track breaks without the Client knowing a daemon type
-/// (design D8).
-fn share_rejection(reason: crate::ShareRefusalReason) -> mbv_ctrl::FilesystemShareRejection {
-    match reason {
-        crate::ShareRefusalReason::ServiceDisabled => {
-            mbv_ctrl::FilesystemShareRejection::ServiceDisabled
-        }
-        crate::ShareRefusalReason::LibraryNotAdded => {
-            mbv_ctrl::FilesystemShareRejection::LibraryNotAdded
-        }
-        crate::ShareRefusalReason::OutsideLibrary => {
-            mbv_ctrl::FilesystemShareRejection::OutsideLibrary
-        }
-        crate::ShareRefusalReason::NotAudioFile => mbv_ctrl::FilesystemShareRejection::NotAudioFile,
-        crate::ShareRefusalReason::Unreadable => mbv_ctrl::FilesystemShareRejection::Unreadable,
     }
 }
 

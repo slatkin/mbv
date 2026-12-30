@@ -11,7 +11,6 @@
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 
-use mbv_filesystem::{PlayTarget, play_target};
 use mbv_queue::{FilesystemQueueItem, QueueItem};
 
 use super::PlaybackOutput;
@@ -25,7 +24,7 @@ use crate::filesystem_share::{ShareError, ShareRefusalReason, ShareTrack};
 /// Runs on the event-loop thread, before the resolve thread starts: the
 /// registry is the loop's, and minting a share reads the file system, mints a
 /// token, and binds the receiver's address's listener when it has none.
-pub(super) fn cast_share(
+pub(crate) fn cast_share(
     registry: Option<&mut ShareRegistry>,
     output: &PlaybackOutput,
     item: &QueueItem,
@@ -33,26 +32,24 @@ pub(super) fn cast_share(
     let QueueItem::Filesystem(track) = item else {
         return None;
     };
-    let folders = registry
-        .as_deref()
-        .map_or(&[][..], ShareRegistry::local_folders);
-    Some(
-        match play_target(track, &mbv_filesystem::this_machine(), folders) {
-            // Another machine holds the file the item names, so the item's own
-            // share is the only source: this Owner serves none of that machine's
-            // folders, and a share minted here would be refused (design D10).
-            Some(PlayTarget::Url(share)) => FilesystemCastShare::Shared(share),
-            // A file on this machine reaches the receiver only through the
-            // registry's share (design D7).
-            Some(PlayTarget::File(_file)) => shared_file(registry, track, output),
-            // Neither a readable file here nor a share: the receiver has nowhere
-            // to fetch it from.
-            None => FilesystemCastShare::Refused(format!(
+    if track.origin == mbv_filesystem::this_machine().as_str() {
+        return Some(match shared_file(registry, track, output) {
+            FilesystemCastShare::Shared(share) => FilesystemCastShare::Shared(share),
+            refused @ FilesystemCastShare::Refused(_) => track
+                .share
+                .clone()
+                .map_or(refused, FilesystemCastShare::Shared),
+        });
+    }
+    Some(track.share.clone().map_or_else(
+        || {
+            FilesystemCastShare::Refused(format!(
                 "\"{}\" has no share, and its file is not a readable audio file in a folder this Owner serves",
                 track.title
-            )),
+            ))
         },
-    )
+        FilesystemCastShare::Shared,
+    ))
 }
 
 /// The share the Owner mints for `track` on the address that routes to the
@@ -113,7 +110,7 @@ fn shared_file(
 fn refusal_rule(reason: ShareRefusalReason) -> &'static str {
     match reason {
         ShareRefusalReason::ServiceDisabled => "the Filesystem Service is disabled",
-        ShareRefusalReason::LibraryNotAdded => "its folder is not one this Owner serves",
+        ShareRefusalReason::LibraryNotAdded => "its file is not in a folder this Owner serves",
         ShareRefusalReason::OutsideLibrary => "its path is outside that folder",
         ShareRefusalReason::NotAudioFile => "it is not an audio file",
         ShareRefusalReason::Unreadable => "it cannot be read",

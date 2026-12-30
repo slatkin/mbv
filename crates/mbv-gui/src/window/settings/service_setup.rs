@@ -131,22 +131,48 @@ pub fn pick_menu(field: &str, values: &[String]) -> Option<ChoiceMenu> {
     }
 }
 
-/// The form field one row of the pick `field` writes, with the card that owns
-/// it, or `None` for a field that is no pick and a cursor past its rows (design
-/// D2): a pick is a field of the form, so a choice saves nothing until the
-/// form's Save.
+/// What choosing row `cursor` of a settings pick menu does: updates a setup
+/// form's draft field, or sends a direct settings command for a formless pick
+/// such as the Filesystem layout selector.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PickChoice {
+    FormField { card: SetupCard, value: String },
+    Command(crate::bridge::settings::GuiSettingsCommand),
+}
+
+/// The action one row of the pick `field` takes, or `None` for a field that is
+/// no pick and a cursor past its rows (design D2; Filesystem task 7.5).
 #[must_use]
-pub fn pick_choice(field: &str, cursor: usize) -> Option<(SetupCard, String)> {
+pub fn pick_choice(field: &str, cursor: usize) -> Option<PickChoice> {
     match field {
-        SNAPCLIENT_PLAYER_FIELD => SNAPCLIENT_PLAYERS
-            .get(cursor)
-            .map(|player| (SetupCard::Snapcast, player.as_str().to_owned())),
+        SNAPCLIENT_PLAYER_FIELD => {
+            SNAPCLIENT_PLAYERS
+                .get(cursor)
+                .map(|player| PickChoice::FormField {
+                    card: SetupCard::Snapcast,
+                    value: player.as_str().to_owned(),
+                })
+        }
         SNAPCLIENT_MIXER_FIELD => SNAPCLIENT_MIXERS.get(cursor).map(|mixer| {
             let value = mixer.map_or_else(String::new, |mixer| mixer.as_str().to_owned());
-            (SetupCard::Snapcast, value)
+            PickChoice::FormField {
+                card: SetupCard::Snapcast,
+                value,
+            }
         }),
-        EMBY_LAYOUT_FIELD => Some((SetupCard::Emby, layout_at(cursor)?.to_owned())),
-        SUBSONIC_LAYOUT_FIELD => Some((SetupCard::Subsonic, layout_at(cursor)?.to_owned())),
+        EMBY_LAYOUT_FIELD => Some(PickChoice::FormField {
+            card: SetupCard::Emby,
+            value: layout_at(cursor)?.to_owned(),
+        }),
+        SUBSONIC_LAYOUT_FIELD => Some(PickChoice::FormField {
+            card: SetupCard::Subsonic,
+            value: layout_at(cursor)?.to_owned(),
+        }),
+        FILESYSTEM_LAYOUT_FIELD => Some(PickChoice::Command(
+            crate::bridge::settings::GuiSettingsCommand::FilesystemLayout {
+                layout: layout_at(cursor)?.to_owned(),
+            },
+        )),
         _ => None,
     }
 }
@@ -214,11 +240,7 @@ pub fn layout_value(card: SetupCard, values: &[String]) -> &str {
 /// or the first row while it names none of them.
 #[must_use]
 pub fn layout_index(card: SetupCard, values: &[String]) -> usize {
-    let shown = layout_value(card, values);
-    LAYOUTS
-        .iter()
-        .position(|(value, _)| *value == shown)
-        .unwrap_or_default()
+    layout_choice_index(layout_value(card, values))
 }
 
 /// The menu a card's Library layout pick opens (change

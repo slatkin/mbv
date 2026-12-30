@@ -18,8 +18,8 @@ use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSe
 use crate::gui_core::{GuiSettingsCommand, GuiSetupAttempt, GuiSetupService, SetupSecret};
 use crate::window::settings::entries::{entry_id, settings_entries};
 use crate::window::settings::service_setup::{
-    FooterAction, SetupCard, empty_values, field_index, footer_acts, layout_field, pick_choice,
-    pick_menu, snapclient_player,
+    FooterAction, PickChoice, SetupCard, empty_values, field_index, footer_acts, layout_field,
+    pick_choice, pick_menu, snapclient_player,
 };
 use crate::window::settings::state::{SettingsForm, SettingsPane, SettingsState, entry_id_string};
 
@@ -529,7 +529,10 @@ fn each_layout_pick_opens_on_the_forms_layout_and_writes_its_field(#[case] card:
     );
     assert_eq!(
         pick_choice(field, 1),
-        Some((card, LAYOUT_ALBUM_ONLY.to_owned())),
+        Some(PickChoice::FormField {
+            card,
+            value: LAYOUT_ALBUM_ONLY.to_owned(),
+        }),
         "the second row writes the album-only layout into the card's own field"
     );
 }

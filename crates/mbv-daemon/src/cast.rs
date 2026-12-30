@@ -26,6 +26,7 @@ use super::core::DaemonEvent;
 /// The output enum and its ctrl projection live in `output` (emby-session-owner-output
 /// design D1); the Cast modules and the crate's tests name them through here.
 pub(crate) use super::output::{PlaybackOutput, output_state};
+pub(crate) use filesystem::cast_share;
 
 /// Whether the receiver currently presents the item the Owner loaded and that
 /// item is still the queue's active slot (queue-content-shuffle): the Shuffle
@@ -367,11 +368,10 @@ pub(super) fn dispatch_cast_load(
     // The queue's own active marker follows the target: the snapshot that
     // the caller broadcasts resolves it once the status confirms the load.
     let _ = ctx.owner.core.queue.set_active_slot(transition.target);
-    let mut resolve_ctx =
-        crate::cast_resolve::owner_resolve_context(ctx.client, ctx.audiobookshelf, ctx.subsonic);
-    // A Filesystem track's share is minted here, on the loop, because the
-    // registry is the loop's and never crosses a thread (design D10).
-    resolve_ctx.filesystem = filesystem::cast_share(
+    let resolve_ctx = crate::cast_resolve::owner_resolve_context(
+        ctx.client,
+        ctx.audiobookshelf,
+        ctx.subsonic,
         ctx.filesystem_share.as_deref_mut(),
         &ctx.owner.output,
         &item,

@@ -10,7 +10,8 @@
 use super::{App, QueueLink, QueueTarget, ToastSeverity};
 use mbv_ctrl::player::PlayerEvent;
 use mbv_ctrl::{FilesystemShareRejection, QueueOpId, UnifiedQueueStateData};
-use mbv_queue::{FilesystemShare, QueueItem};
+use mbv_queue::QueueItem;
+use std::ops::ControlFlow;
 use std::time::{Duration, Instant};
 
 /// Whether an edit sent through [`App::send_queue_edit`] reached the
@@ -37,27 +38,14 @@ pub(in crate::app) struct ShareRefusal {
     pub(in crate::app) reason: FilesystemShareRejection,
 }
 
-/// The answer [`App::pump_owner_answer`] waits for on its link: one owner
-/// request of the two the Client correlates by an id it minted.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::app) enum AnswerWait {
-    /// The owner's own answer to queue operation `op`.
-    QueueOp(QueueOpId),
-    /// The local Owner's answer to Filesystem share request `op`.
-    Share(u64),
-}
-
-/// What [`App::pump_owner_answer`] ended on.
-pub(in crate::app) enum PumpedAnswer {
-    /// The awaited queue operation reached the owner's queue.
-    Applied,
-    /// The local Owner shared every track of the awaited request.
-    Shared(Vec<FilesystemShare>),
-    /// The awaited request was refused: the refused track of a share request,
-    /// or `None` for a refused queue operation, whose pump reports it.
-    Refused(Option<ShareRefusal>),
-    /// No answer arrived within the bound, or the link closed first.
-    NoAnswer,
+/// The outcome of [`App::pump_owner_until`].
+pub(in crate::app) enum PumpOutcome<T> {
+    /// The caller's matcher matched its awaited event and returned `T`.
+    Matched(T),
+    /// The answer bound expired before a matching event arrived.
+    Timeout,
+    /// The link closed before a matching event arrived.
+    Disconnected,
 }
 
 impl App {
@@ -143,7 +131,10 @@ impl App {
         mut operation: mbv_remote_player::QueueOp,
     ) -> QueueOpEdit {
         let owner_admits = self.queue_owner_player(target.link).can_admit_filesystem();
-        if self.refuse_filesystem_submission(op_carries_filesystem(&operation), owner_admits) {
+        let carries_filesystem = op_items_mut(&mut operation)
+            .into_iter()
+            .any(|item| matches!(item, QueueItem::Filesystem(_)));
+        if self.refuse_filesystem_submission(carries_filesystem, owner_admits) {
             return QueueOpEdit::NotApplied;
         }
         if target.link != QueueLink::Local
@@ -201,72 +192,65 @@ impl App {
         id: QueueOpId,
         bound: Duration,
     ) -> bool {
-        matches!(
-            self.pump_owner_answer(link, AnswerWait::QueueOp(id), bound),
-            PumpedAnswer::Applied
-        )
+        match self.pump_owner_until(link, bound, |app, event| match event {
+            PlayerEvent::QueueOpResult { op, outcome } if op == id => match outcome {
+                mbv_ctrl::QueueOpOutcome::Applied(snapshot) => {
+                    app.adopt_queue_op_snapshot(link, &snapshot, true);
+                    ControlFlow::Break(true)
+                }
+                mbv_ctrl::QueueOpOutcome::Rejected(reason) => {
+                    app.flash(reason, ToastSeverity::Error);
+                    ControlFlow::Break(false)
+                }
+            },
+            other => ControlFlow::Continue(other),
+        }) {
+            PumpOutcome::Matched(applied) => applied,
+            PumpOutcome::Timeout => {
+                self.flash(
+                    "Playback owner did not respond to the queue edit".to_string(),
+                    ToastSeverity::Error,
+                );
+                false
+            }
+            PumpOutcome::Disconnected => false,
+        }
     }
 
-    /// Pump `link`'s link receiver until `wait` answers or `bound`. Adopted
-    /// inline: `UnifiedQueueUpdated`, the local link's Named-queue traffic, and
-    /// the awaited answer. The new-queue control's answer is routed to its own
-    /// request when it is the foreign op that arrives first (design D8 of
-    /// `gui-named-queues`). Deferred to the next tick's source-link drain:
-    /// every other event. A queue operation's refusal and timeout are reported
-    /// here, its late or unmatched `Applied` is adopted as a background
-    /// snapshot, and a late `Rejected` reports nothing more. A share request
-    /// reports nothing here: its caller names the track the local Owner refused
-    /// (change `add-filesystem-service`, design D10).
-    pub(in crate::app) fn pump_owner_answer(
+    /// Pump `link`'s link receiver until `match_event` accepts an event,
+    /// `bound` expires, or the channel disconnects. Adopted inline:
+    /// `UnifiedQueueUpdated`, foreign `QueueOpResult`, and the local link's
+    /// Named-queue traffic. Deferred to the next tick's source-link drain:
+    /// every other event.
+    pub(in crate::app) fn pump_owner_until<T>(
         &mut self,
         link: QueueLink,
-        wait: AnswerWait,
         bound: Duration,
-    ) -> PumpedAnswer {
+        mut match_event: impl FnMut(&mut Self, PlayerEvent) -> ControlFlow<T, PlayerEvent>,
+    ) -> PumpOutcome<T> {
         let deferred_home = link == QueueLink::Local && self.suspended_local.is_some();
         let deadline = Instant::now() + bound;
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
-            let event = self.queue_link(link).1.recv_timeout(remaining);
+            let event = match self.queue_link(link).1.recv_timeout(remaining) {
+                Ok(event) => event,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => return PumpOutcome::Timeout,
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                    return PumpOutcome::Disconnected;
+                }
+            };
+            let event = match match_event(self, event) {
+                ControlFlow::Break(answer) => return PumpOutcome::Matched(answer),
+                ControlFlow::Continue(unmatched) => unmatched,
+            };
             match event {
-                Ok(PlayerEvent::UnifiedQueueUpdated(snapshot)) => {
+                PlayerEvent::UnifiedQueueUpdated(snapshot) => {
                     self.adopt_queue_op_snapshot(link, &snapshot, false);
                 }
-                Ok(PlayerEvent::QueueOpResult { op, outcome })
-                    if wait == AnswerWait::QueueOp(op) =>
-                {
-                    match outcome {
-                        mbv_ctrl::QueueOpOutcome::Applied(snapshot) => {
-                            self.adopt_queue_op_snapshot(link, &snapshot, true);
-                            return PumpedAnswer::Applied;
-                        }
-                        mbv_ctrl::QueueOpOutcome::Rejected(reason) => {
-                            self.flash(reason, ToastSeverity::Error);
-                            return PumpedAnswer::Refused(None);
-                        }
-                    }
-                }
-                Ok(PlayerEvent::FilesystemTracksShared { op, shares })
-                    if wait == AnswerWait::Share(op) =>
-                {
-                    return PumpedAnswer::Shared(shares);
-                }
-                Ok(PlayerEvent::FilesystemShareRejected {
-                    op,
-                    library,
-                    path,
-                    reason,
-                }) if wait == AnswerWait::Share(op) => {
-                    return PumpedAnswer::Refused(Some(ShareRefusal {
-                        library,
-                        path,
-                        reason,
-                    }));
-                }
-                Ok(PlayerEvent::QueueOpResult { op, outcome }) => {
+                PlayerEvent::QueueOpResult { op, outcome } => {
                     let _ = self.route_queue_op_answer(link, op, outcome);
                 }
-                Ok(PlayerEvent::NamedQueue(event)) if link == QueueLink::Local => {
+                PlayerEvent::NamedQueue(event) if link == QueueLink::Local => {
                     // Owner Named-queue state, adopted inline like a snapshot:
                     // the queue list must not wait behind the deferred drain,
                     // because the create answer that follows it shows the new
@@ -276,27 +260,12 @@ impl App {
                     // D7, D8).
                     self.adopt_named_queue_event(event);
                 }
-                Ok(other) => {
+                other => {
                     if deferred_home {
                         self.deferred_home_events.push_back(other);
                     } else {
                         self.deferred_player_events.push_back(other);
                     }
-                }
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                    // A share request reports its own timeout with the track
-                    // that could not be shared (design D10 of
-                    // `add-filesystem-service`).
-                    if matches!(wait, AnswerWait::QueueOp(_)) {
-                        self.flash(
-                            "Playback owner did not respond to the queue edit".to_string(),
-                            ToastSeverity::Error,
-                        );
-                    }
-                    return PumpedAnswer::NoAnswer;
-                }
-                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                    return PumpedAnswer::NoAnswer;
                 }
             }
         }
@@ -346,17 +315,16 @@ impl App {
     }
 }
 
-/// Whether a queue operation carries a Filesystem item, the one kind a Player
-/// owner must negotiate `filesystem-queue` to hold (PR 1174 review). An item of
-/// any origin counts: the owner refuses the kind whoever shared it.
-fn op_carries_filesystem(operation: &mbv_remote_player::QueueOp) -> bool {
+/// The mutable queue items carried by a Replace or Append operation, and empty
+/// for every other [`mbv_remote_player::QueueOp`] variant. Shared by Filesystem
+/// capability checks and share preparation so only one exhaustive match covers
+/// `QueueOp`.
+pub(super) fn op_items_mut(operation: &mut mbv_remote_player::QueueOp) -> Vec<&mut QueueItem> {
     match operation {
-        mbv_remote_player::QueueOp::Replace { items, .. } => items
-            .iter()
-            .any(|slot| matches!(slot.item, QueueItem::Filesystem(_))),
-        mbv_remote_player::QueueOp::Append { items, .. } => items
-            .iter()
-            .any(|item| matches!(item, QueueItem::Filesystem(_))),
+        mbv_remote_player::QueueOp::Replace { items, .. } => {
+            items.iter_mut().map(|slot| &mut slot.item).collect()
+        }
+        mbv_remote_player::QueueOp::Append { items, .. } => items.iter_mut().collect(),
         mbv_remote_player::QueueOp::RemoveSlot { .. }
         | mbv_remote_player::QueueOp::RemoveSlots { .. }
         | mbv_remote_player::QueueOp::MoveSlot { .. }
@@ -366,6 +334,6 @@ fn op_carries_filesystem(operation: &mbv_remote_player::QueueOp) -> bool {
         | mbv_remote_player::QueueOp::Clear
         | mbv_remote_player::QueueOp::SourceUpdate { .. }
         | mbv_remote_player::QueueOp::Refresh
-        | mbv_remote_player::QueueOp::ApplyProgress { .. } => false,
+        | mbv_remote_player::QueueOp::ApplyProgress { .. } => Vec::new(),
     }
 }

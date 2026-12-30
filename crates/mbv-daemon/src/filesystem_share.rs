@@ -16,19 +16,12 @@ use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 
 use listener::{ShareListener, Tokens};
+pub use mbv_ctrl::{
+    FilesystemShareRejection as ShareRefusalReason, FilesystemTrackRef as ShareTrack,
+};
 use mbv_filesystem::is_audio;
 use mbv_queue::FilesystemShare;
-use rand::Rng;
-
-/// One track a share request names: the added folder that holds it and its path
-/// in that folder, as a Filesystem queue item carries them.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ShareTrack {
-    /// The added folder that holds the track: an absolute path, as saved.
-    pub library: String,
-    /// The track's path relative to `library`, `/`-separated.
-    pub path: String,
-}
+use rand::RngExt;
 
 /// Why the Owner refused a track of a share request, and which track it was.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,21 +43,6 @@ impl ShareRefusal {
             reason,
         }
     }
-}
-
-/// The rule a [`ShareRefusal`] breaks (design D7).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ShareRefusalReason {
-    /// The Filesystem Service is disabled.
-    ServiceDisabled,
-    /// The track's library is not one of the Owner's current folders.
-    LibraryNotAdded,
-    /// The track's path resolves outside its library folder, or to no file.
-    OutsideLibrary,
-    /// The track is not a regular file that [`is_audio`] accepts.
-    NotAudioFile,
-    /// The track cannot be opened for reading.
-    Unreadable,
 }
 
 /// Why a share request answered no share URL (design D7).
@@ -165,9 +143,10 @@ impl ShareRegistry {
         tracks: &[ShareTrack],
         addr: IpAddr,
     ) -> Result<Vec<FilesystemShare>, ShareError> {
+        let mut canonical_folders: HashMap<&Path, PathBuf> = HashMap::new();
         let mut files = Vec::with_capacity(tracks.len());
         for track in tracks {
-            files.push(self.resolve(track)?);
+            files.push(self.resolve(track, &mut canonical_folders)?);
         }
         let serving = self.listen(addr)?;
         let shares: Vec<FilesystemShare> = files
@@ -221,12 +200,8 @@ impl ShareRegistry {
     /// keep the listeners: a remaining folder may still serve on them
     /// (design D7).
     fn end_dropped_folders(&mut self) {
-        for (token, shared) in self.tokens.entries() {
-            if self.folders.contains(&shared.library) {
-                continue;
-            }
-            self.tokens.end(&token);
-            self.by_path.remove(&shared.path);
+        for dropped_path in self.tokens.retain_folders(&self.folders) {
+            self.by_path.remove(&dropped_path);
         }
     }
 
@@ -253,8 +228,13 @@ impl ShareRegistry {
     }
 
     /// The file of `track`, with the folder it was shared from, once every rule
-    /// of a share accepts it.
-    fn resolve(&self, track: &ShareTrack) -> Result<SharedFile, ShareRefusal> {
+    /// of a share accepts it. `canonical_folders` caches each library folder's
+    /// canonical path for the duration of one `share` call.
+    fn resolve<'a>(
+        &self,
+        track: &'a ShareTrack,
+        canonical_folders: &mut HashMap<&'a Path, PathBuf>,
+    ) -> Result<SharedFile, ShareRefusal> {
         if !self.enabled {
             return Err(ShareRefusal::of(track, ShareRefusalReason::ServiceDisabled));
         }
@@ -264,11 +244,19 @@ impl ShareRegistry {
         }
         // Both sides are canonicalized, so `..` and a symlink out of the folder
         // resolve to the file they name and the containment check refuses it.
-        let canonical_folder = fs::canonicalize(folder)
-            .map_err(|_error| ShareRefusal::of(track, ShareRefusalReason::LibraryNotAdded))?;
+        let canonical_folder = if let Some(cached) = canonical_folders.get(folder) {
+            cached.as_path()
+        } else {
+            let resolved = fs::canonicalize(folder)
+                .map_err(|_error| ShareRefusal::of(track, ShareRefusalReason::LibraryNotAdded))?;
+            canonical_folders
+                .entry(folder)
+                .or_insert(resolved)
+                .as_path()
+        };
         let file = fs::canonicalize(folder.join(&track.path))
             .map_err(|_error| ShareRefusal::of(track, ShareRefusalReason::OutsideLibrary))?;
-        if !file.starts_with(&canonical_folder) {
+        if !file.starts_with(canonical_folder) {
             return Err(ShareRefusal::of(track, ShareRefusalReason::OutsideLibrary));
         }
         let is_regular_file = fs::metadata(&file).is_ok_and(|metadata| metadata.is_file());
@@ -292,10 +280,8 @@ impl ShareRegistry {
             return token.clone();
         }
         let token = loop {
-            let mut bytes = [0_u8; 16];
-            rand::rng().fill_bytes(&mut bytes);
-            let token = hex(&bytes);
-            if !self.by_path.values().any(|existing| existing == &token) {
+            let token = format!("{:032x}", rand::rng().random::<u128>());
+            if !self.tokens.contains(&token) {
                 break token;
             }
         };
@@ -303,17 +289,4 @@ impl ShareRegistry {
         self.tokens.add(token.clone(), shared);
         token
     }
-}
-
-/// `bytes` as lower-case hex, two characters per byte.
-fn hex(bytes: &[u8]) -> String {
-    const DIGITS: [char; 16] = [
-        '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f',
-    ];
-    let mut text = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        text.push(DIGITS[usize::from(byte >> 4)]);
-        text.push(DIGITS[usize::from(byte & 0x0f)]);
-    }
-    text
 }

@@ -1,6 +1,6 @@
 //! The `[filesystem]` table and its `[filesystem.music]` settings (change
 //! `add-filesystem-service`, design D2).
-use super::section;
+use super::{section, subsonic::write_folder_music_section};
 use crate::{Config, FilesystemMusicSettings};
 
 /// The `[filesystem]` table: the folders, the revision raised once for each
@@ -35,51 +35,16 @@ pub(super) fn write_filesystem_section(
             toml::Value::Integer(i64::try_from(cfg.filesystem.revision).unwrap_or(i64::MAX)),
         );
     }
-    write_filesystem_music_section(filesystem, &cfg.filesystem.music);
+    let defaults = FilesystemMusicSettings::default();
+    write_folder_music_section(
+        filesystem,
+        &cfg.filesystem.music.levels,
+        cfg.filesystem.music.aggregate_libraries,
+        &cfg.filesystem.music.aggregate_name,
+        &defaults.levels,
+        &defaults.aggregate_name,
+    );
     if filesystem.is_empty() {
         table.remove("filesystem");
-    }
-}
-
-/// Writes `[filesystem.music]` keys only where a setting differs from its
-/// default (design D2), so the default library settings write no table at all.
-/// Keys this save does not own stay in the file.
-fn write_filesystem_music_section(
-    filesystem: &mut toml::map::Map<String, toml::Value>,
-    music: &FilesystemMusicSettings,
-) {
-    let music_table = section(filesystem, "music");
-    if music.levels == FilesystemMusicSettings::default().levels {
-        music_table.remove("levels");
-    } else {
-        music_table.insert(
-            "levels".to_string(),
-            toml::Value::Array(
-                music
-                    .levels
-                    .iter()
-                    .map(|level| toml::Value::String(level.clone()))
-                    .collect(),
-            ),
-        );
-    }
-    if music.aggregate_libraries {
-        music_table.remove("aggregate_libraries");
-    } else {
-        music_table.insert(
-            "aggregate_libraries".to_string(),
-            toml::Value::Boolean(false),
-        );
-    }
-    if music.aggregate_name == FilesystemMusicSettings::default().aggregate_name {
-        music_table.remove("aggregate_name");
-    } else {
-        music_table.insert(
-            "aggregate_name".to_string(),
-            toml::Value::String(music.aggregate_name.clone()),
-        );
-    }
-    if music_table.is_empty() {
-        filesystem.remove("music");
     }
 }

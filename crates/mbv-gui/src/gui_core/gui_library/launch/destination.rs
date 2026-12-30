@@ -65,47 +65,29 @@ impl GuiCore {
                 .find(|kind| matches!(kind, GuiDestinationKind::Feeds))
                 .map_or(LaunchDestination::Unmatched, LaunchDestination::Open);
         }
-        // A Subsonic Music folder resolves through the folder-id rule, so a
-        // stored folder the server no longer lists restores nothing
-        // (change `add-subsonic-service`, design D13; spec
-        // `subsonic-music-library` *A stored folder is gone*).
-        if let Some((ServiceKind::Subsonic, library_id)) = saved {
-            let listed = self.app.subsonic_music_folder_ids();
-            let folder = TabSelection::from_subsonic_folder_id(library_id, &listed);
-            let matched = folder
-                .library_index(ServiceKind::Subsonic)
-                .and_then(|index| {
-                    let lead = aggregate::music_destination_of(
-                        &self.app,
-                        MusicDestination::subsonic(index),
-                    );
-                    presented.iter().copied().find(|kind| {
-                        matches!(
-                            kind,
-                            GuiDestinationKind::Music { dest } if *dest == lead
-                        )
-                    })
-                });
-            return matched.map_or(LaunchDestination::Unmatched, LaunchDestination::Open);
-        }
-        // A Filesystem folder resolves through its folder-path rule, so a stored
-        // folder the list no longer holds, or one that can no longer be read,
-        // restores nothing and the start keeps Home (change
-        // `add-filesystem-service`, design D4; spec `filesystem-music-library`
-        // *A stored folder is gone*).
-        if let Some((ServiceKind::Filesystem, folder)) = saved {
-            let listed = self.app.filesystem_music_folder_paths();
-            let folder = TabSelection::from_filesystem_folder_path(folder, &listed);
-            let matched = folder
-                .library_index(ServiceKind::Filesystem)
-                .map(|index| {
-                    aggregate::music_destination_of(&self.app, MusicDestination::filesystem(index))
-                })
-                .and_then(|lead| {
-                    presented.iter().copied().find(
-                        |kind| matches!(kind, GuiDestinationKind::Music { dest } if *dest == lead),
-                    )
-                });
+        // A folder-backed Music library (Subsonic folder id or Filesystem
+        // folder path) resolves through the folder-id rule, so a stored folder
+        // that is gone or unreadable restores nothing and the start keeps Home
+        // (Subsonic design D13; Filesystem design D4).
+        if let Some((service @ (ServiceKind::Subsonic | ServiceKind::Filesystem), id)) = saved {
+            let listed = match service {
+                ServiceKind::Subsonic => self.app.subsonic_music_folder_ids(),
+                ServiceKind::Filesystem => self.app.filesystem_music_folder_paths(),
+                ServiceKind::Emby | ServiceKind::Audiobookshelf => Vec::new(),
+            };
+            let folder = TabSelection::from_service_folder_id(service, id, &listed);
+            let matched = folder.library_index(service).and_then(|index| {
+                let lead = aggregate::music_destination_of(
+                    &self.app,
+                    MusicDestination {
+                        service,
+                        lib_idx: index,
+                    },
+                );
+                presented.iter().copied().find(
+                    |kind| matches!(kind, GuiDestinationKind::Music { dest } if *dest == lead),
+                )
+            });
             return matched.map_or(LaunchDestination::Unmatched, LaunchDestination::Open);
         }
         let matched = presented

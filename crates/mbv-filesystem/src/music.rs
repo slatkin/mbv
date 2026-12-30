@@ -48,8 +48,8 @@ pub fn music_groups(root: &Path, levels: &[String]) -> Result<Vec<MusicGroup>, F
         let Some((id, name)) = text_entry(root, &entry) else {
             continue;
         };
-        let albums = match sub_folders(&entry.path) {
-            Ok(albums) => albums,
+        let sub_folder_count = match list_folder(&entry.path) {
+            Ok(entries) => entries.into_iter().filter(|child| child.is_dir).count(),
             Err(error) => {
                 tracing::warn!(
                     name: "filesystem.music.group.read_failed",
@@ -61,13 +61,13 @@ pub fn music_groups(root: &Path, levels: &[String]) -> Result<Vec<MusicGroup>, F
                 continue;
             }
         };
-        if albums.is_empty() {
+        if sub_folder_count == 0 {
             continue;
         }
         groups.push(MusicGroup {
             id,
             name,
-            child_count: Some(count(albums.len())),
+            child_count: Some(count(sub_folder_count)),
         });
     }
     Ok(groups)
@@ -121,9 +121,19 @@ pub fn album_tracks(root: &Path, album: &Path) -> Result<Vec<MusicTrack>, Filesy
         log_not_text(album);
         return Ok(Vec::new());
     };
+    let mut files = Vec::new();
+    let mut discs = Vec::new();
+    for entry in list_folder(album)? {
+        if entry.is_dir {
+            discs.push(entry);
+        } else if is_audio(&entry.path) {
+            files.push(entry);
+        }
+    }
+    discs.sort_by(|left, right| left.name.cmp(&right.name));
     let mut rows = Vec::new();
-    push_rows(&mut rows, root, &album_id, 0, audio_files(album)?);
-    for (position, disc) in sub_folders(album)?.into_iter().enumerate() {
+    push_rows(&mut rows, root, &album_id, 0, files);
+    for (position, disc) in discs.into_iter().enumerate() {
         let folder_disc = count(position.saturating_add(1));
         match audio_files(&disc.path) {
             Ok(files) => push_rows(&mut rows, root, &album_id, folder_disc, files),

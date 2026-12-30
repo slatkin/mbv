@@ -3,6 +3,7 @@
 use std::fmt::{self, Display, Formatter};
 use std::fs;
 use std::path::Path;
+use std::sync::OnceLock;
 
 use md5::{Digest, Md5};
 
@@ -37,9 +38,24 @@ impl Display for MachineId {
 }
 
 /// This machine's id, from `/etc/machine-id`, or the hostname when that is missing.
+///
+/// Cached once per process so repeated admission and playback checks do not
+/// reread `/etc/machine-id` or rehash it.
 #[must_use]
 pub fn this_machine() -> MachineId {
-    machine_id_from(Path::new(MACHINE_ID_PATH))
+    this_machine_cached().clone()
+}
+
+/// This machine's id as a static `&str`, sharing the same per-process cache as
+/// [`this_machine`].
+#[must_use]
+pub fn this_machine_str() -> &'static str {
+    this_machine_cached().as_str()
+}
+
+fn this_machine_cached() -> &'static MachineId {
+    static MACHINE_ID: OnceLock<MachineId> = OnceLock::new();
+    MACHINE_ID.get_or_init(|| machine_id_from(Path::new(MACHINE_ID_PATH)))
 }
 
 /// The id for the machine-id text at `machine_id_path`, or the hostname's when absent.
@@ -51,19 +67,10 @@ pub fn machine_id_from(machine_id_path: &Path) -> MachineId {
     let mut hasher = Md5::new();
     hasher.update(text.as_bytes());
     hasher.update(SALT.as_bytes());
-    MachineId(lower_hex(&hasher.finalize()))
+    let digest: [u8; 16] = hasher.finalize().into();
+    MachineId(format!("{:032x}", u128::from_be_bytes(digest)))
 }
 
 fn read_text(path: &Path) -> Option<String> {
     fs::read_to_string(path).ok()
-}
-
-fn lower_hex(bytes: &[u8]) -> String {
-    const DIGITS: &[u8] = b"0123456789abcdef";
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        out.push(char::from(DIGITS[usize::from(byte >> 4)]));
-        out.push(char::from(DIGITS[usize::from(byte & 0x0f)]));
-    }
-    out
 }

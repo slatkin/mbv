@@ -135,9 +135,15 @@ impl App {
     /// it already does.
     #[must_use]
     pub(in crate::app) fn filesystem_album_only(&self) -> bool {
-        let settings = self.config.lock().unwrap().filesystem.music.clone();
-        matches!(settings.levels.as_slice(), [only] if only == "album")
-            || (settings.aggregate_libraries && self.filesystem_music_folder_count() >= 2)
+        let (album_only, aggregate_libraries) = {
+            let config = self.config.lock().unwrap();
+            let settings = &config.filesystem.music;
+            (
+                matches!(settings.levels.as_slice(), [only] if only == "album"),
+                settings.aggregate_libraries,
+            )
+        };
+        album_only || (aggregate_libraries && self.filesystem_music_folder_count() >= 2)
     }
 
     /// Whether the Filesystem folder `library_id` presents its own children as
