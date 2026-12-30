@@ -52,11 +52,14 @@ impl App {
         op: &mut QueueOp,
         link: QueueLink,
     ) -> Result<(), ShareFailure> {
-        self.share_filesystem_items_with_bound(op, link, QUEUE_OP_ANSWER_BOUND)
+        let tracks = op_tracks(op, this_machine());
+        let bound = share_answer_bound(tracks.len());
+        self.share_tracks(tracks, link, bound)
     }
 
     /// Test seam: `bound` is injectable so a test can force the timeout with no
     /// real sleep.
+    #[cfg(test)]
     pub(in crate::app) fn share_filesystem_items_with_bound(
         &mut self,
         op: &mut QueueOp,
@@ -74,11 +77,9 @@ impl App {
         items: impl IntoIterator<Item = &'a mut QueueItem>,
         link: QueueLink,
     ) -> Result<(), ShareFailure> {
-        self.share_tracks(
-            items_of_this_machine(items, this_machine()),
-            link,
-            QUEUE_OP_ANSWER_BOUND,
-        )
+        let tracks = items_of_this_machine(items, this_machine());
+        let bound = share_answer_bound(tracks.len());
+        self.share_tracks(tracks, link, bound)
     }
 
     /// Ask the local Owner to share each of `tracks` for the address `link`'s
@@ -179,6 +180,21 @@ impl App {
     }
 }
 
+/// The answer time one Filesystem track adds to a share request. The Owner
+/// canonicalizes the folder and the file, then stats and opens the file, on its
+/// main loop before it answers; 10 ms covers those few metadata calls on a
+/// network mount (about 2 to 3 ms each), and a local disk finishes them far sooner.
+const SHARE_ANSWER_PER_TRACK: Duration = Duration::from_millis(10);
+
+/// How long one share request waits for the local Owner's answer for
+/// `track_count` tracks: [`QUEUE_OP_ANSWER_BOUND`] plus
+/// [`SHARE_ANSWER_PER_TRACK`] for each track (PR 1174 review). The base covers
+/// a small request, as it does for a queue edit.
+fn share_answer_bound(track_count: usize) -> Duration {
+    let tracks = u32::try_from(track_count).unwrap_or(u32::MAX);
+    QUEUE_OP_ANSWER_BOUND + SHARE_ANSWER_PER_TRACK.saturating_mul(tracks)
+}
+
 /// The Filesystem tracks of a Replace or an Append whose file this machine
 /// holds: the items the Client shares before the edit leaves (design D10). An
 /// item of another origin keeps the share it has, so it is left out.
@@ -222,4 +238,18 @@ fn refused_title(tracks: &[&mut FilesystemQueueItem], refusal: &ShareRefusal) ->
         .iter()
         .find(|track| track.library == refusal.library && track.path == refusal.path)
         .map_or_else(|| refusal.path.clone(), |track| track.title.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Contract (PR 1174 review; design D10): a share request waits longer for
+    /// a large batch than for a small one, and never less than the queue-edit
+    /// base.
+    #[test]
+    fn the_share_answer_bound_grows_with_the_track_count_from_the_base() {
+        assert_eq!(share_answer_bound(0), QUEUE_OP_ANSWER_BOUND);
+        assert!(share_answer_bound(500) > share_answer_bound(100));
+    }
 }
