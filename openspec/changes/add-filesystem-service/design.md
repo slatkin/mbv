@@ -66,10 +66,14 @@ daemon dependency.
   else the embedded picture of the first track, the `CoverFront` picture type first and then the first
   picture. The result is `Cover::File(path)` or `Cover::Embedded(track_path)`. The bytes are read
   only when the image loader asks.
-- `music` module: the mapping to neutral Music rows. It copies the Subsonic shape rules
-  (`crates/mbv-subsonic/src/music.rs`): `levels`, groups that hold no sub-folder are not groups,
-  disc sub-folders join their album, order by disc then track, unnumbered tracks after numbered
-  ones in file name order.
+- `music` module: the mapping to neutral Music rows. For **Grouped** view it copies the Subsonic
+  shape rules (`crates/mbv-subsonic/src/music.rs`): `levels`, groups that hold no sub-folder are not
+  groups, disc sub-folders join their album, order by disc then track, unnumbered tracks after
+  numbered ones in file name order. For **Folders** (plain folder) view it also provides
+  `folder_entries(root, dir)` (immediate non-hidden sub-folders in name order + immediate audio
+  tracks in disc/track/name order, one directory read with no recursion) and
+  `folder_tracks(root, dir)` (cycle-safe recursive collection of audio tracks in tree order using a
+  canonical-path visited set, for Play/Enqueue/Shuffle on a folder branch).
 - `audio_content_type(extension) -> &'static str`: the same table that the Subsonic Cast arm uses
   (`mp3` to `audio/mpeg`, `flac` to `audio/flac`, `ogg` and `opus` to `audio/ogg`, `m4a` and `mp4` to
   `audio/mp4`, `aac` to `audio/aac`, `wav` to `audio/wav`, any other to `audio/mpeg`). The share
@@ -131,11 +135,18 @@ ServiceKind::Filesystem, library_id }` names a library, so the Service-qualified
   shape.
 - Aggregation: the per-Service Music destination mapping of `add-subsonic-service` D13 gets a
   Filesystem mapping that reads `[filesystem.music]`. No mapping mixes Services.
-- Browse reads run on worker threads in the Client core, like the Subsonic folder calls. The artist
-  fill reads the tags of the first five tracks of each album through the same `fetch_bounded` helper and
+- Browse reads run on worker threads in the Client core, like the Subsonic folder calls. Each
+  Filesystem destination's list header carries a radio choice (`GuiChoiceFrame`, id `view`) toggling
+  between **Folders** (default) and **Grouped** without mutating `[filesystem.music] levels`.
+  In **Folders** view, the tree lists each immediate sub-folder of the defined folder (or each added
+  folder when aggregated) as a top-level branch (`depth: 0`) plus any loose root audio files, reads
+  child folders lazily on expand off the frame path, runs no artist fill, and populates the Hero
+  from the selected folder's cover and tracks. In **Grouped** view, the artist fill reads the tags
+  of the first five tracks of each album through the same `fetch_bounded` helper and
   `MAX_LEVEL_ALBUM_LISTINGS` bound (6) that the Subsonic fill uses (`app/music/fetch.rs`).
-- Refresh drops the held listings of the destination and reads them again. It keeps painting the
-  held content until the reads replace it.
+- Refresh drops the held listings of the destination (the shown groups/albums/tracks in **Grouped**
+  view, or the root and expanded folders in **Folders** view) and reads them again. It keeps
+  painting the held content until the reads replace it.
 - Artwork: `ImageSource` (`crates/mbv-images/src/lib.rs`) gets `File { path }` and
   `EmbeddedPicture { track }`. The loader reads the bytes with `std::fs` or `mbv-filesystem` and then
   uses the existing decode and resize path. The cache key is `fs:<absolute path>:<size>`. An album
@@ -144,11 +155,13 @@ ServiceKind::Filesystem, library_id }` names a library, so the Service-qualified
   through the same branch that Home uses. No Service mark is added.
 - Queue rows: a Filesystem item whose `origin` is `this_machine()` gets its art through the same
   `album_cover` rule. Any other origin gets the media-kind placeholder.
-- Find in Library resolves from the item's `library`, its relative path, and `levels`: the first
-  path component is the group when `levels` has a group level, and the album is the folder that holds
-  the track, or that folder's parent for a disc folder. It then uses the existing album landing
-  (`GuiLibraryCommand::MusicOpenInView`). An item whose origin is not this machine, or whose library
-  is not a readable added folder, takes the library-error feedback.
+- Find in Library resolves from the item's `library`, its relative path, and the active view: in
+  **Folders** view it expands the ancestor folder chain of the track's relative path and selects the
+  track's folder and track; in **Grouped** view it uses `levels` (the first path component is the
+  group when `levels` has a group level, and the album is the folder that holds the track, or that
+  folder's parent for a disc folder) and lands through `GuiLibraryCommand::MusicOpenInView`. An item
+  whose origin is not this machine, or whose library is not a readable added folder, takes the
+  library-error feedback.
 
 ### D5. The queue item
 

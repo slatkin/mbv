@@ -15,13 +15,17 @@ cannot read this machine's disk.
   Its setup is a list of folders. Its states are Not configured (no folder), Disabled, Ready (one or
   more folders can be read), and Unavailable (no folder can be read). It has an enabled flag
   `filesystem` in `[services]`.
-- New: **each added folder is a Music library destination.** mbv browses it in folder view, as it
-  browses a Subsonic music folder: `levels` gives groups and albums, disc sub-folders join their
-  album, the artist comes from the track tags, and several folders aggregate into one destination.
-  mbv reads the tags and finds the covers itself. It keeps no index and does no full scan. Album art
-  is the folder image first, then the embedded picture of the first track. Only audio files are
-  tracks. The tabs sit after the Subsonic tabs and before OPDS Books and Feeds. The list header shows a text title,
-  because Filesystem has no brand mark.
+- New: **each added folder is a Music library destination.** Its Library list header carries a
+  view toggle between **Folders** (the default plain folder tree, where each sub-folder in the
+  defined folder is a top-level branch expanding lazily to arbitrary depth without artist grouping)
+  and **Grouped** (the `levels`-driven Music view, as Subsonic browses a music folder: `levels`
+  gives groups and albums, disc sub-folders join their album, and the artist comes from the track
+  tags). Several folders aggregate into one destination (each added folder as a top-level branch in
+  **Folders** view, or as a group in **Grouped** view). mbv reads the tags and finds the covers
+  itself. It keeps no index and does no full scan. Album/folder art is the folder image first, then
+  the embedded picture of the first track. Only audio files are tracks. The tabs sit after the
+  Subsonic tabs and before OPDS Books and Feeds. The list header shows a text title, because
+  Filesystem has no brand mark.
 - New: **a Filesystem page under Services in Settings.** It sits between Subsonic and OPDS. It
   shows the folders, each with its state, an Add action that opens the XDG desktop portal folder
   picker, a Remove action for each folder, and the Library layout pick. Filesystem settings are
