@@ -73,7 +73,7 @@ impl App {
             return;
         }
         let path = folder_path(folder);
-        let (folders, removed_index, removed) = {
+        let (folders, removed) = {
             let config = self.config.lock().unwrap();
             let Some(index) = config
                 .filesystem
@@ -85,13 +85,25 @@ impl App {
             };
             let mut folders = config.filesystem.folders.clone();
             let removed = folders.remove(index);
-            (folders, index, removed)
+            (folders, removed)
         };
+        // A Filesystem tab is addressed by its index among the readable folders,
+        // not the configured list, so the selected folder is remembered by path
+        // and found again in the readable list without the removed folder (PR
+        // 1174 review).
+        let filesystem_tab = self.tab.library_index(ServiceKind::Filesystem);
+        let selected = filesystem_tab
+            .and_then(|index| self.filesystem_music_folder_path(index))
+            .map(str::to_owned);
         let Some(revision) = self.save_filesystem_folders(folders) else {
             return;
         };
-        if self.tab.library_index(ServiceKind::Filesystem) == Some(removed_index) {
-            self.tab = TabSelection::Home;
+        if filesystem_tab.is_some() {
+            let mut readable = self.filesystem_music_folder_paths();
+            readable.retain(|listed| Some(listed.as_str()) != removed.to_str());
+            self.tab = selected.map_or(TabSelection::Home, |selected| {
+                TabSelection::from_filesystem_folder_path(&selected, &readable)
+            });
         }
         self.filesystem_folders_changed(revision, std::slice::from_ref(&removed));
     }

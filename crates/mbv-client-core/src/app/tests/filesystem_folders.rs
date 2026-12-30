@@ -138,6 +138,24 @@ fn removing_the_selected_folder_normalizes_to_home() {
     assert_eq!(signals.try_recv(), Ok(1));
 }
 
+/// Contract (spec `service-browse-dispatch`; change `add-filesystem-service`,
+/// design D4; PR 1174 review): a Filesystem tab is addressed by its index among
+/// the readable folders, so removing an unreadable folder configured before the
+/// selected one keeps the selected folder's tab selected.
+#[test]
+fn removing_an_unreadable_folder_keeps_the_selected_folder_tab() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_folders(&["/music", "/other"], &[false, true]);
+    app.start_filesystem_folder_read();
+    app.drain_startup_workers();
+    let _signals = record_owner_signals(&mut app);
+    app.tab = TabSelection::library(ServiceKind::Filesystem, 0);
+
+    app.remove_filesystem_folder(Path::new("/music"));
+
+    assert_eq!(app.tab, TabSelection::library(ServiceKind::Filesystem, 0));
+}
+
 /// Contract (spec `filesystem-service` *The user removes a folder from the
 /// Filesystem page*; change `add-filesystem-service`, design D3): a removed
 /// folder takes its Music state with it — the album-only shape a Client applied
