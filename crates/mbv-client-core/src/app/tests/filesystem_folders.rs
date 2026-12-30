@@ -320,3 +320,43 @@ fn a_filesystem_refresh_requests_the_fill_of_the_level_it_shows_again() {
         "the Refresh requests the shown level's fill again"
     );
 }
+
+/// Contract (spec `filesystem-music-library`, change `add-filesystem-service`;
+/// PR 1174 review): a Filesystem Refresh drops the in-memory image entry of each
+/// cover of a shown level, so a replaced cover.jpg paints after Refresh without
+/// a restart.
+#[test]
+fn a_filesystem_refresh_drops_the_image_entry_of_a_shown_cover() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_folders(&["/music"], &[true]);
+    app.start_filesystem_folder_read();
+    app.drain_startup_workers();
+    app.set_library_music_album_only("/music");
+    app.tab = TabSelection::library(ServiceKind::Filesystem, 0);
+    let cover = "/music/Album/cover.jpg";
+    let key = mbv_images::filesystem_cover_cache_key(cover, mbv_images::FILESYSTEM_ROW_COVER_SIZE);
+    app.filesystem_music.store_covers(vec![(
+        "/music/Album".to_owned(),
+        Some(mbv_filesystem::Cover::File(PathBuf::from(cover))),
+    )]);
+    app.images.insert_image(
+        key.clone(),
+        mbv_images::CachedImage {
+            img: None,
+            source: None,
+            cover_box: None,
+            applied_logo_key: None,
+        },
+    );
+    assert!(
+        app.images.is_cached(&key),
+        "the shown cover is cached before the Refresh"
+    );
+
+    app.refresh_current_view(false);
+
+    assert!(
+        !app.images.is_cached(&key),
+        "the Refresh drops the cached cover, so a replaced file paints"
+    );
+}
