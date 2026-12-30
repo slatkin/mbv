@@ -384,24 +384,27 @@ pub(crate) fn subsonic_folder_label(app: &App, index: usize) -> String {
 
 #[must_use]
 pub(crate) fn subsonic_destinations(app: &App) -> Vec<GuiSubsonicDestination> {
-    app.with_config(|config| {
-        let count = app.subsonic_music_folder_count();
-        let settings = &config.subsonic_music;
-        if settings.aggregate_libraries && count >= 2 {
-            return vec![GuiSubsonicDestination {
-                lead: 0,
-                label: mbv_text::capitalize_first(&settings.aggregate_name),
-                members: (0..count).collect(),
-            }];
-        }
-        (0..count)
-            .map(|lead| GuiSubsonicDestination {
-                lead,
-                label: subsonic_folder_label(app, lead),
-                members: vec![lead],
-            })
-            .collect()
-    })
+    let (aggregate_libraries, aggregate_name) = app.with_config(|config| {
+        (
+            config.subsonic_music.aggregate_libraries,
+            config.subsonic_music.aggregate_name.clone(),
+        )
+    });
+    let count = app.subsonic_music_folder_count();
+    if aggregate_libraries && count >= 2 {
+        return vec![GuiSubsonicDestination {
+            lead: 0,
+            label: mbv_text::capitalize_first(&aggregate_name),
+            members: (0..count).collect(),
+        }];
+    }
+    (0..count)
+        .map(|lead| GuiSubsonicDestination {
+            lead,
+            label: subsonic_folder_label(app, lead),
+            members: vec![lead],
+        })
+        .collect()
 }
 
 /// One Filesystem Music destination the GUI presents (change
@@ -439,24 +442,27 @@ pub(crate) fn filesystem_folder_label(app: &App, index: usize) -> String {
 /// mapping reads the added folders alone.
 #[must_use]
 pub(crate) fn filesystem_destinations(app: &App) -> Vec<GuiFilesystemDestination> {
-    app.with_config(|config| {
-        let count = app.filesystem_music_folder_count();
-        let settings = &config.filesystem.music;
-        if settings.aggregate_libraries && count >= 2 {
-            return vec![GuiFilesystemDestination {
-                lead: 0,
-                label: mbv_text::capitalize_first(&settings.aggregate_name),
-                members: (0..count).collect(),
-            }];
-        }
-        (0..count)
-            .map(|lead| GuiFilesystemDestination {
-                lead,
-                label: filesystem_folder_label(app, lead),
-                members: vec![lead],
-            })
-            .collect()
-    })
+    let (aggregate_libraries, aggregate_name) = app.with_config(|config| {
+        (
+            config.filesystem.music.aggregate_libraries,
+            config.filesystem.music.aggregate_name.clone(),
+        )
+    });
+    let count = app.filesystem_music_folder_count();
+    if aggregate_libraries && count >= 2 {
+        return vec![GuiFilesystemDestination {
+            lead: 0,
+            label: mbv_text::capitalize_first(&aggregate_name),
+            members: (0..count).collect(),
+        }];
+    }
+    (0..count)
+        .map(|lead| GuiFilesystemDestination {
+            lead,
+            label: filesystem_folder_label(app, lead),
+            members: vec![lead],
+        })
+        .collect()
 }
 
 /// The member libraries of the Music destination `dest`, in its Service's

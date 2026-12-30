@@ -4,7 +4,7 @@
 use crate::app::App;
 use crate::app::music::music_key;
 use mbv_audiobookshelf::AudiobookshelfChapter;
-use mbv_config::Service;
+use mbv_core::service_runtime::ServiceState;
 use mbv_music_model::MusicLibraryRef;
 use mbv_queue::ServiceKind;
 use mbv_ui_model::audiobookshelf_browse::{
@@ -152,7 +152,7 @@ impl App {
     fn readable_filesystem_folders(
         &self,
     ) -> impl Iterator<Item = &crate::app::state::service_runtime::FolderStatus> {
-        let enabled = self.service_enabled(Service::Filesystem);
+        let enabled = self.filesystem_runtime.gate.state != ServiceState::Disabled;
         self.filesystem_runtime
             .folders
             .iter()
