@@ -209,7 +209,14 @@ impl App {
             // Filesystem holds no worker and no credential: stopping it refuses
             // the folder read in flight and reports Disabled, keeping the
             // folder list (change `add-filesystem-service`, design D3).
-            Service::Filesystem => self.filesystem_runtime.stop(),
+            // The stopped runtime keeps the folder list, so enabling reads the
+            // same folders again. The listings and a selected Filesystem tab
+            // go with the Service (PR 1174 review).
+            Service::Filesystem => {
+                self.filesystem_runtime.stop();
+                self.filesystem_music.clear_listings();
+                self.normalize_stale_browse_destination();
+            }
         }
     }
 

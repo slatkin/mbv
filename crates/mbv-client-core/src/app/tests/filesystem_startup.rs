@@ -10,6 +10,7 @@ use crate::app::dispatch::session::service_startup::{
 use crate::app::state::service_runtime::{FilesystemRuntime, FolderStatus};
 use mbv_config::Service;
 use mbv_core::service_runtime::ServiceState;
+use mbv_queue::ServiceKind;
 use std::path::PathBuf;
 
 /// Replace the folder read seam with an answer that reads nothing: each folder
@@ -120,5 +121,41 @@ fn disabling_filesystem_signals_the_committed_revision() {
         app.config.lock().unwrap().filesystem.folders,
         vec![PathBuf::from("/music")],
         "the folder list stays with the Service turned off"
+    );
+}
+
+/// Contract (PR 1174 review; spec `service-enablement` *Disabled Filesystem at
+/// start*, change `add-filesystem-service` design D3 and D4): while the
+/// Filesystem Service is off, its readable folders read as none, so its tabs,
+/// the tab count, and the destinations go away; a Filesystem tab that was
+/// selected falls back to Home, and the listings the core held are dropped.
+/// Turning it on again answers from the same folder list at once.
+#[test]
+fn pr_1174_review_disabled_filesystem_tabs_leave_and_return() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_folders(&["/music"], &[true]);
+    app.start_filesystem_folder_read();
+    app.drain_startup_workers();
+    app.filesystem_setup_signal = Box::new(|_revision| Ok(()));
+    app.filesystem_music
+        .store_groups("/music".to_owned(), Vec::new());
+    app.tab = mbv_ui_model::tab_selection::TabSelection::library(ServiceKind::Filesystem, 0);
+    assert_eq!(app.filesystem_music_folder_count(), 1);
+
+    app.set_service_enabled(Service::Filesystem, false);
+
+    assert_eq!(app.filesystem_music_folder_count(), 0);
+    assert_eq!(app.filesystem_music_folder_paths(), Vec::<String>::new());
+    assert_eq!(
+        app.active_tab(),
+        mbv_ui_model::tab_selection::TabSelection::Home
+    );
+    assert!(app.filesystem_music.groups("/music").is_none());
+
+    app.set_service_enabled(Service::Filesystem, true);
+
+    assert_eq!(
+        app.filesystem_music_folder_paths(),
+        vec!["/music".to_owned()]
     );
 }

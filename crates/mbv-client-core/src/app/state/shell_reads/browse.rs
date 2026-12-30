@@ -4,6 +4,7 @@
 use crate::app::App;
 use crate::app::music::music_key;
 use mbv_audiobookshelf::AudiobookshelfChapter;
+use mbv_config::Service;
 use mbv_music_model::MusicLibraryRef;
 use mbv_queue::ServiceKind;
 use mbv_ui_model::audiobookshelf_browse::{
@@ -90,11 +91,7 @@ impl App {
     /// (change `add-filesystem-service`, design D4).
     #[must_use]
     pub fn filesystem_music_folder_count(&self) -> usize {
-        self.filesystem_runtime
-            .folders
-            .iter()
-            .filter(|folder| folder.readable)
-            .count()
+        self.readable_filesystem_folders().count()
     }
 
     /// The readable Filesystem folder at `index`, as the configuration saved
@@ -149,14 +146,17 @@ impl App {
     }
 
     /// The added Filesystem folders that can be read, in the order the
-    /// configuration added them.
+    /// configuration added them. A disabled Filesystem Service reads none of
+    /// them, so its tabs, tab count, and destinations go away while the folder
+    /// list stays (PR 1174 review; spec `service-enablement`).
     fn readable_filesystem_folders(
         &self,
     ) -> impl Iterator<Item = &crate::app::state::service_runtime::FolderStatus> {
+        let enabled = self.service_enabled(Service::Filesystem);
         self.filesystem_runtime
             .folders
             .iter()
-            .filter(|folder| folder.readable)
+            .filter(move |folder| enabled && folder.readable)
     }
 
     /// The Emby library tabs, in tab order.

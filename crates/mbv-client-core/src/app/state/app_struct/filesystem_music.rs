@@ -124,6 +124,20 @@ impl FilesystemMusic {
         self.groups_failed.remove(library);
     }
 
+    /// Drop every listing the Service holds, with the in-flight and failed marks
+    /// (PR 1174 review). A disabled Service holds none of them. The play serial
+    /// stays, so a play still in flight keeps its place in the order.
+    pub(in crate::app) fn clear_listings(&mut self) {
+        self.groups.clear();
+        self.albums.clear();
+        self.track_counts.clear();
+        self.covers.clear();
+        self.loading.clear();
+        self.failed.clear();
+        self.groups_loading.clear();
+        self.groups_failed.clear();
+    }
+
     /// Take `rows` as `library`'s group rows, replacing the held ones.
     pub(in crate::app) fn store_groups(&mut self, library: String, rows: Vec<MusicGroup>) {
         self.groups.insert(library, rows);
