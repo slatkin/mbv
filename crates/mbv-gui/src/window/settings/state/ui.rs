@@ -46,6 +46,8 @@ pub enum SettingsForm {
     /// form (change `unify-service-setup-lifecycle`, design D2, D10), so they
     /// hold the keyboard through this one form.
     SnapcastSetup,
+    /// The Filesystem page's optional Library name override field.
+    FilesystemName,
 }
 
 /// The field a form's well is asked for (`SettingsUiState::focus_request`):
@@ -332,6 +334,9 @@ pub struct SettingsUiState {
     /// devices, and the open row is window state). `None` while no list is
     /// open, and one library's list is open at a time.
     pub open_library_icons: Option<String>,
+    /// Draft text for the Filesystem page's Library name override field;
+    /// `None` until the user edits it (falls back to the frame's saved name).
+    pub filesystem_name_draft: Option<String>,
 }
 
 impl SettingsUiState {
@@ -356,6 +361,7 @@ impl SettingsUiState {
             focused_refusal: None,
             choice_menu: None,
             open_library_icons: None,
+            filesystem_name_draft: None,
         }
     }
 

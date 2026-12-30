@@ -123,6 +123,12 @@ pub(in crate::gui_core::gui_library) fn section(
     dest: MusicDestination,
     label: Option<&str>,
 ) -> GuiLibrarySection {
+    if dest.service == ServiceKind::Filesystem
+        && core.gui.filesystem_view_mode(dest)
+            == crate::gui_core::gui_library::filesystem_folders::FilesystemViewMode::Folders
+    {
+        return crate::gui_core::gui_library::filesystem_folders::section(core, dest, label);
+    }
     let projection = core.gui_music_projection(dest);
     // The Hero's art and menu follow the subject (gui-music-artist-page design
     // D5): the album subject keeps the album's art and the picked item's menu;
@@ -279,12 +285,21 @@ fn picked_name(hero: &GuiMusicHero) -> String {
 /// `tree-accordion-library-roots` design D8) and sorts by name, so it carries
 /// no choice and no sort control.
 fn list_header(service: ServiceKind, label: Option<&str>) -> GuiListHeaderFrame {
+    let choices = if service == ServiceKind::Filesystem {
+        vec![
+            crate::gui_core::gui_library::filesystem_folders::view_choice(
+                crate::gui_core::gui_library::filesystem_folders::FilesystemViewMode::Grouped,
+            ),
+        ]
+    } else {
+        Vec::new()
+    };
     GuiListHeaderFrame {
         heading: destination_heading(service, label),
         sort: None,
         layout: offered_layout(GuiLayoutList::MusicTree),
         columns: Vec::new(),
-        choices: Vec::new(),
+        choices,
         filter: Some(GuiListFilterFrame {
             placeholder: filter_placeholder(label),
             label: "Filter artists".to_owned(),
@@ -301,8 +316,8 @@ fn destination_heading(service: ServiceKind, label: Option<&str>) -> GuiListHead
     match service_mark(service) {
         Some(mark) => heading_mark(mark, label),
         // The destination names no library yet, and the Filesystem aggregate's
-        // default name is `Filesystem` (design D2).
-        None => GuiListHeadingFrame::Title(label.unwrap_or("Filesystem").to_owned()),
+        // default name is `Files` (design D2).
+        None => GuiListHeadingFrame::Title(label.unwrap_or("Files").to_owned()),
     }
 }
 

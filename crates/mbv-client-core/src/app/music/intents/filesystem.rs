@@ -76,6 +76,78 @@ impl App {
         self.spawn_filesystem_block(library, &albums, start_track.as_deref(), edit);
     }
 
+    /// Play all audio tracks under `dir` recursively in tree order (change
+    /// `add-filesystem-service`, task 8.10).
+    pub fn play_filesystem_folder(
+        &mut self,
+        library: &MusicLibraryRef,
+        dir: &str,
+        start_track: Option<&str>,
+        shuffle: bool,
+    ) {
+        if !self.filesystem_intent_ready(library) {
+            return;
+        }
+        self.advance_user_play_epoch();
+        let edit = FilesystemBlockEdit::Play {
+            serial: self.filesystem_music.next_play_serial(),
+            epoch: self.user_play_epoch(),
+            shuffle,
+        };
+        self.spawn_filesystem_folder_block(library, dir, start_track, edit);
+    }
+
+    /// Enqueue all audio tracks under `dir` recursively in tree order (change
+    /// `add-filesystem-service`, task 8.10).
+    pub fn enqueue_filesystem_folder(
+        &mut self,
+        library: &MusicLibraryRef,
+        dir: &str,
+        start_track: Option<&str>,
+        shuffle: bool,
+        before: Option<u64>,
+    ) {
+        if !self.filesystem_intent_ready(library) {
+            return;
+        }
+        let edit = FilesystemBlockEdit::Enqueue { shuffle, before };
+        self.spawn_filesystem_folder_block(library, dir, start_track, edit);
+    }
+
+    fn spawn_filesystem_folder_block(
+        &self,
+        library: &MusicLibraryRef,
+        dir: &str,
+        start_track: Option<&str>,
+        edit: FilesystemBlockEdit,
+    ) {
+        let reads = self.filesystem_music.reads();
+        let generation = self.filesystem_runtime.gate.generation();
+        let root = PathBuf::from(&library.library_id);
+        let dir_path = PathBuf::from(dir);
+        let library_id = library.library_id.clone();
+        let library = library.clone();
+        let origin = filesystem::this_machine().to_owned();
+        let start_track = start_track.map(ToOwned::to_owned);
+        let tx = self.channels.lib_tx.clone();
+        std::thread::spawn(move || {
+            let block = filesystem::folder_queue_block(
+                &reads,
+                &root,
+                &library_id,
+                &origin,
+                &dir_path,
+                start_track.as_deref(),
+            );
+            let _ = tx.send(LibEvent::Music(MusicEvent::FilesystemBlockBuilt {
+                generation,
+                library,
+                edit,
+                block,
+            }));
+        });
+    }
+
     /// The checks both Filesystem arms run before they read a folder: the
     /// folder is one the Service can read, the Owner admits Filesystem items,
     /// and the remote link is up. A no answers one toast and starts no read.

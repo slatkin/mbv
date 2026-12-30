@@ -252,3 +252,41 @@ fn unnumbered_tracks_follow_the_numbered_tracks_in_file_name_order() {
         [1, 2, 0, 0]
     );
 }
+
+/// Contract (spec `filesystem-music-library`, *Plain folder view shows folders
+/// as top-level branches in the tree*): `folder_entries` lists immediate
+/// non-hidden sub-folders in name order and immediate audio tracks without
+/// recursing, skipping hidden and non-audio entries.
+#[test]
+fn folder_entries_lists_immediate_folders_and_loose_audio_skipping_hidden_and_non_audio() {
+    let root = scratch::dir("folder_entries_lists_immediate_folders_and_loose_audio");
+    std::fs::create_dir_all(root.join("Soundtracks/Sub")).unwrap();
+    std::fs::create_dir_all(root.join("Ambient")).unwrap();
+    std::fs::create_dir_all(root.join(".hidden")).unwrap();
+    std::fs::write(root.join("notes.txt"), "text").unwrap();
+    std::fs::write(root.join("cover.jpg"), "img").unwrap();
+    unnumbered(&root, "intro.wav");
+    unnumbered(&root.join("Ambient"), "deep.wav");
+
+    let listing = mbv_filesystem::folder_entries(&root, &root).expect("list root entries");
+    let folder_ids: Vec<&str> = listing.folders.iter().map(|f| f.id.as_str()).collect();
+    assert_eq!(folder_ids, ["Ambient", "Soundtracks"]);
+    assert_eq!(titles(&listing.tracks), ["intro"]);
+}
+
+/// Contract (change `add-filesystem-service`, design D1): `folder_tracks`
+/// recursively collects audio tracks in tree order and terminates without
+/// repeating tracks when a symlink points back to an ancestor directory.
+#[test]
+fn folder_tracks_collects_nested_tracks_and_breaks_symlink_loops() {
+    let root = scratch::dir("folder_tracks_collects_nested_tracks_and_breaks_symlink_loops");
+    let nested = root.join("Branch/Sub");
+    std::fs::create_dir_all(&nested).unwrap();
+    unnumbered(&root.join("Branch"), "01 Top.wav");
+    unnumbered(&nested, "02 Nested.wav");
+    std::os::unix::fs::symlink(root.join("Branch"), nested.join("loop")).unwrap();
+
+    let tracks =
+        mbv_filesystem::folder_tracks(&root, &root.join("Branch")).expect("collect nested tracks");
+    assert_eq!(titles(&tracks), ["01 Top", "02 Nested"]);
+}

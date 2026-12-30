@@ -53,6 +53,13 @@ pub(in crate::app) struct FilesystemMusic {
     /// only a refresh clears the mark, so a hard failure never retries on every
     /// paint.
     groups_failed: std::collections::HashSet<String>,
+    /// Plain folder view listings, keyed by each directory's absolute path.
+    folder_listings: std::collections::HashMap<String, mbv_filesystem::FolderListing>,
+    /// Directories whose plain folder listing read is in flight.
+    folder_loading: std::collections::HashSet<String>,
+    /// Directories whose plain folder listing read failed since the last
+    /// refresh.
+    folder_failed: std::collections::HashSet<String>,
     /// The serial of the newest play intent (change `add-filesystem-service`,
     /// task 8.6): a play reads its album folders off the core thread, so the
     /// block a slower first play built is dropped once a later play has taken a
@@ -74,6 +81,9 @@ impl FilesystemMusic {
             failed: std::collections::HashSet::new(),
             groups_loading: std::collections::HashSet::new(),
             groups_failed: std::collections::HashSet::new(),
+            folder_listings: std::collections::HashMap::new(),
+            folder_loading: std::collections::HashSet::new(),
+            folder_failed: std::collections::HashSet::new(),
             play_serial: 0,
         }
     }
@@ -137,6 +147,9 @@ impl FilesystemMusic {
         self.failed.clear();
         self.groups_loading.clear();
         self.groups_failed.clear();
+        self.folder_listings.clear();
+        self.folder_loading.clear();
+        self.folder_failed.clear();
     }
 
     /// Take `rows` as `library`'s group rows, replacing the held ones.
@@ -266,5 +279,65 @@ impl FilesystemMusic {
     pub(in crate::app) fn clear(&mut self) {
         self.clear_listings();
         self.play_serial = self.play_serial.wrapping_add(1);
+    }
+
+    /// Plain folder listing cached for `dir`.
+    #[must_use]
+    pub(in crate::app) fn folder_listing(
+        &self,
+        dir: &str,
+    ) -> Option<&mbv_filesystem::FolderListing> {
+        self.folder_listings.get(dir)
+    }
+
+    /// Store one directory's plain folder listing.
+    pub(in crate::app) fn store_folder_listing(
+        &mut self,
+        dir: String,
+        listing: mbv_filesystem::FolderListing,
+    ) {
+        self.folder_listings.insert(dir, listing);
+    }
+
+    /// Whether a plain folder read of `dir` is in flight.
+    #[must_use]
+    pub(in crate::app) fn is_folder_loading(&self, dir: &str) -> bool {
+        self.folder_loading.contains(dir)
+    }
+
+    /// Record that a plain folder read of `dir` is in flight.
+    pub(in crate::app) fn mark_folder_loading(&mut self, dir: &str) {
+        self.folder_loading.insert(dir.to_owned());
+    }
+
+    /// Retire `dir`'s in-flight mark.
+    pub(in crate::app) fn clear_folder_loading(&mut self, dir: &str) {
+        self.folder_loading.remove(dir);
+    }
+
+    /// Whether `dir`'s plain folder read failed since the last refresh.
+    #[must_use]
+    pub(in crate::app) fn is_folder_failed(&self, dir: &str) -> bool {
+        self.folder_failed.contains(dir)
+    }
+
+    /// Record that `dir`'s plain folder read failed.
+    pub(in crate::app) fn mark_folder_failed(&mut self, dir: &str) {
+        self.folder_failed.insert(dir.to_owned());
+    }
+
+    /// Clear `dir`'s failure mark.
+    pub(in crate::app) fn clear_folder_failed(&mut self, dir: &str) {
+        self.folder_failed.remove(dir);
+    }
+
+    /// Every loaded plain-folder directory path sitting at or under `root`.
+    #[must_use]
+    pub(in crate::app) fn loaded_folder_dirs_under(&self, root: &std::path::Path) -> Vec<String> {
+        self.folder_listings
+            .keys()
+            .filter(|dir| std::path::Path::new(dir).starts_with(root))
+            .cloned()
+            .collect()
     }
 }

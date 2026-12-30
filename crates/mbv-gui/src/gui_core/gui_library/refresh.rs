@@ -64,11 +64,19 @@ impl GuiCore {
             // inside the dispatch, so only the two Services' Recently added
             // workers can still be out.
             Some(GuiDestinationKind::Home) => self.app.home_recent_refresh_pending(),
-            Some(GuiDestinationKind::Music { dest }) => self
-                .gui
-                .music_albums_refreshing
-                .iter()
-                .any(|(refresh_dest, _)| *refresh_dest == dest),
+            Some(GuiDestinationKind::Music { dest }) => {
+                if dest.service == ServiceKind::Filesystem
+                    && self.gui.filesystem_view_mode(dest)
+                        == super::filesystem_folders::FilesystemViewMode::Folders
+                {
+                    super::filesystem_folders::is_refreshing(&self.app, dest)
+                } else {
+                    self.gui
+                        .music_albums_refreshing
+                        .iter()
+                        .any(|(refresh_dest, _)| *refresh_dest == dest)
+                }
+            }
             Some(GuiDestinationKind::Shows { lib_idx }) => {
                 shows_refreshing(&self.app, &self.gui, lib_idx)
             }
@@ -221,6 +229,12 @@ fn refresh_music(
     dest: MusicDestination,
     album_ids: &[String],
 ) {
+    if dest.service == ServiceKind::Filesystem
+        && gui.filesystem_view_mode(dest) == super::filesystem_folders::FilesystemViewMode::Folders
+    {
+        super::filesystem_folders::refresh(app, dest);
+        return;
+    }
     for (store, key) in projection::music_source_keys(app, dest) {
         store::refetch_group_albums(app, gui, store, &key);
     }

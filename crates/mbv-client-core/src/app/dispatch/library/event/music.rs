@@ -218,4 +218,44 @@ impl App {
             }
         }
     }
+
+    /// Land one directory's plain-folder listing and cover (change
+    /// `add-filesystem-service`, task 8.9).
+    pub(in crate::app) fn handle_filesystem_folder_entries_fetched(
+        &mut self,
+        generation: SetupGeneration,
+        dir: &str,
+        refresh: bool,
+        result: Result<
+            (mbv_filesystem::FolderListing, Option<mbv_filesystem::Cover>),
+            mbv_filesystem::FilesystemError,
+        >,
+    ) {
+        self.filesystem_music.clear_folder_loading(dir);
+        if !self.filesystem_runtime.accepts(generation) {
+            return;
+        }
+        match result {
+            Ok((listing, cover)) => {
+                self.filesystem_music.clear_folder_failed(dir);
+                self.filesystem_music
+                    .store_folder_listing(dir.to_owned(), listing);
+                self.filesystem_music
+                    .store_covers(vec![(dir.to_owned(), cover)]);
+            }
+            Err(error) => {
+                self.filesystem_music.mark_folder_failed(dir);
+                tracing::info!(
+                    name: "music.filesystem_folder_entries.failed",
+                    target: "music",
+                    dir,
+                    error = %error,
+                    "the folder read failed, so it keeps the entries it held until refreshed"
+                );
+                if refresh {
+                    self.flash("Refresh failed".to_string(), ToastSeverity::Error);
+                }
+            }
+        }
+    }
 }

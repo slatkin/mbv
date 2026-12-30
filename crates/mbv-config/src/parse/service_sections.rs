@@ -136,6 +136,12 @@ pub(super) fn parse_subsonic_music_section(
 pub(super) fn parse_filesystem_section(filesystem: Option<&toml::Value>) -> FilesystemSettings {
     let mut settings = FilesystemSettings {
         folders: Vec::new(),
+        name: filesystem
+            .and_then(|section| section.get("name"))
+            .and_then(toml::Value::as_str)
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned),
         revision: filesystem
             .and_then(|section| section.get("revision"))
             .and_then(toml::Value::as_integer)

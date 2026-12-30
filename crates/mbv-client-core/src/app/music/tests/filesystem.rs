@@ -59,6 +59,7 @@ fn reads(
             Ok(tracks.clone())
         }),
         covers: Arc::new(|_album: &Path, _first_track: Option<&Path>| None),
+        ..FilesystemMusicReads::nothing()
     }
 }
 

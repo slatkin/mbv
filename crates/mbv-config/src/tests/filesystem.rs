@@ -57,7 +57,9 @@ fn a_settings_save_round_trips_the_filesystem_table_and_keeps_an_unknown_key() {
     .unwrap();
 
     let mut cfg = crate::parse_config(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(cfg.filesystem.music.aggregate_name, "Files");
     cfg.filesystem.folders.push(PathBuf::from("/mnt/nas/flac"));
+    cfg.filesystem.name = Some("Local Audio".to_owned());
     cfg.filesystem.revision = 1;
     crate::save_config_settings_at(&cfg, &path).unwrap();
 
@@ -76,5 +78,6 @@ fn a_settings_save_round_trips_the_filesystem_table_and_keeps_an_unknown_key() {
             PathBuf::from("/mnt/nas/flac")
         ]
     );
+    assert_eq!(reloaded.filesystem.name.as_deref(), Some("Local Audio"));
     assert_eq!(reloaded.filesystem.revision, 1);
 }

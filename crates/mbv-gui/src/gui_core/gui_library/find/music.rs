@@ -38,6 +38,17 @@ pub(super) fn settle(
         return FindStep::Failed("Item does not belong to Music".into());
     };
     let member = MusicDestination { service, lib_idx };
+    if dest.service == ServiceKind::Filesystem
+        && core.gui.filesystem_view_mode(dest)
+            == crate::gui_core::gui_library::filesystem_folders::FilesystemViewMode::Folders
+    {
+        return crate::gui_core::gui_library::filesystem_folders::settle_find(
+            core,
+            dest,
+            member,
+            track_id.as_deref(),
+        );
+    }
     let projection = core.gui_music_projection(dest);
 
     if let Some(aid) = album_id {

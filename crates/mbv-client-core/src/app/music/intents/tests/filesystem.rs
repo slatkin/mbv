@@ -114,6 +114,7 @@ fn app_with_reads(
         albums: Arc::new(|_root: &Path, _dir: &Path| Ok(Vec::new())),
         tracks: Arc::new(move |_root: &Path, album: &Path| answer(album)),
         covers: Arc::new(|_album: &Path, _first_track: Option<&Path>| None),
+        ..FilesystemMusicReads::nothing()
     });
     (app, command_rx)
 }
@@ -385,4 +386,50 @@ fn a_later_filesystem_play_lands_when_the_earlier_one_lands_first() {
         track_paths(ALBUM_B),
         "the earlier play landed first, and the later play's queue still lands"
     );
+}
+
+/// Contract (spec `filesystem-music-library`, *Play, enqueue, and shuffle act
+/// on tracks in album order*, scenario *Play a folder branch in plain folder
+/// view*): playing a folder branch in plain folder view queues its recursive
+/// tracks in tree order.
+#[test]
+fn playing_a_folder_branch_queues_recursive_tracks_in_tree_order() {
+    let (mut app, _construction_rx) = stub_app_with_queue_and_cmd_rx(0);
+    let command_rx = app.set_filesystem_admission_for_test(true);
+    app.seed_filesystem_folders_for_test(&[(ROOT, true)]);
+    app.filesystem_music = FilesystemMusic::new(FilesystemMusicReads {
+        folder_tracks: Arc::new(|_root: &Path, _dir: &Path| {
+            Ok(vec![
+                MusicTrack {
+                    id: "Branch/01 Top.flac".to_owned(),
+                    title: "Top".to_owned(),
+                    album_id: "Branch".to_owned(),
+                    disc: 0,
+                    number: 1,
+                    duration_secs: 60,
+                    artist: String::new(),
+                },
+                MusicTrack {
+                    id: "Branch/Sub/02 Nested.flac".to_owned(),
+                    title: "Nested".to_owned(),
+                    album_id: "Branch/Sub".to_owned(),
+                    disc: 0,
+                    number: 2,
+                    duration_secs: 90,
+                    artist: String::new(),
+                },
+            ])
+        }),
+        ..FilesystemMusicReads::nothing()
+    });
+
+    app.play_filesystem_folder(&library(), &format!("{ROOT}/Branch"), None, false);
+    land_block(&mut app);
+
+    let commands = received(&command_rx);
+    let (items, start_idx) =
+        last_filesystem_replacement(&commands).expect("playing a folder replaces the queue");
+    assert_eq!(start_idx, Some(0));
+    let paths: Vec<String> = items.into_iter().map(|item| item.path).collect();
+    assert_eq!(paths, ["Branch/01 Top.flac", "Branch/Sub/02 Nested.flac"]);
 }

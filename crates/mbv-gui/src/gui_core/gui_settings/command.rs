@@ -83,7 +83,9 @@ pub enum GuiSettingsCommand {
     /// Close the screen (design D2).
     Close,
     /// Show a section, and start its load (design D9).
-    SelectSection { section: GuiSettingsSection },
+    SelectSection {
+        section: GuiSettingsSection,
+    },
     /// Activate an F2 row through `App::handle_settings_activate` (row 5.1).
     Activate {
         setting: mbv_ui_model::settings::SettingKey,
@@ -109,7 +111,9 @@ pub enum GuiSettingsCommand {
     },
     /// Load the candidate devices of `library` for the Library section's
     /// routes list (row 5.1, design D9).
-    RouteDevices { library: String },
+    RouteDevices {
+        library: String,
+    },
     /// Save `library`'s icon choice through `App::set_library_icon`, `None` for
     /// Automatic (`add-miniview-navigation-rail` design D6, row 5.4).
     /// `library` is the `<service>:<library id>` key the Library section's list
@@ -133,7 +137,9 @@ pub enum GuiSettingsCommand {
         fields: Vec<SetupSecret>,
     },
     /// Run one Service action (row 5.2).
-    ServiceAction { action: ServiceActionIntent },
+    ServiceAction {
+        action: ServiceActionIntent,
+    },
     /// Turn a Service on or off from its Settings page (change
     /// `per-source-settings-pages`, design D4; row 5.1's toggle). The core
     /// persists the `[services]` flag and then starts or stops the Service's
@@ -158,18 +164,29 @@ pub enum GuiSettingsCommand {
     /// Add the Filesystem folder the shell's pick answered (change
     /// `add-filesystem-service`, task 7.5, design D3): the picked path, or no
     /// folder for the cancelled pick, which changes nothing.
-    FilesystemFolderAdd { picked: Option<PathBuf> },
+    FilesystemFolderAdd {
+        picked: Option<PathBuf>,
+    },
     /// Remove `path` from the `[filesystem] folders` list (change
     /// `add-filesystem-service`, task 7.5): the folder row's Remove control.
-    FilesystemFolderRemove { path: PathBuf },
+    FilesystemFolderRemove {
+        path: PathBuf,
+    },
     /// Write the Library layout the Filesystem page's pick chose to
     /// `[filesystem.music]` at once (change `add-filesystem-service`, task
     /// 7.5): the page carries no Save, so a choice is the write.
-    FilesystemLayout { layout: String },
+    FilesystemLayout {
+        layout: String,
+    },
+    FilesystemName {
+        name: String,
+    },
     /// Flash the desktop portal's failure as the Filesystem page's Add
     /// failure toast (change `add-filesystem-service`, task 7.5, design D9):
     /// the pick answered no folder and named why.
-    FilesystemPickFailed { reason: String },
+    FilesystemPickFailed {
+        reason: String,
+    },
     /// Raise the OPDS removal confirmation (change `add-opds-ebook-reader`,
     /// design D3): the page's Remove button. The catalog has no
     /// `ServiceActionIntent` row, and its removal asks
@@ -188,13 +205,22 @@ pub enum GuiSettingsCommand {
         kind: FeedKind,
     },
     /// Raise the remove confirmation for a subscription (row 5.3).
-    FeedRemove { url: String },
+    FeedRemove {
+        url: String,
+    },
     /// Capture a key press for a binding target (rows 5.4, design D6).
-    KeysCapture { target: String, key: KeyEvent },
+    KeysCapture {
+        target: String,
+        key: KeyEvent,
+    },
     /// Reset one action's binding to its declared default (row 5.4).
-    KeysReset { action: String },
+    KeysReset {
+        action: String,
+    },
     /// Clear one prefix-namespace target (row 5.4).
-    KeysClear { target: String },
+    KeysClear {
+        target: String,
+    },
     /// Reset the GUI's UI state (row 5.6, design D10).
     ResetUiState,
     /// Rank a device at `position` through `App::rank_output_device` (design
@@ -211,7 +237,9 @@ pub enum GuiSettingsCommand {
         position: usize,
     },
     /// Remove a device through `App::remove_output_device` (design D8).
-    RemoveOutputDevice { device: OutputDeviceId },
+    RemoveOutputDevice {
+        device: OutputDeviceId,
+    },
     /// Step one Panel row by `delta` through `App::apply_panel_setting` (`add-gui-pin-window`
     /// design D9). The window sends it while the window is not pinned.
     PanelStep {
@@ -303,6 +331,9 @@ impl GuiCore {
             }
             GuiSettingsCommand::FilesystemLayout { layout } => {
                 self.app.commit_filesystem_layout(&layout);
+            }
+            GuiSettingsCommand::FilesystemName { name } => {
+                self.app.commit_filesystem_name(&name);
             }
             GuiSettingsCommand::FilesystemPickFailed { reason } => {
                 self.app.flash(

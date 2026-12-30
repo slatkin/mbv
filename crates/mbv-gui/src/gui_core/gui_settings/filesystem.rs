@@ -27,12 +27,14 @@ pub struct GuiSettingsFilesystemProjection {
     /// The Library layout `[filesystem.music]` names, in the form value
     /// grammar the page's pick paints.
     pub layout: &'static str,
+    /// Optional library name override from `[filesystem] name`.
+    pub name: Option<String>,
 }
 
 impl GuiCore {
     /// The Filesystem page's content: the Service's state label, its
-    /// `[services]` flag, the added folders with their readable facts, and the
-    /// Library layout in force.
+    /// `[services]` flag, the added folders with their readable facts, the
+    /// optional library name override, and the Library layout in force.
     #[must_use]
     pub fn gui_settings_filesystem(&self) -> GuiSettingsFilesystemProjection {
         GuiSettingsFilesystemProjection {
@@ -48,6 +50,7 @@ impl GuiCore {
                 })
                 .collect(),
             layout: self.app.filesystem_music_layout(),
+            name: self.app.filesystem_name(),
         }
     }
 }

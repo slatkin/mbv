@@ -378,6 +378,11 @@ pub struct FilesystemSettings {
     /// parser logs and skips a relative path or an entry that is not text, so
     /// neither reaches here.
     pub folders: Vec<PathBuf>,
+    /// Optional display name override for the Filesystem library destination
+    /// (both for a single folder and when multiple folders aggregate). When
+    /// absent, a single folder uses its folder name and multiple aggregated
+    /// folders use `music.aggregate_name` (default `Files`).
+    pub name: Option<String>,
     /// Raised once for each folder add or remove, so the Client and the Owner
     /// notice a folder list they have not read. 0 when the file names none.
     pub revision: u64,
@@ -397,7 +402,7 @@ pub struct FilesystemMusicSettings {
     pub levels: Vec<String>,
     /// Whether the folders are presented as one destination. Default on.
     pub aggregate_libraries: bool,
-    /// The aggregate destination's label. Default `Filesystem`.
+    /// The aggregate destination's label. Default `Files`.
     pub aggregate_name: String,
 }
 
@@ -406,7 +411,7 @@ impl Default for FilesystemMusicSettings {
         Self {
             levels: vec!["group".to_string(), "album".to_string()],
             aggregate_libraries: true,
-            aggregate_name: "Filesystem".to_string(),
+            aggregate_name: "Files".to_string(),
         }
     }
 }

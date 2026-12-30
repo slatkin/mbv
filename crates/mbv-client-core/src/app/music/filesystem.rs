@@ -173,6 +173,98 @@ pub(in crate::app) fn queue_block(
     })
 }
 
+/// One directory's immediate sub-folders, audio tracks (with ids qualified to
+/// absolute paths), and resolved cover image for plain folder view (change
+/// `add-filesystem-service`, task 8.9).
+///
+/// # Errors
+///
+/// [`FilesystemError`] from reading `dir`.
+pub(in crate::app) fn folder_entries(
+    reads: &FilesystemMusicReads,
+    root: &Path,
+    dir: &Path,
+) -> Result<(mbv_filesystem::FolderListing, Option<mbv_filesystem::Cover>), FilesystemError> {
+    let raw = (reads.folder_entries)(root, dir)?;
+    let folders = raw
+        .folders
+        .into_iter()
+        .filter_map(|branch| {
+            let id = abs_id(root, &branch.id)?;
+            Some(mbv_filesystem::FolderBranch {
+                id,
+                name: branch.name,
+            })
+        })
+        .collect();
+    let dir_id = dir.to_str().unwrap_or_default().to_owned();
+    let tracks: Vec<MusicTrack> = raw
+        .tracks
+        .into_iter()
+        .filter_map(|track| {
+            let id = abs_id(root, &track.id)?;
+            Some(MusicTrack {
+                id,
+                album_id: dir_id.clone(),
+                ..track
+            })
+        })
+        .collect();
+    let first_track = tracks.first().map(|track| Path::new(&track.id));
+    let cover = (reads.covers)(dir, first_track);
+    Ok((mbv_filesystem::FolderListing { folders, tracks }, cover))
+}
+
+/// Build the queue block for a folder branch in plain folder view by
+/// recursively collecting audio tracks under `dir` in tree order (change
+/// `add-filesystem-service`, task 8.10).
+///
+/// # Errors
+///
+/// [`FilesystemError`] from reading `dir`.
+pub(in crate::app) fn folder_queue_block(
+    reads: &FilesystemMusicReads,
+    root: &Path,
+    library: &str,
+    origin: &str,
+    dir: &Path,
+    start_track: Option<&str>,
+) -> Result<QueueBlock, FilesystemError> {
+    let rows = (reads.folder_tracks)(root, dir)?;
+    let mut items = Vec::with_capacity(rows.len());
+    let mut start_idx = None;
+    for row in rows {
+        if start_idx.is_none()
+            && let Some(track_id) = start_track
+            && is_track(root, &row.id, track_id)
+        {
+            start_idx = Some(items.len());
+        }
+        let album = Path::new(&row.album_id)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default()
+            .to_owned();
+        let extension = extension(&row.id);
+        items.push(QueueItem::Filesystem(Box::new(FilesystemQueueItem {
+            origin: origin.to_owned(),
+            library: library.to_owned(),
+            path: row.id,
+            title: row.title,
+            artist: row.artist,
+            album,
+            duration_secs: (row.duration_secs > 0).then_some(row.duration_secs),
+            extension,
+            share: None,
+        })));
+    }
+    Ok(QueueBlock {
+        items,
+        start_idx,
+        names_track: start_track.is_some(),
+    })
+}
+
 /// The queue items of one album folder: its tracks in disc and track order, each
 /// an item of `origin` with no share, so the machine that holds the file plays
 /// it from its own disk (design D5).

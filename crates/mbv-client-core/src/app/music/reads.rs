@@ -188,6 +188,31 @@ impl App {
         }
     }
 
+    /// Plain-folder listing cached for directory `dir`.
+    #[must_use]
+    pub fn filesystem_folder_listing(&self, dir: &str) -> Option<&mbv_filesystem::FolderListing> {
+        self.filesystem_music.folder_listing(dir)
+    }
+
+    /// Whether a plain-folder read for `dir` is currently in flight.
+    #[must_use]
+    pub fn filesystem_folder_loading(&self, dir: &str) -> bool {
+        self.filesystem_music.is_folder_loading(dir)
+    }
+
+    /// Whether a plain-folder read for `dir` failed since the last refresh.
+    #[must_use]
+    pub fn filesystem_folder_failed(&self, dir: &str) -> bool {
+        self.filesystem_music.is_folder_failed(dir)
+    }
+
+    /// Every loaded plain-folder directory path at or under `root`.
+    #[must_use]
+    pub fn filesystem_loaded_folder_dirs_under(&self, root: &str) -> Vec<String> {
+        self.filesystem_music
+            .loaded_folder_dirs_under(std::path::Path::new(root))
+    }
+
     /// The Filesystem group rows (change `add-filesystem-service`, design D4):
     /// in the `["group", "album"]` shape the folder read's rows, each one group
     /// the folder holds sub-folders for; in the `["album"]` shape the one

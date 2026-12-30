@@ -11,7 +11,8 @@
 //! id never takes the shape of a Service's own ids (design D1). An id is text,
 //! so an entry whose name is not valid UTF-8 has no row.
 
-use std::path::Path;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 
 use mbv_music_model::{MusicAlbum, MusicGroup, MusicTrack};
 
@@ -148,6 +149,99 @@ pub fn album_tracks(root: &Path, album: &Path) -> Result<Vec<MusicTrack>, Filesy
     }
     rows.sort_by(|left, right| left.key().cmp(&right.key()));
     Ok(rows.into_iter().map(|row| row.track).collect())
+}
+
+/// One sub-folder branch in plain folder view (spec `filesystem-music-library`,
+/// *Plain folder view shows folders as top-level branches in the tree*).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderBranch {
+    /// Path relative to the library root, with `/` separators.
+    pub id: String,
+    /// Folder display name (the last path component).
+    pub name: String,
+}
+
+/// Immediate contents of one directory in plain folder view: sorted non-hidden
+/// sub-folders and sorted immediate audio tracks.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FolderListing {
+    /// Immediate sub-folders in name order.
+    pub folders: Vec<FolderBranch>,
+    /// Immediate audio tracks in disc, track number, and file name order.
+    pub tracks: Vec<MusicTrack>,
+}
+
+/// List one folder's immediate non-hidden sub-folders and audio tracks without
+/// recursing (change `add-filesystem-service`, design D1).
+///
+/// # Errors
+///
+/// [`FilesystemError`] from reading `dir`.
+pub fn folder_entries(root: &Path, dir: &Path) -> Result<FolderListing, FilesystemError> {
+    let mut dirs = Vec::new();
+    let mut files = Vec::new();
+    for entry in list_folder(dir)? {
+        if entry.is_dir {
+            dirs.push(entry);
+        } else if is_audio(&entry.path) {
+            files.push(entry);
+        }
+    }
+    dirs.sort_by(|left, right| left.name.cmp(&right.name));
+    let folders = dirs
+        .iter()
+        .filter_map(|entry| text_entry(root, entry))
+        .map(|(id, name)| FolderBranch { id, name })
+        .collect();
+    let folder_id = id(root, dir).unwrap_or_default();
+    let mut rows = Vec::new();
+    push_rows(&mut rows, root, &folder_id, 0, files);
+    rows.sort_by(|left, right| left.key().cmp(&right.key()));
+    let tracks = rows.into_iter().map(|row| row.track).collect();
+    Ok(FolderListing { folders, tracks })
+}
+
+/// Recursively collect all audio tracks under `dir` in tree order (immediate
+/// tracks followed by each sub-folder's tracks in name order), tracking
+/// canonical directory paths so symlink loops terminate without repeating
+/// tracks (change `add-filesystem-service`, design D1).
+///
+/// # Errors
+///
+/// [`FilesystemError`] from reading `dir` itself. An unreadable nested
+/// sub-folder is logged and skipped so the remaining sub-folders still play.
+pub fn folder_tracks(root: &Path, dir: &Path) -> Result<Vec<MusicTrack>, FilesystemError> {
+    let mut visited = HashSet::new();
+    let mut tracks = Vec::new();
+    collect_folder_tracks(root, dir, &mut visited, &mut tracks)?;
+    Ok(tracks)
+}
+
+fn collect_folder_tracks(
+    root: &Path,
+    dir: &Path,
+    visited: &mut HashSet<PathBuf>,
+    out: &mut Vec<MusicTrack>,
+) -> Result<(), FilesystemError> {
+    let key = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    if !visited.insert(key) {
+        return Ok(());
+    }
+    let listing = folder_entries(root, dir)?;
+    out.extend(listing.tracks);
+    for folder in listing.folders {
+        let child = root.join(&folder.id);
+        if let Err(error) = collect_folder_tracks(root, &child, visited, out) {
+            tracing::warn!(
+                name: "filesystem.music.folder.read_failed",
+                target: "filesystem",
+                path = %child.display(),
+                error = %error,
+                "reading a nested folder failed; skipping it"
+            );
+        }
+    }
+    Ok(())
 }
 
 /// Push the track rows of the audio files `files`, whose disc is `folder_disc`

@@ -359,6 +359,17 @@ pub enum MusicEvent {
         edit: FilesystemBlockEdit,
         block: Result<QueueBlock, mbv_filesystem::FilesystemError>,
     },
+    /// One directory's immediate sub-folders, audio tracks, and resolved cover
+    /// landed for plain folder view (change `add-filesystem-service`, task 8.9).
+    FilesystemFolderEntriesFetched {
+        generation: SetupGeneration,
+        dir: String,
+        refresh: bool,
+        result: Result<
+            (mbv_filesystem::FolderListing, Option<mbv_filesystem::Cover>),
+            mbv_filesystem::FilesystemError,
+        >,
+    },
 }
 
 /// The one queue edit a built Filesystem block is for (change

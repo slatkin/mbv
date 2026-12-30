@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Filesystem settings live under the filesystem table
-mbv SHALL read the Filesystem folders from `[filesystem]` as `folders`, a list of absolute paths in the order they were added, and `revision`, raised once for each folder add or remove, and the Filesystem Music library settings from `[filesystem.music]` as `levels`, `aggregate_libraries`, and `aggregate_name`. An absent `folders` SHALL mean no folder. A relative path or an entry that is not text SHALL be logged and skipped. A save SHALL keep every key that mbv does not own.
+mbv SHALL read the Filesystem folders from `[filesystem]` as `folders`, a list of absolute paths in the order they were added, optional `name` (trimmed non-empty text overriding the destination label), and `revision`, raised once for each folder add or remove, and the Filesystem Music library settings from `[filesystem.music]` as `levels`, `aggregate_libraries`, and `aggregate_name` (default `Files`). An absent `folders` SHALL mean no folder. A relative path or an entry that is not text SHALL be logged and skipped. A save SHALL keep every key that mbv does not own.
 
 #### Scenario: Folders are read
 - **WHEN** the config holds `[filesystem]` with `folders = ["/home/u/Music", "/mnt/nas/flac"]`

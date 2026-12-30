@@ -349,6 +349,7 @@ pub(super) fn filesystem_page(enabled: bool) -> GuiSettingsContent {
         ],
         enabled,
         layout: mbv_client_core::forms::LAYOUT_GROUPED.to_owned(),
+        name: None,
     }
 }
 

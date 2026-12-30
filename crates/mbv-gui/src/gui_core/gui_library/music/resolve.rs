@@ -59,6 +59,21 @@ pub(in crate::gui_core::gui_library) fn resolve(
     dest: MusicDestination,
     act: &GuiListAct,
 ) -> Option<GuiLibraryCommand> {
+    if dest.service == mbv_queue::ServiceKind::Filesystem {
+        if let GuiListAct::Choose(id, key) = act
+            && id.as_str() == super::super::filesystem_folders::VIEW_CHOICE_ID
+        {
+            if let Some(mode) = super::super::filesystem_folders::parse_view_choice(key.as_str()) {
+                core.gui.set_filesystem_view_mode(dest, mode);
+            }
+            return None;
+        }
+        if core.gui.filesystem_view_mode(dest)
+            == super::super::filesystem_folders::FilesystemViewMode::Folders
+        {
+            return super::super::filesystem_folders::resolve(core, dest, act);
+        }
+    }
     let projection = core.gui_music_projection(dest);
     match act {
         GuiListAct::OpenCollection(key) => open_collection(core, dest, key.as_ref()),
@@ -505,6 +520,12 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
     dest: MusicDestination,
     act: &GuiHeroAct,
 ) -> Option<GuiLibraryCommand> {
+    if dest.service == mbv_queue::ServiceKind::Filesystem
+        && core.gui.filesystem_view_mode(dest)
+            == super::super::filesystem_folders::FilesystemViewMode::Folders
+    {
+        return super::super::filesystem_folders::resolve_hero(core, dest, act);
+    }
     let projection = core.gui_music_projection(dest);
     let hero = projection.hero.as_ref()?;
     match act {

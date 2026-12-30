@@ -208,6 +208,7 @@ pub enum GuiSettingsContent {
         folders: Vec<GuiSettingsFolder>,
         enabled: bool,
         layout: String,
+        name: Option<String>,
     },
     /// The OPDS page (change `add-opds-ebook-reader`, design D3): the
     /// catalog's state, its connection form's facts, and whether its server
@@ -464,6 +465,7 @@ impl GuiSettingsContent {
                 .collect(),
             enabled: projection.enabled,
             layout: projection.layout.to_owned(),
+            name: projection.name,
         }
     }
 

@@ -647,7 +647,9 @@ fn service_field_menu(
         SettingsForm::SubsonicSetup => SetupCard::Subsonic,
         SettingsForm::OpdsSetup => SetupCard::Opds,
         SettingsForm::EmbySetup => SetupCard::Emby,
-        SettingsForm::AudiobookshelfSetup | SettingsForm::Feed => return None,
+        SettingsForm::AudiobookshelfSetup | SettingsForm::Feed | SettingsForm::FilesystemName => {
+            return None;
+        }
     };
     service_setup::pick_menu(field, &state.setup_field_values(card))
 }

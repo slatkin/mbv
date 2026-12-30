@@ -100,6 +100,17 @@ pub(in crate::app) type FilesystemCoverReadFn = std::sync::Arc<
         + Sync,
 >;
 
+/// The Filesystem plain-folder read: the library folder as its root, and the
+/// directory to list immediately (sub-folders and audio tracks, no recursion).
+pub(in crate::app) type FilesystemFolderEntriesReadFn = std::sync::Arc<
+    dyn Fn(
+            &std::path::Path,
+            &std::path::Path,
+        ) -> Result<mbv_filesystem::FolderListing, mbv_filesystem::FilesystemError>
+        + Send
+        + Sync,
+>;
+
 /// The Filesystem Music folder reads (change `add-filesystem-service`, design
 /// D4): the disk reads a Music destination makes, each off the core thread.
 /// Every read takes the library folder as its root, so the ids it answers stay
@@ -119,6 +130,12 @@ pub(in crate::app) struct FilesystemMusicReads {
     /// One album folder's cover, resolved off the core thread with the album's
     /// first track.
     pub(in crate::app) covers: FilesystemCoverReadFn,
+    /// One directory's immediate sub-folders and audio tracks for plain folder
+    /// view.
+    pub(in crate::app) folder_entries: FilesystemFolderEntriesReadFn,
+    /// Recursive audio tracks under one directory for plain folder view
+    /// playback.
+    pub(in crate::app) folder_tracks: FilesystemFolderReadFn<mbv_music_model::MusicTrack>,
 }
 
 impl FilesystemMusicReads {
@@ -130,6 +147,8 @@ impl FilesystemMusicReads {
             albums: std::sync::Arc::new(mbv_filesystem::music_albums),
             tracks: std::sync::Arc::new(mbv_filesystem::album_tracks),
             covers: std::sync::Arc::new(mbv_filesystem::album_cover),
+            folder_entries: std::sync::Arc::new(mbv_filesystem::folder_entries),
+            folder_tracks: std::sync::Arc::new(mbv_filesystem::folder_tracks),
         }
     }
 
@@ -142,6 +161,10 @@ impl FilesystemMusicReads {
             albums: std::sync::Arc::new(|_root, _dir| Ok(Vec::new())),
             tracks: std::sync::Arc::new(|_root, _album| Ok(Vec::new())),
             covers: std::sync::Arc::new(|_album, _first_track| None),
+            folder_entries: std::sync::Arc::new(|_root, _dir| {
+                Ok(mbv_filesystem::FolderListing::default())
+            }),
+            folder_tracks: std::sync::Arc::new(|_root, _dir| Ok(Vec::new())),
         }
     }
 }

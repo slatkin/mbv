@@ -28,7 +28,7 @@ fn app_with_filesystem_folders(folders: &[(&str, bool)]) -> App {
 /// `aggregate_name`; with it off each folder keeps its own destination under its
 /// own name.
 #[rstest]
-#[case::aggregated(true, &[(0, "Filesystem", &[0, 1][..])][..])]
+#[case::aggregated(true, &[(0, "Files", &[0, 1][..])][..])]
 #[case::separate(
     false,
     &[(0, "music-a", &[0][..]), (1, "music-b", &[1][..])][..]
@@ -162,6 +162,195 @@ fn feeds_tab_position_follows_readable_filesystem_folders() {
         .collect();
     assert_eq!(positions, vec![("music-a", 1), ("Feeds", 2)]);
     assert_eq!(tabs.current, Some(1));
+}
+
+/// Contract (spec `filesystem-music-library`, *Each readable Filesystem folder
+/// is a Music destination* & *Filesystem folders aggregate on their own*):
+/// `[filesystem] name` overrides the destination label for both a single folder
+/// and an aggregated multi-folder destination.
+#[rstest]
+#[case::single(&[(FOLDER_A, true)][..])]
+#[case::aggregated(&[(FOLDER_A, true), (FOLDER_B, true)][..])]
+fn filesystem_name_override_labels_single_and_aggregated_destinations(
+    #[case] folders: &[(&str, bool)],
+) {
+    let mut app = app_with_filesystem_folders(folders);
+    app.config_for_test(|config| config.filesystem.name = Some("Local Audio".to_owned()));
+
+    let labels: Vec<String> = filesystem_destinations(&app)
+        .into_iter()
+        .map(|destination| destination.label)
+        .collect();
+    assert_eq!(labels, vec!["Local Audio".to_owned()]);
+}
+
+/// Contract (spec `filesystem-music-library`, *A Filesystem destination toggles
+/// between plain folder view and grouped view* & *Plain folder view shows
+/// folders as top-level branches in the tree*): Folders view is the default,
+/// lists immediate sub-folders at depth 0 (and each added folder at depth 0
+/// when aggregated), and toggling to Grouped and back preserves
+/// `[filesystem.music] levels`.
+#[test]
+fn filesystem_defaults_to_folders_view_and_toggles_to_grouped() {
+    use crate::bridge::frame::list::{GuiChoiceId, GuiChoiceKey, GuiRowRole};
+    use crate::bridge::intent::GuiListAct;
+    use crate::gui_core::gui_library::filesystem_folders::{
+        FilesystemViewMode, VIEW_CHOICE_ID, VIEW_FOLDERS_KEY, VIEW_GROUPED_KEY,
+    };
+
+    let mut core = crate::gui_core::GuiCore::new(app_with_filesystem_folders(&[(FOLDER_A, true)]));
+    let ambient = format!("{FOLDER_A}/Ambient");
+    let soundtracks = format!("{FOLDER_A}/Soundtracks");
+    core.app_mut().seed_filesystem_folder_listing_for_test(
+        FOLDER_A,
+        &[(&ambient, "Ambient"), (&soundtracks, "Soundtracks")],
+        vec![mbv_music_model::MusicTrack {
+            id: format!("{FOLDER_A}/intro.flac"),
+            title: "intro".to_owned(),
+            album_id: FOLDER_A.to_owned(),
+            disc: 0,
+            number: 0,
+            duration_secs: 90,
+            artist: String::new(),
+        }],
+    );
+    core.app_mut()
+        .seed_active_tab_for_test(TabSelection::library(ServiceKind::Filesystem, 0));
+    let dest = MusicDestination::filesystem(0);
+
+    assert_eq!(
+        core.gui.filesystem_view_mode(dest),
+        FilesystemViewMode::Folders
+    );
+    let section = core.gui_library_section().expect("section renders");
+    let titles: Vec<(&str, GuiRowRole, usize)> = section
+        .list
+        .rows
+        .iter()
+        .map(|row| (row.cells.title.as_str(), row.role, row.depth))
+        .collect();
+    assert_eq!(
+        titles,
+        vec![
+            ("Ambient", GuiRowRole::Root, 0),
+            ("Soundtracks", GuiRowRole::Root, 0),
+            ("intro", GuiRowRole::Leaf, 0),
+        ]
+    );
+    assert_eq!(section.list.header.choices.len(), 1);
+    assert_eq!(section.list.header.choices[0].label, "Folders");
+
+    let levels_before = core
+        .app()
+        .with_config(|config| config.filesystem.music.levels.clone());
+    let _ = core.resolve_library_list(&GuiListAct::Choose(
+        GuiChoiceId::new(VIEW_CHOICE_ID),
+        GuiChoiceKey::new(VIEW_GROUPED_KEY),
+    ));
+    assert_eq!(
+        core.gui.filesystem_view_mode(dest),
+        FilesystemViewMode::Grouped
+    );
+    assert_eq!(
+        core.app()
+            .with_config(|config| config.filesystem.music.levels.clone()),
+        levels_before
+    );
+    let grouped = core.gui_library_section().expect("grouped section renders");
+    assert_eq!(grouped.list.header.choices[0].label, "Grouped");
+
+    let _ = core.resolve_library_list(&GuiListAct::Choose(
+        GuiChoiceId::new(VIEW_CHOICE_ID),
+        GuiChoiceKey::new(VIEW_FOLDERS_KEY),
+    ));
+    assert_eq!(
+        core.gui.filesystem_view_mode(dest),
+        FilesystemViewMode::Folders
+    );
+}
+
+/// Contract (spec `filesystem-music-library`, *Filesystem folders aggregate on
+/// their own*): in Folders view with aggregation on and two readable folders,
+/// each added folder is a top-level branch at depth 0.
+#[test]
+fn aggregated_folders_view_lists_each_added_folder_at_depth_zero() {
+    use crate::bridge::frame::list::GuiRowRole;
+
+    let mut core = crate::gui_core::GuiCore::new(app_with_filesystem_folders(&[
+        (FOLDER_A, true),
+        (FOLDER_B, true),
+    ]));
+    core.app_mut()
+        .seed_active_tab_for_test(TabSelection::library(ServiceKind::Filesystem, 0));
+
+    let section = core.gui_library_section().expect("section renders");
+    let roots: Vec<(&str, GuiRowRole, usize)> = section
+        .list
+        .rows
+        .iter()
+        .map(|row| (row.cells.title.as_str(), row.role, row.depth))
+        .collect();
+    assert_eq!(
+        roots,
+        vec![
+            ("music-a", GuiRowRole::Root, 0),
+            ("music-b", GuiRowRole::Root, 0),
+        ]
+    );
+}
+
+/// Contract (spec `item-library-navigation`, *A Filesystem queue item navigates
+/// to its album*, scenario *Find in Library on a Filesystem track in plain
+/// folder view*): settling Find in Library in Folders view loads the ancestor
+/// chain and reveals the track row in the tree.
+#[test]
+fn find_in_library_in_folders_view_reveals_nested_track() {
+    use crate::gui_core::gui_library::filesystem_folders::track_row_key;
+
+    let mut core = crate::gui_core::GuiCore::new(app_with_filesystem_folders(&[(FOLDER_A, true)]));
+    let sub = format!("{FOLDER_A}/Ambient");
+    let track_id = format!("{sub}/track1.flac");
+    core.app_mut().seed_filesystem_folder_listing_for_test(
+        FOLDER_A,
+        &[(&sub, "Ambient")],
+        Vec::new(),
+    );
+    core.app_mut().seed_filesystem_folder_listing_for_test(
+        &sub,
+        &[],
+        vec![mbv_music_model::MusicTrack {
+            id: track_id.clone(),
+            title: "track1".to_owned(),
+            album_id: sub.clone(),
+            disc: 0,
+            number: 1,
+            duration_secs: 120,
+            artist: String::new(),
+        }],
+    );
+    core.app_mut()
+        .seed_active_tab_for_test(TabSelection::library(ServiceKind::Filesystem, 0));
+    core.app_mut().seed_pending_library_find_for_test(
+        mbv_client_core::state::events::LibraryFindTarget::Music {
+            service: ServiceKind::Filesystem,
+            lib_idx: 0,
+            group_id: None,
+            artist_id: None,
+            artist_name: None,
+            album_id: Some(sub.clone()),
+            track_id: Some(track_id.clone()),
+        },
+    );
+
+    core.adopt_pending_library_find();
+    core.settle_pending_find(GuiDestinationKind::Music {
+        dest: MusicDestination::filesystem(0),
+    });
+    let section = core.gui_library_section().expect("section renders");
+    assert_eq!(
+        section.list.reveal.as_ref().map(|reveal| &reveal.key),
+        Some(&track_row_key(0, &sub, &track_id))
+    );
 }
 
 /// A client over `http`, as the committed Subsonic setup carries one.

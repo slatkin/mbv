@@ -191,6 +191,12 @@ impl App {
                 edit,
                 block,
             } => self.land_filesystem_block_built(generation, &library, edit, block),
+            MusicEvent::FilesystemFolderEntriesFetched {
+                generation,
+                dir,
+                refresh,
+                result,
+            } => self.handle_filesystem_folder_entries_fetched(generation, &dir, refresh, result),
         }
     }
 

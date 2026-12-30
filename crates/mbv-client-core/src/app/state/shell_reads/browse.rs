@@ -94,6 +94,18 @@ impl App {
         self.readable_filesystem_folders().count()
     }
 
+    /// The optional display name override `[filesystem] name`, trimmed, or
+    /// `None` when unset.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the configuration lock is poisoned, as every core reader of
+    /// it already does.
+    #[must_use]
+    pub fn filesystem_name(&self) -> Option<String> {
+        self.config.lock().unwrap().filesystem.name.clone()
+    }
+
     /// The readable Filesystem folder at `index`, as the configuration saved
     /// it: the library id its destination, its cache keys, and its queue items
     /// carry.

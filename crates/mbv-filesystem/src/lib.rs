@@ -28,7 +28,10 @@ pub use folder::{Entry, list_folder};
 #[doc(inline)]
 pub use machine::{MachineId, machine_id_from, this_machine, this_machine_str};
 #[doc(inline)]
-pub use music::{album_tracks, music_albums, music_groups};
+pub use music::{
+    FolderBranch, FolderListing, album_tracks, folder_entries, folder_tracks, music_albums,
+    music_groups,
+};
 #[doc(inline)]
 pub use play::{PlayTarget, canonical_folders, play_target, play_target_in_canonical};
 #[doc(inline)]

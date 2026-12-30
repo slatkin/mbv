@@ -422,31 +422,39 @@ pub(crate) fn subsonic_destinations(app: &App) -> Vec<GuiFolderMusicDestination>
 
 /// The label a Filesystem Music folder shows: its own name, the folder path's
 /// last component, or a fixed fallback when the path names none. The fallback
-/// matches `[filesystem.music]`'s default `aggregate_name`, so a folder without
-/// a name labels like the aggregate.
+/// matches `[filesystem.music]`'s default `aggregate_name` (`Files`), so a
+/// folder without a name labels like the aggregate.
 #[must_use]
 pub(crate) fn filesystem_folder_label(app: &App, index: usize) -> String {
     app.filesystem_music_folder_name(index)
-        .unwrap_or("Filesystem")
+        .unwrap_or("Files")
         .to_owned()
 }
 
 /// The Filesystem destinations the GUI presents, in the order the folders were
-/// added (change `add-filesystem-service`, design D4).
+/// added (change `add-filesystem-service`, design D4). When `[filesystem] name`
+/// is set, it overrides the label for both a single folder and an aggregated
+/// destination.
 #[must_use]
 pub(crate) fn filesystem_destinations(app: &App) -> Vec<GuiFolderMusicDestination> {
-    let (aggregate_libraries, aggregate_name) = app.with_config(|config| {
+    let (name_override, aggregate_libraries, aggregate_name) = app.with_config(|config| {
         (
+            config.filesystem.name.clone(),
             config.filesystem.music.aggregate_libraries,
             config.filesystem.music.aggregate_name.clone(),
         )
     });
-    folder_music_destinations(
-        aggregate_libraries,
-        &aggregate_name,
-        app.filesystem_music_folder_count(),
-        |lead| filesystem_folder_label(app, lead),
-    )
+    let count = app.filesystem_music_folder_count();
+    let effective_aggregate = name_override.as_deref().unwrap_or(&aggregate_name);
+    folder_music_destinations(aggregate_libraries, effective_aggregate, count, |lead| {
+        if count == 1
+            && let Some(override_name) = name_override.as_deref()
+        {
+            override_name.to_owned()
+        } else {
+            filesystem_folder_label(app, lead)
+        }
+    })
 }
 
 /// The folder-backed destinations for a `Subsonic` or `Filesystem` service.

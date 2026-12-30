@@ -62,7 +62,7 @@ Each listed folder SHALL carry a Remove action. Remove SHALL delete the folder f
 - **THEN** the queue still holds those tracks
 
 ### Requirement: The Filesystem page shows each folder and its state
-The Filesystem page SHALL list each added folder in the order it was added, with its path and whether mbv can read it. It SHALL carry the Library layout pick. It SHALL carry no Save, Test, or credential field, because a folder add, a folder remove, and a layout pick each take effect at once.
+The Filesystem page SHALL list each added folder in the order it was added, with its path and whether mbv can read it. It SHALL carry a Library name override field (blank uses the folder name for one folder or `Files` when multiple folders aggregate) and the Library layout pick. It SHALL carry no server or credential field.
 
 #### Scenario: A folder cannot be read
 - **GIVEN** an added folder is on a mount that is not present

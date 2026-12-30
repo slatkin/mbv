@@ -25,6 +25,7 @@ mod entry_list;
 mod favourites;
 mod feeds;
 mod feeds_projection;
+pub(crate) mod filesystem_folders;
 pub(crate) mod find;
 mod group;
 mod hero_facts;

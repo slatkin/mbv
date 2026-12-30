@@ -48,7 +48,7 @@ audio files.
 - **THEN** only the non-hidden sub-folders and audio files appear in the tree
 
 ### Requirement: Each readable Filesystem folder is a Music destination
-While the Filesystem Service is enabled, each added folder that mbv can read SHALL be one Music library destination. Its tab SHALL sit after every Subsonic library and before OPDS Books and Feeds, in the order the folders were added, and SHALL be labelled with the folder name. Its identity SHALL be the Service, the folder's absolute path, and the Music kind. A folder that cannot be read SHALL have no tab.
+While the Filesystem Service is enabled, each added folder that mbv can read SHALL be one Music library destination. Its tab SHALL sit after every Subsonic library and before OPDS Books and Feeds, in the order the folders were added, and SHALL be labelled with `[filesystem] name` when set, else the folder name. Its identity SHALL be the Service, the folder's absolute path, and the Music kind. A folder that cannot be read SHALL have no tab.
 
 #### Scenario: Two folders are added
 - **WHEN** two readable folders are added and the Filesystem Service is enabled
@@ -164,11 +164,15 @@ Refresh on a Filesystem Music destination SHALL reread the shown groups, album l
 - **THEN** the albums stay visible while the reread runs and then the new album shows in place
 
 ### Requirement: Filesystem folders aggregate on their own
-`[filesystem.music]` SHALL accept `aggregate_libraries` (a boolean, default on) and `aggregate_name` (text, default `Filesystem`). When aggregation is on and two or more readable Filesystem folders are added, they SHALL form one destination: in **Folders** view each added folder is a top-level branch (depth 0), and in **Grouped** view the members take the role of groups with album-only shape. A Filesystem folder SHALL NOT aggregate with an Emby or Subsonic library.
+`[filesystem.music]` SHALL accept `aggregate_libraries` (a boolean, default on) and `aggregate_name` (text, default `Files`). `[filesystem]` SHALL accept `name` (optional text) to override the Filesystem destination label for both a single folder and an aggregated destination. When aggregation is on and two or more readable Filesystem folders are added, they SHALL form one destination labelled with `[filesystem] name` if set, else `aggregate_name` (default `Files`): in **Folders** view each added folder is a top-level branch (depth 0), and in **Grouped** view the members take the role of groups with album-only shape. A Filesystem folder SHALL NOT aggregate with an Emby or Subsonic library.
 
 #### Scenario: Two folders aggregate
-- **WHEN** two readable Filesystem folders are added and aggregation is on
-- **THEN** one destination holds both, labelled with the aggregate name
+- **WHEN** two readable Filesystem folders are added and aggregation is on with no name override
+- **THEN** one destination holds both, labelled `Files`
+
+#### Scenario: Custom library name override
+- **WHEN** `[filesystem] name` is set to `Local Audio`
+- **THEN** the Filesystem destination is labelled `Local Audio` whether one folder or multiple aggregated folders are added
 
 #### Scenario: Aggregation is off
 - **WHEN** `aggregate_libraries` is `false`

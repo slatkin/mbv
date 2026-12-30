@@ -27,6 +27,20 @@ pub(super) fn write_filesystem_section(
             ),
         );
     }
+    match cfg
+        .filesystem
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+    {
+        Some(name) => {
+            filesystem.insert("name".to_string(), toml::Value::String(name.to_owned()));
+        }
+        None => {
+            filesystem.remove("name");
+        }
+    }
     if cfg.filesystem.revision == 0 {
         filesystem.remove("revision");
     } else {

@@ -590,6 +590,55 @@ impl App {
             }));
         });
     }
+
+    /// Ensure the plain-folder listing for `dir` under `library` is cached or
+    /// loading (change `add-filesystem-service`, task 8.9).
+    pub fn ensure_filesystem_folder_entries(&mut self, library: &MusicLibraryRef, dir: &str) {
+        if self.filesystem_music.is_folder_loading(dir)
+            || self.filesystem_music.is_folder_failed(dir)
+            || self.filesystem_music.folder_listing(dir).is_some()
+        {
+            return;
+        }
+        self.start_filesystem_folder_entries_read(library, dir, false);
+    }
+
+    /// Reread the plain-folder listing for `dir` under `library`, keeping any
+    /// held listing visible until the reread lands (change
+    /// `add-filesystem-service`, task 8.9).
+    pub fn refetch_filesystem_folder_entries(&mut self, library: &MusicLibraryRef, dir: &str) {
+        if self.filesystem_music.is_folder_loading(dir) {
+            return;
+        }
+        self.filesystem_music.clear_folder_failed(dir);
+        self.start_filesystem_folder_entries_read(library, dir, true);
+    }
+
+    fn start_filesystem_folder_entries_read(
+        &mut self,
+        library: &MusicLibraryRef,
+        dir: &str,
+        refresh: bool,
+    ) {
+        self.filesystem_music.mark_folder_loading(dir);
+        let generation = self.filesystem_runtime.gate.generation();
+        let reads = self.filesystem_music.reads();
+        let root = PathBuf::from(&library.library_id);
+        let dir_path = PathBuf::from(dir);
+        let dir_key = dir.to_owned();
+        let tx = self.channels.lib_tx.clone();
+        std::thread::spawn(move || {
+            let result = filesystem::folder_entries(&reads, &root, &dir_path);
+            let _ = tx.send(LibEvent::Music(
+                MusicEvent::FilesystemFolderEntriesFetched {
+                    generation,
+                    dir: dir_key,
+                    refresh,
+                    result,
+                },
+            ));
+        });
+    }
 }
 
 /// The album list of one Subsonic group: the library's `getIndexes` entries in

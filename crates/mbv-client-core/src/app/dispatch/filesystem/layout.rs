@@ -46,4 +46,31 @@ impl App {
             self.clear_filesystem_listings();
         }
     }
+
+    /// Write the optional library name override to `[filesystem] name`. Blank
+    /// or whitespace-only text clears the override so the destination falls
+    /// back to the folder name (single folder) or `aggregate_name` (`Files`).
+    ///
+    /// # Panics
+    ///
+    /// Panics while reading the configuration when its lock is poisoned.
+    pub fn commit_filesystem_name(&mut self, name: &str) {
+        if !self.service_enabled(Service::Filesystem) {
+            return;
+        }
+        let trimmed = name.trim();
+        let next = (!trimmed.is_empty()).then(|| trimmed.to_owned());
+        let (previous, snapshot) = {
+            let mut config = self.config.lock().unwrap();
+            let previous = std::mem::replace(&mut config.filesystem.name, next);
+            (previous, config.clone())
+        };
+        if let Err(error) = mbv_config::save_config_settings(&snapshot) {
+            self.config.lock().unwrap().filesystem.name = previous;
+            self.flash(
+                format!("Could not save the Filesystem library name: {error}"),
+                ToastSeverity::Warning,
+            );
+        }
+    }
 }

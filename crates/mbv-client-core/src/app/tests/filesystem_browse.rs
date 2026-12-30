@@ -60,6 +60,7 @@ fn a_failed_refresh_keeps_the_held_track_rows() {
             Err(FilesystemError::NotFound)
         }),
         covers: Arc::new(|_album: &Path, _first_track: Option<&Path>| None),
+        ..FilesystemMusicReads::nothing()
     });
     let album = format!("{ROOT}/First Album");
     let key = MusicKey {
@@ -119,6 +120,7 @@ fn a_failed_group_refresh_keeps_the_held_groups_and_flashes() {
         albums: Arc::new(|_root: &Path, _dir: &Path| Ok(Vec::<MusicAlbum>::new())),
         tracks: Arc::new(|_root: &Path, _album: &Path| Ok(Vec::<MusicTrack>::new())),
         covers: Arc::new(|_album: &Path, _first_track: Option<&Path>| None),
+        ..FilesystemMusicReads::nothing()
     });
 
     app.music_fetch_groups(&library());
@@ -154,6 +156,7 @@ fn a_failed_album_read_is_not_retried_until_its_refresh() {
         albums: Arc::new(|_root: &Path, _dir: &Path| Ok(Vec::<MusicAlbum>::new())),
         tracks: Arc::new(|_root: &Path, _album: &Path| Err(FilesystemError::NotFound)),
         covers: Arc::new(|_album: &Path, _first_track: Option<&Path>| None),
+        ..FilesystemMusicReads::nothing()
     });
     let album = format!("{ROOT}/First Album");
 

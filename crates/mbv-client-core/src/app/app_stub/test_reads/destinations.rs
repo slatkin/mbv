@@ -78,6 +78,29 @@ impl App {
         self.filesystem_runtime = runtime;
     }
 
+    /// Seed one directory's cached plain-folder listing for GUI tests without
+    /// touching disk.
+    #[cfg(any(test, feature = "test"))]
+    pub fn seed_filesystem_folder_listing_for_test(
+        &mut self,
+        dir: &str,
+        folders: &[(&str, &str)],
+        tracks: Vec<mbv_music_model::MusicTrack>,
+    ) {
+        let listing = mbv_filesystem::FolderListing {
+            folders: folders
+                .iter()
+                .map(|(id, name)| mbv_filesystem::FolderBranch {
+                    id: (*id).to_owned(),
+                    name: (*name).to_owned(),
+                })
+                .collect(),
+            tracks,
+        };
+        self.filesystem_music
+            .store_folder_listing(dir.to_owned(), listing);
+    }
+
     /// Admit or refuse Filesystem queue items on the stub owner (change
     /// `add-filesystem-service`, task 8.6): the transport the Owner negotiates,
     /// and the commands it then receives. The construction's own preference

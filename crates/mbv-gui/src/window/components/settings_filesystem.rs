@@ -29,7 +29,7 @@ use crate::window::components::control::button::ButtonKind;
 use crate::window::components::settings_row::{
     SettingsActionData, SettingsCardBlock, SettingsCardCount, SettingsCardData, SettingsInk,
     SettingsRowButton, SettingsRowData, SettingsRowPick, SettingsRowSlot, SettingsRowText,
-    SettingsWellBlock, pick_entries,
+    SettingsWellBlock, SettingsWellData, SettingsWellField, pick_entries,
 };
 use crate::window::components::settings_screen::{
     SettingsPage, SettingsPageColumns, SettingsPageItem, SettingsPaneScaffold, settings_pane,
@@ -41,11 +41,18 @@ use crate::window::settings::entries::entry_id;
 use crate::window::settings::service_setup::{
     FILESYSTEM_LAYOUT_FIELD, LAYOUTS, layout_choice_index, layout_label,
 };
-use crate::window::settings::state::{ChoiceMenu, SettingsState};
+use crate::window::settings::state::{ChoiceMenu, SettingsForm, SettingsState};
+use mbv_client_core::forms::{FormFieldRule, Requirement};
 
 /// The Library layout pick's caption, as the page's row paints it and the open
 /// menu names itself.
 const LAYOUT_CAPTION: &str = "Library layout";
+
+/// The Library name field's `data-settings-field` name.
+const NAME_FIELD: &str = "filesystemName";
+
+/// The Library name field's caption.
+const NAME_CAPTION: &str = "Library name";
 
 /// The one Filesystem page.
 #[component]
@@ -64,6 +71,7 @@ pub fn SettingsFilesystem() -> Element {
         folders,
         enabled,
         layout,
+        name,
         ..
     } = &frame.content
     else {
@@ -71,9 +79,11 @@ pub fn SettingsFilesystem() -> Element {
     };
     let data = filesystem_card(
         &settings,
+        &frame.content,
         folders,
         *enabled,
         layout,
+        name.as_deref(),
         &onpress,
         cursor_id.as_deref(),
     );
@@ -98,9 +108,11 @@ pub fn SettingsFilesystem() -> Element {
 /// a disabled Service paints. The folder count is the card head's trail.
 fn filesystem_card(
     settings: &SettingsState,
+    content: &GuiSettingsContent,
     folders: &[GuiSettingsFolder],
     enabled: bool,
     layout: &str,
+    name: Option<&str>,
     onpress: &Callback<String>,
     cursor_id: Option<&str>,
 ) -> SettingsCardData {
@@ -115,13 +127,16 @@ fn filesystem_card(
                 .iter()
                 .map(|folder| SettingsCardBlock::Row(folder_row(folder, onpress, cursor_id))),
         );
+        blocks.push(SettingsCardBlock::Well(name_well(
+            settings, content, folders, name,
+        )));
         blocks.push(SettingsCardBlock::Row(layout_row(
             settings, layout, cursor_id,
         )));
         blocks
     } else {
         vec![SettingsCardBlock::Well(disabled_well(
-            disabled_filesystem_values(folders, layout),
+            disabled_filesystem_values(folders, layout, name),
             Attribute::new("data-settings-filesystem-inactive", "", None, false),
         ))]
     };
@@ -234,6 +249,73 @@ fn layout_row(settings: &SettingsState, layout: &str, cursor_id: Option<&str>) -
         }))
 }
 
+/// The optional Library name override well: typing edits the draft and Save (or
+/// Enter) commits `[filesystem] name`. Leaving it blank falls back to the
+/// folder name (one folder) or `Files` (multiple aggregated folders).
+fn name_well(
+    settings: &SettingsState,
+    content: &GuiSettingsContent,
+    folders: &[GuiSettingsFolder],
+    saved_name: Option<&str>,
+) -> SettingsWellData {
+    let value = settings
+        .ui
+        .read()
+        .filesystem_name_draft
+        .clone()
+        .unwrap_or_else(|| saved_name.unwrap_or_default().to_owned());
+    let placeholder = if folders.len() == 1 {
+        std::path::Path::new(&folders[0].path)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("Files")
+            .to_owned()
+    } else {
+        "Files".to_owned()
+    };
+    let edit_settings = settings.clone();
+    let focus_settings = settings.clone();
+    let blur_settings = settings.clone();
+    let save_settings = settings.clone();
+    let save_content = content.clone();
+    let rule = FormFieldRule {
+        name: NAME_FIELD,
+        label: NAME_CAPTION,
+        requirement: Requirement::Optional,
+    };
+    let field = SettingsWellField::new(
+        rule,
+        NAME_CAPTION,
+        NAME_CAPTION,
+        value,
+        Callback::new(move |next: String| edit_settings.edit_filesystem_name(next)),
+    )
+    .placeholder(placeholder);
+    let save = SettingsActionData::new(
+        "Save",
+        ButtonKind::Secondary,
+        Callback::new(move |()| save_settings.submit_filesystem_name(&save_content)),
+    );
+    SettingsWellData {
+        blocks: vec![
+            SettingsWellBlock::Field(field),
+            SettingsWellBlock::Actions(vec![save]),
+        ],
+        on_focus_in: Some(Callback::new(move |()| {
+            focus_settings.focus_settings_field(SettingsForm::FilesystemName);
+        })),
+        on_focus_out: Some(Callback::new(move |()| {
+            blur_settings.blur_settings_field(SettingsForm::FilesystemName);
+        })),
+        attrs: vec![Attribute::new(
+            "data-settings-filesystem-name",
+            "",
+            None,
+            false,
+        )],
+    }
+}
+
 /// A disabled Service's folder list and layout (change `per-source-settings-pages`,
 /// design D8): one read-only value per folder with its readable state, then the
 /// layout in force — the saved list stays in view, and nothing accepts an add, a
@@ -241,6 +323,7 @@ fn layout_row(settings: &SettingsState, layout: &str, cursor_id: Option<&str>) -
 fn disabled_filesystem_values(
     folders: &[GuiSettingsFolder],
     layout: &str,
+    name: Option<&str>,
 ) -> Vec<SettingsWellBlock> {
     let mut values: Vec<SettingsWellBlock> = folders
         .iter()
@@ -252,6 +335,9 @@ fn disabled_filesystem_values(
             )
         })
         .collect();
+    if let Some(name) = name {
+        values.push(disabled_value(NAME_CAPTION, name, NAME_FIELD));
+    }
     values.push(disabled_value(
         LAYOUT_CAPTION,
         layout_label(layout),
