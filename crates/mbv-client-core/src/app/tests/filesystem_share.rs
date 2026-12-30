@@ -64,6 +64,7 @@ fn slots(items: Vec<QueueItem>) -> Vec<UnifiedQueueSlot> {
 fn app_with_sharing_owner() -> (App, mpsc::Receiver<CtrlCmd>) {
     let mut home_compat = mbv_ctrl::CtrlCompatibility::current();
     home_compat.set(mbv_ctrl::CTRL_CAP_FILESYSTEM_SHARE, true);
+    home_compat.set(mbv_ctrl::CTRL_CAP_FILESYSTEM_QUEUE, true);
     let (app, home_cmd_rx) =
         make_local_daemon_app_stub_with_cmd_rx_and_compat(Vec::new(), home_compat);
     while home_cmd_rx.try_recv().is_ok() {}
@@ -73,9 +74,19 @@ fn app_with_sharing_owner() -> (App, mpsc::Receiver<CtrlCmd>) {
 /// The same, attached to the peer Player owner `peer-host` through a Direct
 /// remote connection, so the peer holds the active link.
 fn app_with_peer() -> (App, mpsc::Receiver<CtrlCmd>, mpsc::Receiver<CtrlCmd>) {
+    app_with_peer_admitting(true)
+}
+
+/// The same, with the peer's `filesystem-queue` negotiation set to `admits`.
+fn app_with_peer_admitting(
+    admits: bool,
+) -> (App, mpsc::Receiver<CtrlCmd>, mpsc::Receiver<CtrlCmd>) {
     let (mut app, home_cmd_rx) = app_with_sharing_owner();
-    let (peer, _peer_events, peer_cmd_rx) =
+    let (mut peer, _peer_events, peer_cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
+    let mut compat = mbv_ctrl::CtrlCompatibility::current();
+    compat.set(mbv_ctrl::CTRL_CAP_FILESYSTEM_QUEUE, admits);
+    peer.set_ctrl_compatibility_for_test(compat);
     let (_dropped_tx, attach_rx) = mpsc::channel();
     app.switch_to_direct_remote(
         &make_session("peer-host", "mbv"),
@@ -318,6 +329,38 @@ fn an_unanswered_share_sends_nothing_to_the_peer() {
     assert_eq!(
         app.newest_toast_text(),
         "Couldn't share \"One\": the local Owner did not answer"
+    );
+}
+
+/// Contract (PR 1174 review; spec `ctrl-protocol`, scenario *Client sends to an
+/// owner without the capability*): a Filesystem item sent to a Player owner
+/// that did not negotiate `filesystem-queue` is refused with the toast, and
+/// nothing is sent: no share request to the local Owner and no edit to the peer.
+#[test]
+fn a_filesystem_replacement_to_an_owner_without_filesystem_queue_sends_nothing() {
+    let (mut app, home_cmd_rx, peer_cmd_rx) = app_with_peer_admitting(false);
+    let _empty_home_events = inject_home_events(&mut app);
+
+    app.replace_queue_on_owner(
+        QueueTarget::current(QueueLink::Peer),
+        vec![track(TRACK_PATH, None)],
+        0,
+        mbv_queue::QueueSource::Album,
+    );
+
+    assert_eq!(
+        home_cmd_rx.try_iter().count(),
+        0,
+        "the local Owner receives no share request"
+    );
+    assert_eq!(
+        peer_cmd_rx.try_iter().count(),
+        0,
+        "the peer receives no queue edit"
+    );
+    assert_eq!(
+        app.newest_toast_text(),
+        "This Player owner cannot play Filesystem tracks"
     );
 }
 

@@ -680,6 +680,15 @@ impl App {
                     .count()
                     .min(eligible.len().saturating_sub(1))
             });
+        // The cold start sends to the shown queue's owner: refuse it when that
+        // owner did not negotiate `filesystem-queue` (PR 1174 review).
+        let has_filesystem = eligible
+            .iter()
+            .any(|slot| matches!(slot.item, mbv_queue::QueueItem::Filesystem(_)));
+        let owner_admits = self.shown_queue_owner_player().can_admit_filesystem();
+        if self.refuse_filesystem_submission(has_filesystem, owner_admits) {
+            return;
+        }
         // A replacement that leaves for another Player owner carries this
         // machine's Filesystem tracks only in their shared form, so the share
         // step runs before the Queue credentials and refuses to send anything

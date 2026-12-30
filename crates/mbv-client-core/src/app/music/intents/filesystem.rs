@@ -98,6 +98,23 @@ impl App {
         true
     }
 
+    /// The send-side check every Filesystem submission runs (PR 1174 review):
+    /// a submission that carries a Filesystem item goes to no Player owner that
+    /// did not negotiate `filesystem-queue`. `owner_admits` is that owner's
+    /// answer. Returns `true` and shows the toast when the submission is
+    /// refused, so the caller sends nothing.
+    pub(in crate::app) fn refuse_filesystem_submission(
+        &mut self,
+        has_filesystem: bool,
+        owner_admits: bool,
+    ) -> bool {
+        if !has_filesystem || owner_admits {
+            return false;
+        }
+        self.flash(FILESYSTEM_OWNER_UNAVAILABLE.into(), ToastSeverity::Error);
+        true
+    }
+
     /// Start one worker read of `albums` for `edit`: the folder reads and the
     /// queue items they build run off the core thread, and the block lands on
     /// the shared library channel under the folder list change's own

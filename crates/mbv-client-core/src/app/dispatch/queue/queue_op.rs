@@ -10,7 +10,7 @@
 use super::{App, QueueLink, QueueTarget, ToastSeverity};
 use mbv_ctrl::player::PlayerEvent;
 use mbv_ctrl::{FilesystemShareRejection, QueueOpId, UnifiedQueueStateData};
-use mbv_queue::FilesystemShare;
+use mbv_queue::{FilesystemShare, QueueItem};
 use std::time::{Duration, Instant};
 
 /// Whether an edit sent through [`App::send_queue_edit`] reached the
@@ -142,6 +142,10 @@ impl App {
         target: QueueTarget,
         mut operation: mbv_remote_player::QueueOp,
     ) -> QueueOpEdit {
+        let owner_admits = self.queue_owner_player(target.link).can_admit_filesystem();
+        if self.refuse_filesystem_submission(op_carries_filesystem(&operation), owner_admits) {
+            return QueueOpEdit::NotApplied;
+        }
         if target.link != QueueLink::Local
             && self
                 .share_filesystem_items(&mut operation, target.link)
@@ -339,5 +343,29 @@ impl App {
         } else {
             self.handle_unified_queue_updated(link, unified)
         }
+    }
+}
+
+/// Whether a queue operation carries a Filesystem item, the one kind a Player
+/// owner must negotiate `filesystem-queue` to hold (PR 1174 review). An item of
+/// any origin counts: the owner refuses the kind whoever shared it.
+fn op_carries_filesystem(operation: &mbv_remote_player::QueueOp) -> bool {
+    match operation {
+        mbv_remote_player::QueueOp::Replace { items, .. } => items
+            .iter()
+            .any(|slot| matches!(slot.item, QueueItem::Filesystem(_))),
+        mbv_remote_player::QueueOp::Append { items, .. } => items
+            .iter()
+            .any(|item| matches!(item, QueueItem::Filesystem(_))),
+        mbv_remote_player::QueueOp::RemoveSlot { .. }
+        | mbv_remote_player::QueueOp::RemoveSlots { .. }
+        | mbv_remote_player::QueueOp::MoveSlot { .. }
+        | mbv_remote_player::QueueOp::MoveSlots { .. }
+        | mbv_remote_player::QueueOp::PlaySlot { .. }
+        | mbv_remote_player::QueueOp::PlayQueue { .. }
+        | mbv_remote_player::QueueOp::Clear
+        | mbv_remote_player::QueueOp::SourceUpdate { .. }
+        | mbv_remote_player::QueueOp::Refresh
+        | mbv_remote_player::QueueOp::ApplyProgress { .. } => false,
     }
 }
