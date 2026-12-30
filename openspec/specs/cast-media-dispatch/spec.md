@@ -9,19 +9,25 @@ all.
 ## Related
 
 - [ADR 0019: Player Owners Resolve Service-Backed Playback](../../../docs/adr/0019-player-owners-resolve-service-playback.md)
+- [ADR 0053: The Owner Serves Filesystem Tracks for Playback Only](../../../docs/adr/0053-the-owner-serves-filesystem-tracks-for-playback-only.md)
 - [Cast receiver](../../../CONTEXT.md#cast-receiver)
 - [Uncastable](../../../CONTEXT.md#uncastable)
 - [QueueItem](../../../CONTEXT.md#queueitem)
+- [Filesystem Service](../../../CONTEXT.md#filesystem-service)
+- [Shared track](../../../CONTEXT.md#shared-track)
 - [cast-session-control](../cast-session-control/spec.md)
 - [owner-playback-output](../owner-playback-output/spec.md)
+- [filesystem-playback](../filesystem-playback/spec.md)
 
 ## Requirements
 
 ### Requirement: The receiver fetches media directly
 
 mbv SHALL provide the receiver with a media URL that the receiver retrieves itself. mbv
-SHALL NOT proxy media bytes and SHALL NOT bind a listening network socket to serve media.
-Any credential required to retrieve the media SHALL be carried within the URL.
+SHALL NOT proxy media bytes and SHALL NOT bind a listening network socket to serve media,
+with one exception: the Owner process serves a shared Filesystem track from its share
+listener, because no other host holds that file. Any credential required to retrieve the
+media SHALL be carried within the URL.
 
 #### Scenario: Source requires authentication
 
@@ -33,6 +39,11 @@ Any credential required to retrieve the media SHALL be carried within the URL.
 
 - **WHEN** an item's media can only be retrieved using a request header
 - **THEN** mbv SHALL report the item as uncastable
+
+#### Scenario: A server item is cast
+
+- **WHEN** an Emby, Audiobookshelf, Subsonic, or Feed item is dispatched to a cast target
+- **THEN** mbv binds no listening socket for it
 
 ### Requirement: Emby media URLs are negotiated for the receiver
 
@@ -134,3 +145,30 @@ sender library in use has no wire primitive for Cast media tracks; see design.md
 
 - **WHEN** an item has no subtitles
 - **THEN** mbv supplies no subtitle tracks and SHALL NOT request a rendition change
+
+### Requirement: Filesystem tracks use their share URL
+
+For a Filesystem track whose file the Owner's machine holds, the Owner SHALL share the track on
+the local address that reaches the receiver and SHALL provide that share URL to the receiver.
+For a Filesystem track that another machine shared, the Owner SHALL provide the item's share
+URL as it is. In both cases the receiver SHALL get the content type that the track's file
+extension maps to. When the share fails, or the track has no share and its file is not on the
+Owner's machine, the Owner SHALL report the item as uncastable.
+
+#### Scenario: A Filesystem track is dispatched
+
+- **WHEN** a Filesystem track whose file is on the Owner's machine becomes the active slot while
+  a Cast receiver is the output
+- **THEN** the receiver is given the track's share URL and a content type from its extension
+
+#### Scenario: A track shared from another machine is dispatched
+
+- **GIVEN** a peer Owner holds a Filesystem track that another machine shared
+- **WHEN** that track becomes the active slot while a Cast receiver is the peer's output
+- **THEN** the receiver is given the item's share URL
+- **AND** the peer Owner binds no share listener for it
+
+#### Scenario: The share fails
+
+- **WHEN** the Owner cannot share the track, for example because its folder was removed
+- **THEN** mbv reports the item as uncastable
