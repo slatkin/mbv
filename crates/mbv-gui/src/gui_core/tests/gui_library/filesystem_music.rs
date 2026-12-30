@@ -141,6 +141,29 @@ fn a_member_folder_tab_names_the_destination_that_holds_it(
     );
 }
 
+/// Regression: adding a readable Filesystem folder must advance the Feeds tab's
+/// position past the folder rather than leaving both tabs on the same position
+/// (which gave both tabs the active style when the folder was selected).
+#[test]
+fn feeds_tab_position_follows_readable_filesystem_folders() {
+    let mut app = app_with_filesystem_folders(&[(FOLDER_A, true)]);
+    app.push_feed_subscription_for_test(mbv_config::FeedSubscription {
+        name: "News".into(),
+        url: "https://example.invalid/feed.xml".into(),
+        kind: mbv_queue::FeedKind::Audio,
+    });
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Filesystem, 0));
+
+    let tabs = gui_library_tabs(&app);
+    let positions: Vec<(&str, usize)> = tabs
+        .tabs
+        .iter()
+        .map(|tab| (tab.label.as_str(), tab.position))
+        .collect();
+    assert_eq!(positions, vec![("music-a", 1), ("Feeds", 2)]);
+    assert_eq!(tabs.current, Some(1));
+}
+
 /// A client over `http`, as the committed Subsonic setup carries one.
 fn subsonic_client(http: &MockHttp) -> mbv_subsonic::SubsonicClient {
     mbv_subsonic::SubsonicClient::new(
