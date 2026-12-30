@@ -7,10 +7,11 @@
 
 use super::filesystem_startup::app_with_folders;
 use crate::app::App;
+use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::state::app_struct::FilesystemMusic;
 use crate::app::state::service_setup::FilesystemMusicReads;
 use mbv_filesystem::FilesystemError;
-use mbv_music_model::{MusicAlbum, MusicKey, MusicLibraryRef, MusicTrack};
+use mbv_music_model::{MusicAlbum, MusicGroup, MusicKey, MusicLibraryRef, MusicTrack};
 use mbv_queue::ServiceKind;
 use std::path::Path;
 use std::sync::Arc;
@@ -84,6 +85,61 @@ fn a_failed_refresh_keeps_the_held_track_rows() {
         app.music_album_landed(&key),
         "the album still counts as landed after a failed reread"
     );
+    assert_eq!(
+        app.newest_toast_text(),
+        "Refresh failed",
+        "the failed refresh reports itself with a toast"
+    );
+    assert_eq!(
+        app.newest_toast_severity(),
+        ToastSeverity::Error,
+        "the refresh failure toast is an error toast"
+    );
+}
+
+/// Contract (spec `filesystem-music-library` *Refresh rereads the shown
+/// content*; PR 1174 review): a failed group reread started by Refresh keeps
+/// the group rows the cache holds and reports the failure with an error toast.
+#[test]
+fn a_failed_group_refresh_keeps_the_held_groups_and_flashes() {
+    let mut app = app_with_folders(&[ROOT], &[true]);
+    let answers = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&answers);
+    app.filesystem_music = FilesystemMusic::new(FilesystemMusicReads {
+        groups: Arc::new(move |_root: &Path, _levels: &[String]| {
+            if counter.fetch_add(1, Ordering::SeqCst) == 0 {
+                return Ok(vec![MusicGroup {
+                    id: format!("{ROOT}/Rock"),
+                    name: "Rock".to_owned(),
+                    child_count: None,
+                }]);
+            }
+            Err(FilesystemError::NotFound)
+        }),
+        albums: Arc::new(|_root: &Path, _dir: &Path| Ok(Vec::<MusicAlbum>::new())),
+        tracks: Arc::new(|_root: &Path, _album: &Path| Ok(Vec::<MusicTrack>::new())),
+        covers: Arc::new(|_album: &Path, _first_track: Option<&Path>| None),
+    });
+
+    app.music_fetch_groups(&library());
+    land_music_event(&mut app);
+    assert_eq!(
+        app.filesystem_music.groups(ROOT).map(<[MusicGroup]>::len),
+        Some(1),
+        "the first read lands its groups"
+    );
+
+    app.music_refetch_groups(&library());
+    land_music_event(&mut app);
+
+    let held = app
+        .filesystem_music
+        .groups(ROOT)
+        .expect("the failed reread keeps the groups it held");
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0].name, "Rock");
+    assert_eq!(app.newest_toast_text(), "Refresh failed");
+    assert_eq!(app.newest_toast_severity(), ToastSeverity::Error);
 }
 
 /// Contract (spec `filesystem-music-library` *Refresh rereads the shown
@@ -103,6 +159,10 @@ fn a_failed_album_read_is_not_retried_until_its_refresh() {
 
     app.music_fetch_album_tracks(&library(), &album);
     land_music_event(&mut app);
+    assert!(
+        app.newest_toast_text().is_empty(),
+        "a failed first read flashes no refresh toast"
+    );
     app.music_fetch_album_tracks(&library(), &album);
     assert!(
         !app.filesystem_music.is_loading(&album),

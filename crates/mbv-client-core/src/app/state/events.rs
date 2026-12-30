@@ -326,22 +326,26 @@ pub enum MusicEvent {
     /// One Filesystem library folder's group rows landed (change
     /// `add-filesystem-service`, task 8.2): the collection selector's rows, in
     /// the shape `[filesystem.music] levels` names. A failure caches nothing, so
-    /// a later load asks again, and `generation` drops a read the folder list
+    /// a later load asks again, `refresh` names a read that Refresh started so a
+    /// failure reports itself, and `generation` drops a read the folder list
     /// change outlived.
     FilesystemGroupsFetched {
         generation: SetupGeneration,
         library: MusicLibraryRef,
+        refresh: bool,
         result: Result<Vec<mbv_music_model::MusicGroup>, mbv_filesystem::FilesystemError>,
     },
     /// One Filesystem album folder's track rows landed (change
     /// `add-filesystem-service`, task 8.2). `album` is the folder's absolute
     /// path, which is also the key the cache files the rows under. A failure
     /// keeps the rows the cache holds, so a refresh never blanks a painted
-    /// tracklist, and `generation` drops a read the folder list change
+    /// tracklist, `refresh` names a read that Refresh started so a failure
+    /// reports itself, and `generation` drops a read the folder list change
     /// outlived.
     FilesystemAlbumTracksFetched {
         generation: SetupGeneration,
         album: String,
+        refresh: bool,
         result: Result<Vec<mbv_music_model::MusicTrack>, mbv_filesystem::FilesystemError>,
     },
     /// The queue block one Filesystem play or enqueue read (change

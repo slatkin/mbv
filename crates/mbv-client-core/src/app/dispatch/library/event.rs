@@ -176,13 +176,15 @@ impl App {
             MusicEvent::FilesystemGroupsFetched {
                 generation,
                 library,
+                refresh,
                 result,
-            } => self.handle_filesystem_groups_fetched(generation, &library, result),
+            } => self.handle_filesystem_groups_fetched(generation, &library, refresh, result),
             MusicEvent::FilesystemAlbumTracksFetched {
                 generation,
                 album,
+                refresh,
                 result,
-            } => self.handle_filesystem_album_tracks_fetched(generation, &album, result),
+            } => self.handle_filesystem_album_tracks_fetched(generation, &album, refresh, result),
             MusicEvent::FilesystemBlockBuilt {
                 generation,
                 library,

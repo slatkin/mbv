@@ -391,7 +391,7 @@ impl App {
                 }
                 self.filesystem_music
                     .clear_groups_failed(&library.library_id);
-                self.start_filesystem_group_read(library);
+                self.start_filesystem_group_read(library, true);
             }
             ServiceKind::Subsonic => {
                 if self.subsonic_music.is_loading_roots(&library.library_id) {
@@ -508,14 +508,15 @@ impl App {
         {
             return;
         }
-        self.start_filesystem_group_read(library);
+        self.start_filesystem_group_read(library, false);
     }
 
     /// Start one group-read worker for `library`: the in-flight mark is taken
     /// before the spawn, so a second request while it runs starts nothing, and
     /// the landing clears it. The rows it reads stay behind until they land, so a
-    /// refresh keeps painting the rows it holds.
-    fn start_filesystem_group_read(&mut self, library: &MusicLibraryRef) {
+    /// refresh keeps painting the rows it holds. `refresh` records that Refresh
+    /// started the read so a failure reports itself.
+    fn start_filesystem_group_read(&mut self, library: &MusicLibraryRef, refresh: bool) {
         self.filesystem_music
             .mark_loading_groups(&library.library_id);
         let generation = self.filesystem_runtime.gate.generation();
@@ -529,6 +530,7 @@ impl App {
             let _ = tx.send(LibEvent::Music(MusicEvent::FilesystemGroupsFetched {
                 generation,
                 library,
+                refresh,
                 result,
             }));
         });
@@ -546,7 +548,7 @@ impl App {
         {
             return;
         }
-        self.start_filesystem_album_read(library, album);
+        self.start_filesystem_album_read(library, album, false);
     }
 
     /// The Filesystem arm of [`App::music_refetch_album_tracks`]: the same read,
@@ -559,12 +561,19 @@ impl App {
             return;
         }
         self.filesystem_music.clear_failed(album);
-        self.start_filesystem_album_read(library, album);
+        self.start_filesystem_album_read(library, album, true);
     }
 
     /// Start one album-read worker: the mark is taken before the spawn, so a
     /// second request while it runs starts nothing, and the landing clears it.
-    fn start_filesystem_album_read(&mut self, library: &MusicLibraryRef, album: &str) {
+    /// `refresh` records that Refresh started the read so a failure reports
+    /// itself.
+    fn start_filesystem_album_read(
+        &mut self,
+        library: &MusicLibraryRef,
+        album: &str,
+        refresh: bool,
+    ) {
         self.filesystem_music.mark_loading(album);
         let generation = self.filesystem_runtime.gate.generation();
         let reads = self.filesystem_music.reads();
@@ -576,6 +585,7 @@ impl App {
             let _ = tx.send(LibEvent::Music(MusicEvent::FilesystemAlbumTracksFetched {
                 generation,
                 album: album_id,
+                refresh,
                 result,
             }));
         });

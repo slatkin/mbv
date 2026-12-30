@@ -9,6 +9,7 @@
 //! old server survives the swap.
 
 use crate::app::App;
+use crate::app::dispatch::notify::ToastSeverity;
 use mbv_core::service_runtime::SetupGeneration;
 use mbv_music_model::MusicLibraryRef;
 
@@ -125,9 +126,11 @@ impl App {
 
     /// Land one Filesystem library folder's group rows (change
     /// `add-filesystem-service`, task 8.2): the collection selector's rows. A
-    /// failed read caches nothing and stays marked, so no frame retries it until
-    /// a refresh of the destination clears it, and a read the folder list change
-    /// outlived lands nothing.
+    /// failed read keeps any rows the cache holds and stays marked, so no frame
+    /// retries it until a refresh of the destination clears it, and a read the
+    /// folder list change outlived lands nothing. A failed read that Refresh
+    /// started reports itself with an error toast (PR 1174 review; spec
+    /// `filesystem-music-library` *Refresh rereads the shown content*).
     ///
     /// The in-flight mark retires before the generation check, so a read the
     /// folder list change outlived never leaves the folder marked loading for
@@ -136,6 +139,7 @@ impl App {
         &mut self,
         generation: SetupGeneration,
         library: &MusicLibraryRef,
+        refresh: bool,
         result: Result<Vec<mbv_music_model::MusicGroup>, mbv_filesystem::FilesystemError>,
     ) {
         self.filesystem_music
@@ -165,24 +169,29 @@ impl App {
                     target: "music",
                     library_id = %library.library_id,
                     error = %error,
-                    "the folder read failed, so the collection selector keeps no rows"
+                    "the folder read failed, so the collection selector keeps the rows it held"
                 );
+                if refresh {
+                    self.flash("Refresh failed".to_string(), ToastSeverity::Error);
+                }
             }
         }
     }
 
     /// Land one Filesystem album folder's track rows (change
     /// `add-filesystem-service`, task 8.2). A failed read keeps the rows the
-    /// cache holds, so a refresh never blanks a painted tracklist and a failed
-    /// refresh reports nothing the user asked to see, and it marks the album
-    /// failed, so no frame retries the read until a refresh of the album clears
-    /// the mark. The in-flight mark retires before the generation check for the
-    /// reason the group landing states: a stale read must never leave the album
-    /// marked loading.
+    /// cache holds, so a refresh never blanks a painted tracklist, and marks
+    /// the album failed, so no frame retries the read until a refresh of the
+    /// album clears the mark. A failed read that Refresh started reports itself
+    /// with an error toast (PR 1174 review; spec `filesystem-music-library`
+    /// *Refresh rereads the shown content*). The in-flight mark retires before
+    /// the generation check for the reason the group landing states: a stale
+    /// read must never leave the album marked loading.
     pub(in crate::app) fn handle_filesystem_album_tracks_fetched(
         &mut self,
         generation: SetupGeneration,
         album: &str,
+        refresh: bool,
         result: Result<Vec<mbv_music_model::MusicTrack>, mbv_filesystem::FilesystemError>,
     ) {
         self.filesystem_music.clear_loading(album);
@@ -203,6 +212,9 @@ impl App {
                     error = %error,
                     "the album read failed, so the album keeps the rows it held and is not retried until its refresh"
                 );
+                if refresh {
+                    self.flash("Refresh failed".to_string(), ToastSeverity::Error);
+                }
             }
         }
     }
