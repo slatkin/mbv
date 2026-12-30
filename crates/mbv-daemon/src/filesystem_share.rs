@@ -209,6 +209,14 @@ impl ShareRegistry {
         }
     }
 
+    /// The folders local playback may read from, as they stand now: the added
+    /// folders while the Service is enabled, and none while it is disabled
+    /// (design D7). A local file plays only inside one of them.
+    #[must_use]
+    pub fn local_folders(&self) -> &[PathBuf] {
+        if self.enabled { &self.folders } else { &[] }
+    }
+
     /// End every token of a folder that the current list no longer holds, and
     /// keep the listeners: a remaining folder may still serve on them
     /// (design D7).

@@ -20,11 +20,16 @@ A Filesystem track SHALL be a queue item of its own kind. Its content identity S
 - **THEN** the queue holds two slots with the same content identity and distinct slot identities
 
 ### Requirement: An owner plays the file on its machine and the share elsewhere
-A Player owner on the machine that holds the file SHALL play the file at its path when it can read the file. Any other Player owner, and an owner that cannot read the file, SHALL play the item's share URL when the item carries one. With neither, the item SHALL be unplayable.
+A Player owner on the machine that holds the file SHALL play the file at its path only when an added Filesystem folder contains the file, the Filesystem Service is enabled, and the file is a readable audio file. An owner with no such folder, or with the Filesystem Service disabled, SHALL play no local file. Any other Player owner, and an owner that plays no local file, SHALL play the item's share URL when the item carries one. With neither, the item SHALL be unplayable.
 
 #### Scenario: The origin Owner plays a track
-- **WHEN** the per-user Owner process on the machine that holds the file plays a Filesystem track
+- **WHEN** the per-user Owner process on the machine that holds the file plays a Filesystem track in an added folder
 - **THEN** mpv opens the file at its path and no listener opens
+
+#### Scenario: A readable file outside the folders plays its share
+- **GIVEN** the item's file lies in no added folder, or the Filesystem Service is disabled, and the item carries a share
+- **WHEN** the per-user Owner process plays the track
+- **THEN** mpv opens the share URL and no local file
 
 #### Scenario: A remote owner plays a shared track
 - **WHEN** packaged `mbvd` on another machine reaches a shared Filesystem track
@@ -33,7 +38,7 @@ A Player owner on the machine that holds the file SHALL play the file at its pat
 #### Scenario: Take returns shared tracks to their machine
 - **GIVEN** a peer plays a queue of tracks that this machine shared
 - **WHEN** the user takes that queue to the local Owner
-- **THEN** the local Owner plays each track from its file on disk
+- **THEN** the local Owner plays each track from its file on disk, because an added folder holds each one
 
 ### Requirement: A Player owner admits a Filesystem track it can play
 A Player owner SHALL admit a Filesystem track only when it can play it by the rule above and the submitting peer negotiated Filesystem item transport. Packaged `mbvd` SHALL admit a shared Filesystem track with no Queue credential. An audio-only owner SHALL admit it, because it is audio. A track that the owner cannot play SHALL be rejected with a reason, and no item SHALL drop silently.

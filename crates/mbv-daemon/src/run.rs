@@ -207,6 +207,15 @@ fn take_pid_lock(role: DaemonRole) -> Result<Option<PidFileLock>, OwnerLockError
     }
 }
 
+/// Hand the player the Owner's Filesystem folders before its first track, so a
+/// local file plays only from a folder the Owner holds (PR 1174 review). A
+/// packaged daemon holds no registry and keeps the empty list.
+fn seed_filesystem_folders(player: &Player, registry: Option<&crate::ShareRegistry>) {
+    if let Some(registry) = registry {
+        player.update_filesystem_folders(registry.local_folders().to_vec());
+    }
+}
+
 fn start_daemon(
     startup: DaemonStartupContext,
     hooks: DaemonRuntimeHooks,
@@ -318,6 +327,8 @@ fn start_daemon(
     // D11). A track carries no progress updates, so no sender is wired; the
     // merged sender carries its credential rejection instead (design D5a).
     install_daemon_subsonic_context(&player, subsonic_runtime.as_ref(), &merged_tx);
+
+    seed_filesystem_folders(&player, filesystem_share.as_ref());
 
     Ok(DaemonStarted {
         config,

@@ -251,8 +251,8 @@ fn a_filesystem_slot_of_a_removed_folder_is_uncastable() {
         "the report names the track: {rejected}"
     );
     assert!(
-        rejected.contains("not one this Owner serves"),
-        "the report names the rule the share broke: {rejected}"
+        rejected.contains("in a folder this Owner serves"),
+        "the report names the rule the track breaks: {rejected}"
     );
 }
 

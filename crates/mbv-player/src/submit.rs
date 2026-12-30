@@ -239,6 +239,7 @@ impl Player {
         let contexts = ServiceContexts::new(
             Arc::clone(&self.audiobookshelf_context),
             Arc::clone(&self.subsonic_context),
+            Arc::clone(&self.filesystem_folders),
         );
         let origin = if items.len() == 1 {
             PlaybackOrigin::Standalone

@@ -247,6 +247,10 @@ fn admission_verdict(daemon: &DaemonLoop, candidate: &QueueItem) -> AdmissionVer
                 subsonic: daemon.subsonic_runtime.is_some(),
             },
             this_machine: mbv_filesystem::this_machine(),
+            local_folders: daemon
+                .filesystem_share
+                .as_ref()
+                .map_or_else(Vec::new, |registry| registry.local_folders().to_vec()),
         },
     );
     if !admitted {

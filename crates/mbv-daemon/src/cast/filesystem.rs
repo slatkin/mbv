@@ -33,21 +33,26 @@ pub(super) fn cast_share(
     let QueueItem::Filesystem(track) = item else {
         return None;
     };
-    Some(match play_target(track, &mbv_filesystem::this_machine()) {
-        // Another machine holds the file the item names, so the item's own
-        // share is the only source: this Owner serves none of that machine's
-        // folders, and a share minted here would be refused (design D10).
-        Some(PlayTarget::Url(share)) => FilesystemCastShare::Shared(share),
-        // A file on this machine reaches the receiver only through the
-        // registry's share (design D7).
-        Some(PlayTarget::File(_file)) => shared_file(registry, track, output),
-        // Neither a readable file here nor a share: the receiver has nowhere
-        // to fetch it from.
-        None => FilesystemCastShare::Refused(format!(
-            "\"{}\" has no share, and its file is not readable on this machine",
-            track.title
-        )),
-    })
+    let folders = registry
+        .as_deref()
+        .map_or(&[][..], ShareRegistry::local_folders);
+    Some(
+        match play_target(track, &mbv_filesystem::this_machine(), folders) {
+            // Another machine holds the file the item names, so the item's own
+            // share is the only source: this Owner serves none of that machine's
+            // folders, and a share minted here would be refused (design D10).
+            Some(PlayTarget::Url(share)) => FilesystemCastShare::Shared(share),
+            // A file on this machine reaches the receiver only through the
+            // registry's share (design D7).
+            Some(PlayTarget::File(_file)) => shared_file(registry, track, output),
+            // Neither a readable file here nor a share: the receiver has nowhere
+            // to fetch it from.
+            None => FilesystemCastShare::Refused(format!(
+                "\"{}\" has no share, and its file is not a readable audio file in a folder this Owner serves",
+                track.title
+            )),
+        },
+    )
 }
 
 /// The share the Owner mints for `track` on the address that routes to the

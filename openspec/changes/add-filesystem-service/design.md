@@ -177,9 +177,14 @@ the origin Owner still runs.
 
 ### D6. Where an owner plays from, and admission
 
-One function, `mbv_filesystem::play_target(item, this_machine) -> Option<PlayTarget>`, gives
-`PlayTarget::File(abs_path)` when `item.origin == this_machine` and the file can be read,
-`PlayTarget::Url(share.url)` when the item has a share, and `None` otherwise. Every caller uses it:
+One function, `mbv_filesystem::play_target(item, this_machine, folders) -> Option<PlayTarget>`, gives
+`PlayTarget::File(abs_path)` when `item.origin == this_machine`, one of `folders` contains the file
+(canonical paths, as D7's `resolve` compares them), the file is audio, and it can be read;
+`PlayTarget::Url(share.url)` when the item has a share, and `None` otherwise. `folders` is the live
+list `ShareRegistry::local_folders()`, which is empty while the Filesystem Service is disabled. The
+Owner hands it to the player (`Player::update_filesystem_folders`, on start and on each Filesystem
+setup change) and to admission (`DaemonAdmission::local_folders`). A packaged `mbvd` passes an empty
+list, so it plays only shared tracks. Every caller uses it:
 
 - `prepare_source` in `mbv-player` gets a Filesystem arm: a file path or the URL, start 0, with
   `credential_in_url: true` for `PlayTarget::Url` so `PreparedSource::has_sensitive_source()`

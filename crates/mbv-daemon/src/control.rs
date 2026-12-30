@@ -132,6 +132,10 @@ impl CtrlContext<'_> {
         DaemonAdmission {
             audio_only: self.audio_only,
             this_machine: mbv_filesystem::this_machine(),
+            local_folders: self
+                .filesystem_share
+                .as_deref()
+                .map_or_else(Vec::new, |registry| registry.local_folders().to_vec()),
             services: match self.role {
                 crate::DaemonRole::Local => OwnerServices {
                     emby: self.has_emby(),

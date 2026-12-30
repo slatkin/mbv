@@ -593,6 +593,7 @@ pub(super) fn reconcile_packaged_subsonic(
 pub(super) fn reconcile_filesystem_share(
     requested_revision: u64,
     registry: &mut crate::ShareRegistry,
+    player: &mbv_player::Player,
 ) -> Result<(), ServiceSetupRejection> {
     let config = load_owner_config()?;
     if config.filesystem.revision != requested_revision {
@@ -602,6 +603,9 @@ pub(super) fn reconcile_filesystem_share(
         config.filesystem.folders.clone(),
         config.service_enabled(mbv_config::Service::Filesystem),
     );
+    // The player plays a local file only from these folders, so it gets the
+    // list the registry now holds, disabled Service included (PR 1174 review).
+    player.update_filesystem_folders(registry.local_folders().to_vec());
     Ok(())
 }
 

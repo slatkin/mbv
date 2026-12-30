@@ -127,6 +127,7 @@ pub fn admission() -> DaemonAdmission {
         audio_only: false,
         services: OwnerServices::default(),
         this_machine: this_machine(),
+        local_folders: Vec::new(),
     }
 }
 

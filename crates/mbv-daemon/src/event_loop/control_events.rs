@@ -269,7 +269,7 @@ impl DaemonLoop {
                 // (design D8): the reread folders and enabled flag replace the
                 // ones the registry started with.
                 mbv_queue::ServiceKind::Filesystem => match &mut self.filesystem_share {
-                    Some(registry) => reconcile_filesystem_share(revision, registry),
+                    Some(registry) => reconcile_filesystem_share(revision, registry, &self.player),
                     None => Err(mbv_ctrl::ServiceSetupRejection::UnsupportedService),
                 },
             }

@@ -48,6 +48,7 @@ fn a_subsonic_submission_into_a_live_playlist_run_installs_the_active_file_proje
     session.contexts = ServiceContexts::new(
         Arc::new(Mutex::new(None)),
         Arc::new(Mutex::new(Some(subsonic_context()))),
+        Arc::new(Mutex::new(Vec::new())),
     );
     // The outgoing Emby item's stop report, then the progress worker's own.
     for _ in 0..4 {

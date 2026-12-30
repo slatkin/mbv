@@ -235,6 +235,10 @@ pub(crate) struct DaemonAdmission {
     /// the file reads, or when it carries a share (design D6 of
     /// `add-filesystem-service`).
     pub(crate) this_machine: MachineId,
+    /// The Filesystem folders this Owner plays a local file from, as the
+    /// registry holds them now: empty when the Service is disabled or the
+    /// Owner holds no registry (PR 1174 review; `play_target`).
+    pub(crate) local_folders: Vec<std::path::PathBuf>,
 }
 
 /// Filters `original` to the entries the daemon admits, in one pass, and
@@ -314,7 +318,7 @@ fn plays_filesystem(item: &QueueItem, admission: &DaemonAdmission) -> bool {
     let QueueItem::Filesystem(track) = item else {
         return false;
     };
-    play_target(track, &admission.this_machine).is_some()
+    play_target(track, &admission.this_machine, &admission.local_folders).is_some()
 }
 
 /// Returns a rejection reason when `items` contains an item the Owner cannot

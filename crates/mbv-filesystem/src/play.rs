@@ -5,7 +5,7 @@ use std::path::{Component, Path, PathBuf};
 
 use mbv_queue::{FilesystemQueueItem, FilesystemShare};
 
-use crate::MachineId;
+use crate::{MachineId, is_audio};
 
 /// Where a Player owner plays a Filesystem track from (design D6).
 #[derive(Debug, Clone, PartialEq)]
@@ -27,24 +27,36 @@ pub enum PlayTarget {
 ///
 /// `this_machine` is this process's own id, the answer of [`crate::this_machine`].
 ///
+/// `folders` are the Filesystem folders this Owner has added and the Service
+/// enables, as they stand now. A file on this machine plays only when one of
+/// them contains it; an Owner with no folder list plays no local file. A
+/// packaged `mbvd` passes an empty list.
+///
 /// The item can arrive from a peer over ctrl, so its path is untrusted: it
 /// resolves inside the item's library folder or nowhere. An absolute path, and
 /// one that climbs with `..`, name no file here instead of one outside the
 /// folder.
 #[must_use]
-pub fn play_target(item: &FilesystemQueueItem, this_machine: &MachineId) -> Option<PlayTarget> {
+pub fn play_target(
+    item: &FilesystemQueueItem,
+    this_machine: &MachineId,
+    folders: &[PathBuf],
+) -> Option<PlayTarget> {
     if item.origin == this_machine.as_str()
-        && let Some(path) = readable_file(item)
+        && let Some(path) = readable_file(item, folders)
     {
         return Some(PlayTarget::File(path));
     }
     item.share.clone().map(PlayTarget::Url)
 }
 
-/// The item's file on this machine, when it lies inside the item's library and
-/// the process can read it.
-fn readable_file(item: &FilesystemQueueItem) -> Option<PathBuf> {
+/// The item's file on this machine, when a configured folder contains it, it
+/// is an audio file, and the process can read it.
+fn readable_file(item: &FilesystemQueueItem, folders: &[PathBuf]) -> Option<PathBuf> {
     let path = library_file(item)?;
+    if !is_in_folders(&path, folders) || !is_audio(&path) {
+        return None;
+    }
     // A regular file is the only playable kind, and the open itself is what
     // proves the process may read it. On a hung network mount that open blocks
     // until the mount answers; nothing here bounds the wait.
@@ -53,6 +65,20 @@ fn readable_file(item: &FilesystemQueueItem) -> Option<PathBuf> {
     }
     fs::File::open(&path).ok()?;
     Some(path)
+}
+
+/// Whether `file` lies inside one of `folders`, compared by canonical path as
+/// `ShareRegistry::resolve` compares them, so a `..` or a symlink out of a
+/// folder names the file it reaches. A file or folder that cannot be
+/// canonicalized lies in no folder.
+fn is_in_folders(file: &Path, folders: &[PathBuf]) -> bool {
+    let Ok(canonical_file) = fs::canonicalize(file) else {
+        return false;
+    };
+    folders.iter().any(|folder| {
+        fs::canonicalize(folder)
+            .is_ok_and(|canonical_folder| canonical_file.starts_with(canonical_folder))
+    })
 }
 
 /// The absolute path `item.path` names under `item.library`.
