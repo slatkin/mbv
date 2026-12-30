@@ -42,6 +42,13 @@ fn track_path(dir: &Path, file_name: &str) -> PathBuf {
     dir.join(file_name)
 }
 
+/// Make `path` unreadable. False when the OS lets this user read it all the
+/// same (root, as in the CI container), so the test has nothing to prove.
+fn make_unreadable(path: &Path) -> bool {
+    set_mode(path, 0o000);
+    fs::read_dir(path).is_err()
+}
+
 /// Set `path`'s permissions to `mode`, so a test can make a folder unreadable
 /// and put the mode back.
 fn set_mode(path: &Path, mode: u32) {
@@ -113,7 +120,9 @@ fn an_unreadable_group_folder_is_left_out_and_the_other_groups_stay() {
     numbered(&root.join("ABBA").join("Arrival"), "01.wav", "Arrival", 1);
     numbered(&root.join("Quiet").join("Album"), "01.wav", "Album", 1);
     let quiet = root.join("Quiet");
-    set_mode(&quiet, 0o000);
+    if !make_unreadable(&quiet) {
+        return;
+    }
 
     let groups = music_groups(&root, &grouped_levels());
 
@@ -189,11 +198,10 @@ fn a_name_that_is_not_utf8_has_no_row() {
 
 /// An album folder's immediate sub-folders are its discs: the album lists the
 /// tracks of every readable disc folder, each disc taking the position of its
-/// folder because the stored files carry no disc tag. A disc folder that cannot
-/// be read is left out.
+/// folder because the stored files carry no disc tag.
 #[test]
-fn a_multi_disc_album_lists_every_readable_disc_folder_in_order() {
-    let root = scratch::dir("a_multi_disc_album_lists_every_readable_disc_folder_in_order");
+fn a_multi_disc_album_lists_every_disc_folder_in_order() {
+    let root = scratch::dir("a_multi_disc_album_lists_every_disc_folder_in_order");
     let album = root.join("Arrival");
     numbered(&album.join("CD1"), "02 Waterloo.wav", "Waterloo", 2);
     numbered(&album.join("CD1"), "01 Arrival.wav", "Arrival", 1);
@@ -204,14 +212,8 @@ fn a_multi_disc_album_lists_every_readable_disc_folder_in_order() {
         "Dancing Queen",
         2,
     );
-    numbered(&album.join("CD3"), "01 Voulez-Vous.wav", "Voulez-Vous", 1);
-    let quiet = album.join("CD3");
-    set_mode(&quiet, 0o000);
 
-    let tracks = album_tracks(&root, &album);
-
-    set_mode(&quiet, 0o755);
-    let tracks = tracks.expect("list the album's tracks");
+    let tracks = album_tracks(&root, &album).expect("list the album's tracks");
     assert_eq!(
         ids(&tracks),
         [
@@ -229,6 +231,25 @@ fn a_multi_disc_album_lists_every_readable_disc_folder_in_order() {
         titles(&tracks),
         ["Arrival", "Waterloo", "Fernando", "Dancing Queen"]
     );
+}
+
+/// A disc folder that cannot be read is left out, and the other discs stay.
+#[test]
+fn an_unreadable_disc_folder_is_left_out_of_the_album() {
+    let root = scratch::dir("an_unreadable_disc_folder_is_left_out_of_the_album");
+    let album = root.join("Arrival");
+    numbered(&album.join("CD1"), "01.wav", "Arrival", 1);
+    numbered(&album.join("CD2"), "01.wav", "Fernando", 1);
+    let quiet = album.join("CD2");
+    if !make_unreadable(&quiet) {
+        return;
+    }
+
+    let tracks = album_tracks(&root, &album);
+
+    set_mode(&quiet, 0o755);
+    let tracks = tracks.expect("list the album's tracks");
+    assert_eq!(ids(&tracks), ["Arrival/CD1/01.wav"]);
 }
 
 /// A track's tag number decides the order of its disc, and a track with no
