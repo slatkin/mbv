@@ -7,9 +7,12 @@ use crate::app::config::TestStateDirGuard;
 use crate::app::dispatch::session::service_startup::{
     FilesystemFolderCompletion, FilesystemFolderReceiver,
 };
+use crate::app::music::music_level_key;
+use crate::app::state::app_struct::{LevelFillAction, LevelFillState};
 use crate::app::state::service_runtime::{FilesystemRuntime, FolderStatus};
 use mbv_config::Service;
 use mbv_core::service_runtime::ServiceState;
+use mbv_music_model::{MusicKey, MusicLibraryRef};
 use mbv_queue::ServiceKind;
 use std::path::PathBuf;
 
@@ -139,6 +142,26 @@ fn pr_1174_review_disabled_filesystem_tabs_leave_and_return() {
     app.filesystem_setup_signal = Box::new(|_revision| Ok(()));
     app.filesystem_music
         .store_groups("/music".to_owned(), Vec::new());
+    // PR 1174 review: a Filesystem level marked Filled, one left Loading by an
+    // in-flight fill, and a Subsonic level that the disable must not touch.
+    let filled = music_level_key(&filesystem_library(), "/music/Filled");
+    let loading = music_level_key(&filesystem_library(), "/music/Loading");
+    let subsonic = MusicKey {
+        service: ServiceKind::Subsonic,
+        id: "/music/Filled".to_owned(),
+    };
+    app.album_artist_levels.insert(
+        filled.clone(),
+        LevelFillState::Filled { orphan_risk: false },
+    );
+    app.album_artist_levels.insert(
+        loading.clone(),
+        LevelFillState::Loading { orphan_risk: false },
+    );
+    app.album_artist_levels.insert(
+        subsonic.clone(),
+        LevelFillState::Filled { orphan_risk: false },
+    );
     app.tab = mbv_ui_model::tab_selection::TabSelection::library(ServiceKind::Filesystem, 0);
     assert_eq!(app.filesystem_music_folder_count(), 1);
 
@@ -151,6 +174,12 @@ fn pr_1174_review_disabled_filesystem_tabs_leave_and_return() {
         mbv_ui_model::tab_selection::TabSelection::Home
     );
     assert!(app.filesystem_music.groups("/music").is_none());
+    assert!(!app.album_artist_levels.contains_key(&filled));
+    assert!(!app.album_artist_levels.contains_key(&loading));
+    assert!(
+        app.album_artist_levels.contains_key(&subsonic),
+        "a disabled Filesystem Service touches no Subsonic level"
+    );
 
     app.set_service_enabled(Service::Filesystem, true);
 
@@ -158,4 +187,26 @@ fn pr_1174_review_disabled_filesystem_tabs_leave_and_return() {
         app.filesystem_music_folder_paths(),
         vec!["/music".to_owned()]
     );
+    assert!(
+        matches!(
+            LevelFillState::action_for(app.album_artist_levels.get(&filled)),
+            LevelFillAction::Request
+        ),
+        "a re-enabled level is requested again, not skipped as Filled"
+    );
+    assert!(
+        matches!(
+            LevelFillState::action_for(app.album_artist_levels.get(&loading)),
+            LevelFillAction::Request
+        ),
+        "a level left Loading by a fill that was in flight is requested again"
+    );
+}
+
+/// The Filesystem library ref the level-fill keys of these tests name.
+fn filesystem_library() -> MusicLibraryRef {
+    MusicLibraryRef {
+        service: ServiceKind::Filesystem,
+        library_id: "/music".to_owned(),
+    }
 }

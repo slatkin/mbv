@@ -215,6 +215,12 @@ impl App {
             Service::Filesystem => {
                 self.filesystem_runtime.stop();
                 self.filesystem_music.clear_listings();
+                // Only Filesystem levels go: a Subsonic or Emby fill mark is
+                // another Service's. A fill still in flight lands refused by
+                // its generation, so the Loading mark cleared here is the one
+                // it would have left (PR 1174 review).
+                self.album_artist_levels
+                    .retain(|level, _| level.service != ServiceKind::Filesystem);
                 self.normalize_stale_browse_destination();
             }
         }
