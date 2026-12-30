@@ -10,6 +10,9 @@ fn queue_item_of(kind: mbv_queue::ServiceKind) -> QueueItem {
         mbv_queue::ServiceKind::Emby => emby_qi("movie", "Video", "Movie"),
         mbv_queue::ServiceKind::Audiobookshelf => abs_qi("li_1", "ep_1"),
         mbv_queue::ServiceKind::Subsonic => subsonic_qi("track"),
+        mbv_queue::ServiceKind::Filesystem => {
+            panic!("a Filesystem item holds no Queue credential to reject")
+        }
     }
 }
 
@@ -23,6 +26,9 @@ fn credential_of(kind: mbv_queue::ServiceKind) -> mbv_ctrl::QueueCredential {
         }
         mbv_queue::ServiceKind::Emby => {
             panic!("packaged mbvd holds no Emby Queue credential")
+        }
+        mbv_queue::ServiceKind::Filesystem => {
+            panic!("packaged mbvd holds no Filesystem Queue credential")
         }
     }
 }
@@ -38,6 +44,8 @@ fn runtime_present(t: &TestLoop, kind: mbv_queue::ServiceKind) -> bool {
         mbv_queue::ServiceKind::Emby => t.event_loop.emby_runtime.is_some(),
         mbv_queue::ServiceKind::Audiobookshelf => t.event_loop.audiobookshelf_runtime.is_some(),
         mbv_queue::ServiceKind::Subsonic => t.event_loop.subsonic_runtime.is_some(),
+        // Filesystem runs no Service runtime in the Owner (task 5.1).
+        mbv_queue::ServiceKind::Filesystem => false,
     }
 }
 

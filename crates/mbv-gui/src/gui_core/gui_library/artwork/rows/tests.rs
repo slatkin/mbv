@@ -7,6 +7,7 @@
 use mbv_emby_model::test_support::make_item;
 use mbv_images::CachedImage;
 use mbv_queue::{AudiobookshelfEpisodeCatalog, EpisodeResume};
+use rstest::rstest;
 
 use super::*;
 use mbv_client_core::make_app_stub;
@@ -129,6 +130,26 @@ fn an_emby_row_without_declared_images_has_no_source() {
     assert_eq!(row_art(&app, None, None), GuiRowArt::NoSource);
 }
 
+/// Contract (change `add-filesystem-service`, design D4): a track of a disc
+/// sub-folder reads its album folder's cover — the folder that holds the disc,
+/// which is the key the covers are cached under — so a multi-disc album's rows
+/// paint the album's art and not the disc's.
+#[test]
+fn a_disc_folder_track_reads_its_album_folders_cover() {
+    let app = make_app_stub();
+    let origin = app.filesystem_origin().to_owned();
+    let mut item = filesystem_item(&origin);
+    item.path = "De La Soul/3 Feet High/Disc 2/01 Eye Know.flac".to_owned();
+
+    assert_eq!(
+        queue_item_row_source(&app, &QueueItem::Filesystem(Box::new(item))),
+        Some(GuiRowSource::Filesystem {
+            album: "/music/De La Soul/3 Feet High".to_owned(),
+        }),
+        "a disc folder's track names the album folder's cover"
+    );
+}
+
 /// A row that is not cached yet is loading, whatever the fetch's state: the
 /// projection reads the cache alone and never waits on a fetch.
 #[test]
@@ -138,4 +159,50 @@ fn an_uncached_row_paints_loading() {
     let source = episode_row_source(&episode("show-1"), 7).expect("a podcast cover source");
 
     assert_eq!(row_art(&app, None, Some(&source)), GuiRowArt::Loading);
+}
+
+/// A Filesystem queue item of the machine `origin` holds, in the album folder
+/// `/music/De La Soul/3 Feet High`.
+fn filesystem_item(origin: &str) -> FilesystemQueueItem {
+    FilesystemQueueItem {
+        origin: origin.to_owned(),
+        library: "/music".to_owned(),
+        path: "De La Soul/3 Feet High/01 Eye Know.flac".to_owned(),
+        title: "Eye Know".to_owned(),
+        artist: "De La Soul".to_owned(),
+        album: "3 Feet High and Rising".to_owned(),
+        duration_secs: Some(240),
+        extension: "flac".to_owned(),
+        share: None,
+    }
+}
+
+/// Contract (change `add-filesystem-service`, design D4): a Filesystem track's
+/// row art is its album's cover on the machine that holds the file, and an item
+/// of another origin asks for no image at all.
+#[rstest]
+#[case::this_machine(
+    true,
+    Some(GuiRowSource::Filesystem {
+        album: "/music/De La Soul/3 Feet High".to_owned(),
+    })
+)]
+#[case::another_machine(false, None)]
+fn a_filesystem_row_reads_its_cover_only_on_its_own_machine(
+    #[case] this_machine: bool,
+    #[case] expected: Option<GuiRowSource>,
+) {
+    let app = make_app_stub();
+    let origin = if this_machine {
+        app.filesystem_origin().to_owned()
+    } else {
+        "another-machine".to_owned()
+    };
+    let item = QueueItem::Filesystem(Box::new(filesystem_item(&origin)));
+
+    assert_eq!(
+        queue_item_row_source(&app, &item),
+        expected,
+        "only a track this machine holds names its album's cover"
+    );
 }

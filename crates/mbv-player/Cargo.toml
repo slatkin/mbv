@@ -24,6 +24,7 @@ mbv-emby-model = { path = "../mbv-emby-model" }
 mbv-audiobookshelf = { path = "../mbv-audiobookshelf" }
 mbv-ctrl = { path = "../mbv-ctrl" }
 mbv-config = { path = "../mbv-config" }
+mbv-filesystem = { path = "../mbv-filesystem" }
 mbv-queue = { path = "../mbv-queue" }
 mbv-subsonic = { path = "../mbv-subsonic" }
 mbv-ids = { path = "../mbv-ids" }

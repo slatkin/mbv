@@ -39,6 +39,7 @@ mbv-emby = { path = "../mbv-emby" }
 mbv-music-model = { path = "../mbv-music-model" }
 mbv-emby-model = { path = "../mbv-emby-model" }
 mbv-feed = { path = "../mbv-feed" }
+mbv-filesystem = { path = "../mbv-filesystem" }
 mbv-ids = { path = "../mbv-ids" }
 mbv-images = { path = "../mbv-images" }
 mbv-keybinds = { path = "../mbv-keybinds" }

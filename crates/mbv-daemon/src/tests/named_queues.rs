@@ -71,6 +71,7 @@ fn run_named_command(
             owner_settings: crate::owner_settings::fixed_reader(false),
             role: crate::DaemonRole::Local,
             op: std::cell::Cell::new(None),
+            filesystem_share: None,
         },
     );
     merged_rx

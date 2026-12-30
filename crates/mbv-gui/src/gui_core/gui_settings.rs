@@ -12,6 +12,7 @@
 
 mod command;
 mod feeds;
+mod filesystem;
 mod keys;
 mod library_icons;
 mod projection;
@@ -21,6 +22,8 @@ mod services;
 mod snapcast;
 
 pub use self::command::{GuiSettingsCommand, GuiSetupService, SetupSecret};
+#[doc(inline)]
+pub use self::filesystem::{GuiSettingsFilesystemProjection, GuiSettingsFolderProjection};
 pub use self::library_icons::GuiSettingsLibraryIconProjection;
 pub(crate) use self::projection::snapcast_state_label;
 pub use self::projection::{
@@ -61,6 +64,10 @@ pub enum GuiSettingsSection {
     /// The Subsonic Service's own page, as `ServiceEmby` is for Emby (change
     /// `add-subsonic-service`, design D9).
     ServiceSubsonic,
+    /// The Filesystem Service's own page (change `add-filesystem-service`,
+    /// task 7.5): its state, its Enable toggle, its folder list, and its
+    /// Library layout pick.
+    ServiceFilesystem,
     /// The OPDS catalog's own page (change `add-opds-ebook-reader`, design D3):
     /// its state, its Enable toggle, its setup form, and whether the server
     /// answers `KOSync`.
@@ -102,10 +109,11 @@ impl GuiSettingsSection {
     /// The Service pages in sidebar order (design D3, the spec's *The
     /// sidebar groups the Service pages under Services*): the children the
     /// Services header groups.
-    pub const SERVICE_PAGES: [GuiSettingsSection; 6] = [
+    pub const SERVICE_PAGES: [GuiSettingsSection; 7] = [
         Self::ServiceEmby,
         Self::ServiceAudiobookshelf,
         Self::ServiceSubsonic,
+        Self::ServiceFilesystem,
         Self::ServiceOpds,
         Self::ServiceFeeds,
         Self::ServiceSnapcast,
@@ -131,6 +139,7 @@ impl GuiSettingsSection {
             | Self::ServiceEmby
             | Self::ServiceAudiobookshelf
             | Self::ServiceSubsonic
+            | Self::ServiceFilesystem
             | Self::ServiceOpds
             | Self::ServiceFeeds
             | Self::ServiceSnapcast => None,

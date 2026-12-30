@@ -426,6 +426,9 @@ fn spawn_handoff_resolve(daemon: &mut DaemonLoop, handoff: HandoffPlayback) {
         &daemon.client,
         daemon.audiobookshelf_runtime.as_ref(),
         daemon.subsonic_runtime.as_ref(),
+        daemon.filesystem_share.as_mut(),
+        &daemon.owner.output,
+        &item,
     );
     let merged_tx = daemon.merged_tx.clone();
     let slot_id = handoff.slot;

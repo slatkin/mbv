@@ -275,40 +275,25 @@ fn hello_current_advertises_abs_capabilities() {
     );
 }
 
-// twitch-url-playback task 4.1: the Twitch queue transport is additive —
-// the current hello advertises `twitch-queue` and every peer accepts it as
-// an unknown capability.
-#[test]
-fn hello_current_advertises_twitch_queue_capability() {
+// The per-item-kind queue transports are additive and static, so every
+// capability `current()` advertises is a capability no peer has to opt into:
+// twitch-url-playback task 4.1, add-subsonic-service design D10, and
+// add-filesystem-service design D8. A peer that lacks one never receives that
+// kind's slot, so each must be in the hello every binary sends.
+#[rstest::rstest]
+#[case::twitch(CTRL_CAP_TWITCH_QUEUE, "twitch-queue")]
+#[case::subsonic(CTRL_CAP_SUBSONIC_QUEUE, "subsonic-queue")]
+#[case::filesystem(CTRL_CAP_FILESYSTEM_QUEUE, "filesystem-queue")]
+fn hello_current_advertises_each_queue_transport_capability(
+    #[case] capability: &str,
+    #[case] wire_name: &str,
+) {
+    assert_eq!(capability, wire_name);
     let hello = CtrlHello::current();
+    assert!(hello.supports(capability));
     assert!(
-        hello.supports(CTRL_CAP_TWITCH_QUEUE),
-        "hello must advertise twitch-queue"
-    );
-    assert!(
-        hello
-            .capabilities
-            .iter()
-            .any(|c| c == CTRL_CAP_TWITCH_QUEUE)
-    );
-}
-
-// add-subsonic-service task 6.3: the Subsonic queue transport is additive and
-// static — `current()` advertises `subsonic-queue` beside `twitch-queue` and
-// `abs-queue`, so a fresh Owner with no stored Subsonic setup still advertises
-// it (design D10).
-#[test]
-fn hello_current_advertises_subsonic_queue_capability() {
-    let hello = CtrlHello::current();
-    assert!(
-        hello.supports(CTRL_CAP_SUBSONIC_QUEUE),
-        "hello must advertise subsonic-queue"
-    );
-    assert!(
-        hello
-            .capabilities
-            .iter()
-            .any(|c| c == CTRL_CAP_SUBSONIC_QUEUE)
+        hello.capabilities.iter().any(|held| held == capability),
+        "{capability} is advertised once"
     );
 }
 
@@ -340,6 +325,11 @@ fn compatibility_with(capabilities: &[&str]) -> CtrlCompatibility {
     false
 )]
 #[case::subsonic(mbv_queue::ServiceKind::Subsonic, &[CTRL_CAP_SUBSONIC_QUEUE][..], false)]
+#[case::filesystem(
+    mbv_queue::ServiceKind::Filesystem,
+    &[CTRL_CAP_FILESYSTEM_QUEUE][..],
+    false
+)]
 fn a_service_kind_names_the_capabilities_its_items_require(
     #[case] kind: mbv_queue::ServiceKind,
     #[case] required: &[&str],
@@ -424,6 +414,21 @@ fn audiobookshelf_queue_item_wire_fields_exact() {
         "AudiobookshelfQueueItem must contain exactly these wire fields — \
          adding any credential, session id, or resolved url will break this guard"
     );
+}
+
+// add-filesystem-service task 6.1: `filesystem-share` is additive and only the
+// per-user Owner advertises it, on its Unix socket, so `current()` never does.
+// A Client that reads it off the peer asks that Owner to share a Filesystem
+// track (design D8); one that does not finds nothing to ask.
+#[test]
+fn supports_filesystem_share_follows_the_capability() {
+    assert_eq!(CTRL_CAP_FILESYSTEM_SHARE, "filesystem-share");
+
+    let advertised = CtrlHello::current().with_filesystem_share();
+    assert!(advertised.supports(CTRL_CAP_FILESYSTEM_SHARE));
+    advertised.validate_peer().unwrap();
+
+    assert!(!CtrlHello::current().supports(CTRL_CAP_FILESYSTEM_SHARE));
 }
 
 // add-snapcast-service task 4.1: the snapclient-host capability is additive,

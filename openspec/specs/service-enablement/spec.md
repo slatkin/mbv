@@ -13,18 +13,20 @@ Gives each singleton Service (Emby, Audiobookshelf, Feeds, Snapcast) a persisted
 - [Play here](../../../CONTEXT.md#play-here)
 - [Snapclient](../../../CONTEXT.md#snapclient)
 - [Feeds Service / Feeds tab](../../../CONTEXT.md#feeds-service--feeds-tab)
+- [Filesystem Service](../../../CONTEXT.md#filesystem-service)
 - [service-management](../service-management/spec.md)
 - [service-independent-startup](../service-independent-startup/spec.md)
 - [snapcast-service](../snapcast-service/spec.md)
 - [snapcast-snapclient](../snapcast-snapclient/spec.md)
 - [38 A repeated GUI shape has one mechanics owner](../../../docs/invariants/38-repeated-gui-shapes-have-one-mechanics-owner.md)
 - [opds-service](../opds-service/spec.md)
+- [filesystem-service](../filesystem-service/spec.md)
 
 ## Requirements
 
 ### Requirement: Each Service has a persisted enabled flag
 
-Every Service SHALL have an enabled flag persisted in the `[services]` table of the configuration (`emby`, `audiobookshelf`, `subsonic`, `opds`, `feeds`, `snapcast`). An absent table or absent key SHALL mean enabled, so existing configurations keep every Service enabled without migration.
+Every Service SHALL have an enabled flag persisted in the `[services]` table of the configuration (`emby`, `audiobookshelf`, `subsonic`, `filesystem`, `opds`, `feeds`, `snapcast`). An absent table or absent key SHALL mean enabled, so existing configurations keep every Service enabled without migration.
 
 #### Scenario: Existing configuration has no [services] table
 
@@ -72,9 +74,16 @@ A disabled Service SHALL NOT be started at Client start, SHALL NOT connect to it
 - **WHEN** the Client starts
 - **THEN** no feed fetch SHALL be started and the Feeds Service state SHALL be Disabled
 
+#### Scenario: Disabled Filesystem at start
+
+- **GIVEN** Filesystem folders are added but the Filesystem enabled flag is false
+- **WHEN** the Client starts
+- **THEN** no folder SHALL be read, no Filesystem tab SHALL show, and the Filesystem Service state SHALL be Disabled
+- **THEN** the folder list SHALL be kept unchanged
+
 ### Requirement: The Enable toggle changes the Service's runtime state at once
 
-Toggling a Service's Enable control on its Settings page SHALL take effect immediately: disabling SHALL stop the Service's running connection and worker (and the local Snapclient for Snapcast), enabling SHALL start it again from its saved setup.
+Toggling a Service's Enable control on its Settings page SHALL take effect immediately: disabling SHALL stop the Service's running connection and worker (and the local Snapclient for Snapcast, and the share listener for Filesystem), enabling SHALL start it again from its saved setup.
 
 #### Scenario: Disabling a ready Service
 
@@ -90,9 +99,16 @@ Toggling a Service's Enable control on its Settings page SHALL take effect immed
 - **THEN** the Audiobookshelf connection SHALL start from the saved setup
 - **THEN** the Service state SHALL leave Disabled
 
+#### Scenario: Disabling Filesystem while tracks are shared
+
+- **GIVEN** the Owner shares Filesystem tracks to a peer
+- **WHEN** the user turns the Filesystem Enable toggle off
+- **THEN** the share listener SHALL close and every share token SHALL end
+- **THEN** the Filesystem tabs SHALL go away and the folder list SHALL remain
+
 ### Requirement: The enabled flag gates the Service page's settings
 
-On a Service's own Settings page, the host/connection settings — for Feeds, the subscription management — SHALL be active only while the Service is enabled; while disabled they SHALL paint inactive and SHALL NOT accept edits or submissions. The page's Enable toggle SHALL stay active while the Service is disabled, so the page is where the Service is turned back on.
+On a Service's own Settings page, the host/connection settings — for Feeds, the subscription management, and for Filesystem, the folder list and the Library layout pick — SHALL be active only while the Service is enabled; while disabled they SHALL paint inactive and SHALL NOT accept edits or submissions. The page's Enable toggle SHALL stay active while the Service is disabled, so the page is where the Service is turned back on.
 
 #### Scenario: Disabled Service page
 
@@ -108,4 +124,11 @@ On a Service's own Settings page, the host/connection settings — for Feeds, th
 - **WHEN** the user opens the Feeds page
 - **THEN** the subscription management SHALL paint inactive
 - **THEN** adding or removing a subscription SHALL change nothing
+- **THEN** the page's Enable toggle SHALL stay active
+
+#### Scenario: Disabled Filesystem page
+
+- **GIVEN** the Filesystem Service is disabled
+- **WHEN** the user opens the Filesystem page
+- **THEN** the folder list, Add, Remove, and the Library layout pick SHALL paint inactive and SHALL change nothing
 - **THEN** the page's Enable toggle SHALL stay active

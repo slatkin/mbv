@@ -102,8 +102,8 @@ pub(crate) fn apply_progress_to_queue_item(
             book.played = played;
             book.is_finished = played;
         }
-        // A Twitch item and a Subsonic track keep no playback state, so
-        // progress never writes them.
-        QueueItem::Twitch(_) | QueueItem::Subsonic(_) => {}
+        // A Twitch item, a Subsonic track, and a Filesystem track keep no
+        // playback state, so progress never writes them.
+        QueueItem::Twitch(_) | QueueItem::Subsonic(_) | QueueItem::Filesystem(_) => {}
     }
 }

@@ -42,6 +42,87 @@ impl App {
         })
     }
 
+    /// Seed the Filesystem runtime with `folders`, each readable as its own
+    /// answer says and the Service Ready when one can be read (change
+    /// `add-filesystem-service`, task 8.1): a Client's test drives the Filesystem
+    /// Music destinations with no path read.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the configuration lock is poisoned, as every core reader of
+    /// it does.
+    #[cfg(any(test, feature = "test"))]
+    pub fn seed_filesystem_folders_for_test(&mut self, folders: &[(&str, bool)]) {
+        let paths: Vec<std::path::PathBuf> = folders
+            .iter()
+            .map(|(path, _)| std::path::PathBuf::from(path))
+            .collect();
+        self.config
+            .lock()
+            .unwrap()
+            .filesystem
+            .folders
+            .clone_from(&paths);
+        let statuses: Vec<crate::app::state::service_runtime::FolderStatus> = folders
+            .iter()
+            .map(
+                |(path, readable)| crate::app::state::service_runtime::FolderStatus {
+                    path: std::path::PathBuf::from(path),
+                    readable: *readable,
+                },
+            )
+            .collect();
+        let mut runtime = crate::app::state::service_runtime::FilesystemRuntime::new(paths, true);
+        runtime.gate.state = crate::app::state::service_runtime::filesystem_state(true, &statuses);
+        runtime.folders = statuses;
+        self.filesystem_runtime = runtime;
+    }
+
+    /// Seed one directory's cached plain-folder listing for GUI tests without
+    /// touching disk.
+    #[cfg(any(test, feature = "test"))]
+    pub fn seed_filesystem_folder_listing_for_test(
+        &mut self,
+        dir: &str,
+        folders: &[(&str, &str)],
+        tracks: Vec<mbv_music_model::MusicTrack>,
+    ) {
+        let listing = mbv_filesystem::FolderListing {
+            folders: folders
+                .iter()
+                .map(|(id, name)| mbv_filesystem::FolderBranch {
+                    id: (*id).to_owned(),
+                    name: (*name).to_owned(),
+                })
+                .collect(),
+            tracks,
+        };
+        self.filesystem_music
+            .store_folder_listing(dir.to_owned(), listing);
+    }
+
+    /// Admit or refuse Filesystem queue items on the stub owner (change
+    /// `add-filesystem-service`, task 8.6): the transport the Owner negotiates,
+    /// and the commands it then receives. The construction's own preference
+    /// sync lands on the channel before the caller starts, as
+    /// `stub_app_with_queue_and_cmd_rx` drains it.
+    #[cfg(any(test, feature = "test"))]
+    pub fn set_filesystem_admission_for_test(
+        &mut self,
+        admitted: bool,
+    ) -> std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd> {
+        let (mut remote, player_rx, command_rx) =
+            mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
+        let mut compatibility = mbv_ctrl::CtrlCompatibility::current();
+        compatibility.set(mbv_ctrl::CTRL_CAP_FILESYSTEM_QUEUE, admitted);
+        remote.set_ctrl_compatibility_for_test(compatibility);
+        let always_play_next = self.player.always_play_next;
+        self.player = mbv_player::PlayerProxy::from_remote(remote, always_play_next);
+        self.player_rx = player_rx;
+        while command_rx.try_recv().is_ok() {}
+        command_rx
+    }
+
     /// Hold the Audiobookshelf runtime in `starting`: the catalog is still
     /// landing, so a saved launch location waits for it.
     #[cfg(any(test, feature = "test"))]

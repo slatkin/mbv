@@ -42,6 +42,7 @@ The GUI Client's one Settings screen: the window arrangement that replaces the p
 - [FeedSubscription](../../../CONTEXT.md#feedsubscription)
 - [FeedKind](../../../CONTEXT.md#feedkind)
 - [Consume](../../../CONTEXT.md#consume)
+- [Filesystem Service](../../../CONTEXT.md#filesystem-service)
 - [configurable-keybinds](../configurable-keybinds/spec.md)
 - [feed-subscriptions](../feed-subscriptions/spec.md)
 - [gui-library-icons](../gui-library-icons/spec.md)
@@ -56,6 +57,7 @@ The GUI Client's one Settings screen: the window arrangement that replaces the p
 - [output-priority](../output-priority/spec.md)
 - [38 A repeated GUI shape has one mechanics owner](../../../docs/invariants/38-repeated-gui-shapes-have-one-mechanics-owner.md)
 - [opds-service](../opds-service/spec.md)
+- [filesystem-service](../filesystem-service/spec.md)
 
 ## Requirements
 
@@ -146,7 +148,7 @@ While the Settings screen is open, its status line SHALL NOT show the prefix-arm
 
 ### Requirement: The sidebar lists the sections in a fixed order
 
-The Settings sidebar SHALL list these entries in this order: the Services group heading, the six Service pages (Emby, Audiobookshelf, Subsonic, OPDS, Feeds, Snapcast) beneath it, Playback, Display, Panel, Session, Library, Queue, Mpv, Actions, and Keys. The Services heading SHALL NOT be selectable: it takes no press, carries no cursor, and is never the shown section. A section whose every entry the GUI hides SHALL NOT be listed. Selecting a sidebar entry SHALL show that entry's content.
+The Settings sidebar SHALL list these entries in this order: the Services group heading, the seven Service pages (Emby, Audiobookshelf, Subsonic, Filesystem, OPDS, Feeds, Snapcast) beneath it, Playback, Display, Panel, Session, Library, Queue, Mpv, Actions, and Keys. The Services heading SHALL NOT be selectable: it takes no press, carries no cursor, and is never the shown section. A section whose every entry the GUI hides SHALL NOT be listed. Selecting a sidebar entry SHALL show that entry's content.
 
 #### Scenario: Selecting a section
 
@@ -168,7 +170,12 @@ The Settings sidebar SHALL list these entries in this order: the Services group 
 #### Scenario: OPDS appears directly after Subsonic and before Feeds
 
 - **WHEN** the user opens the Settings screen
-- **THEN** the sidebar lists OPDS under the Services heading directly after Subsonic and before Feeds
+- **THEN** the sidebar lists OPDS under the Services heading after Subsonic (directly after Filesystem) and directly before Feeds
+
+#### Scenario: Filesystem sits between Subsonic and OPDS
+
+- **WHEN** the user opens the Settings screen
+- **THEN** the sidebar lists Filesystem under the Services heading directly after Subsonic and directly before OPDS
 
 ### Requirement: The open actions open the screen at their section
 
@@ -245,11 +252,11 @@ Esc SHALL close the Settings screen while the sidebar holds the keyboard. While 
 
 ### Requirement: The screen opens at Services when nothing is set up
 
-At start, when no enabled Remote Service is configured and the Feeds Service is disabled or has no subscriptions, the GUI Client SHALL open the Settings screen at the Services group's first page (Emby).
+At start, when no enabled Remote Service is configured, the Feeds Service is disabled or has no subscriptions, and the Filesystem Service is disabled or has no folder, the GUI Client SHALL open the Settings screen at the Services group's first page (Emby).
 
 #### Scenario: First start
 
-- **GIVEN** no enabled Remote Service is configured and Feeds has no subscriptions
+- **GIVEN** no enabled Remote Service is configured, Feeds has no subscriptions, and Filesystem has no folder
 - **WHEN** the GUI Client attaches to the Owner process
 - **THEN** the Settings screen is open at the Emby Service's page
 
@@ -362,7 +369,7 @@ The Library section SHALL list the routable libraries with each one's assigned d
 
 ### Requirement: Services shows each Service on its own page
 
-The Sources section SHALL list Emby, Audiobookshelf, Subsonic, OPDS, Feeds, and Snapcast with each Service's state, Enable toggle, and route to its own page, without inline forms. Emby and Audiobookshelf pages SHALL collect server URL and credential; Subsonic and OPDS pages SHALL collect server URL, username, and password. Validation progress and results SHALL show only as toasts (`gui-toasts`).
+The Sources section SHALL list Emby, Audiobookshelf, Subsonic, Filesystem, OPDS, Feeds, and Snapcast with each Service's state, Enable toggle, and route to its own page, without inline forms. Emby and Audiobookshelf pages SHALL collect server URL and credential; Subsonic and OPDS pages SHALL collect server URL, username, and password. Validation progress and results SHALL show only as toasts (`gui-toasts`).
 
 #### Scenario: Emby setup succeeds
 
@@ -401,6 +408,12 @@ The Sources section SHALL list Emby, Audiobookshelf, Subsonic, OPDS, Feeds, and 
 
 - **WHEN** the user submits an OPDS password that the server rejects on the OPDS page
 - **THEN** a failure toast shows, the previous OPDS setup is unchanged, and the frame carries no password
+
+#### Scenario: Filesystem shows its state
+
+- **GIVEN** one Filesystem folder is added and it can be read
+- **WHEN** the user opens the Sources section
+- **THEN** Filesystem shows as Ready with its Enable toggle
 
 ### Requirement: Secrets never return to the window
 
@@ -565,7 +578,7 @@ The Settings screen's cursor, keyboard position, scroll, form drafts, choice mar
 
 ### Requirement: The sidebar groups the Service pages under Services
 
-Sources SHALL be listed as a group with the six Service pages — Emby, Audiobookshelf, Subsonic, OPDS, Feeds, and Snapcast, in this order — as child entries underneath it; the OPDS, Feeds, and Snapcast pages SHALL NOT also appear as top-level entries. Selecting a Service child entry SHALL show that Service's page.
+Sources SHALL be listed as a group with the seven Service pages — Emby, Audiobookshelf, Subsonic, Filesystem, OPDS, Feeds, and Snapcast, in this order — as child entries underneath it; the OPDS, Feeds, and Snapcast pages SHALL NOT also appear as top-level entries. Selecting a Service child entry SHALL show that Service's page.
 
 #### Scenario: Selecting a Service page
 
@@ -581,7 +594,7 @@ Sources SHALL be listed as a group with the six Service pages — Emby, Audioboo
 
 ### Requirement: Each Service has its own page under Services
 
-Each Service under Sources SHALL have its own page: Emby, Audiobookshelf, Subsonic, and OPDS SHALL carry connection settings (Save, Test, Remove), with Library layout on Emby and Subsonic and detected KOSync status on OPDS while Ready. Feeds SHALL carry subscription management, and Snapcast SHALL carry its setup, Snapclient settings, and play-here preference.
+Each Service under Sources SHALL have its own page: Emby, Audiobookshelf, Subsonic, and OPDS SHALL carry connection settings (Save, Test, Remove), with Library layout on Emby and Subsonic and detected KOSync status on OPDS while Ready. Filesystem SHALL carry the folder list with Add and Remove and the Library layout pick, and no connection form. Feeds SHALL carry subscription management, and Snapcast SHALL carry its setup, Snapclient settings, and play-here preference.
 
 #### Scenario: Opening the Emby page
 
@@ -615,6 +628,13 @@ Each Service under Sources SHALL have its own page: Emby, Audiobookshelf, Subson
 - **WHEN** the user selects OPDS in the sidebar
 - **THEN** the content shows the OPDS page with its Enable toggle, URL/username/password form, Save/Test/Remove controls, and KOSync available status
 - **THEN** no other Service's form is shown
+
+#### Scenario: Opening the Filesystem page
+
+- **GIVEN** the Settings screen shows Sources
+- **WHEN** the user selects Filesystem in the sidebar
+- **THEN** the content shows the Filesystem page with its folder list, its Add action, and its Library layout pick
+- **THEN** no connection form is shown
 
 ### Requirement: The setup fields show the saved values
 

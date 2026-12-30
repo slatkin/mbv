@@ -27,15 +27,15 @@ pub use attached_clients::{
 };
 #[doc(inline)]
 pub use commands::{
-    CtrlCmd, Direction, OwnerGate, OwnerGateRejection, PlaybackIntent, PlaybackIntentAction,
-    TransportCommand, UnifiedQueueSlotRun, WireCommand,
+    CtrlCmd, Direction, FilesystemTrackRef, OwnerGate, OwnerGateRejection, PlaybackIntent,
+    PlaybackIntentAction, TransportCommand, UnifiedQueueSlotRun, WireCommand,
 };
 #[doc(inline)]
 pub use events::{
     AudiobookshelfBookProgressEvent, AudiobookshelfProgressEvent, CtrlEvent, DisconnectReason,
-    NamedQueueEntry, NamedQueueEvent, PipePlaybackPhase, PipePlaybackStatus, PlaybackIntentEvent,
-    PlaybackIntentOutcome, PlaybackIntentRejection, QueueOpOutcome, ServiceSetupRejection,
-    SnapclientSetupRejection,
+    FilesystemShareRejection, NamedQueueEntry, NamedQueueEvent, PipePlaybackPhase,
+    PipePlaybackStatus, PlaybackIntentEvent, PlaybackIntentOutcome, PlaybackIntentRejection,
+    QueueOpOutcome, ServiceSetupRejection, SnapclientSetupRejection,
 };
 #[doc(inline)]
 pub use output::{OutputConnection, OutputSelection, OutputState, SessionNowPlaying};
@@ -49,8 +49,9 @@ pub use owner_action::OwnerAction;
 pub use protocol::{
     CTRL_CAP_ABS_BOOK_PROGRESS, CTRL_CAP_ABS_BOOK_QUEUE, CTRL_CAP_ABS_PROGRESS, CTRL_CAP_ABS_QUEUE,
     CTRL_CAP_ANSWERED_QUEUE_OPS, CTRL_CAP_AUDIO_ONLY, CTRL_CAP_CONTROL_AUTH,
-    CTRL_CAP_EMBY_PERSON_IMAGES, CTRL_CAP_EMBY_SESSION_OUTPUT, CTRL_CAP_LIFECYCLE_SHUTDOWN,
-    CTRL_CAP_NAMED_QUEUES, CTRL_CAP_OUTPUT_DEVICES, CTRL_CAP_OUTPUT_SWITCH, CTRL_CAP_OWNER_ACTION,
+    CTRL_CAP_EMBY_PERSON_IMAGES, CTRL_CAP_EMBY_SESSION_OUTPUT, CTRL_CAP_FILESYSTEM_QUEUE,
+    CTRL_CAP_FILESYSTEM_SHARE, CTRL_CAP_LIFECYCLE_SHUTDOWN, CTRL_CAP_NAMED_QUEUES,
+    CTRL_CAP_OUTPUT_DEVICES, CTRL_CAP_OUTPUT_SWITCH, CTRL_CAP_OWNER_ACTION,
     CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PINNED_WINDOW, CTRL_CAP_PLAYBACK_FOLLOWER,
     CTRL_CAP_PLAYBACK_OUTPUT, CTRL_CAP_QUEUE_CREDENTIALS, CTRL_CAP_QUEUE_MOVE_SLOTS,
     CTRL_CAP_QUEUE_REPLACE_START_POSITION, CTRL_CAP_QUEUE_SHUFFLE, CTRL_CAP_QUEUE_STATE,

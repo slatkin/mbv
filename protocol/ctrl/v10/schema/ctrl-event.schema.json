@@ -711,6 +711,111 @@
       ],
       "type": "string"
     },
+    "FilesystemQueueItem": {
+      "description": "One queued Filesystem track.",
+      "properties": {
+        "album": {
+          "description": "The track's album, as its file tag reports it.",
+          "type": "string"
+        },
+        "artist": {
+          "description": "The track's artist, as its file tag reports it.",
+          "type": "string"
+        },
+        "duration_secs": {
+          "description": "The track's length in whole seconds; absent when the file reports none.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "extension": {
+          "description": "The lower-case file extension the content type is derived from.",
+          "type": "string"
+        },
+        "library": {
+          "description": "The added folder that holds the track: an absolute path, as saved.",
+          "type": "string"
+        },
+        "origin": {
+          "description": "`this_machine()` of the machine that holds the file.",
+          "type": "string"
+        },
+        "path": {
+          "description": "The track's path relative to `library`, `/`-separated.",
+          "type": "string"
+        },
+        "share": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FilesystemShare"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The share of a track another machine holds; absent when the item's own\norigin plays it from disk."
+        },
+        "title": {
+          "description": "The track's title, as its file tag reports it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "origin",
+        "library",
+        "path",
+        "title",
+        "artist",
+        "album",
+        "extension"
+      ],
+      "type": "object"
+    },
+    "FilesystemShare": {
+      "description": "The share URL the Owner that holds a file mints for a peer:\n`http://<ip>:<port>/fs/<token>`. The token is the only key its listener\nanswers to, so it is never printed.",
+      "properties": {
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "FilesystemShareRejection": {
+      "description": "Why the Owner refused a Filesystem track of a share request (design D8).\nEvery wire tag is pinned with `serde(rename)` so a Rust-side rename cannot\nmove the wire.",
+      "oneOf": [
+        {
+          "const": "ServiceDisabled",
+          "description": "The Filesystem Service is disabled on the Owner.",
+          "type": "string"
+        },
+        {
+          "const": "LibraryNotAdded",
+          "description": "The track's library is not one of the Owner's current folders.",
+          "type": "string"
+        },
+        {
+          "const": "OutsideLibrary",
+          "description": "The track's path resolves outside its library folder, or to no file.",
+          "type": "string"
+        },
+        {
+          "const": "NotAudioFile",
+          "description": "The track is not a regular file that the Owner reads as audio.",
+          "type": "string"
+        },
+        {
+          "const": "Unreadable",
+          "description": "The track cannot be opened for reading.",
+          "type": "string"
+        }
+      ]
+    },
     "ItemId": {
       "description": "Emby item identifier (movies, episodes, albums, tracks).",
       "type": "string"
@@ -1693,6 +1798,71 @@
         },
         {
           "additionalProperties": false,
+          "description": "The Owner shared every track of a `CtrlCmd::ShareFilesystemTracks`\nrequest, forwarded from `CtrlEvent::FilesystemTracksShared` (design D8\nof `add-filesystem-service`). The shares are in request order, and each\none's `Debug` form redacts its token. The request that carries `op`\npumps this answer off the link; nothing else acts on it.",
+          "properties": {
+            "FilesystemTracksShared": {
+              "properties": {
+                "op": {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "shares": {
+                  "items": {
+                    "$ref": "#/$defs/FilesystemShare"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "op",
+                "shares"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "FilesystemTracksShared"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The Owner refused one track of a share request, forwarded from\n`CtrlEvent::FilesystemShareRejected`: no token of any track of that\nrequest was kept, and the answer names the track and the rule it breaks\n(design D8 of `add-filesystem-service`).",
+          "properties": {
+            "FilesystemShareRejected": {
+              "properties": {
+                "library": {
+                  "type": "string"
+                },
+                "op": {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "reason": {
+                  "$ref": "#/$defs/FilesystemShareRejection"
+                }
+              },
+              "required": [
+                "op",
+                "library",
+                "path",
+                "reason"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "FilesystemShareRejected"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "The Owner withdrew the core request for `run` before this Client answered\nit, forwarded from `CtrlEvent::WindowVideoCoreStop` (`window-video-route`\ncapability; change `toggle-video-in-window`, review finding 4). No run\nwill connect the core the window is making, so the Client stops the\nwindow's video route rather than leaving the core and its render thread\nalive with no owner.",
           "properties": {
             "WindowVideoCoreStop": {
@@ -1995,6 +2165,19 @@
             "kind"
           ],
           "type": "object"
+        },
+        {
+          "$ref": "#/$defs/FilesystemQueueItem",
+          "properties": {
+            "kind": {
+              "const": "Filesystem",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -2161,6 +2344,11 @@
         {
           "const": "Subsonic",
           "description": "Reserved; the Subsonic Service identity only. Its setup, runtime, and\nqueue items arrive in the later tasks of `add-subsonic-service`\n(design D9).",
+          "type": "string"
+        },
+        {
+          "const": "Filesystem",
+          "description": "The Filesystem Service: a Music library read from the folders the user\nadds. It is one Service kind because it makes queue items\n(`add-filesystem-service` design D3).",
           "type": "string"
         }
       ]
@@ -2681,6 +2869,71 @@
       },
       "required": [
         "SnapclientSetupRejected"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "The Owner shared every track of `CtrlCmd::ShareFilesystemTracks`, in\nrequest order. Each `FilesystemShare` carries the URL a peer fetches the\ntrack from, and its `Debug` form redacts the token, so no log line\ncarries one (design D7, D8).",
+      "properties": {
+        "FilesystemTracksShared": {
+          "properties": {
+            "op": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "shares": {
+              "items": {
+                "$ref": "#/$defs/FilesystemShare"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "op",
+            "shares"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "FilesystemTracksShared"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "The Owner refused one track of the share request, so it kept no token of\nany track of it (design D8): the answer names the track and the rule it\nbreaks. Sent instead of `FilesystemTracksShared`.",
+      "properties": {
+        "FilesystemShareRejected": {
+          "properties": {
+            "library": {
+              "type": "string"
+            },
+            "op": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "path": {
+              "type": "string"
+            },
+            "reason": {
+              "$ref": "#/$defs/FilesystemShareRejection"
+            }
+          },
+          "required": [
+            "op",
+            "library",
+            "path",
+            "reason"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "FilesystemShareRejected"
       ],
       "type": "object"
     },

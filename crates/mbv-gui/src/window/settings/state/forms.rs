@@ -18,7 +18,7 @@ use crate::bridge::settings::{GuiSettingsCommand, SnapcastSettingsCommand};
 use super::{
     ChoiceMenu, FEED_URL_RULE, FeedFormDraft, FieldAsk, SettingsForm, SettingsState, feed_name_rule,
 };
-use crate::window::settings::service_setup::{self, FooterAction, SetupCard};
+use crate::window::settings::service_setup::{self, FooterAction, PickChoice, SetupCard};
 
 impl SettingsState {
     /// A form's text field holds the keyboard (`state.ts`'s
@@ -235,18 +235,27 @@ impl SettingsState {
         });
     }
 
-    /// Choose the row `cursor` names in the pick `field` names. Every pick is a
-    /// field of its form (change `unify-service-setup-lifecycle`, design D2, D9):
-    /// the choice writes the card's field and sends nothing, so it saves only
-    /// when the user presses the form's Save. The menu closes either way, and a
-    /// cursor past the pick's rows changes nothing.
+    /// Choose the row `cursor` names in the pick `field` names. Every pick but
+    /// the Filesystem page's Library layout is a field of its form (change
+    /// `unify-service-setup-lifecycle`, design D2, D9): the choice writes the
+    /// card's field and sends nothing, so it saves only when the user presses
+    /// the form's Save. That page carries no Save, so its layout choice is the
+    /// write (change `add-filesystem-service`, task 7.5): the row sends the
+    /// layout at once. The menu closes either way, and a cursor past the pick's
+    /// rows changes nothing.
     pub fn choose_choice(&self, field: &'static str, cursor: usize) {
         let mut ui = self.ui;
         ui.with_mut(|ui| {
             ui.choice_menu = None;
         });
-        if let Some((card, value)) = service_setup::pick_choice(field, cursor) {
-            self.edit_setup_field(card, field, None, value);
+        match service_setup::pick_choice(field, cursor) {
+            Some(PickChoice::FormField { card, value }) => {
+                self.edit_setup_field(card, field, None, value);
+            }
+            Some(PickChoice::Command(command)) => {
+                self.link.settings(command);
+            }
+            None => {}
         }
     }
 
@@ -346,7 +355,37 @@ impl SettingsState {
             SettingsForm::OpdsSetup => self.submit_setup_card(SetupCard::Opds, content),
             SettingsForm::SnapcastSetup => self.submit_setup_card(SetupCard::Snapcast, content),
             SettingsForm::Feed => self.submit_feed_form(),
+            SettingsForm::FilesystemName => self.submit_filesystem_name(content),
         }
+    }
+
+    /// Update the Filesystem page's Library name draft.
+    pub fn edit_filesystem_name(&self, name: String) {
+        let mut ui = self.ui;
+        ui.with_mut(|state| {
+            state.filesystem_name_draft = Some(name);
+        });
+    }
+
+    /// Commit the Filesystem page's Library name override to the core.
+    pub fn submit_filesystem_name(&self, content: &GuiSettingsContent) {
+        let saved = match content {
+            GuiSettingsContent::ServiceFilesystem { name, .. } => name.as_deref().unwrap_or(""),
+            _ => "",
+        };
+        let draft = self
+            .ui
+            .peek()
+            .filesystem_name_draft
+            .clone()
+            .unwrap_or_else(|| saved.to_owned());
+        self.link
+            .settings(crate::bridge::settings::GuiSettingsCommand::FilesystemName { name: draft });
+        let mut ui = self.ui;
+        ui.with_mut(|state| {
+            state.filesystem_name_draft = None;
+        });
+        self.blur_settings_field(SettingsForm::FilesystemName);
     }
 
     /// Submit one connection page's form for the keyboard's Enter: a form whose
@@ -412,7 +451,8 @@ impl SettingsState {
             | SettingsForm::AudiobookshelfSetup
             | SettingsForm::SubsonicSetup
             | SettingsForm::OpdsSetup
-            | SettingsForm::SnapcastSetup => self.blur_settings_field(form),
+            | SettingsForm::SnapcastSetup
+            | SettingsForm::FilesystemName => self.blur_settings_field(form),
             SettingsForm::Feed => {
                 let mut ui = self.ui;
                 ui.with_mut(|state| {

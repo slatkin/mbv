@@ -49,9 +49,12 @@ pub(crate) fn resume_source(item: &QueueItem) -> ResumeSource {
         }
         QueueItem::Feed(_) => ResumeSource::Local,
         // A Twitch item keeps no playback state anywhere, so it always starts
-        // from the beginning. So does a Subsonic track: it keeps no resume
-        // position (design D10, D11).
-        QueueItem::Twitch(_) | QueueItem::Subsonic(_) => ResumeSource::Beginning,
+        // from the beginning. So do a Subsonic track (design D10, D11) and a
+        // Filesystem track, which keeps no resume position either
+        // (`add-filesystem-service` design D5).
+        QueueItem::Twitch(_) | QueueItem::Subsonic(_) | QueueItem::Filesystem(_) => {
+            ResumeSource::Beginning
+        }
         QueueItem::Audiobookshelf(AudiobookshelfItem::Episode(_) | AudiobookshelfItem::Book(_)) => {
             ResumeSource::Session
         }
@@ -141,9 +144,9 @@ pub fn resume_ticks_for_replace_start(
 }
 
 /// Whether `item`'s start position is always the beginning — a Twitch stream,
-/// an audio track, a Subsonic track — so no captured position may override it:
-/// a live stream cannot seek to an elapsed time, and the others keep no
-/// position to return to.
+/// an audio track, a Subsonic track, a Filesystem track — so no captured
+/// position may override it: a live stream cannot seek to an elapsed time, and
+/// the others keep no position to return to.
 #[must_use]
 pub fn starts_from_beginning(item: &QueueItem) -> bool {
     resume_source(item) == ResumeSource::Beginning
@@ -255,12 +258,14 @@ fn server_item(item: &mut QueueItem) -> Option<&mut EmbyItem> {
     match resume_source(item) {
         ResumeSource::Server => match item {
             QueueItem::Emby(emby) => Some(emby),
-            // A Twitch item and a Subsonic track keep no playback state Emby
-            // reports, so there is no server refresh to make.
+            // A Twitch item, a Subsonic track, and a Filesystem track keep no
+            // playback state Emby reports, so there is no server refresh to
+            // make.
             QueueItem::Feed(_)
             | QueueItem::Audiobookshelf(_)
             | QueueItem::Twitch(_)
-            | QueueItem::Subsonic(_) => None,
+            | QueueItem::Subsonic(_)
+            | QueueItem::Filesystem(_) => None,
         },
         ResumeSource::Session
         | ResumeSource::Local

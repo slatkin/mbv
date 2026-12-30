@@ -14,9 +14,10 @@ use strum::IntoEnumIterator;
 pub(crate) use super::builders::{
     ABS_BOOK_ITEM_ID, ABS_EPISODE_ID, ABS_LIBRARY_ITEM_ID, ACTIVATION_TOKEN, CAST_NAME,
     CAST_RECEIVER_ID, EMBY_DEVICE_ID, EMBY_DEVICE_NAME, EMBY_ITEM_ID, EMBY_ITEM_NAME,
-    EMBY_SERIES_ID, GENERATION, POSITION_TICKS, REQUEST_ID, REVISION, WINDOW_VIDEO_RUN,
-    WINDOW_VIDEO_SOCKET_PATH, named_queue_entries, named_queue_id, named_queue_state,
-    output_devices_state, player_status, resting_queue_id, unified_queue_state,
+    EMBY_SERIES_ID, FILESYSTEM_LIBRARY, FILESYSTEM_PATH, GENERATION, POSITION_TICKS, REQUEST_ID,
+    REVISION, WINDOW_VIDEO_RUN, WINDOW_VIDEO_SOCKET_PATH, filesystem_share, named_queue_entries,
+    named_queue_id, named_queue_state, output_devices_state, player_status, resting_queue_id,
+    unified_queue_state,
 };
 use super::*;
 use player::PlayerShape;
@@ -61,6 +62,8 @@ enum EventShape {
     ServiceSetupRejected(SetupRejection),
     SnapclientSetupApplied,
     SnapclientSetupRejected(SnapRejection),
+    FilesystemTracksShared,
+    FilesystemShareRejected(ShareRejection),
     OwnerActionAccepted,
     OwnerActionRefused,
     UnifiedQueueState,
@@ -104,6 +107,9 @@ impl EventShape {
                 EventShape::SnapclientSetupRejected(_) => {
                     shapes.extend(SnapRejection::iter().map(EventShape::SnapclientSetupRejected));
                 }
+                EventShape::FilesystemShareRejected(_) => {
+                    shapes.extend(ShareRejection::iter().map(EventShape::FilesystemShareRejected));
+                }
                 EventShape::QueueOpResult(_) => {
                     shapes.extend(QueueOutcome::iter().map(EventShape::QueueOpResult));
                 }
@@ -118,6 +124,7 @@ impl EventShape {
                 | EventShape::ShutdownRejected
                 | EventShape::ServiceSetupApplied
                 | EventShape::SnapclientSetupApplied
+                | EventShape::FilesystemTracksShared
                 | EventShape::OwnerActionAccepted
                 | EventShape::OwnerActionRefused
                 | EventShape::UnifiedQueueState
@@ -158,6 +165,10 @@ impl EventShape {
             EventShape::SnapclientSetupApplied => "SnapclientSetupApplied".into(),
             EventShape::SnapclientSetupRejected(reason) => {
                 format!("SnapclientSetupRejected.{}", reason.name())
+            }
+            EventShape::FilesystemTracksShared => "FilesystemTracksShared".into(),
+            EventShape::FilesystemShareRejected(reason) => {
+                format!("FilesystemShareRejected.{}", reason.name())
             }
             EventShape::OwnerActionAccepted => "OwnerActionAccepted".into(),
             EventShape::OwnerActionRefused => "OwnerActionRefused".into(),
@@ -215,6 +226,16 @@ impl EventShape {
             }
             EventShape::SnapclientSetupRejected(reason) => CtrlEvent::SnapclientSetupRejected {
                 revision: REVISION,
+                reason: reason.build(),
+            },
+            EventShape::FilesystemTracksShared => CtrlEvent::FilesystemTracksShared {
+                op: REQUEST_ID,
+                shares: vec![filesystem_share()],
+            },
+            EventShape::FilesystemShareRejected(reason) => CtrlEvent::FilesystemShareRejected {
+                op: REQUEST_ID,
+                library: FILESYSTEM_LIBRARY.to_owned(),
+                path: FILESYSTEM_PATH.to_owned(),
                 reason: reason.build(),
             },
             EventShape::OwnerActionAccepted => CtrlEvent::OwnerActionAccepted,
@@ -284,6 +305,10 @@ fn shape_of(event: &CtrlEvent) -> EventShape {
         CtrlEvent::SnapclientSetupApplied { .. } => EventShape::SnapclientSetupApplied,
         CtrlEvent::SnapclientSetupRejected { reason, .. } => {
             EventShape::SnapclientSetupRejected(snap_rejection_of(*reason))
+        }
+        CtrlEvent::FilesystemTracksShared { .. } => EventShape::FilesystemTracksShared,
+        CtrlEvent::FilesystemShareRejected { reason, .. } => {
+            EventShape::FilesystemShareRejected(share_rejection_of(*reason))
         }
         CtrlEvent::OwnerActionAccepted => EventShape::OwnerActionAccepted,
         CtrlEvent::OwnerActionRefused { .. } => EventShape::OwnerActionRefused,
@@ -530,6 +555,55 @@ fn snap_rejection_of(reason: SnapclientSetupRejection) -> SnapRejection {
         SnapclientSetupRejection::ProgramMissing => SnapRejection::ProgramMissing,
         SnapclientSetupRejection::Unsupported => SnapRejection::Unsupported,
         SnapclientSetupRejection::StorageUnavailable => SnapRejection::StorageUnavailable,
+    }
+}
+
+/// One `FilesystemShareRejection`. Every rejection gets a
+/// `FilesystemShareRejected.<reason>` fixture row (design D8 of
+/// `add-filesystem-service`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, strum::EnumIter)]
+enum ShareRejection {
+    #[default]
+    ServiceDisabled,
+    LibraryNotAdded,
+    OutsideLibrary,
+    NotAudioFile,
+    Unreadable,
+}
+
+impl ShareRejection {
+    /// Exhaustive: a new `FilesystemShareRejection` variant fails this build
+    /// until its arm and fixture row exist.
+    fn name(self) -> &'static str {
+        match self {
+            ShareRejection::ServiceDisabled => "ServiceDisabled",
+            ShareRejection::LibraryNotAdded => "LibraryNotAdded",
+            ShareRejection::OutsideLibrary => "OutsideLibrary",
+            ShareRejection::NotAudioFile => "NotAudioFile",
+            ShareRejection::Unreadable => "Unreadable",
+        }
+    }
+
+    fn build(self) -> FilesystemShareRejection {
+        match self {
+            ShareRejection::ServiceDisabled => FilesystemShareRejection::ServiceDisabled,
+            ShareRejection::LibraryNotAdded => FilesystemShareRejection::LibraryNotAdded,
+            ShareRejection::OutsideLibrary => FilesystemShareRejection::OutsideLibrary,
+            ShareRejection::NotAudioFile => FilesystemShareRejection::NotAudioFile,
+            ShareRejection::Unreadable => FilesystemShareRejection::Unreadable,
+        }
+    }
+}
+
+/// Exhaustive rejection match over `FilesystemShareRejection` with NO wildcard
+/// arm.
+fn share_rejection_of(reason: FilesystemShareRejection) -> ShareRejection {
+    match reason {
+        FilesystemShareRejection::ServiceDisabled => ShareRejection::ServiceDisabled,
+        FilesystemShareRejection::LibraryNotAdded => ShareRejection::LibraryNotAdded,
+        FilesystemShareRejection::OutsideLibrary => ShareRejection::OutsideLibrary,
+        FilesystemShareRejection::NotAudioFile => ShareRejection::NotAudioFile,
+        FilesystemShareRejection::Unreadable => ShareRejection::Unreadable,
     }
 }
 

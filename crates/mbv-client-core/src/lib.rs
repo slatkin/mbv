@@ -67,6 +67,7 @@ pub use self::app::music::fetch::{
 /// Why a Music listing fetch failed (add-subsonic-service design D2): the
 /// Service's own error under the one result the group album fetch reports.
 pub use self::app::music::MusicFetchError;
+pub use self::app::music::filesystem::this_machine as filesystem_this_machine;
 
 pub use self::app::dispatch::library::group::{GroupMember, GroupVerb};
 /// The Music target a Client's play or enqueue addresses (add-subsonic-service

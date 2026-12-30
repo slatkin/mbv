@@ -137,6 +137,7 @@ fn replace_queue_succeeds_unconditionally() {
             owner_settings: crate::owner_settings::fixed_reader(false),
             role: crate::DaemonRole::Local,
             op: std::cell::Cell::new(None),
+            filesystem_share: None,
         },
     );
     let queue = owner.core.queue;

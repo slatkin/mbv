@@ -83,7 +83,9 @@ impl GuiCore {
     pub(super) fn open_gui_library_album(&mut self, dest: MusicDestination, album_id: String) {
         match dest.service {
             ServiceKind::Emby => self.app.fetch_album_tracks(album_id),
-            ServiceKind::Subsonic | ServiceKind::Audiobookshelf => {
+            // A Subsonic and a Filesystem album's tracklist comes from the
+            // destination's own album loader, which reads the Service's folder.
+            ServiceKind::Subsonic | ServiceKind::Audiobookshelf | ServiceKind::Filesystem => {
                 load_music_album_tracks(&mut self.app, dest, vec![album_id]);
             }
         }

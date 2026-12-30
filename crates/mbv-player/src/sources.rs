@@ -9,9 +9,13 @@ use mbv_audiobookshelf::{
 };
 use mbv_config::{AudiobookshelfSetup, SubsonicSetup};
 use mbv_core::service_runtime::SetupGeneration;
-use mbv_queue::{AudiobookshelfBookQueueItem, AudiobookshelfQueueItem, MpvUrlSource};
+use mbv_filesystem::PlayTarget;
+use mbv_queue::{
+    AudiobookshelfBookQueueItem, AudiobookshelfQueueItem, FilesystemQueueItem, MpvUrlSource,
+};
 use mbv_queue::{AudiobookshelfItem, QueueItem, SubsonicQueueItem};
 use mbv_subsonic::SubsonicAuth;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -202,16 +206,22 @@ pub(crate) struct ServiceContexts {
     /// a slot the run prepares afterwards (add-subsonic-service review). The
     /// run is synchronous: read it at slot-preparation time and drop the guard.
     pub(crate) subsonic: Arc<Mutex<Option<SubsonicPlayerContext>>>,
+    /// The Filesystem folders a local file plays from, shared by `Arc` so the
+    /// Owner's folder list, when it changes, reaches the next track the run
+    /// prepares (PR 1174 review). Read it at preparation time.
+    pub(crate) filesystem_folders: Arc<Mutex<Vec<PathBuf>>>,
 }
 
 impl ServiceContexts {
     pub(crate) const fn new(
         audiobookshelf: Arc<Mutex<Option<AudiobookshelfPlayerContext>>>,
         subsonic: Arc<Mutex<Option<SubsonicPlayerContext>>>,
+        filesystem_folders: Arc<Mutex<Vec<PathBuf>>>,
     ) -> Self {
         Self {
             audiobookshelf,
             subsonic,
+            filesystem_folders,
         }
     }
 }
@@ -354,6 +364,50 @@ pub(super) fn prepare_source(
         QueueItem::Subsonic(track) => {
             prepare_subsonic_source(item, track, contexts.subsonic.lock().unwrap().as_ref())
         }
+        // A Filesystem track plays the file at its path on the machine that
+        // holds it, and the share URL it carries elsewhere (design D6).
+        QueueItem::Filesystem(track) => prepare_filesystem_source(item, track, contexts),
+    }
+}
+
+/// A Filesystem track's source: the file on this machine, or the share the
+/// machine that holds it serves. A target that resolves to neither is a load
+/// failure that names the track, so the caller's failed-load report names what
+/// could not be fetched (design D6). The folders are read now, so a folder the
+/// Owner removed since the run started plays no local file (PR 1174 review).
+fn prepare_filesystem_source(
+    item: &QueueItem,
+    track: &FilesystemQueueItem,
+    contexts: &ServiceContexts,
+) -> Result<PreparedSource, AudiobookshelfError> {
+    let this_machine = mbv_filesystem::this_machine();
+    let folders = contexts.filesystem_folders.lock().unwrap().clone();
+    match mbv_filesystem::play_target(track, &this_machine, &folders) {
+        Some(PlayTarget::File(path)) => Ok(PreparedSource {
+            url: path.to_string_lossy().into_owned(),
+            mpv_options: Vec::new(),
+            start_seconds: resume_start_pos(item),
+            book_extra_sources: Vec::new(),
+            merged_timeline: false,
+            lifecycle: None,
+            // A local path carries no credential.
+            credential_in_url: false,
+        }),
+        // A share URL carries its token, and mpv names the URL it fails to open
+        // in its log lines, so this source's log lines are dropped.
+        Some(PlayTarget::Url(share)) => Ok(PreparedSource {
+            url: share.url,
+            mpv_options: Vec::new(),
+            start_seconds: resume_start_pos(item),
+            book_extra_sources: Vec::new(),
+            merged_timeline: false,
+            lifecycle: None,
+            credential_in_url: true,
+        }),
+        None => Err(AudiobookshelfError::from_message(
+            AudiobookshelfFailureClass::Unavailable,
+            format!("the Filesystem track {} is not playable here", track.title),
+        )),
     }
 }
 
@@ -566,6 +620,7 @@ mod tests {
         let contexts = ServiceContexts::new(
             Arc::new(Mutex::new(None)),
             Arc::new(Mutex::new(Some(subsonic_context()))),
+            Arc::new(Mutex::new(Vec::new())),
         );
         prepare_source(&track(), "", "", &contexts)
             .expect("a track prepares from the owner's setup")
@@ -616,7 +671,11 @@ mod tests {
     /// text.
     #[test]
     fn subsonic_track_without_context_fails_naming_subsonic() {
-        let contexts = ServiceContexts::new(Arc::new(Mutex::new(None)), Arc::new(Mutex::new(None)));
+        let contexts = ServiceContexts::new(
+            Arc::new(Mutex::new(None)),
+            Arc::new(Mutex::new(None)),
+            Arc::new(Mutex::new(Vec::new())),
+        );
         let Err(error) = prepare_source(&track(), "", "", &contexts) else {
             panic!("a track without a Subsonic context fails");
         };
@@ -628,5 +687,62 @@ mod tests {
         let rendered = format!("{:?}", subsonic_context());
         assert!(rendered.contains("SubsonicPlayerContext"));
         assert!(!rendered.contains("subsonic-secret-credential"));
+    }
+
+    /// One Filesystem track: it says another machine holds its file, so no test
+    /// reads this host's disk, and carries a share when `share` is set.
+    fn filesystem_track(share: Option<&str>) -> QueueItem {
+        QueueItem::Filesystem(Box::new(FilesystemQueueItem {
+            origin: "machine-1".into(),
+            library: "/music".into(),
+            path: "Album/01 - Track.flac".into(),
+            title: "01 - Track".into(),
+            artist: "Artist".into(),
+            album: "Album".into(),
+            duration_secs: Some(200),
+            extension: "flac".into(),
+            share: share.map(|url| mbv_queue::FilesystemShare { url: url.into() }),
+        }))
+    }
+
+    fn no_contexts() -> ServiceContexts {
+        ServiceContexts::new(
+            Arc::new(Mutex::new(None)),
+            Arc::new(Mutex::new(None)),
+            Arc::new(Mutex::new(Vec::new())),
+        )
+    }
+
+    /// Contract: spec `filesystem-playback` *A failed fetch of a shared track is
+    /// reported* — a track with neither a file here nor a share is a load
+    /// failure that names the track, so the failed-load report names what could
+    /// not be fetched (design D6).
+    #[test]
+    fn a_filesystem_track_with_no_play_target_fails_naming_the_track() {
+        let Err(error) = prepare_source(&filesystem_track(None), "", "", &no_contexts()) else {
+            panic!("a track with neither a file nor a share fails");
+        };
+        assert_eq!(
+            error.to_string(),
+            "the Filesystem track 01 - Track is not playable here"
+        );
+    }
+
+    /// Contract: spec `filesystem-playback` *An owner plays the file on its
+    /// machine and the share elsewhere* — a shared track plays its share URL
+    /// from its beginning, and its token stays out of the mpv log lines
+    /// (design D6).
+    #[test]
+    fn a_shared_filesystem_track_plays_its_url_and_suppresses_mpv_log_lines() {
+        let prepared = prepare_source(
+            &filesystem_track(Some("http://192.168.1.5:41234/fs/0a1b2c3d4e5f6071")),
+            "",
+            "",
+            &no_contexts(),
+        )
+        .expect("a shared track prepares from its share");
+        assert_eq!(prepared.url, "http://192.168.1.5:41234/fs/0a1b2c3d4e5f6071");
+        assert_eq!(prepared.start_seconds, 0.0);
+        assert!(prepared.has_sensitive_source());
     }
 }

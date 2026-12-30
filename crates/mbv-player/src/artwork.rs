@@ -76,7 +76,10 @@ impl PlayerArtworkHandle {
             QueueItem::Emby(emby) => self.fetch_emby(emby),
             QueueItem::Audiobookshelf(abs) => self.fetch_audiobookshelf(abs),
             QueueItem::Subsonic(track) => self.fetch_subsonic(track),
-            QueueItem::Feed(_) | QueueItem::Twitch(_) => None,
+            // A Filesystem track's art is read from the disk of the machine
+            // that holds it, by the Client's own album cover rule
+            // (`add-filesystem-service` design D4), never by an owner.
+            QueueItem::Feed(_) | QueueItem::Twitch(_) | QueueItem::Filesystem(_) => None,
         }?;
         mbv_config::write_image_disk_cache(&cache_key, &bytes);
         Some(bytes)
@@ -107,7 +110,7 @@ impl PlayerArtworkHandle {
                 let context = self.subsonic.lock().ok()?.clone()?;
                 subsonic_stage_cache_key(&context, track)
             }
-            QueueItem::Feed(_) | QueueItem::Twitch(_) => None,
+            QueueItem::Feed(_) | QueueItem::Twitch(_) | QueueItem::Filesystem(_) => None,
         }
     }
 

@@ -101,6 +101,7 @@ impl RouteHarness {
                 owner_settings: crate::owner_settings::fixed_reader(false),
                 role: self.role,
                 op: std::cell::Cell::new(None),
+                filesystem_share: None,
             },
         );
     }

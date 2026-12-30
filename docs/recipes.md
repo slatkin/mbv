@@ -64,8 +64,9 @@ or for a new field on an existing message.
 7. **Packaged `mbvd` parity.** `mbvd` runs the `mbv-daemon` library, so step 5
    covers its Owner path. `crates/mbvd` decodes and reconciles the Emby
    Service setup (`mbvd --connect emby`), so a new Emby shape adds a site
-   there. Audiobookshelf and Subsonic have no decode or reconcile site in
-   `crates/mbvd`, so a new shape of those kinds adds no site there.
+   there. Audiobookshelf, Subsonic, and Filesystem have no decode or reconcile
+   site in `crates/mbvd`, so a new shape of those kinds adds no site there.
+   Packaged `mbvd` refuses an applied Filesystem setup and shares no track.
    *Proof:* `cargo nextest run -p mbvd`.
 8. **Fixtures.** Add or update the fixture for the new shape in
    `protocol/ctrl/` (the current version directory, `protocol/ctrl/v10/`), and
@@ -141,9 +142,12 @@ resolve Service playback), and
 [invariant 06](invariants/06-queue-progress-application-sites.md) first.
 
 1. **Probe the API.** Confirm the endpoints and response shapes before the
-   design (`AGENTS.md`, *Start here*).
+   design (`AGENTS.md`, *Start here*). The Filesystem Service has no remote API:
+   its content is the folders on this machine, so read the layout on disk.
 2. **Provider client.** Add the fetch, play, and progress calls in the
-   provider crate (`crates/mbv-audiobookshelf/` or `crates/mbv-emby/`).
+   provider crate (`crates/mbv-audiobookshelf/` or `crates/mbv-emby/`). A Service
+   with no server reads this machine's disk instead (`crates/mbv-filesystem/`),
+   and it adds no fetch, play, or progress call.
    *Proof:* a hermetic test in that crate's `tests/` binary.
 3. **Queue identity.** Add the kind to `QueueItemKind` and `QueueItem` in
    `crates/mbv-queue/src/items.rs`. Give it a content identity and a

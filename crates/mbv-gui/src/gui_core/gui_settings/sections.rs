@@ -69,6 +69,7 @@ impl GuiCore {
             GuiSettingsSection::ServiceEmby
             | GuiSettingsSection::ServiceAudiobookshelf
             | GuiSettingsSection::ServiceSubsonic
+            | GuiSettingsSection::ServiceFilesystem
             | GuiSettingsSection::ServiceOpds
             | GuiSettingsSection::ServiceFeeds
             | GuiSettingsSection::Services

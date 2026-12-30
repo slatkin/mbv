@@ -38,6 +38,17 @@ pub(super) fn settle(
         return FindStep::Failed("Item does not belong to Music".into());
     };
     let member = MusicDestination { service, lib_idx };
+    if dest.service == ServiceKind::Filesystem
+        && core.gui.filesystem_view_mode(dest)
+            == crate::gui_core::gui_library::filesystem_folders::FilesystemViewMode::Folders
+    {
+        return crate::gui_core::gui_library::filesystem_folders::settle_find(
+            core,
+            dest,
+            member,
+            track_id.as_deref(),
+        );
+    }
     let projection = core.gui_music_projection(dest);
 
     if let Some(aid) = album_id {
@@ -95,9 +106,11 @@ fn unlanded_catalog(core: &GuiCore, dest: MusicDestination) -> Option<FindStep> 
                 .then_some(FindStep::Waiting)
         }
         // The Audiobookshelf Service holds books and podcasts, never a Music
-        // library, so it has no catalog to wait for.
+        // library, so it has no catalog to wait for. A Filesystem destination's
+        // catalog is its folder's group read, exactly as a Subsonic folder's is
+        // its `getIndexes` listing (change `add-filesystem-service`, task 8.7).
         ServiceKind::Audiobookshelf => None,
-        ServiceKind::Subsonic => {
+        ServiceKind::Subsonic | ServiceKind::Filesystem => {
             let library = dest.library_ref(&core.app)?;
             if core.app.music_groups_landed(&library) {
                 return None;

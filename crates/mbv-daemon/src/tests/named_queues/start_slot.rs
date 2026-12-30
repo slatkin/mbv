@@ -23,6 +23,7 @@ fn projected_start_slot(owner: &DaemonPlayerOwner, shared_queue: &SharedQueueSta
             abs_book: true,
             twitch: true,
             subsonic: SubsonicQueueTransport::Supported,
+            filesystem: FilesystemQueueTransport::Supported,
         },
     ) else {
         panic!("expected UnifiedQueueState");
@@ -161,6 +162,7 @@ fn a_play_with_no_items_starts_the_start_slot() {
             owner_settings: crate::owner_settings::fixed_reader(false),
             role: crate::DaemonRole::Local,
             op: std::cell::Cell::new(None),
+            filesystem_share: None,
         },
     );
 

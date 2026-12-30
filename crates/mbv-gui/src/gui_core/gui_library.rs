@@ -25,6 +25,7 @@ mod entry_list;
 mod favourites;
 mod feeds;
 mod feeds_projection;
+pub(crate) mod filesystem_folders;
 pub(crate) mod find;
 mod group;
 mod hero_facts;
@@ -60,6 +61,8 @@ pub(crate) mod shows_open_loads;
 pub(crate) mod shows_projection;
 pub(crate) mod store;
 mod summary;
+#[cfg(test)]
+pub(crate) use self::aggregate::filesystem_destinations;
 #[cfg(test)]
 pub(crate) use self::aggregate::sync_destination_members;
 #[cfg(test)]

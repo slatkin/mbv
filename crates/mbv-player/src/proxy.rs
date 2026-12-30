@@ -42,6 +42,15 @@ impl PlayerProxy {
         self.remote.admits_service(mbv_queue::ServiceKind::Subsonic)
     }
 
+    /// Whether the attached Owner accepts Filesystem queue items (change
+    /// `add-filesystem-service`, design D3): the Client sends it no Filesystem
+    /// item when it did not negotiate that Service's transport.
+    #[must_use]
+    pub fn can_admit_filesystem(&self) -> bool {
+        self.remote
+            .admits_service(mbv_queue::ServiceKind::Filesystem)
+    }
+
     #[must_use]
     pub fn owner_is_audio_only(&self) -> bool {
         self.remote.supports_audio_only()

@@ -45,13 +45,15 @@ impl App {
     /// Home + one tab per library (no Queue tab -- the queue is the
     /// always-visible left column, not a tab). The Subsonic Music folders take
     /// the positions after the Audiobookshelf libraries, as the strip order
-    /// states (change `add-subsonic-service`, design D13), and the trailing
-    /// tabs — the OPDS Books catalog, then Feeds — follow them (change
-    /// `add-opds-ebook-reader`, design D4).
+    /// states (change `add-subsonic-service`, design D13); the readable
+    /// Filesystem folders follow them (change `add-filesystem-service`, design
+    /// D4), and the trailing tabs — the OPDS Books catalog, then Feeds — follow
+    /// those (change `add-opds-ebook-reader`, design D4).
     pub fn tab_count(&self) -> usize {
         1 + self.libs.len()
             + self.audiobookshelf_libraries.len()
             + self.subsonic_runtime.folders.len()
+            + self.filesystem_music_folder_count()
             + self.tab_tail().len()
     }
 

@@ -8,8 +8,8 @@
 
 use mbv_emby_model::{EmbyItem, TICKS_PER_SECOND};
 use mbv_queue::{
-    AudiobookshelfBookQueueItem, AudiobookshelfItem, AudiobookshelfQueueItem, FeedEntry, QueueItem,
-    SubsonicQueueItem,
+    AudiobookshelfBookQueueItem, AudiobookshelfItem, AudiobookshelfQueueItem, FeedEntry,
+    FilesystemQueueItem, QueueItem, SubsonicQueueItem,
 };
 use mbv_ui_model::home_latest::emby_date_added_secs;
 use mbv_ui_model::library_hero::{seasons_label, series_years_range};
@@ -224,7 +224,22 @@ pub fn hero_facts_queue(item: &QueueItem) -> GuiHeroFacts {
         QueueItem::Feed(entry) => hero_facts_feed(entry),
         QueueItem::Twitch(_) => GuiHeroFacts::default(),
         QueueItem::Subsonic(item) => hero_facts_subsonic(item),
+        QueueItem::Filesystem(item) => hero_facts_filesystem(item),
     }
+}
+
+/// A Filesystem track's facts (`add-filesystem-service` design D5): the duration
+/// pill, present only when the file reported a length. The item carries whole
+/// seconds, where a Subsonic track reports its length in ticks.
+#[must_use]
+fn hero_facts_filesystem(item: &FilesystemQueueItem) -> GuiHeroFacts {
+    let mut facts = GuiHeroFacts::default();
+    if let Some(seconds) = item.duration().filter(|seconds| *seconds > 0) {
+        facts
+            .pills
+            .push(duration_pill(i64::try_from(seconds).unwrap_or(i64::MAX)));
+    }
+    facts
 }
 
 /// A Subsonic track's facts (add-subsonic-service design D10): the duration

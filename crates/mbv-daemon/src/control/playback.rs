@@ -362,6 +362,7 @@ fn play_from_start_slot(
             merged_tx: ctx.merged_tx,
             audiobookshelf: ctx.audiobookshelf,
             subsonic: ctx.subsonic,
+            filesystem_share: ctx.filesystem_share.as_deref_mut(),
         },
         super::super::core::JumpOrigin::Ctrl(ctx.client_id),
         mbv_player::transition::Transition::new(request_id, generation, target),
@@ -455,6 +456,7 @@ fn step_to_neighbor_slot(
                 merged_tx: ctx.merged_tx,
                 audiobookshelf: ctx.audiobookshelf,
                 subsonic: ctx.subsonic,
+                filesystem_share: ctx.filesystem_share.as_deref_mut(),
             },
             super::super::core::JumpOrigin::Ctrl(ctx.client_id),
             mbv_player::transition::Transition::with_cause(

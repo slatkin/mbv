@@ -93,7 +93,12 @@ impl App {
             // this arm only keeps the match exhaustive for direct dispatch. The
             // TUI never advertises `pinned-window`, so it never receives it.
             | PlayerEvent::TogglePinnedWindow
-            | PlayerEvent::SetPinnedWindow { .. } => PlayerEventFlow::Proceed,
+            | PlayerEvent::SetPinnedWindow { .. }
+            // A share answer belongs to the request that asked for it: the share
+            // pump reads it off the link receiver (design D10 of
+            // `add-filesystem-service`), so one reaching this drain missed its wait.
+            | PlayerEvent::FilesystemTracksShared { .. }
+            | PlayerEvent::FilesystemShareRejected { .. } => PlayerEventFlow::Proceed,
             PlayerEvent::NextUpPlay => {
                 self.handle_next_up_play();
                 PlayerEventFlow::Proceed
@@ -137,14 +142,10 @@ impl App {
                 self.handle_daemon_shutdown_announced(false);
                 PlayerEventFlow::Proceed
             }
-            PlayerEvent::AudiobookshelfProgress(ev) => {
-                self.handle_audiobookshelf_progress(&ev);
-                PlayerEventFlow::Proceed
-            }
-            PlayerEvent::AudiobookshelfBookProgress(ev) => {
-                self.handle_audiobookshelf_book_progress(&ev);
-                PlayerEventFlow::Proceed
-            }
+            // Redacted Audiobookshelf progress, either shape: the progress
+            // dispatch owns it (`progress.rs`).
+            ev @ (PlayerEvent::AudiobookshelfProgress(_)
+            | PlayerEvent::AudiobookshelfBookProgress(_)) => self.handle_progress_event(ev),
             PlayerEvent::PlaybackOutput(state) => self.apply_playback_output(state),
             PlayerEvent::OutputDevices(state) => self.apply_output_devices(state),
             PlayerEvent::NamedQueue(event) => {

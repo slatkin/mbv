@@ -2,11 +2,11 @@
 //! intents, client disconnects, and graceful shutdown.
 
 use super::super::{
-    CtrlClientId, CtrlContext, CtrlSender, DaemonLoop, DaemonOwnerContext, DaemonRole,
-    audio_only_rejection, handle_ctrl_for_role, install_daemon_audiobookshelf_context,
+    CtrlClientId, CtrlContext, CtrlSender, CtrlTransport, DaemonLoop, DaemonOwnerContext,
+    DaemonRole, audio_only_rejection, handle_ctrl_for_role, install_daemon_audiobookshelf_context,
     install_daemon_subsonic_context, owner_admin_transport_allowed, play_resolved_items,
-    reconcile_packaged_audiobookshelf, reconcile_packaged_emby, reconcile_packaged_subsonic,
-    reset_slot_jumps, send_to,
+    reconcile_filesystem_share, reconcile_packaged_audiobookshelf, reconcile_packaged_emby,
+    reconcile_packaged_subsonic, reset_slot_jumps, send_to,
 };
 use super::EventOutcome;
 use crate::control::intent_span;
@@ -57,6 +57,13 @@ impl DaemonLoop {
             if from_local && let Some(follow) = &self.follow_remote {
                 follow(endpoint);
             }
+            return EventOutcome::CONTINUE;
+        }
+        if let CtrlCmd::ShareFilesystemTracks { op, addr, tracks } = cmd {
+            // The share registry lives on the loop, so the answer is built
+            // here; a share is a canonical-path check, a stat, and at most one
+            // bind, so it is fast enough for the loop (design D7, D8).
+            self.share_filesystem_tracks(op, addr, &tracks, client_id, reply_tx);
             return EventOutcome::CONTINUE;
         }
         if let CtrlCmd::RunOwnerAction(action) = cmd {
@@ -162,6 +169,7 @@ impl DaemonLoop {
             ctrl_clients: &self.ctrl_clients,
             audiobookshelf: self.audiobookshelf_runtime.as_ref(),
             subsonic: self.subsonic_runtime.as_ref(),
+            filesystem_share: self.filesystem_share.as_mut(),
             snapclient: self.snapclient.as_deref(),
             merged_tx: &self.merged_tx,
             owner_settings: Arc::clone(&self.owner_settings),
@@ -171,7 +179,7 @@ impl DaemonLoop {
     }
 
     /// `CtrlCmd::ApplyServiceSetup`: the packaged role refuses the
-    /// Audiobookshelf and Subsonic kinds, and both roles apply the
+    /// Audiobookshelf, Subsonic, and Filesystem kinds, and both roles apply the
     /// service-setup reconcile of the kind they host inline and answer the
     /// requesting Client; an applied Audiobookshelf setup also reinstalls the
     /// daemon's resolve context.
@@ -182,18 +190,7 @@ impl DaemonLoop {
         client_id: CtrlClientId,
         reply_tx: &CtrlSender,
     ) -> EventOutcome {
-        if self.role == DaemonRole::Packaged
-            && matches!(
-                kind,
-                mbv_queue::ServiceKind::Audiobookshelf | mbv_queue::ServiceKind::Subsonic
-            )
-        {
-            // A packaged owner has no stored Audiobookshelf or Subsonic setup:
-            // those Service credentials arrive as Queue credentials, so this
-            // command reads no storage for them and is refused on every
-            // transport (design D3). Its Emby setup is its own, stored by
-            // `mbvd --connect emby`, so that kind reconciles below like the
-            // Local role's.
+        if self.role == DaemonRole::Packaged && packaged_setup_unsupported(kind) {
             send_to(
                 reply_tx,
                 &CtrlEvent::ServiceSetupRejected {
@@ -224,6 +221,7 @@ impl DaemonLoop {
                         merged_tx: &self.merged_tx,
                         audiobookshelf: self.audiobookshelf_runtime.as_ref(),
                         subsonic: self.subsonic_runtime.as_ref(),
+                        filesystem_share: self.filesystem_share.as_mut(),
                     },
                 ),
                 mbv_queue::ServiceKind::Audiobookshelf => reconcile_packaged_audiobookshelf(
@@ -242,6 +240,7 @@ impl DaemonLoop {
                         merged_tx: &self.merged_tx,
                         audiobookshelf: None,
                         subsonic: self.subsonic_runtime.as_ref(),
+                        filesystem_share: self.filesystem_share.as_mut(),
                     },
                 ),
                 // The context gates Subsonic item admission only; the
@@ -263,8 +262,16 @@ impl DaemonLoop {
                         merged_tx: &self.merged_tx,
                         audiobookshelf: self.audiobookshelf_runtime.as_ref(),
                         subsonic: None,
+                        filesystem_share: self.filesystem_share.as_mut(),
                     },
                 ),
+                // The Filesystem setup reaches the Owner's share registry
+                // (design D8): the reread folders and enabled flag replace the
+                // ones the registry started with.
+                mbv_queue::ServiceKind::Filesystem => match &mut self.filesystem_share {
+                    Some(registry) => reconcile_filesystem_share(revision, registry, &self.player),
+                    None => Err(mbv_ctrl::ServiceSetupRejection::UnsupportedService),
+                },
             }
         } else {
             Err(mbv_ctrl::ServiceSetupRejection::TransitionRejected)
@@ -299,6 +306,62 @@ impl DaemonLoop {
         }
         EventOutcome::CONTINUE
     }
+    /// `CtrlCmd::ShareFilesystemTracks`: share every named track, or none
+    /// (design D8). Only the per-user Owner, on its Unix socket, holds a
+    /// registry, so any other sender is refused and binds no listener. A
+    /// refused track answers the request and keeps no token of it; a listener
+    /// that cannot bind has no dedicated answer, so it is an owner-computed
+    /// `CommandRejected`, whose text names the address and no token.
+    fn share_filesystem_tracks(
+        &mut self,
+        op: u64,
+        addr: std::net::IpAddr,
+        tracks: &[mbv_ctrl::FilesystemTrackRef],
+        client_id: CtrlClientId,
+        reply_tx: &CtrlSender,
+    ) {
+        let transport = self.ctrl_clients.lock().unwrap().transport(client_id);
+        let Some(registry) = self
+            .filesystem_share
+            .as_mut()
+            .filter(|_| transport == Some(CtrlTransport::Local))
+        else {
+            tracing::warn!(name: "daemon.filesystem_share.refused", target: "filesystem", tracks = tracks.len(), "refused a Filesystem share request: this connection cannot share");
+            send_to(
+                reply_tx,
+                &CtrlEvent::CommandRejected(
+                    "Filesystem shares are served only on this machine's Owner socket".to_string(),
+                ),
+            );
+            return;
+        };
+        match registry.share(tracks, addr) {
+            Ok(shares) => {
+                send_to(reply_tx, &CtrlEvent::FilesystemTracksShared { op, shares });
+            }
+            Err(crate::ShareError::Refused(refusal)) => {
+                send_to(
+                    reply_tx,
+                    &CtrlEvent::FilesystemShareRejected {
+                        op,
+                        library: refusal.library,
+                        path: refusal.path,
+                        reason: refusal.reason,
+                    },
+                );
+            }
+            Err(crate::ShareError::ListenerUnavailable(error)) => {
+                tracing::warn!(name: "daemon.filesystem_share.listen_failed", target: "filesystem", addr = %addr, error = %error, "no share listener could bind on the requested address");
+                send_to(
+                    reply_tx,
+                    &CtrlEvent::CommandRejected(format!(
+                        "no Filesystem share listener could bind on {addr}"
+                    )),
+                );
+            }
+        }
+    }
+
     pub(super) fn handle_playback_resolved(
         &mut self,
         start_idx: usize,
@@ -399,6 +462,7 @@ impl DaemonLoop {
                     merged_tx: &self.merged_tx,
                     audiobookshelf: self.audiobookshelf_runtime.as_ref(),
                     subsonic: self.subsonic_runtime.as_ref(),
+                    filesystem_share: self.filesystem_share.as_mut(),
                 },
                 fetched_items,
                 start_idx,
@@ -487,4 +551,18 @@ impl DaemonLoop {
             tracing::error!(name: "daemon.named_queues_persist.failed", target: "queue", error = %error, "failed to persist the Named queues on shutdown");
         }
     }
+}
+
+/// Whether a packaged owner has no stored setup of `kind`, so it rejects that
+/// kind's `ApplyServiceSetup` on every transport with `UnsupportedService`
+/// (design D3, D8): its Audiobookshelf and Subsonic credentials arrive as Queue
+/// credentials, and a Filesystem track is served by the Owner that holds the
+/// file. Its Emby setup is its own, stored by `mbvd --connect emby`.
+fn packaged_setup_unsupported(kind: mbv_queue::ServiceKind) -> bool {
+    matches!(
+        kind,
+        mbv_queue::ServiceKind::Audiobookshelf
+            | mbv_queue::ServiceKind::Subsonic
+            | mbv_queue::ServiceKind::Filesystem
+    )
 }

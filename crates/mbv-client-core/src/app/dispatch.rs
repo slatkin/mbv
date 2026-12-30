@@ -6,6 +6,7 @@ pub(in crate::app) mod cast;
 pub(in crate::app) mod consume_quit;
 pub(in crate::app) mod context_menu;
 pub(in crate::app) mod feeds;
+pub(in crate::app) mod filesystem;
 pub(in crate::app) mod home;
 pub mod library;
 pub(in crate::app) mod library_routes;

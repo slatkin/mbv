@@ -394,6 +394,9 @@ fn section_glyph(section: GuiSettingsSection, paint: GlyphPaint, class: &'static
         GuiSettingsSection::ServiceSubsonic => {
             rsx! { AudioLines { size, stroke_width: stroke, class } }
         }
+        GuiSettingsSection::ServiceFilesystem => {
+            rsx! { Folder { size, stroke_width: stroke, class } }
+        }
         GuiSettingsSection::ServiceOpds => {
             rsx! { BookOpen { size, stroke_width: stroke, class } }
         }

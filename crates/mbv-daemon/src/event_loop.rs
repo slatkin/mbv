@@ -79,6 +79,11 @@ pub(crate) struct DaemonLoop {
     /// (add-subsonic-service design D10). `None` until a setup is stored, and
     /// the `subsonic-queue` capability stays advertised meanwhile.
     pub(super) subsonic_runtime: Option<SubsonicOwnerContext>,
+    /// The Local role's share registry, which answers the Filesystem share
+    /// command and the applied Filesystem setup (change
+    /// `add-filesystem-service`, design D7, D8). The packaged role holds none,
+    /// so packaged `mbvd` has no code path that can share.
+    pub(super) filesystem_share: Option<crate::ShareRegistry>,
     pub(super) merged_tx: mpsc::Sender<DaemonEvent>,
     pub(super) ws_send_tx: Option<mbv_ws::WsSender>,
     pub(super) direct_commands: Vec<String>,

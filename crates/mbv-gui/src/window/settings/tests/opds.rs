@@ -63,13 +63,13 @@ fn entry_ids(content: &GuiSettingsContent) -> Vec<String> {
 }
 
 /// Contract (spec `gui-settings-screen` *The sidebar groups the Service pages
-/// under Services*; change `add-opds-ebook-reader`, design D3): the sidebar
-/// lists the OPDS page directly after Subsonic and before Feeds, under the
-/// Services header. The frame's `sections` is the one list the sidebar paints,
-/// and it comes from the core's `shown_sections`, so this is the order the user
-/// sees.
+/// under Services*; change `add-opds-ebook-reader`, design D3; change
+/// `add-filesystem-service`, task 7.5): the sidebar lists the OPDS page
+/// directly after Filesystem and before Feeds, under the Services header. The
+/// frame's `sections` is the one list the sidebar paints, and it comes from the
+/// core's `shown_sections`, so this is the order the user sees.
 #[test]
-fn the_sidebar_lists_opds_after_subsonic_and_before_feeds() {
+fn the_sidebar_lists_opds_after_filesystem_and_before_feeds() {
     let sections: Vec<GuiSettingsSection> = crate::gui_core::GuiSettingsSection::shown_sections()
         .into_iter()
         .map(GuiSettingsSection::from)
@@ -89,9 +89,14 @@ fn the_sidebar_lists_opds_after_subsonic_and_before_feeds() {
     };
 
     assert_eq!(
+        position(GuiSettingsSection::ServiceSubsonic),
+        position(GuiSettingsSection::ServiceFilesystem) - 1,
+        "the Filesystem page follows Subsonic"
+    );
+    assert_eq!(
         position(GuiSettingsSection::ServiceOpds),
-        position(GuiSettingsSection::ServiceSubsonic) + 1,
-        "the OPDS page follows Subsonic"
+        position(GuiSettingsSection::ServiceFilesystem) + 1,
+        "the OPDS page follows Filesystem"
     );
     assert_eq!(
         position(GuiSettingsSection::ServiceFeeds),

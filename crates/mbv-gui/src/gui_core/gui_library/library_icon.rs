@@ -254,7 +254,10 @@ impl GuiLibraryIcon {
                 ServiceKind::Emby => Some(Self::from_collection_type(
                     app.emby_library_collection_type(dest.lib_idx),
                 )),
-                ServiceKind::Subsonic => Some(Self::Music),
+                // A Subsonic music folder and a Filesystem folder both name a
+                // Music library (`add-filesystem-service` D4), so both paint the
+                // music icon.
+                ServiceKind::Subsonic | ServiceKind::Filesystem => Some(Self::Music),
                 ServiceKind::Audiobookshelf => None,
             },
         }

@@ -80,10 +80,36 @@ pub(in crate::app) fn fetch_image_bytes(
         // The request's `item_id` is the resolved cover URL (design D4): the
         // feed already made it absolute against the entry's own URL.
         ImageSource::Opds => fetch_opds_image(&cache_key, opds_client, &item_id),
+        // Both Filesystem arms read the disk on this worker, never on the core
+        // thread (`add-filesystem-service`, design D4).
+        ImageSource::File { path } => fetch_filesystem_file(&path),
+        ImageSource::EmbeddedPicture { track } => fetch_filesystem_picture(&track),
         ImageSource::Emby => fetch_emby_image(
             &cache_key, &item_id, &series_id, &types, &rendition, emby_url, token,
         ),
     }
+}
+
+/// An album folder's cover image (change `add-filesystem-service`, design D4):
+/// the file's own bytes, read whole, so the shared decode and resize path
+/// settles the size the rendition asks for. No disk cache: its key is not
+/// unique per path, and a replaced file must show its new bytes.
+fn fetch_filesystem_file(path: &str) -> FetchedBytes {
+    let Ok(bytes) = std::fs::read(path) else {
+        return FetchedBytes::Missing;
+    };
+    FetchedBytes::Bytes(bytes)
+}
+
+/// The picture embedded in a track's tags (change `add-filesystem-service`,
+/// design D4): `mbv-filesystem` takes the `CoverFront` picture first and the
+/// first picture otherwise, so this loader never picks one itself. No disk
+/// cache, for the same reason as `fetch_filesystem_file`.
+fn fetch_filesystem_picture(track: &str) -> FetchedBytes {
+    let Some(bytes) = mbv_filesystem::embedded_picture(std::path::Path::new(track)) else {
+        return FetchedBytes::Missing;
+    };
+    FetchedBytes::Bytes(bytes)
 }
 
 /// An OPDS cover is the feed's own `cover_href`, fetched with the committed

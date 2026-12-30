@@ -78,5 +78,6 @@ pub(in crate::app) fn item_kind(item: &QueueItem) -> &str {
         QueueItem::Feed(_) => "Feed",
         QueueItem::Twitch(_) => "Twitch",
         QueueItem::Subsonic(_) => "Subsonic",
+        QueueItem::Filesystem(_) => "Filesystem",
     }
 }

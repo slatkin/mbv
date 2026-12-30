@@ -585,8 +585,10 @@ impl App {
             }
             // A Twitch row offers the generic queue actions only: played
             // state is a Service concept it does not carry (design D8). A
-            // Subsonic track carries no played state either (design D10).
-            QueueItem::Twitch(_) | QueueItem::Subsonic(_) => {}
+            // Subsonic track carries no played state either (design D10), and
+            // neither does a Filesystem track: a local file holds no played
+            // flag.
+            QueueItem::Twitch(_) | QueueItem::Subsonic(_) | QueueItem::Filesystem(_) => {}
         }
     }
 }

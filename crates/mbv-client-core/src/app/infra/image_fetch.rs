@@ -200,6 +200,38 @@ impl App {
         })
     }
 
+    /// The `Row` or `Hero` request for one Filesystem cover (change
+    /// `add-filesystem-service`, task 8.4): the cache key `fs:<path>:<size>` and
+    /// the read it names — the folder's image file, or the picture the track
+    /// carries. The bytes are read on the fetch's worker thread, so a slow mount
+    /// never holds a frame. `None` for a path that is not UTF-8, because the key
+    /// could not name it.
+    #[must_use]
+    pub fn filesystem_cover_request(
+        &self,
+        cover: &mbv_filesystem::Cover,
+        rendition: &mbv_images::ImageRendition,
+    ) -> Option<mbv_images::ImageFetchReq> {
+        let path = cover.path().to_str()?;
+        let size = mbv_images::filesystem_cover_size(rendition);
+        let source = match cover {
+            mbv_filesystem::Cover::File(_) => mbv_images::ImageSource::File {
+                path: path.to_owned(),
+            },
+            mbv_filesystem::Cover::Embedded(_) => mbv_images::ImageSource::EmbeddedPicture {
+                track: path.to_owned(),
+            },
+        };
+        Some(mbv_images::ImageFetchReq {
+            cache_key: mbv_images::filesystem_cover_cache_key(path, size),
+            item_id: path.to_owned(),
+            series_id: String::new(),
+            types: Vec::new(),
+            source,
+            rendition: rendition.clone(),
+        })
+    }
+
     /// The `Hero` request for one OPDS book's cover (change
     /// `add-opds-ebook-reader`, design D4): the `cover_href` the feed resolved
     /// is the address, so it travels as the request's `item_id` and the key is

@@ -39,7 +39,12 @@ pub(super) struct MusicSource {
 pub(super) fn music_sources(app: &App, dest: MusicDestination) -> Vec<MusicSource> {
     match dest.service {
         ServiceKind::Emby => emby_music_sources(app, dest),
-        ServiceKind::Subsonic => subsonic_music_sources(app, dest),
+        ServiceKind::Subsonic => {
+            folder_music_sources(app, dest, super::super::aggregate::subsonic_folder_label)
+        }
+        ServiceKind::Filesystem => {
+            folder_music_sources(app, dest, super::super::aggregate::filesystem_folder_label)
+        }
         // The Audiobookshelf Service holds books and podcasts and never a
         // Music library, so it names no collection.
         ServiceKind::Audiobookshelf => Vec::new(),
@@ -81,21 +86,25 @@ fn emby_music_sources(app: &App, dest: MusicDestination) -> Vec<MusicSource> {
         .collect()
 }
 
-/// The Subsonic destination's collections (change `add-subsonic-service` design
-/// D13): each member folder of an aggregate under the folder's own id, else the
-/// folder's own group rows, which are the folder itself in the album-only
-/// shape. A group list that has not landed yields no source, so the ensure pass
-/// starts its fetch first.
-fn subsonic_music_sources(app: &App, dest: MusicDestination) -> Vec<MusicSource> {
+/// A folder-backed Music destination's collections (Subsonic design D13;
+/// Filesystem design D4): each member folder of an aggregate under the folder's
+/// own id, else the folder's own group rows, which are the folder itself in the
+/// album-only shape. A group listing that has not landed yields no source, so
+/// the ensure pass starts its read first.
+fn folder_music_sources(
+    app: &App,
+    dest: MusicDestination,
+    folder_label: impl Fn(&App, usize) -> String,
+) -> Vec<MusicSource> {
     if let Some(members) = super::super::aggregate::music_aggregate_members(app, dest) {
         return members
             .into_iter()
             .filter_map(|member| {
-                let folder_id = app.subsonic_music_folder_id(member.lib_idx)?;
+                let library = member.library_ref(app)?;
                 Some(MusicSource {
                     store: member,
-                    key: folder_id.to_string(),
-                    label: super::super::aggregate::subsonic_folder_label(app, member.lib_idx),
+                    key: library.library_id,
+                    label: folder_label(app, member.lib_idx),
                 })
             })
             .collect();

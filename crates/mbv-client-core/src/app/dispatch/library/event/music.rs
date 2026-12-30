@@ -1,7 +1,7 @@
-//! The Subsonic Music landings (change `add-subsonic-service`, tasks 9.2 to
-//! 9.4): the folder listing the collection selector shows, the startup
-//! warm-up's group entries, one album's assembled tracks, and the album rows
-//! the play and enqueue arms name. They sit in their own child module so
+//! The folder-backed Music landings (change `add-subsonic-service`, tasks 9.2 to
+//! 9.4; change `add-filesystem-service`, task 8.2): the folder listing the
+//! collection selector shows, the startup warm-up's group entries, one album's
+//! assembled tracks, and the album rows the play and enqueue arms name. They sit in their own child module so
 //! `event.rs` stays within its line ceiling, as the Audiobookshelf landings
 //! do.
 //!
@@ -9,6 +9,7 @@
 //! old server survives the swap.
 
 use crate::app::App;
+use crate::app::dispatch::notify::ToastSeverity;
 use mbv_core::service_runtime::SetupGeneration;
 use mbv_music_model::MusicLibraryRef;
 
@@ -121,5 +122,140 @@ impl App {
             return;
         }
         self.subsonic_music.store_album_rows(listing, group, albums);
+    }
+
+    /// Land one Filesystem library folder's group rows (change
+    /// `add-filesystem-service`, task 8.2): the collection selector's rows. A
+    /// failed read keeps any rows the cache holds and stays marked, so no frame
+    /// retries it until a refresh of the destination clears it, and a read the
+    /// folder list change outlived lands nothing. A failed read that Refresh
+    /// started reports itself with an error toast (PR 1174 review; spec
+    /// `filesystem-music-library` *Refresh rereads the shown content*).
+    ///
+    /// The in-flight mark retires before the generation check, so a read the
+    /// folder list change outlived never leaves the folder marked loading for
+    /// the rest of the session.
+    pub(in crate::app) fn handle_filesystem_groups_fetched(
+        &mut self,
+        generation: SetupGeneration,
+        library: &MusicLibraryRef,
+        refresh: bool,
+        result: Result<Vec<mbv_music_model::MusicGroup>, mbv_filesystem::FilesystemError>,
+    ) {
+        self.filesystem_music
+            .clear_loading_groups(&library.library_id);
+        if !self.filesystem_runtime.accepts(generation) {
+            return;
+        }
+        match result {
+            Ok(rows) => {
+                self.filesystem_music
+                    .clear_groups_failed(&library.library_id);
+                // Each group is one level of the folder, so the landing queues
+                // one level fill per group: the album artists of a browsed folder
+                // resolve without a second read of the folder (change
+                // `add-filesystem-service`, design D4).
+                for group in &rows {
+                    self.enqueue_level_artist_warmup(library, &group.id);
+                }
+                self.filesystem_music
+                    .store_groups(library.library_id.clone(), rows);
+            }
+            Err(error) => {
+                self.filesystem_music
+                    .mark_groups_failed(&library.library_id);
+                tracing::info!(
+                    name: "music.filesystem_groups.failed",
+                    target: "music",
+                    library_id = %library.library_id,
+                    error = %error,
+                    "the folder read failed, so the collection selector keeps the rows it held"
+                );
+                if refresh {
+                    self.flash("Refresh failed".to_string(), ToastSeverity::Error);
+                }
+            }
+        }
+    }
+
+    /// Land one Filesystem album folder's track rows (change
+    /// `add-filesystem-service`, task 8.2). A failed read keeps the rows the
+    /// cache holds, so a refresh never blanks a painted tracklist, and marks
+    /// the album failed, so no frame retries the read until a refresh of the
+    /// album clears the mark. A failed read that Refresh started reports itself
+    /// with an error toast (PR 1174 review; spec `filesystem-music-library`
+    /// *Refresh rereads the shown content*). The in-flight mark retires before
+    /// the generation check for the reason the group landing states: a stale
+    /// read must never leave the album marked loading.
+    pub(in crate::app) fn handle_filesystem_album_tracks_fetched(
+        &mut self,
+        generation: SetupGeneration,
+        album: &str,
+        refresh: bool,
+        result: Result<Vec<mbv_music_model::MusicTrack>, mbv_filesystem::FilesystemError>,
+    ) {
+        self.filesystem_music.clear_loading(album);
+        if !self.filesystem_runtime.accepts(generation) {
+            return;
+        }
+        match result {
+            Ok(rows) => {
+                self.filesystem_music.clear_failed(album);
+                self.filesystem_music.store_album(album.to_owned(), rows);
+            }
+            Err(error) => {
+                self.filesystem_music.mark_failed(album);
+                tracing::info!(
+                    name: "music.filesystem_album_tracks.failed",
+                    target: "music",
+                    album,
+                    error = %error,
+                    "the album read failed, so the album keeps the rows it held and is not retried until its refresh"
+                );
+                if refresh {
+                    self.flash("Refresh failed".to_string(), ToastSeverity::Error);
+                }
+            }
+        }
+    }
+
+    /// Land one directory's plain-folder listing and cover (change
+    /// `add-filesystem-service`, task 8.9).
+    pub(in crate::app) fn handle_filesystem_folder_entries_fetched(
+        &mut self,
+        generation: SetupGeneration,
+        dir: &str,
+        refresh: bool,
+        result: Result<
+            (mbv_filesystem::FolderListing, Option<mbv_filesystem::Cover>),
+            mbv_filesystem::FilesystemError,
+        >,
+    ) {
+        self.filesystem_music.clear_folder_loading(dir);
+        if !self.filesystem_runtime.accepts(generation) {
+            return;
+        }
+        match result {
+            Ok((listing, cover)) => {
+                self.filesystem_music.clear_folder_failed(dir);
+                self.filesystem_music
+                    .store_folder_listing(dir.to_owned(), listing);
+                self.filesystem_music
+                    .store_covers(vec![(dir.to_owned(), cover)]);
+            }
+            Err(error) => {
+                self.filesystem_music.mark_folder_failed(dir);
+                tracing::info!(
+                    name: "music.filesystem_folder_entries.failed",
+                    target: "music",
+                    dir,
+                    error = %error,
+                    "the folder read failed, so it keeps the entries it held until refreshed"
+                );
+                if refresh {
+                    self.flash("Refresh failed".to_string(), ToastSeverity::Error);
+                }
+            }
+        }
     }
 }

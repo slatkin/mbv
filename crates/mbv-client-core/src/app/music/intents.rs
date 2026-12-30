@@ -63,8 +63,11 @@ impl App {
         match library.service {
             ServiceKind::Emby => self.play_emby_music(library, target, shuffle),
             // Audiobookshelf holds books and podcasts and never a Music
-            // library, so it has no Music to play.
+            // library, so it has no Music to play. A Filesystem album plays
+            // through its folder read and this machine's own origin, and that
+            // read runs off the core thread.
             ServiceKind::Audiobookshelf => {}
+            ServiceKind::Filesystem => self.play_filesystem_music(library, &target, shuffle),
             ServiceKind::Subsonic => self.play_subsonic_music(library, &target, shuffle),
         }
     }
@@ -87,8 +90,12 @@ impl App {
         match library.service {
             ServiceKind::Emby => self.enqueue_emby_music(library, target, shuffle, before),
             // Audiobookshelf holds no Music library, so it has nothing to
-            // append.
+            // append. A Filesystem block appends through the same folder read
+            // and origin its play uses.
             ServiceKind::Audiobookshelf => {}
+            ServiceKind::Filesystem => {
+                self.enqueue_filesystem_music(library, &target, shuffle, before);
+            }
             ServiceKind::Subsonic => self.enqueue_subsonic_music(library, &target, shuffle, before),
         }
     }
@@ -226,55 +233,16 @@ impl App {
             self.flash(CONNECTION_LOST_MESSAGE.into(), ToastSeverity::Warning);
             return;
         }
-        let Some((mut items, start_idx)) = self.subsonic_music_items(library, target) else {
+        let Some((items, start_idx)) = self.subsonic_music_items(library, target) else {
             return;
         };
-        if items.is_empty() {
-            self.flash(
-                if shuffle {
-                    "Nothing to shuffle"
-                } else {
-                    "Nothing to play"
-                }
-                .into(),
-                ToastSeverity::Error,
-            );
-            return;
-        }
         // A target that names a track plays its album in album order from that
         // track, so the shuffle flag never reorders it (design D12).
         let names_track = matches!(target, MusicTarget::AlbumTrack { .. });
-        let source = if shuffle && !names_track {
-            items.shuffle(&mut rand::rng());
-            mbv_queue::QueueSource::Shuffle
-        } else {
-            mbv_queue::QueueSource::Unknown
-        };
-        let start_idx = if shuffle && !names_track {
-            0
-        } else {
-            start_idx
-        };
-        let target_label = items
-            .first()
-            .map(|item| item.id().to_owned())
-            .unwrap_or_default();
         let folder_name = self.subsonic_folder_name(folder_idx);
-        if self.in_non_library_thin_client_mode() {
-            tracing::info!(name: "library_route.play.bypassed", target: "library_route", item = %target_label, reason = "non_library_thin_client_owns_playback", "play route bypassed");
-        } else {
-            self.apply_route_for_library_name(&target_label, &folder_name);
+        if self.play_music_block(items, start_idx, names_track, shuffle, &folder_name) {
+            self.advance_user_play_epoch();
         }
-        if !self.has_direct_remote_queue() {
-            self.on_queue_replace_silent();
-        }
-        self.adopt_played_queue_view();
-        let sent = self.replace_queue_on_owner(self.queue_edit_target(), items, start_idx, source);
-        if sent == QueueOpEdit::NotApplied {
-            return;
-        }
-        self.advance_user_play_epoch();
-        self.push_mute_to_owner(&self.player);
     }
 
     /// The Subsonic arm of [`App::enqueue_music`] (design D12): the same album
@@ -301,27 +269,101 @@ impl App {
             self.flash(SUBSONIC_OWNER_UNAVAILABLE.into(), ToastSeverity::Error);
             return;
         }
-        let Some((mut items, start_idx)) = self.subsonic_music_items(library, target) else {
+        let Some((items, start_idx)) = self.subsonic_music_items(library, target) else {
             return;
         };
         // An append starts nothing, so a target that names a track appends its
         // album from that track on, as the Emby track block does (design D12).
-        let mut items: Vec<QueueItem> = items.split_off(start_idx);
+        let folder_name = self.subsonic_folder_name(folder_idx);
+        self.enqueue_music_block(items, start_idx, shuffle, before, &folder_name);
+    }
+
+    /// The queue replacement both folder Services' play arms run (change
+    /// `add-filesystem-service`, task 8.6): the album block in queue order from
+    /// its start slot, the folder name's route, the answered replacement, and
+    /// the play's own bookkeeping. A target that named one track keeps album
+    /// order, so `shuffle` reorders every other target only. Returns `true` when
+    /// the owner took the replacement, so the caller runs the play's epoch step.
+    pub(in crate::app) fn play_music_block(
+        &mut self,
+        mut items: Vec<QueueItem>,
+        start_idx: usize,
+        names_track: bool,
+        shuffle: bool,
+        folder_name: &str,
+    ) -> bool {
         if items.is_empty() {
+            self.flash(
+                if shuffle {
+                    "Nothing to shuffle"
+                } else {
+                    "Nothing to play"
+                }
+                .into(),
+                ToastSeverity::Error,
+            );
+            return false;
+        }
+        let source = if shuffle && !names_track {
+            items.shuffle(&mut rand::rng());
+            mbv_queue::QueueSource::Shuffle
+        } else {
+            mbv_queue::QueueSource::Unknown
+        };
+        let start_idx = if shuffle && !names_track {
+            0
+        } else {
+            start_idx
+        };
+        let target_label = items
+            .first()
+            .map(|item| item.id().to_owned())
+            .unwrap_or_default();
+        if self.in_non_library_thin_client_mode() {
+            tracing::info!(name: "library_route.play.bypassed", target: "library_route", item = %target_label, reason = "non_library_thin_client_owns_playback", "play route bypassed");
+        } else {
+            self.apply_route_for_library_name(&target_label, folder_name);
+        }
+        if !self.has_direct_remote_queue() {
+            self.on_queue_replace_silent();
+        }
+        self.adopt_played_queue_view();
+        let sent = self.replace_queue_on_owner(self.queue_edit_target(), items, start_idx, source);
+        if sent == QueueOpEdit::NotApplied {
+            return false;
+        }
+        self.push_mute_to_owner(&self.player);
+        true
+    }
+
+    /// The one append both folder Services' enqueue arms run (change
+    /// `add-filesystem-service`, task 8.6): the block from `start_idx` on,
+    /// ahead of `before`, with the route conflict of a block whose folder
+    /// resolves a route other than the active one. An append switches no route,
+    /// as the Emby append does not.
+    pub(in crate::app) fn enqueue_music_block(
+        &mut self,
+        mut items: Vec<QueueItem>,
+        start_idx: usize,
+        shuffle: bool,
+        before: Option<u64>,
+        folder_name: &str,
+    ) {
+        let mut block = items.split_off(start_idx.min(items.len()));
+        if block.is_empty() {
             self.flash("Nothing to enqueue".into(), ToastSeverity::Error);
             return;
         }
         if shuffle {
-            items.shuffle(&mut rand::rng());
+            block.shuffle(&mut rand::rng());
         }
-        let folder_name = self.subsonic_folder_name(folder_idx);
         let resolved = self
-            .resolve_route_for_library(&folder_name)
+            .resolve_route_for_library(folder_name)
             .map(|(name, _)| name);
         if self.enqueue_route_conflict(resolved.as_ref()) {
             return;
         }
-        self.append_on_owner(items, before);
+        self.append_on_owner(block, before);
     }
 
     /// The Subsonic queue items `target` names, and the index the play starts
@@ -460,5 +502,6 @@ fn in_queue_order(mut items: Vec<EmbyItem>, shuffle: bool) -> Vec<EmbyItem> {
     items
 }
 
+mod filesystem;
 #[cfg(test)]
 mod tests;

@@ -4,11 +4,13 @@
 //! clock. The `events/` corpus and the later `shared/` unit both build from
 //! these, so a payload literal changes in exactly one place.
 
+use std::net::IpAddr;
+
 use mbv_emby_model::{EmbyImageTags, EmbyItem};
 use mbv_queue::{
     AudiobookshelfBookQueueItem, AudiobookshelfItem, AudiobookshelfQueueItem, FeedEntry, FeedKind,
-    NamedQueueId, QueueItem, QueueItemContentId, QueueLineage, QueueSource, SubsonicQueueItem,
-    TwitchItem,
+    FilesystemQueueItem, FilesystemShare, NamedQueueId, QueueItem, QueueItemContentId,
+    QueueLineage, QueueSource, SubsonicQueueItem, TwitchItem,
 };
 
 use super::*;
@@ -26,6 +28,19 @@ pub(crate) const TWITCH_URL: &str = "https://twitch.tv/conformance";
 pub(crate) const SUBSONIC_LIBRARY_ID: &str = "subsonic-library-1";
 pub(crate) const SUBSONIC_ALBUM_ID: &str = "subsonic-album-1";
 pub(crate) const SUBSONIC_TRACK_ID: &str = "subsonic-track-1";
+pub(crate) const FILESYSTEM_ORIGIN: &str = "filesystem-machine-1";
+pub(crate) const FILESYSTEM_LIBRARY: &str = "/music";
+pub(crate) const FILESYSTEM_PATH: &str =
+    "Conformance Artist/Conformance Album/01 - Conformance Track.flac";
+/// The share URL the Filesystem fixtures carry, on the address a share
+/// request names.
+pub(crate) const FILESYSTEM_SHARE_URL: &str =
+    "http://192.0.2.10:41234/fs/conformance-filesystem-token";
+/// The address a Filesystem share request names: this machine, as the peer
+/// reaches it (design D8).
+pub(crate) fn filesystem_share_addr() -> IpAddr {
+    IpAddr::from([192, 0, 2, 10])
+}
 pub(crate) const PLAYLIST_NAME: &str = "Conformance Playlist";
 pub(crate) const REQUEST_ID: u64 = 7;
 pub(crate) const GENERATION: u64 = 3;
@@ -172,6 +187,41 @@ pub(crate) fn subsonic_queue_item() -> QueueItem {
         cover_id: Some("subsonic-cover-1".to_owned()),
         suffix: Some("flac".to_owned()),
     }))
+}
+
+/// The canonical Filesystem track: one Music-library track in its shared form,
+/// as a peer receives it, with the token its share URL carries.
+pub(crate) fn filesystem_queue_item() -> QueueItem {
+    QueueItem::Filesystem(Box::new(FilesystemQueueItem {
+        origin: FILESYSTEM_ORIGIN.to_owned(),
+        library: FILESYSTEM_LIBRARY.to_owned(),
+        path: FILESYSTEM_PATH.to_owned(),
+        title: "Conformance Track".to_owned(),
+        artist: "Conformance Artist".to_owned(),
+        album: "Conformance Album".to_owned(),
+        duration_secs: Some(180),
+        extension: "flac".to_owned(),
+        share: Some(FilesystemShare {
+            url: FILESYSTEM_SHARE_URL.to_owned(),
+        }),
+    }))
+}
+
+/// The one share a Filesystem answer carries, on the address a share request
+/// names (design D8).
+pub(crate) fn filesystem_share() -> FilesystemShare {
+    FilesystemShare {
+        url: FILESYSTEM_SHARE_URL.to_owned(),
+    }
+}
+
+/// The one Filesystem track a share request names, and the one share the
+/// answer carries for it (design D8).
+pub(crate) fn filesystem_track_ref() -> FilesystemTrackRef {
+    FilesystemTrackRef {
+        library: FILESYSTEM_LIBRARY.to_owned(),
+        path: FILESYSTEM_PATH.to_owned(),
+    }
 }
 
 /// The two-slot list both `UnifiedQueueReplace` fixture rows carry.

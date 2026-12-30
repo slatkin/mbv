@@ -11,8 +11,9 @@ use super::builders::{
     ACTIVATION_TOKEN, CAST_HOST, CAST_NAME, CAST_PORT, CAST_RECEIVER_ID, EMBY_DEVICE_ID,
     EMBY_DEVICE_NAME, EMBY_ITEM_ID, GENERATION, NAMED_QUEUE_NAME, OUTPUT_SINK_NAME, REQUEST_ID,
     REVISION, START_POSITION_SECS, WINDOW_VIDEO_FAILURE_REASON, WINDOW_VIDEO_RUN, emby_queue_item,
-    feed_queue_item, named_queue_id, progress_update, queue_credentials, queue_source,
-    resting_queue_id, subsonic_queue_credential, unified_queue_replace_slots,
+    feed_queue_item, filesystem_share_addr, filesystem_track_ref, named_queue_id, progress_update,
+    queue_credentials, queue_source, resting_queue_id, subsonic_queue_credential,
+    unified_queue_replace_slots,
 };
 use super::*;
 
@@ -40,6 +41,7 @@ enum CommandShape {
     ApplyServiceSetupEmby,
     ApplyServiceSetupAudiobookshelf,
     ApplyServiceSetupSubsonic,
+    ApplyServiceSetupFilesystem,
     ApplySnapclientSetup,
     RunOwnerActionSwapPanel,
     RunOwnerActionOpen,
@@ -59,6 +61,7 @@ enum CommandShape {
     ChooseOutputDevice,
     ApplyOutputPriority,
     FollowRemoteOwner,
+    ShareFilesystemTracks,
 }
 
 impl CommandShape {
@@ -94,6 +97,7 @@ impl CommandShape {
                 | CommandShape::ApplyServiceSetupEmby
                 | CommandShape::ApplyServiceSetupAudiobookshelf
                 | CommandShape::ApplyServiceSetupSubsonic
+                | CommandShape::ApplyServiceSetupFilesystem
                 | CommandShape::ApplySnapclientSetup
                 | CommandShape::RunOwnerActionSwapPanel
                 | CommandShape::RunOwnerActionOpen
@@ -108,7 +112,8 @@ impl CommandShape {
                 | CommandShape::FocusGuiWindow
                 | CommandShape::ChooseOutputDevice
                 | CommandShape::ApplyOutputPriority
-                | CommandShape::FollowRemoteOwner => shapes.push(shape),
+                | CommandShape::FollowRemoteOwner
+                | CommandShape::ShareFilesystemTracks => shapes.push(shape),
             }
         }
         shapes
@@ -130,6 +135,7 @@ impl CommandShape {
                 "ApplyServiceSetup.Audiobookshelf".into()
             }
             CommandShape::ApplyServiceSetupSubsonic => "ApplyServiceSetup.Subsonic".into(),
+            CommandShape::ApplyServiceSetupFilesystem => "ApplyServiceSetup.Filesystem".into(),
             CommandShape::ApplySnapclientSetup => "ApplySnapclientSetup".into(),
             CommandShape::RunOwnerActionSwapPanel => "RunOwnerAction.SwapPanel".into(),
             CommandShape::RunOwnerActionOpen => "RunOwnerAction.Open".into(),
@@ -147,6 +153,7 @@ impl CommandShape {
             CommandShape::ChooseOutputDevice => "ChooseOutputDevice".into(),
             CommandShape::ApplyOutputPriority => "ApplyOutputPriority".into(),
             CommandShape::FollowRemoteOwner => "FollowRemoteOwner".into(),
+            CommandShape::ShareFilesystemTracks => "ShareFilesystemTracks".into(),
             CommandShape::SelectPlaybackOutput(choice) => {
                 format!("SelectPlaybackOutput.{}", choice.name())
             }
@@ -178,6 +185,10 @@ impl CommandShape {
             },
             CommandShape::ApplyServiceSetupSubsonic => CtrlCmd::ApplyServiceSetup {
                 kind: ServiceKind::Subsonic,
+                revision: REVISION,
+            },
+            CommandShape::ApplyServiceSetupFilesystem => CtrlCmd::ApplyServiceSetup {
+                kind: ServiceKind::Filesystem,
                 revision: REVISION,
             },
             CommandShape::ApplySnapclientSetup => {
@@ -216,6 +227,11 @@ impl CommandShape {
                 sink_name: Some(OUTPUT_SINK_NAME.to_owned()),
             },
             CommandShape::ApplyOutputPriority => CtrlCmd::ApplyOutputPriority,
+            CommandShape::ShareFilesystemTracks => CtrlCmd::ShareFilesystemTracks {
+                op: REQUEST_ID,
+                addr: filesystem_share_addr(),
+                tracks: vec![filesystem_track_ref()],
+            },
             CommandShape::FollowRemoteOwner => CtrlCmd::FollowRemoteOwner {
                 endpoint: Some(FOLLOW_ENDPOINT.to_owned()),
             },
@@ -478,6 +494,7 @@ fn shape_of(cmd: &CtrlCmd) -> CommandShape {
             ServiceKind::Emby => CommandShape::ApplyServiceSetupEmby,
             ServiceKind::Audiobookshelf => CommandShape::ApplyServiceSetupAudiobookshelf,
             ServiceKind::Subsonic => CommandShape::ApplyServiceSetupSubsonic,
+            ServiceKind::Filesystem => CommandShape::ApplyServiceSetupFilesystem,
         },
         CtrlCmd::ApplySnapclientSetup { .. } => CommandShape::ApplySnapclientSetup,
         CtrlCmd::RunOwnerAction(action) => match action {
@@ -532,6 +549,7 @@ fn shape_of(cmd: &CtrlCmd) -> CommandShape {
         CtrlCmd::ChooseOutputDevice { .. } => CommandShape::ChooseOutputDevice,
         CtrlCmd::ApplyOutputPriority => CommandShape::ApplyOutputPriority,
         CtrlCmd::FollowRemoteOwner { .. } => CommandShape::FollowRemoteOwner,
+        CtrlCmd::ShareFilesystemTracks { .. } => CommandShape::ShareFilesystemTracks,
         CtrlCmd::SelectPlaybackOutput(selection) => {
             CommandShape::SelectPlaybackOutput(output_of(selection))
         }

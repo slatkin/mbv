@@ -109,14 +109,19 @@ impl SubsonicOwnerContext {
     }
 }
 
-/// Common startup input for Local and packaged daemons.
-#[derive(Clone, Debug)]
+/// Common startup input for Local and packaged daemons. A context is not
+/// `Clone`: it carries the share registry the Local Owner owns for its lifetime.
+#[derive(Debug)]
 pub struct DaemonStartupContext {
     pub role: DaemonRole,
     pub config: mbv_config::Config,
     pub emby: Option<EmbyOwnerContext>,
     pub audiobookshelf: Option<AudiobookshelfOwnerContext>,
     pub subsonic: Option<SubsonicOwnerContext>,
+    /// The Local role's share registry, filled from `config` at Owner start
+    /// (change `add-filesystem-service`, design D7). The packaged role holds
+    /// none, so packaged `mbvd` has no code path that can share.
+    pub filesystem_share: Option<crate::ShareRegistry>,
     /// The `libmpv` IPC socket another process serves, when the daemon runs
     /// against an external host instead of starting its own `mpv` child
     /// (`add-android-tv-app` design D3). `None` keeps the child-process host
@@ -136,7 +141,9 @@ impl DaemonStartupContext {
     /// (design D2). The packaged role reads no Audiobookshelf or Subsonic
     /// setup and no Service secret for them: those runtimes arrive later as a
     /// Queue credential (spec *Packaged daemon starts without a Remote
-    /// Service*).
+    /// Service*). Only the Local role fills a share registry, and it fills it
+    /// from the config here, so the first share after a start needs no applied
+    /// setup (change `add-filesystem-service`, design D7).
     #[must_use]
     pub fn new(config: mbv_config::Config, role: DaemonRole) -> Self {
         let (emby, audiobookshelf, subsonic) = match role {
@@ -147,12 +154,19 @@ impl DaemonStartupContext {
             ),
             DaemonRole::Local => crate::reconciliation::stored_runtimes(&config),
         };
+        let filesystem_share = (role == DaemonRole::Local).then(|| {
+            crate::ShareRegistry::new(
+                config.filesystem.folders.clone(),
+                config.service_enabled(mbv_config::Service::Filesystem),
+            )
+        });
         Self {
             role,
             config,
             emby,
             audiobookshelf,
             subsonic,
+            filesystem_share,
             external_mpv_ipc: None,
             shutdown: None,
         }

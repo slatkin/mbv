@@ -17,8 +17,8 @@ use mbv_emby::EmbyClient;
 use mbv_emby_model::EmbyItem;
 use mbv_ids::{EmbySessionId, MediaSourceId};
 use mbv_queue::{
-    AudiobookshelfItem, AudiobookshelfQueueItem, FeedEntry, QueueItem, QueueSlotId,
-    SubsonicQueueItem,
+    AudiobookshelfItem, AudiobookshelfQueueItem, FeedEntry, FilesystemQueueItem, FilesystemShare,
+    QueueItem, QueueSlotId, SubsonicQueueItem,
 };
 
 use super::DaemonEvent;
@@ -60,6 +60,10 @@ pub enum CastProgressTarget {
     /// item, the owner's setup, and the runtime's carried auth give the
     /// reporter everything it reports.
     Subsonic,
+    /// A Filesystem track reports nothing to a provider (design D10): a
+    /// machine holds its file, no Service holds the item's state. The queue's
+    /// own progress follows the receiver's status either way.
+    Filesystem,
 }
 
 /// One item's resolved Cast source (design D6): the media the receiver is
@@ -125,6 +129,21 @@ impl fmt::Debug for SubsonicCastContext {
     }
 }
 
+/// The Filesystem share one Cast resolve serves from (design D10). The event
+/// loop resolves it before the resolve thread starts, because the share
+/// registry lives on the loop and is never shared across threads.
+#[derive(Debug, Clone)]
+pub enum FilesystemCastShare {
+    /// The share the receiver fetches: minted on this machine for a file it
+    /// holds, or the one a track another machine shared carries. Its `Debug`
+    /// prints the address and redacts the token.
+    Shared(FilesystemShare),
+    /// Why this Owner has no share to hand a receiver. The track is then
+    /// uncastable: a file path never reaches the receiver, so a queue item a
+    /// peer filled with any folder and path stays unserved.
+    Refused(String),
+}
+
 /// The service contexts one resolve runs against (design D6). A missing
 /// service context leaves that provider's arm unavailable; resolving an item
 /// of that kind then reports the service as unconnected.
@@ -133,6 +152,10 @@ pub struct CastResolveContext {
     pub emby: Option<EmbyClient>,
     pub abs: Option<AbsCastContext>,
     pub subsonic: Option<SubsonicCastContext>,
+    /// What the Filesystem arm serves from (design D10), resolved on the event
+    /// loop: the track's share, or why it has none. `None` for an item of
+    /// another kind, and for the resolve's default context.
+    pub filesystem: Option<FilesystemCastShare>,
 }
 
 impl fmt::Debug for CastResolveContext {
@@ -141,6 +164,7 @@ impl fmt::Debug for CastResolveContext {
             .field("emby", &self.emby.is_some())
             .field("abs", &self.abs)
             .field("subsonic", &self.subsonic)
+            .field("filesystem", &self.filesystem)
             .finish()
     }
 }
@@ -148,7 +172,8 @@ impl fmt::Debug for CastResolveContext {
 /// Resolves `item`'s Cast source (design D6): Emby through a cast device
 /// profile and `PlaybackInfo`, a feed entry through its enclosure URL, an
 /// Audiobookshelf episode through a bounded session open that stays open for
-/// progress reporting, a Subsonic track through its own stream URL, and an
+/// progress reporting, a Subsonic track through its own stream URL, a
+/// Filesystem track through the share the event loop resolved for it, and an
 /// Audiobookshelf book as uncastable outright.
 /// Network-touching: run it through [`spawn_cast_resolve`], never on the
 /// event-loop thread.
@@ -179,6 +204,39 @@ pub fn prepare_cast_source(
         )),
         QueueItem::Subsonic(track) => resolve_subsonic_cast_item(track, ctx)
             .map_err(|error| Uncastable::for_item(&name, &error)),
+        // A Filesystem track is castable through the share the Owner minted on
+        // the event loop (design D10); a track this Owner could not share is
+        // uncastable.
+        QueueItem::Filesystem(track) => resolve_filesystem_cast_item(&name, track, ctx),
+    }
+}
+
+/// A Filesystem track's Cast source (design D10): the share the event loop
+/// resolved for it, labelled with the receiver content type of the file's
+/// extension. A track with no share is uncastable, because the receiver has
+/// nowhere to fetch it.
+fn resolve_filesystem_cast_item(
+    name: &str,
+    track: &FilesystemQueueItem,
+    ctx: &CastResolveContext,
+) -> Result<CastSource, Uncastable> {
+    let uncastable = |reason: String| Uncastable {
+        item: name.to_string(),
+        reason,
+    };
+    match ctx.filesystem.as_ref() {
+        Some(FilesystemCastShare::Shared(share)) => Ok(CastSource {
+            media: CastMediaItem {
+                url: share.url.clone(),
+                content_type: mbv_filesystem::audio_content_type(&track.extension).to_string(),
+            },
+            progress: CastProgressTarget::Filesystem,
+        }),
+        Some(FilesystemCastShare::Refused(reason)) => Err(uncastable(reason.clone())),
+        None => Err(uncastable(format!(
+            "\"{}\" has no share a receiver can fetch",
+            track.title
+        ))),
     }
 }
 
@@ -310,19 +368,23 @@ pub(crate) fn subsonic_cast_context(
 }
 
 /// The resolve context a dispatch on the event-loop thread builds (design
-/// D4/D6): the owner's Emby client, and — when a Service runtime is
-/// connected — the context that Service's items need to resolve. Every
-/// construction is local (no network): the resolve thread does the network
-/// work.
+/// D4/D6/D10): the owner's Emby client, the connected Service runtimes' resolve
+/// contexts, and — for a Filesystem track — the share minted on the event loop.
+/// Every construction is local (no network): the resolve thread does the
+/// network work.
 pub(crate) fn owner_resolve_context(
     client: &std::sync::Arc<std::sync::Mutex<EmbyClient>>,
     audiobookshelf: Option<&super::AudiobookshelfOwnerContext>,
     subsonic: Option<&super::SubsonicOwnerContext>,
+    filesystem_share: Option<&mut crate::ShareRegistry>,
+    output: &crate::cast::PlaybackOutput,
+    item: &QueueItem,
 ) -> CastResolveContext {
     CastResolveContext {
         emby: Some(client.lock().unwrap().clone()),
         abs: audiobookshelf.and_then(abs_cast_context),
         subsonic: subsonic.and_then(subsonic_cast_context),
+        filesystem: crate::cast::cast_share(filesystem_share, output, item),
     }
 }
 

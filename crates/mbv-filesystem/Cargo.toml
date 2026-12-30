@@ -1,0 +1,24 @@
+[package]
+name = "mbv-filesystem"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Local disk reads for mbv's Filesystem Service."
+readme = "../../README.md"
+
+[lints]
+workspace = true
+
+[dependencies]
+lofty.workspace = true
+mbv-music-model = { path = "../mbv-music-model" }
+mbv-queue = { path = "../mbv-queue" }
+md-5.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+rstest.workspace = true

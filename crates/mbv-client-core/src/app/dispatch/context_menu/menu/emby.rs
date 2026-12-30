@@ -185,9 +185,9 @@ impl App {
     ) -> Option<(Option<EmbyItem>, Option<usize>)> {
         // Exhaustive dispatch by panel and destination (design §5): a context
         // menu opens only for Home (library focus), an explicitly selected
-        // Emby library, or an Emby queue item. Audiobookshelf, Subsonic, and
-        // Feeds browse rows, non-Emby queue items, and absent or stale targets
-        // produce no Emby menu.
+        // Emby library, or an Emby queue item. Audiobookshelf, Subsonic,
+        // Filesystem, and Feeds browse rows, non-Emby queue items, and absent
+        // or stale targets produce no Emby menu.
         // On the queue, the resolved index (the right-clicked slot, written by
         // `handle_mouse_single_click_queue` before the menu opens) is retained
         // once and carried into every menu action that targets it (D2): the
@@ -217,7 +217,8 @@ impl App {
             (
                 mbv_ui_model::settings::PanelFocus::Library,
                 mbv_ui_model::tab_selection::TabSelection::Library {
-                    service: ServiceKind::Audiobookshelf | ServiceKind::Subsonic,
+                    service:
+                        ServiceKind::Audiobookshelf | ServiceKind::Subsonic | ServiceKind::Filesystem,
                     ..
                 }
                 | mbv_ui_model::tab_selection::TabSelection::OpdsBooks

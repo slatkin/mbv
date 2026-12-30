@@ -297,6 +297,7 @@ fn service_name(entry: GuiServiceEntry) -> &'static str {
         GuiServiceEntry::Emby => "Emby",
         GuiServiceEntry::Audiobookshelf => "Audiobookshelf",
         GuiServiceEntry::Subsonic => "Subsonic",
+        GuiServiceEntry::Filesystem => "Filesystem",
         GuiServiceEntry::Opds => "OPDS",
         GuiServiceEntry::Feeds => "Feeds",
         GuiServiceEntry::Snapcast => "Snapcast",
@@ -350,6 +351,10 @@ pub(crate) fn section_head(
             service_mark(GuiServiceEntry::Subsonic),
             service_state(state),
         )),
+        GuiSettingsContent::ServiceFilesystem { state, .. } => Some((
+            service_mark(GuiServiceEntry::Filesystem),
+            service_state(state),
+        )),
         GuiSettingsContent::ServiceOpds { state, .. } => {
             Some((service_mark(GuiServiceEntry::Opds), service_state(state)))
         }
@@ -393,6 +398,7 @@ pub(crate) fn service_mark(entry: GuiServiceEntry) -> ServiceMark {
         GuiServiceEntry::Feeds | GuiServiceEntry::Opds => ServiceMark::Rss,
         GuiServiceEntry::Snapcast => ServiceMark::Snapcast,
         GuiServiceEntry::Subsonic => ServiceMark::Subsonic,
+        GuiServiceEntry::Filesystem => ServiceMark::Filesystem,
     }
 }
 

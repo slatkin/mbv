@@ -16,6 +16,7 @@ mod playlist;
 mod playlist_mutation;
 mod queue_op;
 mod replacement;
+mod share;
 
 impl App {
     pub(in crate::app) fn remove_from_queue(&mut self, pos: usize) {

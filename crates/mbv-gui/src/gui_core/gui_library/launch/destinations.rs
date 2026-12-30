@@ -50,9 +50,10 @@ pub(crate) fn destination_identity(app: &App, kind: GuiDestinationKind) -> Optio
 /// library (row 8.1's plain Emby-library destination), the Audiobookshelf
 /// libraries — the book libraries' Audiobooks destination (row 9.1) and the
 /// podcast libraries' Podcasts destination (row 10.1) — the Subsonic Music
-/// folders (change `add-subsonic-service`, design D13), and the Feeds tab when
-/// subscriptions are configured (row 11.1), as the destination-kind enum names
-/// them. The launch restore's resolution, the frame's destination tabs, and the
+/// folders (change `add-subsonic-service`, design D13), the Filesystem folders
+/// that can be read (change `add-filesystem-service`, design D4), and the Feeds
+/// tab when subscriptions are configured (row 11.1), as the destination-kind
+/// enum names them. The launch restore's resolution, the frame's destination tabs, and the
 /// tabs' destination positions read this one list, so they cannot disagree
 /// about the presented set. It reads only the core's catalog, so it is a core
 /// function.
@@ -89,6 +90,17 @@ pub(crate) fn presented_destinations(app: &App) -> Vec<GuiDestinationKind> {
             .into_iter()
             .map(|destination| GuiDestinationKind::Music {
                 dest: MusicDestination::subsonic(destination.lead),
+            }),
+    );
+    // The readable Filesystem folders follow the Subsonic Music folders and hold
+    // the positions before the Books catalog (change `add-filesystem-service`,
+    // design D4): one destination per folder that can be read, or one per
+    // aggregate of them, so a folder that cannot be read presents no tab.
+    presented.extend(
+        super::super::aggregate::filesystem_destinations(app)
+            .into_iter()
+            .map(|destination| GuiDestinationKind::Music {
+                dest: MusicDestination::filesystem(destination.lead),
             }),
     );
     // The Books catalog follows every Service library and precedes Feeds

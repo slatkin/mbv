@@ -12,7 +12,7 @@ use mbv_emby_model::{EmbyImageTags, EmbyItem, UpcomingPremiere};
 use mbv_images::ImageFetchReq;
 use mbv_queue::{
     AudiobookshelfBookQueueItem, AudiobookshelfItem, AudiobookshelfQueueItem, FeedEntry, FeedKind,
-    QueueItem,
+    FilesystemQueueItem, QueueItem,
 };
 use mbv_ui_model::library_hero::producers::{
     abs_book_artwork_policy, abs_episode_artwork_policy, emby_artwork_policy, feed_artwork_policy,
@@ -91,6 +91,11 @@ pub enum GuiRowSource {
     /// absolute cover URL the feed resolved, which is both the address the
     /// fetch asks and the identity its cache key carries.
     Opds { cover_href: String },
+    /// A Filesystem album's cover (change `add-filesystem-service`, design D4):
+    /// the album folder whose resolved cover this row shows. The folder's image
+    /// or its first track's embedded picture is the core's own cache entry, so
+    /// the source carries the album and the read touches no disk.
+    Filesystem { album: String },
 }
 
 /// The row source of an Emby item's row (design D5): the item's Hero artwork
@@ -190,6 +195,27 @@ pub(in crate::gui_core::gui_library) fn subsonic_cover_id_row_source(
     (!cover_id.is_empty()).then(|| GuiRowSource::Subsonic {
         library_id: library_id.to_owned(),
         cover_id: cover_id.to_owned(),
+    })
+}
+
+/// The prefix a Filesystem album row's `RowsInView` id carries: the album
+/// folder whose cover the row paints (`fs-cover:{album}`).
+const FILESYSTEM_COVER_ROW_ID_PREFIX: &str = "fs-cover:";
+
+/// The `RowsInView` id for a Filesystem album row's cover.
+#[must_use]
+pub(in crate::gui_core::gui_library) fn filesystem_cover_rows_in_view_id(album: &str) -> String {
+    format!("{FILESYSTEM_COVER_ROW_ID_PREFIX}{album}")
+}
+
+/// The row source a Filesystem cover `RowsInView` id names, if valid.
+#[must_use]
+pub(in crate::gui_core::gui_library) fn filesystem_cover_id_row_source(
+    id: &str,
+) -> Option<GuiRowSource> {
+    let album = id.strip_prefix(FILESYSTEM_COVER_ROW_ID_PREFIX)?;
+    (!album.is_empty()).then(|| GuiRowSource::Filesystem {
+        album: album.to_owned(),
     })
 }
 
@@ -312,13 +338,16 @@ pub(in crate::gui_core::gui_library) fn feed_media_kind(entry: &FeedEntry) -> Gu
 
 /// The media kind a queue item's row shows without art (design D4): an Emby
 /// item's own kind, an Audiobookshelf book or episode's audio, a feed entry's
-/// declared kind, and a Twitch stream's video. A Subsonic track is audio.
+/// declared kind, and a Twitch stream's video. A Subsonic track and a Filesystem
+/// track are audio.
 #[must_use]
 pub(in crate::gui_core::gui_library) fn queue_item_media_kind(item: &QueueItem) -> GuiRowMediaKind {
     match item {
         QueueItem::Emby(emby) => emby_media_kind(emby),
         QueueItem::Feed(entry) => feed_media_kind(entry),
-        QueueItem::Audiobookshelf(_) | QueueItem::Subsonic(_) => GuiRowMediaKind::Audio,
+        QueueItem::Audiobookshelf(_) | QueueItem::Subsonic(_) | QueueItem::Filesystem(_) => {
+            GuiRowMediaKind::Audio
+        }
         QueueItem::Twitch(_) => GuiRowMediaKind::Video,
     }
 }
@@ -413,7 +442,19 @@ fn row_cache_key(
             mbv_images::SUBSONIC_ROW_COVER_SIZE,
         )),
         GuiRowSource::Opds { cover_href } => Some(mbv_images::opds_cover_cache_key(cover_href)),
+        GuiRowSource::Filesystem { album } => {
+            app_filesystem_cover_key(app, album, mbv_images::FILESYSTEM_ROW_COVER_SIZE)
+        }
     }
+}
+
+/// The Filesystem cover cache key of `album` at `size` (change
+/// `add-filesystem-service`, design D4), or `None` while the album records no
+/// cover. It reads the core's cover cache alone, so the row's key costs no disk
+/// read, and a recorded miss keeps answering `None` until the list reloads.
+fn app_filesystem_cover_key(app: &App, album: &str, size: u32) -> Option<String> {
+    let path = app.filesystem_album_cover(album)?.path().to_str()?;
+    Some(mbv_images::filesystem_cover_cache_key(path, size))
 }
 
 /// The `Row` request that fills `source` at `layout`'s size class (design D5,
@@ -449,6 +490,15 @@ pub(crate) fn row_fetch_req(
         // the Hero's cover makes is the one the row makes, and both read the
         // bytes it lands under (design D4).
         GuiRowSource::Opds { cover_href } => app.opds_cover_request(cover_href),
+        GuiRowSource::Filesystem { album } => {
+            let rendition = mbv_images::ImageRendition::Row(mbv_images::RowRendition {
+                size,
+                square: true,
+                emby: None,
+            });
+            let cover = app.filesystem_album_cover(album)?;
+            app.filesystem_cover_request(cover, &rendition)
+        }
     }
 }
 
@@ -470,7 +520,29 @@ pub(crate) fn queue_item_row_source(app: &App, item: &QueueItem) -> Option<GuiRo
         // A track's row art source rides the Subsonic image source (task 9.5),
         // so it declares none until then.
         QueueItem::Twitch(_) | QueueItem::Subsonic(_) => None,
+        QueueItem::Filesystem(item) => filesystem_row_source(app, item),
     }
+}
+
+/// The row source of a Filesystem track (change `add-filesystem-service`, design
+/// D4): its album's cover, and only for a track this machine holds. Another
+/// machine's track paints the media-kind placeholder, because its files are not
+/// this machine's to read, and the album's cover is the core's own resolved
+/// entry, so the read touches no disk.
+fn filesystem_row_source(app: &App, item: &FilesystemQueueItem) -> Option<GuiRowSource> {
+    if item.origin != app.filesystem_origin() {
+        return None;
+    }
+    let album = filesystem_track_album(app, item)?;
+    Some(GuiRowSource::Filesystem { album })
+}
+
+/// The album folder of a Filesystem queue item (change `add-filesystem-service`,
+/// design D4): the folder its album's cover and track count are cached under. It
+/// is the core's own album-depth rule, so a track of a disc folder resolves to
+/// the album folder that holds the disc rather than to the disc itself.
+fn filesystem_track_album(app: &App, item: &FilesystemQueueItem) -> Option<String> {
+    app.filesystem_album_folder(&item.library, &item.path)
 }
 
 /// The last update time the browse catalogs hold for a library item (design

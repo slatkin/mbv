@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod filesystem;
 mod keybinds;
 mod library;
 #[cfg(test)]

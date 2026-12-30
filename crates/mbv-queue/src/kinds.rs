@@ -65,11 +65,21 @@ pub enum ServiceKind {
     /// queue items arrive in the later tasks of `add-subsonic-service`
     /// (design D9).
     Subsonic,
+    /// The Filesystem Service: a Music library read from the folders the user
+    /// adds. It is one Service kind because it makes queue items
+    /// (`add-filesystem-service` design D3).
+    Filesystem,
 }
 
 impl ServiceKind {
-    /// Every Service kind, in the fixed order Emby, Audiobookshelf, Subsonic.
-    pub const ALL: [Self; 3] = [Self::Emby, Self::Audiobookshelf, Self::Subsonic];
+    /// Every Service kind, in the fixed order Emby, Audiobookshelf, Subsonic,
+    /// Filesystem.
+    pub const ALL: [Self; 4] = [
+        Self::Emby,
+        Self::Audiobookshelf,
+        Self::Subsonic,
+        Self::Filesystem,
+    ];
 
     /// The name a user-facing reason gives this Service kind.
     #[must_use]
@@ -78,6 +88,7 @@ impl ServiceKind {
             ServiceKind::Emby => "Emby",
             ServiceKind::Audiobookshelf => "Audiobookshelf",
             ServiceKind::Subsonic => "Subsonic",
+            ServiceKind::Filesystem => "Filesystem",
         }
     }
 
@@ -89,6 +100,7 @@ impl ServiceKind {
             ServiceKind::Emby => "emby",
             ServiceKind::Audiobookshelf => "audiobookshelf",
             ServiceKind::Subsonic => "subsonic",
+            ServiceKind::Filesystem => "filesystem",
         }
     }
 }

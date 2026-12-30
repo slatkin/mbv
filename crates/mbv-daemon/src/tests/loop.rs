@@ -138,6 +138,7 @@ pub(super) fn test_loop_with_queue(
         emby_runtime: None,
         audiobookshelf_runtime: None,
         subsonic_runtime: None,
+        filesystem_share: None,
         merged_tx,
         ws_send_tx: None,
         direct_commands: Vec::new(),

@@ -528,6 +528,12 @@ pub(super) struct DaemonOwnerContext<'a> {
     /// needs its setup and its carried auth to build the stream URL
     /// (add-subsonic-service design D11).
     pub(super) subsonic: Option<&'a SubsonicOwnerContext>,
+    /// The Local role's share registry, when this Owner holds one: a Cast
+    /// dispatch of a Filesystem track mints the share the receiver fetches on
+    /// the loop, before the resolve thread starts (change
+    /// `add-filesystem-service`, design D10). `None` on the packaged role,
+    /// which serves no Filesystem share.
+    pub(super) filesystem_share: Option<&'a mut crate::ShareRegistry>,
 }
 
 /// Route one slot-jump transition through the owner's one-in-flight dispatch

@@ -494,6 +494,7 @@ fn shuffle_with_seeded_rng(t: &mut TestLoop, client_id: u64) {
             owner_settings: crate::owner_settings::fixed_reader(false),
             role: *role,
             op: std::cell::Cell::new(None),
+            filesystem_share: None,
         },
     );
 }

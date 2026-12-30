@@ -147,6 +147,12 @@ impl App {
                 service: ServiceKind::Subsonic,
                 ..
             } => {}
+            // A Filesystem Music destination re-requests the level fills it
+            // shows (PR 1174 review).
+            TabSelection::Library {
+                service: ServiceKind::Filesystem,
+                index,
+            } => self.refresh_filesystem_level_fills(index),
         }
     }
 
@@ -473,8 +479,10 @@ impl App {
             }
             // Subsonic's Home shelf arrives with its Client-core runtime in
             // task 7.x of add-subsonic-service: no fetch goes out, so no
-            // pending mark is taken for it either.
-            mbv_queue::ServiceKind::Subsonic => {}
+            // pending mark is taken for it either. Filesystem contributes no
+            // Home shelf: its folder read lands with the destination's
+            // Client-core reads (task 8.2 of `add-filesystem-service`).
+            mbv_queue::ServiceKind::Subsonic | mbv_queue::ServiceKind::Filesystem => {}
         }
     }
 

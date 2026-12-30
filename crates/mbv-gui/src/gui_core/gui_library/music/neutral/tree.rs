@@ -229,7 +229,8 @@ fn artist_hover_actions(key: &ArtistKey) -> Vec<GuiRowActionId> {
 /// One album row: a tree parent one depth under its artist, whose year paints
 /// the subtitle cell and whose press picks the album. Its facts carry the track
 /// count while one is known, and the total time once the album's tracklist
-/// lands.
+/// lands. Its thumb is the cover its Service resolves — the Filesystem album's
+/// own, and none for a Service whose album rows carry no art.
 fn album_row(collection_key: &str, depth: usize, album: &GuiMusicAlbum) -> GuiListRowFrame {
     GuiListRowFrame {
         key: GuiRowKey::new(in_collection(
@@ -250,7 +251,10 @@ fn album_row(collection_key: &str, depth: usize, album: &GuiMusicAlbum) -> GuiLi
         play: None,
         playing: false,
         span: None,
-        art: None,
+        art: album
+            .art
+            .as_ref()
+            .map(|art| row_thumb_frame(&GuiRowArtFrame::from(art), GuiRowMediaKindFrame::Audio)),
         expandable: true,
         date_added: None,
         hover_actions: GuiRowActionsFrame {
