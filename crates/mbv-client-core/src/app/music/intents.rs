@@ -240,7 +240,9 @@ impl App {
         // track, so the shuffle flag never reorders it (design D12).
         let names_track = matches!(target, MusicTarget::AlbumTrack { .. });
         let folder_name = self.subsonic_folder_name(folder_idx);
-        self.play_music_block(items, start_idx, names_track, shuffle, &folder_name);
+        if self.play_music_block(items, start_idx, names_track, shuffle, &folder_name) {
+            self.advance_user_play_epoch();
+        }
     }
 
     /// The Subsonic arm of [`App::enqueue_music`] (design D12): the same album
@@ -280,7 +282,8 @@ impl App {
     /// `add-filesystem-service`, task 8.6): the album block in queue order from
     /// its start slot, the folder name's route, the answered replacement, and
     /// the play's own bookkeeping. A target that named one track keeps album
-    /// order, so `shuffle` reorders every other target only.
+    /// order, so `shuffle` reorders every other target only. Returns `true` when
+    /// the owner took the replacement, so the caller runs the play's epoch step.
     pub(in crate::app) fn play_music_block(
         &mut self,
         mut items: Vec<QueueItem>,
@@ -288,7 +291,7 @@ impl App {
         names_track: bool,
         shuffle: bool,
         folder_name: &str,
-    ) {
+    ) -> bool {
         if items.is_empty() {
             self.flash(
                 if shuffle {
@@ -299,7 +302,7 @@ impl App {
                 .into(),
                 ToastSeverity::Error,
             );
-            return;
+            return false;
         }
         let source = if shuffle && !names_track {
             items.shuffle(&mut rand::rng());
@@ -327,10 +330,10 @@ impl App {
         self.adopt_played_queue_view();
         let sent = self.replace_queue_on_owner(self.queue_edit_target(), items, start_idx, source);
         if sent == QueueOpEdit::NotApplied {
-            return;
+            return false;
         }
-        self.advance_user_play_epoch();
         self.push_mute_to_owner(&self.player);
+        true
     }
 
     /// The one append both folder Services' enqueue arms run (change

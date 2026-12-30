@@ -9,7 +9,9 @@
 
 use super::*;
 use crate::app::state::app_struct::FilesystemMusic;
+use crate::app::state::events::FilesystemBlockEdit;
 use crate::app::state::service_setup::FilesystemMusicReads;
+use crate::app::{LibEvent, MusicEvent};
 use mbv_filesystem::FilesystemError;
 use mbv_music_model::MusicTrack;
 use mbv_queue::QueueItem;
@@ -316,5 +318,71 @@ fn a_failed_folder_read_changes_no_queue() {
             .starts_with("Couldn't read the album folder"),
         "the read failure is reported, got {:?}",
         app.newest_toast_text()
+    );
+}
+
+/// The serial of a Filesystem play's built block, which orders two plays by
+/// request.
+fn play_serial(event: &LibEvent) -> u64 {
+    let LibEvent::Music(MusicEvent::FilesystemBlockBuilt {
+        edit: FilesystemBlockEdit::Play { serial, .. },
+        ..
+    }) = event
+    else {
+        panic!("the read lands a Filesystem play block");
+    };
+    *serial
+}
+
+/// Contract (PR 1174 review; change `add-filesystem-service`, task 8.6): a play
+/// whose folder read finishes after a user play from another Service was
+/// requested lands nothing. The other Service's play tail moves the user-play
+/// epoch the same way a synchronous play does.
+#[test]
+fn a_slow_filesystem_play_is_dropped_after_another_services_play() {
+    let (mut app, command_rx) = app_with_three_tracks();
+    app.play_music(&library(), album_target(ALBUM_A), false);
+    app.advance_user_play_epoch_for_test();
+
+    land_block(&mut app);
+
+    assert_eq!(
+        last_filesystem_replacement(&received(&command_rx)),
+        None,
+        "a play from another Service came after this one, so its queue is dropped"
+    );
+}
+
+/// Contract (PR 1174 review): two Filesystem plays requested together both
+/// carry the same user-play epoch, so the earlier play landing first must not
+/// drop the later play. The later play still replaces the queue.
+#[test]
+fn a_later_filesystem_play_lands_when_the_earlier_one_lands_first() {
+    let (mut app, command_rx) = app_with_three_tracks();
+    app.play_music(&library(), album_target(ALBUM_A), false);
+    app.play_music(&library(), album_target(ALBUM_B), false);
+    let mut landings = vec![
+        app.channels
+            .lib_rx
+            .recv_timeout(LANDING_BOUND)
+            .expect("the first play's block lands on the shared library channel"),
+        app.channels
+            .lib_rx
+            .recv_timeout(LANDING_BOUND)
+            .expect("the second play's block lands on the shared library channel"),
+    ];
+    landings.sort_by_key(play_serial);
+    for event in landings {
+        app.handle_lib_event(event, None);
+    }
+
+    let commands = received(&command_rx);
+    let (items, _) =
+        last_filesystem_replacement(&commands).expect("the later play replaces the queue");
+    let paths: Vec<String> = items.into_iter().map(|item| item.path).collect();
+    assert_eq!(
+        paths,
+        track_paths(ALBUM_B),
+        "the earlier play landed first, and the later play's queue still lands"
     );
 }

@@ -365,8 +365,14 @@ pub enum FilesystemBlockEdit {
     /// Replace the queue with the block and play it from its start slot,
     /// shuffled when asked. `serial` is the play intent's own: a block whose
     /// reads finish after a later play's are dropped, so a slower first play
-    /// never replaces the queue a newer one placed.
-    Play { serial: u64, shuffle: bool },
+    /// never replaces the queue a newer one placed. `epoch` is the user-play
+    /// epoch the request left behind (PR 1174 review): any later user play, from
+    /// any Service, moves the epoch past it, and the block is then dropped.
+    Play {
+        serial: u64,
+        epoch: u64,
+        shuffle: bool,
+    },
     /// Append the block from its start slot on, ahead of `before`.
     Enqueue { shuffle: bool, before: Option<u64> },
 }

@@ -44,8 +44,13 @@ impl App {
         if !self.filesystem_intent_ready(library) {
             return;
         }
+        // The play counts as a user play when it is requested, as a synchronous
+        // play does at its own submit (PR 1174 review). Its landing then does not
+        // move the epoch, so a landing cannot count against a later play.
+        self.advance_user_play_epoch();
         let edit = FilesystemBlockEdit::Play {
             serial: self.filesystem_music.next_play_serial(),
+            epoch: self.user_play_epoch(),
             shuffle,
         };
         self.spawn_filesystem_block(library, &albums, start_track.as_deref(), edit);
@@ -167,8 +172,11 @@ impl App {
         if !self.filesystem_runtime.accepts(generation) {
             return;
         }
-        if let FilesystemBlockEdit::Play { serial, .. } = edit
-            && !self.filesystem_music.accepts_play(serial)
+        // A later user play from any Service moves the epoch past this play's,
+        // and a later Filesystem play also moves the serial past it. Either one
+        // means the queue belongs to that later play (PR 1174 review).
+        if let FilesystemBlockEdit::Play { serial, epoch, .. } = edit
+            && (!self.filesystem_music.accepts_play(serial) || self.user_play_epoch() != epoch)
         {
             tracing::info!(
                 name: "music.filesystem_play.superseded",
@@ -222,13 +230,15 @@ impl App {
             .unwrap_or_default()
             .to_owned();
         match edit {
-            FilesystemBlockEdit::Play { shuffle, .. } => self.play_music_block(
-                block.items,
-                start_idx,
-                block.names_track,
-                shuffle,
-                &folder_name,
-            ),
+            FilesystemBlockEdit::Play { shuffle, .. } => {
+                self.play_music_block(
+                    block.items,
+                    start_idx,
+                    block.names_track,
+                    shuffle,
+                    &folder_name,
+                );
+            }
             FilesystemBlockEdit::Enqueue { shuffle, before } => {
                 self.enqueue_music_block(block.items, start_idx, shuffle, before, &folder_name);
             }

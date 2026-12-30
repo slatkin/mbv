@@ -438,8 +438,10 @@ impl App {
     /// Every user tail that starts playback calls this after the accepted
     /// replace — `play_items_routed`, `play_series_continuation`,
     /// `play_single_item`, `submit_queue_item` (its `start_playback` arm), and
-    /// `start_pending_queue_playback`; a new user play tail must too. The
-    /// websocket Play handler never does. The GUI pin window's play-collapse
+    /// `start_pending_queue_playback`; a new user play tail must too. A
+    /// Filesystem play moves it when requested, before its read lands, so its
+    /// landing never moves it (PR 1174 review). The websocket Play handler never
+    /// does. The GUI pin window's play-collapse
     /// reads the counter (`gui-pin-window`, *A play from the Full view returns
     /// to the Queue view*).
     pub(in crate::app) fn advance_user_play_epoch(&mut self) {
