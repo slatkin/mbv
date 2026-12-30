@@ -4,9 +4,9 @@
 //!
 //! Each Service owns its own pending mark. Emby publishes its libraries when
 //! its startup attempt completes, Audiobookshelf publishes them when its
-//! catalog fetch answers, and Subsonic publishes its folders when its startup
-//! lists them. A Filesystem folder is read from disk, so nothing about it is
-//! pending.
+//! catalog fetch answers, Subsonic publishes its folders when its startup
+//! lists them, and Filesystem publishes its readable folders when its folder
+//! read completes (without ever reporting the Service as Connecting).
 
 use mbv_core::service_runtime::ServiceState;
 use mbv_queue::ServiceKind;
@@ -20,10 +20,10 @@ impl GuiCore {
             ServiceKind::Emby => self.app.emby_service_state() == ServiceState::Connecting,
             ServiceKind::Audiobookshelf => self.gui_abs_catalog_pending(),
             ServiceKind::Subsonic => self.app.subsonic_service_state() == ServiceState::Connecting,
-            // A Filesystem destination's folders are read from disk, so no
-            // catalog lands for a restore to wait on (`add-filesystem-service`
-            // task 8.1 teaches the restore its identity).
-            ServiceKind::Filesystem => false,
+            // Filesystem is never Connecting, so the restore waits on the
+            // in-flight folder read instead of the Service state (PR 1174
+            // review).
+            ServiceKind::Filesystem => self.app.filesystem_folder_read_pending(),
         }
     }
 

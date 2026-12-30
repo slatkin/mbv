@@ -393,6 +393,14 @@ impl App {
         self.filesystem_runtime.gate.state
     }
 
+    /// Whether a Filesystem folder read is in flight (PR 1174 review): the
+    /// launch restore waits on this before treating a saved Filesystem folder
+    /// as gone, while the Service state itself never becomes Connecting.
+    #[must_use]
+    pub fn filesystem_folder_read_pending(&self) -> bool {
+        self.setup.filesystem_folder_rx.is_some()
+    }
+
     /// The added Filesystem folders in the order the list holds them, each with
     /// its own read's answer (change `add-filesystem-service`, design D3): the
     /// Settings page paints one row per folder.
