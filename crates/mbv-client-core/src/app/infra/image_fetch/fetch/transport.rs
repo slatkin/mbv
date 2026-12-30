@@ -82,8 +82,8 @@ pub(in crate::app) fn fetch_image_bytes(
         ImageSource::Opds => fetch_opds_image(&cache_key, opds_client, &item_id),
         // Both Filesystem arms read the disk on this worker, never on the core
         // thread (`add-filesystem-service`, design D4).
-        ImageSource::File { path } => fetch_filesystem_file(&cache_key, &path),
-        ImageSource::EmbeddedPicture { track } => fetch_filesystem_picture(&cache_key, &track),
+        ImageSource::File { path } => fetch_filesystem_file(&path),
+        ImageSource::EmbeddedPicture { track } => fetch_filesystem_picture(&track),
         ImageSource::Emby => fetch_emby_image(
             &cache_key, &item_id, &series_id, &types, &rendition, emby_url, token,
         ),
@@ -92,29 +92,23 @@ pub(in crate::app) fn fetch_image_bytes(
 
 /// An album folder's cover image (change `add-filesystem-service`, design D4):
 /// the file's own bytes, read whole, so the shared decode and resize path
-/// settles the size the rendition asks for.
-fn fetch_filesystem_file(cache_key: &str, path: &str) -> FetchedBytes {
-    if let Some(cached) = mbv_config::read_image_disk_cache(cache_key) {
-        return FetchedBytes::Bytes(cached);
-    }
+/// settles the size the rendition asks for. No disk cache: its key is not
+/// unique per path, and a replaced file must show its new bytes.
+fn fetch_filesystem_file(path: &str) -> FetchedBytes {
     let Ok(bytes) = std::fs::read(path) else {
         return FetchedBytes::Missing;
     };
-    mbv_config::write_image_disk_cache(cache_key, &bytes);
     FetchedBytes::Bytes(bytes)
 }
 
 /// The picture embedded in a track's tags (change `add-filesystem-service`,
 /// design D4): `mbv-filesystem` takes the `CoverFront` picture first and the
-/// first picture otherwise, so this loader never picks one itself.
-fn fetch_filesystem_picture(cache_key: &str, track: &str) -> FetchedBytes {
-    if let Some(cached) = mbv_config::read_image_disk_cache(cache_key) {
-        return FetchedBytes::Bytes(cached);
-    }
+/// first picture otherwise, so this loader never picks one itself. No disk
+/// cache, for the same reason as `fetch_filesystem_file`.
+fn fetch_filesystem_picture(track: &str) -> FetchedBytes {
     let Some(bytes) = mbv_filesystem::embedded_picture(std::path::Path::new(track)) else {
         return FetchedBytes::Missing;
     };
-    mbv_config::write_image_disk_cache(cache_key, &bytes);
     FetchedBytes::Bytes(bytes)
 }
 
