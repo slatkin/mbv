@@ -180,6 +180,26 @@ impl FilesystemMusic {
         self.covers.extend(covers);
     }
 
+    /// Take the covers of the albums under `level` out of the cache and answer
+    /// them, so the caller drops the image entries they name (PR 1174 review). A
+    /// level fill answers every album of its level again.
+    pub(in crate::app) fn take_covers_under(
+        &mut self,
+        level: &std::path::Path,
+    ) -> Vec<mbv_filesystem::Cover> {
+        let albums: Vec<String> = self
+            .covers
+            .keys()
+            .filter(|album| std::path::Path::new(album).starts_with(level))
+            .cloned()
+            .collect();
+        albums
+            .iter()
+            .filter_map(|album| self.covers.remove(album))
+            .flatten()
+            .collect()
+    }
+
     /// `album`'s track rows, while the cache holds them.
     #[must_use]
     pub(in crate::app) fn album_tracks(&self, album: &str) -> Option<&[MusicTrack]> {

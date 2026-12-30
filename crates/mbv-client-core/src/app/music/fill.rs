@@ -173,6 +173,52 @@ impl App {
             }));
         });
     }
+
+    /// Re-request the level fills a Filesystem Refresh shows (PR 1174 review).
+    /// The shown levels are the folder itself in the album-only shape, else its
+    /// group folders. Each level's fill state and the covers of its albums end
+    /// here, the image entries those covers name go with them, and the level
+    /// queues its fill again through the warm-up path. So a new album gets its
+    /// artist, count, and cover, and a replaced cover shows without a restart.
+    pub(in crate::app) fn refresh_filesystem_level_fills(&mut self, index: usize) {
+        let Some(library) = self.filesystem_music_library_ref(index) else {
+            return;
+        };
+        let levels: Vec<String> = if self.filesystem_album_only_for(&library.library_id) {
+            vec![library.library_id.clone()]
+        } else {
+            self.filesystem_music
+                .groups(&library.library_id)
+                .unwrap_or_default()
+                .iter()
+                .map(|group| group.id.clone())
+                .collect()
+        };
+        for level in levels {
+            self.album_artist_levels
+                .remove(&music_level_key(&library, &level));
+            let covers = self.filesystem_music.take_covers_under(Path::new(&level));
+            self.drop_filesystem_cover_images(&covers);
+            self.enqueue_level_artist_warmup(&library, &level);
+        }
+    }
+
+    /// Drop the in-memory image entries of `covers` at both Filesystem cover
+    /// sizes (PR 1174 review), so the next paint reads the file again.
+    fn drop_filesystem_cover_images(&mut self, covers: &[mbv_filesystem::Cover]) {
+        for cover in covers {
+            let Some(path) = cover.path().to_str() else {
+                continue;
+            };
+            for size in [
+                mbv_images::FILESYSTEM_ROW_COVER_SIZE,
+                mbv_images::FILESYSTEM_HERO_COVER_SIZE,
+            ] {
+                self.images
+                    .remove_image(&mbv_images::filesystem_cover_cache_key(path, size));
+            }
+        }
+    }
 }
 
 /// The `(album id, resolved artist)` rows, the `(album id, track count)` rows,

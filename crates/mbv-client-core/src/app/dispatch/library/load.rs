@@ -142,13 +142,17 @@ impl App {
             TabSelection::OpdsBooks => self.opds_load_catalog(),
             // A Subsonic Music destination reloads its own folders, which
             // land with the destination (change `add-subsonic-service`,
-            // design D13). A Filesystem Music destination refreshes by
-            // rereading its folders, which arrives with task 8.2 of
-            // `add-filesystem-service`.
+            // design D13).
             TabSelection::Library {
-                service: ServiceKind::Subsonic | ServiceKind::Filesystem,
+                service: ServiceKind::Subsonic,
                 ..
             } => {}
+            // A Filesystem Music destination re-requests the level fills it
+            // shows (PR 1174 review).
+            TabSelection::Library {
+                service: ServiceKind::Filesystem,
+                index,
+            } => self.refresh_filesystem_level_fills(index),
         }
     }
 

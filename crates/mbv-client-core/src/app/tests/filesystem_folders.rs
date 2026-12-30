@@ -286,3 +286,37 @@ fn a_layout_pick_while_filesystem_is_disabled_changes_nothing() {
         vec!["group".to_owned(), "album".to_owned()]
     );
 }
+
+/// Contract (spec `filesystem-music-library`, change `add-filesystem-service`;
+/// PR 1174 review): a Filesystem Refresh ends the level fill of each level the
+/// destination shows and requests it again, so an album added since the last
+/// read gets its artist, track count, and cover without a restart. The shown
+/// level is Filled before the Refresh and Loading after it.
+#[test]
+fn a_filesystem_refresh_requests_the_fill_of_the_level_it_shows_again() {
+    let _guard = TestStateDirGuard::new();
+    let mut app = app_with_folders(&["/music"], &[true]);
+    app.start_filesystem_folder_read();
+    app.drain_startup_workers();
+    let library = MusicLibraryRef {
+        service: ServiceKind::Filesystem,
+        library_id: "/music".to_owned(),
+    };
+    app.set_library_music_album_only("/music");
+    app.tab = TabSelection::library(ServiceKind::Filesystem, 0);
+    app.album_artist_levels.insert(
+        music_level_key(&library, "/music"),
+        LevelFillState::Filled { orphan_risk: false },
+    );
+
+    app.refresh_current_view(false);
+
+    assert!(
+        matches!(
+            app.album_artist_levels
+                .get(&music_level_key(&library, "/music")),
+            Some(LevelFillState::Loading { .. })
+        ),
+        "the Refresh requests the shown level's fill again"
+    );
+}
