@@ -365,19 +365,6 @@ impl App {
         self.play_artist_tracks_routed(tracks, start_idx, PlayOrigin::NavContext)
     }
 
-    /// [`App::play_artist_tracks`] for an aggregate destination
-    /// (`aggregate-libraries` design D7): `lib_idx` is the member library the
-    /// sequence's first track's album belongs to, so the album fan-out takes
-    /// that member's route, never the destination lead's.
-    pub fn play_artist_tracks_in_library(
-        &mut self,
-        lib_idx: usize,
-        tracks: Vec<EmbyItem>,
-        start_idx: usize,
-    ) -> bool {
-        self.play_artist_tracks_routed(tracks, start_idx, PlayOrigin::Library(lib_idx))
-    }
-
     pub(in crate::app) fn play_artist_tracks_routed(
         &mut self,
         tracks: Vec<EmbyItem>,

@@ -323,8 +323,7 @@ impl App {
     /// play starts at (design D12): an album row names its folder, an artist row
     /// its albums in the caller's order, and a track row its album and the track
     /// in it. An `ArtistTrack` names the one album whose cached listing holds the
-    /// track (design D2), and answers `None` when no listing holds it. A track
-    /// sequence is Emby-typed, so a Filesystem destination never builds one.
+    /// track (design D2), and answers `None` when no listing holds it.
     fn filesystem_target(
         &self,
         library: &MusicLibraryRef,
@@ -355,15 +354,6 @@ impl App {
                     return None;
                 };
                 Some((vec![album.clone()], Some(track_id.clone())))
-            }
-            MusicTarget::Tracks { .. } => {
-                tracing::info!(
-                    name: "music.target.unsupported",
-                    target: "music",
-                    library_id = %library.library_id,
-                    "a Filesystem Music target names its own album folders, so the track list is not played"
-                );
-                None
             }
         }
     }
