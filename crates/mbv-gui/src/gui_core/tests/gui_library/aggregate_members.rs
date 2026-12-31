@@ -341,3 +341,67 @@ fn playing_a_filesystem_track_of_the_second_folder_queues_it_there() {
     );
     assert_eq!(start, Some(1), "the queue starts at the played track");
 }
+
+/// The first Filesystem folder's album, which an artist page lists before the
+/// second folder's album (provenance: PR #1176 review).
+const FILESYSTEM_ALBUM_A: &str = "/library/music-a/First Album";
+
+/// Seed the first folder's album store with the artist page's first album, so
+/// the page's first album resolves to the first folder.
+fn seed_first_folder_album() {
+    stub_gui_state(|gui| {
+        gui.music_albums
+            .entry(MusicDestination::filesystem(0))
+            .or_default()
+            .insert(
+                FILESYSTEM_FOLDER_A.to_string(),
+                GuiGroupAlbums::Loaded(vec![folder_album(FILESYSTEM_ALBUM_A, "First Album")]),
+            );
+    });
+}
+
+/// Load the second folder's album tracks into the Filesystem track cache, as
+/// opening the album does, so the artist page's track resolves to that album.
+fn open_second_folder_album(app: &mut App) {
+    apply_gui_library_command(
+        app,
+        GuiLibraryCommand::OpenAlbum {
+            dest: MusicDestination::filesystem(0),
+            album_id: FILESYSTEM_ALBUM_B.into(),
+        },
+    );
+    land_one_library_event(app);
+}
+
+/// Playing an artist page's track of the second Filesystem folder queues it
+/// under that folder, though the page's first album sits in the first folder
+/// (provenance: PR #1176 review; spec scenario *Play an album of a routed
+/// second folder*, applied to an artist page track).
+#[test]
+fn playing_an_artist_track_of_the_second_filesystem_folder_queues_it_there() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = app_with_two_filesystem_folders();
+    let command_rx = app.set_filesystem_admission_for_test(true);
+    app.install_filesystem_album_tracks_for_test(second_folder_tracks());
+    seed_first_folder_album();
+    seed_second_folder_album();
+    open_second_folder_album(&mut app);
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::PlayArtistTrack {
+            dest: MusicDestination::filesystem(0),
+            album_ids: vec![FILESYSTEM_ALBUM_A.into(), FILESYSTEM_ALBUM_B.into()],
+            track_id: FILESYSTEM_TRACK_B.into(),
+        },
+    );
+    land_one_library_event(&mut app);
+
+    let (libraries, start) = replaced_queue(&command_rx);
+    assert_eq!(
+        libraries,
+        vec![FILESYSTEM_FOLDER_B.to_string(); 2],
+        "every queued track names the second folder"
+    );
+    assert_eq!(start, Some(1), "the queue starts at the played track");
+}

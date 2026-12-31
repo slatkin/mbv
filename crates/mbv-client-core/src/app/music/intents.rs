@@ -28,8 +28,8 @@ use super::music_key;
 const SUBSONIC_OWNER_UNAVAILABLE: &str = "This Player owner cannot play Subsonic items";
 
 /// What a Music play or enqueue addresses inside one library (design D12):
-/// albums by their own ids, one album from a named track, or a track sequence
-/// the caller already resolved.
+/// albums by their own ids, one album from a named track, or one track of an
+/// artist page with the page's albums.
 #[derive(Clone, Debug, PartialEq)]
 pub enum MusicTarget {
     /// The albums of the target, in the caller's order, each by the bare

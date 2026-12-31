@@ -9,6 +9,7 @@ use mbv_client_core::MusicTarget;
 use mbv_music_model::{MusicLibraryRef, MusicService};
 
 use super::super::music::MusicRowTarget;
+use super::super::projection::album_key;
 use super::super::tabs::MusicDestination;
 use super::super::{aggregate, log_ignored_library_command};
 use super::stored_albums;
@@ -234,10 +235,39 @@ fn intent_target(target: &MusicRowTarget) -> MusicTarget {
     }
 }
 
+/// The destination an artist page's track plays inside (PR #1176 review): for a
+/// folder Service, the member holding the album whose cached listing holds the
+/// track, so a page whose albums span members routes the track to its own
+/// album's member. An Emby page, or a page whose listings hold no such track,
+/// keeps `artist_destination`.
+fn artist_track_destination(
+    app: &App,
+    gui: &GuiClientState,
+    dest: MusicDestination,
+    album_ids: &[String],
+    track_id: &str,
+) -> MusicDestination {
+    match dest.service {
+        MusicService::Emby => artist_destination(app, gui, dest, album_ids),
+        MusicService::Subsonic | MusicService::Filesystem => {
+            let members = aggregate::music_members(app, dest);
+            album_ids
+                .iter()
+                .find(|album_id| {
+                    app.music_album_tracks(&album_key(dest, album_id))
+                        .iter()
+                        .any(|track| track.id == track_id)
+                })
+                .and_then(|album_id| member_holding_album(gui, &members, album_id))
+                .unwrap_or_else(|| artist_destination(app, gui, dest, album_ids))
+        }
+    }
+}
+
 /// Play the artist page's track `track_id` (gui-music-artist-page design D2,
 /// D4): the page's albums in the shown order and the track the play starts at.
 /// The Music seam resolves the sequence for the library's Service, inside the
-/// first album's own member library.
+/// member library of the album the track belongs to.
 pub(in crate::gui_core::gui_library) fn play_artist_track(
     app: &mut App,
     gui: &GuiClientState,
@@ -245,7 +275,7 @@ pub(in crate::gui_core::gui_library) fn play_artist_track(
     album_ids: &[String],
     track_id: &str,
 ) {
-    let dest = artist_destination(app, gui, dest, album_ids);
+    let dest = artist_track_destination(app, gui, dest, album_ids, track_id);
     let Some(library) = music_library(app, dest, "playArtistTrack") else {
         return;
     };

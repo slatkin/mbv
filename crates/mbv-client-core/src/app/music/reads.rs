@@ -2,8 +2,7 @@
 //! `match` per read on the Service that owns the library or the row, and one
 //! arm per Service. Emby maps its own cached items, Subsonic its own listings,
 //! and Filesystem the folder reads its cache holds (change
-//! `add-filesystem-service`, task 8.2); Audiobookshelf holds no Music library
-//! and answers nothing.
+//! `add-filesystem-service`, task 8.2).
 
 use crate::app::App;
 use mbv_music_model::{MusicGroup, MusicKey, MusicLibraryRef, MusicService, MusicTrack};
@@ -136,22 +135,22 @@ impl App {
 
     /// Whether `library`'s group listing has landed, so a per-frame load starts
     /// no request for it: an Emby library's groups arrive with its own library
-    /// load and an Audiobookshelf library holds none, so both are settled; a
-    /// Subsonic library reads its folder's `getIndexes` listing in the
+    /// load, so it is settled. A Filesystem or Subsonic library reads its
+    /// folder's group listing. A Subsonic library reads `getIndexes` in the
     /// `["group", "album"]` shape, and a listing that named no group has landed
     /// just as a full one has. The album-only shape's one implicit group is the
-    /// library folder itself, so it is settled with the folder. A Filesystem
-    /// library starts no group listing yet, so it is settled too.
+    /// library folder itself, so it is settled with the folder.
     #[must_use]
     pub fn music_groups_landed(&self, library: &MusicLibraryRef) -> bool {
         match library.service {
+            MusicService::Emby => true,
             // The album-only shape's one group is the folder itself, so it is
             // settled with the folder read's own landing.
-            MusicService::Emby => true,
             MusicService::Filesystem => {
-                self.filesystem_album_only()
+                self.filesystem_album_only_for(&library.library_id)
                     || self.filesystem_music.groups_landed(&library.library_id)
             }
+            // The album-only shape's one group is the folder itself, as above.
             MusicService::Subsonic => {
                 self.subsonic_album_only_for(&library.library_id)
                     || self.subsonic_music.roots_landed(&library.library_id)
@@ -164,9 +163,8 @@ impl App {
     /// `getIndexes` request records its failure once and no frame retries it
     /// until a refresh clears the mark, so a reader that must not wait for a
     /// listing answers from here. An Emby library's groups arrive with its own
-    /// library load and an Audiobookshelf library holds none, so both report
-    /// no group-listing failure; a Filesystem library starts no group listing
-    /// yet, so it reports none either.
+    /// library load, so it reports no group-listing failure. A Filesystem
+    /// library reports the failure of its folder's group read.
     #[must_use]
     pub fn music_groups_failed(&self, library: &MusicLibraryRef) -> bool {
         match library.service {
