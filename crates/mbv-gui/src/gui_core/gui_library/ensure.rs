@@ -21,7 +21,7 @@ use std::collections::HashSet;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
-use mbv_queue::ServiceKind;
+use mbv_music_model::MusicService;
 
 use super::GuiDestinationKind;
 use super::store::GuiGroupAlbums;
@@ -211,13 +211,10 @@ impl GuiDestinationLoads for MusicLoads {
     /// members' album fetches start on later passes, one at a time.
     fn ensure_root(&self, app: &mut App, _gui: &mut GuiClientState) -> GuiStepOutcome {
         match self.dest.service {
-            ServiceKind::Emby => emby_music_root(app, self.dest),
+            MusicService::Emby => emby_music_root(app, self.dest),
             // A Subsonic Music folder and a Filesystem folder both name their
             // own groups with a folder read, so both take the same root step.
-            ServiceKind::Subsonic | ServiceKind::Filesystem => folder_music_root(app, self.dest),
-            // The Audiobookshelf Service holds books and podcasts and never a
-            // Music library, so its root has no Music work.
-            ServiceKind::Audiobookshelf => GuiStepOutcome::Continue,
+            MusicService::Subsonic | MusicService::Filesystem => folder_music_root(app, self.dest),
         }
     }
 

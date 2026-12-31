@@ -12,8 +12,8 @@ mod music;
 
 use mbv_client_core::PlayOrigin;
 use mbv_emby_model::EmbyItem;
-use mbv_music_model::MusicAlbum;
-use mbv_queue::{FeedEntry, ServiceKind};
+use mbv_music_model::{MusicAlbum, MusicService};
+use mbv_queue::FeedEntry;
 use mbv_ui_model::context_menu::AudiobookshelfMenuTarget;
 use mbv_ui_model::ui_util::is_playable;
 use mbv_ui_msg::QueueInsertAt;
@@ -82,10 +82,10 @@ impl GuiCore {
     /// the album.
     pub(super) fn open_gui_library_album(&mut self, dest: MusicDestination, album_id: String) {
         match dest.service {
-            ServiceKind::Emby => self.app.fetch_album_tracks(album_id),
+            MusicService::Emby => self.app.fetch_album_tracks(album_id),
             // A Subsonic and a Filesystem album's tracklist comes from the
             // destination's own album loader, which reads the Service's folder.
-            ServiceKind::Subsonic | ServiceKind::Audiobookshelf | ServiceKind::Filesystem => {
+            MusicService::Subsonic | MusicService::Filesystem => {
                 load_music_album_tracks(&mut self.app, dest, vec![album_id]);
             }
         }
@@ -96,7 +96,7 @@ impl GuiCore {
     /// item path, and any other Service's album must sit in that destination's
     /// own album store. An id the store does not hold leaves the Hero as it was.
     pub(super) fn show_gui_music_album(&mut self, dest: MusicDestination, album_id: &str) {
-        if dest.service == ServiceKind::Emby {
+        if dest.service == MusicService::Emby {
             show_library_detail(&mut self.app, &mut self.gui, album_id);
             return;
         }
@@ -116,7 +116,7 @@ impl GuiCore {
         album_id: &str,
         track_id: &str,
     ) {
-        let resolved_dest = if dest.service == ServiceKind::Emby {
+        let resolved_dest = if dest.service == MusicService::Emby {
             let resolved_lib = library_item(&self.app, &self.gui, album_id)
                 .map(|(lib_idx, _)| lib_idx)
                 .or_else(|| album_member_library(&self.app, &self.gui, album_id));

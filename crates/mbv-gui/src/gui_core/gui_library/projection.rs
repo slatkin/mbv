@@ -18,7 +18,7 @@ use self::music_hero::{
     listed_artist, music_hero, music_picked_row, music_picked_track, warm_music_hero_neighbours,
 };
 use self::music_sources::{MusicSource, music_sources};
-use mbv_music_model::{MusicAlbum, MusicKey, MusicTrack};
+use mbv_music_model::{MusicAlbum, MusicKey, MusicService, MusicTrack};
 use mbv_queue::ServiceKind;
 use mbv_ui_model::music_grouping::{ArtistKey, group_album_plan, sorted_group_album_order};
 use mbv_ui_model::sort_filter::strip_article;
@@ -458,7 +458,7 @@ fn music_artists(
             .albums
             .push(music_album(app, layout, dest, album, year, name));
     }
-    if dest.service == ServiceKind::Subsonic
+    if dest.service == MusicService::Subsonic
         && let Some(library) = dest.library_ref(app)
     {
         for artist in &mut rows {
@@ -517,10 +517,10 @@ fn music_album(
 fn music_album_row_art(
     app: &App,
     layout: Option<GuiListLayout>,
-    service: ServiceKind,
+    service: MusicService,
     album: &MusicAlbum,
 ) -> Option<GuiRowArt> {
-    if service != ServiceKind::Filesystem {
+    if service != MusicService::Filesystem {
         return None;
     }
     let source = super::artwork::GuiRowSource::Filesystem {
@@ -553,25 +553,21 @@ pub(super) fn album_key(dest: MusicDestination, album_id: &str) -> MusicKey {
 pub(crate) fn music_artist_row_art(
     app: &App,
     layout: Option<GuiListLayout>,
-    service: ServiceKind,
+    service: MusicService,
     key: &ArtistKey,
 ) -> GuiRowArt {
     match service {
-        ServiceKind::Emby => match key {
+        MusicService::Emby => match key {
             ArtistKey::Service(id) => row_art(app, layout, Some(&artist_row_source(id))),
             ArtistKey::Fallback(name) => ArtistNameLookup::item_id(app, name)
                 .map_or(GuiRowArt::NoSource, |id| {
                     row_art(app, layout, Some(&artist_row_source(id)))
                 }),
         },
-        // The Audiobookshelf Service holds books and podcasts, never Music, so
-        // it names no artist row with art. Subsonic artist row art arrives
-        // with its `ImageSource` in task 9.5. A Filesystem artist's art awaits
-        // the `File` and `EmbeddedPicture` image sources
-        // (`add-filesystem-service` task 8.4).
-        ServiceKind::Audiobookshelf | ServiceKind::Filesystem | ServiceKind::Subsonic => {
-            GuiRowArt::NoSource
-        }
+        // Subsonic artist row art arrives with its `ImageSource` in task 9.5. A
+        // Filesystem artist's art awaits the `File` and `EmbeddedPicture` image
+        // sources (`add-filesystem-service` task 8.4).
+        MusicService::Filesystem | MusicService::Subsonic => GuiRowArt::NoSource,
     }
 }
 

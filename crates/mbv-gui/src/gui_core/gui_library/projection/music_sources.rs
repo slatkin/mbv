@@ -9,7 +9,7 @@
 //! every collection, so no checked set narrows the fan-out.
 
 use mbv_client_core::App;
-use mbv_queue::ServiceKind;
+use mbv_music_model::MusicService;
 
 use super::super::tabs::MusicDestination;
 
@@ -38,16 +38,13 @@ pub(super) struct MusicSource {
 /// folder never name each other's collections.
 pub(super) fn music_sources(app: &App, dest: MusicDestination) -> Vec<MusicSource> {
     match dest.service {
-        ServiceKind::Emby => emby_music_sources(app, dest),
-        ServiceKind::Subsonic => {
+        MusicService::Emby => emby_music_sources(app, dest),
+        MusicService::Subsonic => {
             folder_music_sources(app, dest, super::super::aggregate::subsonic_folder_label)
         }
-        ServiceKind::Filesystem => {
+        MusicService::Filesystem => {
             folder_music_sources(app, dest, super::super::aggregate::filesystem_folder_label)
         }
-        // The Audiobookshelf Service holds books and podcasts and never a
-        // Music library, so it names no collection.
-        ServiceKind::Audiobookshelf => Vec::new(),
     }
 }
 

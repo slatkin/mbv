@@ -7,8 +7,7 @@
 
 use mbv_client_core::MusicTarget;
 use mbv_emby_model::EmbyItem;
-use mbv_music_model::{MusicKey, MusicLibraryRef};
-use mbv_queue::ServiceKind;
+use mbv_music_model::{MusicKey, MusicLibraryRef, MusicService};
 use mbv_ui_model::ui_util::{is_playable, sort_audio_tracks};
 
 use super::super::music::MusicRowTarget;
@@ -159,8 +158,8 @@ pub(in crate::gui_core::gui_library) fn load_music_album_tracks(
     album_ids: Vec<String>,
 ) {
     match dest.service {
-        ServiceKind::Emby => app.request_albums_tracks(album_ids),
-        ServiceKind::Subsonic | ServiceKind::Filesystem => {
+        MusicService::Emby => app.request_albums_tracks(album_ids),
+        MusicService::Subsonic | MusicService::Filesystem => {
             let Some(library) = dest.library_ref(app) else {
                 return;
             };
@@ -168,8 +167,6 @@ pub(in crate::gui_core::gui_library) fn load_music_album_tracks(
                 app.music_fetch_album_tracks(&library, &album_id);
             }
         }
-        // The Audiobookshelf Service holds no Music album to load.
-        ServiceKind::Audiobookshelf => {}
     }
 }
 
@@ -236,7 +233,7 @@ fn intent_target(
         MusicRowTarget::Track { album_id, track_id }
             if matches!(
                 dest.service,
-                ServiceKind::Subsonic | ServiceKind::Filesystem
+                MusicService::Subsonic | MusicService::Filesystem
             ) =>
         {
             Some(MusicTarget::AlbumTrack {
@@ -290,7 +287,7 @@ pub(in crate::gui_core::gui_library) fn play_artist_track(
     // own folder listing.
     if matches!(
         library.service,
-        ServiceKind::Subsonic | ServiceKind::Filesystem
+        MusicService::Subsonic | MusicService::Filesystem
     ) {
         play_folder_artist_track(app, &library, album_ids, track_id);
         return;
