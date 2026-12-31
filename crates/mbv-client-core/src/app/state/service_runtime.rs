@@ -603,10 +603,6 @@ impl SnapcastRuntime {
         self.gate.begin_setup()
     }
 
-    pub fn cancel_setup(&mut self, generation: SetupGeneration, state: ServiceState) -> bool {
-        self.gate.cancel_setup(generation, state)
-    }
-
     /// Removal invalidates every in-flight completion, stops the worker, and
     /// drops the held server state and the pending requests with it.
     pub(crate) fn remove_setup(&mut self) -> SetupGeneration {
@@ -644,11 +640,6 @@ impl SnapcastRuntime {
     fn forget_unanswered_requests(&mut self) {
         self.pending.clear();
         self.sliders = Coalesced::new();
-    }
-
-    #[must_use]
-    pub fn accepts(&self, generation: SetupGeneration) -> bool {
-        self.gate.accepts(generation)
     }
 }
 

@@ -133,7 +133,7 @@ fn a_valid_candidate_commits_the_setup_and_reports_ready() {
 /// Contract (spec `opds-service` *OPDS setup validates against the OPDS root
 /// feed before commit*, scenario *Server rejects credentials during
 /// validation*; design D7): a first Save the server refused stores nothing and
-/// restores NotConfigured, the state the attempt started from.
+/// restores `NotConfigured`, the state the attempt started from.
 #[test]
 fn a_rejected_first_setup_restores_not_configured() {
     let _guard = TestStateDirGuard::new();

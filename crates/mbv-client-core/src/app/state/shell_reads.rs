@@ -15,7 +15,7 @@ mod browse;
 mod config;
 
 pub use self::browse::{BrowseLevelFacts, BrowseLevelIdentity};
-pub use self::config::{SetupFormDraft, SnapcastServiceRead, SnapcastSetupDraft};
+pub use self::config::SnapcastServiceRead;
 pub use crate::app::state::service_setup::{SetupAttempt, SetupService, SetupStatus};
 
 use super::panel_targets::PanelTarget;

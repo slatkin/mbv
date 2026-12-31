@@ -4,8 +4,7 @@
 //! field carries a password, an API key, or any other Service credential.
 
 use mbv_client_core::forms::FormRefusal;
-
-use crate::gui_core::GuiSetupAttempt;
+use mbv_client_core::state::shell_reads::{SetupAttempt, SetupService};
 
 /// One Service entry a page names (design D9): the `SERVICE_ENTRIES` rows the
 /// Service pages and the Sources overview paint, and Snapcast, which has its
@@ -107,7 +106,7 @@ pub struct GuiSettingsSetup {
     /// The attempt the form runs: the fact the footer's availability reads,
     /// because a Test arms no Save busy flag of its own. The attempt's progress
     /// and its result are toasts, so no frame carries either.
-    pub attempt: GuiSetupAttempt,
+    pub attempt: SetupAttempt,
     /// The required check's refusal, naming the field it paints under (design
     /// D11).
     pub refusal: Option<FormRefusal>,
@@ -209,7 +208,7 @@ impl Default for GuiSettingsSetup {
             committed_username: String::new(),
             saved_setup: SavedSetup::None,
             saved: 0,
-            attempt: GuiSetupAttempt::Idle,
+            attempt: SetupAttempt::Idle,
             refusal: None,
             layout: String::new(),
         }
@@ -317,7 +316,7 @@ pub struct GuiSettingsSnapcastSetup {
     /// The attempt the form runs: the fact the footer's availability reads,
     /// because a Test arms no Save busy flag of its own. The attempt's progress
     /// and its result are toasts, so no frame carries either.
-    pub attempt: GuiSetupAttempt,
+    pub attempt: SetupAttempt,
     /// The required or format check's refusal, naming the field it paints
     /// under (design D11).
     pub refusal: Option<FormRefusal>,
@@ -345,19 +344,19 @@ pub enum GuiSetupService {
     Snapcast,
 }
 
-impl From<crate::gui_core::GuiSetupService> for GuiSetupService {
-    fn from(service: crate::gui_core::GuiSetupService) -> Self {
+impl From<SetupService> for GuiSetupService {
+    fn from(service: SetupService) -> Self {
         match service {
-            crate::gui_core::GuiSetupService::Emby => Self::Emby,
-            crate::gui_core::GuiSetupService::Audiobookshelf => Self::Audiobookshelf,
-            crate::gui_core::GuiSetupService::Subsonic => Self::Subsonic,
-            crate::gui_core::GuiSetupService::Opds => Self::Opds,
-            crate::gui_core::GuiSetupService::Snapcast => Self::Snapcast,
+            SetupService::Emby => Self::Emby,
+            SetupService::Audiobookshelf => Self::Audiobookshelf,
+            SetupService::Subsonic => Self::Subsonic,
+            SetupService::Opds => Self::Opds,
+            SetupService::Snapcast => Self::Snapcast,
         }
     }
 }
 
-impl From<GuiSetupService> for crate::gui_core::GuiSetupService {
+impl From<GuiSetupService> for SetupService {
     fn from(service: GuiSetupService) -> Self {
         match service {
             GuiSetupService::Emby => Self::Emby,

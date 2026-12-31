@@ -21,13 +21,6 @@ struct CheckedSubsonicSetup {
 }
 
 impl App {
-    /// Drop the Subsonic setup refusal when it names `field`, as
-    /// [`Self::clear_emby_setup_refusal`] does for Emby. Until the Settings
-    /// screen reads the setup slot, this delegates to the shared lifecycle.
-    pub fn clear_subsonic_setup_refusal(&mut self, field: &str) {
-        self.clear_setup_refusal(SetupService::Subsonic, field);
-    }
-
     /// The one check a Subsonic Save and a Test share (spec `subsonic-service`
     /// *Setup validates before commit*): the typed values are normalized
     /// ([`crate::forms::normalize_setup_values`]), the required check refuses

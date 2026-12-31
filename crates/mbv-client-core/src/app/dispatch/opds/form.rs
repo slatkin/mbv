@@ -20,14 +20,6 @@ struct CheckedOpdsSetup {
 }
 
 impl App {
-    /// Drop the OPDS setup refusal when it names `field`, as
-    /// [`Self::clear_subsonic_setup_refusal`] does for Subsonic. Until the
-    /// Settings screen reads the setup slot, this delegates to the shared
-    /// lifecycle.
-    pub fn clear_opds_setup_refusal(&mut self, field: &str) {
-        self.clear_setup_refusal(SetupService::Opds, field);
-    }
-
     /// The one check an OPDS Save and a Test share (spec `opds-service` *OPDS
     /// setup validates against the OPDS root feed before commit*): the typed
     /// values are normalized ([`crate::forms::normalize_setup_values`]), the

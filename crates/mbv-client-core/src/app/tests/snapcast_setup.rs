@@ -313,7 +313,7 @@ fn a_failed_resubmit_rolls_back_to_the_state_at_the_submit() {
         rx
     });
 
-    app.submit_snapcast_setup(fields(
+    app.submit_snapcast_setup(&fields(
         "music.local",
         &mbv_config::DEFAULT_SNAPCAST_PORT.to_string(),
         "",
@@ -333,7 +333,7 @@ fn a_running_save_reports_its_progress_text() {
     let _guard = TestStateDirGuard::new();
     let mut app = tests::make_app_stub();
 
-    app.submit_snapcast_setup(fields(
+    app.submit_snapcast_setup(&fields(
         "music.local",
         &mbv_config::DEFAULT_SNAPCAST_PORT.to_string(),
         "",
@@ -364,7 +364,7 @@ fn a_failed_test_raises_a_toast_and_leaves_no_result() {
         rx
     });
 
-    app.test_snapcast_setup(fields("new.example", "1780", "", "", ""));
+    app.test_snapcast_setup(&fields("new.example", "1780", "", "", ""));
     app.drain_startup_workers();
 
     let status = app.setup_status(SetupService::Snapcast);
@@ -391,7 +391,7 @@ fn a_zero_port_is_rejected() {
     let _guard = TestStateDirGuard::new();
     let mut app = tests::make_app_stub();
 
-    app.submit_snapcast_setup(fields("music.local", "0", "", "", ""));
+    app.submit_snapcast_setup(&fields("music.local", "0", "", "", ""));
 
     let status = app.setup_status(SetupService::Snapcast);
     assert_eq!(
@@ -427,7 +427,7 @@ fn a_setup_test_writes_nothing_but_the_form() {
     });
     let committed = app.config.lock().unwrap().snapcast_setup.clone();
 
-    app.test_snapcast_setup(fields("new.example", "1780", "", "", ""));
+    app.test_snapcast_setup(&fields("new.example", "1780", "", "", ""));
     app.drain_startup_workers();
 
     assert_eq!(
@@ -489,7 +489,7 @@ fn failed_save_does_not_swallow_later_test_reports() {
             .expect("the test holds the completion receiver");
         rx
     });
-    app.test_snapcast_setup(fields("new.example", "1780", "", "", ""));
+    app.test_snapcast_setup(&fields("new.example", "1780", "", "", ""));
     app.drain_startup_workers();
 
     assert_eq!(

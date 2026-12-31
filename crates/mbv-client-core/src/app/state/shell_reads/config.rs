@@ -4,61 +4,8 @@
 //! so a Client never holds it while it paints.
 
 use crate::app::App;
-use crate::forms::FormRefusal;
 use mbv_config::ReaderSettings;
 use mbv_ui_model::settings::SettingsDestination;
-
-/// The fields a mounted setup form carries, as the Settings screen and its
-/// tests read them: the form's own values, its busy bit, the progress text of
-/// the attempt that runs, and the required check's refusal. The field count is
-/// the form's own (four for Emby, two for Audiobookshelf, four for
-/// Subsonic, three for OPDS), so the type keeps each Service's shape rather
-/// than a length any caller could index past. No result crosses it: a Save's or
-/// Test's outcome is a toast (change `unify-service-setup-lifecycle`, design
-/// D5).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum SetupFormDraft {
-    Emby {
-        fields: [String; 4],
-        busy: bool,
-        /// The progress text of the attempt that runs, `None` for none.
-        running: Option<String>,
-        /// The required check's refusal, naming the field it paints under
-        /// (design D11).
-        refusal: Option<FormRefusal>,
-    },
-    Audiobookshelf {
-        fields: [String; 2],
-        busy: bool,
-        /// The progress text of the attempt that runs, `None` for none.
-        running: Option<String>,
-        /// The required check's refusal, naming the field it paints under
-        /// (design D11).
-        refusal: Option<FormRefusal>,
-    },
-    Subsonic {
-        fields: [String; 4],
-        busy: bool,
-        /// The progress text of the attempt that runs, `None` for none.
-        running: Option<String>,
-        /// The required check's refusal, naming the field it paints under
-        /// (design D11).
-        refusal: Option<FormRefusal>,
-    },
-    /// The OPDS setup form (change `add-opds-ebook-reader`, design D3): the
-    /// server URL, the username, and the password, in the form's own order. The
-    /// password field fills empty from the committed record and never fills
-    /// from a frame.
-    Opds {
-        fields: [String; 3],
-        busy: bool,
-        /// The progress text of the attempt that runs, `None` for none.
-        running: Option<String>,
-        /// The required check's refusal, naming the field it paints under
-        /// (design D11).
-        refusal: Option<FormRefusal>,
-    },
-}
 
 /// The Snapcast facts the GUI Settings Services section reads
 /// (`add-snapcast-service`): the Service state and the saved setup's host,
@@ -85,23 +32,6 @@ pub struct SnapcastServiceRead {
     /// Whether the saved setup connects over TLS (change `add-snapcast-wss`):
     /// the Snapclient's default stream port is then the setup port.
     pub tls: bool,
-}
-
-/// The mounted Snapcast setup form's draft, as the Settings screen reads it:
-/// field 0 is the host (a `wss://` prefix selects TLS), field 1 the port
-/// (empty means 1780, or 1788 with TLS), fields 2–4 the CA file, the client
-/// certificate, and the client key, and fields 5–10 the local Snapclient's
-/// host, port, soundcard, latency, and its two picks (change
-/// `unify-service-setup-lifecycle`, design D10).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SnapcastSetupDraft {
-    pub fields: [String; 11],
-    pub busy: bool,
-    /// The progress text of the attempt that runs, `None` for none.
-    pub running: Option<String>,
-    /// The required or format check's refusal, naming the field it paints
-    /// under (design D11).
-    pub refusal: Option<FormRefusal>,
 }
 
 /// The committed facts a Service's always-visible setup form reads (the
@@ -201,14 +131,6 @@ impl App {
             credential_present: mbv_config::service_secret_saved(mbv_queue::ServiceKind::Subsonic),
         }
     }
-    /// How many times this run saved Emby's setup or confirmed its removal
-    /// (change `unify-service-setup-lifecycle`, design D4). The window has no
-    /// page load, so it refills the setup fields when this rises; a Test, a
-    /// failed Save, and a cancelled confirmation leave it where it was.
-    #[must_use]
-    pub fn emby_setup_saved_count(&self) -> u64 {
-        self.setup.emby.facts.saved
-    }
 
     /// The committed OPDS setup facts, as
     /// [`Self::subsonic_setup_committed`] is for Subsonic (change
@@ -231,47 +153,6 @@ impl App {
             username: setup.map_or_else(String::new, |setup| setup.username.clone()),
             credential_present: mbv_config::opds_secret_path().is_file(),
         }
-    }
-
-    /// OPDS's count, as [`Self::emby_setup_saved_count`] is Emby's.
-    #[must_use]
-    pub fn opds_setup_saved_count(&self) -> u64 {
-        self.setup.opds.facts.saved
-    }
-
-    /// The OPDS setup form's draft. The OPDS form no longer holds its fields in
-    /// the core, so no draft exists until the Settings screen reads the setup
-    /// slot (change `collapse-service-setup-lifecycle`, row 3.1), as the
-    /// Subsonic draft does.
-    #[must_use]
-    pub fn opds_setup_draft(&self) -> Option<SetupFormDraft> {
-        None
-    }
-
-    /// The mounted OPDS setup form, while Settings shows it. The core mounts no
-    /// OPDS form (row 3.1), so this reads false.
-    #[must_use]
-    pub fn opds_setup_form_present(&self) -> bool {
-        false
-    }
-
-    /// Audiobookshelf's count, as [`Self::emby_setup_saved_count`] is Emby's.
-    #[must_use]
-    pub fn audiobookshelf_setup_saved_count(&self) -> u64 {
-        self.setup.audiobookshelf.facts.saved
-    }
-
-    /// Subsonic's count, as [`Self::emby_setup_saved_count`] is Emby's.
-    #[must_use]
-    pub fn subsonic_setup_saved_count(&self) -> u64 {
-        self.setup.subsonic.facts.saved
-    }
-
-    /// Snapcast's count, as [`Self::emby_setup_saved_count`] is Emby's. A
-    /// Play here or other Snapclient preference save leaves it where it was.
-    #[must_use]
-    pub fn snapcast_setup_saved_count(&self) -> u64 {
-        self.setup.snapcast.facts.saved
     }
 
     /// The Snapcast facts the GUI Settings Services section paints.
@@ -304,14 +185,6 @@ impl App {
         }
     }
 
-    /// The Snapcast setup form's draft. The Snapcast form no longer holds its
-    /// fields in the core, so no draft exists until the Settings screen reads
-    /// the setup slot (change `collapse-service-setup-lifecycle`, row 6.1).
-    #[must_use]
-    pub fn snapcast_setup_draft(&self) -> Option<SnapcastSetupDraft> {
-        None
-    }
-
     /// The committed Snapcast setup as the setup form's eleven fields (change
     /// `add-snapcast-wss`, change `unify-service-setup-lifecycle` design D10):
     /// the host with its `wss://` prefix for a TLS setup, the port, the
@@ -330,64 +203,10 @@ impl App {
         )
     }
 
-    /// The mounted Snapcast setup form, while Settings shows it. The core
-    /// mounts no Snapcast form (row 6.1), so this reads false.
-    #[must_use]
-    pub fn snapcast_setup_form_present(&self) -> bool {
-        false
-    }
-
-    /// The Emby setup form's draft. The Emby form no longer holds its fields in
-    /// the core, so no draft exists until the Settings screen reads the setup
-    /// slot (change `collapse-service-setup-lifecycle`, row 5.1), as the
-    /// Subsonic draft does.
-    #[must_use]
-    pub fn emby_setup_draft(&self) -> Option<SetupFormDraft> {
-        None
-    }
-
-    /// The Audiobookshelf setup form's draft. The Audiobookshelf form no longer
-    /// holds its fields in the core, so no draft exists until the Settings
-    /// screen reads the setup slot (change `collapse-service-setup-lifecycle`,
-    /// row 4.2), as the Subsonic draft does.
-    #[must_use]
-    pub fn audiobookshelf_setup_draft(&self) -> Option<SetupFormDraft> {
-        None
-    }
-
-    /// The Subsonic setup form's draft. The Subsonic form no longer holds its
-    /// fields in the core, so no draft exists until the Settings screen reads
-    /// the setup slot (change `collapse-service-setup-lifecycle`, row 2.3).
-    #[must_use]
-    pub fn subsonic_setup_draft(&self) -> Option<SetupFormDraft> {
-        None
-    }
-
     /// The Settings screen's destination: which pane it shows.
     #[must_use]
     pub fn settings_destination(&self) -> SettingsDestination {
         self.settings_destination
-    }
-
-    /// The mounted Emby setup form, while Settings shows it. The core mounts no
-    /// Emby form (row 5.1), so this reads false.
-    #[must_use]
-    pub fn emby_setup_form_present(&self) -> bool {
-        false
-    }
-
-    /// The mounted Audiobookshelf setup form, while Settings shows it. The core
-    /// mounts no Audiobookshelf form (row 4.2), so this reads false.
-    #[must_use]
-    pub fn audiobookshelf_setup_form_present(&self) -> bool {
-        false
-    }
-
-    /// The mounted Subsonic setup form, while Settings shows it. The core
-    /// mounts no Subsonic form (row 2.3), so this reads false.
-    #[must_use]
-    pub fn subsonic_setup_form_present(&self) -> bool {
-        false
     }
 
     /// The configured feed subscriptions.

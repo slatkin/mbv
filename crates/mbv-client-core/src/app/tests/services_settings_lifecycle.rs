@@ -128,7 +128,7 @@ fn a_save_with_an_empty_password_revalidates_the_saved_credential() {
     app.emby_runtime.state = ServiceState::Ready;
     app.open_services_settings();
 
-    app.submit_emby_setup(emby_fields("http://127.0.0.1:1", "ada", ""));
+    app.submit_emby_setup(&emby_fields("http://127.0.0.1:1", "ada", ""));
 
     assert_eq!(
         app.setup_status(SetupService::Emby).attempt,
@@ -152,7 +152,7 @@ fn a_typed_name_over_a_legacy_record_demands_the_password() {
     app.open_services_settings();
     let state_before = app.emby_runtime.state;
 
-    app.submit_emby_setup(emby_fields("http://127.0.0.1:1", "ada", ""));
+    app.submit_emby_setup(&emby_fields("http://127.0.0.1:1", "ada", ""));
 
     let status = app.setup_status(SetupService::Emby);
     assert_eq!(status.attempt, SetupAttempt::Idle, "no save armed");
@@ -174,7 +174,7 @@ fn an_empty_password_over_a_changed_identity_refuses_the_save() {
     app.open_services_settings();
     let state_before = app.emby_runtime.state;
 
-    app.submit_emby_setup(emby_fields("http://127.0.0.1:1", "someone-else", ""));
+    app.submit_emby_setup(&emby_fields("http://127.0.0.1:1", "someone-else", ""));
 
     let status = app.setup_status(SetupService::Emby);
     assert_eq!(status.attempt, SetupAttempt::Idle, "no save armed");
@@ -193,7 +193,7 @@ fn an_empty_password_with_no_saved_credential_refuses_the_save() {
     app.emby_runtime.state = ServiceState::Ready;
     app.open_services_settings();
 
-    app.submit_emby_setup(emby_fields("http://127.0.0.1:1", "ada", ""));
+    app.submit_emby_setup(&emby_fields("http://127.0.0.1:1", "ada", ""));
 
     let status = app.setup_status(SetupService::Emby);
     assert_eq!(status.attempt, SetupAttempt::Idle, "no save armed");
@@ -284,7 +284,7 @@ fn refused_emby_app() -> App {
         Some(EmbySetup::new("http://127.0.0.1:1", "user-id").with_username("ada"));
     app.emby_runtime.state = ServiceState::Ready;
     app.open_services_settings();
-    app.submit_emby_setup(emby_fields("http://127.0.0.1:1", "ada", ""));
+    app.submit_emby_setup(&emby_fields("http://127.0.0.1:1", "ada", ""));
     app
 }
 
@@ -295,7 +295,7 @@ fn a_keystroke_in_the_refused_emby_field_clears_the_refusal() {
     let _guard = TestStateDirGuard::new();
     let mut app = refused_emby_app();
 
-    app.clear_emby_setup_refusal("password");
+    app.clear_setup_refusal(SetupService::Emby, "password");
 
     assert_eq!(app.setup_status(SetupService::Emby).refusal, None);
 }
@@ -307,7 +307,7 @@ fn a_keystroke_in_another_emby_field_keeps_the_refusal() {
     let _guard = TestStateDirGuard::new();
     let mut app = refused_emby_app();
 
-    app.clear_emby_setup_refusal("username");
+    app.clear_setup_refusal(SetupService::Emby, "username");
 
     assert_eq!(
         app.setup_status(SetupService::Emby).refusal,
@@ -442,7 +442,7 @@ fn a_replacement_raises_the_saved_count() {
         "the replacement delivers its own content"
     );
     assert_eq!(
-        app.emby_setup_saved_count(),
+        app.setup_status(SetupService::Emby).saved,
         1,
         "the replacement saved a setup, so the fields refill once"
     );

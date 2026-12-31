@@ -26,49 +26,24 @@ impl App {
         self.settings_destination = SettingsDestination::Panel;
     }
 
-    /// Mount the setup forms the Service pages' always-visible fields read.
-    /// Every Remote Service now keeps its fields in the window, so nothing is
-    /// mounted in the core until 7.1 removes this hook.
-    pub fn ensure_services_setup_forms(&mut self) {}
-
-    /// Drop the Snapcast form's refusal when it names `field`, as
-    /// [`Self::clear_emby_setup_refusal`] does for Emby.
-    pub fn clear_snapcast_setup_refusal(&mut self, field: &str) {
-        self.clear_setup_refusal(SetupService::Snapcast, field);
-    }
-
-    /// Drop the Emby form's refusal when it names `field` (change
-    /// `per-source-settings-pages`, design D11 *Timing*): the refused field's
-    /// own keystroke clears it, and a keystroke in another field leaves it
-    /// standing.
-    pub fn clear_emby_setup_refusal(&mut self, field: &str) {
-        self.clear_setup_refusal(SetupService::Emby, field);
-    }
-
-    /// Drop the Audiobookshelf form's refusal when it names `field`, as
-    /// [`Self::clear_emby_setup_refusal`] does for Emby.
-    pub fn clear_audiobookshelf_setup_refusal(&mut self, field: &str) {
-        self.clear_setup_refusal(SetupService::Audiobookshelf, field);
-    }
-
     /// Submit the Snapcast setup (spec `snapcast-service`, change
     /// `add-snapcast-wss`): the shared check refuses an empty or invalid
     /// connection first, [`snapcast_setup_input::SnapclientValues::of_fields`]
     /// refuses a bad Snapclient value under its field, and validation runs off
     /// the core thread through the shared setup lifecycle. A running attempt on
     /// this Service ignores the submit.
-    pub fn submit_snapcast_setup(&mut self, fields: [String; 11]) {
+    pub fn submit_snapcast_setup(&mut self, fields: &[String; 11]) {
         if self.setup_attempt_runs(SetupService::Snapcast) {
             return;
         }
-        let input = match check_snapcast_setup(&fields) {
+        let input = match check_snapcast_setup(fields) {
             Ok(input) => input,
             Err(refusal) => {
                 self.refuse_setup(SetupService::Snapcast, refusal);
                 return;
             }
         };
-        let snapclient = match snapcast_setup_input::SnapclientValues::of_fields(&fields) {
+        let snapclient = match snapcast_setup_input::SnapclientValues::of_fields(fields) {
             Ok(snapclient) => snapclient,
             Err(refusal) => {
                 self.refuse_setup(SetupService::Snapcast, refusal);
@@ -139,9 +114,9 @@ impl App {
     /// every core reader of it already does.
     fn check_emby_setup(
         &self,
-        fields: [String; 4],
+        fields: &[String; 4],
     ) -> Result<CheckedEmbySetup, forms::FormRefusal> {
-        let values = forms::normalize_setup_values(&forms::EMBY_SETUP_RULES, &fields);
+        let values = forms::normalize_setup_values(&forms::EMBY_SETUP_RULES, fields);
         let config = self.config.lock().unwrap().clone();
         let saved = emby_credential_covers(&config, &values[0], &values[1]);
         forms::check_required(&forms::EMBY_SETUP_RULES, &values, saved)?;
@@ -160,7 +135,7 @@ impl App {
     /// the Save arms its validation. An empty password validates the saved
     /// credential, and a typed one exchanges it. A running attempt on this
     /// Service ignores the submit.
-    pub fn submit_emby_setup(&mut self, fields: [String; 4]) {
+    pub fn submit_emby_setup(&mut self, fields: &[String; 4]) {
         if self.setup_attempt_runs(SetupService::Emby) {
             return;
         }
@@ -188,7 +163,7 @@ impl App {
     /// without saving them, without changing the committed record, the worker,
     /// or the Owner signal. An empty password tests the saved credential. A
     /// running attempt on this Service ignores the Test.
-    pub fn test_emby_setup(&mut self, fields: [String; 4]) {
+    pub fn test_emby_setup(&mut self, fields: &[String; 4]) {
         if self.setup_attempt_runs(SetupService::Emby) {
             return;
         }
@@ -229,11 +204,11 @@ impl App {
     /// Test the typed Snapcast setup against its Snapserver, saving nothing:
     /// the shared check refuses it, or the Test arms its probe. A running
     /// attempt on this Service ignores the Test.
-    pub fn test_snapcast_setup(&mut self, fields: [String; 11]) {
+    pub fn test_snapcast_setup(&mut self, fields: &[String; 11]) {
         if self.setup_attempt_runs(SetupService::Snapcast) {
             return;
         }
-        match check_snapcast_setup(&fields) {
+        match check_snapcast_setup(fields) {
             Ok(input) => {
                 let rx = (self.snapcast_setup_test)(input);
                 self.begin_setup_test(SetupService::Snapcast, |s| &mut s.snapcast, rx);

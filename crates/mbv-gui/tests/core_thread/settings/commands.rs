@@ -152,7 +152,7 @@ fn an_emby_setup_command_starts_a_save_attempt() {
     send_settings(
         &mut test,
         mbv_gui::gui_core::GuiSettingsCommand::SetupSave {
-            service: mbv_gui::gui_core::GuiSetupService::Emby,
+            service: SetupService::Emby,
             fields: vec![
                 mbv_gui::gui_core::SetupSecret::new(TEST_URL.to_string()),
                 mbv_gui::gui_core::SetupSecret::new("user".to_string()),

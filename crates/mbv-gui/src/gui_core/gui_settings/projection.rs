@@ -159,46 +159,6 @@ pub struct GuiSettingsLibraryProjection {
     pub icons: Vec<GuiSettingsLibraryIconProjection>,
 }
 
-/// The attempt a setup form runs (change `unify-service-setup-lifecycle`,
-/// design D5): none, a Save's validation, or a Test. The two attempts differ
-/// only in the Save button's busy label, so one fact carries both.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum GuiSetupAttempt {
-    /// No attempt runs: Save and Test both act.
-    #[default]
-    Idle,
-    /// A Save's validation runs.
-    Saving,
-    /// A Test runs, which arms no Save busy flag of its own.
-    Testing,
-}
-
-impl GuiSetupAttempt {
-    /// Whether an attempt runs, which holds Save and Test unavailable.
-    #[must_use]
-    pub fn running(self) -> bool {
-        !matches!(self, Self::Idle)
-    }
-
-    /// Whether the Save's own validation runs, which paints the Save button's
-    /// busy label.
-    #[must_use]
-    pub fn saving(self) -> bool {
-        matches!(self, Self::Saving)
-    }
-}
-
-/// Maps the core's setup attempt to the GUI's attempt until `GuiSetupAttempt`
-/// is removed (change `collapse-service-setup-lifecycle`, row 7.2).
-#[must_use]
-fn gui_setup_attempt(attempt: SetupAttempt) -> GuiSetupAttempt {
-    match attempt {
-        SetupAttempt::Idle => GuiSetupAttempt::Idle,
-        SetupAttempt::Saving => GuiSetupAttempt::Saving,
-        SetupAttempt::Testing => GuiSetupAttempt::Testing,
-    }
-}
-
 /// The Snapcast Service's content (spec `gui-settings-screen`, `add-snapcast-
 /// service`): its state, the saved setup, the play-here preference with its
 /// Snapclient overrides, and the open setup form's facts.
@@ -263,7 +223,7 @@ pub struct GuiSettingsSnapcastSetupProjection {
     /// The attempt the form runs. Its progress and its result are toasts, so
     /// the form paints neither (change `unify-service-setup-lifecycle`, design
     /// D5).
-    pub attempt: GuiSetupAttempt,
+    pub attempt: SetupAttempt,
     /// The required or format check's refusal, naming the field it paints
     /// under (design D11).
     pub refusal: Option<FormRefusal>,
@@ -340,7 +300,7 @@ pub struct GuiSettingsSetupProjection {
     pub saved: u64,
     /// The attempt the form runs. Its progress and its result are toasts, so
     /// the form paints neither.
-    pub attempt: GuiSetupAttempt,
+    pub attempt: SetupAttempt,
     /// The required check's refusal, naming the field it paints under (design
     /// D11).
     pub refusal: Option<FormRefusal>,
@@ -461,7 +421,7 @@ impl GuiCore {
         let status = self.app.setup_status(SetupService::Snapcast);
         let setup = GuiSettingsSnapcastSetupProjection {
             committed: self.app.snapcast_committed_setup_fields(),
-            attempt: gui_setup_attempt(status.attempt),
+            attempt: status.attempt,
             refusal: status.refusal,
         };
         GuiSettingsSnapcastProjection {
@@ -496,7 +456,7 @@ impl GuiCore {
             configured: committed.configured,
             credential_present: committed.credential_present,
             saved: status.saved,
-            attempt: gui_setup_attempt(status.attempt),
+            attempt: status.attempt,
             refusal: status.refusal,
             // The committed layout, in the form's own grammar: the pick shows
             // the shape in force until the user picks another (change
@@ -522,7 +482,7 @@ impl GuiCore {
             configured: committed.configured,
             credential_present: committed.credential_present,
             saved: status.saved,
-            attempt: gui_setup_attempt(status.attempt),
+            attempt: status.attempt,
             refusal: status.refusal,
             layout: String::new(),
         }
@@ -541,7 +501,7 @@ impl GuiCore {
             configured: committed.configured,
             credential_present: committed.credential_present,
             saved: status.saved,
-            attempt: gui_setup_attempt(status.attempt),
+            attempt: status.attempt,
             refusal: status.refusal,
             // The committed layout, in the form's own grammar: the pick shows
             // the shape in force until the user picks another (change
@@ -588,7 +548,7 @@ impl GuiCore {
             configured: committed.configured,
             credential_present: committed.credential_present,
             saved: status.saved,
-            attempt: gui_setup_attempt(status.attempt),
+            attempt: status.attempt,
             refusal: status.refusal,
             layout: String::new(),
         }

@@ -21,7 +21,7 @@ mod sections;
 mod services;
 mod snapcast;
 
-pub use self::command::{GuiSettingsCommand, GuiSetupService, SetupSecret};
+pub use self::command::{GuiSettingsCommand, SetupSecret};
 #[doc(inline)]
 pub use self::filesystem::{GuiSettingsFilesystemProjection, GuiSettingsFolderProjection};
 pub use self::library_icons::GuiSettingsLibraryIconProjection;
@@ -32,7 +32,7 @@ pub use self::projection::{
     GuiSettingsKosyncProjection, GuiSettingsLibraryProjection, GuiSettingsOpdsProjection,
     GuiSettingsRouteDeviceProjection, GuiSettingsRouteProjection, GuiSettingsRowKind,
     GuiSettingsRowProjection, GuiSettingsServiceProjection, GuiSettingsSetupProjection,
-    GuiSettingsSnapcastProjection, GuiSettingsSnapcastSetupProjection, GuiSetupAttempt,
+    GuiSettingsSnapcastProjection, GuiSettingsSnapcastSetupProjection,
 };
 pub(crate) use self::sections::is_gui_panel_row;
 pub use self::snapcast::SnapcastSettingsCommand;
@@ -297,22 +297,6 @@ impl GuiSettingsState {
 }
 
 impl GuiCore {
-    /// Mount the setup pages' form facts: the form facts load from the
-    /// committed setup when the section is shown, so the fields show the
-    /// saved values and a Service's draft starts from them. Every other
-    /// section leaves the forms alone.
-    fn ensure_services_setup_forms(&mut self, section: GuiSettingsSection) {
-        if matches!(
-            section,
-            GuiSettingsSection::ServiceEmby
-                | GuiSettingsSection::ServiceAudiobookshelf
-                | GuiSettingsSection::ServiceSubsonic
-                | GuiSettingsSection::ServiceOpds
-        ) {
-            self.app.ensure_services_setup_forms();
-        }
-    }
-
     /// The open Settings screen's state, `None` while the screen is closed
     /// (design D2). A caller borrows the state; it is not cloned (design D10).
     #[must_use]
@@ -374,7 +358,6 @@ impl GuiCore {
         // Settings closes the Playlists screen.
         self.close_gui_playlists();
         self.gui.settings_screen = Some(GuiSettingsState::at(section));
-        self.ensure_services_setup_forms(section);
         self.load_gui_settings_section(section);
     }
 
@@ -469,7 +452,6 @@ impl GuiCore {
         if let Some(state) = self.gui.settings_screen.as_mut() {
             state.section = section;
         }
-        self.ensure_services_setup_forms(section);
         self.load_gui_settings_section(section);
     }
 

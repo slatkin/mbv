@@ -14,6 +14,7 @@ use super::*;
 use crate::bridge::frame::settings::services::GuiSettingsSetup;
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame};
 use crate::window::settings::entries::{SettingsEntry, settings_entries};
+use mbv_client_core::state::shell_reads::{SetupAttempt, SetupService};
 use mbv_ui_model::settings::ServiceEntry;
 
 /// The page a Subsonic test opens, with its form mounted from the committed
@@ -50,7 +51,7 @@ fn the_page_save_commits_the_validated_setup() {
         .answer_subsonic_folder_load_for_test(Vec::new());
 
     core.apply_gui_settings_command(GuiSettingsCommand::SetupSave {
-        service: GuiSetupService::Subsonic,
+        service: SetupService::Subsonic,
         fields: vec![
             SetupSecret::new("https://music.example.test".to_owned()),
             SetupSecret::new("ada".to_owned()),
@@ -74,7 +75,7 @@ fn the_page_save_commits_the_validated_setup() {
     assert!(setup.enabled);
     assert!(setup.saved_setup.configured());
     assert!(setup.saved_setup.credential_present());
-    assert_eq!(setup.attempt, GuiSetupAttempt::Idle);
+    assert_eq!(setup.attempt, SetupAttempt::Idle);
     assert_eq!(setup.committed_server_url, "https://music.example.test");
     assert_eq!(setup.committed_username, "ada");
 }
@@ -90,7 +91,7 @@ fn a_refused_save_reports_the_failure_without_the_password() {
     core.app_mut().reject_subsonic_setup_for_test();
 
     core.apply_gui_settings_command(GuiSettingsCommand::SetupSave {
-        service: GuiSetupService::Subsonic,
+        service: SetupService::Subsonic,
         fields: vec![
             SetupSecret::new("https://music.example.test".to_owned()),
             SetupSecret::new("ada".to_owned()),
@@ -105,7 +106,7 @@ fn a_refused_save_reports_the_failure_without_the_password() {
     let setup = page_setup(&core).expect("the Subsonic page shows");
     assert_eq!(
         setup.attempt,
-        GuiSetupAttempt::Idle,
+        SetupAttempt::Idle,
         "a failed Save leaves no attempt running in the form"
     );
     let toast = core.app().newest_toast_text().to_owned();

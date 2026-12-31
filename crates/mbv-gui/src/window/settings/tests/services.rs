@@ -15,13 +15,14 @@ use crate::bridge::frame::settings::services::{
     GuiServiceEntry, GuiSettingsSetup, GuiSettingsSnapcast, GuiSettingsSnapcastSetup,
 };
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
-use crate::gui_core::{GuiSettingsCommand, GuiSetupAttempt, GuiSetupService, SetupSecret};
+use crate::gui_core::{GuiSettingsCommand, SetupSecret};
 use crate::window::settings::entries::{entry_id, settings_entries};
 use crate::window::settings::service_setup::{
     FooterAction, PickChoice, SetupCard, empty_values, field_index, footer_acts, layout_field,
     pick_choice, pick_menu, snapclient_player,
 };
 use crate::window::settings::state::{SettingsForm, SettingsPane, SettingsState, entry_id_string};
+use mbv_client_core::state::shell_reads::{SetupAttempt, SetupService};
 
 use super::{Facts, frame, press, run, settings_commands};
 
@@ -178,7 +179,7 @@ fn enter_on_a_footer_button_sends_what_its_press_sends() {
     assert_eq!(
         pressed_commands,
         [GuiSettingsCommand::SetupTest {
-            service: GuiSetupService::Snapcast,
+            service: SetupService::Snapcast,
             fields: [
                 "music.local",
                 "1780",
@@ -218,7 +219,7 @@ fn test_runs_with_no_saved_setup() {
     assert_eq!(
         settings_commands(&rx),
         [GuiSettingsCommand::SetupTest {
-            service: GuiSetupService::Snapcast,
+            service: SetupService::Snapcast,
             fields: ["", "", "", "", "", "", "", "", "", "", ""]
                 .map(|value| SetupSecret::new(value.to_owned()))
                 .to_vec(),
@@ -258,7 +259,7 @@ fn a_running_test_disables_save_and_test() {
     let (facts, rx) = run(|state: &SettingsState, facts: &Facts| {
         let mut content = snapcast_content(Some("music.local"));
         if let GuiSettingsContent::ServiceSnapcast { snapcast } = &mut content {
-            snapcast.setup.attempt = GuiSetupAttempt::Testing;
+            snapcast.setup.attempt = SetupAttempt::Testing;
         }
         let carried = snapcast_frame(content.clone());
         state.sync_settings_frame(Some(&carried));
@@ -757,7 +758,7 @@ fn a_reported_refusal_moves_the_cursor_once() {
     "serverUrl",
     "serverUrl",
     vec![GuiSettingsCommand::ClearSetupRefusal {
-        service: GuiSetupService::Emby,
+        service: SetupService::Emby,
         field: "serverUrl".to_owned(),
     }]
 )]

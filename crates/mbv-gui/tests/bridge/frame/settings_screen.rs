@@ -286,7 +286,7 @@ fn a_running_emby_setup_frame_carries_the_attempt_and_no_password() {
     };
     assert_eq!(
         setup.attempt,
-        mbv_gui::gui_core::GuiSetupAttempt::Testing,
+        mbv_client_core::state::shell_reads::SetupAttempt::Testing,
         "the frame says a Test runs"
     );
 }
@@ -301,7 +301,7 @@ fn a_refused_snapcast_submit_carries_the_refusal_not_the_form_error() {
         &mut app,
         mbv_gui::gui_core::GuiSettingsSection::ServiceSnapcast,
     );
-    app.submit_snapcast_setup(Default::default());
+    app.submit_snapcast_setup(&Default::default());
 
     let frame = frame_after_tick(&mut app);
     let settings = frame
@@ -317,7 +317,7 @@ fn a_refused_snapcast_submit_carries_the_refusal_not_the_form_error() {
     );
     assert_eq!(
         snapcast.setup.attempt,
-        mbv_gui::gui_core::GuiSetupAttempt::Idle,
+        mbv_client_core::state::shell_reads::SetupAttempt::Idle,
         "the refusal is not a running attempt"
     );
 }
@@ -345,7 +345,7 @@ fn the_snapcast_card_carries_the_local_snapclient_options() {
         saved: 0,
         setup: mbv_gui::gui_core::GuiSettingsSnapcastSetupProjection {
             committed: Default::default(),
-            attempt: mbv_gui::gui_core::GuiSetupAttempt::Idle,
+            attempt: mbv_client_core::state::shell_reads::SetupAttempt::Idle,
             refusal: None,
         },
     };

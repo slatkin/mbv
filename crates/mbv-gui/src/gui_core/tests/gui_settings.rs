@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::gui_core::gui_settings::{GuiSettingsGroup, GuiSettingsSection};
+use mbv_client_core::state::shell_reads::SetupService;
 use rstest::rstest;
 
 mod library_icons;
@@ -53,7 +54,7 @@ fn opening_a_destination_leaves_the_settings_screen() {
 #[rstest]
 #[case::emby(
     GuiSettingsCommand::SetupSave {
-        service: GuiSetupService::Emby,
+        service: SetupService::Emby,
         fields: vec![
             SetupSecret::new("http://emby.test".to_owned()),
             SetupSecret::new("ada".to_owned()),
@@ -64,7 +65,7 @@ fn opening_a_destination_leaves_the_settings_screen() {
 )]
 #[case::audiobookshelf(
     GuiSettingsCommand::SetupSave {
-        service: GuiSetupService::Audiobookshelf,
+        service: SetupService::Audiobookshelf,
         fields: vec![
             SetupSecret::new("http://abs.test".to_owned()),
             SetupSecret::new("abs-key-42".to_owned()),
@@ -74,7 +75,7 @@ fn opening_a_destination_leaves_the_settings_screen() {
 )]
 #[case::subsonic(
     GuiSettingsCommand::SetupSave {
-        service: GuiSetupService::Subsonic,
+        service: SetupService::Subsonic,
         fields: vec![
             SetupSecret::new("https://music.example.test".to_owned()),
             SetupSecret::new("ada".to_owned()),

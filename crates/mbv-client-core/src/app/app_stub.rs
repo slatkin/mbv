@@ -590,6 +590,10 @@ pub fn stub_app_with_cast_target() -> (App, std::sync::mpsc::Receiver<mbv_ctrl::
 /// 4.3): the Client opens the Settings screen itself, and the frame's Services
 /// content must carry the progress text and the server URL and never the
 /// password. The attempt's result is a toast, so the form carries none.
+///
+/// # Panics
+///
+/// Panics if the stub's internal sender lock is poisoned.
 #[cfg(any(test, feature = "test"))]
 #[must_use]
 pub fn stub_app_with_running_emby_setup_form() -> App {
@@ -603,7 +607,7 @@ pub fn stub_app_with_running_emby_setup_form() -> App {
         held.lock().unwrap().push(tx);
         rx
     });
-    app.test_emby_setup([
+    app.test_emby_setup(&[
         "https://emby.example.test".to_string(),
         "viewer".to_string(),
         "hunter2".to_string(),

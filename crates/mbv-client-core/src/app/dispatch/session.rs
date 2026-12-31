@@ -11,7 +11,6 @@ pub(in crate::app) mod peer_hand_off;
 pub(in crate::app) mod player_event;
 pub(in crate::app) mod service_enable;
 pub mod service_startup;
-pub(in crate::app) mod services_forms;
 pub(in crate::app) mod services_settings;
 mod setup_lifecycle;
 pub(in crate::app) mod snapcast_events;

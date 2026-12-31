@@ -6,7 +6,7 @@
 use mbv_client_core::state::shell_reads::SetupService;
 use mbv_ui_model::settings::ServiceActionIntent;
 
-use super::{GuiSetupService, SetupSecret};
+use super::SetupSecret;
 use crate::gui_core::GuiCore;
 
 impl GuiCore {
@@ -15,39 +15,39 @@ impl GuiCore {
     /// through the shared validation.
     pub(super) fn apply_gui_settings_setup_save(
         &mut self,
-        service: GuiSetupService,
+        service: SetupService,
         fields: Vec<SetupSecret>,
     ) {
         match service {
-            GuiSetupService::Emby => {
+            SetupService::Emby => {
                 let Some(fields) = setup_field_values(fields) else {
                     return;
                 };
-                self.app.submit_emby_setup(fields);
+                self.app.submit_emby_setup(&fields);
             }
-            GuiSetupService::Audiobookshelf => {
+            SetupService::Audiobookshelf => {
                 let Some(fields) = setup_field_values(fields) else {
                     return;
                 };
                 self.app.submit_audiobookshelf_setup(fields);
             }
-            GuiSetupService::Subsonic => {
+            SetupService::Subsonic => {
                 let Some(fields) = setup_field_values(fields) else {
                     return;
                 };
                 self.app.submit_subsonic_setup(fields);
             }
-            GuiSetupService::Opds => {
+            SetupService::Opds => {
                 let Some(fields) = setup_field_values(fields) else {
                     return;
                 };
                 self.app.submit_opds_setup(fields);
             }
-            GuiSetupService::Snapcast => {
+            SetupService::Snapcast => {
                 let Some(fields) = setup_field_values(fields) else {
                     return;
                 };
-                self.app.submit_snapcast_setup(fields);
+                self.app.submit_snapcast_setup(&fields);
             }
         }
     }
@@ -57,26 +57,26 @@ impl GuiCore {
     /// [`Self::apply_gui_settings_setup_save`] does for the Save.
     pub(super) fn apply_gui_settings_setup_test(
         &mut self,
-        service: GuiSetupService,
+        service: SetupService,
         fields: Vec<SetupSecret>,
     ) {
         match service {
-            GuiSetupService::Emby => {
+            SetupService::Emby => {
                 // The Test checks the connection alone: the layout field rides
                 // the command but saves nothing (change
                 // `unify-service-setup-lifecycle`, design D9).
                 let Some(fields) = setup_field_values(fields) else {
                     return;
                 };
-                self.app.test_emby_setup(fields);
+                self.app.test_emby_setup(&fields);
             }
-            GuiSetupService::Audiobookshelf => {
+            SetupService::Audiobookshelf => {
                 let Some(fields) = setup_field_values(fields) else {
                     return;
                 };
                 self.app.test_audiobookshelf_setup(fields);
             }
-            GuiSetupService::Subsonic => {
+            SetupService::Subsonic => {
                 // The Test checks the connection alone: the layout field rides
                 // the command but saves nothing (change
                 // `unify-service-setup-lifecycle`, design D9).
@@ -85,17 +85,17 @@ impl GuiCore {
                 };
                 self.app.test_subsonic_setup(fields);
             }
-            GuiSetupService::Opds => {
+            SetupService::Opds => {
                 let Some(fields) = setup_field_values(fields) else {
                     return;
                 };
                 self.app.test_opds_setup(fields);
             }
-            GuiSetupService::Snapcast => {
+            SetupService::Snapcast => {
                 let Some(fields) = setup_field_values(fields) else {
                     return;
                 };
-                self.app.test_snapcast_setup(fields);
+                self.app.test_snapcast_setup(&fields);
             }
         }
     }
@@ -115,22 +115,10 @@ impl GuiCore {
     /// clears it.
     pub(super) fn apply_gui_settings_clear_setup_refusal(
         &mut self,
-        service: GuiSetupService,
+        service: SetupService,
         field: &str,
     ) {
-        match service {
-            GuiSetupService::Emby => self.app.clear_setup_refusal(SetupService::Emby, field),
-            GuiSetupService::Audiobookshelf => self
-                .app
-                .clear_setup_refusal(SetupService::Audiobookshelf, field),
-            GuiSetupService::Subsonic => {
-                self.app.clear_setup_refusal(SetupService::Subsonic, field)
-            }
-            GuiSetupService::Opds => self.app.clear_setup_refusal(SetupService::Opds, field),
-            GuiSetupService::Snapcast => {
-                self.app.clear_setup_refusal(SetupService::Snapcast, field)
-            }
-        }
+        self.app.clear_setup_refusal(service, field);
     }
 }
 

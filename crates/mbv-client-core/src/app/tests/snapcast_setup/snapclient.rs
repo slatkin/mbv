@@ -39,7 +39,7 @@ fn a_save_submits_the_forms_snapclient_fields() {
         drop(tx);
         rx
     });
-    app.submit_snapcast_setup(with_snapclient(
+    app.submit_snapcast_setup(&with_snapclient(
         fields(
             "music.local",
             &mbv_config::DEFAULT_SNAPCAST_PORT.to_string(),
@@ -82,7 +82,7 @@ fn an_invalid_snapclient_number_is_refused_under_its_field(
 ) {
     let _guard = TestStateDirGuard::new();
     let mut app = tests::make_app_stub();
-    app.submit_snapcast_setup(with_snapclient(
+    app.submit_snapcast_setup(&with_snapclient(
         fields(
             "music.local",
             &mbv_config::DEFAULT_SNAPCAST_PORT.to_string(),
