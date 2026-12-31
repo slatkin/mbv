@@ -51,7 +51,7 @@ and go on.
 
 ## 8. Integration check
 
-- [ ] 8.1 Run `make format-check`, `make checks`, `make test`, and `make docs-links`, and fix every failure. Verify: all four pass.
+- [x] 8.1 Run `make format-check`, `make checks`, `make test`, and `make docs-links`, and fix every failure. Verify: all four pass.
 
 ## Workflow follow-up
 
