@@ -116,7 +116,7 @@ impl GuiCore {
         target: &MusicRowTarget,
     ) -> Vec<GuiLibraryMenuItem> {
         if !matches!(self.app.effective_panel_focus(), PanelFocus::Library)
-            || !super::item_actions::music_row_known(&self.gui, dest, target)
+            || !super::item_actions::music_row_known(&self.app, &self.gui, dest, target)
         {
             return Vec::new();
         }
@@ -518,7 +518,7 @@ fn menu_target(
         // (add-subsonic-service design D3): a row the store no longer holds
         // names nothing, so its menu, play, and enqueue change nothing.
         GuiLibraryMenuRow::Music { dest, target } => super::item_actions::music_row_known(
-            gui, *dest, target,
+            app, gui, *dest, target,
         )
         .then_some(GuiLibraryMenuTarget::Music {
             dest: *dest,

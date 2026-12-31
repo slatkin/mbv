@@ -265,7 +265,7 @@ impl GuiDestinationLoads for MusicLoads {
         if album_ids.is_empty() {
             return;
         }
-        super::item_actions::load_music_album_tracks(app, self.dest, album_ids);
+        super::item_actions::load_music_album_tracks(app, gui, self.dest, album_ids);
     }
 }
 

@@ -294,6 +294,7 @@ fn settle_album_or_track(
     if !tracks_landed && pending.started_loads.insert(format!("album:{album_id}")) {
         crate::gui_core::gui_library::item_actions::load_music_album_tracks(
             &mut core.app,
+            &core.gui,
             member,
             vec![album_id.to_owned()],
         );

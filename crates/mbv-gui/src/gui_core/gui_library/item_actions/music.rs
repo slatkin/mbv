@@ -146,16 +146,18 @@ fn artist_destination(
 /// loads, one per album. A destination that names no library starts nothing.
 pub(in crate::gui_core::gui_library) fn load_music_album_tracks(
     app: &mut App,
+    gui: &GuiClientState,
     dest: MusicDestination,
     album_ids: Vec<String>,
 ) {
     match dest.service {
         MusicService::Emby => app.request_albums_tracks(album_ids),
         MusicService::Subsonic | MusicService::Filesystem => {
-            let Some(library) = dest.library_ref(app) else {
-                return;
-            };
             for album_id in album_ids {
+                let member = stored_album_destination(app, gui, dest, &album_id).unwrap_or(dest);
+                let Some(library) = member.library_ref(app) else {
+                    continue;
+                };
                 app.music_fetch_album_tracks(&library, &album_id);
             }
         }
@@ -163,18 +165,19 @@ pub(in crate::gui_core::gui_library) fn load_music_album_tracks(
 }
 
 /// The member library whose album store holds `album_id`, as the destination
-/// the row's play or add routes through (`aggregate-libraries` design D7): the
-/// store keys every album under its own member, so the album's entry names the
-/// library. `None` when no member of `dest` holds the album.
-fn stored_album_destination(
+/// the row's play, add, or load routes through (`aggregate-libraries` design
+/// D7; `close-music-model-seam` design D5): the store keys every album under
+/// its own member, so the album's entry names the library. The walk covers the
+/// destination's own Service's members. `None` when no member of `dest` holds
+/// the album.
+pub(in crate::gui_core::gui_library) fn stored_album_destination(
     app: &App,
     gui: &GuiClientState,
     dest: MusicDestination,
     album_id: &str,
 ) -> Option<MusicDestination> {
-    aggregate::members(app, dest.lib_idx)
-        .iter()
-        .map(|&lib_idx| dest.with_library_index(lib_idx))
+    aggregate::music_members(app, dest)
+        .into_iter()
         .find(|member| stored_albums(gui, *member).any(|album| album.id == album_id))
 }
 

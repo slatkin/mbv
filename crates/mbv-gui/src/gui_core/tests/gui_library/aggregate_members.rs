@@ -1,0 +1,188 @@
+//! Tests of an aggregate Music destination's album members (provenance: change
+//! `close-music-model-seam`, tasks 6.2 and 6.3). An album a second member
+//! holds shows, routes, and opens its menu as an album of the first member does
+//! (spec `music-library-model`, *An aggregate destination acts on every
+//! member's albums*). The Subsonic folders and the Emby libraries are the
+//! in-memory fixtures of their own test files; no request leaves the process.
+
+use super::*;
+use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient};
+
+const FOLDER_A: &str = "folder-a";
+const FOLDER_B: &str = "folder-b";
+
+/// A client over `http`, as the committed Subsonic setup carries one.
+fn subsonic_client(http: &MockHttp) -> SubsonicClient {
+    SubsonicClient::new(
+        "http://127.0.0.1:1",
+        "reader",
+        &SubsonicAuth::Password("secret".into()),
+    )
+    .expect("the client builds")
+    .with_test_agent(http.agent())
+}
+
+/// A stub `App` whose Subsonic Service is Ready and lists two folders, which
+/// aggregate into one Music destination under the default name.
+fn app_with_two_subsonic_folders(http: &MockHttp) -> App {
+    let mut app = make_app_stub();
+    app.config_for_test(|config| {
+        config.subsonic_music.levels = vec!["album".to_owned()];
+    });
+    let folders = [FOLDER_A, FOLDER_B]
+        .iter()
+        .map(|id| MusicFolder {
+            id: (*id).to_string(),
+            name: Some(format!("Music {id}")),
+        })
+        .collect();
+    app.install_subsonic_music_for_test(folders, subsonic_client(http));
+    app
+}
+
+/// One album as a folder's listing lands it.
+fn folder_album(id: &str, name: &str) -> MusicAlbum {
+    MusicAlbum {
+        id: id.to_string(),
+        name: name.to_string(),
+        artist: String::new(),
+        artist_refs: Vec::new(),
+        year: 0,
+        child_count: None,
+        cover_id: None,
+    }
+}
+
+/// Seed the two folders' album stores: the first folder holds `al-a`, and the
+/// second folder holds `al-b`, which the tests act on.
+fn seed_two_folder_albums() {
+    stub_gui_state(|gui| {
+        gui.music_albums
+            .entry(MusicDestination::subsonic(0))
+            .or_default()
+            .insert(
+                FOLDER_A.to_string(),
+                GuiGroupAlbums::Loaded(vec![folder_album("al-a", "First Folder Album")]),
+            );
+        gui.music_albums
+            .entry(MusicDestination::subsonic(1))
+            .or_default()
+            .insert(
+                FOLDER_B.to_string(),
+                GuiGroupAlbums::Loaded(vec![folder_album("al-b", "Second Folder Album")]),
+            );
+    });
+}
+
+/// A stub `App` whose aggregate Emby Music destination holds two members, each
+/// with one loaded album in its own member's store slot.
+fn app_with_two_emby_members(http: &MockHttp) -> App {
+    let mut app = app_with_music_groups(http);
+    let mut library = make_item("Music B", "CollectionFolder");
+    library.id = "lib-music-b".into();
+    library.collection_type = "music".into();
+    let mut tab = LibraryTab::new(library);
+    tab.nav_stack.push(level(
+        "lib-music-b",
+        "Music B",
+        vec![group_item("grp-b", "Group B")],
+    ));
+    app.push_library_for_test(tab);
+    stub_gui_state(|gui| {
+        gui.music_albums
+            .entry(MusicDestination::emby(0))
+            .or_default()
+            .insert(
+                LIB_ID.to_string(),
+                GuiGroupAlbums::Loaded(vec![stored_album(
+                    "alb-a",
+                    "Member A Album",
+                    "Artist A",
+                    1980,
+                )]),
+            );
+        gui.music_albums
+            .entry(MusicDestination::emby(1))
+            .or_default()
+            .insert(
+                "lib-music-b".to_string(),
+                GuiGroupAlbums::Loaded(vec![stored_album(
+                    "alb-b",
+                    "Member B Album",
+                    "Artist B",
+                    1990,
+                )]),
+            );
+    });
+    app
+}
+
+/// A show command on an album of the second folder heroes that album in the
+/// aggregate destination (spec scenario *Show an album of the second folder*).
+#[test]
+fn a_show_command_heroes_an_album_of_the_second_folder() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    let mut app = app_with_two_subsonic_folders(&http);
+    seed_two_folder_albums();
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::ShowAlbum {
+            dest: MusicDestination::subsonic(0),
+            album_id: "al-b".into(),
+        },
+    );
+
+    let picked = gui_music_projection_at(&mut app, MusicDestination::subsonic(0))
+        .hero
+        .and_then(|hero| match hero.subject {
+            GuiMusicHeroSubject::Album(album) => Some(album.album_id),
+            GuiMusicHeroSubject::Artist(_) => None,
+        });
+    assert_eq!(picked, Some("al-b".to_string()));
+}
+
+/// A play of an album of the second folder routes to the second folder, so
+/// its queue items name that folder (spec scenario *Play an album of a routed
+/// second folder*).
+#[test]
+fn a_play_of_a_second_folder_album_routes_to_that_folder() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    let app = app_with_two_subsonic_folders(&http);
+    seed_two_folder_albums();
+
+    let routed = stub_gui_state(|gui| {
+        crate::gui_core::gui_library::music_row_destination(
+            &app,
+            gui,
+            MusicDestination::subsonic(0),
+            &MusicRowTarget::Album("al-b".into()),
+        )
+    });
+
+    assert_eq!(routed, MusicDestination::subsonic(1));
+}
+
+/// The row menu of an album of the second Emby member holds the entries of an
+/// album of the first member (spec scenario *Open the menu of an album of the
+/// second member*).
+#[test]
+fn the_menu_of_a_second_emby_members_album_holds_the_first_members_entries() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    let mut app = app_with_two_emby_members(&http);
+    app.set_panel_focus(PanelFocus::Library);
+    let dest = MusicDestination::emby(0);
+
+    let first = with_stub_gui(&mut app, |core| {
+        core.gui_library_menu(dest, &MusicRowTarget::Album("alb-a".into()))
+    });
+    let second = with_stub_gui(&mut app, |core| {
+        core.gui_library_menu(dest, &MusicRowTarget::Album("alb-b".into()))
+    });
+
+    assert!(!first.is_empty(), "the first member's album has a menu");
+    assert_eq!(second, first);
+}

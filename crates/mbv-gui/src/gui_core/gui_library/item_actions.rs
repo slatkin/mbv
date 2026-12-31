@@ -23,6 +23,7 @@ pub(crate) use self::music::music_row_destination;
 use self::music::{enqueue_artist, play_artist};
 pub(in crate::gui_core::gui_library) use self::music::{
     enqueue_music_row, load_music_album_tracks, play_artist_track, play_music_row,
+    stored_album_destination,
 };
 use super::GuiGroupAlbums;
 use super::dispatch::GuiQueueAnchor;
@@ -86,7 +87,7 @@ impl GuiCore {
             // A Subsonic and a Filesystem album's tracklist comes from the
             // destination's own album loader, which reads the Service's folder.
             MusicService::Subsonic | MusicService::Filesystem => {
-                load_music_album_tracks(&mut self.app, dest, vec![album_id]);
+                load_music_album_tracks(&mut self.app, &self.gui, dest, vec![album_id]);
             }
         }
     }
@@ -103,7 +104,12 @@ impl GuiCore {
             }
             MusicService::Subsonic | MusicService::Filesystem => {}
         }
-        if !music_row_known(&self.gui, dest, &MusicRowTarget::Album(album_id.to_owned())) {
+        if !music_row_known(
+            &self.app,
+            &self.gui,
+            dest,
+            &MusicRowTarget::Album(album_id.to_owned()),
+        ) {
             super::log_stale_library_item("showAlbum", album_id);
             return;
         }
@@ -132,7 +138,12 @@ impl GuiCore {
                 MusicDestination::emby(lead)
             }
             MusicService::Subsonic | MusicService::Filesystem => {
-                if !music_row_known(&self.gui, dest, &MusicRowTarget::Album(album_id.to_owned())) {
+                if !music_row_known(
+                    &self.app,
+                    &self.gui,
+                    dest,
+                    &MusicRowTarget::Album(album_id.to_owned()),
+                ) {
                     super::log_stale_library_item("showTrack", track_id);
                     return;
                 }
@@ -183,7 +194,7 @@ impl GuiCore {
             .or_default()
             .set(pick);
         let album_ids = super::projection::artist_page_album_ids(&self.app, &self.gui, dest);
-        load_music_album_tracks(&mut self.app, dest, album_ids);
+        load_music_album_tracks(&mut self.app, &self.gui, dest, album_ids);
         self.app.stamp_navigation();
     }
 
@@ -552,12 +563,15 @@ fn album_member_library(app: &App, gui: &GuiClientState, album_id: &str) -> Opti
 /// its menu, play, and enqueue change nothing. An artist row names every album
 /// it groups, so the store settling it on one of them is enough.
 pub(in crate::gui_core::gui_library) fn music_row_known(
+    app: &App,
     gui: &GuiClientState,
     dest: MusicDestination,
     target: &MusicRowTarget,
 ) -> bool {
-    let album_ids = target.album_ids();
-    stored_albums(gui, dest).any(|album| album_ids.iter().any(|id| *id == album.id))
+    target
+        .album_ids()
+        .iter()
+        .any(|album_id| stored_album_destination(app, gui, dest, album_id).is_some())
 }
 
 /// The Audiobookshelf menu target a Library row's id names, or `None`

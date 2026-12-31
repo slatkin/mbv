@@ -243,7 +243,11 @@ fn refresh_music(
         app.music_refetch_groups(&library);
     }
     for album_id in album_ids {
-        app.music_refetch_album_tracks(&library, album_id);
+        let member =
+            super::item_actions::stored_album_destination(app, gui, dest, album_id).unwrap_or(dest);
+        if let Some(member_library) = member.library_ref(app) {
+            app.music_refetch_album_tracks(&member_library, album_id);
+        }
     }
 }
 
