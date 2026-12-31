@@ -13,6 +13,7 @@ pub mod filesystem;
 mod fill;
 pub(crate) mod intents;
 mod reads;
+pub(crate) mod shape;
 #[cfg(test)]
 mod tests;
 
@@ -93,80 +94,6 @@ pub(in crate::app) fn music_level_key(library: &MusicLibraryRef, level: &str) ->
 }
 
 impl App {
-    /// Whether the configured Subsonic shape is the album-only one, before any
-    /// Client override of one folder (design D6, D7): the level warm-up reads
-    /// it to decide how a folder names its groups, and the per-library rule
-    /// starts from it.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the configuration lock is poisoned, as every core reader of
-    /// it already does.
-    #[must_use]
-    pub(in crate::app) fn subsonic_shape_album_only(&self) -> bool {
-        let levels = self.config.lock().unwrap().subsonic_music.levels.clone();
-        matches!(levels.as_slice(), [only] if only == "album")
-    }
-
-    /// The `[filesystem.music] levels` list the Filesystem folder shape is read
-    /// with (change `add-filesystem-service`, design D2, D4).
-    ///
-    /// # Panics
-    ///
-    /// Panics when the configuration lock is poisoned, as every core reader of
-    /// it already does.
-    #[must_use]
-    pub(in crate::app) fn filesystem_music_levels(&self) -> Vec<String> {
-        self.config.lock().unwrap().filesystem.music.levels.clone()
-    }
-
-    /// Whether the Filesystem shape is the album-only one, `["album"]`: the
-    /// folder's own sub-folders are then the albums of one implicit group,
-    /// which is the library folder itself (change `add-filesystem-service`,
-    /// design D4). Two or more readable folders with aggregation on take the
-    /// same shape, because an aggregate's members are its collections and their
-    /// own sub-folders are its albums (spec `filesystem-music-library`,
-    /// *Filesystem folders aggregate on their own*).
-    ///
-    /// # Panics
-    ///
-    /// Panics when the configuration lock is poisoned, as every core reader of
-    /// it already does.
-    #[must_use]
-    pub(in crate::app) fn filesystem_album_only(&self) -> bool {
-        let (album_only, aggregate_libraries) = {
-            let config = self.config.lock().unwrap();
-            let settings = &config.filesystem.music;
-            (
-                matches!(settings.levels.as_slice(), [only] if only == "album"),
-                settings.aggregate_libraries,
-            )
-        };
-        album_only || (aggregate_libraries && self.filesystem_music_folder_count() >= 2)
-    }
-
-    /// Whether the Filesystem folder `library_id` presents its own children as
-    /// the albums of one implicit group (change `add-filesystem-service`, design
-    /// D4): the configured album-only shape, or a Client's album-only override
-    /// of that folder. An aggregate destination's members take the override, so
-    /// their shape stays the album-only shape its collections report.
-    #[must_use]
-    pub(in crate::app) fn filesystem_album_only_for(&self, library_id: &str) -> bool {
-        self.album_only_music_libraries.contains(library_id) || self.filesystem_album_only()
-    }
-
-    /// Whether the Subsonic library `library_id` presents its folder's own
-    /// children as the albums of one implicit group (design D6 of
-    /// `add-subsonic-service`): the default `["album"]` shape, or a Client's
-    /// album-only override of that folder. An aggregate destination's members
-    /// take the override, so their shape stays the album-only shape its groups
-    /// report. The configuration parser answers only `["album"]` or `["group",
-    /// "album"]`, so any other value here is the group shape.
-    #[must_use]
-    pub(in crate::app) fn subsonic_album_only_for(&self, library_id: &str) -> bool {
-        self.album_only_music_libraries.contains(library_id) || self.subsonic_shape_album_only()
-    }
-
     /// The neutral identity of the Subsonic Music folder at `folder_idx`, or
     /// `None` when the server lists no folder there. The folder id is the
     /// library id the folder's cache keys and its queue items carry.

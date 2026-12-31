@@ -234,8 +234,7 @@ pub struct App {
     /// ignores a `"group"` entry in `music_levels` and browses as the
     /// implicit-group album-only shape; an unlisted library keeps the
     /// configured shape. Empty until a Client calls
-    /// `App::set_library_music_album_only`, so the TUI never sees an
-    /// override.
+    /// `App::set_library_music_album_only`.
     pub(in crate::app) album_only_music_libraries: std::collections::HashSet<String>,
     pub(in crate::app) album_indexes: std::collections::HashMap<String, AlbumIndexState>,
     /// The left panel column of the last composed frame, as a neutral

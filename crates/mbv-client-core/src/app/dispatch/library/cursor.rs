@@ -26,7 +26,7 @@ impl App {
         }
         // An implicit-group config (`["album"]`) has a synthetic group level
         // above its one configured level, so the album level sits one deeper.
-        if crate::app::dispatch::music::is_implicit_group_levels(levels) {
+        if crate::app::music::shape::is_implicit_group_levels(levels) {
             return stack_len == 2;
         }
         levels.get(stack_len - 1).is_some_and(|s| s == "album")
