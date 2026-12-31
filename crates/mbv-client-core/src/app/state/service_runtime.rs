@@ -315,10 +315,6 @@ impl OpdsRuntime {
         self.gate.generation()
     }
 
-    pub(crate) fn begin_setup(&mut self) -> SetupGeneration {
-        self.gate.begin_setup()
-    }
-
     #[must_use]
     pub fn accepts(&self, generation: SetupGeneration) -> bool {
         self.gate.accepts(generation)

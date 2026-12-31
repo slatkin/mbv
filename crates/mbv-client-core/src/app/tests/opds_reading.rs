@@ -413,7 +413,7 @@ enum OpdsTransition {
 fn outlive_service(app: &mut App, transition: OpdsTransition) {
     match transition {
         OpdsTransition::FailedSetup => {
-            let generation = app.opds_runtime.begin_setup();
+            let generation = app.opds_runtime.gate.begin_setup();
             app.opds_runtime
                 .complete(generation, ServiceState::Unavailable);
         }

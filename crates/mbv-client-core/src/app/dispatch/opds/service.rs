@@ -13,6 +13,7 @@ use crate::app::ConfirmAction;
 use crate::app::ConfirmModal;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::service_startup::OpdsValidatedCandidate;
+use crate::app::state::service_setup::SetupService;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_opds::KosyncStatus;
 
@@ -95,10 +96,9 @@ impl App {
                 self.clear_opds_catalog();
                 self.opds_runtime
                     .commit_ready(replacement_generation, candidate.connection);
-                self.setup.opds_setup_form = None;
                 // The confirmed replacement saved a new setup, so the window
                 // refills the fields it typed into (design D4).
-                self.setup.opds_saved_count += 1;
+                self.setup_saved(SetupService::Opds);
                 self.flash(
                     format!("OPDS {} is ready for {}", setup.server_url, setup.username),
                     ToastSeverity::Success,
@@ -131,7 +131,7 @@ impl App {
         self.opds_runtime.remove_setup();
         // The confirmed removal dropped the saved setup, so the window refills
         // the fields it typed into (design D4).
-        self.setup.opds_saved_count += 1;
+        self.setup_saved(SetupService::Opds);
         self.flash(
             "OPDS removed; Emby, Audiobookshelf, Subsonic, and Feeds remain available".into(),
             ToastSeverity::Success,

@@ -2,12 +2,12 @@ use crate::app::dispatch::session::service_startup::{
     AudiobookshelfCatalogCompletion, AudiobookshelfCompletion, AudiobookshelfMarkCompletion,
     AudiobookshelfSetupCompletion, AudiobookshelfSetupTestCompletion,
     AudiobookshelfValidatedCandidate, Completion, EmbySetupCandidate, EmbySetupTestCompletion,
-    OpdsSetupCompletion, OpdsSetupTestCompletion, OpdsStartupCompletion, OpdsValidatedCandidate,
-    SetupCompletion as EmbySetupCompletion, SnapcastSetupCompletion, SnapcastSetupTestCompletion,
-    SnapcastValidatedCandidate, SubsonicStartupCompletion, SubsonicValidatedCandidate,
+    OpdsStartupCompletion, OpdsValidatedCandidate, SetupCompletion as EmbySetupCompletion,
+    SnapcastSetupCompletion, SnapcastSetupTestCompletion, SnapcastValidatedCandidate,
+    SubsonicStartupCompletion, SubsonicValidatedCandidate,
 };
 use crate::app::dispatch::session::services_forms::{
-    AudiobookshelfSetupForm, EmbySetupForm, OpdsSetupForm, SnapcastSetupForm,
+    AudiobookshelfSetupForm, EmbySetupForm, SnapcastSetupForm,
 };
 use crate::forms::FormRefusal;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
@@ -94,22 +94,14 @@ pub(in crate::app) type SubsonicFolderLoad = Box<
 pub(in crate::app) type OpdsSetupValidation = Box<
     dyn Fn(
             crate::app::dispatch::session::service_startup::OpdsSetupRequest,
-        )
-            -> mpsc::Receiver<crate::app::dispatch::session::service_startup::OpdsSetupCompletion>
+        ) -> mpsc::Receiver<Result<OpdsValidatedCandidate, mbv_opds::OpdsError>>
         + Send,
 >;
 
 /// The OPDS setup Test seam (the Service page's Test button), as
 /// [`SubsonicSetupTest`] is for Subsonic.
-pub(in crate::app) type OpdsSetupTest = Box<
-    dyn Fn(
-            String,
-            String,
-            String,
-        ) -> mpsc::Receiver<
-            crate::app::dispatch::session::service_startup::OpdsSetupTestCompletion,
-        > + Send,
->;
+pub(in crate::app) type OpdsSetupTest =
+    Box<dyn Fn(String, String, String) -> mpsc::Receiver<Result<(), String>> + Send>;
 
 /// The Remote Service a setup form, attempt, or drain names. Each variant is
 /// one slot in [`ServiceSetup`] and one setup form in `App`.
@@ -254,17 +246,10 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) subsonic_startup_rx: Option<Worker<SubsonicStartupCompletion>>,
     /// Config and generation queued for Subsonic startup.
     pub(in crate::app) subsonic_startup_request: Option<StartupRequest>,
-    /// Result channel for an OPDS setup validation.
-    pub(in crate::app) opds_setup_rx: Option<mpsc::Receiver<OpdsSetupCompletion>>,
-    /// Result channel for an OPDS setup Test (the Service page's Test button),
-    /// whose typed values are checked without a save.
-    pub(in crate::app) opds_test_rx: Option<mpsc::Receiver<OpdsSetupTestCompletion>>,
     /// Worker for an OPDS startup attempt.
     pub(in crate::app) opds_startup_rx: Option<Worker<OpdsStartupCompletion>>,
     /// Config and generation queued for OPDS startup.
     pub(in crate::app) opds_startup_request: Option<StartupRequest>,
-    /// Active OPDS setup form, if one is open.
-    pub(in crate::app) opds_setup_form: Option<OpdsSetupForm>,
     /// Active Snapcast setup form, if one is open.
     pub(in crate::app) snapcast_setup_form: Option<SnapcastSetupForm>,
     /// Result channel for validating Snapcast setup.
@@ -279,8 +264,6 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) emby_saved_count: u64,
     /// Audiobookshelf's count, as [`Self::emby_saved_count`] is Emby's.
     pub(in crate::app) audiobookshelf_saved_count: u64,
-    /// OPDS's count, as [`Self::emby_saved_count`] is Emby's.
-    pub(in crate::app) opds_saved_count: u64,
     /// Snapcast's count, as [`Self::emby_saved_count`] is Emby's.
     pub(in crate::app) snapcast_saved_count: u64,
     /// Emby's typed setup slot (design D1): its attempt and facts.
@@ -315,17 +298,13 @@ impl ServiceSetup {
             emby_test_rx: None,
             subsonic_startup_rx: None,
             subsonic_startup_request: None,
-            opds_setup_rx: None,
-            opds_test_rx: None,
             opds_startup_rx: None,
             opds_startup_request: None,
-            opds_setup_form: None,
             snapcast_setup_form: None,
             snapcast_setup_rx: None,
             snapcast_test_rx: None,
             emby_saved_count: 0,
             audiobookshelf_saved_count: 0,
-            opds_saved_count: 0,
             snapcast_saved_count: 0,
             emby: SetupSlot::default(),
             audiobookshelf: SetupSlot::default(),

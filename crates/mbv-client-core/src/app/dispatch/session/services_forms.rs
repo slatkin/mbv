@@ -44,11 +44,6 @@ pub(in crate::app) type EmbySetupForm = SetupForm<4>;
 /// key.
 pub(in crate::app) type AudiobookshelfSetupForm = SetupForm<2>;
 
-/// The OPDS setup form (change `add-opds-ebook-reader`, task 5.1): field 0 the
-/// server URL, field 1 the username, and field 2 the password. The catalog has
-/// no Library layout, so the form holds no pick.
-pub(in crate::app) type OpdsSetupForm = SetupForm<3>;
-
 /// The Snapcast setup form (`add-snapcast-service`, design D7; change
 /// `add-snapcast-wss`): field 0 is the host (a `wss://` prefix selects TLS),
 /// field 1 the port (empty means 1780, or 1788 with TLS), fields 2–4 the CA
@@ -268,14 +263,9 @@ impl App {
                 success_message,
                 result,
             ),
-            // Subsonic's Test drains through the setup lifecycle, which holds
-            // no form to report into.
-            SetupService::Subsonic => None,
-            SetupService::Opds => apply_setup_test_completion(
-                &mut self.setup.opds_setup_form,
-                success_message,
-                result,
-            ),
+            // Subsonic's and OPDS's Tests drain through the setup lifecycle,
+            // which holds no form to report into.
+            SetupService::Subsonic | SetupService::Opds => None,
             SetupService::Snapcast => apply_setup_test_completion(
                 &mut self.setup.snapcast_setup_form,
                 success_message,
@@ -301,12 +291,7 @@ impl App {
                 .audiobookshelf_setup_form
                 .as_mut()
                 .map(|form| &mut form.running),
-            SetupService::Subsonic => None,
-            SetupService::Opds => self
-                .setup
-                .opds_setup_form
-                .as_mut()
-                .map(|form| &mut form.running),
+            SetupService::Subsonic | SetupService::Opds => None,
             SetupService::Snapcast => self
                 .setup
                 .snapcast_setup_form

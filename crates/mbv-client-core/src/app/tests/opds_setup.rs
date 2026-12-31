@@ -1,15 +1,14 @@
 //! The OPDS Service's Client-side lifecycle (change `add-opds-ebook-reader`,
-//! task 5.1): the setup a validated candidate commits, the previous setup a
-//! rejected credential keeps, the completion a superseded attempt cannot apply,
-//! the purge a replacement or a removal runs, and the enable flag's two
-//! directions.
+//! task 5.1, and change `collapse-service-setup-lifecycle`, row 3.2): the setup
+//! a validated candidate commits, the previous setup a rejected credential
+//! keeps, the completion a superseded attempt cannot apply, the purge a
+//! replacement or a removal runs, and the enable flag's two directions.
 
 use super::*;
 use crate::app::config::TestStateDirGuard;
-use crate::app::dispatch::session::service_startup::{
-    OpdsSetupCompletion, OpdsSetupRequest, OpdsValidatedCandidate,
-};
+use crate::app::dispatch::session::service_startup::{OpdsSetupRequest, OpdsValidatedCandidate};
 use crate::app::state::service_runtime::OpdsConnection;
+use crate::app::state::service_setup::SetupCompletion;
 use mbv_config::Service;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_opds::{KosyncStatus, OpdsClient, OpdsError};
@@ -48,13 +47,13 @@ fn connection(server_url: &str, username: &str, kosync: KosyncStatus) -> OpdsCon
     }
 }
 
-/// One setup validation's answer, as its worker sends it.
+/// One setup validation's answer, as the setup lifecycle settles it.
 fn completion(
     generation: SetupGeneration,
     previous_state: ServiceState,
     result: Result<OpdsValidatedCandidate, OpdsError>,
-) -> OpdsSetupCompletion {
-    OpdsSetupCompletion {
+) -> SetupCompletion<OpdsValidatedCandidate, OpdsError> {
+    SetupCompletion {
         generation,
         previous_state,
         result,
@@ -92,8 +91,8 @@ fn seed_reading_progress() -> std::path::PathBuf {
     progress
 }
 
-/// A receiver its worker never answers: an attempt stays armed and the test
-/// reads only the values the action handed over.
+/// A receiver whose worker sent nothing and stopped: a drain of it ends the
+/// attempt as stopped, and a test reads only the values the action handed over.
 fn silent<T>() -> std::sync::mpsc::Receiver<T> {
     let (tx, rx) = std::sync::mpsc::channel();
     drop(tx);
@@ -102,14 +101,13 @@ fn silent<T>() -> std::sync::mpsc::Receiver<T> {
 
 /// Contract (spec `opds-service` *OPDS setup validates against the OPDS root
 /// feed before commit*, scenario *Valid OPDS setup commits*): a candidate the
-/// server accepted is stored with its credential, the Service reports Ready
-/// with the connection the validation proved, and the form closes.
+/// server accepted is stored with its credential, and the Service reports Ready
+/// with the connection the validation proved.
 #[test]
 fn a_valid_candidate_commits_the_setup_and_reports_ready() {
     let _guard = TestStateDirGuard::new();
     let mut app = make_app_stub();
-    app.open_opds_setup();
-    let generation = app.opds_runtime.begin_setup();
+    let generation = app.opds_runtime.gate.begin_setup();
 
     app.apply_opds_setup_completion(completion(
         generation,
@@ -129,21 +127,18 @@ fn a_valid_candidate_commits_the_setup_and_reports_ready() {
         Some("secret".into()),
         "the password is stored in the OPDS secret file"
     );
-    assert!(app.setup.opds_setup_form.is_none(), "the form closes");
     assert_eq!(app.newest_toast_severity(), ToastSeverity::Success);
 }
 
 /// Contract (spec `opds-service` *OPDS setup validates against the OPDS root
 /// feed before commit*, scenario *Server rejects credentials during
-/// validation*): a rejected credential commits nothing, and a first setup the
-/// server refused reports Needs authentication, which is the state a Service
-/// with no committed connection behind it has to describe.
+/// validation*; design D7): a first Save the server refused stores nothing and
+/// restores NotConfigured, the state the attempt started from.
 #[test]
-fn a_rejected_first_setup_reports_needs_authentication() {
+fn a_rejected_first_setup_restores_not_configured() {
     let _guard = TestStateDirGuard::new();
     let mut app = make_app_stub();
-    app.open_opds_setup();
-    let generation = app.opds_runtime.begin_setup();
+    let generation = app.opds_runtime.gate.begin_setup();
 
     app.apply_opds_setup_completion(completion(
         generation,
@@ -151,31 +146,18 @@ fn a_rejected_first_setup_reports_needs_authentication() {
         Err(OpdsError::Unauthorized),
     ));
 
-    assert_eq!(
-        app.opds_runtime.gate.state,
-        ServiceState::NeedsAuthentication
-    );
+    assert_eq!(app.opds_runtime.gate.state, ServiceState::NotConfigured);
     assert!(app.config.lock().unwrap().opds_setup.is_none());
     assert_eq!(mbv_config::load_opds_secret(), None);
-    let form = app
-        .setup
-        .opds_setup_form
-        .as_ref()
-        .expect("a failed Save keeps the form");
-    assert!(!form.busy);
-    assert!(
-        form.running.is_none(),
-        "a failed Save leaves no attempt running"
-    );
     assert_eq!(app.newest_toast_severity(), ToastSeverity::Warning);
     assert!(!app.newest_toast_text().is_empty(), "the toast reports it");
 }
 
 /// Contract (spec `opds-service` *OPDS setup validates against the OPDS root
 /// feed before commit*, scenario *Server rejects credentials during
-/// validation*): a rejected candidate over a committed setup stores nothing and
-/// leaves that setup, its credential, and the Service state exactly as they
-/// were.
+/// validation*; design D4): a rejected candidate over a committed setup stores
+/// nothing and leaves that setup, its credential, the Service state, and the
+/// `KOSync` answer of the server exactly as they were.
 #[test]
 fn a_rejected_credential_keeps_the_previous_setup() {
     let _guard = TestStateDirGuard::new();
@@ -186,11 +168,8 @@ fn a_rejected_credential_keeps_the_previous_setup() {
         "saved",
     );
     app.opds_runtime.gate.state = ServiceState::Ready;
-    app.open_opds_setup();
-    let generation = app.opds_runtime.begin_setup();
-    if let Some(form) = app.setup.opds_setup_form.as_mut() {
-        form.busy = true;
-    }
+    app.opds_runtime.kosync = KosyncStatus::Available;
+    let generation = app.opds_runtime.gate.begin_setup();
 
     app.apply_opds_setup_completion(completion(
         generation,
@@ -199,38 +178,12 @@ fn a_rejected_credential_keeps_the_previous_setup() {
     ));
 
     assert_eq!(app.opds_runtime.gate.state, ServiceState::Ready);
+    assert_eq!(app.opds_runtime.kosync, KosyncStatus::Available);
     assert_eq!(
         app.config.lock().unwrap().opds_setup,
         Some(committed_setup("https://read.example.test", "ada"))
     );
     assert_eq!(mbv_config::load_opds_secret(), Some("saved".into()));
-}
-
-/// Contract (spec `opds-service` *OPDS is a singleton Remote Service*): a
-/// server that does not answer during a first setup reports Unavailable, not
-/// Needs authentication, and no other Service's state moves with it.
-#[test]
-fn an_unreachable_server_reports_unavailable() {
-    let _guard = TestStateDirGuard::new();
-    let mut app = make_app_stub();
-    app.emby_runtime.state = ServiceState::Ready;
-    app.audiobookshelf_runtime.state = ServiceState::Ready;
-    app.subsonic_runtime.gate.state = ServiceState::Ready;
-    app.open_opds_setup();
-    let generation = app.opds_runtime.begin_setup();
-
-    app.apply_opds_setup_completion(completion(
-        generation,
-        ServiceState::NotConfigured,
-        Err(OpdsError::Http {
-            detail: "connection refused".into(),
-        }),
-    ));
-
-    assert_eq!(app.opds_runtime.gate.state, ServiceState::Unavailable);
-    assert_eq!(app.emby_runtime.state, ServiceState::Ready);
-    assert_eq!(app.audiobookshelf_runtime.state, ServiceState::Ready);
-    assert_eq!(app.subsonic_runtime.gate.state, ServiceState::Ready);
 }
 
 /// Contract (design D3's generation fence): a completion from an attempt a
@@ -245,8 +198,8 @@ fn a_completion_from_a_superseded_attempt_is_dropped() {
         "saved",
     );
     app.opds_runtime.gate.state = ServiceState::Ready;
-    let stale = app.opds_runtime.begin_setup();
-    let latest = app.opds_runtime.begin_setup();
+    let stale = app.opds_runtime.gate.begin_setup();
+    let latest = app.opds_runtime.gate.begin_setup();
 
     app.apply_opds_setup_completion(completion(
         stale,
@@ -288,7 +241,7 @@ fn a_replacement_purges_the_old_state_and_keeps_the_reader_preferences() {
     let books = seed_book_cache();
     let progress = seed_reading_progress();
     app.opds_runtime.gate.state = ServiceState::Ready;
-    let generation = app.opds_runtime.begin_setup();
+    let generation = app.opds_runtime.gate.begin_setup();
 
     app.replace_opds_setup(
         generation,
@@ -441,7 +394,9 @@ fn enabling_opds_starts_it_from_the_saved_setup() {
 
 /// Contract (design D11's keep-save): a submit that leaves the password empty
 /// over the committed connection hands its worker the saved credential, and a
-/// Test does the same, so a repair of the same account needs no password.
+/// Test does the same, so a repair of the same account needs no password. The
+/// Save's worker stops without answering, and the drain between the two ends
+/// that attempt, so the Test can run.
 #[test]
 fn an_empty_password_saves_and_tests_with_the_stored_credential() {
     let _guard = TestStateDirGuard::new();
@@ -459,23 +414,23 @@ fn an_empty_password_saves_and_tests_with_the_stored_credential() {
             silent()
         },
     );
-    app.fill_opds_setup_form([
+
+    app.submit_opds_setup([
+        COMMITTING_SERVER.to_owned(),
+        "ada".to_owned(),
+        String::new(),
+    ]);
+    app.drain_startup_workers();
+    app.test_opds_setup([
         COMMITTING_SERVER.to_owned(),
         "ada".to_owned(),
         String::new(),
     ]);
 
-    app.submit_opds_setup();
-    app.test_opds_setup(COMMITTING_SERVER, "ada", "");
-
     assert_eq!(saved_rx.try_recv(), Ok("saved".to_string()));
     assert_eq!(tested_rx.try_recv(), Ok("saved".to_string()));
     assert!(
-        app.setup
-            .opds_setup_form
-            .as_ref()
-            .is_some_and(|form| form.busy),
-        "the Save runs until its worker answers"
+        app.setup.opds.attempt.is_some(),
+        "the Test runs until its worker answers"
     );
-    assert!(app.setup.opds_test_rx.is_some());
 }

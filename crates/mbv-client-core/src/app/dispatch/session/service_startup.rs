@@ -27,9 +27,8 @@ pub(in crate::app) use self::emby::{
     start_saved_credential_setup, start_setup, startup_status,
 };
 pub(in crate::app) use self::opds::{
-    OpdsSetupCompletion, OpdsSetupRequest, OpdsSetupTestCompletion, OpdsStartupCompletion,
-    OpdsValidatedCandidate, classify_opds_failure, start_opds_setup, start_opds_setup_test,
-    start_opds_startup,
+    OpdsSetupRequest, OpdsStartupCompletion, OpdsValidatedCandidate, classify_opds_failure,
+    start_opds_setup, start_opds_setup_test, start_opds_startup,
 };
 pub(in crate::app) use self::snapcast::{
     SnapcastSetupRequest, start_snapcast_setup_test, start_snapcast_validation,

@@ -225,27 +225,23 @@ impl App {
     /// OPDS's count, as [`Self::emby_setup_saved_count`] is Emby's.
     #[must_use]
     pub fn opds_setup_saved_count(&self) -> u64 {
-        self.setup.opds_saved_count
+        self.setup.opds.facts.saved
     }
 
-    /// The OPDS setup form's draft, while Settings shows one.
+    /// The OPDS setup form's draft. The OPDS form no longer holds its fields in
+    /// the core, so no draft exists until the Settings screen reads the setup
+    /// slot (change `collapse-service-setup-lifecycle`, row 3.1), as the
+    /// Subsonic draft does.
     #[must_use]
     pub fn opds_setup_draft(&self) -> Option<SetupFormDraft> {
-        self.setup
-            .opds_setup_form
-            .as_ref()
-            .map(|form| SetupFormDraft::Opds {
-                fields: form.fields.clone(),
-                busy: form.busy,
-                running: form.running.clone(),
-                refusal: form.refusal.clone(),
-            })
+        None
     }
 
-    /// The mounted OPDS setup form, while Settings shows it.
+    /// The mounted OPDS setup form, while Settings shows it. The core mounts no
+    /// OPDS form (row 3.1), so this reads false.
     #[must_use]
     pub fn opds_setup_form_present(&self) -> bool {
-        self.setup.opds_setup_form.is_some()
+        false
     }
 
     /// Audiobookshelf's count, as [`Self::emby_setup_saved_count`] is Emby's.

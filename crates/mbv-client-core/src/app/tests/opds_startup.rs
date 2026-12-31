@@ -44,7 +44,7 @@ fn app_with_a_committed_setup() -> (App, SetupGeneration) {
     mbv_config::save_opds_setup(&mut scratch, committed_setup(), "secret")
         .expect("the committed setup");
     app.config.lock().unwrap().opds_setup = scratch.opds_setup;
-    let generation = app.opds_runtime.begin_setup();
+    let generation = app.opds_runtime.gate.begin_setup();
     (app, generation)
 }
 

@@ -39,10 +39,10 @@ impl GuiCore {
                 self.app.submit_subsonic_setup(fields);
             }
             GuiSetupService::Opds => {
-                let Some([server_url, username, password]) = setup_field_values(fields) else {
+                let Some(fields) = setup_field_values(fields) else {
                     return;
                 };
-                self.apply_gui_settings_opds_setup(server_url, username, password);
+                self.app.submit_opds_setup(fields);
             }
             GuiSetupService::Snapcast => {
                 let Some(fields) = setup_field_values(fields) else {
@@ -88,10 +88,10 @@ impl GuiCore {
                 self.app.test_subsonic_setup(fields);
             }
             GuiSetupService::Opds => {
-                let Some([server_url, username, password]) = setup_field_values(fields) else {
+                let Some(fields) = setup_field_values(fields) else {
                     return;
                 };
-                self.apply_gui_settings_opds_setup_test(&server_url, &username, &password);
+                self.app.test_opds_setup(fields);
             }
             GuiSetupService::Snapcast => {
                 let Some(fields) = setup_field_values(fields) else {
@@ -128,21 +128,6 @@ impl GuiCore {
     ) {
         self.app.fill_audiobookshelf_setup_form(server_url, api_key);
         self.app.submit_audiobookshelf_setup();
-    }
-
-    /// The OPDS page's Save arm (change `add-opds-ebook-reader`, design D3):
-    /// fill the OPDS setup form with the command's three fields — the server
-    /// URL, the username, and the password, in `OPDS_SETUP_RULES` order — and
-    /// submit it through the shared validation.
-    pub(super) fn apply_gui_settings_opds_setup(
-        &mut self,
-        server_url: String,
-        username: String,
-        password: String,
-    ) {
-        self.app
-            .fill_opds_setup_form([server_url, username, password]);
-        self.app.submit_opds_setup();
     }
 
     /// The Snapcast page's Save arm (change `unify-service-setup-lifecycle`,
@@ -186,18 +171,6 @@ impl GuiCore {
         self.app.test_snapcast_setup(&host, &port);
     }
 
-    /// The OPDS page's Test arm, as the Subsonic page's Test arm is: the
-    /// typed values are checked against the catalog's root feed and nothing is
-    /// saved.
-    pub(super) fn apply_gui_settings_opds_setup_test(
-        &mut self,
-        server_url: &str,
-        username: &str,
-        password: &str,
-    ) {
-        self.app.test_opds_setup(server_url, username, password);
-    }
-
     /// Row 5.2's `serviceAction` arm: run one Service action through the
     /// shared routing. The GUI sends only the setup pages' Remove intents
     /// (design D5): the overview's Manage feeds action is gone with the
@@ -222,7 +195,7 @@ impl GuiCore {
             GuiSetupService::Subsonic => {
                 self.app.clear_setup_refusal(SetupService::Subsonic, field)
             }
-            GuiSetupService::Opds => self.app.clear_opds_setup_refusal(field),
+            GuiSetupService::Opds => self.app.clear_setup_refusal(SetupService::Opds, field),
             GuiSetupService::Snapcast => self.app.clear_snapcast_setup_refusal(field),
         }
     }

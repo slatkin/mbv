@@ -201,40 +201,18 @@ impl App {
 
     /// Drain the three OPDS Service channels (change `add-opds-ebook-reader`,
     /// task 5.1: the setup validation, the setup Test, and the startup worker),
-    /// answering whether one of them produced work.
+    /// answering whether one of them produced work. The setup slot drains
+    /// through the shared lifecycle (change `collapse-service-setup-lifecycle`,
+    /// row 3.1).
     fn drain_opds_workers(&mut self) -> bool {
         let mut produced = false;
-        if let Some(rx) = self.setup.opds_test_rx.take() {
-            match rx.try_recv() {
-                Ok(completion) => {
-                    produced = true;
-                    self.report_setup_test(
-                        SetupService::Opds,
-                        "OPDS setup checks out",
-                        completion.result.map_err(|error| error.to_string()),
-                    );
-                }
-                Err(TryRecvError::Empty) => self.setup.opds_test_rx = Some(rx),
-                Err(TryRecvError::Disconnected) => {
-                    produced = true;
-                    self.setup.opds_test_rx = None;
-                    self.end_setup_attempt(SetupService::Opds);
-                }
-            }
-        }
-        if let Some(rx) = self.setup.opds_setup_rx.take() {
-            match rx.try_recv() {
-                Ok(completion) => {
-                    produced = true;
-                    self.apply_opds_setup_completion(completion);
-                }
-                Err(TryRecvError::Empty) => self.setup.opds_setup_rx = Some(rx),
-                Err(TryRecvError::Disconnected) => {
-                    produced = true;
-                    self.handle_opds_setup_worker_disconnect();
-                }
-            }
-        }
+        produced |= self
+            .drain_setup(
+                SetupService::Opds,
+                |s| &mut s.opds,
+                App::apply_opds_setup_completion,
+            )
+            .is_some();
         if let Some((generation, answer)) = take_answer(&mut self.setup.opds_startup_rx) {
             produced = true;
             match answer {

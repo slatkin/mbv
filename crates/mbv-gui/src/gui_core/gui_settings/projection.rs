@@ -636,28 +636,16 @@ impl GuiCore {
     #[must_use]
     pub fn gui_settings_opds_setup(&self) -> GuiSettingsSetupProjection {
         let committed = self.app.opds_setup_committed();
-        let base = GuiSettingsSetupProjection {
+        let status = self.app.setup_status(SetupService::Opds);
+        GuiSettingsSetupProjection {
             committed_server_url: committed.server_url,
             committed_username: committed.username,
             configured: committed.configured,
             credential_present: committed.credential_present,
-            saved: self.app.opds_setup_saved_count(),
-            attempt: GuiSetupAttempt::Idle,
-            refusal: None,
+            saved: status.saved,
+            attempt: gui_setup_attempt(status.attempt),
+            refusal: status.refusal,
             layout: String::new(),
-        };
-        match self.app.opds_setup_draft() {
-            Some(SetupFormDraft::Opds {
-                busy,
-                running,
-                refusal,
-                ..
-            }) => GuiSettingsSetupProjection {
-                attempt: setup_attempt(busy, running.is_some()),
-                refusal,
-                ..base
-            },
-            _ => base,
         }
     }
 

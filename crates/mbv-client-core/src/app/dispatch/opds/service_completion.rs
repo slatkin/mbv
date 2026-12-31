@@ -1,79 +1,49 @@
-//! The OPDS worker completions (change `add-opds-ebook-reader`, task 5.1): the
-//! setup validation's answer, which commits the candidate or replaces a setup
-//! of a different server, the startup worker's answer, and a worker that
-//! stopped without answering.
+//! The OPDS worker completions (change `add-opds-ebook-reader`, task 5.1, and
+//! change `collapse-service-setup-lifecycle`, row 3.1): the setup validation's
+//! answer, which the setup lifecycle settles and which commits the candidate or
+//! replaces a setup of a different server, the startup worker's answer, and a
+//! worker that stopped without answering.
 
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::service_startup::{
-    OpdsSetupCompletion, OpdsStartupCompletion, OpdsValidatedCandidate, classify_opds_failure,
+    OpdsStartupCompletion, OpdsValidatedCandidate, classify_opds_failure,
 };
+use crate::app::state::service_setup::{SetupCompletion, SetupService};
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
+use mbv_opds::OpdsError;
 
 impl App {
     /// Apply a validated OPDS setup (spec `opds-service` *OPDS setup validates
-    /// against the OPDS root feed before commit*): a candidate for the
-    /// committed server commits at once, and one for a different server
-    /// replaces it. A completion from a superseded attempt is dropped whole. A
-    /// rejected credential leaves any prior setup and its credential exactly as
-    /// they were.
-    pub(in crate::app) fn apply_opds_setup_completion(&mut self, completion: OpdsSetupCompletion) {
-        if !self.opds_runtime.accepts(completion.generation) {
-            tracing::debug!(name: "setup.opds.stale_completion_ignored", target: "setup", "ignored stale OPDS setup completion");
-            return;
-        }
-        match completion.result {
-            Ok(candidate) => {
-                let existing = self.config.lock().unwrap().opds_setup.clone();
-                if existing
-                    .as_ref()
-                    .is_some_and(|setup| setup.server_url != candidate.setup.server_url)
-                {
-                    // A different server replaces the Service, and the save the
-                    // user pressed is the whole answer (spec
-                    // `service-management`).
-                    self.setup.opds_setup_form = None;
-                    self.replace_opds_setup(
-                        completion.generation,
-                        completion.previous_state,
-                        candidate,
-                    );
-                    return;
-                }
-                self.commit_opds_setup(completion.generation, completion.previous_state, candidate);
-            }
-            Err(error) => self.report_opds_setup_failure(
-                completion.generation,
-                completion.previous_state,
-                &error,
-            ),
-        }
+    /// against the OPDS root feed before commit*): the setup lifecycle drops a
+    /// completion from a superseded attempt and rolls back a failed one, and a
+    /// candidate reaches [`Self::commit_opds_candidate`]. A rejected credential
+    /// leaves any prior setup and its credential exactly as they were.
+    pub(in crate::app) fn apply_opds_setup_completion(
+        &mut self,
+        completion: SetupCompletion<OpdsValidatedCandidate, OpdsError>,
+    ) {
+        self.settle_setup(SetupService::Opds, completion, Self::commit_opds_candidate);
     }
 
-    /// Report a validation that did not accept the typed values. A Service with
-    /// no committed setup reports the failure's own class — Needs
-    /// authentication for a refused credential, Unavailable for everything else
-    /// — because no other connection is there for the state to describe. A
-    /// Service that does hold one returns to the state the attempt started from
-    /// and keeps it: the candidate was never stored, so the Service still
-    /// reports the server it has. Only the toast tells the user either way
-    /// (design D5 of `unify-service-setup-lifecycle`).
-    fn report_opds_setup_failure(
+    /// Commit a validated candidate: one for the committed server commits at
+    /// once, and one for a different server replaces it. The save the user
+    /// pressed is the whole answer (spec `service-management`).
+    fn commit_opds_candidate(
         &mut self,
         generation: SetupGeneration,
         previous_state: ServiceState,
-        error: &mbv_opds::OpdsError,
+        candidate: OpdsValidatedCandidate,
     ) {
-        let state = if previous_state == ServiceState::NotConfigured {
-            classify_opds_failure(error)
-        } else {
-            previous_state
-        };
-        self.opds_runtime.complete(generation, state);
-        if let Some(form) = self.setup.opds_setup_form.as_mut() {
-            form.end_attempt();
+        let existing = self.config.lock().unwrap().opds_setup.clone();
+        if existing
+            .as_ref()
+            .is_some_and(|setup| setup.server_url != candidate.setup.server_url)
+        {
+            self.replace_opds_setup(generation, previous_state, candidate);
+            return;
         }
-        self.flash(error.to_string(), ToastSeverity::Warning);
+        self.commit_opds_setup(generation, previous_state, candidate);
     }
 
     /// Store the candidate's setup and password through the OPDS lifecycle and
@@ -99,25 +69,20 @@ impl App {
                 // fetches the catalog this connection reached (change
                 // `add-opds-ebook-reader`, review fix).
                 self.reopen_opds_catalog();
-                self.setup.opds_setup_form = None;
                 // The Save landed, so the window refills the fields it typed
                 // into (design D4).
-                self.setup.opds_saved_count += 1;
+                self.setup_saved(SetupService::Opds);
                 self.flash(
                     format!("OPDS {} is ready for {}", setup.server_url, setup.username),
                     ToastSeverity::Success,
                 );
             }
-            Err(error) => {
-                self.opds_runtime.complete(generation, previous_state);
-                if let Some(form) = self.setup.opds_setup_form.as_mut() {
-                    form.end_attempt();
-                }
-                self.flash(
-                    format!("Could not save OPDS setup: {error}"),
-                    ToastSeverity::Warning,
-                );
-            }
+            Err(error) => self.fail_setup(
+                SetupService::Opds,
+                generation,
+                previous_state,
+                format!("Could not save OPDS setup: {error}"),
+            ),
         }
     }
 
@@ -177,17 +142,5 @@ impl App {
             mbv_config::load_opds_secret().is_some(),
         );
         self.opds_runtime.complete(generation, state);
-    }
-
-    /// Report a validation worker that stopped without answering: the toast
-    /// says so and the Service returns to the state the attempt started from.
-    pub(in crate::app) fn handle_opds_setup_worker_disconnect(&mut self) {
-        let (previous, outcome) =
-            crate::app::dispatch::session::services_forms::setup_worker_disconnect_report(
-                &mut self.setup.opds_setup_form,
-                "OPDS",
-            );
-        self.opds_runtime.gate.state = previous;
-        self.flash(outcome.message, outcome.severity);
     }
 }
