@@ -39,8 +39,8 @@ Each task names its design decision. The paths `gui_library/` and `app/` are sho
 
 ## 7. Docs
 
-- [ ] 7.1 Amend `docs/adr/0047-music-libraries-share-a-service-neutral-row-model.md` under the rules of `docs/adr/README.md`: the identities hold a `MusicService`, a play target holds ids only, and an id is unique in its Service. Verify: `make docs-links` passes.
-- [ ] 7.2 In `CONTEXT.md`, add the term *Music Service* (a Service that supplies a Music library) after *Music row*, and change *Music row* and *Music library reference* to use it. In `docs/architecture/gui-client.md`, change the paragraph on `MusicDestination` to name the Music Service and to state that an action finds the member that holds the album. Verify: `make docs-links` passes.
+- [x] 7.1 Amend `docs/adr/0047-music-libraries-share-a-service-neutral-row-model.md` under the rules of `docs/adr/README.md`: the identities hold a `MusicService`, a play target holds ids only, and an id is unique in its Service. Verify: `make docs-links` passes.
+- [x] 7.2 In `CONTEXT.md`, add the term *Music Service* (a Service that supplies a Music library) after *Music row*, and change *Music row* and *Music library reference* to use it. In `docs/architecture/gui-client.md`, change the paragraph on `MusicDestination` to name the Music Service and to state that an action finds the member that holds the album. Verify: `make docs-links` passes.
 
 ## 8. Integration checks
 
