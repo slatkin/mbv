@@ -64,7 +64,7 @@ The reader SHALL show only for a Read, for a resume, or for a return to the Book
 #### Scenario: A Read lands while a screen covers the Library panel
 - **GIVEN** the user pressed Read and then opened Playlists over the Books destination
 - **WHEN** the book finishes its download
-- **THEN** Playlists stays and keeps its keys, and the reader shows the book when the user closes Playlists
+- **THEN** Playlists stays and keeps its keys, and the reader shows the book when the user closes Playlists, also when a press on the Books destination closes it
 
 ### Requirement: A settled position moves only a reading the user has not moved
 When KOSync settles a newer position after a book opened, the reader SHALL move to that position if the user has not moved the reading, whether the reader shows or the book is parked. If the user has moved the reading, the reader SHALL stay where the user is. A settled position SHALL NOT change the reader's display settings.

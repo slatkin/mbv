@@ -88,11 +88,11 @@ type can print one.
 
 ### D4. One setup projection for four Services
 
-`GuiCore::gui_settings_setup(GuiSetupService)` replaces the Emby, Audiobookshelf, Subsonic, and OPDS
+`GuiCore::gui_settings_setup(SetupService)` replaces the Emby, Audiobookshelf, Subsonic, and OPDS
 builders, which differ only in the layout value. A match gives the layout: Emby and Subsonic have one,
 and the others give an empty text. The Snapcast page keeps its own projection, because its form has
 other fields. `GuiSettingsOpdsProjection` goes: the OPDS page is the shared setup, the state, and the
-KOSync fact. On `GuiSettingsContent`, one `setup(GuiSetupService)` accessor replaces the four accessors
+KOSync fact. On `GuiSettingsContent`, one `setup(SetupService)` accessor replaces the four accessors
 with the same body.
 
 ### D5. `mbv_config::Service` is the identity, and one subset names the setup forms
@@ -104,19 +104,19 @@ with the same body.
 | `GuiServiceEntry` (bridge) | Deleted; `Service` replaces it |
 | `ServiceActionIntent` (ui-model), `GuiServiceActionIntent` (bridge) | Deleted (D6, D7) |
 | `SnapcastSettingsCommand` (both copies) | Deleted (D6) |
-| `GuiSetupService` (bridge), `SetupCard` (window) | Deleted; the `gui_core` type replaces them |
-| `GuiSetupService` (gui_core) | Kept: the Services that have a setup form |
-| `SettingsForm` (window) | Two variants: `Setup(GuiSetupService)` and `Feed` |
-| `SetupService` (client-core) | Kept: the five Remote Services on the shared setup lifecycle (`collapse-service-setup-lifecycle`, already merged) |
+| `GuiSetupService` (bridge), `SetupCard` (window) | Deleted; `SetupService` replaces them |
+| `SetupService` (client-core) | Kept: the five Remote Services that have a setup form and the shared setup lifecycle. The `gui_core` commands already carry it (`collapse-service-setup-lifecycle`, already merged) |
+| `SettingsForm` (window) | Three variants: `Setup(SetupService)`, `Feed`, and `FilesystemName` (the Library name field of the Filesystem page, which has no setup form) |
 | `mbv_queue::ServiceKind` | Kept: the Services whose items play and hold a credential |
 | `SearchService` | Kept: the Services that a search asks |
 | `mbv_net::HttpService` | Kept: the HTTP policy |
 | `ServiceMark`, `GuiServiceMarkFrame` | Kept: a painted mark, not an identity |
 | `ServiceRequest` (ui-msg) | Not touched: a message set of the client tick, which the GUI ignores |
 
-`GuiSetupService` stays because Feeds and Filesystem have no setup form. With `Service`
-in `SetupSave`, each form function would need arms that cannot run. `GuiSetupService::service()`
-gives the identity, and entry ids use `service().key()`. The keys equal the texts that `SetupCard::wire`
+`SetupService` stays because Feeds and Filesystem have no setup form. With `Service`
+in `SetupSave`, each form function would need arms that cannot run. The new `SetupService::service()`
+gives the identity, `SetupService::name()` becomes `self.service().name()`, and entry ids use
+`service().key()`. The keys equal the texts that `SetupCard::wire`
 and `service_entry_name` give today.
 
 `Service::name()` gives the display name, and replaces the two private `service_name` functions.
@@ -134,7 +134,7 @@ Remove -> GuiSettingsCommand::RemoveService { service }
   phrase ("Service-owned setup, cached books, and reading progress"), and the others share one.
 - Feeds and Filesystem have no setup removal confirmation, so their arms in both functions are
   documented no-ops. The window cannot ask for them, because the footer belongs to a
-  `GuiSetupService`.
+  `SetupService`.
 - The five `remove_*_confirmed` functions stay as they are. Their work differs.
 
 `GuiSettingsCommand::{ServiceAction, Snapcast, RemoveOpds}` go.

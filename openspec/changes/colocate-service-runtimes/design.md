@@ -176,9 +176,11 @@ The new adapters replace the backdoors:
 What a detached closure answers matters, because a closed channel reads as a stopped worker:
 
 - `validate_setup` and `test_setup` return a receiver whose sender is dropped, as the stub does now.
-- `load_folders`, `load_catalog`, and `read_folders` answer at once with an empty list, under the
-  generation they got. A dropped sender here would move a Ready Service to Unavailable at the next
-  drain.
+- `load_folders` and `load_catalog` answer at once with an empty list, under the generation they got.
+  A dropped sender here would move a Ready Service to Unavailable at the next drain.
+- `read_folders` returns a receiver whose sender is dropped, as the stub does now. A Filesystem read
+  that stops without an answer changes no state and keeps the folders. An empty answer would clear the
+  folder list and move the Service to Not configured.
 - `signal_owner` returns `Ok(())`. `open_socket` returns a sender and starts no thread.
 - The OPDS `worker` stays `spawn_opds_job`, as the stub has now.
   `answer_opds_requests_inline_for_test` replaces it where a test needs the answer.
