@@ -13,6 +13,7 @@ use crate::app::App;
 use crate::app::TabSelection;
 use crate::app::dispatch::notify::ToastSeverity;
 use mbv_config::Service;
+use mbv_music_model::{MusicLibraryRef, MusicService};
 use mbv_queue::ServiceKind;
 
 impl App {
@@ -164,7 +165,10 @@ impl App {
         // path added again takes the configured shape.
         for folder in removed {
             if let Some(library_id) = folder.to_str() {
-                self.album_only_music_libraries.remove(library_id);
+                self.album_only_music_libraries.remove(&MusicLibraryRef {
+                    service: MusicService::Filesystem,
+                    library_id: library_id.to_owned(),
+                });
             }
         }
         self.clear_filesystem_listings();

@@ -69,10 +69,11 @@ impl App {
         // with the folder list it named (aggregate destination design D3): a
         // replacement server numbers its folders itself, so an id the old list
         // used must not carry its override onto a folder the new one happens to
-        // number the same way.
-        for folder in &folders {
-            self.album_only_music_libraries.remove(&folder.id);
-        }
+        // number the same way. Only the Subsonic entries go, so an Emby library
+        // with an equal id keeps its own override (change
+        // `close-music-model-seam`, design D4).
+        self.album_only_music_libraries
+            .retain(|library| library.service != MusicService::Subsonic);
         self.images.clear_subsonic_images();
         mbv_config::clear_image_disk_cache_prefix(mbv_images::SUBSONIC_CACHE_KEY_PREFIX);
         self.clear_level_artist_state(MusicService::Subsonic);

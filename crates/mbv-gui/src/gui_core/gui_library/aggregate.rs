@@ -25,7 +25,7 @@ use mbv_client_core::forms::layout_for_levels;
 use std::collections::{BTreeMap, HashSet};
 
 use mbv_config::{Config, LibraryAggregation};
-use mbv_music_model::MusicService;
+use mbv_music_model::{MusicLibraryRef, MusicService};
 
 use super::store::GuiGroupAlbums;
 use super::tabs::MusicDestination;
@@ -183,13 +183,13 @@ fn sync_emby_destination_members(app: &mut App, gui: &mut GuiClientState) {
     // The library ids the live aggregate destinations still hold (design D2,
     // D3): a former member whose id is not among them keeps no album-only
     // override, so a library the aggregation left keeps its configured shape.
-    let live_members: HashSet<String> = current
+    let live_members: HashSet<MusicLibraryRef> = current
         .iter()
         .filter(|(_, members)| members.len() > 1)
         .flat_map(|(_, members)| {
             members
                 .iter()
-                .filter_map(|member| app.emby_library_id(*member).map(str::to_string))
+                .filter_map(|member| MusicDestination::emby(*member).library_ref(app))
         })
         .collect();
     for (lead, members) in std::mem::take(&mut gui.destination_members) {
@@ -197,15 +197,15 @@ fn sync_emby_destination_members(app: &mut App, gui: &mut GuiClientState) {
             *current_lead == lead && *current_members == members
         });
         if !unchanged {
-            let member_ids: Vec<String> = members
+            let former_members: Vec<MusicLibraryRef> = members
                 .iter()
-                .filter_map(|member| app.emby_library_id(*member).map(str::to_string))
+                .filter_map(|member| MusicDestination::emby(*member).library_ref(app))
                 .collect();
             clear_destination_state(
                 app,
                 gui,
                 MusicDestination::emby(lead),
-                &member_ids,
+                &former_members,
                 &live_members,
             );
         }
@@ -225,13 +225,13 @@ fn sync_subsonic_destination_members(app: &mut App, gui: &mut GuiClientState) {
     if gui.subsonic_destination_members == current {
         return;
     }
-    let live_members: HashSet<String> = current
+    let live_members: HashSet<MusicLibraryRef> = current
         .iter()
         .filter(|(_, members)| members.len() > 1)
         .flat_map(|(_, members)| {
             members
                 .iter()
-                .filter_map(|member| app.subsonic_music_folder_id(*member).map(str::to_string))
+                .filter_map(|member| MusicDestination::subsonic(*member).library_ref(app))
         })
         .collect();
     for (lead, members) in std::mem::take(&mut gui.subsonic_destination_members) {
@@ -239,15 +239,15 @@ fn sync_subsonic_destination_members(app: &mut App, gui: &mut GuiClientState) {
             *current_lead == lead && *current_members == members
         });
         if !unchanged {
-            let member_ids: Vec<String> = members
+            let former_members: Vec<MusicLibraryRef> = members
                 .iter()
-                .filter_map(|member| app.subsonic_music_folder_id(*member).map(str::to_string))
+                .filter_map(|member| MusicDestination::subsonic(*member).library_ref(app))
                 .collect();
             clear_destination_state(
                 app,
                 gui,
                 MusicDestination::subsonic(lead),
-                &member_ids,
+                &former_members,
                 &live_members,
             );
         }
@@ -315,19 +315,20 @@ fn sync_subsonic_layout(app: &mut App, gui: &mut GuiClientState) {
 /// names a destination's selection goes, and a library no aggregate holds any
 /// more keeps its configured shape again. The clear is Service-qualified, so a
 /// Subsonic membership change leaves every Emby destination's selection alone
-/// at an equal index, and the reverse. `member_ids` are the former members'
-/// library ids, whichever Service's catalog named them.
+/// at an equal index, and the reverse. `former_members` are the former members'
+/// library refs, each carrying its Service, so an Emby library and a Subsonic
+/// folder with an equal id stay apart.
 fn clear_destination_state(
     app: &mut App,
     gui: &mut GuiClientState,
     dest: MusicDestination,
-    member_ids: &[String],
-    live_members: &HashSet<String>,
+    former_members: &[MusicLibraryRef],
+    live_members: &HashSet<MusicLibraryRef>,
 ) {
     gui.clear_destination_selections(dest);
-    for member_id in member_ids {
-        if !live_members.contains(member_id) {
-            app.clear_library_music_album_only(member_id);
+    for member in former_members {
+        if !live_members.contains(member) {
+            app.clear_library_music_album_only(member);
         }
     }
 }

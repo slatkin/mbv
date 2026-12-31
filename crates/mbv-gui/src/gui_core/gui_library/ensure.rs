@@ -282,11 +282,14 @@ fn emby_music_root(app: &mut App, dest: MusicDestination) -> GuiStepOutcome {
     }
     let sources = super::projection::music_source_keys(app, dest);
     let mut opened = false;
-    for (member, member_id) in sources {
+    for (member, _) in sources {
         let Some(member_idx) = member.emby_library_index() else {
             continue;
         };
-        app.set_library_music_album_only(&member_id);
+        let Some(member_library) = member.library_ref(app) else {
+            continue;
+        };
+        app.set_library_music_album_only(&member_library);
         if app.emby_library_level(member_idx).is_none() {
             app.activate_library_position(member_idx);
             opened = true;
@@ -314,7 +317,7 @@ fn folder_music_root(app: &mut App, dest: MusicDestination) -> GuiStepOutcome {
     if let Some(members) = super::aggregate::music_aggregate_members(app, dest) {
         for member in members {
             if let Some(member_library) = member.library_ref(app) {
-                app.set_library_music_album_only(&member_library.library_id);
+                app.set_library_music_album_only(&member_library);
             }
         }
         return GuiStepOutcome::Continue;

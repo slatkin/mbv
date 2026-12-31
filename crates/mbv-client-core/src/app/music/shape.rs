@@ -4,6 +4,7 @@
 
 use crate::app::{App, BrowseLevel};
 use mbv_emby_model::EmbyItem;
+use mbv_music_model::{MusicLibraryRef, MusicService};
 
 /// The album-only shape an overridden library resolves to (design D3): the
 /// library's own children are the albums, so the library itself is the one
@@ -47,16 +48,25 @@ impl App {
     /// configured `music.levels` are ignored, so a `"group"` entry there
     /// never yields a folder group and the library itself is the one
     /// implicit group. The intent is inert until a Client calls it.
-    pub fn set_library_music_album_only(&mut self, library_id: &str) {
-        self.album_only_music_libraries
-            .insert(library_id.to_string());
+    pub fn set_library_music_album_only(&mut self, library: &MusicLibraryRef) {
+        self.album_only_music_libraries.insert(library.clone());
     }
 
-    /// Stop treating the library with `library_id` as album-only (design D3):
+    /// Stop treating the library with `library` as album-only (design D3):
     /// the override a Client applied ends, and the library keeps its
     /// configured shape again. The intent is inert until a Client calls it.
-    pub fn clear_library_music_album_only(&mut self, library_id: &str) {
-        self.album_only_music_libraries.remove(library_id);
+    pub fn clear_library_music_album_only(&mut self, library: &MusicLibraryRef) {
+        self.album_only_music_libraries.remove(library);
+    }
+
+    /// Whether the override set holds an album-only entry for the library
+    /// `library_id` of `service` (change `close-music-model-seam`, design D4).
+    /// The set holds only aggregate members, so the scan is short, and the
+    /// read makes no `String`.
+    fn is_album_only(&self, service: MusicService, library_id: &str) -> bool {
+        self.album_only_music_libraries
+            .iter()
+            .any(|library| library.service == service && library.library_id == library_id)
     }
 
     /// The music shape `lib_idx` browses by (design D3): the album-only shape
@@ -64,10 +74,10 @@ impl App {
     /// grouped-music predicate and depth read resolves through this one
     /// helper, so an override applies to the whole shape, never part of it.
     pub(in crate::app) fn music_levels_for(&self, lib_idx: usize) -> &[String] {
-        let album_only = self.libs.get(lib_idx).is_some_and(|lib| {
-            self.album_only_music_libraries
-                .contains(lib.library.id.as_str())
-        });
+        let album_only = self
+            .libs
+            .get(lib_idx)
+            .is_some_and(|lib| self.is_album_only(MusicService::Emby, lib.library.id.as_str()));
         if album_only {
             album_only_music_levels()
         } else {
@@ -169,7 +179,7 @@ impl App {
     /// their shape stays the album-only shape its collections report.
     #[must_use]
     pub(in crate::app) fn filesystem_album_only_for(&self, library_id: &str) -> bool {
-        self.album_only_music_libraries.contains(library_id) || self.filesystem_album_only()
+        self.is_album_only(MusicService::Filesystem, library_id) || self.filesystem_album_only()
     }
 
     /// Whether the configured Subsonic shape is the album-only one, before any
@@ -196,6 +206,6 @@ impl App {
     /// "album"]`, so any other value here is the group shape.
     #[must_use]
     pub(in crate::app) fn subsonic_album_only_for(&self, library_id: &str) -> bool {
-        self.album_only_music_libraries.contains(library_id) || self.subsonic_shape_album_only()
+        self.is_album_only(MusicService::Subsonic, library_id) || self.subsonic_shape_album_only()
     }
 }

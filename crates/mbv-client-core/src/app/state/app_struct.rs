@@ -233,9 +233,11 @@ pub struct App {
     /// (aggregate destination design D3), by library ID. A listed library
     /// ignores a `"group"` entry in `music_levels` and browses as the
     /// implicit-group album-only shape; an unlisted library keeps the
-    /// configured shape. Empty until a Client calls
-    /// `App::set_library_music_album_only`.
-    pub(in crate::app) album_only_music_libraries: std::collections::HashSet<String>,
+    /// configured shape. Keyed by Service and library ID, so an Emby library
+    /// and a Subsonic folder with the same ID stay apart. Empty until a Client
+    /// calls `App::set_library_music_album_only`.
+    pub(in crate::app) album_only_music_libraries:
+        std::collections::HashSet<mbv_music_model::MusicLibraryRef>,
     pub(in crate::app) album_indexes: std::collections::HashMap<String, AlbumIndexState>,
     /// The left panel column of the last composed frame, as a neutral
     /// rectangle (design D13 Rule B). The TUI shell owns its layout record;

@@ -9,6 +9,7 @@ use mbv_music_model::MusicService;
 use mbv_music_model::{MusicAlbum, MusicLibraryRef};
 
 mod filesystem;
+mod shape;
 mod subsonic;
 
 fn music_library() -> MusicLibraryRef {

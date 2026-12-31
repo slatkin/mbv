@@ -171,7 +171,7 @@ fn removing_a_folder_drops_the_music_state_it_held() {
         service: MusicService::Filesystem,
         library_id: "/music".to_owned(),
     };
-    app.set_library_music_album_only("/music");
+    app.set_library_music_album_only(&library);
     app.album_artist_levels.insert(
         music_level_key(&library, "/music"),
         LevelFillState::Loading { orphan_risk: false },
@@ -302,7 +302,7 @@ fn a_filesystem_refresh_requests_the_fill_of_the_level_it_shows_again() {
         service: MusicService::Filesystem,
         library_id: "/music".to_owned(),
     };
-    app.set_library_music_album_only("/music");
+    app.set_library_music_album_only(&library);
     app.tab = TabSelection::library(ServiceKind::Filesystem, 0);
     app.album_artist_levels.insert(
         music_level_key(&library, "/music"),
@@ -331,7 +331,10 @@ fn a_filesystem_refresh_drops_the_image_entry_of_a_shown_cover() {
     let mut app = app_with_folders(&["/music"], &[true]);
     app.start_filesystem_folder_read();
     app.drain_startup_workers();
-    app.set_library_music_album_only("/music");
+    app.set_library_music_album_only(&MusicLibraryRef {
+        service: MusicService::Filesystem,
+        library_id: "/music".to_owned(),
+    });
     app.tab = TabSelection::library(ServiceKind::Filesystem, 0);
     let cover = "/music/Album/cover.jpg";
     let key = mbv_images::filesystem_cover_cache_key(cover, mbv_images::FILESYSTEM_ROW_COVER_SIZE);
