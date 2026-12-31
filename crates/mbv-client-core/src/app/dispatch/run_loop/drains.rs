@@ -71,7 +71,7 @@ impl App {
         match receiver.try_recv() {
             Ok(completion) => {
                 self.report_setup_test(
-                    crate::app::dispatch::session::services_forms::SetupService::Audiobookshelf,
+                    crate::app::state::service_setup::SetupService::Audiobookshelf,
                     "Audiobookshelf setup checks out",
                     completion.result.map_err(|error| error.to_string()),
                 );
@@ -84,7 +84,7 @@ impl App {
             Err(TryRecvError::Disconnected) => {
                 self.setup.audiobookshelf_test_setup_rx = None;
                 self.end_setup_attempt(
-                    crate::app::dispatch::session::services_forms::SetupService::Audiobookshelf,
+                    crate::app::state::service_setup::SetupService::Audiobookshelf,
                 );
                 true
             }

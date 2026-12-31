@@ -148,6 +148,34 @@ impl<T> SetupGate<T> {
     }
 }
 
+/// The attempt-side view of a setup gate, one trait for every Remote Service's
+/// runtime whatever its payload. The setup lifecycle reaches each Service's gate
+/// through it (`App::setup_gate`), so one code path serves all five.
+pub(in crate::app) trait AttemptGate {
+    fn state(&self) -> ServiceState;
+    fn accepts(&self, generation: SetupGeneration) -> bool;
+    fn begin_setup(&mut self) -> SetupGeneration;
+    fn complete(&mut self, generation: SetupGeneration, state: ServiceState) -> bool;
+}
+
+impl<T> AttemptGate for SetupGate<T> {
+    fn state(&self) -> ServiceState {
+        self.state
+    }
+
+    fn accepts(&self, generation: SetupGeneration) -> bool {
+        SetupGate::accepts(self, generation)
+    }
+
+    fn begin_setup(&mut self) -> SetupGeneration {
+        SetupGate::begin_setup(self)
+    }
+
+    fn complete(&mut self, generation: SetupGeneration, state: ServiceState) -> bool {
+        SetupGate::complete(self, generation, state)
+    }
+}
+
 /// The concrete Emby runtime: a setup gate whose committed payload is the Emby
 /// client, and nothing else. No placeholder client is created when Emby is
 /// absent; the payload is populated only after a real setup is selected.

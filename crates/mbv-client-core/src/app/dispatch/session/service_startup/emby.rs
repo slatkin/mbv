@@ -26,6 +26,14 @@ pub struct SetupCompletion {
     pub(in crate::app) result: Result<Startup, mbv_emby::EmbyError>,
 }
 
+/// A validated Emby setup a Save commits: the startup it validated and the
+/// library levels its layout pick names.
+#[derive(Debug)]
+pub struct EmbySetupCandidate {
+    pub(in crate::app) startup: Startup,
+    pub(in crate::app) levels: Vec<String>,
+}
+
 /// The answer of an Emby setup Test (the Service page's Test button): the
 /// typed values checked against the Service with nothing saved. The worker
 /// always sends one completion before exiting.

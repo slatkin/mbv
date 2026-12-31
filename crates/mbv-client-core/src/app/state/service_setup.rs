@@ -1,14 +1,17 @@
 use crate::app::dispatch::session::service_startup::{
     AudiobookshelfCatalogCompletion, AudiobookshelfCompletion, AudiobookshelfMarkCompletion,
-    AudiobookshelfSetupCompletion, AudiobookshelfSetupTestCompletion, Completion,
-    EmbySetupTestCompletion, OpdsSetupCompletion, OpdsSetupTestCompletion, OpdsStartupCompletion,
-    SetupCompletion, SnapcastSetupCompletion, SnapcastSetupTestCompletion, SubsonicSetupCompletion,
-    SubsonicSetupTestCompletion, SubsonicStartupCompletion,
+    AudiobookshelfSetupCompletion, AudiobookshelfSetupTestCompletion,
+    AudiobookshelfValidatedCandidate, Completion, EmbySetupCandidate, EmbySetupTestCompletion,
+    OpdsSetupCompletion, OpdsSetupTestCompletion, OpdsStartupCompletion, OpdsValidatedCandidate,
+    SetupCompletion as EmbySetupCompletion, SnapcastSetupCompletion, SnapcastSetupTestCompletion,
+    SnapcastValidatedCandidate, SubsonicSetupCompletion, SubsonicSetupTestCompletion,
+    SubsonicStartupCompletion, SubsonicValidatedCandidate,
 };
 use crate::app::dispatch::session::services_forms::{
     AudiobookshelfSetupForm, EmbySetupForm, OpdsSetupForm, SnapcastSetupForm, SubsonicSetupForm,
 };
-use mbv_core::service_runtime::SetupGeneration;
+use crate::forms::FormRefusal;
+use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use std::sync::mpsc;
 use std::sync::mpsc::TryRecvError;
 
@@ -116,6 +119,110 @@ pub(in crate::app) type OpdsSetupTest = Box<
         > + Send,
 >;
 
+/// The Remote Service a setup form, attempt, or drain names. Each variant is
+/// one slot in [`ServiceSetup`] and one setup form in `App`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SetupService {
+    Emby,
+    Audiobookshelf,
+    Subsonic,
+    Opds,
+    Snapcast,
+}
+
+impl SetupService {
+    /// The name a toast or a log line shows for this Service.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Emby => "Emby",
+            Self::Audiobookshelf => "Audiobookshelf",
+            Self::Subsonic => "Subsonic",
+            Self::Opds => "OPDS",
+            Self::Snapcast => "Snapcast",
+        }
+    }
+}
+
+/// What a setup slot is doing now: nothing, a Save, or a Test.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SetupAttempt {
+    #[default]
+    Idle,
+    Saving,
+    Testing,
+}
+
+impl SetupAttempt {
+    /// Whether any attempt runs.
+    #[must_use]
+    pub fn running(self) -> bool {
+        !matches!(self, Self::Idle)
+    }
+
+    /// Whether a Save runs.
+    #[must_use]
+    pub fn saving(self) -> bool {
+        matches!(self, Self::Saving)
+    }
+}
+
+/// What a Client reads of one setup slot: the attempt that runs, the refusal
+/// the form reports, and how many saves this run made.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SetupStatus {
+    pub attempt: SetupAttempt,
+    pub refusal: Option<FormRefusal>,
+    pub saved: u64,
+}
+
+/// The facts a setup slot keeps across attempts: the refusal its form reports
+/// and the count of saves this run made.
+#[derive(Default)]
+pub(in crate::app) struct SetupFacts {
+    pub(in crate::app) refusal: Option<FormRefusal>,
+    pub(in crate::app) saved: u64,
+}
+
+/// One Remote Service's setup slot: the attempt in flight, if any, and the
+/// facts the slot keeps.
+pub(in crate::app) struct SetupSlot<C, E> {
+    pub(in crate::app) attempt: Option<RunningAttempt<C, E>>,
+    pub(in crate::app) facts: SetupFacts,
+}
+
+impl<C, E> Default for SetupSlot<C, E> {
+    fn default() -> Self {
+        Self {
+            attempt: None,
+            facts: SetupFacts::default(),
+        }
+    }
+}
+
+/// The attempt a setup slot holds while it runs. A Save carries the generation
+/// it was issued under and the state to roll back to; a Test checks values
+/// without saving and reports a message only.
+pub(in crate::app) enum RunningAttempt<C, E> {
+    Save {
+        generation: SetupGeneration,
+        previous_state: ServiceState,
+        rx: mpsc::Receiver<Result<C, E>>,
+    },
+    Test {
+        rx: mpsc::Receiver<Result<(), String>>,
+    },
+}
+
+/// A finished Save, as the setup lifecycle hands it to the commit that applies
+/// it. `result` is the candidate or the typed error.
+#[derive(Debug)]
+pub struct SetupCompletion<C, E> {
+    pub(in crate::app) generation: SetupGeneration,
+    pub(in crate::app) previous_state: ServiceState,
+    pub(in crate::app) result: Result<C, E>,
+}
+
 /// Startup, setup, and replacement state for the remote Services.
 pub(in crate::app) struct ServiceSetup {
     /// Worker for an Emby startup attempt, initial or retried.
@@ -147,7 +254,7 @@ pub(in crate::app) struct ServiceSetup {
     /// Active Audiobookshelf setup form, if one is open.
     pub(in crate::app) audiobookshelf_setup_form: Option<AudiobookshelfSetupForm>,
     /// Result channel for completing Emby setup.
-    pub(in crate::app) emby_setup_rx: Option<mpsc::Receiver<SetupCompletion>>,
+    pub(in crate::app) emby_setup_rx: Option<mpsc::Receiver<EmbySetupCompletion>>,
     /// Result channel for an Emby setup Test (the Service page's Test
     /// button), whose typed values are checked without a save.
     pub(in crate::app) emby_test_rx: Option<mpsc::Receiver<EmbySetupTestCompletion>>,
@@ -193,6 +300,17 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) opds_saved_count: u64,
     /// Snapcast's count, as [`Self::emby_saved_count`] is Emby's.
     pub(in crate::app) snapcast_saved_count: u64,
+    /// Emby's typed setup slot (design D1): its attempt and facts.
+    pub(in crate::app) emby: SetupSlot<EmbySetupCandidate, mbv_emby::EmbyError>,
+    /// Audiobookshelf's typed setup slot.
+    pub(in crate::app) audiobookshelf:
+        SetupSlot<AudiobookshelfValidatedCandidate, mbv_audiobookshelf::AudiobookshelfError>,
+    /// Subsonic's typed setup slot.
+    pub(in crate::app) subsonic: SetupSlot<SubsonicValidatedCandidate, mbv_subsonic::SubsonicError>,
+    /// OPDS's typed setup slot.
+    pub(in crate::app) opds: SetupSlot<OpdsValidatedCandidate, mbv_opds::OpdsError>,
+    /// Snapcast's typed setup slot.
+    pub(in crate::app) snapcast: SetupSlot<SnapcastValidatedCandidate, mbv_snapcast::SnapcastError>,
 }
 
 impl ServiceSetup {
@@ -230,6 +348,11 @@ impl ServiceSetup {
             subsonic_saved_count: 0,
             opds_saved_count: 0,
             snapcast_saved_count: 0,
+            emby: SetupSlot::default(),
+            audiobookshelf: SetupSlot::default(),
+            subsonic: SetupSlot::default(),
+            opds: SetupSlot::default(),
+            snapcast: SetupSlot::default(),
         }
     }
 }

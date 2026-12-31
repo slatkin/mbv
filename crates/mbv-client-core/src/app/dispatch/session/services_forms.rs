@@ -6,6 +6,7 @@
 
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
+use crate::app::state::service_setup::SetupService;
 use crate::forms::FormRefusal;
 use mbv_core::service_runtime::ServiceState;
 
@@ -163,18 +164,6 @@ pub(in crate::app) fn emby_committed_fields(
         },
         |setup| (setup.server_url.clone(), setup.username.clone()),
     )
-}
-
-/// The setup form a Save or Test reports into, one slot per Service: the
-/// drains name the slot and the form state stays in `App` (change
-/// `unify-service-setup-lifecycle`, design D5).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::app) enum SetupService {
-    Emby,
-    Audiobookshelf,
-    Subsonic,
-    Opds,
-    Snapcast,
 }
 
 /// The one toast a Save or Test outcome raises: its message and severity,

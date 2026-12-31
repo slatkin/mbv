@@ -16,6 +16,7 @@ mod config;
 
 pub use self::browse::{BrowseLevelFacts, BrowseLevelIdentity};
 pub use self::config::{SetupFormDraft, SnapcastServiceRead, SnapcastSetupDraft};
+pub use crate::app::state::service_setup::{SetupAttempt, SetupService, SetupStatus};
 
 use super::panel_targets::PanelTarget;
 use super::playback::HomeContent;

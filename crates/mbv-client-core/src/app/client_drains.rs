@@ -22,9 +22,8 @@ use mbv_ui_model::playback::QueueLink;
 use crate::app::App;
 use crate::app::dispatch::library::stores::ClientLibraryStores;
 use crate::app::dispatch::session::player_event::PlayerEventFlow;
-use crate::app::dispatch::session::services_forms::SetupService;
 use crate::app::state::playback::HomeContent;
-use crate::app::state::service_setup::{WorkerAnswer, take_answer};
+use crate::app::state::service_setup::{SetupService, WorkerAnswer, take_answer};
 
 /// A Client-owned lifecycle event the App hands back instead of handling: the
 /// process side it acts on belongs to the Client.

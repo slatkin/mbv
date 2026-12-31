@@ -13,6 +13,7 @@ pub(in crate::app) mod service_enable;
 pub mod service_startup;
 pub(in crate::app) mod services_forms;
 pub(in crate::app) mod services_settings;
+mod setup_lifecycle;
 pub(in crate::app) mod snapcast_events;
 pub(in crate::app) mod snapcast_intents;
 pub(in crate::app) mod snapcast_service;
