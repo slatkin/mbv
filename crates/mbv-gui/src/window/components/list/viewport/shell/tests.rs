@@ -104,13 +104,18 @@ const PICKED: u32 = 7;
 /// row's span while the window paints that row.
 type PaintedPick = Option<(u32, Option<(f32, f32)>)>;
 
+/// A second row key, representing another expandable row clicked while
+/// [`PICKED`] is still selected.
+const OTHER: u32 = 8;
+
 /// The signal handles a reveal case drives: the list's scroll store, the pick
-/// the window paints, and whether a row of the list carries an open or close
-/// mark.
+/// the window paints, the row a pointer last pressed, and whether a row of the
+/// list carries an open or close mark.
 #[derive(Clone, Copy)]
 struct RevealCase {
     store: Signal<ListScroll>,
     pick: Signal<PaintedPick>,
+    pressed: Signal<Option<u32>>,
     toggling: Signal<bool>,
 }
 
@@ -127,6 +132,7 @@ fn reveal_host(out: Rc<RefCell<Option<RevealCase>>>) -> Element {
     out.borrow_mut().replace(RevealCase {
         store,
         pick,
+        pressed,
         toggling,
     });
     drop(out);
@@ -214,6 +220,43 @@ fn a_toggle_that_paints_the_picked_row_in_keeps_the_offset() {
         offset(&doc, case),
         0.0,
         "the retired toggle let the reveal scroll again"
+    );
+}
+
+/// Regression (live testing: expanding a tree row by clicking jumped the list
+/// so the clicked row moved much higher): clicking row A records A as pressed
+/// while it is the pick; clicking another expandable row B overwrites `pressed`
+/// with B before the core updates `frame.selected` (or permanently when B is a
+/// collection band). The reveal must remember A as user-owned and must never
+/// jump to A while B toggles or after the toggle retires.
+#[test]
+fn clicking_another_row_to_toggle_keeps_the_offset() {
+    let (mut doc, case) = revealed();
+    step(&mut doc, case, |mut case| {
+        case.pressed.set(Some(PICKED));
+        case.pick.set(Some((PICKED, Some(PICK_SPAN))));
+    });
+    assert_eq!(
+        offset(&doc, case),
+        0.0,
+        "pressing the picked row scrolled the list"
+    );
+
+    step(&mut doc, case, |mut case| {
+        case.pressed.set(Some(OTHER));
+        case.toggling.set(true);
+    });
+    assert_eq!(
+        offset(&doc, case),
+        0.0,
+        "clicking another row to toggle jumped the list to the previously pressed pick"
+    );
+
+    step(&mut doc, case, |mut case| case.toggling.set(false));
+    assert_eq!(
+        offset(&doc, case),
+        0.0,
+        "retiring the toggle jumped the list to the previously pressed pick"
     );
 }
 

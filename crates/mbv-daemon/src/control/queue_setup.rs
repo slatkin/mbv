@@ -1,10 +1,9 @@
 use super::{
     CtrlContext, DaemonEvent, DaemonOwnerContext, DaemonPlayerOwner, EmbyItem, ExecSlot,
     PlaybackQueue, PlayerCommand, PlayerOwnerState, QueueItem, QueueSlotId, RejectContext,
-    abs_queue_transport_rejection, admit_queue_items, admit_queue_slots, audio_only_rejection,
-    broadcast_queue_state, daemon_admits, mint_queue_lineage, missing_service_reason, named_queue,
-    reject_command, reset_slot_jumps, submit_queue_slots_for_replace,
-    subsonic_queue_transport_rejection, twitch_queue_transport_rejection,
+    admit_queue_items, admit_queue_slots, audio_only_rejection, broadcast_queue_state,
+    daemon_admits, mint_queue_lineage, missing_service_reason, named_queue,
+    queue_transport_rejection, reject_command, reset_slot_jumps, submit_queue_slots_for_replace,
 };
 use crate::AudiobookshelfOwnerContext;
 use crate::ctrl::CtrlClientId;
@@ -50,10 +49,7 @@ pub(super) fn handle_adopt_queue(
         let clients = ctx.ctrl_clients.lock().unwrap();
         clients.queue_transport(ctx.client_id)
     };
-    if let Some(reason) = abs_queue_transport_rejection(&items, queue_transport)
-        .or_else(|| twitch_queue_transport_rejection(&items, queue_transport))
-        .or_else(|| subsonic_queue_transport_rejection(&items, queue_transport))
-    {
+    if let Some(reason) = queue_transport_rejection(&items, queue_transport) {
         reject_command(
             &RejectContext {
                 reply_tx: ctx.reply_tx,
@@ -70,7 +66,7 @@ pub(super) fn handle_adopt_queue(
         );
         return;
     }
-    let (items, next_cursor) = admit_queue_items(items, Some(cursor), ctx.admission());
+    let (items, next_cursor) = admit_queue_items(items, Some(cursor), &ctx.admission());
     ctx.player.set_initial_queue(&items, next_cursor);
     reset_slot_jumps(
         &mut ctx.owner.core.transitions,
@@ -326,10 +322,7 @@ fn prepare_replacement_slots(
         let clients = ctx.ctrl_clients.lock().unwrap();
         clients.queue_transport(ctx.client_id)
     };
-    if let Some(reason) = abs_queue_transport_rejection(&submitted_items, queue_transport)
-        .or_else(|| twitch_queue_transport_rejection(&submitted_items, queue_transport))
-        .or_else(|| subsonic_queue_transport_rejection(&submitted_items, queue_transport))
-    {
+    if let Some(reason) = queue_transport_rejection(&submitted_items, queue_transport) {
         return Err(crate::DaemonLibError::queue_setup(reason));
     }
     // A replacement installs the credentials it carries and drops every held
@@ -342,10 +335,10 @@ fn prepare_replacement_slots(
     )
     .map_err(crate::DaemonLibError::queue_setup)?;
     let admission = ctx.admission_for(&candidate);
-    if let Some(reason) = missing_service_reason(ctx.role, admission.services, &submitted_items) {
+    if let Some(reason) = missing_service_reason(ctx.role, &admission, &submitted_items) {
         return Err(crate::DaemonLibError::queue_setup(reason));
     }
-    let (slots, next_cursor) = admit_queue_slots(submitted_slots, start_idx, admission);
+    let (slots, next_cursor) = admit_queue_slots(submitted_slots, start_idx, &admission);
     if slots.is_empty() {
         return Err(crate::DaemonLibError::queue_setup(
             "Playback owner rejected the queue replacement",
@@ -489,6 +482,7 @@ pub(super) fn start_replaced_queue(
                         merged_tx: ctx.merged_tx,
                         audiobookshelf: ctx.audiobookshelf,
                         subsonic: ctx.subsonic,
+                        filesystem_share: ctx.filesystem_share.as_deref_mut(),
                     },
                     t,
                     resume_ticks,
@@ -592,6 +586,7 @@ fn replace_on_emby_session(
             merged_tx: ctx.merged_tx,
             audiobookshelf: ctx.audiobookshelf,
             subsonic: ctx.subsonic,
+            filesystem_share: ctx.filesystem_share.as_deref_mut(),
         },
         transition,
         resume_ticks,
@@ -661,10 +656,7 @@ fn admit_append_items(
         let clients = ctx.ctrl_clients.lock().unwrap();
         clients.queue_transport(ctx.client_id)
     };
-    if let Some(reason) = abs_queue_transport_rejection(&items, queue_transport)
-        .or_else(|| twitch_queue_transport_rejection(&items, queue_transport))
-        .or_else(|| subsonic_queue_transport_rejection(&items, queue_transport))
-    {
+    if let Some(reason) = queue_transport_rejection(&items, queue_transport) {
         reject(&reason);
         return None;
     }
@@ -684,11 +676,11 @@ fn admit_append_items(
         }
     };
     let admission = ctx.admission_for(&candidate);
-    if let Some(reason) = missing_service_reason(ctx.role, admission.services, &items) {
+    if let Some(reason) = missing_service_reason(ctx.role, &admission, &items) {
         reject(&reason);
         return None;
     }
-    items.retain(|item| daemon_admits(item, admission));
+    items.retain(|item| daemon_admits(item, &admission));
     if items.is_empty() {
         reject("Playback owner rejected the queue append");
         return None;

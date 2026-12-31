@@ -148,7 +148,30 @@ impl App {
             .is_some();
         drain.events |= self.drain_subsonic_workers();
         drain.events |= self.drain_opds_workers();
+        drain.events |= self.drain_filesystem_worker();
         drain
+    }
+
+    /// Drain the Filesystem folder read (change `add-filesystem-service`, task
+    /// 7.1), answering whether it produced work.
+    fn drain_filesystem_worker(&mut self) -> bool {
+        let Some(worker) = self.setup.filesystem_folder_rx.take() else {
+            return false;
+        };
+        match worker.rx.try_recv() {
+            Ok(completion) => {
+                self.apply_filesystem_folder_completion(completion);
+                true
+            }
+            Err(TryRecvError::Empty) => {
+                self.setup.filesystem_folder_rx = Some(worker);
+                false
+            }
+            Err(TryRecvError::Disconnected) => {
+                self.handle_filesystem_folder_worker_disconnect(worker.generation);
+                true
+            }
+        }
     }
 
     /// Drain the three OPDS Service channels (change `add-opds-ebook-reader`,

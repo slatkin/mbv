@@ -2739,11 +2739,12 @@ interaction state — the sidebar cursor, the keyboard pane, each list's cursor
 and scroll, the form drafts, the capture, and the Mini pane
 ([ADR 0037](../adr/0037-gui-settings-screen-owns-its-interaction-state.md)). The
 frame's section is `GuiSettingsFrame`: the shown `section`, the `sections` the
-sidebar lists (the five Service pages, each naming the Services heading it
+sidebar lists (the seven Service pages, each naming the Services heading it
 nests under, then the other sections; the heading itself is not a slot), and
 `content`, a tagged union with `rows` (an F2 page's rows), `playback` (the
 Playback section's rows, then its Output priority card), `library`, a page
-per Service (`emby`, `audiobookshelf`, `subsonic`, `feeds`, `snapcast`), and `keys`. Each F2 row carries
+per Service (`emby`, `audiobookshelf`, `subsonic`, `filesystem`, `opds`,
+`feeds`, `snapcast`), and `keys`. Each F2 row carries
 its stable setting name, its label, its kind (toggle, cycle, pick with its value list, choice list,
 action, or info), its value text, its toggle flag, and its choices once the section's
 load lands. The `info` kind is the read-only row: the Session section's
@@ -2808,6 +2809,33 @@ changes only the form and sends nothing. The layout pick writes its Service's
 the new shape with no restart. The forms keep no dirty checks and no
 cancel.
 
+The Filesystem page is the one Service page with no form
+(`src/window/components/settings_filesystem.rs`). The sidebar lists it as
+Filesystem, directly after Subsonic and directly before OPDS, and the frame
+names it `service-filesystem`. Its content is `ServiceFilesystem`: the
+Service's state, its enabled flag, one row per added folder with that folder's
+path and whether mbv can read it, and the Library layout in force. The state
+and the readable facts come from the core's Filesystem runtime, which reads
+each folder off the frame path. The page paints one Service card: the folder
+count at the card head, then the Enable row, the Add folder action, one row per
+added folder, and the Library layout pick. A folder row carries its path, its
+Readable or Unreadable state, and its Remove. The path takes no press, so
+Remove is the row's one control. The Add calls the desktop portal's folder
+chooser on a thread of its own, because that call waits until the user answers,
+and sends the answer back as one command: a picked folder sends its path, a
+cancelled pick sends the empty answer and changes nothing, and a portal that
+gives no folder sends its reason, which the core flashes as an error toast.
+Remove sends the folder's path, and the core takes both edits through
+`App::add_filesystem_folder` and `App::remove_filesystem_folder`. The layout
+pick is the one pick that is no form field: a choice sends the layout at once,
+and `App::commit_filesystem_layout` writes `[filesystem.music]` `levels`,
+because the page has no Save. A disabled Service paints one read-only value per
+folder with its state, then the layout in force, inside the card's well; it
+offers no Add, no Remove, and no pick, and it keeps its Enable row live. The
+page head paints the Filesystem mark, the Lucide folder icon, beside the
+Service's state. The content cursor walks the Enable row, the Add, one Remove
+per folder, and the layout pick, in paint order.
+
 The sidebar requests reach the GUI through one per-tick drain
 (`CoreThread::drain_pending_overlay`, `src/core_thread/settings.rs`).
 `ClientTickHost` gets no new hook: after input routing the core takes
@@ -2863,7 +2891,7 @@ screens. The sidebar's
 (`SETTINGS_SIDEBAR_WIDTH_PX`), independent of the Queue column, and Mini
 measures the window width minus it. The sidebar's rows are text only — no
 icons, and no `Settings` title — and the Services group paints as a
-non-selectable heading over the five Service pages, which indent beneath it
+non-selectable heading over the seven Service pages, which indent beneath it
 (the code and the domain keep Service). The content column is
 the Sources mockup's (`mockups/original/Sources.dc.html`): a 900 px maximum
 width over a 18 px gap, a mono caps section title shared by every section, and

@@ -65,7 +65,8 @@ impl GuiCore {
             });
         }
         // Every library-backed queue item (Emby including music, Subsonic,
-        // Audiobookshelf books/podcasts, and Feeds) offers "Find in Library".
+        // Filesystem, Audiobookshelf books/podcasts, and Feeds) offers "Find in
+        // Library".
         if let Some(queue_item) = self.app.displayed_queue().item_at(index)
             && let Some(request) =
                 mbv_ui_model::context_menu::FindInLibraryRequest::from_queue_item(queue_item)

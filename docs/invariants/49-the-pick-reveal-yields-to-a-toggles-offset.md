@@ -42,19 +42,25 @@ the header again settled it.
 
 - `pick_span` answers the picked key with the row's span *optionally*, so the
   reveal can tell a hidden pick from no pick at all.
-- `use_pick_reveal` holds one `Picked { list, key, written, toggled }` record.
-  A key it already holds keeps its record through spans that come and go; a key
-  it does not hold is the navigation that may write. `written` carries the
-  offset the reveal's own write left, so a list the user has scrolled since is
-  the user's. `toggled` is set the first time a toggle-owned run reaches the
-  row, and from then on the reveal keeps its hands off that key.
+- `use_pick_reveal` holds one `Picked { list, key, written, user_owned }`
+  record. A key it already holds keeps its record through spans that come and
+  go; a key it does not hold is the navigation that may write. `written` carries
+  the offset the reveal's own write left, so a list the user has scrolled since
+  is the user's. `user_owned` is set when the user's own press selected the key
+  or when a toggle-owned run reaches the row (whether or not the key already has
+  a record), and from then on the reveal keeps its hands off that key. Remembering
+  a pressed key instead of clearing the record stops a subsequent click on
+  another row (a tree toggle or a collection band that leaves `frame.selected`
+  unchanged while overwriting `pressed`) from reading the old pick as a fresh
+  navigation and jumping the list to it.
 - The shell passes `rows.iter().any(RowMotion::moves)` as `toggling`: the rows'
   own marks are the one fact that says a user's open or close is animating, so
   no level has to tell the base about its motion record.
-- `a_toggle_that_paints_the_picked_row_in_keeps_the_offset` pins the sequence
-  and fails without the toggle guard (the list jumps to the picked row's span),
-  and `a_pick_whose_row_lands_after_it_reveals` keeps the wait for a row that
-  lands later, which is the Search paging case
+- `a_toggle_that_paints_the_picked_row_in_keeps_the_offset` pins the hidden-pick
+  reopen sequence, `clicking_another_row_to_toggle_keeps_the_offset` pins the
+  pressed-pick + second-row-toggle sequence, and
+  `a_pick_whose_row_lands_after_it_reveals` keeps the wait for a row that lands
+  later, which is the Search paging case
   (`crates/mbv-gui/src/window/components/list/viewport/shell/tests.rs`).
 
 ## What remains unenforced

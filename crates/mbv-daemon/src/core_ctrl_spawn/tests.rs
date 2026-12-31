@@ -3,7 +3,10 @@
 
 use super::*;
 use crate::ctrl::CtrlClients;
-use mbv_ctrl::{CTRL_CAP_QUEUE_CREDENTIALS, CTRL_CAP_QUEUE_MOVE_SLOTS, CTRL_CAP_SNAPCLIENT_HOST};
+use mbv_ctrl::{
+    CTRL_CAP_FILESYSTEM_SHARE, CTRL_CAP_QUEUE_CREDENTIALS, CTRL_CAP_QUEUE_MOVE_SLOTS,
+    CTRL_CAP_SNAPCLIENT_HOST,
+};
 use rstest::rstest;
 
 /// A peer that delivers one byte of its Hello line per read and never a
@@ -150,11 +153,13 @@ fn only_the_local_owner_advertises_named_queues() {
     let packaged = daemon_hello(
         DaemonHelloCaps::default(),
         DaemonRole::Packaged,
+        CtrlTransport::Local,
         Some("control-token"),
     );
     let local = daemon_hello(
         DaemonHelloCaps::default(),
         DaemonRole::Local,
+        CtrlTransport::Local,
         Some("control-token"),
     );
 
@@ -170,11 +175,13 @@ fn only_the_local_owner_advertises_snapclient_host() {
     let packaged = daemon_hello(
         DaemonHelloCaps::default(),
         DaemonRole::Packaged,
+        CtrlTransport::Local,
         Some("control-token"),
     );
     let local = daemon_hello(
         DaemonHelloCaps::default(),
         DaemonRole::Local,
+        CtrlTransport::Local,
         Some("control-token"),
     );
 
@@ -190,11 +197,13 @@ fn only_the_local_owner_advertises_the_window_video_route() {
     let packaged = daemon_hello(
         DaemonHelloCaps::default(),
         DaemonRole::Packaged,
+        CtrlTransport::Local,
         Some("control-token"),
     );
     let local = daemon_hello(
         DaemonHelloCaps::default(),
         DaemonRole::Local,
+        CtrlTransport::Local,
         Some("control-token"),
     );
 
@@ -210,11 +219,13 @@ fn only_the_local_owner_advertises_single_gui_window() {
     let packaged = daemon_hello(
         DaemonHelloCaps::default(),
         DaemonRole::Packaged,
+        CtrlTransport::Local,
         Some("control-token"),
     );
     let local = daemon_hello(
         DaemonHelloCaps::default(),
         DaemonRole::Local,
+        CtrlTransport::Local,
         Some("control-token"),
     );
 
@@ -231,11 +242,13 @@ fn only_the_local_owner_advertises_the_window_video_handoff() {
     let packaged = daemon_hello(
         DaemonHelloCaps::default(),
         DaemonRole::Packaged,
+        CtrlTransport::Local,
         Some("control-token"),
     );
     let local = daemon_hello(
         DaemonHelloCaps::default(),
         DaemonRole::Local,
+        CtrlTransport::Local,
         Some("control-token"),
     );
 
@@ -251,11 +264,13 @@ fn only_the_packaged_owner_advertises_queue_credentials() {
     let packaged = daemon_hello(
         DaemonHelloCaps::default(),
         DaemonRole::Packaged,
+        CtrlTransport::Local,
         Some("control-token"),
     );
     let local = daemon_hello(
         DaemonHelloCaps::default(),
         DaemonRole::Local,
+        CtrlTransport::Local,
         Some("control-token"),
     );
 
@@ -275,11 +290,13 @@ fn only_the_local_output_hooks_advertise_output_devices() {
             ..Default::default()
         },
         DaemonRole::Local,
+        CtrlTransport::Local,
         Some("control-token"),
     );
     let without_hooks = daemon_hello(
         DaemonHelloCaps::default(),
         DaemonRole::Local,
+        CtrlTransport::Local,
         Some("control-token"),
     );
 
@@ -296,15 +313,42 @@ fn every_daemon_role_advertises_subsonic_queue() {
     let packaged = daemon_hello(
         DaemonHelloCaps::default(),
         DaemonRole::Packaged,
+        CtrlTransport::Local,
         Some("control-token"),
     );
     let local = daemon_hello(
         DaemonHelloCaps::default(),
         DaemonRole::Local,
+        CtrlTransport::Local,
         Some("control-token"),
     );
     assert!(packaged.supports(CTRL_CAP_SUBSONIC_QUEUE));
     assert!(local.supports(CTRL_CAP_SUBSONIC_QUEUE));
+}
+
+/// Contract: spec `ctrl-protocol` *The Filesystem share request is Owner-only
+/// and additively negotiated* — only the per-user Owner advertises
+/// `filesystem-share`, and only on a Unix connection. The Owner's TCP hello and
+/// every packaged `mbvd` hello leave it out, so no Client asks a peer Owner or
+/// a packaged daemon to serve a file it does not hold (design D8).
+#[rstest]
+#[case::local_unix(DaemonRole::Local, CtrlTransport::Local, true)]
+#[case::local_tcp(DaemonRole::Local, CtrlTransport::Tcp, false)]
+#[case::packaged_unix(DaemonRole::Packaged, CtrlTransport::Local, false)]
+#[case::packaged_tcp(DaemonRole::Packaged, CtrlTransport::Tcp, false)]
+fn only_the_local_owner_advertises_filesystem_share(
+    #[case] role: DaemonRole,
+    #[case] transport: CtrlTransport,
+    #[case] advertised: bool,
+) {
+    let hello = daemon_hello(
+        DaemonHelloCaps::default(),
+        role,
+        transport,
+        Some("control-token"),
+    );
+
+    assert_eq!(hello.supports(CTRL_CAP_FILESYSTEM_SHARE), advertised);
 }
 
 /// Contract: gui-native-drag-and-drop design D15 — `queue-move-slots` is a
@@ -316,11 +360,13 @@ fn every_daemon_role_advertises_queue_move_slots() {
     let packaged = daemon_hello(
         DaemonHelloCaps::default(),
         DaemonRole::Packaged,
+        CtrlTransport::Local,
         Some("control-token"),
     );
     let local = daemon_hello(
         DaemonHelloCaps::default(),
         DaemonRole::Local,
+        CtrlTransport::Local,
         Some("control-token"),
     );
 

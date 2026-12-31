@@ -215,6 +215,7 @@ fn run_local_with_options_refuses_a_packaged_startup() {
         emby: None,
         audiobookshelf: None,
         subsonic: None,
+        filesystem_share: None,
         external_mpv_ipc: None,
         shutdown: None,
     };
@@ -258,7 +259,7 @@ fn audiobookshelf_reconciliation_installs_context_and_enables_admission() {
 
     let item = abs_qi("library-a", "episode-1");
     assert!(
-        !daemon_admits(&item, DaemonAdmission::default()),
+        !daemon_admits(&item, &admission()),
         "without installed runtime the item is ineligible"
     );
 
@@ -272,12 +273,12 @@ fn audiobookshelf_reconciliation_installs_context_and_enables_admission() {
     assert!(
         daemon_admits(
             &item,
-            DaemonAdmission {
+            &DaemonAdmission {
                 services: OwnerServices {
                     audiobookshelf: true,
                     ..Default::default()
                 },
-                ..Default::default()
+                ..admission()
             }
         ),
         "installed runtime enables Audiobookshelf admission"
@@ -299,10 +300,10 @@ fn emby_absence_keeps_feed_admission_and_rejects_emby_admission() {
         position_ticks: 0,
         played: false,
     });
-    assert!(daemon_admits(&feed, DaemonAdmission::default()));
+    assert!(daemon_admits(&feed, &admission()));
     assert!(!daemon_admits(
         &emby_qi("old", "Video", "Movie"),
-        DaemonAdmission::default()
+        &admission()
     ));
 }
 
@@ -360,6 +361,18 @@ fn owner_administration_is_local_transport_only() {
         DaemonRole::Local,
         mbv_queue::ServiceKind::Emby,
         Some(CtrlTransport::Local)
+    ));
+    // The Filesystem setup reaches the Local Owner's share registry, and only
+    // over its own Unix socket (add-filesystem-service design D8).
+    assert!(owner_admin_transport_allowed(
+        DaemonRole::Local,
+        mbv_queue::ServiceKind::Filesystem,
+        Some(CtrlTransport::Local)
+    ));
+    assert!(!owner_admin_transport_allowed(
+        DaemonRole::Local,
+        mbv_queue::ServiceKind::Filesystem,
+        Some(CtrlTransport::Tcp)
     ));
 }
 
@@ -470,6 +483,7 @@ fn reconcile_abs_with_queue(
             merged_tx: &merged_tx,
             audiobookshelf: None,
             subsonic: None,
+            filesystem_share: None,
         },
     );
     *queue = owner.core.queue;
@@ -683,6 +697,7 @@ fn reconcile_emby(
             merged_tx: &merged_tx,
             audiobookshelf: None,
             subsonic: None,
+            filesystem_share: None,
         },
     )
 }

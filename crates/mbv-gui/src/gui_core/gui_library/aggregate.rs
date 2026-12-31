@@ -10,9 +10,11 @@
 //! tab count and positions do not change, so `GuiDestinationKind` stays
 //! lead-index based and a non-lead member has no destination of its own.
 //!
-//! A Music destination never mixes Services (design D13): the Emby mapping
-//! reads `library_aggregation`, the Subsonic mapping reads `[subsonic.music]`,
-//! and neither joins a library of the other Service.
+//! A Music destination never mixes Services (design D13; change
+//! `add-filesystem-service` design D4): the Emby mapping reads
+//! `library_aggregation`, the Subsonic mapping reads `[subsonic.music]`, the
+//! Filesystem mapping reads `[filesystem.music]`, and none joins a library of
+//! another Service.
 //!
 //! The module also reconciles a runtime membership change (design D2): the
 //! frame path compares the mapping with the member sets it last observed and
@@ -350,27 +352,47 @@ fn single_destination(lib_idx: usize, name: &str) -> GuiEmbyDestination {
     }
 }
 
-/// One Subsonic Music destination the GUI presents (design D13): one music
-/// folder, or an aggregate of two or more of them.
+/// One folder-backed Music destination (Subsonic or Filesystem) the GUI
+/// presents (Subsonic design D13; Filesystem design D4): one folder, or an
+/// aggregate of two or more of them.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct GuiSubsonicDestination {
-    /// The lead folder's index in the server's folder list: the destination's
+pub(crate) struct GuiFolderMusicDestination {
+    /// The lead folder's index in the Service's folder list: the destination's
     /// position and its `MusicDestination` index.
     pub lead: usize,
-    /// The tab label: the aggregate's configured name, or the folder's display
-    /// name.
+    /// The tab label: the aggregate's configured name, or the folder's own name.
     pub label: String,
-    /// The member folder indexes in the server's folder order; one element for
-    /// a single folder.
+    /// The member folder indexes in catalog order; one element for a single
+    /// folder.
     pub members: Vec<usize>,
 }
 
-/// The Subsonic destinations the GUI presents, in the server's folder order
-/// (design D13): `[subsonic.music]`'s `aggregate_libraries` on and two or more
-/// listed folders form one destination at the first folder's index, labelled
-/// with `aggregate_name`; otherwise every folder keeps its own destination
-/// under its own name. A Subsonic folder never joins an Emby library, because
-/// this mapping reads the server's folder list alone.
+/// Shared folder-backed Music destination builder: when `aggregate_libraries`
+/// is on and two or more folders exist, collapses them into one destination at
+/// index 0 labelled with `aggregate_name`; otherwise keeps one destination per
+/// folder using `label_of`.
+fn folder_music_destinations(
+    aggregate_libraries: bool,
+    aggregate_name: &str,
+    count: usize,
+    label_of: impl Fn(usize) -> String,
+) -> Vec<GuiFolderMusicDestination> {
+    if aggregate_libraries && count >= 2 {
+        return vec![GuiFolderMusicDestination {
+            lead: 0,
+            label: mbv_text::capitalize_first(aggregate_name),
+            members: (0..count).collect(),
+        }];
+    }
+    (0..count)
+        .map(|lead| GuiFolderMusicDestination {
+            lead,
+            label: label_of(lead),
+            members: vec![lead],
+        })
+        .collect()
+}
+
 /// The label a Subsonic Music folder shows: the name the server listed, or a
 /// fixed fallback when it listed the folder without one (`MusicFolder.name`
 /// is optional). The fallback matches `[subsonic.music]`'s default
@@ -380,26 +402,68 @@ pub(crate) fn subsonic_folder_label(app: &App, index: usize) -> String {
     mbv_text::capitalize_first(app.subsonic_music_folder_name(index).unwrap_or("Subsonic"))
 }
 
+/// The Subsonic destinations the GUI presents, in the server's folder order
+/// (design D13).
 #[must_use]
-pub(crate) fn subsonic_destinations(app: &App) -> Vec<GuiSubsonicDestination> {
-    app.with_config(|config| {
-        let count = app.subsonic_music_folder_count();
-        let settings = &config.subsonic_music;
-        if settings.aggregate_libraries && count >= 2 {
-            return vec![GuiSubsonicDestination {
-                lead: 0,
-                label: mbv_text::capitalize_first(&settings.aggregate_name),
-                members: (0..count).collect(),
-            }];
+pub(crate) fn subsonic_destinations(app: &App) -> Vec<GuiFolderMusicDestination> {
+    let (aggregate_libraries, aggregate_name) = app.with_config(|config| {
+        (
+            config.subsonic_music.aggregate_libraries,
+            config.subsonic_music.aggregate_name.clone(),
+        )
+    });
+    folder_music_destinations(
+        aggregate_libraries,
+        &aggregate_name,
+        app.subsonic_music_folder_count(),
+        |lead| subsonic_folder_label(app, lead),
+    )
+}
+
+/// The label a Filesystem Music folder shows: its own name, the folder path's
+/// last component, or a fixed fallback when the path names none. The fallback
+/// matches `[filesystem.music]`'s default `aggregate_name` (`Files`), so a
+/// folder without a name labels like the aggregate.
+#[must_use]
+pub(crate) fn filesystem_folder_label(app: &App, index: usize) -> String {
+    app.filesystem_music_folder_name(index)
+        .unwrap_or("Files")
+        .to_owned()
+}
+
+/// The Filesystem destinations the GUI presents, in the order the folders were
+/// added (change `add-filesystem-service`, design D4). When `[filesystem] name`
+/// is set, it overrides the label for both a single folder and an aggregated
+/// destination.
+#[must_use]
+pub(crate) fn filesystem_destinations(app: &App) -> Vec<GuiFolderMusicDestination> {
+    let (name_override, aggregate_libraries, aggregate_name) = app.with_config(|config| {
+        (
+            config.filesystem.name.clone(),
+            config.filesystem.music.aggregate_libraries,
+            config.filesystem.music.aggregate_name.clone(),
+        )
+    });
+    let count = app.filesystem_music_folder_count();
+    let effective_aggregate = name_override.as_deref().unwrap_or(&aggregate_name);
+    folder_music_destinations(aggregate_libraries, effective_aggregate, count, |lead| {
+        if count == 1
+            && let Some(override_name) = name_override.as_deref()
+        {
+            override_name.to_owned()
+        } else {
+            filesystem_folder_label(app, lead)
         }
-        (0..count)
-            .map(|lead| GuiSubsonicDestination {
-                lead,
-                label: subsonic_folder_label(app, lead),
-                members: vec![lead],
-            })
-            .collect()
     })
+}
+
+/// The folder-backed destinations for a `Subsonic` or `Filesystem` service.
+fn folder_destinations_for(app: &App, service: ServiceKind) -> Vec<GuiFolderMusicDestination> {
+    match service {
+        ServiceKind::Subsonic => subsonic_destinations(app),
+        ServiceKind::Filesystem => filesystem_destinations(app),
+        ServiceKind::Emby | ServiceKind::Audiobookshelf => Vec::new(),
+    }
 }
 
 /// The member libraries of the Music destination `dest`, in its Service's
@@ -413,19 +477,24 @@ pub(crate) fn music_members(app: &App, dest: MusicDestination) -> Vec<MusicDesti
             .into_iter()
             .map(MusicDestination::emby)
             .collect(),
-        ServiceKind::Subsonic => subsonic_destinations(app)
-            .into_iter()
-            .find(|destination| destination.members.contains(&dest.lib_idx))
-            .map_or_else(
-                || vec![dest],
-                |destination| {
-                    destination
-                        .members
-                        .into_iter()
-                        .map(MusicDestination::subsonic)
-                        .collect()
-                },
-            ),
+        ServiceKind::Subsonic | ServiceKind::Filesystem => {
+            folder_destinations_for(app, dest.service)
+                .into_iter()
+                .find(|destination| destination.members.contains(&dest.lib_idx))
+                .map_or_else(
+                    || vec![dest],
+                    |destination| {
+                        destination
+                            .members
+                            .into_iter()
+                            .map(|lib_idx| MusicDestination {
+                                service: dest.service,
+                                lib_idx,
+                            })
+                            .collect()
+                    },
+                )
+        }
         // Audiobookshelf holds books and podcasts and never a Music library,
         // so it has no members.
         ServiceKind::Audiobookshelf => Vec::new(),
@@ -449,12 +518,15 @@ pub(crate) fn music_aggregate_members(
 pub(crate) fn music_destination_of(app: &App, dest: MusicDestination) -> MusicDestination {
     match dest.service {
         ServiceKind::Emby => destination_of(app, dest.lib_idx).map_or(dest, MusicDestination::emby),
-        ServiceKind::Subsonic => {
-            let lead = subsonic_destinations(app)
+        ServiceKind::Subsonic | ServiceKind::Filesystem => {
+            let lead = folder_destinations_for(app, dest.service)
                 .into_iter()
                 .find(|destination| destination.members.contains(&dest.lib_idx))
                 .map_or(dest.lib_idx, |destination| destination.lead);
-            MusicDestination::subsonic(lead)
+            MusicDestination {
+                service: dest.service,
+                lib_idx: lead,
+            }
         }
         ServiceKind::Audiobookshelf => dest,
     }

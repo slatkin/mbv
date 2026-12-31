@@ -5,7 +5,9 @@ use mbv_queue::ServiceKind;
 /// `Home` is the Continue Watching / home view. `Library { service, index }`
 /// holds one library destination: the Service that owns it and that Service's
 /// own 0-based index — `App::libs` for Emby, `App::audiobookshelf_libraries`
-/// for Audiobookshelf, and the server's folder list for Subsonic. `OpdsBooks`
+/// for Audiobookshelf, and the server's folder list for Subsonic. A Filesystem
+/// folder's index counts the added folders that can be read, in the order they
+/// were added (change `add-filesystem-service`, design D4). `OpdsBooks`
 /// is the OPDS Service's one Books catalog (change `add-opds-ebook-reader`,
 /// design D4), and `Feeds` the synthetic tab appended after libraries when feed
 /// subscriptions exist (#471). Both follow every Service library, Books
@@ -105,18 +107,29 @@ impl TabSelection {
         }
     }
 
+    /// The tab a Service library id (such as a Subsonic folder id or a
+    /// Filesystem folder path) names in `listed`, or Home when `listed` no
+    /// longer holds `id`.
+    #[must_use]
+    pub fn from_service_folder_id(service: ServiceKind, id: &str, listed: &[String]) -> Self {
+        listed
+            .iter()
+            .position(|entry| entry == id)
+            .map_or(Self::Home, |index| Self::library(service, index))
+    }
+
     /// The tab a Subsonic Music folder id names (spec
-    /// `subsonic-music-library`). A folder id is the server's own id, so a
-    /// server that re-lists its folders can move it: an id the listed folders
-    /// no longer hold restores Home rather than another folder's Music.
+    /// `subsonic-music-library`).
     #[must_use]
     pub fn from_subsonic_folder_id(folder_id: &str, folder_ids: &[String]) -> Self {
-        folder_ids
-            .iter()
-            .position(|listed| listed == folder_id)
-            .map_or(Self::Home, |index| {
-                Self::library(ServiceKind::Subsonic, index)
-            })
+        Self::from_service_folder_id(ServiceKind::Subsonic, folder_id, folder_ids)
+    }
+
+    /// The tab a Filesystem folder path names (spec
+    /// `filesystem-music-library`, change `add-filesystem-service` design D4).
+    #[must_use]
+    pub fn from_filesystem_folder_path(folder: &str, folders: &[String]) -> Self {
+        Self::from_service_folder_id(ServiceKind::Filesystem, folder, folders)
     }
 
     /// The tab at strip position `pos` (spec `service-browse-dispatch`).
@@ -180,11 +193,17 @@ mod tests {
     use rstest::rstest;
 
     /// The strip order every caller lists, Home first and Feeds last.
-    fn sections(emby: usize, audio: usize, subsonic: usize) -> [(ServiceKind, usize); 3] {
+    fn sections(
+        emby: usize,
+        audio: usize,
+        subsonic: usize,
+        filesystem: usize,
+    ) -> [(ServiceKind, usize); 4] {
         [
             (ServiceKind::Emby, emby),
             (ServiceKind::Audiobookshelf, audio),
             (ServiceKind::Subsonic, subsonic),
+            (ServiceKind::Filesystem, filesystem),
         ]
     }
 
@@ -192,49 +211,51 @@ mod tests {
         emby: usize,
         audio: usize,
         subsonic: usize,
+        filesystem: usize,
         books: bool,
         feeds: bool,
     ) {
-        let sections = sections(emby, audio, subsonic);
+        let sections = sections(emby, audio, subsonic, filesystem);
         let tail = TabTail::new(books, feeds);
-        let total = 1 + emby + audio + subsonic + tail.len();
+        let total = 1 + emby + audio + subsonic + filesystem + tail.len();
         let mut seen: Vec<TabSelection> = Vec::new();
         for pos in 0..total {
             let sel = TabSelection::from_position_with_counts(pos, &sections, tail);
             assert!(
                 !seen.contains(&sel),
-                "position {pos} collides for {sel:?} with emby={emby} audio={audio} subsonic={subsonic} books={books} feeds={feeds}"
+                "position {pos} collides for {sel:?} with emby={emby} audio={audio} subsonic={subsonic} filesystem={filesystem} books={books} feeds={feeds}"
             );
             seen.push(sel);
             assert_eq!(
                 sel.to_position_with_counts(&sections, tail),
                 pos,
-                "round trip failed for {sel:?} at {pos} (emby={emby} audio={audio} subsonic={subsonic} books={books} feeds={feeds})"
+                "round trip failed for {sel:?} at {pos} (emby={emby} audio={audio} subsonic={subsonic} filesystem={filesystem} books={books} feeds={feeds})"
             );
         }
     }
 
     /// The count-aware mapping must assign every visible Home / Emby /
-    /// Audiobookshelf / Subsonic / Books / Feeds destination a unique position
-    /// and round-trip it, for zero, one, and multiple destinations from each
-    /// Remote Service and either tail tab present.
+    /// Audiobookshelf / Subsonic / Filesystem / Books / Feeds destination a
+    /// unique position and round-trip it, for zero, one, and multiple
+    /// destinations from each Service and either tail tab present.
     #[rstest]
     fn count_aware_mixed_strip_positions_are_unique_and_round_trip(
         #[values(0, 1, 2)] emby: usize,
         #[values(0, 1, 2)] audio: usize,
         #[values(0, 1, 2)] subsonic: usize,
+        #[values(0, 1, 2)] filesystem: usize,
         #[values(false, true)] books: bool,
         #[values(false, true)] feeds: bool,
     ) {
-        assert_positions_round_trip(emby, audio, subsonic, books, feeds);
+        assert_positions_round_trip(emby, audio, subsonic, filesystem, books, feeds);
     }
 
     /// Documents the displayed strip order: Home, then Emby libraries, then
-    /// Audiobookshelf libraries, then Subsonic Music folders, then the Books
-    /// catalog, then Feeds, with no shared positions.
+    /// Audiobookshelf libraries, then Subsonic Music folders, then Filesystem
+    /// folders, then the Books catalog, then Feeds, with no shared positions.
     #[test]
-    fn count_aware_strip_orders_emby_then_audiobookshelf_then_subsonic_then_books_then_feeds() {
-        let sections = sections(2, 2, 1);
+    fn count_aware_strip_orders_services_then_filesystem_then_books_then_feeds() {
+        let sections = sections(2, 2, 1, 2);
         let tail = TabTail::new(true, true);
         assert_eq!(
             TabSelection::Home.to_position_with_counts(&sections, tail),
@@ -264,12 +285,22 @@ mod tests {
             5
         );
         assert_eq!(
-            TabSelection::OpdsBooks.to_position_with_counts(&sections, tail),
+            TabSelection::library(ServiceKind::Filesystem, 0)
+                .to_position_with_counts(&sections, tail),
             6
         );
         assert_eq!(
-            TabSelection::Feeds.to_position_with_counts(&sections, tail),
+            TabSelection::library(ServiceKind::Filesystem, 1)
+                .to_position_with_counts(&sections, tail),
             7
+        );
+        assert_eq!(
+            TabSelection::OpdsBooks.to_position_with_counts(&sections, tail),
+            8
+        );
+        assert_eq!(
+            TabSelection::Feeds.to_position_with_counts(&sections, tail),
+            9
         );
         assert_eq!(
             TabSelection::from_position_with_counts(3, &sections, tail),
@@ -280,11 +311,15 @@ mod tests {
             TabSelection::library(ServiceKind::Subsonic, 0)
         );
         assert_eq!(
-            TabSelection::from_position_with_counts(6, &sections, tail),
+            TabSelection::from_position_with_counts(7, &sections, tail),
+            TabSelection::library(ServiceKind::Filesystem, 1)
+        );
+        assert_eq!(
+            TabSelection::from_position_with_counts(8, &sections, tail),
             TabSelection::OpdsBooks
         );
         assert_eq!(
-            TabSelection::from_position_with_counts(7, &sections, tail),
+            TabSelection::from_position_with_counts(9, &sections, tail),
             TabSelection::Feeds
         );
     }
@@ -294,7 +329,7 @@ mod tests {
     /// presents no Books catalog (change `add-opds-ebook-reader`, design D4).
     #[test]
     fn books_precedes_feeds_and_leaves_the_strip_alone_when_absent() {
-        let sections = sections(1, 0, 1);
+        let sections = sections(1, 0, 1, 0);
         let with_books = TabTail::new(true, true);
         let without_books = TabTail::new(false, true);
         assert_eq!(
@@ -347,6 +382,24 @@ mod tests {
         let listed = ["1".to_string(), "2".to_string()];
         assert_eq!(
             TabSelection::from_subsonic_folder_id(folder_id, &listed),
+            expected
+        );
+    }
+
+    /// A folder path the added readable folders still hold selects that
+    /// folder's tab; a folder removed or unreadable since restores Home (spec
+    /// `filesystem-music-library`, change `add-filesystem-service` design D4).
+    #[rstest]
+    #[case::listed("/music/rock", TabSelection::library(ServiceKind::Filesystem, 1))]
+    #[case::removed("/music/gone", TabSelection::Home)]
+    #[case::unreadable("/mnt/absent", TabSelection::Home)]
+    fn filesystem_folder_path_restores_its_tab_or_home(
+        #[case] folder: &str,
+        #[case] expected: TabSelection,
+    ) {
+        let listed = ["/music".to_string(), "/music/rock".to_string()];
+        assert_eq!(
+            TabSelection::from_filesystem_folder_path(folder, &listed),
             expected
         );
     }

@@ -17,7 +17,7 @@ pub(crate) use ctrl::{
     send_to, serialize_ctrl_event, take_authority_for_emby_remote,
 };
 #[cfg(test)]
-pub(crate) use ctrl::{CtrlOutbound, SubsonicQueueTransport};
+pub(crate) use ctrl::{CtrlOutbound, FilesystemQueueTransport, SubsonicQueueTransport};
 pub mod window_video;
 
 mod connection_limit;
@@ -32,6 +32,11 @@ pub use context::{
 };
 #[doc(inline)]
 pub use error::{DaemonLibError, LocalStartupError};
+mod filesystem_share;
+#[doc(inline)]
+pub use filesystem_share::{
+    ShareError, ShareRefusal, ShareRefusalReason, ShareRegistry, ShareTrack,
+};
 #[cfg(test)]
 pub(crate) use owner_settings::OwnerSettings;
 pub(crate) use owner_settings::OwnerSettingsReader;
@@ -59,8 +64,8 @@ mod emby_session;
 mod output;
 #[doc(inline)]
 pub use cast_resolve::{
-    AbsCastContext, CastProgressTarget, CastResolveContext, CastSource, SubsonicCastContext,
-    Uncastable, prepare_cast_source, spawn_cast_resolve,
+    AbsCastContext, CastProgressTarget, CastResolveContext, CastSource, FilesystemCastShare,
+    SubsonicCastContext, Uncastable, prepare_cast_source, spawn_cast_resolve,
 };
 mod owner_lock;
 #[doc(inline)]
@@ -129,7 +134,8 @@ pub use reconciliation::{
 pub(crate) use reconciliation::{
     AudiobookshelfRuntimeValues, SubsonicRuntimeValues, drop_audiobookshelf_runtime,
     drop_subsonic_runtime, install_audiobookshelf_runtime, install_subsonic_runtime,
-    reconcile_packaged_audiobookshelf, reconcile_packaged_emby, reconcile_packaged_subsonic,
+    reconcile_filesystem_share, reconcile_packaged_audiobookshelf, reconcile_packaged_emby,
+    reconcile_packaged_subsonic,
 };
 
 #[cfg(test)]

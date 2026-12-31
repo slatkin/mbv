@@ -9,7 +9,9 @@
 
 use super::{App, QueueLink, QueueTarget, ToastSeverity};
 use mbv_ctrl::player::PlayerEvent;
-use mbv_ctrl::{QueueOpId, UnifiedQueueStateData};
+use mbv_ctrl::{FilesystemShareRejection, QueueOpId, UnifiedQueueStateData};
+use mbv_queue::QueueItem;
+use std::ops::ControlFlow;
 use std::time::{Duration, Instant};
 
 /// Whether an edit sent through [`App::send_queue_edit`] reached the
@@ -26,6 +28,25 @@ pub(in crate::app) enum QueueOpEdit {
 /// How long `await_queue_op` waits for the owner's answer before reporting
 /// the owner did not respond and leaving the edit unapplied (design D6).
 pub(in crate::app) const QUEUE_OP_ANSWER_BOUND: Duration = Duration::from_millis(250);
+
+/// The Filesystem track a local Owner refused to share, and the rule it
+/// breaks (change `add-filesystem-service`, design D8).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::app) struct ShareRefusal {
+    pub(in crate::app) library: String,
+    pub(in crate::app) path: String,
+    pub(in crate::app) reason: FilesystemShareRejection,
+}
+
+/// The outcome of [`App::pump_owner_until`].
+pub(in crate::app) enum PumpOutcome<T> {
+    /// The caller's matcher matched its awaited event and returned `T`.
+    Matched(T),
+    /// The answer bound expired before a matching event arrived.
+    Timeout,
+    /// The link closed before a matching event arrived.
+    Disconnected,
+}
 
 impl App {
     /// Send a whole-queue replacement to the Player owner `target` names as an
@@ -100,11 +121,29 @@ impl App {
     /// gets its Queue credentials here (design D7 of `mbvd-queue-credentials`).
     /// The one replacement that does not pass here, the cold start of a queue
     /// play, attaches its own.
+    ///
+    /// A Replace or an Append that leaves for an owner other than the local
+    /// Owner gets the shares of its Filesystem tracks first, and sends nothing
+    /// when one cannot be shared (change `add-filesystem-service`, design D10).
     pub(in crate::app) fn queue_op(
         &mut self,
         target: QueueTarget,
         mut operation: mbv_remote_player::QueueOp,
     ) -> QueueOpEdit {
+        let owner_admits = self.queue_owner_player(target.link).can_admit_filesystem();
+        let carries_filesystem = op_items_mut(&mut operation)
+            .into_iter()
+            .any(|item| matches!(item, QueueItem::Filesystem(_)));
+        if self.refuse_filesystem_submission(carries_filesystem, owner_admits) {
+            return QueueOpEdit::NotApplied;
+        }
+        if target.link != QueueLink::Local
+            && self
+                .share_filesystem_items(&mut operation, target.link)
+                .is_err()
+        {
+            return QueueOpEdit::NotApplied;
+        }
         if self
             .queue_link(target.link)
             .0
@@ -153,41 +192,65 @@ impl App {
         id: QueueOpId,
         bound: Duration,
     ) -> bool {
-        self.pump_queue_op_answer(link, id, bound)
+        match self.pump_owner_until(link, bound, |app, event| match event {
+            PlayerEvent::QueueOpResult { op, outcome } if op == id => match outcome {
+                mbv_ctrl::QueueOpOutcome::Applied(snapshot) => {
+                    app.adopt_queue_op_snapshot(link, &snapshot, true);
+                    ControlFlow::Break(true)
+                }
+                mbv_ctrl::QueueOpOutcome::Rejected(reason) => {
+                    app.flash(reason, ToastSeverity::Error);
+                    ControlFlow::Break(false)
+                }
+            },
+            other => ControlFlow::Continue(other),
+        }) {
+            PumpOutcome::Matched(applied) => applied,
+            PumpOutcome::Timeout => {
+                self.flash(
+                    "Playback owner did not respond to the queue edit".to_string(),
+                    ToastSeverity::Error,
+                );
+                false
+            }
+            PumpOutcome::Disconnected => false,
+        }
     }
 
-    /// Pump `link`'s link receiver until `QueueOpResult{op: id}` or `bound`.
-    /// Adopted inline: `UnifiedQueueUpdated`, the local link's Named-queue
-    /// traffic, and the matching `Applied`. The new-queue control's answer is
-    /// routed to its own request when it is the foreign op that arrives first
-    /// (design D8 of `gui-named-queues`). Deferred to the next tick's
-    /// source-link drain: every other event. Returns whether the matching
-    /// answer was `Applied`; a late or unmatched `Applied` is adopted as a
-    /// background snapshot, a late `Rejected` reports nothing more.
-    fn pump_queue_op_answer(&mut self, link: QueueLink, id: QueueOpId, bound: Duration) -> bool {
+    /// Pump `link`'s link receiver until `match_event` accepts an event,
+    /// `bound` expires, or the channel disconnects. Adopted inline:
+    /// `UnifiedQueueUpdated`, foreign `QueueOpResult`, and the local link's
+    /// Named-queue traffic. Deferred to the next tick's source-link drain:
+    /// every other event.
+    pub(in crate::app) fn pump_owner_until<T>(
+        &mut self,
+        link: QueueLink,
+        bound: Duration,
+        mut match_event: impl FnMut(&mut Self, PlayerEvent) -> ControlFlow<T, PlayerEvent>,
+    ) -> PumpOutcome<T> {
         let deferred_home = link == QueueLink::Local && self.suspended_local.is_some();
         let deadline = Instant::now() + bound;
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
-            let event = self.queue_link(link).1.recv_timeout(remaining);
+            let event = match self.queue_link(link).1.recv_timeout(remaining) {
+                Ok(event) => event,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => return PumpOutcome::Timeout,
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                    return PumpOutcome::Disconnected;
+                }
+            };
+            let event = match match_event(self, event) {
+                ControlFlow::Break(answer) => return PumpOutcome::Matched(answer),
+                ControlFlow::Continue(unmatched) => unmatched,
+            };
             match event {
-                Ok(PlayerEvent::UnifiedQueueUpdated(snapshot)) => {
+                PlayerEvent::UnifiedQueueUpdated(snapshot) => {
                     self.adopt_queue_op_snapshot(link, &snapshot, false);
                 }
-                Ok(PlayerEvent::QueueOpResult { op, outcome }) if op == id => match outcome {
-                    mbv_ctrl::QueueOpOutcome::Applied(snapshot) => {
-                        self.adopt_queue_op_snapshot(link, &snapshot, true);
-                        return true;
-                    }
-                    mbv_ctrl::QueueOpOutcome::Rejected(reason) => {
-                        self.flash(reason, ToastSeverity::Error);
-                        return false;
-                    }
-                },
-                Ok(PlayerEvent::QueueOpResult { op, outcome }) => {
+                PlayerEvent::QueueOpResult { op, outcome } => {
                     let _ = self.route_queue_op_answer(link, op, outcome);
                 }
-                Ok(PlayerEvent::NamedQueue(event)) if link == QueueLink::Local => {
+                PlayerEvent::NamedQueue(event) if link == QueueLink::Local => {
                     // Owner Named-queue state, adopted inline like a snapshot:
                     // the queue list must not wait behind the deferred drain,
                     // because the create answer that follows it shows the new
@@ -197,22 +260,12 @@ impl App {
                     // D7, D8).
                     self.adopt_named_queue_event(event);
                 }
-                Ok(other) => {
+                other => {
                     if deferred_home {
                         self.deferred_home_events.push_back(other);
                     } else {
                         self.deferred_player_events.push_back(other);
                     }
-                }
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                    self.flash(
-                        "Playback owner did not respond to the queue edit".to_string(),
-                        ToastSeverity::Error,
-                    );
-                    return false;
-                }
-                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                    return false;
                 }
             }
         }
@@ -259,5 +312,28 @@ impl App {
         } else {
             self.handle_unified_queue_updated(link, unified)
         }
+    }
+}
+
+/// The mutable queue items carried by a Replace or Append operation, and empty
+/// for every other [`mbv_remote_player::QueueOp`] variant. Shared by Filesystem
+/// capability checks and share preparation so only one exhaustive match covers
+/// `QueueOp`.
+pub(super) fn op_items_mut(operation: &mut mbv_remote_player::QueueOp) -> Vec<&mut QueueItem> {
+    match operation {
+        mbv_remote_player::QueueOp::Replace { items, .. } => {
+            items.iter_mut().map(|slot| &mut slot.item).collect()
+        }
+        mbv_remote_player::QueueOp::Append { items, .. } => items.iter_mut().collect(),
+        mbv_remote_player::QueueOp::RemoveSlot { .. }
+        | mbv_remote_player::QueueOp::RemoveSlots { .. }
+        | mbv_remote_player::QueueOp::MoveSlot { .. }
+        | mbv_remote_player::QueueOp::MoveSlots { .. }
+        | mbv_remote_player::QueueOp::PlaySlot { .. }
+        | mbv_remote_player::QueueOp::PlayQueue { .. }
+        | mbv_remote_player::QueueOp::Clear
+        | mbv_remote_player::QueueOp::SourceUpdate { .. }
+        | mbv_remote_player::QueueOp::Refresh
+        | mbv_remote_player::QueueOp::ApplyProgress { .. } => Vec::new(),
     }
 }

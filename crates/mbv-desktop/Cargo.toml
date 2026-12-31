@@ -22,6 +22,8 @@ zbus = { version = "6", default-features = false, features = ["tokio", "service"
 tokio = { version = "1", features = ["rt", "macros", "sync", "time"] }
 ksni = { version = "0.4", features = ["blocking"] }
 nix = { workspace = true, features = ["process"] }
+# The portal folder picker decodes the `file://` URI a pick answers.
+percent-encoding.workspace = true
 
 [dev-dependencies]
 rstest.workspace = true

@@ -36,6 +36,10 @@ pub struct Config {
     /// The Subsonic Music library's settings from `[subsonic.music]` (change
     /// `add-subsonic-service`, design D6 and D8).
     pub subsonic_music: SubsonicMusicSettings,
+    /// The Filesystem folders and settings from `[filesystem]` (change
+    /// `add-filesystem-service`, design D2). There is no secret file: the
+    /// Service has no credential.
+    pub filesystem: FilesystemSettings,
     /// Singleton OPDS setup from `[opds]` (change `add-opds-ebook-reader`,
     /// design D3). Its password lives only in the OPDS Service secret file.
     pub opds_setup: Option<OpdsSetup>,
@@ -175,6 +179,7 @@ impl Default for Config {
             output_priority: OutputPriority::default(),
             subsonic_setup: None,
             subsonic_music: SubsonicMusicSettings::default(),
+            filesystem: FilesystemSettings::default(),
             opds_setup: None,
             reader: ReaderSettings::default(),
             services: ServicesEnabled::default(),
@@ -241,6 +246,9 @@ pub enum Service {
     Emby,
     Audiobookshelf,
     Subsonic,
+    /// The Filesystem Service (change `add-filesystem-service`, design D2): the
+    /// local folder libraries. It has no secret file.
+    Filesystem,
     /// The OPDS catalog (change `add-opds-ebook-reader`, design D3). Its books
     /// destination is not a playback Service, so it has no
     /// `mbv_queue::ServiceKind`.
@@ -251,10 +259,11 @@ pub enum Service {
 
 impl Service {
     /// Every Service kind, in the order the `[services]` table writes them.
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 7] = [
         Self::Emby,
         Self::Audiobookshelf,
         Self::Subsonic,
+        Self::Filesystem,
         Self::Opds,
         Self::Feeds,
         Self::Snapcast,
@@ -266,6 +275,7 @@ impl Service {
             Self::Emby => "emby",
             Self::Audiobookshelf => "audiobookshelf",
             Self::Subsonic => "subsonic",
+            Self::Filesystem => "filesystem",
             Self::Opds => "opds",
             Self::Feeds => "feeds",
             Self::Snapcast => "snapcast",
@@ -355,6 +365,53 @@ impl Default for SubsonicMusicSettings {
             levels: vec!["group".to_string(), "album".to_string()],
             aggregate_libraries: true,
             aggregate_name: "Subsonic".to_string(),
+        }
+    }
+}
+
+/// The Filesystem folders and settings from `[filesystem]` (change
+/// `add-filesystem-service`, design D2): the folders the user added, the
+/// revision raised for each add or remove, and the Music library's settings.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FilesystemSettings {
+    /// The folders in the order the user added them, each an absolute path. The
+    /// parser logs and skips a relative path or an entry that is not text, so
+    /// neither reaches here.
+    pub folders: Vec<PathBuf>,
+    /// Optional display name override for the Filesystem library destination
+    /// (both for a single folder and when multiple folders aggregate). When
+    /// absent, a single folder uses its folder name and multiple aggregated
+    /// folders use `music.aggregate_name` (default `Files`).
+    pub name: Option<String>,
+    /// Raised once for each folder add or remove, so the Client and the Owner
+    /// notice a folder list they have not read. 0 when the file names none.
+    pub revision: u64,
+    /// The Filesystem Music library's settings from `[filesystem.music]`.
+    pub music: FilesystemMusicSettings,
+}
+
+/// The Filesystem Music library's settings from `[filesystem.music]` (change
+/// `add-filesystem-service`, design D2), read like `[subsonic.music]` (design
+/// D6 and D8 of `add-subsonic-service`): which levels the folder view presents,
+/// whether its folders become one destination, and that destination's label.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FilesystemMusicSettings {
+    /// `["group", "album"]` (the default) or `["album"]` (one implicit group).
+    /// The parser answers the default for any other list, so no other shape
+    /// reaches a reader.
+    pub levels: Vec<String>,
+    /// Whether the folders are presented as one destination. Default on.
+    pub aggregate_libraries: bool,
+    /// The aggregate destination's label. Default `Files`.
+    pub aggregate_name: String,
+}
+
+impl Default for FilesystemMusicSettings {
+    fn default() -> Self {
+        Self {
+            levels: vec!["group".to_string(), "album".to_string()],
+            aggregate_libraries: true,
+            aggregate_name: "Files".to_string(),
         }
     }
 }

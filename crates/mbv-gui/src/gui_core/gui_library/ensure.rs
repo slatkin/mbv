@@ -212,7 +212,9 @@ impl GuiDestinationLoads for MusicLoads {
     fn ensure_root(&self, app: &mut App, _gui: &mut GuiClientState) -> GuiStepOutcome {
         match self.dest.service {
             ServiceKind::Emby => emby_music_root(app, self.dest),
-            ServiceKind::Subsonic => subsonic_music_root(app, self.dest),
+            // A Subsonic Music folder and a Filesystem folder both name their
+            // own groups with a folder read, so both take the same root step.
+            ServiceKind::Subsonic | ServiceKind::Filesystem => folder_music_root(app, self.dest),
             // The Audiobookshelf Service holds books and podcasts and never a
             // Music library, so its root has no Music work.
             ServiceKind::Audiobookshelf => GuiStepOutcome::Continue,
@@ -300,15 +302,15 @@ fn emby_music_root(app: &mut App, dest: MusicDestination) -> GuiStepOutcome {
     }
 }
 
-/// The Subsonic Music destination's root step (change `add-subsonic-service`
-/// design D13): an aggregate's member folders take the album-only shape, and a
-/// single folder in the group shape starts its own `getIndexes` read, which
-/// names the groups the selection lists. The album-only shape's one group is
-/// the folder itself, so the read never runs for it. The core owns both marks
-/// the step reads: a landed listing — a folder the server reports no group for
-/// included — is settled, and the core's in-flight mark makes the start one
-/// request per folder.
-fn subsonic_music_root(app: &mut App, dest: MusicDestination) -> GuiStepOutcome {
+/// The folder-backed Music destination's root step (change
+/// `add-subsonic-service` design D13; change `add-filesystem-service`, design
+/// D4): an aggregate's member folders take the album-only shape, and a single
+/// folder in the group shape starts its own folder read, which names the groups
+/// the selection lists. The album-only shape's one group is the folder itself,
+/// so the read never runs for it. The core owns both marks the step reads: a
+/// landed read — a folder that holds no group included — is settled, and the
+/// core's in-flight mark makes the start one read per folder.
+fn folder_music_root(app: &mut App, dest: MusicDestination) -> GuiStepOutcome {
     let Some(library) = dest.library_ref(app) else {
         return GuiStepOutcome::Continue;
     };

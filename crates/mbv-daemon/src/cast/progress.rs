@@ -181,8 +181,11 @@ pub(crate) fn build_progress_reporting(
             duration_seconds,
         } => build_abs_episode_reporting(daemon, slot, session_id, *duration_seconds, start_ticks),
         crate::cast_resolve::CastProgressTarget::Subsonic => build_subsonic_reporting(daemon, slot),
-        // The Feed `PlayerEvent`s are this row's third piece.
-        crate::cast_resolve::CastProgressTarget::Feed { .. } => None,
+        // The Feed `PlayerEvent`s are this row's third piece, and a Filesystem
+        // track reports to no provider at all (design D10): its file is this
+        // machine's, and no Service holds the item's state.
+        crate::cast_resolve::CastProgressTarget::Feed { .. }
+        | crate::cast_resolve::CastProgressTarget::Filesystem => None,
     }
 }
 

@@ -375,6 +375,17 @@ pub struct GuiClientState {
     /// the launch file saves and the frame seeds. `Default` opens every band
     /// closed, which is how the tree opens.
     pub(crate) opds_open: crate::gui_core::gui_library::opds_projection::GuiOpdsOpen,
+    /// Per-destination view mode for Filesystem Music destinations (default
+    /// `Folders`, toggled from the list header to `Grouped`).
+    pub(crate) filesystem_views: std::collections::HashMap<
+        crate::gui_core::MusicDestination,
+        crate::gui_core::gui_library::filesystem_folders::FilesystemViewMode,
+    >,
+    /// Selected folder/track in plain folder view, keyed by destination.
+    pub(crate) filesystem_folder_selected: std::collections::HashMap<
+        crate::gui_core::MusicDestination,
+        crate::gui_core::gui_library::filesystem_folders::FilesystemFolderPick,
+    >,
 }
 
 impl std::fmt::Debug for GuiClientState {
@@ -499,7 +510,30 @@ impl GuiClientState {
             active_list_reveal: None,
             opds_formats: None,
             opds_open: crate::gui_core::gui_library::opds_projection::GuiOpdsOpen::default(),
+            filesystem_views: std::collections::HashMap::new(),
+            filesystem_folder_selected: std::collections::HashMap::new(),
         }
+    }
+
+    /// The active view mode of a Filesystem destination (`Folders` by default).
+    #[must_use]
+    pub(crate) fn filesystem_view_mode(
+        &self,
+        dest: crate::gui_core::MusicDestination,
+    ) -> crate::gui_core::gui_library::filesystem_folders::FilesystemViewMode {
+        self.filesystem_views
+            .get(&dest)
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// Switch the active view mode of a Filesystem destination.
+    pub(crate) fn set_filesystem_view_mode(
+        &mut self,
+        dest: crate::gui_core::MusicDestination,
+        mode: crate::gui_core::gui_library::filesystem_folders::FilesystemViewMode,
+    ) {
+        self.filesystem_views.insert(dest, mode);
     }
 
     /// The format the Book Hero's selector holds for the book `id` (change

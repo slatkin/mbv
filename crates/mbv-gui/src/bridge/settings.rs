@@ -5,6 +5,8 @@
 //! a feed URL, a chord — never row positions, so a command built from a stale
 //! window addresses what that window painted or nothing.
 
+use std::path::PathBuf;
+
 use mbv_ui_model::context_menu::MultiSelectKind;
 use mbv_ui_model::output_priority::OutputDeviceId;
 use mbv_ui_model::settings::SettingKey;
@@ -31,12 +33,19 @@ pub enum GuiSettingsCommand {
     /// Close the screen.
     Close,
     /// Show a section, and start its load.
-    SelectSection { section: GuiSettingsSection },
+    SelectSection {
+        section: GuiSettingsSection,
+    },
     /// Activate an F2 row: `setting` is the row's stable setting name.
-    Activate { setting: String },
+    Activate {
+        setting: String,
+    },
     /// Pick one value for a value setting: `setting` is the row's stable
     /// setting name and `value` one entry of the row's projected list.
-    SetValue { setting: String, value: String },
+    SetValue {
+        setting: String,
+        value: String,
+    },
     /// Apply a choice list's marked ids.
     ApplyChoices {
         kind: GuiChoicesKind,
@@ -49,7 +58,9 @@ pub enum GuiSettingsCommand {
     },
     /// Load the candidate devices of `library` for the Library section's
     /// routes list.
-    RouteDevices { library: String },
+    RouteDevices {
+        library: String,
+    },
     /// Save a library's icon choice (`add-miniview-navigation-rail` design D6):
     /// `library` is the `<service>:<library id>` key the Library section's list
     /// carries, and `icon` the chosen icon's key, absent for Automatic.
@@ -72,7 +83,9 @@ pub enum GuiSettingsCommand {
         fields: Vec<String>,
     },
     /// Run one Service action.
-    ServiceAction { action: GuiServiceActionIntent },
+    ServiceAction {
+        action: GuiServiceActionIntent,
+    },
     /// Turn a Service on or off (change `per-source-settings-pages`, design
     /// D4): the Service page's Enable toggle sends the flag the user asked
     /// for.
@@ -91,6 +104,32 @@ pub enum GuiSettingsCommand {
     /// confirmation, and the play-here preference with the Snapclient
     /// overrides, as [`SnapcastSettingsCommand`] names them.
     Snapcast(SnapcastSettingsCommand),
+    /// Add the Filesystem folder the shell's pick answered (change
+    /// `add-filesystem-service`, task 7.5, design D9): the picked path, or no
+    /// folder for the cancelled pick.
+    FilesystemFolderAdd {
+        picked: Option<PathBuf>,
+    },
+    /// Remove `path` from the Filesystem folder list (change
+    /// `add-filesystem-service`, task 7.5): the folder row's Remove control.
+    FilesystemFolderRemove {
+        path: PathBuf,
+    },
+    /// Write the Library layout the Filesystem page's pick chose to
+    /// `[filesystem.music]` at once (change `add-filesystem-service`, task
+    /// 7.5): the page carries no Save.
+    FilesystemLayout {
+        layout: String,
+    },
+    FilesystemName {
+        name: String,
+    },
+    /// Report the desktop portal's refusal of the Filesystem page's Add pick
+    /// (change `add-filesystem-service`, task 7.5, design D9), as the failure
+    /// toast's text.
+    FilesystemPickFailed {
+        reason: String,
+    },
     /// Raise the OPDS removal confirmation (change `add-opds-ebook-reader`,
     /// design D3): the catalog page's Remove button.
     RemoveOpds,
@@ -107,14 +146,23 @@ pub enum GuiSettingsCommand {
         kind: mbv_queue::FeedKind,
     },
     /// Raise the remove confirmation for a subscription.
-    FeedRemove { url: String },
+    FeedRemove {
+        url: String,
+    },
     /// Capture a key press for a binding target: the target's stable name and
     /// the raw DOM key the window read.
-    KeysCapture { target: String, key: DomKey },
+    KeysCapture {
+        target: String,
+        key: DomKey,
+    },
     /// Reset one action's binding to its declared default.
-    KeysReset { action: String },
+    KeysReset {
+        action: String,
+    },
     /// Clear one prefix-namespace target.
-    KeysClear { target: String },
+    KeysClear {
+        target: String,
+    },
     /// Reset the GUI's UI state.
     ResetUiState,
     /// Rank a device at `position` in the Output priority (design D8 of
@@ -132,10 +180,15 @@ pub enum GuiSettingsCommand {
         position: usize,
     },
     /// Remove a device from the Output priority (design D8).
-    RemoveOutputDevice { device: OutputDeviceId },
+    RemoveOutputDevice {
+        device: OutputDeviceId,
+    },
     /// Step one Panel row by `delta` (`add-gui-pin-window` design D9): `setting`
     /// is the row's stable setting name.
-    PanelStep { setting: String, delta: i32 },
+    PanelStep {
+        setting: String,
+        delta: i32,
+    },
     /// Save a Panel row's full candidate layout the pinned window accepted
     /// (design D9 step 4): `setting` is the row's stable setting name.
     PanelSet {
@@ -242,6 +295,15 @@ pub fn neutral(command: GuiSettingsCommand) -> Option<crate::gui_core::GuiSettin
             field,
         },
         GuiSettingsCommand::Snapcast(command) => Core::Snapcast(neutral_snapcast(command)),
+        GuiSettingsCommand::FilesystemFolderAdd { picked } => Core::FilesystemFolderAdd { picked },
+        GuiSettingsCommand::FilesystemFolderRemove { path } => {
+            Core::FilesystemFolderRemove { path }
+        }
+        GuiSettingsCommand::FilesystemLayout { layout } => Core::FilesystemLayout { layout },
+        GuiSettingsCommand::FilesystemName { name } => Core::FilesystemName { name },
+        GuiSettingsCommand::FilesystemPickFailed { reason } => {
+            Core::FilesystemPickFailed { reason }
+        }
         GuiSettingsCommand::RemoveOpds => Core::RemoveOpds,
         GuiSettingsCommand::FeedAdd { name, url, kind } => Core::FeedAdd { name, url, kind },
         GuiSettingsCommand::FeedEdit { url, name, kind } => Core::FeedEdit { url, name, kind },

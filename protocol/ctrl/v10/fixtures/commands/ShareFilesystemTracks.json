@@ -1,0 +1,12 @@
+{
+  "ShareFilesystemTracks": {
+    "addr": "192.0.2.10",
+    "op": 7,
+    "tracks": [
+      {
+        "library": "/music",
+        "path": "Conformance Artist/Conformance Album/01 - Conformance Track.flac"
+      }
+    ]
+  }
+}

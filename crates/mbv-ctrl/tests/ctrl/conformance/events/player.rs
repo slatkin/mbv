@@ -49,6 +49,8 @@ pub(crate) enum PlayerShape {
     WindowVideoCoreStop,
     FocusWindow,
     GuiWindowAlreadyOpen,
+    FilesystemTracksShared,
+    FilesystemShareRejected,
 }
 
 impl PlayerShape {
@@ -91,6 +93,8 @@ impl PlayerShape {
             PlayerShape::WindowVideoCoreStop => "WindowVideoCoreStop",
             PlayerShape::FocusWindow => "FocusWindow",
             PlayerShape::GuiWindowAlreadyOpen => "GuiWindowAlreadyOpen",
+            PlayerShape::FilesystemTracksShared => "FilesystemTracksShared",
+            PlayerShape::FilesystemShareRejected => "FilesystemShareRejected",
         }
     }
 
@@ -180,6 +184,16 @@ impl PlayerShape {
                 activation_token: Some(ACTIVATION_TOKEN.to_owned()),
             },
             PlayerShape::GuiWindowAlreadyOpen => PlayerEvent::GuiWindowAlreadyOpen,
+            PlayerShape::FilesystemTracksShared => PlayerEvent::FilesystemTracksShared {
+                op: REQUEST_ID,
+                shares: vec![filesystem_share()],
+            },
+            PlayerShape::FilesystemShareRejected => PlayerEvent::FilesystemShareRejected {
+                op: REQUEST_ID,
+                library: FILESYSTEM_LIBRARY.to_owned(),
+                path: FILESYSTEM_PATH.to_owned(),
+                reason: mbv_ctrl::FilesystemShareRejection::LibraryNotAdded,
+            },
             PlayerShape::NamedQueue => PlayerEvent::NamedQueue(mbv_ctrl::NamedQueueEvent::List {
                 queues: named_queue_entries(),
                 current: named_queue_id(),
@@ -225,5 +239,7 @@ pub(crate) fn shape_of(event: &PlayerEvent) -> PlayerShape {
         PlayerEvent::WindowVideoCoreStop { .. } => PlayerShape::WindowVideoCoreStop,
         PlayerEvent::FocusWindow { .. } => PlayerShape::FocusWindow,
         PlayerEvent::GuiWindowAlreadyOpen => PlayerShape::GuiWindowAlreadyOpen,
+        PlayerEvent::FilesystemTracksShared { .. } => PlayerShape::FilesystemTracksShared,
+        PlayerEvent::FilesystemShareRejected { .. } => PlayerShape::FilesystemShareRejected,
     }
 }

@@ -53,6 +53,11 @@ pub(super) fn apply_ctrl_event(
         }
         // Shutdown replies are handled by RemotePlayer's request-completion path.
         CtrlEvent::ShutdownAccepted | CtrlEvent::ShutdownRejected { .. } => {}
+        // A share answer crosses to the request that asked for it.
+        ev @ (CtrlEvent::FilesystemTracksShared { .. }
+        | CtrlEvent::FilesystemShareRejected { .. }) => {
+            forward_filesystem_share(ev, event_tx, notify);
+        }
         // The pinned-window toggle is a neutral Client fact: this read loop keeps
         // no window state, so it forwards the event for the Client core to drain.
         CtrlEvent::TogglePinnedWindow => {
@@ -154,6 +159,32 @@ pub(super) fn apply_ctrl_event(
             }),
         ),
     }
+}
+
+/// Forward one Filesystem share answer to the request that asked for it: the
+/// share pump waits for it on the link receiver, as the queue pump waits for a
+/// queue answer (design D10 of `add-filesystem-service`). This read loop keeps
+/// no share state, and neither shape's `Debug` form carries a token (design
+/// D7).
+fn forward_filesystem_share(ev: CtrlEvent, event_tx: &mpsc::Sender<PlayerEvent>, notify: bool) {
+    let event = match ev {
+        CtrlEvent::FilesystemTracksShared { op, shares } => {
+            PlayerEvent::FilesystemTracksShared { op, shares }
+        }
+        CtrlEvent::FilesystemShareRejected {
+            op,
+            library,
+            path,
+            reason,
+        } => PlayerEvent::FilesystemShareRejected {
+            op,
+            library,
+            path,
+            reason,
+        },
+        _ => return,
+    };
+    send_if_notifying(notify, event_tx, event);
 }
 
 fn send_if_notifying(notify: bool, event_tx: &mpsc::Sender<PlayerEvent>, event: PlayerEvent) {

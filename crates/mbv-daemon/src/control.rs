@@ -17,14 +17,14 @@ use mbv_queue::{PlaybackQueue, QueueItem};
 use std::sync::{Arc, Mutex, mpsc};
 
 use super::control_queue::{
-    DaemonAdmission, OwnerServices, abs_queue_transport_rejection, admit_queue_items,
-    admit_queue_slots, broadcast_queue_state, daemon_admits, missing_service_reason,
-    project_queue_state, subsonic_queue_transport_rejection, twitch_queue_transport_rejection,
+    DaemonAdmission, OwnerServices, admit_queue_items, admit_queue_slots, broadcast_queue_state,
+    daemon_admits, missing_service_reason, project_queue_state, queue_transport_rejection,
     unified_queue_state_for_peer,
 };
 use crate::window_video::WindowVideoCoreOutcome;
 
 mod named_queue;
+mod no_ops;
 mod playback;
 mod queue_edit;
 mod queue_setup;
@@ -53,6 +53,11 @@ pub(crate) fn intent_span(
     )
 }
 
+use no_ops::{
+    log_follow_outside_loop, log_output_selection_outside_loop, log_owner_action_outside_loop,
+    log_share_outside_loop, log_unexpected_hello_after_negotiation,
+    log_window_video_route_switch_outside_loop,
+};
 pub(crate) use playback::play_resolved_items;
 pub(crate) use queue_setup::start_queue_enrichment;
 
@@ -86,6 +91,10 @@ pub(super) struct CtrlContext<'a> {
     /// item admission only; `None` still leaves the `subsonic-queue`
     /// capability advertised.
     pub(super) subsonic: Option<&'a crate::SubsonicOwnerContext>,
+    /// The Local role's share registry, when this Owner holds one: a command
+    /// that plays a Filesystem track on a Cast receiver reaches the registry
+    /// through here (change `add-filesystem-service`, design D10).
+    pub(super) filesystem_share: Option<&'a mut crate::ShareRegistry>,
     /// The Snapclient supervisor the Local role hosts (add-snapcast-service
     /// design D12); `None` on the packaged role and in direct-caller tests
     /// that never send `ApplySnapclientSetup`.
@@ -103,8 +112,8 @@ impl CtrlContext<'_> {
     }
 
     /// Every input `daemon_admits` reads for this command of the current queue
-    /// (add-subsonic-service design D10): the audio-only rule and the Service
-    /// capabilities the Owner holds.
+    /// (add-subsonic-service design D10): the audio-only rule, the Service
+    /// capabilities the Owner holds, and this machine's own label.
     pub(super) fn admission(&self) -> DaemonAdmission {
         self.admission_for(&self.owner.queue_credentials)
     }
@@ -114,10 +123,18 @@ impl CtrlContext<'_> {
     /// Emby runtime they hold: the Local role the one it installed, the
     /// packaged role the one its stored setup loads (design D4 of
     /// `mbvd-emby-stored-setup`). The queue credentials the edit stages feed
-    /// only the other two kinds (design D4 of `mbvd-queue-credentials`).
+    /// only the other two kinds (design D4 of `mbvd-queue-credentials`). The
+    /// machine label is this process's own, so a Filesystem track whose origin
+    /// names it plays from disk and one from another machine needs its share
+    /// (design D6 of `add-filesystem-service`).
     pub(super) fn admission_for(&self, credentials: &crate::QueueCredentials) -> DaemonAdmission {
         DaemonAdmission {
             audio_only: self.audio_only,
+            this_machine: mbv_filesystem::this_machine(),
+            local_folders: self
+                .filesystem_share
+                .as_deref()
+                .map_or_else(Vec::new, |registry| registry.local_folders().to_vec()),
             services: match self.role {
                 crate::DaemonRole::Local => OwnerServices {
                     emby: self.has_emby(),
@@ -521,6 +538,10 @@ fn dispatch_ctrl_command(
         // from, not its queue, and only a local connection may send one: the
         // event loop hands it to the Owner's follow hook (design D3, D5).
         CtrlCmd::FollowRemoteOwner { .. } => log_follow_outside_loop(),
+        // The share registry lives on the event loop, so the loop answers a
+        // share request before this dispatcher (change
+        // `add-filesystem-service`, design D8).
+        CtrlCmd::ShareFilesystemTracks { .. } => log_share_outside_loop(),
         // The Local Owner's host sits on the event loop, so the two commands
         // are checked against the peer's `output-devices` capability here and
         // handed to the loop as one event (output-priority design D1, D6).
@@ -747,39 +768,6 @@ fn reject_stale_index_jump(ctx: &CtrlContext<'_>) {
     );
 }
 
-/// Documented no-op: the event loop's owner-action handler takes
-/// `RunOwnerAction`.
-fn log_owner_action_outside_loop() {
-    tracing::debug!(name: "daemon.ctrl_owner_action.ignored", target: "daemon", "ignoring RunOwnerAction outside the event-loop owner-action path");
-}
-
-/// Documented no-op: the Cast connector lives on the event loop, which
-/// `CtrlContext` does not carry.
-fn log_output_selection_outside_loop() {
-    tracing::debug!(name: "daemon.ctrl_select_output.ignored", target: "daemon", "ignoring an output selection outside the event-loop selection path");
-}
-
-/// Documented no-op: a route switch hands an active run to another playback
-/// host, so it needs the event loop's owner state, which `CtrlContext` does not
-/// carry (change `toggle-video-in-window`, design D2).
-fn log_window_video_route_switch_outside_loop() {
-    tracing::debug!(name: "daemon.ctrl_window_video_route_switch.ignored", target: "daemon", "ignoring a window video route switch outside the event-loop hand-off path");
-}
-
-/// Documented no-op: a follow report reaches the Owner's follow hook, which
-/// the event loop holds and `CtrlContext` does not carry (design D5).
-fn log_follow_outside_loop() {
-    tracing::debug!(name: "daemon.ctrl_follow_remote_owner.ignored", target: "daemon", "ignoring a follow report outside the event-loop follow path");
-}
-
-fn log_unexpected_hello_after_negotiation() {
-    tracing::warn!(
-        name: "daemon.ctrl_client_hello.unexpected",
-        target: "daemon",
-        "unexpected ctrl protocol hello after negotiation"
-    );
-}
-
 pub(crate) fn owner_admin_transport_allowed(
     role: crate::DaemonRole,
     kind: mbv_queue::ServiceKind,
@@ -788,7 +776,9 @@ pub(crate) fn owner_admin_transport_allowed(
     let role_allowed = role == crate::DaemonRole::Packaged
         || matches!(
             kind,
-            mbv_queue::ServiceKind::Audiobookshelf | mbv_queue::ServiceKind::Subsonic
+            mbv_queue::ServiceKind::Audiobookshelf
+                | mbv_queue::ServiceKind::Subsonic
+                | mbv_queue::ServiceKind::Filesystem
         );
     role_allowed && transport == Some(CtrlTransport::Local)
 }

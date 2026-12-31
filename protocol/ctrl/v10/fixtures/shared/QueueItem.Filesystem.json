@@ -1,0 +1,14 @@
+{
+  "album": "Conformance Album",
+  "artist": "Conformance Artist",
+  "duration_secs": 180,
+  "extension": "flac",
+  "kind": "Filesystem",
+  "library": "/music",
+  "origin": "filesystem-machine-1",
+  "path": "Conformance Artist/Conformance Album/01 - Conformance Track.flac",
+  "share": {
+    "url": "http://192.0.2.10:41234/fs/conformance-filesystem-token"
+  },
+  "title": "Conformance Track"
+}

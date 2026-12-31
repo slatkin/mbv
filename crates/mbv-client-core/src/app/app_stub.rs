@@ -127,6 +127,25 @@ fn apply_app_stub_defaults(app: &mut App) {
     // other stubbed path must not reach a real Owner's control socket
     // (add-snapcast-service 5.5).
     app.snapclient_setup_signal = Box::new(|_revision| Ok(()));
+    // The Filesystem-setup signal never leaves the process in a stub either: a
+    // test that asserts it installs its own recording closure instead, and the
+    // Filesystem Enable toggle of every other stubbed path must not reach a real
+    // Owner's control socket (change `add-filesystem-service`, task 7.2).
+    app.filesystem_setup_signal = Box::new(|_revision| Ok(()));
+    // Nor does a stubbed Filesystem folder read touch a disk: a test that
+    // drives a read installs its own answer, so every other stubbed path reads
+    // nothing.
+    // Nor does a stubbed Filesystem Music read touch a disk: a test that
+    // drives a folder read installs its own answer, so every other stubbed
+    // path reads nothing (change `add-filesystem-service`, task 8.2).
+    app.filesystem_music = crate::app::state::app_struct::FilesystemMusic::new(
+        crate::app::state::service_setup::FilesystemMusicReads::nothing(),
+    );
+    app.filesystem_folder_read = Box::new(|_folders, generation| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        drop(tx);
+        crate::app::dispatch::session::service_startup::FilesystemFolderReceiver { generation, rx }
+    });
     // The Snapcast setup validation never leaves the process in a stub: a
     // test that drives a submit installs its own stub, so every other
     // stubbed submit arms no attempt and never opens a real connection to

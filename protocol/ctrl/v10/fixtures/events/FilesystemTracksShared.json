@@ -1,0 +1,10 @@
+{
+  "FilesystemTracksShared": {
+    "op": 7,
+    "shares": [
+      {
+        "url": "http://192.0.2.10:41234/fs/conformance-filesystem-token"
+      }
+    ]
+  }
+}

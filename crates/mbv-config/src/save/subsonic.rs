@@ -25,32 +25,43 @@ pub(super) fn write_subsonic_section(
         "username".to_string(),
         toml::Value::String(setup.username.clone()),
     );
-    write_subsonic_music_section(subsonic, &cfg.subsonic_music);
+    write_folder_music_section(
+        subsonic,
+        &cfg.subsonic_music.levels,
+        cfg.subsonic_music.aggregate_libraries,
+        &cfg.subsonic_music.aggregate_name,
+        &SubsonicMusicSettings::default().levels,
+        &SubsonicMusicSettings::default().aggregate_name,
+    );
 }
 
-/// Writes `[subsonic.music]` keys only where a setting differs from its default
-/// (design D6 and D8), so the default library settings write no table at all.
-/// Keys this save does not own stay in the file.
-fn write_subsonic_music_section(
-    subsonic: &mut toml::map::Map<String, toml::Value>,
-    music: &SubsonicMusicSettings,
+/// Writes `[<service>.music]` keys only where a setting differs from its
+/// default (Subsonic design D6/D8; Filesystem design D2), so the default
+/// library settings write no table at all. Keys this save does not own stay in
+/// the file.
+pub(super) fn write_folder_music_section(
+    parent: &mut toml::map::Map<String, toml::Value>,
+    levels: &[String],
+    aggregate_libraries: bool,
+    aggregate_name: &str,
+    default_levels: &[String],
+    default_aggregate_name: &str,
 ) {
-    let music_table = section(subsonic, "music");
-    if music.levels == SubsonicMusicSettings::default().levels {
+    let music_table = section(parent, "music");
+    if levels == default_levels {
         music_table.remove("levels");
     } else {
         music_table.insert(
             "levels".to_string(),
             toml::Value::Array(
-                music
-                    .levels
+                levels
                     .iter()
                     .map(|level| toml::Value::String(level.clone()))
                     .collect(),
             ),
         );
     }
-    if music.aggregate_libraries {
+    if aggregate_libraries {
         music_table.remove("aggregate_libraries");
     } else {
         music_table.insert(
@@ -58,15 +69,15 @@ fn write_subsonic_music_section(
             toml::Value::Boolean(false),
         );
     }
-    if music.aggregate_name == SubsonicMusicSettings::default().aggregate_name {
+    if aggregate_name == default_aggregate_name {
         music_table.remove("aggregate_name");
     } else {
         music_table.insert(
             "aggregate_name".to_string(),
-            toml::Value::String(music.aggregate_name.clone()),
+            toml::Value::String(aggregate_name.to_owned()),
         );
     }
     if music_table.is_empty() {
-        subsonic.remove("music");
+        parent.remove("music");
     }
 }

@@ -205,7 +205,11 @@ fn queue_session_for_pos_tests_with_client(
             shutdown_report_timeout: Arc::new(Mutex::new(None)),
             server_url: "http://example.test".into(),
             token: "token".into(),
-            contexts: ServiceContexts::new(Arc::new(Mutex::new(None)), Arc::new(Mutex::new(None))),
+            contexts: ServiceContexts::new(
+                Arc::new(Mutex::new(None)),
+                Arc::new(Mutex::new(None)),
+                Arc::new(Mutex::new(Vec::new())),
+            ),
             prepared_source: None,
             handoff_overrides: None,
             run_observed: Arc::new(AtomicBool::new(false)),

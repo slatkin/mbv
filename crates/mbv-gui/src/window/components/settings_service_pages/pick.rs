@@ -10,7 +10,7 @@ use crate::window::components::settings_row::{
 };
 use crate::window::settings::entries::entry_id;
 use crate::window::settings::service_setup::{
-    LAYOUTS, SetupCard, layout_field, layout_index, pick_menu,
+    LAYOUTS, SetupCard, layout_field, layout_index, layout_label, pick_menu,
 };
 use crate::window::settings::state::SettingsState;
 
@@ -134,15 +134,6 @@ pub(in crate::window::components) fn layout_readout(
     layout: &str,
 ) -> SettingsWellBlock {
     disabled_value(LAYOUT_CAPTION, layout_label(layout), field)
-}
-
-/// The label [`LAYOUTS`] gives the layout value `layout`, empty for a value it
-/// names none of — the answer the pick paints for the same value.
-fn layout_label(layout: &str) -> &'static str {
-    LAYOUTS
-        .iter()
-        .find(|(value, _)| *value == layout)
-        .map_or("", |(_, label)| *label)
 }
 
 /// The Library layout pick's caption, as the well paints it and the menu names

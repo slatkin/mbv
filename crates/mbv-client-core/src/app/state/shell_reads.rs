@@ -27,6 +27,15 @@ use mbv_ui_model::indicators::IndicatorStyle;
 use mbv_ui_model::playback::QueueCardProjection;
 use mbv_ui_model::search_sidebar::GlobalSearchResponse;
 
+/// One added Filesystem folder and whether mbv can read it (change
+/// `add-filesystem-service`, design D3), as the Settings page paints the list:
+/// the path the configuration saved, and that folder's own read's answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FilesystemFolderRead {
+    pub path: std::path::PathBuf,
+    pub readable: bool,
+}
+
 /// What one artwork cache entry last built its protocols from: the decoded
 /// pixels, the hero box, and the logo the presenting Client applied.
 pub struct ImageBuildFacts {
@@ -374,6 +383,52 @@ impl App {
     #[must_use]
     pub fn subsonic_service_state(&self) -> mbv_core::service_runtime::ServiceState {
         self.subsonic_runtime.gate.state
+    }
+
+    /// The Filesystem service state the Settings page paints (change
+    /// `add-filesystem-service`, design D3): Not configured without a folder,
+    /// Disabled while the Service is off, Ready when one added folder can be
+    /// read, and Unavailable when none can.
+    #[must_use]
+    pub fn filesystem_service_state(&self) -> mbv_core::service_runtime::ServiceState {
+        self.filesystem_runtime.gate.state
+    }
+
+    /// Whether a Filesystem folder read is in flight (PR 1174 review): the
+    /// launch restore waits on this before treating a saved Filesystem folder
+    /// as gone, while the Service state itself never becomes Connecting.
+    #[must_use]
+    pub fn filesystem_folder_read_pending(&self) -> bool {
+        self.setup.filesystem_folder_rx.is_some()
+    }
+
+    /// The added Filesystem folders in the order the list holds them, each with
+    /// its own read's answer (change `add-filesystem-service`, design D3): the
+    /// Settings page paints one row per folder.
+    #[must_use]
+    pub fn filesystem_folders(&self) -> Vec<FilesystemFolderRead> {
+        self.filesystem_runtime
+            .folders
+            .iter()
+            .map(|folder| FilesystemFolderRead {
+                path: folder.path.clone(),
+                readable: folder.readable,
+            })
+            .collect()
+    }
+
+    /// The Library layout `[filesystem.music]` levels name, in the form value
+    /// grammar the Settings page's pick paints (change `add-filesystem-service`,
+    /// design D2, D3).
+    ///
+    /// # Panics
+    ///
+    /// Panics when the configuration lock is poisoned, as every core reader of
+    /// it already does.
+    #[must_use]
+    pub fn filesystem_music_layout(&self) -> &'static str {
+        let config = self.config.lock().unwrap();
+        crate::forms::layout_for_levels(&config.filesystem.music.levels)
     }
 
     /// The OPDS service state the Settings page paints (change

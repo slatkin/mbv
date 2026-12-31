@@ -11,12 +11,16 @@ use crate::gui_core::GuiSetupAttempt;
 /// Service pages and the Sources overview paint, and Snapcast, which has its
 /// own settings path but shares the enabled toggle's grammar (change
 /// `per-source-settings-pages`, design D6; change `add-subsonic-service`,
-/// design D9 adds Subsonic).
+/// design D9 adds Subsonic; change `add-filesystem-service`, design D2 adds
+/// Filesystem).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuiServiceEntry {
     Emby,
     Audiobookshelf,
     Subsonic,
+    /// The Filesystem Service's own page (change `add-filesystem-service`,
+    /// task 7.5).
+    Filesystem,
     /// The OPDS catalog's own page (change `add-opds-ebook-reader`, design D3).
     Opds,
     Feeds,
@@ -33,6 +37,7 @@ impl GuiServiceEntry {
             Self::Emby => mbv_config::Service::Emby,
             Self::Audiobookshelf => mbv_config::Service::Audiobookshelf,
             Self::Subsonic => mbv_config::Service::Subsonic,
+            Self::Filesystem => mbv_config::Service::Filesystem,
             Self::Opds => mbv_config::Service::Opds,
             Self::Feeds => mbv_config::Service::Feeds,
             Self::Snapcast => mbv_config::Service::Snapcast,

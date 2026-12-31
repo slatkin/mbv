@@ -11,11 +11,12 @@ use admission::{
 };
 use mbv_ctrl::{
     CTRL_CAP_ABS_BOOK_PROGRESS, CTRL_CAP_ABS_BOOK_QUEUE, CTRL_CAP_ABS_PROGRESS, CTRL_CAP_ABS_QUEUE,
-    CTRL_CAP_EMBY_SESSION_OUTPUT, CTRL_CAP_NAMED_QUEUES, CTRL_CAP_OUTPUT_DEVICES,
-    CTRL_CAP_OWNER_ACTION, CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE, CTRL_CAP_PINNED_WINDOW,
-    CTRL_CAP_PLAYBACK_FOLLOWER, CTRL_CAP_PLAYBACK_OUTPUT, CTRL_CAP_SERVICE_SETUP_ADMIN,
-    CTRL_CAP_SINGLE_GUI_WINDOW, CTRL_CAP_SUBSONIC_QUEUE, CTRL_CAP_TWITCH_QUEUE,
-    CTRL_CAP_WINDOW_VIDEO_HANDOFF, CTRL_CAP_WINDOW_VIDEO_ROUTE, CtrlCmd, CtrlEvent, CtrlHello,
+    CTRL_CAP_EMBY_SESSION_OUTPUT, CTRL_CAP_FILESYSTEM_QUEUE, CTRL_CAP_NAMED_QUEUES,
+    CTRL_CAP_OUTPUT_DEVICES, CTRL_CAP_OWNER_ACTION, CTRL_CAP_OWNER_QUEUE_SOURCE_UPDATE,
+    CTRL_CAP_PINNED_WINDOW, CTRL_CAP_PLAYBACK_FOLLOWER, CTRL_CAP_PLAYBACK_OUTPUT,
+    CTRL_CAP_SERVICE_SETUP_ADMIN, CTRL_CAP_SINGLE_GUI_WINDOW, CTRL_CAP_SUBSONIC_QUEUE,
+    CTRL_CAP_TWITCH_QUEUE, CTRL_CAP_WINDOW_VIDEO_HANDOFF, CTRL_CAP_WINDOW_VIDEO_ROUTE, CtrlCmd,
+    CtrlEvent, CtrlHello,
 };
 use mbv_net::stream::SocketStream;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
@@ -159,6 +160,9 @@ fn ctrl_client_capabilities(
                         twitch: info.supports(CTRL_CAP_TWITCH_QUEUE),
                         subsonic: crate::ctrl::SubsonicQueueTransport::of(
                             info.supports(CTRL_CAP_SUBSONIC_QUEUE),
+                        ),
+                        filesystem: crate::ctrl::FilesystemQueueTransport::of(
+                            info.supports(CTRL_CAP_FILESYSTEM_QUEUE),
                         ),
                     },
                 },
@@ -535,9 +539,15 @@ impl CtrlClientSession {
 /// daemon build, because both roles dispatch `UnifiedQueueMoveSlots` through
 /// the same handler (gui-native-drag-and-drop design D15), so every role
 /// advertises it through `CtrlHello::current()`.
+///
+/// `filesystem-share` needs the connection's `transport`, not a role alone: the
+/// per-user Owner shares only over its Unix socket, so its TCP hello and every
+/// packaged `mbvd` hello leave the capability out (add-filesystem-service
+/// design D8).
 fn daemon_hello(
     caps: DaemonHelloCaps,
     role: DaemonRole,
+    transport: CtrlTransport,
     control_credential: Option<&str>,
 ) -> mbv_ctrl::CtrlHello {
     let mut daemon_hello = mbv_ctrl::CtrlHello::current();
@@ -620,6 +630,12 @@ fn daemon_hello(
             .with_snapclient_host()
             .with_window_video_route()
             .with_single_gui_window();
+        // Only this role holds the files, and only this machine's own socket
+        // takes a share request: a peer Owner reached over TCP holds none of
+        // this machine's tracks (add-filesystem-service design D8).
+        if transport == CtrlTransport::Local {
+            daemon_hello = daemon_hello.with_filesystem_share();
+        }
     }
     daemon_hello
 }
@@ -647,7 +663,7 @@ pub(crate) fn spawn_ctrl_client(
     };
     let (ev_tx, ev_rx) = mpsc::channel::<CtrlOutbound>();
 
-    let daemon_hello = daemon_hello(caps, role, control_credential.as_deref());
+    let daemon_hello = daemon_hello(caps, role, transport, control_credential.as_deref());
     if let Ok(hello_json) = serde_json::to_string(&CtrlEvent::Hello(daemon_hello)) {
         let _ = ev_tx.send(CtrlOutbound::Event(hello_json));
     }

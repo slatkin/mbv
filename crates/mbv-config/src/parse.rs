@@ -27,8 +27,8 @@ use sections::{
     parse_queue_section, parse_reader_section, parse_session_section,
 };
 use service_sections::{
-    parse_audiobookshelf_section, parse_opds_section, parse_server_section,
-    parse_subsonic_music_section, parse_subsonic_section,
+    parse_audiobookshelf_section, parse_filesystem_section, parse_opds_section,
+    parse_server_section, parse_subsonic_music_section, parse_subsonic_section,
 };
 
 pub fn load_config() -> Result<Config, ConfigError> {
@@ -96,6 +96,7 @@ pub fn parse_config(text: &str) -> Result<Config, ConfigError> {
         audiobookshelf_setup,
         subsonic_setup,
         subsonic_music,
+        filesystem: parse_filesystem_section(doc.get("filesystem")),
         opds_setup,
         reader,
         snapcast_setup,

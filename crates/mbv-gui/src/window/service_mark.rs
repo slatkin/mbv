@@ -22,7 +22,7 @@ use dioxus_native::prelude::*;
 use mbv_feed::FeedPlatform;
 use mbv_ui_model::search_sidebar::SearchService;
 
-use crate::window::icons::library::{BookOpen, Layers};
+use crate::window::icons::library::{BookOpen, Folder, Layers};
 use crate::window::icons::{House, Rss};
 use crate::window::theme::canvas_var;
 
@@ -96,6 +96,10 @@ pub enum ServiceMark {
     Audiobookshelf,
     /// Subsonic.
     Subsonic,
+    /// The Filesystem Service's local folder libraries (change
+    /// `add-filesystem-service`, task 7.5), painted with the Lucide `folder`
+    /// icon the Library icons name for a folder.
+    Filesystem,
     /// Snapcast.
     Snapcast,
     /// A generic feed, painted with the Lucide `rss` icon.
@@ -136,6 +140,9 @@ impl ServiceMark {
             ),
             Self::Snapcast => MarkPaint::brand("snapcast", "Snapcast", "#FFC107", SNAPCAST_PATH),
             Self::Subsonic => MarkPaint::brand("subsonic", "Subsonic", "#33B5E5", SUBSONIC_PATH),
+            Self::Filesystem => {
+                MarkPaint::new("filesystem", "Filesystem", Fill::Lucide(LucideIcon::Folder))
+            }
             Self::Rss => MarkPaint::new("rss", "RSS", Fill::Lucide(LucideIcon::Rss)),
             Self::Opds => MarkPaint::new("opds", "OPDS", Fill::Lucide(LucideIcon::BookOpen)),
             Self::Feed(platform) => match platform {
@@ -197,6 +204,8 @@ enum LucideIcon {
     House,
     /// The open book icon: the OPDS Books catalog's mark.
     BookOpen,
+    /// The folder icon: the Filesystem Service's mark.
+    Folder,
 }
 
 /// How a mark's glyph fills.
@@ -303,12 +312,15 @@ pub fn scope_mark(mark: Option<ServiceMark>, size: u16) -> Element {
 /// The mark the Search scope paints for `service`: its own brand mark, and the
 /// generic RSS mark for Feeds. The row's label stays
 /// [`SearchService::display_name`]'s (`"Feeds"`), never the mark's `"RSS"`.
+/// Global Search lists no Filesystem scope, so its own folder mark never paints
+/// here; the arm keeps the mapping total.
 #[must_use]
 pub fn search_service_mark(service: SearchService) -> ServiceMark {
     match service {
         SearchService::Emby => ServiceMark::Emby,
         SearchService::Audiobookshelf => ServiceMark::Audiobookshelf,
         SearchService::Subsonic => ServiceMark::Subsonic,
+        SearchService::Filesystem => ServiceMark::Filesystem,
         SearchService::Feeds => ServiceMark::Rss,
     }
 }
@@ -352,6 +364,7 @@ fn lucide_mark(icon: Option<LucideIcon>, size: u16, color: String) -> Element {
     match icon {
         Some(LucideIcon::House) => rsx! { House { size, color } },
         Some(LucideIcon::BookOpen) => rsx! { BookOpen { size, color } },
+        Some(LucideIcon::Folder) => rsx! { Folder { size, color } },
         Some(LucideIcon::Rss) | None => rsx! { Rss { size, color } },
     }
 }

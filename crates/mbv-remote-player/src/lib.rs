@@ -71,6 +71,7 @@ pub(crate) mod connect;
 mod error;
 mod named_queue;
 mod queue_op;
+mod share;
 mod window_video;
 #[doc(inline)]
 pub use error::RemotePlayerError;

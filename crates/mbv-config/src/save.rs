@@ -2,6 +2,7 @@ use super::{Config, ConfigError, LibraryAggregation, Service, config_path};
 use crate::snapcast_setup::lock_config_at;
 
 mod display;
+mod filesystem;
 mod opds;
 mod setup;
 mod string_table;
@@ -11,6 +12,7 @@ mod subsonic;
 pub(crate) use display::save_display_settings_at;
 use display::write_display_section;
 pub use display::{UiDisplay, save_display_settings};
+use filesystem::write_filesystem_section;
 use opds::{write_opds_section, write_reader_section};
 pub(crate) use setup::{remove_setup_keys, write_setup_url_and_revision};
 use string_table::{write_string_table, write_string_table_entry};
@@ -72,6 +74,7 @@ pub(super) fn save_config_settings_at(
         write_server_section(table, cfg);
         write_audiobookshelf_section(table, cfg);
         write_subsonic_section(table, cfg);
+        write_filesystem_section(table, cfg);
         write_opds_section(table, cfg);
         write_reader_section(table, cfg);
         write_services_section(table, cfg);

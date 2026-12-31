@@ -23,7 +23,7 @@ mod receiver_swap;
 
 /// Stamps the Local output as playing `slot` at `position_ticks`, in the
 /// pause state `paused` — the presented state a live local run produces.
-fn local_playing(
+pub(super) fn local_playing(
     t: &mut TestLoop,
     slot: mbv_queue::QueueSlotId,
     position_ticks: i64,

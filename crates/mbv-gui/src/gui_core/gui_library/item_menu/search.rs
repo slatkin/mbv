@@ -72,11 +72,14 @@ pub(super) fn search_menu_target(
         )),
         // A podcast-level hit names a show, whose Podcasts tree row is an
         // expandable row with no menu, and a subscription paints no row menu in
-        // the Feeds list either.
+        // the Feeds list either. Global Search answers no Filesystem hit
+        // (change `add-filesystem-service` searches no folder), so a Filesystem
+        // request names no row this menu could act on.
         FindInLibraryRequest::AudiobookshelfPodcast {
             episode_id: None, ..
         }
-        | FindInLibraryRequest::FeedSubscription { .. } => None,
+        | FindInLibraryRequest::FeedSubscription { .. }
+        | FindInLibraryRequest::Filesystem { .. } => None,
         FindInLibraryRequest::Feed { feed_url, guid } => {
             Some(GuiLibraryMenuTarget::Feed(feed_entry(app, feed_url, guid)?))
         }

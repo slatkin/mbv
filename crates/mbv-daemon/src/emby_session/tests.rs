@@ -9,7 +9,7 @@ use mbv_queue::{PlaybackQueue, QueueItem, QueueRevisionMint, QueueSlotId};
 use rstest::rstest;
 
 use crate::DaemonEvent;
-use crate::tests::{emby_qi, item, subsonic_qi, twitch_qi, video_feed_qi};
+use crate::tests::{emby_qi, filesystem_qi, item, subsonic_qi, twitch_qi, video_feed_qi};
 
 use super::EmbySessionEvent;
 use super::fake::{FakeSessionApi, SessionCall, session};
@@ -80,6 +80,7 @@ fn worker_runs_jobs_in_order_and_returns_the_poll_as_an_owner_event() {
 #[case::feed_entry_on_any_session(&[], video_feed_qi("episode-1"), Some(("episode-1", "the Emby Session output plays only Emby items")))]
 #[case::twitch_item_on_any_session(&[], twitch_qi("somechannel"), Some(("somechannel", "the Emby Session output plays only Emby items")))]
 #[case::subsonic_track_on_any_session(&[], subsonic_qi("track-1"), Some(("track-1", "the Emby Session output plays only Emby items")))]
+#[case::filesystem_track_on_any_session(&[], filesystem_qi("Album/track-1.flac"), Some(("Album/track-1.flac", "the Emby Session output plays only Emby items; it plays no Filesystem track")))]
 fn admission_admits_only_emby_items_the_session_plays(
     #[case] advertised: &[&str],
     #[case] item: QueueItem,

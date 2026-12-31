@@ -18,8 +18,8 @@ use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSe
 use crate::gui_core::{GuiSettingsCommand, GuiSetupAttempt, GuiSetupService, SetupSecret};
 use crate::window::settings::entries::{entry_id, settings_entries};
 use crate::window::settings::service_setup::{
-    FooterAction, SetupCard, empty_values, field_index, footer_acts, layout_field, pick_choice,
-    pick_menu, snapclient_player,
+    FooterAction, PickChoice, SetupCard, empty_values, field_index, footer_acts, layout_field,
+    pick_choice, pick_menu, snapclient_player,
 };
 use crate::window::settings::state::{SettingsForm, SettingsPane, SettingsState, entry_id_string};
 
@@ -336,6 +336,23 @@ fn page_setup(enabled: bool) -> GuiSettingsSetup {
     }
 }
 
+/// The Filesystem page over one readable folder, as `enabled` leaves it
+/// (change `add-filesystem-service`, task 7.5).
+pub(super) fn filesystem_page(enabled: bool) -> GuiSettingsContent {
+    GuiSettingsContent::ServiceFilesystem {
+        state: "Ready".to_owned(),
+        folders: vec![
+            crate::bridge::frame::settings::filesystem::GuiSettingsFolder {
+                path: "/music".to_owned(),
+                readable: true,
+            },
+        ],
+        enabled,
+        layout: mbv_client_core::forms::LAYOUT_GROUPED.to_owned(),
+        name: None,
+    }
+}
+
 /// The Feeds page over one subscription and `enabled`.
 fn feeds_page(enabled: bool) -> GuiSettingsContent {
     GuiSettingsContent::ServiceFeeds {
@@ -430,6 +447,17 @@ fn snapcast_page(enabled: bool) -> GuiSettingsContent {
         entry_id::service_footer(SetupCard::Subsonic, FooterAction::Save),
     ]
 )]
+// The Filesystem page's disabled list is the `gui_settings_filesystem` test's
+// contract: it builds the page from the App rather than from a fixture.
+#[case::filesystem_page_enabled(
+    filesystem_page(true),
+    vec![
+        entry_id::service_toggle(GuiServiceEntry::Filesystem),
+        entry_id::filesystem_add(),
+        entry_id::filesystem_remove("/music"),
+        entry_id::filesystem_layout(),
+    ]
+)]
 #[case::feeds_page_enabled(
     feeds_page(true),
     vec![
@@ -502,7 +530,10 @@ fn each_layout_pick_opens_on_the_forms_layout_and_writes_its_field(#[case] card:
     );
     assert_eq!(
         pick_choice(field, 1),
-        Some((card, LAYOUT_ALBUM_ONLY.to_owned())),
+        Some(PickChoice::FormField {
+            card,
+            value: LAYOUT_ALBUM_ONLY.to_owned(),
+        }),
         "the second row writes the album-only layout into the card's own field"
     );
 }

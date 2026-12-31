@@ -72,6 +72,13 @@ impl App {
         if service == Service::Snapcast {
             self.signal_snapclient_reread();
         }
+        // The Owner holds the Filesystem share listeners and the tokens of the
+        // shares they serve (change `add-filesystem-service`, design D3 and
+        // D7), so the flag reaches it the same way: it rereads its committed
+        // folders and flag and closes what the new list drops.
+        if service == Service::Filesystem {
+            self.signal_filesystem_owner(snapshot.filesystem.revision);
+        }
     }
 
     /// Start `service`'s worker from its saved setup, as the startup step
@@ -152,6 +159,10 @@ impl App {
                     );
                 }
             }
+            // Filesystem has no server and no credential: enabling it reads its
+            // folders again, under a generation that discards the read the
+            // toggle turned off (change `add-filesystem-service`, design D3).
+            Service::Filesystem => self.start_filesystem_folder_read(),
         }
     }
 
@@ -192,6 +203,17 @@ impl App {
                 self.opds_runtime.remove_setup();
                 self.opds_runtime.gate.state = ServiceState::Disabled;
             }
+            // Filesystem holds no worker and no credential: stopping it refuses
+            // the folder read in flight and reports Disabled, keeping the
+            // folder list (change `add-filesystem-service`, design D3).
+            // The stopped runtime keeps the folder list, so enabling reads the
+            // same folders again. The listings and a selected Filesystem tab
+            // go with the Service (PR 1174 review).
+            Service::Filesystem => {
+                self.filesystem_runtime.stop();
+                self.clear_filesystem_listings();
+                self.normalize_stale_browse_destination();
+            }
         }
     }
 
@@ -226,6 +248,7 @@ const fn service_name(service: Service) -> &'static str {
         Service::Emby => "Emby",
         Service::Audiobookshelf => "Audiobookshelf",
         Service::Subsonic => "Subsonic",
+        Service::Filesystem => "Filesystem",
         Service::Opds => "OPDS",
         Service::Feeds => "Feeds",
         Service::Snapcast => "Snapcast",

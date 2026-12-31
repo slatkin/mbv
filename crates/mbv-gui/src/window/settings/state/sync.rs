@@ -111,6 +111,15 @@ fn fold_frame(ui: &SettingsUiState, settings: &GuiSettingsFrame) -> SettingsUiSt
         ) {
             next.text_field = None;
         }
+        if !matches!(
+            settings.content,
+            GuiSettingsContent::ServiceFilesystem { .. }
+        ) {
+            if next.text_field == Some(SettingsForm::FilesystemName) {
+                next.text_field = None;
+            }
+            next.filesystem_name_draft = None;
+        }
         next.focus_request = None;
     }
     let pages = setup_pages(&settings.content);

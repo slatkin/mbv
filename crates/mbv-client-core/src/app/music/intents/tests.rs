@@ -2,6 +2,7 @@
 //! queues the items and takes the route the GUI's old entry points take, and a
 //! stale library ref plays nothing.
 
+mod filesystem;
 mod subsonic;
 
 use super::MusicTarget;

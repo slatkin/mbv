@@ -2,6 +2,7 @@ use super::{
     ClientRegistry, DaemonPlayerOwner, QueueTransport, SharedQueueState, serialize_ctrl_event,
 };
 use mbv_ctrl::CtrlEvent;
+use mbv_filesystem::{MachineId, canonical_folders, play_target_in_canonical};
 use mbv_player::Player;
 use mbv_queue::{AudiobookshelfItem, PlaybackQueue, QueueItem};
 
@@ -93,9 +94,10 @@ pub(crate) fn project_queue_state(
 /// connection. Audiobookshelf slots are included only when the peer
 /// negotiated the matching capability (`abs-queue` for episodes,
 /// `abs-book-queue` for books), Twitch slots only with `twitch-queue`
-/// (twitch-url-playback design D6), and Subsonic slots only with
-/// `subsonic-queue` (add-subsonic-service design D10); when a slot is
-/// dropped, `active_slot` is cleared too if the active slot was itself
+/// (twitch-url-playback design D6), Subsonic slots only with
+/// `subsonic-queue` (add-subsonic-service design D10), and Filesystem slots
+/// only with `filesystem-queue` (add-filesystem-service design D8); when a
+/// slot is dropped, `active_slot` is cleared too if the active slot was itself
 /// dropped, so a peer never receives an `active_slot` pointing at a slot
 /// missing from `slots`.
 /// `start_slot` is the current queue's start slot (gui-named-queues design D4)
@@ -125,6 +127,7 @@ pub(crate) fn unified_queue_state_for_peer(
             QueueItem::Audiobookshelf(AudiobookshelfItem::Book(_)) => queue_transport.abs_book,
             QueueItem::Twitch(_) => queue_transport.twitch,
             QueueItem::Subsonic(_) => queue_transport.subsonic.is_supported(),
+            QueueItem::Filesystem(_) => queue_transport.filesystem.is_supported(),
             QueueItem::Emby(_) | QueueItem::Feed(_) => true,
         })
         .map(|s| mbv_ctrl::UnifiedQueueSlot {
@@ -220,13 +223,22 @@ pub(crate) struct OwnerServices {
     pub(crate) subsonic: bool,
 }
 
-/// Every input `daemon_admits` reads: the audio-only rule and the Service
-/// runtimes the Owner holds. A params struct, not a growing list of booleans
-/// (add-subsonic-service design D10).
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+/// Every input `daemon_admits` reads: the audio-only rule, the Service runtimes
+/// the Owner holds, and this process's own machine label. A params struct, not a
+/// growing list of booleans (add-subsonic-service design D10).
+#[derive(Debug, Eq, PartialEq)]
 pub(crate) struct DaemonAdmission {
     pub(crate) audio_only: bool,
     pub(crate) services: OwnerServices,
+    /// This Owner's own machine label, the `this_machine` `play_target` reads:
+    /// a Filesystem track is admissible when its origin names this machine and
+    /// the file reads, or when it carries a share (design D6 of
+    /// `add-filesystem-service`).
+    pub(crate) this_machine: MachineId,
+    /// The Filesystem folders this Owner plays a local file from, as the
+    /// registry holds them now: empty when the Service is disabled or the
+    /// Owner holds no registry (PR 1174 review; `play_target`).
+    pub(crate) local_folders: Vec<std::path::PathBuf>,
 }
 
 /// Filters `original` to the entries the daemon admits, in one pass, and
@@ -237,16 +249,17 @@ pub(crate) struct DaemonAdmission {
 fn admit_queue<T>(
     original: Vec<T>,
     requested_cursor: Option<usize>,
-    admission: DaemonAdmission,
+    admission: &DaemonAdmission,
     item_of: impl Fn(&T) -> &QueueItem,
 ) -> (Vec<T>, usize) {
     let requested = requested_cursor.unwrap_or(0);
     let mut rebased = 0;
+    let mut canonical: Option<Vec<std::path::PathBuf>> = None;
     let admitted: Vec<T> = original
         .into_iter()
         .enumerate()
         .filter(|(index, entry)| {
-            let admitted = daemon_admits(item_of(entry), admission);
+            let admitted = daemon_admits_with_canonical(item_of(entry), admission, &mut canonical);
             if admitted && *index < requested {
                 rebased += 1;
             }
@@ -265,7 +278,7 @@ fn admit_queue<T>(
 pub(crate) fn admit_queue_items(
     original: Vec<QueueItem>,
     requested_cursor: Option<usize>,
-    admission: DaemonAdmission,
+    admission: &DaemonAdmission,
 ) -> (Vec<QueueItem>, usize) {
     admit_queue(original, requested_cursor, admission, |item| item)
 }
@@ -273,16 +286,27 @@ pub(crate) fn admit_queue_items(
 pub(crate) fn admit_queue_slots(
     original: Vec<(mbv_queue::QueueSlotId, QueueItem)>,
     requested_cursor: Option<usize>,
-    admission: DaemonAdmission,
+    admission: &DaemonAdmission,
 ) -> (Vec<(mbv_queue::QueueSlotId, QueueItem)>, usize) {
     admit_queue(original, requested_cursor, admission, |(_, item)| item)
 }
 
-pub(crate) fn daemon_admits(item: &QueueItem, admission: DaemonAdmission) -> bool {
+pub(crate) fn daemon_admits(item: &QueueItem, admission: &DaemonAdmission) -> bool {
+    let mut canonical = None;
+    daemon_admits_with_canonical(item, admission, &mut canonical)
+}
+
+fn daemon_admits_with_canonical(
+    item: &QueueItem,
+    admission: &DaemonAdmission,
+    canonical: &mut Option<Vec<std::path::PathBuf>>,
+) -> bool {
     let services = admission.services;
     if item.is_emby() && !services.emby {
         return false;
     }
+    let plays_fs =
+        matches!(item, QueueItem::Filesystem(_)) && plays_filesystem(item, admission, canonical);
     item.admissible_for_owner_with_audiobookshelf(
         admission.audio_only,
         |kind| match kind {
@@ -291,46 +315,79 @@ pub(crate) fn daemon_admits(item: &QueueItem, admission: DaemonAdmission) -> boo
             // Audiobookshelf has its own input below, which decides whether
             // the Owner holds a runtime for it.
             mbv_queue::ServiceKind::Audiobookshelf => true,
+            // A Filesystem track is admitted by where this Owner can play it
+            // from (design D6 of `add-filesystem-service`).
+            mbv_queue::ServiceKind::Filesystem => plays_fs,
         },
         services.audiobookshelf,
     )
 }
 
-/// Returns a rejection reason when `items` contains an item of a Service kind
-/// the Owner holds no capability for (design D3 step 4 of
-/// `mbvd-queue-credentials`, design D4 of `mbvd-emby-stored-setup`): Emby by
-/// the runtime it runs, Audiobookshelf and Subsonic by a Queue credential. A
-/// Service item is never dropped silently. The `Local` role keeps its own
-/// rule: it admits an item by the runtimes it installed, so an item without a
-/// Queue credential is not its rejection.
-pub(crate) fn missing_service_reason<'a>(
-    role: crate::DaemonRole,
-    services: OwnerServices,
-    items: impl IntoIterator<Item = &'a QueueItem>,
-) -> Option<String> {
-    if role != crate::DaemonRole::Packaged {
-        return None;
-    }
-    items
-        .into_iter()
-        .filter_map(QueueItem::service_kind)
-        .find(|kind| !service_held(services, *kind))
-        .map(missing_service_item_reason)
+/// Whether this Owner can play `item` from where design D6 of
+/// `add-filesystem-service` resolves it: the file on this machine, or the share
+/// the machine that holds it serves. `canonical` caches the canonicalized
+/// folder list across one admission batch.
+fn plays_filesystem(
+    item: &QueueItem,
+    admission: &DaemonAdmission,
+    canonical: &mut Option<Vec<std::path::PathBuf>>,
+) -> bool {
+    let QueueItem::Filesystem(track) = item else {
+        return false;
+    };
+    let folders = canonical.get_or_insert_with(|| canonical_folders(&admission.local_folders));
+    play_target_in_canonical(track, &admission.this_machine, folders).is_some()
 }
 
-/// Whether the Owner holds the capability of the Service `kind` names.
-fn service_held(services: OwnerServices, kind: mbv_queue::ServiceKind) -> bool {
+/// Returns a rejection reason when `items` contains an item the Owner cannot
+/// serve (design D3 step 4 of `mbvd-queue-credentials`, design D4 of
+/// `mbvd-emby-stored-setup`, design D6 of `add-filesystem-service`): Emby by
+/// the runtime it runs, Audiobookshelf and Subsonic by a Queue credential, a
+/// Filesystem track by where its owner can play it from. A Service item is
+/// never dropped silently. The `Local` role keeps its own rule for the
+/// credential kinds: it admits an item by the runtimes it installed, so an item
+/// without a Queue credential is not its rejection. A Filesystem track needs no
+/// credential, so every role rejects one it cannot play.
+pub(crate) fn missing_service_reason<'a>(
+    role: crate::DaemonRole,
+    admission: &DaemonAdmission,
+    items: impl IntoIterator<Item = &'a QueueItem>,
+) -> Option<String> {
+    let mut canonical = None;
+    items.into_iter().find_map(|item| {
+        let kind = item.service_kind()?;
+        (!service_held(role, admission, item, kind, &mut canonical))
+            .then(|| missing_service_item_reason(kind))
+    })
+}
+
+/// Whether the Owner holds the capability the Service `kind` of `item` names.
+fn service_held(
+    role: crate::DaemonRole,
+    admission: &DaemonAdmission,
+    item: &QueueItem,
+    kind: mbv_queue::ServiceKind,
+    canonical: &mut Option<Vec<std::path::PathBuf>>,
+) -> bool {
     match kind {
-        mbv_queue::ServiceKind::Emby => services.emby,
-        mbv_queue::ServiceKind::Audiobookshelf => services.audiobookshelf,
-        mbv_queue::ServiceKind::Subsonic => services.subsonic,
+        // A Filesystem track needs no credential: it is held only by where the
+        // track plays from, for every role (design D6).
+        mbv_queue::ServiceKind::Filesystem => plays_filesystem(item, admission, canonical),
+        // The other kinds are packaged `mbvd`'s rule; the `Local` role admits an
+        // item by the runtimes it installed.
+        _ if role != crate::DaemonRole::Packaged => true,
+        mbv_queue::ServiceKind::Emby => admission.services.emby,
+        mbv_queue::ServiceKind::Audiobookshelf => admission.services.audiobookshelf,
+        mbv_queue::ServiceKind::Subsonic => admission.services.subsonic,
     }
 }
 
 /// The reason a queue edit is rejected because it adds an item of `kind` the
 /// Owner cannot serve: Audiobookshelf and Subsonic need the Queue credential
-/// the edit must carry, Emby the runtime its stored setup installs. The reason
-/// names the kind and no secret (design D9 of `mbvd-queue-credentials`).
+/// the edit must carry, Emby the runtime its stored setup installs, and a
+/// Filesystem track a path the Owner can play from. The reason names the kind
+/// and no secret (design D9 of `mbvd-queue-credentials`, design D6 of
+/// `add-filesystem-service`).
 fn missing_service_item_reason(kind: mbv_queue::ServiceKind) -> String {
     match kind {
         mbv_queue::ServiceKind::Emby => {
@@ -341,66 +398,24 @@ fn missing_service_item_reason(kind: mbv_queue::ServiceKind) -> String {
             kind.display_name(),
             kind.display_name()
         ),
+        mbv_queue::ServiceKind::Filesystem => {
+            "no Filesystem source; an edit that adds a Filesystem item needs a track this owner can read"
+                .to_string()
+        }
     }
 }
 
-/// Returns a rejection reason when `items` contains an Audiobookshelf item
-/// submitted by a peer that did not negotiate the matching queue transport
-/// (`abs-queue` for episodes, `abs-book-queue` for books). Checked ahead of
-/// queue mutation so an incapable peer's operation is refused outright rather
-/// than silently dropping the unsupported item.
-pub(crate) fn abs_queue_transport_rejection<'a>(
-    items: impl IntoIterator<Item = &'a QueueItem> + Clone,
-    queue_transport: QueueTransport,
-) -> Option<String> {
-    if !queue_transport.abs_episode
-        && items
-            .clone()
-            .into_iter()
-            .any(|item| item.as_audiobookshelf().is_some())
-    {
-        Some("peer did not negotiate Audiobookshelf queue transport".to_string())
-    } else if !queue_transport.abs_book
-        && items
-            .into_iter()
-            .any(|item| item.as_audiobookshelf_book().is_some())
-    {
-        Some("peer did not negotiate Audiobookshelf book queue transport".to_string())
-    } else {
-        None
-    }
-}
-
-/// Returns a rejection reason when `items` contains a Twitch item submitted
-/// by a peer that did not negotiate the `twitch-queue` queue transport
-/// (twitch-url-playback design D6, spec *Twitch item transport is additively
-/// negotiated*). Checked ahead of queue mutation so an incapable peer's
-/// operation is refused outright rather than silently dropping the
-/// unsupported item.
-pub(crate) fn twitch_queue_transport_rejection<'a>(
+/// Returns a rejection reason when `items` contains an item submitted by a peer
+/// that did not negotiate the matching queue transport (`abs-queue`,
+/// `abs-book-queue`, `twitch-queue`, `subsonic-queue`, or `filesystem-queue`).
+/// Checked ahead of queue mutation so an incapable peer's operation is refused
+/// outright rather than silently dropping unsupported items.
+pub(crate) fn queue_transport_rejection<'a>(
     items: impl IntoIterator<Item = &'a QueueItem>,
     queue_transport: QueueTransport,
 ) -> Option<String> {
-    (!queue_transport.twitch
-        && items
-            .into_iter()
-            .any(|item| matches!(item, QueueItem::Twitch(_))))
-    .then(|| "peer did not negotiate Twitch queue transport".to_string())
-}
-
-/// Returns a rejection reason when `items` contains a Subsonic item submitted
-/// by a peer that did not negotiate the `subsonic-queue` queue transport
-/// (add-subsonic-service design D10, spec *Subsonic item transport is
-/// additively negotiated*). Checked ahead of queue mutation so an incapable
-/// peer's operation is refused outright rather than silently dropping the
-/// unsupported item.
-pub(crate) fn subsonic_queue_transport_rejection<'a>(
-    items: impl IntoIterator<Item = &'a QueueItem>,
-    queue_transport: QueueTransport,
-) -> Option<String> {
-    (!queue_transport.subsonic.is_supported()
-        && items
-            .into_iter()
-            .any(|item| matches!(item, QueueItem::Subsonic(_))))
-    .then(|| "peer did not negotiate Subsonic queue transport".to_string())
+    items
+        .into_iter()
+        .find_map(|item| queue_transport.rejection_for(item))
+        .map(str::to_owned)
 }

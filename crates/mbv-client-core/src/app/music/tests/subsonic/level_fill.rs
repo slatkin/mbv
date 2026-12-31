@@ -395,6 +395,7 @@ fn a_replaced_setup_drops_a_late_level_result() {
             generation,
             artists: vec![("al-1".into(), "De La Soul".into())],
             track_counts: vec![("al-1".into(), 24)],
+            covers: Vec::new(),
         }),
         None,
     );

@@ -97,6 +97,9 @@ pub struct Player {
     pub(super) credentials: Arc<Mutex<Option<(String, String)>>>,
     pub(super) audiobookshelf_context: Arc<Mutex<Option<AudiobookshelfPlayerContext>>>,
     pub(super) subsonic_context: Arc<Mutex<Option<SubsonicPlayerContext>>>,
+    /// The Owner's Filesystem folders a local file plays from. Empty until the
+    /// Owner sets them, which a packaged `mbvd` never does (PR 1174 review).
+    pub(super) filesystem_folders: Arc<Mutex<Vec<PathBuf>>>,
     pub(super) show_audio_window: bool,
     pub(super) use_mpv_config: bool,
     pub(super) video_cache_forward_mb: u32,
@@ -194,6 +197,7 @@ impl Player {
             )),
             audiobookshelf_context: Arc::new(Mutex::new(None)),
             subsonic_context: Arc::new(Mutex::new(None)),
+            filesystem_folders: Arc::new(Mutex::new(Vec::new())),
             show_audio_window,
             use_mpv_config,
             video_cache_forward_mb: mbv_config::DEFAULT_VIDEO_CACHE_FORWARD_MB,
@@ -450,6 +454,18 @@ impl Player {
     /// panicked while holding it.
     pub fn update_subsonic_context(&self, context: Option<SubsonicPlayerContext>) {
         *self.subsonic_context.lock().unwrap() = context;
+    }
+
+    /// Replace the Filesystem folders a local file plays from (PR 1174 review).
+    /// The Owner calls it on start and on every Filesystem setup change, so a
+    /// removed folder or a disabled Service stops local playback at once.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the `filesystem_folders` mutex is poisoned: a previous owner
+    /// panicked while holding it.
+    pub fn update_filesystem_folders(&self, folders: Vec<PathBuf>) {
+        *self.filesystem_folders.lock().unwrap() = folders;
     }
 
     /// Audiobookshelf admission belongs only to this in-process Player. The

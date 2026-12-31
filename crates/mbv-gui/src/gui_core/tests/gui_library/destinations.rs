@@ -382,12 +382,14 @@ fn count_aware_positions_keep_aggregates_audiobookshelf_and_feeds_apart() {
 
 /// A stub `App` presenting one destination per Service and kind: two Music
 /// libraries that aggregate, a Movies library, an Audiobookshelf book and
-/// podcast library, one Subsonic music folder, and a feed subscription.
+/// podcast library, one Subsonic music folder, one readable Filesystem folder,
+/// and a feed subscription.
 fn app_with_one_destination_per_service() -> App {
     let http = MockHttp::new();
     let mut app = app_with_two_music_libraries();
     app.seed_gui_abs_libraries_for_test();
     app.seed_gui_feeds_for_test(&[("Feed", "http://feed")]);
+    app.seed_filesystem_folders_for_test(&[("/music", true)]);
     app.install_subsonic_music_for_test(
         vec![MusicFolder {
             id: "folder-a".to_string(),
@@ -425,6 +427,7 @@ fn every_tab_carries_its_destinations_icon() {
             ("Audiobooks", GuiLibraryIcon::Audiobooks),
             ("Podcasts", GuiLibraryIcon::Podcasts),
             ("Music folder-a", GuiLibraryIcon::Music),
+            ("music", GuiLibraryIcon::Music),
             ("Feeds", GuiLibraryIcon::Feeds),
         ],
         "every tab paints the icon of the destination it names"
@@ -443,6 +446,7 @@ fn every_tab_carries_its_destinations_icon() {
 #[case::audiobooks(TabSelection::library(ServiceKind::Audiobookshelf, 0), "Audiobooks")]
 #[case::podcasts(TabSelection::library(ServiceKind::Audiobookshelf, 1), "Podcasts")]
 #[case::subsonic(TabSelection::library(ServiceKind::Subsonic, 0), "Music folder-a")]
+#[case::filesystem(TabSelection::library(ServiceKind::Filesystem, 0), "music")]
 #[case::feeds(TabSelection::Feeds, "Feeds")]
 fn a_tab_carries_the_identity_the_launch_file_saves(
     #[case] active: TabSelection,

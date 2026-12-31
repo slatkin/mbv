@@ -130,6 +130,16 @@ impl App {
         } else {
             self.stop_service_worker(Service::Snapcast);
         }
+
+        // Filesystem starts after the first frame too, with one `metadata`
+        // read for each added folder (change `add-filesystem-service`, task
+        // 7.1). A disabled Service reads no folder, reports Disabled, and
+        // keeps its folder list (task 7.2).
+        if config.service_enabled(Service::Filesystem) {
+            self.start_filesystem_folder_read();
+        } else {
+            self.stop_service_worker(Service::Filesystem);
+        }
     }
 
     /// Create the idle-feed channel pair and start its first fetch, when the

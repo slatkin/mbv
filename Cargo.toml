@@ -2,11 +2,11 @@
 # The workspace has no root package, so it states the resolver its edition-2024
 # members imply explicitly; the default would otherwise drop to version 1.
 resolver = "3"
-members = ["crates/mbv-core", "crates/mbv-ids", "crates/mbv-keybinds", "crates/mbv-net", "crates/mbv-ws", "crates/mbv-text", "crates/mbv-theme", "crates/mbv-images", "crates/mbv-ui-model", "crates/mbv-ui-msg", "crates/mbv-surfaces", "crates/mbv-emby-model", "crates/mbv-music-model", "crates/mbv-queue", "crates/mbv-audio-output", "crates/mbv-ctrl", "crates/mbv-config", "crates/mbv-feed", "crates/mbv-snapcast", "crates/mbv-subsonic", "crates/mbv-audiobookshelf", "crates/mbv-cast", "crates/mbv-emby", "crates/mbv-remote-player", "crates/mbv-player", "crates/mbv-daemon", "crates/mbv-visualizer", "crates/mbv-desktop", "crates/mbvd", "crates/mbv-client-core", "crates/mbv-owner", "crates/mbv-opds", "crates/mbv-ebook", "crates/mbv-gui", "crates/mbv-android"]
+members = ["crates/mbv-core", "crates/mbv-ids", "crates/mbv-keybinds", "crates/mbv-net", "crates/mbv-ws", "crates/mbv-text", "crates/mbv-theme", "crates/mbv-images", "crates/mbv-ui-model", "crates/mbv-ui-msg", "crates/mbv-surfaces", "crates/mbv-emby-model", "crates/mbv-music-model", "crates/mbv-queue", "crates/mbv-audio-output", "crates/mbv-ctrl", "crates/mbv-config", "crates/mbv-filesystem", "crates/mbv-feed", "crates/mbv-snapcast", "crates/mbv-subsonic", "crates/mbv-audiobookshelf", "crates/mbv-cast", "crates/mbv-emby", "crates/mbv-remote-player", "crates/mbv-player", "crates/mbv-daemon", "crates/mbv-visualizer", "crates/mbv-desktop", "crates/mbvd", "crates/mbv-client-core", "crates/mbv-owner", "crates/mbv-opds", "crates/mbv-ebook", "crates/mbv-gui", "crates/mbv-android"]
 # mbv-gui and mbv-android are members but not default members, so default builds
 # and nextest runs skip the Dioxus Native and Blitz window stack, and skip the
 # JNI bridge whose cdylib is only sound for the Android target.
-default-members = ["crates/mbv-core", "crates/mbv-ids", "crates/mbv-keybinds", "crates/mbv-net", "crates/mbv-ws", "crates/mbv-text", "crates/mbv-theme", "crates/mbv-images", "crates/mbv-ui-model", "crates/mbv-ui-msg", "crates/mbv-surfaces", "crates/mbv-emby-model", "crates/mbv-music-model", "crates/mbv-queue", "crates/mbv-audio-output", "crates/mbv-ctrl", "crates/mbv-config", "crates/mbv-feed", "crates/mbv-snapcast", "crates/mbv-subsonic", "crates/mbv-audiobookshelf", "crates/mbv-cast", "crates/mbv-emby", "crates/mbv-remote-player", "crates/mbv-player", "crates/mbv-daemon", "crates/mbv-visualizer", "crates/mbv-desktop", "crates/mbvd", "crates/mbv-client-core", "crates/mbv-owner", "crates/mbv-opds", "crates/mbv-ebook"]
+default-members = ["crates/mbv-core", "crates/mbv-ids", "crates/mbv-keybinds", "crates/mbv-net", "crates/mbv-ws", "crates/mbv-text", "crates/mbv-theme", "crates/mbv-images", "crates/mbv-ui-model", "crates/mbv-ui-msg", "crates/mbv-surfaces", "crates/mbv-emby-model", "crates/mbv-music-model", "crates/mbv-queue", "crates/mbv-audio-output", "crates/mbv-ctrl", "crates/mbv-config", "crates/mbv-filesystem", "crates/mbv-feed", "crates/mbv-snapcast", "crates/mbv-subsonic", "crates/mbv-audiobookshelf", "crates/mbv-cast", "crates/mbv-emby", "crates/mbv-remote-player", "crates/mbv-player", "crates/mbv-daemon", "crates/mbv-visualizer", "crates/mbv-desktop", "crates/mbvd", "crates/mbv-client-core", "crates/mbv-owner", "crates/mbv-opds", "crates/mbv-ebook"]
 
 [workspace.package]
 version = "0.35.0"
@@ -53,6 +53,9 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"] }
 tracing-log = "0.2"
 image = { version = "0.25", default-features = false }
+# Audio container detection for the Filesystem Service: `FileType::from_path`
+# reads the extension only, so a folder listing opens no file.
+lofty = "0.26.0"
 unicode-width = "0.2.2"
 rust_cast = "0.21"
 mdns-sd = { version = "0.23", default-features = false }
@@ -81,6 +84,10 @@ zip = { version = "9.10.1", default-features = false, features = ["deflate-flate
 hayro = "0.10.0"
 hayro-syntax = "0.10.0"
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
+# The Owner's share listener (change `add-filesystem-service`, design D7): one
+# synchronous, thread-based HTTP server with no TLS and no async runtime, so the
+# `tokio` edge rule holds. It does no byte ranges itself; the handler does.
+tiny_http = "0.12.0"
 
 [workspace.lints.clippy]
 mod_module_files = "deny"

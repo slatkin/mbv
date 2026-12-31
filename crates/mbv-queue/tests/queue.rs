@@ -481,6 +481,7 @@ mod queue {
     }
 
     mod feed;
+    mod filesystem;
     mod operations;
     mod schema;
     mod slot_runs;

@@ -1,3 +1,4 @@
+use crate::app::music::filesystem::QueueBlock;
 use crate::app::state::playback::{DestinationLatestSource, HomeContent};
 use mbv_core::service_runtime::SetupGeneration;
 use mbv_emby_model::EmbyItem;
@@ -228,6 +229,11 @@ pub enum MusicEvent {
         /// read. Only a Subsonic fill reads them: an Emby album row carries
         /// its count itself.
         track_counts: Vec<(String, u32)>,
+        /// `(album id, cover)` for each album whose folder and first track the
+        /// fill read, a miss included. Only a Filesystem fill reads them
+        /// (change `add-filesystem-service`, task 8.4), and only there does a
+        /// miss record that nothing more is read until the list reloads.
+        covers: Vec<(String, Option<mbv_filesystem::Cover>)>,
     },
     /// The Service artist item ids a level fill's tracks named for its voted
     /// artist names, as `(name, id)` pairs. They fill the Music row art map
@@ -317,6 +323,73 @@ pub enum MusicEvent {
         group: Option<String>,
         albums: Vec<mbv_music_model::MusicAlbum>,
     },
+    /// One Filesystem library folder's group rows landed (change
+    /// `add-filesystem-service`, task 8.2): the collection selector's rows, in
+    /// the shape `[filesystem.music] levels` names. A failure caches nothing, so
+    /// a later load asks again, `refresh` names a read that Refresh started so a
+    /// failure reports itself, and `generation` drops a read the folder list
+    /// change outlived.
+    FilesystemGroupsFetched {
+        generation: SetupGeneration,
+        library: MusicLibraryRef,
+        refresh: bool,
+        result: Result<Vec<mbv_music_model::MusicGroup>, mbv_filesystem::FilesystemError>,
+    },
+    /// One Filesystem album folder's track rows landed (change
+    /// `add-filesystem-service`, task 8.2). `album` is the folder's absolute
+    /// path, which is also the key the cache files the rows under. A failure
+    /// keeps the rows the cache holds, so a refresh never blanks a painted
+    /// tracklist, `refresh` names a read that Refresh started so a failure
+    /// reports itself, and `generation` drops a read the folder list change
+    /// outlived.
+    FilesystemAlbumTracksFetched {
+        generation: SetupGeneration,
+        album: String,
+        refresh: bool,
+        result: Result<Vec<mbv_music_model::MusicTrack>, mbv_filesystem::FilesystemError>,
+    },
+    /// The queue block one Filesystem play or enqueue read (change
+    /// `add-filesystem-service`, task 8.6, design D11): the album folders'
+    /// tracks as this machine's queue items, built off the core thread. The
+    /// landing submits `edit` when the folder list change `generation` names
+    /// still holds, so a read the change outlived places no item.
+    FilesystemBlockBuilt {
+        generation: SetupGeneration,
+        library: MusicLibraryRef,
+        edit: FilesystemBlockEdit,
+        block: Result<QueueBlock, mbv_filesystem::FilesystemError>,
+    },
+    /// One directory's immediate sub-folders, audio tracks, and resolved cover
+    /// landed for plain folder view (change `add-filesystem-service`, task 8.9).
+    FilesystemFolderEntriesFetched {
+        generation: SetupGeneration,
+        dir: String,
+        refresh: bool,
+        result: Result<
+            (mbv_filesystem::FolderListing, Option<mbv_filesystem::Cover>),
+            mbv_filesystem::FilesystemError,
+        >,
+    },
+}
+
+/// The one queue edit a built Filesystem block is for (change
+/// `add-filesystem-service`, task 8.6, design D11): the play that replaces the
+/// queue, or the append that adds the block ahead of `before`.
+#[derive(Clone, Copy, Debug)]
+pub enum FilesystemBlockEdit {
+    /// Replace the queue with the block and play it from its start slot,
+    /// shuffled when asked. `serial` is the play intent's own: a block whose
+    /// reads finish after a later play's are dropped, so a slower first play
+    /// never replaces the queue a newer one placed. `epoch` is the user-play
+    /// epoch the request left behind (PR 1174 review): any later user play, from
+    /// any Service, moves the epoch past it, and the block is then dropped.
+    Play {
+        serial: u64,
+        epoch: u64,
+        shuffle: bool,
+    },
+    /// Append the block from its start slot on, ahead of `before`.
+    Enqueue { shuffle: bool, before: Option<u64> },
 }
 
 #[derive(Debug)]

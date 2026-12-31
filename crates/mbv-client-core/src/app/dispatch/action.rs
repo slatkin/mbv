@@ -25,6 +25,7 @@ use crate::app::input::resolver::KeyChord;
 use mbv_ctrl::Direction;
 use mbv_ctrl::player::PlayerCommand;
 use mbv_queue::{NamedQueueId, QueueSlotId};
+use mbv_ui_model::playback::QueueLink;
 use mbv_ui_msg::{QueueMove, TrackChipKind};
 
 /// A UI command: the seam between key-event translation (`input.rs`) and
@@ -437,8 +438,10 @@ impl App {
     /// Every user tail that starts playback calls this after the accepted
     /// replace — `play_items_routed`, `play_series_continuation`,
     /// `play_single_item`, `submit_queue_item` (its `start_playback` arm), and
-    /// `start_pending_queue_playback`; a new user play tail must too. The
-    /// websocket Play handler never does. The GUI pin window's play-collapse
+    /// `start_pending_queue_playback`; a new user play tail must too. A
+    /// Filesystem play moves it when requested, before its read lands, so its
+    /// landing never moves it (PR 1174 review). The websocket Play handler never
+    /// does. The GUI pin window's play-collapse
     /// reads the counter (`gui-pin-window`, *A play from the Full view returns
     /// to the Queue view*).
     pub(in crate::app) fn advance_user_play_epoch(&mut self) {
@@ -649,7 +652,7 @@ impl App {
         // the QueueView's queue exactly.
         let owner_can_admit_audiobookshelf =
             self.shown_queue_owner_player().can_admit_audiobookshelf();
-        let eligible: Vec<_> = all_slots
+        let mut eligible: Vec<_> = all_slots
             .into_iter()
             .filter(|slot| {
                 slot.item.admissible_for_owner_with_audiobookshelf(
@@ -679,6 +682,27 @@ impl App {
                     .count()
                     .min(eligible.len().saturating_sub(1))
             });
+        // The cold start sends to the shown queue's owner: refuse it when that
+        // owner did not negotiate `filesystem-queue` (PR 1174 review).
+        let has_filesystem = eligible
+            .iter()
+            .any(|slot| matches!(slot.item, mbv_queue::QueueItem::Filesystem(_)));
+        let owner_admits = self.shown_queue_owner_player().can_admit_filesystem();
+        if self.refuse_filesystem_submission(has_filesystem, owner_admits) {
+            return;
+        }
+        // A replacement that leaves for another Player owner carries this
+        // machine's Filesystem tracks only in their shared form, so the share
+        // step runs before the Queue credentials and refuses to send anything
+        // when it fails (change `add-filesystem-service`, design D10).
+        let link = self.playing_queue_link();
+        if link != QueueLink::Local
+            && self
+                .share_filesystem_slot_items(eligible.iter_mut().map(|slot| &mut slot.item), link)
+                .is_err()
+        {
+            return;
+        }
         // This replacement does not pass `App::queue_op`, so it names its own
         // Queue credentials: the owner drops the ones it held.
         let credentials = if self

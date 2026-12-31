@@ -134,8 +134,8 @@ impl MediaSemanticState {
     /// The queue row's derivation, per provider: Emby keeps the music rule,
     /// a feed entry keeps its local progress, Audiobookshelf keeps the
     /// finished rule, and a Twitch stream carries no resume fact, so its row
-    /// is `Ordinary`. Neither does a Subsonic track: it keeps no position, and
-    /// a music track never paints progress.
+    /// is `Ordinary`. Neither does a Subsonic track nor a Filesystem track:
+    /// both keep no position, and a music track never paints progress.
     #[must_use]
     pub fn from_queue_item(item: &QueueItem) -> Self {
         match item {
@@ -146,7 +146,9 @@ impl MediaSemanticState {
                 item.playback_position_ticks(),
                 item.runtime_ticks(),
             ),
-            QueueItem::Twitch(_) | QueueItem::Subsonic(_) => Self::Ordinary,
+            QueueItem::Twitch(_) | QueueItem::Subsonic(_) | QueueItem::Filesystem(_) => {
+                Self::Ordinary
+            }
         }
     }
 }

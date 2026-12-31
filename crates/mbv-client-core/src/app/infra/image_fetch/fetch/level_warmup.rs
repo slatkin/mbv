@@ -325,6 +325,7 @@ impl App {
                 generation,
                 artists,
                 track_counts: Vec::new(),
+                covers: Vec::new(),
             }));
         });
     }

@@ -543,8 +543,11 @@ fn menu_target(
                 )),
                 QueueItem::Feed(entry) => Some(GuiLibraryMenuTarget::Feed(entry)),
                 // A track's Home menu target arrives with the Subsonic Music
-                // library (task 9.1), so it names nothing until then.
-                QueueItem::Twitch(_) | QueueItem::Subsonic(_) => None,
+                // library (task 9.1), so it names nothing until then. A
+                // Filesystem item reaches no Home row until the Home fetch
+                // dispatch answers one (`add-filesystem-service` task 8.2), so
+                // it names nothing either.
+                QueueItem::Twitch(_) | QueueItem::Subsonic(_) | QueueItem::Filesystem(_) => None,
             }
         }
         GuiLibraryMenuRow::Search(key) => self::search::search_menu_target(app, gui, key),

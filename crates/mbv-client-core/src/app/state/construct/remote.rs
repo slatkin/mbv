@@ -2,7 +2,7 @@ use super::{App, detached_socket_rx};
 use crate::app::state::bootstrap::{LocalDaemonBootstrap, bootstrap_legacy_queue};
 use crate::app::state::queue_view::QueueView;
 use crate::app::state::service_runtime::{
-    AudiobookshelfRuntime, EmbyRuntime, OpdsRuntime, SubsonicRuntime,
+    AudiobookshelfRuntime, EmbyRuntime, FilesystemRuntime, OpdsRuntime, SubsonicRuntime,
 };
 use crate::app::{AppInit, bootstrap_unified_queue};
 use mbv_ctrl::player::PlayerEvent;
@@ -78,6 +78,7 @@ struct RemoteServices {
     audiobookshelf_runtime: AudiobookshelfRuntime,
     subsonic_runtime: SubsonicRuntime,
     opds_runtime: OpdsRuntime,
+    filesystem_runtime: FilesystemRuntime,
     startup: StartupPlan,
 }
 
@@ -107,11 +108,18 @@ fn remote_services(
     let subsonic_runtime =
         SubsonicRuntime::with_credential(subsonic_configured, subsonic_credential_present);
     let opds_runtime = OpdsRuntime::with_credential(opds_configured, opds_credential_present);
+    // The Filesystem Service has no setup to validate and no credential: its
+    // folders are its setup, and the launch reads them after the first frame.
+    let filesystem_runtime = FilesystemRuntime::new(
+        app_config.filesystem.folders.clone(),
+        app_config.service_enabled(mbv_config::Service::Filesystem),
+    );
     RemoteServices {
         emby_runtime,
         audiobookshelf_runtime,
         subsonic_runtime,
         opds_runtime,
+        filesystem_runtime,
         startup: StartupPlan {
             audiobookshelf: audiobookshelf_configured && audiobookshelf_credential_present,
             subsonic: subsonic_configured && subsonic_credential_present,
@@ -244,6 +252,7 @@ impl App {
             audiobookshelf_runtime: services.audiobookshelf_runtime,
             subsonic_runtime: services.subsonic_runtime,
             opds_runtime: services.opds_runtime,
+            filesystem_runtime: services.filesystem_runtime,
             snapcast_runtime: crate::app::state::service_runtime::SnapcastRuntime::new(
                 snapcast_configured,
             ),

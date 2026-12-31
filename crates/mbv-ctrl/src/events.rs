@@ -54,6 +54,27 @@ pub enum CtrlEvent {
         reason: SnapclientSetupRejection,
     },
 
+    // ── Filesystem share answers (require `filesystem-share`) ──────────
+    /// The Owner shared every track of `CtrlCmd::ShareFilesystemTracks`, in
+    /// request order. Each `FilesystemShare` carries the URL a peer fetches the
+    /// track from, and its `Debug` form redacts the token, so no log line
+    /// carries one (design D7, D8).
+    #[serde(rename = "FilesystemTracksShared")]
+    FilesystemTracksShared {
+        op: u64,
+        shares: Vec<mbv_queue::FilesystemShare>,
+    },
+    /// The Owner refused one track of the share request, so it kept no token of
+    /// any track of it (design D8): the answer names the track and the rule it
+    /// breaks. Sent instead of `FilesystemTracksShared`.
+    #[serde(rename = "FilesystemShareRejected")]
+    FilesystemShareRejected {
+        op: u64,
+        library: String,
+        path: String,
+        reason: FilesystemShareRejection,
+    },
+
     /// The Owner accepted an Owner action (`CtrlCmd::RunOwnerAction`).
     #[serde(rename = "OwnerActionAccepted")]
     OwnerActionAccepted,
@@ -277,6 +298,28 @@ pub enum SnapclientSetupRejection {
     /// Snapclient keeps its current setting.
     #[serde(rename = "StorageUnavailable")]
     StorageUnavailable,
+}
+
+/// Why the Owner refused a Filesystem track of a share request (design D8).
+/// Every wire tag is pinned with `serde(rename)` so a Rust-side rename cannot
+/// move the wire.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub enum FilesystemShareRejection {
+    /// The Filesystem Service is disabled on the Owner.
+    #[serde(rename = "ServiceDisabled")]
+    ServiceDisabled,
+    /// The track's library is not one of the Owner's current folders.
+    #[serde(rename = "LibraryNotAdded")]
+    LibraryNotAdded,
+    /// The track's path resolves outside its library folder, or to no file.
+    #[serde(rename = "OutsideLibrary")]
+    OutsideLibrary,
+    /// The track is not a regular file that the Owner reads as audio.
+    #[serde(rename = "NotAudioFile")]
+    NotAudioFile,
+    /// The track cannot be opened for reading.
+    #[serde(rename = "Unreadable")]
+    Unreadable,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]

@@ -68,6 +68,13 @@ impl App {
             FindInLibraryRequest::Feed { feed_url, guid } => {
                 self.resolve_feed_find(feed_url, Some(guid));
             }
+            FindInLibraryRequest::Filesystem {
+                origin,
+                library,
+                path,
+            } => {
+                self.resolve_filesystem_find(&origin, &library, &path);
+            }
         }
     }
 
@@ -131,6 +138,68 @@ impl App {
             album_id,
             track_id,
         });
+    }
+
+    /// Resolve a Filesystem track find (change `add-filesystem-service`, task
+    /// 8.7, design D4): the item's own folder, its path relative to that
+    /// folder, and the folder's shape name the group and the album the Client
+    /// lands on. A track another machine holds, and one whose folder is no
+    /// longer added or readable, is the library-error path.
+    fn resolve_filesystem_find(&mut self, origin: &str, library: &str, path: &str) {
+        if origin != crate::app::music::filesystem::this_machine() {
+            self.fail_find("The file of this track is on another machine");
+            return;
+        }
+        let Some(folder_index) = self.filesystem_music_folder_index_of(library) else {
+            self.fail_find("The folder that holds this item is no longer listed");
+            return;
+        };
+        let Some((group_id, album_id)) = self.filesystem_album_of(library, path) else {
+            self.fail_find("The album of this item is no longer in its folder");
+            return;
+        };
+        self.pending_library_find = Some(LibraryFindTarget::Music {
+            service: ServiceKind::Filesystem,
+            lib_idx: folder_index,
+            group_id,
+            artist_id: None,
+            artist_name: None,
+            album_id: Some(album_id),
+            track_id: Some(library_path(library, &components_of(path))),
+        });
+    }
+
+    /// The group and album a Filesystem track's relative `path` names (design
+    /// D4): the first component is the group when the folder's shape has a
+    /// group level, and the album is the folder that holds the track, or that
+    /// folder's parent for a disc sub-folder. Both are the absolute paths the
+    /// Music rows carry, so the folder's own components lead the path's.
+    fn filesystem_album_of(&self, library: &str, path: &str) -> Option<(Option<String>, String)> {
+        let components = components_of(path);
+        let depth = if self.filesystem_album_only_for(library) {
+            1
+        } else {
+            2
+        };
+        // The last component is the file, so the path holds one folder for
+        // each level the shape reads of it.
+        if components.len().checked_sub(1)? < depth {
+            return None;
+        }
+        let group = (depth == 2).then(|| library_path(library, &components[..1]));
+        Some((group, library_path(library, &components[..depth])))
+    }
+
+    /// The album folder a Filesystem track's library-relative `path` names
+    /// (change `add-filesystem-service`, design D4): the path the album's Music
+    /// key, its cover, and its track count are stored under, so a reader that
+    /// holds only a queue item resolves the same folder a Find landing does —
+    /// the folder that holds the track, or that folder's parent for a disc
+    /// sub-folder, at the depth the folder shape reads of it.
+    #[must_use]
+    pub fn filesystem_album_folder(&self, library: &str, path: &str) -> Option<String> {
+        self.filesystem_album_of(library, path)
+            .map(|(_, album)| album)
     }
 
     /// Resolve an Audiobookshelf book find. A named `library_id` (a Global
@@ -451,4 +520,21 @@ fn top_folder_inside_library(
         inside.last()
     }?;
     (exclude_id != Some(candidate.id.as_str())).then(|| candidate.id.clone())
+}
+
+/// The `/`-separated components of a Filesystem item's path, which is relative
+/// to its library folder (change `add-filesystem-service`, design D5).
+fn components_of(path: &str) -> Vec<&str> {
+    path.split('/').filter(|part| !part.is_empty()).collect()
+}
+
+/// `parts` joined onto the library folder, the absolute text a Filesystem Music
+/// row is identified by (change `add-filesystem-service`, design D1).
+fn library_path(library: &str, parts: &[&str]) -> String {
+    let mut joined = library.trim_end_matches('/').to_owned();
+    for part in parts {
+        joined.push('/');
+        joined.push_str(part);
+    }
+    joined
 }

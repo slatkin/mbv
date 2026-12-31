@@ -76,6 +76,7 @@ impl DaemonLoop {
                     merged_tx: &self.merged_tx,
                     audiobookshelf: self.audiobookshelf_runtime.as_ref(),
                     subsonic: self.subsonic_runtime.as_ref(),
+                    filesystem_share: self.filesystem_share.as_mut(),
                 },
                 observed_request_id,
                 resolved_slot_id,

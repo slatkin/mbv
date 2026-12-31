@@ -14,9 +14,10 @@ mod items;
 #[doc(inline)]
 pub use items::{
     AudiobookshelfBookQueueItem, AudiobookshelfItem, AudiobookshelfQueueItem, FeedEntry,
-    MpvUrlSource, PlaybackTitlePart, PlaybackTitlePartRole, PlaybackTitleParts, QueueItem,
-    QueueItemContentId, QueueItemKind, SubsonicQueueItem,
+    FilesystemQueueItem, FilesystemShare, MpvUrlSource, PlaybackTitlePart, PlaybackTitlePartRole,
+    PlaybackTitleParts, QueueItem, QueueItemContentId, QueueItemKind, SubsonicQueueItem,
 };
+mod filesystem;
 mod subsonic;
 mod twitch;
 #[doc(inline)]

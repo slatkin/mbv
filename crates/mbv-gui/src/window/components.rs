@@ -38,6 +38,7 @@ pub mod queue_target_control;
 pub mod reader;
 pub mod row_hover_actions;
 pub mod settings_feeds;
+pub mod settings_filesystem;
 pub mod settings_keys;
 pub mod settings_library;
 pub mod settings_output_priority;
