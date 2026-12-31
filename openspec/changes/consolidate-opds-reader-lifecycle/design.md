@@ -248,7 +248,7 @@ Alternative rejected: repair the reseed effect with a signal. It would still lea
 | `unify-tick-drains-gate-sections` | It gates `Section::Reader`. After this change the section has two sources: `opds_library.reading` and `config.reader`. The first changes when a Read lands, when a settle is applied, on Close, and on `OpdsLibraryState::clear`. The machine steps on every batch and reads the held section, so a batch without the reader section is safe. A Sync that sends the same reading again gives `Keep`. |
 | `remove-gui-bridge-mirrors` | It can remove `GuiReaderBook`. This change edits only `GuiReaderFrame::read` and the command ids. |
 | `gui-settings-window` | Settings moves to its own window and then covers no panel. The implementation that lands second removes Settings from `superseded(&Sections)`, which is the only site. |
-| `collapse-service-setup-lifecycle`, `close-music-model-seam` | No shared code. |
+| `close-music-model-seam` | No shared code. |
 
 ### D12: Test ownership
 

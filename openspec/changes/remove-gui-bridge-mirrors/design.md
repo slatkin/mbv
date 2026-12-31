@@ -10,8 +10,9 @@ See `proposal.md` for the motivation. The facts that shape the approach:
   goes.
 - `GuiSnapcastCommand` and `GuiReaderCommand` already cross `CoreLink` with no bridge type. This change
   uses that pattern for the other three commands.
-- `gui_core/gui_settings/projection.rs` has 792 lines, and the limit is 800. It must split before it
-  takes a field.
+- `gui_core/gui_settings/projection.rs` has 684 lines, and the limit is 800. Splitting the Service
+  types and builders to `projection/services.rs` first keeps it well below the limit as `SavedSetup`,
+  `enabled`, and `Default` move in.
 - `mbv-ui-model` already depends on `mbv-config`, so `ConfirmAction` can name `mbv_config::Service`.
 - `set_service_enabled` (`dispatch/session/service_enable.rs`) already matches on
   `mbv_config::Service` with no wildcard. The other Service paths follow it.
@@ -76,6 +77,8 @@ type can print one.
 
 - `GuiSettingsSetupProjection` gains `enabled`, and `saved_setup: SavedSetup` replaces its
   `configured` and `credential_present` flags. `SavedSetup` moves with its methods.
+- `GuiSettingsFolderProjection` gains `state_label(&self)` and replaces `GuiSettingsFolder` in
+  `bridge/frame/settings/filesystem.rs`.
 - `GuiSettingsKosyncProjection` gains `wire()`.
 - The setup and Snapcast projections gain the `Default` values that the bridge types have. The default
   `GuiSettingsSetupProjection` has `enabled: true`, as today.
@@ -104,15 +107,15 @@ with the same body.
 | `GuiSetupService` (bridge), `SetupCard` (window) | Deleted; the `gui_core` type replaces them |
 | `GuiSetupService` (gui_core) | Kept: the Services that have a setup form |
 | `SettingsForm` (window) | Two variants: `Setup(GuiSetupService)` and `Feed` |
-| `SetupService` (client-core) | Not touched: `collapse-service-setup-lifecycle` owns it |
+| `SetupService` (client-core) | Kept: the five Remote Services on the shared setup lifecycle (`collapse-service-setup-lifecycle`, already merged) |
 | `mbv_queue::ServiceKind` | Kept: the Services whose items play and hold a credential |
 | `SearchService` | Kept: the Services that a search asks |
 | `mbv_net::HttpService` | Kept: the HTTP policy |
 | `ServiceMark`, `GuiServiceMarkFrame` | Kept: a painted mark, not an identity |
 | `ServiceRequest` (ui-msg) | Not touched: a message set of the client tick, which the GUI ignores |
 
-`GuiSetupService` stays because Feeds has no setup form, and Filesystem will have none. With `Service`
-in `SetupSave`, each form function would need an arm that cannot run. `GuiSetupService::service()`
+`GuiSetupService` stays because Feeds and Filesystem have no setup form. With `Service`
+in `SetupSave`, each form function would need arms that cannot run. `GuiSetupService::service()`
 gives the identity, and entry ids use `service().key()`. The keys equal the texts that `SetupCard::wire`
 and `service_entry_name` give today.
 
@@ -129,53 +132,49 @@ Remove -> GuiSettingsCommand::RemoveService { service }
 
 - The prompt text comes from `Service::name()` and one phrase for what goes. OPDS keeps its longer
   phrase ("Service-owned setup, cached books, and reading progress"), and the others share one.
-- Feeds has no setup to remove, so its arm in both functions is a documented no-op. The window cannot
-  ask for it, because the footer belongs to a `GuiSetupService`.
+- Feeds and Filesystem have no setup removal confirmation, so their arms in both functions are
+  documented no-ops. The window cannot ask for them, because the footer belongs to a
+  `GuiSetupService`.
 - The five `remove_*_confirmed` functions stay as they are. Their work differs.
 
 `GuiSettingsCommand::{ServiceAction, Snapcast, RemoveOpds}` go.
 
 ### D7. The unused Service actions go
 
-After D6, no removal needs `ServiceActionIntent`. Its other variants have no sender in the window:
+After D6, no removal needs `ServiceActionIntent`. Its remaining two variants have no sender in the
+window (`collapse-service-setup-lifecycle` already removed the five open/test form variants and
+`test_audiobookshelf_connection`):
 
 - `ManageFeeds` only raises an overlay that the GUI drops. `App::handle_settings_activate` raises the
   same overlay for the `ManageFeeds` row by its own path, and that path does not change.
 - `RetryEmby` runs `retry_emby`, which only two core tests reach. No spec names a Retry. The Enable
   toggle and Save both start Emby again. `retry_emby` and its two tests go.
-- The five variants that open or test a core form belong to `collapse-service-setup-lifecycle`. If they
-  are still there, they go with the enum. `test_audiobookshelf_connection` then has no caller, and that
-  change deletes it with its channel and its spec text.
 
 ### D8. State and setup reads take a `Service`
 
 - `App::service_state(Service) -> ServiceState` replaces `emby_service_state`,
-  `audiobookshelf_service_state`, `subsonic_service_state`, `opds_service_state`, `snapcast_state`,
-  `service_state_label`, and the GUI's `snapcast_state_label`. A caller that paints uses
-  `ServiceState::label()`. Feeds has no runtime state, so it answers Ready or Disabled from its flag, as
-  its label does today.
-- `App::setup_committed(Service)` replaces the four `*_setup_committed` reads. Feeds and Snapcast answer
-  the empty value, because they hold no server and credential record of that shape. Snapcast keeps
-  `snapcast_service_read` and `snapcast_committed_setup_fields`.
-- `App::setup_saved_count(Service)` replaces the five counts. Feeds answers 0.
-- The four `SetupFormDraft` reads become one read of the attempt's facts (busy, running, refusal), which
-  is all that the projection uses. `*_setup_form_present` for Emby, Audiobookshelf, Subsonic, and OPDS
-  has no caller and goes.
+  `audiobookshelf_service_state`, `subsonic_service_state`, `filesystem_service_state`,
+  `opds_service_state`, `snapcast_state`, `service_state_label`, and the GUI's
+  `snapcast_state_label`. A caller that paints uses `ServiceState::label()`. Feeds has no runtime
+  state, so it answers Ready or Disabled from its flag, as its label does today.
+- `App::setup_committed(Service)` replaces the four `*_setup_committed` reads. Filesystem, Feeds,
+  and Snapcast answer the empty value, because they hold no server and credential record of that
+  shape. Snapcast keeps `snapcast_service_read` and `snapcast_committed_setup_fields`.
+- The per-Service attempt, refusal, and saved-count reads are already unified in
+  `App::setup_status(SetupService)` (from `collapse-service-setup-lifecycle`), which stays as is.
 
 Each function is one match with no wildcard, over the storage as it is now. This change moves no
 storage.
 
 ### D9. Order with the other changes
 
-The change works before or after each sibling. The recommended order is after
-`collapse-service-setup-lifecycle`, because that change deletes some code that this one would convert.
+`collapse-service-setup-lifecycle` and `add-filesystem-service` are already merged on `main`. This
+change works before or after the remaining open siblings:
 
 | Sibling | Shared code | If the sibling is first |
 | --- | --- | --- |
-| `collapse-service-setup-lifecycle` | the setup reads, five `ServiceActionIntent` variants | Use its attempt read keyed by Service. Skip the part of tasks 4.3 and 5.3 that it did |
 | `colocate-service-runtimes` | the fields that `service_state` reads | Use the new field paths |
 | `unify-tick-drains-gate-sections` | one line in `bridge/frame/snapcast.rs` that names `snapcast_state_label` | The line may be gone |
-| `add-filesystem-service` | `Service`, the Settings pages | Add its arms to the new matches |
 
 If this change is first, the sibling edits the one match in place of the separate functions.
 

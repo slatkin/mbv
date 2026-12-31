@@ -7,11 +7,12 @@ a path starts with `crates/`. This is the state of the code now:
 
 | Service | `*Runtime` | Direct `App` fields | `ServiceSetup` | Closures on `App` |
 | --- | --- | --- | --- | --- |
-| Emby | alias of `SetupGate` | 36 | 7 | `emby_setup_test` |
-| Audiobookshelf | alias of `SetupGate` | 7 | 9 | `audiobookshelf_setup_test` |
-| Subsonic | `gate`, `folders` | `subsonic_music` | 6 | 4 |
-| OPDS | `gate`, `kosync`, `worker` | `opds_catalog`, `opds_library` | 6 | 2 |
-| Snapcast | `gate`, worker and server state | none | 4 | 3 |
+| Emby | alias of `SetupGate` | 36 | 4 (`startup_rx`, `startup_request`, `account_name_rx`, `emby` slot) | `emby_setup_test` |
+| Audiobookshelf | alias of `SetupGate` | 7 | 5 (`startup_rx`, `startup_request`, `catalog_rx`, `mark_rx`, `audiobookshelf` slot) | `audiobookshelf_setup_test` |
+| Subsonic | `gate`, `folders` | `subsonic_music` | 3 (`startup_rx`, `startup_request`, `subsonic` slot) | 4 |
+| Filesystem | `gate`, `folders` | `filesystem_music` | 1 (`filesystem_folder_rx`) | 2 (`filesystem_setup_signal`, `filesystem_folder_read`) |
+| OPDS | `gate`, `kosync`, `worker` | `opds_catalog`, `opds_library` | 3 (`startup_rx`, `startup_request`, `opds` slot) | 2 |
+| Snapcast | `gate`, worker and server state | none | 1 (`snapcast` slot) | 3 |
 
 Constraints:
 
@@ -41,48 +42,60 @@ Constraints:
 
 ### D1. Module layout
 
-`state/services.rs` declares the modules and holds what more than one Service uses:
-`StartupRequest`. Its module doc states the rule: all state that one Service owns goes in that
-Service's module, and `App` holds one field for it.
+`state/services.rs` declares the modules and holds (or re-exports from `setup_slot.rs`) what more
+than one Service uses: `StartupRequest`, `Worker<T>`, `WorkerAnswer<T>`, `take_answer`,
+`SetupService`, `SetupAttempt`, `SetupStatus`, `SetupFacts`, `SetupSlot<C, E>`,
+`RunningAttempt<C, E>`, and `SetupCompletion<C, E>`. Its module doc states the rule: all state that
+one Service owns goes in that Service's module, and `App` holds one field for it.
 
 ```text
 state/services.rs
-state/services/setup_gate.rs       SetupGate<T>, initial_service_state, startup_disconnect_state
+state/services/setup_gate.rs       SetupGate<T>, AttemptGate, initial_service_state, startup_disconnect_state
+state/services/setup_slot.rs       Worker<T>, WorkerAnswer<T>, take_answer, SetupService, SetupAttempt, SetupStatus, SetupFacts, SetupSlot, RunningAttempt, SetupCompletion
 state/services/emby.rs             EmbyService, plus emby/ for its cache types (D3)
 state/services/audiobookshelf.rs   AudiobookshelfService
 state/services/subsonic.rs         SubsonicService
 state/services/subsonic/music_cache.rs   from state/app_struct/subsonic_music.rs
+state/services/filesystem.rs       FilesystemService, FolderStatus, filesystem_state, FilesystemAdapters
+state/services/filesystem/music.rs       from state/app_struct/filesystem_music.rs (plus FilesystemMusicReads)
 state/services/opds.rs             OpdsService, OpdsConnection
 state/services/opds/catalog.rs     from state/opds_catalog.rs
 state/services/opds/library.rs     from state/opds_library.rs
 state/services/snapcast.rs         SnapcastService
 ```
 
-The `App` fields are `emby`, `audiobookshelf`, `subsonic`, `opds`, and `snapcast`. Each Service type
-has these parts, when the Service needs them:
+The `App` fields are `emby`, `audiobookshelf`, `subsonic`, `filesystem`, `opds`, and `snapcast`.
+Each Service type has these parts, when the Service needs them:
 
 - `gate: SetupGate<T>`
-- `setup: <Service>SetupSlots`, the fields from `ServiceSetup`
+- `setup: <Service>SetupSlots` (for the five Remote Services: its startup worker/request slots plus
+  its typed `SetupSlot<C, E>` from `ServiceSetup`)
 - `adapters: <Service>Adapters` (D4)
 - its caches, its worker handles, and its socket
 
 Rename rule: a moved field loses its Service prefix and keeps the rest of its name.
-`audiobookshelf_browse` becomes `audiobookshelf.browse`, `opds_library` becomes `opds.library`, and
-`setup.subsonic_setup_rx` becomes `subsonic.setup.setup_rx`. D3 lists the Emby names.
+`audiobookshelf_browse` becomes `audiobookshelf.browse`, `opds_library` becomes `opds.library`,
+`filesystem_music` becomes `filesystem.music`, and `setup.subsonic_startup_rx` becomes
+`subsonic.setup.startup_rx`. D3 lists the Emby names.
 
 Two Audiobookshelf slots are not setup slots. `audiobookshelf_catalog_rx` and
-`audiobookshelf_mark_rx` become `audiobookshelf.catalog_rx` and `audiobookshelf.mark_rx`.
+`audiobookshelf_mark_rx` become `audiobookshelf.catalog_rx` and `audiobookshelf.mark_rx`. Similarly,
+`setup.filesystem_folder_rx` becomes `filesystem.folder_rx` (Filesystem has no setup form or
+`SetupSlot`).
 
-Alternative considered: a generic `SetupSlots<Form, Completion, ..>`. The slot shape belongs to
-`collapse-service-setup-lifecycle`, so this change moves the slots as it finds them.
+In `dispatch/session/setup_lifecycle.rs`, `setup_gate`, `setup_facts`, `setup_facts_mut`, and
+`setup_attempt` match on `SetupService` over the five Remote Service fields on `App`, and
+`begin_setup_save`, `begin_setup_test`, and `drain_setup` take
+`slot: fn(&mut App) -> &mut SetupSlot<C, E>` in place of `fn(&mut ServiceSetup) -> ...`.
 
 ### D2. One gate, no forwarding methods
 
-`SubsonicRuntime`, `OpdsRuntime`, and `SnapcastRuntime` repeat the gate's methods. All of the repeats
-are deleted, and callers write `self.subsonic.gate.accepts(generation)`. The aliases `EmbyRuntime`
-and `AudiobookshelfRuntime` are deleted too, so all five Services read the same.
+`SubsonicRuntime`, `FilesystemRuntime`, `OpdsRuntime`, and `SnapcastRuntime` repeat the gate's
+methods. All of the repeats are deleted, and callers write `self.subsonic.gate.accepts(generation)`
+(and `self.filesystem.gate.accepts(generation)`). The aliases `EmbyRuntime` and
+`AudiobookshelfRuntime` are deleted too, so all six Services read the same.
 
-Three methods did more than forward. They are handled as follows:
+Methods that do more than forward stay on their Service type:
 
 - **OPDS.** `OpdsRuntime` keeps `kosync` beside the gate, and three methods exist to keep the two in
   step. The gate now commits the whole `OpdsConnection { client, kosync }`, so the KOSync answer
@@ -91,6 +104,8 @@ Three methods did more than forward. They are handled as follows:
   `cancel_setup` also resets `kosync` today, but its one production caller, `replace_opds_setup`,
   drops the client in the next step.
 - **Subsonic.** `SubsonicService::remove_setup` stays. It clears `folders` and then calls the gate.
+- **Filesystem.** `FilesystemService::{begin_read, apply_read, stop}` stay; each updates `folders`
+  and computes `filesystem_state` beside moving the gate generation.
 - **Snapcast.** `SnapcastService::remove_setup` stays. It stops the worker and then calls the gate.
 
 The doc comment on the Subsonic and Snapcast `gate` fields says that a removal goes through the
@@ -141,6 +156,7 @@ An adapter is a boxed closure that a Service calls to leave the process. Each Se
 | Emby | `test_setup`; new `open_connection` |
 | Audiobookshelf | `test_setup`; new `signal_owner`, `open_socket`, `load_catalog` |
 | Subsonic | `signal_owner`, `validate_setup`, `test_setup`, `load_folders` |
+| Filesystem | `signal_owner`, `read_folders` (plus `FilesystemMusicReads::nothing()` for detached music reads) |
 | OPDS | `validate_setup`, `test_setup`, `worker` |
 | Snapcast | `signal_owner`, `validate_setup`, `test_setup`; new `start_worker` |
 
@@ -160,16 +176,16 @@ The new adapters replace the backdoors:
 What a detached closure answers matters, because a closed channel reads as a stopped worker:
 
 - `validate_setup` and `test_setup` return a receiver whose sender is dropped, as the stub does now.
-- `load_folders` and `load_catalog` answer at once with an empty list, under the generation they
-  got. A dropped sender here would move a Ready Service to Unavailable at the next drain.
+- `load_folders`, `load_catalog`, and `read_folders` answer at once with an empty list, under the
+  generation they got. A dropped sender here would move a Ready Service to Unavailable at the next
+  drain.
 - `signal_owner` returns `Ok(())`. `open_socket` returns a sender and starts no thread.
 - The OPDS `worker` stays `spawn_opds_job`, as the stub has now.
   `answer_opds_requests_inline_for_test` replaces it where a test needs the answer.
 
 The Emby and Audiobookshelf submit paths still call `start_setup`, `start_saved_credential_setup`,
-and `start_audiobookshelf_setup` directly. Those calls are part of the setup attempt, which
-`collapse-service-setup-lifecycle` owns. If that change adds an adapter for them, it belongs in the
-Service's `adapters`.
+and `start_audiobookshelf_setup` directly. If a future change adds an adapter for them, it belongs
+in the Service's `adapters`.
 
 Alternative considered: a trait for each Service with a live and a fake type. The boxed closure is the
 pattern in the code now, a test replaces one call without a full fake, and a trait would add a type
@@ -181,18 +197,22 @@ Each Service type has `from_config(&Config) -> Self`. It reads the saved setup a
 credential is stored, builds the gate, sets `adapters` to `live()`, and arms its own
 `setup.startup_request` under the gate's first generation. `EmbyService::from_config` also takes
 `Option<Arc<Mutex<EmbyClient>>>` and copies `music_levels` and `hidden_libraries`.
+`FilesystemService::from_config` initializes `FilesystemMusic::new(FilesystemMusicReads::disk())`,
+reads `config.filesystem.folders` and `config.service_enabled(Service::Filesystem)`, and arms no
+startup request (its launch folder read starts after the first frame, as today).
 
 The conditions stay the same:
 
 - Emby arms a request when a setup is saved and there is no client. It does not look at the
   credential, so its worker reports the missing one.
 - Audiobookshelf, Subsonic, and OPDS arm a request when the setup and the credential are both there.
-- Snapcast arms nothing. `start_configured_snapcast_worker` reads the saved setup.
+- Filesystem and Snapcast arm nothing. `start_configured_snapcast_worker` reads the saved setup, and
+  the Filesystem launch read runs after the first frame.
 
-`App::build` calls the five constructors after it installs the test state directory guard. Thus a
+`App::build` calls the six constructors after it installs the test state directory guard. Thus a
 test construction never looks for a credential in the real state directory.
 
-`AppInit` loses the five runtimes, `ws_rx`, `ws_send_tx`, the three Audiobookshelf socket fields,
+`AppInit` loses the six runtimes, `ws_rx`, `ws_send_tx`, the three Audiobookshelf socket fields,
 `hidden_libraries`, and `music_levels`. It gains `emby_client`. In `construct/remote.rs`,
 `StartupPlan`, `RemoteServices`, `remote_services`, and `initialize_service_startup` are deleted. The
 call to `open_services_settings` stays where it is, after the auto-reconnect.
@@ -228,33 +248,25 @@ transaction in `emby_admin.rs` changes only its key.
 
 `impl From<ServiceKind> for Service` is in `mbv-config`, for the one production caller that holds a
 `ServiceKind` value: `with_secret` in `queue_credentials.rs`. Every other caller names the `Service`.
-Feeds and Snapcast have no credential, so nothing saves one and a load gives `None`. No check guards
-this.
+Filesystem, Feeds, and Snapcast have no credential, so nothing saves one and a load gives `None`. No
+check guards this.
 
 `ServiceKind::secret_name` becomes `ServiceKind::key`. The GUI saves these values in `[library_icons]`
-keys, so the values do not change.
+keys, so the four values do not change.
 
 ### D7. Order with the sibling changes
 
-Recommended order: `collapse-service-setup-lifecycle`, then this change, then the others.
+`collapse-service-setup-lifecycle` and `add-filesystem-service` are already merged on `main`.
 
-- **`collapse-service-setup-lifecycle` first.** It deletes slots and closures that this change would
-  otherwise move. If this change lands first instead, nothing here is wrong: that change then edits
-  the slots in the Service modules.
-- **The setup lifecycle keyed by Service still works.** That change reaches one slot for each Service
-  through its key. When the slots move into the Service modules, that lookup becomes one exhaustive
-  `match` over the five `App` fields, with no wildcard arm. It is a lookup of a slot type that the
-  Services share, not a Service trait.
-- **A task names what it moves by owner, not by a fixed list.** "The Subsonic slots" means each
-  Subsonic slot that `ServiceSetup` has when the task starts. A slot that the first change already
-  deleted needs no work.
-- **The other siblings have no code dependency on this change.** They do edit the same lines, so the
-  change that lands second rebases. `opds_library.rs` moves as a whole file here, so git follows the
-  edits of `consolidate-opds-reader-lifecycle` across the rename.
-- **`add-filesystem-service` after this change.** It then adds `state/services/filesystem.rs`,
-  `App.filesystem`, and one `from_config` call. It adds one arm to `secret_field` and one to
-  `From<ServiceKind>`, and the compiler finds both. Its text says `filesystem_runtime`; that name
-  becomes `App.filesystem` at apply time.
+- **The setup lifecycle keyed by `SetupService` stays intact.** In `dispatch/session/setup_lifecycle.rs`,
+  the slot and gate lookups become exhaustive matches over the five Remote Service `App` fields,
+  with no wildcard arm, and `begin_setup_save`, `begin_setup_test`, and `drain_setup` take
+  `fn(&mut App) -> &mut SetupSlot<C, E>`. It is a lookup of a shared slot type, not a Service trait.
+- **The open siblings (`close-music-model-seam`, `consolidate-opds-reader-lifecycle`,
+  `remove-gui-bridge-mirrors`, `unify-tick-drains-gate-sections`) have no code dependency on this
+  change.** They edit some of the same lines, so the change that lands second rebases.
+  `opds_library.rs` moves as a whole file here, so git follows the edits of
+  `consolidate-opds-reader-lifecycle` across the rename.
 
 ### D8. Caches that a replacement does not clear
 
