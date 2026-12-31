@@ -15,7 +15,7 @@ use mbv_ui_model::ui_util::{SUBTITLE_MODES, lang_cycle};
 
 use crate::gui_core::GuiCore;
 use mbv_client_core::forms::FormRefusal;
-use mbv_client_core::state::shell_reads::SetupFormDraft;
+use mbv_client_core::state::shell_reads::{SetupAttempt, SetupFormDraft, SetupService};
 use mbv_core::service_runtime::ServiceState;
 
 use super::GuiSettingsState;
@@ -198,6 +198,17 @@ fn setup_attempt(busy: bool, running: bool) -> GuiSetupAttempt {
         GuiSetupAttempt::Testing
     } else {
         GuiSetupAttempt::Idle
+    }
+}
+
+/// Maps the core's setup attempt to the GUI's attempt until `GuiSetupAttempt`
+/// is removed (change `collapse-service-setup-lifecycle`, row 7.2).
+#[must_use]
+fn gui_setup_attempt(attempt: SetupAttempt) -> GuiSetupAttempt {
+    match attempt {
+        SetupAttempt::Idle => GuiSetupAttempt::Idle,
+        SetupAttempt::Saving => GuiSetupAttempt::Saving,
+        SetupAttempt::Testing => GuiSetupAttempt::Testing,
     }
 }
 
@@ -578,14 +589,15 @@ impl GuiCore {
     #[must_use]
     pub fn gui_settings_subsonic_setup(&self) -> GuiSettingsSetupProjection {
         let committed = self.app.subsonic_setup_committed();
-        let base = GuiSettingsSetupProjection {
+        let status = self.app.setup_status(SetupService::Subsonic);
+        GuiSettingsSetupProjection {
             committed_server_url: committed.server_url,
             committed_username: committed.username,
             configured: committed.configured,
             credential_present: committed.credential_present,
-            saved: self.app.subsonic_setup_saved_count(),
-            attempt: GuiSetupAttempt::Idle,
-            refusal: None,
+            saved: status.saved,
+            attempt: gui_setup_attempt(status.attempt),
+            refusal: status.refusal,
             // The committed layout, in the form's own grammar: the pick shows
             // the shape in force until the user picks another (change
             // `unify-service-setup-lifecycle`, design D9).
@@ -595,19 +607,6 @@ impl GuiCore {
                     mbv_client_core::forms::layout_for_levels(&config.subsonic_music.levels)
                 })
                 .to_owned(),
-        };
-        match self.app.subsonic_setup_draft() {
-            Some(SetupFormDraft::Subsonic {
-                busy,
-                running,
-                refusal,
-                ..
-            }) => GuiSettingsSetupProjection {
-                attempt: setup_attempt(busy, running.is_some()),
-                refusal,
-                ..base
-            },
-            _ => base,
         }
     }
 
