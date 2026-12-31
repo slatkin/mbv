@@ -22,8 +22,8 @@ Each task names its design decision. The paths `gui_library/` and `app/` are sho
 
 ## 4. The Subsonic lookups (D6)
 
-- [ ] 4.1 Create `app/music/subsonic.rs` and move the lookups that D6 names into it, with the same names and visibility. Do not move `SubsonicMusicCache` or a field of `App`. If `colocate-service-runtimes` is already merged, use its field path. Verify: `make checks` passes.
-- [ ] 4.2 Delete `subsonic_folder_index`, and use `subsonic_folder_index_of` in `app/dispatch/library/browse/find.rs` and `gui_library/item_menu/search.rs`. Verify: `make checks` passes, `rg "subsonic_folder_index\b" crates` has no result, and `make test` passes for `mbv-client-core` and `mbv-gui`.
+- [x] 4.1 Create `app/music/subsonic.rs` and move the lookups that D6 names into it, with the same names and visibility. Do not move `SubsonicMusicCache` or a field of `App`. If `colocate-service-runtimes` is already merged, use its field path. Verify: `make checks` passes.
+- [x] 4.2 Delete `subsonic_folder_index`, and use `subsonic_folder_index_of` in `app/dispatch/library/browse/find.rs` and `gui_library/item_menu/search.rs`. Verify: `make checks` passes, `rg "subsonic_folder_index\b" crates` has no result, and `make test` passes for `mbv-client-core` and `mbv-gui`.
 
 ## 5. The neutral `MusicTarget` (D2)
 
