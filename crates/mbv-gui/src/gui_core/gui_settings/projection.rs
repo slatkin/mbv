@@ -188,19 +188,6 @@ impl GuiSetupAttempt {
     }
 }
 
-/// The attempt a form's draft reports (design D5): a Save's busy flag outranks
-/// a Test's running text, because no submit arms both.
-#[must_use]
-fn setup_attempt(busy: bool, running: bool) -> GuiSetupAttempt {
-    if busy {
-        GuiSetupAttempt::Saving
-    } else if running {
-        GuiSetupAttempt::Testing
-    } else {
-        GuiSetupAttempt::Idle
-    }
-}
-
 /// Maps the core's setup attempt to the GUI's attempt until `GuiSetupAttempt`
 /// is removed (change `collapse-service-setup-lifecycle`, row 7.2).
 #[must_use]
@@ -267,17 +254,11 @@ impl GuiSettingsSnapcastProjection {
 }
 
 /// The Snapcast setup form's facts (spec `gui-settings-screen`, the
-/// always-visible forms): the typed host and port, the certificate paths
-/// (change `add-snapcast-wss`), no secret, the committed setup as the same
-/// five fields (which the dirty rule compares against),
-/// the attempt's progress text, and the required check's refusal.
+/// always-visible forms): the committed setup as the form's eleven values
+/// (which the dirty rule compares against), the attempt, and the required
+/// check's refusal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiSettingsSnapcastSetupProjection {
-    pub host: String,
-    pub port: String,
-    pub ca_file: String,
-    pub cert_file: String,
-    pub key_file: String,
     pub committed: [String; 11],
     /// The attempt the form runs. Its progress and its result are toasts, so
     /// the form paints neither (change `unify-service-setup-lifecycle`, design
@@ -477,23 +458,11 @@ impl GuiCore {
     #[must_use]
     pub fn gui_settings_snapcast(&self) -> GuiSettingsSnapcastProjection {
         let read = self.app.snapcast_service_read();
-        let draft = self.app.snapcast_setup_draft();
-        let committed = self.app.snapcast_committed_setup_fields();
-        let [host, port, ca_file, cert_file, key_file, ..] = draft
-            .as_ref()
-            .map_or_else(|| committed.clone(), |draft| draft.fields.clone());
+        let status = self.app.setup_status(SetupService::Snapcast);
         let setup = GuiSettingsSnapcastSetupProjection {
-            host,
-            port,
-            ca_file,
-            cert_file,
-            key_file,
-            committed,
-            attempt: setup_attempt(
-                draft.as_ref().is_some_and(|draft| draft.busy),
-                draft.as_ref().is_some_and(|draft| draft.running.is_some()),
-            ),
-            refusal: draft.as_ref().and_then(|draft| draft.refusal.clone()),
+            committed: self.app.snapcast_committed_setup_fields(),
+            attempt: gui_setup_attempt(status.attempt),
+            refusal: status.refusal,
         };
         GuiSettingsSnapcastProjection {
             state: snapcast_state_label(read.state),
@@ -508,7 +477,7 @@ impl GuiCore {
             snapclient_soundcard: read.snapclient_soundcard,
             snapclient_latency_ms: read.snapclient_latency_ms,
             tls: read.tls,
-            saved: self.app.snapcast_setup_saved_count(),
+            saved: status.saved,
             setup,
         }
     }

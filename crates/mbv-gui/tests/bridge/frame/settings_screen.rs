@@ -301,8 +301,7 @@ fn a_refused_snapcast_submit_carries_the_refusal_not_the_form_error() {
         &mut app,
         mbv_gui::gui_core::GuiSettingsSection::ServiceSnapcast,
     );
-    app.fill_snapcast_setup_form(Default::default());
-    app.submit_snapcast_setup();
+    app.submit_snapcast_setup(Default::default());
 
     let frame = frame_after_tick(&mut app);
     let settings = frame
@@ -345,11 +344,6 @@ fn the_snapcast_card_carries_the_local_snapclient_options() {
         tls: false,
         saved: 0,
         setup: mbv_gui::gui_core::GuiSettingsSnapcastSetupProjection {
-            host: "music.local".to_owned(),
-            port: "1780".to_owned(),
-            ca_file: String::new(),
-            cert_file: String::new(),
-            key_file: String::new(),
             committed: Default::default(),
             attempt: mbv_gui::gui_core::GuiSetupAttempt::Idle,
             refusal: None,

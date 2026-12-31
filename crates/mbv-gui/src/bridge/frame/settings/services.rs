@@ -307,19 +307,12 @@ impl From<&crate::gui_core::GuiSettingsSnapcastProjection> for GuiSettingsSnapca
     }
 }
 
-/// The Snapcast setup form's facts: the typed host and
-/// port, the typed certificate paths, the committed setup as the form's eleven
+/// The Snapcast setup form's facts: the committed setup as the form's eleven
 /// values (the connection's five — host, port, CA file, certificate, key — and
 /// the local Snapclient's six, change `unify-service-setup-lifecycle` design
-/// D10), the attempt's progress text, and the required or format check's
-/// refusal.
+/// D10), the attempt, and the required or format check's refusal.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct GuiSettingsSnapcastSetup {
-    pub host: String,
-    pub port: String,
-    pub ca_file: String,
-    pub cert_file: String,
-    pub key_file: String,
     pub committed: [String; 11],
     /// The attempt the form runs: the fact the footer's availability reads,
     /// because a Test arms no Save busy flag of its own. The attempt's progress
@@ -333,11 +326,6 @@ pub struct GuiSettingsSnapcastSetup {
 impl From<&crate::gui_core::GuiSettingsSnapcastSetupProjection> for GuiSettingsSnapcastSetup {
     fn from(setup: &crate::gui_core::GuiSettingsSnapcastSetupProjection) -> Self {
         Self {
-            host: setup.host.clone(),
-            port: setup.port.clone(),
-            ca_file: setup.ca_file.clone(),
-            cert_file: setup.cert_file.clone(),
-            key_file: setup.key_file.clone(),
             committed: setup.committed.clone(),
             attempt: setup.attempt,
             refusal: setup.refusal.clone(),

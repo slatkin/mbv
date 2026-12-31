@@ -13,6 +13,7 @@
 //! that seam, named on each method. The shell's Client-owned half is in
 //! the TUI shell's `run::drains`.
 
+use std::sync::mpsc::TryRecvError;
 use std::time::{Duration, Instant};
 
 use mbv_ctrl::player::PlayerEvent;

@@ -47,7 +47,7 @@ impl GuiCore {
                 let Some(fields) = setup_field_values(fields) else {
                     return;
                 };
-                self.apply_gui_settings_snapcast_setup(fields);
+                self.app.submit_snapcast_setup(fields);
             }
         }
     }
@@ -95,28 +95,9 @@ impl GuiCore {
                 let Some(fields) = setup_field_values(fields) else {
                     return;
                 };
-                self.apply_gui_settings_snapcast_setup_test(fields);
+                self.app.test_snapcast_setup(fields);
             }
         }
-    }
-
-    /// The Snapcast page's Save arm (change `unify-service-setup-lifecycle`,
-    /// row 3.1, design D10): fill the Snapcast setup form with the command's
-    /// fields — the connection's and the local Snapclient's — in
-    /// `SNAPCAST_SETUP_RULES` order, and submit it through the shared
-    /// validation.
-    pub(super) fn apply_gui_settings_snapcast_setup(&mut self, fields: [String; 11]) {
-        self.app.fill_snapcast_setup_form(fields);
-        self.app.submit_snapcast_setup();
-    }
-
-    /// The Snapcast page's Test arm, as the Emby page's Test arm is: the typed
-    /// certificate fields ride the form, so the Test checks the same TLS
-    /// connection a Save would (change `add-snapcast-wss`).
-    pub(super) fn apply_gui_settings_snapcast_setup_test(&mut self, fields: [String; 11]) {
-        self.app.fill_snapcast_setup_form(fields.clone());
-        let [host, port, ..] = fields;
-        self.app.test_snapcast_setup(&host, &port);
     }
 
     /// Row 5.2's `serviceAction` arm: run one Service action through the
@@ -146,7 +127,9 @@ impl GuiCore {
                 self.app.clear_setup_refusal(SetupService::Subsonic, field)
             }
             GuiSetupService::Opds => self.app.clear_setup_refusal(SetupService::Opds, field),
-            GuiSetupService::Snapcast => self.app.clear_snapcast_setup_refusal(field),
+            GuiSetupService::Snapcast => {
+                self.app.clear_setup_refusal(SetupService::Snapcast, field)
+            }
         }
     }
 }

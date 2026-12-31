@@ -298,8 +298,6 @@ fn snapcast(state: &str, host: Option<&str>) -> GuiSettingsSnapcast {
         tls: false,
         saved: 0,
         setup: GuiSettingsSnapcastSetup {
-            host: host.map_or_else(String::new, str::to_owned),
-            port: host.map_or_else(String::new, |_| "1780".to_owned()),
             committed: [
                 host.map_or_else(String::new, str::to_owned),
                 host.map_or_else(String::new, |_| "1780".to_owned()),

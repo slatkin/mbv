@@ -338,11 +338,6 @@ impl GuiSettingsContent {
             tls: false,
             saved: 0,
             setup: self::services::GuiSettingsSnapcastSetup {
-                host: String::new(),
-                port: String::new(),
-                ca_file: String::new(),
-                cert_file: String::new(),
-                key_file: String::new(),
                 committed: [const { String::new() }; 11],
                 attempt: crate::gui_core::GuiSetupAttempt::Idle,
                 refusal: None,
