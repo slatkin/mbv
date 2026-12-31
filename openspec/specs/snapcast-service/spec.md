@@ -73,9 +73,8 @@ runs is refused. Each attempt carries a generation; only a completion whose
 generation still matches may apply.
 
 A success saves the setup in memory and on disk, replaces any running worker
-under a new generation, and connects. The form holds its typed values through
-the validation and the connect, and shows the saved values when the Service
-reports Ready.
+under a new generation, and connects. The form SHALL hold its typed values
+through the validation, and SHALL show the saved values when the setup is saved.
 
 Replacing the server keeps the per-machine Snapclient options the previous
 record carried: a new host or port never resets them.
@@ -86,7 +85,7 @@ record carried: a new host or port never resets them.
 - **WHEN** the user submits the form and the validation succeeds
 - **THEN** the setup SHALL be saved in memory and on disk
 - **THEN** the Service SHALL move to Connecting under the new worker
-- **THEN** the form SHALL stay open with its typed values until Ready
+- **THEN** the form SHALL show the saved values while the Service connects
 
 #### Scenario: A replaced server
 

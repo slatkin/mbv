@@ -90,20 +90,21 @@ After the Client starts, mbv SHALL validate a configured Audiobookshelf Service 
 - **THEN** mbv SHALL ignore that result without changing the current setup, credential, identity, or Service state
 
 ### Requirement: Audiobookshelf connection can be tested from Services settings
-Services settings SHALL provide a Test connection action for configured Audiobookshelf. The action SHALL call `/api/me` and present a concise result containing the configured server and authenticated user on success, while applying the same failure classification and credential-retention rules as background validation.
+The Audiobookshelf page's Test SHALL call `/api/me` with the typed server URL and API key and SHALL show the result as a toast. An empty API key SHALL test the saved key while the server URL is unchanged. A Test SHALL change no saved setup, API key, runtime identity, or Service state, whatever its result.
 
 #### Scenario: Audiobookshelf connection test succeeds
-- **WHEN** the user tests a configured Audiobookshelf Service and `/api/me` succeeds
-- **THEN** mbv SHALL report the configured server and authenticated user
+- **WHEN** the user tests the typed values and `/api/me` accepts them
+- **THEN** mbv SHALL report that the setup is valid
 - **THEN** it SHALL leave the working setup and API key unchanged
 
 #### Scenario: Audiobookshelf connection test cannot reach the server
-- **WHEN** the test request fails because the configured server is unavailable
+- **WHEN** the test request fails because the typed server is unavailable
 - **THEN** mbv SHALL report a connectivity failure and preserve the setup and API key
 
 #### Scenario: Audiobookshelf connection test rejects the key
-- **WHEN** the test request explicitly rejects the persisted API key
-- **THEN** mbv SHALL report an authentication failure, preserve the server setup, delete the rejected key, and show Needs authentication
+- **WHEN** the test request explicitly rejects the API key
+- **THEN** mbv SHALL report an authentication failure
+- **THEN** it SHALL leave the saved setup, the saved API key, and the Service state unchanged
 
 ### Requirement: Audiobookshelf follows the singleton Service lifecycle
 mbv SHALL repair, replace, and remove Audiobookshelf through the Service lifecycle established for Remote Services. Repair of the same configured server SHALL preserve Service-owned state; replacement with a different server SHALL clear Audiobookshelf-owned setup, credentials, runtime identity, and local state at once when the user saves, with no confirmation in between; removal SHALL require confirmation and clear the same facts.
