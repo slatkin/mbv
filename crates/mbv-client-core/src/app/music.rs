@@ -14,6 +14,7 @@ mod fill;
 pub(crate) mod intents;
 mod reads;
 pub(crate) mod shape;
+mod subsonic;
 #[cfg(test)]
 mod tests;
 
@@ -94,17 +95,6 @@ pub(in crate::app) fn music_level_key(library: &MusicLibraryRef, level: &str) ->
 }
 
 impl App {
-    /// The neutral identity of the Subsonic Music folder at `folder_idx`, or
-    /// `None` when the server lists no folder there. The folder id is the
-    /// library id the folder's cache keys and its queue items carry.
-    #[must_use]
-    pub fn subsonic_music_library_ref(&self, folder_idx: usize) -> Option<MusicLibraryRef> {
-        Some(MusicLibraryRef {
-            service: MusicService::Subsonic,
-            library_id: self.subsonic_runtime.folders.get(folder_idx)?.id.clone(),
-        })
-    }
-
     /// The neutral identity of the Emby library tab at `lib_idx`, or `None`
     /// when no tab sits there. Audiobookshelf libraries hold no Music, so only
     /// an Emby tab resolves.

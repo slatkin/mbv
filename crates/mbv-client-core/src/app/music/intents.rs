@@ -478,16 +478,6 @@ impl App {
             },
         )
     }
-
-    /// The name `getMusicFolders` listed for the folder at `folder_idx`: the
-    /// name the library route table is read with (design D12).
-    fn subsonic_folder_name(&self, folder_idx: usize) -> String {
-        self.subsonic_runtime
-            .folders
-            .get(folder_idx)
-            .and_then(|folder| folder.name.clone())
-            .unwrap_or_default()
-    }
 }
 
 /// The block in the order the queue takes it: shuffled when the caller asked

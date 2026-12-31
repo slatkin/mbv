@@ -125,7 +125,7 @@ impl App {
         album_id: Option<String>,
         track_id: Option<String>,
     ) {
-        let Some(folder_index) = self.subsonic_folder_index(library_id) else {
+        let Some(folder_index) = self.subsonic_folder_index_of(library_id) else {
             self.fail_find("The folder that holds this item is no longer listed");
             return;
         };
