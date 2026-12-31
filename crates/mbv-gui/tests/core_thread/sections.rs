@@ -13,9 +13,8 @@ use mbv_gui::bridge::sections::GuiSectionBatch;
 use mbv_gui::core_thread::CoreInput;
 use mbv_gui::gui_core::test_support::GuiStateSeams;
 use mbv_gui::sections::Section;
-use mbv_music_model::{MusicAlbum, MusicLibraryRef};
+use mbv_music_model::{MusicAlbum, MusicLibraryRef, MusicService};
 use mbv_net::mock_http::MockHttp;
-use mbv_queue::ServiceKind;
 use mbv_ui_model::context_menu::FindInLibraryRequest;
 use mbv_ui_model::search_sidebar::{GlobalSearchHit, SearchScope, SearchService};
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
@@ -215,7 +214,7 @@ fn land_group_albums(test: &mut TestCore) {
         .send_library_fetch_event_for_test(LibraryFetchEvent::GroupAlbums {
             lib_idx: 0,
             library: MusicLibraryRef {
-                service: ServiceKind::Emby,
+                service: MusicService::Emby,
                 library_id: MUSIC_LIB.to_string(),
             },
             group_id: "grp-hiphop".to_owned(),

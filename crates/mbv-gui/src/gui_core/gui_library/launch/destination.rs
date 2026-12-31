@@ -5,6 +5,7 @@
 //! not hold.
 
 use mbv_config::TabIdentity;
+use mbv_music_model::MusicService;
 use mbv_queue::ServiceKind;
 use mbv_ui_model::tab_selection::TabSelection;
 
@@ -69,14 +70,19 @@ impl GuiCore {
         // folder path) resolves through the folder-id rule, so a stored folder
         // that is gone or unreadable restores nothing and the start keeps Home
         // (Subsonic design D13; Filesystem design D4).
-        if let Some((service @ (ServiceKind::Subsonic | ServiceKind::Filesystem), id)) = saved {
+        let folder = match saved {
+            Some((ServiceKind::Subsonic, id)) => Some((MusicService::Subsonic, id)),
+            Some((ServiceKind::Filesystem, id)) => Some((MusicService::Filesystem, id)),
+            Some((ServiceKind::Emby | ServiceKind::Audiobookshelf, _)) | None => None,
+        };
+        if let Some((service, id)) = folder {
             let listed = match service {
-                ServiceKind::Subsonic => self.app.subsonic_music_folder_ids(),
-                ServiceKind::Filesystem => self.app.filesystem_music_folder_paths(),
-                ServiceKind::Emby | ServiceKind::Audiobookshelf => Vec::new(),
+                MusicService::Subsonic => self.app.subsonic_music_folder_ids(),
+                MusicService::Filesystem => self.app.filesystem_music_folder_paths(),
+                MusicService::Emby => Vec::new(),
             };
-            let folder = TabSelection::from_service_folder_id(service, id, &listed);
-            let matched = folder.library_index(service).and_then(|index| {
+            let tab = TabSelection::from_service_folder_id(service.kind(), id, &listed);
+            let matched = tab.library_index(service.kind()).and_then(|index| {
                 let lead = aggregate::music_destination_of(
                     &self.app,
                     MusicDestination {

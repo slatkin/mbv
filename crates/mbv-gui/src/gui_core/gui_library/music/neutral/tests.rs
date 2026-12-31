@@ -13,8 +13,7 @@ use crate::gui_core::{
     GuiMusicAlbum, GuiMusicArtist, GuiMusicCollection, GuiMusicProjection, GuiMusicTrack,
     GuiRowArt, GuiRowMediaKind, MusicDestination,
 };
-use mbv_music_model::MusicAlbum;
-use mbv_queue::ServiceKind;
+use mbv_music_model::{MusicAlbum, MusicService};
 use mbv_ui_model::music_grouping::ArtistKey;
 use rstest::rstest;
 
@@ -435,7 +434,7 @@ fn the_frame_seeds_the_open_collection_row() {
 /// destination in place of the checked collection names.
 #[test]
 fn the_header_carries_no_choice_and_names_the_destination() {
-    let header = super::list_header(ServiceKind::Emby, Some("Jazz"));
+    let header = super::list_header(MusicService::Emby, Some("Jazz"));
 
     assert!(
         header.choices.is_empty(),
@@ -456,7 +455,7 @@ fn the_header_carries_no_choice_and_names_the_destination() {
 /// its name as text and carries no Service mark.
 #[test]
 fn a_filesystem_header_titles_the_destination() {
-    let header = super::list_header(ServiceKind::Filesystem, Some("music"));
+    let header = super::list_header(MusicService::Filesystem, Some("music"));
 
     assert_eq!(
         header.heading,

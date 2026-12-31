@@ -9,8 +9,7 @@
 //! the kept album alone.
 
 use mbv_config::GuiGroupPick;
-use mbv_music_model::MusicAlbum;
-use mbv_queue::ServiceKind;
+use mbv_music_model::{MusicAlbum, MusicService};
 
 use super::tabs::MusicDestination;
 use crate::gui_core::gui_client_state::GuiClientState;
@@ -82,15 +81,13 @@ pub(crate) fn fetch_group_albums(
 #[must_use]
 fn music_client_ready(app: &App, dest: MusicDestination) -> bool {
     match dest.service {
-        ServiceKind::Emby => app.emby_snapshot().is_some(),
-        ServiceKind::Subsonic => app.subsonic_music_client_ready(),
-        // The Audiobookshelf Service holds no Music library, so it holds no
-        // Music client either. A Filesystem library is read from the disk, so
-        // its own gate is the folder: a folder the list no longer holds, or one
-        // that can no longer be read, answers no read and is not a failure
-        // (change `add-filesystem-service`, design D4).
-        ServiceKind::Audiobookshelf => false,
-        ServiceKind::Filesystem => app.filesystem_music_folder_path(dest.lib_idx).is_some(),
+        MusicService::Emby => app.emby_snapshot().is_some(),
+        MusicService::Subsonic => app.subsonic_music_client_ready(),
+        // A Filesystem library is read from the disk, so its own gate is the
+        // folder: a folder the list no longer holds, or one that can no longer
+        // be read, answers no read and is not a failure (change
+        // `add-filesystem-service`, design D4).
+        MusicService::Filesystem => app.filesystem_music_folder_path(dest.lib_idx).is_some(),
     }
 }
 

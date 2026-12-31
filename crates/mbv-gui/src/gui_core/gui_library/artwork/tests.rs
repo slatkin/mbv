@@ -3,7 +3,7 @@
 //! paints no backdrop, so no second fetch joins it).
 
 use mbv_client_core::make_app_stub;
-use mbv_queue::ServiceKind;
+use mbv_music_model::MusicService;
 use mbv_ui_model::music_grouping::ArtistKey;
 
 use super::{GuiLibraryArtwork, artist_artwork};
@@ -19,7 +19,7 @@ fn the_artist_page_fetches_the_primary_alone() {
 
     let artwork = artist_artwork(
         &mut app,
-        ServiceKind::Emby,
+        MusicService::Emby,
         &ArtistKey::Service("artist-1".to_owned()),
     );
 

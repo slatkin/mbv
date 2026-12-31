@@ -15,9 +15,8 @@ use mbv_gui::gui_core::GuiLibraryCommand;
 use mbv_gui::gui_core::GuiMusicArtistPagePick;
 use mbv_gui::gui_core::MusicDestination;
 use mbv_gui::gui_core::test_support::GuiStateSeams;
-use mbv_music_model::{MusicAlbum, MusicLibraryRef};
+use mbv_music_model::{MusicAlbum, MusicLibraryRef, MusicService};
 use mbv_net::mock_http::MockHttp;
-use mbv_queue::ServiceKind;
 use mbv_ui_model::music_grouping::ArtistKey;
 
 use crate::{TestCore, test_core_with, test_emby_client};
@@ -88,7 +87,7 @@ fn music_frames_core(
     core.send_library_fetch_event_for_test(LibraryFetchEvent::GroupAlbums {
         lib_idx: 0,
         library: MusicLibraryRef {
-            service: ServiceKind::Emby,
+            service: MusicService::Emby,
             library_id: MUSIC_LIB.to_string(),
         },
         group_id: HIPHOP.to_owned(),

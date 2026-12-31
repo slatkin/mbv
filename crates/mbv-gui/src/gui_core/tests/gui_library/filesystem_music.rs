@@ -332,7 +332,7 @@ fn find_in_library_in_folders_view_reveals_nested_track() {
         .seed_active_tab_for_test(TabSelection::library(ServiceKind::Filesystem, 0));
     core.app_mut().seed_pending_library_find_for_test(
         mbv_client_core::state::events::LibraryFindTarget::Music {
-            service: ServiceKind::Filesystem,
+            service: mbv_music_model::MusicService::Filesystem,
             lib_idx: 0,
             group_id: None,
             artist_id: None,

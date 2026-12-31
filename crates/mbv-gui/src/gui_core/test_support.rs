@@ -287,7 +287,7 @@ pub(crate) fn music_artist_row_art(
     crate::gui_core::gui_library::music_artist_row_art(
         app,
         layout,
-        mbv_queue::ServiceKind::Emby,
+        mbv_music_model::MusicService::Emby,
         key,
     )
 }

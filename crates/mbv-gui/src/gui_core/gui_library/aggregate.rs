@@ -25,7 +25,7 @@ use mbv_client_core::forms::layout_for_levels;
 use std::collections::{BTreeMap, HashSet};
 
 use mbv_config::{Config, LibraryAggregation};
-use mbv_queue::ServiceKind;
+use mbv_music_model::MusicService;
 
 use super::store::GuiGroupAlbums;
 use super::tabs::MusicDestination;
@@ -458,11 +458,11 @@ pub(crate) fn filesystem_destinations(app: &App) -> Vec<GuiFolderMusicDestinatio
 }
 
 /// The folder-backed destinations for a `Subsonic` or `Filesystem` service.
-fn folder_destinations_for(app: &App, service: ServiceKind) -> Vec<GuiFolderMusicDestination> {
+fn folder_destinations_for(app: &App, service: MusicService) -> Vec<GuiFolderMusicDestination> {
     match service {
-        ServiceKind::Subsonic => subsonic_destinations(app),
-        ServiceKind::Filesystem => filesystem_destinations(app),
-        ServiceKind::Emby | ServiceKind::Audiobookshelf => Vec::new(),
+        MusicService::Subsonic => subsonic_destinations(app),
+        MusicService::Filesystem => filesystem_destinations(app),
+        MusicService::Emby => Vec::new(),
     }
 }
 
@@ -473,11 +473,11 @@ fn folder_destinations_for(app: &App, service: ServiceKind) -> Vec<GuiFolderMusi
 #[must_use]
 pub(crate) fn music_members(app: &App, dest: MusicDestination) -> Vec<MusicDestination> {
     match dest.service {
-        ServiceKind::Emby => members(app, dest.lib_idx)
+        MusicService::Emby => members(app, dest.lib_idx)
             .into_iter()
             .map(MusicDestination::emby)
             .collect(),
-        ServiceKind::Subsonic | ServiceKind::Filesystem => {
+        MusicService::Subsonic | MusicService::Filesystem => {
             folder_destinations_for(app, dest.service)
                 .into_iter()
                 .find(|destination| destination.members.contains(&dest.lib_idx))
@@ -495,9 +495,6 @@ pub(crate) fn music_members(app: &App, dest: MusicDestination) -> Vec<MusicDesti
                     },
                 )
         }
-        // Audiobookshelf holds books and podcasts and never a Music library,
-        // so it has no members.
-        ServiceKind::Audiobookshelf => Vec::new(),
     }
 }
 
@@ -517,8 +514,10 @@ pub(crate) fn music_aggregate_members(
 #[must_use]
 pub(crate) fn music_destination_of(app: &App, dest: MusicDestination) -> MusicDestination {
     match dest.service {
-        ServiceKind::Emby => destination_of(app, dest.lib_idx).map_or(dest, MusicDestination::emby),
-        ServiceKind::Subsonic | ServiceKind::Filesystem => {
+        MusicService::Emby => {
+            destination_of(app, dest.lib_idx).map_or(dest, MusicDestination::emby)
+        }
+        MusicService::Subsonic | MusicService::Filesystem => {
             let lead = folder_destinations_for(app, dest.service)
                 .into_iter()
                 .find(|destination| destination.members.contains(&dest.lib_idx))
@@ -528,6 +527,5 @@ pub(crate) fn music_destination_of(app: &App, dest: MusicDestination) -> MusicDe
                 lib_idx: lead,
             }
         }
-        ServiceKind::Audiobookshelf => dest,
     }
 }

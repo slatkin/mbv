@@ -20,7 +20,7 @@
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
-use mbv_queue::ServiceKind;
+use mbv_music_model::MusicService;
 
 use super::GuiDestinationKind;
 use super::tabs::MusicDestination;
@@ -65,7 +65,7 @@ impl GuiCore {
             // workers can still be out.
             Some(GuiDestinationKind::Home) => self.app.home_recent_refresh_pending(),
             Some(GuiDestinationKind::Music { dest }) => {
-                if dest.service == ServiceKind::Filesystem
+                if dest.service == MusicService::Filesystem
                     && self.gui.filesystem_view_mode(dest)
                         == super::filesystem_folders::FilesystemViewMode::Folders
                 {
@@ -150,7 +150,7 @@ impl GuiCore {
             GuiDestinationKind::Shows { .. } | GuiDestinationKind::Library { .. }
         ) || matches!(
             kind,
-            GuiDestinationKind::Music { dest } if dest.service == ServiceKind::Emby
+            GuiDestinationKind::Music { dest } if dest.service == MusicService::Emby
         ) {
             self.app.refresh_library_catalog();
             let Some(resolved) = self.gui_active_destination() else {
@@ -229,7 +229,7 @@ fn refresh_music(
     dest: MusicDestination,
     album_ids: &[String],
 ) {
-    if dest.service == ServiceKind::Filesystem
+    if dest.service == MusicService::Filesystem
         && gui.filesystem_view_mode(dest) == super::filesystem_folders::FilesystemViewMode::Folders
     {
         super::filesystem_folders::refresh(app, dest);

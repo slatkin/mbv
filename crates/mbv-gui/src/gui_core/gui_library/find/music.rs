@@ -14,7 +14,7 @@ use crate::gui_core::gui_library::projection::{
 };
 use crate::gui_core::gui_library::tabs::MusicDestination;
 use mbv_client_core::state::events::LibraryFindTarget;
-use mbv_queue::ServiceKind;
+use mbv_music_model::MusicService;
 use mbv_ui_model::music_grouping::ArtistKey;
 
 use super::{FindStep, PendingFind};
@@ -38,7 +38,7 @@ pub(super) fn settle(
         return FindStep::Failed("Item does not belong to Music".into());
     };
     let member = MusicDestination { service, lib_idx };
-    if dest.service == ServiceKind::Filesystem
+    if dest.service == MusicService::Filesystem
         && core.gui.filesystem_view_mode(dest)
             == crate::gui_core::gui_library::filesystem_folders::FilesystemViewMode::Folders
     {
@@ -97,7 +97,7 @@ const MISSING_ALBUM: &str = "Album is no longer in this library";
 /// failed settles as the library's own failure, because no frame retries it.
 fn unlanded_catalog(core: &GuiCore, dest: MusicDestination) -> Option<FindStep> {
     match dest.service {
-        ServiceKind::Emby => {
+        MusicService::Emby => {
             let absent = core
                 .app
                 .emby_library_level_facts(dest.lib_idx)
@@ -105,12 +105,10 @@ fn unlanded_catalog(core: &GuiCore, dest: MusicDestination) -> Option<FindStep> 
             (absent || core.app.emby_library_root_loading(dest.lib_idx))
                 .then_some(FindStep::Waiting)
         }
-        // The Audiobookshelf Service holds books and podcasts, never a Music
-        // library, so it has no catalog to wait for. A Filesystem destination's
-        // catalog is its folder's group read, exactly as a Subsonic folder's is
-        // its `getIndexes` listing (change `add-filesystem-service`, task 8.7).
-        ServiceKind::Audiobookshelf => None,
-        ServiceKind::Subsonic | ServiceKind::Filesystem => {
+        // A Filesystem destination's catalog is its folder's group read,
+        // exactly as a Subsonic folder's is its `getIndexes` listing (change
+        // `add-filesystem-service`, task 8.7).
+        MusicService::Subsonic | MusicService::Filesystem => {
             let library = dest.library_ref(&core.app)?;
             if core.app.music_groups_landed(&library) {
                 return None;
@@ -192,7 +190,7 @@ fn disc_album_step(
     query: &AlbumFindQuery<'_>,
     pending: &mut PendingFind,
 ) -> Option<FindStep> {
-    if query.dest.service != ServiceKind::Subsonic
+    if query.dest.service != MusicService::Subsonic
         || query.track_id.is_none()
         || pending.disc_parent_walked
     {

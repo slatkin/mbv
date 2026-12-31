@@ -13,7 +13,7 @@
 
 use mbv_client_core::App;
 use mbv_config::TabIdentity;
-use mbv_queue::ServiceKind;
+use mbv_music_model::MusicService;
 
 use super::GuiDestinationKind;
 
@@ -251,14 +251,13 @@ impl GuiLibraryIcon {
             GuiDestinationKind::Audiobooks { .. } => Some(Self::Audiobooks),
             GuiDestinationKind::Podcasts { .. } => Some(Self::Podcasts),
             GuiDestinationKind::Music { dest } => match dest.service {
-                ServiceKind::Emby => Some(Self::from_collection_type(
+                MusicService::Emby => Some(Self::from_collection_type(
                     app.emby_library_collection_type(dest.lib_idx),
                 )),
                 // A Subsonic music folder and a Filesystem folder both name a
                 // Music library (`add-filesystem-service` D4), so both paint the
                 // music icon.
-                ServiceKind::Subsonic | ServiceKind::Filesystem => Some(Self::Music),
-                ServiceKind::Audiobookshelf => None,
+                MusicService::Subsonic | MusicService::Filesystem => Some(Self::Music),
             },
         }
     }
