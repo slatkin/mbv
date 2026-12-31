@@ -79,38 +79,32 @@ impl App {
         self.settings_save_at.is_some()
     }
 
-    /// The open setup form's server URL (row 5.2), whichever form holds it.
-    /// The password and API key never leave the core, so nothing here carries
-    /// one.
+    /// The open setup form's server URL (row 5.2). The core holds no Emby form
+    /// fields now (row 5.1), so this reads none until 5.3 removes it.
     #[cfg(any(test, feature = "test"))]
     #[must_use]
     pub fn setup_server_url_for_test(&self) -> Option<String> {
-        self.setup
-            .emby_setup_form
-            .as_ref()
-            .map(|form| form.fields[0].clone())
+        None
     }
 
-    /// Whether the open setup form reports its validation in progress
-    /// (row 5.2).
+    /// Whether the Emby setup reports its validation in progress (row 5.2).
+    /// Removed with the GUI seams in 5.3.
     #[cfg(any(test, feature = "test"))]
     #[must_use]
     pub fn setup_busy_for_test(&self) -> bool {
-        self.setup
-            .emby_setup_form
-            .as_ref()
-            .is_some_and(|form| form.busy)
+        self.setup_status(crate::app::state::service_setup::SetupService::Emby)
+            .attempt
+            .saving()
     }
 
-    /// Whether the open setup form started a setup generation (row 5.2).
+    /// Whether the Emby setup started a setup generation (row 5.2). Removed
+    /// with the GUI seams in 5.3.
     #[cfg(any(test, feature = "test"))]
     #[must_use]
     pub fn setup_generation_started_for_test(&self) -> bool {
-        self.setup
-            .emby_setup_form
-            .as_ref()
-            .and_then(|form| form.generation)
-            .is_some()
+        self.setup_status(crate::app::state::service_setup::SetupService::Emby)
+            .attempt
+            .saving()
     }
 
     /// Put the Emby Service in `state`, for a Client's test that asserts a

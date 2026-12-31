@@ -1,6 +1,7 @@
 use super::*;
 use crate::app::config::TestStateDirGuard;
-use crate::app::state::service_setup::{SetupAttempt, SetupService};
+use crate::app::dispatch::session::service_startup::EmbySetupCandidate;
+use crate::app::state::service_setup::{SetupAttempt, SetupCompletion, SetupService};
 use crate::forms::FormRefusal;
 use mbv_config::EmbySetup;
 use mbv_core::service_runtime::ServiceState;
@@ -16,6 +17,13 @@ fn password_required() -> FormRefusal {
 /// saved key covers it (design D11).
 fn api_key_required() -> FormRefusal {
     FormRefusal::at("apiKey", "API key is required")
+}
+
+/// The four values the Emby setup form submits, in [`forms::EMBY_SETUP_RULES`]
+/// order: the server URL, the username, the password (empty keeps the saved
+/// credential), and the Library layout.
+fn emby_fields(server_url: &str, username: &str, password: &str) -> [String; 4] {
+    [server_url, username, password, crate::forms::LAYOUT_GROUPED].map(str::to_owned)
 }
 
 #[test]
@@ -37,7 +45,7 @@ fn unavailable_emby_retry_is_one_bounded_generation() {
 }
 
 #[test]
-fn unavailable_emby_without_secret_offers_setup_instead_of_placeholder_auth() {
+fn unavailable_emby_without_secret_moves_to_needs_authentication() {
     let _guard = TestStateDirGuard::new();
     let mut app = tests::make_app_stub();
     app.config.lock().unwrap().emby_setup =
@@ -46,7 +54,6 @@ fn unavailable_emby_without_secret_offers_setup_instead_of_placeholder_auth() {
     app.open_services_settings();
     app.route_service_action(ServiceActionIntent::RetryEmby);
     assert_eq!(app.emby_runtime.state, ServiceState::NeedsAuthentication);
-    assert!(app.setup.emby_setup_form.is_some());
     assert!(app.setup.emby_startup_rx.is_none());
 }
 
@@ -63,18 +70,13 @@ fn a_save_over_a_different_server_replaces_the_setup() {
     app.emby_runtime.state = ServiceState::Ready;
     mbv_config::save_service_secret(mbv_queue::ServiceKind::Emby, "old-token").unwrap();
     app.open_services_settings();
-    app.ensure_services_setup_forms();
     let generation = app.emby_runtime.begin_setup();
-    app.setup.emby_setup_form.as_mut().unwrap().generation = Some(generation);
-    app.setup.emby_setup_form.as_mut().unwrap().busy = true;
 
-    let content = app.apply_emby_setup_completion_without_network(
-        crate::app::dispatch::session::service_startup::SetupCompletion {
-            generation,
-            previous_state: ServiceState::Ready,
-            result: Ok(replacement_emby_startup()),
-        },
-    );
+    let content = app.apply_emby_setup_completion_without_network(SetupCompletion {
+        generation,
+        previous_state: ServiceState::Ready,
+        result: Ok(validated_emby_candidate_of(replacement_emby_startup())),
+    });
 
     assert!(
         content.is_none(),
@@ -101,7 +103,6 @@ fn a_save_over_a_different_server_replaces_the_setup() {
         Some("new-token".into())
     );
     assert_eq!(app.emby_runtime.state, ServiceState::Ready);
-    assert!(app.setup.emby_setup_form.is_none(), "the form closes");
 }
 
 /// The committed Emby setup at the measurement address, naming `username` where
@@ -126,17 +127,15 @@ fn a_save_with_an_empty_password_revalidates_the_saved_credential() {
     mbv_config::save_service_secret(mbv_queue::ServiceKind::Emby, "token").unwrap();
     app.emby_runtime.state = ServiceState::Ready;
     app.open_services_settings();
-    app.ensure_services_setup_forms();
-    // The form seeds from the committed setup; the password stays empty.
-    let form = app.setup.emby_setup_form.as_ref().unwrap();
-    assert_eq!(form.fields[1], "ada");
-    assert_eq!(form.fields[2], "");
 
-    app.submit_emby_setup();
+    app.submit_emby_setup(emby_fields("http://127.0.0.1:1", "ada", ""));
 
-    assert!(app.setup.emby_setup_rx.is_some(), "the keep-save validates");
+    assert_eq!(
+        app.setup_status(SetupService::Emby).attempt,
+        SetupAttempt::Saving,
+        "the keep-save validates"
+    );
     assert_eq!(app.emby_runtime.state, ServiceState::Connecting);
-    assert!(app.setup.emby_setup_form.as_ref().unwrap().busy);
 }
 
 /// Contract (change `per-source-settings-pages`, design D11): a typed account
@@ -151,18 +150,14 @@ fn a_typed_name_over_a_legacy_record_demands_the_password() {
     mbv_config::save_service_secret(mbv_queue::ServiceKind::Emby, "token").unwrap();
     app.emby_runtime.state = ServiceState::Ready;
     app.open_services_settings();
-    app.ensure_services_setup_forms();
     let state_before = app.emby_runtime.state;
-    if let Some(form) = app.setup.emby_setup_form.as_mut() {
-        form.fields[1] = "ada".to_owned();
-    }
 
-    app.submit_emby_setup();
+    app.submit_emby_setup(emby_fields("http://127.0.0.1:1", "ada", ""));
 
-    assert!(app.setup.emby_setup_rx.is_none(), "no save armed");
+    let status = app.setup_status(SetupService::Emby);
+    assert_eq!(status.attempt, SetupAttempt::Idle, "no save armed");
     assert_eq!(app.emby_runtime.state, state_before);
-    let form = app.setup.emby_setup_form.as_ref().unwrap();
-    assert_eq!(form.refusal, Some(password_required()));
+    assert_eq!(status.refusal, Some(password_required()));
 }
 
 /// Contract: a changed server URL or username is a new connection the saved
@@ -177,23 +172,14 @@ fn an_empty_password_over_a_changed_identity_refuses_the_save() {
     mbv_config::save_service_secret(mbv_queue::ServiceKind::Emby, "token").unwrap();
     app.emby_runtime.state = ServiceState::Ready;
     app.open_services_settings();
-    app.ensure_services_setup_forms();
     let state_before = app.emby_runtime.state;
-    if let Some(form) = app.setup.emby_setup_form.as_mut() {
-        form.fields[1] = "someone-else".to_owned();
-    }
 
-    app.submit_emby_setup();
+    app.submit_emby_setup(emby_fields("http://127.0.0.1:1", "someone-else", ""));
 
-    assert!(app.setup.emby_setup_rx.is_none(), "no save armed");
+    let status = app.setup_status(SetupService::Emby);
+    assert_eq!(status.attempt, SetupAttempt::Idle, "no save armed");
     assert_eq!(app.emby_runtime.state, state_before);
-    let form = app.setup.emby_setup_form.as_ref().unwrap();
-    assert!(!form.busy);
-    assert_eq!(form.refusal, Some(password_required()));
-    assert!(
-        form.running.is_none(),
-        "the refusal is not the server's answer"
-    );
+    assert_eq!(status.refusal, Some(password_required()));
 }
 
 /// Contract: with no saved credential the password field is the only source,
@@ -206,18 +192,12 @@ fn an_empty_password_with_no_saved_credential_refuses_the_save() {
         Some(EmbySetup::new("http://127.0.0.1:1", "user-id").with_username("ada"));
     app.emby_runtime.state = ServiceState::Ready;
     app.open_services_settings();
-    app.ensure_services_setup_forms();
 
-    app.submit_emby_setup();
+    app.submit_emby_setup(emby_fields("http://127.0.0.1:1", "ada", ""));
 
-    assert!(app.setup.emby_setup_rx.is_none(), "no save armed");
-    let form = app.setup.emby_setup_form.as_ref().unwrap();
-    assert!(!form.busy);
-    assert_eq!(form.refusal, Some(password_required()));
-    assert!(
-        form.running.is_none(),
-        "the refusal is not the server's answer"
-    );
+    let status = app.setup_status(SetupService::Emby);
+    assert_eq!(status.attempt, SetupAttempt::Idle, "no save armed");
+    assert_eq!(status.refusal, Some(password_required()));
 }
 
 /// Contract: a Save whose API key field the user left empty revalidates the
@@ -304,8 +284,7 @@ fn refused_emby_app() -> App {
         Some(EmbySetup::new("http://127.0.0.1:1", "user-id").with_username("ada"));
     app.emby_runtime.state = ServiceState::Ready;
     app.open_services_settings();
-    app.ensure_services_setup_forms();
-    app.submit_emby_setup();
+    app.submit_emby_setup(emby_fields("http://127.0.0.1:1", "ada", ""));
     app
 }
 
@@ -318,8 +297,7 @@ fn a_keystroke_in_the_refused_emby_field_clears_the_refusal() {
 
     app.clear_emby_setup_refusal("password");
 
-    let form = app.setup.emby_setup_form.as_ref().unwrap();
-    assert_eq!(form.refusal, None);
+    assert_eq!(app.setup_status(SetupService::Emby).refusal, None);
 }
 
 /// Contract (change `per-source-settings-pages`, design D11 *Timing*): a
@@ -331,8 +309,10 @@ fn a_keystroke_in_another_emby_field_keeps_the_refusal() {
 
     app.clear_emby_setup_refusal("username");
 
-    let form = app.setup.emby_setup_form.as_ref().unwrap();
-    assert_eq!(form.refusal, Some(password_required()));
+    assert_eq!(
+        app.setup_status(SetupService::Emby).refusal,
+        Some(password_required())
+    );
 }
 
 /// A validated Emby candidate as the setup commit's completion carries it: the
@@ -353,6 +333,17 @@ fn validated_emby_startup() -> crate::app::dispatch::session::service_startup::S
     }
 }
 
+/// The validated Emby candidate a Save's worker answers with, carrying no
+/// Library layout of its own.
+fn validated_emby_candidate_of(
+    startup: crate::app::dispatch::session::service_startup::Startup,
+) -> EmbySetupCandidate {
+    EmbySetupCandidate {
+        startup,
+        levels: Vec::new(),
+    }
+}
+
 /// Contract (change `unify-service-setup-lifecycle` row 1.3, design D1): a
 /// first-setup commit reaches Ready through the one post-Ready Emby step, and
 /// that step runs exactly once — one client mount, one Ready, one bootstrap
@@ -367,13 +358,11 @@ fn a_first_setup_commit_runs_the_post_ready_step_once() {
     let generation = app.emby_runtime.begin_setup();
     let armings_before = app.home_recent_refresh_epoch;
 
-    let content = app.apply_emby_setup_completion_without_network(
-        crate::app::dispatch::session::service_startup::SetupCompletion {
-            generation,
-            previous_state: ServiceState::NeedsAuthentication,
-            result: Ok(validated_emby_startup()),
-        },
-    );
+    let content = app.apply_emby_setup_completion_without_network(SetupCompletion {
+        generation,
+        previous_state: ServiceState::NeedsAuthentication,
+        result: Ok(validated_emby_candidate_of(validated_emby_startup())),
+    });
 
     assert!(content.is_some(), "the commit reaches Ready");
     assert_eq!(app.emby_runtime.state, ServiceState::Ready);
@@ -442,13 +431,11 @@ fn a_replacement_raises_the_saved_count() {
     app.config.lock().unwrap().subtitle_mode = "Forced".into();
     let generation = app.emby_runtime.begin_setup();
 
-    let content = app.apply_emby_setup_completion_without_network(
-        crate::app::dispatch::session::service_startup::SetupCompletion {
-            generation,
-            previous_state: ServiceState::Ready,
-            result: Ok(replacement_emby_startup()),
-        },
-    );
+    let content = app.apply_emby_setup_completion_without_network(SetupCompletion {
+        generation,
+        previous_state: ServiceState::Ready,
+        result: Ok(validated_emby_candidate_of(replacement_emby_startup())),
+    });
 
     assert!(
         content.is_none(),

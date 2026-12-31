@@ -1,9 +1,11 @@
+use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_emby::EmbyClient;
 use std::sync::{Arc, Mutex, mpsc};
 
 use crate::app::App;
+use crate::app::dispatch::session::service_startup::EmbySetupCandidate;
 use crate::app::state::playback::HomeContent;
-use crate::app::state::service_setup::{WorkerAnswer, take_answer};
+use crate::app::state::service_setup::{SetupCompletion, SetupService, WorkerAnswer, take_answer};
 
 impl App {
     pub fn emby_client(&self) -> Option<Arc<Mutex<EmbyClient>>> {
@@ -222,9 +224,12 @@ impl App {
         );
     }
 
+    /// Settle a finished Emby Save (change `collapse-service-setup-lifecycle`,
+    /// design D5): a superseded attempt applies nothing, a failed one rolls
+    /// back, and a candidate commits through [`Self::commit_emby_setup`].
     pub(in crate::app) fn apply_emby_setup_completion(
         &mut self,
-        completion: crate::app::dispatch::session::service_startup::SetupCompletion,
+        completion: SetupCompletion<EmbySetupCandidate, mbv_emby::EmbyError>,
     ) -> Option<HomeContent> {
         self.apply_emby_setup_completion_inner(completion, true)
     }
@@ -232,112 +237,92 @@ impl App {
     #[cfg(any(test, feature = "test"))]
     pub(in crate::app) fn apply_emby_setup_completion_without_network(
         &mut self,
-        completion: crate::app::dispatch::session::service_startup::SetupCompletion,
+        completion: SetupCompletion<EmbySetupCandidate, mbv_emby::EmbyError>,
     ) -> Option<HomeContent> {
         self.apply_emby_setup_completion_inner(completion, false)
     }
 
     fn apply_emby_setup_completion_inner(
         &mut self,
-        completion: crate::app::dispatch::session::service_startup::SetupCompletion,
+        completion: SetupCompletion<EmbySetupCandidate, mbv_emby::EmbyError>,
+        start_network: bool,
+    ) -> Option<HomeContent> {
+        self.settle_setup(
+            SetupService::Emby,
+            completion,
+            |app, generation, previous_state, candidate| {
+                app.commit_emby_setup(generation, previous_state, candidate, start_network)
+            },
+        )
+    }
+
+    /// Commit a validated Emby candidate: a different server is a Service
+    /// replacement, and otherwise the candidate becomes the committed setup.
+    fn commit_emby_setup(
+        &mut self,
+        generation: SetupGeneration,
+        previous_state: ServiceState,
+        candidate: EmbySetupCandidate,
         start_network: bool,
     ) -> Option<HomeContent> {
         use crate::app::dispatch::notify::ToastSeverity;
-        if !self.emby_runtime.accepts(completion.generation) {
-            tracing::debug!(name: "startup.emby.stale_setup_completion_ignored", target: "startup", "ignored stale Emby setup completion");
+        let EmbySetupCandidate { startup, levels } = candidate;
+        let existing = self.config.lock().unwrap().emby_setup.clone();
+        if existing.as_ref().is_some_and(|old| {
+            !crate::app::dispatch::session::service_startup::setup_identity_allows_commit(
+                Some(old),
+                &startup.setup,
+            )
+        }) {
+            let mut startup = startup;
+            startup.client.config.username.clear();
+            startup.client.config.password.clear();
+            startup.client.config.api_key.clear();
+            // A different server is a Service replacement, and the
+            // save the user pressed is the whole answer: the previous
+            // server's setup and everything it owned go, with no
+            // confirmation in between (spec `service-management`).
+            self.emby_runtime.state = previous_state;
+            self.replace_emby_setup(generation, startup, start_network, levels);
             return None;
         }
-        match completion.result {
-            Ok(startup) => {
-                // The form's Library layout pick is the one value the Save
-                // writes beside the setup (change
-                // `unify-service-setup-lifecycle`, design D9): a Save over the
-                // committed server commits it here, and a Save over another
-                // server hands it to the replacement, so the layout lands only
-                // with a setup that landed.
-                let levels = self
-                    .setup
-                    .emby_setup_form
-                    .as_ref()
-                    .map(|form| crate::forms::levels_for_layout(&form.fields[3]));
-                let existing = self.config.lock().unwrap().emby_setup.clone();
-                if existing.as_ref().is_some_and(|old| {
-                    !crate::app::dispatch::session::service_startup::setup_identity_allows_commit(
-                        Some(old),
-                        &startup.setup,
-                    )
-                }) {
-                    let generation = completion.generation;
-                    let mut startup = startup;
-                    startup.client.config.username.clear();
-                    startup.client.config.password.clear();
-                    startup.client.config.api_key.clear();
-                    // A different server is a Service replacement, and the
-                    // save the user pressed is the whole answer: the previous
-                    // server's setup and everything it owned go, with no
-                    // confirmation in between (spec `service-management`).
-                    self.emby_runtime.state = completion.previous_state;
-                    self.setup.emby_setup_form = None;
-                    self.replace_emby_setup(generation, startup, start_network, levels);
-                    return None;
-                }
-                let token = startup.client.token.clone();
-                if let Err(error) =
-                    mbv_config::persist_emby_setup_and_secret(&startup.setup, &token)
-                {
-                    self.emby_runtime.state = completion.previous_state;
-                    let message = error.to_string();
-                    if let Some(form) = self.setup.emby_setup_form.as_mut() {
-                        form.end_attempt();
-                        form.fields[2].clear();
-                    }
-                    self.flash(message, ToastSeverity::Warning);
-                    return None;
-                }
-                let setup = startup.setup.clone();
-                // The form's layout lands after the setup it belongs to and
-                // before the post-Ready step rebuilds the library tabs, so a
-                // Save that names another shape lists into it with no restart
-                // (change `unify-service-setup-lifecycle`, design D9).
-                if let Some(levels) = levels {
-                    self.commit_emby_layout(levels);
-                }
-                // The commit reaches Ready through the same one post-Ready step
-                // a launch does (design D1): it carries a validated client and
-                // no library of its own, so nothing here repeats what the step
-                // does.
-                let content =
-                    self.start_emby_after_ready(startup.client, startup.bootstrap, start_network);
-                {
-                    let mut config = self.config.lock().unwrap();
-                    config.emby_setup = Some(setup);
-                    config.server_url = config
-                        .emby_setup
-                        .as_ref()
-                        .map(|setup| setup.server_url.clone())
-                        .unwrap_or_default();
-                    config.username.clear();
-                    config.password.clear();
-                    config.api_key.clear();
-                };
-                self.setup.emby_setup_form = None;
-                // The Save landed (first setup or repair), so the window refills
-                // the fields it typed into (design D4).
-                self.setup.emby_saved_count += 1;
-                self.flash("Emby is ready".into(), ToastSeverity::Success);
-                Some(content)
-            }
-            Err(error) => {
-                self.fail_emby_service(completion.previous_state);
-                let message = error.to_string();
-                if let Some(form) = self.setup.emby_setup_form.as_mut() {
-                    form.end_attempt();
-                    form.fields[2].clear();
-                }
-                self.flash(message, ToastSeverity::Warning);
-                None
-            }
+        let token = startup.client.token.clone();
+        if let Err(error) = mbv_config::persist_emby_setup_and_secret(&startup.setup, &token) {
+            self.fail_setup(
+                SetupService::Emby,
+                generation,
+                previous_state,
+                error.to_string(),
+            );
+            return None;
         }
+        let setup = startup.setup.clone();
+        // The Save's Library layout lands after the setup it belongs to and
+        // before the post-Ready step rebuilds the library tabs, so a Save that
+        // names another shape lists into it with no restart (change
+        // `unify-service-setup-lifecycle`, design D9).
+        self.commit_emby_layout(levels);
+        // The commit reaches Ready through the same one post-Ready step a
+        // launch does (design D1): it carries a validated client and no library
+        // of its own, so nothing here repeats what the step does.
+        let content = self.start_emby_after_ready(startup.client, startup.bootstrap, start_network);
+        {
+            let mut config = self.config.lock().unwrap();
+            config.emby_setup = Some(setup);
+            config.server_url = config
+                .emby_setup
+                .as_ref()
+                .map(|setup| setup.server_url.clone())
+                .unwrap_or_default();
+            config.username.clear();
+            config.password.clear();
+            config.api_key.clear();
+        };
+        // The Save landed (first setup or repair), so the window refills the
+        // fields it typed into (design D4).
+        self.setup_saved(SetupService::Emby);
+        self.flash("Emby is ready".into(), ToastSeverity::Success);
+        Some(content)
     }
 
     /// Compute Continue Watching content from an Emby bootstrap. Every path

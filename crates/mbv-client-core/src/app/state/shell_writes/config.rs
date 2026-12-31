@@ -40,16 +40,6 @@ impl App {
         false
     }
 
-    /// Hold the fields a submitted Emby setup form carries. An open form keeps
-    /// its generation, so a resubmit while one runs is refused by
-    /// [`App::submit_emby_setup`] instead of orphaning it; a submit with no
-    /// open form leaves the setup untouched.
-    pub fn set_emby_setup_form_fields(&mut self, fields: [String; 4]) {
-        if let Some(form) = self.setup.emby_setup_form.as_mut() {
-            form.fields = fields;
-        }
-    }
-
     /// Open the feed-manage popup's background add-feed channel, in-flight add
     /// marker, and add-attempt counter (add-gui-settings-screen design D7).
     /// Its mpsc receiver drops on close, discarding any in-flight result.

@@ -574,21 +574,22 @@ pub fn stub_app_with_cast_target() -> (App, std::sync::mpsc::Receiver<mbv_ctrl::
 #[cfg(any(test, feature = "test"))]
 #[must_use]
 pub fn stub_app_with_running_emby_setup_form() -> App {
-    use crate::app::dispatch::session::services_forms::EmbySetupForm;
-    use mbv_core::service_runtime::ServiceState;
-
     let mut app = make_app_stub();
-    let mut form = EmbySetupForm::fresh(
-        [
-            "https://emby.example.test".to_string(),
-            "viewer".to_string(),
-            "hunter2".to_string(),
-            crate::forms::LAYOUT_GROUPED.to_string(),
-        ],
-        ServiceState::NotConfigured,
-    );
-    form.running = Some("Testing Emby connection…".to_string());
-    app.setup.emby_setup_form = Some(form);
+    // The Test's worker never answers: its sender stays alive in the seam, so
+    // the attempt stays Testing across ticks.
+    let held: std::sync::Mutex<Vec<std::sync::mpsc::Sender<Result<(), String>>>> =
+        std::sync::Mutex::new(Vec::new());
+    app.emby_setup_test = Box::new(move |_config, _server_url, _username, _password| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        held.lock().unwrap().push(tx);
+        rx
+    });
+    app.test_emby_setup([
+        "https://emby.example.test".to_string(),
+        "viewer".to_string(),
+        "hunter2".to_string(),
+        crate::forms::LAYOUT_GROUPED.to_string(),
+    ]);
     app
 }
 

@@ -1,4 +1,5 @@
 use crate::app::dispatch::notify::ToastSeverity;
+use crate::app::state::service_setup::SetupService;
 use crate::app::{App, LibEvent, ModelContentEvent};
 use mbv_core::service_runtime::SetupGeneration;
 use mbv_queue::{QueueItem, ServiceKind};
@@ -146,7 +147,7 @@ impl App {
         self.emby_runtime.remove_setup();
         // The confirmed removal dropped the saved setup, so the window refills
         // the fields it typed into (design D4).
-        self.setup.emby_saved_count += 1;
+        self.setup_saved(SetupService::Emby);
         self.flash(
             "Emby removed; Feeds remain available".into(),
             ToastSeverity::Success,
@@ -162,7 +163,7 @@ impl App {
         generation: SetupGeneration,
         candidate: crate::app::dispatch::session::service_startup::Startup,
         start_network: bool,
-        levels: Option<Vec<String>>,
+        levels: Vec<String>,
     ) {
         if !self.emby_runtime.accepts(generation) {
             return;
@@ -185,9 +186,7 @@ impl App {
         // The Save's Library layout lands with the setup it was saved beside
         // and before the post-Ready step rebuilds the library tabs (change
         // `unify-service-setup-lifecycle`, design D9).
-        if let Some(levels) = levels {
-            self.commit_emby_layout(levels);
-        }
+        self.commit_emby_layout(levels);
         // The replacement reaches Ready through the same one post-Ready step a
         // launch and a first setup use (design D1), with no restart and no
         // second credential check.
@@ -211,7 +210,7 @@ impl App {
         drop(config);
         // The confirmed replacement saved a new setup, so the window refills
         // the fields it typed into (design D4).
-        self.setup.emby_saved_count += 1;
+        self.setup_saved(SetupService::Emby);
         self.flash("Emby replaced and ready".into(), ToastSeverity::Success);
     }
 }

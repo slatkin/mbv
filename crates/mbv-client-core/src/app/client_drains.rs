@@ -127,42 +127,19 @@ impl App {
                 WorkerAnswer::Stopped => self.handle_emby_startup_worker_disconnect(generation),
             }
         }
-        if let Some(rx) = self.setup.emby_setup_rx.take() {
-            // Emby setup drain re-bootstraps Home content; a stale or declined
-            // completion returns None.
-            match rx.try_recv() {
-                Ok(completion) => {
-                    drain.events = true;
-                    let home = self.apply_emby_setup_completion(completion);
-                    drain.emby_started |= home.is_some();
-                    store_drained_home(self, &mut drain, home);
-                }
-                Err(TryRecvError::Empty) => self.setup.emby_setup_rx = Some(rx),
-                Err(TryRecvError::Disconnected) => {
-                    drain.events = true;
-                    self.handle_emby_setup_worker_disconnect();
-                }
-            }
+        // The Emby setup slot drains its Save and its Test through the shared
+        // lifecycle (change `collapse-service-setup-lifecycle`, row 5.1). A
+        // Save's rebuilt Home content is handed back for the presenting Client.
+        if let Some(home) = self.drain_setup(
+            SetupService::Emby,
+            |setup| &mut setup.emby,
+            App::apply_emby_setup_completion,
+        ) {
+            drain.events = true;
+            drain.emby_started |= home.is_some();
+            store_drained_home(self, &mut drain, home);
         }
         drain.events |= self.drain_emby_account_name();
-        if let Some(rx) = self.setup.emby_test_rx.take() {
-            match rx.try_recv() {
-                Ok(completion) => {
-                    drain.events = true;
-                    self.report_setup_test(
-                        SetupService::Emby,
-                        "Emby setup checks out",
-                        completion.result.map_err(|error| error.to_string()),
-                    );
-                }
-                Err(TryRecvError::Empty) => self.setup.emby_test_rx = Some(rx),
-                Err(TryRecvError::Disconnected) => {
-                    drain.events = true;
-                    self.setup.emby_test_rx = None;
-                    self.end_setup_attempt(SetupService::Emby);
-                }
-            }
-        }
         if let Some(rx) = self.setup.snapcast_test_rx.take() {
             match rx.try_recv() {
                 Ok(completion) => {

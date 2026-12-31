@@ -1,7 +1,10 @@
-use super::services_forms::{EmbySetupForm, SetupForm, SnapcastSetupForm};
+use super::services_forms::{SetupForm, SnapcastSetupForm};
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
-use crate::app::dispatch::session::service_startup::SnapcastSetupRequest;
+use crate::app::dispatch::session::service_startup::{
+    SnapcastSetupRequest, start_emby_saved_credential_test, start_saved_credential_setup,
+    start_setup,
+};
 use crate::app::dispatch::session::snapcast_setup_input;
 use crate::app::state::service_setup::SetupService;
 use crate::app::{ConfirmAction, ConfirmModal};
@@ -23,32 +26,6 @@ impl App {
     pub(in crate::app) fn open_panel_settings(&mut self) {
         self.request_sidebar_open(mbv_ui_model::overlay::SidebarId::Settings);
         self.settings_destination = SettingsDestination::Panel;
-    }
-
-    fn open_emby_setup(&mut self) {
-        let previous = self.emby_runtime.state;
-        let config = self.config.lock().unwrap().clone();
-        self.setup.emby_setup_form = Some(EmbySetupForm::new(&config, previous));
-    }
-
-    /// Fill the Emby setup form with a submitted command's fields
-    /// (`add-gui-settings-screen` design D5's `embySetup`): the window content
-    /// sends a form's values as one command, and the shared submit validates
-    /// them. An open form keeps its generation, so a resubmit while one runs
-    /// is refused by [`Self::submit_emby_setup`] instead of orphaning it.
-    pub fn fill_emby_setup_form(
-        &mut self,
-        server_url: String,
-        username: String,
-        password: String,
-        layout: String,
-    ) {
-        if self.setup.emby_setup_form.is_none() {
-            self.open_emby_setup();
-        }
-        if let Some(form) = self.setup.emby_setup_form.as_mut() {
-            form.fields = [server_url, username, password, layout];
-        }
     }
 
     fn open_snapcast_setup(&mut self) {
@@ -77,9 +54,9 @@ impl App {
         )
     }
 
-    /// Mount the two setup forms the Service pages' always-visible fields
-    /// read (`add-snapcast-service`, the visible-fields requirement):
-    /// a missing form mounts seeded from the committed setup, and an idle
+    /// Mount the Snapcast setup form the Service page's always-visible fields
+    /// read (`add-snapcast-service`, the visible-fields requirement): a
+    /// missing form mounts seeded from the committed setup, and an idle
     /// mounted form re-seeds the same way, so arriving at the pane shows the
     /// saved values. A form an attempt or a message still owns is left alone:
     /// a running validation, a saved setup the Snapcast form keeps open until
@@ -94,15 +71,6 @@ impl App {
         let config = self.config.lock().unwrap().clone();
         if !self
             .setup
-            .emby_setup_form
-            .as_ref()
-            .is_some_and(SetupForm::holds)
-        {
-            let state = self.emby_runtime.state;
-            self.setup.emby_setup_form = Some(EmbySetupForm::new(&config, state));
-        }
-        if !self
-            .setup
             .snapcast_setup_form
             .as_ref()
             .is_some_and(SetupForm::holds)
@@ -111,10 +79,9 @@ impl App {
         }
     }
 
-    /// Fill the Snapcast setup form with a submitted command's fields, as
-    /// [`Self::fill_emby_setup_form`] does for Emby: the eleven values arrive in
-    /// [`forms::SNAPCAST_SETUP_RULES`] order, and the shared submit validates
-    /// them.
+    /// Fill the Snapcast setup form with a submitted command's fields: the
+    /// eleven values arrive in [`forms::SNAPCAST_SETUP_RULES`] order, and the
+    /// shared submit validates them.
     pub fn fill_snapcast_setup_form(
         &mut self,
         fields: [String; snapcast_setup_input::SETUP_FIELDS],
@@ -140,9 +107,7 @@ impl App {
     /// own keystroke clears it, and a keystroke in another field leaves it
     /// standing.
     pub fn clear_emby_setup_refusal(&mut self, field: &str) {
-        if let Some(form) = self.setup.emby_setup_form.as_mut() {
-            form.clear_refusal_in(field);
-        }
+        self.clear_setup_refusal(SetupService::Emby, field);
     }
 
     /// Drop the Audiobookshelf form's refusal when it names `field`, as
@@ -277,63 +242,87 @@ impl App {
         }
     }
 
-    /// Test the typed Emby setup against its Service (the Service pages'
-    /// always-visible forms, add-snapcast-service): the typed values are
-    /// validated without saving them, without changing the committed record,
-    /// the worker, or the Owner signal. The result is the one toast it raises
-    /// (design D5 of `unify-service-setup-lifecycle`).
+    /// Check the Emby setup a Save or a Test submits, in
+    /// [`forms::EMBY_SETUP_RULES`] order. The values are normalized, and the
+    /// required check runs with the saved credential's cover: an empty password
+    /// keeps the saved credential where it covers the typed connection, and
+    /// otherwise the check refuses it (design D11).
     ///
     /// # Panics
     ///
     /// Panics while reading the configuration when its lock is poisoned, as
     /// every core reader of it already does.
-    pub fn test_emby_setup(&mut self, server_url: &str, username: &str, password: &str) {
-        let Some(form) = self.setup.emby_setup_form.as_mut() else {
-            return;
-        };
-        let values = forms::normalize_setup_values(
-            &forms::EMBY_SETUP_RULES,
-            &[
-                server_url.to_owned(),
-                username.to_owned(),
-                password.to_owned(),
-                // The Test checks the connection alone, so the layout field
-                // rides empty: it saves nothing (change
-                // `unify-service-setup-lifecycle`, design D9).
-                String::new(),
-            ],
-        );
-        let server_url = values[0].clone();
-        let username = values[1].clone();
+    fn check_emby_setup(
+        &self,
+        fields: [String; 4],
+    ) -> Result<CheckedEmbySetup, forms::FormRefusal> {
+        let values = forms::normalize_setup_values(&forms::EMBY_SETUP_RULES, &fields);
         let config = self.config.lock().unwrap().clone();
-        // An empty password tests the saved credential against the committed
-        // setup, as the keep-save does; a typed password tests the typed
-        // values. A saved credential cannot cover a changed connection, so the
-        // check refuses an empty field over a changed identity (design D11).
-        let saved = emby_credential_covers(&config, &server_url, &username);
-        if let Err(refusal) = forms::check_required(&forms::EMBY_SETUP_RULES, &values, saved) {
-            form.refuse(refusal);
-            return;
-        }
-        form.clear_refusal();
-        let progress = form.begin_attempt("Testing Emby connection…");
-        if forms::value_is_empty(&values[2]) {
-            // The check admitted the empty password for a saved credential.
-            self.setup.emby_test_rx = Some(
-                crate::app::dispatch::session::service_startup::start_emby_saved_credential_test(
-                    config,
-                ),
-            );
-            self.flash(progress, ToastSeverity::Neutral);
-            return;
-        }
-        self.setup.emby_test_rx = Some((self.emby_setup_test)(
-            config,
+        let saved = emby_credential_covers(&config, &values[0], &values[1]);
+        forms::check_required(&forms::EMBY_SETUP_RULES, &values, saved)?;
+        let [server_url, username, password, layout] = values;
+        Ok(CheckedEmbySetup {
+            password_kept: forms::value_is_empty(&password),
+            levels: forms::levels_for_layout(&layout),
             server_url,
             username,
-            values[2].clone(),
-        ));
-        self.flash(progress, ToastSeverity::Neutral);
+            password,
+            config,
+        })
+    }
+
+    /// Submit the Emby setup (the Save button): the shared check refuses it, or
+    /// the Save arms its validation. An empty password validates the saved
+    /// credential, and a typed one exchanges it. A running attempt on this
+    /// Service ignores the submit.
+    pub fn submit_emby_setup(&mut self, fields: [String; 4]) {
+        if self.setup_attempt_runs(SetupService::Emby) {
+            return;
+        }
+        match self.check_emby_setup(fields) {
+            Ok(checked) => {
+                let rx = if checked.password_kept {
+                    start_saved_credential_setup(checked.config, checked.levels)
+                } else {
+                    start_setup(
+                        checked.config,
+                        checked.server_url,
+                        checked.username,
+                        checked.password,
+                        checked.levels,
+                    )
+                };
+                self.begin_setup_save(SetupService::Emby, |s| &mut s.emby, rx);
+            }
+            Err(refusal) => self.refuse_setup(SetupService::Emby, refusal),
+        }
+    }
+
+    /// Test the typed Emby setup against its Service (the Service page's Test
+    /// button): the shared check runs, and the Test validates the values
+    /// without saving them, without changing the committed record, the worker,
+    /// or the Owner signal. An empty password tests the saved credential. A
+    /// running attempt on this Service ignores the Test.
+    pub fn test_emby_setup(&mut self, fields: [String; 4]) {
+        if self.setup_attempt_runs(SetupService::Emby) {
+            return;
+        }
+        match self.check_emby_setup(fields) {
+            Ok(checked) => {
+                let rx = if checked.password_kept {
+                    start_emby_saved_credential_test(checked.config)
+                } else {
+                    (self.emby_setup_test)(
+                        checked.config,
+                        checked.server_url,
+                        checked.username,
+                        checked.password,
+                    )
+                };
+                self.begin_setup_test(SetupService::Emby, |s| &mut s.emby, rx);
+            }
+            Err(refusal) => self.refuse_setup(SetupService::Emby, refusal),
+        }
     }
 
     /// Test the typed Audiobookshelf setup against its Service, saving
@@ -379,88 +368,6 @@ impl App {
         };
         let progress = form.begin_attempt("Testing Snapcast connection…");
         self.setup.snapcast_test_rx = Some((self.snapcast_setup_test)(input));
-        self.flash(progress, ToastSeverity::Neutral);
-    }
-
-    pub(in crate::app) fn handle_emby_setup_worker_disconnect(&mut self) {
-        let Some(form) = self.setup.emby_setup_form.as_mut() else {
-            self.setup.emby_setup_rx = None;
-            return;
-        };
-        if let Some(generation) = form.generation {
-            self.emby_runtime
-                .cancel_setup(generation, form.previous_state);
-        } else {
-            self.emby_runtime.state = form.previous_state;
-        }
-        form.end_attempt();
-        form.fields[2].clear();
-        self.setup.emby_setup_rx = None;
-        self.flash(
-            "Emby setup stopped unexpectedly; check the server and retry".into(),
-            ToastSeverity::Warning,
-        );
-    }
-
-    ///
-    /// # Panics
-    ///
-    /// Panics while reading the configuration when its lock is poisoned.
-    pub fn submit_emby_setup(&mut self) {
-        let Some(form) = self.setup.emby_setup_form.as_mut() else {
-            return;
-        };
-        if form.busy {
-            return;
-        }
-        let values = forms::normalize_setup_values(&forms::EMBY_SETUP_RULES, &form.fields);
-        let server_url = values[0].clone();
-        let username = values[1].clone();
-        // The pick's value is the layout the commit writes to `[emby.music]`
-        // (change `unify-service-setup-lifecycle`, design D9), so the field
-        // holds a canonical layout by the time the attempt is armed.
-        let layout = forms::layout_for_levels(&forms::levels_for_layout(&values[3])).to_owned();
-        // An empty password keeps the saved credential: the worker revalidates
-        // it against the committed setup, so a Save the user made to rename
-        // nothing (or to refresh the connection) does not demand a password
-        // they have long stopped remembering (change
-        // `per-source-settings-pages`). A changed server URL or username is a
-        // new connection, and the saved credential cannot cover it, so the
-        // required check refuses the empty password (design D11).
-        let config = self.config.lock().unwrap().clone();
-        let saved = emby_credential_covers(&config, &server_url, &username);
-        if let Err(refusal) = forms::check_required(&forms::EMBY_SETUP_RULES, &values, saved) {
-            form.refuse(refusal);
-            return;
-        }
-        form.clear_refusal();
-        let password_kept = forms::value_is_empty(&values[2]);
-        form.fields[0].clone_from(&server_url);
-        form.fields[1].clone_from(&username);
-        form.fields[3].clone_from(&layout);
-        // The rollback target is the Service state as of this submit, as the
-        // Snapcast submit captures it: the always-mounted form outlives the
-        // state it was seeded from.
-        form.previous_state = self.emby_runtime.state;
-        let generation = self.emby_runtime.begin_setup();
-        form.generation = Some(generation);
-        form.busy = true;
-        let progress = form.begin_attempt("Validating Emby setup…");
-        let previous = form.previous_state;
-        if password_kept {
-            self.setup.emby_setup_rx = Some(
-                crate::app::dispatch::session::service_startup::start_saved_credential_setup(
-                    config, generation, previous,
-                ),
-            );
-            self.flash(progress, ToastSeverity::Neutral);
-            return;
-        }
-        let password = std::mem::take(&mut form.fields[2]);
-        self.setup.emby_setup_rx =
-            Some(crate::app::dispatch::session::service_startup::start_setup(
-                config, server_url, username, password, generation, previous,
-            ));
         self.flash(progress, ToastSeverity::Neutral);
     }
 
@@ -539,12 +446,10 @@ impl App {
         let config = self.config.lock().unwrap().clone();
         if config.emby_setup.is_none() {
             self.emby_runtime.state = ServiceState::NotConfigured;
-            self.open_emby_setup();
             return;
         }
         if mbv_config::load_service_secret(mbv_queue::ServiceKind::Emby).is_none() {
             self.emby_runtime.state = ServiceState::NeedsAuthentication;
-            self.open_emby_setup();
             return;
         }
         let generation = self.emby_runtime.begin_setup();
@@ -559,6 +464,19 @@ impl App {
 /// the same word for the same state.
 fn service_state_label(state: ServiceState) -> &'static str {
     state.label()
+}
+
+/// The Emby setup a Save or a Test submits, checked by
+/// [`App::check_emby_setup`]: the normalized connection, the typed password (empty
+/// when the saved credential covers it), the Library layout's levels, and the
+/// committed configuration the attempt runs against.
+struct CheckedEmbySetup {
+    config: crate::app::config::Config,
+    server_url: String,
+    username: String,
+    password: String,
+    levels: Vec<String>,
+    password_kept: bool,
 }
 
 /// Whether the saved Emby credential covers the connection the form submits:

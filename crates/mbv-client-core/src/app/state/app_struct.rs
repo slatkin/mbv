@@ -744,16 +744,7 @@ pub struct App {
     /// Service off the core thread, saving nothing. Production builds it over
     /// `service_startup::start_emby_setup_test`; a test installs its own
     /// stub, so no test opens a real connection.
-    pub(in crate::app) emby_setup_test: Box<
-        dyn Fn(
-                crate::app::config::Config,
-                String,
-                String,
-                String,
-            ) -> std::sync::mpsc::Receiver<
-                crate::app::dispatch::session::service_startup::EmbySetupTestCompletion,
-            > + Send,
-    >,
+    pub(in crate::app) emby_setup_test: crate::app::state::service_setup::EmbySetupTest,
     /// The Audiobookshelf setup Test seam, as [`App::emby_setup_test`] is for
     /// Emby.
     pub(in crate::app) audiobookshelf_setup_test:

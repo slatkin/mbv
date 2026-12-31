@@ -133,10 +133,7 @@ impl App {
     /// of it already does.
     #[must_use]
     pub fn emby_setup_committed(&self) -> ServiceSetupCommitted {
-        let (server_url, username) =
-            crate::app::dispatch::session::services_forms::emby_committed_fields(
-                &self.config.lock().unwrap(),
-            );
+        let (server_url, username) = Self::emby_committed_fields(&self.config.lock().unwrap());
         ServiceSetupCommitted {
             server_url,
             configured: self.emby_runtime.state
@@ -144,6 +141,20 @@ impl App {
             username,
             credential_present: mbv_config::service_secret_saved(mbv_queue::ServiceKind::Emby),
         }
+    }
+
+    /// The committed Emby server URL and username, else the legacy server URL
+    /// and an empty username. The page's dirty rule compares against them.
+    fn emby_committed_fields(config: &crate::app::config::Config) -> (String, String) {
+        config.emby_setup.as_ref().map_or_else(
+            || {
+                (
+                    config.server_url.trim_end_matches('/').to_string(),
+                    String::new(),
+                )
+            },
+            |setup| (setup.server_url.clone(), setup.username.clone()),
+        )
     }
 
     /// The committed Audiobookshelf setup facts, as
@@ -196,7 +207,7 @@ impl App {
     /// failed Save, and a cancelled confirmation leave it where it was.
     #[must_use]
     pub fn emby_setup_saved_count(&self) -> u64 {
-        self.setup.emby_saved_count
+        self.setup.emby.facts.saved
     }
 
     /// The committed OPDS setup facts, as
@@ -331,18 +342,13 @@ impl App {
         self.setup.snapcast_setup_form.is_some()
     }
 
-    /// The Emby setup form's draft, while Settings shows one.
+    /// The Emby setup form's draft. The Emby form no longer holds its fields in
+    /// the core, so no draft exists until the Settings screen reads the setup
+    /// slot (change `collapse-service-setup-lifecycle`, row 5.1), as the
+    /// Subsonic draft does.
     #[must_use]
     pub fn emby_setup_draft(&self) -> Option<SetupFormDraft> {
-        self.setup
-            .emby_setup_form
-            .as_ref()
-            .map(|form| SetupFormDraft::Emby {
-                fields: form.fields.clone(),
-                busy: form.busy,
-                running: form.running.clone(),
-                refusal: form.refusal.clone(),
-            })
+        None
     }
 
     /// The Audiobookshelf setup form's draft. The Audiobookshelf form no longer
@@ -368,10 +374,11 @@ impl App {
         self.settings_destination
     }
 
-    /// The mounted Emby setup form, while Settings shows it.
+    /// The mounted Emby setup form, while Settings shows it. The core mounts no
+    /// Emby form (row 5.1), so this reads false.
     #[must_use]
     pub fn emby_setup_form_present(&self) -> bool {
-        self.setup.emby_setup_form.is_some()
+        false
     }
 
     /// The mounted Audiobookshelf setup form, while Settings shows it. The core

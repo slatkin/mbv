@@ -35,11 +35,6 @@ pub(in crate::app) struct SetupForm<const N: usize> {
     pub(in crate::app) close_on_ready: bool,
 }
 
-/// The Emby setup form: field 0 the server URL, field 1 the username, field 2
-/// the password, and field 3 the Library layout pick's value (change
-/// `unify-service-setup-lifecycle`, design D9).
-pub(in crate::app) type EmbySetupForm = SetupForm<4>;
-
 /// The Snapcast setup form (`add-snapcast-service`, design D7; change
 /// `add-snapcast-wss`): field 0 is the host (a `wss://` prefix selects TLS),
 /// field 1 the port (empty means 1780, or 1788 with TLS), fields 2–4 the CA
@@ -111,44 +106,6 @@ impl<const N: usize> SetupForm<N> {
             || self.running.is_some()
             || self.refusal.is_some()
     }
-}
-
-impl EmbySetupForm {
-    /// The Emby form the Settings screen opens with: the committed server
-    /// URL and the committed username (else the legacy server URL and an
-    /// empty username), the password empty, and the Library layout pick on the
-    /// shape `[emby.music]` names (change `unify-service-setup-lifecycle`,
-    /// design D9). The password never seeds: the saved credential is a secret
-    /// the form does not hold, and an empty password field keeps it (change
-    /// `per-source-settings-pages`).
-    pub(in crate::app) fn new(
-        config: &crate::app::config::Config,
-        previous_state: ServiceState,
-    ) -> Self {
-        let (server_url, username) = emby_committed_fields(config);
-        let layout = crate::forms::layout_for_levels(&config.music_levels).to_owned();
-        Self::fresh(
-            [server_url, username, String::new(), layout],
-            previous_state,
-        )
-    }
-}
-
-/// The committed Emby server URL and username, else the legacy server URL and
-/// an empty username. The form seeds from these and the page's dirty rule
-/// compares against them.
-pub(in crate::app) fn emby_committed_fields(
-    config: &crate::app::config::Config,
-) -> (String, String) {
-    config.emby_setup.as_ref().map_or_else(
-        || {
-            (
-                config.server_url.trim_end_matches('/').to_string(),
-                String::new(),
-            )
-        },
-        |setup| (setup.server_url.clone(), setup.username.clone()),
-    )
 }
 
 /// The one toast a Save or Test outcome raises: its message and severity,
@@ -230,14 +187,12 @@ impl App {
         result: Result<(), String>,
     ) {
         let outcome = match service {
-            SetupService::Emby => apply_setup_test_completion(
-                &mut self.setup.emby_setup_form,
-                success_message,
-                result,
-            ),
-            // Audiobookshelf's, Subsonic's, and OPDS's Tests drain through the
-            // setup lifecycle, which holds no form to report into.
-            SetupService::Audiobookshelf | SetupService::Subsonic | SetupService::Opds => None,
+            // Emby's, Audiobookshelf's, Subsonic's, and OPDS's Tests drain
+            // through the setup lifecycle, which holds no form to report into.
+            SetupService::Emby
+            | SetupService::Audiobookshelf
+            | SetupService::Subsonic
+            | SetupService::Opds => None,
             SetupService::Snapcast => apply_setup_test_completion(
                 &mut self.setup.snapcast_setup_form,
                 success_message,
@@ -253,12 +208,10 @@ impl App {
     /// answering: the progress text goes and the form paints no result.
     pub(in crate::app) fn end_setup_attempt(&mut self, service: SetupService) {
         let running = match service {
-            SetupService::Emby => self
-                .setup
-                .emby_setup_form
-                .as_mut()
-                .map(|form| &mut form.running),
-            SetupService::Audiobookshelf | SetupService::Subsonic | SetupService::Opds => None,
+            SetupService::Emby
+            | SetupService::Audiobookshelf
+            | SetupService::Subsonic
+            | SetupService::Opds => None,
             SetupService::Snapcast => self
                 .setup
                 .snapcast_setup_form

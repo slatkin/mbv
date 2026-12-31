@@ -19,13 +19,6 @@ pub(in crate::app) struct Startup {
     pub(in crate::app) setup: EmbySetup,
 }
 
-#[derive(Debug)]
-pub struct SetupCompletion {
-    pub(in crate::app) generation: SetupGeneration,
-    pub(in crate::app) previous_state: ServiceState,
-    pub(in crate::app) result: Result<Startup, mbv_emby::EmbyError>,
-}
-
 /// A validated Emby setup a Save commits: the startup it validated and the
 /// library levels its layout pick names.
 #[derive(Debug)]
@@ -34,20 +27,15 @@ pub struct EmbySetupCandidate {
     pub(in crate::app) levels: Vec<String>,
 }
 
-/// The answer of an Emby setup Test (the Service page's Test button): the
-/// typed values checked against the Service with nothing saved. The worker
-/// always sends one completion before exiting.
-#[derive(Debug)]
-pub struct EmbySetupTestCompletion {
-    pub(in crate::app) result: Result<(), mbv_emby::EmbyError>,
-}
-
+/// The Emby setup Test worker (the Service page's Test button): the typed
+/// values are checked against the Service with nothing saved. The worker
+/// always sends one answer before it exits.
 pub(in crate::app) fn start_emby_setup_test(
     config: crate::app::config::Config,
     server_url: String,
     username: String,
     password: String,
-) -> mpsc::Receiver<EmbySetupTestCompletion> {
+) -> mpsc::Receiver<Result<(), String>> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let result = EmbyClient::new(config)
@@ -59,8 +47,9 @@ pub(in crate::app) fn start_emby_setup_test(
             )
             .map(|exchange| {
                 drop(exchange);
-            });
-        let _ = tx.send(EmbySetupTestCompletion { result });
+            })
+            .map_err(|error| error.to_string());
+        let _ = tx.send(result);
     });
     rx
 }
@@ -70,9 +59,8 @@ pub(in crate::app) fn start_setup(
     server_url: String,
     username: String,
     password: String,
-    generation: SetupGeneration,
-    previous_state: ServiceState,
-) -> mpsc::Receiver<SetupCompletion> {
+    levels: Vec<String>,
+) -> mpsc::Receiver<Result<EmbySetupCandidate, mbv_emby::EmbyError>> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let result = (|| {
@@ -89,17 +77,16 @@ pub(in crate::app) fn start_setup(
             client.apply_credential_exchange(&exchange);
             let bootstrap =
                 client.load_startup_data_bounded(EmbyClient::AUTHENTICATE_HARD_BOUND)?;
-            Ok(Startup {
-                client,
-                bootstrap,
-                setup,
+            Ok(EmbySetupCandidate {
+                startup: Startup {
+                    client,
+                    bootstrap,
+                    setup,
+                },
+                levels,
             })
         })();
-        let _ = tx.send(SetupCompletion {
-            generation,
-            previous_state,
-            result,
-        });
+        let _ = tx.send(result);
     });
     rx
 }
@@ -108,20 +95,17 @@ pub(in crate::app) fn start_setup(
 /// `per-source-settings-pages`): the saved credential is the secret the user
 /// kept, so the worker validates it against the committed setup instead of
 /// exchanging a fresh password, and reports what a typed save reports. It
-/// saves nothing: the completion arm decides, as a typed save's does.
+/// saves nothing: the commit decides, as a typed save's does.
 pub(in crate::app) fn start_saved_credential_setup(
     config: crate::app::config::Config,
-    generation: SetupGeneration,
-    previous_state: ServiceState,
-) -> mpsc::Receiver<SetupCompletion> {
+    levels: Vec<String>,
+) -> mpsc::Receiver<Result<EmbySetupCandidate, mbv_emby::EmbyError>> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let result = authenticate_saved(&config).map_err(mbv_emby::EmbyError::from);
-        let _ = tx.send(SetupCompletion {
-            generation,
-            previous_state,
-            result,
-        });
+        let result = authenticate_saved(&config)
+            .map_err(mbv_emby::EmbyError::from)
+            .map(|startup| EmbySetupCandidate { startup, levels });
+        let _ = tx.send(result);
     });
     rx
 }
@@ -132,11 +116,12 @@ pub(in crate::app) fn start_saved_credential_setup(
 /// values. The result lands as a toast.
 pub(in crate::app) fn start_emby_saved_credential_test(
     config: crate::app::config::Config,
-) -> mpsc::Receiver<EmbySetupTestCompletion> {
+) -> mpsc::Receiver<Result<(), String>> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let result = check_saved_emby_credential(config).map_err(mbv_emby::EmbyError::from);
-        let _ = tx.send(EmbySetupTestCompletion { result });
+        let result = check_saved_emby_credential(config)
+            .map_err(|error| mbv_emby::EmbyError::from(error).to_string());
+        let _ = tx.send(result);
     });
     rx
 }
