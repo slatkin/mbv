@@ -44,14 +44,9 @@ impl GuiServiceEntry {
 /// of `mbv_ui_model::settings::ServiceActionIntent`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuiServiceActionIntent {
-    SetupEmby,
     RetryEmby,
-    RepairEmby,
     RemoveEmby,
-    SetupAudiobookshelf,
-    TestAudiobookshelf,
     RemoveAudiobookshelf,
-    ReplaceAudiobookshelf,
     RemoveSubsonic,
     ManageFeeds,
 }
@@ -59,21 +54,10 @@ pub enum GuiServiceActionIntent {
 impl From<mbv_ui_model::settings::ServiceActionIntent> for GuiServiceActionIntent {
     fn from(intent: mbv_ui_model::settings::ServiceActionIntent) -> Self {
         match intent {
-            mbv_ui_model::settings::ServiceActionIntent::SetupEmby => Self::SetupEmby,
             mbv_ui_model::settings::ServiceActionIntent::RetryEmby => Self::RetryEmby,
-            mbv_ui_model::settings::ServiceActionIntent::RepairEmby => Self::RepairEmby,
             mbv_ui_model::settings::ServiceActionIntent::RemoveEmby => Self::RemoveEmby,
-            mbv_ui_model::settings::ServiceActionIntent::SetupAudiobookshelf => {
-                Self::SetupAudiobookshelf
-            }
-            mbv_ui_model::settings::ServiceActionIntent::TestAudiobookshelf => {
-                Self::TestAudiobookshelf
-            }
             mbv_ui_model::settings::ServiceActionIntent::RemoveAudiobookshelf => {
                 Self::RemoveAudiobookshelf
-            }
-            mbv_ui_model::settings::ServiceActionIntent::ReplaceAudiobookshelf => {
-                Self::ReplaceAudiobookshelf
             }
             mbv_ui_model::settings::ServiceActionIntent::ManageFeeds => Self::ManageFeeds,
             mbv_ui_model::settings::ServiceActionIntent::RemoveSubsonic => Self::RemoveSubsonic,
@@ -84,14 +68,9 @@ impl From<mbv_ui_model::settings::ServiceActionIntent> for GuiServiceActionInten
 impl From<GuiServiceActionIntent> for mbv_ui_model::settings::ServiceActionIntent {
     fn from(intent: GuiServiceActionIntent) -> Self {
         match intent {
-            GuiServiceActionIntent::SetupEmby => Self::SetupEmby,
             GuiServiceActionIntent::RetryEmby => Self::RetryEmby,
-            GuiServiceActionIntent::RepairEmby => Self::RepairEmby,
             GuiServiceActionIntent::RemoveEmby => Self::RemoveEmby,
-            GuiServiceActionIntent::SetupAudiobookshelf => Self::SetupAudiobookshelf,
-            GuiServiceActionIntent::TestAudiobookshelf => Self::TestAudiobookshelf,
             GuiServiceActionIntent::RemoveAudiobookshelf => Self::RemoveAudiobookshelf,
-            GuiServiceActionIntent::ReplaceAudiobookshelf => Self::ReplaceAudiobookshelf,
             GuiServiceActionIntent::ManageFeeds => Self::ManageFeeds,
             GuiServiceActionIntent::RemoveSubsonic => Self::RemoveSubsonic,
         }

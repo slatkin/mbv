@@ -1,20 +1,15 @@
 use crate::app::config::TestStateDirGuard;
 use crate::app::dispatch::session::service_startup::{
-    AudiobookshelfCompletionKind, AudiobookshelfSetupCompletion, AudiobookshelfValidatedCandidate,
+    AudiobookshelfSetupCompletion, AudiobookshelfValidatedCandidate,
 };
 use crate::app::tests;
 use mbv_core::service_runtime::ServiceState;
 
 fn completion(
     generation: mbv_core::service_runtime::SetupGeneration,
-    kind: AudiobookshelfCompletionKind,
     result: Result<mbv_audiobookshelf::AudiobookshelfUser, mbv_audiobookshelf::AudiobookshelfError>,
 ) -> crate::app::dispatch::session::service_startup::AudiobookshelfCompletion {
-    crate::app::dispatch::session::service_startup::AudiobookshelfCompletion {
-        generation,
-        kind,
-        result,
-    }
+    crate::app::dispatch::session::service_startup::AudiobookshelfCompletion { generation, result }
 }
 
 fn validated_candidate() -> AudiobookshelfValidatedCandidate {
@@ -35,7 +30,6 @@ fn stale_completion_after_removal_cannot_mutate_runtime() {
     app.audiobookshelf_runtime.remove_setup();
     app.apply_audiobookshelf_completion(completion(
         generation,
-        AudiobookshelfCompletionKind::Test,
         Ok(mbv_audiobookshelf::AudiobookshelfUser {
             id: "user-id".into(),
             username: "reader".into(),

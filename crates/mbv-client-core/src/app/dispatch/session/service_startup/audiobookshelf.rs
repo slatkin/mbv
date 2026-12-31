@@ -8,15 +8,8 @@ use mbv_ui_model::context_menu::AudiobookshelfMenuTarget;
 use std::sync::mpsc;
 
 #[derive(Debug)]
-pub(in crate::app) enum AudiobookshelfCompletionKind {
-    Startup,
-    Test,
-}
-
-#[derive(Debug)]
 pub(crate) struct AudiobookshelfCompletion {
     pub(in crate::app) generation: SetupGeneration,
-    pub(in crate::app) kind: AudiobookshelfCompletionKind,
     pub(in crate::app) result:
         Result<mbv_audiobookshelf::AudiobookshelfUser, mbv_audiobookshelf::AudiobookshelfError>,
 }
@@ -276,18 +269,13 @@ pub fn start_audiobookshelf_shelves(
 pub(in crate::app) fn start_audiobookshelf(
     config: crate::app::config::Config,
     generation: SetupGeneration,
-    kind: AudiobookshelfCompletionKind,
 ) -> Worker<AudiobookshelfCompletion> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let result = audiobookshelf_client(&config).and_then(|(client, key)| {
             client.me_bounded(&key, AudiobookshelfClient::REQUEST_HARD_BOUND)
         });
-        let _ = tx.send(AudiobookshelfCompletion {
-            generation,
-            kind,
-            result,
-        });
+        let _ = tx.send(AudiobookshelfCompletion { generation, result });
     });
     Worker { generation, rx }
 }

@@ -536,16 +536,8 @@ impl App {
             ServiceActionIntent::ManageFeeds => {
                 self.pending_overlay = Some(mbv_ui_model::overlay::OverlayRequest::OpenFeedsManage);
             }
-            ServiceActionIntent::SetupAudiobookshelf
-            | ServiceActionIntent::ReplaceAudiobookshelf => {
-                self.open_audiobookshelf_setup();
-            }
-            ServiceActionIntent::TestAudiobookshelf => self.test_audiobookshelf_connection(),
             ServiceActionIntent::RemoveAudiobookshelf => self.request_audiobookshelf_removal(),
             ServiceActionIntent::RemoveSubsonic => self.request_subsonic_removal(),
-            ServiceActionIntent::SetupEmby | ServiceActionIntent::RepairEmby => {
-                self.open_emby_setup();
-            }
             ServiceActionIntent::RemoveEmby => self.request_emby_removal(),
             ServiceActionIntent::RetryEmby => self.retry_emby(),
         }

@@ -348,15 +348,9 @@ impl App {
             mbv_audiobookshelf::AudiobookshelfError,
         >,
     ) {
-        use crate::app::dispatch::session::service_startup::{
-            AudiobookshelfCompletion, AudiobookshelfCompletionKind,
-        };
+        use crate::app::dispatch::session::service_startup::AudiobookshelfCompletion;
         let generation = self.audiobookshelf_runtime.generation();
-        self.apply_audiobookshelf_completion(AudiobookshelfCompletion {
-            generation,
-            kind: AudiobookshelfCompletionKind::Startup,
-            result,
-        });
+        self.apply_audiobookshelf_completion(AudiobookshelfCompletion { generation, result });
     }
 
     /// Report the validation worker's exit at `generation`, as the drain does

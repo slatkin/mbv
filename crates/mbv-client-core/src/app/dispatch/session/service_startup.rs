@@ -15,11 +15,11 @@ pub use self::snapcast::{
 pub(crate) use self::audiobookshelf::AudiobookshelfCompletion;
 
 pub(in crate::app) use self::audiobookshelf::{
-    AudiobookshelfCatalogCompletion, AudiobookshelfCompletionKind, AudiobookshelfMarkCompletion,
-    AudiobookshelfSetupCompletion, AudiobookshelfValidatedCandidate, audiobookshelf_client,
-    audiobookshelf_setup_and_key, classify_audiobookshelf_failure, start_audiobookshelf,
-    start_audiobookshelf_books, start_audiobookshelf_catalog, start_audiobookshelf_mark,
-    start_audiobookshelf_setup, start_audiobookshelf_setup_test, start_audiobookshelf_shows,
+    AudiobookshelfCatalogCompletion, AudiobookshelfMarkCompletion, AudiobookshelfSetupCompletion,
+    AudiobookshelfValidatedCandidate, audiobookshelf_client, audiobookshelf_setup_and_key,
+    classify_audiobookshelf_failure, start_audiobookshelf, start_audiobookshelf_books,
+    start_audiobookshelf_catalog, start_audiobookshelf_mark, start_audiobookshelf_setup,
+    start_audiobookshelf_setup_test, start_audiobookshelf_shows,
 };
 pub(in crate::app) use self::emby::{
     EmbySetupCandidate, Startup, classify_failure, setup_identity_allows_commit, start,

@@ -62,7 +62,7 @@ fn a_save_over_a_different_server_replaces_the_setup() {
     app.emby_runtime.state = ServiceState::Ready;
     mbv_config::save_service_secret(mbv_queue::ServiceKind::Emby, "old-token").unwrap();
     app.open_services_settings();
-    app.route_service_action(ServiceActionIntent::RepairEmby);
+    app.ensure_services_setup_forms();
     let generation = app.emby_runtime.begin_setup();
     app.setup.emby_setup_form.as_mut().unwrap().generation = Some(generation);
     app.setup.emby_setup_form.as_mut().unwrap().busy = true;

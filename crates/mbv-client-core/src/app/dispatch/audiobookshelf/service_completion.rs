@@ -1,27 +1,6 @@
 use crate::app::App;
 
 impl App {
-    ///
-    /// # Panics
-    ///
-    /// Panics while reading the configuration when its lock is poisoned.
-    pub fn test_audiobookshelf_connection(&mut self) {
-        if self.audiobookshelf_runtime.state
-            == mbv_core::service_runtime::ServiceState::NotConfigured
-        {
-            return;
-        }
-        let config = self.config.lock().unwrap().clone();
-        let generation = self.audiobookshelf_runtime.begin_setup();
-        self.setup.audiobookshelf_test_rx = Some(
-            crate::app::dispatch::session::service_startup::start_audiobookshelf(
-                config,
-                generation,
-                crate::app::dispatch::session::service_startup::AudiobookshelfCompletionKind::Test,
-            ),
-        );
-    }
-
     pub(in crate::app) fn clear_audiobookshelf_catalog(&mut self) {
         self.setup.audiobookshelf_catalog_rx = None;
         self.setup.audiobookshelf_mark_rx = None;
@@ -52,24 +31,12 @@ impl App {
         }
         match completion.result {
             Ok(user) => {
-                let Some(setup) = self.config.lock().unwrap().audiobookshelf_setup.clone() else {
+                if self.config.lock().unwrap().audiobookshelf_setup.is_none() {
                     return;
-                };
-                self.audiobookshelf_runtime
-                    .commit_ready(completion.generation, user.clone());
-                self.start_audiobookshelf_after_ready(completion.generation);
-                if matches!(
-                    completion.kind,
-                    crate::app::dispatch::session::service_startup::AudiobookshelfCompletionKind::Test
-                ) {
-                    self.flash(
-                        format!(
-                            "Audiobookshelf {} is ready for {}",
-                            setup.server_url, user.username
-                        ),
-                        ToastSeverity::Success,
-                    );
                 }
+                self.audiobookshelf_runtime
+                    .commit_ready(completion.generation, user);
+                self.start_audiobookshelf_after_ready(completion.generation);
             }
             Err(error) => {
                 let state =

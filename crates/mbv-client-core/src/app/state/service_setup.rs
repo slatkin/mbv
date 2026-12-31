@@ -224,8 +224,6 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) audiobookshelf_catalog_rx: Option<Worker<AudiobookshelfCatalogCompletion>>,
     /// Result channel for a finished-state mark worker (design D5).
     pub(in crate::app) audiobookshelf_mark_rx: Option<Worker<AudiobookshelfMarkCompletion>>,
-    /// Result channel for testing Audiobookshelf credentials.
-    pub(in crate::app) audiobookshelf_test_rx: Option<Worker<AudiobookshelfCompletion>>,
     /// Result channel for an Audiobookshelf setup Test (the Service page's
     /// Test button), whose typed values are checked without a save.
     pub(in crate::app) audiobookshelf_test_setup_rx:
@@ -289,7 +287,6 @@ impl ServiceSetup {
             audiobookshelf_startup_request: None,
             audiobookshelf_catalog_rx: None,
             audiobookshelf_mark_rx: None,
-            audiobookshelf_test_rx: None,
             audiobookshelf_test_setup_rx: None,
             audiobookshelf_setup_rx: None,
             emby_setup_form: None,

@@ -6,7 +6,6 @@
 
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
-use crate::app::dispatch::session::service_startup::AudiobookshelfCompletionKind;
 use mbv_config::Service;
 use mbv_core::service_runtime::ServiceState;
 use mbv_queue::ServiceKind;
@@ -98,9 +97,7 @@ impl App {
                 ) {
                     self.setup.audiobookshelf_startup_rx = Some(
                         crate::app::dispatch::session::service_startup::start_audiobookshelf(
-                            config,
-                            generation,
-                            AudiobookshelfCompletionKind::Startup,
+                            config, generation,
                         ),
                     );
                 }

@@ -225,25 +225,17 @@ impl App {
     }
 
     fn drain_audiobookshelf_worker_events(&mut self) -> bool {
-        let mut produced = false;
-        for test in [false, true] {
-            let taken = if test {
-                take_answer(&mut self.setup.audiobookshelf_test_rx)
-            } else {
-                take_answer(&mut self.setup.audiobookshelf_startup_rx)
-            };
-            let Some((generation, answer)) = taken else {
-                continue;
-            };
-            produced = true;
-            match answer {
-                WorkerAnswer::Answered(completion) => {
-                    self.apply_audiobookshelf_completion(completion);
-                }
-                WorkerAnswer::Stopped => self.handle_audiobookshelf_worker_disconnect(generation),
+        let Some((generation, answer)) = take_answer(&mut self.setup.audiobookshelf_startup_rx)
+        else {
+            return false;
+        };
+        match answer {
+            WorkerAnswer::Answered(completion) => {
+                self.apply_audiobookshelf_completion(completion);
             }
+            WorkerAnswer::Stopped => self.handle_audiobookshelf_worker_disconnect(generation),
         }
-        produced
+        true
     }
 
     fn drain_audiobookshelf_setup_event(&mut self) -> bool {
