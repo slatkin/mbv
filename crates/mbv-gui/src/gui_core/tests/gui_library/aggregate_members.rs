@@ -186,3 +186,158 @@ fn the_menu_of_a_second_emby_members_album_holds_the_first_members_entries() {
     assert!(!first.is_empty(), "the first member's album has a menu");
     assert_eq!(second, first);
 }
+
+/// The first readable Filesystem folder, which the aggregate lists first.
+const FILESYSTEM_FOLDER_A: &str = "/library/music-a";
+
+/// The second readable Filesystem folder, which holds the album the tests act
+/// on (provenance: change `close-music-model-seam`, task 6.2).
+const FILESYSTEM_FOLDER_B: &str = "/library/music-b";
+
+/// The second folder's album, named by its absolute folder path.
+const FILESYSTEM_ALBUM_B: &str = "/library/music-b/Second Album";
+
+/// The track of the second folder's album that a play starts at. A play names
+/// the track by its absolute row id, which the folder read's own path joined to
+/// the folder root gives (the start match compares those two).
+const FILESYSTEM_TRACK_B: &str = "/library/music-b/Second Album/1-02 Two.flac";
+
+/// The second folder's album tracks, as its folder read answers them.
+fn second_folder_tracks() -> Vec<mbv_music_model::MusicTrack> {
+    ["Second Album/1-01 One.flac", FILESYSTEM_TRACK_B]
+        .iter()
+        .enumerate()
+        .map(|(index, id)| mbv_music_model::MusicTrack {
+            id: (*id).to_string(),
+            title: (*id).to_string(),
+            album_id: FILESYSTEM_ALBUM_B.to_string(),
+            disc: 1,
+            number: u32::try_from(index + 1).unwrap_or_default(),
+            duration_secs: 120,
+            artist: String::new(),
+        })
+        .collect()
+}
+
+/// A stub `App` whose two readable Filesystem folders aggregate into one
+/// destination.
+fn app_with_two_filesystem_folders() -> App {
+    let mut app = make_app_stub();
+    app.seed_filesystem_folders_for_test(&[
+        (FILESYSTEM_FOLDER_A, true),
+        (FILESYSTEM_FOLDER_B, true),
+    ]);
+    app.config_for_test(|config| config.filesystem.music.aggregate_libraries = true);
+    app
+}
+
+/// Seed the second folder's album store as a landed listing leaves it, so the
+/// row's album resolves to that folder.
+fn seed_second_folder_album() {
+    stub_gui_state(|gui| {
+        gui.music_albums
+            .entry(MusicDestination::filesystem(1))
+            .or_default()
+            .insert(
+                FILESYSTEM_FOLDER_B.to_string(),
+                GuiGroupAlbums::Loaded(vec![folder_album(FILESYSTEM_ALBUM_B, "Second Album")]),
+            );
+    });
+}
+
+/// Land the one library event the worker sent, as the Client's drain does.
+fn land_one_library_event(app: &mut App) {
+    let event = app
+        .recv_lib_event_within_for_test(std::time::Duration::from_secs(2))
+        .expect("the worker reports its result");
+    app.handle_lib_event(event, None);
+}
+
+/// The library and start slot of the last Filesystem queue replacement the
+/// stub owner received: the folder each queued item names, and the start slot.
+fn replaced_queue(
+    command_rx: &std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd>,
+) -> (Vec<String>, Option<usize>) {
+    let commands: Vec<mbv_ctrl::CtrlCmd> = command_rx.try_iter().collect();
+    commands
+        .iter()
+        .rev()
+        .find_map(|command| match command {
+            mbv_ctrl::CtrlCmd::UnifiedQueueReplace {
+                slots, start_idx, ..
+            } => Some((
+                slots
+                    .iter()
+                    .filter_map(|slot| match &slot.item {
+                        mbv_queue::QueueItem::Filesystem(item) => Some(item.library.clone()),
+                        _ => None,
+                    })
+                    .collect(),
+                *start_idx,
+            )),
+            _ => None,
+        })
+        .expect("the play replaces the queue")
+}
+
+/// Opening an album of the second Filesystem folder reads its tracks under that
+/// folder's root, not the aggregate's lead (spec `music-library-model`, *An
+/// aggregate destination acts on every member's albums*).
+#[test]
+fn opening_a_filesystem_album_of_the_second_folder_reads_under_that_folder() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = app_with_two_filesystem_folders();
+    let roots = app.install_filesystem_album_tracks_for_test(second_folder_tracks());
+    seed_second_folder_album();
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::OpenAlbum {
+            dest: MusicDestination::filesystem(0),
+            album_id: FILESYSTEM_ALBUM_B.into(),
+        },
+    );
+    land_one_library_event(&mut app);
+
+    let read_roots = roots
+        .lock()
+        .expect("the read record is not poisoned")
+        .clone();
+    assert_eq!(
+        read_roots,
+        vec![std::path::PathBuf::from(FILESYSTEM_FOLDER_B)],
+        "the album's tracks are read from the second folder"
+    );
+}
+
+/// Playing a track of the second Filesystem folder queues its album under that
+/// folder and starts the queue at the track (spec scenario *Play an album of a
+/// routed second folder*, applied to a Filesystem track).
+#[test]
+fn playing_a_filesystem_track_of_the_second_folder_queues_it_there() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = app_with_two_filesystem_folders();
+    let command_rx = app.set_filesystem_admission_for_test(true);
+    app.install_filesystem_album_tracks_for_test(second_folder_tracks());
+    seed_second_folder_album();
+
+    apply_gui_library_command(
+        &mut app,
+        GuiLibraryCommand::PlayMusic {
+            dest: MusicDestination::filesystem(0),
+            target: MusicRowTarget::Track {
+                album_id: FILESYSTEM_ALBUM_B.into(),
+                track_id: FILESYSTEM_TRACK_B.into(),
+            },
+        },
+    );
+    land_one_library_event(&mut app);
+
+    let (libraries, start) = replaced_queue(&command_rx);
+    assert_eq!(
+        libraries,
+        vec![FILESYSTEM_FOLDER_B.to_string(); 2],
+        "every queued track names the second folder"
+    );
+    assert_eq!(start, Some(1), "the queue starts at the played track");
+}

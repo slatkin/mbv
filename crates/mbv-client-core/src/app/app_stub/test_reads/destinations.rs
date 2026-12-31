@@ -101,6 +101,33 @@ impl App {
             .store_folder_listing(dir.to_owned(), listing);
     }
 
+    /// Install a fake Filesystem album-track read for GUI tests (change
+    /// `close-music-model-seam`, task 6.2): every album read answers `tracks`,
+    /// and each read records the library root it was called with. The returned
+    /// handle holds the recorded roots in call order, so a test reads which
+    /// folder a load or a play named. No disk is read.
+    #[cfg(any(test, feature = "test"))]
+    #[doc(hidden)]
+    pub fn install_filesystem_album_tracks_for_test(
+        &mut self,
+        tracks: Vec<mbv_music_model::MusicTrack>,
+    ) -> std::sync::Arc<std::sync::Mutex<Vec<std::path::PathBuf>>> {
+        let roots = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let recorded = std::sync::Arc::clone(&roots);
+        let reads = crate::app::state::service_setup::FilesystemMusicReads {
+            tracks: std::sync::Arc::new(move |root: &std::path::Path, _album: &std::path::Path| {
+                recorded
+                    .lock()
+                    .expect("the read record is not poisoned")
+                    .push(root.to_path_buf());
+                Ok(tracks.clone())
+            }),
+            ..crate::app::state::service_setup::FilesystemMusicReads::nothing()
+        };
+        self.filesystem_music = crate::app::state::app_struct::FilesystemMusic::new(reads);
+        roots
+    }
+
     /// Admit or refuse Filesystem queue items on the stub owner (change
     /// `add-filesystem-service`, task 8.6): the transport the Owner negotiates,
     /// and the commands it then receives. The construction's own preference
