@@ -24,8 +24,8 @@ and go on.
 
 ## 3. OPDS
 
-- [ ] 3.1 Move OPDS as 2.1 and 2.3 did for Subsonic, with `[String; 3]`, core and GUI. Delete `open_opds_setup*`, `fill_opds_setup_form`, `handle_opds_setup_worker_disconnect`, `report_opds_setup_failure` (D7), and the four OPDS setup fields. Verify: `opds_setup` and `opds_startup` tests pass after 3.2.
-- [ ] 3.2 In `app/tests/opds_setup.rs`, change `a_rejected_first_setup_reports_needs_authentication` to assert Not configured, and name it for that (spec `service-management` *A failed Save restores the Service state*). Delete `an_unreachable_server_reports_unavailable`, because its outcome is now the same. Extend `a_rejected_credential_keeps_the_previous_setup` to assert that the KOSync answer stays (D4). Verify: the `opds_setup` tests pass.
+- [x] 3.1 Move OPDS as 2.1 and 2.3 did for Subsonic, with `[String; 3]`, core and GUI. Delete `open_opds_setup*`, `fill_opds_setup_form`, `handle_opds_setup_worker_disconnect`, `report_opds_setup_failure` (D7), and the four OPDS setup fields. Verify: `opds_setup` and `opds_startup` tests pass after 3.2.
+- [x] 3.2 In `app/tests/opds_setup.rs`, change `a_rejected_first_setup_reports_needs_authentication` to assert Not configured, and name it for that (spec `service-management` *A failed Save restores the Service state*). Delete `an_unreachable_server_reports_unavailable`, because its outcome is now the same. Extend `a_rejected_credential_keeps_the_previous_setup` to assert that the KOSync answer stays (D4). Verify: the `opds_setup` tests pass.
 
 ## 4. Audiobookshelf
 
