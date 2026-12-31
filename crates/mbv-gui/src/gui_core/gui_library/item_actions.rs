@@ -96,9 +96,12 @@ impl GuiCore {
     /// item path, and any other Service's album must sit in that destination's
     /// own album store. An id the store does not hold leaves the Hero as it was.
     pub(super) fn show_gui_music_album(&mut self, dest: MusicDestination, album_id: &str) {
-        if dest.service == MusicService::Emby {
-            show_library_detail(&mut self.app, &mut self.gui, album_id);
-            return;
+        match dest.service {
+            MusicService::Emby => {
+                show_library_detail(&mut self.app, &mut self.gui, album_id);
+                return;
+            }
+            MusicService::Subsonic | MusicService::Filesystem => {}
         }
         if !music_row_known(&self.gui, dest, &MusicRowTarget::Album(album_id.to_owned())) {
             super::log_stale_library_item("showAlbum", album_id);
@@ -116,22 +119,25 @@ impl GuiCore {
         album_id: &str,
         track_id: &str,
     ) {
-        let resolved_dest = if dest.service == MusicService::Emby {
-            let resolved_lib = library_item(&self.app, &self.gui, album_id)
-                .map(|(lib_idx, _)| lib_idx)
-                .or_else(|| album_member_library(&self.app, &self.gui, album_id));
-            let Some(lib_idx) = resolved_lib else {
-                super::log_stale_library_item("showTrack", track_id);
-                return;
-            };
-            let lead = super::aggregate::destination_of(&self.app, lib_idx).unwrap_or(lib_idx);
-            MusicDestination::emby(lead)
-        } else {
-            if !music_row_known(&self.gui, dest, &MusicRowTarget::Album(album_id.to_owned())) {
-                super::log_stale_library_item("showTrack", track_id);
-                return;
+        let resolved_dest = match dest.service {
+            MusicService::Emby => {
+                let resolved_lib = library_item(&self.app, &self.gui, album_id)
+                    .map(|(lib_idx, _)| lib_idx)
+                    .or_else(|| album_member_library(&self.app, &self.gui, album_id));
+                let Some(lib_idx) = resolved_lib else {
+                    super::log_stale_library_item("showTrack", track_id);
+                    return;
+                };
+                let lead = super::aggregate::destination_of(&self.app, lib_idx).unwrap_or(lib_idx);
+                MusicDestination::emby(lead)
             }
-            dest
+            MusicService::Subsonic | MusicService::Filesystem => {
+                if !music_row_known(&self.gui, dest, &MusicRowTarget::Album(album_id.to_owned())) {
+                    super::log_stale_library_item("showTrack", track_id);
+                    return;
+                }
+                dest
+            }
         };
         pick_music_track(
             &mut self.app,

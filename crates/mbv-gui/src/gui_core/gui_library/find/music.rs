@@ -38,10 +38,7 @@ pub(super) fn settle(
         return FindStep::Failed("Item does not belong to Music".into());
     };
     let member = MusicDestination { service, lib_idx };
-    if dest.service == MusicService::Filesystem
-        && core.gui.filesystem_view_mode(dest)
-            == crate::gui_core::gui_library::filesystem_folders::FilesystemViewMode::Folders
-    {
+    if core.gui.filesystem_folders_shown(dest) {
         return crate::gui_core::gui_library::filesystem_folders::settle_find(
             core,
             dest,
@@ -190,10 +187,11 @@ fn disc_album_step(
     query: &AlbumFindQuery<'_>,
     pending: &mut PendingFind,
 ) -> Option<FindStep> {
-    if query.dest.service != MusicService::Subsonic
-        || query.track_id.is_none()
-        || pending.disc_parent_walked
-    {
+    match query.dest.service {
+        MusicService::Subsonic => {}
+        MusicService::Emby | MusicService::Filesystem => return None,
+    }
+    if query.track_id.is_none() || pending.disc_parent_walked {
         return None;
     }
     let album_id = query.album_id;

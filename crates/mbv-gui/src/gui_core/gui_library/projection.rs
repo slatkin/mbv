@@ -458,9 +458,11 @@ fn music_artists(
             .albums
             .push(music_album(app, layout, dest, album, year, name));
     }
-    if dest.service == MusicService::Subsonic
-        && let Some(library) = dest.library_ref(app)
-    {
+    let subsonic_library = match dest.service {
+        MusicService::Subsonic => dest.library_ref(app),
+        MusicService::Emby | MusicService::Filesystem => None,
+    };
+    if let Some(library) = subsonic_library {
         for artist in &mut rows {
             let source = artist
                 .albums
@@ -520,8 +522,9 @@ fn music_album_row_art(
     service: MusicService,
     album: &MusicAlbum,
 ) -> Option<GuiRowArt> {
-    if service != MusicService::Filesystem {
-        return None;
+    match service {
+        MusicService::Filesystem => {}
+        MusicService::Emby | MusicService::Subsonic => return None,
     }
     let source = super::artwork::GuiRowSource::Filesystem {
         album: album.id.clone(),

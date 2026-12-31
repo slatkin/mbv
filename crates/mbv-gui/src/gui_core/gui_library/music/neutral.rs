@@ -123,10 +123,7 @@ pub(in crate::gui_core::gui_library) fn section(
     dest: MusicDestination,
     label: Option<&str>,
 ) -> GuiLibrarySection {
-    if dest.service == MusicService::Filesystem
-        && core.gui.filesystem_view_mode(dest)
-            == crate::gui_core::gui_library::filesystem_folders::FilesystemViewMode::Folders
-    {
+    if core.gui.filesystem_folders_shown(dest) {
         return crate::gui_core::gui_library::filesystem_folders::section(core, dest, label);
     }
     let projection = core.gui_music_projection(dest);
@@ -153,19 +150,22 @@ pub(in crate::gui_core::gui_library) fn section(
                     )
                 })
                 .collect();
-            let subsonic_default = (dest.service == MusicService::Subsonic).then(|| {
-                page.albums
-                    .iter()
-                    .zip(&section_art)
-                    .find(|(album, _)| {
-                        album
-                            .album
-                            .cover_id
-                            .as_deref()
-                            .is_some_and(|id| !id.is_empty())
-                    })
-                    .map(|(_, (_, art))| art.clone())
-            });
+            let subsonic_default = match dest.service {
+                MusicService::Subsonic => Some(
+                    page.albums
+                        .iter()
+                        .zip(&section_art)
+                        .find(|(album, _)| {
+                            album
+                                .album
+                                .cover_id
+                                .as_deref()
+                                .is_some_and(|id| !id.is_empty())
+                        })
+                        .map(|(_, (_, art))| art.clone()),
+                ),
+                MusicService::Emby | MusicService::Filesystem => None,
+            };
             let default_art = if let Some(Some(art)) = subsonic_default {
                 art
             } else {
@@ -285,14 +285,13 @@ fn picked_name(hero: &GuiMusicHero) -> String {
 /// `tree-accordion-library-roots` design D8) and sorts by name, so it carries
 /// no choice and no sort control.
 fn list_header(service: MusicService, label: Option<&str>) -> GuiListHeaderFrame {
-    let choices = if service == MusicService::Filesystem {
-        vec![
+    let choices = match service {
+        MusicService::Filesystem => vec![
             crate::gui_core::gui_library::filesystem_folders::view_choice(
                 crate::gui_core::gui_library::filesystem_folders::FilesystemViewMode::Grouped,
             ),
-        ]
-    } else {
-        Vec::new()
+        ],
+        MusicService::Emby | MusicService::Subsonic => Vec::new(),
     };
     GuiListHeaderFrame {
         heading: destination_heading(service, label),

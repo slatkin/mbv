@@ -527,6 +527,19 @@ impl GuiClientState {
             .unwrap_or_default()
     }
 
+    /// Whether a Music destination shows its Folders view. Only a Filesystem
+    /// destination carries a view mode, so no other Service shows Folders.
+    #[must_use]
+    pub(crate) fn filesystem_folders_shown(&self, dest: crate::gui_core::MusicDestination) -> bool {
+        match dest.service {
+            mbv_music_model::MusicService::Filesystem => {
+                self.filesystem_view_mode(dest)
+                    == crate::gui_core::gui_library::filesystem_folders::FilesystemViewMode::Folders
+            }
+            mbv_music_model::MusicService::Emby | mbv_music_model::MusicService::Subsonic => false,
+        }
+    }
+
     /// Switch the active view mode of a Filesystem destination.
     pub(crate) fn set_filesystem_view_mode(
         &mut self,
