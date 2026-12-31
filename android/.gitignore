@@ -1,4 +1,5 @@
 .gradle/
+.cxx/
 build/
 local.properties
 app/src/main/jniLibs/
