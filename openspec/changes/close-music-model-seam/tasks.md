@@ -11,8 +11,8 @@ Each task names its design decision. The paths `gui_library/` and `app/` are sho
 
 ## 2. Exhaustive matches in the GUI (D3)
 
-- [ ] 2.1 Replace the equality tests on the Music Service with exhaustive matches in `projection.rs` (two places), `refresh.rs` (three places), `music/neutral.rs` (three places), and `music/resolve.rs` (five places). Verify: `make checks PKG=mbv-gui` and `make test PKG=mbv-gui` pass with no test changed.
-- [ ] 2.2 Do the same in `item_actions.rs` (`show_gui_music_album`, `show_gui_music_track`), `find.rs`, and `find/music.rs` (two places). Leave `item_actions/music.rs` (`matches!` branches) for task 5.2. Verify: `make test PKG=mbv-gui` passes with no test changed, and `rg "service (==|!=)" crates/mbv-gui/src/gui_core/gui_library` has no result.
+- [x] 2.1 Replace the equality tests on the Music Service with exhaustive matches in `projection.rs` (two places), `refresh.rs` (three places), `music/neutral.rs` (three places), and `music/resolve.rs` (five places). Verify: `make checks PKG=mbv-gui` and `make test PKG=mbv-gui` pass with no test changed.
+- [x] 2.2 Do the same in `item_actions.rs` (`show_gui_music_album`, `show_gui_music_track`), `find.rs`, and `find/music.rs` (two places). Leave `item_actions/music.rs` (`matches!` branches) for task 5.2. Verify: `make test PKG=mbv-gui` passes with no test changed, and `rg "service (==|!=)" crates/mbv-gui/src/gui_core/gui_library` has no result.
 
 ## 3. The Music shape (D4, D6)
 
