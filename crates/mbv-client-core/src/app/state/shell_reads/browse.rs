@@ -5,7 +5,7 @@ use crate::app::App;
 use crate::app::music::music_key;
 use mbv_audiobookshelf::AudiobookshelfChapter;
 use mbv_core::service_runtime::ServiceState;
-use mbv_music_model::MusicLibraryRef;
+use mbv_music_model::{MusicLibraryRef, MusicService};
 use mbv_queue::ServiceKind;
 use mbv_ui_model::audiobookshelf_browse::{
     AudiobookshelfBookBrowseState, AudiobookshelfBrowseState,
@@ -152,7 +152,7 @@ impl App {
     #[must_use]
     pub fn filesystem_music_library_ref(&self, index: usize) -> Option<MusicLibraryRef> {
         Some(MusicLibraryRef {
-            service: ServiceKind::Filesystem,
+            service: MusicService::Filesystem,
             library_id: self.filesystem_music_folder_path(index)?.to_owned(),
         })
     }
@@ -298,7 +298,7 @@ impl App {
             .into_iter()
             .filter_map(move |album_id| {
                 cache
-                    .get(&music_key(ServiceKind::Subsonic, &album_id))
+                    .get(&music_key(MusicService::Subsonic, &album_id))
                     .map(|artist| (album_id, artist))
             })
     }

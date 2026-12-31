@@ -15,8 +15,8 @@ use crate::app::dispatch::library::shuffle_folder::album_track_items;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::queue::QueueOpEdit;
 use mbv_emby_model::EmbyItem;
-use mbv_music_model::{MusicAlbum, MusicLibraryRef};
-use mbv_queue::{QueueItem, ServiceKind};
+use mbv_music_model::{MusicAlbum, MusicLibraryRef, MusicService};
+use mbv_queue::QueueItem;
 use rand::seq::SliceRandom;
 
 use super::fetch::subsonic_album_listing;
@@ -61,14 +61,11 @@ impl App {
     /// the same album order.
     pub fn play_music(&mut self, library: &MusicLibraryRef, target: MusicTarget, shuffle: bool) {
         match library.service {
-            ServiceKind::Emby => self.play_emby_music(library, target, shuffle),
-            // Audiobookshelf holds books and podcasts and never a Music
-            // library, so it has no Music to play. A Filesystem album plays
-            // through its folder read and this machine's own origin, and that
-            // read runs off the core thread.
-            ServiceKind::Audiobookshelf => {}
-            ServiceKind::Filesystem => self.play_filesystem_music(library, &target, shuffle),
-            ServiceKind::Subsonic => self.play_subsonic_music(library, &target, shuffle),
+            MusicService::Emby => self.play_emby_music(library, target, shuffle),
+            // A Filesystem album plays through its folder read and this
+            // machine's own origin, and that read runs off the core thread.
+            MusicService::Filesystem => self.play_filesystem_music(library, &target, shuffle),
+            MusicService::Subsonic => self.play_subsonic_music(library, &target, shuffle),
         }
     }
 
@@ -88,15 +85,15 @@ impl App {
         before: Option<u64>,
     ) {
         match library.service {
-            ServiceKind::Emby => self.enqueue_emby_music(library, target, shuffle, before),
-            // Audiobookshelf holds no Music library, so it has nothing to
-            // append. A Filesystem block appends through the same folder read
-            // and origin its play uses.
-            ServiceKind::Audiobookshelf => {}
-            ServiceKind::Filesystem => {
+            MusicService::Emby => self.enqueue_emby_music(library, target, shuffle, before),
+            // A Filesystem block appends through the same folder read and
+            // origin its play uses.
+            MusicService::Filesystem => {
                 self.enqueue_filesystem_music(library, &target, shuffle, before);
             }
-            ServiceKind::Subsonic => self.enqueue_subsonic_music(library, &target, shuffle, before),
+            MusicService::Subsonic => {
+                self.enqueue_subsonic_music(library, &target, shuffle, before);
+            }
         }
     }
 

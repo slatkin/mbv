@@ -6,8 +6,8 @@
 //! active tab and any held landing unchanged.
 
 use super::*;
+use mbv_music_model::MusicService;
 use mbv_net::mock_http::MockHttp;
-use mbv_queue::ServiceKind;
 use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient};
 
 const FOLDER_A: &str = "folder-a";
@@ -85,7 +85,7 @@ fn a_listed_folder_settles_the_tab_and_holds_the_landing() {
     assert_eq!(
         app.take_pending_library_find(),
         Some(crate::app::state::events::LibraryFindTarget::Music {
-            service: ServiceKind::Subsonic,
+            service: MusicService::Subsonic,
             lib_idx: 0,
             group_id: None,
             artist_id: None,
@@ -140,7 +140,7 @@ fn an_artist_hit_resolves_the_folder_and_artist_name() {
     assert_eq!(
         app.take_pending_library_find(),
         Some(crate::app::state::events::LibraryFindTarget::Music {
-            service: ServiceKind::Subsonic,
+            service: MusicService::Subsonic,
             lib_idx: 0,
             group_id: None,
             artist_id: None,
@@ -165,7 +165,7 @@ fn an_album_hit_resolves_the_folder_collection_and_album() {
     assert_eq!(
         app.take_pending_library_find(),
         Some(crate::app::state::events::LibraryFindTarget::Music {
-            service: ServiceKind::Subsonic,
+            service: MusicService::Subsonic,
             lib_idx: 0,
             group_id: Some("g-1".to_string()),
             artist_id: None,

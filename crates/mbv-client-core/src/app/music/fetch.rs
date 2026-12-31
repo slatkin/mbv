@@ -12,8 +12,7 @@ use crate::app::state::library_fetch_events::LibraryFetchEvent;
 use crate::app::{LibEvent, MusicEvent};
 use mbv_emby::EmbyError;
 use mbv_emby_model::EmbyItem;
-use mbv_music_model::{MusicAlbum, MusicLibraryRef};
-use mbv_queue::ServiceKind;
+use mbv_music_model::{MusicAlbum, MusicLibraryRef, MusicService};
 use mbv_subsonic::{DirectoryChild, SubsonicClient, SubsonicError, SubsonicTrack};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -189,13 +188,11 @@ impl App {
     /// `MusicLibraryRef` logs the stale target and fetches nothing (design D3).
     pub fn music_fetch_group_albums(&self, library: &MusicLibraryRef, group: &str) {
         match library.service {
-            ServiceKind::Emby => self.emby_fetch_group_albums(library, group),
-            // Audiobookshelf holds books and podcasts and never a Music
-            // library, so it has no group album list to fetch. A Filesystem
-            // group's albums are one folder read on its own worker thread.
-            ServiceKind::Audiobookshelf => {}
-            ServiceKind::Filesystem => self.filesystem_fetch_group_albums(library, group),
-            ServiceKind::Subsonic => self.subsonic_fetch_group_albums(library, group),
+            MusicService::Emby => self.emby_fetch_group_albums(library, group),
+            // A Filesystem group's albums are one folder read on its own
+            // worker thread.
+            MusicService::Filesystem => self.filesystem_fetch_group_albums(library, group),
+            MusicService::Subsonic => self.subsonic_fetch_group_albums(library, group),
         }
     }
 
@@ -208,9 +205,9 @@ impl App {
     /// folder read (change `add-filesystem-service`, task 8.2).
     pub fn music_fetch_groups(&mut self, library: &MusicLibraryRef) {
         match library.service {
-            ServiceKind::Emby | ServiceKind::Audiobookshelf => {}
-            ServiceKind::Filesystem => self.filesystem_fetch_groups(library),
-            ServiceKind::Subsonic => self.subsonic_fetch_groups(library),
+            MusicService::Emby => {}
+            MusicService::Filesystem => self.filesystem_fetch_groups(library),
+            MusicService::Subsonic => self.subsonic_fetch_groups(library),
         }
     }
 
@@ -222,10 +219,9 @@ impl App {
     /// A Filesystem album's tracks are its folder read.
     pub fn music_fetch_album_tracks(&mut self, library: &MusicLibraryRef, album: &str) {
         match library.service {
-            ServiceKind::Emby => self.fetch_album_tracks(album.to_owned()),
-            ServiceKind::Audiobookshelf => {}
-            ServiceKind::Filesystem => self.filesystem_fetch_album_tracks(library, album),
-            ServiceKind::Subsonic => self.subsonic_fetch_album_tracks(album),
+            MusicService::Emby => self.fetch_album_tracks(album.to_owned()),
+            MusicService::Filesystem => self.filesystem_fetch_album_tracks(library, album),
+            MusicService::Subsonic => self.subsonic_fetch_album_tracks(album),
         }
     }
 
@@ -260,14 +256,11 @@ impl App {
     /// album already in flight starts nothing.
     pub fn music_refetch_album_tracks(&mut self, library: &MusicLibraryRef, album: &str) {
         match library.service {
-            ServiceKind::Emby => self.refetch_album_tracks(album.to_owned()),
-            // Audiobookshelf holds books and podcasts and never a Music
-            // album, so it has no tracklist to reload. A Filesystem album
-            // rereads its folder, and the rows it holds stay painted until the
-            // reread replaces them.
-            ServiceKind::Audiobookshelf => {}
-            ServiceKind::Filesystem => self.filesystem_refetch_album_tracks(library, album),
-            ServiceKind::Subsonic => self.subsonic_refetch_album_tracks(album),
+            MusicService::Emby => self.refetch_album_tracks(album.to_owned()),
+            // A Filesystem album rereads its folder, and the rows it holds stay
+            // painted until the reread replaces them.
+            MusicService::Filesystem => self.filesystem_refetch_album_tracks(library, album),
+            MusicService::Subsonic => self.subsonic_refetch_album_tracks(album),
         }
     }
 
@@ -380,12 +373,12 @@ impl App {
     /// nothing.
     pub fn music_refetch_groups(&mut self, library: &MusicLibraryRef) {
         match library.service {
-            // An Emby library's groups arrive with its own library load and an
-            // Audiobookshelf library holds none, so neither reloads here. A
-            // Filesystem refresh rereads its folder, and the group rows it
-            // holds stay painted until the reread replaces them.
-            ServiceKind::Emby | ServiceKind::Audiobookshelf => {}
-            ServiceKind::Filesystem => {
+            // An Emby library's groups arrive with its own library load, so it
+            // does not reload here. A Filesystem refresh rereads its folder, and
+            // the group rows it holds stay painted until the reread replaces
+            // them.
+            MusicService::Emby => {}
+            MusicService::Filesystem => {
                 if self.filesystem_music.is_loading_groups(&library.library_id) {
                     return;
                 }
@@ -393,7 +386,7 @@ impl App {
                     .clear_groups_failed(&library.library_id);
                 self.start_filesystem_group_read(library, true);
             }
-            ServiceKind::Subsonic => {
+            MusicService::Subsonic => {
                 if self.subsonic_music.is_loading_roots(&library.library_id) {
                     return;
                 }

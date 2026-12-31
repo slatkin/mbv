@@ -2,6 +2,7 @@ use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::state::service_setup::SetupService;
 use crate::app::{App, LibEvent, ModelContentEvent};
 use mbv_core::service_runtime::SetupGeneration;
+use mbv_music_model::MusicService;
 use mbv_queue::{QueueItem, ServiceKind};
 
 impl App {
@@ -50,7 +51,7 @@ impl App {
         // The album-artist cache and its level fills key by `MusicKey`, so
         // Subsonic's rows share them: only Emby's go, as `clear_subsonic_catalog`
         // keeps only Emby's (change `add-subsonic-service`, design D7).
-        self.clear_level_artist_state(ServiceKind::Emby);
+        self.clear_level_artist_state(MusicService::Emby);
         self.artist_name_item_ids.clear();
         self.artist_name_lookups.clear();
         self.album_tracks_cache.clear();
@@ -129,7 +130,7 @@ impl App {
             let library_id = self.libs[lib_idx].library.id.clone();
             self.album_indexes.remove(&library_id);
         }
-        self.clear_level_artist_state(ServiceKind::Emby);
+        self.clear_level_artist_state(MusicService::Emby);
     }
 
     pub(in crate::app) fn remove_emby_confirmed(&mut self) {

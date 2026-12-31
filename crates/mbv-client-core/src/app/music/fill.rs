@@ -11,8 +11,7 @@
 use crate::app::App;
 use crate::app::state::app_struct::{LevelFillAction, LevelFillState};
 use crate::app::{LibEvent, MusicEvent};
-use mbv_music_model::MusicLibraryRef;
-use mbv_queue::ServiceKind;
+use mbv_music_model::{MusicLibraryRef, MusicService};
 use mbv_subsonic::SubsonicClient;
 use std::path::PathBuf;
 
@@ -31,13 +30,11 @@ impl App {
     /// `LibEvent::Music(MusicEvent::AlbumArtistLevelFetched)`.
     pub(in crate::app) fn music_fill_level(&mut self, library: &MusicLibraryRef, level: &str) {
         match library.service {
-            ServiceKind::Emby => self.emby_fill_level(library, level),
-            // Audiobookshelf holds books and podcasts and never a Music
-            // library, so it has no level to fill. A Filesystem level fill reads
-            // the tags of its albums' first tracks on the same worker threads.
-            ServiceKind::Audiobookshelf => {}
-            ServiceKind::Filesystem => self.filesystem_fill_level(library, level),
-            ServiceKind::Subsonic => self.subsonic_fill_level(library, level),
+            MusicService::Emby => self.emby_fill_level(library, level),
+            // A Filesystem level fill reads the tags of its albums' first
+            // tracks on the same worker threads.
+            MusicService::Filesystem => self.filesystem_fill_level(library, level),
+            MusicService::Subsonic => self.subsonic_fill_level(library, level),
         }
     }
 

@@ -10,9 +10,8 @@ use super::{FOLDER_ID, album_key, land_music_event, library, subsonic_app};
 use crate::app::music::fetch::{MAX_LEVEL_ALBUM_LISTINGS, fetch_bounded};
 use crate::app::{LibEvent, MusicEvent};
 use mbv_core::service_runtime::ServiceState;
-use mbv_music_model::MusicKey;
+use mbv_music_model::{MusicKey, MusicService};
 use mbv_net::mock_http::MockHttp;
-use mbv_queue::ServiceKind;
 use mbv_subsonic::IndexChild;
 use mbv_ui_model::music_grouping::derive_album_artist;
 use std::collections::HashMap;
@@ -389,7 +388,7 @@ fn a_replaced_setup_drops_a_late_level_result() {
     app.handle_lib_event(
         LibEvent::Music(MusicEvent::AlbumArtistLevelFetched {
             level: MusicKey {
-                service: ServiceKind::Subsonic,
+                service: MusicService::Subsonic,
                 id: FOLDER_ID.into(),
             },
             generation,

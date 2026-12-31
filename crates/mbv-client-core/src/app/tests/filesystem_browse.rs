@@ -11,8 +11,8 @@ use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::state::app_struct::FilesystemMusic;
 use crate::app::state::service_setup::FilesystemMusicReads;
 use mbv_filesystem::FilesystemError;
+use mbv_music_model::MusicService;
 use mbv_music_model::{MusicAlbum, MusicGroup, MusicKey, MusicLibraryRef, MusicTrack};
-use mbv_queue::ServiceKind;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -24,7 +24,7 @@ const ROOT: &str = "/music";
 /// The library identity of [`ROOT`].
 fn library() -> MusicLibraryRef {
     MusicLibraryRef {
-        service: ServiceKind::Filesystem,
+        service: MusicService::Filesystem,
         library_id: ROOT.to_owned(),
     }
 }
@@ -64,7 +64,7 @@ fn a_failed_refresh_keeps_the_held_track_rows() {
     });
     let album = format!("{ROOT}/First Album");
     let key = MusicKey {
-        service: ServiceKind::Filesystem,
+        service: MusicService::Filesystem,
         id: album.clone(),
     };
 

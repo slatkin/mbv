@@ -64,7 +64,7 @@ fn connected_endpoints() -> Vec<String> {
 /// The library identity of the one readable folder.
 fn library() -> MusicLibraryRef {
     MusicLibraryRef {
-        service: ServiceKind::Filesystem,
+        service: MusicService::Filesystem,
         library_id: ROOT.to_owned(),
     }
 }

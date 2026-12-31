@@ -8,7 +8,7 @@ use crate::app::state::events::LibraryFindTarget;
 use crate::app::{App, BrowseEvent, LibEvent};
 use mbv_emby::EmbyClient;
 use mbv_emby_model::EmbyItem;
-use mbv_queue::ServiceKind;
+use mbv_music_model::MusicService;
 use mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseKind;
 use mbv_ui_model::context_menu::FindInLibraryRequest;
 
@@ -130,7 +130,7 @@ impl App {
             return;
         };
         self.pending_library_find = Some(LibraryFindTarget::Music {
-            service: ServiceKind::Subsonic,
+            service: MusicService::Subsonic,
             lib_idx: folder_index,
             group_id: group_id.filter(|group| !group.is_empty()),
             artist_id: None,
@@ -159,7 +159,7 @@ impl App {
             return;
         };
         self.pending_library_find = Some(LibraryFindTarget::Music {
-            service: ServiceKind::Filesystem,
+            service: MusicService::Filesystem,
             lib_idx: folder_index,
             group_id,
             artist_id: None,
@@ -391,7 +391,7 @@ pub(in crate::app) fn resolve_emby_find_target(
             })
         }
         "MusicArtist" => Ok(LibraryFindTarget::Music {
-            service: ServiceKind::Emby,
+            service: MusicService::Emby,
             lib_idx: lib.idx,
             group_id: None,
             artist_id: Some(item.id.clone()),
@@ -404,7 +404,7 @@ pub(in crate::app) fn resolve_emby_find_target(
                 .then(|| top_folder_inside_library(ancestors, &lib.id, Some(&item.id)))
                 .flatten();
             Ok(LibraryFindTarget::Music {
-                service: ServiceKind::Emby,
+                service: MusicService::Emby,
                 lib_idx: lib.idx,
                 group_id,
                 artist_id: None,
@@ -419,7 +419,7 @@ pub(in crate::app) fn resolve_emby_find_target(
                 .then(|| top_folder_inside_library(ancestors, &lib.id, Some(&album_id)))
                 .flatten();
             Ok(LibraryFindTarget::Music {
-                service: ServiceKind::Emby,
+                service: MusicService::Emby,
                 lib_idx: lib.idx,
                 group_id,
                 artist_id: None,

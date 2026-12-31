@@ -84,7 +84,7 @@ fn a_failed_album_tracks_refetch_keeps_the_cached_tracks() {
 #[test]
 fn a_failed_first_album_tracks_load_is_cached_but_not_landed_until_a_load_succeeds() {
     let mut app = make_app_stub();
-    let key = crate::app::music::music_key(mbv_queue::ServiceKind::Emby, "album-1");
+    let key = crate::app::music::music_key(mbv_music_model::MusicService::Emby, "album-1");
     app.handle_lib_event(
         LibEvent::Music(MusicEvent::AlbumTracksLoadFailed {
             album_id: "album-1".into(),

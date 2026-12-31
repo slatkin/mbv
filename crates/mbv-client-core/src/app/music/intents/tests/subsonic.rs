@@ -14,9 +14,9 @@ use crate::app::tests::install_test_emby;
 use crate::app::{App, LibEvent, MusicEvent, stub_app_with_queue_and_cmd_rx};
 use mbv_core::service_runtime::ServiceState;
 use mbv_ctrl::CtrlCmd;
-use mbv_music_model::{MusicAlbum, MusicLibraryRef};
+use mbv_music_model::{MusicAlbum, MusicLibraryRef, MusicService};
 use mbv_net::mock_http::MockHttp;
-use mbv_queue::{QueueItem, QueueSource, ServiceKind};
+use mbv_queue::{QueueItem, QueueSource};
 use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient};
 
 /// The server URL and account the mock transport authenticates as.
@@ -96,7 +96,7 @@ fn connected_endpoints() -> Vec<String> {
 /// The library ref of the one Music folder the runtime lists.
 fn library() -> MusicLibraryRef {
     MusicLibraryRef {
-        service: ServiceKind::Subsonic,
+        service: MusicService::Subsonic,
         library_id: FOLDER_ID.into(),
     }
 }

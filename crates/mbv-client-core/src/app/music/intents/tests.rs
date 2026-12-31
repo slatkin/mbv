@@ -12,7 +12,7 @@ use crate::app::{App, LibraryTab, stub_app_with_queue_and_cmd_rx};
 use mbv_ctrl::CtrlCmd;
 use mbv_emby_model::EmbyItem;
 use mbv_emby_model::test_support::make_item;
-use mbv_music_model::MusicLibraryRef;
+use mbv_music_model::{MusicLibraryRef, MusicService};
 use mbv_net::mock_http::MockHttp;
 use mbv_queue::ServiceKind;
 use mbv_ui_model::tab_selection::TabSelection;
@@ -81,7 +81,7 @@ fn music_app(http: &MockHttp) -> (App, std::sync::mpsc::Receiver<CtrlCmd>) {
 /// The library ref of one of the two Music tabs.
 fn music_ref(library_id: &str) -> MusicLibraryRef {
     MusicLibraryRef {
-        service: ServiceKind::Emby,
+        service: MusicService::Emby,
         library_id: library_id.into(),
     }
 }

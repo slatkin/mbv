@@ -15,9 +15,9 @@ use crate::app::state::service_runtime::SubsonicRuntime;
 use crate::app::tests::make_app_stub;
 use crate::app::{App, LibEvent, MusicEvent};
 use mbv_core::service_runtime::ServiceState;
+use mbv_music_model::MusicService;
 use mbv_music_model::{MusicAlbum, MusicKey, MusicLibraryRef};
 use mbv_net::mock_http::MockHttp;
-use mbv_queue::ServiceKind;
 use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient};
 use std::time::Duration;
 
@@ -103,14 +103,14 @@ const SECOND_DISC: &str = r#"{
 
 fn library() -> MusicLibraryRef {
     MusicLibraryRef {
-        service: ServiceKind::Subsonic,
+        service: MusicService::Subsonic,
         library_id: FOLDER_ID.into(),
     }
 }
 
 fn album_key(id: &str) -> MusicKey {
     MusicKey {
-        service: ServiceKind::Subsonic,
+        service: MusicService::Subsonic,
         id: id.into(),
     }
 }

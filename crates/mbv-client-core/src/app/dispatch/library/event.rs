@@ -326,7 +326,7 @@ impl App {
     /// stores nothing.
     fn store_music_track_counts(
         &mut self,
-        service: mbv_queue::ServiceKind,
+        service: mbv_music_model::MusicService,
         generation: mbv_core::service_runtime::SetupGeneration,
         track_counts: Vec<(String, u32)>,
     ) {
@@ -334,17 +334,17 @@ impl App {
             return;
         }
         match service {
-            mbv_queue::ServiceKind::Subsonic => {
+            mbv_music_model::MusicService::Subsonic => {
                 self.subsonic_music.store_track_counts(track_counts);
             }
             // A Filesystem level fill reads every album folder it votes over, so
             // the folder view reports the count it read.
-            mbv_queue::ServiceKind::Filesystem => {
+            mbv_music_model::MusicService::Filesystem => {
                 self.filesystem_music.store_track_counts(track_counts);
             }
-            // Neither Service's level fill reports a count: an Emby album row
-            // carries its own, and Audiobookshelf fills no Music level.
-            mbv_queue::ServiceKind::Emby | mbv_queue::ServiceKind::Audiobookshelf => {}
+            // The Emby level fill reports no count: an Emby album row carries
+            // its own.
+            mbv_music_model::MusicService::Emby => {}
         }
     }
 

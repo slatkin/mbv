@@ -4,7 +4,7 @@ use crate::app::music::fetch::{MAX_LEVEL_ALBUM_LISTINGS, fetch_bounded};
 use crate::app::music::music_level_key;
 use mbv_core::service_runtime::ServiceState;
 use mbv_music_model::MusicLibraryRef;
-use mbv_queue::ServiceKind;
+use mbv_music_model::MusicService;
 
 use super::level_artists::{level_artist_items_from_items, level_artists_from_items};
 
@@ -116,7 +116,7 @@ impl App {
         if self.subsonic_shape_album_only() {
             for folder in folders {
                 let library = MusicLibraryRef {
-                    service: ServiceKind::Subsonic,
+                    service: MusicService::Subsonic,
                     library_id: folder.id.clone(),
                 };
                 self.enqueue_level_artist_warmup(&library, &folder.id);
@@ -143,7 +143,7 @@ impl App {
                     let _ = tx.send(LibEvent::Music(MusicEvent::SubsonicGroupWarmupListed {
                         generation,
                         library: MusicLibraryRef {
-                            service: ServiceKind::Subsonic,
+                            service: MusicService::Subsonic,
                             library_id: folder.id.clone(),
                         },
                         entries,
@@ -155,7 +155,7 @@ impl App {
 
     /// Drop one Service's album-artist caches, level fills, and queued or
     /// running level warm-ups. The other Services' entries stay.
-    pub(in crate::app) fn clear_level_artist_state(&mut self, service: ServiceKind) {
+    pub(in crate::app) fn clear_level_artist_state(&mut self, service: MusicService) {
         self.album_artist_cache
             .retain(|key, _| key.service != service);
         self.album_artist_levels

@@ -17,8 +17,7 @@ mod reads;
 mod tests;
 
 use crate::app::App;
-use mbv_music_model::{MusicKey, MusicLibraryRef};
-use mbv_queue::ServiceKind;
+use mbv_music_model::{MusicKey, MusicLibraryRef, MusicService};
 
 /// Why a Music listing fetch failed (change `add-subsonic-service`, design D2):
 /// the Service's own error, under the one result type the group album fetch
@@ -76,7 +75,7 @@ impl From<mbv_filesystem::FilesystemError> for MusicFetchError {
 /// The neutral key of one Music row of `service`: the Service that owns the
 /// row qualifies the key, so equal ids of two Services never share one cached
 /// album artist or level fill state (design D3).
-pub(in crate::app) fn music_key(service: ServiceKind, id: &str) -> MusicKey {
+pub(in crate::app) fn music_key(service: MusicService, id: &str) -> MusicKey {
     MusicKey {
         service,
         id: id.to_owned(),
@@ -174,7 +173,7 @@ impl App {
     #[must_use]
     pub fn subsonic_music_library_ref(&self, folder_idx: usize) -> Option<MusicLibraryRef> {
         Some(MusicLibraryRef {
-            service: ServiceKind::Subsonic,
+            service: MusicService::Subsonic,
             library_id: self.subsonic_runtime.folders.get(folder_idx)?.id.clone(),
         })
     }
@@ -186,7 +185,7 @@ impl App {
     pub fn emby_music_library_ref(&self, lib_idx: usize) -> Option<MusicLibraryRef> {
         let lib = self.libs.get(lib_idx)?;
         Some(MusicLibraryRef {
-            service: ServiceKind::Emby,
+            service: MusicService::Emby,
             library_id: lib.library.id.clone(),
         })
     }
@@ -198,17 +197,15 @@ impl App {
     #[must_use]
     pub(in crate::app) fn music_generation_accepts(
         &self,
-        service: ServiceKind,
+        service: MusicService,
         generation: mbv_core::service_runtime::SetupGeneration,
     ) -> bool {
         match service {
-            ServiceKind::Emby => self.emby_runtime.accepts(generation),
-            ServiceKind::Subsonic => self.subsonic_runtime.accepts(generation),
+            MusicService::Emby => self.emby_runtime.accepts(generation),
+            MusicService::Subsonic => self.subsonic_runtime.accepts(generation),
             // The Filesystem generation guards its folder reads, and the Music
             // listings come from those folders.
-            ServiceKind::Filesystem => self.filesystem_runtime.accepts(generation),
-            // Audiobookshelf fills no Music level, so it accepts no result.
-            ServiceKind::Audiobookshelf => false,
+            MusicService::Filesystem => self.filesystem_runtime.accepts(generation),
         }
     }
 }

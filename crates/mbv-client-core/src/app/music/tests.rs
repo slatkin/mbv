@@ -5,15 +5,15 @@ use super::fetch::group_albums_event;
 use crate::app::state::library_fetch_events::LibraryFetchEvent;
 use mbv_emby_model::EmbyItem;
 use mbv_emby_model::test_support::make_item;
+use mbv_music_model::MusicService;
 use mbv_music_model::{MusicAlbum, MusicLibraryRef};
-use mbv_queue::ServiceKind;
 
 mod filesystem;
 mod subsonic;
 
 fn music_library() -> MusicLibraryRef {
     MusicLibraryRef {
-        service: ServiceKind::Emby,
+        service: MusicService::Emby,
         library_id: "lib-music".into(),
     }
 }

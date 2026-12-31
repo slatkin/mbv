@@ -9,7 +9,7 @@ use crate::app::App;
 use crate::app::dispatch::session::service_startup::FilesystemFolderCompletion;
 use mbv_config::Service;
 use mbv_core::service_runtime::SetupGeneration;
-use mbv_queue::ServiceKind;
+use mbv_music_model::MusicService;
 
 impl App {
     /// Drop the Music state the folder shape that just left described: the rows
@@ -21,7 +21,7 @@ impl App {
     /// Filesystem counterpart of [`Self::clear_subsonic_listings`].
     pub(in crate::app) fn clear_filesystem_listings(&mut self) {
         self.filesystem_music.clear();
-        self.clear_level_artist_state(ServiceKind::Filesystem);
+        self.clear_level_artist_state(MusicService::Filesystem);
     }
 
     /// Read the added Filesystem folders (design D3): the launch step and every
@@ -100,12 +100,12 @@ impl App {
     /// list change outlived stores nothing.
     pub(in crate::app) fn store_music_covers(
         &mut self,
-        service: mbv_queue::ServiceKind,
+        service: mbv_music_model::MusicService,
         generation: mbv_core::service_runtime::SetupGeneration,
         covers: Vec<(String, Option<mbv_filesystem::Cover>)>,
     ) {
         if covers.is_empty()
-            || service != mbv_queue::ServiceKind::Filesystem
+            || service != mbv_music_model::MusicService::Filesystem
             || !self.filesystem_runtime.accepts(generation)
         {
             return;

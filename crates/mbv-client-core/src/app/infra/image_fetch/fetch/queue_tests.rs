@@ -4,7 +4,6 @@
 //! process: the slots are seeded, and the queued album starts nothing.
 
 use crate::app::tests::make_app_stub;
-use mbv_queue::ServiceKind;
 
 /// The queue's slot budget, as `MAX_ALBUM_TRACK_FETCHES` bounds it: the albums
 /// a page already holds every slot for.
@@ -13,7 +12,7 @@ const BUSY_SLOTS: [&str; 6] = ["alb-1", "alb-2", "alb-3", "alb-4", "alb-5", "alb
 /// The album key the fan-out addresses.
 fn album_key(id: &str) -> mbv_music_model::MusicKey {
     mbv_music_model::MusicKey {
-        service: ServiceKind::Emby,
+        service: mbv_music_model::MusicService::Emby,
         id: id.to_owned(),
     }
 }

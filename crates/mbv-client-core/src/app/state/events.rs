@@ -66,7 +66,7 @@ pub enum LibraryFindTarget {
     },
     /// A Music artist, album, or track (Emby or Subsonic).
     Music {
-        service: mbv_queue::ServiceKind,
+        service: mbv_music_model::MusicService,
         lib_idx: usize,
         group_id: Option<String>,
         artist_id: Option<String>,

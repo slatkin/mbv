@@ -1,6 +1,5 @@
 use super::*;
-use mbv_music_model::MusicLibraryRef;
-use mbv_queue::ServiceKind;
+use mbv_music_model::{MusicLibraryRef, MusicService};
 use rstest::rstest;
 
 /// One folder child of a listing, with the cover the server names on the folder
@@ -144,7 +143,7 @@ fn an_album_with_no_tagged_artist_votes_for_nobody() {
 #[test]
 fn a_built_queue_item_carries_its_tracks_suffix() {
     let library = MusicLibraryRef {
-        service: ServiceKind::Subsonic,
+        service: MusicService::Subsonic,
         library_id: "1".to_owned(),
     };
     let album = music_album_from_folder(folder("al-1", "Arrival"));
