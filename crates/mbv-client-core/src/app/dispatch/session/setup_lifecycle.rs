@@ -86,14 +86,20 @@ impl App {
         FormRefusal::clear_in(&mut self.setup_facts_mut(service).refusal, field);
     }
 
-    /// Whether an attempt runs on one Remote Service's setup slot.
-    pub(in crate::app) fn setup_attempt_runs(&self, service: SetupService) -> bool {
-        self.setup_attempt(service).running()
-    }
-
-    /// Keep `refusal` as the report of one Remote Service's setup form.
-    pub(in crate::app) fn refuse_setup(&mut self, service: SetupService, refusal: FormRefusal) {
-        self.setup_facts_mut(service).refusal = Some(refusal);
+    /// The front half a Save and a Test share: a running attempt on this
+    /// Service ignores the request, and a failed `check` becomes the refusal
+    /// the form reports. Both yield `None`.
+    pub(in crate::app) fn checked_setup<T>(
+        &mut self,
+        service: SetupService,
+        check: impl FnOnce(&Self) -> Result<T, FormRefusal>,
+    ) -> Option<T> {
+        if self.setup_attempt(service).running() {
+            return None;
+        }
+        check(self)
+            .map_err(|refusal| self.setup_facts_mut(service).refusal = Some(refusal))
+            .ok()
     }
 
     /// Start a Save on one Remote Service: capture the state to roll back to,

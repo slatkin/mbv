@@ -1,3 +1,4 @@
+use crate::app::dispatch::session::service_enable::service_name;
 use crate::app::dispatch::session::service_startup::{
     AudiobookshelfCatalogCompletion, AudiobookshelfCompletion, AudiobookshelfMarkCompletion,
     AudiobookshelfValidatedCandidate, Completion, EmbySetupCandidate, FilesystemFolderReceiver,
@@ -5,6 +6,7 @@ use crate::app::dispatch::session::service_startup::{
     SubsonicStartupCompletion, SubsonicValidatedCandidate,
 };
 use crate::forms::FormRefusal;
+use mbv_config::Service;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use std::sync::mpsc;
 use std::sync::mpsc::TryRecvError;
@@ -266,13 +268,13 @@ impl SetupService {
     /// The name a toast or a log line shows for this Service.
     #[must_use]
     pub const fn name(self) -> &'static str {
-        match self {
-            Self::Emby => "Emby",
-            Self::Audiobookshelf => "Audiobookshelf",
-            Self::Subsonic => "Subsonic",
-            Self::Opds => "OPDS",
-            Self::Snapcast => "Snapcast",
-        }
+        service_name(match self {
+            Self::Emby => Service::Emby,
+            Self::Audiobookshelf => Service::Audiobookshelf,
+            Self::Subsonic => Service::Subsonic,
+            Self::Opds => Service::Opds,
+            Self::Snapcast => Service::Snapcast,
+        })
     }
 }
 

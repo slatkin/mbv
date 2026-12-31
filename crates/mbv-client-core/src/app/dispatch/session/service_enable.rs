@@ -243,7 +243,7 @@ impl App {
 }
 
 /// The Service's name in a message the user reads.
-const fn service_name(service: Service) -> &'static str {
+pub(in crate::app) const fn service_name(service: Service) -> &'static str {
     match service {
         Service::Emby => "Emby",
         Service::Audiobookshelf => "Audiobookshelf",

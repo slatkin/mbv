@@ -83,15 +83,10 @@ impl App {
     /// own order: the server URL, the username, the password, and the Library
     /// layout pick's value.
     pub fn submit_subsonic_setup(&mut self, fields: [String; 4]) {
-        if self.setup_attempt_runs(SetupService::Subsonic) {
+        let Some(checked) = self.checked_setup(SetupService::Subsonic, |app| {
+            app.check_subsonic_setup(fields)
+        }) else {
             return;
-        }
-        let checked = match self.check_subsonic_setup(fields) {
-            Ok(checked) => checked,
-            Err(refusal) => {
-                self.refuse_setup(SetupService::Subsonic, refusal);
-                return;
-            }
         };
         let rx = (self.subsonic_setup_validation)(SubsonicSetupRequest {
             server_url: checked.server_url,
@@ -112,15 +107,10 @@ impl App {
     ///
     /// Panics while reading the configuration when its lock is poisoned.
     pub fn test_subsonic_setup(&mut self, fields: [String; 4]) {
-        if self.setup_attempt_runs(SetupService::Subsonic) {
+        let Some(checked) = self.checked_setup(SetupService::Subsonic, |app| {
+            app.check_subsonic_setup(fields)
+        }) else {
             return;
-        }
-        let checked = match self.check_subsonic_setup(fields) {
-            Ok(checked) => checked,
-            Err(refusal) => {
-                self.refuse_setup(SetupService::Subsonic, refusal);
-                return;
-            }
         };
         let rx = (self.subsonic_setup_test)(checked.server_url, checked.username, checked.password);
         self.begin_setup_test(SetupService::Subsonic, |s| &mut s.subsonic, rx);

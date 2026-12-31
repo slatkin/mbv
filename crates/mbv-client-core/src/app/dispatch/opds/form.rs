@@ -65,15 +65,10 @@ impl App {
     ///
     /// Panics while reading the configuration when its lock is poisoned.
     pub fn submit_opds_setup(&mut self, fields: [String; 3]) {
-        if self.setup_attempt_runs(SetupService::Opds) {
+        let Some(checked) =
+            self.checked_setup(SetupService::Opds, |app| app.check_opds_setup(fields))
+        else {
             return;
-        }
-        let checked = match self.check_opds_setup(fields) {
-            Ok(checked) => checked,
-            Err(refusal) => {
-                self.refuse_setup(SetupService::Opds, refusal);
-                return;
-            }
         };
         let rx = (self.opds_setup_validation)(OpdsSetupRequest {
             server_url: checked.server_url,
@@ -93,15 +88,10 @@ impl App {
     ///
     /// Panics while reading the configuration when its lock is poisoned.
     pub fn test_opds_setup(&mut self, fields: [String; 3]) {
-        if self.setup_attempt_runs(SetupService::Opds) {
+        let Some(checked) =
+            self.checked_setup(SetupService::Opds, |app| app.check_opds_setup(fields))
+        else {
             return;
-        }
-        let checked = match self.check_opds_setup(fields) {
-            Ok(checked) => checked,
-            Err(refusal) => {
-                self.refuse_setup(SetupService::Opds, refusal);
-                return;
-            }
         };
         let rx = (self.opds_setup_test)(checked.server_url, checked.username, checked.password);
         self.begin_setup_test(SetupService::Opds, |s| &mut s.opds, rx);

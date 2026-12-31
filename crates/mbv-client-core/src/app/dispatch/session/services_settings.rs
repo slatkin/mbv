@@ -33,22 +33,12 @@ impl App {
     /// the core thread through the shared setup lifecycle. A running attempt on
     /// this Service ignores the submit.
     pub fn submit_snapcast_setup(&mut self, fields: &[String; 11]) {
-        if self.setup_attempt_runs(SetupService::Snapcast) {
+        let Some((input, snapclient)) = self.checked_setup(SetupService::Snapcast, |_| {
+            let input = check_snapcast_setup(fields)?;
+            let snapclient = snapcast_setup_input::SnapclientValues::of_fields(fields)?;
+            Ok((input, snapclient))
+        }) else {
             return;
-        }
-        let input = match check_snapcast_setup(fields) {
-            Ok(input) => input,
-            Err(refusal) => {
-                self.refuse_setup(SetupService::Snapcast, refusal);
-                return;
-            }
-        };
-        let snapclient = match snapcast_setup_input::SnapclientValues::of_fields(fields) {
-            Ok(snapclient) => snapclient,
-            Err(refusal) => {
-                self.refuse_setup(SetupService::Snapcast, refusal);
-                return;
-            }
         };
         let rx = (self.snapcast_setup_validation)(SnapcastSetupRequest { input, snapclient });
         self.begin_setup_save(SetupService::Snapcast, |s| &mut s.snapcast, rx);
@@ -88,18 +78,15 @@ impl App {
     /// Save arms its validation. A running attempt on this Service ignores the
     /// submit.
     pub fn submit_audiobookshelf_setup(&mut self, fields: [String; 2]) {
-        if self.setup_attempt_runs(SetupService::Audiobookshelf) {
+        let Some((server_url, api_key)) = self.checked_setup(SetupService::Audiobookshelf, |app| {
+            app.check_audiobookshelf_setup(fields)
+        }) else {
             return;
-        }
-        match self.check_audiobookshelf_setup(fields) {
-            Ok((server_url, api_key)) => {
-                let rx = crate::app::dispatch::session::service_startup::start_audiobookshelf_setup(
-                    server_url, api_key,
-                );
-                self.begin_setup_save(SetupService::Audiobookshelf, |s| &mut s.audiobookshelf, rx);
-            }
-            Err(refusal) => self.refuse_setup(SetupService::Audiobookshelf, refusal),
-        }
+        };
+        let rx = crate::app::dispatch::session::service_startup::start_audiobookshelf_setup(
+            server_url, api_key,
+        );
+        self.begin_setup_save(SetupService::Audiobookshelf, |s| &mut s.audiobookshelf, rx);
     }
 
     /// Check the Emby setup a Save or a Test submits, in
@@ -136,26 +123,23 @@ impl App {
     /// credential, and a typed one exchanges it. A running attempt on this
     /// Service ignores the submit.
     pub fn submit_emby_setup(&mut self, fields: &[String; 4]) {
-        if self.setup_attempt_runs(SetupService::Emby) {
+        let Some(checked) =
+            self.checked_setup(SetupService::Emby, |app| app.check_emby_setup(fields))
+        else {
             return;
-        }
-        match self.check_emby_setup(fields) {
-            Ok(checked) => {
-                let rx = if checked.password_kept {
-                    start_saved_credential_setup(checked.config, checked.levels)
-                } else {
-                    start_setup(
-                        checked.config,
-                        checked.server_url,
-                        checked.username,
-                        checked.password,
-                        checked.levels,
-                    )
-                };
-                self.begin_setup_save(SetupService::Emby, |s| &mut s.emby, rx);
-            }
-            Err(refusal) => self.refuse_setup(SetupService::Emby, refusal),
-        }
+        };
+        let rx = if checked.password_kept {
+            start_saved_credential_setup(checked.config, checked.levels)
+        } else {
+            start_setup(
+                checked.config,
+                checked.server_url,
+                checked.username,
+                checked.password,
+                checked.levels,
+            )
+        };
+        self.begin_setup_save(SetupService::Emby, |s| &mut s.emby, rx);
     }
 
     /// Test the typed Emby setup against its Service (the Service page's Test
@@ -164,57 +148,48 @@ impl App {
     /// or the Owner signal. An empty password tests the saved credential. A
     /// running attempt on this Service ignores the Test.
     pub fn test_emby_setup(&mut self, fields: &[String; 4]) {
-        if self.setup_attempt_runs(SetupService::Emby) {
+        let Some(checked) =
+            self.checked_setup(SetupService::Emby, |app| app.check_emby_setup(fields))
+        else {
             return;
-        }
-        match self.check_emby_setup(fields) {
-            Ok(checked) => {
-                let rx = if checked.password_kept {
-                    start_emby_saved_credential_test(checked.config)
-                } else {
-                    (self.emby_setup_test)(
-                        checked.config,
-                        checked.server_url,
-                        checked.username,
-                        checked.password,
-                    )
-                };
-                self.begin_setup_test(SetupService::Emby, |s| &mut s.emby, rx);
-            }
-            Err(refusal) => self.refuse_setup(SetupService::Emby, refusal),
-        }
+        };
+        let rx = if checked.password_kept {
+            start_emby_saved_credential_test(checked.config)
+        } else {
+            (self.emby_setup_test)(
+                checked.config,
+                checked.server_url,
+                checked.username,
+                checked.password,
+            )
+        };
+        self.begin_setup_test(SetupService::Emby, |s| &mut s.emby, rx);
     }
 
     /// Test the typed Audiobookshelf setup against its Service, saving
     /// nothing: the shared check refuses it, or the Test arms its probe. A
     /// running attempt on this Service ignores the Test.
     pub fn test_audiobookshelf_setup(&mut self, fields: [String; 2]) {
-        if self.setup_attempt_runs(SetupService::Audiobookshelf) {
+        let Some((server_url, api_key)) = self.checked_setup(SetupService::Audiobookshelf, |app| {
+            app.check_audiobookshelf_setup(fields)
+        }) else {
             return;
-        }
-        match self.check_audiobookshelf_setup(fields) {
-            Ok((server_url, api_key)) => {
-                let rx = (self.audiobookshelf_setup_test)(server_url, api_key);
-                self.begin_setup_test(SetupService::Audiobookshelf, |s| &mut s.audiobookshelf, rx);
-            }
-            Err(refusal) => self.refuse_setup(SetupService::Audiobookshelf, refusal),
-        }
+        };
+        let rx = (self.audiobookshelf_setup_test)(server_url, api_key);
+        self.begin_setup_test(SetupService::Audiobookshelf, |s| &mut s.audiobookshelf, rx);
     }
 
     /// Test the typed Snapcast setup against its Snapserver, saving nothing:
     /// the shared check refuses it, or the Test arms its probe. A running
     /// attempt on this Service ignores the Test.
     pub fn test_snapcast_setup(&mut self, fields: &[String; 11]) {
-        if self.setup_attempt_runs(SetupService::Snapcast) {
+        let Some(input) =
+            self.checked_setup(SetupService::Snapcast, |_| check_snapcast_setup(fields))
+        else {
             return;
-        }
-        match check_snapcast_setup(fields) {
-            Ok(input) => {
-                let rx = (self.snapcast_setup_test)(input);
-                self.begin_setup_test(SetupService::Snapcast, |s| &mut s.snapcast, rx);
-            }
-            Err(refusal) => self.refuse_setup(SetupService::Snapcast, refusal),
-        }
+        };
+        let rx = (self.snapcast_setup_test)(input);
+        self.begin_setup_test(SetupService::Snapcast, |s| &mut s.snapcast, rx);
     }
 
     pub fn route_service_action(&mut self, intent: ServiceActionIntent) {
