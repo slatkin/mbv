@@ -384,6 +384,9 @@ impl PlaybackRun {
         if !installed {
             return;
         }
+        // Loading new items should always start playing, even if mpv was
+        // left paused on the previous item (reused-run fast path).
+        let _ = mpv.set_property("pause", false);
         self.origin = if self.queue_len() == 1 {
             PlaybackOrigin::Standalone
         } else {

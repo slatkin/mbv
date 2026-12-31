@@ -103,6 +103,44 @@ fn a_subsonic_submission_into_a_live_playlist_run_installs_the_active_file_proje
     assert!(status.lock().unwrap().active);
 }
 
+/// Regression (2026-12-31 report: playing to a remote mbvd server after a
+/// paused session produced no audio until stop+play): replacing the queue
+/// through the active-file projection into a reused live run must unpause mpv,
+/// matching the playlist replacement and active-file jump paths.
+#[test]
+fn active_file_queue_replacement_unpauses_reused_run() {
+    use std::io::Read;
+
+    let (mut session, _status, _events, http) = make_queue_session_for_pos_tests_with_mock(0);
+    session.contexts = ServiceContexts::new(
+        Arc::new(Mutex::new(None)),
+        Arc::new(Mutex::new(Some(subsonic_context()))),
+    );
+    for _ in 0..4 {
+        http.respond(200, "");
+    }
+    let (mpv, mut peer) = mpv_answering_success(8);
+    let mut progress = noop_progress();
+
+    session.handle_command(
+        PlayerCommand::SubmitQueue {
+            items: owner_paired(vec![subsonic_item("track-1")]),
+            start_idx: 0,
+            start_position_secs: None,
+        },
+        &mpv,
+        &mut progress,
+    );
+    drop(mpv);
+
+    let mut sent = String::new();
+    peer.read_to_string(&mut sent).expect("read peer IPC");
+    assert!(
+        sent.contains(r#"["set_property","pause",false]"#),
+        "active-file queue replacement must unpause mpv; sent IPC:\n{sent}"
+    );
+}
+
 /// A Subsonic append into a live Emby playlist run is accepted: the run
 /// promotes the current item to the active-file projection and appends the
 /// tracks there, instead of rejecting the append for having no direct mpv URL
