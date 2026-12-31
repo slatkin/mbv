@@ -271,7 +271,7 @@ impl App {
     /// Play here or other Snapclient preference save leaves it where it was.
     #[must_use]
     pub fn snapcast_setup_saved_count(&self) -> u64 {
-        self.setup.snapcast_saved_count
+        self.setup.snapcast.facts.saved
     }
 
     /// The Snapcast facts the GUI Settings Services section paints.
@@ -304,18 +304,12 @@ impl App {
         }
     }
 
-    /// The Snapcast setup form's draft, while Settings shows one.
+    /// The Snapcast setup form's draft. The Snapcast form no longer holds its
+    /// fields in the core, so no draft exists until the Settings screen reads
+    /// the setup slot (change `collapse-service-setup-lifecycle`, row 6.1).
     #[must_use]
     pub fn snapcast_setup_draft(&self) -> Option<SnapcastSetupDraft> {
-        self.setup
-            .snapcast_setup_form
-            .as_ref()
-            .map(|form| SnapcastSetupDraft {
-                fields: form.fields.clone(),
-                busy: form.busy,
-                running: form.running.clone(),
-                refusal: form.refusal.clone(),
-            })
+        None
     }
 
     /// The committed Snapcast setup as the setup form's eleven fields (change
@@ -336,10 +330,11 @@ impl App {
         )
     }
 
-    /// The mounted Snapcast setup form, while Settings shows it.
+    /// The mounted Snapcast setup form, while Settings shows it. The core
+    /// mounts no Snapcast form (row 6.1), so this reads false.
     #[must_use]
     pub fn snapcast_setup_form_present(&self) -> bool {
-        self.setup.snapcast_setup_form.is_some()
+        false
     }
 
     /// The Emby setup form's draft. The Emby form no longer holds its fields in

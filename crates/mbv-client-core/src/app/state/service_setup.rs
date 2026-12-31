@@ -1,10 +1,9 @@
 use crate::app::dispatch::session::service_startup::{
     AudiobookshelfCatalogCompletion, AudiobookshelfCompletion, AudiobookshelfMarkCompletion,
     AudiobookshelfValidatedCandidate, Completion, EmbySetupCandidate, OpdsStartupCompletion,
-    OpdsValidatedCandidate, SnapcastSetupCompletion, SnapcastSetupTestCompletion,
-    SnapcastValidatedCandidate, SubsonicStartupCompletion, SubsonicValidatedCandidate,
+    OpdsValidatedCandidate, SnapcastValidatedCandidate, SubsonicStartupCompletion,
+    SubsonicValidatedCandidate,
 };
-use crate::app::dispatch::session::services_forms::SnapcastSetupForm;
 use crate::forms::FormRefusal;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use std::sync::mpsc;
@@ -110,6 +109,29 @@ pub(in crate::app) type OpdsSetupValidation = Box<
 /// [`SubsonicSetupTest`] is for Subsonic.
 pub(in crate::app) type OpdsSetupTest =
     Box<dyn Fn(String, String, String) -> mpsc::Receiver<Result<(), String>> + Send>;
+
+/// The Snapcast setup validation seam (add-snapcast-service): a submit hands it
+/// the parsed form and the Snapclient values saved with it (change
+/// `unify-service-setup-lifecycle`, design D10), and it validates the
+/// connection off the core thread. Production builds it over
+/// `service_startup::start_snapcast_validation`; a test installs its own stub,
+/// so no test opens a real connection to the host a form names.
+pub(in crate::app) type SnapcastSetupValidation = Box<
+    dyn Fn(
+            crate::app::dispatch::session::service_startup::SnapcastSetupRequest,
+        )
+            -> mpsc::Receiver<Result<SnapcastValidatedCandidate, mbv_snapcast::SnapcastError>>
+        + Send,
+>;
+
+/// The Snapcast setup Test seam (the Service page's Test button), as
+/// [`EmbySetupTest`] is for Emby.
+pub(in crate::app) type SnapcastSetupTest = Box<
+    dyn Fn(
+            crate::app::dispatch::session::snapcast_setup_input::SnapcastSetupInput,
+        ) -> mpsc::Receiver<Result<(), String>>
+        + Send,
+>;
 
 /// The Remote Service a setup form, attempt, or drain names. Each variant is
 /// one slot in [`ServiceSetup`] and one setup form in `App`.
@@ -240,16 +262,6 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) opds_startup_rx: Option<Worker<OpdsStartupCompletion>>,
     /// Config and generation queued for OPDS startup.
     pub(in crate::app) opds_startup_request: Option<StartupRequest>,
-    /// Active Snapcast setup form, if one is open.
-    pub(in crate::app) snapcast_setup_form: Option<SnapcastSetupForm>,
-    /// Result channel for validating Snapcast setup.
-    pub(in crate::app) snapcast_setup_rx: Option<mpsc::Receiver<SnapcastSetupCompletion>>,
-    /// Result channel for a Snapcast setup Test (the Service page's Test
-    /// button), whose typed values are checked without a save.
-    pub(in crate::app) snapcast_test_rx: Option<mpsc::Receiver<SnapcastSetupTestCompletion>>,
-    /// Snapcast's count, as its setup slot's saved count is for the other
-    /// Services.
-    pub(in crate::app) snapcast_saved_count: u64,
     /// Emby's typed setup slot (design D1): its attempt and facts.
     pub(in crate::app) emby: SetupSlot<EmbySetupCandidate, mbv_emby::EmbyError>,
     /// Audiobookshelf's typed setup slot.
@@ -277,10 +289,6 @@ impl ServiceSetup {
             subsonic_startup_request: None,
             opds_startup_rx: None,
             opds_startup_request: None,
-            snapcast_setup_form: None,
-            snapcast_setup_rx: None,
-            snapcast_test_rx: None,
-            snapcast_saved_count: 0,
             emby: SetupSlot::default(),
             audiobookshelf: SetupSlot::default(),
             subsonic: SetupSlot::default(),

@@ -1,6 +1,4 @@
-use super::services_forms::{SetupForm, SnapcastSetupForm};
 use crate::app::App;
-use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::service_startup::{
     SnapcastSetupRequest, start_emby_saved_credential_test, start_saved_credential_setup,
     start_setup,
@@ -28,78 +26,15 @@ impl App {
         self.settings_destination = SettingsDestination::Panel;
     }
 
-    fn open_snapcast_setup(&mut self) {
-        let config = self.config.lock().unwrap().clone();
-        self.open_snapcast_setup_from(&config);
-    }
-
-    fn open_snapcast_setup_from(&mut self, config: &crate::app::config::Config) {
-        self.setup.snapcast_setup_form = Some(Self::snapcast_form(
-            config,
-            self.snapcast_runtime.gate.state,
-        ));
-    }
-
-    /// The Snapcast setup form a fresh Services view starts from: its fields
-    /// carry the committed setup (empty while Snapcast is Not configured, so
-    /// the empty port names the default control port; a TLS host carries its
-    /// `wss://` prefix), and the form holds no attempt.
-    fn snapcast_form(
-        config: &crate::app::config::Config,
-        previous_state: ServiceState,
-    ) -> SnapcastSetupForm {
-        SnapcastSetupForm::fresh(
-            snapcast_setup_input::setup_form_fields(config.snapcast_setup.as_ref()),
-            previous_state,
-        )
-    }
-
-    /// Mount the Snapcast setup form the Service page's always-visible fields
-    /// read (`add-snapcast-service`, the visible-fields requirement): a
-    /// missing form mounts seeded from the committed setup, and an idle
-    /// mounted form re-seeds the same way, so arriving at the pane shows the
-    /// saved values. A form an attempt or a message still owns is left alone:
-    /// a running validation, a saved setup the Snapcast form keeps open until
-    /// Ready, and a reported failure or success keep their fields until they
-    /// end, whatever the pane shows meanwhile.
-    ///
-    /// # Panics
-    ///
-    /// Panics while reading the configuration when its lock is poisoned, as
-    /// every core reader of it already does.
-    pub fn ensure_services_setup_forms(&mut self) {
-        let config = self.config.lock().unwrap().clone();
-        if !self
-            .setup
-            .snapcast_setup_form
-            .as_ref()
-            .is_some_and(SetupForm::holds)
-        {
-            self.open_snapcast_setup_from(&config);
-        }
-    }
-
-    /// Fill the Snapcast setup form with a submitted command's fields: the
-    /// eleven values arrive in [`forms::SNAPCAST_SETUP_RULES`] order, and the
-    /// shared submit validates them.
-    pub fn fill_snapcast_setup_form(
-        &mut self,
-        fields: [String; snapcast_setup_input::SETUP_FIELDS],
-    ) {
-        if self.setup.snapcast_setup_form.is_none() {
-            self.open_snapcast_setup();
-        }
-        if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
-            form.fields = fields;
-        }
-    }
+    /// Mount the setup forms the Service pages' always-visible fields read.
+    /// Every Remote Service now keeps its fields in the window, so nothing is
+    /// mounted in the core until 7.1 removes this hook.
+    pub fn ensure_services_setup_forms(&mut self) {}
 
     /// Drop the Snapcast form's refusal when it names `field`, as
     /// [`Self::clear_emby_setup_refusal`] does for Emby.
     pub fn clear_snapcast_setup_refusal(&mut self, field: &str) {
-        if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
-            form.clear_refusal_in(field);
-        }
+        self.clear_setup_refusal(SetupService::Snapcast, field);
     }
 
     /// Drop the Emby form's refusal when it names `field` (change
@@ -116,82 +51,32 @@ impl App {
         self.clear_setup_refusal(SetupService::Audiobookshelf, field);
     }
 
-    /// Submit the Snapcast setup form (spec `snapcast-service`, change
-    /// `add-snapcast-wss`): the required check
-    /// ([`crate::forms::check_required`]) refuses an empty host or port first,
-    /// the form's parses
-    /// ([`snapcast_setup_input::parse_setup_form`] and
-    /// [`snapcast_setup_input::SnapclientValues::of_fields`]) refuse a bad value
-    /// with its message, and
-    /// validation runs off the core thread with a generation-guarded
-    /// completion. A resubmit while one validation runs is refused. The form
-    /// keeps the typed values through validation and connecting: only a Ready
-    /// Service closes it.
-    ///
-    /// # Panics
-    ///
-    /// Panics while reading the configuration when its lock is poisoned, as
-    /// every core reader of it already does.
-    pub fn submit_snapcast_setup(&mut self) {
-        let Some(form) = self.setup.snapcast_setup_form.as_mut() else {
-            return;
-        };
-        if form.busy {
+    /// Submit the Snapcast setup (spec `snapcast-service`, change
+    /// `add-snapcast-wss`): the shared check refuses an empty or invalid
+    /// connection first, [`snapcast_setup_input::SnapclientValues::of_fields`]
+    /// refuses a bad Snapclient value under its field, and validation runs off
+    /// the core thread through the shared setup lifecycle. A running attempt on
+    /// this Service ignores the submit.
+    pub fn submit_snapcast_setup(&mut self, fields: [String; 11]) {
+        if self.setup_attempt_runs(SetupService::Snapcast) {
             return;
         }
-        if let Err(refusal) =
-            forms::check_required(&forms::SNAPCAST_SETUP_RULES, &form.fields, false)
-        {
-            form.refuse(refusal);
-            return;
-        }
-        form.clear_refusal();
-        let input = match snapcast_setup_input::parse_setup_form(&form.fields) {
+        let input = match check_snapcast_setup(&fields) {
             Ok(input) => input,
             Err(refusal) => {
-                form.refuse(refusal);
+                self.refuse_setup(SetupService::Snapcast, refusal);
                 return;
             }
         };
-        // The Snapclient values save with the connection (change
-        // `unify-service-setup-lifecycle`, design D10): they are the form's own
-        // submitted fields, so a port or latency that is not a valid number
-        // refuses the Save under its field.
-        let snapclient = match snapcast_setup_input::SnapclientValues::of_fields(&form.fields) {
+        let snapclient = match snapcast_setup_input::SnapclientValues::of_fields(&fields) {
             Ok(snapclient) => snapclient,
             Err(refusal) => {
-                form.refuse(refusal);
+                self.refuse_setup(SetupService::Snapcast, refusal);
                 return;
             }
         };
-        for field in &mut form.fields {
-            *field = field.trim().to_owned();
-        }
-        // A submit of a form a previous save kept open re-arms the hold: the
-        // new attempt decides again whether the Service completes it.
-        form.close_on_ready = false;
-        // The rollback target is the Service state as of this submit: the
-        // form a saved setup keeps open survives a successful save while the
-        // Service connects, so a failed re-submit must restore the state the
-        // runtime was in when the user submitted — not the state the form
-        // opened from, which would park a saved, connected setup behind a
-        // Not-configured state no intent acts on (PR 1091 review,
-        // 2026-12-03).
-        form.previous_state = self.snapcast_runtime.gate.state;
-        let generation = self.snapcast_runtime.begin_setup();
-        form.generation = Some(generation);
-        form.busy = true;
-        let progress = form.begin_attempt("Validating Snapcast setup…");
-        let previous = form.previous_state;
-        let request = SnapcastSetupRequest {
-            input,
-            snapclient,
-            generation,
-            previous_state: previous,
-        };
-        let rx = (self.snapcast_setup_validation)(request);
-        self.setup.snapcast_setup_rx = Some(rx);
-        self.flash(progress, ToastSeverity::Neutral);
+        let rx = (self.snapcast_setup_validation)(SnapcastSetupRequest { input, snapclient });
+        self.begin_setup_save(SetupService::Snapcast, |s| &mut s.snapcast, rx);
     }
 
     /// Check the Audiobookshelf setup a Save or a Test submits, and return the
@@ -341,34 +226,20 @@ impl App {
         }
     }
 
-    /// Test the typed Snapcast setup against its Snapserver, as
-    /// [`Self::test_emby_setup`] does for Emby: `host` and `port` are the
-    /// typed pair, and the certificate fields come from the form, so the Test
-    /// runs the same TLS connection a Save would (change `add-snapcast-wss`).
-    /// The values go through the same required check and the same parse as
-    /// Save.
-    pub fn test_snapcast_setup(&mut self, host: &str, port: &str) {
-        let Some(form) = self.setup.snapcast_setup_form.as_mut() else {
-            return;
-        };
-        let mut fields = form.fields.clone();
-        host.clone_into(&mut fields[snapcast_setup_input::HOST_FIELD]);
-        port.clone_into(&mut fields[snapcast_setup_input::PORT_FIELD]);
-        if let Err(refusal) = forms::check_required(&forms::SNAPCAST_SETUP_RULES, &fields, false) {
-            form.refuse(refusal);
+    /// Test the typed Snapcast setup against its Snapserver, saving nothing:
+    /// the shared check refuses it, or the Test arms its probe. A running
+    /// attempt on this Service ignores the Test.
+    pub fn test_snapcast_setup(&mut self, fields: [String; 11]) {
+        if self.setup_attempt_runs(SetupService::Snapcast) {
             return;
         }
-        form.clear_refusal();
-        let input = match snapcast_setup_input::parse_setup_form(&fields) {
-            Ok(input) => input,
-            Err(refusal) => {
-                form.refuse(refusal);
-                return;
+        match check_snapcast_setup(&fields) {
+            Ok(input) => {
+                let rx = (self.snapcast_setup_test)(input);
+                self.begin_setup_test(SetupService::Snapcast, |s| &mut s.snapcast, rx);
             }
-        };
-        let progress = form.begin_attempt("Testing Snapcast connection…");
-        self.setup.snapcast_test_rx = Some((self.snapcast_setup_test)(input));
-        self.flash(progress, ToastSeverity::Neutral);
+            Err(refusal) => self.refuse_setup(SetupService::Snapcast, refusal),
+        }
     }
 
     pub fn route_service_action(&mut self, intent: ServiceActionIntent) {
@@ -457,6 +328,15 @@ impl App {
             config, generation,
         ));
     }
+}
+
+/// Check the Snapcast connection fields a Save or a Test submits, in
+/// [`forms::SNAPCAST_SETUP_RULES`] order.
+fn check_snapcast_setup(
+    fields: &[String; snapcast_setup_input::SETUP_FIELDS],
+) -> Result<snapcast_setup_input::SnapcastSetupInput, forms::FormRefusal> {
+    forms::check_required(&forms::SNAPCAST_SETUP_RULES, fields, false)?;
+    snapcast_setup_input::parse_setup_form(fields)
 }
 
 /// The state's label for a Service row. The wording lives in

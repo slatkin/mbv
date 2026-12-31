@@ -13,7 +13,6 @@
 //! that seam, named on each method. The shell's Client-owned half is in
 //! the TUI shell's `run::drains`.
 
-use std::sync::mpsc::TryRecvError;
 use std::time::{Duration, Instant};
 
 use mbv_ctrl::player::PlayerEvent;
@@ -140,37 +139,13 @@ impl App {
             store_drained_home(self, &mut drain, home);
         }
         drain.events |= self.drain_emby_account_name();
-        if let Some(rx) = self.setup.snapcast_test_rx.take() {
-            match rx.try_recv() {
-                Ok(completion) => {
-                    drain.events = true;
-                    self.report_setup_test(
-                        SetupService::Snapcast,
-                        "Snapcast setup checks out",
-                        completion.result.map_err(|error| error.to_string()),
-                    );
-                }
-                Err(TryRecvError::Empty) => self.setup.snapcast_test_rx = Some(rx),
-                Err(TryRecvError::Disconnected) => {
-                    drain.events = true;
-                    self.setup.snapcast_test_rx = None;
-                    self.end_setup_attempt(SetupService::Snapcast);
-                }
-            }
-        }
-        if let Some(rx) = self.setup.snapcast_setup_rx.take() {
-            match rx.try_recv() {
-                Ok(completion) => {
-                    drain.events = true;
-                    self.apply_snapcast_setup_completion(completion);
-                }
-                Err(TryRecvError::Empty) => self.setup.snapcast_setup_rx = Some(rx),
-                Err(TryRecvError::Disconnected) => {
-                    drain.events = true;
-                    self.handle_snapcast_setup_worker_disconnect();
-                }
-            }
-        }
+        drain.events |= self
+            .drain_setup(
+                SetupService::Snapcast,
+                |s| &mut s.snapcast,
+                App::apply_snapcast_setup_completion,
+            )
+            .is_some();
         drain.events |= self.drain_subsonic_workers();
         drain.events |= self.drain_opds_workers();
         drain

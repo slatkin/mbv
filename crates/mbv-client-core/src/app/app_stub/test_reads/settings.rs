@@ -30,7 +30,10 @@ impl App {
     #[cfg(any(test, feature = "test"))]
     pub fn apply_snapcast_setup_completion_without_network_for_test(
         &mut self,
-        completion: crate::app::dispatch::session::service_startup::SnapcastSetupCompletion,
+        completion: crate::app::state::service_setup::SetupCompletion<
+            crate::app::dispatch::session::service_startup::SnapcastValidatedCandidate,
+            mbv_snapcast::SnapcastError,
+        >,
     ) {
         self.apply_snapcast_setup_completion_without_network(completion);
     }

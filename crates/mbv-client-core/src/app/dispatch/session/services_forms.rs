@@ -35,15 +35,6 @@ pub(in crate::app) struct SetupForm<const N: usize> {
     pub(in crate::app) close_on_ready: bool,
 }
 
-/// The Snapcast setup form (`add-snapcast-service`, design D7; change
-/// `add-snapcast-wss`): field 0 is the host (a `wss://` prefix selects TLS),
-/// field 1 the port (empty means 1780, or 1788 with TLS), fields 2–4 the CA
-/// file, the client certificate, and the client key, and fields 5–10 the local
-/// Snapclient's host, port, soundcard, latency, and its two picks (change
-/// `unify-service-setup-lifecycle`, design D10; `snapcast_setup_input` names
-/// the indexes).
-pub(in crate::app) type SnapcastSetupForm = SetupForm<11>;
-
 impl<const N: usize> SetupForm<N> {
     /// A fresh form seeded with `fields`, no attempt armed and
     /// nothing reported.
@@ -183,21 +174,17 @@ impl App {
     pub(in crate::app) fn report_setup_test(
         &mut self,
         service: SetupService,
-        success_message: &str,
-        result: Result<(), String>,
+        _success_message: &str,
+        _result: Result<(), String>,
     ) {
-        let outcome = match service {
-            // Emby's, Audiobookshelf's, Subsonic's, and OPDS's Tests drain
-            // through the setup lifecycle, which holds no form to report into.
+        let outcome: Option<SetupOutcome> = match service {
+            // Every Remote Service's Test drains through the setup lifecycle,
+            // which holds no form to report into.
             SetupService::Emby
             | SetupService::Audiobookshelf
             | SetupService::Subsonic
-            | SetupService::Opds => None,
-            SetupService::Snapcast => apply_setup_test_completion(
-                &mut self.setup.snapcast_setup_form,
-                success_message,
-                result,
-            ),
+            | SetupService::Opds
+            | SetupService::Snapcast => None,
         };
         if let Some(outcome) = outcome {
             self.flash(outcome.message, outcome.severity);
@@ -207,16 +194,12 @@ impl App {
     /// End a setup form's attempt when its Test worker stopped without
     /// answering: the progress text goes and the form paints no result.
     pub(in crate::app) fn end_setup_attempt(&mut self, service: SetupService) {
-        let running = match service {
+        let running: Option<&mut Option<String>> = match service {
             SetupService::Emby
             | SetupService::Audiobookshelf
             | SetupService::Subsonic
-            | SetupService::Opds => None,
-            SetupService::Snapcast => self
-                .setup
-                .snapcast_setup_form
-                .as_mut()
-                .map(|form| &mut form.running),
+            | SetupService::Opds
+            | SetupService::Snapcast => None,
         };
         if let Some(running) = running {
             *running = None;

@@ -6,9 +6,7 @@ mod subsonic;
 
 pub use self::audiobookshelf::{AudiobookshelfCatalogOutcome, start_audiobookshelf_shelves};
 pub use self::emby::Completion;
-pub use self::snapcast::{
-    SnapcastSetupCompletion, SnapcastSetupTestCompletion, SnapcastValidatedCandidate,
-};
+pub use self::snapcast::SnapcastValidatedCandidate;
 
 pub(crate) use self::audiobookshelf::AudiobookshelfCompletion;
 
