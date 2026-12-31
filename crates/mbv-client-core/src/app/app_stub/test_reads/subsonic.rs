@@ -10,8 +10,9 @@ use mbv_subsonic::{SubsonicAuth, SubsonicClient, SubsonicError};
 use super::super::App;
 use crate::app::dispatch::session::service_startup::{
     SubsonicSetupCompletion, SubsonicSetupRequest, SubsonicStartupCompletion,
-    SubsonicStartupReceiver, SubsonicValidatedCandidate, SubsonicWorkerStep,
+    SubsonicValidatedCandidate, SubsonicWorkerStep,
 };
+use crate::app::state::service_setup::Worker;
 
 /// What the next Subsonic setup Save answers: the candidate a server that
 /// accepts the typed values yields, or the failure a refusing one reports.
@@ -137,7 +138,7 @@ impl App {
                 generation,
                 result: Ok(SubsonicWorkerStep::Listed(folders.clone())),
             });
-            SubsonicStartupReceiver { generation, rx }
+            Worker { generation, rx }
         });
     }
 

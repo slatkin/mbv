@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex, mpsc};
 
 use crate::app::App;
 use crate::app::state::playback::HomeContent;
+use crate::app::state::service_setup::{WorkerAnswer, take_answer};
 
 impl App {
     pub fn emby_client(&self) -> Option<Arc<Mutex<EmbyClient>>> {
@@ -92,18 +93,14 @@ impl App {
     /// the committed setup when the setup generation still accepts it and the
     /// setup holds no name yet. Returns whether the worker reported.
     pub(in crate::app) fn drain_emby_account_name(&mut self) -> bool {
-        let Some(worker) = self.setup.emby_account_name_rx.take() else {
+        let Some((generation, answer)) = take_answer(&mut self.setup.emby_account_name_rx) else {
             return false;
         };
-        let name = match worker.rx.try_recv() {
-            Ok(name) => name,
-            Err(std::sync::mpsc::TryRecvError::Empty) => {
-                self.setup.emby_account_name_rx = Some(worker);
-                return false;
-            }
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => None,
+        let name = match answer {
+            WorkerAnswer::Answered(name) => name,
+            WorkerAnswer::Stopped => None,
         };
-        if let Some(name) = name.filter(|_| self.emby_runtime.accepts(worker.generation))
+        if let Some(name) = name.filter(|_| self.emby_runtime.accepts(generation))
             && let Some(setup) = self.config.lock().unwrap().emby_setup.as_mut()
             && setup.username.is_empty()
         {

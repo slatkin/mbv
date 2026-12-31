@@ -1,3 +1,4 @@
+use crate::app::state::service_setup::Worker;
 use mbv_config::{EmbySetup, load_service_secret};
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_emby::EmbyClient;
@@ -156,38 +157,29 @@ pub(in crate::app) fn setup_identity_allows_commit(
     })
 }
 
-pub(in crate::app) struct StartupReceiver {
-    pub(in crate::app) generation: SetupGeneration,
-    pub(in crate::app) rx: mpsc::Receiver<Completion>,
-}
-
 pub(in crate::app) fn start(
     config: crate::app::config::Config,
     generation: SetupGeneration,
-) -> StartupReceiver {
+) -> Worker<Completion> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let result = authenticate_saved(&config);
         let _ = tx.send(Completion { generation, result });
     });
-    StartupReceiver { generation, rx }
+    Worker { generation, rx }
 }
 
 /// The worker that reads the saved account's display name for a launch that
 /// attached with a cached Emby client. That launch marks Emby Ready from the
 /// saved credential and runs no startup worker, so nothing else asks the server
 /// for the name the settings page's username field shows.
-pub(in crate::app) struct AccountNameReceiver {
-    pub(in crate::app) generation: SetupGeneration,
-    pub(in crate::app) rx: mpsc::Receiver<Option<String>>,
-}
-
+///
 /// Read the account name the server gives for the saved user ID. The worker
 /// sends `None` when the setup, the credential, or the request fails.
 pub(in crate::app) fn start_account_name(
     config: crate::app::config::Config,
     generation: SetupGeneration,
-) -> AccountNameReceiver {
+) -> Worker<Option<String>> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let name = saved_setup_and_token(&config)
@@ -205,7 +197,7 @@ pub(in crate::app) fn start_account_name(
             .filter(|name| !name.is_empty());
         let _ = tx.send(name);
     });
-    AccountNameReceiver { generation, rx }
+    Worker { generation, rx }
 }
 
 pub(in crate::app) fn startup_status(state: ServiceState) -> &'static str {

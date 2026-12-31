@@ -317,14 +317,12 @@ impl App {
         generation: mbv_core::service_runtime::SetupGeneration,
         result: crate::app::dispatch::session::service_startup::AudiobookshelfCatalogOutcome,
     ) {
-        use crate::app::dispatch::session::service_startup::{
-            AudiobookshelfCatalogCompletion, AudiobookshelfCatalogReceiver,
-        };
+        use crate::app::dispatch::session::service_startup::AudiobookshelfCatalogCompletion;
+        use crate::app::state::service_setup::Worker;
         let (tx, rx) = std::sync::mpsc::channel();
         tx.send(AudiobookshelfCatalogCompletion { generation, result })
             .expect("the catalog channel accepts its one completion");
-        self.setup.audiobookshelf_catalog_rx =
-            Some(AudiobookshelfCatalogReceiver { generation, rx });
+        self.setup.audiobookshelf_catalog_rx = Some(Worker { generation, rx });
     }
 
     /// Hold a catalog receiver at `generation` whose worker exited without
@@ -334,11 +332,10 @@ impl App {
         &mut self,
         generation: mbv_core::service_runtime::SetupGeneration,
     ) {
-        use crate::app::dispatch::session::service_startup::AudiobookshelfCatalogReceiver;
+        use crate::app::state::service_setup::Worker;
         let (tx, rx) = std::sync::mpsc::channel();
         drop(tx);
-        self.setup.audiobookshelf_catalog_rx =
-            Some(AudiobookshelfCatalogReceiver { generation, rx });
+        self.setup.audiobookshelf_catalog_rx = Some(Worker { generation, rx });
     }
 
     /// Apply the validation worker's `result` for the current setup generation,

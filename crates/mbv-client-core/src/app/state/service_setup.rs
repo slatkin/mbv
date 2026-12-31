@@ -1,20 +1,54 @@
 use crate::app::dispatch::session::service_startup::{
-    AccountNameReceiver, AudiobookshelfCatalogReceiver, AudiobookshelfMarkReceiver,
-    AudiobookshelfSetupCompletion, AudiobookshelfSetupTestCompletion,
-    AudiobookshelfStartupReceiver, EmbySetupTestCompletion, OpdsSetupCompletion,
-    OpdsSetupTestCompletion, OpdsStartupReceiver, SetupCompletion, SnapcastSetupCompletion,
-    SnapcastSetupTestCompletion, StartupReceiver, SubsonicSetupCompletion,
-    SubsonicSetupTestCompletion, SubsonicStartupReceiver,
+    AudiobookshelfCatalogCompletion, AudiobookshelfCompletion, AudiobookshelfMarkCompletion,
+    AudiobookshelfSetupCompletion, AudiobookshelfSetupTestCompletion, Completion,
+    EmbySetupTestCompletion, OpdsSetupCompletion, OpdsSetupTestCompletion, OpdsStartupCompletion,
+    SetupCompletion, SnapcastSetupCompletion, SnapcastSetupTestCompletion, SubsonicSetupCompletion,
+    SubsonicSetupTestCompletion, SubsonicStartupCompletion,
 };
 use crate::app::dispatch::session::services_forms::{
     AudiobookshelfSetupForm, EmbySetupForm, OpdsSetupForm, SnapcastSetupForm, SubsonicSetupForm,
 };
+use mbv_core::service_runtime::SetupGeneration;
 use std::sync::mpsc;
+use std::sync::mpsc::TryRecvError;
 
 /// A Service's config and generation queued for a startup attempt.
 pub(in crate::app) struct StartupRequest {
     pub(in crate::app) config: crate::app::config::Config,
     pub(in crate::app) generation: mbv_core::service_runtime::SetupGeneration,
+}
+
+/// A worker thread's channel, with the setup generation it was issued under. A
+/// worker always sends one answer before it exits, so a closed channel with no
+/// answer means it stopped early.
+pub(in crate::app) struct Worker<T> {
+    pub(in crate::app) generation: SetupGeneration,
+    pub(in crate::app) rx: mpsc::Receiver<T>,
+}
+
+/// What a drained [`Worker`] yielded: the answer it sent, or the stop of a
+/// worker that exited without one.
+pub(in crate::app) enum WorkerAnswer<T> {
+    Answered(T),
+    Stopped,
+}
+
+/// Take a worker's answer if it has one. An empty slot, or a worker still
+/// running, yields `None` and keeps the worker in place. Otherwise the slot is
+/// emptied and the answer returned with the generation the worker was issued
+/// under.
+pub(in crate::app) fn take_answer<T>(
+    worker: &mut Option<Worker<T>>,
+) -> Option<(SetupGeneration, WorkerAnswer<T>)> {
+    let current = worker.take()?;
+    match current.rx.try_recv() {
+        Ok(answer) => Some((current.generation, WorkerAnswer::Answered(answer))),
+        Err(TryRecvError::Empty) => {
+            *worker = Some(current);
+            None
+        }
+        Err(TryRecvError::Disconnected) => Some((current.generation, WorkerAnswer::Stopped)),
+    }
 }
 
 /// The Subsonic setup validation seam (change `add-subsonic-service`, task
@@ -53,7 +87,7 @@ pub(in crate::app) type SubsonicFolderLoad = Box<
     dyn Fn(
             crate::app::config::Config,
             mbv_core::service_runtime::SetupGeneration,
-        ) -> SubsonicStartupReceiver
+        ) -> Worker<SubsonicStartupCompletion>
         + Send,
 >;
 
@@ -85,22 +119,22 @@ pub(in crate::app) type OpdsSetupTest = Box<
 /// Startup, setup, and replacement state for the remote Services.
 pub(in crate::app) struct ServiceSetup {
     /// Worker for an Emby startup attempt, initial or retried.
-    pub(in crate::app) emby_startup_rx: Option<StartupReceiver>,
+    pub(in crate::app) emby_startup_rx: Option<Worker<Completion>>,
     /// Config and generation queued for Emby startup.
     pub(in crate::app) emby_startup_request: Option<StartupRequest>,
     /// Worker reading the saved account's name for a launch that attached
     /// with a cached Emby client and so ran no startup worker.
-    pub(in crate::app) emby_account_name_rx: Option<AccountNameReceiver>,
+    pub(in crate::app) emby_account_name_rx: Option<Worker<Option<String>>>,
     /// Worker for an Audiobookshelf startup attempt, initial or retried.
-    pub(in crate::app) audiobookshelf_startup_rx: Option<AudiobookshelfStartupReceiver>,
+    pub(in crate::app) audiobookshelf_startup_rx: Option<Worker<AudiobookshelfCompletion>>,
     /// Config and generation queued for Audiobookshelf startup.
     pub(in crate::app) audiobookshelf_startup_request: Option<StartupRequest>,
     /// Result channel for loading the Audiobookshelf catalog.
-    pub(in crate::app) audiobookshelf_catalog_rx: Option<AudiobookshelfCatalogReceiver>,
+    pub(in crate::app) audiobookshelf_catalog_rx: Option<Worker<AudiobookshelfCatalogCompletion>>,
     /// Result channel for a finished-state mark worker (design D5).
-    pub(in crate::app) audiobookshelf_mark_rx: Option<AudiobookshelfMarkReceiver>,
+    pub(in crate::app) audiobookshelf_mark_rx: Option<Worker<AudiobookshelfMarkCompletion>>,
     /// Result channel for testing Audiobookshelf credentials.
-    pub(in crate::app) audiobookshelf_test_rx: Option<AudiobookshelfStartupReceiver>,
+    pub(in crate::app) audiobookshelf_test_rx: Option<Worker<AudiobookshelfCompletion>>,
     /// Result channel for an Audiobookshelf setup Test (the Service page's
     /// Test button), whose typed values are checked without a save.
     pub(in crate::app) audiobookshelf_test_setup_rx:
@@ -123,7 +157,7 @@ pub(in crate::app) struct ServiceSetup {
     /// button, task 8.3), whose typed values are checked without a save.
     pub(in crate::app) subsonic_test_rx: Option<mpsc::Receiver<SubsonicSetupTestCompletion>>,
     /// Worker for a Subsonic startup attempt.
-    pub(in crate::app) subsonic_startup_rx: Option<SubsonicStartupReceiver>,
+    pub(in crate::app) subsonic_startup_rx: Option<Worker<SubsonicStartupCompletion>>,
     /// Config and generation queued for Subsonic startup.
     pub(in crate::app) subsonic_startup_request: Option<StartupRequest>,
     /// Active Subsonic setup form, if one is open.
@@ -134,7 +168,7 @@ pub(in crate::app) struct ServiceSetup {
     /// whose typed values are checked without a save.
     pub(in crate::app) opds_test_rx: Option<mpsc::Receiver<OpdsSetupTestCompletion>>,
     /// Worker for an OPDS startup attempt.
-    pub(in crate::app) opds_startup_rx: Option<OpdsStartupReceiver>,
+    pub(in crate::app) opds_startup_rx: Option<Worker<OpdsStartupCompletion>>,
     /// Config and generation queued for OPDS startup.
     pub(in crate::app) opds_startup_request: Option<StartupRequest>,
     /// Active OPDS setup form, if one is open.

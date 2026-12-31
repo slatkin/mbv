@@ -24,6 +24,7 @@ use crate::app::dispatch::library::stores::ClientLibraryStores;
 use crate::app::dispatch::session::player_event::PlayerEventFlow;
 use crate::app::dispatch::session::services_forms::SetupService;
 use crate::app::state::playback::HomeContent;
+use crate::app::state::service_setup::{WorkerAnswer, take_answer};
 
 /// A Client-owned lifecycle event the App hands back instead of handling: the
 /// process side it acts on belongs to the Client.
@@ -114,22 +115,17 @@ impl App {
     /// for the Client that presents Home, and the App stores its own copy.
     pub fn drain_startup_workers(&mut self) -> StartupWorkerDrain {
         let mut drain = StartupWorkerDrain::default();
-        if let Some(worker) = self.setup.emby_startup_rx.take() {
-            let generation = worker.generation;
-            match worker.rx.try_recv() {
+        if let Some((generation, answer)) = take_answer(&mut self.setup.emby_startup_rx) {
+            drain.events = true;
+            match answer {
                 // Emby bootstrap wrote Home content; a stale or errored
                 // completion returns None.
-                Ok(completion) => {
-                    drain.events = true;
+                WorkerAnswer::Answered(completion) => {
                     let home = self.apply_emby_completion(completion);
                     drain.emby_started |= home.is_some();
                     store_drained_home(self, &mut drain, home);
                 }
-                Err(TryRecvError::Empty) => self.setup.emby_startup_rx = Some(worker),
-                Err(TryRecvError::Disconnected) => {
-                    drain.events = true;
-                    self.handle_emby_startup_worker_disconnect(generation);
-                }
+                WorkerAnswer::Stopped => self.handle_emby_startup_worker_disconnect(generation),
             }
         }
         if let Some(rx) = self.setup.emby_setup_rx.take() {
@@ -240,17 +236,13 @@ impl App {
                 }
             }
         }
-        if let Some(rx) = self.setup.opds_startup_rx.take() {
-            match rx.rx.try_recv() {
-                Ok(completion) => {
-                    produced = true;
+        if let Some((generation, answer)) = take_answer(&mut self.setup.opds_startup_rx) {
+            produced = true;
+            match answer {
+                WorkerAnswer::Answered(completion) => {
                     self.apply_opds_startup_completion(completion);
                 }
-                Err(TryRecvError::Empty) => self.setup.opds_startup_rx = Some(rx),
-                Err(TryRecvError::Disconnected) => {
-                    produced = true;
-                    self.handle_opds_startup_worker_disconnect(rx.generation);
-                }
+                WorkerAnswer::Stopped => self.handle_opds_startup_worker_disconnect(generation),
             }
         }
         produced
@@ -292,17 +284,13 @@ impl App {
                 }
             }
         }
-        if let Some(rx) = self.setup.subsonic_startup_rx.take() {
-            match rx.rx.try_recv() {
-                Ok(completion) => {
-                    produced = true;
+        if let Some((generation, answer)) = take_answer(&mut self.setup.subsonic_startup_rx) {
+            produced = true;
+            match answer {
+                WorkerAnswer::Answered(completion) => {
                     self.apply_subsonic_startup_completion(completion);
                 }
-                Err(TryRecvError::Empty) => self.setup.subsonic_startup_rx = Some(rx),
-                Err(TryRecvError::Disconnected) => {
-                    produced = true;
-                    self.handle_subsonic_startup_worker_disconnect(rx.generation);
-                }
+                WorkerAnswer::Stopped => self.handle_subsonic_startup_worker_disconnect(generation),
             }
         }
         produced

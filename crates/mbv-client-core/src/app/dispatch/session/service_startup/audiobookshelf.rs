@@ -1,4 +1,5 @@
 use crate::app::AudiobookshelfEvent;
+use crate::app::state::service_setup::Worker;
 use mbv_audiobookshelf::{AudiobookshelfClient, ProgressFinishedUpdate};
 use mbv_config::load_service_secret;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
@@ -33,11 +34,6 @@ pub(in crate::app) struct AudiobookshelfSetupCompletion {
         Result<AudiobookshelfValidatedCandidate, mbv_audiobookshelf::AudiobookshelfError>,
 }
 
-pub(in crate::app) struct AudiobookshelfStartupReceiver {
-    pub(in crate::app) generation: SetupGeneration,
-    pub(in crate::app) rx: mpsc::Receiver<AudiobookshelfCompletion>,
-}
-
 /// The catalog worker's answer: the libraries it read with their podcast and
 /// book progress maps, or the failure it hit. The completion type, the
 /// catalog load's channel, and the Clients' test seeds all carry this one
@@ -56,11 +52,6 @@ pub(in crate::app) struct AudiobookshelfCatalogCompletion {
     pub(in crate::app) result: AudiobookshelfCatalogOutcome,
 }
 
-pub(in crate::app) struct AudiobookshelfCatalogReceiver {
-    pub(in crate::app) generation: SetupGeneration,
-    pub(in crate::app) rx: mpsc::Receiver<AudiobookshelfCatalogCompletion>,
-}
-
 /// One finished-state mark worker's completion (standard-media-context-menus
 /// design D5): the setup generation it was issued under, the resolved menu
 /// targets it covered, the finished flag it wrote, and the request result.
@@ -69,11 +60,6 @@ pub(in crate::app) struct AudiobookshelfMarkCompletion {
     pub(in crate::app) targets: Vec<AudiobookshelfMenuTarget>,
     pub(in crate::app) finished: bool,
     pub(in crate::app) result: Result<(), mbv_audiobookshelf::AudiobookshelfError>,
-}
-
-pub(in crate::app) struct AudiobookshelfMarkReceiver {
-    pub(in crate::app) generation: SetupGeneration,
-    pub(in crate::app) rx: mpsc::Receiver<AudiobookshelfMarkCompletion>,
 }
 
 /// Resolves the configured Audiobookshelf setup, loads its Bearer secret,
@@ -112,7 +98,7 @@ pub(in crate::app) fn audiobookshelf_setup_and_key(
 pub(in crate::app) fn start_audiobookshelf_catalog(
     config: crate::app::config::Config,
     generation: SetupGeneration,
-) -> AudiobookshelfCatalogReceiver {
+) -> Worker<AudiobookshelfCatalogCompletion> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let result = audiobookshelf_client(&config).and_then(|(client, key)| {
@@ -126,7 +112,7 @@ pub(in crate::app) fn start_audiobookshelf_catalog(
         });
         let _ = tx.send(AudiobookshelfCatalogCompletion { generation, result });
     });
-    AudiobookshelfCatalogReceiver { generation, rx }
+    Worker { generation, rx }
 }
 
 /// Mark worker (standard-media-context-menus design D5): one target sends a
@@ -139,7 +125,7 @@ pub(in crate::app) fn start_audiobookshelf_mark(
     generation: SetupGeneration,
     targets: Vec<AudiobookshelfMenuTarget>,
     finished: bool,
-) -> AudiobookshelfMarkReceiver {
+) -> Worker<AudiobookshelfMarkCompletion> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let result = AudiobookshelfClient::new(&setup.server_url).and_then(|client| {
@@ -199,7 +185,7 @@ pub(in crate::app) fn start_audiobookshelf_mark(
             result,
         });
     });
-    AudiobookshelfMarkReceiver { generation, rx }
+    Worker { generation, rx }
 }
 
 pub(in crate::app) fn start_audiobookshelf_shows(
@@ -291,7 +277,7 @@ pub(in crate::app) fn start_audiobookshelf(
     config: crate::app::config::Config,
     generation: SetupGeneration,
     kind: AudiobookshelfCompletionKind,
-) -> AudiobookshelfStartupReceiver {
+) -> Worker<AudiobookshelfCompletion> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let result = audiobookshelf_client(&config).and_then(|(client, key)| {
@@ -303,7 +289,7 @@ pub(in crate::app) fn start_audiobookshelf(
             result,
         });
     });
-    AudiobookshelfStartupReceiver { generation, rx }
+    Worker { generation, rx }
 }
 
 /// The answer of an Audiobookshelf setup Test (the Service page's Test

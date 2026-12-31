@@ -712,8 +712,7 @@ pub fn stub_app_with_completed_emby_startup_and_contents(
             setup: mbv_config::EmbySetup::default(),
         }),
     });
-    app.setup.emby_startup_rx =
-        Some(crate::app::dispatch::session::service_startup::StartupReceiver { generation, rx });
+    app.setup.emby_startup_rx = Some(crate::app::state::service_setup::Worker { generation, rx });
     app
 }
 

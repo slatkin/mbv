@@ -13,6 +13,7 @@
 //! completion appliers generation-gate it.
 
 use crate::app::state::service_runtime::OpdsConnection;
+use crate::app::state::service_setup::Worker;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_opds::{OpdsClient, OpdsError};
 use std::sync::mpsc;
@@ -49,12 +50,6 @@ pub(in crate::app) struct OpdsSetupRequest {
 pub(in crate::app) struct OpdsStartupCompletion {
     pub(in crate::app) generation: SetupGeneration,
     pub(in crate::app) result: Result<OpdsConnection, OpdsError>,
-}
-
-/// The startup worker in flight, with the generation it was issued under.
-pub(in crate::app) struct OpdsStartupReceiver {
-    pub(in crate::app) generation: SetupGeneration,
-    pub(in crate::app) rx: mpsc::Receiver<OpdsStartupCompletion>,
 }
 
 /// The answer of an OPDS setup Test (the Service page's Test button): the
@@ -120,13 +115,13 @@ pub(in crate::app) fn start_opds_setup_test(
 pub(in crate::app) fn start_opds_startup(
     config: crate::app::config::Config,
     generation: SetupGeneration,
-) -> OpdsStartupReceiver {
+) -> Worker<OpdsStartupCompletion> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let result = opds_client(&config).and_then(check_connection);
         let _ = tx.send(OpdsStartupCompletion { generation, result });
     });
-    OpdsStartupReceiver { generation, rx }
+    Worker { generation, rx }
 }
 
 /// The state an OPDS failure reports (spec `opds-service` *OPDS is a singleton

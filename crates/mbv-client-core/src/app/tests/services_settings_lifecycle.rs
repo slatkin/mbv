@@ -412,12 +412,10 @@ fn an_attached_launch_fills_the_account_name_from_the_server() {
     app.config.lock().unwrap().emby_setup = Some(committed_emby_setup(""));
     let (tx, rx) = std::sync::mpsc::channel();
     tx.send(Some("ada".to_string())).unwrap();
-    app.setup.emby_account_name_rx = Some(
-        crate::app::dispatch::session::service_startup::AccountNameReceiver {
-            generation: app.emby_runtime.generation(),
-            rx,
-        },
-    );
+    app.setup.emby_account_name_rx = Some(crate::app::state::service_setup::Worker {
+        generation: app.emby_runtime.generation(),
+        rx,
+    });
 
     assert!(app.drain_startup_workers().events);
 
