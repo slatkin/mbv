@@ -1,8 +1,9 @@
-use super::services_forms::{AudiobookshelfSetupForm, EmbySetupForm, SetupForm, SnapcastSetupForm};
+use super::services_forms::{EmbySetupForm, SetupForm, SnapcastSetupForm};
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::service_startup::SnapcastSetupRequest;
 use crate::app::dispatch::session::snapcast_setup_input;
+use crate::app::state::service_setup::SetupService;
 use crate::app::{ConfirmAction, ConfirmModal};
 use crate::forms;
 use mbv_core::service_runtime::ServiceState;
@@ -50,18 +51,6 @@ impl App {
         }
     }
 
-    /// Fill the Audiobookshelf setup form with a submitted command's fields
-    /// (design D5's `audiobookshelfSetup`), as [`Self::fill_emby_setup_form`]
-    /// does for Emby.
-    pub fn fill_audiobookshelf_setup_form(&mut self, server_url: String, api_key: String) {
-        if self.setup.audiobookshelf_setup_form.is_none() {
-            self.open_audiobookshelf_setup();
-        }
-        if let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() {
-            form.fields = [server_url, api_key];
-        }
-    }
-
     fn open_snapcast_setup(&mut self) {
         let config = self.config.lock().unwrap().clone();
         self.open_snapcast_setup_from(&config);
@@ -88,7 +77,7 @@ impl App {
         )
     }
 
-    /// Mount the three setup forms the Service pages' always-visible fields
+    /// Mount the two setup forms the Service pages' always-visible fields
     /// read (`add-snapcast-service`, the visible-fields requirement):
     /// a missing form mounts seeded from the committed setup, and an idle
     /// mounted form re-seeds the same way, so arriving at the pane shows the
@@ -111,14 +100,6 @@ impl App {
         {
             let state = self.emby_runtime.state;
             self.setup.emby_setup_form = Some(EmbySetupForm::new(&config, state));
-        }
-        if !self
-            .setup
-            .audiobookshelf_setup_form
-            .as_ref()
-            .is_some_and(SetupForm::holds)
-        {
-            self.open_audiobookshelf_setup_from(&config);
         }
         if !self
             .setup
@@ -167,9 +148,7 @@ impl App {
     /// Drop the Audiobookshelf form's refusal when it names `field`, as
     /// [`Self::clear_emby_setup_refusal`] does for Emby.
     pub fn clear_audiobookshelf_setup_refusal(&mut self, field: &str) {
-        if let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() {
-            form.clear_refusal_in(field);
-        }
+        self.clear_setup_refusal(SetupService::Audiobookshelf, field);
     }
 
     /// Submit the Snapcast setup form (spec `snapcast-service`, change
@@ -250,77 +229,52 @@ impl App {
         self.flash(progress, ToastSeverity::Neutral);
     }
 
-    fn open_audiobookshelf_setup(&mut self) {
-        let config = self.config.lock().unwrap().clone();
-        self.open_audiobookshelf_setup_from(&config);
-    }
-
-    fn open_audiobookshelf_setup_from(&mut self, config: &crate::app::config::Config) {
-        self.setup.audiobookshelf_setup_form = Some(AudiobookshelfSetupForm::fresh(
-            [
-                config
-                    .audiobookshelf_setup
-                    .as_ref()
-                    .map_or_else(String::new, |s| s.server_url.clone()),
-                String::new(),
-            ],
-            self.audiobookshelf_runtime.state,
-        ));
-    }
-
-    /// Submit the Audiobookshelf setup form: the required check
-    /// ([`crate::forms::check_required`]) refuses the first empty field, then
-    /// the submit either keeps the saved key or spends the typed one.
+    /// Check the Audiobookshelf setup a Save or a Test submits, and return the
+    /// server URL and the API key the attempt validates. The required check
+    /// refuses the first empty field. An empty key keeps the saved one where it
+    /// covers the typed server URL; a changed server URL is a connection the
+    /// saved key cannot cover, and no saved key leaves the typed key as the only
+    /// source (design D11).
     ///
     /// # Panics
     ///
     /// Panics while reading the configuration when its lock is poisoned.
-    pub fn submit_audiobookshelf_setup(&mut self) {
-        let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() else {
-            return;
-        };
-        if form.busy {
-            return;
-        }
-        let config = self.config.lock().unwrap().clone();
-        let values =
-            forms::normalize_setup_values(&forms::AUDIOBOOKSHELF_SETUP_RULES, &form.fields);
+    fn check_audiobookshelf_setup(
+        &self,
+        fields: [String; 2],
+    ) -> Result<(String, String), forms::FormRefusal> {
+        let [server_url, typed_key] = fields;
+        let values = forms::normalize_setup_values(
+            &forms::AUDIOBOOKSHELF_SETUP_RULES,
+            &[server_url, typed_key],
+        );
         let server_url = values[0].clone();
-        // An empty API key keeps the saved one, which the worker validates
-        // against the typed server URL; a changed server URL is a connection
-        // the saved key cannot cover, and no saved key leaves the field as the
-        // only source (design D11).
-        let saved_key = covering_audiobookshelf_key(&config, &server_url);
+        let saved_key = covering_audiobookshelf_key(&self.config.lock().unwrap(), &server_url);
         let saved = saved_key.is_some();
-        if let Err(refusal) =
-            forms::check_required(&forms::AUDIOBOOKSHELF_SETUP_RULES, &values, saved)
-        {
-            form.refuse(refusal);
-            return;
-        }
-        form.clear_refusal();
-        form.fields[0].clone_from(&server_url);
+        forms::check_required(&forms::AUDIOBOOKSHELF_SETUP_RULES, &values, saved)?;
         let api_key = match saved_key {
             Some(key) if forms::value_is_empty(&values[1]) => key,
-            _ => std::mem::take(&mut form.fields[1]),
+            _ => values[1].clone(),
         };
-        // The rollback target is the Service state as of this submit, as the
-        // Snapcast submit captures it: the always-mounted form outlives the
-        // state it was seeded from.
-        form.previous_state = self.audiobookshelf_runtime.state;
-        let generation = self.audiobookshelf_runtime.begin_setup();
-        form.generation = Some(generation);
-        form.busy = true;
-        let progress = form.begin_attempt("Validating Audiobookshelf setup…");
-        self.setup.audiobookshelf_setup_rx = Some(
-            crate::app::dispatch::session::service_startup::start_audiobookshelf_setup(
-                server_url,
-                api_key,
-                generation,
-                form.previous_state,
-            ),
-        );
-        self.flash(progress, ToastSeverity::Neutral);
+        Ok((server_url, api_key))
+    }
+
+    /// Submit the Audiobookshelf setup: the shared check refuses it, or the
+    /// Save arms its validation. A running attempt on this Service ignores the
+    /// submit.
+    pub fn submit_audiobookshelf_setup(&mut self, fields: [String; 2]) {
+        if self.setup_attempt_runs(SetupService::Audiobookshelf) {
+            return;
+        }
+        match self.check_audiobookshelf_setup(fields) {
+            Ok((server_url, api_key)) => {
+                let rx = crate::app::dispatch::session::service_startup::start_audiobookshelf_setup(
+                    server_url, api_key,
+                );
+                self.begin_setup_save(SetupService::Audiobookshelf, |s| &mut s.audiobookshelf, rx);
+            }
+            Err(refusal) => self.refuse_setup(SetupService::Audiobookshelf, refusal),
+        }
     }
 
     /// Test the typed Emby setup against its Service (the Service pages'
@@ -382,41 +336,20 @@ impl App {
         self.flash(progress, ToastSeverity::Neutral);
     }
 
-    /// Test the typed Audiobookshelf setup against its Service, as
-    /// [`Self::test_emby_setup`] does for Emby.
-    ///
-    /// # Panics
-    ///
-    /// Panics while reading the configuration when its lock is poisoned.
-    pub fn test_audiobookshelf_setup(&mut self, server_url: &str, api_key: &str) {
-        let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() else {
-            return;
-        };
-        let values = forms::normalize_setup_values(
-            &forms::AUDIOBOOKSHELF_SETUP_RULES,
-            &[server_url.to_owned(), api_key.to_owned()],
-        );
-        let server_url = values[0].clone();
-        let config = self.config.lock().unwrap().clone();
-        // An empty API key tests the saved one against the typed server URL,
-        // as the keep-save validates it.
-        let saved_key = covering_audiobookshelf_key(&config, &server_url);
-        let saved = saved_key.is_some();
-        if let Err(refusal) =
-            forms::check_required(&forms::AUDIOBOOKSHELF_SETUP_RULES, &values, saved)
-        {
-            form.refuse(refusal);
+    /// Test the typed Audiobookshelf setup against its Service, saving
+    /// nothing: the shared check refuses it, or the Test arms its probe. A
+    /// running attempt on this Service ignores the Test.
+    pub fn test_audiobookshelf_setup(&mut self, fields: [String; 2]) {
+        if self.setup_attempt_runs(SetupService::Audiobookshelf) {
             return;
         }
-        form.clear_refusal();
-        let api_key = match saved_key {
-            Some(key) if forms::value_is_empty(&values[1]) => key,
-            _ => values[1].clone(),
-        };
-        let progress = form.begin_attempt("Testing Audiobookshelf connection…");
-        self.setup.audiobookshelf_test_setup_rx =
-            Some((self.audiobookshelf_setup_test)(server_url, api_key));
-        self.flash(progress, ToastSeverity::Neutral);
+        match self.check_audiobookshelf_setup(fields) {
+            Ok((server_url, api_key)) => {
+                let rx = (self.audiobookshelf_setup_test)(server_url, api_key);
+                self.begin_setup_test(SetupService::Audiobookshelf, |s| &mut s.audiobookshelf, rx);
+            }
+            Err(refusal) => self.refuse_setup(SetupService::Audiobookshelf, refusal),
+        }
     }
 
     /// Test the typed Snapcast setup against its Snapserver, as

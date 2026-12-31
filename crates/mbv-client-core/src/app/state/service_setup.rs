@@ -1,14 +1,11 @@
 use crate::app::dispatch::session::service_startup::{
     AudiobookshelfCatalogCompletion, AudiobookshelfCompletion, AudiobookshelfMarkCompletion,
-    AudiobookshelfSetupCompletion, AudiobookshelfSetupTestCompletion,
     AudiobookshelfValidatedCandidate, Completion, EmbySetupCandidate, EmbySetupTestCompletion,
     OpdsStartupCompletion, OpdsValidatedCandidate, SetupCompletion as EmbySetupCompletion,
     SnapcastSetupCompletion, SnapcastSetupTestCompletion, SnapcastValidatedCandidate,
     SubsonicStartupCompletion, SubsonicValidatedCandidate,
 };
-use crate::app::dispatch::session::services_forms::{
-    AudiobookshelfSetupForm, EmbySetupForm, SnapcastSetupForm,
-};
+use crate::app::dispatch::session::services_forms::{EmbySetupForm, SnapcastSetupForm};
 use crate::forms::FormRefusal;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use std::sync::mpsc;
@@ -66,6 +63,10 @@ pub(in crate::app) type SubsonicSetupValidation = Box<
             Result<SubsonicValidatedCandidate, mbv_subsonic::SubsonicError>,
         > + Send,
 >;
+
+/// The Audiobookshelf setup Test seam, as [`App::emby_setup_test`] is for Emby.
+pub(in crate::app) type AudiobookshelfSetupTest =
+    Box<dyn Fn(String, String) -> mpsc::Receiver<Result<(), String>> + Send>;
 
 /// The Subsonic setup Test seam (the Service page's Test button), as
 /// [`App::emby_setup_test`] is for Emby.
@@ -224,17 +225,8 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) audiobookshelf_catalog_rx: Option<Worker<AudiobookshelfCatalogCompletion>>,
     /// Result channel for a finished-state mark worker (design D5).
     pub(in crate::app) audiobookshelf_mark_rx: Option<Worker<AudiobookshelfMarkCompletion>>,
-    /// Result channel for an Audiobookshelf setup Test (the Service page's
-    /// Test button), whose typed values are checked without a save.
-    pub(in crate::app) audiobookshelf_test_setup_rx:
-        Option<mpsc::Receiver<AudiobookshelfSetupTestCompletion>>,
-    /// Result channel for saving Audiobookshelf setup.
-    pub(in crate::app) audiobookshelf_setup_rx:
-        Option<mpsc::Receiver<AudiobookshelfSetupCompletion>>,
     /// Active Emby setup form, if one is open.
     pub(in crate::app) emby_setup_form: Option<EmbySetupForm>,
-    /// Active Audiobookshelf setup form, if one is open.
-    pub(in crate::app) audiobookshelf_setup_form: Option<AudiobookshelfSetupForm>,
     /// Result channel for completing Emby setup.
     pub(in crate::app) emby_setup_rx: Option<mpsc::Receiver<EmbySetupCompletion>>,
     /// Result channel for an Emby setup Test (the Service page's Test
@@ -260,8 +252,6 @@ pub(in crate::app) struct ServiceSetup {
     /// page load, so it refills the setup fields when this rises. It is not
     /// the setup revision.
     pub(in crate::app) emby_saved_count: u64,
-    /// Audiobookshelf's count, as [`Self::emby_saved_count`] is Emby's.
-    pub(in crate::app) audiobookshelf_saved_count: u64,
     /// Snapcast's count, as [`Self::emby_saved_count`] is Emby's.
     pub(in crate::app) snapcast_saved_count: u64,
     /// Emby's typed setup slot (design D1): its attempt and facts.
@@ -287,10 +277,7 @@ impl ServiceSetup {
             audiobookshelf_startup_request: None,
             audiobookshelf_catalog_rx: None,
             audiobookshelf_mark_rx: None,
-            audiobookshelf_test_setup_rx: None,
-            audiobookshelf_setup_rx: None,
             emby_setup_form: None,
-            audiobookshelf_setup_form: None,
             emby_setup_rx: None,
             emby_test_rx: None,
             subsonic_startup_rx: None,
@@ -301,7 +288,6 @@ impl ServiceSetup {
             snapcast_setup_rx: None,
             snapcast_test_rx: None,
             emby_saved_count: 0,
-            audiobookshelf_saved_count: 0,
             snapcast_saved_count: 0,
             emby: SetupSlot::default(),
             audiobookshelf: SetupSlot::default(),

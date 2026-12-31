@@ -1,7 +1,6 @@
 use crate::app::config::TestStateDirGuard;
-use crate::app::dispatch::session::service_startup::{
-    AudiobookshelfSetupCompletion, AudiobookshelfValidatedCandidate,
-};
+use crate::app::dispatch::session::service_startup::AudiobookshelfValidatedCandidate;
+use crate::app::state::service_setup::SetupCompletion;
 use crate::app::tests;
 use mbv_core::service_runtime::ServiceState;
 
@@ -54,7 +53,7 @@ fn a_first_setup_commit_starts_the_socket_under_the_committed_generation() {
     let mut app = tests::make_app_stub();
     let generation = app.audiobookshelf_runtime.begin_setup();
 
-    app.apply_audiobookshelf_setup_completion(AudiobookshelfSetupCompletion {
+    app.apply_audiobookshelf_setup_completion(SetupCompletion {
         generation,
         previous_state: ServiceState::NeedsAuthentication,
         result: Ok(validated_candidate()),

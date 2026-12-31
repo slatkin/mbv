@@ -50,14 +50,6 @@ impl App {
         }
     }
 
-    /// Hold the fields a submitted Audiobookshelf setup form carries, by the
-    /// rule of [`App::set_emby_setup_form_fields`].
-    pub fn set_audiobookshelf_setup_form_fields(&mut self, fields: [String; 2]) {
-        if let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() {
-            form.fields = fields;
-        }
-    }
-
     /// Open the feed-manage popup's background add-feed channel, in-flight add
     /// marker, and add-attempt counter (add-gui-settings-screen design D7).
     /// Its mpsc receiver drops on close, discarding any in-flight result.

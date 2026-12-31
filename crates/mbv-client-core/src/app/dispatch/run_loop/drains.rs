@@ -1,9 +1,8 @@
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::state::playback::PendingQueueAction;
-use crate::app::state::service_setup::{WorkerAnswer, take_answer};
+use crate::app::state::service_setup::{SetupService, WorkerAnswer, take_answer};
 use mbv_ui_model::context_menu::AudiobookshelfMenuTarget;
-use std::sync::mpsc::TryRecvError;
 
 /// Resolve one target's local apply against the cached progress (design D6).
 /// Mark played applies every target at its cached position (0 when there is
@@ -53,42 +52,16 @@ fn audiobookshelf_mark_apply_target(
 impl App {
     pub(in crate::app) fn drain_audiobookshelf_events(&mut self) -> bool {
         let mut produced = self.drain_audiobookshelf_worker_events();
-        produced |= self.drain_audiobookshelf_setup_event();
-        produced |= self.drain_audiobookshelf_test_setup_event();
+        produced |= self
+            .drain_setup(
+                SetupService::Audiobookshelf,
+                |s| &mut s.audiobookshelf,
+                App::apply_audiobookshelf_setup_completion,
+            )
+            .is_some();
         produced |= self.drain_audiobookshelf_catalog_event();
         produced |= self.drain_audiobookshelf_mark_event();
         produced
-    }
-
-    /// Drain the setup Test worker's completion (the Service page's Test
-    /// button): the typed values checked, with the result raising the one
-    /// toast it reports (design D5 of `unify-service-setup-lifecycle`) and
-    /// nothing saved.
-    fn drain_audiobookshelf_test_setup_event(&mut self) -> bool {
-        let Some(receiver) = self.setup.audiobookshelf_test_setup_rx.take() else {
-            return false;
-        };
-        match receiver.try_recv() {
-            Ok(completion) => {
-                self.report_setup_test(
-                    crate::app::state::service_setup::SetupService::Audiobookshelf,
-                    "Audiobookshelf setup checks out",
-                    completion.result.map_err(|error| error.to_string()),
-                );
-                true
-            }
-            Err(TryRecvError::Empty) => {
-                self.setup.audiobookshelf_test_setup_rx = Some(receiver);
-                false
-            }
-            Err(TryRecvError::Disconnected) => {
-                self.setup.audiobookshelf_test_setup_rx = None;
-                self.end_setup_attempt(
-                    crate::app::state::service_setup::SetupService::Audiobookshelf,
-                );
-                true
-            }
-        }
     }
 
     /// Drain the finished-state mark worker's completion (design D5). A
@@ -236,26 +209,6 @@ impl App {
             WorkerAnswer::Stopped => self.handle_audiobookshelf_worker_disconnect(generation),
         }
         true
-    }
-
-    fn drain_audiobookshelf_setup_event(&mut self) -> bool {
-        let Some(receiver) = self.setup.audiobookshelf_setup_rx.take() else {
-            return false;
-        };
-        match receiver.try_recv() {
-            Ok(completion) => {
-                self.apply_audiobookshelf_setup_completion(completion);
-                true
-            }
-            Err(std::sync::mpsc::TryRecvError::Empty) => {
-                self.setup.audiobookshelf_setup_rx = Some(receiver);
-                false
-            }
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                self.handle_audiobookshelf_setup_worker_disconnect();
-                true
-            }
-        }
     }
 
     fn drain_audiobookshelf_catalog_event(&mut self) -> bool {

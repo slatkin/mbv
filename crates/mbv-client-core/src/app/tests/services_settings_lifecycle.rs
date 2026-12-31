@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::config::TestStateDirGuard;
+use crate::app::state::service_setup::{SetupAttempt, SetupService};
 use crate::forms::FormRefusal;
 use mbv_config::EmbySetup;
 use mbv_core::service_runtime::ServiceState;
@@ -230,14 +231,12 @@ fn an_audiobookshelf_save_with_an_empty_key_revalidates_the_saved_key() {
     mbv_config::save_service_secret(mbv_queue::ServiceKind::Audiobookshelf, "key").unwrap();
     app.audiobookshelf_runtime.state = ServiceState::Ready;
     app.open_services_settings();
-    app.ensure_services_setup_forms();
-    let form = app.setup.audiobookshelf_setup_form.as_ref().unwrap();
-    assert_eq!(form.fields[1], "");
 
-    app.submit_audiobookshelf_setup();
+    app.submit_audiobookshelf_setup(["http://127.0.0.1:1".to_owned(), String::new()]);
 
-    assert!(
-        app.setup.audiobookshelf_setup_rx.is_some(),
+    assert_eq!(
+        app.setup_status(SetupService::Audiobookshelf).attempt,
+        SetupAttempt::Saving,
         "the keep-save validates"
     );
     assert_eq!(app.audiobookshelf_runtime.state, ServiceState::Connecting);
@@ -253,18 +252,12 @@ fn an_audiobookshelf_save_with_no_saved_key_refuses_the_save() {
         Some(mbv_config::AudiobookshelfSetup::new("http://127.0.0.1:1"));
     app.audiobookshelf_runtime.state = ServiceState::Ready;
     app.open_services_settings();
-    app.ensure_services_setup_forms();
 
-    app.submit_audiobookshelf_setup();
+    app.submit_audiobookshelf_setup(["http://127.0.0.1:1".to_owned(), String::new()]);
 
-    assert!(app.setup.audiobookshelf_setup_rx.is_none(), "no save armed");
-    let form = app.setup.audiobookshelf_setup_form.as_ref().unwrap();
-    assert!(!form.busy);
-    assert_eq!(form.refusal, Some(api_key_required()));
-    assert!(
-        form.running.is_none(),
-        "the refusal is not the server's answer"
-    );
+    let status = app.setup_status(SetupService::Audiobookshelf);
+    assert_eq!(status.attempt, SetupAttempt::Idle, "no save armed");
+    assert_eq!(status.refusal, Some(api_key_required()));
 }
 
 /// Contract (change `per-source-settings-pages`, design D11): a changed
@@ -279,18 +272,12 @@ fn an_audiobookshelf_save_over_a_changed_server_refuses_the_save() {
     mbv_config::save_service_secret(mbv_queue::ServiceKind::Audiobookshelf, "key").unwrap();
     app.audiobookshelf_runtime.state = ServiceState::Ready;
     app.open_services_settings();
-    app.ensure_services_setup_forms();
-    app.fill_audiobookshelf_setup_form("http://127.0.0.1:2".to_owned(), String::new());
 
-    app.submit_audiobookshelf_setup();
+    app.submit_audiobookshelf_setup(["http://127.0.0.1:2".to_owned(), String::new()]);
 
-    assert!(app.setup.audiobookshelf_setup_rx.is_none(), "no save armed");
-    let form = app.setup.audiobookshelf_setup_form.as_ref().unwrap();
-    assert_eq!(form.refusal, Some(api_key_required()));
-    assert!(
-        form.running.is_none(),
-        "the refusal is not the server's answer"
-    );
+    let status = app.setup_status(SetupService::Audiobookshelf);
+    assert_eq!(status.attempt, SetupAttempt::Idle, "no save armed");
+    assert_eq!(status.refusal, Some(api_key_required()));
 }
 
 /// Contract: the identity guard compares the server and the user record, not

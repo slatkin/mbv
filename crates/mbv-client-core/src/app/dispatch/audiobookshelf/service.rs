@@ -1,5 +1,6 @@
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
+use crate::app::state::service_setup::{SetupCompletion, SetupService};
 use mbv_core::service_runtime::ServiceState;
 
 impl App {
@@ -50,96 +51,83 @@ impl App {
         );
     }
 
+    /// Settle a finished Audiobookshelf Save (design D5): a superseded attempt
+    /// applies nothing, a failed one rolls back, and a candidate commits.
     pub(in crate::app) fn apply_audiobookshelf_setup_completion(
         &mut self,
-        completion: crate::app::dispatch::session::service_startup::AudiobookshelfSetupCompletion,
+        completion: SetupCompletion<
+            crate::app::dispatch::session::service_startup::AudiobookshelfValidatedCandidate,
+            mbv_audiobookshelf::AudiobookshelfError,
+        >,
     ) {
-        if !self.audiobookshelf_runtime.accepts(completion.generation) {
-            return;
-        }
-        match completion.result {
-            Ok(candidate) => {
-                let existing = self.config.lock().unwrap().audiobookshelf_setup.clone();
-                if existing
-                    .as_ref()
-                    .is_some_and(|setup| setup.server_url != candidate.setup.server_url)
-                {
-                    // A different server is a Service replacement, and the
-                    // save the user pressed is the whole answer: the committed
-                    // setup and everything it owned go, with no confirmation
-                    // in between (spec `service-management`).
-                    self.setup.audiobookshelf_setup_form = None;
-                    self.replace_audiobookshelf_setup(
-                        completion.generation,
-                        completion.previous_state,
-                        candidate,
-                    );
-                    return;
-                }
-                let user = candidate.user.clone();
-                let setup = candidate.setup.clone();
-                let result = mbv_audiobookshelf::commit_audiobookshelf_candidate(
-                    mbv_audiobookshelf::AudiobookshelfValidatedSetup::new(
-                        candidate.setup,
-                        candidate.user,
-                        candidate.api_key,
-                    ),
-                );
-                if let Ok((_, revision)) = result {
-                    let mut committed = setup.clone();
-                    committed.revision = revision;
-                    self.config.lock().unwrap().audiobookshelf_setup = Some(committed);
-                    self.audiobookshelf_runtime
-                        .commit_ready(completion.generation, user.clone());
-                    // A commit carries no connection and no library of its own,
-                    // so the shared post-Ready step opens the progress
-                    // connection and loads the committed server's library now:
-                    // a first setup would otherwise show no shelves and take no
-                    // progress until the next launch.
-                    self.start_audiobookshelf_after_ready(completion.generation);
-                    self.setup.audiobookshelf_setup_form = None;
-                    // The Save landed, so the window refills the fields it typed
-                    // into (design D4).
-                    self.setup.audiobookshelf_saved_count += 1;
-                    self.signal_running_local_daemon(revision);
-                    self.flash(
-                        format!(
-                            "Audiobookshelf {} is ready for {}",
-                            setup.server_url, user.username
-                        ),
-                        ToastSeverity::Success,
-                    );
-                } else {
-                    self.audiobookshelf_runtime
-                        .complete(completion.generation, completion.previous_state);
-                    if let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() {
-                        form.end_attempt();
-                    }
-                    self.flash(
-                        "Could not save Audiobookshelf setup".into(),
-                        ToastSeverity::Warning,
-                    );
-                }
-            }
-            Err(error) => {
-                self.audiobookshelf_runtime
-                    .complete(completion.generation, completion.previous_state);
-                if let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() {
-                    form.end_attempt();
-                }
-                self.flash(error.to_string(), ToastSeverity::Warning);
-            }
-        }
+        self.settle_setup(
+            SetupService::Audiobookshelf,
+            completion,
+            Self::commit_audiobookshelf_setup,
+        );
     }
 
-    pub(in crate::app) fn handle_audiobookshelf_setup_worker_disconnect(&mut self) {
-        let (previous, outcome) =
-            crate::app::dispatch::session::services_forms::setup_worker_disconnect_report(
-                &mut self.setup.audiobookshelf_setup_form,
-                "Audiobookshelf",
+    /// Commit a validated Audiobookshelf candidate: a different server is a
+    /// Service replacement, and otherwise the candidate becomes the committed
+    /// setup.
+    fn commit_audiobookshelf_setup(
+        &mut self,
+        generation: mbv_core::service_runtime::SetupGeneration,
+        previous_state: ServiceState,
+        candidate: crate::app::dispatch::session::service_startup::AudiobookshelfValidatedCandidate,
+    ) {
+        let existing = self.config.lock().unwrap().audiobookshelf_setup.clone();
+        if existing
+            .as_ref()
+            .is_some_and(|setup| setup.server_url != candidate.setup.server_url)
+        {
+            // A different server is a Service replacement, and the
+            // save the user pressed is the whole answer: the committed
+            // setup and everything it owned go, with no confirmation
+            // in between (spec `service-management`).
+            self.replace_audiobookshelf_setup(generation, previous_state, candidate);
+            return;
+        }
+        let user = candidate.user.clone();
+        let setup = candidate.setup.clone();
+        let result = mbv_audiobookshelf::commit_audiobookshelf_candidate(
+            mbv_audiobookshelf::AudiobookshelfValidatedSetup::new(
+                candidate.setup,
+                candidate.user,
+                candidate.api_key,
+            ),
+        );
+        let Ok((_, revision)) = result else {
+            self.fail_setup(
+                SetupService::Audiobookshelf,
+                generation,
+                previous_state,
+                "Could not save Audiobookshelf setup".into(),
             );
-        self.audiobookshelf_runtime.state = previous;
-        self.flash(outcome.message, outcome.severity);
+            return;
+        };
+        let mut committed = setup.clone();
+        committed.revision = revision;
+        self.config.lock().unwrap().audiobookshelf_setup = Some(committed);
+        self.audiobookshelf_runtime
+            .commit_ready(generation, user.clone());
+        // A commit carries no connection and no library of its own,
+        // so the shared post-Ready step opens the progress
+        // connection and loads the committed server's library now:
+        // a first setup would otherwise show no shelves and take no
+        // progress until the next launch.
+        self.start_audiobookshelf_after_ready(generation);
+        // The Save landed, so the window refills the fields it typed
+        // into (design D4).
+        self.setup_saved(SetupService::Audiobookshelf);
+        self.signal_running_local_daemon(revision);
+        self.flash(
+            format!(
+                "Audiobookshelf {} is ready for {}",
+                setup.server_url, user.username
+            ),
+            ToastSeverity::Success,
+        );
     }
 
     pub(in crate::app) fn remove_audiobookshelf_confirmed(&mut self) {
@@ -162,7 +150,7 @@ impl App {
         self.audiobookshelf_runtime.remove_setup();
         // The confirmed removal dropped the saved setup, so the window refills
         // the fields it typed into (design D4).
-        self.setup.audiobookshelf_saved_count += 1;
+        self.setup_saved(SetupService::Audiobookshelf);
         self.signal_running_local_daemon(0);
         self.flash(
             "Audiobookshelf removed; Emby and Feeds remain available".into(),
@@ -215,7 +203,7 @@ impl App {
                 self.start_audiobookshelf_after_ready(replacement_generation);
                 // The confirmed replacement saved a new setup, so the window
                 // refills the fields it typed into (design D4).
-                self.setup.audiobookshelf_saved_count += 1;
+                self.setup_saved(SetupService::Audiobookshelf);
                 self.signal_running_local_daemon(revision);
                 self.flash(
                     format!(

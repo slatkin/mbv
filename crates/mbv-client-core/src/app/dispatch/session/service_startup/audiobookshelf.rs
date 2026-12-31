@@ -20,13 +20,6 @@ pub(in crate::app) struct AudiobookshelfValidatedCandidate {
     pub(in crate::app) api_key: String,
 }
 
-pub(in crate::app) struct AudiobookshelfSetupCompletion {
-    pub(in crate::app) generation: SetupGeneration,
-    pub(in crate::app) previous_state: ServiceState,
-    pub(in crate::app) result:
-        Result<AudiobookshelfValidatedCandidate, mbv_audiobookshelf::AudiobookshelfError>,
-}
-
 /// The catalog worker's answer: the libraries it read with their podcast and
 /// book progress maps, or the failure it hit. The completion type, the
 /// catalog load's channel, and the Clients' test seeds all carry this one
@@ -282,16 +275,11 @@ pub(in crate::app) fn start_audiobookshelf(
 
 /// The answer of an Audiobookshelf setup Test (the Service page's Test
 /// button): the typed values checked against the Service with nothing saved.
-/// The worker always sends one completion before exiting.
-#[derive(Debug)]
-pub struct AudiobookshelfSetupTestCompletion {
-    pub(in crate::app) result: Result<(), mbv_audiobookshelf::AudiobookshelfError>,
-}
-
+/// The worker always sends one answer before exiting.
 pub(in crate::app) fn start_audiobookshelf_setup_test(
     server_url: String,
     api_key: String,
-) -> mpsc::Receiver<AudiobookshelfSetupTestCompletion> {
+) -> mpsc::Receiver<Result<(), String>> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let result = mbv_audiobookshelf::AudiobookshelfClient::validate_setup_bounded(
@@ -301,18 +289,21 @@ pub(in crate::app) fn start_audiobookshelf_setup_test(
         )
         .map(|candidate| {
             drop(candidate);
-        });
-        let _ = tx.send(AudiobookshelfSetupTestCompletion { result });
+        })
+        .map_err(|error| error.to_string());
+        let _ = tx.send(result);
     });
     rx
 }
 
+/// The Save's validation: the typed values checked against the Service, whose
+/// validated candidate the setup commit applies. The worker always sends one
+/// answer before exiting.
 pub(in crate::app) fn start_audiobookshelf_setup(
     server_url: String,
     api_key: String,
-    generation: SetupGeneration,
-    previous_state: ServiceState,
-) -> mpsc::Receiver<AudiobookshelfSetupCompletion> {
+) -> mpsc::Receiver<Result<AudiobookshelfValidatedCandidate, mbv_audiobookshelf::AudiobookshelfError>>
+{
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let result = mbv_audiobookshelf::AudiobookshelfClient::validate_setup_bounded(
@@ -328,11 +319,7 @@ pub(in crate::app) fn start_audiobookshelf_setup(
                 api_key,
             }
         });
-        let _ = tx.send(AudiobookshelfSetupCompletion {
-            generation,
-            previous_state,
-            result,
-        });
+        let _ = tx.send(result);
     });
     rx
 }

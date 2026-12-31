@@ -89,12 +89,6 @@ impl App {
             .emby_setup_form
             .as_ref()
             .map(|form| form.fields[0].clone())
-            .or_else(|| {
-                self.setup
-                    .audiobookshelf_setup_form
-                    .as_ref()
-                    .map(|form| form.fields[0].clone())
-            })
     }
 
     /// Whether the open setup form reports its validation in progress
@@ -105,14 +99,7 @@ impl App {
         self.setup
             .emby_setup_form
             .as_ref()
-            .map(|form| form.busy)
-            .or_else(|| {
-                self.setup
-                    .audiobookshelf_setup_form
-                    .as_ref()
-                    .map(|form| form.busy)
-            })
-            .unwrap_or(false)
+            .is_some_and(|form| form.busy)
     }
 
     /// Whether the open setup form started a setup generation (row 5.2).
@@ -123,12 +110,6 @@ impl App {
             .emby_setup_form
             .as_ref()
             .and_then(|form| form.generation)
-            .or_else(|| {
-                self.setup
-                    .audiobookshelf_setup_form
-                    .as_ref()
-                    .and_then(|form| form.generation)
-            })
             .is_some()
     }
 

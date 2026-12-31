@@ -40,10 +40,6 @@ pub(in crate::app) struct SetupForm<const N: usize> {
 /// `unify-service-setup-lifecycle`, design D9).
 pub(in crate::app) type EmbySetupForm = SetupForm<4>;
 
-/// The Audiobookshelf setup form: field 0 the server URL, field 1 the API
-/// key.
-pub(in crate::app) type AudiobookshelfSetupForm = SetupForm<2>;
-
 /// The Snapcast setup form (`add-snapcast-service`, design D7; change
 /// `add-snapcast-wss`): field 0 is the host (a `wss://` prefix selects TLS),
 /// field 1 the port (empty means 1780, or 1788 with TLS), fields 2–4 the CA
@@ -223,25 +219,6 @@ pub(in crate::app) fn apply_setup_test_completion<const N: usize>(
     apply_setup_test_report(form, success_message, result)
 }
 
-/// Report a setup validation worker that stopped without answering, one helper
-/// for every Service: the form stops running and says so in a toast, and the
-/// caller rolls its runtime back to the state the attempt started from. A form
-/// that never opened reports Not configured, which is the state a Service with
-/// no attempt holds.
-pub(in crate::app) fn setup_worker_disconnect_report<const N: usize>(
-    form: &mut Option<SetupForm<N>>,
-    service: &str,
-) -> (ServiceState, SetupOutcome) {
-    let previous = form
-        .as_ref()
-        .map_or(ServiceState::NotConfigured, |form| form.previous_state);
-    if let Some(form) = form.as_mut() {
-        form.end_attempt();
-    }
-    let outcome = SetupOutcome::warning(format!("{service} setup stopped unexpectedly; retry"));
-    (previous, outcome)
-}
-
 impl App {
     /// Report a setup Test's answer into its Service's form and the toast
     /// system: the form stops running, and the outcome raises its one toast
@@ -258,14 +235,9 @@ impl App {
                 success_message,
                 result,
             ),
-            SetupService::Audiobookshelf => apply_setup_test_completion(
-                &mut self.setup.audiobookshelf_setup_form,
-                success_message,
-                result,
-            ),
-            // Subsonic's and OPDS's Tests drain through the setup lifecycle,
-            // which holds no form to report into.
-            SetupService::Subsonic | SetupService::Opds => None,
+            // Audiobookshelf's, Subsonic's, and OPDS's Tests drain through the
+            // setup lifecycle, which holds no form to report into.
+            SetupService::Audiobookshelf | SetupService::Subsonic | SetupService::Opds => None,
             SetupService::Snapcast => apply_setup_test_completion(
                 &mut self.setup.snapcast_setup_form,
                 success_message,
@@ -286,12 +258,7 @@ impl App {
                 .emby_setup_form
                 .as_mut()
                 .map(|form| &mut form.running),
-            SetupService::Audiobookshelf => self
-                .setup
-                .audiobookshelf_setup_form
-                .as_mut()
-                .map(|form| &mut form.running),
-            SetupService::Subsonic | SetupService::Opds => None,
+            SetupService::Audiobookshelf | SetupService::Subsonic | SetupService::Opds => None,
             SetupService::Snapcast => self
                 .setup
                 .snapcast_setup_form

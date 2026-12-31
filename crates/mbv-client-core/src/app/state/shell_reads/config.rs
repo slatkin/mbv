@@ -247,7 +247,7 @@ impl App {
     /// Audiobookshelf's count, as [`Self::emby_setup_saved_count`] is Emby's.
     #[must_use]
     pub fn audiobookshelf_setup_saved_count(&self) -> u64 {
-        self.setup.audiobookshelf_saved_count
+        self.setup.audiobookshelf.facts.saved
     }
 
     /// Subsonic's count, as [`Self::emby_setup_saved_count`] is Emby's.
@@ -345,18 +345,13 @@ impl App {
             })
     }
 
-    /// The Audiobookshelf setup form's draft, while Settings shows one.
+    /// The Audiobookshelf setup form's draft. The Audiobookshelf form no longer
+    /// holds its fields in the core, so no draft exists until the Settings
+    /// screen reads the setup slot (change `collapse-service-setup-lifecycle`,
+    /// row 4.2), as the Subsonic draft does.
     #[must_use]
     pub fn audiobookshelf_setup_draft(&self) -> Option<SetupFormDraft> {
-        self.setup
-            .audiobookshelf_setup_form
-            .as_ref()
-            .map(|form| SetupFormDraft::Audiobookshelf {
-                fields: form.fields.clone(),
-                busy: form.busy,
-                running: form.running.clone(),
-                refusal: form.refusal.clone(),
-            })
+        None
     }
 
     /// The Subsonic setup form's draft. The Subsonic form no longer holds its
@@ -379,10 +374,11 @@ impl App {
         self.setup.emby_setup_form.is_some()
     }
 
-    /// The mounted Audiobookshelf setup form, while Settings shows it.
+    /// The mounted Audiobookshelf setup form, while Settings shows it. The core
+    /// mounts no Audiobookshelf form (row 4.2), so this reads false.
     #[must_use]
     pub fn audiobookshelf_setup_form_present(&self) -> bool {
-        self.setup.audiobookshelf_setup_form.is_some()
+        false
     }
 
     /// The mounted Subsonic setup form, while Settings shows it. The core

@@ -27,10 +27,10 @@ impl GuiCore {
                 self.apply_gui_settings_emby_setup(server_url, username, password, layout);
             }
             GuiSetupService::Audiobookshelf => {
-                let Some([server_url, api_key]) = setup_field_values(fields) else {
+                let Some(fields) = setup_field_values(fields) else {
                     return;
                 };
-                self.apply_gui_settings_audiobookshelf_setup(server_url, api_key);
+                self.app.submit_audiobookshelf_setup(fields);
             }
             GuiSetupService::Subsonic => {
                 let Some(fields) = setup_field_values(fields) else {
@@ -73,10 +73,10 @@ impl GuiCore {
                 self.apply_gui_settings_emby_setup_test(&server_url, &username, &password);
             }
             GuiSetupService::Audiobookshelf => {
-                let Some([server_url, api_key]) = setup_field_values(fields) else {
+                let Some(fields) = setup_field_values(fields) else {
                     return;
                 };
-                self.apply_gui_settings_audiobookshelf_setup_test(&server_url, &api_key);
+                self.app.test_audiobookshelf_setup(fields);
             }
             GuiSetupService::Subsonic => {
                 // The Test checks the connection alone: the layout field rides
@@ -119,17 +119,6 @@ impl GuiCore {
         self.app.submit_emby_setup();
     }
 
-    /// Row 5.2's `audiobookshelfSetup` arm: fill the Audiobookshelf setup form
-    /// with the command's fields and submit it through the shared validation.
-    pub(super) fn apply_gui_settings_audiobookshelf_setup(
-        &mut self,
-        server_url: String,
-        api_key: String,
-    ) {
-        self.app.fill_audiobookshelf_setup_form(server_url, api_key);
-        self.app.submit_audiobookshelf_setup();
-    }
-
     /// The Snapcast page's Save arm (change `unify-service-setup-lifecycle`,
     /// row 3.1, design D10): fill the Snapcast setup form with the command's
     /// fields — the connection's and the local Snapclient's — in
@@ -149,16 +138,6 @@ impl GuiCore {
         password: &str,
     ) {
         self.app.test_emby_setup(server_url, username, password);
-    }
-
-    /// The Audiobookshelf page's Test arm, as
-    /// [`GuiCore::apply_gui_settings_emby_setup_test`] is for Emby.
-    pub(super) fn apply_gui_settings_audiobookshelf_setup_test(
-        &mut self,
-        server_url: &str,
-        api_key: &str,
-    ) {
-        self.app.test_audiobookshelf_setup(server_url, api_key);
     }
 
     /// The Snapcast page's Test arm, as
@@ -191,7 +170,9 @@ impl GuiCore {
     ) {
         match service {
             GuiSetupService::Emby => self.app.clear_emby_setup_refusal(field),
-            GuiSetupService::Audiobookshelf => self.app.clear_audiobookshelf_setup_refusal(field),
+            GuiSetupService::Audiobookshelf => self
+                .app
+                .clear_setup_refusal(SetupService::Audiobookshelf, field),
             GuiSetupService::Subsonic => {
                 self.app.clear_setup_refusal(SetupService::Subsonic, field)
             }

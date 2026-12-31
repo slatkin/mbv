@@ -756,14 +756,8 @@ pub struct App {
     >,
     /// The Audiobookshelf setup Test seam, as [`App::emby_setup_test`] is for
     /// Emby.
-    pub(in crate::app) audiobookshelf_setup_test: Box<
-        dyn Fn(
-                String,
-                String,
-            ) -> std::sync::mpsc::Receiver<
-                crate::app::dispatch::session::service_startup::AudiobookshelfSetupTestCompletion,
-            > + Send,
-    >,
+    pub(in crate::app) audiobookshelf_setup_test:
+        crate::app::state::service_setup::AudiobookshelfSetupTest,
     /// The Snapcast setup Test seam, as [`App::emby_setup_test`] is for
     /// Emby.
     pub(in crate::app) snapcast_setup_test: Box<

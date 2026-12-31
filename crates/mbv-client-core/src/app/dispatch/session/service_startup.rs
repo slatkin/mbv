@@ -4,9 +4,7 @@ mod opds;
 mod snapcast;
 mod subsonic;
 
-pub use self::audiobookshelf::{
-    AudiobookshelfCatalogOutcome, AudiobookshelfSetupTestCompletion, start_audiobookshelf_shelves,
-};
+pub use self::audiobookshelf::{AudiobookshelfCatalogOutcome, start_audiobookshelf_shelves};
 pub use self::emby::{Completion, EmbySetupTestCompletion, SetupCompletion};
 pub use self::snapcast::{
     SnapcastSetupCompletion, SnapcastSetupTestCompletion, SnapcastValidatedCandidate,
@@ -15,7 +13,7 @@ pub use self::snapcast::{
 pub(crate) use self::audiobookshelf::AudiobookshelfCompletion;
 
 pub(in crate::app) use self::audiobookshelf::{
-    AudiobookshelfCatalogCompletion, AudiobookshelfMarkCompletion, AudiobookshelfSetupCompletion,
+    AudiobookshelfCatalogCompletion, AudiobookshelfMarkCompletion,
     AudiobookshelfValidatedCandidate, audiobookshelf_client, audiobookshelf_setup_and_key,
     classify_audiobookshelf_failure, start_audiobookshelf, start_audiobookshelf_books,
     start_audiobookshelf_catalog, start_audiobookshelf_mark, start_audiobookshelf_setup,
