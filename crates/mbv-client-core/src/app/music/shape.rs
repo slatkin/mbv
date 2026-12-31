@@ -90,11 +90,7 @@ impl App {
     /// path). An unknown ID has no override, so it resolves to the configured
     /// shape, as an out-of-range index does.
     pub(in crate::app) fn music_levels_for_library(&self, library_id: &str) -> &[String] {
-        match self
-            .libs
-            .iter()
-            .position(|lib| lib.library.id == library_id)
-        {
+        match self.emby_library_index_of(library_id) {
             Some(lib_idx) => self.music_levels_for(lib_idx),
             None => self.music_levels.as_slice(),
         }
@@ -165,7 +161,7 @@ impl App {
             let config = self.config.lock().unwrap();
             let settings = &config.filesystem.music;
             (
-                matches!(settings.levels.as_slice(), [only] if only == "album"),
+                is_implicit_group_levels(&settings.levels),
                 settings.aggregate_libraries,
             )
         };
@@ -194,7 +190,7 @@ impl App {
     #[must_use]
     pub(in crate::app) fn subsonic_shape_album_only(&self) -> bool {
         let levels = self.config.lock().unwrap().subsonic_music.levels.clone();
-        matches!(levels.as_slice(), [only] if only == "album")
+        is_implicit_group_levels(&levels)
     }
 
     /// Whether the Subsonic library `library_id` presents its folder's own

@@ -20,6 +20,7 @@ use mbv_queue::QueueItem;
 use rand::seq::SliceRandom;
 
 use super::fetch::subsonic_album_listing;
+use super::music_key;
 
 /// The one toast a Subsonic play or enqueue shows for an Owner that cannot hold
 /// its items (spec `ctrl-protocol`, scenario *Client attached to an Owner
@@ -284,7 +285,10 @@ impl App {
             target,
             MusicTarget::AlbumTrack { .. } | MusicTarget::ArtistTrack { .. }
         );
-        let folder_name = self.subsonic_folder_name(folder_idx);
+        let folder_name = self
+            .subsonic_music_folder_name(folder_idx)
+            .unwrap_or_default()
+            .to_owned();
         if self.play_music_block(items, start_idx, names_track, shuffle, &folder_name) {
             self.advance_user_play_epoch();
         }
@@ -319,7 +323,10 @@ impl App {
         };
         // An append starts nothing, so a target that names a track appends its
         // album from that track on, as the Emby track block does (design D12).
-        let folder_name = self.subsonic_folder_name(folder_idx);
+        let folder_name = self
+            .subsonic_music_folder_name(folder_idx)
+            .unwrap_or_default()
+            .to_owned();
         self.enqueue_music_block(items, start_idx, shuffle, before, &folder_name);
     }
 
@@ -431,7 +438,9 @@ impl App {
                 album_ids,
                 track_id,
             } => {
-                let Some(album_id) = self.subsonic_album_holding(album_ids, track_id) else {
+                let Some(album_id) =
+                    self.music_album_holding_track(MusicService::Subsonic, album_ids, track_id)
+                else {
                     tracing::info!(
                         name: "music.subsonic_artist_track.missing",
                         target: "music",
@@ -473,14 +482,20 @@ impl App {
     }
 
     /// The first of `album_ids` whose cached listing holds `track_id` (design
-    /// D2): the album an artist page's track row belongs to.
-    fn subsonic_album_holding(&self, album_ids: &[String], track_id: &str) -> Option<String> {
+    /// D2): the album an artist page's track row belongs to. Both folder
+    /// Services read the listing through the neutral read.
+    fn music_album_holding_track(
+        &self,
+        service: MusicService,
+        album_ids: &[String],
+        track_id: &str,
+    ) -> Option<String> {
         album_ids
             .iter()
             .find(|album_id| {
-                self.subsonic_music
-                    .album_tracks(album_id)
-                    .is_some_and(|tracks| tracks.iter().any(|track| track.track.id == track_id))
+                self.music_album_tracks(&music_key(service, album_id))
+                    .iter()
+                    .any(|track| track.id == track_id)
             })
             .cloned()
     }

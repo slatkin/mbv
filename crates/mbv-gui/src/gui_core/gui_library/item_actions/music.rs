@@ -134,9 +134,10 @@ fn artist_destination(
     dest: MusicDestination,
     album_ids: &[String],
 ) -> MusicDestination {
+    let members = aggregate::music_members(app, dest);
     album_ids
         .iter()
-        .find_map(|album_id| stored_album_destination(app, gui, dest, album_id))
+        .find_map(|album_id| member_holding_album(gui, &members, album_id))
         .unwrap_or(dest)
 }
 
@@ -153,8 +154,9 @@ pub(in crate::gui_core::gui_library) fn load_music_album_tracks(
     match dest.service {
         MusicService::Emby => app.request_albums_tracks(album_ids),
         MusicService::Subsonic | MusicService::Filesystem => {
+            let members = aggregate::music_members(app, dest);
             for album_id in album_ids {
-                let member = stored_album_destination(app, gui, dest, &album_id).unwrap_or(dest);
+                let member = member_holding_album(gui, &members, &album_id).unwrap_or(dest);
                 let Some(library) = member.library_ref(app) else {
                     continue;
                 };
@@ -176,8 +178,21 @@ pub(in crate::gui_core::gui_library) fn stored_album_destination(
     dest: MusicDestination,
     album_id: &str,
 ) -> Option<MusicDestination> {
-    aggregate::music_members(app, dest)
-        .into_iter()
+    member_holding_album(gui, &aggregate::music_members(app, dest), album_id)
+}
+
+/// The first of `members` whose album store holds `album_id`, in the member
+/// order `aggregate::music_members` gives (`close-music-model-seam` design D5).
+/// Callers build the member list once and look each album up in it, so the
+/// walk over the Service's catalog runs once per call site, not once per album.
+pub(in crate::gui_core::gui_library) fn member_holding_album(
+    gui: &GuiClientState,
+    members: &[MusicDestination],
+    album_id: &str,
+) -> Option<MusicDestination> {
+    members
+        .iter()
+        .copied()
         .find(|member| stored_albums(gui, *member).any(|album| album.id == album_id))
 }
 

@@ -22,8 +22,8 @@ use mbv_ui_msg::QueueInsertAt;
 pub(crate) use self::music::music_row_destination;
 use self::music::{enqueue_artist, play_artist};
 pub(in crate::gui_core::gui_library) use self::music::{
-    enqueue_music_row, load_music_album_tracks, play_artist_track, play_music_row,
-    stored_album_destination,
+    enqueue_music_row, load_music_album_tracks, member_holding_album, play_artist_track,
+    play_music_row,
 };
 use super::GuiGroupAlbums;
 use super::dispatch::GuiQueueAnchor;
@@ -568,10 +568,12 @@ pub(in crate::gui_core::gui_library) fn music_row_known(
     dest: MusicDestination,
     target: &MusicRowTarget,
 ) -> bool {
-    target
-        .album_ids()
-        .iter()
-        .any(|album_id| stored_album_destination(app, gui, dest, album_id).is_some())
+    let album_ids = target.album_ids();
+    super::aggregate::music_members(app, dest)
+        .into_iter()
+        .any(|member| {
+            stored_albums(gui, member).any(|album| album_ids.contains(&album.id.as_str()))
+        })
 }
 
 /// The Audiobookshelf menu target a Library row's id names, or `None`

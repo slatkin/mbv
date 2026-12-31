@@ -242,9 +242,10 @@ fn refresh_music(
     if super::aggregate::music_aggregate_members(app, dest).is_none() {
         app.music_refetch_groups(&library);
     }
+    let members = super::aggregate::music_members(app, dest);
     for album_id in album_ids {
         let member =
-            super::item_actions::stored_album_destination(app, gui, dest, album_id).unwrap_or(dest);
+            super::item_actions::member_holding_album(gui, &members, album_id).unwrap_or(dest);
         if let Some(member_library) = member.library_ref(app) {
             app.music_refetch_album_tracks(&member_library, album_id);
         }

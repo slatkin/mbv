@@ -16,7 +16,7 @@ use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::music::filesystem;
 use crate::app::state::events::FilesystemBlockEdit;
 use crate::app::{App, LibEvent, MusicEvent};
-use mbv_music_model::MusicLibraryRef;
+use mbv_music_model::{MusicLibraryRef, MusicService};
 
 /// The one toast a Filesystem play or enqueue shows for an Owner that cannot
 /// hold its items (spec `ctrl-protocol`, scenario *Client sends to an owner
@@ -338,11 +338,8 @@ impl App {
                 album_ids,
                 track_id,
             } => {
-                let album = album_ids.iter().find(|album_id| {
-                    self.filesystem_music
-                        .album_tracks(album_id)
-                        .is_some_and(|tracks| tracks.iter().any(|track| track.id == *track_id))
-                });
+                let album =
+                    self.music_album_holding_track(MusicService::Filesystem, album_ids, track_id);
                 let Some(album) = album else {
                     tracing::info!(
                         name: "music.filesystem_artist_track.missing",
@@ -353,7 +350,7 @@ impl App {
                     );
                     return None;
                 };
-                Some((vec![album.clone()], Some(track_id.clone())))
+                Some((vec![album], Some(track_id.clone())))
             }
         }
     }
