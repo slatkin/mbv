@@ -216,10 +216,11 @@ fn pick_span<S: ListSource>(
 }
 
 /// What the pick reveal has taken as its own (design D7): the list, the picked
-/// key, the offset its last write left, and whether a user's toggle painted the
-/// row in. The key is remembered whether or not the window paints its row, so a
-/// parent the user collapses and opens again reads as the same pick rather than
-/// as a navigation.
+/// key, the offset its last write left, and whether the user's own press or
+/// toggle owns the offset. The key is remembered whether or not the window
+/// paints its row, so a parent the user collapses and opens again — or a
+/// previously pressed row when the user clicks another row to toggle it — reads
+/// as the same pick rather than as a navigation.
 #[derive(Clone, PartialEq)]
 struct Picked<Key> {
     list: String,
@@ -227,9 +228,10 @@ struct Picked<Key> {
     /// The offset this hook last wrote for `key`, `None` until it writes: a pick
     /// whose row lands after it (a page of Search results) still reveals once.
     written: Option<f32>,
-    /// Whether a user's open or close painted the row in. The accordion's anchor
-    /// owns that offset, so the reveal leaves the key's scroll alone from then on.
-    toggled: bool,
+    /// Whether the user's own press or toggle owns this key's scroll. Once set,
+    /// the reveal leaves this key's offset alone for as long as it stays the
+    /// pick.
+    user_owned: bool,
 }
 
 /// Scroll a list to its picked row when a navigation moves the pick: a pick a
@@ -237,23 +239,25 @@ struct Picked<Key> {
 /// sit far below the window, and nothing else scrolls to it. A pick the user's
 /// own press on the row moved is no navigation — the row the press found stays
 /// where it is — so the shell passes the row a pointer last pressed, and the
-/// reveal writes nothing while the pick names it. A pick the window's own
-/// highlight moved (`keep_in_view`) is no navigation either: the row must stay
-/// visible, but the list keeps the offset it has, so a dropdown opens on its
-/// first row and an arrow that stays in the viewport moves nothing. The reveal
-/// waits for the viewport's measurement and for the row to exist. While the
-/// user has not scrolled, a change of the row's place — rows landing above it as
-/// pages load — scrolls to it again; once the offset differs from the one this
-/// hook wrote, the user owns the scroll and the hook leaves it alone. `place` is
-/// the list's identity and painted height, which the effect needs fresh because
-/// its closure is not renewed.
+/// reveal remembers that key as user-owned rather than forgetting it, so a later
+/// click on another row (a tree toggle or a collection band that leaves
+/// `frame.selected` unchanged) never yanks the list back to the pressed row. A
+/// pick the window's own highlight moved (`keep_in_view`) is no navigation
+/// either: the row must stay visible, but the list keeps the offset it has, so
+/// a dropdown opens on its first row and an arrow that stays in the viewport
+/// moves nothing. The reveal waits for the viewport's measurement and for the
+/// row to exist. While the user has not scrolled, a change of the row's place —
+/// rows landing above it as pages load — scrolls to it again; once the offset
+/// differs from the one this hook wrote, the user owns the scroll and the hook
+/// leaves it alone. `place` is the list's identity and painted height, which the
+/// effect needs fresh because its closure is not renewed.
 ///
 /// A pick whose row the window does not paint is still a pick: the tree paints
 /// no child of a closed node, so collapsing the group of the picked Movies row
 /// takes its span away without moving the core's pick. The key stays recorded
 /// through that, and `toggling` — a row of this list carrying an open or close
-/// mark — keeps the reveal off a row the user's own toggle painted in, because
-/// the accordion's anchor owns the offset while its rows animate.
+/// mark — keeps the reveal off the offset while rows animate, whatever the
+/// key's history, because the accordion's anchor owns the offset then.
 pub(super) fn use_pick_reveal<Key: Clone + PartialEq + 'static>(
     store: Signal<ListScroll>,
     place: (String, f32),
@@ -281,35 +285,42 @@ pub(super) fn use_pick_reveal<Key: Clone + PartialEq + 'static>(
             // and keep what this key already recorded, so reopening the parent
             // is the same pick and not a navigation.
             let Some(span) = span else {
-                if held.is_none() {
-                    picked.set(Some(Picked {
+                let user_owned = toggling || pressed.peek().as_ref() == Some(&key);
+                match held {
+                    None => picked.set(Some(Picked {
                         list,
                         key,
                         written: None,
-                        toggled: toggling,
-                    }));
+                        user_owned,
+                    })),
+                    Some(held) if user_owned && !held.user_owned => {
+                        picked.set(Some(Picked {
+                            user_owned: true,
+                            ..held
+                        }));
+                    }
+                    Some(_) => {}
                 }
                 return;
             };
             if !measured {
                 return;
             }
-            // A pick the user's own press on the row moved is no navigation:
-            // the row stays where the press found it, and the reveal writes
-            // nothing.
-            if pressed.peek().as_ref() == Some(&key) {
-                picked.set(None);
+            // A pick the user's own press on the row moved, or any render while
+            // a user's toggle is animating, is no navigation: remember the key
+            // as user-owned so a later click on another row never reads this
+            // key as a fresh navigation and yanks the list to it.
+            if pressed.peek().as_ref() == Some(&key) || toggling {
+                picked.set(Some(Picked {
+                    list,
+                    key,
+                    written: None,
+                    user_owned: true,
+                }));
                 return;
             }
             if let Some(held) = held {
-                // A user's toggle painted the row in, or did already: the
-                // accordion's anchor owns the offset then, and the reveal keeps
-                // its hands off this key.
-                if held.toggled || toggling {
-                    picked.set(Some(Picked {
-                        toggled: true,
-                        ..held
-                    }));
+                if held.user_owned {
                     return;
                 }
                 // Once the offset differs from the one this hook wrote, the user
@@ -330,7 +341,7 @@ pub(super) fn use_pick_reveal<Key: Clone + PartialEq + 'static>(
                 list,
                 key,
                 written: Some(written),
-                toggled: false,
+                user_owned: false,
             }));
         },
     ));
