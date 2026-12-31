@@ -46,8 +46,8 @@ and go on.
 
 ## 7. Remove the old form
 
-- [ ] 7.1 Delete `services_forms.rs`, `SetupFormDraft`, `SnapcastSetupDraft`, the five `*_setup_draft`, five `*_setup_saved_count`, five `*_setup_form_present`, five `clear_*_setup_refusal`, and `ensure_services_setup_forms` in the core and in `mbv-gui` `gui_core/gui_settings.rs`. Verify: `rg "SetupForm\b|SetupFormDraft|setup_form_present|ensure_services_setup_forms" crates` finds nothing.
-- [ ] 7.2 Delete `GuiSetupService` and `GuiSetupAttempt` from `gui_core` and use the core's `SetupService` and `SetupAttempt` at their uses. The bridge keeps its own `GuiSetupService` and converts to the core type (D10). Verify: `make checks PKG=mbv-gui` passes.
+- [x] 7.1 Delete `services_forms.rs`, `SetupFormDraft`, `SnapcastSetupDraft`, the five `*_setup_draft`, five `*_setup_saved_count`, five `*_setup_form_present`, five `clear_*_setup_refusal`, and `ensure_services_setup_forms` in the core and in `mbv-gui` `gui_core/gui_settings.rs`. Verify: `rg "SetupForm\b|SetupFormDraft|setup_form_present|ensure_services_setup_forms" crates` finds nothing.
+- [x] 7.2 Delete `GuiSetupService` and `GuiSetupAttempt` from `gui_core` and use the core's `SetupService` and `SetupAttempt` at their uses. The bridge keeps its own `GuiSetupService` and converts to the core type (D10). Verify: `make checks PKG=mbv-gui` passes.
 
 ## 8. Integration check
 
