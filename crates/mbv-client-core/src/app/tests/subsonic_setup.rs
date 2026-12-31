@@ -12,6 +12,7 @@ use crate::app::music::music_key;
 use crate::app::state::service_setup::{SetupAttempt, SetupCompletion, SetupService};
 use crate::app::tests;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
+use mbv_music_model::MusicService;
 use mbv_queue::{QueueItem, ServiceKind};
 use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient, SubsonicError};
 
@@ -367,8 +368,8 @@ fn a_save_with_a_new_layout_writes_it_and_clears_the_listings() {
     let _guard = TestStateDirGuard::new();
     let mut app = tests::make_app_stub();
     let generation = app.subsonic_runtime.gate.begin_setup();
-    let subsonic_level = music_key(ServiceKind::Subsonic, "folder-1:group-1");
-    let emby_level = music_key(ServiceKind::Emby, "album-1");
+    let subsonic_level = music_key(MusicService::Subsonic, "folder-1:group-1");
+    let emby_level = music_key(MusicService::Emby, "album-1");
     app.subsonic_music
         .store_roots("folder-1".to_owned(), Vec::new());
     app.album_artist_levels

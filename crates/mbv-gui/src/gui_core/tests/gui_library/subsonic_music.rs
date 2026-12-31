@@ -336,7 +336,7 @@ fn a_failed_reload_keeps_the_held_albums() {
             mbv_client_core::state::library_fetch_events::LibraryFetchEvent::GroupAlbums {
                 lib_idx: 0,
                 library: mbv_music_model::MusicLibraryRef {
-                    service: mbv_queue::ServiceKind::Subsonic,
+                    service: mbv_music_model::MusicService::Subsonic,
                     library_id: FOLDER_A.to_string(),
                 },
                 group_id: FOLDER_A.to_string(),
@@ -437,7 +437,7 @@ fn an_album_only_folder_names_no_collection() {
 /// itself in the album-only shape, its `getIndexes` groups in the group shape.
 fn shape_group_ids(app: &App, folder_id: &str) -> Vec<String> {
     app.music_groups(&mbv_music_model::MusicLibraryRef {
-        service: mbv_queue::ServiceKind::Subsonic,
+        service: mbv_music_model::MusicService::Subsonic,
         library_id: folder_id.to_string(),
     })
     .into_iter()
@@ -679,7 +679,7 @@ fn a_layout_change_drops_an_in_flight_group_albums_landing() {
             mbv_client_core::state::library_fetch_events::LibraryFetchEvent::GroupAlbums {
                 lib_idx: 0,
                 library: mbv_music_model::MusicLibraryRef {
-                    service: mbv_queue::ServiceKind::Subsonic,
+                    service: mbv_music_model::MusicService::Subsonic,
                     library_id: FOLDER_A.to_string(),
                 },
                 group_id: FOLDER_A.to_string(),

@@ -142,7 +142,8 @@ The other events:
 
 | Event | From | To |
 | --- | --- | --- |
-| `DestinationPressed(home)` | Active | `Parked { returns: false }` |
+| `DestinationPressed(home)`, `facts.superseded` is false | Active | `Parked { returns: false }` |
+| `DestinationPressed(home)`, `facts.superseded` is true | Active | no change |
 | `DestinationPressed(other)` | Active | `Parked { returns: true }` |
 | `DestinationPressed(home)`, `heading` is not `home` | `Parked { returns: true }` | `Active { focus: false }` |
 | `ShowLibrary` | Active | `Parked { returns: false }` |
@@ -153,10 +154,11 @@ The other events:
 
 Each `DestinationPressed` sets `heading` after its rule. An event with no row for the current state changes nothing. `DestinationPressed(None)` is Home or a tab that the section does not hold, and it counts as another destination.
 
-Three points that are easy to get wrong:
+Four points that are easy to get wrong:
 
 - **`heading` and `facts.destination` are two facts.** `heading` moves on a press, before the core answers. A batch that is not related to the press can still name the old destination. Rules 8 and 9 compare facts with facts, so such a batch changes nothing. The press rule compares with `heading`, so a fast press away and back does not leave the book parked.
-- **A Read that lands under a screen is Active and hidden.** Rule 7 acts only on the change to `superseded`. A screen that was already open does not park the new reading, and the reader shows when that screen closes. This is the behaviour today.
+- **A Read that lands under a screen is Active and hidden.** Rule 7 acts only on the change to `superseded`. A screen that was already open does not park the new reading, and the reader shows when that screen closes. This is the behaviour today when the control of the screen closes it.
+- **A press on `home` can close a screen.** A destination press also closes Playlists (`open_destination` in `components/library_section.rs`), and Snapcast and Settings (`open_gui_library_position` in the core thread). While a screen covers an Active reader, the user presses `home` to go back to the book and not to leave it. The press thus keeps the reader Active, and the reader shows when the batch closes the screen. Today this press parks the book, which is a defect.
 - **A book that was parked with `returns: true` loses it when a screen opens** (rule 7). This is the behaviour today.
 
 ### D4: `OpdsReadingId` replaces the serial and the loose fields
@@ -248,7 +250,7 @@ Alternative rejected: repair the reseed effect with a signal. It would still lea
 | `unify-tick-drains-gate-sections` | It gates `Section::Reader`. After this change the section has two sources: `opds_library.reading` and `config.reader`. The first changes when a Read lands, when a settle is applied, on Close, and on `OpdsLibraryState::clear`. The machine steps on every batch and reads the held section, so a batch without the reader section is safe. A Sync that sends the same reading again gives `Keep`. |
 | `remove-gui-bridge-mirrors` | It can remove `GuiReaderBook`. This change edits only `GuiReaderFrame::read` and the command ids. |
 | `gui-settings-window` | Settings moves to its own window and then covers no panel. The implementation that lands second removes Settings from `superseded(&Sections)`, which is the only site. |
-| `collapse-service-setup-lifecycle`, `close-music-model-seam` | No shared code. |
+| `close-music-model-seam` | No shared code. |
 
 ### D12: Test ownership
 

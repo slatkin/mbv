@@ -14,9 +14,9 @@ use crate::app::tests::install_test_emby;
 use crate::app::{App, LibEvent, MusicEvent, stub_app_with_queue_and_cmd_rx};
 use mbv_core::service_runtime::ServiceState;
 use mbv_ctrl::CtrlCmd;
-use mbv_music_model::{MusicAlbum, MusicLibraryRef};
+use mbv_music_model::{MusicAlbum, MusicLibraryRef, MusicService};
 use mbv_net::mock_http::MockHttp;
-use mbv_queue::{QueueItem, QueueSource, ServiceKind};
+use mbv_queue::{QueueItem, QueueSource};
 use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient};
 
 /// The server URL and account the mock transport authenticates as.
@@ -96,7 +96,7 @@ fn connected_endpoints() -> Vec<String> {
 /// The library ref of the one Music folder the runtime lists.
 fn library() -> MusicLibraryRef {
     MusicLibraryRef {
-        service: ServiceKind::Subsonic,
+        service: MusicService::Subsonic,
         library_id: FOLDER_ID.into(),
     }
 }
@@ -351,5 +351,54 @@ fn an_owner_without_the_subsonic_capability_receives_no_item() {
     assert_eq!(
         app.newest_toast_text(),
         "This Player owner cannot play Subsonic items"
+    );
+}
+
+/// One cached track row of [`ALBUM`], as the album listing holds it.
+fn cached_track(id: &str, number: u32) -> mbv_subsonic::SubsonicTrack {
+    mbv_subsonic::SubsonicTrack {
+        track: mbv_music_model::MusicTrack {
+            id: id.to_owned(),
+            title: id.to_owned(),
+            album_id: ALBUM.to_owned(),
+            disc: 1,
+            number,
+            duration_secs: 120,
+            artist: "De La Soul".to_owned(),
+        },
+        suffix: Some("flac".to_owned()),
+    }
+}
+
+/// Contract (design D2, D8): a Subsonic artist-page track plays the album whose
+/// cached listing holds the track, from that track, and shuffle does not
+/// reorder it. An album the page names before it, with no cached listing, is
+/// passed over.
+#[test]
+fn a_subsonic_artist_track_plays_the_album_that_holds_the_track() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let (mut app, command_rx) = subsonic_app(&MockHttp::new(), &MockHttp::new());
+    land_album_row(&mut app);
+    app.subsonic_music.store_album(
+        ALBUM.to_owned(),
+        vec![cached_track("tr-1", 1), cached_track("tr-2", 2)],
+    );
+
+    app.play_music(
+        &library(),
+        MusicTarget::ArtistTrack {
+            album_ids: vec!["al-uncached".into(), ALBUM.into()],
+            track_id: "tr-2".into(),
+        },
+        true,
+    );
+
+    assert_eq!(
+        last_replacement(&command_rx),
+        Some((
+            vec!["tr-1".to_owned(), "tr-2".to_owned()],
+            Some(1),
+            QueueSource::Unknown
+        ))
     );
 }

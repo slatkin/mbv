@@ -8,8 +8,7 @@
 //! art state each row paints, its Hero artwork source, and the row cache read.
 
 use mbv_emby_model::EmbyItem;
-use mbv_music_model::MusicAlbum;
-use mbv_queue::ServiceKind;
+use mbv_music_model::{MusicAlbum, MusicService};
 use mbv_ui_model::library_hero::producers::{emby_source, music_album_source};
 use mbv_ui_model::library_hero::{
     ArtworkShape, ArtworkSource, HeroArtwork, painted_shape_for_pixels,
@@ -102,7 +101,7 @@ impl GuiCore {
     #[must_use]
     pub fn gui_artist_artwork(
         &mut self,
-        service: ServiceKind,
+        service: MusicService,
         artist_key: &ArtistKey,
     ) -> GuiLibraryArtwork {
         artist_artwork(&mut self.app, service, artist_key)
@@ -130,19 +129,18 @@ pub(in crate::gui_core::gui_library) fn art_source(
 /// path can resolve.
 fn music_artist_source(
     app: &App,
-    service: ServiceKind,
+    service: MusicService,
     artist_key: &ArtistKey,
 ) -> Option<ArtworkSource> {
     let id = match artist_key {
         ArtistKey::Service(id) => id.as_str(),
         ArtistKey::Fallback(name) => match service {
-            ServiceKind::Emby => ArtistNameLookup::item_id(app, name)?,
-            // The Audiobookshelf Service holds no Music, so it names no
-            // artist. Subsonic resolves a fallback artist name once its folder
+            MusicService::Emby => ArtistNameLookup::item_id(app, name)?,
+            // Subsonic resolves a fallback artist name once its folder
             // listing feeds the artist cache (task 9.6). A Filesystem artist is
             // a fallback name read from track tags and no Service id names one,
             // so it resolves none either (`add-filesystem-service` task 8.4).
-            ServiceKind::Audiobookshelf | ServiceKind::Filesystem | ServiceKind::Subsonic => {
+            MusicService::Filesystem | MusicService::Subsonic => {
                 return None;
             }
         },
@@ -151,7 +149,7 @@ fn music_artist_source(
         return None;
     }
     match service {
-        ServiceKind::Emby => Some(ArtworkSource::Emby {
+        MusicService::Emby => Some(ArtworkSource::Emby {
             item_id: id.to_owned(),
             series_id: String::new(),
             image_types: vec!["Primary".to_owned()],
@@ -161,7 +159,7 @@ fn music_artist_source(
         // task 9.5 of add-subsonic-service. A Filesystem artist's art awaits the
         // `File` and `EmbeddedPicture` image sources (`add-filesystem-service`
         // task 8.4).
-        ServiceKind::Audiobookshelf | ServiceKind::Filesystem | ServiceKind::Subsonic => None,
+        MusicService::Filesystem | MusicService::Subsonic => None,
     }
 }
 
@@ -173,7 +171,7 @@ fn music_artist_source(
 #[must_use]
 pub(in crate::gui_core::gui_library) fn artist_artwork(
     app: &mut App,
-    service: ServiceKind,
+    service: MusicService,
     artist_key: &ArtistKey,
 ) -> GuiLibraryArtwork {
     if !app.image_cache().protocol_enabled() {
@@ -245,9 +243,9 @@ pub(in crate::gui_core::gui_library) fn library_artwork(
         return GuiLibraryArtwork::Placeholder;
     }
     match dest.service {
-        ServiceKind::Subsonic => return subsonic_album_art(app, dest, album),
-        ServiceKind::Filesystem => return filesystem_album_art(app, album),
-        ServiceKind::Emby | ServiceKind::Audiobookshelf => {}
+        MusicService::Subsonic => return subsonic_album_art(app, dest, album),
+        MusicService::Filesystem => return filesystem_album_art(app, album),
+        MusicService::Emby => {}
     }
     let Some((cache_key, item_id, series_id, image_types)) =
         music_album_source(album, dest.service).and_then(emby_fetch_parts)

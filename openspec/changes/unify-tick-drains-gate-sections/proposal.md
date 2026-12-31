@@ -43,7 +43,8 @@ None.
 
 These changes own the parts next to this one, and this change does not touch them:
 
-- `collapse-service-setup-lifecycle` owns the bodies of `drain_startup_workers` and `drain_audiobookshelf_events`. This change only calls them.
 - `colocate-service-runtimes` owns where `SnapcastRuntime` lives.
 - `remove-gui-bridge-mirrors` owns the Settings, Library, and Playlists bridge types.
 - `consolidate-opds-reader-lifecycle` owns the reader's state machine. This change owns only when the Reader section builds.
+
+The bodies of `drain_startup_workers` (which now also drains the Filesystem folder read and the collapsed setup lifecycle) and `drain_audiobookshelf_events` are not changed; this change only calls them.

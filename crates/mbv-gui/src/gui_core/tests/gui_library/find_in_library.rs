@@ -286,7 +286,7 @@ fn emby_music_finds_track_album_and_artist_in_grouped_tree() {
     // 1. Track: highlights exact track row in tree AND in Hero tracklist.
     core.app
         .seed_pending_library_find_for_test(LibraryFindTarget::Music {
-            service: ServiceKind::Emby,
+            service: mbv_music_model::MusicService::Emby,
             lib_idx: 0,
             group_id: Some("grp-jazz".into()),
             artist_id: None,
@@ -307,7 +307,7 @@ fn emby_music_finds_track_album_and_artist_in_grouped_tree() {
     // `ArtistItems` ref: the settle must name that painted row, not the ref id.
     core.app
         .seed_pending_library_find_for_test(LibraryFindTarget::Music {
-            service: ServiceKind::Emby,
+            service: mbv_music_model::MusicService::Emby,
             lib_idx: 0,
             group_id: None,
             artist_id: Some("art-miles".into()),
@@ -351,7 +351,7 @@ fn emby_music_album_under_a_one_album_artist_reveals_the_flattened_artist_row() 
 
     core.app
         .seed_pending_library_find_for_test(LibraryFindTarget::Music {
-            service: ServiceKind::Emby,
+            service: mbv_music_model::MusicService::Emby,
             lib_idx: 0,
             group_id: Some("grp-jazz".into()),
             artist_id: None,
@@ -395,7 +395,7 @@ fn a_failed_music_collection_settles_the_find_instead_of_waiting() {
 
     core.app
         .seed_pending_library_find_for_test(LibraryFindTarget::Music {
-            service: ServiceKind::Emby,
+            service: mbv_music_model::MusicService::Emby,
             lib_idx: 0,
             group_id: Some("grp-jazz".into()),
             artist_id: None,

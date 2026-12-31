@@ -59,20 +59,23 @@ pub(in crate::gui_core::gui_library) fn resolve(
     dest: MusicDestination,
     act: &GuiListAct,
 ) -> Option<GuiLibraryCommand> {
-    if dest.service == mbv_queue::ServiceKind::Filesystem {
-        if let GuiListAct::Choose(id, key) = act
-            && id.as_str() == super::super::filesystem_folders::VIEW_CHOICE_ID
-        {
-            if let Some(mode) = super::super::filesystem_folders::parse_view_choice(key.as_str()) {
-                core.gui.set_filesystem_view_mode(dest, mode);
+    match dest.service {
+        mbv_music_model::MusicService::Filesystem => {
+            if let GuiListAct::Choose(id, key) = act
+                && id.as_str() == super::super::filesystem_folders::VIEW_CHOICE_ID
+            {
+                if let Some(mode) =
+                    super::super::filesystem_folders::parse_view_choice(key.as_str())
+                {
+                    core.gui.set_filesystem_view_mode(dest, mode);
+                }
+                return None;
             }
-            return None;
+            if core.gui.filesystem_folders_shown(dest) {
+                return super::super::filesystem_folders::resolve(core, dest, act);
+            }
         }
-        if core.gui.filesystem_view_mode(dest)
-            == super::super::filesystem_folders::FilesystemViewMode::Folders
-        {
-            return super::super::filesystem_folders::resolve(core, dest, act);
-        }
+        mbv_music_model::MusicService::Emby | mbv_music_model::MusicService::Subsonic => {}
     }
     let projection = core.gui_music_projection(dest);
     match act {
@@ -139,9 +142,12 @@ fn rows_in_view(
     projection: &GuiMusicProjection,
     keys: &[GuiRowKey],
 ) -> GuiLibraryCommand {
-    let subsonic_library_id = (dest.service == mbv_queue::ServiceKind::Subsonic)
-        .then(|| dest.library_ref(core.app()).map(|lib| lib.library_id))
-        .flatten();
+    let subsonic_library_id = match dest.service {
+        mbv_music_model::MusicService::Subsonic => {
+            dest.library_ref(core.app()).map(|lib| lib.library_id)
+        }
+        mbv_music_model::MusicService::Emby | mbv_music_model::MusicService::Filesystem => None,
+    };
     let mut ids: Vec<String> = keys
         .iter()
         .filter_map(|key| artist_row(projection, key))
@@ -154,20 +160,23 @@ fn rows_in_view(
             None => Some(artist_rows_in_view_id(&artist.artist_key)),
         })
         .collect();
-    if dest.service == mbv_queue::ServiceKind::Filesystem {
-        ids.extend(
-            keys.iter()
-                .filter_map(|key| list_row(projection, key))
-                .filter_map(|row| match row {
-                    MusicListRow::Album(album) => Some(album.album_id.clone()),
-                    MusicListRow::Artist(artist) => match artist.albums.as_slice() {
-                        [album] => Some(album.album_id.clone()),
-                        _ => None,
-                    },
-                    MusicListRow::Track { .. } => None,
-                })
-                .map(|album| filesystem_cover_rows_in_view_id(&album)),
-        );
+    match dest.service {
+        mbv_music_model::MusicService::Filesystem => {
+            ids.extend(
+                keys.iter()
+                    .filter_map(|key| list_row(projection, key))
+                    .filter_map(|row| match row {
+                        MusicListRow::Album(album) => Some(album.album_id.clone()),
+                        MusicListRow::Artist(artist) => match artist.albums.as_slice() {
+                            [album] => Some(album.album_id.clone()),
+                            _ => None,
+                        },
+                        MusicListRow::Track { .. } => None,
+                    })
+                    .map(|album| filesystem_cover_rows_in_view_id(&album)),
+            );
+        }
+        mbv_music_model::MusicService::Emby | mbv_music_model::MusicService::Subsonic => {}
     }
     GuiLibraryCommand::RowsInView {
         scope: GuiRowArtScope::Music,
@@ -395,14 +404,17 @@ fn collection_action(
     collection_key: &str,
     action: GuiRowActionId,
 ) -> Option<GuiLibraryCommand> {
-    if dest.service == mbv_queue::ServiceKind::Emby {
-        return group_command(
-            GuiGroup::Folders {
-                lib_idx: dest.lib_idx,
-                ids: vec![collection_key.to_owned()],
-            },
-            action,
-        );
+    match dest.service {
+        mbv_music_model::MusicService::Emby => {
+            return group_command(
+                GuiGroup::Folders {
+                    lib_idx: dest.lib_idx,
+                    ids: vec![collection_key.to_owned()],
+                },
+                action,
+            );
+        }
+        mbv_music_model::MusicService::Subsonic | mbv_music_model::MusicService::Filesystem => {}
     }
     let album_ids: Vec<String> = collection_of(projection, collection_key)?
         .artists
@@ -520,10 +532,7 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
     dest: MusicDestination,
     act: &GuiHeroAct,
 ) -> Option<GuiLibraryCommand> {
-    if dest.service == mbv_queue::ServiceKind::Filesystem
-        && core.gui.filesystem_view_mode(dest)
-            == super::super::filesystem_folders::FilesystemViewMode::Folders
-    {
+    if core.gui.filesystem_folders_shown(dest) {
         return super::super::filesystem_folders::resolve_hero(core, dest, act);
     }
     let projection = core.gui_music_projection(dest);

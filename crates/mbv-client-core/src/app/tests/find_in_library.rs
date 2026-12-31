@@ -4,9 +4,10 @@
 use super::*;
 use crate::app::dispatch::library::browse::{EmbyLibraryMeta, resolve_emby_find_target};
 use crate::app::state::events::LibraryFindTarget;
+use mbv_music_model::MusicService;
 use mbv_queue::{
     AudiobookshelfBookQueueItem, AudiobookshelfItem, AudiobookshelfQueueItem, FeedEntry, QueueItem,
-    ServiceKind, SubsonicQueueItem, TwitchItem,
+    SubsonicQueueItem, TwitchItem,
 };
 use mbv_ui_model::context_menu::FindInLibraryRequest;
 
@@ -94,7 +95,7 @@ fn emby_audio_resolves_group_album_and_track() {
     assert_eq!(
         target,
         LibraryFindTarget::Music {
-            service: ServiceKind::Emby,
+            service: MusicService::Emby,
             lib_idx: 2,
             group_id: Some("grp-rock".into()),
             artist_id: None,
@@ -116,7 +117,7 @@ fn emby_music_artist_resolves_to_music_target_without_collection_ancestor() {
     assert_eq!(
         target,
         LibraryFindTarget::Music {
-            service: ServiceKind::Emby,
+            service: MusicService::Emby,
             lib_idx: 2,
             group_id: None,
             artist_id: Some("art-1".into()),

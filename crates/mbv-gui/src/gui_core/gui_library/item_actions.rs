@@ -12,8 +12,8 @@ mod music;
 
 use mbv_client_core::PlayOrigin;
 use mbv_emby_model::EmbyItem;
-use mbv_music_model::MusicAlbum;
-use mbv_queue::{FeedEntry, ServiceKind};
+use mbv_music_model::{MusicAlbum, MusicService};
+use mbv_queue::FeedEntry;
 use mbv_ui_model::context_menu::AudiobookshelfMenuTarget;
 use mbv_ui_model::ui_util::is_playable;
 use mbv_ui_msg::QueueInsertAt;
@@ -22,7 +22,8 @@ use mbv_ui_msg::QueueInsertAt;
 pub(crate) use self::music::music_row_destination;
 use self::music::{enqueue_artist, play_artist};
 pub(in crate::gui_core::gui_library) use self::music::{
-    enqueue_music_row, load_music_album_tracks, play_artist_track, play_music_row,
+    enqueue_music_row, load_music_album_tracks, member_holding_album, play_artist_track,
+    play_music_row,
 };
 use super::GuiGroupAlbums;
 use super::dispatch::GuiQueueAnchor;
@@ -82,11 +83,11 @@ impl GuiCore {
     /// the album.
     pub(super) fn open_gui_library_album(&mut self, dest: MusicDestination, album_id: String) {
         match dest.service {
-            ServiceKind::Emby => self.app.fetch_album_tracks(album_id),
+            MusicService::Emby => self.app.fetch_album_tracks(album_id),
             // A Subsonic and a Filesystem album's tracklist comes from the
             // destination's own album loader, which reads the Service's folder.
-            ServiceKind::Subsonic | ServiceKind::Audiobookshelf | ServiceKind::Filesystem => {
-                load_music_album_tracks(&mut self.app, dest, vec![album_id]);
+            MusicService::Subsonic | MusicService::Filesystem => {
+                load_music_album_tracks(&mut self.app, &self.gui, dest, vec![album_id]);
             }
         }
     }
@@ -96,11 +97,19 @@ impl GuiCore {
     /// item path, and any other Service's album must sit in that destination's
     /// own album store. An id the store does not hold leaves the Hero as it was.
     pub(super) fn show_gui_music_album(&mut self, dest: MusicDestination, album_id: &str) {
-        if dest.service == ServiceKind::Emby {
-            show_library_detail(&mut self.app, &mut self.gui, album_id);
-            return;
+        match dest.service {
+            MusicService::Emby => {
+                show_library_detail(&mut self.app, &mut self.gui, album_id);
+                return;
+            }
+            MusicService::Subsonic | MusicService::Filesystem => {}
         }
-        if !music_row_known(&self.gui, dest, &MusicRowTarget::Album(album_id.to_owned())) {
+        if !music_row_known(
+            &self.app,
+            &self.gui,
+            dest,
+            &MusicRowTarget::Album(album_id.to_owned()),
+        ) {
             super::log_stale_library_item("showAlbum", album_id);
             return;
         }
@@ -116,22 +125,30 @@ impl GuiCore {
         album_id: &str,
         track_id: &str,
     ) {
-        let resolved_dest = if dest.service == ServiceKind::Emby {
-            let resolved_lib = library_item(&self.app, &self.gui, album_id)
-                .map(|(lib_idx, _)| lib_idx)
-                .or_else(|| album_member_library(&self.app, &self.gui, album_id));
-            let Some(lib_idx) = resolved_lib else {
-                super::log_stale_library_item("showTrack", track_id);
-                return;
-            };
-            let lead = super::aggregate::destination_of(&self.app, lib_idx).unwrap_or(lib_idx);
-            MusicDestination::emby(lead)
-        } else {
-            if !music_row_known(&self.gui, dest, &MusicRowTarget::Album(album_id.to_owned())) {
-                super::log_stale_library_item("showTrack", track_id);
-                return;
+        let resolved_dest = match dest.service {
+            MusicService::Emby => {
+                let resolved_lib = library_item(&self.app, &self.gui, album_id)
+                    .map(|(lib_idx, _)| lib_idx)
+                    .or_else(|| album_member_library(&self.app, &self.gui, album_id));
+                let Some(lib_idx) = resolved_lib else {
+                    super::log_stale_library_item("showTrack", track_id);
+                    return;
+                };
+                let lead = super::aggregate::destination_of(&self.app, lib_idx).unwrap_or(lib_idx);
+                MusicDestination::emby(lead)
             }
-            dest
+            MusicService::Subsonic | MusicService::Filesystem => {
+                if !music_row_known(
+                    &self.app,
+                    &self.gui,
+                    dest,
+                    &MusicRowTarget::Album(album_id.to_owned()),
+                ) {
+                    super::log_stale_library_item("showTrack", track_id);
+                    return;
+                }
+                dest
+            }
         };
         pick_music_track(
             &mut self.app,
@@ -177,7 +194,7 @@ impl GuiCore {
             .or_default()
             .set(pick);
         let album_ids = super::projection::artist_page_album_ids(&self.app, &self.gui, dest);
-        load_music_album_tracks(&mut self.app, dest, album_ids);
+        load_music_album_tracks(&mut self.app, &self.gui, dest, album_ids);
         self.app.stamp_navigation();
     }
 
@@ -546,12 +563,17 @@ fn album_member_library(app: &App, gui: &GuiClientState, album_id: &str) -> Opti
 /// its menu, play, and enqueue change nothing. An artist row names every album
 /// it groups, so the store settling it on one of them is enough.
 pub(in crate::gui_core::gui_library) fn music_row_known(
+    app: &App,
     gui: &GuiClientState,
     dest: MusicDestination,
     target: &MusicRowTarget,
 ) -> bool {
     let album_ids = target.album_ids();
-    stored_albums(gui, dest).any(|album| album_ids.iter().any(|id| *id == album.id))
+    super::aggregate::music_members(app, dest)
+        .into_iter()
+        .any(|member| {
+            stored_albums(gui, member).any(|album| album_ids.contains(&album.id.as_str()))
+        })
 }
 
 /// The Audiobookshelf menu target a Library row's id names, or `None`

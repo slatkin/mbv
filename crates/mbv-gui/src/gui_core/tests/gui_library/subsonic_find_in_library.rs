@@ -11,6 +11,7 @@ use super::*;
 use crate::bridge::frame::hero::GuiHeroBodyFrame;
 use crate::bridge::frame::library::GuiLibrarySection;
 use crate::bridge::frame::list::GuiRowKey;
+use mbv_music_model::{MusicLibraryRef, MusicService};
 use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient};
 use mbv_ui_model::context_menu::ContextAction;
 
@@ -61,7 +62,10 @@ fn app_with_subsonic_folders(http: &MockHttp, folders: &[&str]) -> App {
         subsonic_client(http),
     );
     for id in folders {
-        app.set_library_music_album_only(id);
+        app.set_library_music_album_only(&MusicLibraryRef {
+            service: MusicService::Subsonic,
+            library_id: (*id).to_string(),
+        });
     }
     app
 }

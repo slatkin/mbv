@@ -14,8 +14,7 @@ use crate::app::dispatch::library::search::global::{
 };
 use crate::app::music::music_key;
 use crate::app::tests::make_app_stub;
-use mbv_music_model::MusicAlbum;
-use mbv_queue::ServiceKind;
+use mbv_music_model::{MusicAlbum, MusicService};
 use mbv_subsonic::{
     IndexChild, MusicFolder, Search2Album, Search2Artist, Search2Song, SearchResult2, SubsonicError,
 };
@@ -369,7 +368,7 @@ fn cached_subsonic_artists_stay_in_the_folder_that_listed_them() {
         ("al-orphan", "Orphan Artist"),
     ] {
         app.album_artist_cache
-            .insert(music_key(ServiceKind::Subsonic, album_id), artist.into());
+            .insert(music_key(MusicService::Subsonic, album_id), artist.into());
     }
 
     let folders = app.subsonic_search_folders();

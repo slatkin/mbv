@@ -22,6 +22,7 @@ use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
 use mbv_client_core::state::events::LibraryFindTarget;
+use mbv_music_model::MusicService;
 use mbv_queue::ServiceKind;
 use mbv_ui_model::tab_selection::TabSelection;
 
@@ -197,13 +198,17 @@ fn resolve_destination(
                 lib_idx: *lib_idx,
             };
             let dest = super::aggregate::music_destination_of(app, member);
-            if *service == ServiceKind::Emby && !app.is_grouped_music_library(dest.lib_idx) {
+            let ungrouped_emby = match *service {
+                MusicService::Emby => !app.is_grouped_music_library(dest.lib_idx),
+                MusicService::Subsonic | MusicService::Filesystem => false,
+            };
+            if ungrouped_emby {
                 let kind = super::launch::destinations::emby_destination_kind(app, dest.lib_idx);
                 let pos = TabSelection::library(ServiceKind::Emby, dest.lib_idx)
                     .to_position_with_counts(&sections, tail);
                 return Some((pos, kind));
             }
-            let pos = TabSelection::library(dest.service, dest.lib_idx)
+            let pos = TabSelection::library(dest.service.kind(), dest.lib_idx)
                 .to_position_with_counts(&sections, tail);
             Some((pos, GuiDestinationKind::Music { dest }))
         }

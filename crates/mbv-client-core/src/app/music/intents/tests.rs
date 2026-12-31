@@ -12,7 +12,7 @@ use crate::app::{App, LibraryTab, stub_app_with_queue_and_cmd_rx};
 use mbv_ctrl::CtrlCmd;
 use mbv_emby_model::EmbyItem;
 use mbv_emby_model::test_support::make_item;
-use mbv_music_model::MusicLibraryRef;
+use mbv_music_model::{MusicLibraryRef, MusicService};
 use mbv_net::mock_http::MockHttp;
 use mbv_queue::ServiceKind;
 use mbv_ui_model::tab_selection::TabSelection;
@@ -81,7 +81,7 @@ fn music_app(http: &MockHttp) -> (App, std::sync::mpsc::Receiver<CtrlCmd>) {
 /// The library ref of one of the two Music tabs.
 fn music_ref(library_id: &str) -> MusicLibraryRef {
     MusicLibraryRef {
-        service: ServiceKind::Emby,
+        service: MusicService::Emby,
         library_id: library_id.into(),
     }
 }
@@ -196,39 +196,59 @@ fn connected_endpoints() -> Vec<String> {
     CONNECTED_ENDPOINTS.lock().unwrap().clone()
 }
 
+/// Contract (design D2, D4): an artist-track play starts at the named track's
+/// slot in the page's album sequence.
 #[test]
 fn music_artist_track_play_starts_at_the_targets_slot() {
     let _guard = crate::app::config::TestStateDirGuard::new();
-    let (mut old, old_rx) = music_app(&MockHttp::new());
-    old.play_artist_tracks_in_library(1, artist_tracks(), 1);
-    let old_queued = last_replacement(&old_rx);
+    let (mut app, command_rx) = music_app(&MockHttp::new());
+    app.seed_album_track_items_for_test(ALBUM_B, album_b_tracks());
 
-    let (mut new, new_rx) = music_app(&MockHttp::new());
-    let target = MusicTarget::Tracks {
-        tracks: artist_tracks(),
-        start_idx: 1,
-    };
-    new.play_music(&music_ref(MUSIC_B), target, false);
-    let new_queued = last_replacement(&new_rx);
+    app.play_music(
+        &music_ref(MUSIC_B),
+        MusicTarget::ArtistTrack {
+            album_ids: vec![ALBUM_B.into()],
+            track_id: "trk-2".into(),
+        },
+        false,
+    );
 
     assert_eq!(
-        old_queued,
+        last_replacement(&command_rx),
         Some((vec!["trk-1".into(), "trk-2".into()], Some(1)))
     );
-    assert_eq!(new_queued, old_queued);
 }
 
-/// One artist's two tracks in album, disc, and track order, as the caller's
-/// own fetch resolves them.
-fn artist_tracks() -> Vec<EmbyItem> {
-    ["trk-1", "trk-2"]
-        .into_iter()
-        .map(|id| {
-            let mut track = make_item(id, "Audio");
-            track.id = id.into();
-            track
-        })
-        .collect()
+/// Contract (design D2, D4): an artist-track play skips an album the cache does
+/// not hold and still plays; the uncached album adds nothing to the sequence.
+#[test]
+fn an_artist_track_play_skips_an_uncached_album_and_still_plays() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let (mut app, command_rx) = music_app(&MockHttp::new());
+    app.seed_album_track_items_for_test("alb-ill", vec![audio_track("trk-1")]);
+    app.seed_album_track_items_for_test("alb-check", vec![audio_track("trk-4")]);
+
+    app.play_music(
+        &music_ref(MUSIC_B),
+        MusicTarget::ArtistTrack {
+            album_ids: vec!["alb-ill".into(), "alb-paul".into(), "alb-check".into()],
+            track_id: "trk-4".into(),
+        },
+        false,
+    );
+
+    assert_eq!(
+        last_replacement(&command_rx),
+        Some((vec!["trk-1".into(), "trk-4".into()], Some(1)))
+    );
+}
+
+/// A playable Emby audio track with the given id.
+fn audio_track(id: &str) -> EmbyItem {
+    let mut track = make_item(id, "Audio");
+    track.id = id.into();
+    track.media_type = "Audio".into();
+    track
 }
 
 #[test]
@@ -284,4 +304,60 @@ fn a_stale_music_library_ref_plays_nothing() {
         "a stale ref fetches nothing: {:?}",
         http.requests()
     );
+}
+
+/// The album target the track-row intents address: the named track of `ALBUM_B`.
+fn album_track_target(track_id: &str) -> MusicTarget {
+    MusicTarget::AlbumTrack {
+        album_id: ALBUM_B.into(),
+        track_id: track_id.into(),
+    }
+}
+
+/// The two playable cached tracks of `ALBUM_B`, in album order.
+fn album_b_tracks() -> Vec<EmbyItem> {
+    ["trk-1", "trk-2"].into_iter().map(audio_track).collect()
+}
+
+/// Contract (design D2, D8): an Emby album-track play follows the autoload
+/// setting. With autoload on it plays the album from the named track; with it
+/// off it plays the named track alone.
+#[rstest::rstest]
+#[case::autoload_on(true, vec!["trk-1".into(), "trk-2".into()], Some(1))]
+#[case::autoload_off(false, vec!["trk-2".into()], Some(0))]
+fn an_emby_album_track_play_follows_autoload(
+    #[case] autoload: bool,
+    #[case] expected_ids: Vec<String>,
+    #[case] expected_start: Option<usize>,
+) {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let (mut app, command_rx) = music_app(&MockHttp::new());
+    app.config.lock().unwrap().autoload = autoload;
+    app.seed_album_track_items_for_test(ALBUM_B, album_b_tracks());
+
+    app.play_music(&music_ref(MUSIC_B), album_track_target("trk-2"), false);
+
+    assert_eq!(
+        last_replacement(&command_rx),
+        Some((expected_ids, expected_start))
+    );
+}
+
+/// Contract (design D2, D8): an Emby album-track enqueue appends the album from
+/// the named track on, so the tracks before it are not appended.
+#[test]
+fn an_emby_album_track_enqueue_appends_from_the_track() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let (mut app, command_rx) = music_app(&MockHttp::new());
+    app.config.lock().unwrap().autoload = true;
+    app.seed_album_track_items_for_test(ALBUM_B, album_b_tracks());
+
+    app.enqueue_music(
+        &music_ref(MUSIC_B),
+        album_track_target("trk-2"),
+        false,
+        None,
+    );
+
+    assert_eq!(last_append(&command_rx), Some((vec!["trk-2".into()], None)));
 }

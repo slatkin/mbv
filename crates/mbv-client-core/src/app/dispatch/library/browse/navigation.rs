@@ -212,7 +212,7 @@ fn landing_for_target(
             // defined by `music.levels`, NOT the raw `get_ancestors` depth.
             // A walk miss is a configured-path failure (flash), never a
             // silent no-op.
-            let ancestors = if crate::app::dispatch::music::is_implicit_group_levels(levels) {
+            let ancestors = if crate::app::music::shape::is_implicit_group_levels(levels) {
                 // `levels = ["album"]`: the albums are the library's own
                 // children, and the library is the one implicit group.
                 vec![AlbumPathPart {

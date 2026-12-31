@@ -12,7 +12,7 @@ use crate::app::state::app_struct::{LevelFillAction, LevelFillState};
 use crate::app::state::service_runtime::{FilesystemRuntime, FolderStatus};
 use mbv_config::Service;
 use mbv_core::service_runtime::ServiceState;
-use mbv_music_model::{MusicKey, MusicLibraryRef};
+use mbv_music_model::{MusicKey, MusicLibraryRef, MusicService};
 use mbv_queue::ServiceKind;
 use std::path::PathBuf;
 
@@ -147,7 +147,7 @@ fn pr_1174_review_disabled_filesystem_tabs_leave_and_return() {
     let filled = music_level_key(&filesystem_library(), "/music/Filled");
     let loading = music_level_key(&filesystem_library(), "/music/Loading");
     let subsonic = MusicKey {
-        service: ServiceKind::Subsonic,
+        service: MusicService::Subsonic,
         id: "/music/Filled".to_owned(),
     };
     app.album_artist_levels.insert(
@@ -206,7 +206,7 @@ fn pr_1174_review_disabled_filesystem_tabs_leave_and_return() {
 /// The Filesystem library ref the level-fill keys of these tests name.
 fn filesystem_library() -> MusicLibraryRef {
     MusicLibraryRef {
-        service: ServiceKind::Filesystem,
+        service: MusicService::Filesystem,
         library_id: "/music".to_owned(),
     }
 }

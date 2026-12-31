@@ -49,7 +49,7 @@ pub(super) fn search_menu_target(
                 track_id.as_deref(),
             )?;
             Some(GuiLibraryMenuTarget::Music {
-                dest: MusicDestination::subsonic(app.subsonic_folder_index(library_id)?),
+                dest: MusicDestination::subsonic(app.subsonic_folder_index_of(library_id)?),
                 target,
             })
         }

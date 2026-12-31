@@ -2157,13 +2157,18 @@ exists and no destination's main list ever holds the favourites store.
 
 A Grouped Music destination carries a Service-qualified address
 (add-subsonic-service design D3): `MusicDestination { service, lib_idx }`,
-where `service` names the Service that owns the Music library and `lib_idx`
-indexes that Service's own libraries, as the Audiobooks destination's index
-does. Its list id is `music:{service}:{lib_idx}`, so two Services whose
-libraries share an index never share a `ListStates` entry or a collection
-store. Every Music command names the `MusicLibraryRef` and resolves its ids
-only inside that Service's library; a stale `MusicLibraryRef` logs and
-changes nothing. A Subsonic Music destination is one music folder of the
+where `service` is the *Music Service* that owns the Music library and
+`lib_idx` indexes that Music Service's own libraries, as the Audiobooks
+destination's index does. Its list id is `music:{service}:{lib_idx}`, so two
+Services whose libraries share an index never share a `ListStates` entry or a
+collection store. Every Music command names the `MusicLibraryRef` and resolves
+its ids only inside that Music Service's library; a stale `MusicLibraryRef`
+logs and changes nothing. One destination can aggregate two or more music
+folders of one Music Service, and an album then belongs to one member of the
+aggregate. An action on the album, such as play, enqueue, shuffle, show, or the
+row menu, finds the member whose store holds the album and names that member's
+`MusicLibraryRef`, so the action reads and plays the album in the library that
+holds it. A Subsonic Music destination is one music folder of the
 server, or the one aggregate of two or more of them (change
 `add-subsonic-service` design D13). Its shape comes from `[subsonic.music]`'s
 `levels`: `["album"]` makes the folder's children the albums of one implicit

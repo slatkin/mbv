@@ -430,11 +430,15 @@ The selectable artist row of the Music tree, one depth under its open *Collectio
 _Avoid_: artist heading, artist group, artist header, group heading (for the root)
 
 ### Music row
-One Service-neutral Music fact that the shared Music flow reads: a MusicGroup, a MusicAlbum, a MusicArtistRef, or a MusicTrack. `mbv-music-model` owns the row types and the `MusicKey` identity, the Service kind plus the id. Each Service maps its own items to rows at its own edge. The shared grouping, level fill, and play paths read rows only and never a Service's concrete item.
+One Service-neutral Music fact that the shared Music flow reads: a MusicGroup, a MusicAlbum, a MusicArtistRef, or a MusicTrack. `mbv-music-model` owns the row types and the `MusicKey` identity, the Music Service plus the id. Each Music Service maps its own items to rows at its own edge. The shared grouping, level fill, and play paths read rows only and never a Music Service's concrete item.
 _Avoid_: neutral item, shared item, music item, provider row
 
+### Music Service
+A Service that supplies a Music library: Emby, Subsonic, or Filesystem. `MusicService` is the closed enum of those three kinds, and its `kind()` gives the Service kind. The identities of the shared Music flow carry it: `MusicKey` is a Music Service plus an id, and *Music library reference* is a Music Service plus that Music Service's own library id. An id is unique in its Music Service, so equal ids of two Music Services stay distinct. This term is narrower than *Service*: Audiobookshelf, OPDS, Feeds, and Snapcast supply no Music library, and a Music read, fill, or play has no arm for them.
+_Avoid_: music provider, music kind, Service kind (for a Music identity), music source
+
 ### Music library reference
-The identity of one Music library: `MusicLibraryRef`, the Service kind plus that Service's own library id. Every shared Music read, fill, and play command names one, so ids resolve only inside that Service's library. It differs from Tab selection, which names a destination by panel position, and from the Music destination address `MusicDestination { service, lib_idx }`, which pairs the Service with that Service's own library index.
+The identity of one Music library: `MusicLibraryRef`, the Music Service plus that Music Service's own library id. Every shared Music read, fill, and play command names one, so ids resolve only inside that Music Service's library. It differs from Tab selection, which names a destination by panel position, and from the Music destination address `MusicDestination { service, lib_idx }`, which pairs the Music Service with that Music Service's own library index.
 _Avoid_: library ref (bare), library id (bare), music library tab, library index (that is the Music destination address's own index)
 
 ### Inline Search

@@ -15,7 +15,7 @@ use crate::app::state::app_struct::LevelFillState;
 use crate::forms::LAYOUT_ALBUM_ONLY;
 use mbv_config::Service;
 use mbv_core::service_runtime::ServiceState;
-use mbv_music_model::MusicLibraryRef;
+use mbv_music_model::{MusicLibraryRef, MusicService};
 use mbv_queue::ServiceKind;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -168,10 +168,10 @@ fn removing_a_folder_drops_the_music_state_it_held() {
     let mut app = app_with_folders(&["/music", "/other"], &[true, true]);
     let _signals = record_owner_signals(&mut app);
     let library = MusicLibraryRef {
-        service: ServiceKind::Filesystem,
+        service: MusicService::Filesystem,
         library_id: "/music".to_owned(),
     };
-    app.set_library_music_album_only("/music");
+    app.set_library_music_album_only(&library);
     app.album_artist_levels.insert(
         music_level_key(&library, "/music"),
         LevelFillState::Loading { orphan_risk: false },
@@ -199,7 +199,7 @@ fn a_layout_pick_drops_the_rows_and_fills_of_the_old_shape() {
     let _guard = TestStateDirGuard::new();
     let mut app = app_with_folders(&["/music"], &[true]);
     let library = MusicLibraryRef {
-        service: ServiceKind::Filesystem,
+        service: MusicService::Filesystem,
         library_id: "/music".to_owned(),
     };
     app.filesystem_music
@@ -299,10 +299,10 @@ fn a_filesystem_refresh_requests_the_fill_of_the_level_it_shows_again() {
     app.start_filesystem_folder_read();
     app.drain_startup_workers();
     let library = MusicLibraryRef {
-        service: ServiceKind::Filesystem,
+        service: MusicService::Filesystem,
         library_id: "/music".to_owned(),
     };
-    app.set_library_music_album_only("/music");
+    app.set_library_music_album_only(&library);
     app.tab = TabSelection::library(ServiceKind::Filesystem, 0);
     app.album_artist_levels.insert(
         music_level_key(&library, "/music"),
@@ -331,7 +331,10 @@ fn a_filesystem_refresh_drops_the_image_entry_of_a_shown_cover() {
     let mut app = app_with_folders(&["/music"], &[true]);
     app.start_filesystem_folder_read();
     app.drain_startup_workers();
-    app.set_library_music_album_only("/music");
+    app.set_library_music_album_only(&MusicLibraryRef {
+        service: MusicService::Filesystem,
+        library_id: "/music".to_owned(),
+    });
     app.tab = TabSelection::library(ServiceKind::Filesystem, 0);
     let cover = "/music/Album/cover.jpg";
     let key = mbv_images::filesystem_cover_cache_key(cover, mbv_images::FILESYSTEM_ROW_COVER_SIZE);

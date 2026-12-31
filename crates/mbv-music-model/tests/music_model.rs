@@ -1,22 +1,21 @@
-use mbv_music_model::{MusicKey, majority_artist};
-use mbv_queue::ServiceKind;
+use mbv_music_model::{MusicKey, MusicService, majority_artist};
 use rstest::rstest;
 use std::collections::HashSet;
 
 #[test]
 fn music_keys_with_equal_ids_and_different_services_hash_apart() {
     let emby = MusicKey {
-        service: ServiceKind::Emby,
+        service: MusicService::Emby,
         id: "same-id".to_string(),
     };
-    let audiobookshelf = MusicKey {
-        service: ServiceKind::Audiobookshelf,
+    let subsonic = MusicKey {
+        service: MusicService::Subsonic,
         id: "same-id".to_string(),
     };
-    assert_ne!(emby, audiobookshelf);
+    assert_ne!(emby, subsonic);
     let mut set = HashSet::new();
     set.insert(emby);
-    set.insert(audiobookshelf);
+    set.insert(subsonic);
     assert_eq!(set.len(), 2);
 }
 

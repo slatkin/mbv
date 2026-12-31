@@ -6,12 +6,10 @@
 //! library a row plays inside.
 
 use mbv_client_core::MusicTarget;
-use mbv_emby_model::EmbyItem;
-use mbv_music_model::{MusicKey, MusicLibraryRef};
-use mbv_queue::ServiceKind;
-use mbv_ui_model::ui_util::{is_playable, sort_audio_tracks};
+use mbv_music_model::{MusicLibraryRef, MusicService};
 
 use super::super::music::MusicRowTarget;
+use super::super::projection::album_key;
 use super::super::tabs::MusicDestination;
 use super::super::{aggregate, log_ignored_library_command};
 use super::stored_albums;
@@ -92,10 +90,7 @@ pub(in crate::gui_core::gui_library) fn play_music_row(
     let Some(library) = music_library(app, dest, "play") else {
         return;
     };
-    let Some(target) = intent_target(app, dest, target, "play") else {
-        return;
-    };
-    app.play_music(&library, target, shuffle);
+    app.play_music(&library, intent_target(target), shuffle);
 }
 
 /// Add the Music row `target` of `dest` to the queue (add-subsonic-service
@@ -113,10 +108,7 @@ pub(in crate::gui_core::gui_library) fn enqueue_music_row(
     let Some(library) = music_library(app, dest, "addToQueue") else {
         return;
     };
-    let Some(target) = intent_target(app, dest, target, "addToQueue") else {
-        return;
-    };
-    app.enqueue_music(&library, target, false, before);
+    app.enqueue_music(&library, intent_target(target), false, before);
 }
 
 /// The destination a Music row plays inside (add-subsonic-service design D3;
@@ -143,9 +135,10 @@ fn artist_destination(
     dest: MusicDestination,
     album_ids: &[String],
 ) -> MusicDestination {
+    let members = aggregate::music_members(app, dest);
     album_ids
         .iter()
-        .find_map(|album_id| stored_album_destination(app, gui, dest, album_id))
+        .find_map(|album_id| member_holding_album(gui, &members, album_id))
         .unwrap_or(dest)
 }
 
@@ -155,37 +148,52 @@ fn artist_destination(
 /// loads, one per album. A destination that names no library starts nothing.
 pub(in crate::gui_core::gui_library) fn load_music_album_tracks(
     app: &mut App,
+    gui: &GuiClientState,
     dest: MusicDestination,
     album_ids: Vec<String>,
 ) {
     match dest.service {
-        ServiceKind::Emby => app.request_albums_tracks(album_ids),
-        ServiceKind::Subsonic | ServiceKind::Filesystem => {
-            let Some(library) = dest.library_ref(app) else {
-                return;
-            };
+        MusicService::Emby => app.request_albums_tracks(album_ids),
+        MusicService::Subsonic | MusicService::Filesystem => {
+            let members = aggregate::music_members(app, dest);
             for album_id in album_ids {
+                let member = member_holding_album(gui, &members, &album_id).unwrap_or(dest);
+                let Some(library) = member.library_ref(app) else {
+                    continue;
+                };
                 app.music_fetch_album_tracks(&library, &album_id);
             }
         }
-        // The Audiobookshelf Service holds no Music album to load.
-        ServiceKind::Audiobookshelf => {}
     }
 }
 
 /// The member library whose album store holds `album_id`, as the destination
-/// the row's play or add routes through (`aggregate-libraries` design D7): the
-/// store keys every album under its own member, so the album's entry names the
-/// library. `None` when no member of `dest` holds the album.
-fn stored_album_destination(
+/// the row's play, add, or load routes through (`aggregate-libraries` design
+/// D7; `close-music-model-seam` design D5): the store keys every album under
+/// its own member, so the album's entry names the library. The walk covers the
+/// destination's own Service's members. `None` when no member of `dest` holds
+/// the album.
+pub(in crate::gui_core::gui_library) fn stored_album_destination(
     app: &App,
     gui: &GuiClientState,
     dest: MusicDestination,
     album_id: &str,
 ) -> Option<MusicDestination> {
-    aggregate::members(app, dest.lib_idx)
+    member_holding_album(gui, &aggregate::music_members(app, dest), album_id)
+}
+
+/// The first of `members` whose album store holds `album_id`, in the member
+/// order `aggregate::music_members` gives (`close-music-model-seam` design D5).
+/// Callers build the member list once and look each album up in it, so the
+/// walk over the Service's catalog runs once per call site, not once per album.
+pub(in crate::gui_core::gui_library) fn member_holding_album(
+    gui: &GuiClientState,
+    members: &[MusicDestination],
+    album_id: &str,
+) -> Option<MusicDestination> {
+    members
         .iter()
-        .map(|&lib_idx| dest.with_library_index(lib_idx))
+        .copied()
         .find(|member| stored_albums(gui, *member).any(|album| album.id == album_id))
 }
 
@@ -211,68 +219,55 @@ fn music_library(
 }
 
 /// The seam target a Music row names (add-subsonic-service design D12): an
-/// album by its id, the artist row's albums in their order, or the track
-/// sequence the row plays. A track of an Emby destination resolves through the
-/// album's cached playable tracklist — the whole album from the track on when
-/// the library playback policy's autoload rule is on, and the one track
-/// otherwise — and a track of a Subsonic destination names its album and start
-/// track, because its queue items are built from the album's folder listing
-/// rather than from a cached `EmbyItem` list. A track whose album the cache
-/// does not hold logs and answers nothing.
-fn intent_target(
-    app: &App,
-    dest: MusicDestination,
-    target: &MusicRowTarget,
-    command: &'static str,
-) -> Option<MusicTarget> {
+/// album by its id, the artist row's albums in their order, or the album and
+/// track a track row names. The Music seam resolves the track's sequence for
+/// the row's Service (gui-music-artist-page design D2).
+fn intent_target(target: &MusicRowTarget) -> MusicTarget {
     match target {
-        MusicRowTarget::Album(album_id) => Some(MusicTarget::Albums(vec![album_id.clone()])),
+        MusicRowTarget::Album(album_id) => MusicTarget::Albums(vec![album_id.clone()]),
         // An artist row fans out over its albums, as the artist page's own
         // Play, Shuffle, and Enqueue do (gui-music-artist-page design D2).
-        MusicRowTarget::Artist(album_ids) => Some(MusicTarget::Albums(album_ids.clone())),
-        // A folder Service's track row plays its album from the named track
-        // (design D12), so no cached tracklist is needed: the album folder's
-        // own read names the sequence.
-        MusicRowTarget::Track { album_id, track_id }
-            if matches!(
-                dest.service,
-                ServiceKind::Subsonic | ServiceKind::Filesystem
-            ) =>
-        {
-            Some(MusicTarget::AlbumTrack {
-                album_id: album_id.clone(),
-                track_id: track_id.clone(),
-            })
-        }
-        MusicRowTarget::Track { album_id, track_id } => {
-            let Some((tracks, start_idx)) = app.resolve_playable_album_tracks(album_id, track_id)
-            else {
-                log_ignored_library_command(
-                    command,
-                    format_args!("the album {album_id} holds no cached playable tracklist"),
-                );
-                return None;
-            };
-            if app.autoload_enabled() {
-                return Some(MusicTarget::Tracks { tracks, start_idx });
-            }
-            let track = tracks.into_iter().nth(start_idx)?;
-            Some(MusicTarget::Tracks {
-                tracks: vec![track],
-                start_idx: 0,
-            })
+        MusicRowTarget::Artist(album_ids) => MusicTarget::Albums(album_ids.clone()),
+        MusicRowTarget::Track { album_id, track_id } => MusicTarget::AlbumTrack {
+            album_id: album_id.clone(),
+            track_id: track_id.clone(),
+        },
+    }
+}
+
+/// The destination an artist page's track plays inside (PR #1176 review): for a
+/// folder Service, the member holding the album whose cached listing holds the
+/// track, so a page whose albums span members routes the track to its own
+/// album's member. An Emby page, or a page whose listings hold no such track,
+/// keeps `artist_destination`.
+fn artist_track_destination(
+    app: &App,
+    gui: &GuiClientState,
+    dest: MusicDestination,
+    album_ids: &[String],
+    track_id: &str,
+) -> MusicDestination {
+    match dest.service {
+        MusicService::Emby => artist_destination(app, gui, dest, album_ids),
+        MusicService::Subsonic | MusicService::Filesystem => {
+            let members = aggregate::music_members(app, dest);
+            album_ids
+                .iter()
+                .find(|album_id| {
+                    app.music_album_tracks(&album_key(dest, album_id))
+                        .iter()
+                        .any(|track| track.id == track_id)
+                })
+                .and_then(|album_id| member_holding_album(gui, &members, album_id))
+                .unwrap_or_else(|| artist_destination(app, gui, dest, album_ids))
         }
     }
 }
 
-/// Play the artist page's track `track_id` (gui-music-artist-page design
-/// D4): the sequence is each album's cached playable tracks in `album_ids`
-/// order, every album sorted in disc and track order, concatenated, and
-/// playback starts at the track through the shared artist-tracks play path,
-/// inside the first album's own member library. An album the cache does not
-/// hold yet adds nothing to the sequence — its miss logs and the
-/// concatenation continues; only a `track_id` the sequence does not hold logs
-/// and plays nothing.
+/// Play the artist page's track `track_id` (gui-music-artist-page design D2,
+/// D4): the page's albums in the shown order and the track the play starts at.
+/// The Music seam resolves the sequence for the library's Service, inside the
+/// member library of the album the track belongs to.
 pub(in crate::gui_core::gui_library) fn play_artist_track(
     app: &mut App,
     gui: &GuiClientState,
@@ -280,78 +275,14 @@ pub(in crate::gui_core::gui_library) fn play_artist_track(
     album_ids: &[String],
     track_id: &str,
 ) {
-    let dest = artist_destination(app, gui, dest, album_ids);
+    let dest = artist_track_destination(app, gui, dest, album_ids, track_id);
     let Some(library) = music_library(app, dest, "playArtistTrack") else {
         return;
     };
-    // A folder Service's track plays its album from that track (change
-    // `add-subsonic-service` design D12): the listing that holds the track
-    // names the album, and the Service builds the sequence from the album's
-    // own folder listing.
-    if matches!(
-        library.service,
-        ServiceKind::Subsonic | ServiceKind::Filesystem
-    ) {
-        play_folder_artist_track(app, &library, album_ids, track_id);
-        return;
-    }
-    let mut tracks: Vec<EmbyItem> = Vec::new();
-    for album_id in album_ids {
-        let Some(cached) = app.album_tracks(album_id) else {
-            log_ignored_library_command(
-                "playArtistTrack",
-                format_args!("the album {album_id} holds no cached tracklist"),
-            );
-            continue;
-        };
-        let mut album_tracks: Vec<EmbyItem> = cached
-            .iter()
-            .filter(|track| is_playable(track))
-            .cloned()
-            .collect();
-        sort_audio_tracks(&mut album_tracks);
-        tracks.extend(album_tracks);
-    }
-    let Some(start_idx) = tracks.iter().position(|track| track.id == track_id) else {
-        log_ignored_library_command(
-            "playArtistTrack",
-            format_args!("the track {track_id} is not in the page's cached tracks"),
-        );
-        return;
-    };
-    app.play_music(&library, MusicTarget::Tracks { tracks, start_idx }, false);
-}
-
-/// Play a folder Service artist page's track (change `add-subsonic-service`
-/// design D12; change `add-filesystem-service` task 8.6): the album whose cached
-/// listing holds `track_id` is the one the play starts in, so the sequence is
-/// that album's tracks in disc and track order from the named track. A track no
-/// listing holds logs and plays nothing.
-fn play_folder_artist_track(
-    app: &mut App,
-    library: &MusicLibraryRef,
-    album_ids: &[String],
-    track_id: &str,
-) {
-    let album_id = album_ids.iter().find(|album_id| {
-        app.music_album_tracks(&MusicKey {
-            service: library.service,
-            id: (*album_id).clone(),
-        })
-        .iter()
-        .any(|track| track.id == track_id)
-    });
-    let Some(album_id) = album_id else {
-        log_ignored_library_command(
-            "playArtistTrack",
-            format_args!("the track {track_id} is not in the page's album listings"),
-        );
-        return;
-    };
     app.play_music(
-        library,
-        MusicTarget::AlbumTrack {
-            album_id: album_id.clone(),
+        &library,
+        MusicTarget::ArtistTrack {
+            album_ids: album_ids.to_vec(),
             track_id: track_id.to_string(),
         },
         false,

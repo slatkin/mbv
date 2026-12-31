@@ -15,11 +15,12 @@ use crate::app::dispatch::library::shuffle_folder::album_track_items;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::queue::QueueOpEdit;
 use mbv_emby_model::EmbyItem;
-use mbv_music_model::{MusicAlbum, MusicLibraryRef};
-use mbv_queue::{QueueItem, ServiceKind};
+use mbv_music_model::{MusicAlbum, MusicLibraryRef, MusicService};
+use mbv_queue::QueueItem;
 use rand::seq::SliceRandom;
 
 use super::fetch::subsonic_album_listing;
+use super::music_key;
 
 /// The one toast a Subsonic play or enqueue shows for an Owner that cannot hold
 /// its items (spec `ctrl-protocol`, scenario *Client attached to an Owner
@@ -27,56 +28,53 @@ use super::fetch::subsonic_album_listing;
 const SUBSONIC_OWNER_UNAVAILABLE: &str = "This Player owner cannot play Subsonic items";
 
 /// What a Music play or enqueue addresses inside one library (design D12):
-/// albums by their own ids, one album from a named track, or a track sequence
-/// the caller already resolved.
+/// albums by their own ids, one album from a named track, or one track of an
+/// artist page with the page's albums.
 #[derive(Clone, Debug, PartialEq)]
 pub enum MusicTarget {
     /// The albums of the target, in the caller's order, each by the bare
     /// album id its own Service uses.
     Albums(Vec<String>),
     /// One album, played from its `track_id`: the album's whole sequence in
-    /// disc and track order, starting at that track. A Subsonic track row
-    /// names one, because its items are built from the album's folder listing
-    /// rather than from a cached `EmbyItem` list (design D12).
+    /// disc and track order, starting at that track. A folder Service's track
+    /// row names one, because its items are built from the album's folder
+    /// listing (design D12).
     AlbumTrack {
         /// The album's bare Service id.
         album_id: String,
         /// The track the play starts at, by its bare Service id.
         track_id: String,
     },
-    /// A resolved track sequence in its queue order, and the index the play
-    /// starts at. An enqueue appends the tracks from that index on.
-    Tracks {
-        tracks: Vec<EmbyItem>,
-        start_idx: usize,
+    /// One track row of an artist page: the page's albums in the shown order,
+    /// and the track the play starts at. Each Service resolves the album the
+    /// track belongs to (design D2).
+    ArtistTrack {
+        /// The page's albums by their bare Service ids, in the shown order.
+        album_ids: Vec<String>,
+        /// The track the play starts at, by its bare Service id.
+        track_id: String,
     },
 }
 
 impl App {
     /// Play `target` in `library` (design D12). `shuffle` reorders an album
-    /// fan-out, exactly as the album play the GUI's artist Shuffle runs. A
-    /// `Tracks` target plays in the caller's order from its own start slot —
-    /// the artist shuffle walks albums instead — so the flag never reorders
-    /// it, and an `AlbumTrack` target plays its album from the named track in
-    /// the same album order.
+    /// fan-out, exactly as the album play the GUI's artist Shuffle runs. An
+    /// `AlbumTrack` or `ArtistTrack` target plays its sequence from the named
+    /// track in album order, so the flag never reorders it.
     pub fn play_music(&mut self, library: &MusicLibraryRef, target: MusicTarget, shuffle: bool) {
         match library.service {
-            ServiceKind::Emby => self.play_emby_music(library, target, shuffle),
-            // Audiobookshelf holds books and podcasts and never a Music
-            // library, so it has no Music to play. A Filesystem album plays
-            // through its folder read and this machine's own origin, and that
-            // read runs off the core thread.
-            ServiceKind::Audiobookshelf => {}
-            ServiceKind::Filesystem => self.play_filesystem_music(library, &target, shuffle),
-            ServiceKind::Subsonic => self.play_subsonic_music(library, &target, shuffle),
+            MusicService::Emby => self.play_emby_music(library, target, shuffle),
+            // A Filesystem album plays through its folder read and this
+            // machine's own origin, and that read runs off the core thread.
+            MusicService::Filesystem => self.play_filesystem_music(library, &target, shuffle),
+            MusicService::Subsonic => self.play_subsonic_music(library, &target, shuffle),
         }
     }
 
     /// Append `target` to the viewed queue (design D12). An append starts
-    /// nothing, so `shuffle` only reorders the block it adds. A `Tracks`
-    /// target appends from its start slot to the end, the rule the autoload
-    /// block already runs, and an `AlbumTrack` target appends its album from
-    /// the named track on. `before` is the owner slot the block enters ahead of
+    /// nothing, so `shuffle` only reorders the block it adds. An `AlbumTrack`
+    /// or `ArtistTrack` target appends its sequence from the named track on.
+    /// `before` is the owner slot the block enters ahead of
     /// (`None` at the tail, `gui-native-drag-and-drop` design D12), and both
     /// Service arms take it: one resolution and one anchor for an album row, a
     /// track row, the artist page, and the Hero's Enqueue.
@@ -88,15 +86,15 @@ impl App {
         before: Option<u64>,
     ) {
         match library.service {
-            ServiceKind::Emby => self.enqueue_emby_music(library, target, shuffle, before),
-            // Audiobookshelf holds no Music library, so it has nothing to
-            // append. A Filesystem block appends through the same folder read
-            // and origin its play uses.
-            ServiceKind::Audiobookshelf => {}
-            ServiceKind::Filesystem => {
+            MusicService::Emby => self.enqueue_emby_music(library, target, shuffle, before),
+            // A Filesystem block appends through the same folder read and
+            // origin its play uses.
+            MusicService::Filesystem => {
                 self.enqueue_filesystem_music(library, &target, shuffle, before);
             }
-            ServiceKind::Subsonic => self.enqueue_subsonic_music(library, &target, shuffle, before),
+            MusicService::Subsonic => {
+                self.enqueue_subsonic_music(library, &target, shuffle, before);
+            }
         }
     }
 
@@ -117,19 +115,70 @@ impl App {
             MusicTarget::Albums(album_ids) => {
                 self.play_music_albums_routed(&album_ids, shuffle, PlayOrigin::Library(lib_idx));
             }
-            MusicTarget::Tracks { tracks, start_idx } => {
+            track @ (MusicTarget::AlbumTrack { .. } | MusicTarget::ArtistTrack { .. }) => {
+                let Some((tracks, start_idx)) = self.emby_track_sequence(&track) else {
+                    return;
+                };
                 self.play_artist_tracks_routed(tracks, start_idx, PlayOrigin::Library(lib_idx));
             }
-            // An Emby track row resolves its own playable sequence from the
-            // album's cached tracklist (`gui_core::gui_library::item_actions`),
-            // so its Service never builds this target.
-            MusicTarget::AlbumTrack { album_id, .. } => tracing::info!(
-                name: "music.play.album_track.unsupported",
-                target: "music",
-                library_id = %library.library_id,
-                album_id = %album_id,
-                "an Emby track row plays its resolved sequence, so the album-track target is not played"
-            ),
+        }
+    }
+
+    /// The Emby sequence an `AlbumTrack` or `ArtistTrack` target names, and the
+    /// index it starts at (design D2). An `AlbumTrack` plays its album from the
+    /// named track when autoload is on, and the named track alone when it is
+    /// off. An `ArtistTrack` plays the cached tracks of each album in the given
+    /// order from the named track; an album with no cached tracks is logged and
+    /// skipped. Answers `None`, and logs, when the named track is not held.
+    fn emby_track_sequence(&self, target: &MusicTarget) -> Option<(Vec<EmbyItem>, usize)> {
+        match target {
+            MusicTarget::AlbumTrack { album_id, track_id } => {
+                let Some((tracks, start_idx)) =
+                    self.resolve_playable_album_tracks(album_id, track_id)
+                else {
+                    log_missing_emby_track(track_id);
+                    return None;
+                };
+                if self.autoload_enabled() {
+                    Some((tracks, start_idx))
+                } else {
+                    tracks
+                        .into_iter()
+                        .nth(start_idx)
+                        .map(|track| (vec![track], 0))
+                }
+            }
+            MusicTarget::ArtistTrack {
+                album_ids,
+                track_id,
+            } => {
+                let mut items = Vec::new();
+                let mut start_idx = None;
+                for album_id in album_ids {
+                    let Some(tracks) = self.playable_album_tracks(album_id) else {
+                        tracing::info!(
+                            name: "music.artist_track.uncached_album",
+                            target: "music",
+                            album_id = %album_id,
+                            "the album holds no cached tracklist, so it is skipped"
+                        );
+                        continue;
+                    };
+                    if start_idx.is_none() {
+                        start_idx = tracks
+                            .iter()
+                            .position(|track| track.id == *track_id)
+                            .map(|offset| items.len() + offset);
+                    }
+                    items.extend(tracks);
+                }
+                let Some(start_idx) = start_idx else {
+                    log_missing_emby_track(track_id);
+                    return None;
+                };
+                Some((items, start_idx))
+            }
+            MusicTarget::Albums(_) => None,
         }
     }
 
@@ -156,19 +205,13 @@ impl App {
             MusicTarget::Albums(album_ids) => {
                 self.enqueue_emby_albums(lib_idx, &album_ids, shuffle, before);
             }
-            MusicTarget::Tracks { tracks, start_idx } => {
+            track @ (MusicTarget::AlbumTrack { .. } | MusicTarget::ArtistTrack { .. }) => {
+                let Some((tracks, start_idx)) = self.emby_track_sequence(&track) else {
+                    return;
+                };
                 let block = tracks.into_iter().skip(start_idx).collect();
                 self.enqueue_lib_items(lib_idx, in_queue_order(block, shuffle), before);
             }
-            // An Emby track row appends its resolved sequence, so its Service
-            // never builds this target.
-            MusicTarget::AlbumTrack { album_id, .. } => tracing::info!(
-                name: "music.enqueue.album_track.unsupported",
-                target: "music",
-                library_id = %library.library_id,
-                album_id = %album_id,
-                "an Emby track row appends its resolved sequence, so the album-track target is not enqueued"
-            ),
         }
     }
 
@@ -238,8 +281,14 @@ impl App {
         };
         // A target that names a track plays its album in album order from that
         // track, so the shuffle flag never reorders it (design D12).
-        let names_track = matches!(target, MusicTarget::AlbumTrack { .. });
-        let folder_name = self.subsonic_folder_name(folder_idx);
+        let names_track = matches!(
+            target,
+            MusicTarget::AlbumTrack { .. } | MusicTarget::ArtistTrack { .. }
+        );
+        let folder_name = self
+            .subsonic_music_folder_name(folder_idx)
+            .unwrap_or_default()
+            .to_owned();
         if self.play_music_block(items, start_idx, names_track, shuffle, &folder_name) {
             self.advance_user_play_epoch();
         }
@@ -274,7 +323,10 @@ impl App {
         };
         // An append starts nothing, so a target that names a track appends its
         // album from that track on, as the Emby track block does (design D12).
-        let folder_name = self.subsonic_folder_name(folder_idx);
+        let folder_name = self
+            .subsonic_music_folder_name(folder_idx)
+            .unwrap_or_default()
+            .to_owned();
         self.enqueue_music_block(items, start_idx, shuffle, before, &folder_name);
     }
 
@@ -371,9 +423,7 @@ impl App {
     /// (design D12). Each album's tracks come from the listing the views
     /// cache, or from the album's own folder listing when the cache holds
     /// none; a listing that fails reports its album and answers `None`. A
-    /// target that names one track plays its album from that track, and a
-    /// `Tracks` target is Emby-typed, so a Subsonic library resolves its own
-    /// sequences from album ids.
+    /// target that names one track plays its album from that track.
     fn subsonic_music_items(
         &mut self,
         library: &MusicLibraryRef,
@@ -384,14 +434,23 @@ impl App {
             MusicTarget::AlbumTrack { album_id, track_id } => {
                 (vec![album_id.clone()], Some(track_id.as_str()))
             }
-            MusicTarget::Tracks { .. } => {
-                tracing::info!(
-                    name: "music.target.unsupported",
-                    target: "music",
-                    library_id = %library.library_id,
-                    "a Subsonic Music target resolves its own track sequence, so the track list is not played"
-                );
-                return None;
+            MusicTarget::ArtistTrack {
+                album_ids,
+                track_id,
+            } => {
+                let Some(album_id) =
+                    self.music_album_holding_track(MusicService::Subsonic, album_ids, track_id)
+                else {
+                    tracing::info!(
+                        name: "music.subsonic_artist_track.missing",
+                        target: "music",
+                        library_id = %library.library_id,
+                        track_id,
+                        "no cached album listing holds the named track, so nothing is played"
+                    );
+                    return None;
+                };
+                (vec![album_id], Some(track_id.as_str()))
             }
         };
         let mut items = Vec::new();
@@ -420,6 +479,25 @@ impl App {
             }
         }
         Some((items, start_idx))
+    }
+
+    /// The first of `album_ids` whose cached listing holds `track_id` (design
+    /// D2): the album an artist page's track row belongs to. Both folder
+    /// Services read the listing through the neutral read.
+    fn music_album_holding_track(
+        &self,
+        service: MusicService,
+        album_ids: &[String],
+        track_id: &str,
+    ) -> Option<String> {
+        album_ids
+            .iter()
+            .find(|album_id| {
+                self.music_album_tracks(&music_key(service, album_id))
+                    .iter()
+                    .any(|track| track.id == track_id)
+            })
+            .cloned()
     }
 
     /// One Subsonic album's tracks, from the listing the views cache, or from
@@ -481,16 +559,16 @@ impl App {
             },
         )
     }
+}
 
-    /// The name `getMusicFolders` listed for the folder at `folder_idx`: the
-    /// name the library route table is read with (design D12).
-    fn subsonic_folder_name(&self, folder_idx: usize) -> String {
-        self.subsonic_runtime
-            .folders
-            .get(folder_idx)
-            .and_then(|folder| folder.name.clone())
-            .unwrap_or_default()
-    }
+/// Log that an Emby track target names a track no cached tracklist holds.
+fn log_missing_emby_track(track_id: &str) {
+    tracing::info!(
+        name: "music.emby_track.missing",
+        target: "music",
+        track_id,
+        "the cached tracklists do not hold the named track, so nothing is played"
+    );
 }
 
 /// The block in the order the queue takes it: shuffled when the caller asked

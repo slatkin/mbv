@@ -21,7 +21,7 @@ use std::collections::HashSet;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
-use mbv_queue::ServiceKind;
+use mbv_music_model::MusicService;
 
 use super::GuiDestinationKind;
 use super::store::GuiGroupAlbums;
@@ -211,13 +211,10 @@ impl GuiDestinationLoads for MusicLoads {
     /// members' album fetches start on later passes, one at a time.
     fn ensure_root(&self, app: &mut App, _gui: &mut GuiClientState) -> GuiStepOutcome {
         match self.dest.service {
-            ServiceKind::Emby => emby_music_root(app, self.dest),
+            MusicService::Emby => emby_music_root(app, self.dest),
             // A Subsonic Music folder and a Filesystem folder both name their
             // own groups with a folder read, so both take the same root step.
-            ServiceKind::Subsonic | ServiceKind::Filesystem => folder_music_root(app, self.dest),
-            // The Audiobookshelf Service holds books and podcasts and never a
-            // Music library, so its root has no Music work.
-            ServiceKind::Audiobookshelf => GuiStepOutcome::Continue,
+            MusicService::Subsonic | MusicService::Filesystem => folder_music_root(app, self.dest),
         }
     }
 
@@ -268,7 +265,7 @@ impl GuiDestinationLoads for MusicLoads {
         if album_ids.is_empty() {
             return;
         }
-        super::item_actions::load_music_album_tracks(app, self.dest, album_ids);
+        super::item_actions::load_music_album_tracks(app, gui, self.dest, album_ids);
     }
 }
 
@@ -285,11 +282,14 @@ fn emby_music_root(app: &mut App, dest: MusicDestination) -> GuiStepOutcome {
     }
     let sources = super::projection::music_source_keys(app, dest);
     let mut opened = false;
-    for (member, member_id) in sources {
+    for (member, _) in sources {
         let Some(member_idx) = member.emby_library_index() else {
             continue;
         };
-        app.set_library_music_album_only(&member_id);
+        let Some(member_library) = member.library_ref(app) else {
+            continue;
+        };
+        app.set_library_music_album_only(&member_library);
         if app.emby_library_level(member_idx).is_none() {
             app.activate_library_position(member_idx);
             opened = true;
@@ -317,7 +317,7 @@ fn folder_music_root(app: &mut App, dest: MusicDestination) -> GuiStepOutcome {
     if let Some(members) = super::aggregate::music_aggregate_members(app, dest) {
         for member in members {
             if let Some(member_library) = member.library_ref(app) {
-                app.set_library_music_album_only(&member_library.library_id);
+                app.set_library_music_album_only(&member_library);
             }
         }
         return GuiStepOutcome::Continue;

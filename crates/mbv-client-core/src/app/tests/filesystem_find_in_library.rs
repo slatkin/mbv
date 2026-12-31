@@ -6,7 +6,8 @@
 //! active tab and any held landing unchanged.
 
 use super::*;
-use mbv_queue::{FilesystemQueueItem, QueueItem, ServiceKind};
+use mbv_music_model::MusicService;
+use mbv_queue::{FilesystemQueueItem, QueueItem};
 use mbv_ui_model::context_menu::FindInLibraryRequest;
 
 /// The one added folder these tests resolve against.
@@ -61,7 +62,7 @@ fn a_listed_folder_holds_the_landing_its_path_names() {
     assert_eq!(
         app.take_pending_library_find(),
         Some(crate::app::state::events::LibraryFindTarget::Music {
-            service: ServiceKind::Filesystem,
+            service: MusicService::Filesystem,
             lib_idx: 0,
             group_id: Some(format!("{ROOT}/De La Soul")),
             artist_id: None,
@@ -93,7 +94,7 @@ fn an_album_only_folder_names_no_group() {
     assert_eq!(
         app.take_pending_library_find(),
         Some(crate::app::state::events::LibraryFindTarget::Music {
-            service: ServiceKind::Filesystem,
+            service: MusicService::Filesystem,
             lib_idx: 0,
             group_id: None,
             artist_id: None,

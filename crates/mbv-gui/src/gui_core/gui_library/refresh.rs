@@ -20,7 +20,7 @@
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
-use mbv_queue::ServiceKind;
+use mbv_music_model::MusicService;
 
 use super::GuiDestinationKind;
 use super::tabs::MusicDestination;
@@ -65,10 +65,7 @@ impl GuiCore {
             // workers can still be out.
             Some(GuiDestinationKind::Home) => self.app.home_recent_refresh_pending(),
             Some(GuiDestinationKind::Music { dest }) => {
-                if dest.service == ServiceKind::Filesystem
-                    && self.gui.filesystem_view_mode(dest)
-                        == super::filesystem_folders::FilesystemViewMode::Folders
-                {
+                if self.gui.filesystem_folders_shown(dest) {
                     super::filesystem_folders::is_refreshing(&self.app, dest)
                 } else {
                     self.gui
@@ -150,7 +147,7 @@ impl GuiCore {
             GuiDestinationKind::Shows { .. } | GuiDestinationKind::Library { .. }
         ) || matches!(
             kind,
-            GuiDestinationKind::Music { dest } if dest.service == ServiceKind::Emby
+            GuiDestinationKind::Music { dest } if rebuilds_library_catalog(dest.service)
         ) {
             self.app.refresh_library_catalog();
             let Some(resolved) = self.gui_active_destination() else {
@@ -229,9 +226,7 @@ fn refresh_music(
     dest: MusicDestination,
     album_ids: &[String],
 ) {
-    if dest.service == ServiceKind::Filesystem
-        && gui.filesystem_view_mode(dest) == super::filesystem_folders::FilesystemViewMode::Folders
-    {
+    if gui.filesystem_folders_shown(dest) {
         super::filesystem_folders::refresh(app, dest);
         return;
     }
@@ -247,8 +242,13 @@ fn refresh_music(
     if super::aggregate::music_aggregate_members(app, dest).is_none() {
         app.music_refetch_groups(&library);
     }
+    let members = super::aggregate::music_members(app, dest);
     for album_id in album_ids {
-        app.music_refetch_album_tracks(&library, album_id);
+        let member =
+            super::item_actions::member_holding_album(gui, &members, album_id).unwrap_or(dest);
+        if let Some(member_library) = member.library_ref(app) {
+            app.music_refetch_album_tracks(&member_library, album_id);
+        }
     }
 }
 
@@ -354,4 +354,13 @@ fn log_inactive_audiobookshelf(lib_idx: usize) {
         "refresh",
         format_args!("the Audiobookshelf library {lib_idx} is not the active tab"),
     );
+}
+
+/// Whether a Music destination's refresh also rebuilds the Emby library
+/// catalog: only an Emby library names one.
+fn rebuilds_library_catalog(service: MusicService) -> bool {
+    match service {
+        MusicService::Emby => true,
+        MusicService::Subsonic | MusicService::Filesystem => false,
+    }
 }

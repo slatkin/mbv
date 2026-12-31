@@ -4,11 +4,34 @@
 //! has no provider dependency — it depends on `mbv-queue` for `ServiceKind`
 //! only, so `mbv-emby` and `mbv-subsonic` can both map without a cycle.
 
+/// A Service that holds Music. The set is closed: a Service with no Music has
+/// no variant here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum MusicService {
+    Emby,
+    Subsonic,
+    Filesystem,
+}
+
+impl MusicService {
+    /// The queue-level kind of this Service.
+    #[must_use]
+    pub const fn kind(self) -> mbv_queue::ServiceKind {
+        match self {
+            Self::Emby => mbv_queue::ServiceKind::Emby,
+            Self::Subsonic => mbv_queue::ServiceKind::Subsonic,
+            Self::Filesystem => mbv_queue::ServiceKind::Filesystem,
+        }
+    }
+}
+
 /// The identity of any group, album, or track: its id qualified by the
-/// Service that owns it, so ids of two Services never collide.
+/// Service that owns it, so ids of two Services never collide. An id must be
+/// unique within its Service (Emby and Subsonic ids are; Filesystem qualifies
+/// every id to its absolute path).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct MusicKey {
-    pub service: mbv_queue::ServiceKind,
+    pub service: MusicService,
     pub id: String,
 }
 
@@ -16,7 +39,7 @@ pub struct MusicKey {
 /// id (an Emby library id, a Subsonic music folder id).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct MusicLibraryRef {
-    pub service: mbv_queue::ServiceKind,
+    pub service: MusicService,
     pub library_id: String,
 }
 

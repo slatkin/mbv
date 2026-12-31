@@ -81,7 +81,7 @@ use crate::gui_core::{
     GuiMusicCollection, GuiMusicHero, GuiMusicHeroSubject, GuiMusicProjection, GuiMusicTrack,
     GuiMusicTrackTotal, MusicDestination, MusicRowTarget,
 };
-use mbv_queue::ServiceKind;
+use mbv_music_model::MusicService;
 
 use super::super::music::{album_row_id, artist_row_id, collection_row_id};
 
@@ -123,10 +123,7 @@ pub(in crate::gui_core::gui_library) fn section(
     dest: MusicDestination,
     label: Option<&str>,
 ) -> GuiLibrarySection {
-    if dest.service == ServiceKind::Filesystem
-        && core.gui.filesystem_view_mode(dest)
-            == crate::gui_core::gui_library::filesystem_folders::FilesystemViewMode::Folders
-    {
+    if core.gui.filesystem_folders_shown(dest) {
         return crate::gui_core::gui_library::filesystem_folders::section(core, dest, label);
     }
     let projection = core.gui_music_projection(dest);
@@ -153,19 +150,22 @@ pub(in crate::gui_core::gui_library) fn section(
                     )
                 })
                 .collect();
-            let subsonic_default = (dest.service == ServiceKind::Subsonic).then(|| {
-                page.albums
-                    .iter()
-                    .zip(&section_art)
-                    .find(|(album, _)| {
-                        album
-                            .album
-                            .cover_id
-                            .as_deref()
-                            .is_some_and(|id| !id.is_empty())
-                    })
-                    .map(|(_, (_, art))| art.clone())
-            });
+            let subsonic_default = match dest.service {
+                MusicService::Subsonic => Some(
+                    page.albums
+                        .iter()
+                        .zip(&section_art)
+                        .find(|(album, _)| {
+                            album
+                                .album
+                                .cover_id
+                                .as_deref()
+                                .is_some_and(|id| !id.is_empty())
+                        })
+                        .map(|(_, (_, art))| art.clone()),
+                ),
+                MusicService::Emby | MusicService::Filesystem => None,
+            };
             let default_art = if let Some(Some(art)) = subsonic_default {
                 art
             } else {
@@ -284,15 +284,14 @@ fn picked_name(hero: &GuiMusicHero) -> String {
 /// the filter narrows. Music carries no collection dropdown (change
 /// `tree-accordion-library-roots` design D8) and sorts by name, so it carries
 /// no choice and no sort control.
-fn list_header(service: ServiceKind, label: Option<&str>) -> GuiListHeaderFrame {
-    let choices = if service == ServiceKind::Filesystem {
-        vec![
+fn list_header(service: MusicService, label: Option<&str>) -> GuiListHeaderFrame {
+    let choices = match service {
+        MusicService::Filesystem => vec![
             crate::gui_core::gui_library::filesystem_folders::view_choice(
                 crate::gui_core::gui_library::filesystem_folders::FilesystemViewMode::Grouped,
             ),
-        ]
-    } else {
-        Vec::new()
+        ],
+        MusicService::Emby | MusicService::Subsonic => Vec::new(),
     };
     GuiListHeaderFrame {
         heading: destination_heading(service, label),
@@ -312,7 +311,7 @@ fn list_header(service: ServiceKind, label: Option<&str>) -> GuiListHeaderFrame 
 /// D4): the mark of the Service that owns the library beside the destination's
 /// name, and, for a Filesystem destination, the name as a plain text title with
 /// no Service mark.
-fn destination_heading(service: ServiceKind, label: Option<&str>) -> GuiListHeadingFrame {
+fn destination_heading(service: MusicService, label: Option<&str>) -> GuiListHeadingFrame {
     match service_mark(service) {
         Some(mark) => heading_mark(mark, label),
         // The destination names no library yet, and the Filesystem aggregate's
@@ -326,14 +325,11 @@ fn destination_heading(service: ServiceKind, label: Option<&str>) -> GuiListHead
 /// destination paints the Emby mark and a Subsonic destination the Subsonic
 /// one. `None` for a Filesystem destination, whose header carries its name as
 /// text (change `add-filesystem-service` design D4).
-fn service_mark(service: ServiceKind) -> Option<GuiServiceMarkFrame> {
+fn service_mark(service: MusicService) -> Option<GuiServiceMarkFrame> {
     match service {
-        ServiceKind::Emby => Some(GuiServiceMarkFrame::Emby),
-        ServiceKind::Subsonic => Some(GuiServiceMarkFrame::Subsonic),
-        // The Audiobookshelf Service holds books and podcasts, never Music, so
-        // no Music destination of its kind reaches this header.
-        ServiceKind::Audiobookshelf => Some(GuiServiceMarkFrame::Audiobookshelf),
-        ServiceKind::Filesystem => None,
+        MusicService::Emby => Some(GuiServiceMarkFrame::Emby),
+        MusicService::Subsonic => Some(GuiServiceMarkFrame::Subsonic),
+        MusicService::Filesystem => None,
     }
 }
 

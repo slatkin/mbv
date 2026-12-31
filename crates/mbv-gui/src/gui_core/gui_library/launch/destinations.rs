@@ -34,7 +34,7 @@ pub(crate) fn destination_identity(app: &App, kind: GuiDestinationKind) -> Optio
         GuiDestinationKind::Feeds => Some(TabIdentity::Feeds),
         GuiDestinationKind::Music { dest } => dest
             .library_ref(app)
-            .map(|library| library_identity(library.service, &library.library_id)),
+            .map(|library| library_identity(library.service.kind(), &library.library_id)),
         GuiDestinationKind::Shows { lib_idx } | GuiDestinationKind::Library { lib_idx } => app
             .emby_library(lib_idx)
             .map(|lib| library_identity(ServiceKind::Emby, &lib.library.id)),

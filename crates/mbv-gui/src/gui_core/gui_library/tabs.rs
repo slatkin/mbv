@@ -7,7 +7,7 @@
 
 use mbv_client_core::App;
 use mbv_config::TabIdentity;
-use mbv_music_model::MusicLibraryRef;
+use mbv_music_model::{MusicLibraryRef, MusicService};
 use mbv_queue::ServiceKind;
 use mbv_ui_model::tab_selection::TabSelection;
 
@@ -22,7 +22,7 @@ use crate::gui_core::GuiCore;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct MusicDestination {
     /// The Service that owns the library.
-    pub service: ServiceKind,
+    pub service: MusicService,
     /// The library's index in that Service's catalog: Emby's `libs` index, or
     /// the Subsonic music folder's index.
     pub lib_idx: usize,
@@ -33,7 +33,7 @@ impl MusicDestination {
     #[must_use]
     pub fn emby(lib_idx: usize) -> Self {
         Self {
-            service: ServiceKind::Emby,
+            service: MusicService::Emby,
             lib_idx,
         }
     }
@@ -44,7 +44,7 @@ impl MusicDestination {
     #[must_use]
     pub fn subsonic(lib_idx: usize) -> Self {
         Self {
-            service: ServiceKind::Subsonic,
+            service: MusicService::Subsonic,
             lib_idx,
         }
     }
@@ -55,7 +55,7 @@ impl MusicDestination {
     #[must_use]
     pub fn filesystem(lib_idx: usize) -> Self {
         Self {
-            service: ServiceKind::Filesystem,
+            service: MusicService::Filesystem,
             lib_idx,
         }
     }
@@ -77,14 +77,11 @@ impl MusicDestination {
     #[must_use]
     pub fn library_ref(self, app: &App) -> Option<MusicLibraryRef> {
         match self.service {
-            ServiceKind::Emby => app.emby_music_library_ref(self.lib_idx),
-            // The Audiobookshelf Service holds books and podcasts, never
-            // Music, so no destination of its kind names a Music library. A
-            // Filesystem folder's library is the folder itself (change
+            MusicService::Emby => app.emby_music_library_ref(self.lib_idx),
+            // A Filesystem folder's library is the folder itself (change
             // `add-filesystem-service`, design D4).
-            ServiceKind::Audiobookshelf => None,
-            ServiceKind::Filesystem => app.filesystem_music_library_ref(self.lib_idx),
-            ServiceKind::Subsonic => app.subsonic_music_library_ref(self.lib_idx),
+            MusicService::Filesystem => app.filesystem_music_library_ref(self.lib_idx),
+            MusicService::Subsonic => app.subsonic_music_library_ref(self.lib_idx),
         }
     }
 
@@ -93,10 +90,10 @@ impl MusicDestination {
     #[must_use]
     pub fn emby_library_index(self) -> Option<usize> {
         match self.service {
-            ServiceKind::Emby => Some(self.lib_idx),
+            MusicService::Emby => Some(self.lib_idx),
             // Subsonic's library index names its own music folders, never an
             // Emby library, and a Filesystem folder is no Emby library either.
-            ServiceKind::Audiobookshelf | ServiceKind::Subsonic | ServiceKind::Filesystem => None,
+            MusicService::Subsonic | MusicService::Filesystem => None,
         }
     }
 
@@ -106,7 +103,11 @@ impl MusicDestination {
     /// share a `ListStates` entry and the list's own interaction state.
     #[must_use]
     pub fn list_id(self) -> String {
-        format!("music:{}:{}", self.service.secret_name(), self.lib_idx)
+        format!(
+            "music:{}:{}",
+            self.service.kind().secret_name(),
+            self.lib_idx
+        )
     }
 }
 
@@ -383,15 +384,14 @@ pub(crate) fn destination_position(app: &App, kind: GuiDestinationKind) -> Optio
         // names, so an Emby destination reads the Emby count and a Subsonic
         // one the folder count (add-subsonic-service design D3, D13).
         GuiDestinationKind::Music { dest } => match dest.service {
-            ServiceKind::Emby => dest
+            MusicService::Emby => dest
                 .emby_library_index()
                 .map(|lib_idx| position(ServiceKind::Emby, lib_idx)),
-            ServiceKind::Subsonic => Some(position(ServiceKind::Subsonic, dest.lib_idx)),
+            MusicService::Subsonic => Some(position(ServiceKind::Subsonic, dest.lib_idx)),
             // A Filesystem destination takes its tab position from the readable
             // folder it names, so its section's own count places it (change
             // `add-filesystem-service`, design D4).
-            ServiceKind::Filesystem => Some(position(ServiceKind::Filesystem, dest.lib_idx)),
-            ServiceKind::Audiobookshelf => None,
+            MusicService::Filesystem => Some(position(ServiceKind::Filesystem, dest.lib_idx)),
         },
         GuiDestinationKind::Shows { lib_idx } | GuiDestinationKind::Library { lib_idx } => {
             Some(position(ServiceKind::Emby, lib_idx))
@@ -433,7 +433,7 @@ fn destination_label(app: &App, kind: GuiDestinationKind) -> Option<String> {
             ))
         }
         GuiDestinationKind::Music { dest } => match dest.service {
-            ServiceKind::Emby => {
+            MusicService::Emby => {
                 let lead = dest.emby_library_index()?;
                 super::aggregate::emby_destinations(app)
                     .into_iter()
@@ -442,7 +442,7 @@ fn destination_label(app: &App, kind: GuiDestinationKind) -> Option<String> {
             }
             // A Subsonic destination's label is its folder's name, or the
             // aggregate's configured name (design D13).
-            ServiceKind::Subsonic => super::aggregate::subsonic_destinations(app)
+            MusicService::Subsonic => super::aggregate::subsonic_destinations(app)
                 .into_iter()
                 .find(|destination| destination.lead == dest.lib_idx)
                 .map(|destination| destination.label),
@@ -450,11 +450,10 @@ fn destination_label(app: &App, kind: GuiDestinationKind) -> Option<String> {
             // aggregate's configured name (change `add-filesystem-service`,
             // design D4; spec `filesystem-music-library`, *Each readable
             // Filesystem folder is a Music destination*).
-            ServiceKind::Filesystem => super::aggregate::filesystem_destinations(app)
+            MusicService::Filesystem => super::aggregate::filesystem_destinations(app)
                 .into_iter()
                 .find(|destination| destination.lead == dest.lib_idx)
                 .map(|destination| destination.label),
-            ServiceKind::Audiobookshelf => None,
         },
         GuiDestinationKind::Shows { lib_idx } | GuiDestinationKind::Library { lib_idx } => {
             super::aggregate::emby_destinations(app)
