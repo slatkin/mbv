@@ -90,3 +90,24 @@ identity and cache key carries the Service.
 The seam bounds Music behaviour to Music. Emby's own navigation helpers and
 the non-Music Library, Shows, and Home flows stay Service-typed, and no other
 content kind joins the row model.
+
+## Amendment (close-music-model-seam)
+
+- **The identities hold a [Music Service](../../CONTEXT.md#music-service).**
+  `MusicKey.service` and `MusicLibraryRef.service` have the type
+  `MusicService`, a closed enum of `Emby`, `Subsonic`, and `Filesystem` that
+  `mbv-music-model` owns. This replaces the *Service kind* wording above.
+  `MusicService::kind()` is the only conversion. No conversion from
+  `ServiceKind` to `MusicService` exists, because a caller that holds a
+  Service kind already has an exhaustive match.
+- **An id is unique in its Music Service.** Emby ids and Subsonic ids are
+  unique in their own Service, and Filesystem qualifies every id to its
+  absolute path. Equal ids of two Music Services therefore never name one
+  row.
+- **A play target holds ids only.** `MusicTarget` is `Albums(Vec<String>)`,
+  `AlbumTrack { album_id, track_id }`, or
+  `ArtistTrack { album_ids, track_id }`. It names no Music Service and holds
+  no Service's item. The Music Service that the destination names resolves
+  the ids in its own caches and builds its own `QueueItem`s. The GUI maps a
+  row to a target with no Service branch, so no playback rule for a Music
+  Service sits in the GUI.
