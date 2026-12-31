@@ -4,10 +4,10 @@
 //! and wraps).
 
 use mbv_emby_model::{EmbyItem, TICKS_PER_SECOND};
-use mbv_music_model::MusicAlbum;
+use mbv_music_model::{MusicAlbum, MusicService};
 use mbv_queue::{
     AudiobookshelfBookQueueItem, AudiobookshelfQueueItem, FeedEntry, FilesystemQueueItem,
-    QueueItem, ServiceKind, SubsonicQueueItem, TwitchItem,
+    QueueItem, SubsonicQueueItem, TwitchItem,
 };
 
 use crate::library_hero::{ArtworkShape, HeroArtwork, HeroFacts, HeroLink};
@@ -244,7 +244,7 @@ pub fn seasons_label(seasons: usize) -> String {
 /// ([`music_album_artwork`]). The row carries no content type and no overview,
 /// so neither is read here.
 #[must_use]
-pub fn hero_content_music_album(album: &MusicAlbum, service: ServiceKind) -> HeroContentData {
+pub fn hero_content_music_album(album: &MusicAlbum, service: MusicService) -> HeroContentData {
     let mut meta_rows = secondary_rows([album.artist.as_str()]);
     if album.year > 0 {
         meta_rows.push(vec![MetaSegment::new(

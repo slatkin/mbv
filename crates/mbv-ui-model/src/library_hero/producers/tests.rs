@@ -4,8 +4,7 @@ use crate::meta::meta_rows_text;
 use crate::meta::{MetaKind, MetaSegment};
 use mbv_emby_model::test_support::make_item;
 use mbv_emby_model::{EmbyItem, TICKS_PER_SECOND};
-use mbv_music_model::MusicAlbum;
-use mbv_queue::ServiceKind;
+use mbv_music_model::{MusicAlbum, MusicService};
 use rstest::rstest;
 
 const MINUTE: i64 = 60 * TICKS_PER_SECOND;
@@ -175,7 +174,7 @@ fn an_emby_album_row_keeps_the_album_card_key() {
         cache_key,
         image_types,
         ..
-    }) = music_album_source(&album, ServiceKind::Emby)
+    }) = music_album_source(&album, MusicService::Emby)
     else {
         panic!("emby album source");
     };
@@ -201,7 +200,7 @@ fn a_subsonic_album_row_names_its_folder_cover() {
     };
 
     assert_eq!(
-        music_album_source(&album, ServiceKind::Subsonic),
+        music_album_source(&album, MusicService::Subsonic),
         Some(ArtworkSource::SubsonicCover {
             cover_id: "cover-1".into(),
         })
@@ -222,5 +221,5 @@ fn a_subsonic_album_row_with_no_cover_names_no_source() {
         cover_id: None,
     };
 
-    assert_eq!(music_album_source(&album, ServiceKind::Subsonic), None);
+    assert_eq!(music_album_source(&album, MusicService::Subsonic), None);
 }

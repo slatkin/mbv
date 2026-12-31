@@ -4,10 +4,8 @@
 //! destination — and returns the provider's image-type chain and cache key.
 
 use mbv_emby_model::EmbyItem;
-use mbv_music_model::MusicAlbum;
-use mbv_queue::{
-    AudiobookshelfBookQueueItem, AudiobookshelfQueueItem, FeedEntry, FeedKind, ServiceKind,
-};
+use mbv_music_model::{MusicAlbum, MusicService};
+use mbv_queue::{AudiobookshelfBookQueueItem, AudiobookshelfQueueItem, FeedEntry, FeedKind};
 
 use crate::library_hero::{ArtworkShape, ArtworkSource, HeroArtwork, SERIES_LANDSCAPE_IMAGE_TYPES};
 use crate::playback::{HeroImageState, MUSIC_ALBUM_IMAGE_TYPES};
@@ -174,25 +172,23 @@ fn album_source(item: &EmbyItem) -> Option<ArtworkSource> {
 /// has painted its Emby art keeps the same cache entry. The Subsonic arm names
 /// the album's own cover id, and an album without one declares no source.
 #[must_use]
-pub fn music_album_source(album: &MusicAlbum, service: ServiceKind) -> Option<ArtworkSource> {
+pub fn music_album_source(album: &MusicAlbum, service: MusicService) -> Option<ArtworkSource> {
     match service {
-        ServiceKind::Emby => (!album.id.is_empty()).then(|| emby_album_source(&album.id)),
+        MusicService::Emby => (!album.id.is_empty()).then(|| emby_album_source(&album.id)),
         // A Subsonic album shows the cover the server names on its folder
         // entry, and an album the server gives no cover id shows the
         // placeholder instead (add-subsonic-service design D13).
-        ServiceKind::Subsonic => album
+        MusicService::Subsonic => album
             .cover_id
             .as_deref()
             .filter(|cover_id| !cover_id.is_empty())
             .map(|cover_id| ArtworkSource::SubsonicCover {
                 cover_id: cover_id.to_owned(),
             }),
-        // The Audiobookshelf Service holds books and podcasts, never Music, so
-        // no album row of its kind has art. A Filesystem album's cover is a
-        // file on the origin machine, read with `album_cover` through the
-        // `File` image source that lands with task 8.4, so its album row paints
-        // the placeholder until then.
-        ServiceKind::Audiobookshelf | ServiceKind::Filesystem => None,
+        // A Filesystem album's cover is a file on the origin machine, read with
+        // `album_cover` through the `File` image source that lands with task
+        // 8.4, so its album row paints the placeholder until then.
+        MusicService::Filesystem => None,
     }
 }
 
@@ -216,7 +212,7 @@ fn music_source(item: &EmbyItem) -> Option<ArtworkSource> {
 /// destination knows its rows are albums and asks for the music arm directly
 /// (the pre-panel music painters' unconditional chain).
 #[must_use]
-pub fn music_album_artwork(album: &MusicAlbum, service: ServiceKind) -> HeroArtwork {
+pub fn music_album_artwork(album: &MusicAlbum, service: MusicService) -> HeroArtwork {
     HeroArtwork {
         shape: ArtworkShape::Square,
         source: music_album_source(album, service),
