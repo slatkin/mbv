@@ -4,8 +4,7 @@
 //! field carries a password, an API key, or any other Service credential.
 
 use mbv_client_core::forms::FormRefusal;
-
-use crate::gui_core::GuiSetupAttempt;
+use mbv_client_core::state::shell_reads::{SetupAttempt, SetupService};
 
 /// One Service entry a page names (design D9): the `SERVICE_ENTRIES` rows the
 /// Service pages and the Sources overview paint, and Snapcast, which has its
@@ -49,14 +48,9 @@ impl GuiServiceEntry {
 /// of `mbv_ui_model::settings::ServiceActionIntent`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuiServiceActionIntent {
-    SetupEmby,
     RetryEmby,
-    RepairEmby,
     RemoveEmby,
-    SetupAudiobookshelf,
-    TestAudiobookshelf,
     RemoveAudiobookshelf,
-    ReplaceAudiobookshelf,
     RemoveSubsonic,
     ManageFeeds,
 }
@@ -64,21 +58,10 @@ pub enum GuiServiceActionIntent {
 impl From<mbv_ui_model::settings::ServiceActionIntent> for GuiServiceActionIntent {
     fn from(intent: mbv_ui_model::settings::ServiceActionIntent) -> Self {
         match intent {
-            mbv_ui_model::settings::ServiceActionIntent::SetupEmby => Self::SetupEmby,
             mbv_ui_model::settings::ServiceActionIntent::RetryEmby => Self::RetryEmby,
-            mbv_ui_model::settings::ServiceActionIntent::RepairEmby => Self::RepairEmby,
             mbv_ui_model::settings::ServiceActionIntent::RemoveEmby => Self::RemoveEmby,
-            mbv_ui_model::settings::ServiceActionIntent::SetupAudiobookshelf => {
-                Self::SetupAudiobookshelf
-            }
-            mbv_ui_model::settings::ServiceActionIntent::TestAudiobookshelf => {
-                Self::TestAudiobookshelf
-            }
             mbv_ui_model::settings::ServiceActionIntent::RemoveAudiobookshelf => {
                 Self::RemoveAudiobookshelf
-            }
-            mbv_ui_model::settings::ServiceActionIntent::ReplaceAudiobookshelf => {
-                Self::ReplaceAudiobookshelf
             }
             mbv_ui_model::settings::ServiceActionIntent::ManageFeeds => Self::ManageFeeds,
             mbv_ui_model::settings::ServiceActionIntent::RemoveSubsonic => Self::RemoveSubsonic,
@@ -89,14 +72,9 @@ impl From<mbv_ui_model::settings::ServiceActionIntent> for GuiServiceActionInten
 impl From<GuiServiceActionIntent> for mbv_ui_model::settings::ServiceActionIntent {
     fn from(intent: GuiServiceActionIntent) -> Self {
         match intent {
-            GuiServiceActionIntent::SetupEmby => Self::SetupEmby,
             GuiServiceActionIntent::RetryEmby => Self::RetryEmby,
-            GuiServiceActionIntent::RepairEmby => Self::RepairEmby,
             GuiServiceActionIntent::RemoveEmby => Self::RemoveEmby,
-            GuiServiceActionIntent::SetupAudiobookshelf => Self::SetupAudiobookshelf,
-            GuiServiceActionIntent::TestAudiobookshelf => Self::TestAudiobookshelf,
             GuiServiceActionIntent::RemoveAudiobookshelf => Self::RemoveAudiobookshelf,
-            GuiServiceActionIntent::ReplaceAudiobookshelf => Self::ReplaceAudiobookshelf,
             GuiServiceActionIntent::ManageFeeds => Self::ManageFeeds,
             GuiServiceActionIntent::RemoveSubsonic => Self::RemoveSubsonic,
         }
@@ -128,7 +106,7 @@ pub struct GuiSettingsSetup {
     /// The attempt the form runs: the fact the footer's availability reads,
     /// because a Test arms no Save busy flag of its own. The attempt's progress
     /// and its result are toasts, so no frame carries either.
-    pub attempt: GuiSetupAttempt,
+    pub attempt: SetupAttempt,
     /// The required check's refusal, naming the field it paints under (design
     /// D11).
     pub refusal: Option<FormRefusal>,
@@ -230,7 +208,7 @@ impl Default for GuiSettingsSetup {
             committed_username: String::new(),
             saved_setup: SavedSetup::None,
             saved: 0,
-            attempt: GuiSetupAttempt::Idle,
+            attempt: SetupAttempt::Idle,
             refusal: None,
             layout: String::new(),
         }
@@ -328,24 +306,17 @@ impl From<&crate::gui_core::GuiSettingsSnapcastProjection> for GuiSettingsSnapca
     }
 }
 
-/// The Snapcast setup form's facts: the typed host and
-/// port, the typed certificate paths, the committed setup as the form's eleven
+/// The Snapcast setup form's facts: the committed setup as the form's eleven
 /// values (the connection's five — host, port, CA file, certificate, key — and
 /// the local Snapclient's six, change `unify-service-setup-lifecycle` design
-/// D10), the attempt's progress text, and the required or format check's
-/// refusal.
+/// D10), the attempt, and the required or format check's refusal.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct GuiSettingsSnapcastSetup {
-    pub host: String,
-    pub port: String,
-    pub ca_file: String,
-    pub cert_file: String,
-    pub key_file: String,
     pub committed: [String; 11],
     /// The attempt the form runs: the fact the footer's availability reads,
     /// because a Test arms no Save busy flag of its own. The attempt's progress
     /// and its result are toasts, so no frame carries either.
-    pub attempt: GuiSetupAttempt,
+    pub attempt: SetupAttempt,
     /// The required or format check's refusal, naming the field it paints
     /// under (design D11).
     pub refusal: Option<FormRefusal>,
@@ -354,11 +325,6 @@ pub struct GuiSettingsSnapcastSetup {
 impl From<&crate::gui_core::GuiSettingsSnapcastSetupProjection> for GuiSettingsSnapcastSetup {
     fn from(setup: &crate::gui_core::GuiSettingsSnapcastSetupProjection) -> Self {
         Self {
-            host: setup.host.clone(),
-            port: setup.port.clone(),
-            ca_file: setup.ca_file.clone(),
-            cert_file: setup.cert_file.clone(),
-            key_file: setup.key_file.clone(),
             committed: setup.committed.clone(),
             attempt: setup.attempt,
             refusal: setup.refusal.clone(),
@@ -378,19 +344,19 @@ pub enum GuiSetupService {
     Snapcast,
 }
 
-impl From<crate::gui_core::GuiSetupService> for GuiSetupService {
-    fn from(service: crate::gui_core::GuiSetupService) -> Self {
+impl From<SetupService> for GuiSetupService {
+    fn from(service: SetupService) -> Self {
         match service {
-            crate::gui_core::GuiSetupService::Emby => Self::Emby,
-            crate::gui_core::GuiSetupService::Audiobookshelf => Self::Audiobookshelf,
-            crate::gui_core::GuiSetupService::Subsonic => Self::Subsonic,
-            crate::gui_core::GuiSetupService::Opds => Self::Opds,
-            crate::gui_core::GuiSetupService::Snapcast => Self::Snapcast,
+            SetupService::Emby => Self::Emby,
+            SetupService::Audiobookshelf => Self::Audiobookshelf,
+            SetupService::Subsonic => Self::Subsonic,
+            SetupService::Opds => Self::Opds,
+            SetupService::Snapcast => Self::Snapcast,
         }
     }
 }
 
-impl From<GuiSetupService> for crate::gui_core::GuiSetupService {
+impl From<GuiSetupService> for SetupService {
     fn from(service: GuiSetupService) -> Self {
         match service {
             GuiSetupService::Emby => Self::Emby,

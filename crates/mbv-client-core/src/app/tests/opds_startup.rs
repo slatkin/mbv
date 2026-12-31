@@ -5,8 +5,9 @@
 
 use super::*;
 use crate::app::config::TestStateDirGuard;
-use crate::app::dispatch::session::service_startup::{OpdsStartupCompletion, OpdsStartupReceiver};
+use crate::app::dispatch::session::service_startup::OpdsStartupCompletion;
 use crate::app::state::service_runtime::OpdsConnection;
+use crate::app::state::service_setup::Worker;
 use mbv_config::Service;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_opds::{KosyncStatus, OpdsClient, OpdsError};
@@ -43,7 +44,7 @@ fn app_with_a_committed_setup() -> (App, SetupGeneration) {
     mbv_config::save_opds_setup(&mut scratch, committed_setup(), "secret")
         .expect("the committed setup");
     app.config.lock().unwrap().opds_setup = scratch.opds_setup;
-    let generation = app.opds_runtime.begin_setup();
+    let generation = app.opds_runtime.gate.begin_setup();
     (app, generation)
 }
 
@@ -190,7 +191,7 @@ fn opds_starts_beside_the_other_services() {
     assert!(app.setup.emby_startup_rx.is_some(), "Emby starts");
     assert!(app.setup.subsonic_startup_rx.is_some(), "Subsonic starts");
     assert!(app.setup.opds_startup_rx.is_some(), "OPDS starts");
-    let opds: &OpdsStartupReceiver = app
+    let opds: &Worker<OpdsStartupCompletion> = app
         .setup
         .opds_startup_rx
         .as_ref()

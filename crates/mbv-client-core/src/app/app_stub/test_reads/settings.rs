@@ -30,7 +30,10 @@ impl App {
     #[cfg(any(test, feature = "test"))]
     pub fn apply_snapcast_setup_completion_without_network_for_test(
         &mut self,
-        completion: crate::app::dispatch::session::service_startup::SnapcastSetupCompletion,
+        completion: crate::app::state::service_setup::SetupCompletion<
+            crate::app::dispatch::session::service_startup::SnapcastValidatedCandidate,
+            mbv_snapcast::SnapcastError,
+        >,
     ) {
         self.apply_snapcast_setup_completion_without_network(completion);
     }
@@ -77,59 +80,6 @@ impl App {
     #[must_use]
     pub fn settings_save_armed_for_test(&self) -> bool {
         self.settings_save_at.is_some()
-    }
-
-    /// The open setup form's server URL (row 5.2), whichever form holds it.
-    /// The password and API key never leave the core, so nothing here carries
-    /// one.
-    #[cfg(any(test, feature = "test"))]
-    #[must_use]
-    pub fn setup_server_url_for_test(&self) -> Option<String> {
-        self.setup
-            .emby_setup_form
-            .as_ref()
-            .map(|form| form.fields[0].clone())
-            .or_else(|| {
-                self.setup
-                    .audiobookshelf_setup_form
-                    .as_ref()
-                    .map(|form| form.fields[0].clone())
-            })
-    }
-
-    /// Whether the open setup form reports its validation in progress
-    /// (row 5.2).
-    #[cfg(any(test, feature = "test"))]
-    #[must_use]
-    pub fn setup_busy_for_test(&self) -> bool {
-        self.setup
-            .emby_setup_form
-            .as_ref()
-            .map(|form| form.busy)
-            .or_else(|| {
-                self.setup
-                    .audiobookshelf_setup_form
-                    .as_ref()
-                    .map(|form| form.busy)
-            })
-            .unwrap_or(false)
-    }
-
-    /// Whether the open setup form started a setup generation (row 5.2).
-    #[cfg(any(test, feature = "test"))]
-    #[must_use]
-    pub fn setup_generation_started_for_test(&self) -> bool {
-        self.setup
-            .emby_setup_form
-            .as_ref()
-            .and_then(|form| form.generation)
-            .or_else(|| {
-                self.setup
-                    .audiobookshelf_setup_form
-                    .as_ref()
-                    .and_then(|form| form.generation)
-            })
-            .is_some()
     }
 
     /// Put the Emby Service in `state`, for a Client's test that asserts a

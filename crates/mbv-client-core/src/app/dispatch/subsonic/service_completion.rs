@@ -6,61 +6,51 @@
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::service_startup::{
-    SubsonicSetupCompletion, SubsonicStartupCompletion, SubsonicValidatedCandidate,
-    SubsonicWorkerStep, classify_subsonic_failure,
+    SubsonicStartupCompletion, SubsonicValidatedCandidate, SubsonicWorkerStep,
+    classify_subsonic_failure,
 };
+use crate::app::state::service_setup::{SetupCompletion, SetupService};
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
+use mbv_subsonic::SubsonicError;
 
 impl App {
     /// Apply a validated Subsonic setup (spec `subsonic-service` *Setup
-    /// validates before commit*): a candidate for the committed server commits
-    /// at once, and one for a different server asks before it replaces the
-    /// committed setup. A completion from a superseded attempt is dropped whole.
+    /// validates before commit*): the setup lifecycle drops a completion from a
+    /// superseded attempt and rolls back a failed one, and a candidate reaches
+    /// [`Self::commit_subsonic_candidate`].
     pub(in crate::app) fn apply_subsonic_setup_completion(
         &mut self,
-        completion: SubsonicSetupCompletion,
+        completion: SetupCompletion<SubsonicValidatedCandidate, SubsonicError>,
     ) {
-        if !self.subsonic_runtime.accepts(completion.generation) {
-            tracing::debug!(name: "setup.subsonic.stale_completion_ignored", target: "setup", "ignored stale Subsonic setup completion");
+        self.settle_setup(
+            SetupService::Subsonic,
+            completion,
+            Self::commit_subsonic_candidate,
+        );
+    }
+
+    /// Commit a validated candidate: one for the committed server commits at
+    /// once, and one for a different server asks no question before it replaces
+    /// the committed setup.
+    fn commit_subsonic_candidate(
+        &mut self,
+        generation: SetupGeneration,
+        previous_state: ServiceState,
+        candidate: SubsonicValidatedCandidate,
+    ) {
+        let existing = self.config.lock().unwrap().subsonic_setup.clone();
+        if existing
+            .as_ref()
+            .is_some_and(|setup| setup.server_url != candidate.setup.server_url)
+        {
+            // A different server is a Service replacement, and the save the
+            // user pressed is the whole answer: the committed setup and
+            // everything it owned go, with no confirmation in between (spec
+            // `service-management`).
+            self.replace_subsonic_setup(generation, previous_state, candidate);
             return;
         }
-        match completion.result {
-            Ok(candidate) => {
-                let existing = self.config.lock().unwrap().subsonic_setup.clone();
-                if existing
-                    .as_ref()
-                    .is_some_and(|setup| setup.server_url != candidate.setup.server_url)
-                {
-                    // A different server is a Service replacement, and the
-                    // save the user pressed is the whole answer: the committed
-                    // setup and everything it owned go, with no confirmation
-                    // in between (spec `service-management`).
-                    self.setup.subsonic_setup_form = None;
-                    self.replace_subsonic_setup(
-                        completion.generation,
-                        completion.previous_state,
-                        candidate,
-                    );
-                    return;
-                }
-                self.commit_subsonic_setup(
-                    completion.generation,
-                    completion.previous_state,
-                    candidate,
-                );
-            }
-            // A rejected credential or an unreachable server leaves the
-            // previous setup, credential, and Service state exactly as they
-            // were: only the toast reports the failure (design D5).
-            Err(error) => {
-                self.subsonic_runtime
-                    .complete(completion.generation, completion.previous_state);
-                if let Some(form) = self.setup.subsonic_setup_form.as_mut() {
-                    form.end_attempt();
-                }
-                self.flash(error.to_string(), ToastSeverity::Warning);
-            }
-        }
+        self.commit_subsonic_setup(generation, previous_state, candidate);
     }
 
     /// Store the candidate's setup and password through the Subsonic
@@ -95,10 +85,9 @@ impl App {
                 // until the next startup, leaving its Music library empty until
                 // a restart.
                 self.load_subsonic_music_folders();
-                self.setup.subsonic_setup_form = None;
                 // The Save landed, so the window refills the fields it typed
                 // into (design D4).
-                self.setup.subsonic_saved_count += 1;
+                self.setup_saved(SetupService::Subsonic);
                 self.signal_subsonic_local_owner(revision);
                 self.flash(
                     format!(
@@ -108,16 +97,12 @@ impl App {
                     ToastSeverity::Success,
                 );
             }
-            Err(error) => {
-                self.subsonic_runtime.complete(generation, previous_state);
-                if let Some(form) = self.setup.subsonic_setup_form.as_mut() {
-                    form.end_attempt();
-                }
-                self.flash(
-                    format!("Could not save Subsonic setup: {error}"),
-                    ToastSeverity::Warning,
-                );
-            }
+            Err(error) => self.fail_setup(
+                SetupService::Subsonic,
+                generation,
+                previous_state,
+                format!("Could not save Subsonic setup: {error}"),
+            ),
         }
     }
 
@@ -189,17 +174,5 @@ impl App {
             mbv_config::load_service_secret(mbv_queue::ServiceKind::Subsonic).is_some(),
         );
         self.subsonic_runtime.complete(generation, state);
-    }
-
-    /// Report a validation worker that stopped without answering: the toast
-    /// says so and the Service returns to the state the attempt started from.
-    pub(in crate::app) fn handle_subsonic_setup_worker_disconnect(&mut self) {
-        let (previous, outcome) =
-            crate::app::dispatch::session::services_forms::setup_worker_disconnect_report(
-                &mut self.setup.subsonic_setup_form,
-                "Subsonic",
-            );
-        self.subsonic_runtime.gate.state = previous;
-        self.flash(outcome.message, outcome.severity);
     }
 }

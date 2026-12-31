@@ -6,7 +6,6 @@
 
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
-use crate::app::dispatch::session::service_startup::AudiobookshelfCompletionKind;
 use mbv_config::Service;
 use mbv_core::service_runtime::ServiceState;
 use mbv_queue::ServiceKind;
@@ -105,9 +104,7 @@ impl App {
                 ) {
                     self.setup.audiobookshelf_startup_rx = Some(
                         crate::app::dispatch::session::service_startup::start_audiobookshelf(
-                            config,
-                            generation,
-                            AudiobookshelfCompletionKind::Startup,
+                            config, generation,
                         ),
                     );
                 }
@@ -246,7 +243,7 @@ impl App {
 }
 
 /// The Service's name in a message the user reads.
-const fn service_name(service: Service) -> &'static str {
+pub(in crate::app) const fn service_name(service: Service) -> &'static str {
     match service {
         Service::Emby => "Emby",
         Service::Audiobookshelf => "Audiobookshelf",

@@ -28,9 +28,9 @@ use crate::bridge::frame::settings::GuiSettingsContent;
 use crate::bridge::frame::settings::services::{
     GuiSettingsSetup, GuiSettingsSnapcast, GuiSetupService,
 };
-use crate::gui_core::GuiSetupAttempt;
 use crate::window::components::control::button::ButtonKind;
 use crate::window::components::settings_row::SettingsWellField;
+use mbv_client_core::state::shell_reads::SetupAttempt;
 
 use super::entries::entry_id;
 use super::state::{
@@ -379,7 +379,7 @@ pub struct SetupFacts {
     pub configured: bool,
     /// The attempt the form runs: the one fact the spec's availability rule
     /// reads, because a Test arms no Save busy flag of its own.
-    pub attempt: GuiSetupAttempt,
+    pub attempt: SetupAttempt,
 }
 
 impl SetupFacts {

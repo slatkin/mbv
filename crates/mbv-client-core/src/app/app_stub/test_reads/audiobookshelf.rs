@@ -280,23 +280,6 @@ impl App {
         self.player_rx = player_rx;
     }
 
-    /// Hold a setup receiver whose worker exited without answering, as a
-    /// crashed validation worker leaves the attempt.
-    #[cfg(any(test, feature = "test"))]
-    pub fn seed_audiobookshelf_setup_worker_gone_for_test(&mut self) {
-        let (tx, rx) = std::sync::mpsc::channel();
-        drop(tx);
-        self.setup.audiobookshelf_setup_rx = Some(rx);
-    }
-
-    /// Whether the Audiobookshelf setup attempt still holds a result receiver:
-    /// whether the drain put a live worker's receiver back.
-    #[cfg(any(test, feature = "test"))]
-    #[must_use]
-    pub fn audiobookshelf_setup_receiver_present_for_test(&self) -> bool {
-        self.setup.audiobookshelf_setup_rx.is_some()
-    }
-
     /// Start one more Audiobookshelf validation round, as a retry does, so the
     /// generation the runtime now accepts differs from the one it held.
     #[cfg(any(test, feature = "test"))]
@@ -317,14 +300,12 @@ impl App {
         generation: mbv_core::service_runtime::SetupGeneration,
         result: crate::app::dispatch::session::service_startup::AudiobookshelfCatalogOutcome,
     ) {
-        use crate::app::dispatch::session::service_startup::{
-            AudiobookshelfCatalogCompletion, AudiobookshelfCatalogReceiver,
-        };
+        use crate::app::dispatch::session::service_startup::AudiobookshelfCatalogCompletion;
+        use crate::app::state::service_setup::Worker;
         let (tx, rx) = std::sync::mpsc::channel();
         tx.send(AudiobookshelfCatalogCompletion { generation, result })
             .expect("the catalog channel accepts its one completion");
-        self.setup.audiobookshelf_catalog_rx =
-            Some(AudiobookshelfCatalogReceiver { generation, rx });
+        self.setup.audiobookshelf_catalog_rx = Some(Worker { generation, rx });
     }
 
     /// Hold a catalog receiver at `generation` whose worker exited without
@@ -334,11 +315,10 @@ impl App {
         &mut self,
         generation: mbv_core::service_runtime::SetupGeneration,
     ) {
-        use crate::app::dispatch::session::service_startup::AudiobookshelfCatalogReceiver;
+        use crate::app::state::service_setup::Worker;
         let (tx, rx) = std::sync::mpsc::channel();
         drop(tx);
-        self.setup.audiobookshelf_catalog_rx =
-            Some(AudiobookshelfCatalogReceiver { generation, rx });
+        self.setup.audiobookshelf_catalog_rx = Some(Worker { generation, rx });
     }
 
     /// Apply the validation worker's `result` for the current setup generation,
@@ -351,15 +331,9 @@ impl App {
             mbv_audiobookshelf::AudiobookshelfError,
         >,
     ) {
-        use crate::app::dispatch::session::service_startup::{
-            AudiobookshelfCompletion, AudiobookshelfCompletionKind,
-        };
+        use crate::app::dispatch::session::service_startup::AudiobookshelfCompletion;
         let generation = self.audiobookshelf_runtime.generation();
-        self.apply_audiobookshelf_completion(AudiobookshelfCompletion {
-            generation,
-            kind: AudiobookshelfCompletionKind::Startup,
-            result,
-        });
+        self.apply_audiobookshelf_completion(AudiobookshelfCompletion { generation, result });
     }
 
     /// Report the validation worker's exit at `generation`, as the drain does

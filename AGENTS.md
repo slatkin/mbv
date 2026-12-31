@@ -149,7 +149,7 @@ make docs-links                # link gate for the docs wiki
 2. For in-progress work, read the full `openspec/changes/<name>/` directory. Its delta specs overlay main specs until archived under `openspec/changes/archive/`. Do not edit archived changes.
 3. `docs/invariants/` holds properties that the code must maintain but that no type enforces. It tells why they matter, how the code upholds them today, and where they still fail. Read it before you touch queue, progress, or playback-lifecycle state. Add one when you find or fix this kind of bug. Do not leave the lesson only in a commit message.
 4. `docs/recipes.md` holds ordered site lists for recurring multi-site changes. Follow the recipe when your change is one of these kinds. Update the recipe when a site moves.
-5. Write durable plans in OpenSpec markdown, not in chat. Commit plans, specs, and docs with code. Sync applied deltas into `openspec/specs/` and archive the change only when the user approves the PR for merge, as the last commit before the merge. Never sync or archive when you open a PR: the change stays open while review and live tests can still change it.
+5. Write durable plans in OpenSpec markdown, not in chat. Commit plans, specs, and docs with code.
 6. Do not write openspec changes without being prompted. Treat bug reports as issues to be fixed immediately.
 7. Probe the real service before you plan API work. If the design of a feature depends on what a remote API returns, probe that endpoint first. Emby, Audiobookshelf, feeds, and any remote endpoint are examples.
 8. Change source-of-truth types before callers. Ask only about material design and product choices.

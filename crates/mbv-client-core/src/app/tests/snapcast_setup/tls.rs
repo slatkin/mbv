@@ -75,9 +75,9 @@ fn the_form_parse_refuses_a_bad_value(#[case] form: [String; 11], #[case] field:
 fn a_tls_completion_saves_tls_and_the_form_shows_it() {
     let _guard = TestStateDirGuard::new();
     let mut app = tests::make_app_stub();
-    let generation = begin_form_setup(&mut app, "wss://music.local");
+    let generation = begin_form_setup(&mut app);
 
-    app.apply_snapcast_setup_completion_without_network(SnapcastSetupCompletion {
+    app.apply_snapcast_setup_completion_without_network(SetupCompletion {
         generation,
         previous_state: ServiceState::NotConfigured,
         result: Ok(SnapcastValidatedCandidate {

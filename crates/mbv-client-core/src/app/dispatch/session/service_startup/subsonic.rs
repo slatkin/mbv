@@ -8,6 +8,7 @@
 //! Each worker always sends one completion before it exits; the drain and the
 //! completion appliers generation-gate it.
 
+use crate::app::state::service_setup::Worker;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_queue::ServiceKind;
 use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient, SubsonicError};
@@ -40,46 +41,28 @@ pub(in crate::app) struct SubsonicStartupCompletion {
     pub(in crate::app) result: Result<SubsonicWorkerStep, SubsonicError>,
 }
 
-/// The Subsonic worker in flight, with the generation it was issued under.
-pub(in crate::app) struct SubsonicStartupReceiver {
-    pub(in crate::app) generation: SetupGeneration,
-    pub(in crate::app) rx: mpsc::Receiver<SubsonicStartupCompletion>,
-}
-
-/// The setup validation worker's answer: the generation it was issued under,
-/// the state the attempt rolled back to, and the candidate or the failure.
-pub(in crate::app) struct SubsonicSetupCompletion {
-    pub(in crate::app) generation: SetupGeneration,
-    pub(in crate::app) previous_state: ServiceState,
-    pub(in crate::app) result: Result<SubsonicValidatedCandidate, SubsonicError>,
-}
-
-/// The candidate a setup submit hands the validation: the typed values, the
-/// Library layout the form's pick carried (change
-/// `unify-service-setup-lifecycle`, design D9), the attempt generation, and the
-/// state the attempt rolls back to.
+/// The candidate a setup submit hands the validation: the typed values and the
+/// Library layout the form's pick carried (change `unify-service-setup-lifecycle`,
+/// design D9).
 pub(in crate::app) struct SubsonicSetupRequest {
     pub(in crate::app) server_url: String,
     pub(in crate::app) username: String,
     pub(in crate::app) password: String,
     pub(in crate::app) levels: Vec<String>,
-    pub(in crate::app) generation: SetupGeneration,
-    pub(in crate::app) previous_state: ServiceState,
 }
 
 /// Validate the request's server, account, and password with one bounded
 /// `ping` and hand back the candidate a commit stores. An empty value fails as
-/// a malformed request without a request being sent.
+/// a malformed request without a request being sent. The worker always sends
+/// one answer before it exits; the setup slot's drain holds the receiver.
 pub(in crate::app) fn start_subsonic_setup(
     request: SubsonicSetupRequest,
-) -> mpsc::Receiver<SubsonicSetupCompletion> {
+) -> mpsc::Receiver<Result<SubsonicValidatedCandidate, SubsonicError>> {
     let SubsonicSetupRequest {
         server_url,
         username,
         password,
         levels,
-        generation,
-        previous_state,
     } = request;
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
@@ -93,39 +76,30 @@ pub(in crate::app) fn start_subsonic_setup(
                 levels,
             })
         });
-        let _ = tx.send(SubsonicSetupCompletion {
-            generation,
-            previous_state,
-            result,
-        });
+        let _ = tx.send(result);
     });
     rx
 }
 
-/// The answer of a Subsonic setup Test (the Service page's Test button): the
-/// typed values checked against the server with nothing saved.
-#[derive(Debug)]
-pub(in crate::app) struct SubsonicSetupTestCompletion {
-    pub(in crate::app) result: Result<(), SubsonicError>,
-}
-
 /// Test `server_url`, `username`, and `password` with one bounded `ping` and
-/// save nothing: the answer lands as a toast. The
-/// worker always sends one completion before it exits.
+/// save nothing: the answer lands as a toast. The worker always sends one
+/// answer before it exits.
 pub(in crate::app) fn start_subsonic_setup_test(
     server_url: String,
     username: String,
     password: String,
-) -> mpsc::Receiver<SubsonicSetupTestCompletion> {
+) -> mpsc::Receiver<Result<(), String>> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let auth = SubsonicAuth::Password(password);
-        let result = SubsonicClient::new(&server_url, &username, &auth).and_then(|client| {
-            client
-                .validate_setup_bounded(SubsonicClient::REQUEST_HARD_BOUND)
-                .map(drop)
-        });
-        let _ = tx.send(SubsonicSetupTestCompletion { result });
+        let result = SubsonicClient::new(&server_url, &username, &auth)
+            .and_then(|client| {
+                client
+                    .validate_setup_bounded(SubsonicClient::REQUEST_HARD_BOUND)
+                    .map(drop)
+            })
+            .map_err(|error| error.to_string());
+        let _ = tx.send(result);
     });
     rx
 }
@@ -173,7 +147,7 @@ pub(in crate::app) fn subsonic_client(
 pub(in crate::app) fn start_subsonic_startup(
     config: crate::app::config::Config,
     generation: SetupGeneration,
-) -> SubsonicStartupReceiver {
+) -> Worker<SubsonicStartupCompletion> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let result = subsonic_client(&config).and_then(|client| {
@@ -182,7 +156,7 @@ pub(in crate::app) fn start_subsonic_startup(
         });
         let _ = tx.send(SubsonicStartupCompletion { generation, result });
     });
-    SubsonicStartupReceiver { generation, rx }
+    Worker { generation, rx }
 }
 
 /// The shared Music folder load: `getMusicFolders` for the committed setup,
@@ -195,12 +169,12 @@ pub(in crate::app) fn start_subsonic_startup(
 pub(in crate::app) fn start_subsonic_folder_load(
     config: crate::app::config::Config,
     generation: SetupGeneration,
-) -> SubsonicStartupReceiver {
+) -> Worker<SubsonicStartupCompletion> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let result = subsonic_client(&config)
             .and_then(|client| client.music_folders().map(SubsonicWorkerStep::Listed));
         let _ = tx.send(SubsonicStartupCompletion { generation, result });
     });
-    SubsonicStartupReceiver { generation, rx }
+    Worker { generation, rx }
 }

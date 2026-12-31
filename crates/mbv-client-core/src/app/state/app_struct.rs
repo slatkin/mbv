@@ -741,55 +741,25 @@ pub struct App {
     /// The OPDS setup Test seam (the Service page's Test button), as
     /// [`App::subsonic_setup_test`] is for Subsonic.
     pub(in crate::app) opds_setup_test: crate::app::state::service_setup::OpdsSetupTest,
-    /// The Snapcast setup validation seam (add-snapcast-service): a submit
-    /// calls this with the parsed form, the Snapclient values saved with it
-    /// (change `unify-service-setup-lifecycle`, design D10), the attempt
-    /// generation, and the rollback target the submit captured, and it
-    /// validates the connection off the core
-    /// thread. Production builds it over
-    /// `service_startup::start_snapcast_validation`; a test installs its own
-    /// stub, so no test opens a real connection to the host a form names.
-    pub(in crate::app) snapcast_setup_validation: Box<
-        dyn Fn(
-                crate::app::dispatch::session::service_startup::SnapcastSetupRequest,
-            ) -> std::sync::mpsc::Receiver<
-                crate::app::dispatch::session::service_startup::SnapcastSetupCompletion,
-            > + Send,
-    >,
+    /// The Snapcast setup validation seam (add-snapcast-service), whose shape
+    /// is [`SnapcastSetupValidation`]: a submit validates the parsed form and
+    /// Snapclient values off the core thread, so no test opens a real
+    /// connection to the host a form names.
+    pub(in crate::app) snapcast_setup_validation:
+        crate::app::state::service_setup::SnapcastSetupValidation,
     /// The Emby setup Test seam (the Service page's Test button): a press
     /// calls this with the typed values and it checks them against the
     /// Service off the core thread, saving nothing. Production builds it over
     /// `service_startup::start_emby_setup_test`; a test installs its own
     /// stub, so no test opens a real connection.
-    pub(in crate::app) emby_setup_test: Box<
-        dyn Fn(
-                crate::app::config::Config,
-                String,
-                String,
-                String,
-            ) -> std::sync::mpsc::Receiver<
-                crate::app::dispatch::session::service_startup::EmbySetupTestCompletion,
-            > + Send,
-    >,
+    pub(in crate::app) emby_setup_test: crate::app::state::service_setup::EmbySetupTest,
     /// The Audiobookshelf setup Test seam, as [`App::emby_setup_test`] is for
     /// Emby.
-    pub(in crate::app) audiobookshelf_setup_test: Box<
-        dyn Fn(
-                String,
-                String,
-            ) -> std::sync::mpsc::Receiver<
-                crate::app::dispatch::session::service_startup::AudiobookshelfSetupTestCompletion,
-            > + Send,
-    >,
+    pub(in crate::app) audiobookshelf_setup_test:
+        crate::app::state::service_setup::AudiobookshelfSetupTest,
     /// The Snapcast setup Test seam, as [`App::emby_setup_test`] is for
     /// Emby.
-    pub(in crate::app) snapcast_setup_test: Box<
-        dyn Fn(
-                crate::app::dispatch::session::snapcast_setup_input::SnapcastSetupInput,
-            ) -> std::sync::mpsc::Receiver<
-                crate::app::dispatch::session::service_startup::SnapcastSetupTestCompletion,
-            > + Send,
-    >,
+    pub(in crate::app) snapcast_setup_test: crate::app::state::service_setup::SnapcastSetupTest,
     #[cfg(any(test, feature = "test"))]
     pub(in crate::app) _test_state_dir_guard: Option<crate::app::config::TestStateDirGuard>,
     /// How many cast discovery browses this `App` started. Only the Clients'

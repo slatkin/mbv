@@ -39,7 +39,7 @@ fn a_save_submits_the_forms_snapclient_fields() {
         drop(tx);
         rx
     });
-    app.fill_snapcast_setup_form(with_snapclient(
+    app.submit_snapcast_setup(&with_snapclient(
         fields(
             "music.local",
             &mbv_config::DEFAULT_SNAPCAST_PORT.to_string(),
@@ -49,8 +49,6 @@ fn a_save_submits_the_forms_snapclient_fields() {
         ),
         ["", "", "", "", "alsa", "hardware"],
     ));
-
-    app.submit_snapcast_setup();
 
     let submitted = submitted_rx
         .try_recv()
@@ -84,7 +82,7 @@ fn an_invalid_snapclient_number_is_refused_under_its_field(
 ) {
     let _guard = TestStateDirGuard::new();
     let mut app = tests::make_app_stub();
-    app.fill_snapcast_setup_form(with_snapclient(
+    app.submit_snapcast_setup(&with_snapclient(
         fields(
             "music.local",
             &mbv_config::DEFAULT_SNAPCAST_PORT.to_string(),
@@ -95,9 +93,11 @@ fn an_invalid_snapclient_number_is_refused_under_its_field(
         snapclient,
     ));
 
-    app.submit_snapcast_setup();
-
-    let draft = app.snapcast_setup_draft().expect("the form stays open");
-    assert_eq!(draft.refusal, Some(FormRefusal::at(field, message)));
-    assert!(!draft.busy, "the refusal arms no attempt");
+    let status = app.setup_status(SetupService::Snapcast);
+    assert_eq!(status.refusal, Some(FormRefusal::at(field, message)));
+    assert_eq!(
+        status.attempt,
+        SetupAttempt::Idle,
+        "the refusal arms no attempt"
+    );
 }

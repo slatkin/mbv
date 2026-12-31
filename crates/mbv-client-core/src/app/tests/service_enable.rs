@@ -282,14 +282,19 @@ fn a_setup_completion_from_before_the_toggle_is_discarded() {
 
     app.set_service_enabled(Service::Emby, false);
     let content = app.apply_emby_setup_completion_without_network(
-        crate::app::dispatch::session::service_startup::SetupCompletion {
+        crate::app::state::service_setup::SetupCompletion {
             generation,
             previous_state: ServiceState::Ready,
-            result: Ok(crate::app::dispatch::session::service_startup::Startup {
-                client: mbv_emby::EmbyClient::new(config),
-                bootstrap: mbv_emby::EmbyBootstrap::default(),
-                setup: EmbySetup::new("http://127.0.0.1:1", "user-id"),
-            }),
+            result: Ok(
+                crate::app::dispatch::session::service_startup::EmbySetupCandidate {
+                    startup: crate::app::dispatch::session::service_startup::Startup {
+                        client: mbv_emby::EmbyClient::new(config),
+                        bootstrap: mbv_emby::EmbyBootstrap::default(),
+                        setup: EmbySetup::new("http://127.0.0.1:1", "user-id"),
+                    },
+                    levels: Vec::new(),
+                },
+            ),
         },
     );
 

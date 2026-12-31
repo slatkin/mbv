@@ -9,9 +9,9 @@ use mbv_subsonic::{SubsonicAuth, SubsonicClient, SubsonicError};
 
 use super::super::App;
 use crate::app::dispatch::session::service_startup::{
-    SubsonicSetupCompletion, SubsonicSetupRequest, SubsonicStartupCompletion,
-    SubsonicStartupReceiver, SubsonicValidatedCandidate, SubsonicWorkerStep,
+    SubsonicSetupRequest, SubsonicStartupCompletion, SubsonicValidatedCandidate, SubsonicWorkerStep,
 };
+use crate::app::state::service_setup::Worker;
 
 /// What the next Subsonic setup Save answers: the candidate a server that
 /// accepts the typed values yields, or the failure a refusing one reports.
@@ -112,11 +112,7 @@ impl App {
     pub fn answer_subsonic_setup_test_for_test(&mut self, result: Result<(), SubsonicError>) {
         self.subsonic_setup_test = Box::new(move |_server_url, _username, _password| {
             let (tx, rx) = std::sync::mpsc::channel();
-            let _ = tx.send(
-                crate::app::dispatch::session::service_startup::SubsonicSetupTestCompletion {
-                    result: result.clone(),
-                },
-            );
+            let _ = tx.send(result.clone().map_err(|error| error.to_string()));
             rx
         });
     }
@@ -137,7 +133,7 @@ impl App {
                 generation,
                 result: Ok(SubsonicWorkerStep::Listed(folders.clone())),
             });
-            SubsonicStartupReceiver { generation, rx }
+            Worker { generation, rx }
         });
     }
 
@@ -147,16 +143,12 @@ impl App {
     fn answer_subsonic_setup_for_test(&mut self, answer: SetupAnswer) {
         self.subsonic_setup_validation = Box::new(move |request: SubsonicSetupRequest| {
             let (tx, rx) = std::sync::mpsc::channel();
-            let _ = tx.send(SubsonicSetupCompletion {
-                generation: request.generation,
-                previous_state: request.previous_state,
-                result: answer.result(
-                    &request.server_url,
-                    &request.username,
-                    &request.password,
-                    request.levels,
-                ),
-            });
+            let _ = tx.send(answer.result(
+                &request.server_url,
+                &request.username,
+                &request.password,
+                request.levels,
+            ));
             rx
         });
     }

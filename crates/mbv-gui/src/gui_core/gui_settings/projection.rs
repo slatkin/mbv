@@ -15,7 +15,7 @@ use mbv_ui_model::ui_util::{SUBTITLE_MODES, lang_cycle};
 
 use crate::gui_core::GuiCore;
 use mbv_client_core::forms::FormRefusal;
-use mbv_client_core::state::shell_reads::SetupFormDraft;
+use mbv_client_core::state::shell_reads::{SetupAttempt, SetupService};
 use mbv_core::service_runtime::ServiceState;
 
 use super::GuiSettingsState;
@@ -159,48 +159,6 @@ pub struct GuiSettingsLibraryProjection {
     pub icons: Vec<GuiSettingsLibraryIconProjection>,
 }
 
-/// The attempt a setup form runs (change `unify-service-setup-lifecycle`,
-/// design D5): none, a Save's validation, or a Test. The two attempts differ
-/// only in the Save button's busy label, so one fact carries both.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum GuiSetupAttempt {
-    /// No attempt runs: Save and Test both act.
-    #[default]
-    Idle,
-    /// A Save's validation runs.
-    Saving,
-    /// A Test runs, which arms no Save busy flag of its own.
-    Testing,
-}
-
-impl GuiSetupAttempt {
-    /// Whether an attempt runs, which holds Save and Test unavailable.
-    #[must_use]
-    pub fn running(self) -> bool {
-        !matches!(self, Self::Idle)
-    }
-
-    /// Whether the Save's own validation runs, which paints the Save button's
-    /// busy label.
-    #[must_use]
-    pub fn saving(self) -> bool {
-        matches!(self, Self::Saving)
-    }
-}
-
-/// The attempt a form's draft reports (design D5): a Save's busy flag outranks
-/// a Test's running text, because no submit arms both.
-#[must_use]
-fn setup_attempt(busy: bool, running: bool) -> GuiSetupAttempt {
-    if busy {
-        GuiSetupAttempt::Saving
-    } else if running {
-        GuiSetupAttempt::Testing
-    } else {
-        GuiSetupAttempt::Idle
-    }
-}
-
 /// The Snapcast Service's content (spec `gui-settings-screen`, `add-snapcast-
 /// service`): its state, the saved setup, the play-here preference with its
 /// Snapclient overrides, and the open setup form's facts.
@@ -256,22 +214,16 @@ impl GuiSettingsSnapcastProjection {
 }
 
 /// The Snapcast setup form's facts (spec `gui-settings-screen`, the
-/// always-visible forms): the typed host and port, the certificate paths
-/// (change `add-snapcast-wss`), no secret, the committed setup as the same
-/// five fields (which the dirty rule compares against),
-/// the attempt's progress text, and the required check's refusal.
+/// always-visible forms): the committed setup as the form's eleven values
+/// (which the dirty rule compares against), the attempt, and the required
+/// check's refusal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuiSettingsSnapcastSetupProjection {
-    pub host: String,
-    pub port: String,
-    pub ca_file: String,
-    pub cert_file: String,
-    pub key_file: String,
     pub committed: [String; 11],
     /// The attempt the form runs. Its progress and its result are toasts, so
     /// the form paints neither (change `unify-service-setup-lifecycle`, design
     /// D5).
-    pub attempt: GuiSetupAttempt,
+    pub attempt: SetupAttempt,
     /// The required or format check's refusal, naming the field it paints
     /// under (design D11).
     pub refusal: Option<FormRefusal>,
@@ -348,7 +300,7 @@ pub struct GuiSettingsSetupProjection {
     pub saved: u64,
     /// The attempt the form runs. Its progress and its result are toasts, so
     /// the form paints neither.
-    pub attempt: GuiSetupAttempt,
+    pub attempt: SetupAttempt,
     /// The required check's refusal, naming the field it paints under (design
     /// D11).
     pub refusal: Option<FormRefusal>,
@@ -466,23 +418,11 @@ impl GuiCore {
     #[must_use]
     pub fn gui_settings_snapcast(&self) -> GuiSettingsSnapcastProjection {
         let read = self.app.snapcast_service_read();
-        let draft = self.app.snapcast_setup_draft();
-        let committed = self.app.snapcast_committed_setup_fields();
-        let [host, port, ca_file, cert_file, key_file, ..] = draft
-            .as_ref()
-            .map_or_else(|| committed.clone(), |draft| draft.fields.clone());
+        let status = self.app.setup_status(SetupService::Snapcast);
         let setup = GuiSettingsSnapcastSetupProjection {
-            host,
-            port,
-            ca_file,
-            cert_file,
-            key_file,
-            committed,
-            attempt: setup_attempt(
-                draft.as_ref().is_some_and(|draft| draft.busy),
-                draft.as_ref().is_some_and(|draft| draft.running.is_some()),
-            ),
-            refusal: draft.as_ref().and_then(|draft| draft.refusal.clone()),
+            committed: self.app.snapcast_committed_setup_fields(),
+            attempt: status.attempt,
+            refusal: status.refusal,
         };
         GuiSettingsSnapcastProjection {
             state: snapcast_state_label(read.state),
@@ -497,7 +437,7 @@ impl GuiCore {
             snapclient_soundcard: read.snapclient_soundcard,
             snapclient_latency_ms: read.snapclient_latency_ms,
             tls: read.tls,
-            saved: self.app.snapcast_setup_saved_count(),
+            saved: status.saved,
             setup,
         }
     }
@@ -509,14 +449,15 @@ impl GuiCore {
     #[must_use]
     pub fn gui_settings_emby_setup(&self) -> GuiSettingsSetupProjection {
         let committed = self.app.emby_setup_committed();
-        let base = GuiSettingsSetupProjection {
+        let status = self.app.setup_status(SetupService::Emby);
+        GuiSettingsSetupProjection {
             committed_server_url: committed.server_url,
             committed_username: committed.username,
             configured: committed.configured,
             credential_present: committed.credential_present,
-            saved: self.app.emby_setup_saved_count(),
-            attempt: GuiSetupAttempt::Idle,
-            refusal: None,
+            saved: status.saved,
+            attempt: status.attempt,
+            refusal: status.refusal,
             // The committed layout, in the form's own grammar: the pick shows
             // the shape in force until the user picks another (change
             // `unify-service-setup-lifecycle`, design D9).
@@ -526,19 +467,6 @@ impl GuiCore {
                     mbv_client_core::forms::layout_for_levels(&config.music_levels)
                 })
                 .to_owned(),
-        };
-        match self.app.emby_setup_draft() {
-            Some(SetupFormDraft::Emby {
-                busy,
-                running,
-                refusal,
-                ..
-            }) => GuiSettingsSetupProjection {
-                attempt: setup_attempt(busy, running.is_some()),
-                refusal,
-                ..base
-            },
-            _ => base,
         }
     }
 
@@ -547,28 +475,16 @@ impl GuiCore {
     #[must_use]
     pub fn gui_settings_audiobookshelf_setup(&self) -> GuiSettingsSetupProjection {
         let committed = self.app.audiobookshelf_setup_committed();
-        let base = GuiSettingsSetupProjection {
+        let status = self.app.setup_status(SetupService::Audiobookshelf);
+        GuiSettingsSetupProjection {
             committed_server_url: committed.server_url,
             committed_username: committed.username,
             configured: committed.configured,
             credential_present: committed.credential_present,
-            saved: self.app.audiobookshelf_setup_saved_count(),
-            attempt: GuiSetupAttempt::Idle,
-            refusal: None,
+            saved: status.saved,
+            attempt: status.attempt,
+            refusal: status.refusal,
             layout: String::new(),
-        };
-        match self.app.audiobookshelf_setup_draft() {
-            Some(SetupFormDraft::Audiobookshelf {
-                busy,
-                running,
-                refusal,
-                ..
-            }) => GuiSettingsSetupProjection {
-                attempt: setup_attempt(busy, running.is_some()),
-                refusal,
-                ..base
-            },
-            _ => base,
         }
     }
 
@@ -578,14 +494,15 @@ impl GuiCore {
     #[must_use]
     pub fn gui_settings_subsonic_setup(&self) -> GuiSettingsSetupProjection {
         let committed = self.app.subsonic_setup_committed();
-        let base = GuiSettingsSetupProjection {
+        let status = self.app.setup_status(SetupService::Subsonic);
+        GuiSettingsSetupProjection {
             committed_server_url: committed.server_url,
             committed_username: committed.username,
             configured: committed.configured,
             credential_present: committed.credential_present,
-            saved: self.app.subsonic_setup_saved_count(),
-            attempt: GuiSetupAttempt::Idle,
-            refusal: None,
+            saved: status.saved,
+            attempt: status.attempt,
+            refusal: status.refusal,
             // The committed layout, in the form's own grammar: the pick shows
             // the shape in force until the user picks another (change
             // `unify-service-setup-lifecycle`, design D9).
@@ -595,19 +512,6 @@ impl GuiCore {
                     mbv_client_core::forms::layout_for_levels(&config.subsonic_music.levels)
                 })
                 .to_owned(),
-        };
-        match self.app.subsonic_setup_draft() {
-            Some(SetupFormDraft::Subsonic {
-                busy,
-                running,
-                refusal,
-                ..
-            }) => GuiSettingsSetupProjection {
-                attempt: setup_attempt(busy, running.is_some()),
-                refusal,
-                ..base
-            },
-            _ => base,
         }
     }
 
@@ -637,28 +541,16 @@ impl GuiCore {
     #[must_use]
     pub fn gui_settings_opds_setup(&self) -> GuiSettingsSetupProjection {
         let committed = self.app.opds_setup_committed();
-        let base = GuiSettingsSetupProjection {
+        let status = self.app.setup_status(SetupService::Opds);
+        GuiSettingsSetupProjection {
             committed_server_url: committed.server_url,
             committed_username: committed.username,
             configured: committed.configured,
             credential_present: committed.credential_present,
-            saved: self.app.opds_setup_saved_count(),
-            attempt: GuiSetupAttempt::Idle,
-            refusal: None,
+            saved: status.saved,
+            attempt: status.attempt,
+            refusal: status.refusal,
             layout: String::new(),
-        };
-        match self.app.opds_setup_draft() {
-            Some(SetupFormDraft::Opds {
-                busy,
-                running,
-                refusal,
-                ..
-            }) => GuiSettingsSetupProjection {
-                attempt: setup_attempt(busy, running.is_some()),
-                refusal,
-                ..base
-            },
-            _ => base,
         }
     }
 

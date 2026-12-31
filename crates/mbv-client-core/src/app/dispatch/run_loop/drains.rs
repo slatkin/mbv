@@ -1,8 +1,8 @@
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::state::playback::PendingQueueAction;
+use crate::app::state::service_setup::{SetupService, WorkerAnswer, take_answer};
 use mbv_ui_model::context_menu::AudiobookshelfMenuTarget;
-use std::sync::mpsc::TryRecvError;
 
 /// Resolve one target's local apply against the cached progress (design D6).
 /// Mark played applies every target at its cached position (0 when there is
@@ -52,68 +52,40 @@ fn audiobookshelf_mark_apply_target(
 impl App {
     pub(in crate::app) fn drain_audiobookshelf_events(&mut self) -> bool {
         let mut produced = self.drain_audiobookshelf_worker_events();
-        produced |= self.drain_audiobookshelf_setup_event();
-        produced |= self.drain_audiobookshelf_test_setup_event();
+        produced |= self
+            .drain_setup(
+                SetupService::Audiobookshelf,
+                |s| &mut s.audiobookshelf,
+                App::apply_audiobookshelf_setup_completion,
+            )
+            .is_some();
         produced |= self.drain_audiobookshelf_catalog_event();
         produced |= self.drain_audiobookshelf_mark_event();
         produced
-    }
-
-    /// Drain the setup Test worker's completion (the Service page's Test
-    /// button): the typed values checked, with the result raising the one
-    /// toast it reports (design D5 of `unify-service-setup-lifecycle`) and
-    /// nothing saved.
-    fn drain_audiobookshelf_test_setup_event(&mut self) -> bool {
-        let Some(receiver) = self.setup.audiobookshelf_test_setup_rx.take() else {
-            return false;
-        };
-        match receiver.try_recv() {
-            Ok(completion) => {
-                self.report_setup_test(
-                    crate::app::dispatch::session::services_forms::SetupService::Audiobookshelf,
-                    "Audiobookshelf setup checks out",
-                    completion.result.map_err(|error| error.to_string()),
-                );
-                true
-            }
-            Err(TryRecvError::Empty) => {
-                self.setup.audiobookshelf_test_setup_rx = Some(receiver);
-                false
-            }
-            Err(TryRecvError::Disconnected) => {
-                self.setup.audiobookshelf_test_setup_rx = None;
-                self.end_setup_attempt(
-                    crate::app::dispatch::session::services_forms::SetupService::Audiobookshelf,
-                );
-                true
-            }
-        }
     }
 
     /// Drain the finished-state mark worker's completion (design D5). A
     /// completion from a superseded setup generation is dropped whole, the
     /// same gate the shows completion applies on arrival.
     fn drain_audiobookshelf_mark_event(&mut self) -> bool {
-        let Some(receiver) = self.setup.audiobookshelf_mark_rx.take() else {
+        let Some((generation, answer)) = take_answer(&mut self.setup.audiobookshelf_mark_rx) else {
             return false;
         };
-        match receiver.rx.try_recv() {
-            Ok(completion) if self.audiobookshelf_runtime.accepts(completion.generation) => {
+        match answer {
+            WorkerAnswer::Answered(completion)
+                if self.audiobookshelf_runtime.accepts(completion.generation) =>
+            {
                 self.apply_audiobookshelf_mark_completion(completion);
                 true
             }
-            Err(std::sync::mpsc::TryRecvError::Empty) => {
-                self.setup.audiobookshelf_mark_rx = Some(receiver);
-                false
-            }
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                // The mark worker always sends one completion before exiting;
-                // a missing message means it died early. Classify it like the
-                // other Audiobookshelf worker disconnects.
-                self.handle_audiobookshelf_worker_disconnect(receiver.generation);
+            WorkerAnswer::Answered(_) => false,
+            // The mark worker always sends one completion before exiting;
+            // a missing message means it died early. Classify it like the
+            // other Audiobookshelf worker disconnects.
+            WorkerAnswer::Stopped => {
+                self.handle_audiobookshelf_worker_disconnect(generation);
                 true
             }
-            Ok(_) => false,
         }
     }
 
@@ -226,73 +198,36 @@ impl App {
     }
 
     fn drain_audiobookshelf_worker_events(&mut self) -> bool {
-        let mut produced = false;
-        for test in [false, true] {
-            let receiver = if test {
-                self.setup.audiobookshelf_test_rx.take()
-            } else {
-                self.setup.audiobookshelf_startup_rx.take()
-            };
-            let Some(receiver) = receiver else { continue };
-            match receiver.rx.try_recv() {
-                Ok(completion) => {
-                    produced = true;
-                    self.apply_audiobookshelf_completion(completion);
-                }
-                Err(std::sync::mpsc::TryRecvError::Empty) => {
-                    if test {
-                        self.setup.audiobookshelf_test_rx = Some(receiver);
-                    } else {
-                        self.setup.audiobookshelf_startup_rx = Some(receiver);
-                    }
-                }
-                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    produced = true;
-                    self.handle_audiobookshelf_worker_disconnect(receiver.generation);
-                }
-            }
-        }
-        produced
-    }
-
-    fn drain_audiobookshelf_setup_event(&mut self) -> bool {
-        let Some(receiver) = self.setup.audiobookshelf_setup_rx.take() else {
+        let Some((generation, answer)) = take_answer(&mut self.setup.audiobookshelf_startup_rx)
+        else {
             return false;
         };
-        match receiver.try_recv() {
-            Ok(completion) => {
-                self.apply_audiobookshelf_setup_completion(completion);
-                true
+        match answer {
+            WorkerAnswer::Answered(completion) => {
+                self.apply_audiobookshelf_completion(completion);
             }
-            Err(std::sync::mpsc::TryRecvError::Empty) => {
-                self.setup.audiobookshelf_setup_rx = Some(receiver);
-                false
-            }
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                self.handle_audiobookshelf_setup_worker_disconnect();
-                true
-            }
+            WorkerAnswer::Stopped => self.handle_audiobookshelf_worker_disconnect(generation),
         }
+        true
     }
 
     fn drain_audiobookshelf_catalog_event(&mut self) -> bool {
-        let Some(receiver) = self.setup.audiobookshelf_catalog_rx.take() else {
+        let Some((generation, answer)) = take_answer(&mut self.setup.audiobookshelf_catalog_rx)
+        else {
             return false;
         };
-        match receiver.rx.try_recv() {
-            Ok(completion) if self.audiobookshelf_runtime.accepts(completion.generation) => {
+        match answer {
+            WorkerAnswer::Answered(completion)
+                if self.audiobookshelf_runtime.accepts(completion.generation) =>
+            {
                 self.apply_audiobookshelf_catalog_completion(completion);
                 true
             }
-            Err(std::sync::mpsc::TryRecvError::Empty) => {
-                self.setup.audiobookshelf_catalog_rx = Some(receiver);
-                false
-            }
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                self.handle_audiobookshelf_worker_disconnect(receiver.generation);
+            WorkerAnswer::Answered(_) => false,
+            WorkerAnswer::Stopped => {
+                self.handle_audiobookshelf_worker_disconnect(generation);
                 true
             }
-            Ok(_) => false,
         }
     }
 

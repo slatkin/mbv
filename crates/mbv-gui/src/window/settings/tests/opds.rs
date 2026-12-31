@@ -15,10 +15,11 @@ use crate::bridge::frame::settings::services::{
     GuiServiceEntry, GuiSettingsKosync, GuiSettingsSetup, SavedSetup,
 };
 use crate::bridge::frame::settings::{GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection};
-use crate::gui_core::{GuiSettingsCommand, GuiSetupService, SetupSecret};
+use crate::gui_core::{GuiSettingsCommand, SetupSecret};
 use crate::window::settings::entries::{entry_id, settings_entries};
 use crate::window::settings::service_setup::{FooterAction, SetupCard};
 use crate::window::settings::state::{SettingsState, entry_id_string};
+use mbv_client_core::state::shell_reads::SetupService;
 
 use super::{Facts, frame, run, settings_commands};
 
@@ -221,7 +222,7 @@ fn the_opds_enable_row_and_footer_send_their_commands() {
                 enabled: false,
             },
             GuiSettingsCommand::SetupTest {
-                service: GuiSetupService::Opds,
+                service: SetupService::Opds,
                 fields: ["https://catalog.example.test/opds", "ada", ""]
                     .map(|value| SetupSecret::new(value.to_owned()))
                     .to_vec(),

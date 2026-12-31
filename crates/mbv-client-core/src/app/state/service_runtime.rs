@@ -158,6 +158,34 @@ impl<T> SetupGate<T> {
     }
 }
 
+/// The attempt-side view of a setup gate, one trait for every Remote Service's
+/// runtime whatever its payload. The setup lifecycle reaches each Service's gate
+/// through it (`App::setup_gate`), so one code path serves all five.
+pub(in crate::app) trait AttemptGate {
+    fn state(&self) -> ServiceState;
+    fn accepts(&self, generation: SetupGeneration) -> bool;
+    fn begin_setup(&mut self) -> SetupGeneration;
+    fn complete(&mut self, generation: SetupGeneration, state: ServiceState) -> bool;
+}
+
+impl<T> AttemptGate for SetupGate<T> {
+    fn state(&self) -> ServiceState {
+        self.state
+    }
+
+    fn accepts(&self, generation: SetupGeneration) -> bool {
+        SetupGate::accepts(self, generation)
+    }
+
+    fn begin_setup(&mut self) -> SetupGeneration {
+        SetupGate::begin_setup(self)
+    }
+
+    fn complete(&mut self, generation: SetupGeneration, state: ServiceState) -> bool {
+        SetupGate::complete(self, generation, state)
+    }
+}
+
 /// The concrete Emby runtime: a setup gate whose committed payload is the Emby
 /// client, and nothing else. No placeholder client is created when Emby is
 /// absent; the payload is populated only after a real setup is selected.
@@ -216,10 +244,6 @@ impl SubsonicRuntime {
     #[must_use]
     pub const fn generation(&self) -> SetupGeneration {
         self.gate.generation()
-    }
-
-    pub(crate) fn begin_setup(&mut self) -> SetupGeneration {
-        self.gate.begin_setup()
     }
 
     #[must_use]
@@ -299,10 +323,6 @@ impl OpdsRuntime {
     #[must_use]
     pub const fn generation(&self) -> SetupGeneration {
         self.gate.generation()
-    }
-
-    pub(crate) fn begin_setup(&mut self) -> SetupGeneration {
-        self.gate.begin_setup()
     }
 
     #[must_use]
@@ -583,10 +603,6 @@ impl SnapcastRuntime {
         self.gate.begin_setup()
     }
 
-    pub fn cancel_setup(&mut self, generation: SetupGeneration, state: ServiceState) -> bool {
-        self.gate.cancel_setup(generation, state)
-    }
-
     /// Removal invalidates every in-flight completion, stops the worker, and
     /// drops the held server state and the pending requests with it.
     pub(crate) fn remove_setup(&mut self) -> SetupGeneration {
@@ -624,11 +640,6 @@ impl SnapcastRuntime {
     fn forget_unanswered_requests(&mut self) {
         self.pending.clear();
         self.sliders = Coalesced::new();
-    }
-
-    #[must_use]
-    pub fn accepts(&self, generation: SetupGeneration) -> bool {
-        self.gate.accepts(generation)
     }
 }
 

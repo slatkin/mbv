@@ -13,6 +13,7 @@
 //! completion appliers generation-gate it.
 
 use crate::app::state::service_runtime::OpdsConnection;
+use crate::app::state::service_setup::Worker;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_opds::{OpdsClient, OpdsError};
 use std::sync::mpsc;
@@ -26,22 +27,11 @@ pub(in crate::app) struct OpdsValidatedCandidate {
     pub(in crate::app) connection: OpdsConnection,
 }
 
-/// The setup validation worker's answer: the generation it was issued under,
-/// the state the attempt rolled back to, and the candidate or the failure.
-pub(in crate::app) struct OpdsSetupCompletion {
-    pub(in crate::app) generation: SetupGeneration,
-    pub(in crate::app) previous_state: ServiceState,
-    pub(in crate::app) result: Result<OpdsValidatedCandidate, OpdsError>,
-}
-
-/// The candidate a setup submit hands the validation: the typed values, the
-/// attempt generation, and the state the attempt rolls back to.
+/// The candidate a setup submit hands the validation: the typed values.
 pub(in crate::app) struct OpdsSetupRequest {
     pub(in crate::app) server_url: String,
     pub(in crate::app) username: String,
     pub(in crate::app) password: String,
-    pub(in crate::app) generation: SetupGeneration,
-    pub(in crate::app) previous_state: ServiceState,
 }
 
 /// One startup worker's answer: the connection it proved, or the failure that
@@ -51,31 +41,17 @@ pub(in crate::app) struct OpdsStartupCompletion {
     pub(in crate::app) result: Result<OpdsConnection, OpdsError>,
 }
 
-/// The startup worker in flight, with the generation it was issued under.
-pub(in crate::app) struct OpdsStartupReceiver {
-    pub(in crate::app) generation: SetupGeneration,
-    pub(in crate::app) rx: mpsc::Receiver<OpdsStartupCompletion>,
-}
-
-/// The answer of an OPDS setup Test (the Service page's Test button): the
-/// typed values checked against the server with nothing saved.
-#[derive(Debug)]
-pub(in crate::app) struct OpdsSetupTestCompletion {
-    pub(in crate::app) result: Result<(), OpdsError>,
-}
-
 /// Validate the request's server, account, and password against its catalog
 /// and hand back the candidate a commit stores. Every value is required, so an
-/// empty one fails as a malformed request without a request being sent.
+/// empty one fails as a malformed request without a request being sent. The
+/// worker always sends one answer before it exits.
 pub(in crate::app) fn start_opds_setup(
     request: OpdsSetupRequest,
-) -> mpsc::Receiver<OpdsSetupCompletion> {
+) -> mpsc::Receiver<Result<OpdsValidatedCandidate, OpdsError>> {
     let OpdsSetupRequest {
         server_url,
         username,
         password,
-        generation,
-        previous_state,
     } = request;
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
@@ -86,29 +62,27 @@ pub(in crate::app) fn start_opds_setup(
             password,
             connection,
         });
-        let _ = tx.send(OpdsSetupCompletion {
-            generation,
-            previous_state,
-            result,
-        });
+        let _ = tx.send(result);
     });
     rx
 }
 
 /// Test `server_url`, `username`, and `password` against the catalog and save
-/// nothing: the answer lands as a toast. The worker always sends one
-/// completion before it exits.
+/// nothing: the answer lands as a toast. The worker always sends one answer
+/// before it exits.
 pub(in crate::app) fn start_opds_setup_test(
     server_url: String,
     username: String,
     password: String,
-) -> mpsc::Receiver<OpdsSetupTestCompletion> {
+) -> mpsc::Receiver<Result<(), String>> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let setup = mbv_config::OpdsSetup::new(&server_url, &username);
         let client = OpdsClient::new(&setup.server_url, &setup.username, &password);
-        let result = check_connection(client).map(drop);
-        let _ = tx.send(OpdsSetupTestCompletion { result });
+        let result = check_connection(client)
+            .map(drop)
+            .map_err(|error| error.to_string());
+        let _ = tx.send(result);
     });
     rx
 }
@@ -120,13 +94,13 @@ pub(in crate::app) fn start_opds_setup_test(
 pub(in crate::app) fn start_opds_startup(
     config: crate::app::config::Config,
     generation: SetupGeneration,
-) -> OpdsStartupReceiver {
+) -> Worker<OpdsStartupCompletion> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let result = opds_client(&config).and_then(check_connection);
         let _ = tx.send(OpdsStartupCompletion { generation, result });
     });
-    OpdsStartupReceiver { generation, rx }
+    Worker { generation, rx }
 }
 
 /// The state an OPDS failure reports (spec `opds-service` *OPDS is a singleton

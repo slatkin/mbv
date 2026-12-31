@@ -7,6 +7,7 @@
 use std::path::PathBuf;
 
 use mbv_client_core::dispatch::notify::ToastSeverity;
+use mbv_client_core::state::shell_reads::SetupService;
 use mbv_config::PanelConfig;
 use mbv_queue::FeedKind;
 use mbv_ui_model::context_menu::MultiSelectKind;
@@ -18,20 +19,6 @@ use super::GuiSettingsSection;
 use super::snapcast::SnapcastSettingsCommand;
 use crate::gui_core::GuiCore;
 use crate::gui_core::gui_library::GuiLibraryIcon;
-
-/// One Service whose setup form a command carries (change
-/// `unify-service-setup-lifecycle`, design D2): the Emby form, the
-/// Audiobookshelf form, the Subsonic form (change `add-subsonic-service`,
-/// design D9), the OPDS form (change `add-opds-ebook-reader`, design D3), or
-/// the Snapcast form.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GuiSetupService {
-    Emby,
-    Audiobookshelf,
-    Subsonic,
-    Opds,
-    Snapcast,
-}
 
 /// The text a setup form's secret field shows in the command's `Debug` output
 /// and so in every log line that formats the command. The GUI Client's log
@@ -126,14 +113,14 @@ pub enum GuiSettingsCommand {
     /// order its field rules declare, and submit it (row 5.2, change
     /// `unify-service-setup-lifecycle` design D2).
     SetupSave {
-        service: GuiSetupService,
+        service: SetupService,
         fields: Vec<SetupSecret>,
     },
     /// Test the typed setup of `service` against the Service without saving it
     /// (the page's Test button): the committed record, the worker, and the
     /// Owner signal are untouched.
     SetupTest {
-        service: GuiSetupService,
+        service: SetupService,
         fields: Vec<SetupSecret>,
     },
     /// Run one Service action (row 5.2).
@@ -153,7 +140,7 @@ pub enum GuiSettingsCommand {
     /// own keystroke clears it, and the core leaves a refusal that names
     /// another field standing.
     ClearSetupRefusal {
-        service: GuiSetupService,
+        service: SetupService,
         field: String,
     },
     /// Run one Snapcast Service command (spec `gui-settings-screen`,

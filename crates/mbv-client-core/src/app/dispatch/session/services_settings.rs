@@ -1,8 +1,10 @@
-use super::services_forms::{AudiobookshelfSetupForm, EmbySetupForm, SetupForm, SnapcastSetupForm};
 use crate::app::App;
-use crate::app::dispatch::notify::ToastSeverity;
-use crate::app::dispatch::session::service_startup::SnapcastSetupRequest;
+use crate::app::dispatch::session::service_startup::{
+    SnapcastSetupRequest, start_emby_saved_credential_test, start_saved_credential_setup,
+    start_setup,
+};
 use crate::app::dispatch::session::snapcast_setup_input;
+use crate::app::state::service_setup::SetupService;
 use crate::app::{ConfirmAction, ConfirmModal};
 use crate::forms;
 use mbv_core::service_runtime::ServiceState;
@@ -24,524 +26,170 @@ impl App {
         self.settings_destination = SettingsDestination::Panel;
     }
 
-    fn open_emby_setup(&mut self) {
-        let previous = self.emby_runtime.state;
-        let config = self.config.lock().unwrap().clone();
-        self.setup.emby_setup_form = Some(EmbySetupForm::new(&config, previous));
-    }
-
-    /// Fill the Emby setup form with a submitted command's fields
-    /// (`add-gui-settings-screen` design D5's `embySetup`): the window content
-    /// sends a form's values as one command, and the shared submit validates
-    /// them. An open form keeps its generation, so a resubmit while one runs
-    /// is refused by [`Self::submit_emby_setup`] instead of orphaning it.
-    pub fn fill_emby_setup_form(
-        &mut self,
-        server_url: String,
-        username: String,
-        password: String,
-        layout: String,
-    ) {
-        if self.setup.emby_setup_form.is_none() {
-            self.open_emby_setup();
-        }
-        if let Some(form) = self.setup.emby_setup_form.as_mut() {
-            form.fields = [server_url, username, password, layout];
-        }
-    }
-
-    /// Fill the Audiobookshelf setup form with a submitted command's fields
-    /// (design D5's `audiobookshelfSetup`), as [`Self::fill_emby_setup_form`]
-    /// does for Emby.
-    pub fn fill_audiobookshelf_setup_form(&mut self, server_url: String, api_key: String) {
-        if self.setup.audiobookshelf_setup_form.is_none() {
-            self.open_audiobookshelf_setup();
-        }
-        if let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() {
-            form.fields = [server_url, api_key];
-        }
-    }
-
-    fn open_snapcast_setup(&mut self) {
-        let config = self.config.lock().unwrap().clone();
-        self.open_snapcast_setup_from(&config);
-    }
-
-    fn open_snapcast_setup_from(&mut self, config: &crate::app::config::Config) {
-        self.setup.snapcast_setup_form = Some(Self::snapcast_form(
-            config,
-            self.snapcast_runtime.gate.state,
-        ));
-    }
-
-    /// The Snapcast setup form a fresh Services view starts from: its fields
-    /// carry the committed setup (empty while Snapcast is Not configured, so
-    /// the empty port names the default control port; a TLS host carries its
-    /// `wss://` prefix), and the form holds no attempt.
-    fn snapcast_form(
-        config: &crate::app::config::Config,
-        previous_state: ServiceState,
-    ) -> SnapcastSetupForm {
-        SnapcastSetupForm::fresh(
-            snapcast_setup_input::setup_form_fields(config.snapcast_setup.as_ref()),
-            previous_state,
-        )
-    }
-
-    /// Mount the three setup forms the Service pages' always-visible fields
-    /// read (`add-snapcast-service`, the visible-fields requirement):
-    /// a missing form mounts seeded from the committed setup, and an idle
-    /// mounted form re-seeds the same way, so arriving at the pane shows the
-    /// saved values. A form an attempt or a message still owns is left alone:
-    /// a running validation, a saved setup the Snapcast form keeps open until
-    /// Ready, and a reported failure or success keep their fields until they
-    /// end, whatever the pane shows meanwhile.
-    ///
-    /// # Panics
-    ///
-    /// Panics while reading the configuration when its lock is poisoned, as
-    /// every core reader of it already does.
-    pub fn ensure_services_setup_forms(&mut self) {
-        let config = self.config.lock().unwrap().clone();
-        if !self
-            .setup
-            .emby_setup_form
-            .as_ref()
-            .is_some_and(SetupForm::holds)
-        {
-            let state = self.emby_runtime.state;
-            self.setup.emby_setup_form = Some(EmbySetupForm::new(&config, state));
-        }
-        if !self
-            .setup
-            .audiobookshelf_setup_form
-            .as_ref()
-            .is_some_and(SetupForm::holds)
-        {
-            self.open_audiobookshelf_setup_from(&config);
-        }
-        if !self
-            .setup
-            .snapcast_setup_form
-            .as_ref()
-            .is_some_and(SetupForm::holds)
-        {
-            self.open_snapcast_setup_from(&config);
-        }
-        self.ensure_subsonic_setup_form(&config);
-        // The OPDS setup form carries its own record, so it mounts from the
-        // committed setup as the others do (change `add-opds-ebook-reader`,
-        // design D3): an idle form re-seeds, and a form an attempt owns is left
-        // alone.
-        if !self
-            .setup
-            .opds_setup_form
-            .as_ref()
-            .is_some_and(SetupForm::holds)
-        {
-            self.open_opds_setup_from(&config);
-        }
-    }
-
-    /// Fill the Snapcast setup form with a submitted command's fields, as
-    /// [`Self::fill_emby_setup_form`] does for Emby: the eleven values arrive in
-    /// [`forms::SNAPCAST_SETUP_RULES`] order, and the shared submit validates
-    /// them.
-    pub fn fill_snapcast_setup_form(
-        &mut self,
-        fields: [String; snapcast_setup_input::SETUP_FIELDS],
-    ) {
-        if self.setup.snapcast_setup_form.is_none() {
-            self.open_snapcast_setup();
-        }
-        if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
-            form.fields = fields;
-        }
-    }
-
-    /// Drop the Snapcast form's refusal when it names `field`, as
-    /// [`Self::clear_emby_setup_refusal`] does for Emby.
-    pub fn clear_snapcast_setup_refusal(&mut self, field: &str) {
-        if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
-            form.clear_refusal_in(field);
-        }
-    }
-
-    /// Drop the Emby form's refusal when it names `field` (change
-    /// `per-source-settings-pages`, design D11 *Timing*): the refused field's
-    /// own keystroke clears it, and a keystroke in another field leaves it
-    /// standing.
-    pub fn clear_emby_setup_refusal(&mut self, field: &str) {
-        if let Some(form) = self.setup.emby_setup_form.as_mut() {
-            form.clear_refusal_in(field);
-        }
-    }
-
-    /// Drop the Audiobookshelf form's refusal when it names `field`, as
-    /// [`Self::clear_emby_setup_refusal`] does for Emby.
-    pub fn clear_audiobookshelf_setup_refusal(&mut self, field: &str) {
-        if let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() {
-            form.clear_refusal_in(field);
-        }
-    }
-
-    /// Submit the Snapcast setup form (spec `snapcast-service`, change
-    /// `add-snapcast-wss`): the required check
-    /// ([`crate::forms::check_required`]) refuses an empty host or port first,
-    /// the form's parses
-    /// ([`snapcast_setup_input::parse_setup_form`] and
-    /// [`snapcast_setup_input::SnapclientValues::of_fields`]) refuse a bad value
-    /// with its message, and
-    /// validation runs off the core thread with a generation-guarded
-    /// completion. A resubmit while one validation runs is refused. The form
-    /// keeps the typed values through validation and connecting: only a Ready
-    /// Service closes it.
-    ///
-    /// # Panics
-    ///
-    /// Panics while reading the configuration when its lock is poisoned, as
-    /// every core reader of it already does.
-    pub fn submit_snapcast_setup(&mut self) {
-        let Some(form) = self.setup.snapcast_setup_form.as_mut() else {
+    /// Submit the Snapcast setup (spec `snapcast-service`, change
+    /// `add-snapcast-wss`): the shared check refuses an empty or invalid
+    /// connection first, [`snapcast_setup_input::SnapclientValues::of_fields`]
+    /// refuses a bad Snapclient value under its field, and validation runs off
+    /// the core thread through the shared setup lifecycle. A running attempt on
+    /// this Service ignores the submit.
+    pub fn submit_snapcast_setup(&mut self, fields: &[String; 11]) {
+        let Some((input, snapclient)) = self.checked_setup(SetupService::Snapcast, |_| {
+            let input = check_snapcast_setup(fields)?;
+            let snapclient = snapcast_setup_input::SnapclientValues::of_fields(fields)?;
+            Ok((input, snapclient))
+        }) else {
             return;
         };
-        if form.busy {
-            return;
-        }
-        if let Err(refusal) =
-            forms::check_required(&forms::SNAPCAST_SETUP_RULES, &form.fields, false)
-        {
-            form.refuse(refusal);
-            return;
-        }
-        form.clear_refusal();
-        let input = match snapcast_setup_input::parse_setup_form(&form.fields) {
-            Ok(input) => input,
-            Err(refusal) => {
-                form.refuse(refusal);
-                return;
-            }
-        };
-        // The Snapclient values save with the connection (change
-        // `unify-service-setup-lifecycle`, design D10): they are the form's own
-        // submitted fields, so a port or latency that is not a valid number
-        // refuses the Save under its field.
-        let snapclient = match snapcast_setup_input::SnapclientValues::of_fields(&form.fields) {
-            Ok(snapclient) => snapclient,
-            Err(refusal) => {
-                form.refuse(refusal);
-                return;
-            }
-        };
-        for field in &mut form.fields {
-            *field = field.trim().to_owned();
-        }
-        // A submit of a form a previous save kept open re-arms the hold: the
-        // new attempt decides again whether the Service completes it.
-        form.close_on_ready = false;
-        // The rollback target is the Service state as of this submit: the
-        // form a saved setup keeps open survives a successful save while the
-        // Service connects, so a failed re-submit must restore the state the
-        // runtime was in when the user submitted — not the state the form
-        // opened from, which would park a saved, connected setup behind a
-        // Not-configured state no intent acts on (PR 1091 review,
-        // 2026-12-03).
-        form.previous_state = self.snapcast_runtime.gate.state;
-        let generation = self.snapcast_runtime.begin_setup();
-        form.generation = Some(generation);
-        form.busy = true;
-        let progress = form.begin_attempt("Validating Snapcast setup…");
-        let previous = form.previous_state;
-        let request = SnapcastSetupRequest {
-            input,
-            snapclient,
-            generation,
-            previous_state: previous,
-        };
-        let rx = (self.snapcast_setup_validation)(request);
-        self.setup.snapcast_setup_rx = Some(rx);
-        self.flash(progress, ToastSeverity::Neutral);
+        let rx = (self.snapcast_setup_validation)(SnapcastSetupRequest { input, snapclient });
+        self.begin_setup_save(SetupService::Snapcast, |s| &mut s.snapcast, rx);
     }
 
-    fn open_audiobookshelf_setup(&mut self) {
-        let config = self.config.lock().unwrap().clone();
-        self.open_audiobookshelf_setup_from(&config);
-    }
-
-    fn open_audiobookshelf_setup_from(&mut self, config: &crate::app::config::Config) {
-        self.setup.audiobookshelf_setup_form = Some(AudiobookshelfSetupForm::fresh(
-            [
-                config
-                    .audiobookshelf_setup
-                    .as_ref()
-                    .map_or_else(String::new, |s| s.server_url.clone()),
-                String::new(),
-            ],
-            self.audiobookshelf_runtime.state,
-        ));
-    }
-
-    /// Submit the Audiobookshelf setup form: the required check
-    /// ([`crate::forms::check_required`]) refuses the first empty field, then
-    /// the submit either keeps the saved key or spends the typed one.
+    /// Check the Audiobookshelf setup a Save or a Test submits, and return the
+    /// server URL and the API key the attempt validates. The required check
+    /// refuses the first empty field. An empty key keeps the saved one where it
+    /// covers the typed server URL; a changed server URL is a connection the
+    /// saved key cannot cover, and no saved key leaves the typed key as the only
+    /// source (design D11).
     ///
     /// # Panics
     ///
     /// Panics while reading the configuration when its lock is poisoned.
-    pub fn submit_audiobookshelf_setup(&mut self) {
-        let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() else {
-            return;
-        };
-        if form.busy {
-            return;
-        }
-        let config = self.config.lock().unwrap().clone();
-        let values =
-            forms::normalize_setup_values(&forms::AUDIOBOOKSHELF_SETUP_RULES, &form.fields);
-        let server_url = values[0].clone();
-        // An empty API key keeps the saved one, which the worker validates
-        // against the typed server URL; a changed server URL is a connection
-        // the saved key cannot cover, and no saved key leaves the field as the
-        // only source (design D11).
-        let saved_key = covering_audiobookshelf_key(&config, &server_url);
-        let saved = saved_key.is_some();
-        if let Err(refusal) =
-            forms::check_required(&forms::AUDIOBOOKSHELF_SETUP_RULES, &values, saved)
-        {
-            form.refuse(refusal);
-            return;
-        }
-        form.clear_refusal();
-        form.fields[0].clone_from(&server_url);
-        let api_key = match saved_key {
-            Some(key) if forms::value_is_empty(&values[1]) => key,
-            _ => std::mem::take(&mut form.fields[1]),
-        };
-        // The rollback target is the Service state as of this submit, as the
-        // Snapcast submit captures it: the always-mounted form outlives the
-        // state it was seeded from.
-        form.previous_state = self.audiobookshelf_runtime.state;
-        let generation = self.audiobookshelf_runtime.begin_setup();
-        form.generation = Some(generation);
-        form.busy = true;
-        let progress = form.begin_attempt("Validating Audiobookshelf setup…");
-        self.setup.audiobookshelf_setup_rx = Some(
-            crate::app::dispatch::session::service_startup::start_audiobookshelf_setup(
-                server_url,
-                api_key,
-                generation,
-                form.previous_state,
-            ),
-        );
-        self.flash(progress, ToastSeverity::Neutral);
-    }
-
-    /// Test the typed Emby setup against its Service (the Service pages'
-    /// always-visible forms, add-snapcast-service): the typed values are
-    /// validated without saving them, without changing the committed record,
-    /// the worker, or the Owner signal. The result is the one toast it raises
-    /// (design D5 of `unify-service-setup-lifecycle`).
-    ///
-    /// # Panics
-    ///
-    /// Panics while reading the configuration when its lock is poisoned, as
-    /// every core reader of it already does.
-    pub fn test_emby_setup(&mut self, server_url: &str, username: &str, password: &str) {
-        let Some(form) = self.setup.emby_setup_form.as_mut() else {
-            return;
-        };
-        let values = forms::normalize_setup_values(
-            &forms::EMBY_SETUP_RULES,
-            &[
-                server_url.to_owned(),
-                username.to_owned(),
-                password.to_owned(),
-                // The Test checks the connection alone, so the layout field
-                // rides empty: it saves nothing (change
-                // `unify-service-setup-lifecycle`, design D9).
-                String::new(),
-            ],
-        );
-        let server_url = values[0].clone();
-        let username = values[1].clone();
-        let config = self.config.lock().unwrap().clone();
-        // An empty password tests the saved credential against the committed
-        // setup, as the keep-save does; a typed password tests the typed
-        // values. A saved credential cannot cover a changed connection, so the
-        // check refuses an empty field over a changed identity (design D11).
-        let saved = emby_credential_covers(&config, &server_url, &username);
-        if let Err(refusal) = forms::check_required(&forms::EMBY_SETUP_RULES, &values, saved) {
-            form.refuse(refusal);
-            return;
-        }
-        form.clear_refusal();
-        let progress = form.begin_attempt("Testing Emby connection…");
-        if forms::value_is_empty(&values[2]) {
-            // The check admitted the empty password for a saved credential.
-            self.setup.emby_test_rx = Some(
-                crate::app::dispatch::session::service_startup::start_emby_saved_credential_test(
-                    config,
-                ),
-            );
-            self.flash(progress, ToastSeverity::Neutral);
-            return;
-        }
-        self.setup.emby_test_rx = Some((self.emby_setup_test)(
-            config,
-            server_url,
-            username,
-            values[2].clone(),
-        ));
-        self.flash(progress, ToastSeverity::Neutral);
-    }
-
-    /// Test the typed Audiobookshelf setup against its Service, as
-    /// [`Self::test_emby_setup`] does for Emby.
-    ///
-    /// # Panics
-    ///
-    /// Panics while reading the configuration when its lock is poisoned.
-    pub fn test_audiobookshelf_setup(&mut self, server_url: &str, api_key: &str) {
-        let Some(form) = self.setup.audiobookshelf_setup_form.as_mut() else {
-            return;
-        };
+    fn check_audiobookshelf_setup(
+        &self,
+        fields: [String; 2],
+    ) -> Result<(String, String), forms::FormRefusal> {
+        let [server_url, typed_key] = fields;
         let values = forms::normalize_setup_values(
             &forms::AUDIOBOOKSHELF_SETUP_RULES,
-            &[server_url.to_owned(), api_key.to_owned()],
+            &[server_url, typed_key],
         );
         let server_url = values[0].clone();
-        let config = self.config.lock().unwrap().clone();
-        // An empty API key tests the saved one against the typed server URL,
-        // as the keep-save validates it.
-        let saved_key = covering_audiobookshelf_key(&config, &server_url);
+        let saved_key = covering_audiobookshelf_key(&self.config.lock().unwrap(), &server_url);
         let saved = saved_key.is_some();
-        if let Err(refusal) =
-            forms::check_required(&forms::AUDIOBOOKSHELF_SETUP_RULES, &values, saved)
-        {
-            form.refuse(refusal);
-            return;
-        }
-        form.clear_refusal();
+        forms::check_required(&forms::AUDIOBOOKSHELF_SETUP_RULES, &values, saved)?;
         let api_key = match saved_key {
             Some(key) if forms::value_is_empty(&values[1]) => key,
             _ => values[1].clone(),
         };
-        let progress = form.begin_attempt("Testing Audiobookshelf connection…");
-        self.setup.audiobookshelf_test_setup_rx =
-            Some((self.audiobookshelf_setup_test)(server_url, api_key));
-        self.flash(progress, ToastSeverity::Neutral);
+        Ok((server_url, api_key))
     }
 
-    /// Test the typed Snapcast setup against its Snapserver, as
-    /// [`Self::test_emby_setup`] does for Emby: `host` and `port` are the
-    /// typed pair, and the certificate fields come from the form, so the Test
-    /// runs the same TLS connection a Save would (change `add-snapcast-wss`).
-    /// The values go through the same required check and the same parse as
-    /// Save.
-    pub fn test_snapcast_setup(&mut self, host: &str, port: &str) {
-        let Some(form) = self.setup.snapcast_setup_form.as_mut() else {
+    /// Submit the Audiobookshelf setup: the shared check refuses it, or the
+    /// Save arms its validation. A running attempt on this Service ignores the
+    /// submit.
+    pub fn submit_audiobookshelf_setup(&mut self, fields: [String; 2]) {
+        let Some((server_url, api_key)) = self.checked_setup(SetupService::Audiobookshelf, |app| {
+            app.check_audiobookshelf_setup(fields)
+        }) else {
             return;
         };
-        let mut fields = form.fields.clone();
-        host.clone_into(&mut fields[snapcast_setup_input::HOST_FIELD]);
-        port.clone_into(&mut fields[snapcast_setup_input::PORT_FIELD]);
-        if let Err(refusal) = forms::check_required(&forms::SNAPCAST_SETUP_RULES, &fields, false) {
-            form.refuse(refusal);
-            return;
-        }
-        form.clear_refusal();
-        let input = match snapcast_setup_input::parse_setup_form(&fields) {
-            Ok(input) => input,
-            Err(refusal) => {
-                form.refuse(refusal);
-                return;
-            }
-        };
-        let progress = form.begin_attempt("Testing Snapcast connection…");
-        self.setup.snapcast_test_rx = Some((self.snapcast_setup_test)(input));
-        self.flash(progress, ToastSeverity::Neutral);
-    }
-
-    pub(in crate::app) fn handle_emby_setup_worker_disconnect(&mut self) {
-        let Some(form) = self.setup.emby_setup_form.as_mut() else {
-            self.setup.emby_setup_rx = None;
-            return;
-        };
-        if let Some(generation) = form.generation {
-            self.emby_runtime
-                .cancel_setup(generation, form.previous_state);
-        } else {
-            self.emby_runtime.state = form.previous_state;
-        }
-        form.end_attempt();
-        form.fields[2].clear();
-        self.setup.emby_setup_rx = None;
-        self.flash(
-            "Emby setup stopped unexpectedly; check the server and retry".into(),
-            ToastSeverity::Warning,
+        let rx = crate::app::dispatch::session::service_startup::start_audiobookshelf_setup(
+            server_url, api_key,
         );
+        self.begin_setup_save(SetupService::Audiobookshelf, |s| &mut s.audiobookshelf, rx);
     }
 
+    /// Check the Emby setup a Save or a Test submits, in
+    /// [`forms::EMBY_SETUP_RULES`] order. The values are normalized, and the
+    /// required check runs with the saved credential's cover: an empty password
+    /// keeps the saved credential where it covers the typed connection, and
+    /// otherwise the check refuses it (design D11).
     ///
     /// # Panics
     ///
-    /// Panics while reading the configuration when its lock is poisoned.
-    pub fn submit_emby_setup(&mut self) {
-        let Some(form) = self.setup.emby_setup_form.as_mut() else {
+    /// Panics while reading the configuration when its lock is poisoned, as
+    /// every core reader of it already does.
+    fn check_emby_setup(
+        &self,
+        fields: &[String; 4],
+    ) -> Result<CheckedEmbySetup, forms::FormRefusal> {
+        let values = forms::normalize_setup_values(&forms::EMBY_SETUP_RULES, fields);
+        let config = self.config.lock().unwrap().clone();
+        let saved = emby_credential_covers(&config, &values[0], &values[1]);
+        forms::check_required(&forms::EMBY_SETUP_RULES, &values, saved)?;
+        let [server_url, username, password, layout] = values;
+        Ok(CheckedEmbySetup {
+            password_kept: forms::value_is_empty(&password),
+            levels: forms::levels_for_layout(&layout),
+            server_url,
+            username,
+            password,
+            config,
+        })
+    }
+
+    /// Submit the Emby setup (the Save button): the shared check refuses it, or
+    /// the Save arms its validation. An empty password validates the saved
+    /// credential, and a typed one exchanges it. A running attempt on this
+    /// Service ignores the submit.
+    pub fn submit_emby_setup(&mut self, fields: &[String; 4]) {
+        let Some(checked) =
+            self.checked_setup(SetupService::Emby, |app| app.check_emby_setup(fields))
+        else {
             return;
         };
-        if form.busy {
+        let rx = if checked.password_kept {
+            start_saved_credential_setup(checked.config, checked.levels)
+        } else {
+            start_setup(
+                checked.config,
+                checked.server_url,
+                checked.username,
+                checked.password,
+                checked.levels,
+            )
+        };
+        self.begin_setup_save(SetupService::Emby, |s| &mut s.emby, rx);
+    }
+
+    /// Test the typed Emby setup against its Service (the Service page's Test
+    /// button): the shared check runs, and the Test validates the values
+    /// without saving them, without changing the committed record, the worker,
+    /// or the Owner signal. An empty password tests the saved credential. A
+    /// running attempt on this Service ignores the Test.
+    pub fn test_emby_setup(&mut self, fields: &[String; 4]) {
+        let Some(checked) =
+            self.checked_setup(SetupService::Emby, |app| app.check_emby_setup(fields))
+        else {
             return;
-        }
-        let values = forms::normalize_setup_values(&forms::EMBY_SETUP_RULES, &form.fields);
-        let server_url = values[0].clone();
-        let username = values[1].clone();
-        // The pick's value is the layout the commit writes to `[emby.music]`
-        // (change `unify-service-setup-lifecycle`, design D9), so the field
-        // holds a canonical layout by the time the attempt is armed.
-        let layout = forms::layout_for_levels(&forms::levels_for_layout(&values[3])).to_owned();
-        // An empty password keeps the saved credential: the worker revalidates
-        // it against the committed setup, so a Save the user made to rename
-        // nothing (or to refresh the connection) does not demand a password
-        // they have long stopped remembering (change
-        // `per-source-settings-pages`). A changed server URL or username is a
-        // new connection, and the saved credential cannot cover it, so the
-        // required check refuses the empty password (design D11).
-        let config = self.config.lock().unwrap().clone();
-        let saved = emby_credential_covers(&config, &server_url, &username);
-        if let Err(refusal) = forms::check_required(&forms::EMBY_SETUP_RULES, &values, saved) {
-            form.refuse(refusal);
+        };
+        let rx = if checked.password_kept {
+            start_emby_saved_credential_test(checked.config)
+        } else {
+            (self.emby_setup_test)(
+                checked.config,
+                checked.server_url,
+                checked.username,
+                checked.password,
+            )
+        };
+        self.begin_setup_test(SetupService::Emby, |s| &mut s.emby, rx);
+    }
+
+    /// Test the typed Audiobookshelf setup against its Service, saving
+    /// nothing: the shared check refuses it, or the Test arms its probe. A
+    /// running attempt on this Service ignores the Test.
+    pub fn test_audiobookshelf_setup(&mut self, fields: [String; 2]) {
+        let Some((server_url, api_key)) = self.checked_setup(SetupService::Audiobookshelf, |app| {
+            app.check_audiobookshelf_setup(fields)
+        }) else {
             return;
-        }
-        form.clear_refusal();
-        let password_kept = forms::value_is_empty(&values[2]);
-        form.fields[0].clone_from(&server_url);
-        form.fields[1].clone_from(&username);
-        form.fields[3].clone_from(&layout);
-        // The rollback target is the Service state as of this submit, as the
-        // Snapcast submit captures it: the always-mounted form outlives the
-        // state it was seeded from.
-        form.previous_state = self.emby_runtime.state;
-        let generation = self.emby_runtime.begin_setup();
-        form.generation = Some(generation);
-        form.busy = true;
-        let progress = form.begin_attempt("Validating Emby setup…");
-        let previous = form.previous_state;
-        if password_kept {
-            self.setup.emby_setup_rx = Some(
-                crate::app::dispatch::session::service_startup::start_saved_credential_setup(
-                    config, generation, previous,
-                ),
-            );
-            self.flash(progress, ToastSeverity::Neutral);
+        };
+        let rx = (self.audiobookshelf_setup_test)(server_url, api_key);
+        self.begin_setup_test(SetupService::Audiobookshelf, |s| &mut s.audiobookshelf, rx);
+    }
+
+    /// Test the typed Snapcast setup against its Snapserver, saving nothing:
+    /// the shared check refuses it, or the Test arms its probe. A running
+    /// attempt on this Service ignores the Test.
+    pub fn test_snapcast_setup(&mut self, fields: &[String; 11]) {
+        let Some(input) =
+            self.checked_setup(SetupService::Snapcast, |_| check_snapcast_setup(fields))
+        else {
             return;
-        }
-        let password = std::mem::take(&mut form.fields[2]);
-        self.setup.emby_setup_rx =
-            Some(crate::app::dispatch::session::service_startup::start_setup(
-                config, server_url, username, password, generation, previous,
-            ));
-        self.flash(progress, ToastSeverity::Neutral);
+        };
+        let rx = (self.snapcast_setup_test)(input);
+        self.begin_setup_test(SetupService::Snapcast, |s| &mut s.snapcast, rx);
     }
 
     pub fn route_service_action(&mut self, intent: ServiceActionIntent) {
@@ -549,16 +197,8 @@ impl App {
             ServiceActionIntent::ManageFeeds => {
                 self.pending_overlay = Some(mbv_ui_model::overlay::OverlayRequest::OpenFeedsManage);
             }
-            ServiceActionIntent::SetupAudiobookshelf
-            | ServiceActionIntent::ReplaceAudiobookshelf => {
-                self.open_audiobookshelf_setup();
-            }
-            ServiceActionIntent::TestAudiobookshelf => self.test_audiobookshelf_connection(),
             ServiceActionIntent::RemoveAudiobookshelf => self.request_audiobookshelf_removal(),
             ServiceActionIntent::RemoveSubsonic => self.request_subsonic_removal(),
-            ServiceActionIntent::SetupEmby | ServiceActionIntent::RepairEmby => {
-                self.open_emby_setup();
-            }
             ServiceActionIntent::RemoveEmby => self.request_emby_removal(),
             ServiceActionIntent::RetryEmby => self.retry_emby(),
         }
@@ -627,12 +267,10 @@ impl App {
         let config = self.config.lock().unwrap().clone();
         if config.emby_setup.is_none() {
             self.emby_runtime.state = ServiceState::NotConfigured;
-            self.open_emby_setup();
             return;
         }
         if mbv_config::load_service_secret(mbv_queue::ServiceKind::Emby).is_none() {
             self.emby_runtime.state = ServiceState::NeedsAuthentication;
-            self.open_emby_setup();
             return;
         }
         let generation = self.emby_runtime.begin_setup();
@@ -642,11 +280,33 @@ impl App {
     }
 }
 
+/// Check the Snapcast connection fields a Save or a Test submits, in
+/// [`forms::SNAPCAST_SETUP_RULES`] order.
+fn check_snapcast_setup(
+    fields: &[String; snapcast_setup_input::SETUP_FIELDS],
+) -> Result<snapcast_setup_input::SnapcastSetupInput, forms::FormRefusal> {
+    forms::check_required(&forms::SNAPCAST_SETUP_RULES, fields, false)?;
+    snapcast_setup_input::parse_setup_form(fields)
+}
+
 /// The state's label for a Service row. The wording lives in
 /// [`ServiceState::label`], so this crate and the GUI's Snapcast twin paint
 /// the same word for the same state.
 fn service_state_label(state: ServiceState) -> &'static str {
     state.label()
+}
+
+/// The Emby setup a Save or a Test submits, checked by
+/// [`App::check_emby_setup`]: the normalized connection, the typed password (empty
+/// when the saved credential covers it), the Library layout's levels, and the
+/// committed configuration the attempt runs against.
+struct CheckedEmbySetup {
+    config: crate::app::config::Config,
+    server_url: String,
+    username: String,
+    password: String,
+    levels: Vec<String>,
+    password_kept: bool,
 }
 
 /// Whether the saved Emby credential covers the connection the form submits:

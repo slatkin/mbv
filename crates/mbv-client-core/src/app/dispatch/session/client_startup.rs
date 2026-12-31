@@ -74,7 +74,6 @@ impl App {
                 self.setup.audiobookshelf_startup_rx = Some(service_startup::start_audiobookshelf(
                     request.config,
                     request.generation,
-                    service_startup::AudiobookshelfCompletionKind::Startup,
                 ));
             }
         } else {

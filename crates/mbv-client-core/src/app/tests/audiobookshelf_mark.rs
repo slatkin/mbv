@@ -5,9 +5,8 @@
 //! drain directly, with no network and no worker thread.
 
 use super::*;
-use crate::app::dispatch::session::service_startup::{
-    AudiobookshelfMarkCompletion, AudiobookshelfMarkReceiver,
-};
+use crate::app::dispatch::session::service_startup::AudiobookshelfMarkCompletion;
+use crate::app::state::service_setup::Worker;
 use mbv_audiobookshelf::{AudiobookshelfError, AudiobookshelfFailureClass};
 use mbv_queue::{AudiobookshelfItem, AudiobookshelfQueueItem, QueueItem};
 use mbv_ui_model::context_menu::AudiobookshelfMenuTarget;
@@ -64,7 +63,7 @@ fn feed_mark_completion(
         result,
     })
     .expect("the receiver is held by the app");
-    app.setup.audiobookshelf_mark_rx = Some(AudiobookshelfMarkReceiver { generation, rx });
+    app.setup.audiobookshelf_mark_rx = Some(Worker { generation, rx });
 }
 
 fn seed_episode_progress(

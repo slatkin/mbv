@@ -115,6 +115,7 @@ fn active_file_queue_replacement_unpauses_reused_run() {
     session.contexts = ServiceContexts::new(
         Arc::new(Mutex::new(None)),
         Arc::new(Mutex::new(Some(subsonic_context()))),
+        Arc::new(Mutex::new(Vec::new())),
     );
     for _ in 0..4 {
         http.respond(200, "");

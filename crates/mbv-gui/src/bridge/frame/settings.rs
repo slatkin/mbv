@@ -247,7 +247,7 @@ static EMPTY_SETUP: GuiSettingsSetup = GuiSettingsSetup {
     committed_username: String::new(),
     saved_setup: SavedSetup::None,
     saved: 0,
-    attempt: crate::gui_core::GuiSetupAttempt::Idle,
+    attempt: mbv_client_core::state::shell_reads::SetupAttempt::Idle,
     refusal: None,
     layout: String::new(),
 };
@@ -338,13 +338,8 @@ impl GuiSettingsContent {
             tls: false,
             saved: 0,
             setup: self::services::GuiSettingsSnapcastSetup {
-                host: String::new(),
-                port: String::new(),
-                ca_file: String::new(),
-                cert_file: String::new(),
-                key_file: String::new(),
                 committed: [const { String::new() }; 11],
-                attempt: crate::gui_core::GuiSetupAttempt::Idle,
+                attempt: mbv_client_core::state::shell_reads::SetupAttempt::Idle,
                 refusal: None,
             },
         };

@@ -9,7 +9,8 @@
 
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
-use crate::app::dispatch::session::service_startup::SnapcastSetupCompletion;
+use crate::app::dispatch::session::service_startup::SnapcastValidatedCandidate;
+use crate::app::state::service_setup::{SetupCompletion, SetupService};
 use mbv_core::service_runtime::ServiceState;
 
 impl App {
@@ -117,7 +118,7 @@ impl App {
 
     pub(in crate::app) fn apply_snapcast_setup_completion(
         &mut self,
-        completion: SnapcastSetupCompletion,
+        completion: SetupCompletion<SnapcastValidatedCandidate, mbv_snapcast::SnapcastError>,
     ) {
         self.apply_snapcast_setup_completion_inner(completion, true);
     }
@@ -127,22 +128,20 @@ impl App {
     #[cfg(any(test, feature = "test"))]
     pub(in crate::app) fn apply_snapcast_setup_completion_without_network(
         &mut self,
-        completion: SnapcastSetupCompletion,
+        completion: SetupCompletion<SnapcastValidatedCandidate, mbv_snapcast::SnapcastError>,
     ) {
         self.apply_snapcast_setup_completion_inner(completion, false);
     }
 
     fn apply_snapcast_setup_completion_inner(
         &mut self,
-        completion: SnapcastSetupCompletion,
+        completion: SetupCompletion<SnapcastValidatedCandidate, mbv_snapcast::SnapcastError>,
         start_network: bool,
     ) {
-        if !self.snapcast_runtime.accepts(completion.generation) {
-            tracing::debug!(name: "startup.snapcast.stale_setup_completion_ignored", target: "startup", "ignored stale Snapcast setup completion");
-            return;
-        }
-        match completion.result {
-            Ok(candidate) => {
+        self.settle_setup(
+            SetupService::Snapcast,
+            completion,
+            |app, generation, previous_state, candidate| {
                 // One durable save writes the connection and the Snapclient
                 // values the submit carried with it (change
                 // `unify-service-setup-lifecycle`, design D10): the Snapclient
@@ -179,104 +178,33 @@ impl App {
                 let persisted = match saved {
                     Ok(persisted) => persisted,
                     Err(error) => {
-                        self.restore_snapcast_setup_attempt(completion.previous_state, error);
+                        app.fail_setup(SetupService::Snapcast, generation, previous_state, error);
                         return;
                     }
                 };
-                self.snapcast_runtime.stop_worker();
+                app.snapcast_runtime.stop_worker();
                 if start_network {
-                    self.start_snapcast_worker(&persisted);
+                    app.start_snapcast_worker(&persisted);
                 }
                 // The worker reports Ready or Unavailable from its own
                 // connection; the validation succeeded, but the held state
                 // is empty until the worker's handshake lands.
-                self.snapcast_runtime.gate.state = ServiceState::Connecting;
+                app.snapcast_runtime.gate.state = ServiceState::Connecting;
                 let revision = persisted.revision;
-                self.config.lock().unwrap().snapcast_setup = Some(persisted);
-                // The form keeps the values it submitted until the Service
-                // reports Ready: a successful validation only starts the
-                // connection, so closing here would take the values the user
-                // was watching out of the fields (live-test defect,
-                // 2026-12-02).
-                if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
-                    form.end_attempt();
-                    // The saved setup owns the connection now, so the form
-                    // stops carrying an attempt: a later worker disconnect
-                    // restores the state this submit captured rather than
-                    // cancelling a connection the save already made.
-                    form.generation = None;
-                    form.close_on_ready = true;
-                }
-                self.setup.snapcast_setup_rx = None;
+                app.config.lock().unwrap().snapcast_setup = Some(persisted);
                 // The Save landed, so the window refills the fields it typed
                 // into (design D4).
-                self.setup.snapcast_saved_count += 1;
+                app.setup_saved(SetupService::Snapcast);
                 // The one Owner signal carries the revision the save raised,
                 // so the local Owner re-applies the saved setup and its
                 // Snapclient values (add-snapcast-service 5.5).
-                self.signal_snapclient_setup(revision);
-                self.flash(
+                app.signal_snapclient_setup(revision);
+                app.flash(
                     "Snapcast setup saved; connecting".into(),
                     ToastSeverity::Success,
                 );
                 tracing::info!(name: "startup.snapcast.setup_saved", target: "startup", "Snapcast setup saved");
-            }
-            Err(error) => {
-                // A failed setup keeps the old setup and runtime unchanged:
-                // the worker was never stopped and the saved record untouched.
-                // The still-running worker is re-adopted under the generation
-                // the failed attempt left behind, so its events apply again.
-                self.restore_snapcast_setup_attempt(completion.previous_state, error.to_string());
-            }
-        }
-    }
-
-    /// Undo a failed Snapcast setup attempt: the runtime returns to the state the
-    /// attempt started from, the form stops running, and the failure is flashed.
-    /// The worker was never stopped, so it is re-adopted under the generation the
-    /// failed attempt left behind, as the validation failure does.
-    fn restore_snapcast_setup_attempt(&mut self, previous_state: ServiceState, error: String) {
-        self.snapcast_runtime.gate.state = previous_state;
-        self.snapcast_runtime.readopt_worker();
-        if let Some(form) = self.setup.snapcast_setup_form.as_mut() {
-            form.end_attempt();
-        }
-        self.flash(error, ToastSeverity::Warning);
-    }
-
-    /// Close the setup form a saved setup keeps open once the Service reports
-    /// Ready: the form carries the values it submitted through validation and
-    /// connecting, and the completed setup closes it.
-    pub(in crate::app) fn close_snapcast_setup_form_when_ready(&mut self) {
-        let Some(form) = self.setup.snapcast_setup_form.as_ref() else {
-            return;
-        };
-        if !form.close_on_ready {
-            return;
-        }
-        self.setup.snapcast_setup_form = None;
-    }
-
-    /// The validation worker exited without answering: restore the state
-    /// the form opened from and report the failure in a toast, as the Emby
-    /// setup-worker disconnect does.
-    pub(in crate::app) fn handle_snapcast_setup_worker_disconnect(&mut self) {
-        let Some(form) = self.setup.snapcast_setup_form.as_mut() else {
-            self.setup.snapcast_setup_rx = None;
-            return;
-        };
-        if let Some(generation) = form.generation {
-            self.snapcast_runtime
-                .cancel_setup(generation, form.previous_state);
-        } else {
-            self.snapcast_runtime.gate.state = form.previous_state;
-        }
-        self.snapcast_runtime.readopt_worker();
-        form.end_attempt();
-        self.setup.snapcast_setup_rx = None;
-        self.flash(
-            "Snapcast setup stopped unexpectedly; check the server and retry".into(),
-            ToastSeverity::Warning,
+            },
         );
     }
 
@@ -299,13 +227,11 @@ impl App {
             );
             return;
         }
-        self.setup.snapcast_setup_form = None;
-        self.setup.snapcast_setup_rx = None;
         self.config.lock().unwrap().snapcast_setup = None;
         self.snapcast_runtime.remove_setup();
         // The confirmed removal dropped the saved setup, so the window refills
         // the fields it typed into (design D4).
-        self.setup.snapcast_saved_count += 1;
+        self.setup_saved(SetupService::Snapcast);
         // The local Owner stops its Snapclient on the removed setup's
         // revision (add-snapcast-service 5.5): the removal itself writes no
         // new revision, so the signal carries the last one the record held.

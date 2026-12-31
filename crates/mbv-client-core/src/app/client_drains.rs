@@ -22,8 +22,8 @@ use mbv_ui_model::playback::QueueLink;
 use crate::app::App;
 use crate::app::dispatch::library::stores::ClientLibraryStores;
 use crate::app::dispatch::session::player_event::PlayerEventFlow;
-use crate::app::dispatch::session::services_forms::SetupService;
 use crate::app::state::playback::HomeContent;
+use crate::app::state::service_setup::{SetupService, WorkerAnswer, take_answer};
 
 /// A Client-owned lifecycle event the App hands back instead of handling: the
 /// process side it acts on belongs to the Client.
@@ -114,91 +114,39 @@ impl App {
     /// for the Client that presents Home, and the App stores its own copy.
     pub fn drain_startup_workers(&mut self) -> StartupWorkerDrain {
         let mut drain = StartupWorkerDrain::default();
-        if let Some(worker) = self.setup.emby_startup_rx.take() {
-            let generation = worker.generation;
-            match worker.rx.try_recv() {
+        if let Some((generation, answer)) = take_answer(&mut self.setup.emby_startup_rx) {
+            drain.events = true;
+            match answer {
                 // Emby bootstrap wrote Home content; a stale or errored
                 // completion returns None.
-                Ok(completion) => {
-                    drain.events = true;
+                WorkerAnswer::Answered(completion) => {
                     let home = self.apply_emby_completion(completion);
                     drain.emby_started |= home.is_some();
                     store_drained_home(self, &mut drain, home);
                 }
-                Err(TryRecvError::Empty) => self.setup.emby_startup_rx = Some(worker),
-                Err(TryRecvError::Disconnected) => {
-                    drain.events = true;
-                    self.handle_emby_startup_worker_disconnect(generation);
-                }
+                WorkerAnswer::Stopped => self.handle_emby_startup_worker_disconnect(generation),
             }
         }
-        if let Some(rx) = self.setup.emby_setup_rx.take() {
-            // Emby setup drain re-bootstraps Home content; a stale or declined
-            // completion returns None.
-            match rx.try_recv() {
-                Ok(completion) => {
-                    drain.events = true;
-                    let home = self.apply_emby_setup_completion(completion);
-                    drain.emby_started |= home.is_some();
-                    store_drained_home(self, &mut drain, home);
-                }
-                Err(TryRecvError::Empty) => self.setup.emby_setup_rx = Some(rx),
-                Err(TryRecvError::Disconnected) => {
-                    drain.events = true;
-                    self.handle_emby_setup_worker_disconnect();
-                }
-            }
+        // The Emby setup slot drains its Save and its Test through the shared
+        // lifecycle (change `collapse-service-setup-lifecycle`, row 5.1). A
+        // Save's rebuilt Home content is handed back for the presenting Client.
+        if let Some(home) = self.drain_setup(
+            SetupService::Emby,
+            |setup| &mut setup.emby,
+            App::apply_emby_setup_completion,
+        ) {
+            drain.events = true;
+            drain.emby_started |= home.is_some();
+            store_drained_home(self, &mut drain, home);
         }
         drain.events |= self.drain_emby_account_name();
-        if let Some(rx) = self.setup.emby_test_rx.take() {
-            match rx.try_recv() {
-                Ok(completion) => {
-                    drain.events = true;
-                    self.report_setup_test(
-                        SetupService::Emby,
-                        "Emby setup checks out",
-                        completion.result.map_err(|error| error.to_string()),
-                    );
-                }
-                Err(TryRecvError::Empty) => self.setup.emby_test_rx = Some(rx),
-                Err(TryRecvError::Disconnected) => {
-                    drain.events = true;
-                    self.setup.emby_test_rx = None;
-                    self.end_setup_attempt(SetupService::Emby);
-                }
-            }
-        }
-        if let Some(rx) = self.setup.snapcast_test_rx.take() {
-            match rx.try_recv() {
-                Ok(completion) => {
-                    drain.events = true;
-                    self.report_setup_test(
-                        SetupService::Snapcast,
-                        "Snapcast setup checks out",
-                        completion.result.map_err(|error| error.to_string()),
-                    );
-                }
-                Err(TryRecvError::Empty) => self.setup.snapcast_test_rx = Some(rx),
-                Err(TryRecvError::Disconnected) => {
-                    drain.events = true;
-                    self.setup.snapcast_test_rx = None;
-                    self.end_setup_attempt(SetupService::Snapcast);
-                }
-            }
-        }
-        if let Some(rx) = self.setup.snapcast_setup_rx.take() {
-            match rx.try_recv() {
-                Ok(completion) => {
-                    drain.events = true;
-                    self.apply_snapcast_setup_completion(completion);
-                }
-                Err(TryRecvError::Empty) => self.setup.snapcast_setup_rx = Some(rx),
-                Err(TryRecvError::Disconnected) => {
-                    drain.events = true;
-                    self.handle_snapcast_setup_worker_disconnect();
-                }
-            }
-        }
+        drain.events |= self
+            .drain_setup(
+                SetupService::Snapcast,
+                |s| &mut s.snapcast,
+                App::apply_snapcast_setup_completion,
+            )
+            .is_some();
         drain.events |= self.drain_subsonic_workers();
         drain.events |= self.drain_opds_workers();
         drain.events |= self.drain_filesystem_worker();
@@ -229,51 +177,25 @@ impl App {
 
     /// Drain the three OPDS Service channels (change `add-opds-ebook-reader`,
     /// task 5.1: the setup validation, the setup Test, and the startup worker),
-    /// answering whether one of them produced work.
+    /// answering whether one of them produced work. The setup slot drains
+    /// through the shared lifecycle (change `collapse-service-setup-lifecycle`,
+    /// row 3.1).
     fn drain_opds_workers(&mut self) -> bool {
         let mut produced = false;
-        if let Some(rx) = self.setup.opds_test_rx.take() {
-            match rx.try_recv() {
-                Ok(completion) => {
-                    produced = true;
-                    self.report_setup_test(
-                        SetupService::Opds,
-                        "OPDS setup checks out",
-                        completion.result.map_err(|error| error.to_string()),
-                    );
-                }
-                Err(TryRecvError::Empty) => self.setup.opds_test_rx = Some(rx),
-                Err(TryRecvError::Disconnected) => {
-                    produced = true;
-                    self.setup.opds_test_rx = None;
-                    self.end_setup_attempt(SetupService::Opds);
-                }
-            }
-        }
-        if let Some(rx) = self.setup.opds_setup_rx.take() {
-            match rx.try_recv() {
-                Ok(completion) => {
-                    produced = true;
-                    self.apply_opds_setup_completion(completion);
-                }
-                Err(TryRecvError::Empty) => self.setup.opds_setup_rx = Some(rx),
-                Err(TryRecvError::Disconnected) => {
-                    produced = true;
-                    self.handle_opds_setup_worker_disconnect();
-                }
-            }
-        }
-        if let Some(rx) = self.setup.opds_startup_rx.take() {
-            match rx.rx.try_recv() {
-                Ok(completion) => {
-                    produced = true;
+        produced |= self
+            .drain_setup(
+                SetupService::Opds,
+                |s| &mut s.opds,
+                App::apply_opds_setup_completion,
+            )
+            .is_some();
+        if let Some((generation, answer)) = take_answer(&mut self.setup.opds_startup_rx) {
+            produced = true;
+            match answer {
+                WorkerAnswer::Answered(completion) => {
                     self.apply_opds_startup_completion(completion);
                 }
-                Err(TryRecvError::Empty) => self.setup.opds_startup_rx = Some(rx),
-                Err(TryRecvError::Disconnected) => {
-                    produced = true;
-                    self.handle_opds_startup_worker_disconnect(rx.generation);
-                }
+                WorkerAnswer::Stopped => self.handle_opds_startup_worker_disconnect(generation),
             }
         }
         produced
@@ -284,48 +206,20 @@ impl App {
     /// startup worker), answering whether one of them produced work.
     fn drain_subsonic_workers(&mut self) -> bool {
         let mut produced = false;
-        if let Some(rx) = self.setup.subsonic_test_rx.take() {
-            match rx.try_recv() {
-                Ok(completion) => {
-                    produced = true;
-                    self.report_setup_test(
-                        SetupService::Subsonic,
-                        "Subsonic setup checks out",
-                        completion.result.map_err(|error| error.to_string()),
-                    );
-                }
-                Err(TryRecvError::Empty) => self.setup.subsonic_test_rx = Some(rx),
-                Err(TryRecvError::Disconnected) => {
-                    produced = true;
-                    self.setup.subsonic_test_rx = None;
-                    self.end_setup_attempt(SetupService::Subsonic);
-                }
-            }
-        }
-        if let Some(rx) = self.setup.subsonic_setup_rx.take() {
-            match rx.try_recv() {
-                Ok(completion) => {
-                    produced = true;
-                    self.apply_subsonic_setup_completion(completion);
-                }
-                Err(TryRecvError::Empty) => self.setup.subsonic_setup_rx = Some(rx),
-                Err(TryRecvError::Disconnected) => {
-                    produced = true;
-                    self.handle_subsonic_setup_worker_disconnect();
-                }
-            }
-        }
-        if let Some(rx) = self.setup.subsonic_startup_rx.take() {
-            match rx.rx.try_recv() {
-                Ok(completion) => {
-                    produced = true;
+        produced |= self
+            .drain_setup(
+                SetupService::Subsonic,
+                |s| &mut s.subsonic,
+                App::apply_subsonic_setup_completion,
+            )
+            .is_some();
+        if let Some((generation, answer)) = take_answer(&mut self.setup.subsonic_startup_rx) {
+            produced = true;
+            match answer {
+                WorkerAnswer::Answered(completion) => {
                     self.apply_subsonic_startup_completion(completion);
                 }
-                Err(TryRecvError::Empty) => self.setup.subsonic_startup_rx = Some(rx),
-                Err(TryRecvError::Disconnected) => {
-                    produced = true;
-                    self.handle_subsonic_startup_worker_disconnect(rx.generation);
-                }
+                WorkerAnswer::Stopped => self.handle_subsonic_startup_worker_disconnect(generation),
             }
         }
         produced

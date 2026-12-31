@@ -23,7 +23,10 @@ impl App {
     #[cfg(any(test, feature = "test"))]
     pub fn apply_emby_setup_completion_without_network_for_test(
         &mut self,
-        completion: crate::app::dispatch::session::service_startup::SetupCompletion,
+        completion: crate::app::state::service_setup::SetupCompletion<
+            crate::app::dispatch::session::service_startup::EmbySetupCandidate,
+            mbv_emby::EmbyError,
+        >,
     ) -> Option<crate::app::state::playback::HomeContent> {
         self.apply_emby_setup_completion_without_network(completion)
     }
@@ -51,7 +54,7 @@ impl App {
     ) {
         let generation = self.emby_setup_generation_for_test();
         let _ = self.apply_emby_setup_completion_without_network_for_test(
-            crate::app::dispatch::session::service_startup::SetupCompletion {
+            crate::app::state::service_setup::SetupCompletion {
                 generation,
                 previous_state,
                 result: Err(error),

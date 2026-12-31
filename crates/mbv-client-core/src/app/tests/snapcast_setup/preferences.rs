@@ -156,7 +156,7 @@ fn a_play_here_save_does_not_raise_the_saved_count() {
         "the preference landed"
     );
     assert_eq!(
-        app.snapcast_setup_saved_count(),
+        app.setup_status(SetupService::Snapcast).saved,
         0,
         "a preference save is no setup save, so nothing refills"
     );

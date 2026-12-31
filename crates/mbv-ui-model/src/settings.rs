@@ -299,14 +299,9 @@ impl ServiceEntry {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ServiceActionIntent {
-    SetupEmby,
     RetryEmby,
-    RepairEmby,
     RemoveEmby,
-    SetupAudiobookshelf,
-    TestAudiobookshelf,
     RemoveAudiobookshelf,
-    ReplaceAudiobookshelf,
     /// Remove the Subsonic setup after its confirmation (change
     /// `add-subsonic-service`, design D9: the page's Clear action).
     RemoveSubsonic,
@@ -321,13 +316,8 @@ impl ServiceActionIntent {
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
-            Self::SetupEmby => "Set up Emby",
             Self::RetryEmby => "Retry connection",
-            Self::RepairEmby => "Repair",
             Self::RemoveEmby | Self::RemoveAudiobookshelf | Self::RemoveSubsonic => "Remove",
-            Self::SetupAudiobookshelf => "Set up Audiobookshelf",
-            Self::TestAudiobookshelf => "Test connection",
-            Self::ReplaceAudiobookshelf => "Replace",
             Self::ManageFeeds => "Manage feeds",
         }
     }

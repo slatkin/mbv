@@ -5,43 +5,36 @@ mod opds;
 mod snapcast;
 mod subsonic;
 
-pub use self::audiobookshelf::{
-    AudiobookshelfCatalogOutcome, AudiobookshelfSetupTestCompletion, start_audiobookshelf_shelves,
-};
-pub use self::emby::{Completion, EmbySetupTestCompletion, SetupCompletion};
-pub use self::snapcast::{
-    SnapcastSetupCompletion, SnapcastSetupTestCompletion, SnapcastValidatedCandidate,
-};
+pub use self::audiobookshelf::{AudiobookshelfCatalogOutcome, start_audiobookshelf_shelves};
+pub use self::emby::Completion;
+pub use self::snapcast::SnapcastValidatedCandidate;
 
 pub(crate) use self::audiobookshelf::AudiobookshelfCompletion;
 
 pub(in crate::app) use self::audiobookshelf::{
-    AudiobookshelfCatalogCompletion, AudiobookshelfCatalogReceiver, AudiobookshelfCompletionKind,
-    AudiobookshelfMarkCompletion, AudiobookshelfMarkReceiver, AudiobookshelfSetupCompletion,
-    AudiobookshelfStartupReceiver, AudiobookshelfValidatedCandidate, audiobookshelf_client,
-    audiobookshelf_setup_and_key, classify_audiobookshelf_failure, start_audiobookshelf,
-    start_audiobookshelf_books, start_audiobookshelf_catalog, start_audiobookshelf_mark,
-    start_audiobookshelf_setup, start_audiobookshelf_setup_test, start_audiobookshelf_shows,
+    AudiobookshelfCatalogCompletion, AudiobookshelfMarkCompletion,
+    AudiobookshelfValidatedCandidate, audiobookshelf_client, audiobookshelf_setup_and_key,
+    classify_audiobookshelf_failure, start_audiobookshelf, start_audiobookshelf_books,
+    start_audiobookshelf_catalog, start_audiobookshelf_mark, start_audiobookshelf_setup,
+    start_audiobookshelf_setup_test, start_audiobookshelf_shows,
 };
 pub(in crate::app) use self::emby::{
-    AccountNameReceiver, Startup, StartupReceiver, classify_failure, setup_identity_allows_commit,
-    start, start_account_name, start_emby_saved_credential_test, start_emby_setup_test,
+    EmbySetupCandidate, Startup, classify_failure, setup_identity_allows_commit, start,
+    start_account_name, start_emby_saved_credential_test, start_emby_setup_test,
     start_saved_credential_setup, start_setup, startup_status,
 };
 pub(in crate::app) use self::filesystem::{
     FilesystemFolderCompletion, FilesystemFolderReceiver, start_filesystem_folder_read,
 };
 pub(in crate::app) use self::opds::{
-    OpdsSetupCompletion, OpdsSetupRequest, OpdsSetupTestCompletion, OpdsStartupCompletion,
-    OpdsStartupReceiver, OpdsValidatedCandidate, classify_opds_failure, start_opds_setup,
-    start_opds_setup_test, start_opds_startup,
+    OpdsSetupRequest, OpdsStartupCompletion, OpdsValidatedCandidate, classify_opds_failure,
+    start_opds_setup, start_opds_setup_test, start_opds_startup,
 };
 pub(in crate::app) use self::snapcast::{
     SnapcastSetupRequest, start_snapcast_setup_test, start_snapcast_validation,
 };
 pub(in crate::app) use self::subsonic::{
-    SubsonicSetupCompletion, SubsonicSetupRequest, SubsonicSetupTestCompletion,
-    SubsonicStartupCompletion, SubsonicStartupReceiver, SubsonicValidatedCandidate,
+    SubsonicSetupRequest, SubsonicStartupCompletion, SubsonicValidatedCandidate,
     SubsonicWorkerStep, classify_subsonic_failure, start_subsonic_folder_load,
     start_subsonic_setup, start_subsonic_setup_test, start_subsonic_startup,
 };
