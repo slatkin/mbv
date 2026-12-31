@@ -35,8 +35,9 @@ impl App {
         ));
     }
 
-    /// Fill the OPDS setup form with a submitted command's fields, as
-    /// [`Self::fill_subsonic_setup_form`] does for Subsonic. The three fields
+    /// Fill the OPDS setup form with a submitted command's fields, as the
+    /// Subsonic setup form was filled before its lifecycle moved to the setup
+    /// slot. The three fields
     /// are the form's own order: the server URL, the username, and the
     /// password.
     pub fn fill_opds_setup_form(&mut self, fields: [String; 3]) {

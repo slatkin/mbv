@@ -6,10 +6,10 @@
 use crate::app::config::TestStateDirGuard;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::service_startup::{
-    SubsonicSetupCompletion, SubsonicSetupRequest, SubsonicStartupCompletion,
-    SubsonicValidatedCandidate, SubsonicWorkerStep,
+    SubsonicSetupRequest, SubsonicStartupCompletion, SubsonicValidatedCandidate, SubsonicWorkerStep,
 };
 use crate::app::music::music_key;
+use crate::app::state::service_setup::{SetupAttempt, SetupCompletion, SetupService};
 use crate::app::tests;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_queue::{QueueItem, ServiceKind};
@@ -56,17 +56,28 @@ fn candidate_with_layout(
     }
 }
 
-/// One setup validation's answer, as its worker sends it.
+/// One setup validation's answer, as the setup slot's drain hands it over.
 fn completion(
     generation: SetupGeneration,
     previous_state: ServiceState,
     result: Result<SubsonicValidatedCandidate, SubsonicError>,
-) -> SubsonicSetupCompletion {
-    SubsonicSetupCompletion {
+) -> SetupCompletion<SubsonicValidatedCandidate, SubsonicError> {
+    SetupCompletion {
         generation,
         previous_state,
         result,
     }
+}
+
+/// The four fields a Save sends, in the form's order, with the Library layout
+/// pick on the album-only shape.
+fn save_fields(server_url: &str, username: &str, password: &str) -> [String; 4] {
+    [
+        server_url.to_owned(),
+        username.to_owned(),
+        password.to_owned(),
+        "album".to_owned(),
+    ]
 }
 
 /// The committed setup the tests replace: the same shape `save_service_secret`
@@ -99,21 +110,8 @@ fn a_valid_candidate_commits_the_setup_and_reports_ready() {
     let _guard = TestStateDirGuard::new();
     let mut app = tests::make_app_stub();
     app.answer_subsonic_folder_load_for_test(vec![music_folder()]);
-    let config = app.config.lock().unwrap().clone();
-    app.ensure_subsonic_setup_form(&config);
-    let generation = app.subsonic_runtime.begin_setup();
-    if let Some(form) = app.setup.subsonic_setup_form.as_mut() {
-        form.generation = Some(generation);
-        form.busy = true;
-    }
-    let (tx, rx) = std::sync::mpsc::channel();
-    app.setup.subsonic_setup_rx = Some(rx);
-    tx.send(completion(
-        generation,
-        ServiceState::NotConfigured,
-        Ok(candidate(COMMITTING_SERVER, "ada")),
-    ))
-    .expect("the drain holds the receiver");
+    app.accept_subsonic_setup_for_test();
+    app.submit_subsonic_setup(save_fields(COMMITTING_SERVER, "ada", "secret"));
 
     assert!(app.drain_startup_workers().events);
 
@@ -126,7 +124,10 @@ fn a_valid_candidate_commits_the_setup_and_reports_ready() {
         mbv_config::load_service_secret(ServiceKind::Subsonic),
         Some("secret".into())
     );
-    assert!(app.setup.subsonic_setup_form.is_none());
+    assert_eq!(
+        app.setup_status(SetupService::Subsonic).attempt,
+        SetupAttempt::Idle
+    );
 }
 
 /// Contract (the Library a commit opens): a commit carries the client but no
@@ -138,9 +139,7 @@ fn a_valid_candidate_commits_the_setup_and_reports_ready() {
 fn a_committed_setup_starts_the_music_folder_listing() {
     let _guard = TestStateDirGuard::new();
     let mut app = tests::make_app_stub();
-    let config = app.config.lock().unwrap().clone();
-    app.ensure_subsonic_setup_form(&config);
-    let generation = app.subsonic_runtime.begin_setup();
+    let generation = app.subsonic_runtime.gate.begin_setup();
 
     app.apply_subsonic_setup_completion(completion(
         generation,
@@ -177,12 +176,7 @@ fn a_rejected_credential_keeps_the_previous_setup() {
         Some(committed_setup("https://music.example.test", "ada"));
     mbv_config::save_service_secret(ServiceKind::Subsonic, "saved").expect("a saved credential");
     app.subsonic_runtime.gate.state = ServiceState::Ready;
-    let config = app.config.lock().unwrap().clone();
-    app.ensure_subsonic_setup_form(&config);
-    let generation = app.subsonic_runtime.begin_setup();
-    if let Some(form) = app.setup.subsonic_setup_form.as_mut() {
-        form.busy = true;
-    }
+    let generation = app.subsonic_runtime.gate.begin_setup();
 
     app.apply_subsonic_setup_completion(completion(
         generation,
@@ -199,14 +193,9 @@ fn a_rejected_credential_keeps_the_previous_setup() {
         mbv_config::load_service_secret(ServiceKind::Subsonic),
         Some("saved".into())
     );
-    let form = app
-        .setup
-        .subsonic_setup_form
-        .as_ref()
-        .expect("a failed Save keeps the form");
-    assert!(!form.busy);
-    assert!(
-        form.running.is_none(),
+    assert_eq!(
+        app.setup_status(SetupService::Subsonic).attempt,
+        SetupAttempt::Idle,
         "a failed Save leaves no attempt running"
     );
     assert_eq!(app.newest_toast_severity(), ToastSeverity::Warning);
@@ -224,8 +213,8 @@ fn a_completion_from_a_superseded_attempt_is_dropped() {
     app.config.lock().unwrap().subsonic_setup =
         Some(committed_setup("https://music.example.test", "ada"));
     app.subsonic_runtime.gate.state = ServiceState::Ready;
-    let stale = app.subsonic_runtime.begin_setup();
-    let latest = app.subsonic_runtime.begin_setup();
+    let stale = app.subsonic_runtime.gate.begin_setup();
+    let latest = app.subsonic_runtime.gate.begin_setup();
 
     app.apply_subsonic_setup_completion(completion(
         stale,
@@ -266,7 +255,7 @@ fn a_replacement_clears_owned_state_and_the_queue() {
     .expect("the committed setup");
     app.config.lock().unwrap().subsonic_setup =
         Some(committed_setup("https://music.example.test", "ada"));
-    let generation = app.subsonic_runtime.begin_setup();
+    let generation = app.subsonic_runtime.gate.begin_setup();
     app.subsonic_runtime.commit_ready(
         generation,
         SubsonicClient::new(
@@ -333,7 +322,7 @@ fn a_replacement_runs_the_same_music_folder_load() {
     .expect("the committed setup");
     app.config.lock().unwrap().subsonic_setup =
         Some(committed_setup("https://music.example.test", "ada"));
-    let generation = app.subsonic_runtime.begin_setup();
+    let generation = app.subsonic_runtime.gate.begin_setup();
     app.subsonic_runtime.commit_ready(
         generation,
         SubsonicClient::new(
@@ -377,9 +366,7 @@ fn a_replacement_runs_the_same_music_folder_load() {
 fn a_save_with_a_new_layout_writes_it_and_clears_the_listings() {
     let _guard = TestStateDirGuard::new();
     let mut app = tests::make_app_stub();
-    let config = app.config.lock().unwrap().clone();
-    app.ensure_subsonic_setup_form(&config);
-    let generation = app.subsonic_runtime.begin_setup();
+    let generation = app.subsonic_runtime.gate.begin_setup();
     let subsonic_level = music_key(ServiceKind::Subsonic, "folder-1:group-1");
     let emby_level = music_key(ServiceKind::Emby, "album-1");
     app.subsonic_music
@@ -458,15 +445,13 @@ fn a_password_that_ends_in_a_space_is_sent_the_same_by_save_and_test() {
             silent()
         },
     );
-    app.fill_subsonic_setup_form([
-        "https://music.example.test".to_owned(),
-        "ada".to_owned(),
-        "secret ".to_owned(),
-        "album".to_owned(),
-    ]);
+    let fields = save_fields("https://music.example.test", "ada", "secret ");
 
-    app.submit_subsonic_setup();
-    app.test_subsonic_setup("https://music.example.test", "ada", "secret ");
+    app.submit_subsonic_setup(fields.clone());
+    // The silent Save's worker is gone, so the drain frees the slot the Test
+    // needs (the Save's answer is a stopped worker's, not a password).
+    app.drain_startup_workers();
+    app.test_subsonic_setup(fields);
 
     let saved = saved_rx
         .try_recv()

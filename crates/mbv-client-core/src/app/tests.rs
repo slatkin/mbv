@@ -87,6 +87,8 @@ mod session_connect;
 #[cfg(test)]
 mod settings_activation;
 #[cfg(test)]
+mod setup_lifecycle;
+#[cfg(test)]
 mod snapcast_events;
 #[cfg(test)]
 mod snapcast_intents;

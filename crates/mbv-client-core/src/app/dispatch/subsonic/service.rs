@@ -15,6 +15,7 @@ use crate::app::ConfirmAction;
 use crate::app::ConfirmModal;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::service_startup::SubsonicValidatedCandidate;
+use crate::app::state::service_setup::SetupService;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_queue::ServiceKind;
 
@@ -139,7 +140,7 @@ impl App {
         self.subsonic_runtime.remove_setup();
         // The confirmed removal dropped the saved setup, so the window refills
         // the fields it typed into (design D4).
-        self.setup.subsonic_saved_count += 1;
+        self.setup_saved(SetupService::Subsonic);
         self.signal_subsonic_local_owner(0);
         self.flash(
             "Subsonic removed; Emby, Audiobookshelf, and Feeds remain available".into(),
@@ -196,7 +197,7 @@ impl App {
                 self.load_subsonic_music_folders();
                 // The confirmed replacement saved a new setup, so the window
                 // refills the fields it typed into (design D4).
-                self.setup.subsonic_saved_count += 1;
+                self.setup_saved(SetupService::Subsonic);
                 self.signal_subsonic_local_owner(revision);
                 self.flash(
                     format!(

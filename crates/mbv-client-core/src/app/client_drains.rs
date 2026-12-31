@@ -252,37 +252,13 @@ impl App {
     /// startup worker), answering whether one of them produced work.
     fn drain_subsonic_workers(&mut self) -> bool {
         let mut produced = false;
-        if let Some(rx) = self.setup.subsonic_test_rx.take() {
-            match rx.try_recv() {
-                Ok(completion) => {
-                    produced = true;
-                    self.report_setup_test(
-                        SetupService::Subsonic,
-                        "Subsonic setup checks out",
-                        completion.result.map_err(|error| error.to_string()),
-                    );
-                }
-                Err(TryRecvError::Empty) => self.setup.subsonic_test_rx = Some(rx),
-                Err(TryRecvError::Disconnected) => {
-                    produced = true;
-                    self.setup.subsonic_test_rx = None;
-                    self.end_setup_attempt(SetupService::Subsonic);
-                }
-            }
-        }
-        if let Some(rx) = self.setup.subsonic_setup_rx.take() {
-            match rx.try_recv() {
-                Ok(completion) => {
-                    produced = true;
-                    self.apply_subsonic_setup_completion(completion);
-                }
-                Err(TryRecvError::Empty) => self.setup.subsonic_setup_rx = Some(rx),
-                Err(TryRecvError::Disconnected) => {
-                    produced = true;
-                    self.handle_subsonic_setup_worker_disconnect();
-                }
-            }
-        }
+        produced |= self
+            .drain_setup(
+                SetupService::Subsonic,
+                |s| &mut s.subsonic,
+                App::apply_subsonic_setup_completion,
+            )
+            .is_some();
         if let Some((generation, answer)) = take_answer(&mut self.setup.subsonic_startup_rx) {
             produced = true;
             match answer {

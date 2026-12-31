@@ -4,11 +4,10 @@ use crate::app::dispatch::session::service_startup::{
     AudiobookshelfValidatedCandidate, Completion, EmbySetupCandidate, EmbySetupTestCompletion,
     OpdsSetupCompletion, OpdsSetupTestCompletion, OpdsStartupCompletion, OpdsValidatedCandidate,
     SetupCompletion as EmbySetupCompletion, SnapcastSetupCompletion, SnapcastSetupTestCompletion,
-    SnapcastValidatedCandidate, SubsonicSetupCompletion, SubsonicSetupTestCompletion,
-    SubsonicStartupCompletion, SubsonicValidatedCandidate,
+    SnapcastValidatedCandidate, SubsonicStartupCompletion, SubsonicValidatedCandidate,
 };
 use crate::app::dispatch::session::services_forms::{
-    AudiobookshelfSetupForm, EmbySetupForm, OpdsSetupForm, SnapcastSetupForm, SubsonicSetupForm,
+    AudiobookshelfSetupForm, EmbySetupForm, OpdsSetupForm, SnapcastSetupForm,
 };
 use crate::forms::FormRefusal;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
@@ -64,21 +63,14 @@ pub(in crate::app) type SubsonicSetupValidation = Box<
     dyn Fn(
             crate::app::dispatch::session::service_startup::SubsonicSetupRequest,
         ) -> std::sync::mpsc::Receiver<
-            crate::app::dispatch::session::service_startup::SubsonicSetupCompletion,
+            Result<SubsonicValidatedCandidate, mbv_subsonic::SubsonicError>,
         > + Send,
 >;
 
 /// The Subsonic setup Test seam (the Service page's Test button), as
 /// [`App::emby_setup_test`] is for Emby.
-pub(in crate::app) type SubsonicSetupTest = Box<
-    dyn Fn(
-            String,
-            String,
-            String,
-        ) -> std::sync::mpsc::Receiver<
-            crate::app::dispatch::session::service_startup::SubsonicSetupTestCompletion,
-        > + Send,
->;
+pub(in crate::app) type SubsonicSetupTest =
+    Box<dyn Fn(String, String, String) -> std::sync::mpsc::Receiver<Result<(), String>> + Send>;
 
 /// The Subsonic Music folder load seam (design D1 of `add-subsonic-service`):
 /// every path that reaches Ready hands it the committed config and the
@@ -258,17 +250,10 @@ pub(in crate::app) struct ServiceSetup {
     /// Result channel for an Emby setup Test (the Service page's Test
     /// button), whose typed values are checked without a save.
     pub(in crate::app) emby_test_rx: Option<mpsc::Receiver<EmbySetupTestCompletion>>,
-    /// Result channel for a Subsonic setup validation.
-    pub(in crate::app) subsonic_setup_rx: Option<mpsc::Receiver<SubsonicSetupCompletion>>,
-    /// Result channel for a Subsonic setup Test (the Service page's Test
-    /// button, task 8.3), whose typed values are checked without a save.
-    pub(in crate::app) subsonic_test_rx: Option<mpsc::Receiver<SubsonicSetupTestCompletion>>,
     /// Worker for a Subsonic startup attempt.
     pub(in crate::app) subsonic_startup_rx: Option<Worker<SubsonicStartupCompletion>>,
     /// Config and generation queued for Subsonic startup.
     pub(in crate::app) subsonic_startup_request: Option<StartupRequest>,
-    /// Active Subsonic setup form, if one is open.
-    pub(in crate::app) subsonic_setup_form: Option<SubsonicSetupForm>,
     /// Result channel for an OPDS setup validation.
     pub(in crate::app) opds_setup_rx: Option<mpsc::Receiver<OpdsSetupCompletion>>,
     /// Result channel for an OPDS setup Test (the Service page's Test button),
@@ -294,8 +279,6 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) emby_saved_count: u64,
     /// Audiobookshelf's count, as [`Self::emby_saved_count`] is Emby's.
     pub(in crate::app) audiobookshelf_saved_count: u64,
-    /// Subsonic's count, as [`Self::emby_saved_count`] is Emby's.
-    pub(in crate::app) subsonic_saved_count: u64,
     /// OPDS's count, as [`Self::emby_saved_count`] is Emby's.
     pub(in crate::app) opds_saved_count: u64,
     /// Snapcast's count, as [`Self::emby_saved_count`] is Emby's.
@@ -330,11 +313,8 @@ impl ServiceSetup {
             audiobookshelf_setup_form: None,
             emby_setup_rx: None,
             emby_test_rx: None,
-            subsonic_setup_rx: None,
-            subsonic_test_rx: None,
             subsonic_startup_rx: None,
             subsonic_startup_request: None,
-            subsonic_setup_form: None,
             opds_setup_rx: None,
             opds_test_rx: None,
             opds_startup_rx: None,
@@ -345,7 +325,6 @@ impl ServiceSetup {
             snapcast_test_rx: None,
             emby_saved_count: 0,
             audiobookshelf_saved_count: 0,
-            subsonic_saved_count: 0,
             opds_saved_count: 0,
             snapcast_saved_count: 0,
             emby: SetupSlot::default(),

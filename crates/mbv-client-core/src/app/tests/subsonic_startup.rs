@@ -6,9 +6,9 @@
 use super::*;
 use crate::app::config::TestStateDirGuard;
 use crate::app::dispatch::session::service_startup::{
-    SubsonicSetupCompletion, SubsonicStartupCompletion, SubsonicValidatedCandidate,
-    SubsonicWorkerStep,
+    SubsonicStartupCompletion, SubsonicValidatedCandidate, SubsonicWorkerStep,
 };
+use crate::app::state::service_setup::SetupCompletion;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient, SubsonicError};
 
@@ -66,7 +66,7 @@ fn app_with_a_committed_setup() -> (App, SetupGeneration) {
     app.config.lock().unwrap().subsonic_setup = Some(committed_setup());
     mbv_config::save_service_secret(mbv_queue::ServiceKind::Subsonic, "secret")
         .expect("a saved credential");
-    let generation = app.subsonic_runtime.begin_setup();
+    let generation = app.subsonic_runtime.gate.begin_setup();
     (app, generation)
 }
 
@@ -154,7 +154,7 @@ fn a_refused_signal_flashes_the_restart_requirement() {
         Err("the running mbv cannot hold Subsonic items; restart it".into()),
     );
 
-    app.apply_subsonic_setup_completion(SubsonicSetupCompletion {
+    app.apply_subsonic_setup_completion(SetupCompletion {
         generation,
         previous_state: ServiceState::Connecting,
         result: Ok(SubsonicValidatedCandidate {

@@ -257,7 +257,7 @@ impl App {
     /// Subsonic's count, as [`Self::emby_setup_saved_count`] is Emby's.
     #[must_use]
     pub fn subsonic_setup_saved_count(&self) -> u64 {
-        self.setup.subsonic_saved_count
+        self.setup.subsonic.facts.saved
     }
 
     /// Snapcast's count, as [`Self::emby_setup_saved_count`] is Emby's. A
@@ -363,18 +363,12 @@ impl App {
             })
     }
 
-    /// The Subsonic setup form's draft, while Settings shows one.
+    /// The Subsonic setup form's draft. The Subsonic form no longer holds its
+    /// fields in the core, so no draft exists until the Settings screen reads
+    /// the setup slot (change `collapse-service-setup-lifecycle`, row 2.3).
     #[must_use]
     pub fn subsonic_setup_draft(&self) -> Option<SetupFormDraft> {
-        self.setup
-            .subsonic_setup_form
-            .as_ref()
-            .map(|form| SetupFormDraft::Subsonic {
-                fields: form.fields.clone(),
-                busy: form.busy,
-                running: form.running.clone(),
-                refusal: form.refusal.clone(),
-            })
+        None
     }
 
     /// The Settings screen's destination: which pane it shows.
@@ -395,10 +389,11 @@ impl App {
         self.setup.audiobookshelf_setup_form.is_some()
     }
 
-    /// The mounted Subsonic setup form, while Settings shows it.
+    /// The mounted Subsonic setup form, while Settings shows it. The core
+    /// mounts no Subsonic form (row 2.3), so this reads false.
     #[must_use]
     pub fn subsonic_setup_form_present(&self) -> bool {
-        self.setup.subsonic_setup_form.is_some()
+        false
     }
 
     /// The configured feed subscriptions.

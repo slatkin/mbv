@@ -44,12 +44,6 @@ pub(in crate::app) type EmbySetupForm = SetupForm<4>;
 /// key.
 pub(in crate::app) type AudiobookshelfSetupForm = SetupForm<2>;
 
-/// The Subsonic setup form (change `add-subsonic-service`, task 8.1): field 0
-/// the server URL, field 1 the username, field 2 the password, and field 3 the
-/// Library layout pick's value (change `unify-service-setup-lifecycle`, design
-/// D9).
-pub(in crate::app) type SubsonicSetupForm = SetupForm<4>;
-
 /// The OPDS setup form (change `add-opds-ebook-reader`, task 5.1): field 0 the
 /// server URL, field 1 the username, and field 2 the password. The catalog has
 /// no Library layout, so the form holds no pick.
@@ -274,11 +268,9 @@ impl App {
                 success_message,
                 result,
             ),
-            SetupService::Subsonic => apply_setup_test_completion(
-                &mut self.setup.subsonic_setup_form,
-                success_message,
-                result,
-            ),
+            // Subsonic's Test drains through the setup lifecycle, which holds
+            // no form to report into.
+            SetupService::Subsonic => None,
             SetupService::Opds => apply_setup_test_completion(
                 &mut self.setup.opds_setup_form,
                 success_message,
@@ -309,11 +301,7 @@ impl App {
                 .audiobookshelf_setup_form
                 .as_mut()
                 .map(|form| &mut form.running),
-            SetupService::Subsonic => self
-                .setup
-                .subsonic_setup_form
-                .as_mut()
-                .map(|form| &mut form.running),
+            SetupService::Subsonic => None,
             SetupService::Opds => self
                 .setup
                 .opds_setup_form
