@@ -285,3 +285,67 @@ fn a_stale_music_library_ref_plays_nothing() {
         http.requests()
     );
 }
+
+/// The album target the track-row intents address: the named track of `ALBUM_B`.
+fn album_track_target(track_id: &str) -> MusicTarget {
+    MusicTarget::AlbumTrack {
+        album_id: ALBUM_B.into(),
+        track_id: track_id.into(),
+    }
+}
+
+/// The two playable cached tracks of `ALBUM_B`, in album order.
+fn album_b_tracks() -> Vec<EmbyItem> {
+    ["trk-1", "trk-2"]
+        .into_iter()
+        .map(|id| {
+            let mut track = make_item(id, "Audio");
+            track.id = id.into();
+            track.media_type = "Audio".into();
+            track
+        })
+        .collect()
+}
+
+/// Contract (design D2, D8): an Emby album-track play follows the autoload
+/// setting. With autoload on it plays the album from the named track; with it
+/// off it plays the named track alone.
+#[rstest::rstest]
+#[case::autoload_on(true, vec!["trk-1".into(), "trk-2".into()], Some(1))]
+#[case::autoload_off(false, vec!["trk-2".into()], Some(0))]
+fn an_emby_album_track_play_follows_autoload(
+    #[case] autoload: bool,
+    #[case] expected_ids: Vec<String>,
+    #[case] expected_start: Option<usize>,
+) {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let (mut app, command_rx) = music_app(&MockHttp::new());
+    app.config.lock().unwrap().autoload = autoload;
+    app.seed_album_track_items_for_test(ALBUM_B, album_b_tracks());
+
+    app.play_music(&music_ref(MUSIC_B), album_track_target("trk-2"), false);
+
+    assert_eq!(
+        last_replacement(&command_rx),
+        Some((expected_ids, expected_start))
+    );
+}
+
+/// Contract (design D2, D8): an Emby album-track enqueue appends the album from
+/// the named track on, so the tracks before it are not appended.
+#[test]
+fn an_emby_album_track_enqueue_appends_from_the_track() {
+    let _guard = crate::app::config::TestStateDirGuard::new();
+    let (mut app, command_rx) = music_app(&MockHttp::new());
+    app.config.lock().unwrap().autoload = true;
+    app.seed_album_track_items_for_test(ALBUM_B, album_b_tracks());
+
+    app.enqueue_music(
+        &music_ref(MUSIC_B),
+        album_track_target("trk-2"),
+        false,
+        None,
+    );
+
+    assert_eq!(last_append(&command_rx), Some((vec!["trk-2".into()], None)));
+}

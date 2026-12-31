@@ -38,7 +38,7 @@ impl App {
         target: &MusicTarget,
         shuffle: bool,
     ) {
-        let Some((albums, start_track)) = filesystem_target(library, target) else {
+        let Some((albums, start_track)) = self.filesystem_target(library, target) else {
             return;
         };
         if !self.filesystem_intent_ready(library) {
@@ -66,7 +66,7 @@ impl App {
         shuffle: bool,
         before: Option<u64>,
     ) {
-        let Some((albums, start_track)) = filesystem_target(library, target) else {
+        let Some((albums, start_track)) = self.filesystem_target(library, target) else {
             return;
         };
         if !self.filesystem_intent_ready(library) {
@@ -318,28 +318,53 @@ impl App {
     }
 }
 
-/// The album folders `target` names, and the absolute row id of the track a play
-/// starts at (design D12): an album row names its folder, an artist row its
-/// albums in the caller's order, and a track row its album and the track in it.
-/// A track sequence is Emby-typed, so a Filesystem destination resolves its own
-/// sequences from album folders and never builds one.
-fn filesystem_target(
-    library: &MusicLibraryRef,
-    target: &MusicTarget,
-) -> Option<(Vec<String>, Option<String>)> {
-    match target {
-        MusicTarget::Albums(albums) => Some((albums.clone(), None)),
-        MusicTarget::AlbumTrack { album_id, track_id } => {
-            Some((vec![album_id.clone()], Some(track_id.clone())))
-        }
-        MusicTarget::Tracks { .. } => {
-            tracing::info!(
-                name: "music.target.unsupported",
-                target: "music",
-                library_id = %library.library_id,
-                "a Filesystem Music target names its own album folders, so the track list is not played"
-            );
-            None
+impl App {
+    /// The album folders `target` names, and the absolute row id of the track a
+    /// play starts at (design D12): an album row names its folder, an artist row
+    /// its albums in the caller's order, and a track row its album and the track
+    /// in it. An `ArtistTrack` names the one album whose cached listing holds the
+    /// track (design D2), and answers `None` when no listing holds it. A track
+    /// sequence is Emby-typed, so a Filesystem destination never builds one.
+    fn filesystem_target(
+        &self,
+        library: &MusicLibraryRef,
+        target: &MusicTarget,
+    ) -> Option<(Vec<String>, Option<String>)> {
+        match target {
+            MusicTarget::Albums(albums) => Some((albums.clone(), None)),
+            MusicTarget::AlbumTrack { album_id, track_id } => {
+                Some((vec![album_id.clone()], Some(track_id.clone())))
+            }
+            MusicTarget::ArtistTrack {
+                album_ids,
+                track_id,
+            } => {
+                let album = album_ids.iter().find(|album_id| {
+                    self.filesystem_music
+                        .album_tracks(album_id)
+                        .is_some_and(|tracks| tracks.iter().any(|track| track.id == *track_id))
+                });
+                let Some(album) = album else {
+                    tracing::info!(
+                        name: "music.filesystem_artist_track.missing",
+                        target: "music",
+                        library_id = %library.library_id,
+                        track_id,
+                        "no cached album listing holds the named track, so nothing is played"
+                    );
+                    return None;
+                };
+                Some((vec![album.clone()], Some(track_id.clone())))
+            }
+            MusicTarget::Tracks { .. } => {
+                tracing::info!(
+                    name: "music.target.unsupported",
+                    target: "music",
+                    library_id = %library.library_id,
+                    "a Filesystem Music target names its own album folders, so the track list is not played"
+                );
+                None
+            }
         }
     }
 }

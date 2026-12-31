@@ -433,3 +433,37 @@ fn playing_a_folder_branch_queues_recursive_tracks_in_tree_order() {
     let paths: Vec<String> = items.into_iter().map(|item| item.path).collect();
     assert_eq!(paths, ["Branch/01 Top.flac", "Branch/Sub/02 Nested.flac"]);
 }
+
+/// Contract (design D2, D8): a Filesystem artist-page track plays the album whose
+/// cached listing holds the track, from that track, and shuffle does not reorder
+/// it. The album named before it has no cached listing, so it is passed over.
+#[test]
+fn a_filesystem_artist_track_plays_the_album_that_holds_the_track() {
+    let (mut app, command_rx) = app_with_three_tracks();
+    // The cached rows hold absolute track ids, as the album listing stores them.
+    let rows: Vec<MusicTrack> = tracks_of(ALBUM_B)
+        .into_iter()
+        .map(|row| MusicTrack {
+            id: format!("{ROOT}/{}", row.id),
+            ..row
+        })
+        .collect();
+    let track_id = rows[1].id.clone();
+    app.filesystem_music.store_album(ALBUM_B.to_owned(), rows);
+
+    app.play_music(
+        &library(),
+        MusicTarget::ArtistTrack {
+            album_ids: vec![ALBUM_A.into(), ALBUM_B.into()],
+            track_id,
+        },
+        true,
+    );
+    land_block(&mut app);
+
+    let (items, start_idx) = last_filesystem_replacement(&received(&command_rx))
+        .expect("the play replaces the queue with the album that holds the track");
+    let paths: Vec<String> = items.into_iter().map(|item| item.path).collect();
+    assert_eq!(start_idx, Some(1));
+    assert_eq!(paths, track_paths(ALBUM_B));
+}

@@ -44,6 +44,15 @@ pub enum MusicTarget {
         /// The track the play starts at, by its bare Service id.
         track_id: String,
     },
+    /// One track row of an artist page: the page's albums in the shown order,
+    /// and the track the play starts at. Each Service resolves the album the
+    /// track belongs to (design D2).
+    ArtistTrack {
+        /// The page's albums by their bare Service ids, in the shown order.
+        album_ids: Vec<String>,
+        /// The track the play starts at, by its bare Service id.
+        track_id: String,
+    },
     /// A resolved track sequence in its queue order, and the index the play
     /// starts at. An enqueue appends the tracks from that index on.
     Tracks {
@@ -117,16 +126,70 @@ impl App {
             MusicTarget::Tracks { tracks, start_idx } => {
                 self.play_artist_tracks_routed(tracks, start_idx, PlayOrigin::Library(lib_idx));
             }
-            // An Emby track row resolves its own playable sequence from the
-            // album's cached tracklist (`gui_core::gui_library::item_actions`),
-            // so its Service never builds this target.
-            MusicTarget::AlbumTrack { album_id, .. } => tracing::info!(
-                name: "music.play.album_track.unsupported",
-                target: "music",
-                library_id = %library.library_id,
-                album_id = %album_id,
-                "an Emby track row plays its resolved sequence, so the album-track target is not played"
-            ),
+            track @ (MusicTarget::AlbumTrack { .. } | MusicTarget::ArtistTrack { .. }) => {
+                let Some((tracks, start_idx)) = self.emby_track_sequence(&track) else {
+                    return;
+                };
+                self.play_artist_tracks_routed(tracks, start_idx, PlayOrigin::Library(lib_idx));
+            }
+        }
+    }
+
+    /// The Emby sequence an `AlbumTrack` or `ArtistTrack` target names, and the
+    /// index it starts at (design D2). An `AlbumTrack` plays its album from the
+    /// named track when autoload is on, and the named track alone when it is
+    /// off. An `ArtistTrack` plays the cached tracks of each album in the given
+    /// order from the named track; an album with no cached tracks is logged and
+    /// skipped. Answers `None`, and logs, when the named track is not held.
+    fn emby_track_sequence(&self, target: &MusicTarget) -> Option<(Vec<EmbyItem>, usize)> {
+        match target {
+            MusicTarget::AlbumTrack { album_id, track_id } => {
+                let Some((tracks, start_idx)) =
+                    self.resolve_playable_album_tracks(album_id, track_id)
+                else {
+                    log_missing_emby_track(track_id);
+                    return None;
+                };
+                if self.autoload_enabled() {
+                    Some((tracks, start_idx))
+                } else {
+                    tracks
+                        .into_iter()
+                        .nth(start_idx)
+                        .map(|track| (vec![track], 0))
+                }
+            }
+            MusicTarget::ArtistTrack {
+                album_ids,
+                track_id,
+            } => {
+                let mut items = Vec::new();
+                let mut start_idx = None;
+                for album_id in album_ids {
+                    let Some(tracks) = self.playable_album_tracks(album_id) else {
+                        tracing::info!(
+                            name: "music.artist_track.uncached_album",
+                            target: "music",
+                            album_id = %album_id,
+                            "the album holds no cached tracklist, so it is skipped"
+                        );
+                        continue;
+                    };
+                    if start_idx.is_none() {
+                        start_idx = tracks
+                            .iter()
+                            .position(|track| track.id == *track_id)
+                            .map(|offset| items.len() + offset);
+                    }
+                    items.extend(tracks);
+                }
+                let Some(start_idx) = start_idx else {
+                    log_missing_emby_track(track_id);
+                    return None;
+                };
+                Some((items, start_idx))
+            }
+            MusicTarget::Albums(_) | MusicTarget::Tracks { .. } => None,
         }
     }
 
@@ -157,15 +220,13 @@ impl App {
                 let block = tracks.into_iter().skip(start_idx).collect();
                 self.enqueue_lib_items(lib_idx, in_queue_order(block, shuffle), before);
             }
-            // An Emby track row appends its resolved sequence, so its Service
-            // never builds this target.
-            MusicTarget::AlbumTrack { album_id, .. } => tracing::info!(
-                name: "music.enqueue.album_track.unsupported",
-                target: "music",
-                library_id = %library.library_id,
-                album_id = %album_id,
-                "an Emby track row appends its resolved sequence, so the album-track target is not enqueued"
-            ),
+            track @ (MusicTarget::AlbumTrack { .. } | MusicTarget::ArtistTrack { .. }) => {
+                let Some((tracks, start_idx)) = self.emby_track_sequence(&track) else {
+                    return;
+                };
+                let block = tracks.into_iter().skip(start_idx).collect();
+                self.enqueue_lib_items(lib_idx, in_queue_order(block, shuffle), before);
+            }
         }
     }
 
@@ -235,7 +296,10 @@ impl App {
         };
         // A target that names a track plays its album in album order from that
         // track, so the shuffle flag never reorders it (design D12).
-        let names_track = matches!(target, MusicTarget::AlbumTrack { .. });
+        let names_track = matches!(
+            target,
+            MusicTarget::AlbumTrack { .. } | MusicTarget::ArtistTrack { .. }
+        );
         let folder_name = self.subsonic_folder_name(folder_idx);
         if self.play_music_block(items, start_idx, names_track, shuffle, &folder_name) {
             self.advance_user_play_epoch();
@@ -381,6 +445,22 @@ impl App {
             MusicTarget::AlbumTrack { album_id, track_id } => {
                 (vec![album_id.clone()], Some(track_id.as_str()))
             }
+            MusicTarget::ArtistTrack {
+                album_ids,
+                track_id,
+            } => {
+                let Some(album_id) = self.subsonic_album_holding(album_ids, track_id) else {
+                    tracing::info!(
+                        name: "music.subsonic_artist_track.missing",
+                        target: "music",
+                        library_id = %library.library_id,
+                        track_id,
+                        "no cached album listing holds the named track, so nothing is played"
+                    );
+                    return None;
+                };
+                (vec![album_id], Some(track_id.as_str()))
+            }
             MusicTarget::Tracks { .. } => {
                 tracing::info!(
                     name: "music.target.unsupported",
@@ -417,6 +497,19 @@ impl App {
             }
         }
         Some((items, start_idx))
+    }
+
+    /// The first of `album_ids` whose cached listing holds `track_id` (design
+    /// D2): the album an artist page's track row belongs to.
+    fn subsonic_album_holding(&self, album_ids: &[String], track_id: &str) -> Option<String> {
+        album_ids
+            .iter()
+            .find(|album_id| {
+                self.subsonic_music
+                    .album_tracks(album_id)
+                    .is_some_and(|tracks| tracks.iter().any(|track| track.track.id == track_id))
+            })
+            .cloned()
     }
 
     /// One Subsonic album's tracks, from the listing the views cache, or from
@@ -478,6 +571,16 @@ impl App {
             },
         )
     }
+}
+
+/// Log that an Emby track target names a track no cached tracklist holds.
+fn log_missing_emby_track(track_id: &str) {
+    tracing::info!(
+        name: "music.emby_track.missing",
+        target: "music",
+        track_id,
+        "the cached tracklists do not hold the named track, so nothing is played"
+    );
 }
 
 /// The block in the order the queue takes it: shuffled when the caller asked

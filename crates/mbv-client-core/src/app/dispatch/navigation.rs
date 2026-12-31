@@ -338,6 +338,14 @@ impl App {
         album_id: &str,
         track_id: &str,
     ) -> Option<(Vec<EmbyItem>, usize)> {
+        let tracks = self.playable_album_tracks(album_id)?;
+        let start_idx = tracks.iter().position(|track| track.id == track_id)?;
+        Some((tracks, start_idx))
+    }
+
+    /// The album's cached tracks that play, in disc and track order. `None`
+    /// when the album has no cached tracklist.
+    pub(in crate::app) fn playable_album_tracks(&self, album_id: &str) -> Option<Vec<EmbyItem>> {
         let mut tracks: Vec<EmbyItem> = self
             .album_tracks_cache
             .get(album_id)?
@@ -346,8 +354,7 @@ impl App {
             .cloned()
             .collect();
         sort_audio_tracks(&mut tracks);
-        let start_idx = tracks.iter().position(|track| track.id == track_id)?;
-        Some((tracks, start_idx))
+        Some(tracks)
     }
 
     /// Play the complete artist Workspace sequence from its selected track.
