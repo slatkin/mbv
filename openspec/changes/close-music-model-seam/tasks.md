@@ -44,8 +44,8 @@ Each task names its design decision. The paths `gui_library/` and `app/` are sho
 
 ## 8. Integration checks
 
-- [ ] 8.1 Run `make format`, `make checks`, `make format-check`, and `make test`. Fix each red gate, whatever its origin. Verify: all pass.
-- [ ] 8.2 Run `make check-code-file-lines`, and split a file over 800 lines along a responsibility seam. Verify: the target passes.
+- [x] 8.1 Run `make format`, `make checks`, `make format-check`, and `make test`. Fix each red gate, whatever its origin. Verify: all pass.
+- [x] 8.2 Run `make check-code-file-lines`, and split a file over 800 lines along a responsibility seam. Verify: the target passes.
 
 ## Workflow follow-up
 
