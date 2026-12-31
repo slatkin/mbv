@@ -108,6 +108,13 @@ pub(super) fn run_player_thread(mut start: PlayerThreadStart) {
         .is_some_and(|overrides| overrides.muted);
     let write_mute = start.route.is_some() || start.handoff_overrides.is_some();
     init_volume(&mpv, &start.status, start.initial_volume, muted, write_mute);
+    // Starting new playback must never inherit a prior `pause=yes` state from
+    // a persistent mpv host (Android TV's in-process libmpv, the GUI window
+    // host) or config; piped audio that arms startup pause unpauses on
+    // PlaybackRestart instead.
+    if !startup_pause_for_pipe {
+        let _ = mpv.set_property("pause", false);
+    }
 
     let active_file_projection = active_file_projection(&start.items);
     let Some(active_prepared_source) = load_queue_sources(&mpv, &start, active_file_projection)

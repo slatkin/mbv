@@ -129,7 +129,7 @@ class MpvService : Service() {
     private var noisyReceiverRegistered: Boolean = false
 
     @Volatile private var idleActive: Boolean = true
-    @Volatile private var paused: Boolean = true
+    @Volatile private var paused: Boolean = false
     private var timePos: Double = 0.0
     private var duration: Double = 0.0
     @Volatile private var containerFps: Double = 0.0
@@ -150,7 +150,6 @@ class MpvService : Service() {
                 "idle-active" -> {
                     idleActive = value
                     if (value) {
-                        paused = true
                         timePos = 0.0
                         duration = 0.0
                         containerFps = 0.0
