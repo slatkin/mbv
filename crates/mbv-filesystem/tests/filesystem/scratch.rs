@@ -13,13 +13,36 @@ pub fn dir(name: &str) -> PathBuf {
     path
 }
 
-/// Remove `path`, which a first run has not created yet.
+/// Remove `path`, which a first run has not created yet. Restores directory
+/// permissions on `PermissionDenied` so a leftover unreadable fixture from an
+/// interrupted run does not wedge future runs.
 fn clear(path: &Path) {
     if let Err(error) = fs::remove_dir_all(path) {
-        assert_eq!(
-            error.kind(),
-            ErrorKind::NotFound,
-            "clear the test directory"
-        );
+        if error.kind() == ErrorKind::NotFound {
+            return;
+        }
+        #[cfg(unix)]
+        if error.kind() == ErrorKind::PermissionDenied {
+            restore_dir_permissions(path);
+            fs::remove_dir_all(path).expect("clear the test directory");
+            return;
+        }
+        panic!("clear the test directory: {error}");
+    }
+}
+
+#[cfg(unix)]
+fn restore_dir_permissions(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && meta.is_dir()
+    {
+        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o755));
+        if let Ok(entries) = fs::read_dir(path) {
+            for entry in entries.flatten() {
+                restore_dir_permissions(&entry.path());
+            }
+        }
     }
 }
