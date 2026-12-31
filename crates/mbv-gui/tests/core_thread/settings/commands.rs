@@ -7,6 +7,7 @@
 //! live Owner.
 
 use super::*;
+use mbv_client_core::state::shell_reads::{SetupAttempt, SetupService};
 use mbv_gui::gui_core::test_support::GuiStateSeams;
 
 // ── Rows 5.1 to 5.6: the command arms ────────────────────────────────────
@@ -138,10 +139,9 @@ fn an_activate_of_mouse_support_changes_nothing() {
 }
 
 /// A `setupSave` command fills the `App`'s setup form with the carried fields
-/// and submits it: a setup generation starts for the carried server URL
-/// (design D5).
+/// and submits it: a Save attempt starts (design D5).
 #[test]
-fn an_emby_setup_command_starts_a_generation_with_the_carried_server_url() {
+fn an_emby_setup_command_starts_a_save_attempt() {
     let _guard = mbv_config::TestStateDirGuard::new();
     let mut test = test_core_with(stub_app_with_queue(2));
     open_settings_at(
@@ -164,16 +164,10 @@ fn an_emby_setup_command_starts_a_generation_with_the_carried_server_url() {
         },
     );
 
-    let app = test.core.app_mut();
     assert_eq!(
-        app.setup_server_url_for_test().as_deref(),
-        Some(TEST_URL),
-        "the form carries the command's server URL"
-    );
-    assert!(app.setup_busy_for_test(), "the validation is in progress");
-    assert!(
-        app.setup_generation_started_for_test(),
-        "the submit started a setup generation"
+        test.core.app_mut().setup_status(SetupService::Emby).attempt,
+        SetupAttempt::Saving,
+        "the submit started a Save attempt"
     );
 }
 

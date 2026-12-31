@@ -20,11 +20,10 @@ impl GuiCore {
     ) {
         match service {
             GuiSetupService::Emby => {
-                let Some([server_url, username, password, layout]) = setup_field_values(fields)
-                else {
+                let Some(fields) = setup_field_values(fields) else {
                     return;
                 };
-                self.apply_gui_settings_emby_setup(server_url, username, password, layout);
+                self.app.submit_emby_setup(fields);
             }
             GuiSetupService::Audiobookshelf => {
                 let Some(fields) = setup_field_values(fields) else {
@@ -66,11 +65,10 @@ impl GuiCore {
                 // The Test checks the connection alone: the layout field rides
                 // the command but saves nothing (change
                 // `unify-service-setup-lifecycle`, design D9).
-                let Some([server_url, username, password, _layout]) = setup_field_values(fields)
-                else {
+                let Some(fields) = setup_field_values(fields) else {
                     return;
                 };
-                self.apply_gui_settings_emby_setup_test(&server_url, &username, &password);
+                self.app.test_emby_setup(fields);
             }
             GuiSetupService::Audiobookshelf => {
                 let Some(fields) = setup_field_values(fields) else {
@@ -102,23 +100,6 @@ impl GuiCore {
         }
     }
 
-    /// Row 5.2's `embySetup` arm: fill the Emby setup form with the command's
-    /// fields, in [`EMBY_SETUP_RULES`](mbv_client_core::forms::EMBY_SETUP_RULES)
-    /// order — the Library layout pick included, which the commit writes
-    /// (change `unify-service-setup-lifecycle`, design D9) — and submit it
-    /// through the shared validation.
-    pub(super) fn apply_gui_settings_emby_setup(
-        &mut self,
-        server_url: String,
-        username: String,
-        password: String,
-        layout: String,
-    ) {
-        self.app
-            .fill_emby_setup_form(server_url, username, password, layout);
-        self.app.submit_emby_setup();
-    }
-
     /// The Snapcast page's Save arm (change `unify-service-setup-lifecycle`,
     /// row 3.1, design D10): fill the Snapcast setup form with the command's
     /// fields — the connection's and the local Snapclient's — in
@@ -129,19 +110,7 @@ impl GuiCore {
         self.app.submit_snapcast_setup();
     }
 
-    /// The Emby page's Test arm: check the typed values against the
-    /// Service without saving them.
-    pub(super) fn apply_gui_settings_emby_setup_test(
-        &mut self,
-        server_url: &str,
-        username: &str,
-        password: &str,
-    ) {
-        self.app.test_emby_setup(server_url, username, password);
-    }
-
-    /// The Snapcast page's Test arm, as
-    /// [`GuiCore::apply_gui_settings_emby_setup_test`] is for Emby: the typed
+    /// The Snapcast page's Test arm, as the Emby page's Test arm is: the typed
     /// certificate fields ride the form, so the Test checks the same TLS
     /// connection a Save would (change `add-snapcast-wss`).
     pub(super) fn apply_gui_settings_snapcast_setup_test(&mut self, fields: [String; 11]) {
@@ -169,7 +138,7 @@ impl GuiCore {
         field: &str,
     ) {
         match service {
-            GuiSetupService::Emby => self.app.clear_emby_setup_refusal(field),
+            GuiSetupService::Emby => self.app.clear_setup_refusal(SetupService::Emby, field),
             GuiSetupService::Audiobookshelf => self
                 .app
                 .clear_setup_refusal(SetupService::Audiobookshelf, field),

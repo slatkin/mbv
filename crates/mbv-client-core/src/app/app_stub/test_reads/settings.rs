@@ -79,34 +79,6 @@ impl App {
         self.settings_save_at.is_some()
     }
 
-    /// The open setup form's server URL (row 5.2). The core holds no Emby form
-    /// fields now (row 5.1), so this reads none until 5.3 removes it.
-    #[cfg(any(test, feature = "test"))]
-    #[must_use]
-    pub fn setup_server_url_for_test(&self) -> Option<String> {
-        None
-    }
-
-    /// Whether the Emby setup reports its validation in progress (row 5.2).
-    /// Removed with the GUI seams in 5.3.
-    #[cfg(any(test, feature = "test"))]
-    #[must_use]
-    pub fn setup_busy_for_test(&self) -> bool {
-        self.setup_status(crate::app::state::service_setup::SetupService::Emby)
-            .attempt
-            .saving()
-    }
-
-    /// Whether the Emby setup started a setup generation (row 5.2). Removed
-    /// with the GUI seams in 5.3.
-    #[cfg(any(test, feature = "test"))]
-    #[must_use]
-    pub fn setup_generation_started_for_test(&self) -> bool {
-        self.setup_status(crate::app::state::service_setup::SetupService::Emby)
-            .attempt
-            .saving()
-    }
-
     /// Put the Emby Service in `state`, for a Client's test that asserts a
     /// Service action (row 5.2): a removal needs a configured Service.
     #[cfg(any(test, feature = "test"))]
