@@ -508,4 +508,10 @@ impl App {
     pub fn cast_discovery_starts_for_test(&self) -> usize {
         self.cast_discovery_starts
     }
+
+    /// How many Sessions loads this `App` started.
+    #[must_use]
+    pub fn sessions_load_starts_for_test(&self) -> usize {
+        self.sessions_load_starts
+    }
 }

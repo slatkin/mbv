@@ -768,4 +768,9 @@ pub struct App {
     /// discovery began without waiting on a real browse.
     #[cfg(any(test, feature = "test"))]
     pub(in crate::app) cast_discovery_starts: usize,
+    /// How many Sessions loads this `App` started. Only the Clients' tests read
+    /// it: a step's worker phase can drain a fast load's failure in the same
+    /// step that started it, so a test reads the count, not the in-flight flag.
+    #[cfg(any(test, feature = "test"))]
+    pub(in crate::app) sessions_load_starts: usize,
 }

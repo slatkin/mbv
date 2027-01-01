@@ -64,6 +64,12 @@ impl EventReport {
         self.origins.contains(&origin)
     }
 
+    /// The origins that landed in this step, in the order they were recorded.
+    #[must_use]
+    pub fn origins(&self) -> &[EventOrigin] {
+        &self.origins
+    }
+
     /// Whether no event landed in this step.
     #[must_use]
     pub fn is_empty(&self) -> bool {
