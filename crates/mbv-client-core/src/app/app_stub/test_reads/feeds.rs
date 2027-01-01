@@ -84,14 +84,15 @@ impl App {
                 entry
             })
             .collect();
-        let _ = self
-            .feed_tab
-            .refresh_tx
-            .send(mbv_ui_model::feed_tab::FeedTabRefreshResult {
+        let tag = self.feed_tab.fetch_generation;
+        let _ = self.inbox.feed_tab_sender().send((
+            tag,
+            mbv_ui_model::feed_tab::FeedTabRefreshResult {
                 feed_id,
                 subscription_index,
                 entries: Ok(entries),
-            });
+            },
+        ));
     }
 
     /// Drain the completed Feeds fetches through the production drain, as the

@@ -383,8 +383,12 @@ pub struct App {
     /// (add-gui-settings-screen design D7): the piece of the Feeds-manage
     /// overlay that cannot live in the interaction component, so both
     /// Clients share it. `Some` only while a feed-manage surface is open;
-    /// the mpsc receiver drops on close, discarding any in-flight result.
+    /// the popup's in-flight add is discarded on close, as its result no
+    /// longer matches a pending id.
     pub(in crate::app) feeds_manage: Option<mbv_ui_model::feeds_manage::FeedsManagePopup>,
+    /// The id the next feed add takes. App-owned so an id never repeats across
+    /// popups: a late result from a closed popup cannot match a later add.
+    pub(in crate::app) feed_add_next_id: u64,
     /// Live mouse-capture flip requested by the Settings toggle arm (ADR
     /// 0024): the run loop consumes it and applies `set_mouse_capture` on
     /// the session stdout once per tick.

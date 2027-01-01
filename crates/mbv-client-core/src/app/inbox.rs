@@ -11,6 +11,8 @@ use crate::app::state::types::cast::CastEvent;
 use mbv_audiobookshelf::socket::SocketEvent;
 use mbv_images::ImageFetchOutcome;
 use mbv_snapcast::SnapcastEvent;
+use mbv_ui_model::feed_tab::FeedTabRefreshResult;
+use mbv_ui_model::feeds_manage::FeedAddResult;
 use mbv_ui_model::search_sidebar::GlobalSearchResponse;
 use mbv_ws::WsEvent;
 use std::collections::VecDeque;
@@ -28,10 +30,26 @@ pub(in crate::app) enum AppEvent {
     Library(Box<LibEvent>),
     ClientLibraryFetch(Box<LibraryFetchEvent>),
     Search(GlobalSearchResponse),
+    /// One Feeds tab subscription fetch, tagged with the fetch generation it
+    /// started in.
+    FeedTab {
+        tag: u64,
+        result: Box<FeedTabRefreshResult>,
+    },
+    FeedAdd(Box<FeedAddResult>),
     CardImage(String, ImageFetchOutcome),
-    EmbyWs { tag: u64, event: WsEvent },
-    AudiobookshelfSocket { tag: u64, event: SocketEvent },
-    Snapcast { tag: u64, event: Box<SnapcastEvent> },
+    EmbyWs {
+        tag: u64,
+        event: WsEvent,
+    },
+    AudiobookshelfSocket {
+        tag: u64,
+        event: SocketEvent,
+    },
+    Snapcast {
+        tag: u64,
+        event: Box<SnapcastEvent>,
+    },
 }
 
 /// A cloneable handle onto the mailbox. `send` returns `false` only when the
@@ -127,6 +145,23 @@ impl AppInbox {
         }
     }
 
+    pub(in crate::app) fn feed_tab_sender(&self) -> FamilySender<(u64, FeedTabRefreshResult)> {
+        FamilySender {
+            sender: self.sender(),
+            wrap: |(tag, result)| AppEvent::FeedTab {
+                tag,
+                result: Box::new(result),
+            },
+        }
+    }
+
+    pub(in crate::app) fn feed_add_sender(&self) -> FamilySender<FeedAddResult> {
+        FamilySender {
+            sender: self.sender(),
+            wrap: |result| AppEvent::FeedAdd(Box::new(result)),
+        }
+    }
+
     pub(in crate::app) fn card_image_sender(&self) -> FamilySender<(String, ImageFetchOutcome)> {
         FamilySender {
             sender: self.sender(),
@@ -169,6 +204,18 @@ impl AppInbox {
     pub(in crate::app) fn next_search(&mut self) -> Option<GlobalSearchResponse> {
         self.collect_ready();
         self.take_deferred(search)
+    }
+
+    /// The next Feeds tab result with its generation tag. Ready events move to `deferred` first.
+    pub(in crate::app) fn next_feed_tab(&mut self) -> Option<(u64, FeedTabRefreshResult)> {
+        self.collect_ready();
+        self.take_deferred(feed_tab)
+    }
+
+    /// The next feed-add result. Ready events move to `deferred` first.
+    pub(in crate::app) fn next_feed_add(&mut self) -> Option<FeedAddResult> {
+        self.collect_ready();
+        self.take_deferred(feed_add)
     }
 
     /// The next card-image completion. Ready events move to `deferred` first.
@@ -321,6 +368,22 @@ fn library(event: AppEvent) -> Result<LibEvent, AppEvent> {
 fn search(event: AppEvent) -> Result<GlobalSearchResponse, AppEvent> {
     if let AppEvent::Search(response) = event {
         Ok(response)
+    } else {
+        Err(event)
+    }
+}
+
+fn feed_tab(event: AppEvent) -> Result<(u64, FeedTabRefreshResult), AppEvent> {
+    if let AppEvent::FeedTab { tag, result } = event {
+        Ok((tag, *result))
+    } else {
+        Err(event)
+    }
+}
+
+fn feed_add(event: AppEvent) -> Result<FeedAddResult, AppEvent> {
+    if let AppEvent::FeedAdd(result) = event {
+        Ok(*result)
     } else {
         Err(event)
     }

@@ -165,8 +165,6 @@ impl App {
     /// drain appends the subscription.
     ///
     /// # Panics
-    /// Panics if the injected result's channel is closed, which it cannot be:
-    /// the receiver was created with the sender in the same popup.
     #[cfg(any(test, feature = "test"))]
     pub fn inject_gui_feed_add_result_for_test(
         &mut self,
@@ -175,21 +173,28 @@ impl App {
         kind: mbv_queue::FeedKind,
     ) {
         let mut popup = mbv_ui_model::feeds_manage::FeedsManagePopup::new();
-        let id = popup.next_add_id;
-        popup.next_add_id += 1;
+        let id = self.feed_add_next_id;
+        self.feed_add_next_id += 1;
         popup.pending_add = Some(id);
-        popup
-            .add_tx
-            .send(mbv_ui_model::feeds_manage::FeedAddResult {
-                id,
-                name: name.to_string(),
-                title: String::new(),
-                url: url.to_string(),
-                kind,
-                result: Ok(()),
-            })
-            .expect("the injected result's channel is alive");
         self.feeds_manage = Some(popup);
+        self.push_feed_add_result_for_test(mbv_ui_model::feeds_manage::FeedAddResult {
+            id,
+            name: name.to_string(),
+            title: String::new(),
+            url: url.to_string(),
+            kind,
+            result: Ok(()),
+        });
+    }
+
+    /// Queue one feed-add result on the App inbox, as a finished add fetch
+    /// sends it. The drain matches it against the open popup's pending id.
+    #[cfg(any(test, feature = "test"))]
+    pub fn push_feed_add_result_for_test(
+        &mut self,
+        result: mbv_ui_model::feeds_manage::FeedAddResult,
+    ) {
+        let _ = self.inbox.feed_add_sender().send(result);
     }
 }
 

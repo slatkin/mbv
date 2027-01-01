@@ -242,6 +242,7 @@ impl App {
             settings_destination: mbv_ui_model::settings::SettingsDestination::Main,
             settings_save_at: None,
             feeds_manage: None,
+            feed_add_next_id: 0,
             mouse_capture_pending: None,
             confirm_logout: false,
             notif_failed: false,

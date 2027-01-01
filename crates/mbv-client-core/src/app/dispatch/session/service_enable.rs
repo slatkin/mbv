@@ -217,13 +217,11 @@ impl App {
         }
     }
 
-    /// Drop the Feeds Service's fetches: a fresh channel pair strands the
-    /// results of fetches already running, and the counters go back to idle so
-    /// the tab stops reporting a refresh.
+    /// Drop the Feeds Service's fetches: a new generation strands the results
+    /// of fetches already running (the drain ignores their tag), and the
+    /// counters go back to idle so the tab stops reporting a refresh.
     fn stop_feed_fetches(&mut self) {
-        let (refresh_tx, refresh_rx) = std::sync::mpsc::channel();
-        self.feed_tab.refresh_tx = refresh_tx;
-        self.feed_tab.refresh_rx = Some(refresh_rx);
+        self.feed_tab.fetch_generation += 1;
         self.feed_tab.loading = false;
         self.feed_tab.pending_results = 0;
     }
