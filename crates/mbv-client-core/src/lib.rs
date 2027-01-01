@@ -81,11 +81,11 @@ pub use self::app::music::intents::MusicTarget;
 pub use self::app::{config, dispatch, input, open_token, owner_link};
 pub use self::app::{queue_playback_projection, state};
 
+#[doc(hidden)]
+pub use self::app::LinkId;
 #[cfg(any(test, feature = "test"))]
 #[doc(hidden)]
 pub use self::app::state::link_events::LinkEventSender;
-#[doc(hidden)]
-pub use self::app::state::link_events::LinkEvents;
 /// The connect, session-load, and URL-open overrides a dependent Client's
 /// tests install (design D4e): the core reads them, and a Client's test target
 /// enables the `test` feature to name them.

@@ -4,7 +4,7 @@
 //! the core so one fixture serves every test that builds it, and they compile
 //! under the `test` feature so a dependent Client's `test` build reaches them.
 
-use crate::app::state::link_events::LinkEvents;
+use crate::app::inbox::LinkId;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -133,7 +133,7 @@ pub fn make_local_daemon_app_stub_with_cmd_rx_and_compat(
 ) -> (App, mpsc::Receiver<mbv_ctrl::CtrlCmd>) {
     use mbv_emby::EmbyClient;
 
-    let (mut remote, player_rx, cmd_rx) =
+    let (mut remote, _, cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_with_command_rx(remote_items, 0);
     remote.set_ctrl_compatibility_for_test(compat);
     let config = Config {
@@ -145,7 +145,7 @@ pub fn make_local_daemon_app_stub_with_cmd_rx_and_compat(
     let mut app = App::new_remote_with_config(
         EmbyClient::new(config.clone()),
         remote,
-        LinkEvents::new(player_rx),
+        LinkId::fresh(),
         &mbv_remote_player::DaemonEndpoint::Local,
         config,
     );
@@ -216,12 +216,12 @@ pub fn make_remote_app_stub_at_index(
 ) -> App {
     use mbv_emby::EmbyClient;
 
-    let (remote, player_rx) = mbv_remote_player::RemotePlayer::stub(remote_items, current_idx);
+    let (remote, _) = mbv_remote_player::RemotePlayer::stub(remote_items, current_idx);
     let config = remote_stub_config();
     let mut app = App::new_remote_with_config(
         EmbyClient::new(config.clone()),
         remote,
-        LinkEvents::new(player_rx),
+        LinkId::fresh(),
         &mbv_remote_player::DaemonEndpoint::Tcp("127.0.0.1:0".parse().unwrap()),
         config,
     );
@@ -246,13 +246,13 @@ pub fn make_audio_only_remote_app_stub_with_cmd_rx(
 ) -> (App, std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd>) {
     use mbv_emby::EmbyClient;
 
-    let (remote, player_rx, cmd_rx) =
+    let (remote, _, cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_audio_only_with_command_rx(remote_items, 0);
     let config = remote_stub_config();
     let mut app = App::new_remote_with_config(
         EmbyClient::new(config.clone()),
         remote,
-        LinkEvents::new(player_rx),
+        LinkId::fresh(),
         &mbv_remote_player::DaemonEndpoint::Tcp("127.0.0.1:0".parse().unwrap()),
         config,
     );
@@ -277,13 +277,13 @@ pub fn make_remote_app_stub_with_cmd_rx(
 ) -> (App, std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd>) {
     use mbv_emby::EmbyClient;
 
-    let (remote, player_rx, cmd_rx) =
+    let (remote, _, cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_with_command_rx(remote_items, 0);
     let config = remote_stub_config();
     let mut app = App::new_remote_with_config(
         EmbyClient::new(config.clone()),
         remote,
-        LinkEvents::new(player_rx),
+        LinkId::fresh(),
         &mbv_remote_player::DaemonEndpoint::Tcp("127.0.0.1:0".parse().unwrap()),
         config,
     );

@@ -19,7 +19,7 @@
 //! sits in the [`start`] child module, so both Clients start the Owner from
 //! one place (design D3 of `split-tui-gui-clients`).
 
-use crate::app::state::link_events::LinkEvents;
+use crate::app::inbox::{AppInbox, LinkId};
 mod start;
 
 use std::io;
@@ -155,12 +155,20 @@ pub fn attach_owner(
     // alike.
     let client = cached_emby_client(config);
     let claims = hello_claims(capabilities, &DaemonEndpoint::Local);
-    let (remote, player_rx) = RemotePlayer::connect_endpoint(&DaemonEndpoint::Local, &claims)?;
-    let player_rx = LinkEvents::new(player_rx);
+    // No App exists yet, so the mailbox comes first: the events the connect's
+    // reader thread emits wait in it, in order, for the App built below.
+    let inbox = AppInbox::new();
+    let link = LinkId::fresh();
+    let remote = RemotePlayer::connect_endpoint_with_sink(
+        &DaemonEndpoint::Local,
+        &claims,
+        inbox.owner_sink(link),
+    )?;
     let mut app = App::new_remote_optional_with_config(
         client,
         remote,
-        player_rx,
+        link,
+        inbox,
         &DaemonEndpoint::Local,
         config.clone(),
         image_decode,

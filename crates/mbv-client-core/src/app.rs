@@ -54,6 +54,7 @@ pub use self::app_stub::{
 };
 mod image_cache;
 mod inbox;
+pub use self::inbox::LinkId;
 mod infra;
 pub mod input;
 pub(crate) mod music;
@@ -69,7 +70,6 @@ mod snapcast_view;
 pub mod state;
 mod status_bar_projection;
 mod version_rows;
-mod waking_relay;
 
 pub use self::client_core::{
     CLIENT_IDLE_CADENCE, ClientCore, ClientTickHost, ClientWaker, TickOutcome, WorkspaceRelayout,
@@ -110,7 +110,6 @@ pub use self::state::playback::{HomeContent, PlayOrigin};
 pub use self::state::window_video::WindowVideoCoreRequest;
 pub(in crate::app) use self::state::window_video::WindowVideoState;
 pub use self::status_bar_projection::StatusBarProjection;
-pub(in crate::app) use self::waking_relay::spawn_waking_relay;
 /// The stream control one `App::snapcast_stream_control` request carries: a
 /// Client names it through this re-export, as it names the intent method.
 pub use mbv_snapcast::StreamControlCommand;

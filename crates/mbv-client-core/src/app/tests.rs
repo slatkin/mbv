@@ -72,6 +72,8 @@ mod opds_startup;
 #[cfg(test)]
 mod output_handoff;
 #[cfg(test)]
+mod owner_link_inbox;
+#[cfg(test)]
 mod peer_hand_off;
 #[cfg(test)]
 #[cfg(test)]

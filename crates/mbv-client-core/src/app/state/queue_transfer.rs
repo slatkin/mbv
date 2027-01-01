@@ -5,7 +5,7 @@
 //! stops the source. Each direction's flow arms its own file:
 //! `hand_off` (design D1 left column) and `take` (right column).
 
-use crate::app::state::link_events::LinkEvents;
+use crate::app::inbox::LinkId;
 mod hand_off;
 mod take;
 
@@ -69,7 +69,7 @@ pub(in crate::app) struct PendingQueueTransfer {
 /// can stop the peer and close it.
 pub(in crate::app) struct QueueTransferProbeLink {
     pub remote: mbv_remote_player::RemotePlayer,
-    pub remote_rx: LinkEvents,
+    pub link: LinkId,
 }
 
 /// Why a pending transfer failed (design D2 failure causes). A replacement
@@ -174,7 +174,7 @@ impl App {
         name: &str,
         device: &str,
     ) -> Option<QueueTransferProbeLink> {
-        let (remote, remote_rx) = match self.connect_direct_endpoint(endpoint) {
+        let (remote, link) = match self.connect_direct_endpoint(endpoint) {
             Ok(connect) => connect,
             Err(error) => {
                 tracing::warn!(
@@ -193,17 +193,19 @@ impl App {
                 return None;
             }
         };
-        Some(QueueTransferProbeLink { remote, remote_rx })
+        self.transfer_probe_links.push(link);
+        Some(QueueTransferProbeLink { remote, link })
     }
 
     /// Close a transfer probe link: one the pre-checks refused, or the source
-    /// link an unconnected Take carried (design D1 step 7). An explicit
-    /// disconnect lets the connection's reader thread exit instead of leaking
-    /// (#233). Free of `self` on purpose: the link is closed where its owner
-    /// settles it.
-    fn drop_probe_link(link: Option<QueueTransferProbeLink>) {
-        if let Some(link) = link {
-            link.remote.disconnect();
+    /// link an unconnected Take carried (design D1 step 7). The link leaves
+    /// the live set and its queued events go with it. An explicit disconnect
+    /// lets the connection's reader thread exit instead of leaking (#233).
+    fn drop_probe_link(&mut self, probe: Option<QueueTransferProbeLink>) {
+        if let Some(probe) = probe {
+            self.transfer_probe_links.retain(|open| *open != probe.link);
+            self.inbox.discard_link(probe.link);
+            probe.remote.disconnect();
         }
     }
 
@@ -215,7 +217,7 @@ impl App {
         probe_link: Option<QueueTransferProbeLink>,
         message: String,
     ) -> bool {
-        Self::drop_probe_link(probe_link);
+        self.drop_probe_link(probe_link);
         self.flash(message, ToastSeverity::Warning);
         false
     }
@@ -225,7 +227,7 @@ impl App {
     /// playing.
     pub(in crate::app) fn cancel_pending_queue_transfer(&mut self) {
         if let Some(transfer) = self.pending_queue_transfer.take() {
-            Self::drop_probe_link(transfer.source_link);
+            self.drop_probe_link(transfer.source_link);
         }
     }
 
@@ -234,7 +236,7 @@ impl App {
     /// replacement's rejection travels through this same report path.
     pub(in crate::app) fn fail_pending_queue_transfer(&mut self, message: String) {
         if let Some(transfer) = self.pending_queue_transfer.take() {
-            Self::drop_probe_link(transfer.source_link);
+            self.drop_probe_link(transfer.source_link);
         }
         self.flash(message, ToastSeverity::Error);
     }
@@ -258,7 +260,7 @@ impl App {
             source_link,
         } = transfer;
         if self.transfer_target_link_lost(direction) {
-            Self::drop_probe_link(source_link);
+            self.drop_probe_link(source_link);
             let message = transfer_failure_message(direction, TransferFailure::LinkLost);
             self.fail_pending_queue_transfer(message);
             return true;
@@ -350,7 +352,7 @@ impl App {
             }
             self.stop_transfer_source(direction, &target, source_link.as_ref());
             self.run_queue_transfer_follow_up(direction, &target);
-            Self::drop_probe_link(source_link);
+            self.drop_probe_link(source_link);
             self.pending_queue_transfer = None;
             return true;
         }
@@ -373,7 +375,7 @@ impl App {
             "target no longer holds the start slot"
         );
         self.stop_transfer_target(direction);
-        Self::drop_probe_link(source_link);
+        self.drop_probe_link(source_link);
         let message = transfer_failure_message(direction, TransferFailure::StartSlotDropped);
         self.fail_pending_queue_transfer(message);
         true

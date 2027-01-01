@@ -138,7 +138,8 @@ impl App {
             ShareFailure::NoAnswer
         })?;
         tracing::info!(name: "queue.share.requested", target: "queue", tracks = tracks.len(), addr = %addr, "asked the local Owner to share Filesystem tracks for another Player owner");
-        match self.pump_owner_until(QueueLink::Local, bound, |_app, event| match event {
+        let local_link = self.link_id_for(QueueLink::Local);
+        match self.pump_owner_until(local_link, bound, |_app, event| match event {
             PlayerEvent::FilesystemTracksShared {
                 op: answer_op,
                 shares,

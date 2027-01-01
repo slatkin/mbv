@@ -1,17 +1,17 @@
 #[cfg(test)]
 use super::*;
 #[cfg(test)]
-use crate::app::dispatch::session::switch::RemoteExit;
+use crate::app::dispatch::queue::PumpOutcome;
 #[cfg(test)]
-use crate::app::state::link_events::LinkEvents;
+use crate::app::dispatch::session::switch::RemoteExit;
 use mbv_remote_player::DaemonEndpoint;
+#[cfg(test)]
+use std::ops::ControlFlow;
 
 #[cfg(test)]
-fn reconnect_local_daemon(
-    _endpoint: &DaemonEndpoint,
-) -> (mbv_remote_player::RemotePlayer, LinkEvents) {
-    let (remote, rx) = mbv_remote_player::RemotePlayer::stub(make_items(2), 0);
-    (remote, LinkEvents::new(rx))
+fn reconnect_local_daemon(_endpoint: &DaemonEndpoint) -> mbv_remote_player::RemotePlayer {
+    let (remote, _) = mbv_remote_player::RemotePlayer::stub(make_items(2), 0);
+    remote
 }
 
 #[must_use]
@@ -47,10 +47,10 @@ fn direct_remote_connect_shows_the_peer_queue_even_when_empty() {
     let mut app = make_app_stub();
     app.local_view
         .adopt_items(make_items(2), app.local_view.cursor());
-    let (remote, remote_rx) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
+    let (remote, _) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
     let sess = make_session("remote-host", "mbv");
 
-    app.switch_to_direct_remote(&sess, remote, LinkEvents::new(remote_rx), &stub_endpoint());
+    app.switch_to_direct_remote(&sess, remote, LinkId::fresh(), &stub_endpoint());
 
     assert_eq!(app.playing_queue_link(), QueueLink::Peer);
     assert_eq!(
@@ -66,10 +66,10 @@ fn direct_remote_connect_switches_to_peer_link_when_remote_queue_has_items() {
     app.local_view
         .adopt_items(make_items(2), app.local_view.cursor());
     let remote_items = make_items(1);
-    let (remote, remote_rx) = mbv_remote_player::RemotePlayer::stub(remote_items.clone(), 0);
+    let (remote, _) = mbv_remote_player::RemotePlayer::stub(remote_items.clone(), 0);
     let sess = make_session("remote-host", "mbv");
 
-    app.switch_to_direct_remote(&sess, remote, LinkEvents::new(remote_rx), &stub_endpoint());
+    app.switch_to_direct_remote(&sess, remote, LinkId::fresh(), &stub_endpoint());
 
     assert_eq!(app.playing_queue_link(), QueueLink::Peer);
     assert_eq!(
@@ -82,14 +82,9 @@ fn direct_remote_connect_switches_to_peer_link_when_remote_queue_has_items() {
 #[test]
 fn switch_to_library_route_sets_remote_queue_link_when_daemon_has_items() {
     let mut app = make_app_stub();
-    let (remote, remote_rx) = mbv_remote_player::RemotePlayer::stub(make_items(2), 0);
+    let (remote, _) = mbv_remote_player::RemotePlayer::stub(make_items(2), 0);
 
-    app.switch_to_library_route(
-        "music",
-        remote,
-        LinkEvents::new(remote_rx),
-        &stub_endpoint(),
-    );
+    app.switch_to_library_route("music", remote, LinkId::fresh(), &stub_endpoint());
 
     assert!(app.has_direct_remote_queue());
 }
@@ -99,14 +94,9 @@ fn library_route_connect_shows_the_peer_queue_even_when_empty() {
     let mut app = make_app_stub();
     app.local_view
         .adopt_items(make_items(2), app.local_view.cursor());
-    let (remote, remote_rx) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
+    let (remote, _) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
 
-    app.switch_to_library_route(
-        "music",
-        remote,
-        LinkEvents::new(remote_rx),
-        &stub_endpoint(),
-    );
+    app.switch_to_library_route("music", remote, LinkId::fresh(), &stub_endpoint());
 
     assert_eq!(app.playing_queue_link(), QueueLink::Peer);
     assert_eq!(
@@ -121,19 +111,19 @@ fn switch_to_direct_remote_disconnects_the_previous_remote_on_a_remote_to_remote
     // The claim is shell-owned bookkeeping; the peer's socket reaching EOF is
     // the in-memory oracle (no real listener).
     let mut app = make_app_stub();
-    let (remote_a, rx_a, daemon_a) = mbv_remote_player::connect_stub_daemon_pair().unwrap();
+    let (remote_a, _rx_a, daemon_a) = mbv_remote_player::connect_stub_daemon_pair().unwrap();
     app.switch_to_direct_remote(
         &make_session("daemon-a", "mbv"),
         remote_a,
-        LinkEvents::new(rx_a),
+        LinkId::fresh(),
         &stub_endpoint(),
     );
 
-    let (remote_b, rx_b, _daemon_b) = mbv_remote_player::connect_stub_daemon_pair().unwrap();
+    let (remote_b, _rx_b, _daemon_b) = mbv_remote_player::connect_stub_daemon_pair().unwrap();
     app.switch_to_direct_remote(
         &make_session("daemon-b", "mbv"),
         remote_b,
-        LinkEvents::new(rx_b),
+        LinkId::fresh(),
         &stub_endpoint(),
     );
 
@@ -146,12 +136,12 @@ fn switch_to_direct_remote_disconnects_the_previous_remote_on_a_remote_to_remote
 fn switch_to_library_route_disconnects_the_previous_remote_on_a_route_to_route_swap() {
     // #233: route-to-route swap must disconnect the old RemotePlayer's socket.
     let mut app = make_app_stub();
-    let (remote_a, rx_a, daemon_a) = mbv_remote_player::connect_stub_daemon_pair().unwrap();
-    app.switch_to_library_route("music", remote_a, LinkEvents::new(rx_a), &stub_endpoint());
+    let (remote_a, _rx_a, daemon_a) = mbv_remote_player::connect_stub_daemon_pair().unwrap();
+    app.switch_to_library_route("music", remote_a, LinkId::fresh(), &stub_endpoint());
     assert!(!app.player.is_remote_disconnected());
 
-    let (remote_b, rx_b, _daemon_b) = mbv_remote_player::connect_stub_daemon_pair().unwrap();
-    app.switch_to_library_route("movies", remote_b, LinkEvents::new(rx_b), &stub_endpoint());
+    let (remote_b, _rx_b, _daemon_b) = mbv_remote_player::connect_stub_daemon_pair().unwrap();
+    app.switch_to_library_route("movies", remote_b, LinkId::fresh(), &stub_endpoint());
 
     daemon_a
         .join()
@@ -162,8 +152,8 @@ fn switch_to_library_route_disconnects_the_previous_remote_on_a_route_to_route_s
 fn restore_local_mode_disconnects_the_remote_before_restoring_local() {
     // #233: restore_local_mode must disconnect the old remote before restoring local.
     let mut app = make_app_stub();
-    let (remote, rx, daemon) = mbv_remote_player::connect_stub_daemon_pair().unwrap();
-    app.switch_to_library_route("music", remote, LinkEvents::new(rx), &stub_endpoint());
+    let (remote, _rx, daemon) = mbv_remote_player::connect_stub_daemon_pair().unwrap();
+    app.switch_to_library_route("music", remote, LinkId::fresh(), &stub_endpoint());
     assert!(!app.player.is_remote_disconnected());
 
     app.restore_local_mode("test: ending library route session", RemoteExit::Left);
@@ -181,25 +171,26 @@ fn restore_local_mode_reconnects_when_suspended_home_is_disconnected() {
     let _connect_guard = DAEMON_ROUTE_CONNECT_TEST_LOCK.lock().unwrap();
     *DAEMON_ROUTE_CONNECT_OVERRIDE.lock().unwrap() = Some(reconnect_local_daemon);
     let mut app = make_local_daemon_app_stub(make_items(1));
-    let (route, route_rx) = mbv_remote_player::RemotePlayer::stub(make_items(1), 0);
+    let (route, _route_rx) = mbv_remote_player::RemotePlayer::stub(make_items(1), 0);
     app.switch_to_direct_remote(
         &make_session("remote-owner", "mbv"),
         route,
-        LinkEvents::new(route_rx),
+        LinkId::fresh(),
         &stub_endpoint(),
     );
-    let (dead_home, dead_home_rx, dead_home_peer) =
-        mbv_remote_player::connect_stub_daemon_pair().unwrap();
+    let home_link = LinkId::fresh();
+    let (dead_home, dead_home_peer) =
+        mbv_remote_player::connect_stub_daemon_pair_with_sink(app.inbox.owner_sink(home_link))
+            .unwrap();
     app.suspended_local.as_mut().unwrap().player =
         mbv_player::PlayerProxy::from_remote(dead_home.clone(), false);
-    app.suspended_local.as_mut().unwrap().player_rx = LinkEvents::new(dead_home_rx);
+    app.suspended_local.as_mut().unwrap().player_link = home_link;
     dead_home.disconnect();
-    app.suspended_local
-        .as_mut()
-        .unwrap()
-        .player_rx
-        .recv_for_test()
-        .unwrap();
+    // The home link's end reaches the mailbox: the pump returns once it has.
+    let ended = app.pump_owner_until(home_link, Duration::from_secs(5), |_app, event| {
+        ControlFlow::<(), _>::Continue(event)
+    });
+    assert!(matches!(ended, PumpOutcome::Disconnected));
     dead_home_peer.join().unwrap();
 
     app.restore_local_mode("Local playback restored", RemoteExit::Left);
@@ -228,12 +219,12 @@ fn local_daemon_attach_adopts_the_owner_queue_as_the_unified_local_view() {
     app.local_view
         .adopt_items(make_items(2), app.local_view.cursor());
     let daemon_items = make_items(1);
-    let (remote, remote_rx) = mbv_remote_player::RemotePlayer::stub(daemon_items.clone(), 0);
+    let (remote, _) = mbv_remote_player::RemotePlayer::stub(daemon_items.clone(), 0);
 
     app.switch_to_direct_remote(
         &make_session("local-daemon", "mbv"),
         remote,
-        LinkEvents::new(remote_rx),
+        LinkId::fresh(),
         &DaemonEndpoint::Local,
     );
 
@@ -249,14 +240,9 @@ fn local_daemon_route_attach_adopts_the_owner_queue_as_the_unified_local_view() 
     app.local_view
         .adopt_items(make_items(2), app.local_view.cursor());
     let daemon_items = make_items(1);
-    let (remote, remote_rx) = mbv_remote_player::RemotePlayer::stub(daemon_items.clone(), 0);
+    let (remote, _) = mbv_remote_player::RemotePlayer::stub(daemon_items.clone(), 0);
 
-    app.switch_to_library_route(
-        "music",
-        remote,
-        LinkEvents::new(remote_rx),
-        &DaemonEndpoint::Local,
-    );
+    app.switch_to_library_route("music", remote, LinkId::fresh(), &DaemonEndpoint::Local);
 
     assert!(app.remote_view.is_none());
     assert_eq!(app.local_view.emby_items()[0].id, daemon_items[0].id);
@@ -265,14 +251,14 @@ fn local_daemon_route_attach_adopts_the_owner_queue_as_the_unified_local_view() 
 #[test]
 fn local_route_while_home_link_is_suspended_reinstates_it() {
     let mut app = make_local_daemon_app_stub(make_items(1));
-    let (route, route_rx) = mbv_remote_player::RemotePlayer::stub(make_items(1), 0);
-    app.switch_to_library_route("music", route, LinkEvents::new(route_rx), &stub_endpoint());
-    let (unused_local, unused_local_rx) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
+    let (route, _route_rx) = mbv_remote_player::RemotePlayer::stub(make_items(1), 0);
+    app.switch_to_library_route("music", route, LinkId::fresh(), &stub_endpoint());
+    let (unused_local, _unused_local_rx) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
 
     app.switch_to_library_route(
         "local",
         unused_local.clone(),
-        LinkEvents::new(unused_local_rx),
+        LinkId::fresh(),
         &DaemonEndpoint::Local,
     );
 
@@ -288,14 +274,9 @@ fn local_route_while_home_link_is_suspended_reinstates_it() {
 fn switching_away_from_home_never_stops_local_playback() {
     let (mut app, home_commands) = make_local_daemon_app_stub_with_cmd_rx(make_items(1));
     app.config.lock().unwrap().stay_alive = false;
-    let (remote, remote_rx) = mbv_remote_player::RemotePlayer::stub(make_items(1), 0);
+    let (remote, _) = mbv_remote_player::RemotePlayer::stub(make_items(1), 0);
 
-    app.switch_to_library_route(
-        "music",
-        remote,
-        LinkEvents::new(remote_rx),
-        &stub_endpoint(),
-    );
+    app.switch_to_library_route("music", remote, LinkId::fresh(), &stub_endpoint());
 
     assert!(app.suspended_local.is_some());
     assert!(!home_commands.try_iter().any(|command| matches!(
@@ -322,14 +303,9 @@ fn switching_to_a_library_route_leaves_the_local_owners_remote_output_playing() 
             name: "Living Room".to_string(),
             connection: mbv_ctrl::OutputConnection::Connected,
         });
-    let (remote, remote_rx) = mbv_remote_player::RemotePlayer::stub(make_items(1), 0);
+    let (remote, _) = mbv_remote_player::RemotePlayer::stub(make_items(1), 0);
 
-    app.switch_to_library_route(
-        "music",
-        remote,
-        LinkEvents::new(remote_rx),
-        &stub_endpoint(),
-    );
+    app.switch_to_library_route("music", remote, LinkId::fresh(), &stub_endpoint());
 
     assert!(
         cmd_rx.try_recv().is_err(),

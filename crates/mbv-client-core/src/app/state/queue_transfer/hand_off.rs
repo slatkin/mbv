@@ -101,7 +101,7 @@ impl App {
                     ),
                     ToastSeverity::Error,
                 );
-                Self::drop_probe_link(Some(link));
+                self.drop_probe_link(Some(link));
                 return true;
             }
             // Design D1 step 2: sever the current connection and attach the
@@ -111,7 +111,8 @@ impl App {
             // Emby Session output, and its Stop must wait for the
             // settlement's observation, not ride the attach.
             self.sever_connections_without_output_change();
-            self.switch_to_direct_remote(&sess, link.remote, link.remote_rx, &endpoint);
+            self.transfer_probe_links.retain(|open| *open != link.link);
+            self.switch_to_direct_remote(&sess, link.remote, link.link, &endpoint);
         }
         self.send_queue_hand_off_copy(target);
         true

@@ -6,7 +6,6 @@
 //! and the player outlives the window.
 
 use super::*;
-use crate::app::state::link_events::LinkEvents;
 use mbv_ctrl::CtrlCmd;
 use mbv_remote_player::{DaemonEndpoint, RemotePlayer};
 use std::sync::mpsc;
@@ -27,8 +26,8 @@ fn app_reporting_to_its_owner() -> (App, mpsc::Receiver<CtrlCmd>) {
 /// Attach a stub peer at `endpoint` exactly as the Sessions panel's direct
 /// connect does, so the home link is the suspended one the reports name.
 fn follow_peer(app: &mut App, endpoint: &DaemonEndpoint) {
-    let (peer, peer_rx, _peer_commands) = RemotePlayer::stub_with_command_rx(make_items(2), 0);
-    app.attach_direct_remote_for_test("peer-host", peer, LinkEvents::new(peer_rx), endpoint);
+    let (peer, _peer_rx, _peer_commands) = RemotePlayer::stub_with_command_rx(make_items(2), 0);
+    app.attach_direct_remote_for_test("peer-host", peer, LinkId::fresh(), endpoint);
 }
 
 /// The endpoints the local Owner was told this Client follows since the last

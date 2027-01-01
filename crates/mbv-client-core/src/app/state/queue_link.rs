@@ -1,3 +1,4 @@
+use crate::app::inbox::LinkId;
 use crate::app::{
     App, PendingQueueAction, QueueLink, QueueLinkResolution, QueueTarget, QueueView, UndoEntry,
 };
@@ -23,34 +24,43 @@ impl App {
         }
     }
 
-    /// Take the next ready event of `link` without blocking. `Local` and
-    /// `Peer` select the receiver exactly as [`App::queue_link`] does: `Local`
-    /// reads the suspended home link when present, `Peer` always reads the
-    /// active link.
-    pub(in crate::app) fn try_recv_link_event(
-        &mut self,
-        link: QueueLink,
-    ) -> Option<mbv_ctrl::player::PlayerEvent> {
-        let rx = match (link, self.suspended_local.as_mut()) {
-            (QueueLink::Local, Some(home)) => &mut home.player_rx,
-            _ => &mut self.player_rx,
-        };
-        rx.try_recv().ok()
+    /// The Owner link `link`'s queue reads from: the suspended home link for
+    /// `Local` while one is suspended, else the active link. The same choice
+    /// as [`App::queue_link`].
+    pub(in crate::app) fn link_id_for(&self, link: QueueLink) -> LinkId {
+        match (link, self.suspended_local.as_ref()) {
+            (QueueLink::Local, Some(home)) => home.player_link,
+            _ => self.player_link,
+        }
     }
 
-    /// Wait up to `timeout` for the next event of `link`, selecting the
-    /// receiver as [`App::try_recv_link_event`] does. `Err` is `Timeout` or
-    /// `Disconnected`.
-    pub(in crate::app) fn recv_link_event_timeout(
+    /// The queue link an Owner link serves: `Local` for the suspended home
+    /// link, else the queue link the active connection resolves to. The
+    /// inverse of [`App::link_id_for`] for a live link.
+    pub(in crate::app) fn queue_link_of(&self, link: LinkId) -> QueueLink {
+        match self.suspended_local.as_ref() {
+            Some(home) if home.player_link == link => QueueLink::Local,
+            _ => self.active_queue_link(),
+        }
+    }
+
+    /// The links whose events a read delivers now: the active link, the
+    /// suspended home link, and each open transfer probe link.
+    pub(in crate::app) fn live_owner_links(&self) -> Vec<LinkId> {
+        let mut live = vec![self.player_link];
+        live.extend(self.suspended_local.as_ref().map(|home| home.player_link));
+        live.extend(self.transfer_probe_links.iter().copied());
+        live
+    }
+
+    /// Take the first Player event of `link` from the mailbox, in arrival
+    /// order. An event of a link that is not live is removed when it is met.
+    pub(in crate::app) fn take_link_player_event(
         &mut self,
-        link: QueueLink,
-        timeout: std::time::Duration,
-    ) -> Result<mbv_ctrl::player::PlayerEvent, std::sync::mpsc::RecvTimeoutError> {
-        let rx = match (link, self.suspended_local.as_mut()) {
-            (QueueLink::Local, Some(home)) => &mut home.player_rx,
-            _ => &mut self.player_rx,
-        };
-        rx.recv_timeout(timeout)
+        link: LinkId,
+    ) -> Option<mbv_ctrl::player::PlayerEvent> {
+        let live = self.live_owner_links();
+        self.inbox.take_owner_player(link, &live)
     }
 
     /// The `PlayerProxy` that owns the Local queue's state: the suspended home

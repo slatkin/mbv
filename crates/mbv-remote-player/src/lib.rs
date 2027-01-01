@@ -84,9 +84,6 @@ mod tests;
 #[doc(inline)]
 pub use queue_op::QueueOp;
 
-#[cfg(any(test, feature = "test"))]
-#[doc(inline)]
-pub use connect::connect_stub_daemon_pair;
 #[doc(inline)]
 pub use connect::run_local_owner_action;
 #[doc(inline)]
@@ -97,6 +94,9 @@ pub use connect::signal_local_snapclient_setup;
 pub use connect::{DaemonEndpoint, resolve_library_route};
 #[doc(inline)]
 pub use connect::{FocusGuiWindowOutcome, focus_local_gui_window};
+#[cfg(any(test, feature = "test"))]
+#[doc(inline)]
+pub use connect::{connect_stub_daemon_pair, connect_stub_daemon_pair_with_sink};
 pub(crate) use mbv_net::stream::SocketStream;
 
 /// What one Client connection claims in its Hello beyond the standard Client

@@ -2,7 +2,6 @@
 //! queues the items and takes the route the GUI's old entry points take, and a
 //! stale library ref plays nothing.
 
-use crate::app::state::link_events::LinkEvents;
 mod filesystem;
 mod subsonic;
 
@@ -39,13 +38,13 @@ static CONNECTED_ENDPOINTS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::ne
 /// owner.
 fn record_route_connect(
     endpoint: &mbv_remote_player::DaemonEndpoint,
-) -> (mbv_remote_player::RemotePlayer, LinkEvents) {
+) -> mbv_remote_player::RemotePlayer {
     CONNECTED_ENDPOINTS
         .lock()
         .unwrap()
         .push(endpoint.to_string());
-    let (remote, rx) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
-    (remote, LinkEvents::new(rx))
+    let (remote, _rx) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
+    remote
 }
 
 /// A stub App whose Owner records the queue ops it receives, over two Music

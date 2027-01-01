@@ -1,6 +1,5 @@
 //! App construction never connects to a daemon route (#222).
 
-use mbv_client_core::LinkEvents;
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_client_core::make_app_stub;
 use mbv_client_core::test_seams::{DAEMON_ROUTE_CONNECT_OVERRIDE, DAEMON_ROUTE_CONNECT_TEST_LOCK};
@@ -17,10 +16,10 @@ fn app_construction_never_attempts_a_daemon_route_connect() {
     static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     fn counting_connect(
         _endpoint: &mbv_remote_player::DaemonEndpoint,
-    ) -> (mbv_remote_player::RemotePlayer, LinkEvents) {
+    ) -> mbv_remote_player::RemotePlayer {
         CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let (remote, _rx) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
-        (remote, LinkEvents::pair_for_test().0)
+        remote
     }
 
     let _guard = TestStateDirGuard::new();

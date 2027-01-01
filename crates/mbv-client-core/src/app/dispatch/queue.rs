@@ -9,6 +9,8 @@ use mbv_queue::{QueueItem, QueueSlotId};
 use mbv_ui_model::ui_util::is_playable;
 use mbv_ui_msg::{QueueMove, QueueRequest};
 
+#[cfg(test)]
+pub(in crate::app) use self::queue_op::PumpOutcome;
 pub(in crate::app) use self::queue_op::{QUEUE_OP_ANSWER_BOUND, QueueOpEdit};
 mod move_slots;
 mod pending_playback;

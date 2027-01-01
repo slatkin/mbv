@@ -1,7 +1,7 @@
 use super::AudioOutputAvailability;
 use crate::app::App;
 use crate::app::dispatch::session::switch::RemoteExit;
-use crate::app::state::link_events::LinkEvents;
+use crate::app::inbox::LinkId;
 use crate::app::tests::route_state::stub_endpoint;
 use crate::app::tests::{
     make_app_stub, make_local_daemon_app_stub_with_cmd_rx_and_compat, make_remote_app_stub,
@@ -164,11 +164,11 @@ fn the_availability_follows_the_playback_target_and_the_local_owner_state(
 #[test]
 fn a_state_from_the_home_link_shows_after_the_client_returns_to_local() {
     let mut app = app_with_state(None);
-    let (remote, remote_rx) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
+    let (remote, _) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
     app.switch_to_direct_remote(
         &make_session("peer-host", "mbv"),
         remote,
-        LinkEvents::new(remote_rx),
+        LinkId::fresh(),
         &stub_endpoint(),
     );
     assert!(app.suspended_local.is_some(), "the local link stays held");

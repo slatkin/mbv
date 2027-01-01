@@ -1,5 +1,5 @@
 use super::*;
-use crate::app::state::link_events::LinkEvents;
+use crate::app::inbox::LinkId;
 use crate::app::test_seams::{DAEMON_ROUTE_CONNECT_OVERRIDE, DAEMON_ROUTE_CONNECT_TEST_LOCK};
 use crate::app::tests::install_test_emby;
 use crate::app::{BrowseLevel, LibraryTab};
@@ -17,13 +17,13 @@ static CONNECTED_ENDPOINTS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::ne
 /// owner.
 fn record_route_connect(
     endpoint: &mbv_remote_player::DaemonEndpoint,
-) -> (mbv_remote_player::RemotePlayer, LinkEvents) {
+) -> mbv_remote_player::RemotePlayer {
     CONNECTED_ENDPOINTS
         .lock()
         .unwrap()
         .push(endpoint.to_string());
-    let (remote, rx) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
-    (remote, LinkEvents::new(rx))
+    let (remote, _rx) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
+    remote
 }
 
 /// An aggregate Music destination over two member libraries: index 0 is the
@@ -163,9 +163,9 @@ fn enqueue_route_conflict_rejects_mismatched_route() {
 #[test]
 fn enqueue_route_conflict_allows_enqueue_while_on_a_non_route_direct_remote() {
     let mut app = make_app_stub();
-    let (remote, remote_rx) = mbv_remote_player::RemotePlayer::stub(make_items(1), 0);
+    let (remote, _) = mbv_remote_player::RemotePlayer::stub(make_items(1), 0);
     app.player = mbv_player::PlayerProxy::from_remote(remote, false);
-    app.player_rx = LinkEvents::new(remote_rx);
+    app.player_link = LinkId::fresh();
     // active_route stays None: this is a Sessions-panel direct-remote
     // connection, not a library route. The attachment fact is what keeps
     // library routing out of the way.
@@ -177,13 +177,13 @@ fn enqueue_route_conflict_allows_enqueue_while_on_a_non_route_direct_remote() {
 fn play_item_submits_selected_item_to_direct_remote_owner() {
     let mut app = make_app_stub();
     let stale_item = make_item("Stale", "Movie");
-    let (remote, remote_rx, command_rx) =
+    let (remote, _, command_rx) =
         mbv_remote_player::RemotePlayer::stub_with_command_rx(vec![stale_item], 0);
     let sess = mbv_emby::test_support::make_session("remote-mbv", "mbv");
     app.switch_to_direct_remote(
         &sess,
         remote,
-        LinkEvents::new(remote_rx),
+        LinkId::fresh(),
         &mbv_remote_player::DaemonEndpoint::Tcp("127.0.0.1:0".parse().unwrap()),
     );
 

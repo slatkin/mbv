@@ -1,21 +1,17 @@
 //! The `App`'s Client-waker and Owner-start handles (design D7 and D9 of
-//! `extract-client-core`): the shared wake handle every Owner-snapshot relay
-//! carries, the Owner program the Client starts, and the waking relay an
-//! attached event channel is wrapped in.
+//! `extract-client-core`): the shared wake handle the Client installs, and the
+//! Owner program the Client starts.
 //!
-//! The group is cohesive — one waker value and the two places it decides who
-//! starts the Owner and how an event reaches the drain — so it sits in its own
-//! child module of `app_struct` and keeps that file within its line ceiling.
-
-use crate::app::state::link_events::LinkEvents;
+//! The group is cohesive — one waker value and the place that decides who
+//! starts the Owner — so it sits in its own child module of `app_struct` and
+//! keeps that file within its line ceiling.
 
 use super::App;
 
 impl App {
-    /// The shared wake handle this `App` hands to its Owner-snapshot relays
+    /// The shared wake handle this `App` hands to the Client core
     /// (design D7 of `extract-client-core`). The Client core shares it, so the
-    /// waker the Client installs reaches every relay, including one the
-    /// initial attach already spawned.
+    /// waker the Client installs is the one this `App` holds.
     #[must_use]
     pub fn client_waker(&self) -> crate::app::ClientWaker {
         self.client_waker.clone()
@@ -112,14 +108,5 @@ impl App {
             owner_exe: self.owner_exe.as_deref(),
             log_level: None,
         })
-    }
-
-    /// Relay one freshly attached Owner event channel through the wake
-    /// relay (design D7 of `extract-client-core`): forwarded events reach the
-    /// drain in order and each send wakes the Client. Receivers already
-    /// behind a relay — a resumed suspended home link included — must not
-    /// be re-wrapped.
-    pub(in crate::app) fn waking_player_rx(&self, links: LinkEvents) -> LinkEvents {
-        links.waking(self.client_waker.clone())
     }
 }

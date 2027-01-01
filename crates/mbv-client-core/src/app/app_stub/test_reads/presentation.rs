@@ -22,14 +22,6 @@ impl App {
         self.set_client_capabilities(super::super::transport_client_capabilities());
     }
 
-    /// Whether an event the answer pump deferred is still waiting: the pump
-    /// replays it before it reads the live receiver.
-    #[cfg(any(test, feature = "test"))]
-    #[must_use]
-    pub fn deferred_player_events_len_for_test(&self) -> usize {
-        self.deferred_player_events.len()
-    }
-
     /// The overlay request the core raised, if one is still pending: the
     /// confirm, menu, or dialog a Client has not mounted yet.
     #[cfg(any(test, feature = "test"))]

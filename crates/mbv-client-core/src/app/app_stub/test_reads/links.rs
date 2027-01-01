@@ -11,7 +11,7 @@
 
 use super::super::App;
 use crate::app::dispatch::session::switch::RemoteExit;
-use crate::app::state::link_events::LinkEvents;
+use crate::app::inbox::LinkId;
 use mbv_ctrl::CtrlCmd;
 use std::sync::mpsc;
 
@@ -27,11 +27,11 @@ impl App {
         &mut self,
         compat: mbv_ctrl::CtrlCompatibility,
     ) -> mpsc::Receiver<CtrlCmd> {
-        let (mut remote, player_rx, cmd_rx) =
+        let (mut remote, _, cmd_rx) =
             mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
         remote.set_ctrl_compatibility_for_test(compat);
         self.player = mbv_player::PlayerProxy::from_remote(remote, false);
-        self.player_rx = LinkEvents::new(player_rx);
+        self.player_link = LinkId::fresh();
         cmd_rx
     }
 
@@ -60,11 +60,11 @@ impl App {
     #[cfg(any(test, feature = "test"))]
     #[must_use]
     pub fn set_player_with_command_rx_for_test(&mut self) -> mpsc::Receiver<CtrlCmd> {
-        let (remote, player_rx, cmd_rx) =
+        let (remote, _, cmd_rx) =
             mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
         remote.update_status(|status| status.volume_max = 100);
         self.player = mbv_player::PlayerProxy::from_remote(remote, false);
-        self.player_rx = LinkEvents::new(player_rx);
+        self.player_link = LinkId::fresh();
         cmd_rx
     }
 
@@ -90,11 +90,11 @@ impl App {
     /// connection keeps answering for the peer link beside it.
     #[cfg(any(test, feature = "test"))]
     pub fn set_suspended_local_for_test(&mut self) {
-        let (remote, player_rx, cmd_rx) =
+        let (remote, _, cmd_rx) =
             mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
         self.suspended_local = Some(crate::app::state::playback::SuspendedLocalSession {
             player: mbv_player::PlayerProxy::from_remote(remote, false),
-            player_rx: LinkEvents::new(player_rx),
+            player_link: LinkId::fresh(),
         });
         HOME_COMMANDS.with(|slot| *slot.borrow_mut() = Some(cmd_rx));
     }
@@ -128,7 +128,7 @@ impl App {
     ) {
         let (remote, _) = mbv_remote_player::RemotePlayer::stub(items, 0);
         let sess = mbv_emby::test_support::make_session(device_name, "mbv");
-        self.switch_to_direct_remote(&sess, remote, LinkEvents::pair_for_test().0, endpoint);
+        self.switch_to_direct_remote(&sess, remote, LinkId::fresh(), endpoint);
     }
 
     /// Attach a caller-built peer Owner exactly as the Sessions-panel's
@@ -140,7 +140,7 @@ impl App {
         &mut self,
         device_name: &str,
         remote: mbv_remote_player::RemotePlayer,
-        peer_events: LinkEvents,
+        peer_events: LinkId,
         endpoint: &mbv_remote_player::DaemonEndpoint,
     ) {
         let sess = mbv_emby::test_support::make_session(device_name, "mbv");
@@ -266,7 +266,7 @@ impl App {
         &mut self,
         sess: &mbv_emby::SessionInfo,
         remote: mbv_remote_player::RemotePlayer,
-        peer_events: LinkEvents,
+        peer_events: LinkId,
         endpoint: &mbv_remote_player::DaemonEndpoint,
     ) {
         self.switch_to_direct_remote(sess, remote, peer_events, endpoint);
@@ -308,18 +308,20 @@ impl App {
         self.active_route = route;
     }
 
-    /// Suspend `player` as the home Player link, delivering its events over
-    /// `player_rx`, exactly as a peer attach leaves the home link: what a
+    /// Suspend `player` as the home Player link, delivering its events to
+    /// `player_link`, exactly as a peer attach leaves the home link: what a
     /// test that holds the home stub daemon observes its suspended link
     /// receives.
     #[cfg(any(test, feature = "test"))]
     pub fn suspend_home_link_for_test(
         &mut self,
         player: mbv_player::PlayerProxy,
-        player_rx: LinkEvents,
+        player_link: LinkId,
     ) {
-        self.suspended_local =
-            Some(crate::app::state::playback::SuspendedLocalSession { player, player_rx });
+        self.suspended_local = Some(crate::app::state::playback::SuspendedLocalSession {
+            player,
+            player_link,
+        });
     }
 
     /// Drop the suspended home link, as a home-link loss behind an active

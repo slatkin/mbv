@@ -197,7 +197,7 @@ fn presented_toast(toast: &LiveToast) -> StatusToast {
 mod tests {
     use crate::app::App;
     use crate::app::dispatch::notify::ToastSeverity;
-    use crate::app::state::link_events::LinkEvents;
+    use crate::app::inbox::LinkId;
     use crate::app::tests::{
         make_app_stub, make_audio_items, make_local_daemon_app_stub_with_cmd_rx,
     };
@@ -211,12 +211,12 @@ mod tests {
         let (mut app, _cmd_rx) = make_local_daemon_app_stub_with_cmd_rx(make_audio_items(2));
         let mut sess = mbv_emby::test_support::make_session("", "mbv");
         sess.id = "peer-1".to_string();
-        let (peer, peer_rx, _peer_cmd_rx) =
+        let (peer, _peer_rx, _peer_cmd_rx) =
             mbv_remote_player::RemotePlayer::stub_with_command_rx(make_audio_items(1), 0);
         app.switch_to_direct_remote(
             &sess,
             peer,
-            LinkEvents::new(peer_rx),
+            LinkId::fresh(),
             &mbv_remote_player::DaemonEndpoint::Tcp("127.0.0.1:47788".parse().unwrap()),
         );
 

@@ -1,4 +1,4 @@
-use crate::app::state::link_events::LinkEvents;
+use crate::app::inbox::LinkId;
 use crate::app::state::queue_view::QueueView;
 use crate::app::state::service_runtime::{
     AudiobookshelfRuntime, EmbyRuntime, FilesystemRuntime, OpdsRuntime, SnapcastRuntime,
@@ -17,7 +17,7 @@ pub(in crate::app) struct AppInit {
     pub(in crate::app) opds_runtime: OpdsRuntime,
     pub(in crate::app) filesystem_runtime: FilesystemRuntime,
     pub(in crate::app) player: PlayerProxy,
-    pub(in crate::app) player_rx: LinkEvents,
+    pub(in crate::app) player_link: LinkId,
     pub(in crate::app) ws_tag: u64,
     pub(in crate::app) ws_send_tx: Option<mbv_ws::WsSender>,
     pub(in crate::app) audiobookshelf_socket_tag: u64,

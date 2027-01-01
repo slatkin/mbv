@@ -54,9 +54,8 @@ impl App {
         let test_state_dir_guard = crate::app::config::TestStateDirGuard::new_if_unset();
         let prefs = Self::load_prefs();
         let setup = crate::app::state::service_setup::ServiceSetup::new();
-        // The Owner-snapshot link relays share this wake handle (design D7
-        // of `extract-client-core`); `ClientCore` adopts it so a Client's
-        // installed waker reaches every relay, including the one below.
+        // `ClientCore` adopts this wake handle so a Client's installed waker
+        // reaches the App (design D7 of `extract-client-core`).
         let client_waker = crate::app::ClientWaker::new();
         let mut app = App {
             snapclient_setup_signal: Box::new(|revision| {
@@ -129,11 +128,10 @@ impl App {
             opds_catalog: crate::app::state::opds_catalog::OpdsCatalogState::default(),
             opds_library: crate::app::state::opds_library::OpdsLibraryState::default(),
             player: init.player,
-            client_waker: client_waker.clone(),
+            client_waker,
             owner_exe: None,
-            player_rx: init.player_rx.waking(client_waker),
-            deferred_player_events: std::collections::VecDeque::new(),
-            deferred_home_events: std::collections::VecDeque::new(),
+            player_link: init.player_link,
+            transfer_probe_links: Vec::new(),
             ws_tag: init.ws_tag,
             ws_send_tx: init.ws_send_tx,
             audiobookshelf_socket_tag: init.audiobookshelf_socket_tag,

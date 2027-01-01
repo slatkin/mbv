@@ -7,7 +7,6 @@
 //! with the selection flows that exercise them (`session_connect`,
 //! `tick_integration::sessions`, `input::gui::tests::target_chooser`).
 
-use crate::app::state::link_events::LinkEvents;
 use std::sync::mpsc;
 
 use crate::app::state::panel_targets::PanelTarget;
@@ -30,7 +29,7 @@ fn cast_output_owner_app(
     std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd>,
 ) {
     let mut app = make_app_stub();
-    let (mut remote, player_rx, cmd_rx) =
+    let (mut remote, _, cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
     let mut compatibility = mbv_ctrl::CtrlCompatibility::current();
     compatibility.set(mbv_ctrl::CTRL_CAP_PLAYBACK_OUTPUT, true);
@@ -38,7 +37,7 @@ fn cast_output_owner_app(
     remote.set_ctrl_compatibility_for_test(compatibility);
     remote.update_status(|status| status.active = active);
     app.player = mbv_player::PlayerProxy::from_remote(remote, false);
-    app.player_rx = LinkEvents::new(player_rx);
+    app.player_link = LinkId::fresh();
     app.player_endpoint = Some(mbv_remote_player::DaemonEndpoint::Local);
     app.cast_receivers = vec![mbv_cast::discovery::CastReceiver {
         id: "receiver-1".to_string(),
@@ -86,7 +85,7 @@ fn switch_capable_app(
         SwitchTargetKind::Cast => cast_output_owner_app(true, true),
         SwitchTargetKind::EmbySession => {
             let mut app = make_app_stub();
-            let (mut remote, player_rx, cmd_rx) =
+            let (mut remote, _, cmd_rx) =
                 mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
             let mut compatibility = mbv_ctrl::CtrlCompatibility::current();
             compatibility.set(mbv_ctrl::CTRL_CAP_EMBY_SESSION_OUTPUT, true);
@@ -94,7 +93,7 @@ fn switch_capable_app(
             remote.set_ctrl_compatibility_for_test(compatibility);
             remote.update_status(|status| status.active = true);
             app.player = mbv_player::PlayerProxy::from_remote(remote, false);
-            app.player_rx = LinkEvents::new(player_rx);
+            app.player_link = LinkId::fresh();
             app.player_endpoint = Some(mbv_remote_player::DaemonEndpoint::Local);
             app.panel_targets = vec![PanelTarget::Emby(Box::new(no_direct_endpoint_session()))];
             (app, cmd_rx)

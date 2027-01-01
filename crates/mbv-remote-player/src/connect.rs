@@ -571,6 +571,26 @@ pub fn connect_stub_daemon_pair() -> Result<
     ),
     String,
 > {
+    let (event_tx, event_rx) = mpsc::channel::<PlayerEvent>();
+    let (player, peer) = connect_stub_daemon_pair_with_sink(move |event| match event {
+        RemoteEvent::Player(player_event) => event_tx.send(player_event).is_ok(),
+        RemoteEvent::StatusUpdated => true,
+    })?;
+    Ok((player, event_rx, peer))
+}
+
+/// [`connect_stub_daemon_pair`], but the connection delivers its events to
+/// `emit`, as [`RemotePlayer::connect_endpoint_with_sink`] does.
+///
+/// # Panics
+///
+/// The spawned peer thread panics if `UnixStream::try_clone` fails on the
+/// daemon end of the pair, if writing or reading the stub handshake hits an IO
+/// error, or if the handshake events cannot be serialized to JSON.
+#[cfg(any(test, feature = "test"))]
+pub fn connect_stub_daemon_pair_with_sink(
+    emit: impl Fn(RemoteEvent) -> bool + Send + 'static,
+) -> Result<(RemotePlayer, std::thread::JoinHandle<()>), String> {
     let (client, daemon) = UnixStream::pair().map_err(|e| e.to_string())?;
     let peer = std::thread::spawn(move || {
         let mut writer = daemon.try_clone().unwrap();
@@ -600,8 +620,9 @@ pub fn connect_stub_daemon_pair() -> Result<
             }
         }
     });
-    let (player, rx) = connect_stream(
+    let player = connect_stream_with_sink(
         SocketStream::Unix(client),
+        HandshakeRole::Client,
         &crate::ClientHelloClaims {
             named_queues: false,
             window: crate::WindowClaims {
@@ -611,7 +632,9 @@ pub fn connect_stub_daemon_pair() -> Result<
             swap_token: None,
             ..crate::ClientHelloClaims::default()
         },
+        PLAYBACK_OUTPUT_SEED_READ_TIMEOUT,
+        EventSink::new(emit),
     )
     .map_err(|error| error.to_string())?;
-    Ok((player, rx, peer))
+    Ok((player, peer))
 }

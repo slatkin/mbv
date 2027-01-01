@@ -1,6 +1,6 @@
 use crate::app::PlayOrigin;
 use crate::app::dispatch::notify::ToastSeverity;
-use crate::app::state::link_events::LinkEvents;
+use crate::app::inbox::LinkId;
 use crate::app::{App, QueueView, SuspendedLocalSession};
 use mbv_player::PlayerProxy;
 use mbv_ui_msg::{Key, KeyEvent};
@@ -41,7 +41,7 @@ impl App {
     fn attach_remote_owner(
         &mut self,
         remote: mbv_remote_player::RemotePlayer,
-        remote_rx: LinkEvents,
+        link: LinkId,
         endpoint: &mbv_remote_player::DaemonEndpoint,
         current_is_home: bool,
     ) -> bool {
@@ -62,13 +62,12 @@ impl App {
             // drained every tick (`drain_suspended_home_events`), so route
             // switching must not stop it, whatever Stay-alive is set to
             // (stay-alive-is-lifetime-only, design D1).
-            let remote_rx = self.waking_player_rx(remote_rx);
             self.suspended_local = Some(SuspendedLocalSession {
                 player: std::mem::replace(
                     &mut self.player,
                     PlayerProxy::from_remote(remote, always_play_next),
                 ),
-                player_rx: std::mem::replace(&mut self.player_rx, remote_rx),
+                player_link: std::mem::replace(&mut self.player_link, link),
             });
         } else {
             // #233: tear down the previous remote connection's socket
@@ -76,7 +75,7 @@ impl App {
             // observes the shutdown and exits instead of leaking.
             self.player.disconnect_remote();
             self.player = PlayerProxy::from_remote(remote, always_play_next);
-            self.player_rx = self.waking_player_rx(remote_rx);
+            self.player_link = link;
         }
         self.sync_subtitle_prefs_to_player();
         // The local Owner publishes the Player owner this Client follows, so a
@@ -110,12 +109,12 @@ impl App {
         &mut self,
         sess: &mbv_emby::SessionInfo,
         remote: mbv_remote_player::RemotePlayer,
-        remote_rx: LinkEvents,
+        link: LinkId,
         endpoint: &mbv_remote_player::DaemonEndpoint,
     ) {
         let current_is_home = self.is_local_daemon();
         self.stop_visualizer_capture();
-        if !self.attach_remote_owner(remote, remote_rx, endpoint, current_is_home) {
+        if !self.attach_remote_owner(remote, link, endpoint, current_is_home) {
             return;
         }
         self.direct_remote_connected = true;
@@ -152,7 +151,7 @@ impl App {
         &mut self,
         library_name: &str,
         remote: mbv_remote_player::RemotePlayer,
-        remote_rx: LinkEvents,
+        link: LinkId,
         endpoint: &mbv_remote_player::DaemonEndpoint,
     ) {
         // Attachment slots are mutually exclusive: a library-route switch can
@@ -165,7 +164,7 @@ impl App {
         let current_is_home = self.is_local_daemon();
         self.stop_visualizer_capture();
         let previous_route = self.active_route.clone();
-        if !self.attach_remote_owner(remote, remote_rx, endpoint, current_is_home) {
+        if !self.attach_remote_owner(remote, link, endpoint, current_is_home) {
             return;
         }
         self.direct_remote_connected = false;
@@ -213,12 +212,12 @@ impl App {
                 }
             }
         }
-        let (remote, player_rx) = self
+        let (remote, link) = self
             .try_daemon_route_connect(&mbv_remote_player::DaemonEndpoint::Local, "owner process")?;
         let always_play_next = self.config.lock().unwrap().always_play_next;
         Ok(Some(SuspendedLocalSession {
             player: PlayerProxy::from_remote(remote, always_play_next),
-            player_rx: self.waking_player_rx(player_rx),
+            player_link: link,
         }))
     }
 
@@ -241,7 +240,7 @@ impl App {
         // (cast-owner-output design D13 reset rule).
         self.playback_output = None;
         self.player = suspended.player;
-        self.player_rx = suspended.player_rx;
+        self.player_link = suspended.player_link;
         self.player_endpoint = Some(mbv_remote_player::DaemonEndpoint::Local);
     }
 
@@ -386,12 +385,12 @@ impl App {
                 &mbv_remote_player::DaemonEndpoint::Local,
                 "owner process",
             ) {
-                Ok((remote, remote_rx)) => {
+                Ok((remote, link)) => {
                     let initial_unified_state = remote.unified_queue_state();
                     let initial_tab = replacement_view(initial_unified_state.as_ref());
                     let always_play_next = self.config.lock().unwrap().always_play_next;
                     self.player = PlayerProxy::from_remote(remote, always_play_next);
-                    self.player_rx = self.waking_player_rx(remote_rx);
+                    self.player_link = link;
                     self.player_endpoint = Some(mbv_remote_player::DaemonEndpoint::Local);
                     self.sync_subtitle_prefs_to_player();
                     reconnected_local_daemon = Some(initial_tab);
@@ -481,8 +480,8 @@ impl App {
             return;
         }
         match self.try_daemon_route_connect(endpoint, name) {
-            Ok((remote, remote_rx)) => {
-                self.switch_to_library_route(name, remote, remote_rx, endpoint);
+            Ok((remote, link)) => {
+                self.switch_to_library_route(name, remote, link, endpoint);
             }
             Err(error) => {
                 tracing::warn!(name: "library_route.connect.failed", target: "library_route", route = %name, endpoint = %endpoint, error = %error, "library route connection failed");
@@ -535,8 +534,8 @@ impl App {
             return Ok(true);
         }
         match self.connect_direct_endpoint(&endpoint) {
-            Ok((remote, remote_rx)) => {
-                self.switch_to_direct_remote(sess, remote, remote_rx, &endpoint);
+            Ok((remote, link)) => {
+                self.switch_to_direct_remote(sess, remote, link, &endpoint);
                 Ok(true)
             }
             Err(e) => {

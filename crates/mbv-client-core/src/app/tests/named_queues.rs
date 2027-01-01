@@ -5,7 +5,8 @@
 //! ("Queue edits name their queue").
 
 use super::*;
-use crate::app::state::link_events::{LinkEventSender, LinkEvents};
+use crate::app::inbox::LinkId;
+use crate::app::state::link_events::LinkEventSender;
 use crate::app::state::playback::ShownEntry;
 use mbv_ctrl::{NamedQueueEntry, UnifiedQueueStateData};
 use mbv_queue::NamedQueueId;
@@ -71,7 +72,7 @@ fn queue_with_start(items: &[EmbyItem], start_index: usize) -> UnifiedQueueState
 
 /// A TUI Client attached to a local Owner that advertises answered queue ops.
 fn answered_local_daemon_app() -> (App, std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd>) {
-    let (remote, player_rx, cmd_rx) =
+    let (remote, _, cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_answered_queue_ops_with_command_rx(make_items(3), 0);
     let config = crate::app::config::Config {
         stay_alive: true,
@@ -80,7 +81,7 @@ fn answered_local_daemon_app() -> (App, std::sync::mpsc::Receiver<mbv_ctrl::Ctrl
     let mut app = App::new_remote_with_config(
         mbv_emby::EmbyClient::new(config.clone()),
         remote,
-        LinkEvents::new(player_rx),
+        LinkId::fresh(),
         &mbv_remote_player::DaemonEndpoint::Local,
         config,
     );

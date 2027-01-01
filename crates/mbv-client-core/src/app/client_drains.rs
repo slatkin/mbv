@@ -17,7 +17,6 @@ use std::sync::mpsc::TryRecvError;
 use std::time::{Duration, Instant};
 
 use mbv_ctrl::player::PlayerEvent;
-use mbv_ui_model::playback::QueueLink;
 
 use crate::app::App;
 use crate::app::dispatch::library::stores::ClientLibraryStores;
@@ -233,13 +232,11 @@ impl App {
     /// last `CtrlEvent::PlaybackOutput` (cast-owner-output design D13). The
     /// active link's dispatch arm in `handle_player_event` owns that state.
     pub fn drain_home_event(&mut self) -> HomeEventDrain {
-        let event = if self.suspended_local.is_some() {
-            self.deferred_home_events
-                .pop_front()
-                .or_else(|| self.try_recv_link_event(QueueLink::Local))
-        } else {
-            None
-        };
+        let event = self
+            .suspended_local
+            .as_ref()
+            .map(|home| home.player_link)
+            .and_then(|home| self.take_link_player_event(home));
         let Some(event) = event else {
             return HomeEventDrain::Empty;
         };
@@ -320,14 +317,10 @@ impl App {
     }
 
     /// Drain one event from the active Owner link, adopting its snapshot. The
-    /// answer pump defers non-answer events to `deferred_player_events`; they
-    /// replay before the live receiver so tick-level handling stays ordered
-    /// (row 5.1).
+    /// answer pump leaves non-answer events in the mailbox's `deferred`; they
+    /// replay in arrival order, so tick-level handling stays ordered (row 5.1).
     pub fn drain_player_event(&mut self) -> PlayerEventDrain {
-        let event = self
-            .deferred_player_events
-            .pop_front()
-            .or_else(|| self.try_recv_link_event(QueueLink::Peer));
+        let event = self.take_link_player_event(self.player_link);
         let Some(event) = event else {
             return PlayerEventDrain::Empty;
         };

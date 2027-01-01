@@ -9,21 +9,45 @@ use crate::app::state::events::{LibEvent, SessionEvent};
 use crate::app::state::library_fetch_events::LibraryFetchEvent;
 use crate::app::state::types::cast::CastEvent;
 use mbv_audiobookshelf::socket::SocketEvent;
+use mbv_ctrl::player::PlayerEvent;
 use mbv_images::ImageFetchOutcome;
+use mbv_remote_player::RemoteEvent;
 use mbv_snapcast::SnapcastEvent;
 use mbv_ui_model::feed_tab::FeedTabRefreshResult;
 use mbv_ui_model::feeds_manage::FeedAddResult;
 use mbv_ui_model::search_sidebar::GlobalSearchResponse;
 use mbv_ws::WsEvent;
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
+
+/// The identity of one Owner link. A connect gives its reader thread a sink
+/// that tags every event with this id, so `App` knows which link an event
+/// came from. Ids are unique for the process.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LinkId(u64);
+
+static NEXT_LINK_ID: AtomicU64 = AtomicU64::new(1);
+
+impl LinkId {
+    /// An id no other link in this process has.
+    #[must_use]
+    pub fn fresh() -> Self {
+        Self(NEXT_LINK_ID.fetch_add(1, Ordering::Relaxed))
+    }
+}
 
 /// An asynchronous event that reaches `App` through the mailbox.
 ///
 /// The worker events carry the tag of the connection or worker start that
 /// produced them. `App` ignores an event whose tag is no longer current.
 pub(in crate::app) enum AppEvent {
+    /// One event of an Owner link. `App` reads it only while `link` is live.
+    Owner {
+        link: LinkId,
+        event: Box<RemoteEvent>,
+    },
     Sessions(Box<SessionEvent>),
     Cast(CastEvent),
     NotifAction(String),
@@ -54,7 +78,7 @@ pub(in crate::app) enum AppEvent {
 
 /// A cloneable handle onto the mailbox. `send` returns `false` only when the
 /// receiving `App` is gone.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub(in crate::app) struct AppEventSender {
     tx: mpsc::Sender<AppEvent>,
 }
@@ -174,6 +198,84 @@ impl AppInbox {
             sender: self.sender(),
             wrap: |event| AppEvent::ClientLibraryFetch(Box::new(event)),
         }
+    }
+
+    /// The sink a connect gives its reader thread: every event goes into the
+    /// mailbox tagged with `link`. It returns `false` once the App is gone.
+    pub(in crate::app) fn owner_sink(
+        &self,
+        link: LinkId,
+    ) -> impl Fn(RemoteEvent) -> bool + Send + 'static {
+        let sender = self.sender();
+        move |event| {
+            sender.send(AppEvent::Owner {
+                link,
+                event: Box::new(event),
+            })
+        }
+    }
+
+    /// Remove every deferred event of `link`, so a closed probe link leaves
+    /// nothing behind.
+    pub(in crate::app) fn discard_link(&mut self, link: LinkId) {
+        self.collect_ready();
+        self.deferred.retain(|event| !is_owner_of(event, link));
+    }
+
+    /// The first Player event of `link` in `deferred`, in order, after ready
+    /// events move there. An event [`discards`] accepts is removed when it is
+    /// met; any other event keeps its place.
+    pub(in crate::app) fn take_owner_player(
+        &mut self,
+        link: LinkId,
+        live: &[LinkId],
+    ) -> Option<PlayerEvent> {
+        self.collect_ready();
+        let mut index = 0;
+        while index < self.deferred.len() {
+            if discards(&self.deferred[index], live) {
+                self.deferred.remove(index);
+                continue;
+            }
+            let event = self.deferred.remove(index)?;
+            match owner_player(event, link) {
+                Ok(player) => return Some(player),
+                Err(event) => {
+                    self.deferred.insert(index, event);
+                    index += 1;
+                }
+            }
+        }
+        None
+    }
+
+    /// How many events `deferred` holds now.
+    pub(in crate::app) fn deferred_len(&self) -> usize {
+        self.deferred.len()
+    }
+
+    /// Take the oldest deferred event.
+    pub(in crate::app) fn pop_front(&mut self) -> Option<AppEvent> {
+        self.deferred.pop_front()
+    }
+
+    /// Put an event back at the front of `deferred`: the oldest position.
+    pub(in crate::app) fn push_front(&mut self, event: AppEvent) {
+        self.deferred.push_front(event);
+    }
+
+    /// Put an event at the back of `deferred`: the newest position.
+    pub(in crate::app) fn push_back(&mut self, event: AppEvent) {
+        self.deferred.push_back(event);
+    }
+
+    /// Wait up to `timeout` for the next event on `rx`, without moving any
+    /// other event: the caller decides where each one goes.
+    pub(in crate::app) fn recv_timeout(
+        &mut self,
+        timeout: Duration,
+    ) -> Result<AppEvent, mpsc::RecvTimeoutError> {
+        self.rx.recv_timeout(timeout)
     }
 
     /// The next Sessions event. Ready events move to `deferred` first.
@@ -331,6 +433,45 @@ impl AppInbox {
             self.deferred.push_back(event);
         }
     }
+}
+
+/// Whether a read discards `event` when it meets it: a `StatusUpdated` (no
+/// reader uses it yet), or an Owner event of a link that is not in `live`.
+pub(in crate::app) fn discards(event: &AppEvent, live: &[LinkId]) -> bool {
+    match event {
+        AppEvent::Owner { event, .. } if matches!(event.as_ref(), RemoteEvent::StatusUpdated) => {
+            true
+        }
+        AppEvent::Owner { link, .. } => !live.contains(link),
+        _ => false,
+    }
+}
+
+/// The Player event of `event` when it is an event of `link`; otherwise
+/// `event` comes back unchanged.
+pub(in crate::app) fn owner_player(event: AppEvent, link: LinkId) -> Result<PlayerEvent, AppEvent> {
+    match event {
+        AppEvent::Owner { link: owner, event } if owner == link => match *event {
+            RemoteEvent::Player(player) => Ok(player),
+            RemoteEvent::StatusUpdated => Err(AppEvent::Owner {
+                link: owner,
+                event: Box::new(RemoteEvent::StatusUpdated),
+            }),
+        },
+        other => Err(other),
+    }
+}
+
+/// An Owner event of `link` that carries `player`.
+pub(in crate::app) fn owner_player_event(link: LinkId, player: PlayerEvent) -> AppEvent {
+    AppEvent::Owner {
+        link,
+        event: Box::new(RemoteEvent::Player(player)),
+    }
+}
+
+fn is_owner_of(event: &AppEvent, link: LinkId) -> bool {
+    matches!(event, AppEvent::Owner { link: owner, .. } if *owner == link)
 }
 
 fn session(event: AppEvent) -> Result<SessionEvent, AppEvent> {

@@ -1,9 +1,9 @@
 use super::panel_targets::PanelTarget;
 use crate::app::QueueDeferrals;
+use crate::app::inbox::LinkId;
 use crate::app::state::client_capabilities::ClientCapabilities;
 use crate::app::state::events::{PendingSeriesHandoff, PendingSeriesLanding};
 use crate::app::state::focus_window::WindowFocusRequest;
-use crate::app::state::link_events::LinkEvents;
 use crate::app::state::playback::{
     DestinationLatestSource, HomeContent, PlaylistMutationState, SuspendedLocalSession, UndoEntry,
 };
@@ -15,7 +15,6 @@ use crate::app::state::service_runtime::{
 };
 use crate::app::state::window_video::WindowVideoState;
 use indexmap::IndexMap;
-use mbv_ctrl::player::PlayerEvent;
 use mbv_emby_model::EmbyItem;
 use mbv_player::PlayerProxy;
 use mbv_queue::QueueSlotId;
@@ -119,15 +118,11 @@ pub struct App {
     /// program it resolved, so an Owner restart never starts the GUI program
     /// as the Owner.
     pub(in crate::app) owner_exe: Option<std::path::PathBuf>,
-    pub(in crate::app) player_rx: LinkEvents,
-    /// Player events the answer pump set aside while waiting for a queue-op
-    /// answer. `drain_player_events` takes these before
-    /// `player_rx`, so deferred disconnects, restarts, and projections keep
-    /// running at the tick level, in order.
-    pub(in crate::app) deferred_player_events: std::collections::VecDeque<PlayerEvent>,
-    /// Player events deferred from the suspended home link during a Local
-    /// queue-op answer pump; only the home-link drain may interpret them.
-    pub(in crate::app) deferred_home_events: std::collections::VecDeque<PlayerEvent>,
+    /// The active Owner link. Its events are read from `inbox` while it is live.
+    pub(in crate::app) player_link: LinkId,
+    /// The transfer probe links that are open now. A probe's events are live
+    /// until the probe closes, and never reach the active or home link.
+    pub(in crate::app) transfer_probe_links: Vec<LinkId>,
     /// The tag of the current Emby websocket. It moves on each replacement,
     /// so a replaced socket's buffered events are ignored.
     pub(in crate::app) ws_tag: u64,

@@ -1,4 +1,4 @@
-use crate::app::state::link_events::LinkEvents;
+use crate::app::inbox::LinkId;
 use crate::app::state::queue_owner::QueueOrigin;
 use mbv_emby_model::EmbyItem;
 use mbv_player::PlayerProxy;
@@ -201,7 +201,7 @@ impl HomeContent {
 #[derive(Debug)]
 pub(in crate::app) struct SuspendedLocalSession {
     pub player: PlayerProxy,
-    pub player_rx: LinkEvents,
+    pub player_link: LinkId,
 }
 
 #[derive(Debug)]

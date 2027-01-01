@@ -10,7 +10,7 @@
 
 use super::super::App;
 use super::super::{SeededAbsBook, SeededAbsEpisode};
-use crate::app::state::link_events::LinkEvents;
+use crate::app::inbox::LinkId;
 
 impl App {
     /// Make the Audiobookshelf catalog still pending (add-gui-library-panel
@@ -270,7 +270,7 @@ impl App {
     /// requested capability.
     #[cfg(any(test, feature = "test"))]
     pub fn set_abs_admission_for_test(&mut self, admitted: bool) {
-        let (mut remote, player_rx, _cmd_rx) =
+        let (mut remote, _, _cmd_rx) =
             mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
         let mut compatibility = mbv_ctrl::CtrlCompatibility::current();
         compatibility.set(mbv_ctrl::CTRL_CAP_ABS_QUEUE, admitted);
@@ -278,7 +278,7 @@ impl App {
         remote.set_ctrl_compatibility_for_test(compatibility);
         let always_play_next = self.player.always_play_next;
         self.player = mbv_player::PlayerProxy::from_remote(remote, always_play_next);
-        self.player_rx = LinkEvents::new(player_rx);
+        self.player_link = LinkId::fresh();
     }
 
     /// Start one more Audiobookshelf validation round, as a retry does, so the
