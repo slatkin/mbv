@@ -156,6 +156,7 @@ impl App {
     /// and the GUI Library panel's carried row menu: a leaf row offers the one
     /// mark entry its cached progress state chooses, and a multi-selection
     /// adds Shuffle and both mark entries.
+    #[must_use]
     pub fn build_audiobookshelf_menu_entries(
         &self,
         targets: &[AudiobookshelfMenuTarget],

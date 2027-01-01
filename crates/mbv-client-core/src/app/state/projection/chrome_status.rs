@@ -147,6 +147,7 @@ impl App {
     /// from one `remote_slot_state()` resolution for callers (the queue header
     /// sync) that need both every tick. Callers style the returned label and
     /// the header row shows it verbatim.
+    #[must_use]
     pub fn playback_host_label_and_remote(&self) -> (String, bool) {
         let remote_state = self.remote_slot_state();
         let is_remote = self.remote_connected(remote_state);

@@ -7,6 +7,7 @@ impl App {
     /// in for feed items only. The parts carry closed roles (D6); the
     /// painter's `title_part_fg` is the one site that resolves them to
     /// colours.
+    #[must_use]
     pub fn playback_title_parts(&self, item: &QueueItem) -> PlaybackTitleParts {
         let feed_subscription_name = item
             .as_feed()

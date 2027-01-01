@@ -43,6 +43,7 @@ impl App {
         level.resting = BrowseResting::new(0, 0);
     }
 
+    #[must_use]
     pub fn is_music_group_view(&self, lib_idx: usize) -> bool {
         if !self.is_grouped_music_library(lib_idx) {
             return false;
@@ -230,6 +231,7 @@ impl App {
     /// `render::LetterFilter` and
     /// `maybe_capture_library_total_and_apply_default_pill`, which populates
     /// `library_total` on a library's first load.
+    #[must_use]
     pub fn should_show_letter_pills(&self, lib_idx: usize) -> bool {
         if !self.letter_pills {
             return false;

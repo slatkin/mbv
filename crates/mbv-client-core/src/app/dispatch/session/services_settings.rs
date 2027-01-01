@@ -242,6 +242,7 @@ impl App {
         ));
     }
 
+    #[must_use]
     pub fn service_state_label(&self, entry: ServiceEntry) -> &'static str {
         match entry {
             ServiceEntry::Emby => service_state_label(self.emby_runtime.state),

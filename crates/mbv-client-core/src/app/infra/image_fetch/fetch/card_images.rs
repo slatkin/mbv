@@ -153,6 +153,7 @@ impl App {
         }
     }
 
+    #[must_use]
     pub fn navigation_idle(&self) -> bool {
         self.last_nav_at.elapsed() >= NAV_IDLE_DELAY
     }

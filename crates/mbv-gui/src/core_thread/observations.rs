@@ -55,6 +55,7 @@ impl CoreThread {
         self.core.panel_toggles_projection()
     }
 
+    #[must_use]
     pub fn gui_settings_section_for_test(&self) -> Option<crate::gui_core::GuiSettingsSection> {
         self.core.gui_settings().map(|state| state.section)
     }

@@ -53,6 +53,7 @@ impl App {
     /// target, whatever it advertises -- `session_direct_endpoint` prefers
     /// the advertised TCP endpoint over the Local device-name match, so the
     /// endpoint alone cannot tell the own row from a peer.
+    #[must_use]
     pub fn session_has_direct_endpoint(&self, sess: &mbv_emby::SessionInfo) -> bool {
         !self.session_is_own_row(sess)
             && self

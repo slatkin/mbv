@@ -10,6 +10,7 @@ use std::collections::HashMap;
 impl App {
     /// Whether feed subscriptions are configured and the Feeds tab should
     /// be visible.
+    #[must_use]
     pub fn has_feeds_subscriptions(&self) -> bool {
         !self.feed_tab.subscriptions.is_empty()
     }
@@ -18,6 +19,7 @@ impl App {
     /// subscriptions exist. Every library section in [`Self::tab_sections`]
     /// (including readable Filesystem folders, change `add-filesystem-service`,
     /// design D4) and the OPDS Books tab sit before Feeds.
+    #[must_use]
     pub fn feeds_tab_pos(&self) -> Option<usize> {
         let libraries: usize = self.tab_sections().iter().map(|(_, count)| count).sum();
         self.tab_tail().feeds_position(libraries)

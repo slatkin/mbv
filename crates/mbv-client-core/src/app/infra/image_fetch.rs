@@ -117,6 +117,7 @@ impl App {
     ///
     /// # Panics
     /// Panics if the settings mutex is poisoned: a previous holder panicked.
+    #[must_use]
     pub fn audiobookshelf_server_url(&self) -> Option<String> {
         self.config
             .lock()
@@ -133,6 +134,7 @@ impl App {
     ///
     /// # Panics
     /// Panics if the settings mutex is poisoned: a previous holder panicked.
+    #[must_use]
     pub fn audiobookshelf_row_request(
         &self,
         library_item_id: &str,
@@ -168,6 +170,7 @@ impl App {
     /// key holding `library_id`, `cover_id`, and `SUBSONIC_ROW_COVER_SIZE`,
     /// with the Service credentials. `None` when Subsonic has no committed
     /// client or no stored credential.
+    #[must_use]
     pub fn subsonic_row_request(
         &self,
         library_id: &str,
@@ -238,6 +241,7 @@ impl App {
     /// its own URL identity. The fetch rides the committed client, so the
     /// request carries no credential and is built only while the Service holds
     /// one: `None` otherwise.
+    #[must_use]
     pub fn opds_cover_request(&self, cover_href: &str) -> Option<mbv_images::ImageFetchReq> {
         self.opds_runtime.gate.committed.as_ref()?;
         Some(mbv_images::ImageFetchReq {

@@ -27,6 +27,7 @@ impl App {
     /// the shared library event channel, and the GUI Client's core drains it
     /// in `ClientTickHost::drain_client_events`. A TUI Client never starts one
     /// of these fetches.
+    #[must_use]
     pub fn library_fetch_event_sender(
         &self,
     ) -> crate::app::state::library_fetch_events::LibraryFetchEventSender {

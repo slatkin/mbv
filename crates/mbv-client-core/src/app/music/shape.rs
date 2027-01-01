@@ -101,6 +101,7 @@ impl App {
     /// Activated when the library's resolved `music.levels` starts with
     /// `"group"` and the nav stack has a group level plus an album level above
     /// it, or when the resolved shape is album-only.
+    #[must_use]
     pub fn is_grouped_music_library(&self, lib_idx: usize) -> bool {
         let Some(lib) = self.libs.get(lib_idx) else {
             return false;

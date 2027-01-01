@@ -13,6 +13,7 @@ impl App {
     /// `""` when there is none (design D5). A test read: the presented toasts
     /// come from `toast_presentation` and `toast_cards`.
     #[cfg(any(test, feature = "test"))]
+    #[must_use]
     pub fn newest_toast_text(&self) -> &str {
         self.toasts.newest().map_or("", |toast| toast.text.as_str())
     }

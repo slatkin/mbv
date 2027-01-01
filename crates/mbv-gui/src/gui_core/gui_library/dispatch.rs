@@ -379,6 +379,7 @@ fn playing_track_id(app: &App) -> Option<String> {
 /// holds rather than a GUI core (`app::gui_library::marks` builds its playhead
 /// marks from it), and from the GUI Client's Library section: the same read
 /// the core's `GuiCore::gui_playing_track_id` makes.
+#[must_use]
 pub fn playing_track_id_for_shell(app: &App) -> Option<String> {
     playing_track_id(app)
 }

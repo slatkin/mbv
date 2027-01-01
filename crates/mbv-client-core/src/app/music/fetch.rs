@@ -232,6 +232,7 @@ impl App {
     /// Client-only fetch channel, so it lands on a tick instead of holding the
     /// caller. `false` when no committed Subsonic Service can read it, so the
     /// caller fails the find instead of waiting for a read that never started.
+    #[must_use]
     pub fn spawn_subsonic_directory_parent(&self, folder_id: &str) -> bool {
         let Some(client) = self.subsonic_runtime.gate.committed.clone() else {
             return false;

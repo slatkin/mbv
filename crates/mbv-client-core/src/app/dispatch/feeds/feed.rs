@@ -73,6 +73,7 @@ impl App {
     /// A selection whose folder holds no counted pill — its count vanished,
     /// or the counts are not loaded — clamps to the pill row's end, so the
     /// highlight never points past the last painted pill.
+    #[must_use]
     pub fn feed_home_video_selected_group_index(&self, lib_idx: usize) -> usize {
         let Some(lib) = self.libs.get(lib_idx) else {
             return 0;
@@ -91,6 +92,7 @@ impl App {
         }
     }
 
+    #[must_use]
     pub fn feed_home_video_selected_items(&self, lib_idx: usize) -> Vec<EmbyItem> {
         self.libs
             .get(lib_idx)
@@ -173,6 +175,7 @@ impl App {
         self.clamp_feed_home_video_state(lib_idx);
     }
 
+    #[must_use]
     pub fn is_feed_home_video_group_view(&self, lib_idx: usize) -> bool {
         let lib = &self.libs[lib_idx];
         // Any present state keeps the group view: a state whose count fan-out
@@ -255,6 +258,7 @@ impl App {
     ///
     /// Panics when `lib_idx` names no loaded library, and while reading the
     /// configuration when its lock is poisoned.
+    #[must_use]
     pub fn is_feed_home_video_library(&self, lib_idx: usize) -> bool {
         let lib = &self.libs[lib_idx];
         if lib.library.collection_type != "homevideos" {

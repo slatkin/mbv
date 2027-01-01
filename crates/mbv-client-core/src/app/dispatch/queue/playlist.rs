@@ -18,6 +18,7 @@ impl App {
         }
     }
 
+    #[must_use]
     pub fn queue_playlist_name(&self) -> &str {
         if let mbv_queue::QueueSource::Playlist { name, .. } = self.playback_queue().source() {
             name.as_str()

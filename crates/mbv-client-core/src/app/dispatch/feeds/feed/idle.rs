@@ -32,6 +32,7 @@ impl App {
         });
     }
 
+    #[must_use]
     pub fn idle_feed_link_available(&self) -> bool {
         self.idle_feed
             .as_ref()

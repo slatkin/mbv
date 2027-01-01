@@ -32,6 +32,7 @@ impl App {
     /// terminal width. A Client that does not follow the terminal-panel rules
     /// arranges its own panels from its measured size, so its capability
     /// keeps this false.
+    #[must_use]
     pub fn is_mini_view(&self) -> bool {
         self.client_capabilities
             .has(ClientCapability::TerminalPanelRules)
@@ -62,6 +63,7 @@ impl App {
     /// panel, so its capability keeps this false too.
     /// The stored `panel_mode` is never written: the `x` cycle reads the
     /// stored mode and still advances `both -> queue-only` while hidden.
+    #[must_use]
     pub fn queue_column_hidden_empty(&self) -> bool {
         self.client_capabilities
             .has(ClientCapability::TerminalPanelRules)
@@ -75,6 +77,7 @@ impl App {
     /// `panel_mode` and derives a two-state mini view from the ephemeral
     /// `mini_view_focus`; in wide view the stored mode is used, except that
     /// an empty displayed queue renders library-only.
+    #[must_use]
     pub fn effective_panel_mode(&self) -> PanelMode {
         if self.is_mini_view() {
             match self.mini_view_focus {
@@ -92,6 +95,7 @@ impl App {
     /// mini view this is `mini_view_focus`; in wide view the stored
     /// `panel_focus` is returned, except that a hidden empty queue column
     /// never holds focus.
+    #[must_use]
     pub fn effective_panel_focus(&self) -> PanelFocus {
         if self.is_mini_view() {
             self.mini_view_focus
@@ -108,6 +112,7 @@ impl App {
     /// always rests (see [`panel_appearance_focus_decision`]). Input routing
     /// keeps `effective_panel_focus`; this bit is for appearance (surface
     /// palette selection) only.
+    #[must_use]
     pub fn panel_appearance_focus(&self, panel: PanelFocus) -> bool {
         let presentation = if self.is_mini_view() {
             PanelPresentation::Mini

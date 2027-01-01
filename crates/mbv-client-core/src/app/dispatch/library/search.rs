@@ -132,6 +132,7 @@ impl App {
     ///
     /// Panics while reading the configuration when its lock is poisoned, as
     /// every core reader of it already does.
+    #[must_use]
     pub fn spawn_global_search_for_service(
         &self,
         query_id: u64,
@@ -351,6 +352,7 @@ impl App {
             .collect()
     }
 
+    #[must_use]
     pub fn recursive_album_search_enabled(&self, lib_idx: usize) -> bool {
         self.libs.get(lib_idx).is_some_and(|lib| {
             recursive_album_search_eligible(
@@ -360,6 +362,7 @@ impl App {
         })
     }
 
+    #[must_use]
     pub fn library_tabs_for_nav(&self) -> Vec<(usize, String, String)> {
         self.libs
             .iter()

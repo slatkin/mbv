@@ -407,6 +407,7 @@ impl App {
     /// # Panics
     ///
     /// Panics while reading the configuration when its lock is poisoned.
+    #[must_use]
     pub fn settings_choices(&self, kind: MultiSelectKind) -> Option<Vec<(String, String, bool)>> {
         if matches!(kind, MultiSelectKind::MyLanguages) {
             const ALL_LANGS: &[&str] = &[

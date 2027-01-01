@@ -9,6 +9,7 @@ use crate::app::state::playback::HomeContent;
 use crate::app::state::service_setup::{SetupCompletion, SetupService, WorkerAnswer, take_answer};
 
 impl App {
+    #[must_use]
     pub fn emby_client(&self) -> Option<Arc<Mutex<EmbyClient>>> {
         self.emby_runtime.committed.clone()
     }
@@ -26,6 +27,7 @@ impl App {
     /// # Panics
     ///
     /// Panics when the Emby client lock is poisoned.
+    #[must_use]
     pub fn emby_snapshot(&self) -> Option<EmbyClient> {
         self.emby_client()
             .map(|client| client.lock().unwrap().clone())

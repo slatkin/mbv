@@ -8,6 +8,7 @@ impl App {
         self.remote_view.is_some()
     }
 
+    #[must_use]
     pub fn has_direct_remote_queue(&self) -> bool {
         self.has_remote_queue()
     }
@@ -30,6 +31,7 @@ impl App {
     /// The `PlayerProxy` that owns the Local queue's state: the suspended home
     /// link when present, else the current player. Read-only counterpart of
     /// [`App::queue_link`] for `QueueLink::Local`.
+    #[must_use]
     pub fn local_queue_player(&self) -> &mbv_player::PlayerProxy {
         self.suspended_local
             .as_ref()
@@ -96,6 +98,7 @@ impl App {
     /// # Panics
     ///
     /// Panics when the requested Peer link has no remote queue.
+    #[must_use]
     pub fn queue_for_link(&self, link: QueueLink) -> &QueueView {
         match link {
             QueueLink::Local => &self.local_view,
@@ -107,6 +110,7 @@ impl App {
     }
 
     /// Position of `slot_id` in `link`'s queue, if present.
+    #[must_use]
     pub fn slot_index(&self, link: QueueLink, slot_id: QueueSlotId) -> Option<usize> {
         self.queue_for_link(link).slot_index(slot_id)
     }
@@ -241,6 +245,7 @@ impl App {
     /// resolve to (ADR 0034: each Player owner keeps its own queue, and the
     /// shown queue follows the connection, so the viewed and playing links
     /// are one link — there is no split accessor).
+    #[must_use]
     pub fn playing_queue_link(&self) -> QueueLink {
         self.queue_link_resolution().playback_target()
     }
@@ -248,6 +253,7 @@ impl App {
     /// The queue the Client presents: the peer's queue on the peer link, and
     /// on the local link the shown resting queue's own view when the GUI Client
     /// shows one, else the current queue's `local_view` (design D7).
+    #[must_use]
     pub fn displayed_queue(&self) -> &QueueView {
         match self.playing_queue_link() {
             QueueLink::Local => self.shown_local_queue(),
@@ -276,6 +282,7 @@ impl App {
         self.displayed_queue().slot_index(slot_id)
     }
 
+    #[must_use]
     pub fn playback_queue(&self) -> &QueueView {
         self.queue_for_link(self.playing_queue_link())
     }
@@ -283,6 +290,7 @@ impl App {
     /// The queue item the playhead names in the playback queue, from a
     /// displayed playback state the caller already read. `None` while idle
     /// or past the shown queue's end.
+    #[must_use]
     pub fn queue_item_at_playhead(
         &self,
         state: mbv_ui_model::playback::PlaybackState,

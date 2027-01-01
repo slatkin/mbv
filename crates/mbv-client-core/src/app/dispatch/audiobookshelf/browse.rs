@@ -53,6 +53,7 @@ impl App {
     ///
     /// `None` when the index is stale (library removed/replaced); the caller
     /// must stop the triggering operation, matching `normalize_stale_*`.
+    #[must_use]
     pub fn audiobookshelf_kind_at(
         &self,
         index: usize,

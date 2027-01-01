@@ -23,6 +23,7 @@ impl App {
     }
 
     /// The decision reason the last logged decision recorded.
+    #[must_use]
     pub fn title_log_decision_reason(&self) -> Option<&'static str> {
         self.title_log_gate.last_decision_reason()
     }

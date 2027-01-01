@@ -34,6 +34,7 @@ impl App {
         }
     }
 
+    #[must_use]
     pub fn context_menu_lib_idx(&self) -> Option<usize> {
         if matches!(self.effective_panel_focus(), PanelFocus::Library) {
             self.tab.library_index(ServiceKind::Emby)
@@ -49,6 +50,7 @@ impl App {
     /// Filesystem folders follow them (change `add-filesystem-service`, design
     /// D4), and the trailing tabs — the OPDS Books catalog, then Feeds — follow
     /// those (change `add-opds-ebook-reader`, design D4).
+    #[must_use]
     pub fn tab_count(&self) -> usize {
         1 + self.libs.len()
             + self.audiobookshelf_libraries.len()
