@@ -136,6 +136,15 @@ impl App {
         );
     }
 
+    /// Start a Snapcast worker phase, as the Snapcast setup does, so a landed
+    /// `SnapcastEvent` carries the current worker's token (design D9). No
+    /// socket opens.
+    #[cfg(any(test, feature = "test"))]
+    #[doc(hidden)]
+    pub fn record_snapcast_worker_start_for_test(&mut self) {
+        self.snapcast_runtime.record_worker_start();
+    }
+
     /// Put a `StatusUpdated` of the active link in the mailbox, as the active
     /// connection's reader sends it, so the next Owner phase reports
     /// `OwnerStatus` (design D9). Sent on the calling thread; no socket opens.
