@@ -20,8 +20,8 @@ impl App {
 
     /// The sender a GUI Library fetch worker clones (design D5 of
     /// `decouple-client-core`): the worker sends its result here instead of
-    /// the shared library event channel, and the GUI Client's core drains it
-    /// in `ClientTickHost::drain_client_events`. A TUI Client never starts one
+    /// the shared library event channel, and the GUI Client drains it through
+    /// `take_one_library_fetch_event`. A TUI Client never starts one
     /// of these fetches.
     #[must_use]
     pub fn library_fetch_event_sender(
@@ -43,8 +43,8 @@ impl App {
 
     /// Land one Client-only fetch result on this `App`'s channel, as a fetch
     /// worker would (design D5 of `decouple-client-core`): a dependent Client's
-    /// test scripts the result instead of starting a worker, so the next tick's
-    /// `drain_client_events` takes it from the same channel production fills.
+    /// test scripts the result instead of starting a worker, so the next step's
+    /// `take_one_library_fetch_event` takes it from the same channel production fills.
     #[cfg(any(test, feature = "test"))]
     #[doc(hidden)]
     pub fn send_library_fetch_event_for_test(
@@ -55,7 +55,7 @@ impl App {
     }
 
     /// Wait up to `timeout` for one queued Client-only fetch result (task 8.3
-    /// of `decouple-client-core`), for a test drain that has no tick to wake
+    /// of `decouple-client-core`), for a test drain that has no step to wake
     /// it.
     #[cfg(any(test, feature = "test"))]
     pub fn wait_for_one_library_fetch_event_for_test(

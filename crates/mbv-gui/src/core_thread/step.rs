@@ -4,9 +4,9 @@
 //! input phase, and a section collect that runs only when the step moved
 //! something.
 //!
-//! The input phase keeps the order and the bodies it had under the former tick
-//! host: every art request is answered first, then each routed input runs in
-//! arrival order, and the pending overlay requests and the sidebar drain run
+//! The input phase answers every art request first, then runs each routed
+//! input in arrival order. The pending overlay requests and the sidebar drain
+//! run
 //! after them.
 
 use std::time::Instant;

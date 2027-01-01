@@ -4,7 +4,7 @@
 //! `GuiCore`, the GUI modules, and the GUI routing entry live here, outside
 //! `mbv-client-core`, so the boundary rehearsal takes their module shape now
 //! (`2-split-tui-gui-clients` design D4c). The GUI's `CoreThread` holds one
-//! `GuiCore` and keeps its `ClientTickHost` implementation; no `App` field
+//! `GuiCore` and the GUI drains that the step runs on it; no `App` field
 //! becomes `pub` for it (this change's D4), so the owned `App` stays behind
 //! this field, visible only inside this module. The GUI state
 //! (`GuiClientState`) sits beside it, so a GUI `impl GuiCore` block reads the
@@ -117,7 +117,7 @@ impl GuiCore {
         }
     }
 
-    /// The shared `App` the GUI Client owns: the tick host's drains, the
+    /// The shared `App` the GUI Client owns: the drains the step runs, the
     /// router, and the projections read and mutate it.
     #[must_use]
     pub fn app(&self) -> &App {
@@ -175,14 +175,14 @@ impl GuiCore {
     /// its `App` (`decouple-client-core` row 8.1), and publish this core's
     /// back for that test's reads.
     ///
-    /// The tick host makes both calls at one step's edges: `take` at the
+    /// The step makes both calls at its edges: `take` at the
     /// start, so the step reads the state a test seeded between steps, and
     /// [`Self::publish_seeded_gui_state_for_test`] at the end, so the test's
     /// own `*_for_test` reads see what the step left. Only a dependent
     /// Client's `test` build keeps the sidecar: this crate's own tests hold
     /// their state in `test_support`, and a build without the `test`
     /// feature holds none, so there the pair is empty and the calls compile
-    /// out. The tick host's step makes them in every build.
+    /// out. The step makes them in every build.
     pub fn take_seeded_gui_state_for_test(&mut self) {
         #[cfg(all(not(test), feature = "test"))]
         {

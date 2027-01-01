@@ -131,7 +131,7 @@ impl App {
         };
         // Without a route to act on, the switch could only state `false` — the
         // position the link already holds — so the toggle sends nothing over
-        // the wire and the per-tick sync withdraws whatever the link offered.
+        // the wire and the per-step sync withdraws whatever the link offered.
         if !self.window_video_route_available() {
             return;
         }
@@ -205,7 +205,7 @@ impl App {
 
     /// Take the Owner's request that this Client's window host a playback run's
     /// mpv core (design D7). The request is handed out once: a Client drains it
-    /// after each tick and pushes it to its window.
+    /// after each step and pushes it to its window.
     pub fn take_window_video_core_request(&mut self) -> Option<WindowVideoCoreRequest> {
         self.window_video.core_request.take()
     }
@@ -271,7 +271,7 @@ impl App {
     /// Owner's advertised capability, and the connection that send went out on.
     ///
     /// Called on the intent, on the toggle's fallback for an Owner without the
-    /// handoff capability, and per tick, so a re-attached Owner link is offered
+    /// handoff capability, and per step, so a re-attached Owner link is offered
     /// the route again — a new connection holds no offer, because the Owner
     /// clears the route with the connection that made it.
     ///

@@ -9,7 +9,7 @@
 //! subscriptions land on the `App` at construction
 //! (`App::sync_feed_subscriptions`), the startup fetch is the shared
 //! `App::start_client_services` step, and the results drain in the shared
-//! `ClientCore::tick` through `App::drain_feed_tab_results`, so the GUI tick
+//! `App::drain_feed_tab_results` in the shared app phases, so the GUI step
 //! receives them like the TUI shell does. Only the TUI's projection push
 //! (`Model::sync_feeds`) and the TUI owner's own group and Watched-filter
 //! selection are shell-only, and they write `Model` state. So nothing that
@@ -126,7 +126,7 @@ impl GuiCollectionSite for GuiFeedsCollectionSite {
 impl GuiCore {
     /// Open the Feeds destination (row 11.1; gui-one-destination-ensure design
     /// D4). The feed entries arrive from the shared startup fetch and the
-    /// shared tick's `drain_feed_tab_results`, so an open starts no load and
+    /// shared `drain_feed_tab_results`, so an open starts no load and
     /// touches no network: the effective set's retention settles the stored
     /// checked set against the subscription set the tab holds wherever it is
     /// read, and the destination's load pass is a no-op for every step.

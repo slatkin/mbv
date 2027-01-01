@@ -1,9 +1,9 @@
 //! The Client-neutral drain bodies (design D7 of `extract-client-core`): every
-//! per-tick drain whose work is `App` state, not a Client's surfaces. They sit
+//! per-step drain whose work is `App` state, not a Client's surfaces. They sit
 //! and each Client's step sequences them: the Client owns the order, this
 //! module owns the event semantics.
 //!
-//! A Client's tick host decides *when* a phase runs and owns what follows it —
+//! A Client's step decides *when* a phase runs and owns what follows it —
 //! its projections, its mount sync, its own lifecycle. A phase whose event
 //! stream carries Client-owned lifecycle hands that event back as
 //! [`ClientLifecycle`] instead of acting on it: the TUI Client swaps its
@@ -236,7 +236,7 @@ impl App {
         produced
     }
 
-    /// Drain one event from the suspended home link. It has no tick of its own,
+    /// Drain one event from the suspended home link. It has no step of its own,
     /// so a Client consumes every pending event before it returns.
     ///
     /// The suspended home link is not the active owner; its output state must
@@ -309,7 +309,7 @@ impl App {
             // holds the active link, so its requests that the window host a
             // run's mpv core and that the window come forward arrive here
             // (`add-gui-inline-video` design D7, D19). Both are stored, and the
-            // Client's window takes them after the tick.
+            // Client's window takes them after the step.
             PlayerEvent::WindowVideoCoreRequest {
                 run,
                 socket_path,
@@ -330,7 +330,7 @@ impl App {
 
     /// Drain one event from the active Owner link, adopting its snapshot. The
     /// answer pump leaves non-answer events in the mailbox's `deferred`; they
-    /// replay in arrival order, so tick-level handling stays ordered (row 5.1).
+    /// replay in arrival order, so step-level handling stays ordered (row 5.1).
     pub fn drain_player_event(&mut self) -> PlayerEventDrain {
         let event = self.take_link_player_event(self.player_link);
         let Some(event) = event else {

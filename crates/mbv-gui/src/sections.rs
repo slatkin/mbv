@@ -47,8 +47,8 @@ use crate::bridge::sections::{GuiSection, GuiSectionBatch};
 
 use self::playhead_compare::PlayheadCompare;
 
-/// One section of the window (design D1). The compared sections build on every
-/// tick, so a mark on one of them changes nothing; the gated sections need a
+/// One section of the window (design D1). The compared sections build at every
+/// collect, so a mark on one of them changes nothing; the gated sections need a
 /// mark to build.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Section {
@@ -69,10 +69,10 @@ pub enum Section {
     Snapcast,
     /// The reader's own section (change `add-opds-ebook-reader`, design D4). A
     /// compared section: the reader's commands land on the core and no drain
-    /// names it, so it is built on every tick.
+    /// names it, so it is built at every collect.
     Reader,
     /// Every GUI list's marks but the Queue's. A compared section: a press
-    /// moves a mark and no drain names it, so it is built on every tick.
+    /// moves a mark and no drain names it, so it is built at every collect.
     Marks,
 }
 
@@ -94,7 +94,7 @@ pub struct SectionSources<'a> {
     /// The GUI Client's core the sections read.
     pub core: &'a mut GuiCore,
     /// The Queue Surface state. The caller has already adopted the Queue
-    /// projection into it for this tick.
+    /// projection into it for this step.
     pub queue: &'a QueueSurface,
     /// The step's clock: the playhead anchor's drift rule reads it.
     pub now: Instant,
@@ -209,13 +209,13 @@ pub struct SectionLedger {
     playlists: Slot<Option<GuiListFrame>>,
     /// The Snapcast rows' frame. The Snapcast runtime drains in the Client
     /// core's run loop, outside the GUI's drain hooks, so this section is
-    /// compared like the toast cards: it rebuilds every tick.
+    /// compared like the toast cards: it rebuilds at every collect.
     snapcast: Slot<GuiSnapcastFrame>,
     /// The reader's own section (design D4): the book the reader has open.
-    /// Compared every tick, like the toast cards: the reader's commands write
+    /// Compared at every collect, like the toast cards: the reader's commands write
     /// the core and no drain names it.
     reader: Slot<Option<GuiReaderFrame>>,
-    /// Every GUI list's marks but the Queue's. Compared every tick, like the
+    /// Every GUI list's marks but the Queue's. Compared at every collect, like the
     /// toast cards: a press writes the store and no deadline or drain names it.
     marks: Slot<GuiMarksFrame>,
     /// The playhead anchor (design D5): the last sent anchor, the revision it
@@ -403,7 +403,7 @@ impl SectionLedger {
         self.playhead_anchor.reset();
     }
 
-    /// Build the sections this tick reads and return the batch of the sections
+    /// Build the sections this step reads and return the batch of the sections
     /// the window does not hold, or `None` when it holds all of them. Consumes
     /// the marks.
     pub fn collect(&mut self, sources: SectionSources<'_>) -> Option<GuiSectionBatch> {
@@ -424,7 +424,7 @@ impl SectionLedger {
         let offsets = app.queue_end_offsets();
         // The header's chooser facts read the same shown queue and entry list
         // the projections above read, so the frame cannot disagree inside one
-        // tick.
+        // step.
         let header = core.gui_queue_header_projection();
         // The Queue header's video-in-window toggle (design D5 of
         // `toggle-video-in-window`): the flag, offered only while the toggle
@@ -452,7 +452,7 @@ impl SectionLedger {
         let artwork = card_artwork_ref(&core.app_mut().queue_card_artwork());
         // The Snapcast screen's frame, read once: the art request and the
         // adopted section read the same value, so they cannot disagree inside
-        // one tick. The screen's rows name the Snapserver's art URLs, and the
+        // one step. The screen's rows name the Snapserver's art URLs, and the
         // cache fetches them while the Settings screen shows the section
         // (design D8 of `add-snapcast-service`).
         let snapcast = core.gui_snapcast_frame();

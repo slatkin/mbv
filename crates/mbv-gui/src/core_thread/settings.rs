@@ -47,11 +47,11 @@ impl CoreThread {
         self.last_saved_launch_state = self.core.gui_launch_state();
         self.core.bump_gui_ui_reset_epoch();
     }
-    /// Present the overlays the core handed off for this tick (design D8 of
+    /// Present the overlays the core handed off for this step (design D8 of
     /// `gui-named-queues`): a new queue the local Owner made opens the Queue
     /// chooser on its name. The core sets the one-shot hand-off, because the
-    /// overlay is this Client's presentation, so the tick takes it here and
-    /// its frame paints the open draft — whether the tick routed an input or
+    /// overlay is this Client's presentation, so the step takes it here and
+    /// its frame paints the open draft — whether the step routed an input or
     /// only drained the Owner's answer.
     pub(super) fn present_pending_overlay(&mut self, state_changed: &mut bool) {
         if self.core.present_pending_gui_overlay() {
@@ -59,7 +59,7 @@ impl CoreThread {
         }
     }
 
-    /// Drain the App's pending shell request once per tick (design D2), then
+    /// Drain the App's pending shell request once per step (design D2), then
     /// mirror the Settings screen's state onto the core `FocusStack`: opening
     /// pushes `ComponentId::Overlay(OverlayId::Settings)`, closing pops it, so
     /// keys route with no leaf while the screen shows and the Panel focus
@@ -72,8 +72,8 @@ impl CoreThread {
     /// Apply the App's pending shell request, if any. The input phase runs it
     /// after every routed input, so a later input's request cannot replace an
     /// earlier one in the App's single slot; the player-event drain runs it
-    /// too, because a restart ends the tick before the input phase and a
-    /// daemon-lost request would otherwise wait a tick.
+    /// too, because a restart ends the step before the input phase and a
+    /// daemon-lost request would otherwise wait for the next step.
     pub(super) fn apply_pending_overlay_request(&mut self, state_changed: &mut bool) {
         if let Some(request) = self.core.app_mut().take_pending_overlay() {
             *state_changed = true;
@@ -144,7 +144,7 @@ impl CoreThread {
     /// Mirror the Settings screen's state onto the core `FocusStack`.
     fn mirror_settings_focus(&mut self) {
         // The Settings id's stack membership follows the App's state (design
-        // D2): the push and the pop are idempotent, so a tick that changed
+        // D2): the push and the pop are idempotent, so a step that changed
         // nothing re-records the same membership.
         if self.core.gui_settings_is_open() {
             self.focus

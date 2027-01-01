@@ -243,11 +243,11 @@ impl App {
         self.spawn_cast_discovery();
     }
 
-    /// Request the playback-target discovery for the next tick, or start it
+    /// Request the playback-target discovery for the next step, or start it
     /// now when an Emby client already exists. The GUI Client's own open
     /// gestures (the header chooser, the Settings Sessions section) use it
     /// rather than the start above: they run at attach time too, and a start
-    /// with no Emby client yet would leave neither half running. The tick
+    /// with no Emby client yet would leave neither half running. The step
     /// retries the request until a client exists, so the charge always lands
     /// once, never stacked (the two spawns hold their in-flight guards).
     pub fn request_playback_target_refresh(&mut self) {
@@ -255,7 +255,7 @@ impl App {
         self.start_pending_playback_target_refresh();
     }
 
-    /// Whether a playback-target refresh waits for a tick that has an Emby
+    /// Whether a playback-target refresh waits for a step that has an Emby
     /// client.
     #[must_use]
     pub fn playback_target_refresh_pending(&self) -> bool {
@@ -263,7 +263,7 @@ impl App {
     }
 
     /// Start a requested discovery now that an Emby client exists, and clear
-    /// the request. Called each tick; a request with no client stays pending.
+    /// the request. Called each step; a request with no client stays pending.
     pub(in crate::app) fn start_pending_playback_target_refresh(&mut self) {
         if !self.pending_playback_target_refresh || self.emby_snapshot().is_none() {
             return;

@@ -108,8 +108,8 @@ pub(crate) fn core_holding_stub_gui(app: &mut App) -> GuiCore {
 
 /// Wait for one Client-only fetch result and install it through the GUI's own
 /// client-event drain (task 8.3 of `decouple-client-core`): a worker's send
-/// lands on the `App`'s channel. Production wakes the tick with the
-/// `ClientWaker`; a test has no tick to wake, so it waits on the channel and
+/// lands on the `App`'s channel. Production wakes the core thread through the
+/// `App`'s mailbox; a test has no step to wake, so it waits on the channel and
 /// fails when the worker never reports.
 #[cfg(test)]
 pub(crate) fn wait_for_client_event(app: &mut App) {

@@ -1,10 +1,9 @@
 //! The GUI Library's Client-only fetch results (design D5, D8): the group's
 //! album list, a plain Emby library's root list, a Shows library's New
 //! episodes, and an Emby library's favourites. Only the GUI Client starts these
-//! fetches, so their results never cross the shared library event channel. Each worker sends on the channel
-//! `GuiCore` owns, and the GUI's tick drains it in
-//! `ClientTickHost::drain_client_events` after `drain_lib_events`, waking the
-//! tick with the same `ClientWaker`.
+//! fetches, so their results never cross the shared library event channel.
+//! Each worker sends on the channel the `App` owns. The GUI step drains it
+//! through `GuiCore::drain_client_event` after the worker phase.
 
 use super::GuiEmbyRootItems;
 use super::request::GuiSectionRequest;

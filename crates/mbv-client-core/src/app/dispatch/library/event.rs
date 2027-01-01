@@ -515,7 +515,7 @@ impl App {
     /// The Client's stores are its own state (design D4a (c)), not the core's,
     /// so a caller that holds them applies the effects as its own events
     /// (the GUI Client's own event drain, which its
-    /// `ClientTickHost::drain_lib_events` loops). This entry serves the core
+    /// step loops over). This entry serves the core
     /// instructions that run outside a Client drain.
     pub(crate) fn apply_library_effects(
         &mut self,

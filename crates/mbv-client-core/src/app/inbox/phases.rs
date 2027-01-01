@@ -129,7 +129,7 @@ impl App {
     /// Discards the deferred Owner events that no read delivers: each
     /// `StatusUpdated`, and the events of a link outside the kept set. Returns
     /// whether the active link's status landed. The Owner phase records that
-    /// fact; the old loop ignores it, because it reads the status each tick.
+    /// fact in the step's report.
     pub(in crate::app) fn sweep_owner_deferred(&mut self) -> bool {
         let kept = self.owner_phase_links();
         self.inbox.sweep_owner_events(self.player_link, &kept)

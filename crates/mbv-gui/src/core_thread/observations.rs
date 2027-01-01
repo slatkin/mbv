@@ -33,7 +33,7 @@ impl CoreThread {
         self.nonblocking_wait = on;
     }
 
-    /// Turn the section audit on or off (design D3): with it on, every tick
+    /// Turn the section audit on or off (design D3): with it on, every collect
     /// builds each clean gated section and panics when the build differs from
     /// the last built value, which names a missed mark. The core-thread tests
     /// run with it on; production never turns it on.
@@ -133,7 +133,7 @@ impl CoreThread {
         self.core.gui_settings_feeds()
     }
 
-    /// Whether a playback-target refresh is waiting for a tick that has an
+    /// Whether a playback-target refresh is waiting for a step that has an
     /// Emby client, for a test whose stub holds none.
     #[doc(hidden)]
     #[must_use]

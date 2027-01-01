@@ -118,7 +118,7 @@ pub fn owner_program() -> PathBuf {
 }
 
 /// Attach to this machine's Owner as a Client and return the `App` the Client
-/// drives through [`crate::ClientCore`].
+/// drives through its `pub` methods.
 ///
 /// `owner_exe` is the program this Client starts an Owner from when none
 /// runs, and again after an Owner restart: `None` starts [`owner_program`],

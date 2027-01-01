@@ -124,7 +124,7 @@ pub enum CoreInput {
     /// section at its current revision. It marks no section.
     Sync,
     /// One image load the `mbv-art` scheme raised (design D7 of
-    /// `gui-change-driven-sections`): the tick host answers it through the
+    /// `gui-change-driven-sections`): the step answers it through the
     /// `App`'s read-only cache queries, with no mark and no `state_changed`.
     Art(ArtRequest),
     /// Whether the window can host a video run's mpv core
@@ -221,7 +221,7 @@ pub struct CoreHandle {
 }
 
 /// Start the core thread (design D3): it loads the configuration, attaches to
-/// the Owner before any window exists, and runs the tick loop for the life of
+/// the Owner before any window exists, and runs the step loop for the life of
 /// the window. The attach's outcome crosses back on the returned handle's
 /// `attach` channel (`gui-attach-before-window` design D1): `Err` when the
 /// runtime directory is missing, the configuration does not load, or the
@@ -374,7 +374,7 @@ pub struct CoreThread {
     /// The saved GUI launch location and its restore phase (design D9).
     launch_restore: GuiLaunchRestore,
     /// Snapshot of the last launch location written (or restored), so user
-    /// inputs persist changes immediately without writing on idle ticks.
+    /// inputs persist changes immediately without writing on idle steps.
     last_saved_launch_state: mbv_config::GuiLaunchState,
 }
 
@@ -606,7 +606,7 @@ impl CoreThread {
 
     /// Push the Owner's request that this window host a video run's mpv core to
     /// the window (`add-gui-inline-video` design D7): the App hands the request
-    /// out once, so a tick that stored none pushes nothing, and the window's
+    /// out once, so a step that stored none pushes nothing, and the window's
     /// reply names the run it answers.
     fn push_window_video_request(&mut self) {
         let Some(request) = self.core.app_mut().take_window_video_core_request() else {
@@ -626,7 +626,7 @@ impl CoreThread {
 
     /// Push the Owner's request that this window come forward to the window
     /// (`add-gui-inline-video` design D19): the App hands the request out once,
-    /// so a tick that stored none pushes nothing.
+    /// so a step that stored none pushes nothing.
     fn push_focus_window_request(&mut self) {
         let Some(request) = self.core.app_mut().take_focus_window_request() else {
             return;
@@ -634,7 +634,7 @@ impl CoreThread {
         (self.focus_window)(request);
     }
 
-    /// Run the per-tick prologue and send the batch of the sections this tick
+    /// Run the per-step prologue and send the batch of the sections this step
     /// changed (design D2). The Queue Surface sync runs first, because the
     /// ledger's sections read what it adopts; the sink gets a batch only when
     /// the ledger has one.
