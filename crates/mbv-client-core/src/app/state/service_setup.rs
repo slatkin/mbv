@@ -138,35 +138,43 @@ impl<T> Drop for CompletionGuard<T> {
     }
 }
 
-/// Take a one-shot worker's answer when its event is ready. An empty field
-/// reads nothing. Otherwise `next` is read until an event carries the field's
-/// token; events of another token are skipped. A landed answer clears the
-/// field and is returned with the generation the worker was issued under.
+/// Take a one-shot worker's answer when its event is ready. Every ready event
+/// of the kind is read. The event that carries the field's token, if any, is
+/// returned with the generation the worker was issued under, and the field
+/// clears. Every other event is stale and is discarded. An empty field yields
+/// nothing and discards them all.
 pub(in crate::app) fn take_in_flight_answer<T>(
     slot: &mut Option<WorkerInFlight>,
     next: impl FnMut() -> Option<(u64, WorkerAnswer<T>)>,
 ) -> Option<(SetupGeneration, WorkerAnswer<T>)> {
-    let (token, generation) = slot
+    let current = slot
         .as_ref()
-        .map(|in_flight| (in_flight.token, in_flight.generation))?;
-    let answer = take_answer_with_token(token, next)?;
-    *slot = None;
-    Some((generation, answer))
+        .map(|in_flight| (in_flight.token, in_flight.generation));
+    let answer = take_answer_with_token(current.map(|(token, _)| token), next);
+    match (current, answer) {
+        (Some((_, generation)), Some(answer)) => {
+            *slot = None;
+            Some((generation, answer))
+        }
+        _ => None,
+    }
 }
 
-/// Take the answer a worker sent under `token`. `next` is read until an event
-/// carries that token; events of another token are stale and are skipped, so
-/// a late answer never stops the read of a later one.
+/// Read every ready event of one kind. The first event that carries `token` is
+/// returned; every other event is stale and is discarded. `None` stands for no
+/// current attempt, so every event is discarded. A late answer never stops the
+/// read of a later one.
 pub(in crate::app) fn take_answer_with_token<T>(
-    token: u64,
+    token: Option<u64>,
     mut next: impl FnMut() -> Option<(u64, WorkerAnswer<T>)>,
 ) -> Option<WorkerAnswer<T>> {
+    let mut matched = None;
     while let Some((answered, answer)) = next() {
-        if answered == token {
-            return Some(answer);
+        if Some(answered) == token && matched.is_none() {
+            matched = Some(answer);
         }
     }
-    None
+    matched
 }
 
 /// Reads the next Save answer of one Service with its token, for `drain_setup`.

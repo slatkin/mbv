@@ -399,6 +399,37 @@ fn an_attached_launch_fills_the_account_name_from_the_server() {
     assert_eq!(app.emby_setup_committed().username, "ada");
 }
 
+/// Review finding B4: a replaced account-name worker answers after the
+/// replacement has landed and cleared the field. The next drain reads that late
+/// answer and discards it, so no stale event stays in the inbox.
+#[test]
+fn a_replaced_account_name_answer_leaves_no_deferred_event_once_the_field_is_empty() {
+    use crate::app::state::service_setup::{CompletionGuard, ServiceSetupEvent};
+    let mut app = tests::make_app_stub();
+    let generation = app.emby_runtime.generation();
+    let (_replaced, replaced_guard) = CompletionGuard::issue(
+        app.inbox.sender(),
+        generation,
+        ServiceSetupEvent::EmbyAccountName,
+    );
+    let (in_flight, guard) = CompletionGuard::issue(
+        app.inbox.sender(),
+        generation,
+        ServiceSetupEvent::EmbyAccountName,
+    );
+    app.setup.emby_account_name_rx = Some(in_flight);
+    guard.answer(None);
+    assert!(app.drain_startup_workers().events);
+
+    replaced_guard.answer(None);
+    assert!(app.inbox.next_session().is_none());
+    assert!(app.has_deferred_events());
+
+    app.drain_startup_workers();
+
+    assert!(!app.has_deferred_events());
+}
+
 /// The validated replacement of the committed Emby setup: a Save over a
 /// different server, with no socket opened (the completion's no-network seam).
 fn replacement_emby_startup() -> crate::app::dispatch::session::service_startup::Startup {

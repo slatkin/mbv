@@ -223,12 +223,13 @@ impl App {
         facts.refusal = None;
     }
 
-    /// Drain one Remote Service's attempt. An attempt whose answer has not
-    /// landed stays in its slot and yields `None`. A landed answer frees the
-    /// slot first, so a stopped attempt always frees the form. A Save hands its
-    /// answer to `apply`. A Save or Test that stopped without answering fails or
-    /// flashes its own message. An answer under another token is stale and is
-    /// skipped.
+    /// Drain one Remote Service's attempt. Both kinds of this Service are read
+    /// on every drain. The answer of the running attempt's kind, if it has
+    /// landed, frees the slot first, so a stopped attempt always frees the form.
+    /// A Save hands its answer to `apply`. A Save or Test that stopped without
+    /// answering fails or flashes its own message. An attempt whose answer has
+    /// not landed stays in its slot and yields `None`. Every answer of the other
+    /// kind, and every answer under another token, is stale and is discarded.
     pub(in crate::app) fn drain_setup<C, E, R: Default>(
         &mut self,
         service: SetupService,
@@ -236,37 +237,42 @@ impl App {
         take_save: SaveTake<C, E>,
         apply: fn(&mut Self, SetupCompletion<C, E>) -> R,
     ) -> Option<R> {
-        match *slot(&mut self.setup).attempt.as_ref()? {
-            RunningAttempt::Save {
-                generation,
-                previous_state,
-                token,
-            } => {
-                let answer = take_answer_with_token(token, || take_save(&mut self.inbox))?;
-                slot(&mut self.setup).attempt = None;
-                Some(match answer {
-                    WorkerAnswer::Answered(result) => apply(
-                        self,
-                        SetupCompletion {
-                            generation,
-                            previous_state,
-                            result,
-                        },
-                    ),
-                    WorkerAnswer::Stopped => {
-                        self.fail_setup(
-                            service,
-                            generation,
-                            previous_state,
-                            format!("{} setup stopped unexpectedly; retry", service.name()),
-                        );
-                        R::default()
-                    }
-                })
-            }
-            RunningAttempt::Test { token } => {
-                let answer = take_answer_with_token(token, || self.inbox.next_setup_test(service))?;
-                slot(&mut self.setup).attempt = None;
+        let (save_token, test_token) = match slot(&mut self.setup).attempt.as_ref() {
+            Some(RunningAttempt::Save { token, .. }) => (Some(*token), None),
+            Some(RunningAttempt::Test { token }) => (None, Some(*token)),
+            None => (None, None),
+        };
+        let save = take_answer_with_token(save_token, || take_save(&mut self.inbox));
+        let test = take_answer_with_token(test_token, || self.inbox.next_setup_test(service));
+        match (slot(&mut self.setup).attempt.take(), save, test) {
+            (
+                Some(RunningAttempt::Save {
+                    generation,
+                    previous_state,
+                    ..
+                }),
+                Some(answer),
+                _,
+            ) => Some(match answer {
+                WorkerAnswer::Answered(result) => apply(
+                    self,
+                    SetupCompletion {
+                        generation,
+                        previous_state,
+                        result,
+                    },
+                ),
+                WorkerAnswer::Stopped => {
+                    self.fail_setup(
+                        service,
+                        generation,
+                        previous_state,
+                        format!("{} setup stopped unexpectedly; retry", service.name()),
+                    );
+                    R::default()
+                }
+            }),
+            (Some(RunningAttempt::Test { .. }), _, Some(answer)) => {
                 match answer {
                     WorkerAnswer::Answered(Ok(())) => self.flash(
                         format!("{} setup checks out", service.name()),
@@ -281,6 +287,10 @@ impl App {
                     ),
                 }
                 Some(R::default())
+            }
+            (attempt, _, _) => {
+                slot(&mut self.setup).attempt = attempt;
+                None
             }
         }
     }
