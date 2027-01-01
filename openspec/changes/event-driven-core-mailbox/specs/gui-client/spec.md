@@ -4,7 +4,7 @@
 
 ### Requirement: An event updates every section that shows its content
 
-When a Service event, an Owner event, or a reader report changes content that the window shows, the Client core SHALL send every section that shows that content in the update that follows. The update SHALL NOT wait for a user input. An event that changes no shown content SHALL send no section.
+When a Service event, an Owner event (including a playback status update), or a reader report changes content that the window shows, the Client core SHALL wake immediately and send every section that shows that content in the update that follows. The update SHALL NOT wait for a user input and SHALL NOT wait for a fixed polling interval. An event or request that changes no shown content SHALL send no section.
 
 #### Scenario: The Snapserver connection is lost while the Snapcast screen is open
 
@@ -18,6 +18,12 @@ When a Service event, an Owner event, or a reader report changes content that th
 - **WHEN** the Snapserver becomes Ready and the user gives no input
 - **THEN** the page shows the Ready state
 - **AND** the setup form that the attempt kept open closes
+
+#### Scenario: An Owner playback status update changes volume or playhead position
+
+- **GIVEN** playback is active on the Owner process and the window is open
+- **WHEN** the Owner process reports a playback status update whose volume changed or whose position drifted beyond the re-anchor tolerance, and the user gives no input
+- **THEN** the window receives the updated playback state without waiting for a user input or a polling timer
 
 #### Scenario: The user reads and closes a book
 
