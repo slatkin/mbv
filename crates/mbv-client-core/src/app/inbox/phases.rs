@@ -11,6 +11,7 @@
 
 use crate::app::client_drains::ClientLifecycle;
 use crate::app::dispatch::library::stores::ClientLibraryStores;
+use crate::app::inbox::LinkId;
 use crate::app::{App, HomeEventDrain, PlayerEventDrain};
 use mbv_ui_model::feeds_manage::FeedAddDrain;
 
@@ -112,10 +113,19 @@ impl App {
         }
         self.run_home_link_events(report);
         self.run_active_link_event(report);
-        let live = self.live_owner_links();
-        if self.inbox.sweep_owner_events(self.player_link, &live) {
+        let kept = self.owner_phase_links();
+        if self.inbox.sweep_owner_events(self.player_link, &kept) {
             report.record(EventOrigin::OwnerStatus);
         }
+    }
+
+    /// The links whose Owner events the owner phase keeps: the active link and
+    /// the suspended home link. An open transfer probe link is not kept: no
+    /// phase reads its events, so they would keep the loop awake.
+    fn owner_phase_links(&self) -> Vec<LinkId> {
+        let mut kept = vec![self.player_link];
+        kept.extend(self.suspended_local.as_ref().map(|home| home.player_link));
+        kept
     }
 
     /// Reads every pending event of the suspended home link. Each one records

@@ -65,14 +65,21 @@ fn the_owner_phase_reads_one_active_player_event_and_defers_the_second() {
 }
 
 /// Contract: after the phases, a stale event leaves nothing deferred and
-/// records no origin. An Owner event of a replaced link and a socket event
-/// under an old tag are both read and dropped, so the loop does not stay awake.
+/// records no origin. An Owner event of a replaced link, an Owner event of an
+/// open transfer probe link (no phase reads it), and a socket event under an
+/// old tag are all read and dropped, so the loop does not stay awake.
 #[test]
 fn stale_owner_and_socket_events_leave_nothing_deferred_after_the_phases() {
     let mut app = make_app_stub();
     let replaced = LinkId::fresh();
+    let probe = LinkId::fresh();
+    app.transfer_probe_links.push(probe);
     assert!(app.inbox.sender().send(AppEvent::Owner {
         link: replaced,
+        event: Box::new(RemoteEvent::Player(PlayerEvent::TogglePinnedWindow)),
+    }));
+    assert!(app.inbox.sender().send(AppEvent::Owner {
+        link: probe,
         event: Box::new(RemoteEvent::Player(PlayerEvent::TogglePinnedWindow)),
     }));
     assert!(app.inbox.sender().send(AppEvent::EmbyWs {
