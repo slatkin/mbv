@@ -53,12 +53,29 @@ impl WsSender {
     }
 }
 
-fn drop_stale_outbound(out_rx: &mpsc::Receiver<OutboundMessage>) {
+/// Drops queued text, answers queued flushes, and returns `true` when a
+/// `Shutdown` was queued.
+fn drop_stale_outbound(out_rx: &mpsc::Receiver<OutboundMessage>) -> bool {
+    let mut shutdown = false;
     while let Ok(msg) = out_rx.try_recv() {
-        if let OutboundMessage::Flush(tx) = msg {
-            let _ = tx.send(());
+        match msg {
+            OutboundMessage::Text(_) => {}
+            OutboundMessage::Flush(tx) => {
+                let _ = tx.send(());
+            }
+            OutboundMessage::Shutdown => shutdown = true,
         }
     }
+    shutdown
+}
+
+/// Runs `drop_stale_outbound` and logs when it reports a queued `Shutdown`.
+fn shutdown_queued(out_rx: &mpsc::Receiver<OutboundMessage>) -> bool {
+    let queued = drop_stale_outbound(out_rx);
+    if queued {
+        tracing::info!(name: "ws.connection.shutdown", target: "ws", "shutdown queued while disconnected");
+    }
+    queued
 }
 
 #[derive(Debug)]
@@ -239,7 +256,11 @@ fn reconnect_loop(
             Ok((mut socket, _)) => {
                 // Successful connection — reset backoff.
                 backoff_secs = 1;
-                prepare_connection(&socket, out_rx);
+                prepare_connection(&socket);
+                if shutdown_queued(out_rx) {
+                    let _ = socket.close(None);
+                    return;
+                }
                 connected.store(true, Ordering::Relaxed);
                 let result = run_connection(&mut socket, out_rx, emit, KEEPALIVE_INTERVAL);
                 if result == ConnectionResult::EventReceiverClosed {
@@ -255,12 +276,18 @@ fn reconnect_loop(
                 tracing::warn!(name: "ws.connection.failed", target: "ws", error = %e, "connect failed");
             }
         }
+        if shutdown_queued(out_rx) {
+            return;
+        }
         // M3: Exponential backoff with jitter, max 60s.
         mbv_net::reconnect_backoff_sleep(&mut backoff_secs, mbv_net::ReconnectTarget::Ws);
+        if shutdown_queued(out_rx) {
+            return;
+        }
     }
 }
 
-fn prepare_connection(socket: &WsSocket, out_rx: &mpsc::Receiver<OutboundMessage>) {
+fn prepare_connection(socket: &WsSocket) {
     // Short read timeout so we can drain outbound messages between reads.
     let timeout = Some(Duration::from_millis(100));
     match socket.get_ref() {
@@ -273,10 +300,6 @@ fn prepare_connection(socket: &WsSocket, out_rx: &mpsc::Receiver<OutboundMessage
         _ => {}
     }
     tracing::info!(name: "ws.connection.connected", target: "ws", "connected");
-
-    // Drop any stale outbound text messages buffered while disconnected so
-    // an old progress update is never replayed after reconnect.
-    drop_stale_outbound(out_rx);
 }
 
 const PING_INTERVAL: Duration = Duration::from_secs(20);
@@ -621,6 +644,17 @@ mod tests {
 
         done_rx.recv_timeout(Duration::from_millis(100)).unwrap();
         rx.try_recv().unwrap_err();
+    }
+
+    #[test]
+    fn drop_stale_outbound_reports_a_queued_shutdown_among_stale_text() {
+        let (tx, rx) = mpsc::channel();
+        tx.send(OutboundMessage::Text("stale".into())).unwrap();
+        tx.send(OutboundMessage::Shutdown).unwrap();
+        tx.send(OutboundMessage::Text("stale again".into()))
+            .unwrap();
+
+        assert!(drop_stale_outbound(&rx));
     }
 
     // ── Connection loop over an in-memory socket ─────────────────────────────
