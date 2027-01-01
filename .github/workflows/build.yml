@@ -85,7 +85,7 @@ jobs:
           # whichever job saves last would otherwise hand the release build a
           # check-only target. Same hashFiles inputs as `build`; the
           # mbv-builder literal must match the `container:` image above.
-          key: ${{ runner.os }}-check-mbv-builder-20260818-rust1.99.0-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml') }}
+          key: ${{ runner.os }}-check-mbv-builder-20260818-rust1.99.0-${{ hashFiles('rust-toolchain.toml', 'Cargo.toml', 'Cargo.lock', 'crates/**/Cargo.toml', 'crates/**/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-check-mbv-builder-20260818-rust1.99.0-
 
@@ -211,7 +211,12 @@ jobs:
           # cargo/rustc use below (tool installs, fmt, clippy, build) hits the
           # warmed toolchain/registry/target instead of refetching. That is
           # what keeps fmt/clippy at seconds instead of minutes.
-          key: ${{ runner.os }}-cargo-mbv-builder-20260818-rust1.99.0-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml') }}
+          # The manifest patterns stay bounded to the root and crates/: the
+          # hashFiles walk descends into every directory under the workspace,
+          # and build output under target/ (test fixtures with non-UTF-8
+          # names, restrictive modes, huge entry counts) fails that walk and
+          # with it the whole job.
+          key: ${{ runner.os }}-cargo-mbv-builder-20260818-rust1.99.0-${{ hashFiles('rust-toolchain.toml', 'Cargo.toml', 'Cargo.lock', 'crates/**/Cargo.toml', 'crates/**/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-cargo-mbv-builder-20260818-rust1.99.0-
 
@@ -436,7 +441,7 @@ jobs:
           # job's check-only target instead of its own release warmness. Same
           # hashFiles inputs as `build`; the mbv-builder literal must match
           # the `container:` image above.
-          key: ${{ runner.os }}-hack-mbv-builder-20260818-rust1.99.0-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml') }}
+          key: ${{ runner.os }}-hack-mbv-builder-20260818-rust1.99.0-${{ hashFiles('rust-toolchain.toml', 'Cargo.toml', 'Cargo.lock', 'crates/**/Cargo.toml', 'crates/**/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-hack-mbv-builder-20260818-rust1.99.0-
 
@@ -505,7 +510,8 @@ jobs:
           # literal must match the `container:` image above.
           key: >-
             ${{ runner.os }}-gui-mbv-builder-20260818-rust1.99.0-${{ hashFiles(
-            'rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml') }}
+            'rust-toolchain.toml', 'Cargo.toml', 'Cargo.lock',
+            'crates/**/Cargo.toml', 'crates/**/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-gui-mbv-builder-20260818-rust1.99.0-
 
