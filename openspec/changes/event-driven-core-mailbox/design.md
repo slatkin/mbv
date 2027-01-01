@@ -61,25 +61,25 @@ A new module `crates/mbv-client-core/src/app/inbox.rs` defines:
 
 - **`AppEvent`**: every asynchronous event that can arrive at `App`:
   - `Owner { link: LinkId, event: RemoteEvent }` (active Owner link and suspended home link, distinguished by `LinkId(u64)` so events from a replaced/detached link are ignored)
-  - `ServiceSetup(ServiceSetupEvent)` (Emby startup, Emby account name, Audiobookshelf startup/catalog/mark, Subsonic startup, OPDS startup, Filesystem folder read, and `SetupSlot` Save/Test completions & worker-stopped notices — each carrying its `generation: u64`)
+  - `ServiceSetup(ServiceSetupEvent)` (Emby startup, Emby account name, Audiobookshelf startup/catalog/mark, Subsonic startup, OPDS startup, Filesystem folder read, and `SetupSlot` Save/Test completions & worker-stopped notices — each carrying the `u64` token of the worker start that produced it)
   - `Library(LibEvent)`
-  - `ClientLibraryFetch(LibraryFetchEvent)` (GUI Client-only library fetches; stored in a small `VecDeque<LibraryFetchEvent>` on `App` for `GuiCore::take_one_library_fetch_event` to consume, keeping GUI types out of `mbv-client-core` per ADR 0042)
+  - `ClientLibraryFetch(Box<LibraryFetchEvent>)` (GUI Client-only library fetches; read straight from the mailbox by the step's own drain — `GuiCore::drain_client_event` over `App::take_one_library_fetch_event`, which is `AppInbox::next_client_library_fetch` — with no staging queue on `App`, keeping GUI types out of `mbv-client-core` per ADR 0042)
   - `Search(GlobalSearchResponse)`
-  - `Sessions(SessionEvent)`
+  - `Sessions(Box<SessionEvent>)`
   - `Cast(CastEvent)`
   - `NotifAction(String)`
-  - `FeedTab(FeedTabResult)` and `FeedAdd(FeedAddResult)`
-  - `CardImage(String, ImageFetchOutcome)` and `ImageFetch(ImageFetchCompletion)`
-  - `EmbyWs(WsEvent)`
+  - `FeedTab { tag: u64, result: Box<FeedTabRefreshResult> }` (tagged with the fetch generation it started in) and `FeedAdd(Box<FeedAddResult>)`
+  - `CardImage(String, ImageFetchOutcome)` — the only image variant: the cache fetches a card-image miss starts are spawned by `App::drain_image_fetches`, so no `AppEvent` carries them
+  - `EmbyWs { tag: u64, event: WsEvent }`
   - `AudiobookshelfSocket { tag: u64, event: SocketEvent }`
   - `Snapcast { tag: u64, event: SnapcastEvent }`
   - `ClientInput` (unit wake marker sent by the Client when Client-owned input is queued; carries no Client type)
 - **`AppInbox`** on `App`: holds `tx: mpsc::Sender<AppEvent>`, `rx: mpsc::Receiver<AppEvent>`, and `deferred: VecDeque<AppEvent>`.
 - **`AppEventSender`**: cloneable wrapper around `mpsc::Sender<AppEvent>` exposing `send(&self, event: AppEvent) -> bool` and `wake_client_input(&self) -> bool`. Workers in sibling crates receive a closure sink `impl Fn(T) -> bool + Send + 'static` built from `AppEventSender` (e.g., `move |ev| sender.send(AppEvent::EmbyWs(ev))`). Returning `bool` preserves receiver-closed shutdown detection with no extra channel or relay thread.
 
-**Worker disconnect semantics.** Previously, one-shot setup/startup `Worker<T>` slots detected a panicked worker via `TryRecvError::Disconnected`. Under the shared mailbox, each spawned one-shot worker wraps its task in a tiny drop guard (`CompletionGuard`) that sends `WorkerAnswer::Stopped` if the worker drops without sending an answer, preserving exact disconnect handling without per-worker receivers.
+**Worker disconnect semantics.** Previously, one-shot setup/startup `Worker<T>` slots detected a panicked worker via `TryRecvError::Disconnected`. Under the shared mailbox, each spawned one-shot worker wraps its task in a tiny drop guard (`CompletionGuard`) that sends `WorkerAnswer::Stopped` if the worker drops without sending an answer, preserving exact disconnect handling without per-worker receivers. The guard also stamps the answer with the token of the worker start that produced it (`WorkerInFlight`), and `take_in_flight_answer` reads only the event carrying the slot's current token. That is what strands a late answer: an answer from a start the App has since replaced carries an older token, so the drain discards it instead of applying it to the state that replaced it, and it never stops the read of a later answer.
 
-**Synchronous pumps.** `App::pump_owner_until` and `App::wait_for_playlist_mutations` first process the events already in `self.inbox.deferred` when the pump starts, in order: the Owner events of the pumped link for the first, the `SessionEvent`s for the second. Each one gets the same handling as an event from the mailbox, and an event the pump does not consume keeps its place in `deferred`. This order is necessary because a step moves ready events to `deferred` before its input phase runs, and `QueueView::adopt` has no check for an older snapshot: a pump that skips `deferred` adopts the answer first, and the next step then replaces it with the older snapshot, so an edited queue returns to its old state. Then the pumps read `self.inbox.rx.recv_timeout(remaining)` until the matching event arrives or the bound expires. Every non-matching `AppEvent` (including `AppEvent::ClientInput` and events for other links/Services) is pushed onto `self.inbox.deferred` so nothing is lost and the next step processes it immediately.
+**Synchronous pumps.** `App::pump_owner_until` and `App::wait_for_playlist_mutations` first process the events already in `self.inbox.deferred` when the pump starts, in order: the Owner events of the pumped link for the first, the `SessionEvent`s for the second. Each one gets the same handling as an event from the mailbox, and an event the pump does not consume keeps its place in `deferred`. This order is necessary because a step moves ready events to `deferred` before its input phase runs, and `QueueView::adopt` has no check for an older snapshot: a pump that skips `deferred` adopts the answer first, and the next step then replaces it with the older snapshot, so an edited queue returns to its old state. Then the pumps read `self.inbox.rx.recv_timeout(remaining)` until the matching event arrives or the bound expires. Every non-matching `AppEvent` (including `AppEvent::ClientInput` and events for other links/Services) is pushed onto `self.inbox.deferred` so nothing is lost and the next step processes it immediately. A pump also ends on an event that ends the link: `RemoteDisconnected`, `DaemonShutdownAnnounced`, and `GuiWindowAlreadyOpen`, which goes back onto `deferred` so the next step reads it as the refusal it is.
 
 **Deleted items:** `ClientTickHost`, `ClientCore`, `WorkspaceRelayout`, `ClientWaker`, `waking_relay.rs`, `RuntimeChannels`, `CLIENT_IDLE_CADENCE`, and dead `App::transport_rx`. `App::sync_visualizer` and `App::drain_idle_feed` / `App::advance_idle_feed_rotation` are no longer called by the core loop.
 
@@ -109,7 +109,7 @@ When `App` handles `RemoteEvent::StatusUpdated` for the active link, it records 
 
 ### D3. Wake-coalesced `CoreLink` in `mbv-gui`
 
-In `mbv-gui`, `CoreLink` holds `(Arc<Mutex<VecDeque<CoreInput>>>, AppEventSender)` instead of `mpsc::Sender<CoreInput>`. Pushing a `CoreInput`:
+In `mbv-gui`, the shared queue is `CoreInputSender { queue: Arc<Mutex<VecDeque<CoreInput>>>, wake: AppEventSender }` and the core thread's end of it is `CoreInputQueue`, instead of `mpsc::Sender<CoreInput>`. The sender reaches `main` with the attach outcome: `core_thread::spawn` sends `Result<CoreInputSender, AttachFailure>`, `main` blocks for it, and the `CoreLink` the window holds is built over that sender. Dropping the core's `CoreInputQueue` clears the queue, so each later push finds it empty, sends its wake, and reports the failed wake when the `App` is gone. Pushing a `CoreInput`:
 
 1. Locks the `VecDeque`, records `was_empty = queue.is_empty()`, pushes the input, and unlocks.
 2. Only if `was_empty` was true, calls `sender.wake_client_input()` (sending `AppEvent::ClientInput`).
@@ -122,19 +122,19 @@ If multiple window events arrive before the core thread wakes, only one `AppEven
 
 `mbv-ws::start` accepts `emit: impl Fn(WsEvent) -> bool + Send + 'static` and sends Emby's 30 s `{"MessageType":"KeepAlive"}` text frame inside `run_connection` alongside its existing 20 s `PING_INTERVAL`. `App::run_periodic_maintenance` no longer sends WS keepalives. `mbv-daemon` uses the same connection loop, so its own 30 s timer (`DaemonLoop::tick`, `last_keepalive`) is removed too; otherwise the daemon would send each `KeepAlive` twice. The one `KeepAlive` that `reconciliation.rs` sends immediately after it starts a new socket stays, and so does the daemon's 600 s capability refresh.
 
-`App::next_deadline(&self, now: Instant) -> Option<Instant>` returns the minimum of:
+`App::next_deadline(&self) -> Option<Instant>` takes no `now`: every query it reads reports the instant its timer is armed at, and a passed instant stays reported until `run_due_deadlines` handles it, so the caller never sleeps on work it holds. It returns the minimum of:
 
 1. `self.settings_save_at`
-2. `self.toasts.next_expiry(now)`
-3. `self.opds_library.uploads.next_due()`, only while `self.opds_runtime.gate.committed` is present. With no client, the flush puts the upload back as due immediately (`requeue`), so an armed deadline would make the thread loop with no sleep. The OPDS startup or setup completion wakes the thread, and that step sends the waiting upload
-4. `self.navigation_idle_deadline(now)` (`Some(self.last_nav_at + NAV_IDLE_DELAY)` when `now < self.last_nav_at + NAV_IDLE_DELAY`, else `None`)
+2. `self.toasts.next_expiry()` (no argument)
+3. `self.opds_library.uploads.next_due()` (no argument), only while `self.opds_runtime.gate.committed` is present. With no client, the flush puts the upload back as due immediately (`requeue`), so an armed deadline would make the thread loop with no sleep. The OPDS startup or setup completion wakes the thread, and that step sends the waiting upload
+4. `self.navigation_idle_deadline()`: `Some(self.last_nav_at + NAV_IDLE_DELAY)` until a due-deadline pass has reported this opening (`navigation_idle_reported`), then `None`
 5. `self.images.next_retry_after(self.last_art_retry_checked)` (via new `ImageCache::next_retry_after(Instant) -> Option<Instant>` in `mbv-images`)
-6. `Some(self.last_capabilities + Duration::from_secs(600))` while `self.ws_send_tx.is_some()`
+6. `self.capability_deadline()`: `Some(self.last_capabilities + Duration::from_secs(600))` while `self.ws_send_tx.is_some()`
 
 `CoreThread::wait_for_work` runs:
 
-1. If `app.has_deferred_events()` or `gui_inputs_non_empty()` or `self.pending_restart`: return immediately (no sleep).
-2. Else compute `deadline = self.core.app().next_deadline(now)` (in step tests, a test flag overrides with immediate non-blocking `try_recv`).
+1. If `app.has_deferred_events()` or the input queue is non-empty or `self.pending_restart`: return immediately (no sleep).
+2. Else compute `deadline = self.core.app().next_deadline()` (in step tests, a test flag overrides with immediate non-blocking `try_recv`).
 3. If `Some(at)`: `app.wait_until(at)` (`rx.recv_timeout(at.saturating_duration_since(now))`), pushing any received `AppEvent` onto `deferred`.
 4. If `None`: `app.wait_blocking()` (`rx.recv()`), pushing the received `AppEvent` onto `deferred`.
 
@@ -169,15 +169,15 @@ pub enum EventOrigin {
 }
 ```
 
-1. **`App::collect_ready_events(&mut self)`**: pulls all immediately available events from `inbox.rx` (`try_recv`) onto `inbox.deferred`, partitioning Owner events from worker events while preserving FIFO order within each stream.
-2. **`App::run_owner_phase(&mut self, report: &mut EventReport)`**: processes all ready `ServiceSetup` completions, all ready suspended-home-link `Owner` events, and **one** active-link `Owner` event (leaving any second queued active-link Owner event in `deferred` for the immediate next step, matching today's one-Owner-event-per-step rule).
+1. **`App::collect_ready_events(&mut self)`**: moves every immediately available event from `inbox.rx` (`try_recv`) to the back of `inbox.deferred` in arrival order, and drops each `ClientInput` wake: the input phase reads the Client's queue in full. A step never partitions the streams here; each phase's take-by-kind reader keeps one kind's order.
+2. **`App::run_owner_phase(&mut self, report: &mut EventReport)`**: processes all ready `ServiceSetup` completions, all ready suspended-home-link `Owner` events, and **one** active-link `Owner` event (leaving any second queued active-link Owner event in `deferred` for the immediate next step, matching today's one-Owner-event-per-step rule). It then sweeps the Owner events no read delivers: each `StatusUpdated`, and every event of a link outside the kept set — the active link and the suspended home link — which is what discards an open transfer-probe link's events instead of leaving them to keep the loop awake. The sweep records `EventOrigin::OwnerStatus` when the active link's status landed.
 3. **GUI reactions after Owner phase**: start playback-target discovery if `report.emby_started()`, restore launch location, forward `report.lifecycle_events()` to `pin_toggle`, and apply `pending_overlay` (fact 3).
 4. **Restart short-circuit (fact 4)**: if `report.restart_requested()`, apply marks from `report`, set `self.pending_restart = true`, and return (skipping `send_sections` and skipping sleep on the next step).
-5. **`App::run_worker_phase(&mut self, stores: &mut dyn ClientLibraryStores, report: &mut EventReport)`**: runs `settle_pending_queue_transfer`, then dispatches every queued non-Owner `AppEvent` in deterministic order (`NotifActions`, `Library`, `ClientLibraryFetch` staging, `Search`, `Sessions`, `Cast`, `FeedTab`, `FeedAdd`, `CardImages`, `ImageFetch`, `EmbySocket`, `AudiobookshelfSocket`, `Snapcast`), plus `start_pending_playback_target_refresh`.
-6. **GUI Client-only drains**: drain staged `ClientLibraryFetch` events into `GuiClientState` and `Search` results into the GUI search store, restore launch location, and apply marks from `report`.
+5. **`App::run_worker_phase(&mut self, stores: &mut dyn ClientLibraryStores, report: &mut EventReport)`**: runs `settle_pending_queue_transfer`, then dispatches every queued non-Owner `AppEvent` in deterministic order (`NotifActions`, `Library` through `stores`, `Sessions`, `Cast`, `FeedTab`, `FeedAdd`, `CardImages`, `EmbySocket`, `AudiobookshelfSocket`, `Snapcast`), plus `start_pending_playback_target_refresh`, and starts the card-image fetches the completed ones queued (`App::drain_image_fetches`, which records no origin: the work it starts reaches no gated section). `ClientLibraryFetch` and `Search` are not read here.
+6. **GUI Client-only drains**: read `ClientLibraryFetch` events straight from the mailbox into `GuiClientState` (`GuiCore::drain_client_event`, which records `EventOrigin::ClientLibraryFetch`) and `Search` answers into the GUI search store (`GuiCore::drain_gui_search_results`, which records `EventOrigin::Search`), restore launch location, and apply marks from `report`.
 7. **Due deadlines (`App::run_due_deadlines(&mut self, now: Instant) -> DeadlineReport`)**: flushes `settings_save_at`, expires toasts (reporting `toast_expired`), flushes due OPDS KOSync uploads, runs `sync_window_video_route_offer` and 600 s `register_capabilities`.
 8. **Input phase**: drains `CoreInput`s from `CoreLink`'s `VecDeque`. Answers `CoreInput::Art` immediately (setting no `changed` flag and no mark). Applies `CoreInput::Layout` (setting no `changed` flag and no mark). Dispatches all other inputs, marking gated sections (with `CoreInput::Reader` marking `Reader` and `Library`).
-9. **`App::finish_step(&mut self)`**: runs `sync_volume_from_player` when `OwnerEvent` or `OwnerStatus` landed (or after volume-changing input).
+9. **`App::finish_step(&mut self, report: &EventReport, input_ran: bool)`**: runs `sync_volume_from_player` when `input_ran`, or when `OwnerEvent` or `OwnerStatus` landed.
 10. **Conditional `SectionLedger::collect()`**: runs `sync_queue_surface()` and `collect()` **only if** at least one `EventOrigin` landed, a non-`Art`/non-`Layout` input ran, a deadline fired (`toast_expired`, navigation-idle opened, or art-retry due), or `CoreInput::Sync` requested a snapshot. Pure `Art` or `Layout` wakeups skip `collect()` completely.
 
 `TickOutcome` is renamed `StepOutcome` and lives in `mbv-gui` with `state_changed`, `restart_requested`, and `quit_requested`.
