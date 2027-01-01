@@ -7,8 +7,7 @@
 //! starts the Owner and how an event reaches the drain — so it sits in its own
 //! child module of `app_struct` and keeps that file within its line ceiling.
 
-use mbv_ctrl::player::PlayerEvent;
-use std::sync::mpsc;
+use crate::app::state::link_events::LinkEvents;
 
 use super::App;
 
@@ -120,10 +119,7 @@ impl App {
     /// drain in order and each send wakes the Client. Receivers already
     /// behind a relay — a resumed suspended home link included — must not
     /// be re-wrapped.
-    pub(in crate::app) fn waking_player_rx(
-        &self,
-        rx: mpsc::Receiver<PlayerEvent>,
-    ) -> mpsc::Receiver<PlayerEvent> {
-        crate::app::spawn_waking_relay(rx, self.client_waker.clone())
+    pub(in crate::app) fn waking_player_rx(&self, links: LinkEvents) -> LinkEvents {
+        links.waking(self.client_waker.clone())
     }
 }

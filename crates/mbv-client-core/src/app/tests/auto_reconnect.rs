@@ -1,4 +1,5 @@
 use super::*;
+use crate::app::state::link_events::LinkEvents;
 
 #[test]
 fn new_remote_does_not_auto_reconnect_for_a_non_local_endpoint() {
@@ -26,7 +27,7 @@ fn new_remote_does_not_auto_reconnect_for_a_non_local_endpoint() {
     let app = App::new_remote_with_config(
         client,
         remote,
-        player_rx,
+        LinkEvents::new(player_rx),
         &mbv_remote_player::DaemonEndpoint::Tcp("127.0.0.1:0".parse().unwrap()),
         config,
     );
@@ -126,10 +127,7 @@ fn playing_peer_sessions() -> Vec<mbv_emby::SessionInfo> {
     vec![sess]
 }
 
-fn playing_peer_connect() -> (
-    mbv_remote_player::RemotePlayer,
-    std::sync::mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
-) {
+fn playing_peer_connect() -> (mbv_remote_player::RemotePlayer, LinkEvents) {
     let mut track = mbv_emby_model::test_support::make_item("Peer Song", "Audio");
     track.runtime_ticks = 180 * mbv_emby_model::TICKS_PER_SECOND;
     let (remote, rx) = mbv_remote_player::RemotePlayer::stub(vec![track], 0);
@@ -141,15 +139,12 @@ fn playing_peer_connect() -> (
         status.position_ticks = 30 * mbv_emby_model::TICKS_PER_SECOND;
         status.runtime_ticks = 180 * mbv_emby_model::TICKS_PER_SECOND;
     });
-    (remote, rx)
+    (remote, LinkEvents::new(rx))
 }
 
-fn local_stub_with_named_queue_list() -> (
-    mbv_remote_player::RemotePlayer,
-    std::sync::mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
-) {
+fn local_stub_with_named_queue_list() -> (mbv_remote_player::RemotePlayer, LinkEvents) {
     let (remote, _rx) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
-    let (tx, rx) = std::sync::mpsc::channel();
+    let (rx, tx) = LinkEvents::pair_for_test();
     let default_id = mbv_queue::NamedQueueId::from_raw(1);
     tx.send(mbv_ctrl::player::PlayerEvent::NamedQueue(
         mbv_ctrl::NamedQueueEvent::List {

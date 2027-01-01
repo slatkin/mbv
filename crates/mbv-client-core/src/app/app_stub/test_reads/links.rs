@@ -11,6 +11,7 @@
 
 use super::super::App;
 use crate::app::dispatch::session::switch::RemoteExit;
+use crate::app::state::link_events::LinkEvents;
 use mbv_ctrl::CtrlCmd;
 use std::sync::mpsc;
 
@@ -30,7 +31,7 @@ impl App {
             mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
         remote.set_ctrl_compatibility_for_test(compat);
         self.player = mbv_player::PlayerProxy::from_remote(remote, false);
-        self.player_rx = player_rx;
+        self.player_rx = LinkEvents::new(player_rx);
         cmd_rx
     }
 
@@ -63,7 +64,7 @@ impl App {
             mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
         remote.update_status(|status| status.volume_max = 100);
         self.player = mbv_player::PlayerProxy::from_remote(remote, false);
-        self.player_rx = player_rx;
+        self.player_rx = LinkEvents::new(player_rx);
         cmd_rx
     }
 
@@ -93,7 +94,7 @@ impl App {
             mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
         self.suspended_local = Some(crate::app::state::playback::SuspendedLocalSession {
             player: mbv_player::PlayerProxy::from_remote(remote, false),
-            player_rx,
+            player_rx: LinkEvents::new(player_rx),
         });
         HOME_COMMANDS.with(|slot| *slot.borrow_mut() = Some(cmd_rx));
     }
@@ -114,26 +115,6 @@ impl App {
         HOME_COMMANDS.with(|slot| took_pinned_window_report(slot, pinned))
     }
 
-    /// Suspend the home Player the `suspended_local` seam installed and
-    /// deliver its Player events over `event_rx`, so a test drains one
-    /// injected `PlayerEvent` inside a step: what the home link sends is the
-    /// test's to send.
-    ///
-    /// # Panics
-    ///
-    /// Panics when no home link is suspended: the events would have no link
-    /// to arrive on.
-    #[cfg(any(test, feature = "test"))]
-    pub fn set_suspended_local_events_for_test(
-        &mut self,
-        event_rx: mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
-    ) {
-        self.suspended_local
-            .as_mut()
-            .expect("a suspended home link to deliver events over")
-            .player_rx = event_rx;
-    }
-
     /// Attach a stub peer Owner exactly as the Sessions-panel's direct-remote
     /// connect does, so a test drives the disconnect and hand-off paths the
     /// production switch runs. `items` becomes the peer's queue and
@@ -147,7 +128,7 @@ impl App {
     ) {
         let (remote, _) = mbv_remote_player::RemotePlayer::stub(items, 0);
         let sess = mbv_emby::test_support::make_session(device_name, "mbv");
-        self.switch_to_direct_remote(&sess, remote, mpsc::channel().1, endpoint);
+        self.switch_to_direct_remote(&sess, remote, LinkEvents::pair_for_test().0, endpoint);
     }
 
     /// Attach a caller-built peer Owner exactly as the Sessions-panel's
@@ -159,7 +140,7 @@ impl App {
         &mut self,
         device_name: &str,
         remote: mbv_remote_player::RemotePlayer,
-        peer_events: mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
+        peer_events: LinkEvents,
         endpoint: &mbv_remote_player::DaemonEndpoint,
     ) {
         let sess = mbv_emby::test_support::make_session(device_name, "mbv");
@@ -179,16 +160,6 @@ impl App {
     #[must_use]
     pub fn has_remote_view_for_test(&self) -> bool {
         self.remote_view.is_some()
-    }
-
-    /// Deliver the active link's Player events over `event_rx`, so a test
-    /// drains one injected `PlayerEvent` inside a step.
-    #[cfg(any(test, feature = "test"))]
-    pub fn set_active_player_events_for_test(
-        &mut self,
-        event_rx: mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
-    ) {
-        self.player_rx = event_rx;
     }
 
     /// Hold `endpoint` as the endpoint this Client connects to: `Local` for a
@@ -295,7 +266,7 @@ impl App {
         &mut self,
         sess: &mbv_emby::SessionInfo,
         remote: mbv_remote_player::RemotePlayer,
-        peer_events: mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
+        peer_events: LinkEvents,
         endpoint: &mbv_remote_player::DaemonEndpoint,
     ) {
         self.switch_to_direct_remote(sess, remote, peer_events, endpoint);
@@ -345,7 +316,7 @@ impl App {
     pub fn suspend_home_link_for_test(
         &mut self,
         player: mbv_player::PlayerProxy,
-        player_rx: mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
+        player_rx: LinkEvents,
     ) {
         self.suspended_local =
             Some(crate::app::state::playback::SuspendedLocalSession { player, player_rx });

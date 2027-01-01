@@ -1,12 +1,10 @@
-use std::sync::{Mutex, mpsc};
+use crate::app::state::link_events::LinkEvents;
+use std::sync::Mutex;
 
 pub type DirectConnectFn = fn(
     &mbv_remote_player::DaemonEndpoint,
 ) -> Result<
-    (
-        mbv_remote_player::RemotePlayer,
-        mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
-    ),
+    (mbv_remote_player::RemotePlayer, LinkEvents),
     mbv_remote_player::RemotePlayerError,
 >;
 
@@ -20,12 +18,8 @@ pub static DIRECT_CONNECT_TEST_LOCK: Mutex<()> = Mutex::new(());
 // override/lock pair so the two connect paths -- and the App state they
 // drive (`direct_remote_label` vs. `active_route`) -- stay independently
 // testable and are never conflated, per #223's explicit rule.
-pub type DaemonRouteConnectFn = fn(
-    &mbv_remote_player::DaemonEndpoint,
-) -> (
-    mbv_remote_player::RemotePlayer,
-    mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
-);
+pub type DaemonRouteConnectFn =
+    fn(&mbv_remote_player::DaemonEndpoint) -> (mbv_remote_player::RemotePlayer, LinkEvents);
 pub static DAEMON_ROUTE_CONNECT_OVERRIDE: Mutex<Option<DaemonRouteConnectFn>> = Mutex::new(None);
 pub static DAEMON_ROUTE_CONNECT_TEST_LOCK: Mutex<()> = Mutex::new(());
 

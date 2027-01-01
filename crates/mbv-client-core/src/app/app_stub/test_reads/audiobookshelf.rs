@@ -10,6 +10,7 @@
 
 use super::super::App;
 use super::super::{SeededAbsBook, SeededAbsEpisode};
+use crate::app::state::link_events::LinkEvents;
 
 impl App {
     /// Make the Audiobookshelf catalog still pending (add-gui-library-panel
@@ -277,7 +278,7 @@ impl App {
         remote.set_ctrl_compatibility_for_test(compatibility);
         let always_play_next = self.player.always_play_next;
         self.player = mbv_player::PlayerProxy::from_remote(remote, always_play_next);
-        self.player_rx = player_rx;
+        self.player_rx = LinkEvents::new(player_rx);
     }
 
     /// Start one more Audiobookshelf validation round, as a retry does, so the

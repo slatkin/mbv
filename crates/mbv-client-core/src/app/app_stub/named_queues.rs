@@ -6,6 +6,9 @@
 //! test that builds it, and they compile under the `test` feature so a
 //! dependent Client's `test` build reaches them.
 
+#[cfg(any(test, feature = "test"))]
+use crate::app::state::link_events::LinkEventSender;
+use crate::app::state::link_events::LinkEvents;
 use std::sync::mpsc;
 
 use crate::app::App;
@@ -87,7 +90,7 @@ pub fn app_with_adopted_named_queues() -> (App, mpsc::Receiver<mbv_ctrl::CtrlCmd
     let mut app = App::new_remote_with_config(
         mbv_emby::EmbyClient::new(config.clone()),
         remote,
-        player_rx,
+        LinkEvents::new(player_rx),
         &mbv_remote_player::DaemonEndpoint::Local,
         config,
     );
@@ -101,10 +104,9 @@ pub fn app_with_adopted_named_queues() -> (App, mpsc::Receiver<mbv_ctrl::CtrlCmd
 /// Replace the Local link's event receiver with an injected one, so a test can
 /// answer the Client's own queue op; keep the sender alive to deliver it.
 #[cfg(any(test, feature = "test"))]
-pub fn inject_local_events(app: &mut App) -> mpsc::Sender<PlayerEvent> {
-    let (tx, rx) = mpsc::channel();
-    app.set_active_player_events_for_test(rx);
-    tx
+pub fn inject_local_events(app: &mut App) -> LinkEventSender {
+    let (active, _home) = app.link_senders_for_test();
+    active
 }
 
 /// The answer to the Client's own queue op `op`, carrying `data`.
@@ -152,7 +154,7 @@ pub fn app_with_connected_peer() -> (
     app.attach_direct_remote_for_test(
         "peer-host",
         peer,
-        peer_rx,
+        LinkEvents::new(peer_rx),
         &mbv_remote_player::DaemonEndpoint::Tcp("127.0.0.1:0".parse().unwrap()),
     );
     app.edit_player_status_for_test(|status| status.position_ticks = PEER_POSITION);

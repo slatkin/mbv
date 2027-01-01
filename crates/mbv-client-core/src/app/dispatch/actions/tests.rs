@@ -3,6 +3,7 @@ use crate::app::LibEvent;
 use crate::app::dispatch::library::browse::{
     build_album_index_with, recursive_album_search_eligible,
 };
+use crate::app::state::link_events::LinkEvents;
 use crate::app::tests::make_app_stub;
 use mbv_emby_model::test_support::make_item;
 use mbv_ui_model::browse::{AlbumIndexState, AlbumPathPart, BrowseLevel};
@@ -29,7 +30,7 @@ fn remote_playback_app() -> (App, std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd>) 
         App::new_remote_with_config(
             mbv_emby::EmbyClient::new(config.clone()),
             remote,
-            player_rx,
+            LinkEvents::new(player_rx),
             &mbv_remote_player::DaemonEndpoint::Tcp("127.0.0.1:0".parse().unwrap()),
             config,
         ),

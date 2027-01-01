@@ -1,7 +1,7 @@
 use crate::app::state::app_struct::{FilesystemMusic, SubsonicMusicCache};
 use crate::app::state::playback::HomeContent;
 use crate::app::state::service_setup::FilesystemMusicReads;
-use crate::app::{App, AppInit, spawn_waking_relay};
+use crate::app::{App, AppInit};
 use indexmap::IndexMap;
 use mbv_ui_model::layout::LEFT_WIDTH_DEFAULT;
 use mbv_ui_model::settings::{PanelFocus, PanelMode};
@@ -131,7 +131,7 @@ impl App {
             player: init.player,
             client_waker: client_waker.clone(),
             owner_exe: None,
-            player_rx: spawn_waking_relay(init.player_rx, client_waker),
+            player_rx: init.player_rx.waking(client_waker),
             deferred_player_events: std::collections::VecDeque::new(),
             deferred_home_events: std::collections::VecDeque::new(),
             ws_tag: init.ws_tag,

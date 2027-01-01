@@ -1,6 +1,7 @@
 use super::AudioOutputAvailability;
 use crate::app::App;
 use crate::app::dispatch::session::switch::RemoteExit;
+use crate::app::state::link_events::LinkEvents;
 use crate::app::tests::route_state::stub_endpoint;
 use crate::app::tests::{
     make_app_stub, make_local_daemon_app_stub_with_cmd_rx_and_compat, make_remote_app_stub,
@@ -167,15 +168,14 @@ fn a_state_from_the_home_link_shows_after_the_client_returns_to_local() {
     app.switch_to_direct_remote(
         &make_session("peer-host", "mbv"),
         remote,
-        remote_rx,
+        LinkEvents::new(remote_rx),
         &stub_endpoint(),
     );
     assert!(app.suspended_local.is_some(), "the local link stays held");
-    let (home_tx, home_rx) = std::sync::mpsc::channel();
-    app.suspended_local
-        .as_mut()
-        .expect("a suspended home link")
-        .player_rx = home_rx;
+    let home_tx = app
+        .link_senders_for_test()
+        .1
+        .expect("a suspended home link");
     let newest = state(Some(FIIO), PipewireReach::Reachable);
     home_tx
         .send(mbv_ctrl::player::PlayerEvent::OutputDevices(newest.clone()))

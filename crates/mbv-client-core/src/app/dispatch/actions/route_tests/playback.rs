@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::QueueLink;
+use crate::app::state::link_events::LinkEvents;
 
 #[rstest]
 #[case::ctrl_attached(true, false, true, &["Video"], PlaybackEligibility::WhollyUnplayable { unplayable_count: 1 })]
@@ -77,7 +78,7 @@ fn make_home_audio_only_owner() -> (App, std::sync::mpsc::Receiver<CtrlCmd>) {
     let app = App::new_remote_with_config(
         mbv_emby::EmbyClient::new(config.clone()),
         remote,
-        player_rx,
+        LinkEvents::new(player_rx),
         &mbv_remote_player::DaemonEndpoint::Local,
         config,
     );
@@ -116,7 +117,7 @@ fn confirmed_fall_through_reinstates_a_suspended_home_link() {
         mbv_remote_player::RemotePlayer::stub_audio_only_with_command_rx(Vec::new(), 0);
     let session = make_session("audio-owner", "mbv");
     let endpoint = mbv_remote_player::DaemonEndpoint::Tcp("127.0.0.1:0".parse().unwrap());
-    app.switch_to_direct_remote(&session, remote, remote_rx, &endpoint);
+    app.switch_to_direct_remote(&session, remote, LinkEvents::new(remote_rx), &endpoint);
     assert!(app.suspended_local.is_some());
     app.play_item(make_item("Movie", "Movie"), PlayOrigin::NavContext);
 
@@ -128,11 +129,9 @@ fn confirmed_fall_through_reinstates_a_suspended_home_link() {
 
 fn connect_local_daemon(
     _: &mbv_remote_player::DaemonEndpoint,
-) -> (
-    mbv_remote_player::RemotePlayer,
-    std::sync::mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
-) {
-    mbv_remote_player::RemotePlayer::stub(Vec::new(), 0)
+) -> (mbv_remote_player::RemotePlayer, LinkEvents) {
+    let (remote, rx) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
+    (remote, LinkEvents::new(rx))
 }
 
 #[test]

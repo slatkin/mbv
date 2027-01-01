@@ -5,6 +5,7 @@
 //! ("Queue edits name their queue").
 
 use super::*;
+use crate::app::state::link_events::{LinkEventSender, LinkEvents};
 use crate::app::state::playback::ShownEntry;
 use mbv_ctrl::{NamedQueueEntry, UnifiedQueueStateData};
 use mbv_queue::NamedQueueId;
@@ -79,7 +80,7 @@ fn answered_local_daemon_app() -> (App, std::sync::mpsc::Receiver<mbv_ctrl::Ctrl
     let mut app = App::new_remote_with_config(
         mbv_emby::EmbyClient::new(config.clone()),
         remote,
-        player_rx,
+        LinkEvents::new(player_rx),
         &mbv_remote_player::DaemonEndpoint::Local,
         config,
     );
@@ -91,13 +92,10 @@ fn answered_local_daemon_app() -> (App, std::sync::mpsc::Receiver<mbv_ctrl::Ctrl
 /// Replace the suspended home link's event receiver with an injected one, so a
 /// test can deliver the local Owner's events while a peer holds the active
 /// link. Keep the sender alive to deliver them.
-pub(crate) fn inject_home_events(app: &mut App) -> std::sync::mpsc::Sender<PlayerEvent> {
-    let (tx, rx) = std::sync::mpsc::channel();
-    app.suspended_local
-        .as_mut()
+pub(crate) fn inject_home_events(app: &mut App) -> LinkEventSender {
+    app.link_senders_for_test()
+        .1
         .expect("a suspended home link")
-        .player_rx = rx;
-    tx
 }
 
 /// The `queue` field one sent command carries, for the commands that address a

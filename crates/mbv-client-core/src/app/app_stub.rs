@@ -9,6 +9,9 @@
 //! the shipped builds never compile it.
 
 #[cfg(any(test, feature = "test"))]
+use crate::app::state::link_events::LinkEventSender;
+use crate::app::state::link_events::LinkEvents;
+#[cfg(any(test, feature = "test"))]
 use std::sync::{Arc, Mutex};
 
 use super::App;
@@ -222,7 +225,7 @@ pub fn stub_app_for_gui_client(
 ) -> (
     App,
     std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd>,
-    std::sync::mpsc::Sender<mbv_ctrl::player::PlayerEvent>,
+    LinkEventSender,
 ) {
     let mut app = stub_app_with_queue(n);
     app.set_client_capabilities(transport_client_capabilities());
@@ -230,7 +233,7 @@ pub fn stub_app_for_gui_client(
         mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
     remote.update_status(|status| status.volume_max = 100);
     app.player = mbv_player::PlayerProxy::from_remote(remote, false);
-    let (tx, rx) = std::sync::mpsc::channel();
+    let (rx, tx) = app.new_link_for_test();
     app.player_rx = rx;
     let current = mbv_queue::NamedQueueId::from_raw(1);
     app.adopt_named_queue_list(
@@ -282,7 +285,7 @@ fn app_with_cmd_rx() -> (App, std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd>) {
     compatibility.set(mbv_ctrl::CTRL_CAP_ANSWERED_QUEUE_OPS, false);
     remote.set_ctrl_compatibility_for_test(compatibility);
     let player = mbv_player::PlayerProxy::from_remote(remote, false);
-    let mut app = built::built_app(player, player_rx);
+    let mut app = built::built_app(player, LinkEvents::new(player_rx));
     apply_app_stub_defaults(&mut app);
     while cmd_rx.try_recv().is_ok() {}
     (app, cmd_rx)
@@ -570,7 +573,7 @@ pub fn stub_app_with_cast_target() -> (App, std::sync::mpsc::Receiver<mbv_ctrl::
         status.runtime_ticks = 10 * 60 * mbv_emby_model::TICKS_PER_SECOND;
     });
     let player = mbv_player::PlayerProxy::from_remote(remote, false);
-    let mut app = built::built_app(player, player_rx);
+    let mut app = built::built_app(player, LinkEvents::new(player_rx));
     apply_app_stub_defaults(&mut app);
     app.cast_receivers = vec![mbv_cast::discovery::CastReceiver {
         id: "receiver-1".to_string(),
@@ -635,7 +638,7 @@ pub fn stub_app_with_track_choices() -> (App, std::sync::mpsc::Receiver<mbv_ctrl
         status.sub_id = 0;
     });
     let player = mbv_player::PlayerProxy::from_remote(remote, false);
-    let mut app = built::built_app(player, player_rx);
+    let mut app = built::built_app(player, LinkEvents::new(player_rx));
     apply_app_stub_defaults(&mut app);
     // The construction's preference sync lands on the channel before the
     // test starts; drain it so the test sees only commands its actions send.
@@ -765,12 +768,10 @@ pub(in crate::app) mod test_reads;
 /// sends no player event, so a test's sends are the first ones.
 #[cfg(any(test, feature = "test"))]
 #[must_use]
-pub fn stub_app_with_local_daemon_events(
-    n: usize,
-) -> (App, std::sync::mpsc::Sender<mbv_ctrl::player::PlayerEvent>) {
+pub fn stub_app_with_local_daemon_events(n: usize) -> (App, LinkEventSender) {
     let mut app = stub_app_with_queue(n);
     app.player_endpoint = Some(mbv_remote_player::DaemonEndpoint::Local);
-    let (tx, rx) = std::sync::mpsc::channel();
+    let (rx, tx) = app.new_link_for_test();
     app.player_rx = rx;
     (app, tx)
 }

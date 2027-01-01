@@ -1,5 +1,6 @@
 use crate::app::App;
 use crate::app::state::bootstrap::{bootstrap_legacy_queue, bootstrap_unified_queue};
+use crate::app::state::link_events::LinkEvents;
 use mbv_player::PlayerProxy;
 use mbv_remote_player::{DaemonEndpoint, RemotePlayer};
 
@@ -58,6 +59,7 @@ impl App {
             &DaemonEndpoint::Local,
             &crate::app::owner_link::hello_claims(self.client_capabilities, &DaemonEndpoint::Local),
         )
+        .map(|(remote, rx)| (remote, LinkEvents::new(rx)))
         .map_err(|error| {
             std::io::Error::other(format!("failed to attach to local daemon: {error}"))
         })?;

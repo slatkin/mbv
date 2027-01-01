@@ -7,6 +7,7 @@
 //! step, and the Settings overlay step). The rest is the test and `test`-build
 //! stubs.
 
+use crate::app::state::link_events::LinkEvents;
 use std::sync::{Arc, Mutex};
 
 use super::super::{App, AppInit, QueueView};
@@ -41,7 +42,7 @@ fn make_built_app_ungated() -> App {
     remote.update_status(|status| status.volume_max = 100);
     built_app(
         mbv_player::PlayerProxy::from_remote(remote, false),
-        player_rx,
+        LinkEvents::new(player_rx),
     )
 }
 
@@ -53,7 +54,7 @@ fn make_built_app_ungated() -> App {
     let (remote, player_rx) = mbv_remote_player::RemotePlayer::stub_for_parked_app(&empty, 0);
     built_app(
         mbv_player::PlayerProxy::from_remote(remote, false),
-        player_rx,
+        LinkEvents::new(player_rx),
     )
 }
 
@@ -76,10 +77,7 @@ fn apply_handoff_defaults(mut app: App) -> App {
 /// The `App::build` construction over `player` and its event channel: the
 /// shared half of every stub that needs its own player wiring (a command
 /// channel of its own, say).
-pub(in crate::app) fn built_app(
-    player: mbv_player::PlayerProxy,
-    player_rx: std::sync::mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
-) -> App {
+pub(in crate::app) fn built_app(player: mbv_player::PlayerProxy, player_rx: LinkEvents) -> App {
     let inbox = crate::app::inbox::AppInbox::new();
 
     let config = crate::app::config::Config::default();

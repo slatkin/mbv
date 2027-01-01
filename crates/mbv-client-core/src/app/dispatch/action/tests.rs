@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::PlayOrigin;
+use crate::app::state::link_events::LinkEvents;
 use crate::app::tests::{make_app_stub, make_remote_app_stub};
 use crate::app::{LibEvent, PlaylistEvent};
 use mbv_ui_msg::{Key, KeyModifiers};
@@ -141,7 +142,7 @@ fn remote_app_without_service_setup_opens_services_settings() {
     let app = crate::app::App::new_remote_optional_with_config(
         None,
         remote,
-        player_rx,
+        LinkEvents::new(player_rx),
         &mbv_remote_player::DaemonEndpoint::Tcp("127.0.0.1:0".parse().unwrap()),
         crate::app::config::Config::default(),
         mbv_images::ImageDecode::Pixels,

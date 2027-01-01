@@ -7,6 +7,7 @@
 //! with the selection flows that exercise them (`session_connect`,
 //! `tick_integration::sessions`, `input::gui::tests::target_chooser`).
 
+use crate::app::state::link_events::LinkEvents;
 use std::sync::mpsc;
 
 use crate::app::state::panel_targets::PanelTarget;
@@ -37,7 +38,7 @@ fn cast_output_owner_app(
     remote.set_ctrl_compatibility_for_test(compatibility);
     remote.update_status(|status| status.active = active);
     app.player = mbv_player::PlayerProxy::from_remote(remote, false);
-    app.player_rx = player_rx;
+    app.player_rx = LinkEvents::new(player_rx);
     app.player_endpoint = Some(mbv_remote_player::DaemonEndpoint::Local);
     app.cast_receivers = vec![mbv_cast::discovery::CastReceiver {
         id: "receiver-1".to_string(),
@@ -93,7 +94,7 @@ fn switch_capable_app(
             remote.set_ctrl_compatibility_for_test(compatibility);
             remote.update_status(|status| status.active = true);
             app.player = mbv_player::PlayerProxy::from_remote(remote, false);
-            app.player_rx = player_rx;
+            app.player_rx = LinkEvents::new(player_rx);
             app.player_endpoint = Some(mbv_remote_player::DaemonEndpoint::Local);
             app.panel_targets = vec![PanelTarget::Emby(Box::new(no_direct_endpoint_session()))];
             (app, cmd_rx)
@@ -435,7 +436,7 @@ fn thin_client_app_on_mbvd() -> (
         mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
     peer.set_ctrl_compatibility_for_test(mbv_ctrl::CtrlCompatibility::current());
     let sess = make_session("mbvd-host", "mbv");
-    let (_dropped_tx, attach_rx) = mpsc::channel();
+    let (attach_rx, _dropped_tx) = app.new_link_for_test();
     app.switch_to_direct_remote(
         &sess,
         peer,

@@ -3,6 +3,7 @@ use crate::app::QueueDeferrals;
 use crate::app::state::client_capabilities::ClientCapabilities;
 use crate::app::state::events::{PendingSeriesHandoff, PendingSeriesLanding};
 use crate::app::state::focus_window::WindowFocusRequest;
+use crate::app::state::link_events::LinkEvents;
 use crate::app::state::playback::{
     DestinationLatestSource, HomeContent, PlaylistMutationState, SuspendedLocalSession, UndoEntry,
 };
@@ -118,7 +119,7 @@ pub struct App {
     /// program it resolved, so an Owner restart never starts the GUI program
     /// as the Owner.
     pub(in crate::app) owner_exe: Option<std::path::PathBuf>,
-    pub(in crate::app) player_rx: mpsc::Receiver<PlayerEvent>,
+    pub(in crate::app) player_rx: LinkEvents,
     /// Player events the answer pump set aside while waiting for a queue-op
     /// answer. `drain_player_events` takes these before
     /// `player_rx`, so deferred disconnects, restarts, and projections keep

@@ -1,10 +1,9 @@
 use crate::app::PlayOrigin;
 use crate::app::dispatch::notify::ToastSeverity;
+use crate::app::state::link_events::LinkEvents;
 use crate::app::{App, QueueView, SuspendedLocalSession};
-use mbv_ctrl::player::PlayerEvent;
 use mbv_player::PlayerProxy;
 use mbv_ui_msg::{Key, KeyEvent};
-use std::sync::mpsc;
 
 fn replacement_view(snapshot: Option<&mbv_ctrl::UnifiedQueueStateData>) -> QueueView {
     snapshot.map_or_else(QueueView::default, QueueView::from_snapshot)
@@ -42,7 +41,7 @@ impl App {
     fn attach_remote_owner(
         &mut self,
         remote: mbv_remote_player::RemotePlayer,
-        remote_rx: mpsc::Receiver<PlayerEvent>,
+        remote_rx: LinkEvents,
         endpoint: &mbv_remote_player::DaemonEndpoint,
         current_is_home: bool,
     ) -> bool {
@@ -111,7 +110,7 @@ impl App {
         &mut self,
         sess: &mbv_emby::SessionInfo,
         remote: mbv_remote_player::RemotePlayer,
-        remote_rx: mpsc::Receiver<PlayerEvent>,
+        remote_rx: LinkEvents,
         endpoint: &mbv_remote_player::DaemonEndpoint,
     ) {
         let current_is_home = self.is_local_daemon();
@@ -153,7 +152,7 @@ impl App {
         &mut self,
         library_name: &str,
         remote: mbv_remote_player::RemotePlayer,
-        remote_rx: mpsc::Receiver<PlayerEvent>,
+        remote_rx: LinkEvents,
         endpoint: &mbv_remote_player::DaemonEndpoint,
     ) {
         // Attachment slots are mutually exclusive: a library-route switch can

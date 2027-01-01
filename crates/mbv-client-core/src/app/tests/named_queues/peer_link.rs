@@ -17,7 +17,7 @@ fn a_gui_client_connected_to_a_peer_shows_a_local_queue() {
     let mut app = app_with_named_queues(make_items(3));
     let (remote, remote_rx) = mbv_remote_player::RemotePlayer::stub(make_items(2), 0);
     let sess = make_session("peer-host", "mbv");
-    app.switch_to_direct_remote(&sess, remote, remote_rx, &stub_endpoint());
+    app.switch_to_direct_remote(&sess, remote, LinkEvents::new(remote_rx), &stub_endpoint());
     assert!(app.suspended_local.is_some(), "the local link stays held");
     app.set_client_capabilities(transport_client_capabilities());
 
@@ -35,7 +35,7 @@ fn the_tui_link_keeps_the_connection_rule() {
     let mut app = app_with_named_queues(make_items(3));
     let (remote, remote_rx) = mbv_remote_player::RemotePlayer::stub(make_items(2), 0);
     let sess = make_session("peer-host", "mbv");
-    app.switch_to_direct_remote(&sess, remote, remote_rx, &stub_endpoint());
+    app.switch_to_direct_remote(&sess, remote, LinkEvents::new(remote_rx), &stub_endpoint());
     app.shown_entry = Some(crate::app::state::playback::ShownEntry::Local(current()));
 
     assert_eq!(app.playing_queue_link(), QueueLink::Peer);
@@ -373,7 +373,7 @@ fn the_tui_panel_and_transport_keep_the_connection_rule() {
     let (peer, peer_rx, peer_cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_with_command_rx(make_items(2), 1);
     let sess = make_session("peer-host", "mbv");
-    app.switch_to_direct_remote(&sess, peer, peer_rx, &stub_endpoint());
+    app.switch_to_direct_remote(&sess, peer, LinkEvents::new(peer_rx), &stub_endpoint());
     app.player
         .update_status(|status| status.position_ticks = PEER_POSITION);
     while peer_cmd_rx.try_recv().is_ok() {}

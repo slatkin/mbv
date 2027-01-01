@@ -8,6 +8,7 @@
 //! server is started and no live Owner is needed.
 
 use super::super::MusicTarget;
+use crate::app::state::link_events::LinkEvents;
 use crate::app::state::service_runtime::SubsonicRuntime;
 use crate::app::test_seams::{DAEMON_ROUTE_CONNECT_OVERRIDE, DAEMON_ROUTE_CONNECT_TEST_LOCK};
 use crate::app::tests::install_test_emby;
@@ -77,15 +78,13 @@ static CONNECTED_ENDPOINTS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::ne
 /// owner.
 fn record_route_connect(
     endpoint: &mbv_remote_player::DaemonEndpoint,
-) -> (
-    mbv_remote_player::RemotePlayer,
-    std::sync::mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
-) {
+) -> (mbv_remote_player::RemotePlayer, LinkEvents) {
     CONNECTED_ENDPOINTS
         .lock()
         .unwrap()
         .push(endpoint.to_string());
-    mbv_remote_player::RemotePlayer::stub(Vec::new(), 0)
+    let (remote, rx) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
+    (remote, LinkEvents::new(rx))
 }
 
 /// The endpoints the connect seam was asked for.

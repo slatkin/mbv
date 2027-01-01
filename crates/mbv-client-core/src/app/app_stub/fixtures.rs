@@ -4,6 +4,7 @@
 //! the core so one fixture serves every test that builds it, and they compile
 //! under the `test` feature so a dependent Client's `test` build reaches them.
 
+use crate::app::state::link_events::LinkEvents;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -144,7 +145,7 @@ pub fn make_local_daemon_app_stub_with_cmd_rx_and_compat(
     let mut app = App::new_remote_with_config(
         EmbyClient::new(config.clone()),
         remote,
-        player_rx,
+        LinkEvents::new(player_rx),
         &mbv_remote_player::DaemonEndpoint::Local,
         config,
     );
@@ -220,7 +221,7 @@ pub fn make_remote_app_stub_at_index(
     let mut app = App::new_remote_with_config(
         EmbyClient::new(config.clone()),
         remote,
-        player_rx,
+        LinkEvents::new(player_rx),
         &mbv_remote_player::DaemonEndpoint::Tcp("127.0.0.1:0".parse().unwrap()),
         config,
     );
@@ -251,7 +252,7 @@ pub fn make_audio_only_remote_app_stub_with_cmd_rx(
     let mut app = App::new_remote_with_config(
         EmbyClient::new(config.clone()),
         remote,
-        player_rx,
+        LinkEvents::new(player_rx),
         &mbv_remote_player::DaemonEndpoint::Tcp("127.0.0.1:0".parse().unwrap()),
         config,
     );
@@ -282,7 +283,7 @@ pub fn make_remote_app_stub_with_cmd_rx(
     let mut app = App::new_remote_with_config(
         EmbyClient::new(config.clone()),
         remote,
-        player_rx,
+        LinkEvents::new(player_rx),
         &mbv_remote_player::DaemonEndpoint::Tcp("127.0.0.1:0".parse().unwrap()),
         config,
     );

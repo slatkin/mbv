@@ -13,6 +13,7 @@ pub(in crate::app) mod focus_window;
 pub mod library_fetch_events;
 pub(in crate::app) mod library_position;
 pub(in crate::app) mod library_route;
+pub mod link_events;
 pub(in crate::app) mod named_queues;
 pub(in crate::app) mod opds_catalog;
 pub(in crate::app) mod opds_library;

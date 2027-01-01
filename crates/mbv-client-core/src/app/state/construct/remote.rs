@@ -1,15 +1,15 @@
 use super::App;
 use crate::app::state::bootstrap::{LocalDaemonBootstrap, bootstrap_legacy_queue};
+use crate::app::state::link_events::LinkEvents;
 use crate::app::state::queue_view::QueueView;
 use crate::app::state::service_runtime::{
     AudiobookshelfRuntime, EmbyRuntime, FilesystemRuntime, OpdsRuntime, SubsonicRuntime,
 };
 use crate::app::{AppInit, bootstrap_unified_queue};
-use mbv_ctrl::player::PlayerEvent;
 use mbv_emby::EmbyClient;
 use mbv_player::PlayerProxy;
 use mbv_remote_player::DaemonEndpoint;
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex};
 
 /// The daemon-side queue snapshot an attaching session seeds its queue
 /// link, local-daemon bootstrap, and queue tabs from.
@@ -183,7 +183,7 @@ impl App {
     pub fn new_remote_with_config(
         client: EmbyClient,
         remote: mbv_remote_player::RemotePlayer,
-        player_rx: mpsc::Receiver<PlayerEvent>,
+        player_rx: LinkEvents,
         endpoint: &DaemonEndpoint,
         config: crate::app::config::Config,
     ) -> Self {
@@ -208,7 +208,7 @@ impl App {
     pub(in crate::app) fn new_remote_optional_with_config(
         client: Option<EmbyClient>,
         remote: mbv_remote_player::RemotePlayer,
-        player_rx: mpsc::Receiver<PlayerEvent>,
+        player_rx: LinkEvents,
         endpoint: &DaemonEndpoint,
         app_config: crate::app::config::Config,
         image_decode: mbv_images::ImageDecode,
@@ -301,7 +301,7 @@ mod tests {
         App::new_remote_optional_with_config(
             None,
             remote,
-            player_rx,
+            LinkEvents::new(player_rx),
             &DaemonEndpoint::Tcp("127.0.0.1:0".parse().unwrap()),
             config,
             mbv_images::ImageDecode::Pixels,

@@ -9,6 +9,7 @@
 
 use std::sync::mpsc;
 
+use mbv_client_core::LinkEventSender;
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_client_core::{
     App, AppCommand, LocalPlaybackTarget, PlaybackIntent, WindowVideoCoreRequest,
@@ -65,11 +66,7 @@ fn running_video(muted: bool, generation: u64) -> mbv_ctrl::UnifiedQueueStateDat
 
 /// Deliver one Owner report through the injected local link, as the drain sees
 /// it.
-fn report_status(
-    app: &mut App,
-    events: &mpsc::Sender<PlayerEvent>,
-    state: mbv_ctrl::UnifiedQueueStateData,
-) {
+fn report_status(app: &mut App, events: &LinkEventSender, state: mbv_ctrl::UnifiedQueueStateData) {
     events
         .send(PlayerEvent::UnifiedQueueUpdated(Box::new(state)))
         .expect("the fixture's event channel is open");
@@ -269,7 +266,7 @@ fn a_withdrawn_core_request_stops_the_window_route() {
 
 /// Deliver the Owner's request that this window host run `run`'s core, and let
 /// the Client core store it.
-fn request_core(app: &mut App, events: &mpsc::Sender<PlayerEvent>, run: u64) {
+fn request_core(app: &mut App, events: &LinkEventSender, run: u64) {
     events
         .send(PlayerEvent::WindowVideoCoreRequest {
             run,

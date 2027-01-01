@@ -1,10 +1,9 @@
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::switch::RemoteExit;
+use crate::app::state::link_events::LinkEvents;
 use crate::app::{App, QueueView};
-use mbv_ctrl::player::PlayerEvent;
 use mbv_emby::parse_mbv_direct_tcp_port;
 use mbv_player::PlayerProxy;
-use std::sync::mpsc;
 use std::time::Duration;
 
 impl App {
@@ -103,10 +102,8 @@ impl App {
     pub(in crate::app) fn connect_direct_endpoint(
         &self,
         endpoint: &mbv_remote_player::DaemonEndpoint,
-    ) -> Result<
-        (mbv_remote_player::RemotePlayer, mpsc::Receiver<PlayerEvent>),
-        mbv_remote_player::RemotePlayerError,
-    > {
+    ) -> Result<(mbv_remote_player::RemotePlayer, LinkEvents), mbv_remote_player::RemotePlayerError>
+    {
         #[cfg(any(test, feature = "test"))]
         if let Some(connect) = *crate::app::test_seams::DIRECT_CONNECT_OVERRIDE
             .lock()
@@ -119,6 +116,7 @@ impl App {
             endpoint,
             &crate::app::owner_link::hello_claims(self.client_capabilities, endpoint),
         )
+        .map(|(remote, rx)| (remote, LinkEvents::new(rx)))
     }
 
     /// Lazy, on-demand connect to a daemon route endpoint (issue #222's
@@ -134,10 +132,8 @@ impl App {
     fn connect_daemon_route_endpoint(
         &self,
         endpoint: &mbv_remote_player::DaemonEndpoint,
-    ) -> Result<
-        (mbv_remote_player::RemotePlayer, mpsc::Receiver<PlayerEvent>),
-        mbv_remote_player::RemotePlayerError,
-    > {
+    ) -> Result<(mbv_remote_player::RemotePlayer, LinkEvents), mbv_remote_player::RemotePlayerError>
+    {
         #[cfg(any(test, feature = "test"))]
         if let Some(connect) = *crate::app::test_seams::DAEMON_ROUTE_CONNECT_OVERRIDE
             .lock()
@@ -151,6 +147,7 @@ impl App {
             endpoint,
             &crate::app::owner_link::hello_claims(self.client_capabilities, endpoint),
         )
+        .map(|(remote, rx)| (remote, LinkEvents::new(rx)))
     }
 
     /// Attempts a lazy connect to `endpoint` for the route named
@@ -176,10 +173,8 @@ impl App {
         &mut self,
         endpoint: &mbv_remote_player::DaemonEndpoint,
         route_label: &str,
-    ) -> Result<
-        (mbv_remote_player::RemotePlayer, mpsc::Receiver<PlayerEvent>),
-        mbv_remote_player::RemotePlayerError,
-    > {
+    ) -> Result<(mbv_remote_player::RemotePlayer, LinkEvents), mbv_remote_player::RemotePlayerError>
+    {
         tracing::info!(name: "daemon_route.connect.started", target: "daemon_route", route = %route_label, endpoint = %endpoint, "daemon route connection started");
         let connected = self
             .connect_daemon_route_endpoint(endpoint)
@@ -252,7 +247,7 @@ impl App {
     fn attach_reattached_daemon(
         &mut self,
         remote: mbv_remote_player::RemotePlayer,
-        remote_rx: mpsc::Receiver<PlayerEvent>,
+        remote_rx: LinkEvents,
         endpoint: &mbv_remote_player::DaemonEndpoint,
         attempt: usize,
     ) {

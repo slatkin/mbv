@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::app::dispatch::session::service_startup::AudiobookshelfMarkCompletion;
+use crate::app::state::link_events::LinkEvents;
 use crate::app::state::service_setup::Worker;
 use mbv_audiobookshelf::{AudiobookshelfError, AudiobookshelfFailureClass};
 use mbv_queue::{AudiobookshelfItem, AudiobookshelfQueueItem, QueueItem};
@@ -18,7 +19,7 @@ fn mark_ready_app() -> (App, std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd>) {
     let (remote, player_rx, cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_answered_queue_ops_with_command_rx(Vec::new(), 0);
     app.player = mbv_player::PlayerProxy::from_remote(remote, false);
-    app.player_rx = player_rx;
+    app.player_rx = LinkEvents::new(player_rx);
     (app, cmd_rx)
 }
 

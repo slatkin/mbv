@@ -87,7 +87,7 @@ fn app_with_peer_admitting(
     let mut compat = mbv_ctrl::CtrlCompatibility::current();
     compat.set(mbv_ctrl::CTRL_CAP_FILESYSTEM_QUEUE, admits);
     peer.set_ctrl_compatibility_for_test(compat);
-    let (_dropped_tx, attach_rx) = mpsc::channel();
+    let (attach_rx, _dropped_tx) = app.new_link_for_test();
     app.switch_to_direct_remote(
         &make_session("peer-host", "mbv"),
         peer,

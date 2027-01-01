@@ -19,6 +19,7 @@
 //! sits in the [`start`] child module, so both Clients start the Owner from
 //! one place (design D3 of `split-tui-gui-clients`).
 
+use crate::app::state::link_events::LinkEvents;
 mod start;
 
 use std::io;
@@ -155,6 +156,7 @@ pub fn attach_owner(
     let client = cached_emby_client(config);
     let claims = hello_claims(capabilities, &DaemonEndpoint::Local);
     let (remote, player_rx) = RemotePlayer::connect_endpoint(&DaemonEndpoint::Local, &claims)?;
+    let player_rx = LinkEvents::new(player_rx);
     let mut app = App::new_remote_optional_with_config(
         client,
         remote,

@@ -303,6 +303,7 @@ impl App {
 mod tests {
     use super::*;
     use crate::app::SuspendedLocalSession;
+    use crate::app::state::link_events::LinkEvents;
     use crate::app::tests::make_app_stub;
     use mbv_player::PlayerProxy;
 
@@ -316,11 +317,11 @@ mod tests {
             mbv_remote_player::connect_stub_daemon_pair().unwrap();
         app.suspended_local = Some(SuspendedLocalSession {
             player: PlayerProxy::from_remote(home_remote, false),
-            player_rx: home_rx,
+            player_rx: LinkEvents::new(home_rx),
         });
         let (routed_remote, routed_rx) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
         app.player = PlayerProxy::from_remote(routed_remote, false);
-        app.player_rx = routed_rx;
+        app.player_rx = LinkEvents::new(routed_rx);
         app.player_endpoint = Some(mbv_remote_player::DaemonEndpoint::Tcp(
             "127.0.0.1:1234".parse().unwrap(),
         ));
@@ -354,13 +355,13 @@ mod tests {
         dead_peer.join().unwrap();
         app.suspended_local = Some(SuspendedLocalSession {
             player: PlayerProxy::from_remote(dead_home, false),
-            player_rx: dead_rx,
+            player_rx: LinkEvents::new(dead_rx),
         });
 
         let (restarted_home, restarted_rx, restarted_peer) =
             mbv_remote_player::connect_stub_daemon_pair().unwrap();
         app.player = PlayerProxy::from_remote(restarted_home, false);
-        app.player_rx = restarted_rx;
+        app.player_rx = LinkEvents::new(restarted_rx);
         app.player_endpoint = Some(mbv_remote_player::DaemonEndpoint::Local);
 
         let response = app.request_teardown_shutdown(Duration::ZERO, true);

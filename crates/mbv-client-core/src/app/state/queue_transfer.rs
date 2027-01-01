@@ -5,10 +5,9 @@
 //! stops the source. Each direction's flow arms its own file:
 //! `hand_off` (design D1 left column) and `take` (right column).
 
+use crate::app::state::link_events::LinkEvents;
 mod hand_off;
 mod take;
-
-use std::sync::mpsc;
 
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::queue::QUEUE_OP_ANSWER_BOUND;
@@ -70,7 +69,7 @@ pub(in crate::app) struct PendingQueueTransfer {
 /// can stop the peer and close it.
 pub(in crate::app) struct QueueTransferProbeLink {
     pub remote: mbv_remote_player::RemotePlayer,
-    pub remote_rx: mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
+    pub remote_rx: LinkEvents,
 }
 
 /// Why a pending transfer failed (design D2 failure causes). A replacement

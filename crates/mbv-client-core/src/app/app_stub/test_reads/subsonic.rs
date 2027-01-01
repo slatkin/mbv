@@ -5,6 +5,7 @@
 //! their own child module so `test_reads.rs` stays within its line ceiling, as
 //! the Audiobookshelf seeds do.
 
+use crate::app::state::link_events::LinkEvents;
 use mbv_subsonic::{SubsonicAuth, SubsonicClient, SubsonicError};
 
 use super::super::App;
@@ -67,7 +68,7 @@ impl App {
         remote.set_ctrl_compatibility_for_test(compatibility);
         let always_play_next = self.player.always_play_next;
         self.player = mbv_player::PlayerProxy::from_remote(remote, always_play_next);
-        self.player_rx = player_rx;
+        self.player_rx = LinkEvents::new(player_rx);
         // The construction's own preference sync lands on the channel before
         // the caller starts, as `stub_app_with_queue_and_cmd_rx` drains it.
         while command_rx.try_recv().is_ok() {}

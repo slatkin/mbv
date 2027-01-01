@@ -3,6 +3,7 @@
 //! without a refetch, and rows of another feed with the same guid stay as
 //! fetched.
 use super::super::*;
+use crate::app::state::link_events::LinkEvents;
 
 fn feed_entry(guid: &str, feed_id: &str, position_ticks: i64) -> mbv_queue::FeedEntry {
     mbv_queue::FeedEntry {
@@ -70,7 +71,7 @@ fn mark_played_propagates_the_stored_state_to_the_owner_queue() {
     let (remote, player_rx, cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_answered_queue_ops_with_command_rx(Vec::new(), 0);
     app.player = mbv_player::PlayerProxy::from_remote(remote, false);
-    app.player_rx = player_rx;
+    app.player_rx = LinkEvents::new(player_rx);
     let marked = feed_entry("ep-1", "feed-a", 4_000_000_000);
     app.feed_tab.entries = vec![vec![marked.clone()]];
     app.feed_tab.all_entries = vec![marked.clone()];

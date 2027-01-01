@@ -7,6 +7,7 @@
 //! lives in its own child module so `home.rs` stays within its line ceiling.
 
 use super::super::App;
+use crate::app::state::link_events::LinkEvents;
 
 impl App {
     /// Connect `client` as the Emby client, as a completed Service setup
@@ -145,7 +146,7 @@ impl App {
         remote.set_ctrl_compatibility_for_test(compatibility);
         let always_play_next = self.player.always_play_next;
         self.player = mbv_player::PlayerProxy::from_remote(remote, always_play_next);
-        self.player_rx = player_rx;
+        self.player_rx = LinkEvents::new(player_rx);
         while command_rx.try_recv().is_ok() {}
         command_rx
     }

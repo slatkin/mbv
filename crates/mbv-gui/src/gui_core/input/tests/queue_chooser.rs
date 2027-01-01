@@ -260,11 +260,12 @@ fn an_open_name_is_selected_so_enter_keeps_it_and_backspace_clears_it() {
 #[test]
 fn a_peer_entry_cannot_be_renamed() {
     let (mut core, cmd_rx) = app_with_queues();
-    let (peer, peer_rx) = mbv_remote_player::RemotePlayer::stub(make_items(2), 0);
+    let (peer, _) = mbv_remote_player::RemotePlayer::stub(make_items(2), 0);
+    let (peer_link, _peer_events) = core.app.new_link_for_test();
     core.app.attach_direct_remote_for_test(
         "peer-host",
         peer,
-        peer_rx,
+        peer_link,
         &mbv_remote_player::DaemonEndpoint::Tcp("127.0.0.1:0".parse().expect("a test address")),
     );
     while cmd_rx.try_recv().is_ok() {}
@@ -324,11 +325,12 @@ fn the_chooser_projects_its_entries_and_rename_draft() {
 #[test]
 fn the_chooser_counts_the_current_resting_and_peer_queues() {
     let (mut core, _cmd_rx) = app_with_queues();
-    let (peer, peer_rx) = mbv_remote_player::RemotePlayer::stub(make_items(2), 0);
+    let (peer, _) = mbv_remote_player::RemotePlayer::stub(make_items(2), 0);
+    let (peer_link, _peer_events) = core.app.new_link_for_test();
     core.app.attach_direct_remote_for_test(
         "peer-host",
         peer,
-        peer_rx,
+        peer_link,
         &mbv_remote_player::DaemonEndpoint::Tcp("127.0.0.1:0".parse().expect("a test address")),
     );
 
