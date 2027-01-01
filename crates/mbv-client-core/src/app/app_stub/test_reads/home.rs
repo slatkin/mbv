@@ -602,10 +602,10 @@ impl App {
     /// Panics when the library channel holds no receiver.
     #[cfg(any(test, feature = "test"))]
     pub fn send_lib_event_for_test(&mut self, event: crate::app::LibEvent) {
-        self.channels
-            .lib_tx
-            .send(event)
-            .expect("the library event channel holds a receiver");
+        assert!(
+            self.inbox.library_sender().send(event),
+            "the library event channel holds a receiver"
+        );
     }
 
     /// Whether a library event the test did not expect is queued: the drain
@@ -613,7 +613,7 @@ impl App {
     /// fetch.
     #[cfg(any(test, feature = "test"))]
     #[must_use]
-    pub fn has_queued_lib_event_for_test(&self) -> bool {
+    pub fn has_queued_lib_event_for_test(&mut self) -> bool {
         self.try_recv_lib_event().is_some()
     }
 

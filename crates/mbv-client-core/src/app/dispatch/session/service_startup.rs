@@ -5,7 +5,9 @@ mod opds;
 mod snapcast;
 mod subsonic;
 
-pub use self::audiobookshelf::{AudiobookshelfCatalogOutcome, start_audiobookshelf_shelves};
+pub(in crate::app) use self::audiobookshelf::{
+    AudiobookshelfCatalogOutcome, start_audiobookshelf_shelves,
+};
 pub use self::emby::Completion;
 pub use self::snapcast::SnapcastValidatedCandidate;
 

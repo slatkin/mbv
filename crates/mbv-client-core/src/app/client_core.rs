@@ -121,9 +121,6 @@ pub trait ClientTickHost {
     /// Drain image-resize worker responses; `true` when any arrived.
     fn drain_resize_responses(&mut self) -> bool;
 
-    /// Drain ctrl transport commands; `true` when any arrived.
-    fn drain_transport_events(&mut self) -> bool;
-
     /// Drain Emby websocket events; `true` when any arrived.
     fn drain_ws_events(&mut self) -> bool;
 
@@ -285,7 +282,6 @@ impl ClientCore {
             // window passes, so a reader's scrolling never blocks on a write.
             host.app_mut().flush_due_opds_kosync_uploads(now);
             outcome.input_received |= host.drain_resize_responses();
-            outcome.input_received |= host.drain_transport_events();
             outcome.input_received |= host.drain_ws_events();
             outcome.input_received |= host.drain_audiobookshelf_socket_events();
             outcome.input_received |= host.app_mut().drain_snapcast_events();

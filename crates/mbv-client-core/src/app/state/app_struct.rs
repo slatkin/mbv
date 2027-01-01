@@ -134,7 +134,6 @@ pub struct App {
     /// queue-op answer pump; only the home-link drain may interpret them.
     pub(in crate::app) deferred_home_events: std::collections::VecDeque<PlayerEvent>,
     pub(in crate::app) ws_rx: mpsc::Receiver<WsEvent>,
-    pub(in crate::app) transport_rx: mpsc::Receiver<mbv_ctrl::TransportCommand>,
     pub(in crate::app) audiobookshelf_socket_rx:
         mpsc::Receiver<mbv_audiobookshelf::socket::SocketEvent>,
     pub(in crate::app) audiobookshelf_socket_tx: Option<mpsc::Sender<()>>,
@@ -396,7 +395,6 @@ pub struct App {
     pub(in crate::app) confirm_logout: bool,
     pub(in crate::app) system_notifications: bool,
     pub(in crate::app) notif_failed: bool,
-    pub(in crate::app) channels: crate::app::state::runtime_channels::RuntimeChannels,
     pub(in crate::app) inbox: crate::app::inbox::AppInbox,
     /// Whether the global Search sidebar overlay is open. The
     /// `SearchSidebarComponent` owns the sidebar state (query, cursor, scroll,

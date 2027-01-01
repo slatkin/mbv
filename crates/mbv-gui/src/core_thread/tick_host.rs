@@ -414,13 +414,6 @@ impl ClientTickHost for CoreThread {
         false
     }
 
-    fn drain_transport_events(&mut self) -> bool {
-        // The ctrl transport commands change no gated source (design D3 rule
-        // 2): the App-side drain feeds the compared sections only.
-        self.mark_hook(DrainHook::DrainTransportEvents);
-        self.core.app_mut().drain_transport_events()
-    }
-
     fn drain_ws_events(&mut self) -> bool {
         let mut had_events = false;
         while self.core.app_mut().drain_ws_event() {

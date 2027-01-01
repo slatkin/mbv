@@ -64,11 +64,6 @@ impl App {
         // of `extract-client-core`); `ClientCore` adopts it so a Client's
         // installed waker reaches every relay, including the one below.
         let client_waker = crate::app::ClientWaker::new();
-        // Design D2 of `expand-global-search-services`: each Global Search
-        // worker answers on the search channel, so a landed Service's hits
-        // wake the Client the way the Player's events below do instead of
-        // waiting out the idle cadence.
-        let channels = init.channels.with_waking_search(&client_waker);
         let mut app = App {
             snapclient_setup_signal: Box::new(|revision| {
                 mbv_remote_player::signal_local_snapclient_setup(revision)
@@ -130,7 +125,6 @@ impl App {
             opds_runtime: init.opds_runtime,
             filesystem_runtime: init.filesystem_runtime,
             setup,
-            channels,
             inbox: init.inbox,
             audiobookshelf_libraries: Vec::new(),
             audiobookshelf_shelf_cache: std::collections::HashMap::new(),
@@ -150,7 +144,6 @@ impl App {
             deferred_player_events: std::collections::VecDeque::new(),
             deferred_home_events: std::collections::VecDeque::new(),
             ws_rx: init.ws_rx,
-            transport_rx: init.transport_rx,
             ws_send_tx: init.ws_send_tx,
             audiobookshelf_socket_rx: init.audiobookshelf_socket_rx,
             audiobookshelf_socket_tx: init.audiobookshelf_socket_tx,

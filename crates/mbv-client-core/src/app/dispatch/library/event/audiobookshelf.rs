@@ -161,7 +161,7 @@ impl App {
                     request,
                     library_id,
                     next_page,
-                    self.channels.lib_tx.clone(),
+                    self.inbox.library_sender(),
                 );
             }
         }
@@ -315,7 +315,7 @@ impl App {
                     request,
                     library_id,
                     next_page,
-                    self.channels.lib_tx.clone(),
+                    self.inbox.library_sender(),
                 );
             }
         }

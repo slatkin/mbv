@@ -216,10 +216,8 @@ impl App {
     ) -> Self {
         let inbox = crate::app::inbox::AppInbox::new();
         let (_, ws_rx) = mpsc::channel::<mbv_ws::WsEvent>();
-        let (_, transport_rx) = mpsc::channel::<mbv_ctrl::TransportCommand>();
         let (card_image_tx, card_image_rx) =
             mpsc::channel::<(String, mbv_images::ImageFetchOutcome)>();
-        let channels = crate::app::state::runtime_channels::RuntimeChannels::new();
         let ui_config = crate::app::config::load_ui_config().unwrap_or_default();
         let hidden_libraries = app_config.hidden_libraries.clone();
         let library_routes = app_config.library_routes.clone();
@@ -260,7 +258,6 @@ impl App {
             player,
             player_rx,
             ws_rx,
-            transport_rx,
             ws_send_tx: None,
             audiobookshelf_socket_rx: detached_socket_rx(),
             audiobookshelf_socket_tx: None,
@@ -280,7 +277,6 @@ impl App {
             visualizer_glyph: ui_config.visualizer_glyph,
             card_image_tx,
             card_image_rx,
-            channels,
             inbox,
             idle_feed: None,
         });

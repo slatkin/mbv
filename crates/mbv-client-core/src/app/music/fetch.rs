@@ -320,7 +320,7 @@ impl App {
         let group_id = group.to_owned();
         let album_only = self.subsonic_album_only_for(&library.library_id);
         let generation = self.subsonic_runtime.generation();
-        let lib_tx = self.channels.lib_tx.clone();
+        let lib_tx = self.inbox.library_sender();
         // The album-only shape's one implicit group is the library folder, so
         // its rows are keyed by the folder and never by the absent group: two
         // folders of the shape keep their own rows.
@@ -406,7 +406,7 @@ impl App {
         self.subsonic_music.mark_loading_roots(&library.library_id);
         let generation = self.subsonic_runtime.generation();
         let library = library.clone();
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
             let result = client.root_children(&library.library_id);
             let _ = tx.send(LibEvent::Music(MusicEvent::SubsonicGroupsFetched {
@@ -450,7 +450,7 @@ impl App {
         };
         self.subsonic_music.mark_loading(album);
         let generation = self.subsonic_runtime.generation();
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         let album_id = album.to_owned();
         std::thread::spawn(move || {
             let result = subsonic_album_listing(&client, &album_id).map(|listing| listing.tracks);
@@ -516,7 +516,7 @@ impl App {
         let reads = self.filesystem_music.reads();
         let levels = self.filesystem_music_levels();
         let library = library.clone();
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
             let root = PathBuf::from(&library.library_id);
             let result = filesystem::music_groups(&reads, &root, &levels);
@@ -572,7 +572,7 @@ impl App {
         let reads = self.filesystem_music.reads();
         let root = PathBuf::from(&library.library_id);
         let album_id = album.to_owned();
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
             let result = filesystem::album_tracks(&reads, &root, &album_id);
             let _ = tx.send(LibEvent::Music(MusicEvent::FilesystemAlbumTracksFetched {
@@ -619,7 +619,7 @@ impl App {
         let root = PathBuf::from(&library.library_id);
         let dir_path = PathBuf::from(dir);
         let dir_key = dir.to_owned();
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
             let result = filesystem::folder_entries(&reads, &root, &dir_path);
             let _ = tx.send(LibEvent::Music(

@@ -166,7 +166,7 @@ impl App {
         service: SearchService,
         result: Result<Vec<GlobalSearchHit>, String>,
     ) {
-        let _ = self.channels.search_tx.send(GlobalSearchResponse {
+        let _ = self.inbox.search_sender().send(GlobalSearchResponse {
             query_id,
             service,
             result,
@@ -183,7 +183,7 @@ impl App {
         service: SearchService,
         work: impl FnOnce() -> Result<Vec<GlobalSearchHit>, String> + Send + 'static,
     ) {
-        let tx = self.channels.search_tx.clone();
+        let tx = self.inbox.search_sender();
         std::thread::spawn(move || {
             let _ = tx.send(GlobalSearchResponse {
                 query_id,
@@ -414,7 +414,7 @@ impl App {
             return;
         };
         let levels = self.music_levels_for_library(&library_id).to_vec();
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
             let mut fetch = |parent_id: &str, start: usize, limit: usize| {
                 client.get_items_sorted(
@@ -452,7 +452,7 @@ impl App {
         let Some(client) = self.emby_snapshot() else {
             return false;
         };
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
             let fetch = |parent_id: &str| {
                 let mut call = |id: &str, start: usize, limit: usize| {
@@ -542,7 +542,7 @@ impl App {
         let Some(client) = self.emby_snapshot() else {
             return;
         };
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         let limit = loaded_count.max(PAGE_SIZE);
         let (name_ge, name_lt) = letter_filter.map_or((None, None), |f| (f.name_ge, f.name_lt));
         std::thread::spawn(move || {

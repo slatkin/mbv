@@ -105,9 +105,7 @@ mod tv_latest_tests {
         app.refresh_after_stop();
         let event = loop {
             let event = app
-                .channels
-                .lib_rx
-                .recv()
+                .recv_lib_event_within_for_test(std::time::Duration::from_secs(5))
                 .expect("selected TV refresh must complete");
             if let event @ LibEvent::Browse(
                 BrowseEvent::Loaded { .. } | BrowseEvent::Refreshed { .. },

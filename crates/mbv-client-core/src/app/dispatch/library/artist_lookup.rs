@@ -124,7 +124,7 @@ impl ArtistNameLookup {
         };
         app.artist_name_lookups
             .insert(key, ArtistNameLookupEntry::Loading);
-        let tx = app.channels.lib_tx.clone();
+        let tx = app.inbox.library_sender();
         let name = name.to_owned();
         std::thread::spawn(move || {
             let url = format!(

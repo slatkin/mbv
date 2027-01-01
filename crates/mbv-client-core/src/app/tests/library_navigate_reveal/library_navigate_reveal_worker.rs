@@ -9,7 +9,7 @@ fn episode_navigation_emits_the_series_landing_with_one_ancestor_round_trip() {
     // reveal item, fetched and type-verified. No chain build, no level fetch.
     let _guard = crate::app::config::TestStateDirGuard::new();
     let http = MockHttp::new();
-    let app = app_with_mock_emby(&http);
+    let mut app = app_with_mock_emby(&http);
     // get_ancestors(ep1): nearest→root series, library folder, AggregateFolder.
     http.respond(
         200,
@@ -31,9 +31,7 @@ fn episode_navigation_emits_the_series_landing_with_one_ancestor_round_trip() {
     );
 
     let ev = app
-        .channels
-        .lib_rx
-        .recv_timeout(Duration::from_secs(2))
+        .recv_lib_event_within_for_test(Duration::from_secs(2))
         .expect("navigate event");
     match ev {
         LibEvent::Browse(BrowseEvent::NavigateTo {
@@ -69,7 +67,7 @@ fn track_navigation_emits_the_album_landing_with_its_folder_chain() {
     // the library folder + AggregateFolder, reversed).
     let _guard = crate::app::config::TestStateDirGuard::new();
     let http = MockHttp::new();
-    let app = app_with_mock_emby(&http);
+    let mut app = app_with_mock_emby(&http);
     // get_ancestors(trk1): nearest→root album, library folder, AggregateFolder.
     http.respond(
         200,
@@ -96,9 +94,7 @@ fn track_navigation_emits_the_album_landing_with_its_folder_chain() {
     );
 
     let ev = app
-        .channels
-        .lib_rx
-        .recv_timeout(Duration::from_secs(2))
+        .recv_lib_event_within_for_test(Duration::from_secs(2))
         .expect("navigate event");
     match ev {
         LibEvent::Browse(BrowseEvent::NavigateTo { landing, .. }) => {
@@ -147,9 +143,7 @@ fn resolve_failure_drains_the_error_event_and_flashes_without_a_tab_change() {
     );
 
     let ev = app
-        .channels
-        .lib_rx
-        .recv_timeout(Duration::from_secs(2))
+        .recv_lib_event_within_for_test(Duration::from_secs(2))
         .expect("error event");
     assert!(matches!(ev, LibEvent::Error(_)), "expected LibEvent::Error");
     // The drain feeds every lib event through `handle_lib_event`; the error
@@ -170,7 +164,7 @@ fn track_from_the_second_music_library_navigates_to_that_library() {
     // the first library of its collection type.
     let _guard = crate::app::config::TestStateDirGuard::new();
     let http = MockHttp::new();
-    let app = app_with_mock_emby(&http);
+    let mut app = app_with_mock_emby(&http);
     // get_ancestors(trk1): nearest→root album, the SECOND music library, root.
     http.respond(
         200,
@@ -199,9 +193,7 @@ fn track_from_the_second_music_library_navigates_to_that_library() {
     );
 
     let ev = app
-        .channels
-        .lib_rx
-        .recv_timeout(Duration::from_secs(2))
+        .recv_lib_event_within_for_test(Duration::from_secs(2))
         .expect("navigate event");
     match ev {
         LibEvent::Browse(BrowseEvent::NavigateTo {
@@ -226,7 +218,7 @@ fn unmatched_ancestor_folder_falls_back_to_the_first_library_of_the_type() {
     // collection-type lookup still resolves the target.
     let _guard = crate::app::config::TestStateDirGuard::new();
     let http = MockHttp::new();
-    let app = app_with_mock_emby(&http);
+    let mut app = app_with_mock_emby(&http);
     http.respond(
         200,
         r#"[{"Id":"alb1","Name":"The Album","Type":"MusicAlbum"},{"Id":"lib-elsewhere","Name":"Elsewhere","Type":"CollectionFolder"},{"Id":"root","Name":"root","Type":"AggregateFolder"}]"#,
@@ -254,9 +246,7 @@ fn unmatched_ancestor_folder_falls_back_to_the_first_library_of_the_type() {
     );
 
     let ev = app
-        .channels
-        .lib_rx
-        .recv_timeout(Duration::from_secs(2))
+        .recv_lib_event_within_for_test(Duration::from_secs(2))
         .expect("navigate event");
     match ev {
         LibEvent::Browse(BrowseEvent::NavigateTo { lib_idx, .. }) => {

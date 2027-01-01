@@ -46,7 +46,7 @@ impl App {
         let Some(client) = self.emby_snapshot() else {
             return;
         };
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         let generation = self.emby_runtime.generation();
         std::thread::spawn(move || {
             for library in listed_libraries {
@@ -127,7 +127,7 @@ impl App {
             return;
         };
         let generation = self.subsonic_runtime.generation();
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
             let folder_ids: Vec<String> = folders.iter().map(|folder| folder.id.clone()).collect();
             // At most `MAX_LEVEL_ALBUM_LISTINGS` folder listings are in flight,
@@ -286,7 +286,7 @@ impl App {
             let c = client.lock().unwrap();
             (c.config.server_url.clone(), c.token.clone(), c.http_agent())
         };
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         let level_id = level.to_owned();
         let generation = self.emby_runtime.generation();
         std::thread::spawn(move || {

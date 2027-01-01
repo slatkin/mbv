@@ -82,8 +82,8 @@ impl App {
     /// view as it is.
     fn fail_find(&self, message: &str) {
         let _ = self
-            .channels
-            .lib_tx
+            .inbox
+            .library_sender()
             .send(LibEvent::Error(message.to_owned()));
     }
 
@@ -92,7 +92,7 @@ impl App {
             self.fail_find("Emby is unavailable");
             return;
         };
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         let libs: Vec<EmbyLibraryMeta> = self
             .libs
             .iter()

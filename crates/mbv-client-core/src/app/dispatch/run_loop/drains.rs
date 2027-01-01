@@ -350,7 +350,7 @@ impl App {
                         self.audiobookshelf_browse[index].catalog_request,
                         library.id.clone(),
                         0,
-                        self.channels.lib_tx.clone(),
+                        self.inbox.library_sender(),
                     );
                 }
                 mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseKind::Book => {
@@ -360,7 +360,7 @@ impl App {
                         self.audiobookshelf_book_browse[index].catalog_request,
                         library.id.clone(),
                         0,
-                        self.channels.lib_tx.clone(),
+                        self.inbox.library_sender(),
                     );
                 }
             }

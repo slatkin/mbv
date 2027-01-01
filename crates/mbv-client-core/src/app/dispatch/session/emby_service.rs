@@ -38,7 +38,7 @@ impl App {
         // delivered through lib_tx; the shell wipes `home_content` (items, cursor,
         // latest — the `loading` flag is intentionally left alone, matching
         // the legacy clear) and re-projects.
-        let _ = self.channels.lib_tx.send(LibEvent::ModelContent(
+        let _ = self.inbox.library_sender().send(LibEvent::ModelContent(
             ModelContentEvent::HomeContentCleared,
         ));
         self.libs.clear();
@@ -199,7 +199,7 @@ impl App {
         // `HomeContentCleared`, so the drain sees the wipe first, then this
         // full snapshot). The merge input is empty because the clear just
         // wiped the pills (task 5.3d).
-        let _ = self.channels.lib_tx.send(LibEvent::ModelContent(
+        let _ = self.inbox.library_sender().send(LibEvent::ModelContent(
             ModelContentEvent::HomeContentRefreshed(Box::new(content)),
         ));
         let mut config = self.config.lock().unwrap();

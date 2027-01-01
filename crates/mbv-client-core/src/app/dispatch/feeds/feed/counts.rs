@@ -6,7 +6,6 @@
 use super::App;
 use crate::app::state::events::{BrowseEvent, LibEvent};
 use mbv_emby::EmbyClient;
-use std::sync::mpsc;
 
 /// How many threads the per-folder count fan-out may run at once. Each
 /// thread owns one contiguous slice of the root folders and queries its
@@ -36,7 +35,7 @@ const FOLDER_COUNT_ATTEMPTS: usize = 3;
 /// carrying the count the pill row reads on success.
 fn query_folder_count(
     client: &EmbyClient,
-    tx: &mpsc::Sender<LibEvent>,
+    tx: &crate::app::inbox::FamilySender<LibEvent>,
     lib_idx: usize,
     parent_id: &str,
     folder_id: &str,
@@ -108,7 +107,7 @@ impl App {
             return;
         }
         let parent_id = root.parent_id.clone();
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         // Quiescence accounting: one owed report per queried folder, so the
         // per-folder arm knows when the counted row is final.
         if let Some(state) = self

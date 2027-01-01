@@ -429,7 +429,7 @@ impl App {
         };
         state.fetching = Some(target.clone());
         self.log_feed_home_video_state(lib_idx, "selection_fetch_spawned");
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
             let (mut items, total_count) = match client.get_items_sorted(
                 &parent_id,

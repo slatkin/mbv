@@ -361,37 +361,11 @@ impl App {
         &mut self,
         stores: Option<&mut dyn ClientLibraryStores>,
     ) -> bool {
-        let Ok(event) = self.channels.lib_rx.try_recv() else {
+        let Some(event) = self.inbox.next_library() else {
             return false;
         };
         self.handle_lib_event(event, stores);
         true
-    }
-
-    /// Drain ctrl transport commands. Owner actions are resolved inside the
-    /// Owner process (tray-pin-swap task 3.5), and the pinned panel and the
-    /// Snapclient toggle belong to that process too, which runs those
-    /// requests itself: the Client never receives any of them.
-    pub fn drain_transport_events(&mut self) -> bool {
-        let mut had_events = false;
-        while let Ok(transport) = self.transport_rx.try_recv() {
-            had_events = true;
-            match transport {
-                mbv_ctrl::TransportCommand::Step(direction) => {
-                    let _ = self.request_relative_step(direction);
-                }
-                mbv_ctrl::TransportCommand::Player(command) => {
-                    let _ = self.player.send_command(command);
-                }
-                mbv_ctrl::TransportCommand::Stop => {
-                    self.player.stop();
-                }
-                mbv_ctrl::TransportCommand::OwnerAction(_)
-                | mbv_ctrl::TransportCommand::TogglePanel
-                | mbv_ctrl::TransportCommand::ToggleSnapclient => {}
-            }
-        }
-        had_events
     }
 
     /// Drain one Emby websocket event into the App. A Client projects the

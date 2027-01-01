@@ -129,9 +129,7 @@ fn landed_albums(app: &App) -> Vec<MusicAlbum> {
 /// The one music event a Subsonic listing worker sent.
 fn land_music_event(app: &mut App) {
     let event = app
-        .channels
-        .lib_rx
-        .recv_timeout(Duration::from_secs(5))
+        .recv_lib_event_within_for_test(Duration::from_secs(5))
         .expect("the listing lands on the shared library channel");
     app.handle_lib_event(event, None);
 }

@@ -182,9 +182,7 @@ fn a_failed_album_read_is_not_retried_until_its_refresh() {
 /// Land the one Filesystem read the worker sent on the shared library channel.
 fn land_music_event(app: &mut App) {
     let event = app
-        .channels
-        .lib_rx
-        .recv_timeout(Duration::from_secs(5))
+        .recv_lib_event_within_for_test(Duration::from_secs(5))
         .expect("the read lands on the shared library channel");
     app.handle_lib_event(event, None);
 }

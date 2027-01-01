@@ -28,7 +28,6 @@ pub(crate) mod queue_owner;
 pub mod queue_transfer;
 pub mod queue_view;
 pub(in crate::app) mod remote_slot;
-pub(in crate::app) mod runtime_channels;
 pub(crate) mod service_runtime;
 pub(in crate::app) mod service_setup;
 pub mod shell_reads;

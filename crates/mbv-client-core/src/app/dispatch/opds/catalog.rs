@@ -92,7 +92,7 @@ impl App {
                 asked,
                 client: Some(client),
             },
-            self.channels.lib_tx.clone(),
+            self.inbox.library_sender(),
         );
     }
 

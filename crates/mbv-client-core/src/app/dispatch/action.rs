@@ -22,7 +22,6 @@ use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::queue::QueueOpEdit;
 use crate::app::input::resolver::KeyChord;
-use mbv_ctrl::Direction;
 use mbv_ctrl::player::PlayerCommand;
 use mbv_queue::{NamedQueueId, QueueSlotId};
 use mbv_ui_model::playback::QueueLink;
@@ -290,13 +289,6 @@ impl App {
             },
         );
         sent != QueueOpEdit::NotApplied
-    }
-
-    pub(in crate::app) fn request_relative_step(&mut self, direction: Direction) -> bool {
-        match direction {
-            Direction::Next => self.player.next(),
-            Direction::Previous => self.player.previous(),
-        }
     }
 
     pub(in crate::app) fn request_slot_jump(&mut self, slot_id: QueueSlotId) -> bool {

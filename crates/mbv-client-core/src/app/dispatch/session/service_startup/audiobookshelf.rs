@@ -180,7 +180,7 @@ pub(in crate::app) fn start_audiobookshelf_shows(
     request: u64,
     library_id: String,
     page: usize,
-    tx: mpsc::Sender<crate::app::state::events::LibEvent>,
+    tx: crate::app::inbox::FamilySender<crate::app::state::events::LibEvent>,
 ) {
     const PAGE_LIMIT: usize = 20;
     std::thread::spawn(move || {
@@ -212,7 +212,7 @@ pub(in crate::app) fn start_audiobookshelf_books(
     request: u64,
     library_id: String,
     page: usize,
-    tx: mpsc::Sender<crate::app::state::events::LibEvent>,
+    tx: crate::app::inbox::FamilySender<crate::app::state::events::LibEvent>,
 ) {
     const PAGE_LIMIT: usize = 20;
     std::thread::spawn(move || {
@@ -239,11 +239,11 @@ pub(in crate::app) fn start_audiobookshelf_books(
 /// Fetches one podcast library's `/personalized` shelves and reports
 /// `LibEvent::Audiobookshelf(AudiobookshelfEvent::ShelfFetched)`. The Podcasts destination's Latest
 /// snapshot is built from the `Newest Episodes` shelf in the result.
-pub fn start_audiobookshelf_shelves(
+pub(in crate::app) fn start_audiobookshelf_shelves(
     config: crate::app::config::Config,
     generation: SetupGeneration,
     library_id: String,
-    tx: mpsc::Sender<crate::app::state::events::LibEvent>,
+    tx: crate::app::inbox::FamilySender<crate::app::state::events::LibEvent>,
 ) {
     std::thread::spawn(move || {
         let result = audiobookshelf_client(&config).and_then(|(client, key)| {

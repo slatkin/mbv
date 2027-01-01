@@ -79,7 +79,7 @@ impl App {
             LevelFillState::Loading { orphan_risk: false },
         );
         let generation = self.subsonic_runtime.generation();
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         let library = library.clone();
         let level_id = level.to_owned();
         let album_only = self.subsonic_album_only_for(&library.library_id);
@@ -131,7 +131,7 @@ impl App {
         );
         let generation = self.filesystem_runtime.gate.generation();
         let reads = self.filesystem_music.reads();
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         let root = PathBuf::from(&library.library_id);
         let level_id = level.to_owned();
         std::thread::spawn(move || {

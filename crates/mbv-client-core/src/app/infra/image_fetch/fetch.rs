@@ -47,7 +47,7 @@ impl App {
             self.album_tracks_loading.remove(&album_id);
             return;
         };
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
             let event = match client.get_items_sorted(
                 &album_id,
@@ -87,7 +87,7 @@ impl App {
             self.album_tracks_loading.remove(&album_id);
             return;
         };
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
             let event = match client.get_items_sorted(
                 &album_id,
@@ -196,7 +196,7 @@ impl App {
             self.series_detail_fetches_in_flight.remove(series_id);
             return;
         };
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         let sid = series_id.to_string();
         std::thread::spawn(move || {
             let event = match client.get_items_sorted(
@@ -307,7 +307,7 @@ impl App {
             self.series_detail_quiet.remove(series_id);
             return;
         };
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         let sid = series_id.to_string();
         std::thread::spawn(move || {
             let event = match client.get_items_sorted(
@@ -363,7 +363,7 @@ impl App {
         self.pending_series_season_expansions.remove(&key);
         self.series_detail_loading.insert(series_id.clone());
         self.series_season_loading.insert(key);
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
             let event = match client.get_items_sorted(
                 &season_id,
@@ -413,7 +413,7 @@ impl App {
         };
         self.series_detail_loading.insert(series_id.clone());
         self.series_season_loading.insert(key);
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
             let event = match client.get_items_sorted(
                 &season_id,

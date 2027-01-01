@@ -28,7 +28,6 @@ pub(crate) enum DrainHook {
     DrainFeedAddResults,
     DrainCardImageCompletions,
     DrainResizeResponses,
-    DrainTransportEvents,
     DrainWsEvents,
     DrainAudiobookshelfSocketEvents,
     DrainIdleFeed,
@@ -66,7 +65,6 @@ pub(crate) fn marks_for_hook(hook: DrainHook) -> &'static [Section] {
         | DrainHook::HandleServiceRequest
         | DrainHook::TickInlineSearchClock
         | DrainHook::DrainResizeResponses
-        | DrainHook::DrainTransportEvents
         | DrainHook::RunPeriodicMaintenance => &[],
     }
 }

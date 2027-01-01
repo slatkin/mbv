@@ -192,7 +192,7 @@ fn feeds_without_a_subscription_is_not_searchable() {
 #[test]
 fn a_test_pushed_search_result_is_readable_at_once() {
     let _guard = TestStateDirGuard::new();
-    let app = make_app_stub();
+    let mut app = make_app_stub();
     app.send_gui_search_result_for_test(7, SearchService::Emby, Vec::new());
 
     let response = app

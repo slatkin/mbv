@@ -5,17 +5,20 @@
 //! `deferred`, then takes the first event of the wanted kind. Events of one
 //! kind keep their order, and an event of another kind is never dropped.
 
-use crate::app::state::events::SessionEvent;
+use crate::app::state::events::{LibEvent, SessionEvent};
 use crate::app::state::types::cast::CastEvent;
+use mbv_ui_model::search_sidebar::GlobalSearchResponse;
 use std::collections::VecDeque;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 /// An asynchronous event that reaches `App` through the mailbox.
 pub(in crate::app) enum AppEvent {
-    Sessions(SessionEvent),
+    Sessions(Box<SessionEvent>),
     Cast(CastEvent),
     NotifAction(String),
+    Library(Box<LibEvent>),
+    Search(GlobalSearchResponse),
 }
 
 /// A cloneable handle onto the mailbox. `send` returns `false` only when the
@@ -79,7 +82,7 @@ impl AppInbox {
     pub(in crate::app) fn sessions_sender(&self) -> FamilySender<SessionEvent> {
         FamilySender {
             sender: self.sender(),
-            wrap: AppEvent::Sessions,
+            wrap: |event| AppEvent::Sessions(Box::new(event)),
         }
     }
 
@@ -97,57 +100,53 @@ impl AppInbox {
         }
     }
 
+    pub(in crate::app) fn library_sender(&self) -> FamilySender<LibEvent> {
+        FamilySender {
+            sender: self.sender(),
+            wrap: |event| AppEvent::Library(Box::new(event)),
+        }
+    }
+
+    pub(in crate::app) fn search_sender(&self) -> FamilySender<GlobalSearchResponse> {
+        FamilySender {
+            sender: self.sender(),
+            wrap: AppEvent::Search,
+        }
+    }
+
     /// The next Sessions event. Ready events move to `deferred` first.
     pub(in crate::app) fn next_session(&mut self) -> Option<SessionEvent> {
         self.collect_ready();
-        self.take_deferred_session()
+        self.take_deferred(session)
     }
 
     /// The next cast event. Ready events move to `deferred` first.
     pub(in crate::app) fn next_cast(&mut self) -> Option<CastEvent> {
         self.collect_ready();
-        let index = self
-            .deferred
-            .iter()
-            .position(|event| matches!(event, AppEvent::Cast(_)))?;
-        match self.deferred.remove(index)? {
-            AppEvent::Cast(event) => Some(event),
-            event @ (AppEvent::Sessions(_) | AppEvent::NotifAction(_)) => {
-                self.deferred.insert(index, event);
-                None
-            }
-        }
+        self.take_deferred(cast)
     }
 
     /// The next notification action. Ready events move to `deferred` first.
     pub(in crate::app) fn next_notif_action(&mut self) -> Option<String> {
         self.collect_ready();
-        let index = self
-            .deferred
-            .iter()
-            .position(|event| matches!(event, AppEvent::NotifAction(_)))?;
-        match self.deferred.remove(index)? {
-            AppEvent::NotifAction(action) => Some(action),
-            event @ (AppEvent::Sessions(_) | AppEvent::Cast(_)) => {
-                self.deferred.insert(index, event);
-                None
-            }
-        }
+        self.take_deferred(notif_action)
+    }
+
+    /// The next library event. Ready events move to `deferred` first.
+    pub(in crate::app) fn next_library(&mut self) -> Option<LibEvent> {
+        self.collect_ready();
+        self.take_deferred(library)
+    }
+
+    /// The next Search result. Ready events move to `deferred` first.
+    pub(in crate::app) fn next_search(&mut self) -> Option<GlobalSearchResponse> {
+        self.collect_ready();
+        self.take_deferred(search)
     }
 
     /// The first Sessions event already in `deferred`, without reading `rx`.
     pub(in crate::app) fn take_deferred_session(&mut self) -> Option<SessionEvent> {
-        let index = self
-            .deferred
-            .iter()
-            .position(|event| matches!(event, AppEvent::Sessions(_)))?;
-        match self.deferred.remove(index)? {
-            AppEvent::Sessions(event) => Some(event),
-            event @ (AppEvent::Cast(_) | AppEvent::NotifAction(_)) => {
-                self.deferred.insert(index, event);
-                None
-            }
-        }
+        self.take_deferred(session)
     }
 
     /// Wait up to `timeout` for the next Sessions event on `rx`. Events of
@@ -156,12 +155,55 @@ impl AppInbox {
         &mut self,
         timeout: Duration,
     ) -> Option<SessionEvent> {
+        self.recv_within(timeout, session)
+    }
+
+    /// The next library event, waiting at most `bound` when none is ready: the
+    /// bounded read a test uses, so a broken fetch fails instead of hanging.
+    pub(in crate::app) fn recv_library_within(&mut self, bound: Duration) -> Option<LibEvent> {
+        self.next_library()
+            .or_else(|| self.recv_within(bound, library))
+    }
+
+    /// Wait at most `bound` for a library event, and leave it at the front of
+    /// `deferred` for the next read. Returns whether one landed.
+    pub(in crate::app) fn wait_library_within(&mut self, bound: Duration) -> bool {
+        let Some(event) = self.recv_library_within(bound) else {
+            return false;
+        };
+        self.deferred.push_front(AppEvent::Library(Box::new(event)));
+        true
+    }
+
+    /// Take the first deferred event that `extract` accepts. `extract` gives
+    /// back the event it rejects, and that event keeps its place in
+    /// `deferred`.
+    fn take_deferred<T>(&mut self, extract: fn(AppEvent) -> Result<T, AppEvent>) -> Option<T> {
+        for index in 0..self.deferred.len() {
+            let event = self.deferred.remove(index)?;
+            match extract(event) {
+                Ok(value) => return Some(value),
+                Err(event) => self.deferred.insert(index, event),
+            }
+        }
+        None
+    }
+
+    /// Wait up to `timeout` on `rx` for the first event that `extract`
+    /// accepts. Events it rejects go to the back of `deferred`.
+    fn recv_within<T>(
+        &mut self,
+        timeout: Duration,
+        extract: fn(AppEvent) -> Result<T, AppEvent>,
+    ) -> Option<T> {
         let deadline = Instant::now() + timeout;
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
             match self.rx.recv_timeout(remaining) {
-                Ok(AppEvent::Sessions(event)) => return Some(event),
-                Ok(other) => self.deferred.push_back(other),
+                Ok(event) => match extract(event) {
+                    Ok(value) => return Some(value),
+                    Err(other) => self.deferred.push_back(other),
+                },
                 Err(_) => return None,
             }
         }
@@ -175,6 +217,46 @@ impl AppInbox {
     }
 }
 
+fn session(event: AppEvent) -> Result<SessionEvent, AppEvent> {
+    if let AppEvent::Sessions(event) = event {
+        Ok(*event)
+    } else {
+        Err(event)
+    }
+}
+
+fn cast(event: AppEvent) -> Result<CastEvent, AppEvent> {
+    if let AppEvent::Cast(event) = event {
+        Ok(event)
+    } else {
+        Err(event)
+    }
+}
+
+fn notif_action(event: AppEvent) -> Result<String, AppEvent> {
+    if let AppEvent::NotifAction(action) = event {
+        Ok(action)
+    } else {
+        Err(event)
+    }
+}
+
+fn library(event: AppEvent) -> Result<LibEvent, AppEvent> {
+    if let AppEvent::Library(event) = event {
+        Ok(*event)
+    } else {
+        Err(event)
+    }
+}
+
+fn search(event: AppEvent) -> Result<GlobalSearchResponse, AppEvent> {
+    if let AppEvent::Search(response) = event {
+        Ok(response)
+    } else {
+        Err(event)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -184,9 +266,13 @@ mod tests {
         let mut inbox = AppInbox::new();
         let sender = inbox.sender();
         sender.send(AppEvent::NotifAction("first".into()));
-        sender.send(AppEvent::Sessions(SessionEvent::Error("one".into())));
+        sender.send(AppEvent::Sessions(Box::new(SessionEvent::Error(
+            "one".into(),
+        ))));
         sender.send(AppEvent::Cast(CastEvent::DiscoveryCompleted(Vec::new())));
-        sender.send(AppEvent::Sessions(SessionEvent::Error("two".into())));
+        sender.send(AppEvent::Sessions(Box::new(SessionEvent::Error(
+            "two".into(),
+        ))));
 
         let taken = inbox.next_session();
 
@@ -196,7 +282,7 @@ mod tests {
         assert!(matches!(&inbox.deferred[1], AppEvent::Cast(_)));
         assert!(matches!(
             &inbox.deferred[2],
-            AppEvent::Sessions(SessionEvent::Error(text)) if text == "two"
+            AppEvent::Sessions(event) if matches!(event.as_ref(), SessionEvent::Error(text) if text == "two")
         ));
     }
 }
