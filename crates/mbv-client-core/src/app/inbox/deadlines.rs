@@ -83,7 +83,7 @@ impl App {
         let timeout = at.saturating_duration_since(Instant::now());
         // The inbox owns a sender, so the channel cannot disconnect. A timeout
         // delivers nothing.
-        if let Ok(event) = self.inbox.rx.recv_timeout(timeout) {
+        if let Ok(event) = self.inbox.recv_timeout(timeout) {
             self.inbox.push_back(event);
         }
     }

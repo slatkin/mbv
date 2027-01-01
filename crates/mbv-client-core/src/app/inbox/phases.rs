@@ -138,7 +138,7 @@ impl App {
     /// The links whose Owner events the owner phase keeps: the active link and
     /// the suspended home link. An open transfer probe link is not kept: no
     /// phase reads its events, so they would keep the loop awake.
-    fn owner_phase_links(&self) -> Vec<LinkId> {
+    pub(in crate::app) fn owner_phase_links(&self) -> Vec<LinkId> {
         let mut kept = vec![self.player_link];
         kept.extend(self.suspended_local.as_ref().map(|home| home.player_link));
         kept

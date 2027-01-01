@@ -47,8 +47,7 @@ impl App {
     /// The links whose events a read delivers now: the active link, the
     /// suspended home link, and each open transfer probe link.
     pub(in crate::app) fn live_owner_links(&self) -> Vec<LinkId> {
-        let mut live = vec![self.player_link];
-        live.extend(self.suspended_local.as_ref().map(|home| home.player_link));
+        let mut live = self.owner_phase_links();
         live.extend(self.transfer_probe_links.iter().copied());
         live
     }

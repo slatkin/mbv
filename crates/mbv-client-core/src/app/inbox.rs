@@ -251,44 +251,49 @@ impl AppInbox {
     pub(in crate::app) fn sweep_owner_events(&mut self, active: LinkId, live: &[LinkId]) -> bool {
         self.collect_ready();
         let mut active_status = false;
-        self.deferred.retain(|event| match event {
-            AppEvent::Owner { link, event }
-                if matches!(event.as_ref(), RemoteEvent::StatusUpdated) =>
+        self.deferred.retain(|event| {
+            if let AppEvent::Owner { link, event } = event
+                && matches!(event.as_ref(), RemoteEvent::StatusUpdated)
             {
                 active_status |= *link == active;
-                false
+                return false;
             }
-            AppEvent::Owner { link, .. } => live.contains(link),
-            _ => true,
+            !discards(event, live)
         });
         active_status
     }
 
     /// The first Player event of `link` in `deferred`, in order, after ready
     /// events move there. An event [`discards`] accepts is removed when it is
-    /// met; any other event keeps its place.
+    /// met; any other event keeps its place, and the events the match leaves
+    /// behind are untouched.
     pub(in crate::app) fn take_owner_player(
         &mut self,
         link: LinkId,
         live: &[LinkId],
     ) -> Option<PlayerEvent> {
         self.collect_ready();
-        let mut index = 0;
-        while index < self.deferred.len() {
-            if discards(&self.deferred[index], live) {
-                self.deferred.remove(index);
+        let mut kept = VecDeque::new();
+        let mut found = None;
+        for _ in 0..self.deferred.len() {
+            let Some(event) = self.deferred.pop_front() else {
+                break;
+            };
+            if discards(&event, live) {
                 continue;
             }
-            let event = self.deferred.remove(index)?;
             match owner_player(event, link) {
-                Ok(player) => return Some(player),
-                Err(event) => {
-                    self.deferred.insert(index, event);
-                    index += 1;
+                Ok(player) => {
+                    found = Some(player);
+                    break;
                 }
+                Err(event) => kept.push_back(event),
             }
         }
-        None
+        while let Some(event) = kept.pop_back() {
+            self.deferred.push_front(event);
+        }
+        found
     }
 
     /// How many events `deferred` holds now.
@@ -435,18 +440,28 @@ impl AppInbox {
         true
     }
 
-    /// Take the first deferred event that `extract` accepts. `extract` gives
-    /// back the event it rejects, and that event keeps its place in
-    /// `deferred`.
+    /// Take the first deferred event that `extract` accepts, meeting each
+    /// deferred event once. `extract` gives back the event it rejects, and that
+    /// event keeps its place in `deferred`.
     fn take_deferred<T>(&mut self, extract: impl Fn(AppEvent) -> Result<T, AppEvent>) -> Option<T> {
-        for index in 0..self.deferred.len() {
-            let event = self.deferred.remove(index)?;
+        let mut kept = VecDeque::new();
+        let mut found = None;
+        for _ in 0..self.deferred.len() {
+            let Some(event) = self.deferred.pop_front() else {
+                break;
+            };
             match extract(event) {
-                Ok(value) => return Some(value),
-                Err(event) => self.deferred.insert(index, event),
+                Ok(value) => {
+                    found = Some(value);
+                    break;
+                }
+                Err(event) => kept.push_back(event),
             }
         }
-        None
+        while let Some(event) = kept.pop_back() {
+            self.deferred.push_front(event);
+        }
+        found
     }
 
     /// Wait up to `timeout` on `rx` for the first event that `extract`

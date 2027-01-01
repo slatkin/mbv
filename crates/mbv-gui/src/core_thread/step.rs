@@ -61,7 +61,6 @@ impl CoreThread {
             // read so far, and the next step collects. No section goes out now.
             self.mark_report(&report);
             self.pending_restart = true;
-            outcome.restart_requested = true;
             false
         } else {
             let requested = resumed || std::mem::take(&mut self.collect_forced);
@@ -207,15 +206,19 @@ impl CoreThread {
         }
     }
 
+    /// Record that the step moved state and mark every gated section (design
+    /// D3 rule 1): the pair every input that changes a section writes.
+    fn mark_gated_change(&mut self, outcome: &mut StepOutcome) {
+        outcome.state_changed = true;
+        self.ledger.mark_all_gated();
+    }
+
     /// React to the due deadlines (design D5 step 7): a navigation-idle opening
     /// or a due art retry queues the in-view row fetches and marks the Library
     /// section. Returns whether any deadline fired, so the collect runs to send
     /// the change a toast expiry makes.
     fn react_to_deadlines(&mut self, deadlines: DeadlineReport) -> bool {
-        if deadlines.navigation_idle_opened {
-            self.queue_library_row_fetches();
-        }
-        if deadlines.art_retry_due {
+        if deadlines.navigation_idle_opened || deadlines.art_retry_due {
             self.queue_library_row_fetches();
         }
         deadlines.navigation_idle_opened || deadlines.art_retry_due || deadlines.toast_expired
@@ -255,8 +258,7 @@ impl CoreThread {
                     // marks, disarms prefix mode, and closes the open overlay
                     // — the point path's outside press, run from the target
                     // the window named instead of a resolved point.
-                    outcome.state_changed = true;
-                    self.ledger.mark_all_gated();
+                    self.mark_gated_change(outcome);
                     self.core.app_mut().disarm_prefix_mode();
                     self.core.dismiss_open_gui_overlay();
                 }
@@ -267,8 +269,7 @@ impl CoreThread {
                     // `gui-pointer-target-interaction`): only the Library
                     // column can ask for these commands, and the item menu's
                     // Library gate then holds for the menu it asks for.
-                    outcome.state_changed = true;
-                    self.ledger.mark_all_gated();
+                    self.mark_gated_change(outcome);
                     self.apply_panel_focus(PanelFocus::Library);
                     self.core.apply_gui_library_command(command);
                 }
@@ -276,15 +277,13 @@ impl CoreThread {
                 CoreInput::Playlists(command) => {
                     // The Playlists screen's request: the App applies the
                     // semantic intent, and the sections it marks rebuild.
-                    outcome.state_changed = true;
-                    self.ledger.mark_all_gated();
+                    self.mark_gated_change(outcome);
                     self.core.apply_gui_playlists_command(command);
                 }
                 CoreInput::Snapcast(command) => {
                     // The Snapcast screen's request: the App applies the
                     // semantic intent, and the sections it marks rebuild.
-                    outcome.state_changed = true;
-                    self.ledger.mark_all_gated();
+                    self.mark_gated_change(outcome);
                     self.core.apply_gui_snapcast_command(command);
                 }
                 CoreInput::Reader(command) => {
@@ -302,8 +301,7 @@ impl CoreThread {
                 CoreInput::Pin(command) => {
                     // A pin request changes the toast stack or the held pin state,
                     // so it marks the gated sections like the other request arms.
-                    outcome.state_changed = true;
-                    self.ledger.mark_all_gated();
+                    self.mark_gated_change(outcome);
                     self.core.apply_gui_pin_command(command);
                 }
                 CoreInput::List(intent) => self.accept_list(&intent, outcome),
@@ -447,8 +445,7 @@ impl CoreThread {
     /// that surface from the key's target (design D3 of
     /// `gui-pointer-target-interaction`). A routed quit ends the run.
     fn accept_key(&mut self, key: KeyEvent, target: KeyTarget, outcome: &mut StepOutcome) {
-        outcome.state_changed = true;
-        self.ledger.mark_all_gated();
+        self.mark_gated_change(outcome);
         if self.route_key(key, target) {
             outcome.quit_requested = true;
         }
@@ -460,8 +457,7 @@ impl CoreThread {
     /// command runs today. An act the window owns (a pick, an open node, a menu
     /// position) resolves to nothing and changes no state.
     fn accept_list(&mut self, intent: &GuiListIntent, outcome: &mut StepOutcome) {
-        outcome.state_changed = true;
-        self.ledger.mark_all_gated();
+        self.mark_gated_change(outcome);
         let resolved = intents::resolve_list(
             &mut self.core,
             &mut self.queue,
@@ -511,8 +507,7 @@ impl CoreThread {
     /// Hero the window painted and runs the resulting command through the
     /// Library panel's own path, as the Hero's press handlers do today.
     fn accept_hero(&mut self, intent: &GuiHeroIntent, outcome: &mut StepOutcome) {
-        outcome.state_changed = true;
-        self.ledger.mark_all_gated();
+        self.mark_gated_change(outcome);
         if let Some(command) =
             intents::resolve_hero(&mut self.core, self.ledger.painted_frames(), intent)
         {
@@ -539,8 +534,7 @@ impl CoreThread {
     /// rolling window, and the next Library section paints it. The act runs no
     /// Library command, so it only marks the sections a press marks.
     fn accept_summary(&mut self, intent: &GuiSummaryIntent, outcome: &mut StepOutcome) {
-        outcome.state_changed = true;
-        self.ledger.mark_all_gated();
+        self.mark_gated_change(outcome);
         intents::resolve_summary(&mut self.core, self.ledger.painted_frames(), intent);
     }
 
@@ -549,8 +543,7 @@ impl CoreThread {
     /// the screen's state onto the core `FocusStack`. The UI reset spans the
     /// App and this thread (design D10), so it runs here in one place.
     fn accept_settings(&mut self, command: GuiSettingsCommand, outcome: &mut StepOutcome) {
-        outcome.state_changed = true;
-        self.ledger.mark_all_gated();
+        self.mark_gated_change(outcome);
         if matches!(command, GuiSettingsCommand::ResetUiState) {
             self.reset_gui_ui_state();
         } else {

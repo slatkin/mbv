@@ -159,7 +159,6 @@ pub enum CoreInput {
 #[derive(Debug, Default)]
 struct StepOutcome {
     state_changed: bool,
-    restart_requested: bool,
     quit_requested: bool,
 }
 
