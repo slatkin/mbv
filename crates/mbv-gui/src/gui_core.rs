@@ -88,6 +88,7 @@ pub use self::gui_snapcast::GuiSnapcastCommand;
 pub use self::input::GuiSurfaceLeaf;
 
 use mbv_client_core::App;
+use mbv_client_core::EventReport;
 use mbv_client_core::dispatch::notify::ToastSeverity;
 
 /// The GUI Client's core state: the `App` it owns and its own Client state.
@@ -145,22 +146,20 @@ impl GuiCore {
         &mut self.gui
     }
 
-    /// Take one pending library event and apply it through the GUI Client's
-    /// own stores (`decouple-client-core` design D4a (c), row 8.1): the
-    /// event's App-owned half runs in the core, and the store work it
-    /// collects applies to this Client's `GuiClientState` before the next
-    /// event. The GUI's tick host calls this once per event.
-    pub fn drain_lib_event(&mut self) -> bool {
-        mbv_client_core::drain_lib_event_through(&mut self.app, &mut self.gui)
+    /// Run the App's worker phase over this Client's own stores
+    /// (`event-driven-core-mailbox` design D5, step 5): each landed library
+    /// event applies its store effects to this Client's `GuiClientState` before
+    /// the next event, and the origins that landed go into `report`.
+    pub fn run_worker_phase(&mut self, report: &mut EventReport) {
+        self.app.run_worker_phase(&mut self.gui, report);
     }
 
     /// Take one Client-only fetch result and install it in this Client's own
-    /// stores (design D5, D8): the GUI's tick host calls this once per queued
-    /// result, looping, after the library drain, for the waker to have woken
-    /// it for. A failed refresh kept the store's loaded value, so this drain
-    /// reports it as the error toast the refresh path promises. The channel
-    /// lives on the owned `App`, so a result a worker must send outlives any
-    /// one `GuiCore`.
+    /// stores (design D5, D8). The core thread calls this until none is left,
+    /// after the worker phase. A failed refresh kept the store's loaded value, so
+    /// this drain reports it as the error toast the refresh path promises. The
+    /// channel lives on the owned `App`, so a result a worker must send outlives
+    /// any one `GuiCore`.
     pub fn drain_client_event(&mut self) -> bool {
         let Some(event) = self.app.take_one_library_fetch_event() else {
             return false;

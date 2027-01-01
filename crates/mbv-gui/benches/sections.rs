@@ -10,13 +10,12 @@
 
 use std::hint::black_box;
 use std::sync::mpsc::{self, Receiver};
-use std::time::Duration;
 
 use criterion::measurement::WallTime;
 use criterion::{BenchmarkGroup, Criterion, criterion_group, criterion_main};
 use mbv_client_core::{
-    App, ClientTickHost, stub_app_with_completed_emby_startup_and_contents,
-    stub_app_with_playing_queue, stub_app_with_queue,
+    App, stub_app_with_completed_emby_startup_and_contents, stub_app_with_playing_queue,
+    stub_app_with_queue,
 };
 use mbv_config::TestStateDirGuard;
 use mbv_emby::EmbyClient;
@@ -97,7 +96,7 @@ impl Harness {
             focus_window,
             stop_video_route,
         );
-        core.set_idle_cadence_for_test(Duration::ZERO);
+        core.set_nonblocking_wait_for_test(true);
         Self {
             _state_dir: state_dir,
             _http: http,

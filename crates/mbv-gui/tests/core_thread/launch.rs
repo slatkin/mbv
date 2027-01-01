@@ -5,7 +5,7 @@
 //! so no request leaves the process and no live Owner, Service, or window runs
 //! (design D13).
 
-use mbv_client_core::{ClientTickHost, stub_app_with_local_daemon_events, stub_app_with_queue};
+use mbv_client_core::{stub_app_with_local_daemon_events, stub_app_with_queue};
 use mbv_config::{
     GUI_LAUNCH_STATE_VERSION, GuiDestinationCollections, GuiGroupPick, GuiLaunchCollectionTarget,
     GuiLaunchState, TabIdentity, TestStateDirGuard, first_launch, load_gui_launch_state,

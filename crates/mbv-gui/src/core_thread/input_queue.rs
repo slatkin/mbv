@@ -34,10 +34,18 @@ impl CoreInputSender {
     }
 }
 
-/// The core thread's end of the queue.
-#[derive(Clone, Debug)]
+/// The core thread's end of the queue. Dropping it clears the queue, so each
+/// later push finds the queue empty, sends its wake, and reports the failed
+/// wake when the App is gone (`event-driven-core-mailbox` design D3).
+#[derive(Debug)]
 pub struct CoreInputQueue {
     queue: Queue,
+}
+
+impl Drop for CoreInputQueue {
+    fn drop(&mut self) {
+        lock(&self.queue).clear();
+    }
 }
 
 impl CoreInputQueue {
@@ -101,8 +109,8 @@ fn lock(queue: &Queue) -> MutexGuard<'_, VecDeque<CoreInput>> {
 #[cfg(any(test, feature = "test"))]
 #[doc(hidden)]
 pub struct TestInputReceiver {
-    queue: CoreInputQueue,
     _app: mbv_client_core::App,
+    queue: CoreInputQueue,
 }
 
 #[cfg(any(test, feature = "test"))]

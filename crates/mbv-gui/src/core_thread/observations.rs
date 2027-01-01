@@ -1,16 +1,36 @@
-//! The accessors a core-thread test reads and writes: the pinned cadence, the
-//! section audit, the seeded landings, and the projections a test asserts on.
-//! Production never calls them.
+//! The accessors a core-thread test reads and writes: the wait mode, the App
+//! seams, the section audit, the seeded landings, and the projections a test
+//! asserts on. Production never calls them.
 
 use super::CoreThread;
+use crate::sections::marks_for_origin;
+use mbv_client_core::{App, EventOrigin};
 use std::time::Duration;
 
 impl CoreThread {
-    /// Adopt the wait cadence a test pins; production keeps
-    /// `CLIENT_IDLE_CADENCE`. A zeroed cadence makes a step's wait
-    /// non-blocking.
-    pub fn set_idle_cadence_for_test(&mut self, cadence: Duration) {
-        self.idle_cadence = cadence;
+    /// The App, for a test that changes it and then steps with no event. The
+    /// call sets a flag that makes the next step run `collect()`: a change that
+    /// no event carries reaches the window only through a collect. Production
+    /// code uses `self.core.app_mut()`, which sets no flag.
+    #[doc(hidden)]
+    pub fn app_mut(&mut self) -> &mut App {
+        self.collect_forced = true;
+        self.core.app_mut()
+    }
+
+    /// The App, read-only. Unlike [`Self::app_mut`], it sets no flag.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn app(&self) -> &App {
+        self.core.app()
+    }
+
+    /// Make a step never wait (design D4): the step reads the events the
+    /// mailbox already holds and runs at once. A test sets it on its core;
+    /// production never does.
+    #[doc(hidden)]
+    pub fn set_nonblocking_wait_for_test(&mut self, on: bool) {
+        self.nonblocking_wait = on;
     }
 
     /// Turn the section audit on or off (design D3): with it on, every tick
@@ -28,21 +48,29 @@ impl CoreThread {
         self.ledger.backdate_playhead_anchor_for_test(by);
     }
 
-    /// Mark the sections a catalog landing marks (design D3 rule 2), for a test
-    /// whose seed lands the catalog between ticks. The startup drain marks every
-    /// gated section when it lands a catalog (`DrainHook::DrainStartupWorkers`), and
-    /// this call marks the same rows. Production never calls it.
+    /// Mark the sections a catalog landing marks (design D6), for a test whose
+    /// seed lands the catalog between steps. The step's `StartupWorkers` origin
+    /// marks every gated section, and this call marks the same rows. Production
+    /// never calls it.
     pub fn mark_startup_landing_for_test(&mut self) {
-        self.mark_hook(crate::sections::DrainHook::DrainStartupWorkers);
+        self.land_origin_for_test(EventOrigin::StartupWorkers);
     }
 
-    /// Mark the sections a library completion marks (design D3 rule 2), for a
-    /// test whose seed stands in for completions the library drain applies. The
-    /// drain marks these rows when it reports a completion
-    /// (`DrainHook::DrainLibEvents`), and this call marks the same rows. Production
-    /// never calls it.
+    /// Mark the sections a library completion marks (design D6), for a test
+    /// whose seed stands in for completions the worker phase applies. The step's
+    /// `Library` origin marks these rows, and this call marks the same rows.
+    /// Production never calls it.
     pub fn mark_library_landing_for_test(&mut self) {
-        self.mark_hook(crate::sections::DrainHook::DrainLibEvents);
+        self.land_origin_for_test(EventOrigin::Library);
+    }
+
+    /// Mark one origin's sections and arm the next collect. A landed origin
+    /// does both in production, and a test's seed has no event to land.
+    fn land_origin_for_test(&mut self, origin: EventOrigin) {
+        for section in marks_for_origin(origin) {
+            self.ledger.mark(*section);
+        }
+        self.collect_forced = true;
     }
 
     /// The Settings screen's open section, for a Client's test that asserts a

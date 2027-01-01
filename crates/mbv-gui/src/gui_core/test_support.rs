@@ -401,7 +401,7 @@ pub(crate) fn gui_art_retry_due(
     after: std::time::Instant,
     until: std::time::Instant,
 ) -> bool {
-    crate::gui_core::gui_library::marks::art_retry_due(app, after, until)
+    app.image_cache().retry_passed_between(after, until)
 }
 
 /// The GUI Client's own state a test seeds and reads, with the `App` the test

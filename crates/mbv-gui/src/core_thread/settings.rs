@@ -1,19 +1,18 @@
 //! The sidebar requests' GUI drain (`add-gui-settings-screen` design D2):
 //! the core thread takes `App::pending_overlay` after each routed input
-//! and after a player-event drain, and matches it exhaustively — one documented arm per variant, no
-//! wildcard. The open actions drive the Settings screen's core state; every
+//! and after the owner phase of each step, and matches it exhaustively — one
+//! documented arm per variant, no wildcard. The open actions drive the Settings screen's core state; every
 //! TUI overlay request the GUI does not present logs
 //! `gui.overlay_request.undelivered` at debug level and drops.
 //!
 //! The Settings screen's UI reset lives here too (design D10): its steps span
 //! the App and this thread's own state, so the command runs them in one place.
 
-use mbv_client_core::TickOutcome;
 use mbv_ui_model::overlay::{OverlayRequest, SidebarId};
 use mbv_ui_msg::{ComponentId, OverlayId};
 
-use super::CoreThread;
 use super::launch_restore::GuiLaunchRestore;
+use super::{CoreThread, StepOutcome};
 
 /// The debug log the dropped variants share (design D2): the request names a
 /// TUI overlay the GUI does not present.
@@ -54,9 +53,9 @@ impl CoreThread {
     /// overlay is this Client's presentation, so the tick takes it here and
     /// its frame paints the open draft — whether the tick routed an input or
     /// only drained the Owner's answer.
-    pub(super) fn present_pending_overlay(&mut self, input_received: &mut bool) {
+    pub(super) fn present_pending_overlay(&mut self, state_changed: &mut bool) {
         if self.core.present_pending_gui_overlay() {
-            *input_received = true;
+            *state_changed = true;
         }
     }
 
@@ -65,8 +64,8 @@ impl CoreThread {
     /// pushes `ComponentId::Overlay(OverlayId::Settings)`, closing pops it, so
     /// keys route with no leaf while the screen shows and the Panel focus
     /// returns on the pop. The GUI adds no `GuiSurfaceLeaf` for the id.
-    pub(super) fn drain_pending_overlay(&mut self, outcome: &mut TickOutcome) {
-        self.apply_pending_overlay_request(&mut outcome.input_received);
+    pub(super) fn drain_pending_overlay(&mut self, outcome: &mut StepOutcome) {
+        self.apply_pending_overlay_request(&mut outcome.state_changed);
         self.mirror_settings_focus();
     }
 
@@ -75,9 +74,9 @@ impl CoreThread {
     /// earlier one in the App's single slot; the player-event drain runs it
     /// too, because a restart ends the tick before the input phase and a
     /// daemon-lost request would otherwise wait a tick.
-    pub(super) fn apply_pending_overlay_request(&mut self, input_received: &mut bool) {
+    pub(super) fn apply_pending_overlay_request(&mut self, state_changed: &mut bool) {
         if let Some(request) = self.core.app_mut().take_pending_overlay() {
-            *input_received = true;
+            *state_changed = true;
             match &request {
                 OverlayRequest::ToggleSidebar(sidebar) => match sidebar {
                     // F2 toggles the Settings screen (design D2, the spec's

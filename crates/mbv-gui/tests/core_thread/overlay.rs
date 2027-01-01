@@ -8,8 +8,8 @@
 use std::sync::mpsc::Receiver;
 
 use mbv_client_core::{
-    ClientTickHost, set_cast_receivers_for_test, set_subtitle_tracks_for_test,
-    stub_app_with_cast_target, stub_app_with_track_choices,
+    set_cast_receivers_for_test, set_subtitle_tracks_for_test, stub_app_with_cast_target,
+    stub_app_with_track_choices,
 };
 use mbv_config::TestStateDirGuard;
 use mbv_gui::bridge::layout::{QueuePlaybackTargetId, RegionTarget};

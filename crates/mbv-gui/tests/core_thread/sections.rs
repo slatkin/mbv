@@ -3,8 +3,7 @@
 //! else.
 
 use mbv_client_core::{
-    App, ClientTickHost, LibraryFetchEvent, stub_app_with_completed_emby_startup_and_contents,
-    stub_app_with_queue,
+    App, LibraryFetchEvent, stub_app_with_completed_emby_startup_and_contents, stub_app_with_queue,
 };
 use mbv_emby_model::EmbyItem;
 use mbv_emby_model::test_support::make_item;

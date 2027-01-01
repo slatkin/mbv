@@ -3,24 +3,23 @@
 //! built value, the revision that value carries, and whether the window holds
 //! that revision.
 //!
-//! [`SectionLedger::collect`] builds the compared sections on every tick and
+//! [`SectionLedger::collect`] builds the compared sections on every collect and
 //! compares them with their last built value. It builds the gated sections only
 //! when a mark names them (design D3), and it sends a section only when the
 //! window does not hold its revision. The result is one [`GuiSectionBatch`],
 //! or `None` when the window already holds everything.
 //!
-//! The Client core's step calls `collect` once per tick that did not ask for a
-//! restart (design D2), and sends the batch it returns. The ledger is the only
-//! builder of the sections.
+//! The GUI core thread's step calls `collect` only when an event landed, a
+//! non-`Art`/`Layout` input ran, a due deadline fired, or a restart or a test
+//! asked for it (design D5 of `event-driven-core-mailbox`), and sends the batch
+//! it returns. The ledger is the only builder of the sections.
 
-mod deadlines;
 pub(crate) mod library;
 mod marks;
 mod playhead;
+mod playhead_compare;
 
-#[cfg(any(test, feature = "test"))]
-pub use marks::client_event_marks;
-pub(crate) use marks::{DrainHook, marks_for_hook};
+pub(crate) use marks::marks_for_origin;
 
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
@@ -46,7 +45,7 @@ use crate::bridge::frame::speaker::GuiSpeakerControl;
 use crate::bridge::frame::theme::GuiTheme;
 use crate::bridge::sections::{GuiSection, GuiSectionBatch};
 
-use self::deadlines::DeadlineMarks;
+use self::playhead_compare::PlayheadCompare;
 
 /// One section of the window (design D1). The compared sections build on every
 /// tick, so a mark on one of them changes nothing; the gated sections need a
@@ -97,8 +96,7 @@ pub struct SectionSources<'a> {
     /// The Queue Surface state. The caller has already adopted the Queue
     /// projection into it for this tick.
     pub queue: &'a QueueSurface,
-    /// The tick's clock: the deadline reads compare against it (design D3 rule
-    /// 3).
+    /// The step's clock: the playhead anchor's drift rule reads it.
     pub now: Instant,
 }
 
@@ -225,9 +223,8 @@ pub struct SectionLedger {
     /// anchor; the window predicts the position between anchors.
     playhead: Slot<GuiPlayhead>,
     marked: HashSet<Section>,
-    /// The deadline and playhead values the last tick sampled (design D3 rules
-    /// 3 and 4).
-    deadlines: DeadlineMarks,
+    /// The playhead the last collect sampled (design D3 rule 4).
+    playhead_compare: PlayheadCompare,
     /// The anchor compare's own state (design D5): the last observed position
     /// and the `Instant` the last anchor went out.
     playhead_anchor: playhead::PlayheadAnchor,
@@ -264,7 +261,7 @@ impl Default for SectionLedger {
             marks: Slot::default(),
             playhead: Slot::default(),
             marked: HashSet::new(),
-            deadlines: DeadlineMarks::new(Instant::now()),
+            playhead_compare: PlayheadCompare::default(),
             playhead_anchor: playhead::PlayheadAnchor::new(Instant::now()),
             audit: false,
         };
@@ -415,7 +412,7 @@ impl SectionLedger {
         // One playback projection read feeds the playback section and the
         // overlay, so they cannot disagree.
         let playback = core.app().queue_playback_projection();
-        self.deadlines.sample(core, now, &mut marked);
+        self.playhead_compare.sample(core, &mut marked);
         // The frame's reset counter is read before the core's longer read
         // borrow, so both borrows stay sequential.
         let reset_epoch = core.gui_ui_reset_epoch();

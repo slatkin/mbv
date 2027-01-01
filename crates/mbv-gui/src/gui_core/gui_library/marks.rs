@@ -1,13 +1,11 @@
 //! The GUI core's deadline and playhead reads (`gui-change-driven-sections`
-//! design D3, rules 3 and 4). The core compares them on each tick and marks the
-//! gated Library section when one changes. Only the GUI core calls them; the
-//! TUI never does, so they stay out of its tick.
+//! design D3, rules 3 and 4). The playhead compare reads the playhead on each
+//! collect and marks the gated Library section when it changes. Only the GUI
+//! core calls them; the TUI never does, so they stay out of its tick.
 //!
 //! The deadline and playhead facts are core reads — they read no GUI state —
 //! so they are free functions over the `App` a caller holds. The GUI core
 //! calls them from its own `impl GuiCore` block.
-
-use std::time::Instant;
 
 use mbv_queue::{AudiobookshelfItem, QueueItem, QueueItemContentId};
 use mbv_ui_model::context_menu::FindInLibraryRequest;
@@ -34,21 +32,6 @@ pub struct GuiPlayheadMarks {
 }
 
 impl GuiCore {
-    /// Whether the navigation-idle gate is open (design D3 rule 3): the core
-    /// watches the change from not idle to idle; that change is the passed
-    /// deadline.
-    #[must_use]
-    pub fn gui_navigation_idle(&self) -> bool {
-        navigation_idle(&self.app)
-    }
-
-    /// Whether an interrupted art fetch's retry time falls in `(after, until]`
-    /// (design D3 rule 3, invariant 27). The core keeps the window's start.
-    #[must_use]
-    pub fn gui_art_retry_due(&self, after: Instant, until: Instant) -> bool {
-        art_retry_due(&self.app, after, until)
-    }
-
     /// The playing Music track and the playing Audiobooks book (design D3 rule
     /// 4). Both change only with the active slot, so the core compares them on
     /// each tick and marks on a change.
@@ -56,23 +39,6 @@ impl GuiCore {
     pub fn gui_playhead_marks(&self) -> GuiPlayheadMarks {
         playhead_marks(&self.app)
     }
-}
-
-/// Whether the navigation-idle gate is open (design D3 rule 3): the
-/// warm-up of the Hero's neighbours waits on it. The core watches the
-/// change from not idle to idle; that change is the passed deadline.
-#[must_use]
-pub fn navigation_idle(app: &App) -> bool {
-    app.navigation_idle()
-}
-
-/// Whether an interrupted art fetch's retry time falls in `(after, until]`
-/// (design D3 rule 3, invariant 27). The core keeps the window's start: each
-/// tick asks for the span since its previous tick, so a retry is reported
-/// once.
-#[must_use]
-pub fn art_retry_due(app: &App, after: Instant, until: Instant) -> bool {
-    app.image_cache().retry_passed_between(after, until)
 }
 
 /// The playing item facts (design D3 rule 4): every Service's item changes

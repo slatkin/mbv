@@ -9,7 +9,6 @@
 //! 9.2) live in `settings/commands.rs`, which resolves under
 //! `tests/core_thread/settings/` (one binary per crate; no `mod.rs`).
 
-use mbv_client_core::ClientTickHost;
 use mbv_client_core::{
     stub_app_with_playing_queue, stub_app_with_queue, transport_client_capabilities,
 };

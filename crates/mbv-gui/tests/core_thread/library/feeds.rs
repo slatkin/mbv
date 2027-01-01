@@ -4,7 +4,6 @@
 //! shell reads. The fetch boundary is the App's own result channel, so no
 //! request leaves the process and no worker outlives the assertion.
 
-use mbv_client_core::ClientTickHost;
 use mbv_gui::gui_core::GuiCore;
 
 /// A feed fetch's completion lands on the App through the GUI tick's own

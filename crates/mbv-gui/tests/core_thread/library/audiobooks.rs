@@ -4,7 +4,6 @@
 //! 10.1) — and the open-destination command activates the book library through
 //! the same presented-position gate every destination shares.
 
-use mbv_client_core::ClientTickHost;
 use mbv_queue::ServiceKind;
 use mbv_ui_model::tab_selection::TabSelection;
 
