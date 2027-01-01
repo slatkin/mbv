@@ -13,19 +13,44 @@ impl App {
         self.has_remote_queue()
     }
 
-    /// Return the Player link and event receiver that own the requested
-    /// queue. Local resolves to the suspended home link when present.
-    pub fn queue_link(
+    /// Return the Player link that owns the requested queue. Local resolves to
+    /// the suspended home link when present.
+    #[must_use]
+    pub fn queue_link(&self, link: QueueLink) -> &mbv_player::PlayerProxy {
+        match (link, self.suspended_local.as_ref()) {
+            (QueueLink::Local, Some(home)) => &home.player,
+            _ => &self.player,
+        }
+    }
+
+    /// Take the next ready event of `link` without blocking. `Local` and
+    /// `Peer` select the receiver exactly as [`App::queue_link`] does: `Local`
+    /// reads the suspended home link when present, `Peer` always reads the
+    /// active link.
+    pub(in crate::app) fn try_recv_link_event(
         &mut self,
         link: QueueLink,
-    ) -> (
-        &mbv_player::PlayerProxy,
-        &mut std::sync::mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
-    ) {
-        match (link, self.suspended_local.as_mut()) {
-            (QueueLink::Local, Some(home)) => (&home.player, &mut home.player_rx),
-            _ => (&self.player, &mut self.player_rx),
-        }
+    ) -> Option<mbv_ctrl::player::PlayerEvent> {
+        let rx = match (link, self.suspended_local.as_mut()) {
+            (QueueLink::Local, Some(home)) => &mut home.player_rx,
+            _ => &mut self.player_rx,
+        };
+        rx.try_recv().ok()
+    }
+
+    /// Wait up to `timeout` for the next event of `link`, selecting the
+    /// receiver as [`App::try_recv_link_event`] does. `Err` is `Timeout` or
+    /// `Disconnected`.
+    pub(in crate::app) fn recv_link_event_timeout(
+        &mut self,
+        link: QueueLink,
+        timeout: std::time::Duration,
+    ) -> Result<mbv_ctrl::player::PlayerEvent, std::sync::mpsc::RecvTimeoutError> {
+        let rx = match (link, self.suspended_local.as_mut()) {
+            (QueueLink::Local, Some(home)) => &mut home.player_rx,
+            _ => &mut self.player_rx,
+        };
+        rx.recv_timeout(timeout)
     }
 
     /// The `PlayerProxy` that owns the Local queue's state: the suspended home

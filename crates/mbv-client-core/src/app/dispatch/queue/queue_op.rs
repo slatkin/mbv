@@ -146,13 +146,12 @@ impl App {
         }
         if self
             .queue_link(target.link)
-            .0
             .remote()
             .supports_queue_credentials()
         {
             self.attach_queue_credentials(&mut operation);
         }
-        let remote = self.queue_link(target.link).0.remote();
+        let remote = self.queue_link(target.link).remote();
         let answer = match remote.send_queue_op(operation, target.queue) {
             Ok(answer) => answer,
             Err(e) => {
@@ -232,7 +231,7 @@ impl App {
         let deadline = Instant::now() + bound;
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
-            let event = match self.queue_link(link).1.recv_timeout(remaining) {
+            let event = match self.recv_link_event_timeout(link, remaining) {
                 Ok(event) => event,
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => return PumpOutcome::Timeout,
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {

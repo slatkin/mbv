@@ -384,7 +384,7 @@ impl App {
     /// copy starts the target playing, so one correlated `SetPaused` intent on
     /// the target's own link restores the state the user left.
     fn pause_transfer_target(&mut self, direction: QueueTransferDirection) {
-        let (proxy, _rx) = self.queue_link(direction.target_link());
+        let proxy = self.queue_link(direction.target_link());
         let _ = proxy.set_paused(true);
     }
 
@@ -475,7 +475,7 @@ impl App {
             );
             return;
         }
-        let (proxy, _rx) = self.queue_link(QueueTransferDirection::Take.source_link());
+        let proxy = self.queue_link(QueueTransferDirection::Take.source_link());
         proxy.stop_and_await_ack(QUEUE_OP_ANSWER_BOUND);
     }
 
@@ -483,7 +483,7 @@ impl App {
     /// start slot (design D2 failure): the target started a different item.
     /// Only reached past the link-lost guard, so the link owns this queue.
     fn stop_transfer_target(&mut self, direction: QueueTransferDirection) {
-        let (proxy, _rx) = self.queue_link(direction.target_link());
+        let proxy = self.queue_link(direction.target_link());
         proxy.stop();
     }
 

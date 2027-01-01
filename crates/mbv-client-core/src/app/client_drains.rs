@@ -236,7 +236,7 @@ impl App {
         let event = if self.suspended_local.is_some() {
             self.deferred_home_events
                 .pop_front()
-                .or_else(|| self.queue_link(QueueLink::Local).1.try_recv().ok())
+                .or_else(|| self.try_recv_link_event(QueueLink::Local))
         } else {
             None
         };
@@ -327,7 +327,7 @@ impl App {
         let event = self
             .deferred_player_events
             .pop_front()
-            .or_else(|| self.player_rx.try_recv().ok());
+            .or_else(|| self.try_recv_link_event(QueueLink::Peer));
         let Some(event) = event else {
             return PlayerEventDrain::Empty;
         };

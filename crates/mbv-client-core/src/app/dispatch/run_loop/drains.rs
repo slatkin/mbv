@@ -187,7 +187,7 @@ impl App {
             return;
         }
         let result = {
-            let (player, _) = self.queue_link(crate::app::QueueLink::Local);
+            let player = self.queue_link(crate::app::QueueLink::Local);
             player
                 .remote()
                 .send_queue_op(mbv_remote_player::QueueOp::ApplyProgress { updates }, None)
