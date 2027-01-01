@@ -245,7 +245,10 @@ impl App {
             return;
         };
         let (event_tx, rx) = std::sync::mpsc::channel();
-        self.audiobookshelf_socket_tx = Some(mbv_audiobookshelf::socket::start(url, key, event_tx));
+        self.audiobookshelf_socket_tx =
+            Some(mbv_audiobookshelf::socket::start(url, key, move |ev| {
+                event_tx.send(ev).is_ok()
+            }));
         self.audiobookshelf_socket_rx = rx;
         self.audiobookshelf_socket_generation = Some(generation);
     }

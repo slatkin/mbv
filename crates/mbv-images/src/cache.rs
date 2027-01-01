@@ -175,6 +175,17 @@ impl ImageCache {
             .any(|retry_at| *retry_at > after && *retry_at <= until)
     }
 
+    /// The earliest interrupted-fetch retry time strictly later than `after`:
+    /// the first instant at which `retry_passed_between(after, _)` turns true.
+    #[must_use]
+    pub fn next_retry_after(&self, after: Instant) -> Option<Instant> {
+        self.interrupted_fetches
+            .values()
+            .copied()
+            .filter(|retry_at| *retry_at > after)
+            .min()
+    }
+
     #[must_use]
     pub fn image(&self, key: &str) -> Option<&CachedImage> {
         self.card_image_states.get(key)

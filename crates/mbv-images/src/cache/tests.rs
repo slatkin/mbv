@@ -65,6 +65,23 @@ fn interrupted_fetch_writes_no_entry_and_retries_after_the_delay(
     );
 }
 
+/// `next_retry_after` returns the earliest retry strictly after the instant:
+/// a retry exactly at `after` is already past, as the interval `(after, until]`
+/// of `retry_passed_between` leaves it out.
+#[test]
+fn next_retry_after_is_the_earliest_retry_strictly_after_the_instant() {
+    let base = std::time::Instant::now();
+    let soon = base + std::time::Duration::from_secs(2);
+    let later = base + std::time::Duration::from_secs(5);
+    let mut cache = cache(2);
+    cache.interrupted_fetches.insert("item:A".into(), soon);
+    cache.interrupted_fetches.insert("item:B".into(), later);
+
+    assert_eq!(cache.next_retry_after(base), Some(soon));
+    assert_eq!(cache.next_retry_after(soon), Some(later));
+    assert_eq!(cache.next_retry_after(later), None);
+}
+
 /// Review a05a530ba: derived overlay variants share the cache budget
 /// with base images — inserting a new variant replaces the old one
 /// without displacing bases, and removing a base drops its variants.
