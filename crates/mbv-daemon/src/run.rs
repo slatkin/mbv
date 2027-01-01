@@ -253,7 +253,7 @@ fn start_daemon(
     // — so it's cheap enough to keep here, ahead of Player/mpris/tray.
     let ws_send_tx = emby_runtime
         .as_ref()
-        .map(|_| mbv_ws::start(client.lock().unwrap().ws_url(), ws_tx_chan));
+        .map(|_| mbv_ws::start(client.lock().unwrap().ws_url(), ws_sink(ws_tx_chan)));
 
     let mut client_locked = client.lock().unwrap().clone();
     // Packaged mbvd stays headless; Local honors the user's audio-window setting.
@@ -355,6 +355,12 @@ fn start_daemon(
         on_started,
         artwork,
     })
+}
+
+/// The Emby-ws sink: each event goes to the daemon's ws channel, and a dropped
+/// receiver ends the connection (`mbv-ws` `start`).
+fn ws_sink(tx: mpsc::Sender<mbv_ws::WsEvent>) -> impl Fn(mbv_ws::WsEvent) -> bool + Send + 'static {
+    move |event| tx.send(event).is_ok()
 }
 
 /// Forwards the player, Emby-ws, and shutdown-signal sources onto the
@@ -629,7 +635,6 @@ fn run_with_owner_outputs(
         owner_settings,
         role,
         audio_only,
-        last_keepalive: Instant::now(),
         last_capabilities: Instant::now(),
         last_queue_resync: Instant::now(),
         store: Box::new(|state| Ok(mbv_config::save_stay_alive_queue_state(state)?)),

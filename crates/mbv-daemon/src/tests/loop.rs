@@ -145,7 +145,6 @@ pub(super) fn test_loop_with_queue(
         owner_settings: Arc::new(move || *current_settings.lock().unwrap()),
         role,
         audio_only: false,
-        last_keepalive: Instant::now(),
         last_capabilities: Instant::now(),
         last_queue_resync: Instant::now(),
         store: Box::new(move |state| {

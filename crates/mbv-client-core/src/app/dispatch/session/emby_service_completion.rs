@@ -144,7 +144,9 @@ impl App {
             let capability_client = client.clone();
             std::thread::spawn(move || capability_client.register_capabilities());
             let (ws_tx, ws_rx) = mpsc::channel();
-            self.ws_send_tx = Some(mbv_ws::start(ws_url, ws_tx));
+            self.ws_send_tx = Some(mbv_ws::start(ws_url, move |event| {
+                ws_tx.send(event).is_ok()
+            }));
             self.ws_rx = ws_rx;
         }
         self.emby_runtime.committed = Some(Arc::new(Mutex::new(client)));

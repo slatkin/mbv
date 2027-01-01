@@ -90,7 +90,6 @@ pub(crate) struct DaemonLoop {
     pub(super) owner_settings: super::OwnerSettingsReader,
     pub(super) role: DaemonRole,
     pub(super) audio_only: bool,
-    pub(super) last_keepalive: Instant,
     pub(super) last_capabilities: Instant,
     /// The last canonical-queue resubmit a `QueueDesynced` raised: a burst
     /// of drift observations must resubmit once, not once per event.
@@ -142,14 +141,9 @@ pub(crate) struct DaemonLoop {
 }
 
 impl DaemonLoop {
-    /// Keepalive/capability timers, run once per loop pass.
+    /// Capability timer, run once per loop pass. The WS keepalive lives in
+    /// `mbv-ws`'s connection loop (design D4).
     pub(super) fn tick(&mut self, now: Instant) {
-        if self.emby_runtime.is_some() && self.last_keepalive.elapsed() >= Duration::from_secs(30) {
-            if let Some(ws_send_tx) = &self.ws_send_tx {
-                let _ = ws_send_tx.send_text("{\"MessageType\":\"KeepAlive\"}".to_string());
-            }
-            self.last_keepalive = now;
-        }
         if self.emby_runtime.is_some()
             && self.last_capabilities.elapsed() >= Duration::from_secs(600)
         {
