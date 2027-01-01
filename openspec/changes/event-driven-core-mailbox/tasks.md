@@ -34,4 +34,4 @@ Read `design.md` before the first task. Decision numbers (D1 to D9) point there.
 
 ## 5. Integration
 
-- [ ] 5.1 Run `make format`, `make checks`, `make test`, `make docs-links`, `make check-code-file-lines`, and `cargo bench -p mbv-gui --bench sections --no-run`. Verify: every command passes and the worktree holds no uncommitted change.
+- [x] 5.1 Run `make format`, `make checks`, `make test`, `make docs-links`, `make check-code-file-lines`, and `cargo bench -p mbv-gui --bench sections --no-run`. Verify: every command passes and the worktree holds no uncommitted change.
